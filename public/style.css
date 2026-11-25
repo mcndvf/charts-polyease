@@ -18,3 +18,5 @@
 .analysis-panel th{background:var(--panel)}
 #replay-chart{height:clamp(170px,32vh,410px);margin-top:8px}
 #snapshot-meta,#backtest-status{overflow-wrap:anywhere}
+
+.module-links{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.module-links a{color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:5px;padding:6px 9px}.module-links a:hover{border-color:var(--blue);color:#589bff}

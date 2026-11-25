@@ -1,1 +1,4 @@
 node_modules/
+
+charts-alerts.sqlite*
+__pycache__/
