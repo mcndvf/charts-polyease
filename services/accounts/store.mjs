@@ -1,4 +1,5 @@
 import { closeSync, openSync } from 'node:fs'
+import { attachReferenceAlerts } from './reference-alerts.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
 export function openStore(path) {
@@ -30,7 +31,9 @@ export function openStore(path) {
   const createWorkspace = db.prepare('INSERT INTO workspaces VALUES (?, 1, ?) ON CONFLICT DO NOTHING')
   const updateWorkspace = db.prepare('UPDATE workspaces SET revision = revision + 1, json = ? WHERE account_id = ? AND revision = ?')
 
+  const referenceAlerts=attachReferenceAlerts(db)
   return {
+    referenceAlerts,
     close: () => db.close(),
     register: (username, salt, password) => {
       const result = insertAccount.run(username, salt, password)

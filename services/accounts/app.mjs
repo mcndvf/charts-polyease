@@ -30,6 +30,8 @@ function setSession(next) {
   $('save').textContent = '保存浏览器工作区到账户'
   form.hidden = Boolean(session)
   workspace.hidden = !session
+  $('reference-panel').hidden=true
+  if(session) void refreshReference(session)
   $('identity').textContent = session ? `当前账户 ${session.username}` : ''
 }
 
@@ -118,3 +120,22 @@ run(async () => {
   setSession(await request('session'))
   status('已登录。')
 })
+
+async function refreshReference(expected=session) {
+  if(!expected)return
+  try{
+    const r=await request('reference-alerts')
+    if(session!==expected)return
+    $('reference-panel').hidden=false
+    $('reference-status').textContent='后台检查中，数据源 ECB statistics'
+    $('reference-rules').replaceChildren(...r.rules.map(x=>{
+      const row=document.createElement('p')
+      row.textContent=x.currency+' '+x.op+' '+x.threshold+' · '+(x.enabled?'等待触发':'已停止')+' · '+x.after_date+' 后 '
+      if(x.enabled){const b=document.createElement('button');b.textContent='停止';b.onclick=()=>run(async()=>{await request('reference-cancel','POST',{id:x.id});await refreshReference()});row.append(b)}
+      return row
+    }))
+    $('reference-events').replaceChildren(...r.events.map(x=>{const row=document.createElement('p');row.textContent=x.evidence.identity+' · '+x.evidence.observationDate+' · '+x.evidence.rawValue+' · 检测 '+new Date(x.created_ms).toISOString()+' · SHA-256 '+x.evidence.sourceSha256;return row}))
+  }catch(e){if(session===expected)$('reference-panel').hidden=true}
+}
+$('reference-form').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(e.target));await request('reference-alerts','POST',{...d,threshold:Number(d.threshold)});await refreshReference()})}
+$('reference-refresh').onclick=()=>run(async()=>refreshReference())

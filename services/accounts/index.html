@@ -29,6 +29,12 @@
         <button id="load">加载账户工作区到浏览器</button>
         <button id="logout">退出</button>
       </div>
+      <section id="reference-panel" hidden>
+        <h2>ECB 每日参考汇率后台提醒</h2>
+        <p>仅对创建日之后的观察日期生效。触发一次后停止；关页后继续检查，结果保存在账户收件箱，重新登录可见。不发送外部推送，不属于可交易盘中报价。</p>
+        <form id="reference-form" class="controls"><label>每 EUR 对应 <select name="currency"><option>USD</option><option>CAD</option><option>GBP</option><option>JPY</option><option>CHF</option><option>AUD</option><option>CNY</option></select></label><label>条件 <select name="op"><option value="gte">≥</option><option value="lte">≤</option></select></label><label>阈值 <input name="threshold" type="number" min="0.000001" max="1000000" step="any" required></label><button>创建一次性提醒</button></form>
+        <p id="reference-status" role="status"></p><button id="reference-refresh">刷新提醒</button><div id="reference-rules"></div><h3>触发收件箱</h3><div id="reference-events"></div>
+      </section>
     </section>
     <p id="status" role="status">正在检查会话…</p>
   </section>

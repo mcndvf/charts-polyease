@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { isIP } from 'node:net'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import { openStore } from './store.mjs'
+import { startReferencePoll } from './reference-alerts.mjs'
 
 const bind = '127.0.0.1'
 const apiPath = '/account/api/'
@@ -21,7 +22,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'],
-  ['session', 'GET'], ['workspace', 'GET PUT'],
+  ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'app.js', 'style.css', 'chart-behavior.mjs', 'market.mjs', 'indicators.mjs',
@@ -93,11 +94,12 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false }) {
   const { host, protocol } = new URL(origin)
   const secure = protocol === 'https:'
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
   const store = openStore(database)
+  const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
   const apiLimit = limiter(60_000, 4096)
   const authLimit = limiter(15 * 60_000, 4096)
   let hashing = 0
@@ -196,6 +198,18 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       store.endSession(hash(token))
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
+    if (route === 'reference-alerts' || route === 'reference-cancel') {
+      if (!referenceEnabled) return failure(res,409,'reference_alerts_disabled')
+      if (req.method==='GET') return respond(res,200,store.referenceAlerts.list(account.id))
+      const body=await readJSON(req,2048)
+      if (!store.session(hash(token), now())) return failure(res,401,'sign_in_required')
+      if (route==='reference-cancel') {
+        if (!keys(body,['id']) || typeof body.id!=='string') return failure(res,400,'invalid_reference_rule')
+        return respond(res,200,{canceled:store.referenceAlerts.cancel(account.id,body.id)})
+      }
+      try {return respond(res,201,store.referenceAlerts.add(account.id,body,now()))}
+      catch(e){return failure(res,400,e.message)}
+    }
     if (req.method === 'GET') return respond(res, 200, store.workspace(account.id))
 
     const body = await readJSON(req, workspaceLimit + 1024)
@@ -220,7 +234,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       console.error('Account service request failed:', error)
       failure(res, 500, 'server_error', { Connection: 'close' })
     })
-  return { listener, close: store.close }
+  return { listener, close: () => {poller?.close();store.close()} }
 }
 
 export async function startAccounts({
@@ -237,7 +251,7 @@ export async function startAccounts({
   })
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
-    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin) })
+    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     server.once('close', close)
   } catch (error) {
