@@ -106,3 +106,6 @@ The bounded Pine runner additionally accepts a single literal limit or stop entr
 
 ## Confirmed research statistics
 The AI planner and deterministic research calculator also support peak-to-subsequent-trough maximum drawdown, nonannualized sample standard deviation of adjacent log returns, and least-squares slope on observation index (with R-squared where defined). They use the same explicitly selected window of ECB observations or completed Crypto candle closes. They do not imply intrabar risk, regular elapsed-day spacing for ECB, a forecast, or a trading instruction. The user confirms the proposed operation; the model receives no data file and supplies no numbers.
+
+## Self-hosted alert workflow
+The local reminder service supports rule stopping, preserved events and a link back to the exact captured trigger candle on a dedicated frozen chart. A same-version numerical replay and input SHA-256 check precede the trigger verification display. Older engine versions are not silently substituted. No public Crypto backend is enabled; local notifications are stored in the outbox unless the administrator configures a transport.
