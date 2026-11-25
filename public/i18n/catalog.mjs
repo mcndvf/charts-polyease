@@ -7117,5 +7117,9 @@ export default {
  "当前图表尚未添加指标": [
   "No indicators on this chart",
   "目前圖表尚未新增指標"
+ ],
+ "图层": [
+  "Layers",
+  "圖層"
  ]
 }

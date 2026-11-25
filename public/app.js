@@ -401,11 +401,42 @@ function addIndicator(mounted, setting,slot) {
  const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot})
 }
 
+// Use the chart library's actual plot bounds, excluding the price axis.
+function layoutLayerControls(m){
+ const bounds=m.canvas.getBoundingClientRect()
+ for(const group of m.layerBar.children){
+  const plot=m.chart.observed?m.canvas:m.chart.getDom(group.dataset.plotId,'main')
+  const r=plot?.getBoundingClientRect()
+  group.hidden=!r||r.width<1||r.height<1||!bounds.width||!bounds.height
+  if(group.hidden)continue
+  const top=Math.max(0,r.top-bounds.top),left=Math.max(0,r.left-bounds.left),width=Math.min(r.width,bounds.width-left)
+  group.style.top=(top+3)+'px';group.style.left=(left+3)+'px';group.style.width=Math.max(0,width-6)+'px'
+  const control=group.querySelector('.chart-layer-menu-toggle'),menu=group.querySelector('.chart-layer-menu')
+  if(control&&menu){
+   const controlHeight=control.offsetHeight||34,below=bounds.height-top-controlHeight-8,above=top-5
+   const upward=below<Math.min(180,menu.scrollHeight||180)&&above>below
+   group.classList.toggle('layer-menu-up',upward)
+   menu.style.maxHeight=Math.max(34,upward?above:below)+'px'
+  }
+ }
+}
+function closeLayerMenu(group){
+ const button=group.querySelector('.chart-layer-menu-toggle'),menu=group.querySelector('.chart-layer-menu')
+ if(button&&menu){menu.hidden=true;button.setAttribute('aria-expanded','false')}
+}
+document.addEventListener('pointerdown',e=>{
+ for(const group of document.querySelectorAll('.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded="true"])'))
+  if(!group.contains(e.target))closeLayerMenu(group)
+})
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return
+ for(const group of document.querySelectorAll('.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded="true"])'))closeLayerMenu(group)
+})
 // Each control targets one persisted instance, not its indicator type. Removing a
 // layer must not recreate the chart, reset its viewport or affect other panes.
 function updateLayerBar(m){
  const i=charts.indexOf(m);if(i<0)return
- const pane=state.panes[i],bar=m.layerBar,items=[]
+ const pane=state.panes[i],bar=m.layerBar,groups=new Map(),openPlots=new Set([...bar.querySelectorAll('.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded="true"])')].map(g=>g.dataset.plotId))
  const restricted=m.chart.observed||m.spec.type==='heikin'&&(!m.spec.haIndicators||m.spec.haIndicators==='off')
  function remove(kind,setting){
   const at=charts.indexOf(m);if(at<0)return
@@ -437,14 +468,39 @@ function updateLayerBar(m){
   }
   const close=document.createElement('button');close.type='button';close.className='chart-layer-remove';close.textContent='×';close.title=uiText(kind==='indicator'?'移除指标':'移除比较市场')+' '+label;close.setAttribute('aria-label',close.title);close.onclick=()=>remove(kind,setting);row.append(close)
   if(disabledDisplay||setting.visible===false)row.classList.add('layer-hidden')
-  items.push(row)
+  const visual=kind==='indicator'?m.indicatorVisuals?.find(v=>v.setting===setting):m.comparisons?.find(v=>v.setting===setting)
+  const plotId=visual?.id??'candle_pane'
+  if(!groups.has(plotId))groups.set(plotId,[])
+  groups.get(plotId).push(row)
  }
  for(const setting of pane.indicators){
   const cfg=indicatorDefinitions[setting.name],params=setting.calcParams??cfg?.params,label=(setting.name==='MA'?'SMA':setting.name==='KLINE_SMA'?'KLine SMA':setting.name)+(params?.length?' '+params.join(','):'')
   chip('indicator',setting,label,restricted)
  }
  for(const setting of pane.compares??[])chip('compare',setting,comparisonLabel(setting),m.chart.observed||m.spec.type==='heikin'||setting.coin===pane.coin)
- bar.replaceChildren(...items);bar.hidden=!items.length
+ const nodes=[]
+ for(const [plotId,rows] of groups){
+  const group=document.createElement('div');group.className='chart-layer-group';group.dataset.plotId=plotId
+  if(rows.length===1)group.append(rows[0])
+  else{
+   const toggle=document.createElement('button');toggle.type='button';toggle.className='chart-layer-menu-toggle';toggle.textContent=uiText('图层')+' '+rows.length+' ▾'
+   toggle.title=uiText('当前图表图层');toggle.setAttribute('aria-label',toggle.title+' '+rows.length);toggle.setAttribute('aria-expanded',String(openPlots.has(plotId)))
+   const menu=document.createElement('div');menu.className='chart-layer-menu';menu.hidden=!openPlots.has(plotId);menu.append(...rows)
+   toggle.onclick=()=>{const open=menu.hidden;for(const g of document.querySelectorAll('.chart-layer-group'))closeLayerMenu(g);menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));layoutLayerControls(m)}
+   group.append(toggle,menu)
+  }
+  nodes.push(group)
+ }
+ bar.replaceChildren(...nodes);bar.hidden=!nodes.length
+ m.layerObserver?.disconnect()
+ if(nodes.length){
+  m.layerObserver??=new ResizeObserver(()=>layoutLayerControls(m))
+  m.layerObserver.observe(m.canvas)
+  if(!m.chart.observed)for(const id of new Set(['candle_pane',...m.chart.getIndicatorByPaneId().keys()])){
+   const plot=m.chart.getDom(id,'main');if(plot)m.layerObserver.observe(plot)
+  }
+  layoutLayerControls(m)
+ }
 }
 
 function comparisonLabel(setting){const x=setting.localId?getLocalMarket(setting.localId):null;return x?x.market.symbol+' · '+x.market.venue:setting.localId?uiText('本地快照'):setting.coin}
@@ -666,6 +722,7 @@ function render() {
     for(const key of mounted.pineJobs?.keys()??[])pineQueue.cancel(key)
     mounted.drawings.dispose()
     mounted.observer.disconnect()
+    mounted.layerObserver?.disconnect()
     if(mounted.chart.observed)mounted.chart.dispose()
     else klinecharts.dispose(mounted.canvas)
   }
@@ -710,7 +767,7 @@ function render() {
     canvas.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();lastObjectContext=null;const r=canvas.getBoundingClientRect();workspaceUX?.showContext(r.left+20,r.top+20,i)}})
     const body=document.createElement('div');body.className='chart-body'
     const axisRails=document.createElement('div');axisRails.className='independent-axes'
-    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);el.append(head,layerBar,body)
+    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);el.append(head,body)
     const resizeHandle=document.createElement('button');resizeHandle.className='pane-resize';resizeHandle.type='button';resizeHandle.textContent='◢';resizeHandle.title=uiText('独立调整此图尺寸');resizeHandle.setAttribute('aria-label',resizeHandle.title);resizeHandle.hidden=true;el.append(resizeHandle)
     let sizeDrag=null
     const setPaneSize=(width,height)=>{
@@ -732,7 +789,7 @@ function render() {
     marker.className = 'sync-cursor'
     marker.hidden = true
     marker.setAttribute('aria-hidden', 'true')
-    canvas.append(marker)
+    canvas.append(marker,layerBar)
     const observer = new ResizeObserver(() => {
       chart.resize()
       refreshCursor()

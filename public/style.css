@@ -359,14 +359,23 @@ header .brand:has(.charts-brand-icon){display:inline-flex;align-items:center;gap
 .charts-brand-icon{width:28px;height:28px;flex:none;display:block}
 @media(max-width:760px){.charts-brand-icon{width:24px;height:24px}}
 
-/* Per-chart layer controls are real buttons, never hidden behind a hover state. */
-.chart-layers{display:flex;flex:none;gap:4px;padding:2px 5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;border-bottom:1px solid var(--line);min-width:0}
-.chart-layer{display:flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:5px;background:var(--panel);white-space:nowrap}
-.chart-layer button{border:0;background:transparent;min-height:25px;padding:2px 5px;font-size:11px}
-.chart-layer-title{font-weight:600;color:var(--text)}
-.chart-layer-visibility{color:var(--muted);display:flex;align-items:center;justify-content:center}
-.chart-layer-remove{color:var(--muted);font-size:17px!important;line-height:1}
+/* Controls are overlaid on each actual plot, never a separate layout row. */
+.chart-layers{position:absolute;inset:0;z-index:1;pointer-events:none}
+.chart-layer-group{position:absolute;display:flex;justify-content:flex-end;align-items:flex-start;min-width:0;pointer-events:none}
+.chart-layer{display:flex;align-items:center;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:5px;background:var(--panel);white-space:nowrap;pointer-events:auto}
+.chart-layer button{border:0;background:transparent;min-height:24px;padding:1px 5px;font-size:11px}
+.chart-layer-title{font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chart-layer-visibility,.chart-layer-remove{flex:none;min-width:24px;color:var(--muted)}
+.chart-layer-visibility{display:flex;align-items:center;justify-content:center}
+.chart-layer-remove{font-size:17px!important;line-height:1}
 .chart-layer-remove:hover{color:var(--risk)}
 .chart-layer.layer-hidden .chart-layer-title{color:var(--muted);text-decoration:line-through}
-body.mobile-workspace .chart-layer button{min-height:34px;min-width:34px}
-body.mobile-workspace .chart-layer-title{font-size:12px}
+.chart-layer-menu-toggle{pointer-events:auto;min-height:26px;padding:2px 7px;font-size:11px;background:var(--panel);max-width:100%;white-space:nowrap}
+.chart-layer-menu{pointer-events:auto;position:absolute;top:calc(100% + 3px);right:0;display:flex;flex-direction:column;gap:3px;max-width:100%;min-width:min(165px,100%);overflow:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 4px 16px #0004}
+.chart-layer-group.layer-menu-up .chart-layer-menu{top:auto;bottom:calc(100% + 3px)}
+.chart-layer-menu .chart-layer-title{flex:1;text-align:left}
+.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded=true]){z-index:2}
+body.mobile-workspace .chart-layer button{min-height:32px}
+body.mobile-workspace .chart-layer-visibility,body.mobile-workspace .chart-layer-remove{min-width:34px}
+body.mobile-workspace .chart-layer-title{font-size:11px}
+body.mobile-workspace .chart-layer-menu-toggle{min-height:32px}

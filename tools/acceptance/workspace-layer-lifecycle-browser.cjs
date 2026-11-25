@@ -15,44 +15,69 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const ready=()=>p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
  const picker=async(kind,key)=>{if(desktop){await p.locator(kind==='chart'?'#chart-type':'#indicator').selectOption(key);return}await p.locator('#mobile-'+kind+'-picker')[desktop?'click':'tap']();await p.locator('#ux-search').fill(key);await p.locator('[data-ux-key="'+kind+':'+key+'"]')[desktop?'click':'tap']()}
  const layers=()=>p.locator('#charts .pane.selected .chart-layer')
+ const activate=async(row,selector)=>{
+  const group=row.locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," chart-layer-group ")]')
+  const toggle=group.locator('.chart-layer-menu-toggle')
+  if(await toggle.count()&&await toggle.getAttribute('aria-expanded')==='false')await toggle[desktop?'click':'tap']()
+  await row.locator(selector)[desktop?'click':'tap']()
+ }
+ const positioned=()=>p.waitForFunction(()=>{
+  const canvas=document.querySelector('#charts .pane.selected .canvas'),chart=window.__charts?.get(canvas),bar=canvas?.querySelector('.chart-layers')
+  if(!bar||!chart)return false
+  const rect=canvas.getBoundingClientRect(),header=canvas.closest('.pane').querySelector('.paneHeader').getBoundingClientRect(),body=canvas.parentElement.getBoundingClientRect()
+  if(getComputedStyle(bar).position!=='absolute'||Math.abs(body.top-header.bottom)>1||Math.abs(bar.getBoundingClientRect().height-rect.height)>1)return false
+  for(const group of bar.querySelectorAll('.chart-layer-group')){
+   const plot=chart.getDom(group.dataset.plotId,'main')?.getBoundingClientRect(),control=group.querySelector('.chart-layer-menu-toggle')??group.querySelector('.chart-layer'),r=control.getBoundingClientRect()
+   if(!plot||r.width<=0||r.height<=0||Math.abs(r.top-plot.top-3)>1.5||Math.abs(r.right-plot.right+3)>1.5||r.left<plot.left-1||r.bottom>plot.bottom+2)return false
+  }
+  return true
+ },null,{timeout:5000})
  const native=()=>p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...ch.getIndicatorByPaneId().values()].flatMap(m=>[...m.values()].map(i=>({name:i.name,visible:i.visible,params:i.calcParams})))})
  await p.goto(origin);await p.locator('#welcome-connect')[desktop?'click':'tap']();await ready()
- while(await layers().count())await layers().first().locator('.chart-layer-remove')[desktop?'click':'tap']()
+ while(await layers().count())await activate(layers().first(),'.chart-layer-remove')
  const names=await p.locator('#indicator option').evaluateAll(os=>os.filter(o=>o.value).map(o=>o.value))
  // Every supported indicator must actually appear, hide, show, disappear and stay deleted.
  await p.evaluate(()=>window.__originalChart=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')))
  for(const name of names){
-  await picker('indicator',name)
+  await picker('indicator',name);await positioned()
   assert.equal(await layers().count(),1);assert.equal((await saved()).panes[0].indicators[0].name,name)
   assert.equal((await native()).filter(i=>i.name.startsWith('PE_INST')).length,1)
-  await layers().locator('.chart-layer-visibility')[desktop?'click':'tap']()
+  await activate(layers(),'.chart-layer-visibility')
   assert.equal((await saved()).panes[0].indicators[0].visible,false);assert.equal((await native()).find(i=>i.name.startsWith('PE_INST')).visible,false)
-  await layers().locator('.chart-layer-visibility')[desktop?'click':'tap']()
+  await activate(layers(),'.chart-layer-visibility')
   assert.equal((await native()).find(i=>i.name.startsWith('PE_INST')).visible,true)
-  await layers().locator('.chart-layer-remove')[desktop?'click':'tap']()
+  await activate(layers(),'.chart-layer-remove')
   assert.equal((await saved()).panes[0].indicators.length,0);assert.equal((await native()).filter(i=>i.name.startsWith('PE_INST')).length,0);assert.equal(await layers().count(),0)
   assert.ok(await p.evaluate(()=>window.__originalChart===window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))))
   console.log('LIFECYCLE PASS',name)
  }
- await picker('indicator','MA');await picker('indicator','MA');await picker('indicator','RSI')
- await layers().nth(1).locator('.chart-layer-title')[desktop?'click':'tap']();await p.locator('#dialogBody input[type=text]').fill('7');await p.locator('#confirm')[desktop?'click':'tap']()
+ await picker('indicator','MA');await picker('indicator','MA');await picker('indicator','RSI');await positioned()
+ const groups=p.locator('#charts .pane.selected .chart-layer-group')
+ assert.equal(await groups.count(),2)
+ assert.equal(await groups.filter({has:p.locator('.chart-layer-menu-toggle')}).count(),1)
+ assert.equal(await p.locator('#charts .pane.selected .chart-layer-menu').isVisible(),false)
+ const sizes=desktop?[[1440,900],[1024,768]]:[[320,568],[390,844],[768,1024],[844,390]]
+ for(const [width,height] of sizes){await p.setViewportSize({width,height});await positioned();console.log('POSITION PASS',width,height)}
+ await p.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await positioned()
+
+ await activate(layers().nth(1),'.chart-layer-title');await p.locator('#dialogBody input[type=text]').fill('7');await p.locator('#confirm')[desktop?'click':'tap']()
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes[0].indicators[1].calcParams?.[0]===7);await ready()
- await layers().nth(0).locator('.chart-layer-remove')[desktop?'click':'tap']()
+ await activate(layers().nth(0),'.chart-layer-remove')
  assert.deepEqual((await saved()).panes[0].indicators.map(x=>x.name),['MA','RSI']);assert.equal((await saved()).panes[0].indicators[0].calcParams[0],7)
  await picker('indicator','EMA');assert.equal(new Set((await native()).filter(i=>i.name.startsWith('PE_INST')).map(i=>i.name)).size,3)
  await picker('chart','footprint');await p.waitForFunction(()=>document.querySelector('.observed-canvas'))
- assert.equal(await layers().count(),3);await layers().filter({has:p.locator('[aria-label^="移除指标 RSI"]')}).locator('.chart-layer-remove')[desktop?'click':'tap']()
+ assert.equal(await layers().count(),3);await activate(layers().filter({has:p.locator('[aria-label^="移除指标 RSI"]')}),'.chart-layer-remove')
  assert.deepEqual((await saved()).panes[0].indicators.map(x=>x.name),['MA','EMA'])
- await picker('chart','candles');await ready();assert.equal((await native()).filter(i=>i.name.startsWith('PE_INST')).length,2)
- await p.locator('#layout').selectOption('2');if(desktop)await p.locator('#charts .pane').nth(1).locator('.paneHeader').click({position:{x:14,y:12}});else await p.locator('#chart-tabs button').nth(1).tap();await ready();while(await layers().count())await layers().first().locator('.chart-layer-remove')[desktop?'click':'tap']();await picker('indicator','RSI')
+ await picker('chart','candles');await ready();await positioned();assert.equal((await native()).filter(i=>i.name.startsWith('PE_INST')).length,2)
+ await p.locator('#layout').selectOption('2');if(desktop)await p.locator('#charts .pane').nth(1).locator('.paneHeader').click({position:{x:14,y:12}});else await p.locator('#chart-tabs button').nth(1).tap();await ready();while(await layers().count())await activate(layers().first(),'.chart-layer-remove');await picker('indicator','RSI')
  if(desktop)await p.locator('#charts .pane').first().locator('.paneHeader').click({position:{x:14,y:12}});else await p.locator('#chart-tabs button').first().tap();await ready()
- await layers().first().locator('.chart-layer-remove')[desktop?'click':'tap']();assert.equal((await saved()).panes[1].indicators[0].name,'RSI')
+ await activate(layers().first(),'.chart-layer-remove');assert.equal((await saved()).panes[1].indicators[0].name,'RSI')
  // A comparison is a removable layer as well; remove it without altering indicators.
  if(!desktop)await p.locator('#mobile-more').tap();await p.locator('#compare-market')[desktop?'click':'tap']();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#confirm')[desktop?'click':'tap']()
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes[0].compares?.length===1);await ready()
- await layers().filter({has:p.locator('.chart-layer-remove[aria-label^="移除比较市场"]')}).locator('.chart-layer-remove')[desktop?'click':'tap']()
+ await activate(layers().filter({has:p.locator('.chart-layer-remove[aria-label^="移除比较市场"]')}),'.chart-layer-remove')
  assert.equal((await saved()).panes[0].compares.length,0);assert.equal((await saved()).panes[0].indicators.length,1)
- const before=await saved();await p.reload();await p.locator('#connect')[desktop?'click':'tap']();await ready();assert.deepEqual(await saved(),before)
+ const before=await saved();await p.reload();await p.locator('#connect')[desktop?'click':'tap']();await ready();await positioned();assert.deepEqual(await saved(),before)
  assert.deepEqual(errors,[]);console.log('PASS all '+names.length+' indicator lifecycle operations, duplicate-specific removal, restricted chart cleanup, independent panes, comparison removal, reload; JS errors=0')
  }finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})
