@@ -1,6 +1,6 @@
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet} from './wallet.mjs'
-import { workspaceJSON, workspaceKey, workspaceLimit } from '/workspace.mjs'
+
 
 initLocaleUI()
 const $ = id => document.getElementById(id)
@@ -108,6 +108,7 @@ $('logout').onclick = () => run(async () => {
 })
 
 $('save').onclick = () => run(async () => {
+  const {workspaceJSON,workspaceKey,workspaceLimit}=await import('/workspace.mjs')
   const raw = localStorage.getItem(workspaceKey)
   if (raw === null) return status(uiText('请先打开图表以建立浏览器工作区。'))
   if (new TextEncoder().encode(raw).length > workspaceLimit) throw new Error('workspace_too_large')
@@ -123,6 +124,7 @@ $('save').onclick = () => run(async () => {
 })
 
 $('load').onclick = () => run(async () => {
+  const {workspaceJSON,workspaceKey}=await import('/workspace.mjs')
   if (!confirm(uiFormat`用 ${session.username} 的账户工作区替换此浏览器的图表工作区？`)) return
   const before = localStorage.getItem(workspaceKey)
   const saved = await request('workspace')

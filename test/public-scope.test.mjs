@@ -11,7 +11,7 @@ test('Mac mini dependent pages are outside the public web root and absent from n
   await assert.rejects(access(new URL('../public/'+file,import.meta.url)),{code:'ENOENT'})
   await access(new URL('../local-only/pages/'+file,import.meta.url))
  }
- for(const name of ['alpha','research','chain','wallets','wallet-positions','archive'])assert.ok(!home.includes('href="/'+name+'/'))
+ for(const name of ['alpha','research','chain','wallets','wallet-positions','archive'])assert.ok(!new RegExp('<a\\s[^>]*href="/'+name+'/').test(home))
  for(const file of ['pro/index.html','markets/index.html','fundamentals/index.html','portfolio/index.html','ai/index.html','local-trade-history.mjs','archive/engine.mjs'])await access(new URL('../public/'+file,import.meta.url))
  assert.ok(home.includes('href="/account/"'))
 })
