@@ -1,5 +1,9 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "切换至浅色模式":["Switch to light mode","切換至淺色模式"],
+ "切换至深色模式":["Switch to dark mode","切換至深色模式"],
+ "展开自选栏":["Show watchlist","展開自選欄"],
+ "收起自选栏":["Hide watchlist","收起自選欄"],
  "使用 Google 账号登录":["Sign in with Google","使用 Google 帳號登入"],
  "Google 登录暂未启用。":["Google sign-in is not enabled yet.","Google 登入暫未啟用。"],
  "Google 登录失败或已取消，请重试。":["Google sign-in failed or was cancelled. Please try again.","Google 登入失敗或已取消，請重試。"],

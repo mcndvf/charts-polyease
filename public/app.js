@@ -327,7 +327,7 @@ function watchRender() {
     watchValues.set(coin,value)
     const remove = document.createElement('button')
     remove.textContent = '×'
-    remove.title = uiText('移除');remove.setAttribute('aria-label',uiText('移除')+' '+coin)
+    remove.title = uiText('移除自选')+' '+coin;remove.setAttribute('aria-label',remove.title)
     remove.onclick = event => {
       event.stopPropagation()
       state.watch = state.watch.filter(item => item !== coin)
@@ -346,7 +346,7 @@ function mobileReadout(m,lines){
  if(!m.mobileReading||!document.body.classList.contains('mobile-workspace'))return
  if(!m.readout){
   const box=document.createElement('section'),head=document.createElement('div'),body=document.createElement('div'),close=document.createElement('button')
-  box.className='mobile-chart-readout';head.className='mobile-readout-head';body.className='mobile-readout-values';head.append(uiText('数据窗口'));close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>clearMobileReadout(m);head.append(close);box.append(head,body);m.canvas.parentElement.append(box);m.readout=box;m.readoutBody=body
+  box.className='mobile-chart-readout';head.className='mobile-readout-head';body.className='mobile-readout-values';head.append(uiText('数据窗口'));close.type='button';close.textContent='×';close.title=uiText('关闭');close.setAttribute('aria-label',close.title);close.onclick=()=>clearMobileReadout(m);head.append(close);box.append(head,body);m.canvas.parentElement.append(box);m.readout=box;m.readoutBody=body
  }
  m.readout.hidden=false;m.readoutBody.replaceChildren(...lines.map(line=>{const el=document.createElement('div');el.textContent=line;return el}))
 }
@@ -389,7 +389,7 @@ function showDrawingQuick(m,id){
  const update=patch=>{if(m.drawings.update(id,patch))showDrawingQuick(m,id)}
  const color=document.createElement('input');color.type='color';color.value=d.color??palette().drawing;color.setAttribute('aria-label',uiText('线色'));color.onchange=()=>update({color:color.value});bar.append(color)
  const width=document.createElement('select');width.setAttribute('aria-label',uiText('线宽'));for(const v of [1,2,3,4])width.add(new Option(String(v),String(v)));width.value=d.width??1;width.onchange=()=>update({width:Number(width.value)});bar.append(width)
- const button=(text,title,run)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',uiText(title));b.onclick=run;bar.append(b)}
+ const button=(text,title,run)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.title=uiText(title);b.setAttribute('aria-label',b.title);b.onclick=run;bar.append(b)}
  button('⚙','编辑绘图',()=>{showDrawingQuick(m,null);editDrawings(id)})
  button(d.lock?'🔓':'🔒',d.lock?'解除锁定':'锁定',()=>update({lock:!d.lock}))
  button('⌫','删除绘图',()=>{m.drawings.remove(id);showDrawingQuick(m,null)})
@@ -838,9 +838,9 @@ function updateComparisonLegend(m){
   let host=b.parentElement?.classList.contains('compare-chip-host')?b.parentElement:null
   if(!host){host=document.createElement('div');host.className='compare-chip-host';host.append(b);const controls=document.createElement('div');controls.className='compare-hover-actions';for(const [glyph,action] of [['◉','visibility'],['⚙','edit'],['×','remove']]){const button=document.createElement('button');button.type='button';button.dataset.action=action;button.textContent=glyph;controls.append(button)}host.append(controls)}
   const hide=host.querySelector('[data-action=visibility]'),edit=host.querySelector('[data-action=edit]'),remove=host.querySelector('[data-action=remove]')
-  hide.title=uiText(setting.visible===false?'显示比较币种':'隐藏比较币种');hide.setAttribute('aria-label',hide.title+' '+comparisonLabel(setting));hide.onclick=()=>setComparisonVisibility(m,setting,setting.visible===false)
-  edit.title=uiText('编辑比较币种');edit.setAttribute('aria-label',edit.title+' '+comparisonLabel(setting));edit.onclick=()=>b.click()
-  remove.title=uiText('移除比较市场');remove.setAttribute('aria-label',remove.title+' '+comparisonLabel(setting));remove.onclick=()=>{const at=charts.indexOf(m);pane.compares=pane.compares.filter(c=>c!==setting);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(at)}
+  hide.title=uiText(setting.visible===false?'显示比较币种':'隐藏比较币种');hide.title+=' '+comparisonLabel(setting);hide.setAttribute('aria-label',hide.title);hide.onclick=()=>setComparisonVisibility(m,setting,setting.visible===false)
+  edit.title=uiText('编辑比较币种');edit.title+=' '+comparisonLabel(setting);edit.setAttribute('aria-label',edit.title);edit.onclick=()=>b.click()
+  remove.title=uiText('移除比较市场');remove.title+=' '+comparisonLabel(setting);remove.setAttribute('aria-label',remove.title);remove.onclick=()=>{const at=charts.indexOf(m);pane.compares=pane.compares.filter(c=>c!==setting);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(at)}
   wanted.push(host)
  }
  if(legend.children.length!==wanted.length||wanted.some((b,i)=>legend.children[i]!==b))legend.replaceChildren(...wanted)
@@ -1042,8 +1042,9 @@ function applyGrid(){
  place()
 }
 $('layout-view').onchange=e=>{state.layoutGeometry={...(state.layoutGeometry??defaultGeometry(state.layout)),view:e.target.value};focusedPane=null;applyGrid();persist()}
-$('watch-toggle').onclick=()=>{watchCollapsed=!watchCollapsed;document.body.classList.toggle('watch-collapsed',watchCollapsed);$('watch-toggle').setAttribute('aria-pressed',String(watchCollapsed));try{localStorage.setItem('charts.watch.collapsed',watchCollapsed?'1':'0')}catch{};applyGrid()}
-document.body.classList.toggle('watch-collapsed',watchCollapsed);$('watch-toggle').setAttribute('aria-pressed',String(watchCollapsed))
+function updateWatchToggle(){const b=$('watch-toggle');b.title=uiText(watchCollapsed?'展开自选栏':'收起自选栏');b.setAttribute('aria-label',b.title);b.textContent=watchCollapsed?'⇤':'⇥';b.setAttribute('aria-pressed',String(watchCollapsed))}
+$('watch-toggle').onclick=()=>{watchCollapsed=!watchCollapsed;document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle();try{localStorage.setItem('charts.watch.collapsed',watchCollapsed?'1':'0')}catch{};applyGrid()}
+document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle()
 let layoutResizeFrame=0
 addEventListener('resize',()=>{cancelAnimationFrame(layoutResizeFrame);layoutResizeFrame=requestAnimationFrame(()=>{if(charts.length)applyGrid()})})
 function movePane(i,target){
@@ -1142,7 +1143,7 @@ function render() {
     head.append(title,compareButton)
     const handle=document.createElement('button');handle.type='button';handle.className='pane-reorder';handle.textContent='⋮⋮';handle.disabled=count<2;handle.title=uiText('拖动交换图表位置');handle.setAttribute('aria-label',handle.title)
     head.prepend(handle)
-    const periodControl=document.createElement('select');periodControl.className='pane-period';periodControl.setAttribute('aria-label',uiText('周期'))
+    const periodControl=document.createElement('select');periodControl.className='pane-period';periodControl.title=uiText('周期');periodControl.setAttribute('aria-label',periodControl.title)
     if(pane.customMinutes)periodControl.add(new Option(periodLabel(pane),'custom'))
     for(const p of periods)periodControl.add(new Option(p,p));periodControl.value=pane.customMinutes?'custom':pane.period
     periodControl.onchange=()=>{selectPane(i);if(periodControl.value!=='custom')changePeriod(periodControl.value)}
@@ -1794,7 +1795,7 @@ function openComparisonPicker(i=active){
   list.replaceChildren(...ordered.map(coin=>{const l=document.createElement('label'),c=document.createElement('input'),text=document.createElement('span');c.type='checkbox';c.checked=chosen.has(coin);c.dataset.compareCoin=coin;c.setAttribute('aria-label',coin);text.append(marketRowContent(coin),marketVolume(coin));c.onchange=()=>{if(c.checked&&chosen.size>=limit){c.checked=false;notice(uiText('最多9个比较币种'),true);return}c.checked?chosen.add(coin):chosen.delete(coin);update()};l.append(c,text);return l}))
   update()
  }
- for(const c of pane.compares??[]){const row=document.createElement('div'),name=document.createElement('button'),toggle=document.createElement('button'),del=document.createElement('button');row.className='comparison-manage-row';name.type=toggle.type=del.type='button';name.textContent=comparisonLabel(c);name.style.borderLeft='4px solid '+c.color;name.onclick=()=>{switchComparisonDialog(()=>editComparison(i,c))};toggle.textContent=uiText(c.visible===false?'显示':'隐藏');toggle.onclick=()=>{setComparisonVisibility(m,c,c.visible===false);toggle.textContent=uiText(c.visible===false?'显示':'隐藏')};del.textContent='×';del.setAttribute('aria-label',uiText('移除比较市场')+' '+comparisonLabel(c));del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(x=>x!==c);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};row.append(name,toggle,del);existing.append(row)}
+ for(const c of pane.compares??[]){const row=document.createElement('div'),name=document.createElement('button'),toggle=document.createElement('button'),del=document.createElement('button');row.className='comparison-manage-row';name.type=toggle.type=del.type='button';name.textContent=comparisonLabel(c);name.style.borderLeft='4px solid '+c.color;name.onclick=()=>{switchComparisonDialog(()=>editComparison(i,c))};toggle.textContent=uiText(c.visible===false?'显示':'隐藏');toggle.onclick=()=>{setComparisonVisibility(m,c,c.visible===false);toggle.textContent=uiText(c.visible===false?'显示':'隐藏')};del.textContent='×';del.title=uiText('移除比较市场')+' '+comparisonLabel(c);del.setAttribute('aria-label',del.title);del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(x=>x!==c);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};row.append(name,toggle,del);existing.append(row)}
  const advanced=document.createElement('button');advanced.id='compare-advanced';advanced.type='button';advanced.textContent=uiText('高级比较设置 / 本地行情');advanced.onclick=()=>{switchComparisonDialog(()=>{selectPane(i);openAdvancedComparison()})}
  wrap.append(existing,search,filters,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
  showDialog(uiText('添加比较币种'),wrap,()=>{
@@ -1882,7 +1883,7 @@ function openMarketSearch({watch=false,initial=''}={}){
   for(const [i,e] of results.entries()){
    const row=document.createElement('div');row.className='market-result';row.classList.toggle('market-highlight',i===highlight);row.dataset.coin=e.coin
    const chooseBtn=document.createElement('button');chooseBtn.type='button';chooseBtn.className='market-choose';chooseBtn.dataset.marketCoin=e.coin;chooseBtn.setAttribute('aria-label',e.coin+' '+marketDescription(e.coin));chooseBtn.append(marketRowContent(e.coin),marketVolume(e.coin));chooseBtn.onclick=()=>choose(e.coin)
-   const star=document.createElement('button');star.type='button';star.className='market-star';const saved=state.watch.includes(e.coin);star.textContent=saved?'★':'☆';star.setAttribute('aria-pressed',String(saved));star.setAttribute('aria-label',uiText(saved?'移除自选':'加入自选')+' '+e.coin);star.onclick=()=>toggle(e.coin)
+   const star=document.createElement('button');star.type='button';star.className='market-star';const saved=state.watch.includes(e.coin);star.textContent=saved?'★':'☆';star.setAttribute('aria-pressed',String(saved));star.title=uiText(saved?'移除自选':'加入自选')+' '+e.coin;star.setAttribute('aria-label',star.title);star.onclick=()=>toggle(e.coin)
    row.append(chooseBtn,star);list.append(row)
   }
   status.textContent=(catalogState.loading?uiText('正在加载市场目录')+' · ':catalogState.failed.length?uiText('部分市场目录不可用')+' '+catalogState.failed.join(', ')+' · ':'')+results.length+' '+uiText('个市场')+(results.length?' · '+uiText('24小时成交额快照'):' · '+uiText('没有匹配市场'))
@@ -1938,6 +1939,7 @@ function applyPaneVisualTheme(m,resetTheme=false){
 function applyVisualTheme(){
  document.body.classList.toggle('light',state.theme==='light')
  $('theme').textContent=state.theme==='dark'?'☀':'☾'
+ $('theme').title=uiText(state.theme==='dark'?'切换至浅色模式':'切换至深色模式');$('theme').setAttribute('aria-label',$('theme').title)
  document.body.dataset.direction=directionPalette
  const p=palette()
  for(const [key,value] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,'risk':p.risk,'reward':p.reward}))document.body.style.setProperty('--'+key,value)

@@ -78,7 +78,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
     const item=mk('article',''),title=mk('button',row.market.coin,()=>openMarket(row.market.coin)),state=mk('span',row.hit===true?l('Matched','符合','符合'):row.hit===false?l('Not matched','不符合','不符合'):l('Unknown','未知','未知'));
     title.disabled=row.market.id.startsWith('unavailable:');
     const detail=mk('details',''),summary=mk('summary',l('Evidence','證據','证据')),pre=mk('pre',JSON.stringify({state:row.state,time:row.time,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2));detail.append(summary,pre);
-    const watch=mk('button','＋',()=>addWatch(row.market.coin));watch.setAttribute('aria-label',l('Add to watchlist','加入自選','加入自选'));watch.disabled=title.disabled;
+    const watch=mk('button','＋',()=>addWatch(row.market.coin));watch.title=l('Add to watchlist','加入自選','加入自选')+' '+row.market.coin;watch.setAttribute('aria-label',watch.title);watch.disabled=title.disabled;
     item.dataset.hit=String(row.hit);item.append(title,state,watch,detail);item.hidden=$('v3-panel-matched').checked&&row.hit!==true;output.append(item);
     status.textContent=processed+'/'+entries.length+' · '+l('Matched','符合','符合')+' '+matched+' · '+l('Unknown','未知','未知')+' '+unknown;
    }});

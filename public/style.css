@@ -691,3 +691,11 @@ body.light .paneHeader .pane-group[data-sync-group="D"]{--group-color:#7544a7}
 #chart-share-instructions p:last-child{margin-bottom:0}
 #chart-share-instructions strong{color:var(--text)}
 .share-actions [hidden],#chart-share-instructions[hidden]{display:none!important}
+
+/* Workspace icon feedback: use existing theme tokens; no layout shifts. */
+@media (hover:hover) and (pointer:fine){
+ .paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-share-x,.pane-reorder):not(:disabled):hover,
+ :is(.market-star,.ux-star,.chart-layer-remove,.chart-layer-visibility,.compare-hover-actions button,#ux-close,#connection-close,#mobile-tools-close):not(:disabled):hover{background:var(--ux-active);color:var(--ux-accent);border-radius:5px}
+}
+.paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-share-x,.pane-reorder):focus-visible,
+ :is(.market-star,.ux-star,.chart-layer-remove,.chart-layer-visibility,.compare-hover-actions button):focus-visible{outline:2px solid var(--ux-accent);outline-offset:-2px;border-radius:5px}

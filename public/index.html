@@ -25,9 +25,9 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://chats.polyease.app/#website", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}, {"@type": "WebApplication", "name": "PolyEase Charts", "url": "https://chats.polyease.app/", "applicationCategory": "FinanceApplication", "operatingSystem": "Web browser", "description": "浏览 BTC、ETH、SOL 等 Hyperliquid 永续行情，使用多图布局、技术指标、绘图、钱包成交标记和历史回放。无需钱包即可查看行情。", "inLanguage": ["en", "zh-Hans", "zh-Hant"]}]}</script><link rel="icon" type="image/x-icon" href="/favicon.ico?release=4f1a8e4">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?release=4f1a8e4">
-  <link rel="stylesheet" href="/style.css?v=share-confirm-1">
+  <link rel="stylesheet" href="/style.css?v=icon-hints-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=a31e1191bb3b6935854a"></script>
+  <script type="module" src="/workspace.bundle.js?v=4c470df7db27f8c8e421"></script>
 </head>
 <body>
   <header>
@@ -74,7 +74,7 @@
       <div id="chart-context" role="menu" aria-label="图表右键菜单" hidden></div><div id="chart-welcome" class="chart-welcome" hidden><div><span class="welcome-kicker">POLYEASE CHARTS</span><h2>从一张图开始</h2><p>连接真实行情，选择市场和周期，即可添加指标或在图上绘制趋势线。</p><button id="welcome-connect" class="primary">查看实时行情</button><button id="welcome-tools">浏览图表工具</button><small>浏览器直接连接交易所，无需账户或钱包。</small></div></div>
       <aside class="watch">
         <div class="watchHead">
-          <b>自选列表</b><button id="add" aria-label="添加自选标的">＋</button><button id="import">导入</button>
+          <b>自选列表</b><button id="add" aria-label="添加自选标的" title="添加自选标的">＋</button><button id="import">导入</button>
           <input type="file" id="file" accept=".csv,.txt" hidden>
         </div>
         <div class="tableHead"><span>标的 / 场所</span><span id="quoteKind">中间价 · 离线</span></div>
@@ -94,7 +94,7 @@
       <button id="mobile-more" aria-expanded="false"><span aria-hidden="true">⋯</span>更多</button>
     </div>
     <div id="mobile-tools-scrim" hidden></div>
-    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭">×</button></div><div id="mobile-tools-body"></div></section>
+    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭" title="关闭">×</button></div><div id="mobile-tools-body"></div></section>
   </div>
   <section id="view-research" class="analysis-panel" role="tabpanel" aria-labelledby="tab-research" hidden>
     <h1>历史研究</h1>
@@ -159,13 +159,13 @@
     <a href="/source/">软件许可</a><span id="clock"></span>
   </footer>
   <dialog id="ux-picker" class="ux-picker" aria-labelledby="ux-picker-title">
-    <div class="picker-top"><h3 id="ux-picker-title">查找功能</h3><button id="ux-close" aria-label="关闭">×</button></div>
+    <div class="picker-top"><h3 id="ux-picker-title">查找功能</h3><button id="ux-close" aria-label="关闭" title="关闭">×</button></div>
     <input id="ux-search" type="search" autocomplete="off" placeholder="搜索工具、图表类型或操作…" aria-label="查找功能">
     <div id="ux-tabs" role="group" aria-label="分类"><button data-ux-tab="all">全部</button><button data-ux-tab="drawing">绘图</button><button data-ux-tab="chart">图表类型</button><button data-ux-tab="indicator">指标</button><button data-ux-tab="action">操作</button><button data-ux-tab="market">市场</button></div>
     <div id="ux-results"></div><div class="picker-footer"><span>↑ ↓ 选择 · Enter 执行 · Esc 关闭</span><span>★ 收藏</span></div>
   </dialog>
   <dialog id="connection-dialog" aria-labelledby="connection-title">
-    <div class="connection-head"><strong id="connection-title">连接钱包</strong><button id="connection-close" type="button" aria-label="关闭">×</button></div>
+    <div class="connection-head"><strong id="connection-title">连接钱包</strong><button id="connection-close" type="button" aria-label="关闭" title="关闭">×</button></div>
     <div id="connection-body"></div>
   </dialog>
   <dialog id="dialog">
@@ -176,7 +176,7 @@
     </form>
   </dialog>
   <dialog id="chart-share-dialog" aria-labelledby="chart-share-title">
-    <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭">×</button></form>
+    <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭" title="关闭">×</button></form>
     <img id="chart-share-preview" alt="图表分享预览">
     <label for="chart-share-text">分享文字</label><textarea id="chart-share-text" rows="3"></textarea>
     <div id="chart-share-instructions" hidden>
