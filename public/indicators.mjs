@@ -1,4 +1,4 @@
-export const INDICATOR_VERSION = '1.1.0'
+export const INDICATOR_VERSION = '1.2.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -19,6 +19,12 @@ export const indicatorDefinitions = Object.freeze({
   OBV: definition('obv', 'OBV (segment seed 0)', [], 0, 0),
   STOCH: definition('stoch', 'Stochastic', [14, 3, 3], 3, 3),
   VWAP: definition('vwap', 'VWAP (UTC-day HLC3)', [], 0, 0),
+  AO: definition('ao', 'Awesome Oscillator', [5,34], 2, 2),
+  BIAS: definition('bias', 'BIAS %', [6,12,24], 8),
+  BBI: definition('bbi', 'BBI', [3,6,12,24], 4, 4),
+  MTM: definition('mtm', 'Momentum', [12,6], 2, 2),
+  PSY: definition('psy', 'PSY %', [12,6], 2, 2),
+  WR: definition('wr', 'Williams %R', [6,10,14], 8),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
 })
 
@@ -90,6 +96,26 @@ function calculateSegment(rows, kind, params) {
       histogram: signal[i] === undefined ? undefined : value - signal[i],
     }))
   }
+  if (kind === 'ao') {
+    const midpoint=rows.map(r=>(r.high+r.low)/2)
+    const a=average(midpoint,params[0]),b=average(midpoint,params[1])
+    return rows.map((_,i)=>({ao:a[i]===undefined||b[i]===undefined?undefined:a[i]-b[i]}))
+  }
+  if (kind === 'bbi') {
+    const means=params.map(n=>average(closes,n))
+    return rows.map((_,i)=>{
+      const values=means.map(a=>a[i])
+      return {bbi:values.every(Number.isFinite)?values.reduce((a,b)=>a+b,0)/4:undefined}
+    })
+  }
+  if (kind === 'mtm'||kind === 'psy') {
+    const [n,m]=params
+    // PSY retains the existing chart convention: first bar is not an up day.
+    const raw=kind==='mtm'?closes.map((v,i)=>i<n?undefined:v-closes[i-n]):
+      average(closes.map((v,i)=>i&&v>closes[i-1]?100:0),n)
+    const smooth=average(raw,m)
+    return raw.map((v,i)=>({[kind]:v,[kind==='mtm'?'maMtm':'maPsy']:smooth[i]}))
+  }
   if (kind === 'obv') {
     let total = 0
     return rows.map((r,i)=>({p0: total += i ? Math.sign(r.close-rows[i-1].close)*r.volume : 0}))
@@ -135,6 +161,12 @@ function calculateSegment(rows, kind, params) {
   params.forEach((period, parameterIndex) => {
     let values
     switch (kind) {
+      case 'bias': values = average(closes,period).map((v,i)=>v===undefined||v===0?undefined:100*(closes[i]-v)/v); break
+      case 'wr': values = rows.map((r,i)=>{
+        if(i+1<period)return undefined
+        const w=rows.slice(i-period+1,i+1),hi=Math.max(...w.map(x=>x.high)),lo=Math.min(...w.map(x=>x.low))
+        return hi===lo?0:100*(r.close-hi)/(hi-lo)
+      });break
       case 'wma': values = closes.map((v,i)=>i+1<period?undefined:closes.slice(i-period+1,i+1).reduce((a,b,j)=>a+b*(j+1),0)/(period*(period+1)/2)); break
       case 'roc': values = closes.map((v,i)=>i<period||closes[i-period]===0?undefined:100*(v/closes[i-period]-1)); break
       case 'sma': values = average(closes, period); break
@@ -165,6 +197,9 @@ export function calculateIndicator(rows, name, params, interval) {
 }
 
 function figures(kind, params) {
+  if (kind === 'ao') return [{key:'ao',title:'AO: ',type:'bar',baseValue:0}]
+  if (kind === 'bbi') return [{key:'bbi',title:'BBI: ',type:'line'}]
+  if (kind === 'mtm'||kind === 'psy') return [kind,kind==='mtm'?'maMtm':'maPsy'].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'macd') return [
     { key: 'macd', title: 'MACD: ', type: 'line' },
     { key: 'signal', title: 'Signal: ', type: 'line' },
