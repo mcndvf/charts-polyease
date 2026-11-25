@@ -2,7 +2,7 @@ import { calculateIndicator, INDICATOR_VERSION } from '../indicators.mjs'
 
 import { strategySignal } from '../research.mjs'
 
-export const PORTFOLIO_VERSION = '1.3.0'
+export const PORTFOLIO_VERSION = '1.4.0'
 export const CANDIDATES = Object.freeze([[3, 8], [5, 13], [8, 21]].map(Object.freeze))
 export const WARMUP_BARS = Math.max(...CANDIDATES.map(([, slow]) => slow))
 export const MAX_FOLDS = 20
@@ -93,7 +93,7 @@ function simulateSleeve(rows, settings, initialCash, { start, end }, averages, s
     if (!averages) continue
     const previous = averages[i - 1]
     const current = averages[i]
-    const {enter,exit}=strategySignal(strategy,previous,current,row)
+    const {enter,exit}=typeof strategy==='function'?strategy(i,row):strategySignal(strategy,previous,current,row)
     if (!position && enter) pending='buy'
     if (position && exit) pending='sell'
   }
@@ -143,8 +143,38 @@ function evaluate(history, settings, window, candidate) {
   return { ...summarize(equity, settings.capital), equity, assets }
 }
 
+// Carry state across adjacent OOS windows; the preceding window's pending
+// close signal fills at the next open even if the selected strategy changes.
+// Each new strategy's indicators use only its own causal warm-up and test bars.
+function continuousOos(history,settings,selections){
+ const start=WARMUP_BARS+settings.trainBars,end=start+selections.length*settings.testBars;
+ const allocation=settings.capital/history.assets.length;
+ function simulate(benchmark){
+  const equity=Array(end-start).fill(0);
+  const assets=history.assets.map(({coin,rows,funding})=>{
+   let signals;
+   if(!benchmark){
+    signals=Array(end);
+    for(const [j,c] of selections.entries()){
+     const a=start+j*settings.testBars,b=a+settings.testBars,w=a-WARMUP_BARS;
+     const sample=rows.slice(w,b),params=['SMA','EMA'].includes(c.strategy)?c.parameters:[c.parameters[1]];
+     const values=calculateIndicator(sample,c.strategy,params,history.interval);
+     for(let i=a;i<b;i++)signals[i]=strategySignal(c.strategy,values[i-w-1],values[i-w],rows[i]);
+    }
+   }
+   const {equity:values,...account}=simulateSleeve(rows,settings,allocation,{start,end},signals,signals?i=>signals[i]:undefined,settings.fundingMode==='hourly'?funding:undefined);
+   values.forEach((v,i)=>equity[i]+=v);
+   return {coin,...summarize(values,allocation),...account};
+  });
+  return {...summarize(equity,settings.capital),equity,assets};
+ }
+ const rows=history.assets[0].rows;
+ return {firstOpen:rows[start].timestamp,lastClose:rows[end-1].closeTime,bars:end-start,policy:'Carry cash, positions, accrued funding and pending next-open signals across adjacent OOS windows; no rebalance or forced exit at parameter changes.',strategy:simulate(false),benchmark:simulate(true)};
+}
+
 export function runWalkForward(history, settings) {
   validateSettings(settings)
+  if(settings.continuous!==undefined&&typeof settings.continuous!=='boolean')throw Error('Invalid continuous mode');
   const fundingMode=settings.fundingMode??'off'
   if(!['off','hourly'].includes(fundingMode))throw Error('Invalid funding mode')
   if(fundingMode==='hourly'&&(history.interval!==3600000||history.assets.some(a=>!a.fundingSha256||a.funding?.length!==a.rows.length||a.funding.some((f,i)=>f.timestamp!==a.rows[i].timestamp||!Number.isFinite(f.rate)||Math.abs(f.rate)>1||!Number.isFinite(f.markPrice)||f.markPrice<=0))))throw Error('Complete explicit hourly funding history is required for every asset')
@@ -185,6 +215,7 @@ export function runWalkForward(history, settings) {
     allocation: settings.capital / history.assets.length,
     snapshots: history.assets.map(({ coin, id, metadata, fundingSha256 }) => ({ coin, id, metadata,...(fundingMode==='hourly'?{fundingSha256}: {}) })),
     selections, folds,
+    ...(settings.continuous?{continuous:continuousOos(history,settings,selections)}:{}),
     oos: { strategyMeanReturn, benchmarkMeanReturn, meanExcessReturn: strategyMeanReturn - benchmarkMeanReturn },
   }
 }

@@ -18,3 +18,18 @@ test('local archive persists distinct vintages, as-of cutoff, dedup and exact ag
 test('local archive rejects invalid future input and cap without partial write',async()=>{
  const db=createLocalHistory({now:()=>t+7*m,maxBytes:10});try{await assert.rejects(db.add(JSON.stringify(p)),/storage limit/);assert.equal(db.list().bytes,0);await assert.rejects(db.add(JSON.stringify({...p,retrievedAt:t+8*m})));assert.equal(db.list().series.length,0)}finally{db.close()}
 });
+
+test('local shared history API exposes only exact as-of reads and aggregation',async()=>{
+ const {startLocalHistoryServer}=await import('../services/data/local-history-server.mjs');
+ const store=createLocalHistory({now:()=>t+7*m}),r=await store.add(JSON.stringify(p));
+ const {server,origin}=await startLocalHistoryServer({store,port:0});
+ try{
+  const params=new URLSearchParams({series:r.series,asof:String(r.captured)});
+  assert.equal((await fetch(origin+'/history/list')).status,200);
+  assert.equal((await (await fetch(origin+'/history/asof?'+params)).json()).digest,r.digest);
+  assert.equal((await (await fetch(origin+'/history/aggregate?'+params+'&period=5m')).json()).rows[0].close,15);
+  params.set('asof',String(r.captured-1));assert.equal((await fetch(origin+'/history/asof?'+params)).status,404);
+  assert.equal((await fetch(origin+'/history/list',{method:'POST'})).status,405);
+  assert.equal((await fetch(origin+'/history/list',{headers:{Origin:'https://example.invalid'}})).status,403);
+ }finally{await new Promise(r=>server.close(r));store.close()}
+});

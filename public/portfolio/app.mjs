@@ -15,7 +15,7 @@ const dollars = new Intl.NumberFormat('en-US', {
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 const points = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const units = new Intl.NumberFormat('en-US', { maximumFractionDigits: 12 })
-let history
+let history,report
 let loadId = 0
 
 function status(id, message, error = false) {
@@ -69,7 +69,7 @@ async function readFiles(files) {
 
 async function selectHistory(read, label) {
   const id = ++loadId
-  history = undefined
+  history = report = undefined
   $('run').disabled = true
   $('results').hidden = true
   status('run-status', '')
@@ -97,6 +97,8 @@ $('use-fixture').addEventListener('click', () => {
 })
 
 function renderResults(result) {
+  report=result;$('continuous-result').hidden=!result.continuous;
+  if(result.continuous){const {strategy,benchmark}=result.continuous;$('continuous-metrics').replaceChildren(metric('Continuous strategy return',percent.format(strategy.totalReturn)),metric('Continuous benchmark return',percent.format(benchmark.totalReturn)),metric('Continuous strategy drawdown',percent.format(strategy.maxDrawdown)),metric('Continuous ending equity',dollars.format(strategy.endingEquity)))}
   const { settings, allocation, folds, selections, oos, snapshots, unusedTailBars, warmupBars } = result
   $('result-context').textContent = [
     `${dollars.format(allocation)} per asset at each fold start`,
@@ -140,12 +142,12 @@ $('research-form').addEventListener('submit', event => {
   if (!history) return
   const fields = new FormData(event.currentTarget)
   const settings = Object.fromEntries(Array.from(fields, ([key, value]) =>
-    [key, ['ambiguity','strategyFamily','fundingMode'].includes(key) ? value : Number(value)]))
+    [key, key==='continuous'?value==='on':['ambiguity','strategyFamily','fundingMode'].includes(key) ? value : Number(value)]))
   try {
     renderResults(runWalkForward(history, settings))
     status('run-status', 'Walk-forward run complete.')
   } catch (error) {
-    $('results').hidden = true
+    report=undefined;$('results').hidden = true
     status('run-status', error.message, true)
   }
 })
@@ -202,3 +204,5 @@ window.addEventListener('storage', event => {
 })
 refreshPaper()
 void selectHistory(() => fixture, 'Synthetic fixture')
+
+$('export-report').onclick=()=>{if(!report)return;const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='continuous-portfolio-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};

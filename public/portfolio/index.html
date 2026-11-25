@@ -41,7 +41,7 @@
           <label>Strategy family<select name="strategyFamily"><option value="SMA">SMA (original default)</option><option value="EMA">EMA</option><option value="RSI">RSI 30/70</option><option value="DONCHIAN">Donchian</option><option value="ALL">All four families</option></select></label><label>Starting capital (USD)<input name="capital" type="number" min="1" max="1000000000000" step="any" value="10000" required></label>
           <label>Train bars<input name="trainBars" type="number" min="2" max="5000" value="72" required></label>
           <label>Test bars<input name="testBars" type="number" min="2" max="5000" value="24" required></label>
-          <label>Funding costs<select name="fundingMode"><option value="off">Off (not modeled)</option><option value="hourly">Explicit hourly settlements</option></select></label><label>Fee (bps per side)<input name="feeBps" type="number" min="0" max="1000" step="any" value="10" required></label>
+          <label>Continuous OOS<select name="continuous"><option value="off">Off (independent windows)</option><option value="on">Also calculate continuous portfolio</option></select></label><label>Funding costs<select name="fundingMode"><option value="off">Off (not modeled)</option><option value="hourly">Explicit hourly settlements</option></select></label><label>Fee (bps per side)<input name="feeBps" type="number" min="0" max="1000" step="any" value="10" required></label>
           <label>Slippage (bps per side)<input name="slippageBps" type="number" min="0" max="1000" step="any" value="5" required></label>
           <label>Stop loss (% · 0 disables)<input name="stopPct" type="number" min="0" step="any" value="0" required></label>
           <label>Target (% · 0 disables)<input name="targetPct" type="number" min="0" step="any" value="0" required></label>
@@ -67,7 +67,7 @@
             <tbody id="asset-results"></tbody>
           </table></div>
         </details>
-        <h3>Training parameter selection</h3>
+        <section id="continuous-result" hidden><h3>Continuous OOS portfolio</h3><p class="muted">Initial allocation once; cash, holdings, accrued funding and next-open signals carry across test windows. Training selection still uses only preceding data. No forced rebalancing.</p><div id="continuous-metrics" class="metrics"></div><button id="export-report" type="button">Export complete research result</button></section><h3>Training parameter selection</h3>
         <p class="muted">Highest train return wins. Ties go to the first candidate in table order.</p>
         <div class="table-scroll"><table>
           <caption>Training folds and candidate returns</caption>

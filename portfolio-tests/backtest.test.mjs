@@ -214,3 +214,16 @@ test('funding charges carried position before exit and reconciles realized trade
  assert.equal(a.fundingEvents.length,2);assert.deepEqual(a.fundingEvents.map(e=>e.timestamp),[at(testStart+2),at(testStart+3)]);
  closeTo(t.quantity,25);closeTo(t.fundingPnl,-5);closeTo(t.net,-55);closeTo(a.endingCash,445);assert.equal(a.openFundingPnl,0);
 });
+
+test('continuous OOS carries boundary signal and holdings; independent windows unchanged',async()=>{
+ const bars=makeBars(testStart+8,{[testStart+3]:{close:20},[testStart+4]:{open:20,close:20},[testStart+5]:{open:20,close:20},[testStart+6]:{open:20,close:20},[testStart+7]:{open:20,close:20}});
+ const h=await history(bars),base=runWalkForward(h,settings),r=runWalkForward(h,{...settings,continuous:true});
+ assert.deepEqual(r.folds,base.folds);assert.deepEqual(r.selections,base.selections);
+ assert.equal(r.continuous.bars,8);assert.equal(r.continuous.strategy.assets[0].openPosition.entryTime,at(testStart+4));assert.equal(r.continuous.strategy.assets[0].openPosition.quantity,25);
+ assert.equal(r.continuous.benchmark.assets[0].openPosition.entryTime,at(testStart));assert.equal(r.continuous.benchmark.endingEquity,1500);
+ const single=runWalkForward(await history(bars.slice(0,testStart+4)),{...settings,continuous:true});
+ assert.deepEqual(single.continuous.strategy,single.folds[0].strategy);assert.deepEqual(single.continuous.benchmark,single.folds[0].benchmark);
+ const revised=bars.map((r,i)=>i>=testStart+4?{...r,open:30,close:30,high:30,low:30}:r);
+ const future=runWalkForward(await history(revised),{...settings,continuous:true});
+ assert.deepEqual(future.selections[0],r.selections[0]);assert.deepEqual(future.continuous.strategy.equity.slice(0,4),r.continuous.strategy.equity.slice(0,4));
+});
