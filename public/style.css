@@ -414,3 +414,14 @@ body.mobile-workspace .paneHeader .pane-share-x{width:32px;min-height:32px}
 body.mobile-workspace .share-actions a,body.mobile-workspace .share-actions button{min-height:44px}
 
 #draw .draw-text-shortcut{font:600 19px system-ui,sans-serif}
+
+#v3-workspace-panel{border-top:1px solid var(--line);padding:8px;overflow-wrap:anywhere}
+#v3-workspace-panel>summary{cursor:pointer;font-weight:650;padding:6px 0}
+.v3-panel-controls{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.v3-panel-controls select{width:100%;min-width:0}.v3-panel-controls a,#v3-panel-events a{color:var(--text);text-decoration:underline}
+#v3-panel-status{font-size:12px;color:var(--muted)}
+#v3-panel-results{max-height:38vh;overflow:auto}
+#v3-panel-results article{border-bottom:1px solid var(--line);padding:5px 0}
+#v3-panel-results article>span{margin:0 4px}#v3-panel-results article[data-hit=true]>span{color:#169c83}
+#v3-panel-results pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+#v3-panel-events{max-height:24vh;overflow:auto}#v3-panel-events a{display:block;font-size:12px;padding:6px 0}

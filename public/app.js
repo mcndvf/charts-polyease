@@ -2,6 +2,7 @@ import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE
 import {chartPalette,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {drawingOperand} from './v3/rules.mjs'
+import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
 import {initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "./i18n/runtime.mjs"
@@ -1985,3 +1986,8 @@ async function openScannerMarket(){
  }catch(e){notice(uiText('标的列表获取失败：')+e.message,true)}
 }
 void openScannerMarket()
+
+mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,openMarket:coin=>{
+ known.add(coin);changeCoin(coin);
+ if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}
+},addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})

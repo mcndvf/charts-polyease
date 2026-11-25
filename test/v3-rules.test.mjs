@@ -427,3 +427,31 @@ test('unreconstructible closed-window outage after restart does not manufacture 
  assert.equal(s.list(1).events.length,0);
  }finally{db.close()}
 });
+import {createPaperReplay} from '../public/v3/paper-replay.mjs';
+test('manual paper replay fills only after next bar becomes observable and charges both sides',()=>{
+ const bars=Array.from({length:6},(_,i)=>({timestamp:i*H,open:100+i*10,close:100+i*10,high:101+i*10,low:99+i*10,confirmed:true,availableAt:(i+1)*H}));
+ const p=createPaperReplay({asset:'BTC',period:'1h',rows:bars,initialTime:H});
+ p.submit('long',{notional:1200,feeBps:10,slippageBps:0});assert.equal(p.state().position,null);
+ p.advance(2*H);assert.equal(p.state().position,null);assert.equal(p.state().pending.target,2*H);
+ p.advance(3*H);assert.equal(p.state().position.entry,120);assert.equal(p.state().position.quantity,10);
+ p.submit('exit');p.advance(5*H);const s=p.state();assert.equal(s.position,null);assert.equal(s.trades[0].exit,140);assert.ok(Math.abs(s.realizedBeforeFunding-197.4)<1e-8);assert.equal(s.netAfterFunding,null);
+ assert.throws(()=>p.advance(H),/rewinding/);
+});
+test('paper replay never fills from missing, provisional or late data',()=>{
+ const rows=[{timestamp:2*H,open:100,close:100,high:101,low:99,confirmed:true,availableAt:4*H}];
+ const p=createPaperReplay({asset:'BTC',period:'1h',rows,initialTime:H});
+ p.submit('short',{notional:1000,feeBps:0,slippageBps:0});p.advance(3*H);
+ assert.equal(p.state().position,null);assert.equal(p.state().actions.at(-1).kind,'unfilled');p.advance(4*H);assert.equal(p.state().position,null);
+ p.submit('short',{notional:1000,feeBps:0,slippageBps:0});p.cancel();assert.equal(p.state().actions.at(-1).kind,'canceled');
+});
+import {nativeSnapshotRecords} from '../public/v3/native-snapshot.mjs';
+test('native snapshot restores complex geometry, retains labels, excludes trade-derived overlays without trades',()=>{
+ const r={...rule({op:'gt',left:close,right:constant(40)}),view:{coin:'BTC',period:'1h',drawings:[
+ {id:'rect',name:'PE_Rectangle',points:[{timestamp:0,value:30},{timestamp:H,value:50}]},
+ {id:'note',name:'PE_Callout',points:[{timestamp:0,value:30},{timestamp:H,value:50}],label:'frozen'},
+ {id:'vp',name:'PE_VolumeProfile',points:[{timestamp:0,value:30},{timestamp:H,value:50}]}
+ ]}};
+ const result=nativeSnapshotRecords(r,'BTC','1h',[bar(0,30),bar(H,50)]);
+ assert.deepEqual(result.records.map(r=>r.id),['rect','note']);assert.equal(result.records[1].label,'frozen');assert.ok(result.records.every(r=>r.lock));assert.match(result.unavailable[0],/observed trades required/);
+ assert.equal(r.view.drawings[0].lock,undefined);
+});
