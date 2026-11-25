@@ -99,9 +99,23 @@ function updateToolbar() {
   }
 }
 
+function setText(node,text){if(node.textContent!==text)node.textContent=text}
+function refreshWatchQuotes(){
+  for(const [coin,value] of watchValues){
+    const quote=quotes.get(coin)
+    setText(value,quote?quote.value.toLocaleString(undefined,{maximumFractionDigits:12}):'—')
+    if(quote){
+      const title=`接收时间（浏览器 UTC） ${utc(quote.receivedAt)}`
+      if(value.title!==title)value.title=title
+    }else if(value.title)value.removeAttribute('title')
+  }
+  setText($('quoteKind'),socket?.readyState===1?'中间价 · 最新接收':'中间价 · 离线')
+}
+const watchValues=new Map()
 function watchRender() {
   const watch = $('watchlist')
   watch.replaceChildren()
+  watchValues.clear()
   for (const coin of state.watch) {
     const row = document.createElement('div')
     row.className = 'watchRow'
@@ -111,9 +125,7 @@ function watchRender() {
     venue.textContent = 'Hyperliquid · PERP'
     label.append(venue)
     const value = document.createElement('span')
-    const quote = quotes.get(coin)
-    value.textContent = quote ? quote.value.toLocaleString(undefined, { maximumFractionDigits: 12 }) : '—'
-    if (quote) value.title = `接收时间（浏览器 UTC） ${utc(quote.receivedAt)}`
+    watchValues.set(coin,value)
     const remove = document.createElement('button')
     remove.textContent = '×'
     remove.title = '移除'
@@ -127,7 +139,7 @@ function watchRender() {
     row.onclick = () => changeCoin(coin)
     watch.append(row)
   }
-  $('quoteKind').textContent = socket?.readyState === 1 ? '中间价 · 最新接收' : '中间价 · 离线'
+  refreshWatchQuotes()
 }
 
 function describe(i) {
@@ -143,8 +155,8 @@ function describe(i) {
     socket?.readyState !== 1 ? '行情推送离线' :
     feed?.liveAt ? '已接收推送' : '历史快照'
   const finality = last && (candleState(last, Date.now()) === 'open' ? '进行中' : '区间已结束')
-  mounted.title.textContent = `${pane.coin} / USD · ${pane.period} · Hyperliquid 永续`
-  mounted.status.textContent = last ? `${status} · UTC · ${finality}${gaps.length ? ` · ${gaps.length} 处缺口` : ''}` : status
+  setText(mounted.title,`${pane.coin} / USD · ${pane.period} · Hyperliquid 永续`)
+  setText(mounted.status,last ? `${status} · UTC · ${finality}${gaps.length ? ` · ${gaps.length} 处缺口` : ''}` : status)
   if (i !== active) return
   const detail = $('detail')
   if (!last) {
@@ -481,7 +493,7 @@ function openSocket() {
         const value = Number(raw)
         if (known.has(coin) && Number.isFinite(value) && value > 0) quotes.set(coin, { value, receivedAt })
       }
-      watchRender()
+      refreshWatchQuotes()
     }
     if (message.channel === 'candle') receiveCandle(message.data)
   }

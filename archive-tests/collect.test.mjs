@@ -30,3 +30,15 @@ test('archive audit reports repeat IDs, boundary gaps, orphans and invalid evide
   await writeFile(join(dir,'segment-1.json'),'{}');const bad=await auditArchive(dir);assert.equal(bad.errors.length,1);assert.equal(bad.verifiedSegments,1);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('24-hour acceptance requires all verified segments and actual elapsed duration, not merely collector activity',async()=>{
+ const {acceptance24h}=await import('../services/archive/audit.mjs');
+ const good={journalEntries:1440,verifiedSegments:1440,errors:[],orphanFiles:[],collectorLock:false,series:[{segments:1440,firstCapture:100,lastCapture:86400100,nonDurationEnds:0,overlaps:0}]};
+ assert.equal(acceptance24h(good).passed,true);
+ const early={...good,journalEntries:38,verifiedSegments:38,collectorLock:true,orphanFiles:['writing.json'],series:[{...good.series[0],segments:38,lastCapture:2400000}]};
+ const a=acceptance24h(early);assert.equal(a.passed,false);assert.deepEqual(a.reasons,['segment_count','elapsed_duration','collector_running_or_stale_lock','uncommitted_files']);
+ assert.equal(acceptance24h({...good,errors:[{}]}).passed,false);
+ assert.equal(acceptance24h({...good,series:[{...good.series[0],nonDurationEnds:1}]}).passed,false);
+ assert.equal(acceptance24h({...good,series:[{...good.series[0],overlaps:1}]}).passed,false);
+ assert.equal(acceptance24h(good).exchangeSequenceCompleteness,'not_verified');
+});

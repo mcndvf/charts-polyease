@@ -39,7 +39,24 @@ export async function auditArchive(dir){
  });
  return {journalEntries:entries.length,verifiedSegments:items.length,errors,orphanFiles,collectorLock:names.includes('.collector.lock'),counts,uniqueTradeIds:tradeIds.size,repeatedTradeRecords:counts.trade-tradeIds.size,repeatedTradeIds:duplicateTrades.size,series,exchangeSequenceCompleteness:'not_verified'};
 }
+// Acceptance of the existing 1440 x 60s run, not exchange-sequence completeness.
+export function acceptance24h(report){
+ const targetSegments=1440,targetMs=86400000,series=report.series[0];
+ const elapsedMs=series?series.lastCapture-series.firstCapture:0;
+ const reasons=[];
+ if(report.series.length!==1)reasons.push('expected_one_series');
+ if(report.journalEntries!==targetSegments||report.verifiedSegments!==targetSegments||series?.segments!==targetSegments)reasons.push('segment_count');
+ if(elapsedMs<targetMs)reasons.push('elapsed_duration');
+ if(report.errors.length)reasons.push('integrity_errors');
+ if(series?.nonDurationEnds)reasons.push('abnormal_segment_ends');
+ if(series?.overlaps)reasons.push('overlapping_segments');
+ if(report.collectorLock)reasons.push('collector_running_or_stale_lock');
+ if(report.orphanFiles.length)reasons.push('uncommitted_files');
+ return {passed:reasons.length===0,targetSegments,targetMs,verifiedSegments:report.verifiedSegments,elapsedMs,reasons,exchangeSequenceCompleteness:'not_verified'};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(!process.argv[2])throw Error('Usage: node services/archive/audit.mjs /private/archive');
- const result=await auditArchive(process.argv[2]);console.log(JSON.stringify(result,null,2));if(result.errors.length||result.orphanFiles.length)process.exitCode=1;
+ const result=await auditArchive(process.argv[2]);
+ if(process.argv.includes('--acceptance-24h'))result.acceptance=acceptance24h(result);
+ console.log(JSON.stringify(result,null,2));if(result.errors.length||result.orphanFiles.length||result.acceptance?.passed===false)process.exitCode=1;
 }

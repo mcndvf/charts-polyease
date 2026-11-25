@@ -274,3 +274,33 @@ test('market partial closes verify remaining quantity, fees, timing and final po
   const future=JSON.parse(dataset);future.rows=future.rows.map((r,i)=>({...r,timestamp:Date.now()+600000+i*60000}));assert.equal((await runNativeStrategy(engine,{source:make('qty=1','qty=1.5'),dataset:JSON.stringify(future)})).parse,'failed')
  }
 })
+
+test('dynamic SMA crossover with position guard: repeated long/short market fills and prefix causality',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs');
+ const values=[10,9,8,9,11,13,11,9,7,9,12,14,12,10,8,10,13,15,13,11,9,11,14,16];
+ const d=JSON.parse(dataset),start=d.rows[0].timestamp;
+ d.rows=values.map((v,i)=>({timestamp:start+i*60000,open:v-.25,high:v+1,low:v-1,close:v,volume:10}));
+ for(const version of [5,6])for(const side of ['long','short']){
+  const source='//@version='+version+'\nstrategy("Dynamic", commission_value=0.1)\nfast=ta.sma(close,2)\nslow=ta.sma(close,3)\nif ta.crossover(fast,slow) and strategy.position_size == 0\n    strategy.entry("L", strategy.'+side+', qty=2)\nif ta.crossunder(fast,slow)\n    strategy.close("L")\nplot(strategy.position_size,"Position")';
+  const result=await runNativeStrategy(engine,{source,dataset:JSON.stringify(d)});
+  assert.equal(result.execution,'passed',result.error);
+  const dir=side==='long'?1:-1;
+  // Hand-calculated crossover fixture; fills at the following bar open.
+  const expected=[[5,8],[11,14],[17,20]].map(([a,b])=>{
+   const entry=d.rows[a].open,exit=d.rows[b].open,fee=(entry+exit)*.002;
+   return {entry_time:d.rows[a].timestamp,exit_time:d.rows[b].timestamp,entry_price:entry,exit_price:exit,size:2*dir,commission:fee,profit:2*dir*(exit-entry)-fee}
+  });
+  assert.equal(result.strategy.trades.length,3);
+  for(const [i,t] of result.strategy.trades.entries())for(const k of Object.keys(expected[i]))assert.ok(Math.abs(t[k]-expected[i][k])<1e-8,k);
+  assert.equal(result.strategy.openCount,1);assert.equal(result.strategy.pendingCount,0);
+  const positions=result.plots.find(x=>x.title==='Position').points.map(x=>x.value);
+  assert.deepEqual(positions,values.map((_,i)=>[5,6,7,11,12,13,17,18,19,23].includes(i)?2*dir:0));
+  for(let n=3;n<=values.length;n++){
+   const prefix=await runNativeStrategy(engine,{source,dataset:JSON.stringify({...d,rows:d.rows.slice(0,n)})});
+   assert.equal(prefix.execution,'passed',prefix.error);
+   assert.deepEqual(prefix.strategy.trades,result.strategy.trades.filter(t=>t.exit_time<start+n*60000));
+   assert.deepEqual(prefix.plots.find(x=>x.title==='Position').points.map(x=>x.value),positions.slice(0,n));
+  }
+  assert.equal((await runNativeStrategy(engine,{source:source+'\nstrategy.position_size := 3',dataset:JSON.stringify(d)})).parse,'failed');
+ }
+})

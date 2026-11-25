@@ -169,7 +169,8 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     }
   }
   const commandsBody=body.slice(decl[0].length)
-  if(/\b(?:strategy\s*\.\s*(?!entry\b|close\b|exit\b|long\b|short\b)|(?:strategy|library)\s*\(|library\s*\.)/.test(commandsBody))return bad('Unsupported strategy call')
+  if(/\b(?:strategy\s*\.\s*(?!entry\b|close\b|exit\b|long\b|short\b|position_size\b)|(?:strategy|library)\s*\(|library\s*\.)/.test(commandsBody))return bad('Unsupported strategy call')
+  if(/\bstrategy\s*\.\s*position_size\s*(?::=|=(?!=)|[+\-*/%]=)/.test(commandsBody))return bad('Position size is read only')
   const commands=[...commandsBody.matchAll(/\bstrategy\s*\.\s*(entry|close|exit)\s*\(([^)]*)\)/g)]
   const entry=/^\s*""\s*,\s*strategy\s*\.\s*(?:long|short)\s*((?:,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*$/
   const exit=/^\s*""\s*,\s*from_entry\s*=\s*""\s*,\s*(?:limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/
