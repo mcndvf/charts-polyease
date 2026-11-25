@@ -203,3 +203,14 @@ test('trusted proxy mode rejects absent or ambiguous client address and uses sec
   assert.equal(r.status,201)
   assert.match(r.headers['Set-Cookie'],/; Secure$/)
 })
+
+test('local chart entry resolves allowlisted versioned static assets only', async t => {
+  const {request}=fixture(t)
+  const page=(await request('/')).data
+  const asset=/src="(\/app\.js\?v=[^"]+)"/.exec(page)?.[1]
+  assert.ok(asset)
+  assert.equal((await request(asset)).status,200)
+  assert.equal((await request('/charts-accounts.sqlite?v=1')).status,404)
+  assert.equal((await request('/account/api/session?v=1')).status,404)
+  assert.equal((await request('/app.js?other=1')).status,404)
+})

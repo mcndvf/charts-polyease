@@ -158,7 +158,10 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     const route = path.startsWith(apiPath) ? path.slice(apiPath.length) : ''
     const methods = routes.get(route)
     if (!methods) {
-      const file = req.method === 'GET' && files.get(path)
+      // Only an explicitly allowlisted static asset can use a cache-version query.
+      // Account API routing retains exact paths.
+      const staticPath = /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      const file = req.method === 'GET' && files.get(staticPath)
       if (!file) return failure(res, 404, 'not_found')
       const extension = file.pathname.split('.').at(-1)
       const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' }[extension]
