@@ -1,12 +1,12 @@
 // Presentation-only tokens. The saved market, price and evidence specifications are never mutated.
 const themes={
- dark:{bg:'#151b24',panel:'#1c2430',grid:'#252e3a',border:'#364251',text:'#dbe2eb',muted:'#a5b1c0',accent:'#91b9f2',line:'#91b9f2',drawing:'#d0b4e9',poc:'#dfbd76',va:'#90accf',volume:'#8b9fc0',tpo:'#ac98ce',unknown:'#a5b1c0',risk:'#e9939e',reward:'#63c6b0',up:'#63c6b0',down:'#e9939e',blue:'#7db9ed',orange:'#e8ac70',label:'#151b24',series:['#dfbd76','#9db8f4','#d0b4e9','#77c9d1','#e9a779','#b4c889']},
- light:{bg:'#f4f6f8',panel:'#e9edf2',grid:'#e1e6ed',border:'#c4ced9',text:'#253141',muted:'#4d5e71',accent:'#265ca6',line:'#265ca6',drawing:'#7546a1',poc:'#825c11',va:'#43668b',volume:'#536d95',tpo:'#745b97',unknown:'#596777',risk:'#b03c4d',reward:'#00786a',up:'#00786a',down:'#b03c4d',blue:'#1766a5',orange:'#a44e0a',label:'#f4f6f8',series:['#825c11','#305aa5','#7546a1','#08737f','#a44919','#566f24']}
+ dark:{bg:'#191e25',panel:'#202730',grid:'#272e36',border:'#37414d',text:'#d6dee5',muted:'#a2afbd',accent:'#94b2d5',line:'#94b2d5',drawing:'#d0b4e9',poc:'#dfbd76',va:'#90accf',volume:'#8b9fc0',tpo:'#ac98ce',unknown:'#a2afbd',risk:'#e9939e',reward:'#63c6b0',up:'#63c6b0',down:'#e9939e',blue:'#7db9ed',orange:'#e8ac70',label:'#191e25',series:['#dfbd76','#9db8f4','#d0b4e9','#77c9d1','#e9a779','#b4c889']},
+ light:{bg:'#f6f5f1',panel:'#eeefec',grid:'#e4e5df',border:'#c9cec9',text:'#293436',muted:'#566367',accent:'#355f88',line:'#355f88',drawing:'#74518f',poc:'#825e22',va:'#43668b',volume:'#536d95',tpo:'#745b97',unknown:'#596777',risk:'#a34651',reward:'#167367',up:'#167367',down:'#a34651',blue:'#1766a5',orange:'#a44e0a',label:'#f6f5f1',series:['#825e22','#305aa5','#74518f','#08737f','#a44919','#566f24']}
 }
 // Separate dark/light values preserve readable price labels and thin wicks.
 const extraDirections={
- 'violet-gold':{dark:['#c8a6ed','#e4bf75'],light:['#7546a1','#825c11']},
- 'cyan-magenta':{dark:['#64ccd8','#d999d2'],light:['#006d80','#9b3d87']}
+ 'violet-gold':{dark:['#c0a5df','#d9b77c'],light:['#74518f','#825e22']},
+ 'cyan-magenta':{dark:['#64ccd8','#d999d2'],light:['#196e80','#963e79']}
 }
 export const DIRECTION_PALETTES=['standard','reversed','blue-orange','violet-gold','cyan-magenta']
 export function chartPalette(theme='dark',direction='standard'){

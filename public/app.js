@@ -3,7 +3,7 @@ import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
-import {chartPalette,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
+import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
@@ -191,7 +191,9 @@ function paintWalletMarkers(m){
   b.title=uiText(g.side==='B'?'买入':'卖出')+' · '+g.fills.length+' · '+who;b.setAttribute('aria-label',b.title)
   b.style.left=Math.max(12,Math.min(r.width-12,point.x))+'px'
   b.style.top=Math.max(12,Math.min(r.height-12,point.y+(g.side==='B'?15:-15)))+'px'
-  b.style.background=g.side==='B'?(colors.up??'#139e90'):(colors.down??'#ef5350')
+  const fill=g.side==='B'?colors.up:colors.down
+  b.style.background=fill
+  b.style.color=contrast(fill,'#ffffff')>contrast(fill,'#14191e')?'#ffffff':'#14191e'
   b.onclick=e=>{e.stopPropagation();selectPane(at);openWalletFillDetails(m,g)}
   next.push(b)
  }
@@ -1844,6 +1846,13 @@ function updateDirectionControl(spec){
  if(custom&&!option){option=new Option(uiText('自定义配色'),'custom');option.disabled=true;control.add(option)}
  if(!custom&&option)option.remove()
  control.value=custom?'custom':paneDirection(spec)
+ const current=effectiveColors(spec,p)
+ function preview(el,colors){
+  el.style.setProperty('--swatch-up',colors.up)
+  el.style.setProperty('--swatch-down',colors.down)
+ }
+ preview(control,current)
+ for(const item of control.options)preview(item,item.value==='custom'?current:chartPalette(state.theme,item.value))
 }
 function applyPaneVisualTheme(m,resetTheme=false){
  const p=palette(m.spec)
@@ -1858,6 +1867,7 @@ function applyPaneVisualTheme(m,resetTheme=false){
 }
 function applyVisualTheme(){
  document.body.classList.toggle('light',state.theme==='light')
+ $('theme').textContent=state.theme==='dark'?'☀':'☾'
  document.body.dataset.direction=directionPalette
  const p=palette()
  for(const [key,value] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,'risk':p.risk,'reward':p.reward}))document.body.style.setProperty('--'+key,value)
