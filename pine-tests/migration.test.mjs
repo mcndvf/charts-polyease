@@ -143,7 +143,7 @@ test('native v5/v6 market strategy fixture fills next open, unsupported orders r
     assert.equal(r.strategy.trades.length,1);assert.equal(t.entry_time,rows[2].timestamp);assert.equal(t.exit_time,rows[5].timestamp)
     assert.equal(t.entry_price,rows[2].open);assert.equal(t.exit_price,rows[5].open)
     assert.equal(r.strategy.openCount,0)
-    for(const bad of [source.replace('strategy.long','strategy.long, qty=-2'),source.replace('strategy.long)','strategy.long, limit=12)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
+    for(const bad of [source.replace('strategy.long','strategy.long, qty=-2'),source.replace('strategy.long)','strategy.long, limit=12, stop=13)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
   }
 })
 
@@ -168,5 +168,31 @@ test('extended v5 and v6 fixture checks ten series with timestamps and warm-up',
   const checks=verifyExtended(dataset,r.plots);assert.equal(checks.length,10);assert.ok(checks.every(x=>x.passed),JSON.stringify(checks));
   r.plots.find(p=>p.title==='BOLL upper').points.at(-1).value+=0.01;
   assert.equal(verifyExtended(dataset,r.plots).find(x=>x.name==='BOLL upper').passed,false);
+ }
+})
+
+test('single limit and stop entries respect next-bar trigger and gap prices in v5/v6',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ const cases=[['long','limit',11,2,11],['long','limit',13,2,12],['long','stop',13,2,13],['long','stop',11,2,12],['short','limit',13,2,13],['short','limit',11,2,12],['short','stop',10,2,10],['short','stop',13,2,12],['long','stop',14,3,14]]
+ const rows=JSON.parse(dataset).rows
+ for(const v of [5,6]){
+  for(const [side,kind,price,bar,fill] of cases){
+   const source='//@version='+v+'\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.'+side+', '+kind+'='+price+')\nif bar_index == 4\n    strategy.close("L")'
+   const r=await runNativeStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades.length,1)
+   const t=r.strategy.trades[0];assert.equal(t.entry_time,rows[bar].timestamp);assert.equal(t.entry_price,fill);assert.equal(t.exit_price,14)
+  }
+  const source='//@version='+v+'\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long, limit=1)'
+  const r=await runNativeStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.pendingCount,1);assert.equal(r.strategy.trades.length,0)
+ }
+})
+test('single exit limit and stop fixtures and rejection of combined conditions',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ const cases=[['long','limit',14,3,14],['long','limit',10,2,12],['long','stop',10,2,10],['long','stop',13,2,12],['short','limit',10,2,10],['short','limit',14,2,12],['short','stop',14,3,14],['short','stop',10,2,12]]
+ const rows=JSON.parse(dataset).rows
+ for(const v of [5,6])for(const [side,kind,price,bar,fill] of cases){
+  const source='//@version='+v+'\nstrategy("Fixture")\nif bar_index == 0\n    strategy.entry("L", strategy.'+side+')\nif bar_index == 1\n    strategy.exit("X", from_entry="L", '+kind+'='+price+')'
+  const r=await runNativeStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error);const t=r.strategy.trades[0];assert.equal(t.exit_time,rows[bar].timestamp);assert.equal(t.exit_price,fill)
+  assert.equal((await runNativeStrategy(engine,{source:source.replace(kind+'='+price,'stop=9, limit=20'),dataset})).parse,'failed')
+  assert.equal((await runNativeStrategy(engine,{source:source.replace('strategy.'+side+')','strategy.'+side+', limit=10)'),dataset})).parse,'failed')
  }
 })

@@ -135,7 +135,7 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   if (/^\s*\/\/\s*@version\b/m.test(code.slice(version[0].length)))return bad('Duplicate version directive')
   const decl=/^\s*strategy\s*\(\s*""\s*((?:,[^()]*)?)\)/.exec(body)
   if(!decl || /\b(?:import\s|request\s*\.|alert(?:condition)?\s*\(|timeframe\s*=)/.test(body))
-    return bad('Only native market strategies without imports or external requests are supported')
+    return bad('Only native bounded strategies without imports or external requests are supported')
   const expected={initial_capital:1000000,default_qty_type:'fixed',default_qty_value:1,commission_type:'percent',commission_value:0}
   const seen=new Set()
   for(const arg of decl[1].split(',').slice(1)){
@@ -153,14 +153,31 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     }
   }
   const commandsBody=body.slice(decl[0].length)
-  if(/\b(?:strategy\s*\.\s*(?!entry\b|close\b|long\b|short\b)|(?:strategy|library)\s*\(|library\s*\.)/.test(commandsBody))return bad('Unsupported strategy call')
-  const commands=[...commandsBody.matchAll(/\bstrategy\s*\.\s*(entry|close)\s*\(([^)]*)\)/g)]
-  const entry=/^\s*""\s*,\s*strategy\s*\.\s*(?:long|short)\s*(?:,\s*qty\s*=\s*(\d+(?:\.\d+)?))?\s*$/
+  if(/\b(?:strategy\s*\.\s*(?!entry\b|close\b|exit\b|long\b|short\b)|(?:strategy|library)\s*\(|library\s*\.)/.test(commandsBody))return bad('Unsupported strategy call')
+  const commands=[...commandsBody.matchAll(/\bstrategy\s*\.\s*(entry|close|exit)\s*\(([^)]*)\)/g)]
+  const entry=/^\s*""\s*,\s*strategy\s*\.\s*(?:long|short)\s*((?:,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*$/
+  const exit=/^\s*""\s*,\s*from_entry\s*=\s*""\s*,\s*(?:limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/
+  const positive=v=>Number.isFinite(Number(v))&&Number(v)>0&&Number(v)<=1e9
+  let conditional=false
   if(!commands.length||commands.some(x=>{
     if(x[1]==='close')return !/^\s*""\s*$/.test(x[2])
-    const m=entry.exec(x[2]);return !m||(m[1]!==undefined&&(!Number.isFinite(Number(m[1]))||Number(m[1])<=0||Number(m[1])>1e6))
-  }))return bad('Only market entry long/short with optional literal qty and close(id) supported')
-  if((commandsBody.match(/\bstrategy\s*\.\s*(?:entry|close)\b/g)||[]).length!==commands.length)return bad('Unsupported strategy call')
+    if(x[1]==='exit'){
+      conditional=true
+      const m=exit.exec(x[2]);return !m||!positive(m[1])
+    }
+    const m=entry.exec(x[2]);if(!m)return true
+    const args=[...m[1].matchAll(/,\s*(qty|limit|stop)\s*=\s*(\d+(?:\.\d+)?)/g)]
+    const names=new Set(args.map(a=>a[1]))
+    if(names.has('limit')||names.has('stop'))conditional=true
+    return names.size!==args.length||(names.has('limit')&&names.has('stop'))||args.some(a=>!positive(a[2])||(a[1]==='qty'&&Number(a[2])>1e6))
+  }))return bad('Only bounded entry, close and single literal limit or stop supported')
+  if((commandsBody.match(/\bstrategy\s*\.\s*(?:entry|close|exit)\b/g)||[]).length!==commands.length)return bad('Unsupported strategy call')
+  // Restrict conditional scripts to one entry statement and at most one
+  // closing statement. Reject combined conditional entry and conditional exit.
+  if(conditional&&(commands.filter(x=>x[1]==='entry').length!==1||
+    commands.filter(x=>x[1]!=='entry').length>1||
+    (commands.some(x=>x[1]==='exit')&&commands.some(x=>x[1]==='entry'&&/\b(?:limit|stop)\s*=/.test(x[2])))))
+    return bad('Conditional strategies support one entry and one closing statement, not combined conditional entry and exit')
   if(inputs.candles.some((r,i)=>i&&r.openTime!==inputs.candles[i-1].closeTime))return bad('Strategy requires continuous candles')
   let ind
   try{ind=new engine.Indicator(code);await ind.resolveImports(null);if(ind.prepare().fn._pineVersion!==Number(version[1])||ind.getDeclarationType()!=='strategy')return bad('Strategy preparation failed')}catch(e){return bad(String(e.message).slice(0,500))}
@@ -171,13 +188,14 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     const out=await pine.run(ind),state=out.strategy
     if(!state||!Array.isArray(state.closedtrades)||state.closedtrades.length>candles.length||!Array.isArray(state.opentrades)||state.opentrades.length>1)throw Error('Unexpected emulator output')
     for(const [key,value] of Object.entries(expected))if(state.config[key]!==value)throw Error("Emulator configuration mismatch: "+key)
+    if(conditional&&(state.closedtrades.length+state.opentrades.length>1||state.pending_orders.length>1))throw Error('Conditional fixture scope permits one trade and at most one pending order')
     const trades=state.closedtrades.map(t=>{
       const {entry_time,exit_time,entry_price,exit_price,size,commission,profit}=t
       if(![entry_time,exit_time,entry_price,exit_price,size,commission,profit].every(Number.isFinite)||size===0||commission<0||exit_time<=entry_time)throw Error('Unexpected trade')
       return {entry_time,exit_time,entry_price,exit_price,size,commission,profit}
     })
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))
-    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded market broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage}}
+    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage}}
   }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
 }
 
