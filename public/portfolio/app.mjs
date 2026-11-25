@@ -1,7 +1,9 @@
 import { alignHistory, importHistory, MAX_ASSETS, MAX_FILE_BYTES } from './history.mjs'
 import { runWalkForward, candidatesFor } from './backtest.mjs'
 import { fixture } from './fixture.mjs'
-import { PAPER_KEY, readPaper, saveFill } from './paper.mjs'
+import { PAPER_KEY } from './paper.mjs'
+import { createPaperBroker } from './broker.mjs'
+const broker=createPaperBroker({storage:localStorage,locks:navigator.locks})
 
 const $ = id => document.getElementById(id)
 const utc = timestamp => new Date(timestamp).toISOString()
@@ -163,7 +165,7 @@ function renderPaper(state) {
 function refreshPaper() {
   const button = $('paper-form').querySelector('button')
   try {
-    renderPaper(readPaper(localStorage))
+    renderPaper(broker.getAccount())
     button.disabled = !navigator.locks
     status('paper-status', button.disabled ? 'Recording requires a browser with Web Locks on localhost or HTTPS.' : '', button.disabled)
   } catch (error) {
@@ -184,9 +186,7 @@ $('paper-form').addEventListener('submit', async event => {
   }
   button.disabled = true
   try {
-    await navigator.locks.request(PAPER_KEY, () => {
-      renderPaper(saveFill(localStorage, { ...input, time: Date.now() }))
-    })
+    renderPaper(await broker.recordManualFill(input))
     form.reset()
     status('paper-status', 'Simulated fill saved locally.')
   } catch (error) {
