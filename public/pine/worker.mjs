@@ -122,6 +122,43 @@ export async function runIndicator(engine, { source, dataset }, reportParse = ()
   }
 }
 
+export async function runNativeStrategy(engine, {source,dataset}, reportParse=()=>{}) {
+  let inputs
+  try{inputs=parseDataset(dataset)}catch(e){return{parse:'not run',execution:'not run',error:e.message}}
+  const bad=error=>({parse:'failed',execution:'not run',error})
+  if(typeof source!=='string'||source.length>LIMITS.sourceLength)return bad('Invalid strategy source')
+  const code=source.replace(/\r\n?/g,'\n').trimStart()
+  const version=/^\/\/@version=(5|6)[ \t]*\n/.exec(code)
+  if(!version)return bad('Native v5/v6 required')
+  const body=code.slice(version[0].length).replace(/"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\/\/[^\n]*/g,t=>t.startsWith('//')?'':'""')
+  // Bounded market-order subset. Refuse execution properties that alter timing
+  // and all limit/stop, shorts, pyramiding and external data.
+  if(!/^\s*strategy\s*\(\s*""\s*\)/.test(body) ||
+    /\b(?:import\s|request\s*\.|alert(?:condition)?\s*\(|timeframe\s*=|strategy\s*\.\s*(?!entry\b|close\b|long\b))/ .test(body) ||
+    /\b(?:qty|limit|stop|when|immediately|disable_alert|comment|alert_message)\s*=/.test(body))
+    return bad('Only strategy("title"), market long entry and close, default simulator settings; no other strategy properties, imports, alerts or external requests.')
+  const commands=[...body.matchAll(/\bstrategy\s*\.\s*(entry|close)\s*\(([^)]*)\)/g)]
+  if(!commands.length||commands.some(x=>x[1]==='entry'?!/^\s*""\s*,\s*strategy\s*\.\s*long\s*$/.test(x[2]):!/^\s*""\s*$/.test(x[2])))return bad('Only strategy.entry("id", strategy.long) and strategy.close("id") supported')
+  if((body.match(/\bstrategy\s*\.\s*(?:entry|close)\b/g)||[]).length!==commands.length)return bad('Unsupported strategy call')
+  if(inputs.candles.some((r,i)=>i&&r.openTime!==inputs.candles[i-1].closeTime))return bad('Strategy requires continuous candles')
+  let ind
+  try{ind=new engine.Indicator(code);await ind.resolveImports(null);if(ind.prepare().fn._pineVersion!==Number(version[1])||ind.getDeclarationType()!=='strategy')return bad('Strategy preparation failed')}catch(e){return bad(String(e.message).slice(0,500))}
+  reportParse()
+  try{
+    const {identity,candles}=inputs
+    const pine=new engine.PineTS(candles,identity.symbol,identity.timeframe);pine.setMaxLoops(1000)
+    const out=await pine.run(ind),state=out.strategy
+    if(!state||!Array.isArray(state.closedtrades)||state.closedtrades.length>candles.length||!Array.isArray(state.opentrades)||state.opentrades.length>1)throw Error('Unexpected emulator output')
+    const trades=state.closedtrades.map(t=>{
+      const {entry_time,exit_time,entry_price,exit_price,size,commission,profit}=t
+      if(![entry_time,exit_time,entry_price,exit_price,size,commission,profit].every(Number.isFinite)||size<=0)throw Error('Unexpected trade')
+      return {entry_time,exit_time,entry_price,exit_price,size,commission,profit}
+    })
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))
+    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 default broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage}}
+  }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
+}
+
 if (typeof DedicatedWorkerGlobalScope !== 'undefined' && globalThis instanceof DedicatedWorkerGlobalScope) {
   // This source runs only as part of the single CSP-protected Worker response.
   // CSP also blocks script loads and connections if an API is added by a browser.
@@ -137,7 +174,8 @@ if (typeof DedicatedWorkerGlobalScope !== 'undefined' && globalThis instanceof D
   }
   globalThis.addEventListener('message', async ({ data, ports: [port] }) => {
     if (!port) return
-    const result = await runIndicator(globalThis.PineTSLib, data, () => port.postMessage({ type: 'parsed' }))
+    const runner=data.mode==='strategy'?runNativeStrategy:runIndicator
+    const result = await runner(globalThis.PineTSLib, data, () => port.postMessage({ type: 'parsed' }))
     port.postMessage({ type: 'result', result })
     port.close()
   }, { once: true })

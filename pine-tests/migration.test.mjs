@@ -133,3 +133,16 @@ test('the client terminates timeouts and fails closed if Worker creation fails',
   const unavailable = await runInWorker({}, () => { throw new Error('No Worker') })
   assert.equal(unavailable.execution, 'unavailable')
 })
+
+test('native v5/v6 market strategy fixture fills next open, unsupported orders rejected',async()=>{
+  const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+  for(const version of [5,6]){
+    const source='//@version='+version+'\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
+    const r=await runNativeStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error)
+    const rows=JSON.parse(dataset).rows,t=r.strategy.trades[0]
+    assert.equal(r.strategy.trades.length,1);assert.equal(t.entry_time,rows[2].timestamp);assert.equal(t.exit_time,rows[5].timestamp)
+    assert.equal(t.entry_price,rows[2].open);assert.equal(t.exit_price,rows[5].open)
+    assert.equal(r.strategy.openCount,0)
+    for(const bad of [source.replace('strategy.long','strategy.short'),source.replace('strategy.long)','strategy.long, limit=12)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
+  }
+})

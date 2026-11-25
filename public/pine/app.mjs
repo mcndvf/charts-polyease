@@ -8,6 +8,8 @@ const output = byId('output')
 const download = byId('download')
 let lastReport
 editor.value = fixtureScript
+const sampleStrategy='//@version=6\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
+byId('mode').onchange=()=>{editor.value=byId('mode').value==='strategy'?sampleStrategy:fixtureScript}
 
 async function run(fixture) {
   byId('submit').disabled = true
@@ -18,6 +20,7 @@ async function run(fixture) {
   byId('parse').textContent = 'Not run'
   byId('execution').textContent = 'Not run'
   byId('numerical').textContent = 'Not run'
+  byId('fills').textContent='Unverified'
   try {
     let dataset
     if (fixture) {
@@ -34,7 +37,7 @@ async function run(fixture) {
       }
     }
 
-    const result = await runInWorker({ source: fixture ? fixtureScript : editor.value, dataset })
+    const result = await runInWorker({ source: fixture ? fixtureScript : editor.value, dataset, mode: fixture ? "indicator":byId("mode").value })
     byId('parse').textContent = result.parse
     byId('execution').textContent = result.execution
     const checks = fixture && result.execution === 'passed' ? verifyFixture(dataset, result.plots) : []
@@ -51,6 +54,7 @@ async function run(fixture) {
         `Symbol: ${result.data.symbol} · Pine timeframe: ${result.data.timeframe} · ${result.data.rows} bars`,
         `SHA-256: ${result.data.sha256}`,
       ]
+      if(result.strategy){byId('fills').textContent='PineTS simulated fills; external parity unverified';lines.push('',JSON.stringify(result.strategy,null,2));}
       if (!result.plots.length) lines.push('', 'No numeric plots.')
       for (const { title, points } of result.plots) {
         lines.push('', `${title} (last ${Math.min(points.length, 10)} of ${points.length} points)`)
