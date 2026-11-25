@@ -1,3 +1,4 @@
+import {marketTransport} from '../market-transport.mjs';
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {
@@ -5,7 +6,6 @@ import {
   normalizeTrades, normalizeBook, normalizeContext, feedStatus, recentGaps,
 } from './market.mjs';
 
-const ENDPOINT = 'wss://api.hyperliquid.xyz/ws';
 const FEEDS = ['trades', 'l2Book', 'activeAssetCtx'];
 const REFRESH_MS = 250;
 const HANDSHAKE_MS = 12_000;
@@ -76,16 +76,18 @@ function send(session, message) {
   }
 }
 
-function connect() {
+let resolvingTransport=false;
+async function connect() {
+  if(resolvingTransport)return;resolvingTransport=true;
   let socket;
   try {
-    socket = new WebSocket(ENDPOINT);
+    const transport=await marketTransport();socket = new WebSocket(transport.ws);
   } catch {
     connectionError = true;
     connectionNote = uiText('The browser could not open the market socket.');
     render();
     return;
-  }
+  } finally {resolvingTransport=false}
   const session = {
     socket, coin: market.value, started: Date.now(), subscribed: null, ending: null,
     lastMessage: null, lastPing: null, current: new Set(),
@@ -121,6 +123,7 @@ function onMessage(session, raw) {
   }
   const now = Date.now();
   const channel = message?.channel;
+  const observedAt=Number.isSafeInteger(message.sourceObservedAt)?Math.min(now,message.sourceObservedAt):now;
   if (channel === 'error') {
     close(session, uiText('Hyperliquid reported a feed error. Connect to retry.'), true);
     return;
@@ -143,13 +146,13 @@ function onMessage(session, raw) {
     const snapshot = normalizeBook(message.data, session.coin);
     if (!snapshot) return;
     if (!book || snapshot.time >= book.time) {
-      book = { ...snapshot, received: now };
+      book = { ...snapshot, received: observedAt };
       session.current.add(channel);
     }
   } else if (channel === 'activeAssetCtx') {
     const snapshot = normalizeContext(message.data, session.coin);
     if (!snapshot) return;
-    context = { ...snapshot, received: now };
+    context = { ...snapshot, received: observedAt };
     session.current.add(channel);
   } else {
     return;

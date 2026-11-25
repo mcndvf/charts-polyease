@@ -1,3 +1,4 @@
+import {marketTransport,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
@@ -43,8 +44,7 @@ function measureDispatch(start,duplicate){
   diagnosticSamples++
 }
 
-const API = 'https://api.hyperliquid.xyz/info'
-const WS = 'wss://api.hyperliquid.xyz/ws'
+let API = DIRECT_INFO, WS = DIRECT_WS
 const periods = Object.keys(intervals)
 const paneInterval=p=>p.customMinutes?p.customMinutes*60000:intervals[p.period]
 const periodLabel=p=>p.customMinutes?p.customMinutes+uiText('m（聚合）'):p.period
@@ -185,7 +185,14 @@ function refreshWatchQuotes(){
   setText($('quoteKind'),socket?.readyState===1?uiText('中间价 · 最新接收'):uiText('中间价 · 离线'))
 }
 const watchValues=new Map()
+let sharedWatchKey=null
+function sendSharedWatch(){
+ if(WS===DIRECT_WS||socket?.readyState!==1)return
+ const coins=[...new Set(state.watch)].sort(),key=JSON.stringify(coins)
+ if(key!==sharedWatchKey){const message=JSON.stringify({method:'watch',coins});socket.send(coins.length<=500&&new TextEncoder().encode(message).length<=4096?message:JSON.stringify({method:'watch',coins:null}));sharedWatchKey=key}
+}
 function watchRender() {
+  sendSharedWatch()
   const watch = $('watchlist')
   watch.replaceChildren()
   watchValues.clear()
@@ -1352,14 +1359,17 @@ function receiveCandle(raw) {
   measureDispatch(start,false)
 }
 
+let sharedReconnectAttempts=0
 function openSocket() {
   const stream = new WebSocket(WS)
   socket = stream
+  sharedWatchKey=null
   subscribed = new Map()
   stream.onopen = () => {
     if (socket !== stream) return
     notice(uiText('已连接 · Hyperliquid'))
     subscriptions()
+    sendSharedWatch()
     stream.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }))
     watchRender()
     charts.forEach((_, i) => describe(i))
@@ -1368,6 +1378,12 @@ function openSocket() {
     if (socket !== stream) return
     let message
     try { message = JSON.parse(event.data) } catch { return }
+    if(message.channel==='error'&&WS!==DIRECT_WS){
+      const sub=message.data?.subscription
+      if(sub?.type==='candle'){subscribed.delete(seriesKey({coin:sub.coin,period:sub.interval}));charts.forEach((m,i)=>{if(state.panes[i].coin===sub.coin&&state.panes[i].period===sub.interval){m.error=String(message.data.message??'market_unavailable');describe(i)}})}
+      if(sub?.type==='trades')subscribed.delete('trades:'+sub.coin)
+      notice(uiText('行情暂不可用')+' · '+String(message.data?.message??'market_unavailable'),true);return
+    }
     if (message.channel === 'allMids') {
       const receivedAt = Date.now()
       for (const [coin, raw] of Object.entries(message.data?.mids ?? {})) {
@@ -1376,7 +1392,7 @@ function openSocket() {
       }
       refreshWatchQuotes()
     }
-    if (message.channel === 'candle') receiveCandle(message.data)
+    if (message.channel === 'candle'){sharedReconnectAttempts=0;receiveCandle(message.data)}
     if (message.channel === 'trades') queueTrades(message.data)
   }
   stream.onclose = () => {
@@ -1385,10 +1401,11 @@ function openSocket() {
     notice(uiText('行情断开 · 自动重连'), true)
     watchRender()
     charts.forEach((_, i) => describe(i))
+    const delay=WS===DIRECT_WS?5000:Math.min(30000,2000*2**Math.min(4,sharedReconnectAttempts++))+Math.random()*2000
     reconnectTimer = setTimeout(() => {
       openSocket()
       refresh(true)
-    }, 5_000)
+    }, delay)
   }
   stream.onerror = () => stream.close()
 }
@@ -1414,9 +1431,12 @@ async function connect() {
     watchRender()
     return
   }
+  notice(uiText('正在连接交易所…'))
+  const transport=await marketTransport()
+  if(session!==connection)return
+  API=transport.info;WS=transport.ws
   connected = true
   $('connect').textContent = uiText('断开连接')
-  notice(uiText('正在连接交易所…'))
   openSocket()
   refresh(true)
   try {

@@ -4,11 +4,12 @@ import {normalizeHistory,normalizeCandle,sameCandle} from '../market.mjs';
 import {periods} from './rules.mjs';
 import {info,universe,requiredPeriods} from './market-data.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,now=Date.now,sleep=wait}={}){
+export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,now=Date.now,sleep=wait,sharedGateway=false}={}){
  if(!Number.isInteger(budget)||budget<30||budget>1200)throw Error('Invalid request budget');
  let reservations=[],tail=Promise.resolve(),blockedUntil=0;
  const stats={requests:0,reservedWeight:0,limited:0};
  async function limited(url,options){
+  if(sharedGateway||url==='/gateway/market/info')return fetcher(url,options);
   const body=JSON.parse(options.body),r=body.req,interval=periods[r?.interval];
   const weight=body.type==='candleSnapshot'&&interval?20+Math.ceil((Math.ceil((r.endTime-r.startTime)/interval)+2)/60):20;
   if(weight>budget)throw Error('Request exceeds rate budget');
@@ -30,8 +31,8 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
  }
  return {fetcher:limited,stats};
 }
-export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000}={}){
- const rate=createWeightedFetcher({fetcher,now,budget,sleep}),series=new Map(),inflight=new Map();
+export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000,sharedGateway=false}={}){
+ const rate=createWeightedFetcher({fetcher,now,budget,sleep,sharedGateway}),series=new Map(),inflight=new Map();
  let contexts=null,contextRequest=null;
  const stats={cacheHits:0,fullLoads:0,incrementalLoads:0,revisions:0,streamElapsed:0,streamForming:0,streamRejected:0};
  async function markets(force=false,signal){
@@ -50,16 +51,18 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
    const incremental=old?.rows.length&&expected-old.rows.at(-1).timestamp<=Math.min(120,count)*interval;
    const start=incremental?Math.max(end-count*interval,old.rows.at(-1).timestamp-interval):end-count*interval;
    stats[incremental?'incrementalLoads':'fullLoads']++;
-   const raw=await info({type:'candleSnapshot',req:{coin,interval:period,startTime:start,endTime:end}},(url,opts)=>rate.fetcher(url,{...opts,signal})),availableAt=now();
+   const raw=await info({type:'candleSnapshot',req:{coin,interval:period,startTime:start,endTime:end}},(url,opts)=>rate.fetcher(url,{...opts,signal})),availableAt=now(),observedAt=raw.sourceObservedAt??availableAt;
+   const sourceTimes=new Map(raw.map(r=>[Number(r.t),Number.isSafeInteger(r._marketObservedAt)?Math.min(r._marketObservedAt,availableAt):observedAt]));
    const history=normalizeHistory(raw,{coin,period}),map=new Map((incremental?old.rows:[]).map(r=>[r.timestamp,r]));
-   for(const r of history.rows.filter(x=>x.timestamp+interval<=end)){
+   for(const r of history.rows.filter(x=>x.timestamp+interval<=Math.min(end,sourceTimes.get(x.timestamp)??observedAt))){
     const prior=map.get(r.timestamp);if(prior&&sameCandle(prior,r))continue;
     if(prior)stats.revisions++;
     map.set(r.timestamp,{...r,confirmed:true,availableAt,source:'Hyperliquid candleSnapshot'});
    }
    const rows=[...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-count);
    const forming=history.rows.find(x=>x.timestamp===Math.floor(availableAt/interval)*interval&&x.timestamp<=end&&end<x.timestamp+interval);
-   const provisional=forming?{...forming,confirmed:false,availableAt,source:'Hyperliquid candleSnapshot (forming)'}:null;
+   const formingAt=sourceTimes.get(forming?.timestamp)??observedAt;
+   const provisional=forming&&formingAt>=forming.timestamp&&availableAt-formingAt<10000?{...forming,confirmed:false,availableAt,source:'Hyperliquid candleSnapshot (forming)'}:null;
    const result={checked:availableAt,rows,provisional,coverage:{count:rows.length,first:rows[0]?.timestamp??null,last:rows.at(-1)?.timestamp??null,rejected:history.rejected,missing:rows.length?Math.max(0,(rows.at(-1).timestamp-rows[0].timestamp)/interval+1-rows.length):0}};
    series.delete(key);series.set(key,result);while(series.size>cacheLimit)series.delete(series.keys().next().value);return result;
   })().finally(()=>inflight.delete(key));
@@ -79,17 +82,18 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
   if(signal?.aborted)throw Error('Scan canceled');
   let current;
   try{current=(await markets(false,signal)).find(x=>x.market.id===entry.market.id)}catch(e){errors.push({source:'context',error:e.message})}
-  const obs=(value,source)=>current?[{time:current.observedAt,availableAt:current.observedAt,value,source}]:[];
+  const obs=(value,source)=>current?[{time:current.observedAt,availableAt:current.availableAt??current.observedAt,value,source}]:[];
   return {bars,coverage,errors,references,...(includeProvisional?{provisionalBars}:{}),funding:obs(current?.funding??null,'Hyperliquid metaAndAssetCtxs (observed current rate)'),openInterest:obs(current?.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(current?.markPx>0&&current?.oraclePx>0?current.markPx/current.oraclePx-1:null,'Hyperliquid mark/oracle observed basis')};
  }
  // Only update already seeded series. A pre-close observation never becomes elapsed merely
  // because the clock crossed the boundary. The exchange must deliver an elapsed observation.
- function observeCandle(raw,receivedAt=now()){
+ function observeCandle(raw,receivedAt=now(),sourceAt=receivedAt){
   const coin=raw?.s,period=raw?.i,interval=periods[period],key=coin+'|'+period,old=series.get(key);
-  if(!interval||!old||inflight.has(key)||!Number.isSafeInteger(receivedAt))return false;
+  if(!interval||!old||inflight.has(key)||!Number.isSafeInteger(receivedAt)||!Number.isSafeInteger(sourceAt)||sourceAt>receivedAt)return false;
   const row=normalizeCandle(raw,{coin,period});
-  if(!row||row.timestamp%interval||row.timestamp>receivedAt){stats.streamRejected++;return false}
-  if(row.timestamp+interval>receivedAt){
+  if(!row||row.timestamp%interval||row.timestamp>sourceAt){stats.streamRejected++;return false}
+  if(row.timestamp+interval>sourceAt){
+   if(receivedAt-sourceAt>=10000||row.timestamp+interval<=receivedAt){stats.streamRejected++;return false}
    if(old.provisional?.availableAt>receivedAt)return false;
    series.set(key,{...old,provisional:{...row,confirmed:false,availableAt:receivedAt,source:'Hyperliquid WebSocket (forming)'}});stats.streamForming++;return true
   }
