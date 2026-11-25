@@ -109,3 +109,7 @@ The AI planner and deterministic research calculator also support peak-to-subseq
 
 ## Self-hosted alert workflow
 The local reminder service supports rule stopping, preserved events and a link back to the exact captured trigger candle on a dedicated frozen chart. A same-version numerical replay and input SHA-256 check precede the trigger verification display. Older engine versions are not silently substituted. No public Crypto backend is enabled; local notifications are stored in the outbox unless the administrator configures a transport.
+
+## Local account synchronization and archive audit
+The allowlisted local account service accepts versioned static asset URLs used by the chart entry. Workspace save/load is verified across two independent browser contexts with a disposable local account and no production writes. The manual synchronization semantics are unchanged.
+For a private segmented capture directory, `node services/archive/audit.mjs /private/archive` verifies the append-only journal and segment hashes, reports gaps, overlaps, repeated trade IDs, orphan files and failures, without rewriting source files. Exchange sequence completeness remains unverified. Long-running collection must respect applicable local-use terms and the existing disk and archive budgets; no public redistribution is enabled.
