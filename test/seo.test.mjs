@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../public/'+p,import.meta.url),'utf8')
 const map=read('sitemap.xml')
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
- assert.equal(urls.length,24);assert.equal(new Set(urls).size,urls.length)
+ assert.equal(urls.length,23);assert.equal(new Set(urls).size,urls.length)
  for(const u of urls){
   assert.ok(u.startsWith(origin+'/'))
   const html=read(u.slice(origin.length+1)+'index.html')
@@ -33,8 +33,17 @@ test('localized guides have reciprocal hreflang and a crawlable language switch'
 })
 test('private account and alert evidence excluded from indexing',()=>{
  assert.ok(!urls.some(u=>/\/(account|alerts|gateway)\//.test(u)))
- for(const p of ['alerts/index.html','alerts/trigger.html'])assert.match(read(p),/name="robots" content="noindex,follow"/)
+ assert.ok(!urls.includes(origin+'/source/'))
+ for(const p of ['alerts/index.html','alerts/trigger.html','source/index.html'])assert.match(read(p),/name="robots" content="noindex,follow"/)
  const robots=read('robots.txt')
  for(const p of ['account','gateway','api','downloads'])assert.ok(robots.includes('Disallow: /'+p+'/'))
  assert.ok(robots.includes('Sitemap: '+origin+'/sitemap.xml'))
+})
+
+test('public branding is neutral and license access remains available',()=>{
+ const home=read('index.html');assert.match(home,/POLYEASE · 专业分析终端/);assert.doesNotMatch(home,/开源分析终端|开源与自托管/);assert.match(home,/<a href="\/source\/">软件许可与源码<\/a>/);
+ for(const locale of ['en','zh-Hans','zh-Hant'])for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/']){
+  const html=read(locale+'/'+suffix+'index.html');assert.doesNotMatch(html,/open.source|开源|開源/i);assert.match(html,/href="\/source\/"/);
+ }
+ const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/id="release-download"/);
 })

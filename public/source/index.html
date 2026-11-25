@@ -1,11 +1,11 @@
-<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>开源图表软件与自托管 | PolyEase Charts</title>
-<meta name="description" content="下载 PolyEase Charts 的 AGPL-3.0 源代码，查看许可证及自托管说明。">
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>软件许可与源码 | PolyEase Charts</title>
+<meta name="description" content="PolyEase Charts 软件许可证及对应源码。">
 <link rel="canonical" href="https://chats.polyease.app/source/">
-<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="robots" content="noindex,follow">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PolyEase Charts">
-<meta property="og:title" content="开源图表软件与自托管 | PolyEase Charts">
-<meta property="og:description" content="下载 PolyEase Charts 的 AGPL-3.0 源代码，查看许可证及自托管说明。">
+<meta property="og:title" content="软件许可与源码 | PolyEase Charts">
+<meta property="og:description" content="PolyEase Charts 软件许可证及对应源码。">
 <meta property="og:url" content="https://chats.polyease.app/source/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:image" content="https://chats.polyease.app/seo/social.png">
@@ -13,10 +13,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="PolyEase Charts">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="开源图表软件与自托管 | PolyEase Charts">
-<meta name="twitter:description" content="下载 PolyEase Charts 的 AGPL-3.0 源代码，查看许可证及自托管说明。">
+<meta name="twitter:title" content="软件许可与源码 | PolyEase Charts">
+<meta name="twitter:description" content="PolyEase Charts 软件许可证及对应源码。">
 <meta name="twitter:image" content="https://chats.polyease.app/seo/social.png">
 <meta name="twitter:image:alt" content="PolyEase Charts">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "开源图表软件与自托管 | PolyEase Charts", "description": "下载 PolyEase Charts 的 AGPL-3.0 源代码，查看许可证及自托管说明。", "url": "https://chats.polyease.app/source/", "inLanguage": "zh-Hans", "isPartOf": {"@type": "WebSite", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}}</script><link rel="modulepreload" href="/i18n/catalog.mjs"><link rel="modulepreload" href="/i18n/runtime.mjs"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/source/style.css?v=mobile-header-1"><script type="module" src="/source/app.mjs"></script></head><body><header><a href="/">← 图表</a><strong class="brand">开源与自托管</strong><span class="muted">AGPL-3.0-only</span></header><section><h1>Charts · PolyEase 开源软件</h1><p id="release-download" role="status">正在读取当前发布版本…</p><p>代码使用 AGPL-3.0-only；上游依赖保留各自许可。第三方行情、用户文件、钱包记录、私人配置及交易凭证不随软件发布。</p><h2>本地启动（Node.js 24+）</h2><pre>npm ci
-npm test
-node services/alerts/server.mjs</pre><p>提醒自托管服务默认不请求外部行情。请在具有适用数据使用权时按 README 明确启用。</p><h2>Pine 指标迁移（独立隔离环境）</h2><pre>node services/pine/server.mjs</pre><p>访问本机 <code>http://127.0.0.1:8799/pine/</code>，可运行有使用权的本地 Pine v5/v6 指标。已支持有限的原生多空市价策略、单一条件订单及显式最小报价单位的市价滑点模拟；支持离线历史 Pine 提醒回放；复杂成交兼容与实时提醒外部一致性仍未验证。公共网站未部署该执行环境。</p><h2>账户与工作区同步（本地服务）</h2><pre>node services/accounts/server.mjs</pre><p>访问本机 <code>http://127.0.0.1:8789/account/</code>。公共站已提供账户与工作区同步；自托管时使用独立本地服务。具体安全设置及其他限制见源代码 README。</p><p>行情使用许可独立于软件许可。<a href="/data/">查看数据源与权利登记</a></p></section></body></html>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "软件许可与源码 | PolyEase Charts", "description": "PolyEase Charts 软件许可证及对应源码。", "url": "https://chats.polyease.app/source/", "inLanguage": "zh-Hans", "isPartOf": {"@type": "WebSite", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}}</script><link rel="modulepreload" href="/i18n/catalog.mjs"><link rel="modulepreload" href="/i18n/runtime.mjs"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/source/style.css?v=mobile-header-1"><script type="module" src="/source/app.mjs"></script></head><body><header><a href="/">← 图表</a><strong class="brand">软件许可与源码</strong><span class="muted">AGPL-3.0-only</span></header><section><h1>软件许可与源码</h1><p id="release-download" role="status">正在读取当前发布版本…</p><p>代码使用 AGPL-3.0-only；上游依赖保留各自许可。第三方行情、用户文件、钱包记录、私人配置及交易凭证不随软件发布。</p><p>行情使用许可独立于软件许可。<a href="/data/">查看数据源与权利登记</a></p></section></body></html>

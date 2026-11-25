@@ -8,7 +8,9 @@ export default {
  "多市场历史行情分析 | PolyEase Charts":["Multi-Market Historical Data Analysis | PolyEase Charts", "多市場歷史行情分析 | PolyEase Charts", "多市场历史行情分析 | PolyEase Charts"],
  "SEC EDGAR 美股基本面分析 | PolyEase Charts":["SEC EDGAR US Stock Fundamentals | PolyEase Charts", "SEC EDGAR 美股基本面分析 | PolyEase Charts", "SEC EDGAR 美股基本面分析 | PolyEase Charts"],
  "AI 辅助市场研究 | PolyEase Charts":["AI-Assisted Market Research | PolyEase Charts", "AI 輔助市場研究 | PolyEase Charts", "AI 辅助市场研究 | PolyEase Charts"],
- "开源图表软件与自托管 | PolyEase Charts":["Open-Source Charts & Self-Hosting | PolyEase Charts", "開源圖表軟體與自託管 | PolyEase Charts", "开源图表软件与自托管 | PolyEase Charts"],
+ "软件许可与源码 | PolyEase Charts":["Software Licenses and Source | PolyEase Charts", "軟體授權與原始碼 | PolyEase Charts", "软件许可与源码 | PolyEase Charts"],
+ "软件许可与源码":["Software licenses and source","軟體授權與原始碼"],
+ "PolyEase Charts 软件许可证及对应源码。":["PolyEase Charts software licenses and corresponding source.","PolyEase Charts 軟體授權及對應原始碼。"],
  "ECB 参考汇率冻结历史 | PolyEase Charts":["Frozen ECB Reference Rate History | PolyEase Charts", "ECB 參考匯率凍結歷史 | PolyEase Charts", "ECB 参考汇率冻结历史 | PolyEase Charts"],
  "Pine v5/v6 Local Indicator &amp; Strategy Research | PolyEase Charts":["Pine v5/v6 Local Indicator & Strategy Research | PolyEase Charts", "Pine v5/v6 本地指標與策略研究 | PolyEase Charts", "Pine v5/v6 本地指标与策略研究 | PolyEase Charts"],
  "加密货币智能扫描预览 | PolyEase Charts":["Crypto Smart Scanner Preview | PolyEase Charts", "加密貨幣智慧掃描預覽 | PolyEase Charts", "加密货币智能扫描预览 | PolyEase Charts"],
@@ -1086,9 +1088,9 @@ export default {
   "Running isolated Pine",
   "Pine 隔離執行中"
  ],
- "POLYEASE · 开源分析终端": [
-  "POLYEASE · Open-source analytics terminal",
-  "POLYEASE · 開源分析終端"
+ "POLYEASE · 专业分析终端": [
+  "POLYEASE · Professional analytics terminal",
+  "POLYEASE · 專業分析終端"
  ],
  "Python 接口聚合多个上游，覆盖按数据集变化": [
   "Python interface aggregates multiple upstream sources; coverage varies by dataset",
