@@ -143,6 +143,20 @@ test('native v5/v6 market strategy fixture fills next open, unsupported orders r
     assert.equal(r.strategy.trades.length,1);assert.equal(t.entry_time,rows[2].timestamp);assert.equal(t.exit_time,rows[5].timestamp)
     assert.equal(t.entry_price,rows[2].open);assert.equal(t.exit_price,rows[5].open)
     assert.equal(r.strategy.openCount,0)
-    for(const bad of [source.replace('strategy.long','strategy.short'),source.replace('strategy.long)','strategy.long, limit=12)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
+    for(const bad of [source.replace('strategy.long','strategy.long, qty=-2'),source.replace('strategy.long)','strategy.long, limit=12)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
   }
+})
+
+test('native long and short with fixed qty and percent costs match hand calculations',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ for(const version of [5,6])for(const side of ['long','short']){
+  const src='//@version='+version+'\nstrategy("Fixture", initial_capital=10000, default_qty_type=strategy.fixed, default_qty_value=2, commission_type=strategy.commission.percent, commission_value=0.1)\nif bar_index == 1\n    strategy.entry("L", strategy.'+side+')\nif bar_index == 4\n    strategy.close("L")'
+  const r=await runNativeStrategy(engine,{source:src,dataset});assert.equal(r.execution,'passed',r.error)
+  const t=r.strategy.trades[0],size=side==='long'?2:-2
+  assert.equal(t.size,size);assert.equal(t.entry_price,12);assert.equal(t.exit_price,14)
+  assert.ok(Math.abs(t.commission-0.052)<1e-9);assert.ok(Math.abs(t.profit-(2*size-0.052))<1e-9)
+  assert.equal(r.strategy.initialCapital,10000);assert.equal(r.strategy.defaultQtyValue,2)
+  const q=await runNativeStrategy(engine,{source:src.replace('strategy.'+side+')','strategy.'+side+', qty=3)'),dataset});assert.equal(q.execution,'passed',q.error);assert.equal(q.strategy.trades[0].size,side==='long'?3:-3)
+  for(const bad of [src.replace('commission_value=0.1','commission_value=0.1, slippage=1'),src.replace('default_qty_value=2','default_qty_value=close'),src.replace('strategy.fixed','strategy.percent_of_equity'),src.replace('commission_value=0.1','commission_value=0.1, commission_value=0.2')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
+ }
 })
