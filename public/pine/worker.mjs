@@ -159,7 +159,7 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   const entry=/^\s*""\s*,\s*strategy\s*\.\s*(?:long|short)\s*((?:,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*$/
   const exit=/^\s*""\s*,\s*from_entry\s*=\s*""\s*,\s*(?:limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/
   const positive=v=>Number.isFinite(Number(v))&&Number(v)>0&&Number(v)<=1e9
-  let conditional=false,bracket=false
+  let conditional=false,bracket=false,stopLimit=false
   if(!commands.length||commands.some(x=>{
     if(x[1]==='close')return !/^\s*""\s*$/.test(x[2])
     if(x[1]==='exit'){
@@ -173,8 +173,9 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     const args=[...m[1].matchAll(/,\s*(qty|limit|stop)\s*=\s*(\d+(?:\.\d+)?)/g)]
     const names=new Set(args.map(a=>a[1]))
     if(names.has('limit')||names.has('stop'))conditional=true
-    return names.size!==args.length||(names.has('limit')&&names.has('stop'))||args.some(a=>!positive(a[2])||(a[1]==='qty'&&Number(a[2])>1e6))
-  }))return bad('Only bounded entry, close and single literal limit or stop supported')
+    if(names.has('limit')&&names.has('stop'))stopLimit=true
+    return names.size!==args.length||args.some(a=>!positive(a[2])||(a[1]==='qty'&&Number(a[2])>1e6))
+  }))return bad('Only bounded literal entry, close and conditional orders supported')
   if((commandsBody.match(/\bstrategy\s*\.\s*(?:entry|close|exit)\b/g)||[]).length!==commands.length)return bad('Unsupported strategy call')
   // Restrict conditional scripts to one entry statement and at most one
   // closing statement. Reject combined conditional entry and conditional exit.
@@ -210,6 +211,38 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     }
     bracketExpected={entryTime:c[entryBar].openTime,entryPrice:price,size:dir*Number(m[4]??expected.default_qty_value),fill}
   }
+  // For stop-limit, accept only one explicit entry and later market close.
+  // The OHLC proof rejects any bar with an unknowable trigger/limit sequence.
+  let stopLimitExpected=null
+  if(stopLimit){
+    const pattern=/^\s*strategy\s*\([^\n]*\)\s*\n\s*if bar_index == (\d+)\s*\n[ \t]+strategy\.entry\("([A-Za-z0-9_-]+)",\s*strategy\.(long|short)((?:,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\)\s*\n\s*if bar_index == (\d+)\s*\n[ \t]+strategy\.close\("([A-Za-z0-9_-]+)"\)\s*$/
+    const m=pattern.exec(code.slice(version[0].length))
+    if(!m||m[2]!==m[6])return bad('Stop-limit requires explicit single bar_index entry and matching market close')
+    const args=Object.fromEntries([...m[4].matchAll(/,\s*(qty|limit|stop)\s*=\s*(\d+(?:\.\d+)?)/g)].map(a=>[a[1],Number(a[2])]))
+    const {stop,limit}=args,c=inputs.candles,dir=m[3]==='long'?1:-1,signal=Number(m[1]),closeSignal=Number(m[5])
+    if(!Number.isSafeInteger(signal)||!Number.isSafeInteger(closeSignal)||closeSignal<=signal||closeSignal+1>=c.length)return bad('Stop-limit signal and close must be within dataset')
+    if(dir*(c[signal].close-stop)>=0)return bad('Stop-limit must not already be triggered at placement')
+    if([limit,stop,...c.flatMap(r=>[r.open,r.high,r.low,r.close])].some(v=>Math.abs(v*100-Math.round(v*100))>1e-6))return bad('Stop-limit requires emulator 0.01 aligned prices')
+    let triggered=false,fill=null
+    for(let i=signal+1;i<c.length;i++){
+      const r=c[i],limitTouched=dir===1?r.low<=limit:r.high>=limit
+      if(triggered||dir*(r.open-stop)>=0){
+        triggered=true
+        if(dir*(r.open-limit)<=0)fill={bar:i,price:r.open}
+        else if(limitTouched)fill={bar:i,price:limit}
+      }else if(dir===1?r.high>=stop:r.low<=stop){
+        triggered=true
+        if(dir*(stop-limit)<=0)fill={bar:i,price:stop}
+        else if(limitTouched){
+          if(dir*(r.close-limit)>0)return bad('Ambiguous stop-limit: trigger and limit order sequence unknown')
+          fill={bar:i,price:limit}
+        }
+      }
+      if(fill)break
+    }
+    if(fill&&fill.bar>closeSignal)return bad('Stop-limit fill follows scheduled close signal')
+    stopLimitExpected={triggered,fill,exitBar:closeSignal+1,size:dir*(args.qty??expected.default_qty_value)}
+  }
   if(expected.slippage>0&&(conditional||inputs.identity.tickSize===undefined))return bad('Nonzero slippage requires explicit dataset tickSize and market orders only')
   if(expected.slippage>0&&inputs.candles.some(r=>[r.open,r.high,r.low,r.close].some(v=>Math.abs(v/inputs.identity.tickSize-Math.round(v/inputs.identity.tickSize))>1e-6)))return bad('Market slippage fixture requires prices on declared tick grid')
   if(inputs.candles.some((r,i)=>i&&r.openTime!==inputs.candles[i-1].closeTime))return bad('Strategy requires continuous candles')
@@ -242,8 +275,14 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
         if(trades.length!==1||state.opentrades.length||state.pending_orders.length||t.entry_time!==x.entryTime||t.exit_time!==x.fill.time||!near(t.entry_price,x.entryPrice)||!near(t.exit_price,x.fill.price)||!near(t.size,x.size))throw Error('Bracket emulator disagrees with independent OHLC check')
       }else if(trades.length||state.opentrades.length!==1||state.pending_orders.length!==1)throw Error('Bracket pending state disagrees with independent OHLC check')
     }
+    if(stopLimitExpected){
+      const x=stopLimitExpected,t=trades[0],near=(a,b)=>Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(b))
+      if(x.fill){
+        if(trades.length!==1||state.opentrades.length||state.pending_orders.length||t.entry_time!==candles[x.fill.bar].openTime||t.exit_time!==candles[x.exitBar].openTime||!near(t.entry_price,x.fill.price)||!near(t.exit_price,candles[x.exitBar].open)||!near(t.size,x.size))throw Error('Stop-limit emulator disagrees with independent OHLC check')
+      }else if(trades.length||state.opentrades.length||state.pending_orders.length!==1||state.pending_orders[0].type!=='stop-limit'||Boolean(state.pending_orders[0]._stopTriggered)!==x.triggered)throw Error('Stop-limit pending state disagrees with independent OHLC check')
+    }
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))
-    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null,bracketPolicy:bracketExpected?"reject ambiguous OHLC; independently checked":null}}
+    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null,bracketPolicy:bracketExpected?"reject ambiguous OHLC; independently checked":null,stopLimitPolicy:stopLimitExpected?"reject ambiguous OHLC; independently checked":null,stopLimitState:stopLimitExpected?(stopLimitExpected.fill?"filled_closed":stopLimitExpected.triggered?"triggered_pending":"untriggered_pending"):null}}
   }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
 }
 

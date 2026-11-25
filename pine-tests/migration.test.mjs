@@ -143,7 +143,7 @@ test('native v5/v6 market strategy fixture fills next open, unsupported orders r
     assert.equal(r.strategy.trades.length,1);assert.equal(t.entry_time,rows[2].timestamp);assert.equal(t.exit_time,rows[5].timestamp)
     assert.equal(t.entry_price,rows[2].open);assert.equal(t.exit_price,rows[5].open)
     assert.equal(r.strategy.openCount,0)
-    for(const bad of [source.replace('strategy.long','strategy.long, qty=-2'),source.replace('strategy.long)','strategy.long, limit=12, stop=13)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
+    for(const bad of [source.replace('strategy.long','strategy.long, qty=-2'),source.replace('strategy.long)','strategy.long, limit=11, limit=13)'),source.replace('strategy("Fixture")','strategy("Fixture", process_orders_on_close=true)')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
   }
 })
 
@@ -225,5 +225,22 @@ test('single market-entry bracket independently checks fills and rejects ambiguo
   const r=await runNativeStrategy(engine,{source:make('long',14,9),dataset:JSON.stringify(d)});assert.equal(r.parse,'failed');assert.match(r.error,/Ambiguous/)
   const pending=await runNativeStrategy(engine,{source:make('long',30,8),dataset});assert.equal(pending.execution,'passed',pending.error);assert.equal(pending.strategy.openCount,1);assert.equal(pending.strategy.pendingCount,1)
   assert.equal((await runNativeStrategy(engine,{source:make('long',14,8).replace('from_entry="L"','from_entry="Wrong"'),dataset})).parse,'failed')
+ }
+})
+
+test('bounded stop-limit entries prove trigger, fill and pending state independently',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ for(const version of [5,6]){
+  const make=(side,stop,limit)=>'//@version='+version+'\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.'+side+', stop='+stop+', limit='+limit+')\nif bar_index == 5\n    strategy.close("L")'
+  for(const [side,stop,limit,price,bar] of [['long',14,15,14,3],['short',10,9,10,2]]){
+   const r=await runNativeStrategy(engine,{source:make(side,stop,limit),dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].entry_price,price);assert.equal(r.strategy.trades[0].entry_time,JSON.parse(dataset).rows[bar].timestamp);assert.equal(r.strategy.pendingCount,0)
+  }
+  for(const [stop,limit] of [[30,12],[14,9]]){
+   const r=await runNativeStrategy(engine,{source:make('long',stop,limit),dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades.length,0);assert.equal(r.strategy.pendingCount,1)
+  }
+  const ambiguous=await runNativeStrategy(engine,{source:make('long',14,12),dataset});assert.equal(ambiguous.parse,'failed');assert.match(ambiguous.error,/Ambiguous/)
+  const gap=JSON.parse(dataset);gap.rows[2]={...gap.rows[2],open:15,high:16,low:14,close:15}
+  const r=await runNativeStrategy(engine,{source:make('long',14,16),dataset:JSON.stringify(gap)});assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].entry_price,15)
+  assert.equal((await runNativeStrategy(engine,{source:make('long',14,15).replace('strategy.close("L")','strategy.close("WRONG")'),dataset})).parse,'failed')
  }
 })
