@@ -3,8 +3,10 @@ import {sessionWindow,validSessionZone} from './profile-session.mjs'
 // or synthetic market timestamps. Synthetic prices are display-only.
 export const EVENT_CHART_VERSION='2.0.0-fixed-observed'
 export const ADAPTIVE_EVENT_VERSION='2.1.0-segment-adaptive'
-export const PROFILE_VERSION='2.0.0-observed'
-export const CIVIL_PROFILE_VERSION='2.1.0-civil-session'
+export const LEGACY_PROFILE_VERSION='2.0.0-observed'
+export const LEGACY_CIVIL_PROFILE_VERSION='2.1.0-civil-session'
+export const PROFILE_VERSION='2.2.0-observed-bin-evidence'
+export const CIVIL_PROFILE_VERSION='2.2.0-civil-bin-evidence'
 export const eventRef=t=>t.kind==='candle-point'?JSON.stringify(['candle',t.coin,t.time,t.stage]):JSON.stringify([t.coin,t.time,t.tid])
 const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0
 const order=(a,b)=>a.time-b.time||a.tid-b.tid
@@ -47,8 +49,9 @@ export function rotateObserved(segment,incoming,limit=25000){
  if(next.trades.length<=limit)return {current:next,completed:null}
  return {completed:{...next,trades:next.trades.slice(0,limit)},current:{...segment,trades:next.trades.slice(limit),late:0,conflicts:0,overflow:0,rollover:true}}
 }
-export async function tradeSnapshot(trades,coverage={}){
- const payload={schema:'charts.observed_trades.v2',algorithmVersion:EVENT_CHART_VERSION,profileVersion:PROFILE_VERSION,coverage,trades:canonicalTrades(trades)}
+export async function tradeSnapshot(trades,coverage={},profileVersion=PROFILE_VERSION){
+ if(![PROFILE_VERSION,LEGACY_PROFILE_VERSION].includes(profileVersion))throw Error('Unsupported snapshot profile version')
+ const payload={schema:'charts.observed_trades.v2',algorithmVersion:EVENT_CHART_VERSION,profileVersion,coverage,trades:canonicalTrades(trades)}
  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),x=>x.toString(16).padStart(2,'0')).join('')
  return {...payload,sha256}
 }
@@ -169,7 +172,7 @@ function dense(map,width){
  if(hi-lo>5000)throw Error('Too many price bins; increase bin width')
  return Array.from({length:hi-lo+1},(_,i)=>materialize(map.get(lo+i)??empty(),lo+i,width))
 }
-export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=1800000,sessionMs=86400000,sessionOffsetMs=0,valueAreaFraction=.7,imbalanceRatio=3,initialBalancePeriods=2,stackedCount=3,sessionZone='UTC',sessionMergeDays=1,sessionSplitMinutes=0}={}){
+export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=1800000,sessionMs=86400000,sessionOffsetMs=0,valueAreaFraction=.7,imbalanceRatio=3,initialBalancePeriods=2,stackedCount=3,sessionZone='UTC',sessionMergeDays=1,sessionSplitMinutes=0,legacyImbalance=false}={}){
  if(!positive(width)||!Number.isSafeInteger(frameMs)||frameMs<1000||!Number.isSafeInteger(subperiodMs)||subperiodMs<1000||!Number.isSafeInteger(sessionMs)||sessionMs<subperiodMs||sessionMs%subperiodMs||frameMs>sessionMs||!Number.isSafeInteger(sessionOffsetMs)||Math.abs(sessionOffsetMs)>=sessionMs||!(valueAreaFraction>0&&valueAreaFraction<=1)||!Number.isInteger(initialBalancePeriods)||initialBalancePeriods<1||!positive(imbalanceRatio)||imbalanceRatio<1||!Number.isInteger(stackedCount)||stackedCount<1)throw Error('Invalid profile settings')
  const trades=canonicalTrades(input),sessions=new Map()
  const civil=sessionZone!=='UTC'||sessionMergeDays!==1||sessionSplitMinutes!==0
@@ -200,8 +203,9 @@ export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=180000
    for(const b of bins){
     const down=by.get(b.index-1),up=by.get(b.index+1)
     const ratio=(n,d)=>n>0&&(d===0||n/d>=imbalanceRatio)
-    b.buyImbalance=down&&b.unknown===0&&down.unknown===0?ratio(b.buy,down.sell):null
-    b.sellImbalance=up&&b.unknown===0&&up.unknown===0?ratio(b.sell,up.buy):null
+    const observed=other=>other&&(legacyImbalance||(b.sourceRefs.length>0&&other.sourceRefs.length>0))
+    b.buyImbalance=observed(down)&&b.unknown===0&&down.unknown===0?ratio(b.buy,down.sell):null
+    b.sellImbalance=observed(up)&&b.unknown===0&&up.unknown===0?ratio(b.sell,up.buy):null
    }
    for(const key of ['buy','sell']){
     let run=[]
@@ -212,7 +216,7 @@ export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=180000
    cvd+=knownDelta;unknownCvd+=unknown
    return {id:JSON.stringify(['footprint',trades[0].coin,timestamp]),timestamp,levels:bins,volume,unknown,knownDelta,delta:unknown?null:knownDelta,knownCvd:cvd,cvd:unknownCvd?null:cvd,volumeArea:valueArea(bins,'volume',valueAreaFraction)}
   })
-  return {id:JSON.stringify(['session',trades[0].coin,s.start]),timestamp:s.start,end:s.end,levels,frames,volumeArea:valueArea(levels,'volume',valueAreaFraction),tpoArea:valueArea(levels,'tpo',valueAreaFraction),initialBalance:s.initial.length?{low:Math.min(...s.initial),high:Math.max(...s.initial)}:null,algorithmVersion:civil?CIVIL_PROFILE_VERSION:PROFILE_VERSION,coverage:'observed only; absent bins are not proof of complete market activity'}
+  return {id:JSON.stringify(['session',trades[0].coin,s.start]),timestamp:s.start,end:s.end,levels,frames,volumeArea:valueArea(levels,'volume',valueAreaFraction),tpoArea:valueArea(levels,'tpo',valueAreaFraction),initialBalance:s.initial.length?{low:Math.min(...s.initial),high:Math.max(...s.initial)}:null,algorithmVersion:legacyImbalance?(civil?LEGACY_CIVIL_PROFILE_VERSION:LEGACY_PROFILE_VERSION):(civil?CIVIL_PROFILE_VERSION:PROFILE_VERSION),coverage:'observed only; absent bins are not proof of complete market activity'}
  })
 }
 

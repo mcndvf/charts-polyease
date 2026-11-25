@@ -258,7 +258,7 @@ function describeObserved(i){
   uiText('真实交易所成交 · 不保证完整历史/交易所全序 · 不以合成价格撮合'),
   uiText('事件索引：交易所时间 + 成交ID + 结构序号；同毫秒可多结构。'),
   uiText('段 ')+(coverage.segmentId??'—')+uiText(' · 修订 ')+(coverage.revision??0),
-  uiText('算法 ')+(PROFILE_TYPES.has(m.spec.type)?PROFILE_VERSION:EVENT_CHART_VERSION),
+  uiText('算法 ')+(v.rows.at(-1)?.algorithmVersion??(PROFILE_TYPES.has(m.spec.type)?PROFILE_VERSION:EVENT_CHART_VERSION)),
   v.trades.length?uiText('观察起止 ')+utc(v.trades[0].time)+' / '+utc(v.trades.at(-1).time):uiText('等待成交数据'),
   uiText('迟到排除 ')+(coverage.late??0)+uiText(' · ID冲突 ')+(coverage.conflicts??0)+uiText(' · 上限排除 ')+(coverage.overflow??0),
   coverage.seedError?uiText('最近历史未取得：')+coverage.seedError:uiText('历史仅限真实返回/导入的观察成交'),
@@ -269,9 +269,17 @@ function describeObserved(i){
  ]
  if(hovered){
   lines.push(uiText('当前结构ID ')+hovered.id)
-  if(bin)lines.push(uiText('价箱 ')+bin.low+' – '+bin.high+uiText(' · 主动买 ')+bin.buy+uiText(' · 主动卖 ')+bin.sell+uiText(' · 未知 ')+bin.unknown+uiText(' · 已知Delta ')+bin.knownDelta+uiText(' · 完整Delta ')+(bin.delta??uiText('未知'))+' · TPO '+bin.tpo)
+  if(bin)lines.push(uiText('价箱 ')+bin.low+' – '+bin.high+(bin.sourceRefs.length?uiText(' · 主动买 ')+bin.buy+uiText(' · 主动卖 ')+bin.sell+uiText(' · 未知 ')+bin.unknown+uiText(' · 已知Delta ')+bin.knownDelta+uiText(' · 完整Delta ')+(bin.delta??uiText('未知'))+' · TPO '+bin.tpo:uiText(' · 未观察到成交；不能确认零成交')))
   else if(!hovered.levels){lines.push('O '+hovered.open+' H '+hovered.high+' L '+hovered.low+' C '+hovered.close+' · '+(hovered.confirmed?uiText('已确认'):uiText('形成中')));if(hovered.boxMethod)lines.push(uiText('箱参数 ')+hovered.boxMethod+uiText(' · 固定于本观察段 ')+hovered.boxSize+uiText(' · 算法 ')+hovered.algorithmVersion)}
-  else {const va=m.spec.type==='tpo'?hovered.tpoArea:hovered.volumeArea;lines.push('POC '+(va?.poc??'—')+' · VAH '+(va?.vah??'—')+' · VAL '+(va?.val??'—')+uiText(' · 完整Delta ')+(hovered.delta??uiText('未知/不适用')))}
+  else if(!hovered.frames)lines.push(uiText(' · 完整Delta ')+(hovered.delta??uiText('未知/不适用')))
+  if(hovered.levels){
+   const va=m.spec.type==='tpo'?hovered.tpoArea:hovered.volumeArea,ib=hovered.initialBalance
+   lines.push('POC '+(va?.poc??'—')+' · VAH '+(va?.vah??'—')+' · VAL '+(va?.val??'—'))
+   if(hovered.frames){const f=hovered.frames.at(-1);lines.push(uiText('初始平衡（观察值） ')+(ib?ib.low+' – '+ib.high:'—'));if(f)lines.push('CVD '+uiText('已知 ')+f.knownCvd+' · '+uiText('完整 ')+(f.cvd??uiText('未知')))}
+   else lines.push('CVD '+uiText('已知 ')+hovered.knownCvd+' · '+uiText('完整 ')+(hovered.cvd??uiText('未知')))
+   const end=hovered.end??hovered.timestamp+Math.min(m.interval,86400000)
+   lines.push(v.trades.at(-1)?.time>=end?uiText('历史观察区间（不保证完整）'):uiText('观察尚未覆盖区间结束'))
+  }
   lines.push(uiText('来源引用 ')+refs.length+uiText(' 笔；可用逐笔证据或导出快照复算'))
  }
  setDetailLines(lines)
@@ -957,7 +965,7 @@ $('chart-settings').onclick=()=>{
   if(spec.type==='pnf')add('reversal',uiText('反转箱数'))
   if(spec.type==='linebreak')add('lineCount',uiText('反转检查线数'))
   if(PROFILE_TYPES.has(spec.type)){
-   add('width',uiText('价格分箱宽度'));add('subperiodMinutes',uiText('TPO 子时段（分钟）'));add('sessionOffsetMinutes',uiText('每日会话开始（本地时间分钟，UTC时区则UTC）'));add('valueArea',uiText('价值区间 %'))
+   add('width',uiText('价格分箱宽度'));add('subperiodMinutes',uiText('TPO 子时段（分钟）'));add('sessionOffsetMinutes',uiText('每日会话开始（本地时间分钟，UTC时区则UTC）'));add('valueArea',uiText('价值区间 %'));add('initialBalancePeriods',uiText('初始平衡子时段数'))
    const l=document.createElement('label'),zone=document.createElement('select')
    for(const z of ['UTC','America/New_York','America/Vancouver','Europe/London','Asia/Hong_Kong','Asia/Tokyo'])zone.add(new Option(z,z))
    if(!Array.from(zone.options).some(x=>x.value===params.sessionZone))zone.add(new Option(params.sessionZone,params.sessionZone))
@@ -1409,7 +1417,7 @@ $('observed-export').onclick=async()=>{
  if(!trades?.length){notice(uiText('没有可导出逐笔'),true);return}
  try{
   const selected=structuredClone(m.chart.hovered()),spec=structuredClone(m.spec),coverage=structuredClone(m.chart.coverage)
-  const snapshot=await tradeSnapshot(trades,coverage),file=await evidenceSnapshot(snapshot,spec,m.interval,selected)
+  const snapshot=await tradeSnapshot(trades,coverage,coverage.profileVersion),file=await evidenceSnapshot(snapshot,spec,m.interval,selected)
   const blob=new Blob([JSON.stringify(file,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a')
   a.href=url;a.download='polyease-observed-'+snapshot.sha256.slice(0,16)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   notice(uiText('快照 SHA-256 ')+snapshot.sha256)
@@ -1454,7 +1462,8 @@ $('observed-history').onclick=async()=>{
    try{
     const selected=await Promise.all([...select.selectedOptions].map(o=>readTradeHistory(o.value)))
     if(charts[active]!==m||!selected.length)return
-    const a=selected.length===1?selected[0].snapshot:combineObservedProfiles(selected)
+    const snapshot=selected[0].snapshot
+    const a=selected.length===1?{...snapshot,coverage:{...snapshot.coverage,profileVersion:snapshot.profileVersion}}:combineObservedProfiles(selected)
     stopReplay(m);m.replay=null;m.imported=a;m.chart.setTrades(a.trades,a.coverage);updateReplayControls();notice(uiText('已载入 ')+selected.length+uiText(' 个已验证观察段'))
    }catch(e){notice(e.message,true)}
   })
@@ -1482,10 +1491,10 @@ $('observed-file').onchange=async event=>{
   }
   if(raw.schema==='charts.candle_projection.v1')throw Error(uiText('请先切换到对应蜡烛投影配置'))
   if(raw.payload_json){const a=await loadArchive(raw);if(a.payload.coin!==coin)throw Error(uiText('归档市场不匹配'));snapshot=await tradeSnapshot(a.payload.records.filter(r=>r.kind==='trade').map(r=>({...r.data,receivedAt:r.received})),{source:'validated local observed archive',archiveHash:a.hash,segmentId:a.hash,start:a.payload.start_ms,end:a.payload.end_ms})}
-  else {snapshot=await tradeSnapshot(raw.trades,raw.coverage);if(raw.schema!==snapshot.schema||raw.sha256!==snapshot.sha256)throw Error(uiText('快照哈希不匹配'));if(await verifySnapshotEvidence(raw,snapshot)){if(!validChartSpec(raw.spec)||!isObserved(raw.spec))throw Error(uiText('快照图表配置无效'));verifyObservedSelection(snapshot.trades,raw.spec,raw.interval,raw.selected)}}
+  else {snapshot=await tradeSnapshot(raw.trades,raw.coverage,raw.profileVersion);if(raw.schema!==snapshot.schema||raw.sha256!==snapshot.sha256)throw Error(uiText('快照哈希不匹配'));if(await verifySnapshotEvidence(raw,snapshot)){if(!validChartSpec(raw.spec)||!isObserved(raw.spec))throw Error(uiText('快照图表配置无效'));verifyObservedSelection(snapshot.trades,raw.spec,raw.interval,raw.selected)}}
   if(snapshot.trades.length>25000||snapshot.trades.some(t=>t.coin!==coin))throw Error(uiText('快照市场或数量不匹配'))
   if(charts[active]!==m)return
-  stopReplay(m);m.replay=null;m.imported=snapshot;m.chart.setTrades(snapshot.trades,{...snapshot.coverage,sha256:snapshot.sha256});$('observed-import').textContent=uiText('退出快照');updateReplayControls();notice(uiText('已载入验证快照 ')+snapshot.sha256)
+  stopReplay(m);m.replay=null;m.imported={...snapshot,coverage:{...snapshot.coverage,profileVersion:snapshot.profileVersion,sha256:snapshot.sha256}};m.chart.setTrades(snapshot.trades,m.imported.coverage);$('observed-import').textContent=uiText('退出快照');updateReplayControls();notice(uiText('已载入验证快照 ')+snapshot.sha256)
  }catch(e){notice(e.message,true)}
 }
 $('add').onclick = () => {

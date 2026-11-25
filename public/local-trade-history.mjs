@@ -13,7 +13,7 @@ export async function verifiedTradeSegment(raw,coin){
   if(a.payload.coin!==coin)throw Error(uiText('归档市场不匹配'))
   snapshot=await tradeSnapshot(a.payload.records.filter(r=>r.kind==='trade').map(r=>({...r.data,receivedAt:r.received})),{source:'validated local observed archive',archiveHash:a.hash,segmentId:a.hash,start:a.payload.start_ms,end:a.payload.end_ms,disconnect:a.payload.end_reason!=='duration'})
  }else{
-  snapshot=await tradeSnapshot(parsed.trades,parsed.coverage)
+  snapshot=await tradeSnapshot(parsed.trades,parsed.coverage,parsed.profileVersion)
   if(parsed.schema!==snapshot.schema||parsed.sha256!==snapshot.sha256)throw Error(uiText('快照哈希不匹配'))
   if(await verifySnapshotEvidence(parsed,snapshot)){
    if(!validChartSpec(parsed.spec)||!isObserved(parsed.spec))throw Error(uiText('快照图表配置无效'))
@@ -57,7 +57,7 @@ export async function readTradeHistory(id){
  const item=await transact(['segments'],'readonly',tx=>tx.objectStore('segments').get(id))
  if(!item)throw Error(uiText('本地归档不存在'))
  // Rehash immutable raw trades on every restore.
- const checked=await tradeSnapshot(item.snapshot.trades,item.snapshot.coverage)
+ const checked=await tradeSnapshot(item.snapshot.trades,item.snapshot.coverage,item.snapshot.profileVersion)
  if(checked.sha256!==id)throw Error(uiText('本地归档完整性校验失败'))
  return item
 }

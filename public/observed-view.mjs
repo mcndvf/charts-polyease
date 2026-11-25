@@ -4,18 +4,18 @@ import {EXTRA_DRAWINGS,extraSteps,shapeFigures} from './drawing-shapes.mjs'
 import {validSessionZone} from './profile-session.mjs'
 // Interactive event-index chart, independent of KLineChart's timestamp index.
 // All x positions use unique event identities, never invented market times.
-import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
+import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION,LEGACY_PROFILE_VERSION,LEGACY_CIVIL_PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
 export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine',...Object.keys(EXTRA_DRAWINGS).filter(n=>!['PE_AnchoredVWAP','PE_Regression','PE_BarsPattern'].includes(n))])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
 export const candleProjection=spec=>['renko','range','kagi','pnf','linebreak'].includes(spec.type)&&['close','ohlc-hl','ohlc-lh'].includes(spec.event?.sourceMode)
-export const DEFAULT_EVENT=Object.freeze({count:100,box:1,tickSize:0.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3,boxMethod:'fixed',boxPercent:1,atrPeriod:14,atrFrameMinutes:1,sessionZone:'UTC',sessionMergeDays:1,sessionSplitMinutes:0,sourceMode:'trades'})
+export const DEFAULT_EVENT=Object.freeze({count:100,box:1,tickSize:0.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3,boxMethod:'fixed',boxPercent:1,atrPeriod:14,atrFrameMinutes:1,sessionZone:'UTC',sessionMergeDays:1,sessionSplitMinutes:0,initialBalancePeriods:2,sourceMode:'trades'})
 export const eventSettings=spec=>({...DEFAULT_EVENT,...spec.event})
 export function validEventSettings(x){
  return !!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>Object.hasOwn(DEFAULT_EVENT,k))&&!(x.sessionMergeDays>1&&x.sessionSplitMinutes>0)&&
  Object.entries(x).every(([k,v])=>k==='sourceMode'?['trades','close','ohlc-hl','ohlc-lh'].includes(v):k==='boxMethod'?['fixed','percent','atr'].includes(v):k==='sessionZone'?validSessionZone(v):typeof v==='number'&&Number.isFinite(v)&&(
- ['count','reversal','lineCount','subperiodMinutes','sessionOffsetMinutes','stackedCount','atrPeriod','atrFrameMinutes','sessionMergeDays','sessionSplitMinutes'].includes(k)?Number.isInteger(v)&&(
+ ['count','reversal','lineCount','subperiodMinutes','sessionOffsetMinutes','stackedCount','atrPeriod','atrFrameMinutes','sessionMergeDays','sessionSplitMinutes','initialBalancePeriods'].includes(k)?Number.isInteger(v)&&(
  k==='count'?v>=1&&v<=10000:k==='sessionOffsetMinutes'?v>=-1439&&v<=1439:k==='subperiodMinutes'?v>=1&&v<=1440&&1440%v===0:k==='stackedCount'?v>=1&&v<=20:k==='atrFrameMinutes'?v>=1&&v<=60:k==='sessionMergeDays'?v>=1&&v<=7:k==='sessionSplitMinutes'?v>=0&&v<1440:v>=1&&v<=100):
  k==='valueArea'?v>0&&v<=100:k==='imbalanceRatio'?v>=1&&v<=1000:v>0&&v<=1e12))
 }
@@ -27,14 +27,14 @@ export const observedKey=(marketId,spec)=>{
 const fmt=n=>n==null?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:8})
 const utc=t=>Number.isFinite(t)?new Date(t).toISOString():'—'
 const clip=(n,a,b)=>Math.max(a,Math.min(b,n))
-export function observedSeries(trades,spec,interval){
+export function observedSeries(trades,spec,interval,{legacyImbalance=false}={}){
  const opts=eventSettings(spec)
  if(!PROFILE_TYPES.has(spec.type))return adaptiveEventBars(trades,{mode:spec.type,...opts})
  // Frames remain aligned to the specified fixed UTC session. If the selected
  // candle interval exceeds a day, use one frame per session; no fake periods.
  const frameMs=Math.min(interval,86400000)
  // Last session frame may be shorter; only observed trades are counted.
- const sessions=observedProfiles(trades,{width:opts.width,frameMs,subperiodMs:opts.subperiodMinutes*60000,sessionOffsetMs:opts.sessionOffsetMinutes*60000,valueAreaFraction:opts.valueArea/100,imbalanceRatio:opts.imbalanceRatio,stackedCount:opts.stackedCount,sessionZone:opts.sessionZone,sessionMergeDays:opts.sessionMergeDays,sessionSplitMinutes:opts.sessionSplitMinutes})
+ const sessions=observedProfiles(trades,{width:opts.width,frameMs,subperiodMs:opts.subperiodMinutes*60000,sessionOffsetMs:opts.sessionOffsetMinutes*60000,valueAreaFraction:opts.valueArea/100,imbalanceRatio:opts.imbalanceRatio,stackedCount:opts.stackedCount,sessionZone:opts.sessionZone,sessionMergeDays:opts.sessionMergeDays,sessionSplitMinutes:opts.sessionSplitMinutes,initialBalancePeriods:opts.initialBalancePeriods,legacyImbalance})
  if(spec.type==='footprint')return sessions.flatMap(s=>s.frames.map(f=>({...f,session:s.timestamp,algorithmVersion:s.algorithmVersion})))
  return sessions
 }
@@ -100,7 +100,7 @@ export class ObservedView{
  setTrades(trades,coverage={}){
   const wasTail=this.end>=this.rows.length,old=this.rows[this.getVisibleRange().from]?.id
   this.trades=trades;this.candles=null;this.coverage=coverage;this.error=null;this.segmentAnchor=trades.length?JSON.stringify([trades[0].coin,trades[0].time,trades[0].tid]):null
-  try{this.rows=observedSeries(trades,this.spec,this.interval)}catch(e){this.rows=[];this.error=e.message}
+  try{this.rows=observedSeries(trades,this.spec,this.interval,{legacyImbalance:coverage.profileVersion===LEGACY_PROFILE_VERSION})}catch(e){this.rows=[];this.error=e.message}
   if(wasTail||!old)this.end=this.rows.length
   else{const i=this.rows.findIndex(x=>x.id===old);this.end=i<0?Math.min(this.end,this.rows.length):Math.min(this.rows.length,i+this.capacity())}
   this.paint();this.emit('onDataReady');this.changed?.()
@@ -279,7 +279,8 @@ export class ObservedView{
 export function verifyObservedSelection(trades,spec,interval,selected){
  if(selected===null||selected===undefined)return true
  const {hoverBin,...actual}=selected
- const row=observedSeries(trades,spec,interval).find(r=>r.id===actual.id)
+ const legacyImbalance=[LEGACY_PROFILE_VERSION,LEGACY_CIVIL_PROFILE_VERSION].includes(actual.algorithmVersion)
+ const row=observedSeries(trades,spec,interval,{legacyImbalance}).find(r=>r.id===actual.id)
  if(!row||JSON.stringify(row)!==JSON.stringify(actual))throw Error('Selected output does not match recomputed input')
  if(hoverBin!==undefined&&hoverBin!==null&&!row.levels?.some(b=>JSON.stringify(b)===JSON.stringify(hoverBin)))throw Error('Selected price bin does not match recomputed input')
  return true

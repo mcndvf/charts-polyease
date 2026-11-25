@@ -1,5 +1,12 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "初始平衡子时段数":["Initial balance subperiod count","初始平衡子時段數"],
+ " · 未观察到成交；不能确认零成交":[" · No trades observed; zero activity is not established"," · 未觀察到成交；不能確認零成交"],
+ "初始平衡（观察值） ":["Initial balance (observed) ","初始平衡（觀察值） "],
+ "已知 ":["Known ","已知 "],
+ "完整 ":["Full ","完整 "],
+ "历史观察区间（不保证完整）":["Historical observation window (completeness not guaranteed)","歷史觀察區間（不保證完整）"],
+ "观察尚未覆盖区间结束":["Observations have not reached the window end","觀察尚未覆蓋區間結束"],
  "左肩|颈线|头|颈线|右肩":["Left shoulder|Neckline|Head|Neckline|Right shoulder","左肩|頸線|頭|頸線|右肩"],
  "\n已知方向累计 Delta ": [
   "\nCumulative known-side delta ",

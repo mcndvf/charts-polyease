@@ -30,6 +30,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  }
  await p.waitForFunction(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);await p.waitForTimeout(600);
  const catalog=await import('file://'+path.resolve('public/drawing-catalog.mjs')),shapes=await import('file://'+path.resolve('public/drawing-shapes.mjs'))
+ if(process.env.DRAW_DRAG){
+  await p.locator('#layout').selectOption('2');await p.locator('#charts .pane').nth(1).locator('.paneHeader').click();await p.locator('#periods [data-period="1h"]').click();await p.locator('#charts .pane').nth(0).locator('.paneHeader').click()
+  await p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane .canvas')].every(el=>window.__charts.get(el)?.getDataList().length===500))
+  p.once('dialog',d=>d.accept());await p.locator('#syncDrawings').check()
+ }
  const names=await p.locator('#draw-tool option').evaluateAll(os=>os.slice(1).map(o=>o.value))
  const native=await p.evaluate(()=>Object.fromEntries(klinecharts.getSupportedOverlays().map(n=>[n,typeof klinecharts.getOverlayClass==='function'?new (klinecharts.getOverlayClass(n))().totalStep-1:null])))
  console.log('NATIVE COUNTS',JSON.stringify(native)); const plot=await p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),b=ch.getDom('candle_pane','main').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})
@@ -49,6 +54,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.waitForFunction(n=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.name===n),name,{timeout:2000})
    const d=(await saved()).find(x=>x.name===name)
    assert.ok(d.points.length>=1);assert.ok(d.points.every(x=>Number.isFinite(x.value)&&Number.isFinite(x.timestamp)))
+   if(process.env.DRAW_DRAG){
+    const anchor=await p.evaluate(id=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),o=c.getOverlayById(id),b=c.getDom('candle_pane','main').getBoundingClientRect(),pt=c.convertToPixel([o.points[0]],{paneId:'candle_pane'})[0];return {x:b.x+pt.x,y:b.y+pt.y}},d.id)
+    await p.mouse.move(anchor.x,anchor.y,{steps:4});await p.mouse.click(anchor.x,anchor.y);await p.waitForTimeout(100)
+    await p.mouse.move(anchor.x,anchor.y);await p.mouse.down();await p.mouse.move(anchor.x+18,anchor.y+24,{steps:8});await p.mouse.up()
+    await p.waitForFunction(({id,points})=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.id===id&&JSON.stringify(x.points)!==JSON.stringify(points)),d,{timeout:1500})
+    const dragged=(await saved()).find(x=>x.id===d.id)
+    const peer=await p.evaluate(id=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[1].drawingsByMarket).flat().find(x=>x.id===id),d.id)
+    assert.deepEqual(peer,dragged)
+    await p.locator('#undo-draw').click();assert.deepEqual((await saved()).find(x=>x.id===d.id),d)
+    await p.locator('#redo-draw').click();assert.deepEqual((await saved()).find(x=>x.id===d.id),dragged)
+    // Strong magnet must snap to a real candle OHLC, not just save a flag.
+    await p.locator('#draw-manager').click();await p.locator('#dialogBody fieldset').first().locator('select').nth(0).selectOption('strong_magnet');await p.locator('#confirm').click()
+    const a=await p.evaluate(id=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),o=c.getOverlayById(id),b=c.getDom('candle_pane','main').getBoundingClientRect(),pt=c.convertToPixel([o.points[0]],{paneId:'candle_pane'})[0];return {x:b.x+pt.x,y:b.y+pt.y}},d.id)
+    await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(a.x+16,a.y-17,{steps:8});await p.mouse.up()
+    await p.waitForFunction(id=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),o=c.getOverlayById(id),pt=o.points[0],r=c.getDataList().find(x=>x.timestamp===pt.timestamp);return r&&[r.open,r.high,r.low,r.close].includes(pt.value)},d.id,{timeout:1500})
+   }
    if(process.env.DRAW_EDIT){
     await p.locator('#draw-manager').click();const section=p.locator('#dialogBody fieldset').first()
     await section.locator('summary').click()
@@ -72,6 +93,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   }catch(e){failed.push({name,error:e.message.split('\n')[0]});console.log('drawing UI FAIL',name,'steps',count,e.message.split('\n')[0],JSON.stringify(await saved()));await p.keyboard.press('Escape')}
  }
  console.log('DRAWING SUMMARY',JSON.stringify({passed,failed,errors}))
+ if(process.env.DRAW_DRAG){assert.deepEqual(errors,[]);assert.equal(failed.length,0);return}
  await p.locator('#clearDraw').click()
  await p.locator('#chart-type').selectOption('footprint');await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('观察'))
  const {tradeSnapshot}=await import('file://'+path.resolve('public/supercharts-trades.mjs'))

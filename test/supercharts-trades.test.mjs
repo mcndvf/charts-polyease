@@ -160,3 +160,22 @@ test('event chart numeric endpoint matrix for trade and completed close projecti
   assert.deepEqual(pairs(candleEventBars(candles,{...options,coin:'BTC',interval:60000,now:360000,sourceMode:'close'})),values,mode+' close')
  }
 })
+
+test('empty price bins do not prove zero opposing trades; legacy evidence remains reproducible',async()=>{
+ const {PROFILE_VERSION,LEGACY_PROFILE_VERSION}=await import('../public/supercharts-trades.mjs')
+ const rows=[t(1,100,'B',2),t(2,102,'B',5)]
+ const opts={width:1,frameMs:60000,subperiodMs:60000}
+ const current=observedProfiles(rows,opts)[0],old=observedProfiles(rows,{...opts,legacyImbalance:true})[0]
+ assert.equal(current.frames[0].levels[2].buyImbalance,null)
+ assert.equal(old.frames[0].levels[2].buyImbalance,true)
+ assert.equal(current.algorithmVersion,PROFILE_VERSION)
+ assert.equal(old.algorithmVersion,LEGACY_PROFILE_VERSION)
+ const both=observedProfiles([t(1,100,'B'),t(2,101,'B',5)],opts)[0]
+ assert.equal(both.frames[0].levels[1].buyImbalance,true)
+ const spec={type:'footprint',event:{width:1}}
+ const legacy=observedSeries(rows,spec,60000,{legacyImbalance:true})[0]
+ assert.ok(verifyObservedSelection(rows,spec,60000,legacy))
+ const snapshot=await tradeSnapshot(rows,{},LEGACY_PROFILE_VERSION)
+ const {verifiedTradeSegment}=await import('../public/local-trade-history.mjs')
+ assert.equal((await verifiedTradeSegment(snapshot,'BTC')).id,snapshot.sha256)
+})
