@@ -1,10 +1,11 @@
+import {tradeDrawing} from './drawing-catalog.mjs'
 import {EXTRA_DRAWINGS,extraSteps,shapeFigures} from './drawing-shapes.mjs'
 import {validSessionZone} from './profile-session.mjs'
 // Interactive event-index chart, independent of KLineChart's timestamp index.
 // All x positions use unique event identities, never invented market times.
 import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
-export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine',...Object.keys(EXTRA_DRAWINGS)])
+export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine',...Object.keys(EXTRA_DRAWINGS).filter(n=>!['PE_AnchoredVWAP','PE_Regression','PE_BarsPattern'].includes(n))])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
 export const candleProjection=spec=>['renko','range','kagi','pnf','linebreak'].includes(spec.type)&&['close','ohlc-hl','ohlc-lh'].includes(spec.event?.sourceMode)
@@ -106,7 +107,7 @@ export class ObservedView{
  setCandles(rows,coverage={}){
   const tail=this.end>=this.rows.length,old=this.rows[this.getVisibleRange().from]?.id
   this.trades=[];this.candles=rows;this.coverage=coverage;this.error=null
-  this.segmentAnchor=rows.length?JSON.stringify(['candle',coverage.coin,rows[0].timestamp]):null
+  this.segmentAnchor=rows.length?(coverage.projectionAnchor??JSON.stringify(['candle',coverage.coin,rows[0].timestamp])):null
   try{this.rows=candleEventBars(rows,{...eventSettings(this.spec),mode:this.spec.type,interval:this.interval,coin:coverage.coin,now:coverage.capturedAt})}catch(e){this.rows=[];this.error=e.message}
   if(tail||!old)this.end=this.rows.length
   else{const i=this.rows.findIndex(r=>r.id===old);this.end=i<0?Math.min(this.end,this.rows.length):Math.min(this.rows.length,i+this.capacity())}
@@ -251,7 +252,7 @@ export class ObservedView{
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
-    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,interval:0,yAxis:{convertToPixel:v=>this.y(v)}})){
+    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){
      if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,f.styles?.size??width,dash)}
      if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,pal.fg)
     }

@@ -39,6 +39,14 @@ export function appendObserved(segment,incoming,limit=25000){
  }
  return {...segment,trades,late,conflicts,overflow}
 }
+// Rotate full live observations instead of freezing at the capacity limit.
+ // Each segment keeps immutable accepted input, and no inferred trade is added.
+export function rotateObserved(segment,incoming,limit=25000){
+ if(!Number.isSafeInteger(limit)||limit<1||segment.trades.length>limit||incoming.length>limit)throw Error('Invalid observation capacity')
+ const next=appendObserved(segment,incoming,limit*2)
+ if(next.trades.length<=limit)return {current:next,completed:null}
+ return {completed:{...next,trades:next.trades.slice(0,limit)},current:{...segment,trades:next.trades.slice(limit),late:0,conflicts:0,overflow:0,rollover:true}}
+}
 export async function tradeSnapshot(trades,coverage={}){
  const payload={schema:'charts.observed_trades.v2',algorithmVersion:EVENT_CHART_VERSION,profileVersion:PROFILE_VERSION,coverage,trades:canonicalTrades(trades)}
  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),x=>x.toString(16).padStart(2,'0')).join('')
@@ -293,8 +301,9 @@ export function candleEventBars(rows,{coin,interval,sourceMode='close',now=Date.
  }
  return out
 }
-export async function candleProjectionSnapshot(rows,{coin,interval,spec,capturedAt,selected=null}){
- const payload={schema:'charts.candle_projection.v1',coin,interval,spec,capturedAt,rows,selected,algorithmVersion:CANDLE_EVENT_VERSION}
+export async function candleProjectionSnapshot(rows,{coin,interval,spec,capturedAt,selected=null,revisionInfo}){
+ if(revisionInfo!==undefined&&(!Number.isSafeInteger(revisionInfo.revision)||revisionInfo.revision<0||typeof revisionInfo.projectionAnchor!=='string'||revisionInfo.projectionAnchor.length>512))throw Error('Invalid revision info')
+ const payload={schema:'charts.candle_projection.v1',coin,interval,spec,capturedAt,rows,selected,algorithmVersion:CANDLE_EVENT_VERSION,...(revisionInfo===undefined?{}:{revisionInfo})}
  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),x=>x.toString(16).padStart(2,'0')).join('')
  return {...payload,sha256}
 }

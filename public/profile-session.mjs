@@ -12,7 +12,7 @@ function civilTime(timestamp,zone){
  const p=Object.fromEntries(formatter(zone).formatToParts(timestamp).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]))
  return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)
 }
-function wallToUtc(target,zone){
+export function wallToUtc(target,zone){
  const offsets=new Set([-36,-12,0,12,36].map(hours=>{
   const sample=target+hours*3600000
   return civilTime(sample,zone)-sample

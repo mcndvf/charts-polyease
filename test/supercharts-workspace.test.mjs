@@ -75,7 +75,7 @@ test('geometry, price/time measurement and position risk/reward use real values'
  assert.deepEqual(positionPlan('PE_LongPlan',100,90,130),{risk:10,reward:30,ratio:3})
  assert.equal(positionPlan('PE_LongPlan',100,110,130),null)
  assert.deepEqual(positionPlan('PE_ShortPlan',100,110,70),{risk:10,reward:30,ratio:3})
- assert.equal(Object.keys(EXTRA_DRAWINGS).length,10)
+ assert.equal(Object.keys(EXTRA_DRAWINGS).length,74)
  assert.equal(shapeFigures('PE_Rectangle',coordinates,points)[0].attrs.coordinates.length,5)
  assert.match(shapeFigures('PE_DatePriceRange',coordinates,points)[1].attrs.text,/-10.*1 分钟/)
  assert.match(shapeFigures('PE_LongPlan',coordinates,points).at(-1).attrs.text,/R:R 3/)

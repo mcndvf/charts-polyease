@@ -1,3 +1,4 @@
+import {tradeDrawing} from './drawing-catalog.mjs'
 import { containingIndex, lowerBound } from './market.mjs'
 
 const candle = { paneId: 'candle_pane' }
@@ -73,7 +74,7 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
     const extras=Object.fromEntries(['lock','visible','mode','color','width','lineType','label','profileWidth'].filter(k=>Object.hasOwn(drawing,k)).map(k=>[k,drawing[k]]))
     options.set(id,extras)
     const created = chart.createOverlay({
-      name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),...(name==='PE_VolumeProfile'?{extendData:{...profileSource(),width:drawing.profileWidth??1,interval:chart.observed?0:interval}}:{}),
+      name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),...(tradeDrawing(name)||['PE_Regression','PE_BarsPattern'].includes(name)?{extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:drawing.profileWidth??1,interval:chart.observed?0:interval}}:{}),
       onDrawEnd: record,
       onPressedMoveEnd: record,
       onRemoved: () => {
@@ -86,7 +87,7 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
         }
       },
     }, candle.paneId)
-    if (created) overlays.add(id)
+    if (created){overlays.add(id);if(drawing.points&&!records.some(r=>r.id===id)&&!replacing)record({overlay:chart.getOverlayById(id)})}
     else options.delete(id)
   }
   function restore() {
@@ -111,8 +112,9 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
   }
   return {
     add,flush,
-    refreshProfiles(){for(const id of overlays){const o=chart.getOverlayById(id);if(o?.name==='PE_VolumeProfile')chart.overrideOverlay({id,extendData:{...profileSource(),width:options.get(id)?.profileWidth??1,interval:chart.observed?0:interval}})}},
-    hasProfiles(){return [...overlays].some(id=>chart.getOverlayById(id)?.name==='PE_VolumeProfile')||records.some(r=>r.name==='PE_VolumeProfile')},
+    refreshProfiles(){for(const id of overlays){const o=chart.getOverlayById(id);if(o&&tradeDrawing(o.name))chart.overrideOverlay({id,extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:options.get(id)?.profileWidth??1,interval:chart.observed?0:interval}})}},
+    refreshSourceRows(){for(const id of overlays){const o=chart.getOverlayById(id);if(o&&['PE_Regression','PE_BarsPattern'].includes(o.name))chart.overrideOverlay({id,extendData:{rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),interval}})}},
+    hasProfiles(){return [...overlays].some(id=>tradeDrawing(chart.getOverlayById(id)?.name))||records.some(r=>tradeDrawing(r.name))},
 
     replaceSynced(next){if(JSON.stringify(next)!==JSON.stringify(records)){history.undo.length=0;history.redo.length=0;replace(next)}},
     list:()=>copy(),
@@ -123,7 +125,7 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
       if(JSON.stringify(next)===JSON.stringify(records[index]))return false
       checkpoint()
       records[index]=next;options.set(id,Object.fromEntries(['lock','visible','mode','color','width','lineType','label','profileWidth'].filter(k=>Object.hasOwn(next,k)).map(k=>[k,next[k]])))
-      chart.overrideOverlay({id,...overlaySettings(next),...(next.name==='PE_VolumeProfile'?{extendData:{...profileSource(),width:next.profileWidth??1,interval:chart.observed?0:interval}}:{})})
+      chart.overrideOverlay({id,...overlaySettings(next),...(tradeDrawing(next.name)||['PE_Regression','PE_BarsPattern'].includes(next.name)?{extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:next.profileWidth??1,interval:chart.observed?0:interval}}:{})})
       persist();return true
     },
     remove(id){chart.removeOverlay({id})},

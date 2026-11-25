@@ -36,3 +36,9 @@ export function index100(value,base){return Number.isFinite(value)&&Number.isFin
 export function index100Ticks(ticks,base){return ticks.map(t=>{const n=index100(Number(t.value),base);return {...t,text:n===null?'—':n.toFixed(2)}})}
 
 export function fromIndex100(value,base){return Number.isFinite(value)&&Number.isFinite(base)&&base>0?value*base/100:null}
+
+// A rolling raw window retains the immediately preceding displayed seed.
+export function rollingHeikinRows(rows,interval,previous=[],withRaw=false){
+ let prev=previous.find(r=>r.timestamp===rows[0]?.timestamp-interval);
+ return rows.map(r=>{prev=heikinRow(r,prev,interval,withRaw);return prev})
+}

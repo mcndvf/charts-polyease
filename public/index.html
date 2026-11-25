@@ -6,7 +6,7 @@
   <title>Charts · PolyEase</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=supercharts-v2-internal"></script>
+  <script type="module" src="/app.js?v=supercharts-v2-release-candidate"></script>
 </head>
 <body>
   <header>
@@ -33,7 +33,7 @@
       <label><input type="checkbox" id="syncPeriod">周期联动</label>
       <label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label>
       <label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label>
-      <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><button id="observed-segments">历史观察段</button><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button><button id="save">保存布局</button><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button>
+      <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><button id="observed-segments">历史观察段</button><button id="observed-history-import">导入历史归档</button><button id="observed-history">本地历史</button><input id="observed-history-files" type="file" accept=".json,application/json" multiple hidden><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button><button id="save">保存布局</button><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button>
     </div>
     <main>
       <aside id="draw">

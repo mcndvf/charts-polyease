@@ -46,7 +46,7 @@ function drawingList(value, legacy = false,event = false) {
     (!Object.hasOwn(drawing,'label')||(typeof drawing.label==='string'&&drawing.label.length<=120)) &&
     typeof drawing.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(drawing.id) &&
     overlays.has(drawing.name) && drawing.points?.length > 0 &&
-    list(drawing.points, 3, point =>
+    list(drawing.points, 128, point =>
       fields(point, event?['timestamp','value','eventId','segmentAnchor']:['timestamp','value']) &&
       (!event||(typeof point.eventId==='string'&&point.eventId.length>0&&point.eventId.length<=320&&(!Object.hasOwn(point,'segmentAnchor')||typeof point.segmentAnchor==='string'&&point.segmentAnchor.length>0&&point.segmentAnchor.length<=320))) &&
       (Number.isFinite(point.timestamp) || (legacy && !Object.hasOwn(point, 'timestamp'))) &&
@@ -61,7 +61,7 @@ function paneSchema(pane) {
 
   if(Object.hasOwn(pane,'pine')&&(!list(pane.pine,8,validPineSetting)||new Set(pane.pine.map(x=>x.name)).size!==pane.pine.length))return false
   if(Object.hasOwn(pane,'customMinutes')&&(!validCustomMinutes(pane.customMinutes)||pane.period!=='1m'))return false
-  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,4,c=>fields(c,['coin','mode','anchor','color'])&&symbol(c.coin)&&['return','price','axis'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
+  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,4,c=>fields(c,['coin','mode','anchor','color','localId','alignment','anchorPrices'])&&symbol(c.coin)&&(c.localId===undefined||/^[a-f0-9]{64}$/.test(c.localId))&&(c.alignment===undefined||['exact','within'].includes(c.alignment))&&(c.anchorPrices===undefined||fields(c.anchorPrices,['timestamp','primary','secondary'])&&c.anchorPrices.timestamp===c.anchor&&[c.anchorPrices.primary,c.anchorPrices.secondary].every(v=>Number.isFinite(v)&&v>0))&&['return','price','axis'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
   if(Object.hasOwn(pane,'eventDrawings')){
     if(!record(pane.eventDrawings)||!Object.entries(pane.eventDrawings).every(([key,drawings])=>{
       try{const [id,type,params]=JSON.parse(key);return key.length<1024&&marketId(id)&&isObserved({type})&&validEventSettings(params)&&drawingList(drawings,false,true)}

@@ -1,3 +1,4 @@
+import {aggregateSessionMinutes} from '../market-calendar.mjs'
 import {intervals,validBar} from '../market.mjs';
 const minute=60000,weekOrigin=Date.UTC(1970,0,5);
 export const AGGREGATION_VERSION='1.0.0';
@@ -5,6 +6,10 @@ export const AGGREGATION_PERIODS=['5m','15m','1h','4h','1d','1w'];
 // Deliberately limited to declared 24/7 UTC trade bars. No exchange calendar
 // inference, no cross-market aggregation, no synthetic missing bars.
 export function aggregateMinutes(snapshot,target){
+ if(snapshot?.calendar&&snapshot.period==='1m'&&['5m','15m','1h','4h','1d'].includes(target)){
+  const result=aggregateSessionMinutes(snapshot,intervals[target]/60000)
+  return {schema:'charts.market_history.v1',market:{...snapshot.market},period:target,retrievedAt:snapshot.retrievedAt,rows:result.rows,calendar:{...snapshot.calendar},derivation:{algorithm:result.algorithm,version:result.algorithm,inputSha256:snapshot.id,sourcePeriod:'1m',targetPeriod:target,observedRows:snapshot.rows.length,excluded:result.excluded,missingWholeBuckets:null,finality:'elapsed-not-exchange-confirmed'}}
+ }
  if(snapshot?.period!=='1m'||snapshot.interval!==minute||!['CRYPTO_SPOT','CRYPTO_PERP'].includes(snapshot.market?.type)||snapshot.market.session!=='24x7 UTC'||snapshot.market.priceType!=='TRADE'||!AGGREGATION_PERIODS.includes(target))throw Error('仅支持声明 24x7 UTC 的 Crypto 逐分钟成交 K 线');
  const interval=intervals[target],origin=target==='1w'?weekOrigin:0,n=interval/minute;
  if(!Array.isArray(snapshot.rows)||!snapshot.rows.length||snapshot.rows.length>15000)throw Error('无效源记录');

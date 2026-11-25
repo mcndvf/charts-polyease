@@ -1,17 +1,27 @@
 // Join only identical, actually observed UTC candle starts. No interpolation,
 // zero-fill or reuse of a price from another trading session.
-export function compareSeries(primary,secondary,{mode='return',anchor=null}={}){
- const lookup=new Map(secondary.map(row=>[row.timestamp,row]))
- const common=primary.find(row=>(anchor===null||row.timestamp===anchor)&&lookup.has(row.timestamp))
- if(!common)return {anchor:null,rows:primary.map(()=>({}))}
- const ref=lookup.get(common.timestamp)
- if(!(common.close>0&&ref.close>0))throw Error('Invalid comparison anchor')
- const rows=primary.map(row=>{
-  const other=lookup.get(row.timestamp)
-  if(!other||!(other.close>0))return {}
-  return {value:mode==='return'?common.close*other.close/ref.close:other.close,raw:other.close}
+// A cross-session comparison may opt into the last genuinely observed
+// secondary close inside the primary bar's elapsed window. This is a
+// within-window comparison, not simultaneous prices or forward fill.
+export function matchComparisonRows(primary,secondary,alignment='exact'){
+ if(alignment==='exact'){const lookup=new Map(secondary.map(row=>[row.timestamp,row]));return primary.map(row=>lookup.get(row.timestamp))}
+ let i=0
+ return primary.map(r=>{
+  if(!Number.isSafeInteger(r.closeTime))return undefined
+  let matched
+  while(i<secondary.length&&secondary[i].closeTime<=r.closeTime){const other=secondary[i++];if(other.closeTime>=r.timestamp)matched=other}
+  return matched
  })
- return {anchor:{timestamp:common.timestamp,primary:common.close,secondary:ref.close},rows}
+}
+export function compareSeries(primary,secondary,{mode='return',anchor=null,anchorPrices=null,alignment='exact'}={}){
+ const matched=matchComparisonRows(primary,secondary,alignment)
+ if(mode!=='return')return {anchor:null,rows:matched.map(other=>other&&other.close>0?{value:other.close,raw:other.close,...(alignment==='within'?{observedAt:other.closeTime}: {})}:{})}
+ const index=primary.findIndex((row,i)=>(anchor===null||row.timestamp===anchor)&&matched[i]&&row.close>0&&matched[i].close>0)
+ const common=index>=0?primary[index]:null,ref=index>=0?matched[index]:null
+ const base=anchorPrices??(common?{timestamp:common.timestamp,primary:common.close,secondary:ref.close}:null)
+ if(!base||!(base.primary>0&&base.secondary>0))return {anchor:null,rows:primary.map(()=>({}))}
+ const rows=matched.map(other=>other&&other.close>0?{value:base.primary*other.close/base.secondary,raw:other.close,...(alignment==='within'?{observedAt:other.closeTime}: {})}:{})
+ return {anchor:base,rows}
 }
 export function registerComparison(k,name){
  k.registerIndicator({name,shortName:'市场比较',series:'price',precision:6,figures:[{key:'value',title:'比较: ',type:'line'}],
@@ -33,9 +43,9 @@ export function independentAxis(values,height,{reverse=false,log=false}={}){
 export function registerIndependentComparison(k,name,updateAxis){
  k.registerIndicator({name,shortName:'独立价格叠加',series:'normal',figures:[],calc:()=>[],
   draw:({ctx,kLineDataList,indicator,visibleRange,bounding,xAxis})=>{
-   const opts=indicator.extendData??{},byTime=new Map((opts.rows??[]).map(r=>[r.timestamp,r.close]))
+   const opts=indicator.extendData??{},matched=matchComparisonRows(kLineDataList,opts.rows??[],opts.alignment)
    const from=Math.max(0,Math.floor(visibleRange.from)),to=Math.min(kLineDataList.length,Math.ceil(visibleRange.to)),rows=kLineDataList.slice(from,to)
-   const values=rows.map(r=>byTime.get(r.timestamp)),axis=independentAxis(values,bounding.height,{reverse:opts.reverse,log:opts.log})
+   const values=matched.slice(from,to).map(r=>r?.close),axis=independentAxis(values,bounding.height,{reverse:opts.reverse,log:opts.log})
    updateAxis(axis,bounding.height)
    if(!axis)return true
    ctx.save();ctx.beginPath();ctx.rect(0,0,bounding.width,bounding.height);ctx.clip();ctx.strokeStyle=opts.color??'#f0ad4e';ctx.lineWidth=1.5;ctx.beginPath()
