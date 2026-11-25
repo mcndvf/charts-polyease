@@ -5,18 +5,26 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}));
  await p.route('**/vendor/klinecharts.min.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})});
 
+ await p.addInitScript(()=>{if(!sessionStorage.getItem('legacy-symbol-fixture')){sessionStorage.setItem('legacy-symbol-fixture','1');localStorage.setItem('charts-v1',JSON.stringify({layout:1,watch:['BTC','ETH','SOL'],panes:[{coin:'BTC',period:'1h',indicators:[],drawingsByMarket:{}}],theme:'dark',syncSymbol:true,syncPeriod:false,syncGroups:{A:{syncSymbol:true,syncCursor:true},B:{syncSymbol:true,syncPeriod:true}}}))}});
  await p.goto(origin);await p.locator('#welcome-connect').click();
+
  const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')));
  const ready=()=>p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane .canvas')].every(el=>window.__charts.get(el)?.getDataList().length===500));
  async function layout(task,shape,count){await p.locator('#layout-designer').click();const sel=p.locator('#dialogBody select');await sel.nth(0).selectOption(task);if(task==='current'&&count)await sel.nth(1).selectOption(String(count));await sel.nth(2).selectOption(shape);await p.locator('#confirm').click();await p.waitForTimeout(250)}
- await ready();await layout('timeframes','grid');await ready();
+ await ready();const legacy=await state();assert.equal(legacy.syncSymbol,false);assert.deepEqual(legacy.syncGroups,{A:{syncSymbol:false,syncCursor:true},B:{syncSymbol:false,syncPeriod:true}});
+ await layout('timeframes','grid');await ready();
  assert.deepEqual((await state()).panes.slice(0,4).map(x=>[x.coin,x.period]),[['BTC','1d'],['BTC','4h'],['BTC','1h'],['BTC','15m']]);
  const header=p.locator('#charts .paneHeader');
  await header.nth(1).locator('.pane-period').selectOption('5m');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['1d','5m','1h','15m']);
+ // Presets initialize a common symbol but must not silently link later changes.
+ await header.nth(1).locator('b').click();await p.getByRole('searchbox',{name:'搜索市场',exact:true}).fill('SOL');await p.locator('[data-market-coin="SOL"]').click();await ready();
+ assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['BTC','SOL','BTC','BTC']);
+ await header.nth(1).locator('.pane-focus').click();await p.locator('#symbol').selectOption('BTC');await ready();
+ assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['BTC','BTC','BTC','BTC']);await p.locator('#focus-restore').click();
  await header.nth(2).locator('.pane-group').selectOption('B');await header.nth(3).locator('.pane-group').selectOption('B');
  const sync=p.locator('#sync-menu');await sync.locator('summary').click();await p.locator('#syncSymbol').uncheck();await p.locator('#syncPeriod').check();await sync.locator('summary').click();
  await header.nth(2).locator('.pane-period').selectOption('4h');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['1d','5m','4h','4h']);
- await header.nth(0).click({position:{x:2,y:2}});await p.locator('#symbol').selectOption('ETH');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['ETH','ETH','BTC','BTC']);
+ await header.nth(0).click({position:{x:2,y:2}});await sync.locator('summary').click();await p.locator('#syncSymbol').check();await sync.locator('summary').click();await p.locator('#symbol').selectOption('ETH');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['ETH','ETH','BTC','BTC']);
  await layout('current','main-left',4);await p.locator('#layout-view').selectOption('fit');await ready();
  const before=await state();await p.evaluate(()=>window.__beforeCharts=[...document.querySelectorAll('#charts .canvas')].map(el=>window.__charts.get(el)));
  const sep=p.locator('.split-column').first(),r=await sep.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();await p.mouse.move(r.x+r.width/2+70,r.y+r.height/2,{steps:8});await p.mouse.up();

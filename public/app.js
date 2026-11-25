@@ -68,6 +68,17 @@ const state = {
   syncSymbol: false, syncPeriod: false, syncCursor: false, syncRange: false,syncDrawings:false,
   ...saved,
 }
+// Older presets could silently enable symbol linking. Reset the legacy
+// setting once; subsequent explicit user choices remain persistent.
+try {
+  const key='charts.symbol-sync-opt-in.v1'
+  if(localStorage.getItem(key)!=='1'){
+    state.syncSymbol=false
+    for(const group of Object.values(state.syncGroups??{}))group.syncSymbol=false
+    localStorage.setItem(workspaceKey,JSON.stringify(state))
+    localStorage.setItem(key,'1')
+  }
+} catch {}
 if (!layouts.includes(Number(state.layout))) state.layout = 1
 if(state.layoutGeometry&&!validGeometry(state.layout,state.layoutGeometry))delete state.layoutGeometry
 for (const pane of state.panes) {
@@ -1024,7 +1035,7 @@ $('layout-designer').onclick=()=>{
  for(const n of layouts)count.add(new Option(String(n),String(n)))
  count.value=state.layout
  preview.className='layout-preview';explain.className='muted'
- const hints={current:'只调整排列与图表数量，不修改已保存的图表配置。',timeframes:'同一市场：1D / 4h / 1h / 15m。联动市场与光标，周期独立。',markets:'自选市场分别显示，相同周期，市场独立。',main:'主图保留较大空间，两个辅助图显示高低周期。',flow:'同一市场：K线、Footprint、TPO、SVP。实际成交覆盖范围不变。'}
+ const hints={current:'只调整排列与图表数量，不修改已保存的图表配置。',timeframes:'同一市场：1D / 4h / 1h / 15m。仅联动光标，市场与周期独立。',markets:'自选市场分别显示，相同周期，市场独立。',main:'主图保留较大空间，两个辅助图显示高低周期。',flow:'同一市场：K线、Footprint、TPO、SVP。实际成交覆盖范围不变。'}
  function redraw(preferred){
   const n=Number(count.value),old=typeof preferred==='string'?preferred:shape.value
   shape.replaceChildren(...LAYOUT_SHAPES.filter(x=>allowedShape(n,x)).map(x=>new Option(uiText(layoutShapeNames[x]),x)));shape.value=[...shape.options].some(x=>x.value===old)?old:'grid'
@@ -1050,7 +1061,7 @@ $('layout-designer').onclick=()=>{
     if(v==='flow')p.chart=chartSpec({...p.chart,type:['candles','footprint','tpo','svp'][i]})
     else if(v==='timeframes'||v==='main'||v==='markets')p.chart=chartSpec({...p.chart,type:'candles'})
    }
-   state.syncGroups??={};state.syncGroups.A={syncSymbol:v!=='markets',syncPeriod:v==='markets',syncCursor:true,syncRange:false,syncDrawings:false}
+   state.syncGroups??={};state.syncGroups.A={syncSymbol:false,syncPeriod:v==='markets',syncCursor:true,syncRange:false,syncDrawings:false}
   }
   const sameCount=n===state.layout,priorOrder=state.layoutGeometry?.order,priorView=state.layoutGeometry?.view,priorSizes=state.layoutGeometry?.sizes;state.layout=n;state.layoutGeometry={...defaultGeometry(n,shape.value),...(priorView?{view:priorView}:{}),...(v==='current'&&sameCount&&priorSizes?{sizes:priorSizes}:{}),...(v==='current'&&sameCount&&priorOrder?{order:priorOrder}:{})};focusedPane=null;active=Math.min(active,n-1);if(v==='current'&&sameCount){applyGrid();persist()}else render()
  })

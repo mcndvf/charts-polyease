@@ -7058,9 +7058,9 @@ export default {
   "Change only arrangement and chart count; existing chart settings are retained.",
   "只調整排列與圖表數量，不修改已儲存的圖表設定。"
  ],
- "同一市场：1D / 4h / 1h / 15m。联动市场与光标，周期独立。": [
-  "One market: 1D / 4h / 1h / 15m. Link symbol and crosshair; keep timeframes independent.",
-  "同一市場：1D / 4h / 1h / 15m。連動市場與游標，週期獨立。"
+ "同一市场：1D / 4h / 1h / 15m。仅联动光标，市场与周期独立。": [
+  "One market: 1D / 4h / 1h / 15m. Link crosshairs only; symbols and timeframes stay independent.",
+  "同一市場：1D / 4h / 1h / 15m。僅連動游標，市場與週期獨立。"
  ],
  "自选市场分别显示，相同周期，市场独立。": [
   "Watchlist markets at the same timeframe; symbols remain independent.",
