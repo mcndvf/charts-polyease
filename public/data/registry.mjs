@@ -65,7 +65,7 @@ const entries = [
   {
     id: "sec-edgar", name: "SEC EDGAR", market: "美国证券申报公司基本面",
     coverage: "Company Facts 各申报期的 XBRL 事实和单位",
-    status: "官方共享 API / 本地文件导入",
+    status: "官方共享适配器（待确认联系信息） / 本地文件导入",
     access: "公开 API 无密钥，SEC Fair Access 每用户合计最多每秒 10 次请求，自动访问须按 SEC 指引标识客户端。CLI 只读本地文件。",
     rights: { direct: "conditional", localImport: "allowed", serverInternal: "conditional" },
     note: "SEC FAQ 说明公开申报内容可复用。仅对官方 data.sec.gov Company Facts 固定端点开放公共共享；用户导入文件仍未核验、禁止服务端再分发。",
