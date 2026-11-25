@@ -1,7 +1,7 @@
 import {intervals,normalizeHistory,summarizeBars,market} from '../market.mjs';
-import {calculate} from './engine.mjs';
+import {calculate,OPERATIONS} from './engine.mjs';
 export async function cryptoResearch({coin,period,n,op,fetcher=fetch,now=Date.now}){
- if(!['BTC','ETH','SOL','HYPE'].includes(coin)||!['1h','4h','1d'].includes(period)||!Number.isInteger(n)||n<2||n>250||!['latest','change','range'].includes(op))throw Error('无效 Crypto 查询参数');
+ if(!['BTC','ETH','SOL','HYPE'].includes(coin)||!['1h','4h','1d'].includes(period)||!Number.isInteger(n)||n<2||n>250||!OPERATIONS.includes(op))throw Error('无效 Crypto 查询参数');
  const interval=intervals[period],start=now();
  const res=await fetcher('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:period,startTime:start-(n+2)*interval,endTime:start}}),signal:AbortSignal.timeout(15000)});
  if(!res.ok)throw Error('Hyperliquid HTTP '+res.status);

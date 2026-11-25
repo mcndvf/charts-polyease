@@ -1,10 +1,10 @@
 import {CURRENCIES,observations} from '../macro/data.mjs';
 import {cryptoResearch} from './crypto.mjs';
-import {calculate} from './engine.mjs';
+import {calculate,OPERATIONS} from './engine.mjs';
 const $=id=>document.getElementById(id);
 for(const c of CURRENCIES)$('currency').add(new Option(c,c));
 $('source').onchange=()=>{const crypto=$('source').value==='crypto';$('ecb-currency').hidden=crypto;$('crypto-coin').hidden=$('crypto-period').hidden=!crypto;$('result').textContent='';$('meta').textContent='';$('status').textContent='';};
-$('plan').onclick=async()=>{$('plan').disabled=true;$('op').value='';$('plan-status').textContent='AI 规划中…';try{const r=await fetch('/gateway/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('AI 暂不可用 HTTP '+r.status);const p=await r.json();if(['latest','change','range'].includes(p.op))$('op').value=p.op;$('plan-status').textContent=p.model+' · '+(p.op==='unknown'?'无法识别；可手动选择':'请核对查询类型，再确认执行')}catch(e){$('plan-status').textContent=e.message}finally{$('plan').disabled=false}};
+$('plan').onclick=async()=>{$('plan').disabled=true;$('op').value='';$('plan-status').textContent='AI 规划中…';try{const r=await fetch('/gateway/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('AI 暂不可用 HTTP '+r.status);const p=await r.json();if(OPERATIONS.includes(p.op))$('op').value=p.op;$('plan-status').textContent=p.model+' · '+(p.op==='unknown'?'无法识别；可手动选择':'请核对查询类型，再确认执行')}catch(e){$('plan-status').textContent=e.message}finally{$('plan').disabled=false}};
 $('execute').onclick=async()=>{const op=$('op').value,c=$('currency').value,n=$('window').valueAsNumber;$('execute').disabled=true;$('result').textContent='';$('meta').textContent='';$('status').textContent='查询中…';try{
  if($('source').value==='crypto'){
   const x=await cryptoResearch({coin:$('coin').value,period:$('period').value,n,op});

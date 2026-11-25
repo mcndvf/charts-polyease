@@ -1,5 +1,6 @@
-const allowed=new Set(['latest','change','range','unknown']);
-const system='Map the question to a financial data operation. Output JSON with op only. Operations: latest = latest value or current value; change = change between first and last observations; range = highest and lowest values; unknown = unsupported question. Never answer with a number. Examples: current rate -> latest; 现在的汇率是多少 -> latest; 涨了多少 -> change; 过去最高最低 -> range.';
+import {OPERATIONS} from '../../public/ai/engine.mjs';
+const allowed=new Set([...OPERATIONS,'unknown']);
+const system='Map the question to a financial data operation. Output JSON with op only. Operations: latest = latest value or current value; change = change between first and last observations; range = highest and lowest values; drawdown = maximum peak to trough decline; volatility = standard deviation of returns; trend = linear trend slope; unknown = unsupported question. Never answer with a number. Examples: current rate -> latest; 现在的汇率是多少 -> latest; 涨了多少 -> change; 过去最高最低 -> range; 最大回撤 -> drawdown; 波动率 -> volatility; 趋势斜率 -> trend.';
 const schema={type:'object',properties:{op:{type:'string',enum:[...allowed]}},required:['op'],additionalProperties:false};
 export const MODEL='Qwen2.5-0.5B-Instruct-Q4_K_M';
 export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
