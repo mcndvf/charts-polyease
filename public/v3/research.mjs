@@ -7,11 +7,12 @@ export function eventStudy(events,bars,period,horizons=[4,24]){
   const observations=[];
   for(const event of events){
    if(event.hit!==true)continue;
-   const start=event.time;if(start%interval!==0)continue;
-   const anchor=byTime.get(start-interval);if(!anchor||!Number.isFinite(anchor.close)||anchor.close<=0)continue;
+   const aligned=event.time%interval===0,start=aligned?event.time:(Math.floor(event.time/interval)+1)*interval;
+   const anchor=aligned?byTime.get(start-interval)?.close:byTime.get(start)?.open;
+   if(!Number.isFinite(anchor)||anchor<=0)continue;
    const window=Array.from({length:n},(_,i)=>byTime.get(start+i*interval));
    if(window.some(b=>!b||![b.close,b.low,b.high].every(Number.isFinite)))continue;
-   observations.push({time:start,return:window.at(-1).close/anchor.close-1,mae:Math.min(0,...window.map(b=>b.low/anchor.close-1)),mfe:Math.max(0,...window.map(b=>b.high/anchor.close-1))});
+   observations.push({time:event.time,windowStart:start,anchorKind:aligned?'prior-close':'next-full-bar-open',return:window.at(-1).close/anchor-1,mae:Math.min(0,...window.map(b=>b.low/anchor-1)),mfe:Math.max(0,...window.map(b=>b.high/anchor-1))});
   }
   const values=observations.map(o=>o.return).sort((a,b)=>a-b),count=values.length;
   return {hours,count,excluded:events.filter(e=>e.hit===true).length-count,mean:count?values.reduce((a,b)=>a+b,0)/count:null,median:count?(values[Math.floor((count-1)/2)]+values[Math.floor(count/2)])/2:null,observations,kind:'forward-price-observation-not-strategy-pnl'};

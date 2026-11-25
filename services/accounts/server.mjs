@@ -26,7 +26,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'],
-  ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'app.js', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
@@ -250,10 +250,12 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
     if (route.startsWith('v3-')) {
-      if(req.method==='GET')return respond(res,200,{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled})
+      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled})
       const body=await readJSON(req,32768)
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{
+        if(route==='v3-lists'){const saved=store.v3Alerts.saveList(account.id,body,now());return saved?respond(res,200,saved):failure(res,409,'revision_conflict')}
+        if(route==='v3-list-delete'){const deleted=store.v3Alerts.deleteList(account.id,body.id,body.revision);return deleted?respond(res,200,{deleted:true}):failure(res,409,'revision_conflict')}
         if(route==='v3-rules')return respond(res,201,store.v3Alerts.add(account.id,body,now()))
         if(route==='v3-enable'){
           if(body.enabled&&!v3Enabled)return failure(res,409,'crypto_monitoring_disabled')

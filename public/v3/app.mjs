@@ -1,5 +1,5 @@
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
-import {universe,loadInputs} from './market-data.mjs';
+import {universe,loadInputs,requiredPeriods} from './market-data.mjs';
 import {scan} from './scanner.mjs';
 import {periods,drawingOperand,drawingValue} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
@@ -44,7 +44,7 @@ $('run').onclick=async()=>{
  const full=$('allMarkets').checked,coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];if(!full&&(!coins.length||coins.length>16))throw Error('Select 1–16 contracts');
  const all=await universe(),entries=full?all:coins.map(coin=>all.find(e=>e.market.coin===coin));
  if(entries.some(e=>!e))throw Error('Unsupported market: '+coins.filter((c,i)=>!entries[i]).join(', '));
- const result=await scan(entries,rule,{loader:async (entry,r)=>({...await loadInputs(entry,r),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}),previous,pauseMs:full?350:0,signal:controller.signal,onRow:row=>{lastRows.push(row);render();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
+ const result=await scan(entries,rule,{loader:async (entry,r)=>({...await loadInputs(entry,r),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}),previous,pauseMs:full&&requiredPeriods(rule.expression).length?350:0,signal:controller.signal,onRow:row=>{lastRows.push(row);render();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
  for(const row of result.rows)previous[row.market.id]={hit:row.hit};
  $('status').textContent=copy[lang][16]+' '+result.processed+'/'+result.declared+' · '+copy[lang][12]+' '+result.matched+' · '+copy[lang][14]+' '+result.unknown;
  }catch(e){$('status').textContent=e.message}finally{$('run').disabled=false;$('stop').disabled=true}
@@ -259,3 +259,29 @@ function stabilityText(){
  $('stabilityNotice').textContent=en?'Import verified BTC/ETH/SOL snapshots. Binance and market-wide fields are distinct from Hyperliquid. No data upload; local scan only. Snapshot age limit: 1 hour.':tw?'匯入 BTC/ETH/SOL 驗證快照，Binance 與全市場欄位不替代 Hyperliquid；僅本機掃描，不上傳。快照時效上限 1 小時。':'导入 BTC/ETH/SOL 验证快照，Binance 与全市场字段不替代 Hyperliquid；仅本机扫描，不上传。快照时效上限 1 小时。';
 }
 $('language').addEventListener('change',stabilityText);stabilityText();
+
+let currentList=null;
+function listLabels(){return lang==='en'?['Dynamic scan lists','List name','Save list','New','Refresh','Load','Delete','Saved','All native perpetuals']:lang==='zh-Hant'?['動態掃描清單','清單名稱','儲存清單','新增','重新整理','載入','刪除','已儲存','全部原生永續合約']:['动态扫描列表','列表名称','保存列表','新建','刷新','载入','删除','已保存','全部原生永续合约']}
+function listText(){['listsTitle','listNameLabel','saveList','newList','refreshLists'].forEach((id,i)=>$(id).textContent=listLabels()[i])}
+async function refreshLists(){
+ try{
+  const {lists}=await api('v3-lists');$('lists').replaceChildren();
+  const labels=listLabels();
+  for(const list of lists){
+   const row=document.createElement('article'),name=document.createElement('span'),load=document.createElement('button'),remove=document.createElement('button');
+   name.textContent=list.name+' · v'+list.revision+' · '+(list.universe.mode==='native-all'?labels[8]:list.universe.coins.join(', '));
+   load.textContent=labels[5];remove.textContent=labels[6];
+   load.onclick=()=>{currentList={id:list.id,revision:list.revision};$('listName').value=list.name;$('allMarkets').checked=list.universe.mode==='native-all';$('coins').value=list.universe.coins?.join(',')??'';$('allMarkets').onchange();$('customRule').value=JSON.stringify(list.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true;};
+   remove.onclick=async()=>{if(!confirm(labels[6]+' '+list.name+'?'))return;try{await api('v3-list-delete',{id:list.id,revision:list.revision});if(currentList?.id===list.id){currentList=null;$('listName').value=''}await refreshLists()}catch(e){$('listStatus').textContent=e.message}};
+   row.append(name,load,remove);$('lists').append(row)
+  }
+ }catch(e){$('lists').replaceChildren();$('listStatus').textContent=e.message}
+}
+$('saveList').onclick=async()=>{try{
+ const universe=$('allMarkets').checked?{mode:'native-all'}:{mode:'explicit',coins:[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))]};
+ currentList=await api('v3-lists',{...(currentList??{revision:0}),name:$('listName').value,expression:spec().expression,universe});
+ $('listStatus').textContent=listLabels()[7]+' · v'+currentList.revision;await refreshLists()
+}catch(e){$('listStatus').textContent=e.message}};
+$('newList').onclick=()=>{currentList=null;$('listName').value='';$('listStatus').textContent=''};
+$('refreshLists').onclick=refreshLists;
+$('language').addEventListener('change',()=>{listText();refreshLists()});listText();refreshLists();

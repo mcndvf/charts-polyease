@@ -4,6 +4,7 @@ import {createJointAlertStore} from './joint-local.mjs';
 import {buildJointBundle} from './joint-history.mjs';
 import {loadArchive} from '../../public/archive/engine.mjs';
 import {decode} from '../../public/chain/engine.mjs';
+import {archiveStability} from '../v3/private-history.mjs';
 import {readFile,stat,mkdir,mkdtemp,writeFile,rename,unlink,rm,open} from 'node:fs/promises';
 import {join,resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -46,10 +47,10 @@ export async function latestArchive(dir,now=Date.now()){
 async function captureChain(coin,dir,python){
  const tmp=await mkdtemp(join(dir,'chain-'));
  try{
-  const out=join(tmp,'snapshot.json'),script=resolve(dirname(fileURLToPath(import.meta.url)),'../../tools/chain_snapshot.py');
-  await exec(python,[script,'--asset',coin,'--out',out],{timeout:15000,maxBuffer:65536});
+  const out=join(tmp,'snapshot.json'),stability=join(tmp,'stability.json'),script=resolve(dirname(fileURLToPath(import.meta.url)),'../../tools/chain_snapshot.py');
+  await exec(python,[script,'--asset',coin,'--out',out,'--stability-out',stability],{timeout:15000,maxBuffer:65536});
   if((await stat(out)).size>200000)throw Error('Chain snapshot exceeds limit');
-  const raw=await readFile(out,'utf8');await decode(JSON.parse(raw));return raw;
+  const raw=await readFile(out,'utf8');await decode(JSON.parse(raw));let observed;try{observed=await archiveStability(join(dir,'stability-v3'),await readFile(stability,'utf8'))}catch(e){observed={asset:coin,error:e.message}}return {raw,observed};
  }finally{await rm(tmp,{recursive:true,force:true})}
 }
 async function atomic(file,raw){
@@ -66,7 +67,7 @@ export async function produceOnce({dir,archiveDir,python='/opt/homebrew/bin/pyth
   history=createLocalHistory({database:join(dir,'history.sqlite')});
   alerts=createJointAlertStore({database:join(dir,'joint.sqlite')});
   for(const coin of assetSet)try{status.history.push(await collectHistory(history,coin,{fetcher}))}catch(e){status.errors.push('history '+coin+': '+e.message)}
-  const chains=[];for(const coin of assetSet)try{const raw=await chainCapture(coin),c=await decode(JSON.parse(raw));if(c.payload.asset!==coin||c.payload.captured_at_ms>Date.now())throw Error('Invalid chain identity/time');chains.push(raw);status.chain.push({coin,observed:c.payload.rows.filter(r=>r.status==='observed').length,total:c.payload.rows.length})}catch(e){status.errors.push('chain '+coin+': '+e.message)}
+  status.stability=[];const chains=[];for(const coin of assetSet)try{const capture=await chainCapture(coin),raw=typeof capture==='string'?capture:capture.raw;if(capture.observed)status.stability.push(capture.observed);const c=await decode(JSON.parse(raw));if(c.payload.asset!==coin||c.payload.captured_at_ms>Date.now())throw Error('Invalid chain identity/time');chains.push(raw);status.chain.push({coin,observed:c.payload.rows.filter(r=>r.status==='observed').length,total:c.payload.rows.length})}catch(e){status.errors.push('chain '+coin+': '+e.message)}
   const archives=[];try{const raw=await latestArchive(archiveDir),a=await loadArchive(JSON.parse(raw));archives.push(raw);status.archive={coin:a.payload.coin,endMs:a.payload.end_ms,hash:a.hash}}catch(e){status.errors.push('archive BTC: '+e.message)}
   status.bundleReady=false;
   if(status.history.length===assetSet.length)try{

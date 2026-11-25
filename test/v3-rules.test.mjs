@@ -138,3 +138,56 @@ test('Stability context is asset-scoped, snapshot-aged and cannot replace native
  assert.equal(evaluateRule(rule({op:'lt',left:{kind:'funding',maxAge:1000},right:constant(0)}),inputs,200).hit,false);
  await assert.rejects(decodeStability({payload_json,sha256:'0'.repeat(64)}));
 });
+
+import {archiveStability,exportPrivateHistory} from '../services/v3/private-history.mjs';
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createLocalHistory} from '../services/data/local-history.mjs';
+test('private archive preserves earliest capture, refuses tampering, and exports exact observed history',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'charts-v3-private-'));
+ const database=join(dir,'history.sqlite'),stabilityDir=join(dir,'stability');
+ const t=4*H;
+ let clock=t;
+ const history=createLocalHistory({database,now:()=>clock});
+ try{
+ const make=(captured,rate)=>{const payload={schema:'charts.stability_context.v1',asset:'BTC',source_generated_ms:t-1000,captured_at_ms:captured,available_from_ms:captured,timestamp_precision:'snapshot-only',rows:Object.entries(stabilityFields).map(([field,unit])=>({field,unit,source:'fixture',status:field==='funding_rate'?'observed':'unavailable',value:field==='funding_rate'?rate:null}))};const payload_json=JSON.stringify(payload);return JSON.stringify({payload_json,sha256:createHash('sha256').update(payload_json).digest('hex')})};
+ const a=make(t,-.001),b=make(t+100,-.001);
+ assert.equal((await archiveStability(stabilityDir,a,{now:t})).reused,false);
+ assert.equal((await archiveStability(stabilityDir,b,{now:t+100})).reused,true);
+ assert.equal((await readdir(stabilityDir)).length,1);
+ const first=JSON.parse(await readFile(join(stabilityDir,(await readdir(stabilityDir))[0]),'utf8'));
+ assert.equal(JSON.parse(first.payload_json).captured_at_ms,t);
+ await assert.rejects(archiveStability(stabilityDir,make(t+200,-.002),{now:t+100}));
+ await assert.rejects(archiveStability(stabilityDir,make(t+200,-.002),{now:t+300,maxBytes:1}));
+ const market={symbol:'BTC',venue:'Hyperliquid',source:'Hyperliquid Info candleSnapshot (local)',currency:'USD',type:'CRYPTO_PERP',priceType:'TRADE',session:'24x7 UTC',adjustment:'none'};
+ const candle=(timestamp,close)=>({timestamp,closeTime:timestamp+H-1,open:100,high:110,low:90,close,volume:10});
+ await history.add(JSON.stringify({schema:'charts.market_history.v1',market,period:'1h',retrievedAt:t,rows:[candle(2*H,100),candle(3*H,101)]}));
+ clock=5*H;
+ await history.add(JSON.stringify({schema:'charts.market_history.v1',market,period:'1h',retrievedAt:clock,rows:[candle(3*H,102),candle(4*H,103)]}));
+ const data=await exportPrivateHistory({database,stabilityDir,coin:'BTC',asOf:clock});
+ assert.equal(data.coverage.count,3);assert.equal(data.coverage.revisionConflicts,1);
+ assert.equal(data.inputs.bars['1h'][1].close,101);
+ assert.equal(data.inputs.bars['1h'][1].availableAt,t);
+ assert.equal(data.inputs.stability[0].availableAt,t);
+ assert.deepEqual(data.evaluationTimes,[t,clock]);
+ const before=await exportPrivateHistory({database,stabilityDir,coin:'BTC',asOf:t-1});
+ assert.equal(before.coverage.count,0);assert.equal(before.stabilitySnapshots,0);
+ }finally{history.close();await rm(dir,{recursive:true,force:true})}
+});
+test('non-boundary observed signal uses next full bar, never a pre-signal price',()=>{
+ const bars=[{timestamp:H,open:90,close:100,low:80,high:105},{timestamp:2*H,open:110,close:121,low:105,high:125}].map(b=>({...b,confirmed:true}));
+ const result=eventStudy([{time:H+100,hit:true}],bars,'1h',[1])[0];
+ assert.equal(result.count,1);assert.equal(result.observations[0].windowStart,2*H);assert.ok(Math.abs(result.mean-.1)<1e-10);
+});
+test('dynamic watchlist saves explicit or native scope without enabling alerts, CAS and isolation enforced',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1),(2)');
+ const s=attachV3Alerts(db),expression={op:'gt',left:{kind:'stability',field:'funding_zscore',maxAge:H},right:constant(1)};
+ const a=s.saveList(1,{revision:0,name:'Cross venue',expression,universe:{mode:'native-all'}});
+ assert.equal(s.lists(1)[0].universe.mode,'native-all');assert.deepEqual(s.lists(2),[]);
+ assert.equal(s.saveList(2,{...a,name:'Other',expression,universe:{mode:'native-all'}}),null);
+ assert.equal(s.saveList(1,{...a,name:'Selected',expression,universe:{mode:'explicit',coins:['BTC','ETH']}}).revision,2);
+ assert.equal(s.deleteList(1,a.id,1),false);assert.equal(s.deleteList(2,a.id,2),false);
+ assert.throws(()=>s.add(1,{rule:rule(expression),coins:['BTC']}));
+ assert.equal(s.active().length,0);assert.equal(s.deleteList(1,a.id,2),true);db.close();
+});

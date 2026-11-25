@@ -1,12 +1,14 @@
 import {randomUUID,createHash} from 'node:crypto';
+import {stabilityFields} from '../../public/v3/stability.mjs';
 import {evaluateRule,transition,periods,drawingOperand} from '../../public/v3/rules.mjs';
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
 import {universe,loadInputs,requiredPeriods} from '../../public/v3/market-data.mjs';
-export function validateRule(rule){
+export function validateRule(rule,{localContext=false}={}){
  if(rule?.evaluationMode!=='confirmed')throw Error('confirmed_only');
  let nodes=0;
  function operand(x){
   if(!x||typeof x!=='object')throw Error('invalid_operand');
+  if(x.kind==='stability'){if(!localContext||!Object.hasOwn(stabilityFields,x.field)||!Number.isFinite(x.maxAge)||x.maxAge<1000||x.maxAge>86400000)throw Error('private_context_not_supported');return}
   if(x.kind==='constant'){if(!Number.isFinite(x.value))throw Error('invalid_constant');return}
   if(['funding','openInterest','basis'].includes(x.kind)){if(!Number.isFinite(x.maxAge)||x.maxAge<1000||x.maxAge>3600000)throw Error('invalid_funding_age');return}
   if(!Object.hasOwn(periods,x.period))throw Error('invalid_period');
@@ -34,10 +36,30 @@ export function attachV3Alerts(db){
  CREATE TABLE IF NOT EXISTS v3_events(id TEXT PRIMARY KEY,rule_id TEXT NOT NULL,owner INTEGER NOT NULL,coin TEXT NOT NULL,created INTEGER NOT NULL,evidence TEXT NOT NULL,digest TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS v3_notes(owner INTEGER NOT NULL,event_id TEXT NOT NULL,revision INTEGER NOT NULL,note TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(owner,event_id)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_rule_versions(rule_id TEXT NOT NULL,revision INTEGER NOT NULL,spec TEXT NOT NULL,coins TEXT NOT NULL,PRIMARY KEY(rule_id,revision)) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_lists(id TEXT PRIMARY KEY,owner INTEGER NOT NULL REFERENCES accounts(id),name TEXT NOT NULL,revision INTEGER NOT NULL,spec TEXT NOT NULL,universe TEXT NOT NULL,updated INTEGER NOT NULL) STRICT;
  CREATE INDEX IF NOT EXISTS v3_events_owner ON v3_events(owner,created);
  `);
  const parse=r=>({...r,spec:JSON.parse(r.spec),coins:JSON.parse(r.coins)});
  return {
+ saveList(owner,body,now=Date.now()){
+  const {id,revision,name,expression,universe}=body??{};
+  if(typeof name!=='string'||!name.trim()||Buffer.byteLength(name)>240||!Number.isSafeInteger(revision)||revision<0||!universe||!['native-all','explicit'].includes(universe.mode))throw Error('invalid_list');
+  if(universe.mode==='explicit'&&(!Array.isArray(universe.coins)||!universe.coins.length||universe.coins.length>16||new Set(universe.coins).size!==universe.coins.length||universe.coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c))))throw Error('invalid_coins');
+  validateRule({evaluationMode:'confirmed',expression},{localContext:true});
+  const scope=universe.mode==='native-all'?{mode:'native-all'}:{mode:'explicit',coins:universe.coins};
+  if(revision===0){
+   if(id!==undefined)throw Error('invalid_list');
+   if(db.prepare('SELECT count(*) n FROM v3_lists WHERE owner=?').get(owner).n>=30)throw Error('list_limit');
+   const next=randomUUID();
+   db.prepare('INSERT INTO v3_lists VALUES(?,?,?,1,?,?,?)').run(next,owner,name.trim(),JSON.stringify(expression),JSON.stringify(scope),now);
+   return {id:next,revision:1};
+  }
+  if(typeof id!=='string')throw Error('invalid_list');
+  const result=db.prepare('UPDATE v3_lists SET name=?,revision=revision+1,spec=?,universe=?,updated=? WHERE owner=? AND id=? AND revision=?').run(name.trim(),JSON.stringify(expression),JSON.stringify(scope),now,owner,id,revision);
+  return result.changes?{id,revision:revision+1}:null;
+ },
+ deleteList(owner,id,revision){return db.prepare('DELETE FROM v3_lists WHERE owner=? AND id=? AND revision=?').run(owner,id,revision).changes===1},
+ lists(owner){return db.prepare('SELECT id,name,revision,spec,universe,updated FROM v3_lists WHERE owner=? ORDER BY updated DESC').all(owner).map(r=>({...r,expression:JSON.parse(r.spec),universe:JSON.parse(r.universe),spec:undefined}))},
  add(owner,body,now=Date.now()){
   validateRule(body?.rule);
   const coins=body.coins;
