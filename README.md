@@ -3,7 +3,7 @@
 Independent analysis terminal. No order execution and no existing PolyEase service integration except local read-only Stability history export.
 
 ## Available modules
-- Main chart: KLineChart 9.8.12, direct opt-in Hyperliquid data, market identity, saved drawings/workspaces, optional local account sync, shared deterministic SMA/EMA/RSI/MACD/ATR/volume, snapshot screener, replay and SMA crossover backtest.
+- Main chart: KLineChart 9.8.12, direct opt-in Hyperliquid data, market identity, saved drawings/workspaces, optional local account sync, shared deterministic SMA/EMA/RSI/MACD/ATR/volume plus WMA/BOLL/DONCHIAN/CCI/ROC/OBV/STOCH/UTC-day VWAP, snapshot screener, replay and SMA crossover backtest.
 - /pro/: browser-direct observed trades, order book, volume profile, TPO, funding, open interest and data-coverage display.
 - /macro/: official ECB daily reference FX, attributed and unmodified observation values. Not executable market quotes.
 - /research/: local frozen Stability snapshot import, SHA-256 validation and deterministic research. Local export/query-plan CLI in tools/stability_snapshot.py. Model version and historical availability not verified.
@@ -57,7 +57,7 @@ KLineChart is distributed under its included upstream Apache-2.0 license. Applic
 - Stability export and local AI: configure CHARTS_STABILITY_URL and CHARTS_OLLAMA_URL on your own machine. Never publish private endpoints, data or credentials.
 
 ## Evidence and remaining V1.1 items
-The project is a working increment, not full Premium/Ultimate equivalence. Public data rights, live non-Crypto feeds, full indicator and Pine/strategy parity, chart-to-alert public workflows, persistent centralized data/permission gateway, historical wallet positions/Alpha, public AI, full production multi-user deployment and performance targets remain incomplete. Pine remains local-only; the public account and ECB gateway services use isolated loopback processes. No actual trade execution is enabled.
+The project is a working increment, not full Premium/Ultimate equivalence. Public data rights, live non-Crypto feeds, full indicator and Pine/strategy parity, chart-to-alert public workflows, persistent centralized data/permission gateway, historical wallet positions/Alpha, public AI, full production multi-user deployment and performance targets remain incomplete. Pine indicator and bounded native market-order strategy simulation remain local-only; the public account and ECB gateway services use isolated loopback processes. No actual trade execution is enabled.
 
 ## Public reverse proxy deployment
 
@@ -66,3 +66,10 @@ The account service accepts `NODE_ENV=production` and `CHARTS_ACCOUNTS_PUBLIC_OR
 The ECB reference-data gateway is available with `CHARTS_ECB_ENABLED=1 node services/data/gateway.mjs`. It serves only the seven fixed ECB-published daily reference series, validates source and public status, preserves raw CSV and all metadata, caches for one hour and provides provenance headers. Other sources are not enabled. Reverse proxy /gateway/ to its loopback port 8797. Source: ECB statistics; reference rates are informational, not executable prices.
 
 The professional view adds observed time/price footprint and cumulative delta. Coverage is limited to locally observed trades and the bounded retention window.
+
+## Additional remaining-work increment
+Shared indicator engine v1.1.0 adds eight algorithms with prefix and chart consistency tests. VWAP is UTC-day HLC3 weighted by bar volume; OBV starts at zero per contiguous segment. These are explicit project definitions, not verified complete TradingView parity.
+
+With CHARTS_REFERENCE_ALERTS_ENABLED=1, public account service supports one-shot daily ECB reference alerts and a persistent account inbox. Rules only consider observation dates strictly after creation UTC date; polling every 15 minutes uses the shared hourly gateway cache. No external push, no intraday trade price, no retrospective point-in-time release claims.
+
+PineTS strategy mode supports only default-emulator long market entry and close; next-open fixture verified, broader broker settings/TradingView parity remain unverified.
