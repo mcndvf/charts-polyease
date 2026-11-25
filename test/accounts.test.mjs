@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { Readable } from 'node:stream'
+import test from 'node:test'
+import { createAccountsHandler, startAccounts } from '../services/accounts/server.mjs'
+import { workspaceJSON, workspaceLimit } from '../public/workspace.mjs'
+
+const password = 'local test password'
+const workspace = {
+  layout: 1, theme: 'dark', watch: ['BTC'], syncPeriod: false, syncSymbol: true,
+  syncCursor: true, syncRange: false,
+  panes: [{
+    coin: 'BTC', period: '1h', indicators: [{ name: 'MA', calcParams: [20, 50] }],
+    drawingsByMarket: {
+      'HYPERLIQUID:PERP:BTC:USD:TRADE': [{
+        id: 'drawing-1', name: 'horizontalStraightLine', points: [{ timestamp: 123, value: 456 }],
+      }],
+    },
+  }],
+}
+
+function fixture(t, { secure = false, ...options } = {}) {
+  const host = '127.0.0.1:8789'
+  const origin = (secure ? 'https://' : 'http://') + host
+  const { listener, close } = createAccountsHandler({ origin, database: ':memory:', ...options })
+  t.after(close)
+
+  async function request(path, { method = 'GET', body, chunks, auth, headers = {} } = {}) {
+    const json = body === undefined ? [] : [Buffer.from(JSON.stringify(body))]
+    const req = Readable.from(chunks ?? json)
+    req.url = path.startsWith('/') ? path : '/account/api/' + path
+    req.method = method
+    req.socket = { remoteAddress: '127.0.0.1' }
+    req.headers = {
+      host,
+      ...(method === 'GET' ? {} : { origin }),
+      ...(body === undefined && !chunks ? {} : { 'content-type': 'application/json' }),
+      ...(auth ? { cookie: auth.cookie, 'x-charts-session': auth.binding } : {}),
+      ...headers,
+    }
+    req.headersDistinct = { host: [req.headers.host] }
+    let status
+    let content
+    const responseHeaders = {}
+    await listener(req, {
+      setHeader(name, value) { responseHeaders[name] = value },
+      writeHead(code, extra) {
+        status = code
+        Object.assign(responseHeaders, extra)
+      },
+      end(value) { content = String(value) },
+    })
+    const data = responseHeaders['Content-Type']?.includes('application/json') ? JSON.parse(content) : content
+    return { status, headers: responseHeaders, data }
+  }
+
+  async function signIn(username, route = 'register', auth) {
+    const result = await request(route, { method: 'POST', auth, body: { username, password } })
+    assert.equal(result.status, route === 'register' ? 201 : 200)
+    const cookie = result.headers['Set-Cookie']
+    assert.match(cookie, /^(__Secure-)?charts_session=[A-Za-z0-9_-]{43};/)
+    assert.match(cookie, /; HttpOnly; SameSite=Strict;/)
+    assert.equal(/; Secure(?:;|$)/.test(cookie), secure)
+    return { cookie: cookie.split(';')[0], binding: result.data.binding, username: result.data.username }
+  }
+
+  return { request, signIn, origin }
+}
+
+test('local registration, password auth, session rotation, logout and expiry', async t => {
+  let time = 1000
+  const { request, signIn } = fixture(t, { secure: true, now: () => time, sessionTTL: 2000 })
+  assert.equal((await request('session')).status, 401)
+  assert.equal((await request('register', { method: 'POST', body: { username: 'alice', password: 'short' } })).status, 400)
+  const first = await signIn('Alice')
+  assert.equal(first.username, 'alice')
+  assert.equal((await request('session', { auth: first })).data.username, 'alice')
+  assert.equal((await request('register', { method: 'POST', body: { username: 'ALICE', password } })).status, 409)
+  for (const username of ['alice', 'unknown']) {
+    const response = await request('login', { method: 'POST', body: { username, password: 'wrong test password' } })
+    assert.equal(response.status, 401)
+    assert.deepEqual(response.data, { error: 'invalid_credentials' })
+    assert.equal(response.headers['Set-Cookie'], undefined)
+  }
+  const second = await signIn('ALICE', 'login', first)
+  assert.notEqual(second.cookie, first.cookie)
+  assert.equal((await request('session', { auth: first })).status, 401)
+  const logout = await request('logout', { method: 'POST', auth: second })
+  assert.equal(logout.status, 200)
+  assert.match(logout.headers['Set-Cookie'], /Max-Age=0; Secure$/)
+  assert.equal((await request('session', { auth: second })).status, 401)
+
+  const third = await signIn('alice', 'login')
+  time += 1999
+  assert.equal((await request('session', { auth: third })).status, 200)
+  time += 1
+  assert.equal((await request('workspace', { auth: third })).status, 401)
+  await assert.rejects(startAccounts({ production: true }), /requires HTTPS/)
+})
+
+test('exact origin protects registration, login, workspace writes and logout', async t => {
+  const { request, signIn, origin } = fixture(t)
+  for (const route of ['register', 'login', 'workspace', 'logout']) {
+    for (const candidate of [undefined, 'null', origin + '.example.com', origin + '/', 'https://127.0.0.1:8789']) {
+      const response = await request(route, {
+        method: route === 'workspace' ? 'PUT' : 'POST',
+        headers: { origin: candidate, 'x-forwarded-host': '127.0.0.1:8789', 'x-forwarded-proto': 'http' },
+      })
+      assert.equal(response.status, 403)
+      assert.equal(response.data.error, 'invalid_origin')
+      assert.equal(response.headers['Access-Control-Allow-Origin'], undefined)
+    }
+  }
+  assert.equal((await request('session', { headers: { host: 'attacker.example' } })).data.error, 'invalid_host')
+  const auth = await signIn('alice')
+  assert.equal((await request('workspace', { auth, headers: { origin: 'https://other.example' } })).status, 403)
+  assert.equal((await request('workspace', { auth, headers: { 'x-charts-session': undefined } })).data.error, 'session_changed')
+})
+
+test('sessions own independent workspaces and compare-and-swap rejects concurrent writers', async t => {
+  const { request, signIn } = fixture(t)
+  const alice = await signIn('alice')
+  const bob = await signIn('bob')
+  const data = { revision: 0, workspace }
+  const put = (auth, body, headers) => request('workspace', { method: 'PUT', auth, body, headers })
+  assert.equal((await put(undefined, data, { 'x-user-id': '1' })).status, 401)
+  assert.deepEqual((await put(alice, data)).data, { revision: 1 })
+  assert.deepEqual((await request('workspace', { auth: bob, headers: { 'x-user-id': '1' } })).data, { revision: 0, workspace: null })
+  assert.equal((await put(bob, data, { 'x-charts-session': alice.binding })).data.error, 'session_changed')
+  assert.equal((await put(bob, { ...data, accountId: 1 })).status, 400)
+  const other = { ...workspace, watch: ['ETH'] }
+  assert.deepEqual((await put(bob, { revision: 0, workspace: other }, { 'x-user-id': '1' })).data, { revision: 1 })
+  const writers = await Promise.all([
+    put(alice, { revision: 1, workspace: { ...workspace, theme: 'light' } }),
+    put(alice, { revision: 1, workspace: { ...workspace, watch: ['SOL'] } }),
+  ])
+  assert.deepEqual(writers.map(result => result.status).sort(), [200, 409])
+  assert.deepEqual(writers.find(result => result.status === 409).data, { error: 'revision_conflict', currentRevision: 2 })
+  const loaded = (await request('workspace', { auth: alice })).data
+  assert.equal(loaded.revision, 2)
+  assert.deepEqual(loaded.workspace, writers[0].status === 200 ? { ...workspace, theme: 'light' } : { ...workspace, watch: ['SOL'] })
+  assert.deepEqual((await request('workspace', { auth: bob })).data, { revision: 1, workspace: other })
+})
+
+test('workspace schema and payload bounds exclude unrelated content', async t => {
+  const { request, signIn } = fixture(t)
+  const auth = await signIn('alice')
+  const put = value => request('workspace', { method: 'PUT', auth, body: { revision: 0, workspace: value } })
+  for (const invalid of [
+    { ...workspace, research: { privateFile: '/tmp/snapshot.json' } },
+    { ...workspace, panes: [] },
+    { ...workspace, panes: [{ ...workspace.panes[0], period: '__proto__' }] },
+    { ...workspace, panes: [{ ...workspace.panes[0], indicators: [{ name: 'constructor' }] }] },
+  ]) assert.equal((await put(invalid)).data.error, 'invalid_workspace')
+  assert.equal((await request('workspace', {
+    method: 'PUT', auth, chunks: [Buffer.alloc(workspaceLimit), Buffer.alloc(1025)],
+  })).status, 413)
+  assert.equal((await request('workspace', {
+    method: 'PUT', auth, headers: { 'content-length': String(workspaceLimit + 1025), 'content-type': 'application/json' },
+  })).status, 413)
+  const legacy = { ...workspace, panes: [{
+    coin: 'BTC', period: '1h', indicators: [{ name: 'SMA' }], drawings: [],
+  }] }
+  delete legacy.syncCursor
+  delete legacy.syncRange
+  assert.equal(workspaceJSON(legacy), JSON.stringify(legacy))
+  assert.equal((await put(legacy)).status, 200)
+})
+
+test('account and IP limits ignore forwarded identity', async t => {
+  const { request, signIn } = fixture(t)
+  const alice = await signIn('alice')
+  const bob = await signIn('bob')
+  for (let i = 0; i < 60; i++) {
+    assert.equal((await request('session', { auth: alice })).status, 200)
+  }
+  assert.equal((await request('session', { auth: alice, headers: { 'x-forwarded-for': '192.0.2.1' } })).status, 429)
+  assert.equal((await request('session', { auth: bob })).status, 200)
+  for (let i = 0; i < 29; i++) {
+    assert.equal((await request('login', {
+      method: 'POST', body: {}, headers: { 'x-forwarded-for': '192.0.2.' + i },
+    })).status, i === 28 ? 429 : 400)
+  }
+})
+
+test('sync page is available only through the account service allowlist', async t => {
+  const { request } = fixture(t)
+  assert.match((await request('/')).data, /id="account-link"/)
+  assert.doesNotMatch(await readFile(new URL('../public/index.html', import.meta.url), 'utf-8'), /id="account-link"/)
+  assert.equal((await request('/account/')).status, 200)
+  assert.equal((await request('/account/app.mjs')).status, 200)
+  assert.equal((await request('/workspace.mjs')).status, 200)
+  assert.equal((await request('/private-snapshot.json')).status, 404)
+  assert.equal((await request('/charts-accounts.sqlite')).status, 404)
+})

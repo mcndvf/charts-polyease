@@ -3,7 +3,7 @@
 Independent analysis terminal. No order execution and no existing PolyEase service integration except local read-only Stability history export.
 
 ## Available modules
-- Main chart: KLineChart 9.8.12, direct opt-in Hyperliquid data, market identity, saved drawings/workspaces, independent sync, shared deterministic SMA/EMA/RSI/MACD/ATR/volume, snapshot screener, replay and SMA crossover backtest.
+- Main chart: KLineChart 9.8.12, direct opt-in Hyperliquid data, market identity, saved drawings/workspaces, optional local account sync, shared deterministic SMA/EMA/RSI/MACD/ATR/volume, snapshot screener, replay and SMA crossover backtest.
 - /pro/: browser-direct observed trades, order book, volume profile, TPO, funding, open interest and data-coverage display.
 - /macro/: official ECB daily reference FX, attributed and unmodified observation values. Not executable market quotes.
 - /research/: local frozen Stability snapshot import, SHA-256 validation and deterministic research. Local export/query-plan CLI in tools/stability_snapshot.py. Model version and historical availability not verified.
@@ -11,6 +11,33 @@ Independent analysis terminal. No order execution and no existing PolyEase servi
 
 ## Self-hosted usage
 Node 24+; npm ci; npm test; node services/alerts/server.mjs. Loopback only. Data acquisition off by default. Set CHARTS_ALERTS_HL_ENABLED=1 only for permitted self-hosted use; configure delivery explicitly according to services/alerts/README.md. Never publish private snapshots or trading credentials. Source access free does not imply redistribution rights.
+
+## Local account and workspace sync
+
+Run `node services/accounts/server.mjs` with Node 24 and open
+`http://127.0.0.1:8789/`. The service is a separate process and binds only to
+`127.0.0.1`. Choose **账户与同步** from the chart to register or sign in, then
+press save or load. The public static site has no account service or sync UI.
+
+Each account has one workspace. Sync handles only the browser's `charts-v1`
+chart workspace (up to 256 KiB), including layouts, watchlists, themes, indicators,
+and drawings. It has no live trading, exchange or third-party credential storage,
+or private research file access. Use a unique local password. The browser
+keeps its workspace after sign-out and scopes it to the exact loopback origin
+(scheme, address and port). Return to the chart in the same tab after loading
+to pick up the saved layout.
+
+Save checks the server revision. If the server already has a newer revision
+or the page hasn't loaded a revision, a conflict lets you load the server copy
+or explicitly confirm replacing the displayed revision. A second concurrent
+change causes another conflict.
+
+The SQLite file defaults to `charts-accounts.sqlite` in the current directory.
+Set `CHARTS_ACCOUNTS_DB` or `CHARTS_ACCOUNTS_PORT` to override the path or port.
+For production mode (`NODE_ENV=production`), provide both
+`CHARTS_ACCOUNTS_TLS_CERT` and `CHARTS_ACCOUNTS_TLS_KEY` as file paths. Use a
+trusted certificate valid for `127.0.0.1` and open the same address with HTTPS.
+Sessions expire after 12 hours.
 
 ## Still not complete against frozen V1.1
 PineTS compatibility, full indicator/strategy catalog, portfolio and paper trading, multi-asset/OOS/Walk-Forward backtests, historical tick and book archive, wallet observation-pool and Alpha data, public AI/permissions, multi-market equities and other professional feeds, public authentication and cross-device workspaces, source entitlement registry, full API gateway and scale testing. Browser-only modules are not evidence of production public redistribution authorization. Performance targets (16 charts at defined workload, 60 FPS, latency P95 <1s) require formal tests.
