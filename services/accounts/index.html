@@ -14,7 +14,8 @@
   </header>
   <section class="analysis-panel" aria-labelledby="title">
     <h1 id="title">账户与工作区同步</h1>
-    <p>手动同步图表布局、自选列表、指标和绘图。请使用本地账户专用密码。</p>
+    <p>手动同步图表布局、自选列表、指标和绘图。请使用 Charts 专用密码，不要使用交易所或钱包密码。</p>
+    <p>服务器仅保存账户名、密码哈希、会话和你主动同步的工作区。不上传研究文件、不接收交易凭证。浏览器本地工作区在退出后仍保留。</p>
     <form id="credentials" class="controls" method="post" hidden>
       <label>用户名 <input name="username" autocomplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" maxlength="32"></label>
       <label>密码（至少 12 个字符） <input name="password" type="password" autocomplete="off" required minlength="12" maxlength="256"></label>
@@ -29,7 +30,7 @@
         <button id="logout">退出</button>
       </div>
     </section>
-    <p id="status" role="status">正在检查本地会话…</p>
+    <p id="status" role="status">正在检查会话…</p>
   </section>
 </body>
 </html>

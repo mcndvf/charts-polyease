@@ -193,3 +193,13 @@ test('sync page is available only through the account service allowlist', async 
   assert.equal((await request('/private-snapshot.json')).status, 404)
   assert.equal((await request('/charts-accounts.sqlite')).status, 404)
 })
+
+test('trusted proxy mode rejects absent or ambiguous client address and uses secure cookie', async t => {
+  const {request}=fixture(t,{secure:true,trustedProxy:true})
+  assert.equal((await request('session')).status,403)
+  assert.equal((await request('session',{headers:{'x-charts-client-ip':'192.0.2.1, 192.0.2.2'}})).status,403)
+  assert.equal((await request('session',{headers:{'x-charts-client-ip':'192.0.2.1'}})).status,401)
+  const r=await request('register',{method:'POST',body:{username:'proxytest',password},headers:{'x-charts-client-ip':'192.0.2.1'}})
+  assert.equal(r.status,201)
+  assert.match(r.headers['Set-Cookie'],/; Secure$/)
+})

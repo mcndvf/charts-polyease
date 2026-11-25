@@ -4,6 +4,7 @@ import { createServer as httpServer } from 'node:http'
 import { createServer as httpsServer } from 'node:https'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
+import { isIP } from 'node:net'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import { openStore } from './store.mjs'
 
@@ -92,7 +93,7 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false }) {
   const { host, protocol } = new URL(origin)
   const secure = protocol === 'https:'
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
@@ -160,7 +161,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       const extension = file.pathname.split('.').at(-1)
       const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' }[extension]
       let content = await readFile(file)
-      if (path === '/') {
+      if (path === '/' && !content.toString().includes('href="/account/"')) {
         content = content.toString().replace('</nav>', '  <a id="account-link" href="/account/">账户与同步</a>\n  </nav>')
       }
       if (path.startsWith('/account/')) {
@@ -173,7 +174,13 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if ((req.method !== 'GET' || req.headers.origin !== undefined) && req.headers.origin !== origin) {
       return failure(res, 403, 'invalid_origin', { Connection: 'close' })
     }
-    const ip = req.socket.remoteAddress
+    let ip = req.socket.remoteAddress
+    // Explicit loopback reverse proxy only. Nginx overwrites this header.
+    if (trustedProxy) {
+      const supplied = req.headers['x-charts-client-ip']
+      if (!['127.0.0.1','::ffff:127.0.0.1','::1'].includes(ip) || typeof supplied !== 'string' || !isIP(supplied)) return failure(res,403,'invalid_proxy')
+      ip = supplied
+    }
     if (!apiLimit('ip:' + ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
     if (route === 'register' || route === 'login') return authenticate(req, res, route, ip)
 
@@ -217,9 +224,10 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
 }
 
 export async function startAccounts({
-  port = 8789, database = 'charts-accounts.sqlite', tls, production = process.env.NODE_ENV === 'production',
+  port = 8789, database = 'charts-accounts.sqlite', tls, publicOrigin, production = process.env.NODE_ENV === 'production',
 } = {}) {
-  if (production && !tls) throw new Error('Production account service requires HTTPS.')
+  if (publicOrigin && (!production || tls || new URL(publicOrigin).origin !== publicOrigin || !publicOrigin.startsWith('https://'))) throw new Error('Reverse proxy requires explicit production HTTPS origin.')
+  if (production && !tls && !publicOrigin) throw new Error('Production account service requires HTTPS.')
   const options = { maxHeaderSize: 8192, requestTimeout: 15_000, headersTimeout: 10_000 }
   const server = tls ? httpsServer({ ...tls, ...options }) : httpServer(options)
   server.setTimeout(15_000, socket => socket.destroy())
@@ -227,9 +235,9 @@ export async function startAccounts({
     server.once('error', reject)
     server.listen(port, bind, resolve)
   })
-  const origin = new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
+  const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
-    const { listener, close } = createAccountsHandler({ origin, database })
+    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin) })
     server.on('request', listener)
     server.once('close', close)
   } catch (error) {
@@ -240,7 +248,7 @@ export async function startAccounts({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { CHARTS_ACCOUNTS_PORT, CHARTS_ACCOUNTS_DB, CHARTS_ACCOUNTS_TLS_CERT, CHARTS_ACCOUNTS_TLS_KEY } = process.env
+  const { CHARTS_ACCOUNTS_PORT, CHARTS_ACCOUNTS_DB, CHARTS_ACCOUNTS_TLS_CERT, CHARTS_ACCOUNTS_TLS_KEY, CHARTS_ACCOUNTS_PUBLIC_ORIGIN } = process.env
   if (Boolean(CHARTS_ACCOUNTS_TLS_CERT) !== Boolean(CHARTS_ACCOUNTS_TLS_KEY)) {
     throw new Error('Configure both CHARTS_ACCOUNTS_TLS_CERT and CHARTS_ACCOUNTS_TLS_KEY.')
   }
@@ -249,7 +257,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } : undefined
   const { origin } = await startAccounts({
     port: CHARTS_ACCOUNTS_PORT === undefined ? undefined : Number(CHARTS_ACCOUNTS_PORT),
-    database: CHARTS_ACCOUNTS_DB, tls,
+    database: CHARTS_ACCOUNTS_DB, tls, publicOrigin: CHARTS_ACCOUNTS_PUBLIC_ORIGIN,
   })
   console.log(`Charts account service listening at ${origin}`)
 }
