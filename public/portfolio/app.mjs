@@ -1,5 +1,5 @@
 import { alignHistory, importHistory, MAX_ASSETS, MAX_FILE_BYTES } from './history.mjs'
-import { runWalkForward } from './backtest.mjs'
+import { runWalkForward, candidatesFor } from './backtest.mjs'
 import { fixture } from './fixture.mjs'
 import { PAPER_KEY, readPaper, saveFill } from './paper.mjs'
 
@@ -98,7 +98,7 @@ function renderResults(result) {
   const { settings, allocation, folds, selections, oos, snapshots, unusedTailBars, warmupBars } = result
   $('result-context').textContent = [
     `${dollars.format(allocation)} per asset at each fold start`,
-    `${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
+    `${settings.strategyFamily} · ${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
     `${unusedTailBars} unused tail bars`,
     `${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side`,
     `${settings.stopPct}% stop / ${settings.targetPct}% target / ${settings.ambiguity}`,
@@ -119,8 +119,10 @@ function renderResults(result) {
       fold, asset.coin, dollars.format(asset.endingEquity), dollars.format(benchmark.assets[i].endingEquity),
       dollars.format(asset.endingCash), units.format(asset.openPosition?.quantity ?? 0), asset.pendingAtEnd ?? '—',
     ))))
-  $('train-results').replaceChildren(...selections.map(({ fold, train, parameters, scores }) => row(
-    fold, windowLabel(train), parameters.join(' / '), ...scores.map(score => percent.format(score.totalReturn)),
+  const label=c=>c.strategy+' '+(['SMA','EMA'].includes(c.strategy)?c.parameters.join(' / '):c.parameters[1])
+  $('train-head').replaceChildren(...['Fold','Train window (UTC)','Selected',...candidatesFor(settings.strategyFamily).map(label)].map(v=>element('th',v)))
+  $('train-results').replaceChildren(...selections.map(({ fold, train, strategy, parameters, scores }) => row(
+    fold, windowLabel(train), label({strategy,parameters}), ...scores.map(score => percent.format(score.totalReturn)),
   )))
   $('snapshots').replaceChildren(...snapshots.map(({ coin, id, metadata }) => element('li', [
     coin, `${metadata.rowCount} completed bars`, `${metadata.excludedOpenBars} still open at capture`,
@@ -135,7 +137,7 @@ $('research-form').addEventListener('submit', event => {
   if (!history) return
   const fields = new FormData(event.currentTarget)
   const settings = Object.fromEntries(Array.from(fields, ([key, value]) =>
-    [key, key === 'ambiguity' ? value : Number(value)]))
+    [key, ['ambiguity','strategyFamily'].includes(key) ? value : Number(value)]))
   try {
     renderResults(runWalkForward(history, settings))
     status('run-status', 'Walk-forward run complete.')

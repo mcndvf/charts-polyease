@@ -72,6 +72,26 @@ export function replaySeries(snapshot) {
     [name, calculateIndicator(rows, name, undefined, metadata.interval)]))
 }
 
+export function strategySignal(strategy, previous, current, row) {
+  if (!previous) return {enter:false,exit:false}
+    let enter=false, exit=false
+    if (strategy==='RSI') {
+      if (![previous.p0,current.p0].every(Number.isFinite)) return {enter:false,exit:false}
+      enter=previous.p0<=30&&current.p0>30
+      exit=previous.p0>=70&&current.p0<70
+    } else if (strategy==='DONCHIAN') {
+      // Prior channel, excluding the signal candle itself.
+      if (![previous.upper,previous.lower].every(Number.isFinite)) return {enter:false,exit:false}
+      enter=row.close>previous.upper
+      exit=row.close<previous.lower
+    } else {
+      if (![previous.p0,previous.p1,current.p0,current.p1].every(Number.isFinite)) return {enter:false,exit:false}
+      enter=previous.p0<=previous.p1&&current.p0>current.p1
+      exit=previous.p0>=previous.p1&&current.p0<current.p1
+    }
+  return {enter,exit}
+}
+
 export function runBacktest(snapshot, settings) {
   const { fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity, strategy = 'SMA' } = settings
   if (!['SMA','EMA','RSI','DONCHIAN'].includes(strategy) || !Number.isInteger(fast) || !Number.isInteger(slow) || fast < 1 || slow <= fast || slow > 10_000 ||
@@ -124,22 +144,7 @@ export function runBacktest(snapshot, settings) {
     }
     const previous = averages[i - 1]
     const current = averages[i]
-    if (!previous) continue
-    let enter=false, exit=false
-    if (strategy==='RSI') {
-      if (![previous.p0,current.p0].every(Number.isFinite)) continue
-      enter=previous.p0<=30&&current.p0>30
-      exit=previous.p0>=70&&current.p0<70
-    } else if (strategy==='DONCHIAN') {
-      // Prior channel, excluding the signal candle itself.
-      if (![previous.upper,previous.lower].every(Number.isFinite)) continue
-      enter=row.close>previous.upper
-      exit=row.close<previous.lower
-    } else {
-      if (![previous.p0,previous.p1,current.p0,current.p1].every(Number.isFinite)) continue
-      enter=previous.p0<=previous.p1&&current.p0>current.p1
-      exit=previous.p0>=previous.p1&&current.p0<current.p1
-    }
+    const {enter,exit}=strategySignal(strategy,previous,current,row)
     if (!position && enter) pending='entry'
     if (position && exit) pending='exit'
   }

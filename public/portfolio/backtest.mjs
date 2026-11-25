@@ -1,9 +1,16 @@
 import { calculateIndicator, INDICATOR_VERSION } from '../indicators.mjs'
 
-export const PORTFOLIO_VERSION = '1.1.0'
+import { strategySignal } from '../research.mjs'
+
+export const PORTFOLIO_VERSION = '1.2.0'
 export const CANDIDATES = Object.freeze([[3, 8], [5, 13], [8, 21]].map(Object.freeze))
 export const WARMUP_BARS = Math.max(...CANDIDATES.map(([, slow]) => slow))
 export const MAX_FOLDS = 20
+export const STRATEGIES = Object.freeze(['SMA','EMA','RSI','DONCHIAN'])
+export function candidatesFor(mode='SMA') {
+  if (mode!=='ALL'&&!STRATEGIES.includes(mode)) throw Error('Unknown strategy family.')
+  return (mode==='ALL'?STRATEGIES:[mode]).flatMap(strategy=>CANDIDATES.map(parameters=>({strategy,parameters})))
+}
 
 function validateSettings({ capital, trainBars, testBars, feeBps, slippageBps, stopPct, targetPct, ambiguity }) {
   if (!Number.isFinite(capital) || capital < 1 || capital > 1e12 ||
@@ -15,7 +22,7 @@ function validateSettings({ capital, trainBars, testBars, feeBps, slippageBps, s
   }
 }
 
-function simulateSleeve(rows, settings, initialCash, { start, end }, averages) {
+function simulateSleeve(rows, settings, initialCash, { start, end }, averages, strategy) {
   const feeRate = settings.feeBps / 10_000
   const slippage = settings.slippageBps / 10_000
   let cash = initialCash
@@ -73,9 +80,9 @@ function simulateSleeve(rows, settings, initialCash, { start, end }, averages) {
     if (!averages) continue
     const previous = averages[i - 1]
     const current = averages[i]
-    if (previous?.p1 === undefined || current.p1 === undefined) continue
-    if (!position && previous.p0 <= previous.p1 && current.p0 > current.p1) pending = 'buy'
-    if (position && previous.p0 >= previous.p1 && current.p0 < current.p1) pending = 'sell'
+    const {enter,exit}=strategySignal(strategy,previous,current,row)
+    if (!position && enter) pending='buy'
+    if (position && exit) pending='sell'
   }
 
   if (!equity.every(Number.isFinite)) throw new Error('Simulated equity exceeded the numeric range.')
@@ -108,10 +115,10 @@ function evaluate(history, settings, window, candidate) {
   const equity = Array(window.end - window.start).fill(0)
   const assets = history.assets.map(({ coin, rows }) => {
     const sample = rows.slice(warmupStart, window.end)
-    const averages = candidate && calculateIndicator(sample, 'SMA', candidate, history.interval)
+    const averages = candidate && calculateIndicator(sample, candidate.strategy, ['SMA','EMA'].includes(candidate.strategy)?candidate.parameters:[candidate.parameters[1]], history.interval)
     let sleeve
     try {
-      sleeve = simulateSleeve(sample, settings, allocation, range, averages)
+      sleeve = simulateSleeve(sample, settings, allocation, range, averages, candidate?.strategy)
     } catch (error) {
       throw new Error(`${coin}: ${error.message}`, { cause: error })
     }
@@ -124,7 +131,8 @@ function evaluate(history, settings, window, candidate) {
 
 export function runWalkForward(history, settings) {
   validateSettings(settings)
-  const { trainBars, testBars } = settings
+  const { trainBars, testBars, strategyFamily = 'SMA' } = settings
+  const candidates = candidatesFor(strategyFamily)
   const foldCount = Math.floor((history.length - WARMUP_BARS - trainBars) / testBars)
   if (foldCount < 1) throw new Error(`Provide at least ${WARMUP_BARS + trainBars + testBars} common bars.`)
   if (foldCount > MAX_FOLDS) throw new Error(`Use longer windows to limit research to ${MAX_FOLDS} folds.`)
@@ -139,14 +147,14 @@ export function runWalkForward(history, settings) {
     const start = WARMUP_BARS + i * testBars
     const train = { start, end: start + trainBars }
     const test = { start: train.end, end: train.end + testBars }
-    const scores = CANDIDATES.map(parameters => ({
-      parameters, totalReturn: evaluate(history, settings, train, parameters).totalReturn,
+    const scores = candidates.map(candidate => ({
+      ...candidate, totalReturn: evaluate(history, settings, train, candidate).totalReturn,
     }))
-    const { parameters } = scores.reduce((best, score) => score.totalReturn > best.totalReturn ? score : best)
-    selections.push({ fold, train: dates(train), parameters, scores })
+    const { strategy, parameters } = scores.reduce((best, score) => score.totalReturn > best.totalReturn ? score : best)
+    selections.push({ fold, train: dates(train), strategy, parameters, scores })
     folds.push({
       fold, test: dates(test),
-      strategy: evaluate(history, settings, test, parameters),
+      strategy: evaluate(history, settings, test, {strategy,parameters}),
       benchmark: evaluate(history, settings, test),
     })
   }
@@ -155,7 +163,7 @@ export function runWalkForward(history, settings) {
   const strategyMeanReturn = mean('strategy')
   const benchmarkMeanReturn = mean('benchmark')
   return {
-    version: PORTFOLIO_VERSION, indicatorVersion: INDICATOR_VERSION, settings: { ...settings },
+    version: PORTFOLIO_VERSION, indicatorVersion: INDICATOR_VERSION, settings: { ...settings, strategyFamily },
     warmupBars: WARMUP_BARS, unusedTailBars: history.length - WARMUP_BARS - trainBars - foldCount * testBars,
     allocation: settings.capital / history.assets.length,
     snapshots: history.assets.map(({ coin, id, metadata }) => ({ coin, id, metadata })),

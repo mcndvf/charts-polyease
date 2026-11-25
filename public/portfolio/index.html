@@ -34,11 +34,11 @@
           <pre>{"coin":"BTC","period":"1h","rows":[
   {"timestamp":1735689600000,"open":100,"high":103,"low":99,"close":102,"volume":14}
 ]}</pre>
-          <p>The rolling train window ranks three fixed SMA pairs by ending return. Each window starts in cash, allocated equally across assets. The preceding 21 bars warm the indicators. Signals formed at a bar close fill at the next open inside the same window. Open positions are marked at the final close.</p>
+          <p>The rolling train window ranks three fixed parameter sets per selected strategy family (SMA/EMA use fast/slow pairs; RSI and Donchian use the slow period). All mode ranks all 12 candidates by ending return. Each window starts in cash, allocated equally across assets. The preceding 21 bars warm the indicators. Signals formed at a bar close fill at the next open inside the same window. Open positions are marked at the final close.</p>
           <p>The benchmark buys each asset at the first test open with the same fees and slippage. Stops and targets use the slipped entry price. If the open passes a threshold, it fills at the open before slippage. If both thresholds are touched intrabar, the selected policy applies.</p>
         </details>
         <div class="fields">
-          <label>Starting capital (USD)<input name="capital" type="number" min="1" max="1000000000000" step="any" value="10000" required></label>
+          <label>Strategy family<select name="strategyFamily"><option value="SMA">SMA (original default)</option><option value="EMA">EMA</option><option value="RSI">RSI 30/70</option><option value="DONCHIAN">Donchian</option><option value="ALL">All four families</option></select></label><label>Starting capital (USD)<input name="capital" type="number" min="1" max="1000000000000" step="any" value="10000" required></label>
           <label>Train bars<input name="trainBars" type="number" min="2" max="5000" value="72" required></label>
           <label>Test bars<input name="testBars" type="number" min="2" max="5000" value="24" required></label>
           <label>Fee (bps per side)<input name="feeBps" type="number" min="0" max="1000" step="any" value="10" required></label>
@@ -68,10 +68,10 @@
           </table></div>
         </details>
         <h3>Training parameter selection</h3>
-        <p class="muted">Highest train return wins. Ties go to the first pair in table order.</p>
+        <p class="muted">Highest train return wins. Ties go to the first candidate in table order.</p>
         <div class="table-scroll"><table>
           <caption>Training folds and candidate returns</caption>
-          <thead><tr><th>Fold</th><th>Train window (UTC)</th><th>Selected SMA</th><th>3 / 8</th><th>5 / 13</th><th>8 / 21</th></tr></thead>
+          <thead><tr id="train-head"></tr></thead>
           <tbody id="train-results"></tbody>
         </table></div>
         <details><summary>Snapshot metadata</summary><ul id="snapshots"></ul></details>

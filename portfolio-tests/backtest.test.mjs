@@ -165,3 +165,26 @@ test('the fixture produces reproducible, nontrivial selections across bounded fo
   assert.deepEqual(run, runWalkForward(data, inputs))
   assert.throws(() => runWalkForward(data, { ...inputs, testBars: 2 }), /20 folds/)
 })
+
+test('all four families compete on training data only, all candidate scores auditable',async()=>{
+ const data=alignHistory(await importHistory(fixture));
+ const options={...settings,trainBars:72,testBars:24,strategyFamily:'ALL'};
+ const r=runWalkForward(data,options);
+ assert.equal(r.folds.length,5);
+ for(const s of r.selections){
+  assert.equal(s.scores.length,12);
+  assert.equal(new Set(s.scores.map(x=>x.strategy)).size,4);
+  assert.equal(s.scores.find(x=>x.strategy===s.strategy&&x.parameters===s.parameters).totalReturn,Math.max(...s.scores.map(x=>x.totalReturn)));
+ }
+ const changed={...data,assets:data.assets.map(a=>({...a,rows:a.rows.map((x,i)=>i>=WARMUP_BARS+72?{...x,open:x.open*2,high:x.high*2,low:x.low*2,close:x.close*2}:x)}))};
+ assert.deepEqual(r.selections[0],runWalkForward(changed,options).selections[0]);
+});
+test('explicit strategy modes retain equal cash sleeves, default remains SMA',async()=>{
+ const data=alignHistory(await importHistory(fixture)),o={...settings,trainBars:72,testBars:24};
+ assert.deepEqual(runWalkForward(data,o),runWalkForward(data,{...o,strategyFamily:'SMA'}));
+ for(const strategyFamily of ['EMA','RSI','DONCHIAN']){
+  const r=runWalkForward(data,{...o,strategyFamily});
+  assert.ok(r.selections.every(x=>x.strategy===strategyFamily&&x.scores.length===3));
+  assert.ok(r.folds.every(x=>x.strategy.assets.every(y=>y.endingCash>=0&&y.trades.every(t=>t.exitTime>t.entryTime))));
+ }
+});
