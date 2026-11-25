@@ -41,9 +41,9 @@ test('private account and alert evidence excluded from indexing',()=>{
 })
 
 test('public branding is neutral and license access remains available',()=>{
- const home=read('index.html');assert.match(home,/POLYEASE · 专业分析终端/);assert.doesNotMatch(home,/开源分析终端|开源与自托管/);assert.match(home,/<a href="\/source\/">软件许可与源码<\/a>/);
+ const home=read('index.html');assert.match(home,/POLYEASE · 专业分析终端/);assert.doesNotMatch(home,/开源分析终端|开源与自托管/);assert.match(home,/<a href="\/source\/">软件许可<\/a>/);
  for(const locale of ['en','zh-Hans','zh-Hant'])for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/']){
   const html=read(locale+'/'+suffix+'index.html');assert.doesNotMatch(html,/open.source|开源|開源/i);assert.match(html,/href="\/source\/"/);
  }
- const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/id="release-download"/);
+ const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/公开源码下载已暂停/);assert.doesNotMatch(source,/release-download|\/downloads\//);assert.doesNotMatch(read('source/app.mjs'),/\/downloads\//);
 })
