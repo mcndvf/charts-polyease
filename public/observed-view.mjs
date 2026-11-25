@@ -2,16 +2,17 @@ import {EXTRA_DRAWINGS,extraSteps,shapeFigures} from './drawing-shapes.mjs'
 import {validSessionZone} from './profile-session.mjs'
 // Interactive event-index chart, independent of KLineChart's timestamp index.
 // All x positions use unique event identities, never invented market times.
-import {adaptiveEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
+import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
 export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine',...Object.keys(EXTRA_DRAWINGS)])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
-export const DEFAULT_EVENT=Object.freeze({count:100,box:1,tickSize:0.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3,boxMethod:'fixed',boxPercent:1,atrPeriod:14,atrFrameMinutes:1,sessionZone:'UTC',sessionMergeDays:1,sessionSplitMinutes:0})
+export const candleProjection=spec=>['renko','range','kagi','pnf','linebreak'].includes(spec.type)&&['close','ohlc-hl','ohlc-lh'].includes(spec.event?.sourceMode)
+export const DEFAULT_EVENT=Object.freeze({count:100,box:1,tickSize:0.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3,boxMethod:'fixed',boxPercent:1,atrPeriod:14,atrFrameMinutes:1,sessionZone:'UTC',sessionMergeDays:1,sessionSplitMinutes:0,sourceMode:'trades'})
 export const eventSettings=spec=>({...DEFAULT_EVENT,...spec.event})
 export function validEventSettings(x){
  return !!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>Object.hasOwn(DEFAULT_EVENT,k))&&!(x.sessionMergeDays>1&&x.sessionSplitMinutes>0)&&
- Object.entries(x).every(([k,v])=>k==='boxMethod'?['fixed','percent','atr'].includes(v):k==='sessionZone'?validSessionZone(v):typeof v==='number'&&Number.isFinite(v)&&(
+ Object.entries(x).every(([k,v])=>k==='sourceMode'?['trades','close','ohlc-hl','ohlc-lh'].includes(v):k==='boxMethod'?['fixed','percent','atr'].includes(v):k==='sessionZone'?validSessionZone(v):typeof v==='number'&&Number.isFinite(v)&&(
  ['count','reversal','lineCount','subperiodMinutes','sessionOffsetMinutes','stackedCount','atrPeriod','atrFrameMinutes','sessionMergeDays','sessionSplitMinutes'].includes(k)?Number.isInteger(v)&&(
  k==='count'?v>=1&&v<=10000:k==='sessionOffsetMinutes'?v>=-1439&&v<=1439:k==='subperiodMinutes'?v>=1&&v<=1440&&1440%v===0:k==='stackedCount'?v>=1&&v<=20:k==='atrFrameMinutes'?v>=1&&v<=60:k==='sessionMergeDays'?v>=1&&v<=7:k==='sessionSplitMinutes'?v>=0&&v<1440:v>=1&&v<=100):
  k==='valueArea'?v>0&&v<=100:k==='imbalanceRatio'?v>=1&&v<=1000:v>0&&v<=1e12))
@@ -96,10 +97,19 @@ export class ObservedView{
  }
  setTrades(trades,coverage={}){
   const wasTail=this.end>=this.rows.length,old=this.rows[this.getVisibleRange().from]?.id
-  this.trades=trades;this.coverage=coverage;this.error=null;this.segmentAnchor=trades.length?JSON.stringify([trades[0].coin,trades[0].time,trades[0].tid]):null
+  this.trades=trades;this.candles=null;this.coverage=coverage;this.error=null;this.segmentAnchor=trades.length?JSON.stringify([trades[0].coin,trades[0].time,trades[0].tid]):null
   try{this.rows=observedSeries(trades,this.spec,this.interval)}catch(e){this.rows=[];this.error=e.message}
   if(wasTail||!old)this.end=this.rows.length
   else{const i=this.rows.findIndex(x=>x.id===old);this.end=i<0?Math.min(this.end,this.rows.length):Math.min(this.rows.length,i+this.capacity())}
+  this.paint();this.emit('onDataReady');this.changed?.()
+ }
+ setCandles(rows,coverage={}){
+  const tail=this.end>=this.rows.length,old=this.rows[this.getVisibleRange().from]?.id
+  this.trades=[];this.candles=rows;this.coverage=coverage;this.error=null
+  this.segmentAnchor=rows.length?JSON.stringify(['candle',coverage.coin,rows[0].timestamp]):null
+  try{this.rows=candleEventBars(rows,{...eventSettings(this.spec),mode:this.spec.type,interval:this.interval,coin:coverage.coin,now:coverage.capturedAt})}catch(e){this.rows=[];this.error=e.message}
+  if(tail||!old)this.end=this.rows.length
+  else{const i=this.rows.findIndex(r=>r.id===old);this.end=i<0?Math.min(this.end,this.rows.length):Math.min(this.rows.length,i+this.capacity())}
   this.paint();this.emit('onDataReady');this.changed?.()
  }
  transform(p){return this.spec.scale==='log'?Math.log(p):p}
@@ -115,7 +125,7 @@ export class ObservedView{
   const c=this.ctx;if(!c||!this.width)return
   const pal=this.palette(),up=this.spec.up??'#26a69a',down=this.spec.down??'#ef5350',{from,to}=this.getVisibleRange(),rows=this.rows.slice(from,to)
   c.clearRect(0,0,this.width,this.height);c.fillStyle=pal.bg;c.fillRect(0,0,this.width,this.height)
-  if(!rows.length){text(c,this.error??'等待真实逐笔成交 · 不生成缺失行情',this.width/2,this.height/2,pal.muted,'center');return}
+  if(!rows.length){text(c,this.error??(candleProjection(this.spec)?'等待已结束蜡烛 · 投影非真实成交':'等待真实逐笔成交 · 不生成缺失行情'),this.width/2,this.height/2,pal.muted,'center');return}
   const lows=rows.map(r=>bounds(r)[0]).filter(Number.isFinite),highs=rows.map(r=>bounds(r)[1]).filter(Number.isFinite)
   if(!lows.length||!highs.length)return
   const low=Math.min(...lows),high=Math.max(...highs)
@@ -241,8 +251,8 @@ export class ObservedView{
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
-    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight})){
-     if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,width,dash)}
+    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,interval:0,yAxis:{convertToPixel:v=>this.y(v)}})){
+     if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,f.styles?.size??width,dash)}
      if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,pal.fg)
     }
    }else if(points.length>1)line(c,points[0].x,points[0].y,points[1].x,points[1].y,col,width,dash)

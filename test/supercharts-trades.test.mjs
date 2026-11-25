@@ -112,3 +112,30 @@ test('selected structure can be recalculated; drawing anchors cannot silently mi
  assert.throws(()=>verifyObservedSelection(trades,spec,60000,{...rows[0],close:999}))
  assert.equal(ObservedView.prototype.overlayPoint.call({segmentAnchor:'new',rows}, {eventId:rows[0].id,segmentAnchor:'old',value:100}),null)
 })
+import {candleEventBars,candleProjectionSnapshot,fixedRangeVolumeProfile} from '../public/supercharts-trades.mjs'
+test('candle projection uses candle stage identity, no fictional trade IDs or forming input',async()=>{
+ const r=(i,open,high,low,close)=>({timestamp:i*60000,closeTime:(i+1)*60000-1,open,high,low,close,volume:10})
+ const rows=[r(0,100,104,98,102),r(1,102,108,96,106),r(2,106,112,104,110)]
+ const base={coin:'BTC',interval:60000,mode:'renko',box:2,tickSize:1,now:180000}
+ const close=candleEventBars(rows,{...base,sourceMode:'close'})
+ assert.deepEqual(close.filter(x=>x.confirmed).map(x=>x.close),[104,106,108,110])
+ const hl=candleEventBars(rows,{...base,sourceMode:'ohlc-hl'})
+ const lh=candleEventBars(rows,{...base,sourceMode:'ohlc-lh'})
+ assert.notDeepEqual(hl,lh)
+ assert.ok(hl.every(x=>x.projection&&x.sourceRefs.every(ref=>JSON.parse(ref)[0]==='candle')))
+ assert.ok(hl.every(x=>JSON.parse(x.id)[1]==='candle'))
+ assert.equal(new Set(hl.map(x=>x.id)).size,hl.length)
+ const prefix=candleEventBars(rows,{...base,sourceMode:'close',now:120000}).filter(r=>r.confirmed)
+ assert.deepEqual(close.filter(r=>r.confirmed).slice(0,prefix.length),prefix)
+ const split=candleEventBars([rows[0],rows[2]],{...base,sourceMode:'close'})
+ assert.equal(split.filter(r=>r.confirmed).length,0)
+ const snap=await candleProjectionSnapshot(rows,{coin:'BTC',interval:60000,spec:{type:'renko'},capturedAt:180000,selected:close[0]})
+ assert.equal((await candleProjectionSnapshot(rows,snap)).sha256,snap.sha256)
+})
+test('fixed range profile counts only true selected trades, direction and volume conserved',()=>{
+ const trades=[t(1,100,'B',2,1000),t(2,100,'A',3,2000),t(3,101,null,5,3000),t(4,102,'B',7,4000)]
+ const a=fixedRangeVolumeProfile(trades,{start:2000,end:3000,width:1})
+ assert.equal(a.tradeCount,2);assert.equal(a.volumeArea.total,8);assert.equal(a.volumeArea.poc,101)
+ assert.equal(a.levels[1].unknown,5);assert.equal(a.levels[1].delta,null)
+ assert.equal(fixedRangeVolumeProfile(trades,{start:5000,end:6000}).tradeCount,0)
+})

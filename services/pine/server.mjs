@@ -3,8 +3,15 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
-const workerPolicy = "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'"
+export const workerPolicy = "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'"
 const pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+export async function pineWorkerAsset(){
+ const read=path=>readFile(new URL(path,root),'utf8')
+ const [bundle,worker,manifest]=await Promise.all([read('node_modules/pinets/dist/pinets.min.browser.js'),read('public/pine/worker.mjs'),read('node_modules/pinets/package.json')])
+ if(JSON.parse(manifest).version!=='0.13.1')throw Error('Expected PineTS 0.13.1. Run npm ci.')
+ return {body:bundle.replace(/\/\/# sourceMappingURL=.*$/m,'')+'\n'+worker,type:'application/javascript',policy:workerPolicy}
+}
 
 export async function createPineServer() {
   const read = path => readFile(new URL(path, root), 'utf8')
@@ -24,15 +31,8 @@ export async function createPineServer() {
   ]
   const files = new Map(await Promise.all(assets.map(async ([route, path, type]) =>
     [route, { body: await read(path), type, policy: pagePolicy }])))
-  const [bundle, worker, manifest] = await Promise.all([
-    read(browserBundle), read('public/pine/worker.mjs'), read('node_modules/pinets/package.json'),
-  ])
-  if (JSON.parse(manifest).version !== '0.13.1') throw new Error('Expected PineTS 0.13.1. Run npm ci.')
-  files.set('/pine/runner.js', {
-    body: bundle.replace(/\/\/# sourceMappingURL=.*$/m, '') + '\n' + worker,
-    type: 'application/javascript',
-    policy: workerPolicy,
-  })
+  files.set('/pine/runner.js', await pineWorkerAsset())
+
 
   return createServer((req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`

@@ -34,3 +34,5 @@ export const displayRows=(rows,s,interval)=>s.type==='heikin'?heikinRows(rows,in
 
 export function index100(value,base){return Number.isFinite(value)&&Number.isFinite(base)&&base>0?100*value/base:null}
 export function index100Ticks(ticks,base){return ticks.map(t=>{const n=index100(Number(t.value),base);return {...t,text:n===null?'—':n.toFixed(2)}})}
+
+export function fromIndex100(value,base){return Number.isFinite(value)&&Number.isFinite(base)&&base>0?value*base/100:null}

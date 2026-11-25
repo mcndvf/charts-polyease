@@ -22,7 +22,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===1000);
  const older=await inspect();assert.ok(older.first.timestamp<prior.first.timestamp);assert.equal(older.last.timestamp,prior.last.timestamp);assert.equal(older.last.close,prior.last.close);
  const tools=await p.locator('#draw-tool option').evaluateAll(opts=>opts.slice(1).map(x=>x.value))
- assert.equal(tools.length,24)
+ assert.equal(tools.length,25)
  assert.equal(await p.evaluate(names=>names.every(n=>klinecharts.getSupportedOverlays().includes(n)),tools),true)
  await p.locator('#draw-tool').selectOption('horizontalStraightLine')
  const plot=await p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const el=ch.getDom('candle_pane','main');const b=el.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})
@@ -50,7 +50,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[1].drawingsByMarket).flat().some(x=>x.name==='PE_Rectangle'))
  await p.locator('#syncDrawings').uncheck()
  console.log('rectangle created and same-market drawing sync verified')
- console.log('24 native and custom drawing types exposed; actual horizontal line, lock/hide/magnet/color, undo/redo/clear verified')
+ console.log('25 native and custom drawing types exposed; actual horizontal line, lock/hide/magnet/color, undo/redo/clear verified')
  const target=new Date(older.first.timestamp+100*ms).toISOString().slice(0,16);
  await p.locator('#jump-time').click();await p.locator('#dialogBody input').fill(target);await p.locator('#confirm').click();
  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('已定位'));

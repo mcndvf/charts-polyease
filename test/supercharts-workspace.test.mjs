@@ -75,8 +75,34 @@ test('geometry, price/time measurement and position risk/reward use real values'
  assert.deepEqual(positionPlan('PE_LongPlan',100,90,130),{risk:10,reward:30,ratio:3})
  assert.equal(positionPlan('PE_LongPlan',100,110,130),null)
  assert.deepEqual(positionPlan('PE_ShortPlan',100,110,70),{risk:10,reward:30,ratio:3})
- assert.equal(Object.keys(EXTRA_DRAWINGS).length,9)
+ assert.equal(Object.keys(EXTRA_DRAWINGS).length,10)
  assert.equal(shapeFigures('PE_Rectangle',coordinates,points)[0].attrs.coordinates.length,5)
  assert.match(shapeFigures('PE_DatePriceRange',coordinates,points)[1].attrs.text,/-10.*1 分钟/)
  assert.match(shapeFigures('PE_LongPlan',coordinates,points).at(-1).attrs.text,/R:R 3/)
+})
+import {independentAxis} from '../public/chart-compare.mjs'
+import {fromIndex100} from '../public/chart-types.mjs'
+import {pineDataset,alignPinePlots,executeWorkspacePine,validPineSetting} from '../public/workspace-pine.mjs'
+test('independent main axis roundtrip does not depend on primary market scale',()=>{
+ for(const reverse of [true,false])for(const log of [true,false]){
+  const a=independentAxis([100,200,300,undefined],420,{reverse,log})
+  assert.ok(Math.abs(a.fromPixel(a.toPixel(180))-180)<1e-9)
+  assert.equal(a.toPixel(undefined),null);assert.equal(a.ticks.length,5)
+ }
+ assert.equal(independentAxis([],420),null)
+ assert.equal(fromIndex100(index100(250,80),80),250)
+})
+test('Pine workspace captures completed continuous suffix and aligns plots by real time',async()=>{
+ const rows=[0,1,3,4,5].map(i=>({timestamp:i*60000,open:100+i,high:110+i,low:90+i,close:101+i,volume:1}))
+ const context={symbol:'BTC',interval:60000,now:5*60000+100}
+ const input=pineDataset(rows,context)
+ assert.equal(input.count,2);assert.equal(input.excluded,2);assert.deepEqual(JSON.parse(input.dataset).rows.map(x=>x.timestamp),[180000,240000])
+ assert.deepEqual(alignPinePlots(rows,[{points:[{timestamp:180000,value:9},{timestamp:240000,value:null}]}]),[{},{},{p0:9},{},{}])
+ const setting={name:'SMA',source:'//@version=6\nindicator("SMA")\nplot(close)',mode:'indicator',placement:'main',input:'raw'}
+ assert.ok(validPineSetting(setting))
+ const result=await executeWorkspacePine(setting,rows,context,async x=>({execution:'passed',source:x.source}))
+ assert.equal(result.input.last,240000)
+ assert.ok(validWorkspace({...core,indicatorFavorites:['MA','RSI'],panes:[{...pane,pine:[setting]}]}))
+ assert.equal(validWorkspace({...core,indicatorFavorites:['MA','MA']}),false)
+ assert.equal(validWorkspace({...core,panes:[{...pane,pine:[setting,setting]}]}),false)
 })

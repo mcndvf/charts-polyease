@@ -6,7 +6,7 @@
   <title>Charts · PolyEase</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=supercharts-v2-workspace"></script>
+  <script type="module" src="/app.js?v=supercharts-v2-internal"></script>
 </head>
 <body>
   <header>
@@ -27,7 +27,7 @@
       <label>市场 <select id="symbol"></select></label><button id="symbol-search" title="Alt+S">搜索</button>
       <div id="periods"></div><button id="custom-period">自定义周期</button>
       <label>图表类型 <select id="chart-type"></select></label><button id="chart-settings">图表设置</button><button id="compare-market">比较市场</button><label>指标 <select id="indicator"><option value="">添加指标</option></select></label>
-      <button id="settings">指标参数</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button>
+      <button id="indicator-catalog">搜索/收藏指标</button><button id="settings">指标参数</button><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button>
       <label>布局 <select id="layout"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
       <label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label>
       <label><input type="checkbox" id="syncPeriod">周期联动</label>

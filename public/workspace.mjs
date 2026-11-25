@@ -1,3 +1,4 @@
+import {validPineSetting} from './workspace-pine.mjs'
 import {EXTRA_DRAWINGS} from './drawing-shapes.mjs'
 import {validCustomMinutes} from './custom-period.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
@@ -34,13 +35,14 @@ function marketId(id) {
 
 function drawingList(value, legacy = false,event = false) {
   return list(value, 4096, drawing =>
-    fields(drawing, ['id', 'name', 'points','lock','visible','mode','color','width','lineType','label']) &&
+    fields(drawing, ['id', 'name', 'points','lock','visible','mode','color','width','lineType','label','profileWidth']) &&
     (!Object.hasOwn(drawing,'lock')||typeof drawing.lock==='boolean') &&
     (!Object.hasOwn(drawing,'visible')||typeof drawing.visible==='boolean') &&
     (!Object.hasOwn(drawing,'mode')||['normal','weak_magnet','strong_magnet'].includes(drawing.mode)) &&
     (!Object.hasOwn(drawing,'color')||/^#[0-9a-f]{6}$/i.test(drawing.color)) &&
     (!Object.hasOwn(drawing,'width')||[1,2,3,4].includes(drawing.width)) &&
     (!Object.hasOwn(drawing,'lineType')||['solid','dashed'].includes(drawing.lineType)) &&
+    (!Object.hasOwn(drawing,'profileWidth')||Number.isFinite(drawing.profileWidth)&&drawing.profileWidth>0&&drawing.profileWidth<=1e12) &&
     (!Object.hasOwn(drawing,'label')||(typeof drawing.label==='string'&&drawing.label.length<=120)) &&
     typeof drawing.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(drawing.id) &&
     overlays.has(drawing.name) && drawing.points?.length > 0 &&
@@ -53,12 +55,13 @@ function drawingList(value, legacy = false,event = false) {
 }
 
 function paneSchema(pane) {
-  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','customMinutes']) ||
+  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','customMinutes','pine']) ||
       (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||
       !validIndicatorTemplate(pane.indicators)) return false
 
+  if(Object.hasOwn(pane,'pine')&&(!list(pane.pine,8,validPineSetting)||new Set(pane.pine.map(x=>x.name)).size!==pane.pine.length))return false
   if(Object.hasOwn(pane,'customMinutes')&&(!validCustomMinutes(pane.customMinutes)||pane.period!=='1m'))return false
-  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,4,c=>fields(c,['coin','mode','anchor','color'])&&symbol(c.coin)&&['return','price'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
+  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,4,c=>fields(c,['coin','mode','anchor','color'])&&symbol(c.coin)&&['return','price','axis'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
   if(Object.hasOwn(pane,'eventDrawings')){
     if(!record(pane.eventDrawings)||!Object.entries(pane.eventDrawings).every(([key,drawings])=>{
       try{const [id,type,params]=JSON.parse(key);return key.length<1024&&marketId(id)&&isObserved({type})&&validEventSettings(params)&&drawingList(drawings,false,true)}
@@ -92,14 +95,15 @@ export function validIndicatorTemplate(items){
 const named=(value,max,validator)=>list(value,max,x=>fields(x,['name','value'])&&typeof x.name==='string'&&x.name.trim()===x.name&&x.name.length>0&&x.name.length<=64&&validator(x.value))&&new Set(value.map(x=>x.name)).size===value.length
 export function validWorkspace(value){
  if(!record(value))return false
- const {savedLayouts,chartTemplates,indicatorTemplates,...core}=value
+ const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,...core}=value
  return validCore(core)&&
+ (indicatorFavorites===undefined||list(indicatorFavorites,indicators.size,x=>indicators.has(x))&&new Set(indicatorFavorites).size===indicatorFavorites.length)&&
  (savedLayouts===undefined||named(savedLayouts,16,validCore))&&
  (chartTemplates===undefined||named(chartTemplates,32,validChartSpec))&&
  (indicatorTemplates===undefined||named(indicatorTemplates,32,validIndicatorTemplate))
 }
 export function coreWorkspace(value){
- const {savedLayouts,chartTemplates,indicatorTemplates,...core}=value
+ const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,...core}=value
  if(!validCore(core))throw Error('invalid_workspace')
  return structuredClone(core)
 }

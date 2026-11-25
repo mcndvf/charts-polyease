@@ -1,3 +1,4 @@
+import {pineWorkerAsset} from '../pine/server.mjs'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer as httpServer } from 'node:http'
@@ -26,7 +27,7 @@ const routes = new Map([
 ])
 const publicFiles = [
   'app.js', 'style.css', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
-  'workspace.mjs', 'chart-compare.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'workspace.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'chart-compare.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/index.html', 'research/app.mjs', 'research/engine.mjs', 'research/style.css',
@@ -95,7 +96,8 @@ function sessionToken(req, cookieName) {
 }
 
 export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false }) {
-  const { host, protocol } = new URL(origin)
+  const { host, protocol,hostname } = new URL(origin)
+  const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   const secure = protocol === 'https:'
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
   const store = openStore(database)
@@ -161,6 +163,17 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
       const staticPath = /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      if(req.method==='GET'&&['/pine/runner.js','/pine/PineTS-LICENSE','/pine/PineTS.min.browser.js.map'].includes(staticPath)){
+        if(!localPine)return failure(res,404,'not_found')
+        if(staticPath!=='/pine/runner.js'){
+          const license=staticPath.endsWith('LICENSE'),asset=license?'../../node_modules/pinets/LICENSE':'../../node_modules/pinets/dist/pinets.min.browser.js.map'
+          res.writeHead(200,{'Content-Type':(license?'text/plain':'application/json')+'; charset=utf-8'})
+          return res.end(await readFile(new URL(asset,import.meta.url)))
+        }
+        const worker=await pineWorkerAsset()
+        res.writeHead(200,{'Content-Type':worker.type+'; charset=utf-8','Content-Security-Policy':worker.policy})
+        return res.end(worker.body)
+      }
       const file = req.method === 'GET' && files.get(staticPath)
       if (!file) return failure(res, 404, 'not_found')
       const extension = file.pathname.split('.').at(-1)

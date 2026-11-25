@@ -5,7 +5,7 @@ export const EVENT_CHART_VERSION='2.0.0-fixed-observed'
 export const ADAPTIVE_EVENT_VERSION='2.1.0-segment-adaptive'
 export const PROFILE_VERSION='2.0.0-observed'
 export const CIVIL_PROFILE_VERSION='2.1.0-civil-session'
-export const eventRef=t=>JSON.stringify([t.coin,t.time,t.tid])
+export const eventRef=t=>t.kind==='candle-point'?JSON.stringify(['candle',t.coin,t.time,t.stage]):JSON.stringify([t.coin,t.time,t.tid])
 const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0
 const order=(a,b)=>a.time-b.time||a.tid-b.tid
 const sameTrade=(a,b)=>a.coin===b.coin&&a.time===b.time&&a.tid===b.tid&&a.price===b.price&&a.size===b.size&&a.side===b.side
@@ -44,7 +44,7 @@ export async function tradeSnapshot(trades,coverage={}){
  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),x=>x.toString(16).padStart(2,'0')).join('')
  return {...payload,sha256}
 }
-const id=(mode,t,n=0)=>JSON.stringify([mode,t.coin,t.time,t.tid,n])
+const id=(mode,t,n=0)=>t.kind==='candle-point'?JSON.stringify([mode,'candle',t.coin,t.time,t.stage,n]):JSON.stringify([mode,t.coin,t.time,t.tid,n])
 const bar=(mode,t,n,open,high,low,close,confirmed,sourceRefs,extra={})=>({id:id(mode,t,n),timestamp:t.time,open,high,low,close,confirmed,sourceRefs,algorithmVersion:EVENT_CHART_VERSION,...extra})
 function grid(box,tickSize){
  if(!positive(box)||!positive(tickSize))throw Error('Invalid box or tick size')
@@ -54,8 +54,9 @@ function grid(box,tickSize){
  const price=u=>Number((u*tickSize).toPrecision(15))
  return {ticks,units,price}
 }
-export function eventBars(input,{mode='tick',count=100,box=1,tickSize=0.01,reversal=3,lineCount=3}={}){
- const trades=canonicalTrades(input),out=[]
+export function eventBars(input,options={}){return eventBarsCore(canonicalTrades(input),options)}
+function eventBarsCore(trades,{mode='tick',count=100,box=1,tickSize=0.01,reversal=3,lineCount=3}={}){
+ const out=[]
  if(!['tick','renko','range','kagi','pnf','linebreak'].includes(mode))throw Error('Invalid event chart type')
  if(!Number.isInteger(count)||count<1||count>10000||!Number.isInteger(reversal)||reversal<1||reversal>100||!Number.isInteger(lineCount)||lineCount<1||lineCount>100)throw Error('Invalid chart parameters')
  const push=x=>{if(out.length>=50000)throw Error('Chart output limit; increase box size or use fewer observations');out.push(x)}
@@ -258,4 +259,49 @@ export async function verifySnapshotEvidence(file,snapshot){
  const expected=await evidenceSnapshot(snapshot,file.spec,file.interval,file.selected)
  if(file.evidenceSha256!==expected.evidenceSha256)throw Error('Snapshot transformation evidence mismatch')
  return true
+}
+
+// Candle projections are price observations, never trades. Closed candle
+// timestamps and stage names identify inputs. High/low order is an explicit
+// projection policy, not an observed intrabar path.
+export const CANDLE_EVENT_VERSION='2.2.0-candle-projection'
+export function candleEventBars(rows,{coin,interval,sourceMode='close',now=Date.now(),mode='renko',boxMethod='fixed',box=1,boxPercent=1,atrPeriod=14,tickSize=.01,...options}={}){
+ if(!['close','ohlc-hl','ohlc-lh'].includes(sourceMode)||!['renko','range','kagi','pnf','linebreak'].includes(mode)||!Number.isSafeInteger(interval)||interval<=0||typeof coin!=='string')throw Error('Invalid candle projection configuration')
+ const closed=rows.filter(r=>r.closeTime<now&&!r.provisional),segments=[]
+ let prev=-1,segment
+ for(const r of closed){
+  if(!Number.isSafeInteger(r.timestamp)||r.timestamp<=prev||r.closeTime!==r.timestamp+interval-1||![r.open,r.high,r.low,r.close].every(positive)||r.high<Math.max(r.open,r.close)||r.low>Math.min(r.open,r.close))throw Error('Invalid candle projection input')
+  if(!segment||r.timestamp-prev!==interval){segment=[];segments.push(segment)}
+  segment.push(r);prev=r.timestamp
+ }
+ const out=[]
+ for(const segment of segments){
+  let source=segment,resolved=box,anchor=null
+  const quantize=v=>Number((Math.max(1,Math.round(v/tickSize))*tickSize).toPrecision(15))
+  if(['renko','kagi','pnf'].includes(mode)&&boxMethod==='percent'){
+   resolved=quantize(segment[0].close*boxPercent/100);anchor={referencePrice:segment[0].close,timestamp:segment[0].timestamp}
+  }else if(['renko','kagi','pnf'].includes(mode)&&boxMethod==='atr'){
+   if(segment.length<=atrPeriod+1)continue
+   const warm=segment.slice(0,atrPeriod+1),tr=warm.slice(1).map((r,i)=>Math.max(r.high-r.low,Math.abs(r.high-warm[i].close),Math.abs(r.low-warm[i].close)))
+   const atr=tr.reduce((n,v)=>n+v,0)/atrPeriod;resolved=quantize(atr);source=segment.slice(atrPeriod+1);anchor={atr,cutoff:source[0].timestamp}
+  }
+  const stages=sourceMode==='close'?['close']:sourceMode==='ohlc-hl'?['open','high','low','close']:['open','low','high','close']
+  const points=source.flatMap(r=>stages.map(stage=>({kind:'candle-point',coin,time:r.timestamp,stage,price:r[stage]})))
+  const result=eventBarsCore(points,{...options,mode,box:resolved,tickSize})
+  for(const r of result)out.push({...r,algorithmVersion:CANDLE_EVENT_VERSION,sourceMode,sourceSegment:segment[0].timestamp,projection:true,boxSize:resolved,boxMethod,boxAnchor:anchor})
+  if(out.length>50000)throw Error('Chart output limit')
+ }
+ return out
+}
+export async function candleProjectionSnapshot(rows,{coin,interval,spec,capturedAt,selected=null}){
+ const payload={schema:'charts.candle_projection.v1',coin,interval,spec,capturedAt,rows,selected,algorithmVersion:CANDLE_EVENT_VERSION}
+ const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),x=>x.toString(16).padStart(2,'0')).join('')
+ return {...payload,sha256}
+}
+export function fixedRangeVolumeProfile(input,{start,end,width=1,valueAreaFraction=.7}={}){
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<start||!positive(width)||!(valueAreaFraction>0&&valueAreaFraction<=1))throw Error('Invalid range profile')
+ const all=canonicalTrades(input),trades=all.filter(t=>t.time>=start&&t.time<=end),map=new Map()
+ for(const t of trades){const i=binIndex(t.price,width);if(!map.has(i))map.set(i,empty());accumulate(map.get(i),t,0)}
+ const levels=dense(map,width)
+ return {levels,volumeArea:valueArea(levels,'volume',valueAreaFraction),tradeCount:trades.length,observedFrom:trades[0]?.time??null,observedTo:trades.at(-1)?.time??null,coverage:'observed only'}
 }

@@ -39,7 +39,7 @@ function overlaySettings(drawing) {
     ...(Object.keys(line).length?{styles:{line}}:{})
   }
 }
-export function mountDrawings(chart, records, interval, persist) {
+export function mountDrawings(chart, records, interval, persist, profileSource=()=>({trades:[]})) {
   const overlays = new Set()
   const history=histories.get(records)??{undo:[],redo:[]}
   histories.set(records,history)
@@ -70,10 +70,10 @@ export function mountDrawings(chart, records, interval, persist) {
   function add(drawing) {
     const id = drawing.id || crypto.randomUUID()
     const {name,points}=drawing
-    const extras=Object.fromEntries(['lock','visible','mode','color','width','lineType','label'].filter(k=>Object.hasOwn(drawing,k)).map(k=>[k,drawing[k]]))
+    const extras=Object.fromEntries(['lock','visible','mode','color','width','lineType','label','profileWidth'].filter(k=>Object.hasOwn(drawing,k)).map(k=>[k,drawing[k]]))
     options.set(id,extras)
     const created = chart.createOverlay({
-      name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),
+      name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),...(name==='PE_VolumeProfile'?{extendData:{...profileSource(),width:drawing.profileWidth??1,interval:chart.observed?0:interval}}:{}),
       onDrawEnd: record,
       onPressedMoveEnd: record,
       onRemoved: () => {
@@ -111,6 +111,9 @@ export function mountDrawings(chart, records, interval, persist) {
   }
   return {
     add,flush,
+    refreshProfiles(){for(const id of overlays){const o=chart.getOverlayById(id);if(o?.name==='PE_VolumeProfile')chart.overrideOverlay({id,extendData:{...profileSource(),width:options.get(id)?.profileWidth??1,interval:chart.observed?0:interval}})}},
+    hasProfiles(){return [...overlays].some(id=>chart.getOverlayById(id)?.name==='PE_VolumeProfile')||records.some(r=>r.name==='PE_VolumeProfile')},
+
     replaceSynced(next){if(JSON.stringify(next)!==JSON.stringify(records)){history.undo.length=0;history.redo.length=0;replace(next)}},
     list:()=>copy(),
     update(id,patch){
@@ -119,8 +122,8 @@ export function mountDrawings(chart, records, interval, persist) {
       const next={...records[index],...patch}
       if(JSON.stringify(next)===JSON.stringify(records[index]))return false
       checkpoint()
-      records[index]=next;options.set(id,Object.fromEntries(['lock','visible','mode','color','width','lineType','label'].filter(k=>Object.hasOwn(next,k)).map(k=>[k,next[k]])))
-      chart.overrideOverlay({id,...overlaySettings(next)})
+      records[index]=next;options.set(id,Object.fromEntries(['lock','visible','mode','color','width','lineType','label','profileWidth'].filter(k=>Object.hasOwn(next,k)).map(k=>[k,next[k]])))
+      chart.overrideOverlay({id,...overlaySettings(next),...(next.name==='PE_VolumeProfile'?{extendData:{...profileSource(),width:next.profileWidth??1,interval:chart.observed?0:interval}}:{})})
       persist();return true
     },
     remove(id){chart.removeOverlay({id})},

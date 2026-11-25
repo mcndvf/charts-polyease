@@ -1,9 +1,10 @@
+import {fixedRangeVolumeProfile} from './supercharts-trades.mjs'
 // Geometry and measurements in real chart coordinates; position plans are
 // annotations only and never route orders.
 export const EXTRA_DRAWINGS=Object.freeze({
  PE_Rectangle:'矩形',PE_Ellipse:'椭圆',PE_Triangle:'三角形',
  PE_PriceRange:'价格测量',PE_TimeRange:'时间测量',PE_DatePriceRange:'时间/价格测量',
- PE_LongPlan:'多头交易计划',PE_ShortPlan:'空头交易计划',PE_FibExtension:'斐波那契扩展'
+ PE_LongPlan:'多头交易计划',PE_ShortPlan:'空头交易计划',PE_FibExtension:'斐波那契扩展',PE_VolumeProfile:'固定范围成交量轮廓（逐笔）'
 })
 export const extraSteps=name=>['PE_Triangle','PE_LongPlan','PE_ShortPlan','PE_FibExtension'].includes(name)?3:2
 const fmt=x=>Number.isFinite(x)?Number(x.toPrecision(8)).toString():'—'
@@ -14,11 +15,32 @@ export function positionPlan(name,entry,stop,target){
  const sign=name==='PE_LongPlan'?1:-1,risk=sign*(entry-stop),reward=sign*(target-entry)
  return risk>0&&reward>0?{risk,reward,ratio:reward/risk}:null
 }
-export function shapeFigures(name,coordinates,points=[],bounding={width:0,height:0}){
+export function shapeFigures(name,coordinates,points=[],bounding={width:0,height:0},context={}){
  const [a,b,c]=coordinates
  if(!a||!b)return []
  const [p,q,r]=points
  const result=[]
+ if(name==='PE_VolumeProfile'){
+  const {trades=[],interval=0,width=1,yAxis}=context
+  const start=Math.min(p?.timestamp,q?.timestamp),end=Math.max(p?.timestamp,q?.timestamp)+Math.max(0,interval-1)
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!yAxis)return []
+  let profile
+  try{profile=fixedRangeVolumeProfile(trades,{start,end,width})}catch(e){return [T(Math.min(a.x,b.x)+3,18,e.message)]}
+  const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),w=Math.max(20,right-left)
+  if(!profile.tradeCount)return [T(left+3,18,'无观察成交 · 不推算成交量')]
+  const max=Math.max(...profile.levels.map(x=>x.volume))
+  for(const bin of profile.levels){if(!bin.volume)continue
+   const y=yAxis.convertToPixel((bin.low+bin.high)/2)
+   if(!Number.isFinite(y))continue
+   result.push(L([{x:left,y},{x:left+w*bin.volume/max,y}],{color:'#548bf5',size:Math.max(1,Math.min(8,Math.abs(yAxis.convertToPixel(bin.high)-yAxis.convertToPixel(bin.low))))}))
+  }
+  const va=profile.volumeArea
+  for(const [price,color] of [[va.poc+width/2,'#f2b84b'],[va.val,'#26a69a'],[va.vah,'#26a69a']]){
+   const y=yAxis.convertToPixel(price);result.push(L([{x:left,y},{x:right,y}],{color}))
+  }
+  result.push(T(left+3,18,'观察量 '+fmt(va.total)+' · '+profile.tradeCount+' 笔 · POC '+fmt(va.poc)+' · 不代表完整覆盖'))
+  return result
+ }
  if(name==='PE_Rectangle')return [L(rect(a,b))]
  if(name==='PE_Ellipse'){
   const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2
@@ -54,5 +76,5 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
 export function registerExtraDrawings(k){
  for(const name of Object.keys(EXTRA_DRAWINGS))k.registerOverlay({name,totalStep:extraSteps(name)+1,
   needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,
-  createPointFigures:({coordinates,overlay,bounding})=>shapeFigures(name,coordinates,overlay.points,bounding).map(f=>overlay.isDrawing()?{...f,ignoreEvent:true}:f)})
+  createPointFigures:({coordinates,overlay,bounding,yAxis})=>shapeFigures(name,coordinates,overlay.points,bounding,{...overlay.extendData,yAxis}).map(f=>overlay.isDrawing()?{...f,ignoreEvent:true}:f)})
 }
