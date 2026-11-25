@@ -56,6 +56,12 @@
       <p id="context-time" class="panel-note">Waiting for market context.</p>
     </section>
 
+    <section class="panel footprint-panel" aria-labelledby="footprint-title">
+      <div class="panel-heading"><h2 id="footprint-title">Observed volume footprint &amp; CVD</h2><label>Bucket <select id="footprint-frame"><option value="1000">1 sec</option><option value="5000">5 sec</option><option value="60000" selected>1 min</option><option value="300000">5 min</option></select></label></div>
+      <p id="footprint-note" class="panel-note">Connect to receive trades. No historical backfill.</p>
+      <div class="table-wrap"><table><thead id="footprint-head"></thead><tbody id="footprint-rows"></tbody><tfoot id="footprint-cvd"></tfoot></table></div>
+      <p class="panel-note">Sell / Buy aggressor volume by observed price bin and UTC time bucket. Unknown side is shown separately. — means no trade received in that cell, not proven zero activity. CVD is cumulative observed known-side delta within this displayed window; gaps and partial buckets may exist.</p>
+    </section>
     <div class="analysis-grid">
       <section class="panel flow-panel" aria-labelledby="flow-title">
         <div class="panel-heading">

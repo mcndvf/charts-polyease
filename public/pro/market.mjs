@@ -204,3 +204,28 @@ export function recentGaps(gaps, now, duration = WINDOW_MS) {
     start: Math.max(cutoff, gap.start), end: gap.end,
   }));
 }
+
+// Observed trades only; never infer zero market volume from missing data.
+export function footprint(trades, frameMs=60_000, frames=5) {
+  if (![1000,5000,60000,300000].includes(frameMs) || !Number.isInteger(frames) || frames<1 || frames>12) throw Error('Invalid footprint window');
+  if (!trades.length) return {width:null,frames:[],levels:[],cvd:[]};
+  const end=Math.floor(Math.max(...trades.map(t=>t.time))/frameMs)*frameMs;
+  const start=end-(frames-1)*frameMs;
+  const recent=trades.filter(t=>t.time>=start);
+  const low=Math.min(...recent.map(t=>t.price)),high=Math.max(...recent.map(t=>t.price));
+  const width=binWidth(low,high);
+  const times=Array.from({length:frames},(_,i)=>({time:start+i*frameMs,count:0,volume:0,delta:0,unknown:0}));
+  const levels=new Map(),seen=new Set();
+  for(const t of recent) {
+    const key=tradeKey(t);if(seen.has(key))continue;seen.add(key);
+    const col=Math.floor((t.time-start)/frameMs),idx=binIndex(t.price,width);
+    let cells=levels.get(idx);if(!cells){cells=Array.from({length:frames},()=>({buy:0,sell:0,unknown:0,count:0}));levels.set(idx,cells)}
+    const cell=cells[col],frame=times[col];cell.count++;frame.count++;frame.volume+=t.size;
+    if(t.side==='B'){cell.buy+=t.size;frame.delta+=t.size}
+    else if(t.side==='A'){cell.sell+=t.size;frame.delta-=t.size}
+    else{cell.unknown+=t.size;frame.unknown+=t.size}
+  }
+  let total=0;
+  const cvd=times.map(f=>{total+=f.delta;return {time:f.time,observed:f.count>0,value:f.count?total:null}});
+  return {width,frames:times,levels:[...levels].sort((a,b)=>b[0]-a[0]).map(([idx,cells])=>({low:Number((idx*width).toPrecision(14)),high:Number(((idx+1)*width).toPrecision(14)),cells})),cvd};
+}

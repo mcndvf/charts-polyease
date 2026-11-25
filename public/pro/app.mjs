@@ -1,5 +1,5 @@
 import {
-  MINUTE, TRADE_LIMIT, WINDOW_MS, createTradeWindow, updateTradeWindow, summarizeTrades,
+  MINUTE, TRADE_LIMIT, WINDOW_MS, createTradeWindow, updateTradeWindow, summarizeTrades, footprint,
   normalizeTrades, normalizeBook, normalizeContext, feedStatus, recentGaps,
 } from './market.mjs';
 
@@ -279,11 +279,32 @@ function deltaStyle(node, value) {
   node.className = value > 0 ? 'positive' : value < 0 ? 'negative' : '';
 }
 
+function renderFootprint(trades) {
+  const result=footprint(trades,Number($('footprint-frame').value),5);
+  const header=document.createElement('tr');cell(header,'th','Price band');
+  for(const frame of result.frames)cell(header,'th',new Date(frame.time).toISOString().slice(11,19)+' UTC');
+  $('footprint-head').replaceChildren(header);
+  $('footprint-rows').replaceChildren(...result.levels.map(level=>{
+    const row=document.createElement('tr');cell(row,'th',prices.format(level.low)+' – '+prices.format(level.high));
+    for(const x of level.cells){
+      const node=cell(row,'td',x.count?amounts.format(x.sell)+' / '+amounts.format(x.buy)+(x.unknown?' + ?'+amounts.format(x.unknown):''):'—');
+      if(x.count)node.classList.add(x.buy>x.sell?'positive':x.sell>x.buy?'negative':'neutral');
+    }
+    return row;
+  }));
+  const cvd=document.createElement('tr');cell(cvd,'th','CVD (observed)');
+  for(const f of result.cvd)deltaStyle(cell(cvd,'td',number(f.value,signed)),f.value);
+  $('footprint-cvd').replaceChildren(cvd);
+  text($('footprint-note'),result.frames.length?'Observed buckets only · '+result.frames.reduce((n,f)=>n+f.count,0)+' trades · bin width '+prices.format(result.width)+' · '+result.frames.filter(f=>f.count).length+'/'+result.frames.length+' buckets received trades.':'Connect to receive trades. No historical backfill.');
+}
+$('footprint-frame').onchange=()=>renderFootprint(tradeWindow.trades);
+
 function renderProfile() {
   const { trades } = tradeWindow;
   if (renderedTrades === trades) return;
   renderedTrades = trades;
   const profile = summarizeTrades(trades);
+  renderFootprint(trades);
   const { width, bins, minutes, observedMinutes, volume, delta, unknown } = profile;
   const first = trades[0];
   const last = trades.at(-1);

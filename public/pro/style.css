@@ -111,3 +111,5 @@ meter::-webkit-meter-bar { background: #28343e; border: 0; border-radius: 2px; }
   .bar-cell { gap: 4px; }
   meter { width: 13px; }
 }
+
+.footprint-panel{margin-top:15px}.footprint-panel tfoot{border-top:1px solid var(--line);background:#202730}.footprint-panel label{font-size:.8rem;color:var(--muted)}
