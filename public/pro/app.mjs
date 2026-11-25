@@ -1,0 +1,385 @@
+import {
+  MINUTE, TRADE_LIMIT, WINDOW_MS, createTradeWindow, updateTradeWindow, summarizeTrades,
+  normalizeTrades, normalizeBook, normalizeContext, feedStatus, recentGaps,
+} from './market.mjs';
+
+const ENDPOINT = 'wss://api.hyperliquid.xyz/ws';
+const FEEDS = ['trades', 'l2Book', 'activeAssetCtx'];
+const REFRESH_MS = 250;
+const HANDSHAKE_MS = 12_000;
+const PING_MS = 25_000;
+const SILENCE_MS = 55_000;
+const BOOK_LEVELS = 10;
+const $ = id => document.getElementById(id);
+const market = $('market');
+const button = $('connect');
+
+let connection = null;
+let connectionNote = 'Connect to open the public market feed directly from this browser.';
+let connectionError = false;
+let tradeWindow = createTradeWindow(market.value);
+let pendingTrades = [];
+let lastTrade = null;
+let tradeSample = null;
+let book = null;
+let context = null;
+let gaps = [];
+let renderTimer = null;
+let renderedTrades;
+let renderedBook;
+let renderedGaps;
+
+function scheduleRender() {
+  if (renderTimer !== null) return;
+  renderTimer = setTimeout(render, REFRESH_MS);
+}
+
+function flushTrades(now) {
+  tradeWindow = updateTradeWindow(tradeWindow, pendingTrades, now);
+  const latest = tradeWindow.trades.at(-1);
+  if (latest) lastTrade = latest;
+  pendingTrades = [];
+}
+
+function startGap(session, start) {
+  if (session.subscribed !== null && gaps.at(-1)?.end !== null) gaps.push({ start, end: null });
+}
+
+function finish(session) {
+  if (connection !== session) return;
+  if (!session.ending) startGap(session, Date.now());
+  connection = null;
+  connectionNote = session.ending?.note ?? 'The market socket closed. Connect to resume.';
+  connectionError = session.ending?.error ?? true;
+  render();
+}
+
+function close(session, note, error = false, gapStart = Date.now()) {
+  if (session.ending) return;
+  flushTrades(Date.now());
+  startGap(session, gapStart);
+  session.ending = { note, error };
+  session.socket.close();
+  if (session.socket.readyState === WebSocket.CLOSED) finish(session);
+  else render();
+}
+
+function send(session, message) {
+  try {
+    session.socket.send(JSON.stringify(message));
+    return true;
+  } catch {
+    close(session, 'Could not send to the market socket. Connect to retry.', true);
+    return false;
+  }
+}
+
+function connect() {
+  let socket;
+  try {
+    socket = new WebSocket(ENDPOINT);
+  } catch {
+    connectionError = true;
+    connectionNote = 'The browser could not open the market socket.';
+    render();
+    return;
+  }
+  const session = {
+    socket, coin: market.value, started: Date.now(), subscribed: null, ending: null,
+    lastMessage: null, lastPing: null, current: new Set(),
+  };
+  connection = session;
+  connectionError = false;
+  tradeSample = null;
+  socket.addEventListener('open', () => {
+    if (connection !== session || session.ending) return;
+    for (const type of FEEDS) {
+      if (!send(session, { method: 'subscribe', subscription: { type, coin: session.coin } })) return;
+    }
+    const now = Date.now();
+    session.subscribed = session.lastMessage = session.lastPing = now;
+    if (gaps.at(-1)?.end === null) gaps.at(-1).end = now;
+    render();
+  });
+  socket.addEventListener('message', event => onMessage(session, event.data));
+  socket.addEventListener('error', () => {
+    if (connection === session) close(session, 'Market socket error. Connect to retry.', true);
+  });
+  socket.addEventListener('close', () => finish(session));
+  render();
+}
+
+function onMessage(session, raw) {
+  if (connection !== session || session.ending) return;
+  let message;
+  try {
+    message = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  const channel = message?.channel;
+  if (channel === 'error') {
+    close(session, 'Hyperliquid reported a feed error. Connect to retry.', true);
+    return;
+  }
+  if (channel === 'pong' || channel === 'subscriptionResponse') {
+    session.lastMessage = now;
+    return;
+  }
+  if (channel === 'trades') {
+    const trades = normalizeTrades(message.data, session.coin);
+    if (!trades.length) return;
+    for (const trade of trades) {
+      if (trade.time > now + MINUTE) continue;
+      pendingTrades.push(trade);
+      if (!tradeSample || trade.time > tradeSample.time) tradeSample = { time: trade.time, received: now };
+    }
+    if (tradeSample) session.current.add(channel);
+    if (pendingTrades.length >= 1_000) flushTrades(now);
+  } else if (channel === 'l2Book') {
+    const snapshot = normalizeBook(message.data, session.coin);
+    if (!snapshot) return;
+    if (!book || snapshot.time >= book.time) {
+      book = { ...snapshot, received: now };
+      session.current.add(channel);
+    }
+  } else if (channel === 'activeAssetCtx') {
+    const snapshot = normalizeContext(message.data, session.coin);
+    if (!snapshot) return;
+    context = { ...snapshot, received: now };
+    session.current.add(channel);
+  } else {
+    return;
+  }
+  session.lastMessage = now;
+  scheduleRender();
+}
+
+function tick() {
+  const now = Date.now();
+  const session = connection;
+  if (session && !session.ending) {
+    if (session.subscribed === null && now - session.started >= HANDSHAKE_MS) {
+      close(session, 'Market socket connection timed out. Connect to retry.', true);
+    } else if (session.subscribed !== null) {
+      if (now - session.lastMessage >= SILENCE_MS) {
+        close(session, 'Market socket stopped responding. Connect to resume.', true, session.lastMessage);
+      } else if (now - session.lastPing >= PING_MS) {
+        session.lastPing = now;
+        send(session, { method: 'ping' });
+      }
+    }
+  }
+  render();
+}
+
+const prices = new Intl.NumberFormat('en-US', { maximumFractionDigits: 8 });
+const amounts = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
+const percentages = new Intl.NumberFormat('en-US', {
+  style: 'percent', maximumFractionDigits: 6, signDisplay: 'exceptZero',
+});
+const signed = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6, signDisplay: 'exceptZero' });
+const timeFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+const coinAmount = value => `${amounts.format(value)} ${tradeWindow.coin}`;
+const utc = time => timeFormat.format(time);
+const number = (value, formatter) => value == null ? '—' : formatter.format(value);
+
+function text(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
+
+function status(id, state, label) {
+  const node = $(id);
+  node.dataset.state = state;
+  text(node, label);
+}
+
+function renderConnection(connected) {
+  const ending = connection?.ending;
+  const state = ending ? 'waiting' : connected ? 'live' : connection ? 'waiting' : connectionError ? 'error' : 'idle';
+  const label = ending ? 'Closing' : connected ? 'Connected' : connection ? 'Connecting' : 'Disconnected';
+  status('connection-status', state, label);
+  text($('connection-note'), ending?.note ?? (connected ? `Public ${tradeWindow.coin}-PERP feeds are open.` :
+    connection ? 'Opening the Hyperliquid market socket…' : connectionNote));
+  market.disabled = connection !== null;
+  button.disabled = Boolean(ending);
+  button.dataset.active = String(connection !== null);
+  text(button, ending ? 'Closing…' : connected ? 'Disconnect' : connection ? 'Cancel' : 'Connect');
+}
+
+const feedLabels = {
+  idle: 'Offline', offline: 'Offline · last sample', missing: 'No recent data',
+  waiting: 'Waiting for data', stale: 'Stale · last sample', live: 'Live',
+};
+
+function renderFeed(id, channel, sample, connected, now, threshold) {
+  const current = connection?.current.has(channel);
+  const state = feedStatus({ connected, sample, since: connection?.subscribed, current, now, threshold });
+  let label = feedLabels[state];
+  if (sample && !current && connected) label += ' · previous sample';
+  status(id, state, label);
+  $(id).title = `Freshness threshold ${threshold / 1_000} seconds`;
+}
+
+function renderContext() {
+  text($('mark'), number(context?.mark, prices));
+  text($('oracle'), number(context?.oracle, prices));
+  text($('basis'), number(context?.basis, percentages));
+  text($('open-interest'), context?.openInterest == null ? '—' : coinAmount(context.openInterest));
+  text($('funding'), number(context?.funding, percentages));
+  text($('context-time'), context ? `Received ${utc(context.received)} UTC` : 'Waiting for market context.');
+}
+
+function cell(row, tag, value) {
+  const node = document.createElement(tag);
+  if (tag === 'th') node.scope = 'row';
+  if (value !== undefined) node.textContent = value;
+  row.append(node);
+  return node;
+}
+
+function bookRows(levels, side) {
+  return levels.map(level => {
+    const row = document.createElement('tr');
+    cell(row, 'th', prices.format(level.price)).className = side;
+    cell(row, 'td', amounts.format(level.size));
+    cell(row, 'td', amounts.format(level.orders));
+    return row;
+  });
+}
+
+function renderBook() {
+  if (renderedBook === book) return;
+  renderedBook = book;
+  text($('book-time'), book ? `Snapshot ${utc(book.time)} UTC` : 'Waiting for a snapshot.');
+  $('book-ladder').hidden = !book;
+  $('book-empty').hidden = Boolean(book);
+  if (!book) return;
+  $('asks').replaceChildren(...bookRows(book.asks.slice(0, BOOK_LEVELS).reverse(), 'ask'));
+  $('bids').replaceChildren(...bookRows(book.bids.slice(0, BOOK_LEVELS), 'bid'));
+  text($('spread'), number(book.spread, prices));
+}
+
+function barCell(row, value, max, name, format) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'bar-cell';
+  const meter = document.createElement('meter');
+  meter.className = `${name}-meter`;
+  meter.max = max;
+  meter.value = value;
+  meter.setAttribute('aria-hidden', 'true');
+  wrapper.append(meter, format.format(value));
+  cell(row, 'td').append(wrapper);
+}
+
+function deltaStyle(node, value) {
+  node.className = value > 0 ? 'positive' : value < 0 ? 'negative' : '';
+}
+
+function renderProfile() {
+  const { trades } = tradeWindow;
+  if (renderedTrades === trades) return;
+  renderedTrades = trades;
+  const profile = summarizeTrades(trades);
+  const { width, bins, minutes, observedMinutes, volume, delta, unknown } = profile;
+  const first = trades[0];
+  const last = trades.at(-1);
+  text($('coverage-range'), first ? `${amounts.format(trades.length)} retained trades · ${utc(first.time)} to ${utc(last.time)} UTC` :
+    `No retained trades · up to ${WINDOW_MS / MINUTE} minutes or ${amounts.format(TRADE_LIMIT)} trades.`);
+  const missing = minutes.length - observedMinutes;
+  text($('coverage-minutes'), first ? `${observedMinutes} of ${minutes.length} spanned UTC minutes observed · ${missing} with no trades received` :
+    'No trade minutes observed.');
+  const strip = $('coverage-strip');
+  strip.hidden = !first;
+  strip.replaceChildren(...minutes.map(({ time, observed }) => {
+    const node = document.createElement('li');
+    node.dataset.observed = String(observed);
+    node.title = `${utc(time)} UTC · ${observed ? 'Trades observed' : 'No trades received'}`;
+    node.setAttribute('aria-label', node.title);
+    return node;
+  }));
+  text($('volume'), first ? coinAmount(volume) : '—');
+  text($('delta'), delta === null ? '—' : `${signed.format(delta)} ${tradeWindow.coin}`);
+  deltaStyle($('delta'), delta);
+  text($('bin-width'), number(width, prices));
+  $('profile-empty').hidden = Boolean(first);
+  $('profile-table').hidden = !first;
+  $('unknown-sides').hidden = unknown === 0;
+  text($('unknown-sides'), unknown ? `${coinAmount(unknown)} with unknown aggressor side excluded from delta.` : '');
+  const maxVolume = Math.max(0, ...bins.map(bin => bin.volume));
+  const maxTpo = Math.max(0, ...bins.map(bin => bin.tpo));
+  $('profile-rows').replaceChildren(...bins.map(bin => {
+    const row = document.createElement('tr');
+    cell(row, 'th', `${prices.format(bin.low)} – ${prices.format(bin.high)}`);
+    barCell(row, bin.volume, maxVolume, 'volume', amounts);
+    barCell(row, bin.tpo, maxTpo, 'tpo', amounts);
+    deltaStyle(cell(row, 'td', number(bin.delta, signed)), bin.delta);
+    return row;
+  }));
+}
+
+function renderGaps(now) {
+  while (gaps[0]?.end != null && gaps[0].end <= now - WINDOW_MS) gaps.shift();
+  const ranges = recentGaps(gaps, now);
+  const labels = ranges.map(gap => `${utc(gap.start)} UTC to ${gap.end === null ? 'now' : `${utc(gap.end)} UTC`}`);
+  const key = labels.join('\n');
+  if (key === renderedGaps) return;
+  renderedGaps = key;
+  $('gap-details').hidden = !ranges.length;
+  text($('gap-summary'), `${ranges.length} connection ${ranges.length === 1 ? 'gap' : 'gaps'} in the last 30 min${
+    ranges.at(-1)?.end === null ? ' · ongoing' : ''}`);
+  $('gap-list').replaceChildren(...labels.map(label => {
+    const item = document.createElement('li');
+    item.textContent = label;
+    return item;
+  }));
+}
+
+function render() {
+  clearTimeout(renderTimer);
+  renderTimer = null;
+  const now = Date.now();
+  flushTrades(now);
+  const connected = connection !== null && connection.subscribed !== null && !connection.ending;
+  renderConnection(connected);
+  renderFeed('context-status', 'activeAssetCtx', context, connected, now, 30_000);
+  renderFeed('book-status', 'l2Book', book, connected, now, 20_000);
+  renderFeed('trades-status', 'trades', tradeSample ?? lastTrade, connected, now, 30_000);
+  renderContext();
+  renderBook();
+  renderProfile();
+  renderGaps(now);
+  const cap = tradeWindow.capThrough;
+  $('coverage-cap').hidden = !cap;
+  text($('coverage-cap'), cap ? `Trade cap clipped the window through at least ${utc(cap.time)} UTC.` : '');
+  $('trade-time').hidden = !lastTrade;
+  text($('trade-time'), lastTrade ? `Last trade event ${utc(lastTrade.time)} UTC` : '');
+}
+
+button.addEventListener('click', () => {
+  if (connection) close(connection, 'Disconnected by you. Connect to resume.');
+  else connect();
+});
+market.addEventListener('change', () => {
+  tradeWindow = createTradeWindow(market.value);
+  pendingTrades = [];
+  lastTrade = tradeSample = book = context = null;
+  gaps = [];
+  connectionError = false;
+  connectionNote = 'Connect to open the public market feed directly from this browser.';
+  render();
+});
+window.addEventListener('offline', () => {
+  if (connection) close(connection, 'Browser is offline. Connect when your network returns.', true);
+});
+window.addEventListener('pagehide', () => {
+  if (connection) close(connection, 'Page left the market feed. Connect to resume.');
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) tick();
+});
+setInterval(tick, 1_000);
+render();
