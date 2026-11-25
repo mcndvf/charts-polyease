@@ -94,3 +94,7 @@ The AI page also supports confirmed latest/change/range research on completed Hy
 
 ## Multi-asset strategy families
 Portfolio engine v1.2.0 uses the same closed-bar strategy signal function as single-asset replay. The original SMA candidate pairs and default remain unchanged. EMA uses the same three pairs; RSI 30/70 and prior-channel Donchian use the slow period (8, 13, 21). ALL mode ranks 12 fixed candidates using the training window only, records all scores and applies the selected family and parameters to the next independent out-of-sample window. No carry-over exposure or compounding across folds. Results are research, not actual trading returns or verified external TradingView parity.
+
+## Extended self-hosted alerts and archive reserve
+Self-hosted alert authoring now derives every supported output field from the shared indicator definitions (14 distinct algorithms, plus close price). Both UI and server reject mismatched fields and invalid parameters. The chart link transfers the selected pane's actual market and timeframe. Public Crypto alerts remain disabled pending applicable data rights. External notification transport remains opt-in.
+The private segmented market collector retains its 1 GiB archive budget and additionally checks available disk space before every segment, reserving 10 GiB plus the next segment allowance by default. It reports the stop reason and never deletes historical files. Two independent short live captures verified restart and segment-gap reporting; no permanent collector was enabled.
