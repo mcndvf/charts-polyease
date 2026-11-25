@@ -125,3 +125,5 @@ BRAR, DMI, KDJ, VR and SAR now use the common calculation engine in the chart, s
 
 ## Shared indicator engine v1.5.0
 AVP, PVT, CR and EMV now share the chart, screener, replay and local alert engine. AVP needs actual quote turnover; missing turnover yields no value and resets its cumulative window. Hyperliquid candles lack turnover, so AVP is unavailable on that feed. The existing PVT divisor, CR per-bar ratio and EMV volume scale are explicitly labeled legacy KLineChart conventions; the second EMV parameter is retained but inert. These formulas are not certified TradingView equivalents. A 180-bar complete synthetic fixture matched all 1,298 finite outputs of the original KLineChart implementation within tolerance 1e-8. The 31 shared algorithms use the same versioned engine.
+
+Source release: after deployment of a clean committed checkout, run `node tools/publish-source.mjs` to produce commit-addressed source archives and SHA-256 checksums and atomically publish their manifest. The source page reads the current manifest; old unversioned links can retain CDN-cached content until expiry.
