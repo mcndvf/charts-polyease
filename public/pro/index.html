@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src wss://api.hyperliquid.xyz; base-uri 'none'; form-action 'none'">
+  <title>Crypto Analysis · PolyEase</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>PolyEase</div>
+      <div class="source">Hyperliquid <span>·</span> Perpetuals</div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-intro">
+      <div>
+        <h1>Crypto Analysis</h1>
+        <p>Live perpetual markets and trade flow.</p>
+      </div>
+      <div class="controls">
+        <label for="market">Market</label>
+        <select id="market">
+          <option value="BTC">BTC-PERP</option>
+          <option value="ETH">ETH-PERP</option>
+          <option value="SOL">SOL-PERP</option>
+          <option value="HYPE">HYPE-PERP</option>
+        </select>
+        <button id="connect" type="button">Connect</button>
+      </div>
+    </div>
+
+    <div class="connection" role="status">
+      <span id="connection-status" class="status" data-state="idle">Disconnected</span>
+      <span id="connection-note">Connect to open the public market feed directly from this browser.</span>
+    </div>
+
+    <section class="panel" aria-labelledby="context-title">
+      <div class="panel-heading">
+        <h2 id="context-title">Market context</h2>
+        <span id="context-status" class="status" data-state="idle">Offline</span>
+      </div>
+      <dl class="metrics">
+        <div><dt>Mark price</dt><dd id="mark">—</dd></div>
+        <div><dt>Oracle price</dt><dd id="oracle">—</dd></div>
+        <div><dt>Mark–oracle basis</dt><dd id="basis">—</dd><small>(mark − oracle) / oracle</small></div>
+        <div><dt>Open interest</dt><dd id="open-interest">—</dd></div>
+        <div><dt>Hourly funding</dt><dd id="funding">—</dd><small>Positive rate · longs pay shorts</small></div>
+      </dl>
+      <p id="context-time" class="panel-note">Waiting for market context.</p>
+    </section>
+
+    <div class="analysis-grid">
+      <section class="panel flow-panel" aria-labelledby="flow-title">
+        <div class="panel-heading">
+          <h2 id="flow-title">Volume profile &amp; TPO</h2>
+          <span id="trades-status" class="status" data-state="idle">Offline</span>
+        </div>
+        <div class="coverage">
+          <h3>Trade coverage</h3>
+          <p id="coverage-range">Window up to 30 minutes or 10,000 trades.</p>
+          <p id="coverage-minutes">No trade minutes observed.</p>
+          <ol id="coverage-strip" class="coverage-strip" aria-label="UTC minute coverage" hidden></ol>
+          <p id="coverage-cap" class="highlight" hidden></p>
+          <p id="trade-time" hidden></p>
+          <details id="gap-details" hidden>
+            <summary id="gap-summary"></summary>
+            <ul id="gap-list"></ul>
+          </details>
+        </div>
+
+        <dl class="metrics flow-metrics">
+          <div><dt>Observed volume</dt><dd id="volume">—</dd></div>
+          <div><dt>Aggressor-side delta</dt><dd id="delta">—</dd></div>
+          <div><dt>Price bin width</dt><dd id="bin-width">—</dd></div>
+        </dl>
+        <p id="profile-empty" class="empty">The profile appears when trades are received.</p>
+        <div id="profile-table" class="table-wrap" hidden>
+          <table aria-labelledby="flow-title">
+            <thead><tr><th scope="col">Price band</th><th scope="col">Volume</th><th scope="col">TPO</th><th scope="col">Delta</th></tr></thead>
+            <tbody id="profile-rows"></tbody>
+          </table>
+        </div>
+        <div class="methodology">
+          <p>Volume sums trade size in coin units. TPO counts one hit per UTC minute with a trade in each price band. Bands include their lower bound and exclude their upper bound. Width adjusts to the observed price range.</p>
+          <p>Delta sums buy-aggressor size (<code>B</code>) minus sell-aggressor size (<code>A</code>) in coin units. Unknown sides contribute to volume and TPO. Delta uses known sides only and cannot classify position changes.</p>
+          <p id="unknown-sides" class="highlight" hidden></p>
+          <p>Minutes can be partial, and empty minutes can reflect silence or missed data. Coverage begins with this browser session. There is no historical backfill.</p>
+        </div>
+      </section>
+
+      <section class="panel book-panel" aria-labelledby="book-title">
+        <div class="panel-heading">
+          <h2 id="book-title">Order book</h2>
+          <span id="book-status" class="status" data-state="idle">Offline</span>
+        </div>
+        <p id="book-time" class="panel-note">Waiting for a snapshot.</p>
+        <p id="book-empty" class="empty">The ladder appears when a snapshot is received.</p>
+        <div id="book-ladder" hidden>
+          <div class="table-wrap">
+            <table aria-label="Best asks">
+              <thead><tr><th scope="col">Ask price</th><th scope="col">Size</th><th scope="col">Orders</th></tr></thead>
+              <tbody id="asks"></tbody>
+            </table>
+          </div>
+          <div class="spread"><span>Spread</span><strong id="spread">—</strong></div>
+          <div class="table-wrap">
+            <table aria-label="Best bids">
+              <thead><tr><th scope="col">Bid price</th><th scope="col">Size</th><th scope="col">Orders</th></tr></thead>
+              <tbody id="bids"></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="panel-note">Up to 10 levels per side from the latest L2 snapshot. Size is in coin units.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
