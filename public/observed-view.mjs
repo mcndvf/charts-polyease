@@ -7,6 +7,7 @@ import {validSessionZone} from './profile-session.mjs'
 // All x positions use unique event identities, never invented market times.
 import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION,LEGACY_PROFILE_VERSION,LEGACY_CIVIL_PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
+import {textBox,resizedFont} from './text-annotation.mjs'
 export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine','simpleAnnotation',...Object.keys(EXTRA_DRAWINGS).filter(n=>!['PE_AnchoredVWAP','PE_Regression','PE_BarsPattern'].includes(n))])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
@@ -104,7 +105,7 @@ export class ObservedView{
     if(!o.complete||o.visible===false||!o.onRightClick)continue
     const points=o.points.map(p=>this.overlayPoint(p));if(!points.length||points.some(p=>!p))continue
     // Exact anchors; native simple-line shapes also support their visible stroke.
-    const hit=points.some(p=>Math.hypot(x-p.x,y-p.y)<10)||o.name==='horizontalStraightLine'&&Math.abs(y-points[0].y)<7||o.name==='verticalStraightLine'&&Math.abs(x-points[0].x)<7||o.name==='segment'&&points.length===2&&distance(points[0],points[1])<7
+    const hit=(o.name==='simpleAnnotation'&&this.textHit(o,points[0],x,y))||points.some(p=>Math.hypot(x-p.x,y-p.y)<10)||o.name==='horizontalStraightLine'&&Math.abs(y-points[0].y)<7||o.name==='verticalStraightLine'&&Math.abs(x-points[0].x)<7||o.name==='segment'&&points.length===2&&distance(points[0],points[1])<7
     if(hit){e.preventDefault();e.stopPropagation();o.onRightClick({overlay:o,pageX:e.pageX,pageY:e.pageY});return}
    }
   })
@@ -253,26 +254,44 @@ export class ObservedView{
   }
   return {dataIndex:index,eventId:row.id,segmentAnchor:this.segmentAnchor,timestamp:row.timestamp,value,x,y}
  }
+ textHit(o,anchor,x,y){
+  if(!anchor)return null
+  const b=textBox(anchor,o.extendData)
+  if(!o.lock&&Math.abs(x-b.hx)<=8&&Math.abs(y-b.hy)<=8)return 'resize'
+  if(x>=b.x-2&&x<=b.x+b.width+2&&y>=b.y-2&&y<=b.y+b.size+2)return 'move'
+  return null
+ }
  pointerDown(e){
   if(e.button!==0)return
   this.canvas.focus();this.canvas.setPointerCapture(e.pointerId)
   const point=this.pointAt(e),draft=[...this.overlays.values()].find(o=>o.isDrawing())
   if(draft&&point){
    const {eventId,segmentAnchor,timestamp,value}=point;draft.points.push({eventId,segmentAnchor,timestamp,value});draft.preview=null
-   if(draft.points.length>=draft.required){draft.complete=true;draft.onDrawEnd?.({overlay:draft})}
+   if(draft.points.length>=draft.required){draft.complete=true;draft.onDrawEnd?.({overlay:draft,x:point.x})}
    this.paint();return
   }
   // Drag a selected anchor only when it is visible and unlocked.
-  if(point)for(const o of [...this.overlays.values()].reverse()){
+  const rect=this.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top
+  for(const o of [...this.overlays.values()].reverse()){
    if(o.lock||o.visible===false||!o.complete)continue
-   const index=o.points.findIndex(p=>{const q=this.overlayPoint(p);return q&&Math.hypot(q.x-point.x,q.y-point.y)<9})
+   if(o.name==='simpleAnnotation'){
+    const a=this.overlayPoint(o.points[0]),hit=this.textHit(o,a,x,y)
+    if(hit){this.drag={overlay:o,index:0,hit,start:{...textBox(a,o.extendData),x,y},dx:x-a.x-o.extendData.offsetX,dy:y-a.y};return}
+   }
+   const index=o.points.findIndex(p=>{const q=this.overlayPoint(p);return q&&Math.hypot(q.x-x,q.y-y)<9})
    if(index>=0){this.drag={overlay:o,index};return}
   }
   this.drag={x:e.clientX,end:this.end}
  }
  pointerMove(e){
   const p=this.pointAt(e),draft=[...this.overlays.values()].find(o=>o.isDrawing())
-  if(this.drag?.overlay&&p){const {eventId,segmentAnchor,timestamp,value}=p;this.drag.overlay.points[this.drag.index]={eventId,segmentAnchor,timestamp,value}}
+  if(this.drag?.hit==='resize'){
+   const r=this.canvas.getBoundingClientRect()
+   this.drag.overlay.extendData.fontSize=resizedFont(this.drag.start,e.clientX-r.left,e.clientY-r.top)
+  }else if(this.drag?.hit==='move'){
+   const target=this.pointAt({clientX:e.clientX-this.drag.dx,clientY:e.clientY-this.drag.dy})
+   if(target){const {eventId,segmentAnchor,timestamp,value}=target,o=this.drag.overlay;o.points[0]={eventId,segmentAnchor,timestamp,value};o.extendData.offsetX=target.x-this.overlayPoint(o.points[0]).x}
+  }else if(this.drag?.overlay&&p){const {eventId,segmentAnchor,timestamp,value}=p;this.drag.overlay.points[this.drag.index]={eventId,segmentAnchor,timestamp,value}}
   else if(this.drag&&Number.isFinite(this.drag.x)){this.end=clip(Math.round(this.drag.end-(e.clientX-this.drag.x)/this.space),1,Math.max(1,this.rows.length));this.emit('onScroll')}
   else if(draft)draft.preview=p
   this.hover=p?{index:p.dataIndex,y:p.y}:null;if(p)this.selection={id:p.eventId,price:p.value};this.paint()
@@ -290,15 +309,16 @@ export class ObservedView{
    const col=o.styles?.line?.color??pal.drawing,width=o.styles?.line?.size??1,dash=o.styles?.line?.style==='dashed'?[4,3]:[]
    if(o.name==='horizontalStraightLine')line(c,this.left,points[0].y,this.left+this.plotWidth,points[0].y,col,width,dash)
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
-   else if(o.name==='simpleAnnotation'){const label=typeof o.extendData==='string'?o.extendData:o.extendData?.label;if(label){const a=points[0];text(c,label,a.x+4,a.y-9,o.styles?.text?.color??col)}}
+   else if(o.name==='simpleAnnotation'){const b=textBox(points[0],o.extendData);c.save();c.fillStyle=o.styles?.text?.color??col;c.textAlign='left';c.textBaseline='top';c.font=b.size+'px sans-serif';c.fillText(b.label,b.x,b.y)
+    if(!o.lock){c.strokeStyle=col;c.strokeRect(b.hx-5,b.hy-5,10,10)}c.restore()}
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
     for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,parameters:o.extendData?.parameters,color:col,palette:pal,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){
      if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,f.styles?.size??width,f.styles?.style==='dashed'?(f.styles.dashedValue??[4,3]):f.styles?.style==='solid'?[]:dash)}
-     if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,pal.fg)
+     if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,o.styles?.text?.color??pal.fg)
     }
    }else if(points.length>1)line(c,points[0].x,points[0].y,points[1].x,points[1].y,col,width,dash)
-   if(!o.lock)for(const p of points){c.fillStyle=col;c.beginPath();c.arc(p.x,p.y,3,0,2*Math.PI);c.fill()}
+   if(!o.lock&&o.name!=='simpleAnnotation')for(const p of points){c.fillStyle=col;c.beginPath();c.arc(p.x,p.y,3,0,2*Math.PI);c.fill()}
   }
  }
  createOverlay(options){

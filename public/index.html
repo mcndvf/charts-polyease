@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=chart-share-1">
+  <link rel="stylesheet" href="/style.css?v=pane-tools-2">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=789ef74ba6cdcb553c1c"></script>
+  <script type="module" src="/workspace.bundle.js?v=71a199e7ba1c702a929d"></script>
 </head>
 <body>
   <header>
@@ -32,7 +32,7 @@
     </div>
     <div class="toolbar chart-secondary" aria-label="分析工具">
       <div class="tool-group"><button id="compare-market">比较市场</button><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button></div>
-      <details class="ux-menu" id="sync-menu"><summary>多图联动 <span aria-hidden="true">⌄</span></summary><div class="menu-content menu-settings"><label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label><label><input type="checkbox" id="syncPeriod">周期联动</label><label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label><label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label></div></details>
+      <details class="ux-menu" id="sync-menu"><summary>多图联动 <span aria-hidden="true">⌄</span></summary><div class="menu-content menu-settings"><label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol">标的联动</label><label><input type="checkbox" id="syncPeriod">周期联动</label><label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label><label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label></div></details>
       <details class="ux-menu" id="history-menu"><summary>历史与定位 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button></div></details>
       <details class="ux-menu" id="template-menu"><summary>布局与模板 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button></div></details>
       <label id="layout-view-control" hidden>显示方式 <select id="layout-view"><option value="auto">自动适应</option><option value="fit">同屏概览</option><option value="scroll">滚动大图</option><option value="tabs">标签切换</option></select></label><button id="watch-toggle" title="显示或隐藏自选栏" aria-label="显示或隐藏自选栏">⇥</button><button id="latest-all" hidden>全部回到最新</button><button id="focus-restore" hidden>恢复多图</button><span class="workspace-hint" id="workspace-hint" role="status"></span>

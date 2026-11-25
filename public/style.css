@@ -198,10 +198,11 @@ dialog#dialog{width:min(560px,94vw);border-radius:12px}
 #charts .grid-splitter:hover,#charts .grid-splitter:focus-visible,#charts.resizing-grid .grid-splitter{background:#367ce94d}
 #charts.resizing-grid{user-select:none}
 .paneHeader .pane-period,.paneHeader .pane-group{font-size:10px;min-height:23px;max-width:65px;padding:2px 3px;background:var(--bg)}
-.paneHeader .pane-group{color:var(--ux-accent);font-weight:650;max-width:38px}
+.paneHeader .pane-group{color:var(--ux-accent);font-weight:650;max-width:65px}
 .paneHeader .pane-focus{background:none;border:0;padding:2px 4px;font-size:15px;line-height:1;min-height:23px}
 .paneHeader b[role=button]{cursor:pointer;min-width:28px}
-.paneHeader b[role=button]:hover{color:var(--ux-accent)}
+.paneHeader b[role=button]::before{content:'▾';margin-right:4px;color:var(--ux-accent)}
+.paneHeader b[role=button]:hover,.paneHeader b[role=button]:focus-visible{color:var(--ux-accent);text-decoration:underline}
 .layout-preview{display:grid;gap:4px;height:145px;background:var(--bg);border:1px solid var(--line);padding:7px;border-radius:8px;margin:12px 0}
 .layout-preview>div{display:grid;place-items:center;background:var(--ux-active);border:1px solid var(--blue);border-radius:3px;color:var(--ux-accent);font-weight:650}
 @media(max-width:760px){

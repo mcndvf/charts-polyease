@@ -38,7 +38,9 @@ function marketId(id) {
 
 function drawingList(value, legacy = false,event = false) {
   return list(value, 4096, drawing =>
-    fields(drawing, ['id', 'name', 'points','lock','visible','mode','color','width','lineType','label','profileWidth','parameters']) &&
+    fields(drawing, ['id', 'name', 'points','lock','visible','mode','color','width','lineType','label','fontSize','offsetX','profileWidth','parameters']) &&
+    (!Object.hasOwn(drawing,'fontSize')||drawing.name==='simpleAnnotation'&&Number.isInteger(drawing.fontSize)&&drawing.fontSize>=8&&drawing.fontSize<=96) &&
+    (!Object.hasOwn(drawing,'offsetX')||drawing.name==='simpleAnnotation'&&Number.isFinite(drawing.offsetX)&&Math.abs(drawing.offsetX)<=2048) &&
     (!Object.hasOwn(drawing,'lock')||typeof drawing.lock==='boolean') &&
     (!Object.hasOwn(drawing,'visible')||typeof drawing.visible==='boolean') &&
     (!Object.hasOwn(drawing,'mode')||['normal','weak_magnet','strong_magnet'].includes(drawing.mode)) &&

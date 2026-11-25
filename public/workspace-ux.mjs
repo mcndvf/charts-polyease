@@ -12,6 +12,8 @@ const keywords={simpleAnnotation:'text annotation note comment 文字 文本 文
 const glyphs={segment:'╱',horizontalStraightLine:'═',verticalStraightLine:'│',fibonacciLine:'≋',PE_Rectangle:'□',PE_PriceRange:'↕',PE_LongPlan:'↗',PE_ShortPlan:'↘',PE_Brush:'〰',simpleAnnotation:'T',candles:'▥',line:'╱',area:'◩',heikin:'▥',renko:'▧',range:'▤',footprint:'▦',tpo:'▤',svp:'▤'}
 const actions=['connect','symbol-search','chart-settings','indicator-catalog','settings','compare-market','draw-manager','undo-draw','redo-draw','resetView','clearDraw','older-history','jump-time','custom-period','layout-designer','latest-all','focus-restore','save','named-layouts','chart-templates','indicator-templates','chart-fullscreen','pine-workspace','sync-menu','observed-evidence','observed-export','observed-import','observed-segments','observed-history-import','observed-history','observed-replay','observed-step','observed-play','mobile-watch']
 export function drawingHint(name){
+ if(name==='segment')return t('点击起点和终点，拖动端点调整线段。')
+ if(name==='simpleAnnotation')return t('点击放置文字，拖动右下角调节字号。')
  if(['PE_Brush','PE_Highlighter'].includes(name))return t('按住拖动，松开完成。')
  if(['PE_Path','PE_Polyline'].includes(name))return t('点击添加顶点，双击或 Enter 完成。')
  const count=Object.hasOwn(EXTRA_DRAWINGS,name)?extraSteps(name):['horizontalStraightLine','verticalStraightLine','priceLine','simpleAnnotation','simpleTag'].includes(name)?1:['parallelStraightLine','priceChannelLine'].includes(name)?3:2

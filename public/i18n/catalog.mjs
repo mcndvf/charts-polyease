@@ -1,5 +1,9 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "点击起点和终点，拖动端点调整线段。":["Click the start and end points. Drag either end to resize.","點擊起點和終點，拖曳端點調整線段。"],
+ "当前图独立设置":["Unlink this chart","目前圖表獨立設定"],
+ "文字颜色":["Text color","文字顏色"],
+ "点击放置文字，拖动右下角调节字号。":["Click to place text. Drag its bottom-right handle to resize.","點擊放置文字，拖曳右下角調節字級。"],
  "创建 V3 提醒": ["Create V3 alert","建立 V3 提醒"],
  "智能扫描预览": ["Smart Scanner Preview","智慧掃描預覽"],
  "快捷操作": [

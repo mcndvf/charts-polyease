@@ -47,7 +47,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.locator('#clearDraw').click()
    await p.locator('#draw-tool').selectOption(name);await p.waitForTimeout(100)
    if(['PE_VolumeProfile','PE_AnchoredProfile'].includes(name)){await p.locator('#dialogBody input[type=number]').fill('10');await p.locator('#confirm').click()}
-   if(['simpleAnnotation','simpleTag'].includes(name)||catalog.textDrawing(name)){await p.locator('#dialogBody input').fill('fixture');await p.locator('#confirm').click()}
+   if(['simpleAnnotation','simpleTag'].includes(name)||catalog.textDrawing(name)){await p.locator('#dialogBody input[type=text]').fill('fixture');await p.locator('#confirm').click()}
    const pts=Array.from({length:Math.max(8,count)},(_,i)=>({x:plot.x+plot.w*(.22+.07*i),y:plot.y+plot.h*(i%2?.6:.32)}))
    if(['PE_Brush','PE_Highlighter'].includes(name)){await p.mouse.move(pts[0].x,pts[0].y);await p.mouse.down();await p.mouse.move(pts[2].x,pts[2].y,{steps:16});await p.mouse.up()}
    else if(catalog.freeDrawing(name)){for(const pt of pts.slice(0,4)){await p.mouse.click(pt.x,pt.y);await p.waitForTimeout(420)}await p.keyboard.press('Enter')}

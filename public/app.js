@@ -11,6 +11,7 @@ import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
 import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset} from './workspace-pine.mjs'
+import {registerTextAnnotation} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
 import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
 import {compareSeries,registerComparison,registerIndependentComparison,matchComparisonRows} from './chart-compare.mjs'
@@ -60,7 +61,7 @@ let saved
 try { saved = JSON.parse(localStorage.getItem(workspaceKey) || 'null') } catch {}
 const state = {
   layout: 1, watch: [...seedCoins], panes: [defaultPane()], theme: 'dark',
-  syncSymbol: true, syncPeriod: false, syncCursor: false, syncRange: false,syncDrawings:false,
+  syncSymbol: false, syncPeriod: false, syncCursor: false, syncRange: false,syncDrawings:false,
   ...saved,
 }
 if (!layouts.includes(Number(state.layout))) state.layout = 1
@@ -136,7 +137,7 @@ function updateToolbar() {
   setSelect()
   $('layout').value = state.layout
   $('sync-group').value=state.panes[active].syncGroup??'A'
-  $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?'—':state.panes[active].syncGroup??'A')+' ⌄'
+  $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
   const spec=state.panes[active].chart
   $('chart-type').value=spec.type
   const observed=isObserved(spec),restricted=(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
@@ -809,11 +810,11 @@ function render() {
     if(pane.customMinutes)periodControl.add(new Option(periodLabel(pane),'custom'))
     for(const p of periods)periodControl.add(new Option(p,p));periodControl.value=pane.customMinutes?'custom':pane.period
     periodControl.onchange=()=>{selectPane(i);if(periodControl.value!=='custom')changePeriod(periodControl.value)}
-    const group=document.createElement('select');group.className='pane-group';group.setAttribute('aria-label',uiText('当前图联动组'));for(const g of ['A','B','C','D','none'])group.add(new Option(g==='none'?'—':g,g));group.value=pane.syncGroup??'A'
+    const group=document.createElement('select');group.className='pane-group';group.hidden=count===1;group.title=uiText('当前图联动组');group.setAttribute('aria-label',uiText('当前图联动组'));for(const g of ['A','B','C','D','none'])group.add(new Option(g==='none'?uiText('独立'):g,g));group.value=pane.syncGroup??'A'
     group.onchange=()=>{selectPane(i);setPaneGroup(i,group.value)}
     const focus=document.createElement('button');focus.type='button';focus.className='pane-focus';focus.textContent='⛶';focus.title=uiText('聚焦此图');focus.setAttribute('aria-label',focus.title);focus.onclick=e=>{e.stopPropagation();toggleFocus(i)}
     head.append(periodControl,group,focus)
-    const more=document.createElement('button');more.type='button';more.className='pane-more';more.textContent='⋯';more.setAttribute('aria-label',uiText('图表操作'));more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();workspaceUX?.showContext(r.right-180,r.bottom,i)};head.append(more)
+    const more=document.createElement('button');more.type='button';more.className='pane-more';more.textContent='⋯';more.title=uiText('图表操作');more.setAttribute('aria-label',uiText('图表操作'));more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();workspaceUX?.showContext(r.right-180,r.bottom,i)};head.append(more)
     const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title)
     const xIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');xIcon.setAttribute('viewBox','0 0 24 24');xIcon.setAttribute('width','17');xIcon.setAttribute('height','17');xIcon.setAttribute('fill','currentColor');xIcon.setAttribute('aria-hidden','true')
     const xPath=document.createElementNS(xIcon.namespaceURI,'path');xPath.setAttribute('d','M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1 2h6.5l4.4 6.6L18.9 2ZM17.8 20h1.7L6.4 4H4.6l13.2 16Z');xIcon.append(xPath);share.append(xIcon)
@@ -1398,7 +1399,7 @@ $('symbol-search').onclick=()=>{
  const wrap=document.createElement('div'),input=document.createElement('input'),select=document.createElement('select')
  input.type='search';input.placeholder=uiText('搜索已发现的市场')
  const search=()=>{const q=input.value.trim().toUpperCase();select.replaceChildren(...[...known].filter(c=>c.toUpperCase().includes(q)).sort().map(c=>new Option(c,c)))}
- input.oninput=search;search();wrap.append(input,select)
+ input.oninput=search;search();select.value=state.panes[active].coin;wrap.append(input,select)
  showDialog(uiText('搜索市场'),wrap,()=>{if(select.value)changeCoin(select.value)})
 }
 $('mobile-watch').onclick=()=>{const opened=document.querySelector('.watch').classList.toggle('mobile-open');$('mobile-watch').setAttribute('aria-expanded',String(opened))}
@@ -1442,6 +1443,7 @@ for (const period of periods) {
 registerSharedIndicators(klinecharts)
 registerTimePresentation(klinecharts)
 registerExtraDrawings(klinecharts,palette)
+registerTextAnnotation(klinecharts,palette)
 const indicatorCatalog=new Map()
 for (const name of new Set([...klinecharts.getSupportedIndicators().filter(name => name !== 'SMA' && !name.startsWith('PE_')), ...Object.keys(indicatorDefinitions).filter(name=>name!=='SMA')])) {
   if(!validIndicatorTemplate([{name}]))continue
@@ -1646,7 +1648,10 @@ function beginDrawing(name){
   if(name==='PE_AnchoredVWAP'){mounted.drawings.add({name});subscriptions();return}
   if(['simpleAnnotation','simpleTag'].includes(name)||textDrawing(name)){
     const field=document.createElement('input');field.type='text';field.maxLength=120;field.placeholder=uiText('文字（最多120字）');field.setAttribute('aria-label',uiText('文字标注'))
-    showDialog(DRAWING_TOOLS[name],field,()=>{if(charts[active]===mounted)mounted.drawings.add({name,label:field.value})})
+    const wrap=document.createElement('div'),caption=document.createElement('label'),color=document.createElement('input')
+    color.type='color';color.value=palette().drawing;caption.append(uiText('文字颜色')+' ',color);wrap.append(field,caption)
+    showDialog(DRAWING_TOOLS[name],wrap,()=>{if(charts[active]!==mounted)return;if(field.value.trim())mounted.drawings.add({name,label:field.value,color:color.value});else{$('workspace-hint').textContent='';updateMobileDraft()}})
+    field.focus()
   }else mounted.drawings.add({name})
 }
 document.querySelectorAll('[data-draw]').forEach(button => {button.onclick=()=>beginDrawing(button.dataset.draw)})
@@ -1670,7 +1675,7 @@ function editDrawings(onlyId=null){
    const select=(name,opts,val)=>{const n=document.createElement('select');for(const [v,t] of opts)n.add(new Option(t,v));n.value=val;return add(name,n)}
    const lock=check(uiText('锁定'),drawing.lock??false),visible=check(uiText('显示'),drawing.visible??true),remove=check(uiText('删除'),false)
    const mode=select(uiText('吸附'),[['normal',uiText('关闭')],['weak_magnet',uiText('弱吸附')],['strong_magnet',uiText('强吸附')]],drawing.mode??'normal')
-   const color=document.createElement('input');color.type='color';color.value=drawing.color??palette().drawing;add(uiText('线色'),color)
+   const color=document.createElement('input');color.type='color';color.value=drawing.color??palette().drawing;add(['simpleAnnotation','simpleTag'].includes(drawing.name)||textDrawing(drawing.name)?uiText('文字颜色'):uiText('线色'),color)
    const width=select(uiText('线宽'),[[1,'1'],[2,'2'],[3,'3'],[4,'4']],String(drawing.width??1))
    const lineType=select(uiText('线型'),[['solid',uiText('实线')],['dashed',uiText('虚线')]],drawing.lineType??'solid')
    let label
@@ -1929,7 +1934,12 @@ workspaceUX=initWorkspaceUX({getMarkets:()=>[...known].sort(),getActiveCoin:()=>
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)
  const drawing=name=>action(DRAWING_TOOLS[name],()=>beginDrawing(name),!m.chart.getDataList().length||[...$('draw-tool').options].find(o=>o.value===name)?.disabled)
  if(d)return {title:DRAWING_TOOLS[d.name],items:[action('创建 V3 提醒',()=>{const p=state.panes[i];try{drawingOperand(d,p.period);const view=freezeChartView({coin:p.coin,period:p.period,drawings:m.drawings.list()},[p.coin]);location.href='/v3/#drawing='+encodeURIComponent(JSON.stringify({coin:p.coin,period:p.period,drawing:d,view}))}catch(e){notice(e.message,true)}},!['horizontalStraightLine','straightLine','rayLine','segment','horizontalRayLine','horizontalSegment'].includes(d.name)||!!state.panes[i].customMinutes),action('编辑绘图',()=>editDrawings(d.id)),action(d.lock?'解除锁定':'锁定',()=>m.drawings.update(d.id,{lock:!d.lock})),action('隐藏绘图',()=>m.drawings.update(d.id,{visible:false})),action('绘图管理',()=>editDrawings()),{separator:true},action('删除绘图',()=>m.drawings.remove(d.id),false,true),control('undo-draw','撤销绘图')]}
- return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('settings','管理指标'),control('compare-market'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[control('symbol-search','选择市场'),action('周期',()=>{
+   const field=document.createElement('select')
+   for(const p of periods)field.add(new Option(p,p))
+   field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
+   showDialog(uiText('周期'),field,()=>{if(field.value==='custom')$('custom-period').click();else changePeriod(field.value)})
+ }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('settings','管理指标'),control('compare-market'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')

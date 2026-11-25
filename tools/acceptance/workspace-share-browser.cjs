@@ -55,7 +55,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const plot=await p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getDom('candle_pane','main').getBoundingClientRect().toJSON())
  await p.touchscreen.tap(plot.x+plot.width*.45,plot.y+plot.height*.65)
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().length===1)
- await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('文字工具');await p.locator('[data-ux-key="drawing:simpleAnnotation"]').waitFor({state:'visible'});await p.locator('#ux-close').tap();await p.locator('[data-draw="simpleAnnotation"]').tap();await p.locator('#dialogBody input').fill('我的支撑位 ETH 2026');await p.locator('#confirm').tap()
+ await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('文字工具');await p.locator('[data-ux-key="drawing:simpleAnnotation"]').waitFor({state:'visible'});await p.locator('#ux-close').tap();await p.locator('[data-draw="simpleAnnotation"]').tap();await p.locator('#dialogBody input[type=text]').fill('我的支撑位 ETH 2026');await p.locator('#confirm').tap()
  await p.touchscreen.tap(plot.x+plot.width*.3,plot.y+plot.height*.5)
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().length===2)
  await p.waitForFunction(()=>window.__drawnText.includes('我的支撑位 ETH 2026'))
@@ -93,11 +93,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#mobile-chart-picker').tap();await p.locator('[data-ux-key="chart:footprint"]').tap()
  await p.waitForFunction(()=>window.__observed?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length>0)
  await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('文字工具');await p.locator('[data-ux-key="drawing:simpleAnnotation"]').tap()
- await p.locator('#dialogBody input').fill('我的订单流说明');await p.locator('#confirm').tap()
+ await p.locator('#dialogBody input[type=text]').fill('我的订单流说明');await p.locator('#confirm').tap()
  const point2=await p.evaluate(()=>{const view=window.__observed.get(document.querySelector('#charts .pane.selected .canvas')),r=view.canvas.getBoundingClientRect(),range=view.getVisibleRange(),point=view.convertToPixel({dataIndex:range.from});return {x:r.left+point.x,y:r.top+view.plotHeight*.5}})
  await p.touchscreen.tap(point2.x,point2.y)
  await p.waitForFunction(()=>window.__drawnText.includes('我的订单流说明'))
- console.log('OBSERVED TEXT TOOL PASS')
+ const handle=await p.evaluate(()=>{
+  const view=window.__observed.get(document.querySelector('#charts .pane.selected .canvas'))
+  const o=[...view.overlays.values()].find(o=>o.name==='simpleAnnotation'),a=view.overlayPoint(o.points[0]),r=view.canvas.getBoundingClientRect()
+  const ctx=document.createElement('canvas').getContext('2d');ctx.font='16px sans-serif'
+  return {x:r.x+a.x+o.extendData.offsetX+Math.ceil(ctx.measureText(o.extendData.label).width)+6,y:r.y+a.y+22}
+ })
+ const touch=await p.context().newCDPSession(p)
+ for(const [type,dy] of [['touchStart',0],['touchMove',8],['touchMove',16],['touchEnd',16]]){
+  await touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:handle.x,y:handle.y+dy}]})
+ }
+ await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes.some(p=>Object.values(p.eventDrawings??{}).flat().some(d=>d.name==='simpleAnnotation'&&d.fontSize>16)))
+ console.log('OBSERVED TEXT PLACEMENT AND TOUCH RESIZE PASS')
  await tapShare();const observed=await capture();assert.ok(observed.layers>=1&&observed.bytes>1000&&observed.watermark)
  console.log('OBSERVED CHART PNG PASS',JSON.stringify(observed))
  assert.deepEqual(errors,[]);console.log('SHARE ALL PASS')

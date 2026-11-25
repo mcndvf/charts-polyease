@@ -26,7 +26,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.locator('#ux-search').fill(name);await p.locator('[data-ux-key="drawing:'+name+'"]').tap({timeout:3000})
    stage='configuration'
    if(['PE_VolumeProfile','PE_AnchoredProfile'].includes(name)){await p.locator('#dialogBody input[type=number]').fill('10');await p.locator('#confirm').tap()}
-   if(['simpleAnnotation','simpleTag'].includes(name)||catalog.textDrawing(name)){await p.locator('#dialogBody input').fill('测试');await p.locator('#confirm').tap()}
+   if(['simpleAnnotation','simpleTag'].includes(name)||catalog.textDrawing(name)){await p.locator('#dialogBody input[type=text]').fill('测试');await p.locator('#confirm').tap()}
    await p.waitForTimeout(200)
    stage='touch anchors'
    const count=Object.hasOwn(shapes.EXTRA_DRAWINGS,name)?shapes.extraSteps(name):counts[name]??2

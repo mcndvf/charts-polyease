@@ -1,3 +1,4 @@
+import {textBox,resizedFont} from './text-annotation.mjs'
 import {tradeDrawing} from './drawing-catalog.mjs'
 import { containingIndex, lowerBound } from './market.mjs'
 
@@ -36,8 +37,8 @@ function overlaySettings(drawing) {
     ...(drawing.lock===undefined?{}:{lock:drawing.lock}),
     ...(drawing.visible===undefined?{}:{visible:drawing.visible}),
     ...(drawing.mode===undefined?{}:{mode:drawing.mode}),
-    ...(drawing.parameters?{extendData:{parameters:drawing.parameters,label:drawing.label??''}}:drawing.label===undefined?{}:{extendData:drawing.label}),
-    ...(Object.keys(line).length?{styles:{line}}:{})
+    ...(drawing.name==='simpleAnnotation'?{extendData:{label:drawing.label??'',fontSize:drawing.fontSize??16,offsetX:drawing.offsetX??0}}:drawing.parameters?{extendData:{parameters:drawing.parameters,label:drawing.label??''}}:drawing.label===undefined?{}:{extendData:drawing.label}),
+    ...(Object.keys(line).length?{styles:{line,...(drawing.color?{text:{color:drawing.color}}:{})}}:{})
   }
 }
 export function mountDrawings(chart, records, interval, persist, profileSource=()=>({trades:[]}),onContext=null) {
@@ -61,6 +62,9 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
     // New native overlays can have explicit settings prior to first completion.
     const pending=options.get(data.id)
     if(pending)Object.assign(next,pending)
+    if(overlay.name==='simpleAnnotation'&&overlay.extendData){
+      next.fontSize=overlay.extendData.fontSize;next.offsetX=overlay.extendData.offsetX
+    }
     if(index>=0&&JSON.stringify(next)===JSON.stringify(records[index]))return
     checkpoint()
     if (index < 0) records.push(next)
@@ -71,12 +75,30 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
   function add(drawing) {
     const id = drawing.id || crypto.randomUUID()
     const {name,points}=drawing
-    const extras=Object.fromEntries(['lock','visible','mode','color','width','lineType','label','profileWidth','parameters'].filter(k=>Object.hasOwn(drawing,k)).map(k=>[k,drawing[k]]))
+    const extras=Object.fromEntries(['lock','visible','mode','color','width','lineType','label','fontSize','offsetX','profileWidth','parameters'].filter(k=>Object.hasOwn(drawing,k)).map(k=>[k,drawing[k]]))
     options.set(id,extras)
+    let resizeStart
     const created = chart.createOverlay({
       name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),...(tradeDrawing(name)||['PE_Regression','PE_BarsPattern'].includes(name)?{extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:drawing.profileWidth??1,parameters:drawing.parameters,interval:chart.observed?0:interval}}:{}),
       ...(onContext?{onRightClick:event=>{onContext(event);return true}}:{}),
-      onDrawEnd: record,
+      onDrawEnd: event=>{
+        const o=event.overlay
+        if(name==='simpleAnnotation'&&Number.isFinite(event.x)){
+          const a=chart.observed?chart.overlayPoint(o.points[0]):chart.convertToPixel(o.points,candle)[0]
+          if(a)o.extendData.offsetX=event.x-a.x
+        }
+        record(event)
+      },
+      ...(name==='simpleAnnotation'&&!chart.observed?{
+        onPressedMoveStart:e=>{
+          resizeStart=e.figureKey==='resize-text'?{...textBox({x:0,y:0},e.overlay.extendData),x:e.x,y:e.y}:null
+        },
+        onPressedMoving:e=>{
+          if(!resizeStart)return false
+          chart.overrideOverlay({id,extendData:{...e.overlay.extendData,fontSize:resizedFont(resizeStart,e.x,e.y)}})
+          return true
+        }
+      }:{}),
       onPressedMoveEnd: record,
       onRemoved: () => {
         overlays.delete(id);options.delete(id)
@@ -132,7 +154,7 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
       }
       if(JSON.stringify(next)===JSON.stringify(records[index]))return false
       checkpoint()
-      records[index]=next;options.set(id,Object.fromEntries(['lock','visible','mode','color','width','lineType','label','profileWidth','parameters'].filter(k=>Object.hasOwn(next,k)).map(k=>[k,next[k]])))
+      records[index]=next;options.set(id,Object.fromEntries(['lock','visible','mode','color','width','lineType','label','fontSize','offsetX','profileWidth','parameters'].filter(k=>Object.hasOwn(next,k)).map(k=>[k,next[k]])))
       chart.overrideOverlay({id,...(patch.points?{points:structuredClone(next.points)}:{}),...overlaySettings(next),...(tradeDrawing(next.name)||['PE_Regression','PE_BarsPattern'].includes(next.name)?{extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:next.profileWidth??1,parameters:next.parameters,interval:chart.observed?0:interval}}:{})})
       persist();return true
     },
