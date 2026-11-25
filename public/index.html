@@ -1,1 +1,130 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Charts · PolyEase</title><link rel="stylesheet" href="/style.css"><script defer src="/vendor/klinecharts.min.js"></script><script defer src="/app.js"></script></head><body><header><strong class="brand">◈ Charts</strong><span class="muted">POLYEASE · 开源分析终端</span><button id="connect" class="primary">连接 Hyperliquid</button><span id="status" role="status">未连接 · 本地工作区</span><button id="theme">☀</button></header><div class="toolbar"><label>市场 <select id="symbol"></select></label><div id="periods"></div><label>指标 <select id="indicator"><option value="">添加指标</option></select></label><button id="settings">指标参数</button><label>布局 <select id="layout"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label><label><input type="checkbox" id="syncPeriod">周期联动</label><button id="save">保存布局</button></div><main><aside id="draw"><button data-draw="segment" title="趋势线">╱</button><button data-draw="horizontalStraightLine" title="水平线">═</button><button data-draw="verticalStraightLine" title="垂直线">│</button><button data-draw="fibonacciLine" title="斐波那契">≋</button><button id="clearDraw" title="清除当前图绘图">⌫</button><button id="resetView" title="回到最新">↦</button></aside><section id="charts"></section><aside class="watch"><div class="watchHead"><b>自选列表</b><button id="add">＋</button><button id="import">导入</button><input type="file" id="file" accept=".csv,.txt" hidden></div><div class="tableHead"><span>标的 / 场所</span><span>最新成交价</span></div><div id="watchlist"></div><div class="info"><b>数据说明</b><p>Hyperliquid USD 永续 · 成交价</p><p>用户浏览器直接连接交易所公开 API。未验证公共再分发授权，不由平台集中转发行情。</p><p id="detail">尚未加载行情。</p></div></aside></main><footer><span>图表与迁移 · Phase 1 预览</span><span>提醒 / 回放 / 回测：尚未上线</span><span id="clock"></span></footer><dialog id="dialog"><form method="dialog"><h3 id="dialogTitle"></h3><div id="dialogBody"></div><div class="dialogActions"><button value="cancel">取消</button><button id="confirm" value="default" class="primary">确认</button></div></form></dialog></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Charts · PolyEase</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/vendor/klinecharts.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <strong class="brand">◈ Charts</strong>
+    <span class="muted">POLYEASE · 开源分析终端</span>
+    <button id="connect" class="primary">连接 Hyperliquid</button>
+    <span id="status" role="status">未连接 · 本地工作区</span>
+    <button id="theme" aria-label="切换主题">☀</button>
+  </header>
+  <nav class="toolbar" role="tablist" aria-label="工作区">
+    <button id="tab-chart" role="tab" aria-controls="view-chart" aria-selected="true">图表</button>
+    <button id="tab-research" role="tab" aria-controls="view-research" aria-selected="false" tabindex="-1">研究</button>
+    <button id="tab-replay" role="tab" aria-controls="view-replay" aria-selected="false" tabindex="-1">回放与回测</button>
+  </nav>
+  <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
+    <div class="toolbar">
+      <label>市场 <select id="symbol"></select></label>
+      <div id="periods"></div>
+      <label>指标 <select id="indicator"><option value="">添加指标</option></select></label>
+      <button id="settings">指标参数</button>
+      <label>布局 <select id="layout"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
+      <label><input type="checkbox" id="syncSymbol" checked>标的联动</label>
+      <label><input type="checkbox" id="syncPeriod">周期联动</label>
+      <label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label>
+      <label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label>
+      <button id="save">保存布局</button>
+    </div>
+    <main>
+      <aside id="draw">
+        <button data-draw="segment" title="趋势线">╱</button>
+        <button data-draw="horizontalStraightLine" title="水平线">═</button>
+        <button data-draw="verticalStraightLine" title="垂直线">│</button>
+        <button data-draw="fibonacciLine" title="斐波那契">≋</button>
+        <button id="clearDraw" title="清除当前图绘图">⌫</button>
+        <button id="resetView" title="回到最新">↦</button>
+      </aside>
+      <section id="charts" aria-label="蜡烛图"></section>
+      <aside class="watch">
+        <div class="watchHead">
+          <b>自选列表</b><button id="add" aria-label="添加自选标的">＋</button><button id="import">导入</button>
+          <input type="file" id="file" accept=".csv,.txt" hidden>
+        </div>
+        <div class="tableHead"><span>标的 / 场所</span><span id="quoteKind">中间价 · 离线</span></div>
+        <div id="watchlist"></div>
+        <div class="info">
+          <b>数据说明</b>
+          <p>Hyperliquid USD 永续 · 图表成交价，自选中间价</p>
+          <p>用户发起浏览器直连。公共部署和行情再分发授权待验证。</p>
+          <div id="detail">尚未加载行情。</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <section id="view-research" class="analysis-panel" role="tabpanel" aria-labelledby="tab-research" hidden>
+    <h1>历史研究</h1>
+    <div class="controls">
+      <button id="capture">捕获当前图表</button>
+      <button id="capture-watch">捕获自选列表 · 当前周期</button>
+      <button id="import-history">导入本地 OHLCV</button>
+      <input type="file" id="history-file" accept=".json,application/json" hidden>
+    </div>
+    <p class="muted">筛选基于本页捕获的已结束蜡烛。刷新页面会清除本页快照，可重新导入 JSON。</p>
+    <p id="research-status" role="status"></p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>市场</th><th>周期</th><th>末根结束（UTC）</th><th>收盘</th><th>SMA 20</th><th>RSI 14 ↓</th><th>成交量</th><th>缺口</th><th>快照</th></tr></thead>
+        <tbody id="screen-results"></tbody>
+      </table>
+    </div>
+  </section>
+  <section id="view-replay" class="analysis-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
+    <h1>回放与回测</h1>
+    <label>历史快照 <select id="snapshot"><option value="">请先在研究页添加快照</option></select></label>
+    <p id="snapshot-meta" class="muted"></p>
+    <div class="controls">
+      <button id="replay-reset" disabled>回到首根</button>
+      <button id="replay-next" disabled>下一根</button>
+      <span id="replay-position" aria-live="polite"></span>
+    </div>
+    <div id="replay-chart" aria-label="历史回放图"></div>
+    <p id="replay-indicators"></p>
+    <h2>SMA 交叉回测</h2>
+    <p class="muted">仅模拟 1 单位多头。信号以收盘确认，下根开盘执行。止损止盈从入场蜡烛开始，跳越阈值时按开盘计算。每笔成交按输入收取费用并应用不利滑点。</p>
+    <form id="backtest-form" class="controls">
+      <label>快线 <input name="fast" type="number" min="1" max="9999" value="10" required></label>
+      <label>慢线 <input name="slow" type="number" min="2" max="10000" value="20" required></label>
+      <label>单边费用（bps） <input name="feeBps" type="number" min="0" max="1000" step="any" value="5" required></label>
+      <label>单边滑点（bps） <input name="slippageBps" type="number" min="0" max="1000" step="any" value="2" required></label>
+      <label>止损 %（0 关闭） <input name="stopPct" type="number" min="0" max="99.99" step="any" value="0" required></label>
+      <label>止盈 %（0 关闭） <input name="targetPct" type="number" min="0" max="99.99" step="any" value="0" required></label>
+      <label>同根同时触及止损与止盈
+        <select name="ambiguity">
+          <option value="reject">中止回测</option>
+          <option value="stop-first">按止损优先</option>
+          <option value="target-first">按止盈优先</option>
+        </select>
+      </label>
+      <button id="backtest-run" class="primary" disabled>运行回测</button>
+    </form>
+    <p id="backtest-status" role="status"></p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>入场蜡烛（UTC）</th><th>出场蜡烛（UTC）</th><th>入场价</th><th>出场价</th><th>总费用</th><th>净盈亏</th><th>退出原因</th></tr></thead>
+        <tbody id="backtest-results"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer>
+    <span>V1.1 · 浏览器本地工作区</span>
+    <span>研究、回放和回测在浏览器运行 · 关页提醒需要独立服务</span>
+    <span id="clock"></span>
+  </footer>
+  <dialog id="dialog">
+    <form method="dialog">
+      <h3 id="dialogTitle"></h3>
+      <div id="dialogBody"></div>
+      <div class="dialogActions"><button value="cancel">取消</button><button id="confirm" value="default" class="primary">确认</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
