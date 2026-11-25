@@ -50,3 +50,39 @@ export async function exportPrivateHistory({database,stabilityDir,coin,period='1
  if(evaluationTimes.length>5000)throw Error('Export timeline exceeds current replay bound');
  return {asset:coin,asOf,outcomePeriod:period,evaluationTimes,inputs:{asset:coin,bars:{[period]:bars},stability:stabilityInputs(items,coin)},coverage,stabilitySnapshots:items.length};
 }
+
+// Derive only complete, aligned UTC buckets; inherit latest input availability.
+// No synthetic candles and no mixing of native hourly and derived minute bars.
+export function aggregateObservedMinutes(rows,period){
+ const interval=periods[period],minute=60000;
+ if(!['5m','15m','1h','4h','1d'].includes(period)||!Array.isArray(rows))throw Error('Invalid aggregation period');
+ const buckets=new Map(),n=interval/minute;
+ let prior=-1;
+ for(const r of rows){
+  if(!Number.isSafeInteger(r.timestamp)||r.timestamp%minute||r.timestamp<=prior||r.confirmed!==true||!Number.isFinite(r.availableAt)||r.availableAt<r.timestamp+minute||![r.open,r.high,r.low,r.close,r.volume].every(Number.isFinite))throw Error('Invalid observed minute');
+  prior=r.timestamp;const t=Math.floor(r.timestamp/interval)*interval;
+  if(!buckets.has(t))buckets.set(t,[]);buckets.get(t).push(r);
+ }
+ const bars=[];let incomplete=0;
+ for(const [timestamp,group] of buckets){
+  if(group.length!==n||group.some((r,i)=>r.timestamp!==timestamp+i*minute)){incomplete++;continue}
+  const sourceDigests=[...new Set(group.map(r=>r.sourceDigest).filter(Boolean))].sort();
+  bars.push({timestamp,closeTime:timestamp+interval-1,open:group[0].open,high:Math.max(...group.map(r=>r.high)),low:Math.min(...group.map(r=>r.low)),close:group.at(-1).close,volume:group.reduce((s,r)=>s+r.volume,0),availableAt:Math.max(...group.map(r=>r.availableAt)),confirmed:true,source:'Hyperliquid local elapsed minute aggregation (exchange confirmation unverified)',sourceDigests});
+ }
+ return {bars,coverage:{count:bars.length,first:bars[0]?.timestamp??null,last:bars.at(-1)?.timestamp??null,incomplete,missing:bars.length?(bars.at(-1).timestamp-bars[0].timestamp)/interval+1-bars.length:0}};
+}
+export async function exportMultiPeriodHistory({database,stabilityDir,coin,asOf=Date.now()}){
+ const data=await exportPrivateHistory({database,stabilityDir,coin,period:'1m',asOf});
+ const reference=coin==='BTC'?data:await exportPrivateHistory({database,stabilityDir,coin:'BTC',period:'1m',asOf});
+ function expand(d){
+  const coverage={'1m':d.coverage},bars={'1m':d.inputs.bars['1m']};
+  for(const period of ['5m','15m','1h','4h','1d']){
+   const a=aggregateObservedMinutes(bars['1m'],period);bars[period]=a.bars;coverage[period]=a.coverage;
+  }
+  return {bars,coverage};
+ }
+ const own=expand(data),btc=coin==='BTC'?own:expand(reference);
+ const evaluationTimes=[...new Set([...data.evaluationTimes,...reference.evaluationTimes])].sort((a,b)=>a-b);
+ if(evaluationTimes.length>5000)throw Error('Export timeline exceeds current replay bound');
+ return {...data,evaluationTimes,coverage:own.coverage,inputs:{...data.inputs,bars:own.bars,references:{BTC:{asset:'BTC',bars:btc.bars,coverage:btc.coverage}}},referenceCoverage:btc.coverage};
+}

@@ -276,3 +276,79 @@ test('private minute collector bootstraps once then appends actual elapsed windo
  assert.equal(store.asOf(minuteSeries('HYPE'),clock-1).captured,clock-5*m);
  }finally{store.close()}
 });
+test('trigger policies persist across restarts and stale activation cannot write',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'charts-monitor-')),path=join(dir,'alerts.sqlite');
+ let db=new DatabaseSync(path);db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1),(2)');
+ let s=attachV3Alerts(db);
+ const input=(t,v=50)=>({bars:{'1h':[bar(Math.floor(t/H)*H-H,v,Math.floor(t/H)*H)]}});
+ const expr=rule({op:'gt',left:close,right:constant(40)});
+ const add=policy=>{const d=s.add(1,{rule:expr,coins:['BTC'],policy},0);s.setEnabled(1,d.id,true,H);return d.id};
+ const once=add({mode:'once'}),perBar=add({mode:'once-per-bar',period:'1h'}),repeat=add({mode:'repeat',intervalMs:60000,cooldownMs:120000}),edge=add({mode:'edge',expiresAt:5*H});
+ const r=id=>s.active(H).find(x=>x.id===id);
+ try{
+  assert.ok(s.record(r(once),'BTC',input(H),H));
+  assert.ok(s.record(r(perBar),'BTC',input(H),H));
+  assert.ok(s.record(r(repeat),'BTC',input(H),H));
+  assert.equal(s.record(r(edge),'BTC',input(H,30),H),null);
+  assert.equal(s.record(r(edge),'BTC',{},H+1,{unavailable:'market_unavailable'}),null);
+  assert.equal(s.list(1).rules.find(x=>x.id===edge).health[0].state,'degraded');
+  assert.equal(s.record(r(edge),'BTC',input(H+2),H+2),null);
+  assert.equal(s.record(r(edge),'BTC',input(H+3,30),H+3),null);
+  assert.ok(s.record(r(edge),'BTC',input(H+4),H+4));
+  db.close();db=new DatabaseSync(path);s=attachV3Alerts(db);
+  assert.equal(s.record(r(once),'BTC',input(2*H),2*H),null);
+  assert.equal(s.record(r(perBar),'BTC',input(H+1000),H+1000),null);
+  assert.ok(s.record(r(perBar),'BTC',input(2*H),2*H));
+  assert.equal(s.record(r(repeat),'BTC',input(H+60000),H+60000),null);
+  assert.ok(s.record(r(repeat),'BTC',input(H+120000),H+120000));
+  const stale=r(perBar);
+  assert.equal(s.setEnabled(1,perBar,false,2*H),true);
+  assert.equal(s.setEnabled(1,perBar,true,2*H),true);
+  assert.equal(s.record(stale,'BTC',input(3*H),3*H),null);
+  assert.equal(s.record(r(perBar),'ETH',input(3*H),3*H),null);
+  assert.ok(s.record(r(perBar),'BTC',input(3*H),3*H));
+  assert.equal(s.active(5*H).some(x=>x.id===edge),false);
+  assert.throws(()=>s.setEnabled(1,edge,true,5*H),/expired/);
+  assert.equal(s.list(1).rules.find(x=>x.id===edge).health[0].state,'expired');
+  assert.equal(s.list(2).events.length,0);
+  assert.equal(s.list(1).events.length,7);
+ }finally{db.close();await rm(dir,{recursive:true,force:true})}
+});
+import {aggregateObservedMinutes} from '../services/v3/private-history.mjs';
+import {researchReport} from '../public/v3/research.mjs';
+test('derived bars require every minute and inherit latest actual input availability',()=>{
+ const m=60000,rows=Array.from({length:12},(_,i)=>({timestamp:i*m,open:100+i,high:102+i,low:99+i,close:101+i,volume:1,confirmed:true,availableAt:(i+1)*m+500,sourceDigest:'fixture'})).filter(r=>r.timestamp!==6*m);
+ const result=aggregateObservedMinutes(rows,'5m');assert.equal(result.bars.length,1);assert.equal(result.coverage.incomplete,2);
+ const a=result.bars[0];assert.equal(a.availableAt,5*m+500);assert.equal(a.volume,5);assert.equal(a.close,105);assert.deepEqual(a.sourceDigests,['fixture']);
+ const r=rule({op:'gt',left:{kind:'close',period:'5m'},right:constant(100)});
+ assert.equal(evaluateRule(r,{bars:{'5m':result.bars}},5*m).hit,null);
+ assert.equal(evaluateRule(r,{bars:{'5m':result.bars}},5*m+500).hit,true);
+});
+test('research report is reproducible and binds exact source bytes and settings',async()=>{
+ const raw=JSON.stringify({asset:'BTC',outcomePeriod:'1h',inputs:{bars:{'1h':[bar(0,30),bar(H,50)]}},evaluationTimes:[H,2*H]});
+ const r=rule({op:'gt',left:close,right:constant(40)});
+ const a=await researchReport(raw,r),b=await researchReport(raw,r);
+ assert.deepEqual(a,b);assert.equal(a.inputSha256,createHash('sha256').update(raw).digest('hex'));assert.equal(a.signalCount,1);
+ const {resultSha256,...body}=a;assert.equal(resultSha256,createHash('sha256').update(JSON.stringify(body)).digest('hex'));
+ assert.notEqual((await researchReport(raw+' ',r)).resultSha256,resultSha256);
+});
+import {startV3Poll} from '../services/v3/alerts.mjs';
+test('background worker records degraded and recovers without invented edge',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1)');
+ const s=attachV3Alerts(db),r=s.add(1,{rule:rule({op:'gt',left:close,right:constant(40)}),coins:['BTC']},0);
+ s.setEnabled(1,r.id,true,H);
+ let clock=H,value=30,available=true;
+ const worker=startV3Poll(s,{interval:1000000,now:()=>clock,loadUniverse:async()=>available?[{market:{coin:'BTC',id:'BTC'}}]:[],loader:async()=>({bars:{'1h':[bar(Math.floor(clock/H)*H-H,value)]}})});
+ try{
+  for(let i=0;i<10&&!s.list(1).rules[0].health.length;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(s.list(1).rules[0].health[0].state,'not-matched');
+  available=false;clock=2*H;await worker.poll();
+  assert.equal(s.list(1).rules[0].health[0].reason,'market_unavailable');
+  available=true;value=50;clock=3*H;await worker.poll();
+  assert.equal(s.list(1).events.length,0);
+  value=30;clock=4*H;await worker.poll();
+  value=50;clock=5*H;await worker.poll();
+  assert.equal(s.list(1).events.length,1);
+  clock=5*H+1000;await worker.poll();assert.equal(s.list(1).events.length,1);
+ }finally{worker.close();db.close()}
+});

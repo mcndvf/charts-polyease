@@ -1,4 +1,4 @@
-import {periods,evaluateRule,transition} from './rules.mjs';
+import {periods,evaluateRule,transition,ENGINE_VERSION} from './rules.mjs';
 export function eventStudy(events,bars,period,horizons=[4,24]){
  const interval=periods[period];if(!interval)throw Error('Invalid period');
  const byTime=new Map(bars.filter(b=>b.confirmed===true).map(b=>[b.timestamp,b]));
@@ -86,4 +86,17 @@ export function compareObservedWindows(replay,bars,period,{cutoff=null,horizons=
   })};
  });
  return {kind:'descriptive-forward-price-observations',benchmark:'all evaluable decision times in same window, including matched; overlapping observations not independent',cutoff,validation:'retrospective chronological split, not proof of prospective out-of-sample performance',ranges:result};
+}
+
+
+// Freeze exact input bytes, rule and parameters; hash results independently.
+// Hashes prove reproducibility of supplied data, not provider authenticity.
+const digest=async text=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+export async function researchReport(raw,rule,{cutoff=null,simulation=null}={}){
+ if(typeof raw!=='string'||raw.length>16000000)throw Error('Invalid research file');
+ const data=JSON.parse(raw),replay=replayObservedRule(rule,data.inputs,data.evaluationTimes),bars=data.inputs.bars?.[data.outcomePeriod]??[];
+ const parameters={cutoff,simulation};
+ const result=simulation===null?compareObservedWindows(replay,bars,data.outcomePeriod,{cutoff}):simulateSignals(replay.events,bars,data.outcomePeriod,simulation);
+ const report={schema:'charts.v3.research-report.v1',engineVersion:ENGINE_VERSION,inputSha256:await digest(raw),rule,parameters,asset:data.asset??data.inputs.asset??null,period:data.outcomePeriod,sourceCoverage:data.coverage??null,coverage:replay.coverage,signalCount:replay.events.length,results:result};
+ return {...report,resultSha256:await digest(JSON.stringify(report))};
 }

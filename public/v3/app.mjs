@@ -5,7 +5,7 @@ import {scan} from './scanner.mjs';
 import {periods,drawingOperand,drawingValue} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 import {observedHeatmap,paintHeatmap} from './heatmap.mjs';
-import {replayObservedRule,eventStudy,simulateSignals,replayFrame,compareObservedWindows} from './research.mjs';
+import {replayObservedRule,eventStudy,simulateSignals,replayFrame,compareObservedWindows,researchReport} from './research.mjs';
 const $=id=>document.getElementById(id);
 const copy={
  'zh-Hans':['智能扫描 · V3 预览','浏览器直接读取 Hyperliquid。仅当前扫描；关闭页面后不会继续监控。资金费率为当前观测值，不是历史结算费率。','规则','Hyperliquid 合约（逗号分隔，最多16个）','4小时 RSI(14) 阈值','1小时成交量 / SMA20 最低倍数','要求 Funding < 0','RSI 上穿（关闭则判断高于阈值）','扫描','取消','扫描结果','逐项证据','符合','不符合','未知','查看证据','已处理'],
@@ -70,8 +70,19 @@ async function api(route,body){
  const r=await fetch('/account/api/'+route,{method:body===undefined?'GET':'POST',headers:{'x-charts-session':binding,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
  const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;throw Error(d.error??String(r.status))}return d;
 }
+function monitorPolicy(){
+ const mode=$('triggerMode').value;
+ return {mode,period:mode==='once-per-bar'?$('triggerPeriod').value:null,intervalMs:mode==='repeat'?Number($('repeatMinutes').value)*60000:0,cooldownMs:Number($('cooldownMinutes').value)*60000,expiresAt:$('ruleExpires').value?Date.parse($('ruleExpires').value+'Z'):null};
+}
+function policyVisibility(){$('triggerPeriodRow').hidden=$('triggerMode').value!=='once-per-bar';$('repeatRow').hidden=$('triggerMode').value!=='repeat'}
+function loadPolicy(p){$('triggerMode').value=p?.mode??'edge';$('triggerPeriod').value=p?.period??'1h';$('repeatMinutes').value=(p?.intervalMs||3600000)/60000;$('cooldownMinutes').value=(p?.cooldownMs??0)/60000;$('ruleExpires').value=p?.expiresAt?new Date(p.expiresAt).toISOString().slice(0,16):'';policyVisibility()}
+$('triggerMode').onchange=policyVisibility;
 function monitorText(){
  const c=monitorCopy[lang];['monitorTitle','saveRule','refreshRules','inboxTitle','snapshotTitle'].forEach((id,i)=>$(id).textContent=c[i]);
+ const en=lang==='en',tw=lang==='zh-Hant';
+ const labels=en?['Trigger mode','Trigger period','Repeat interval (min)','Cooldown (min)','Expires (UTC, optional)','Edge: new entry after a known false; once: first match per market and revision; once per bar: first match for each selected confirmed bar; repeat: while matched.']:tw?['觸發方式','觸發週期','重複間隔（分鐘）','冷卻（分鐘）','到期時間（UTC，選填）','進入：已知不符合後首次符合；一次：每標的每版本首次符合；每根K線：指定已確認K線首次符合；重複：持續符合時按間隔。']:['触发方式','触发周期','重复间隔（分钟）','冷却（分钟）','到期时间（UTC，可选）','进入：已知不符合后首次符合；一次：每标的每版本首次符合；每根K线：指定已确认K线首次符合；重复：持续符合时按间隔。'];
+ ['triggerModeLabel','triggerPeriodLabel','repeatLabel','cooldownLabel','expiresLabel','triggerNotice'].forEach((id,i)=>$(id).textContent=labels[i]);
+ const modes=en?['New entry','Once','Once per bar','Repeat']:tw?['新進入','一次','每根K線','重複']:['新进入','一次','每根K线','重复'];[...$('triggerMode').options].forEach((o,i)=>o.textContent=modes[i]);policyVisibility();
  if(monitorData)renderMonitor();
 }
 function renderMonitor(){
@@ -80,14 +91,16 @@ function renderMonitor(){
  $('savedRules').replaceChildren();$('inbox').replaceChildren();
  for(const r of d.rules){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9]);
+ s.textContent=r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge');
+ if(r.policy?.expiresAt)s.textContent+=' · UTC '+new Date(r.policy.expiresAt).toISOString();
+ if(r.health?.length)s.textContent+=' · '+r.health.map(h=>h.coin+': '+h.state+' ('+h.reason+') '+new Date(h.checked).toISOString()).join(' / ');
  b.textContent=r.enabled?c[9]:c[8];b.disabled=!r.enabled&&!d.monitoringAvailable;
  b.onclick=async()=>{try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const load=document.createElement('button'),revise=document.createElement('button');
  load.textContent=lang==='en'?'Load rule':lang==='zh-Hant'?'載入規則':'载入规则';
  revise.textContent=lang==='en'?'Save as new revision':lang==='zh-Hant'?'儲存新版本':'保存新版本';
- load.onclick=()=>{$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
- revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ load.onclick=()=>{loadPolicy(r.policy);$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
+ revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression,policy:monitorPolicy()});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?'Disable PolyEase delivery':'关闭主站通知'):(lang==='en'?'Use PolyEase notifications':'启用主站通知');
  external.disabled=!r.external_enabled&&(!d.externalAvailable||!d.walletLinked);
@@ -107,7 +120,7 @@ async function refreshMonitor(){
 $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
- await api('v3-rules',{rule:spec(),coins});await refreshMonitor();
+ await api('v3-rules',{rule:spec(),coins,policy:monitorPolicy()});await refreshMonitor();
  }catch(e){$('monitorStatus').textContent=e.message}
 };
 $('refreshRules').onclick=refreshMonitor;
@@ -120,7 +133,7 @@ async function openEvent(id){
  $('snapshotMeta').textContent=frozen.coin+' · '+new Date(frozen.detectedAt).toLocaleString()+' · '+monitorCopy[lang][13];
  $('snapshotPeriod').replaceChildren();
  for(const p of Object.keys(frozen.inputs.bars??{})){const o=document.createElement('option');o.value=p;o.textContent=p;$('snapshotPeriod').append(o)}
- $('snapshotEvidence').textContent=JSON.stringify({rule:frozen.rule,evaluation:frozen.evaluation,coverage:frozen.inputs.coverage},null,2);
+ $('snapshotEvidence').textContent=JSON.stringify({rule:frozen.rule,evaluation:frozen.evaluation,coverage:frozen.inputs.coverage,trigger:frozen.trigger},null,2);
  drawSnapshot();$('snapshotSection').scrollIntoView({block:'start'});
  }catch(e){$('monitorStatus').textContent=e.message}
 }
@@ -179,11 +192,11 @@ try{
 $('runResearch').onclick=async()=>{
  try{
  const file=$('researchFile').files[0];if(!file||file.size>16000000)throw Error('Select JSON ≤16 MB');
- const input=JSON.parse(await file.text());
- const replay=replayObservedRule(spec(),input.inputs,input.evaluationTimes);initReplay(input,spec());
+ const raw=await file.text(),input=JSON.parse(raw),r=spec();
+ initReplay(input,r);
  const cutoff=$('studyCutoff').value?Date.parse($('studyCutoff').value+'Z'):null;
- const results=compareObservedWindows(replay,input.inputs.bars?.[input.outcomePeriod]??[],input.outcomePeriod,{cutoff});
- $('researchResult').textContent=JSON.stringify({coverage:replay.coverage,signalCount:replay.events.length,results},null,2);
+ const report=await researchReport(raw,r,{cutoff});
+ $('researchResult').textContent=JSON.stringify(report,null,2);
  }catch(e){$('researchResult').textContent=e.message}
 };
 function extraText(){
@@ -220,8 +233,8 @@ $('heatLoad').onclick=async()=>{
 };
 window.addEventListener('resize',()=>{if(heatModel)paintHeatmap($('heatCanvas'),heatModel)});
 $('simulate').onclick=async()=>{
- try{const f=$('researchFile').files[0];if(!f||f.size>16000000)throw Error('Select JSON ≤16 MB');const data=JSON.parse(await f.text());const replay=replayObservedRule(spec(),data.inputs,data.evaluationTimes);
- const result=simulateSignals(replay.events,data.inputs.bars?.[data.outcomePeriod]??[],data.outcomePeriod,{holdBars:Number($('holdBars').value),notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value),side:$('simSide').value});$('simulationResult').textContent=JSON.stringify(result,null,2)
+ try{const f=$('researchFile').files[0];if(!f||f.size>16000000)throw Error('Select JSON ≤16 MB');const raw=await f.text();
+ const simulation={holdBars:Number($('holdBars').value),notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value),side:$('simSide').value};const report=await researchReport(raw,spec(),{simulation});$('simulationResult').textContent=JSON.stringify(report,null,2)
  }catch(e){$('simulationResult').textContent=e.message}
 };
 function researchText(){

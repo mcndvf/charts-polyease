@@ -3,6 +3,7 @@ import {stabilityFields} from '../../public/v3/stability.mjs';
 import {evaluateRule,transition,periods,drawingOperand} from '../../public/v3/rules.mjs';
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
+import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mjs';
 import {createDataSession} from '../../public/v3/data-session.mjs';
 export function validateRule(rule,{localContext=false}={}){
  if(rule?.evaluationMode!=='confirmed')throw Error('confirmed_only');
@@ -41,9 +42,16 @@ export function attachV3Alerts(db){
  CREATE TABLE IF NOT EXISTS v3_lists(id TEXT PRIMARY KEY,owner INTEGER NOT NULL REFERENCES accounts(id),name TEXT NOT NULL,revision INTEGER NOT NULL,spec TEXT NOT NULL,universe TEXT NOT NULL,updated INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS v3_external_rules(rule_id TEXT PRIMARY KEY,owner INTEGER NOT NULL,wallet TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS v3_external_queue(event_id TEXT PRIMARY KEY,owner INTEGER NOT NULL,rule_id TEXT NOT NULL,wallet TEXT NOT NULL,coin TEXT NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL,receipt TEXT,updated INTEGER NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_monitor_control(rule_id TEXT PRIMARY KEY,generation INTEGER NOT NULL,policy TEXT NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_monitor_delivery(rule_id TEXT NOT NULL,coin TEXT NOT NULL,fired INTEGER NOT NULL,last_event INTEGER NOT NULL,last_bar INTEGER,PRIMARY KEY(rule_id,coin)) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_monitor_health(rule_id TEXT NOT NULL,coin TEXT NOT NULL,checked INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
  CREATE INDEX IF NOT EXISTS v3_events_owner ON v3_events(owner,created);
  `);
- const parse=r=>({...r,spec:JSON.parse(r.spec),coins:JSON.parse(r.coins)});
+ const control=id=>{const row=db.prepare('SELECT generation,policy FROM v3_monitor_control WHERE rule_id=?').get(id);return row?{generation:row.generation,policy:JSON.parse(row.policy)}:{generation:0,policy:{...defaultPolicy}}};
+ const parse=r=>({...r,spec:JSON.parse(r.spec),coins:JSON.parse(r.coins),...control(r.id)});
+ const bump=(id,p)=>db.prepare('INSERT INTO v3_monitor_control VALUES(?,1,?) ON CONFLICT(rule_id) DO UPDATE SET generation=generation+1,policy=excluded.policy').run(id,JSON.stringify(p));
+ const health=(id,coin,t,state,reason)=>db.prepare('INSERT INTO v3_monitor_health VALUES(?,?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET checked=excluded.checked,state=excluded.state,reason=excluded.reason').run(id,coin,t,state,reason);
+
  return {
  saveList(owner,body,now=Date.now()){
   const {id,revision,name,expression,universe}=body??{};
@@ -65,14 +73,14 @@ export function attachV3Alerts(db){
  deleteList(owner,id,revision){return db.prepare('DELETE FROM v3_lists WHERE owner=? AND id=? AND revision=?').run(owner,id,revision).changes===1},
  lists(owner){return db.prepare('SELECT id,name,revision,spec,universe,updated FROM v3_lists WHERE owner=? ORDER BY updated DESC').all(owner).map(r=>({...r,expression:JSON.parse(r.spec),universe:JSON.parse(r.universe),spec:undefined}))},
  add(owner,body,now=Date.now()){
-  validateRule(body?.rule);
+  validateRule(body?.rule);const policy=normalizePolicy(body.policy,body.rule);
   const coins=body.coins;
   if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c)))throw Error('invalid_coins');
   if(db.prepare('SELECT count(*) n FROM v3_rules WHERE owner=?').get(owner).n>=20)throw Error('rule_limit');
   const id=randomUUID(),spec={id,revision:1,evaluationMode:'confirmed',expression:body.rule.expression};
   db.prepare('INSERT INTO v3_rules VALUES(?,?,1,?,?,0,?)').run(id,owner,JSON.stringify(spec),JSON.stringify(coins),now);
   db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,1,JSON.stringify(spec),JSON.stringify(coins));
-  return {id,spec,coins,enabled:0};
+  bump(id,policy);return {id,spec,coins,enabled:0,policy};
  },
  externalConsent(owner,id,enabled,wallet){
   if(typeof enabled!=='boolean')throw Error('invalid_consent');
@@ -91,7 +99,7 @@ export function attachV3Alerts(db){
   if(!['ACCEPTED','UNLINKED','DECLINED','EXPIRED'].includes(status)||typeof id!=='string'||(status==='ACCEPTED'?!/^[0-9a-f-]{36}$/.test(receipt??''):receipt!==null))throw Error('invalid_receipt');
   return db.prepare("UPDATE v3_external_queue SET status=?,receipt=?,updated=? WHERE event_id=? AND status='PENDING'").run(status,receipt,now,id).changes===1;
  },
- revise(owner,id,revision,expression){
+ revise(owner,id,revision,expression,policyInput){
   validateRule({evaluationMode:'confirmed',expression});
   if(!Number.isSafeInteger(revision)||revision<1)throw Error('invalid_revision');
   db.exec('BEGIN IMMEDIATE');
@@ -99,10 +107,13 @@ export function attachV3Alerts(db){
    const current=db.prepare('SELECT * FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
    if(!current||current.revision!==revision){db.exec('COMMIT');return null}
    const next={id,revision:revision+1,evaluationMode:'confirmed',expression};
+   const policy=normalizePolicy(policyInput??control(id).policy,next);
    db.prepare('INSERT OR IGNORE INTO v3_rule_versions VALUES(?,?,?,?)').run(id,revision,current.spec,current.coins);
    db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,next.revision,JSON.stringify(next),current.coins);
    db.prepare('UPDATE v3_rules SET revision=?,spec=?,enabled=0 WHERE id=?').run(next.revision,JSON.stringify(next),id);
    db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);
+   db.prepare('DELETE FROM v3_monitor_delivery WHERE rule_id=?').run(id);
+   db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);bump(id,policy);
    db.prepare('DELETE FROM v3_external_rules WHERE rule_id=?').run(id);
    db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id);
    db.exec('COMMIT');return next;
@@ -114,27 +125,45 @@ export function attachV3Alerts(db){
   const result=revision===0?db.prepare('INSERT INTO v3_notes VALUES(?,?,1,?,?) ON CONFLICT DO NOTHING').run(owner,id,note,now):db.prepare('UPDATE v3_notes SET revision=revision+1,note=?,updated=? WHERE owner=? AND event_id=? AND revision=?').run(note,now,owner,id,revision);
   return result.changes?{revision:revision+1,note,updated:now}:null;
  },
- setEnabled(owner,id,enabled){if(typeof enabled!=='boolean')throw Error('invalid_enabled');if(enabled&&db.prepare('SELECT count(*) n FROM v3_rules WHERE enabled=1 AND id<>?').get(id).n>=100)throw Error('active_rule_capacity');const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
-  if(result){db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
- list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(parse),events:db.prepare('SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100').all(owner)}},
+ setEnabled(owner,id,enabled,now=Date.now()){if(typeof enabled!=='boolean')throw Error('invalid_enabled');if(enabled&&db.prepare('SELECT count(*) n FROM v3_rules WHERE enabled=1 AND id<>?').get(id).n>=100)throw Error('active_rule_capacity');const current=db.prepare('SELECT id FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
+  if(!current)return false;
+  const policy=control(id).policy;
+  if(enabled&&policy.expiresAt!==null&&now>=policy.expiresAt)throw Error('rule_expired');
+  const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
+  if(result){bump(id,policy);db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
+ list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(r=>({...parse(r),health:db.prepare('SELECT coin,checked,state,reason FROM v3_monitor_health WHERE rule_id=? ORDER BY coin').all(r.id)})),events:db.prepare('SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100').all(owner)}},
  event(owner,id){const r=db.prepare('SELECT * FROM v3_events WHERE owner=? AND id=?').get(owner,id);return r?{...r,evidence:JSON.parse(r.evidence),note:db.prepare('SELECT revision,note,updated FROM v3_notes WHERE owner=? AND event_id=?').get(owner,id)??{revision:0,note:''}}:null},
- active(){return db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse)},
- record(rule,coin,inputs,t){
-  const evaluation=evaluateRule(rule.spec,inputs,t);
+ active(now=Date.now()){
+  const rows=db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse);
+  for(const r of rows)if(r.policy.expiresAt!==null&&now>=r.policy.expiresAt){
+   db.prepare('UPDATE v3_rules SET enabled=0 WHERE id=?').run(r.id);bump(r.id,r.policy);
+   db.prepare("UPDATE v3_external_queue SET status='EXPIRED' WHERE rule_id=? AND status='PENDING'").run(r.id);
+   for(const coin of r.coins)health(r.id,coin,now,'expired','expired');
+  }
+  return rows.filter(r=>r.policy.expiresAt===null||now<r.policy.expiresAt);
+ },
+ record(rule,coin,inputs,t,{unavailable=null}={}){
+  if(!Number.isSafeInteger(t))throw Error('invalid_evaluation_time');
   db.exec('BEGIN IMMEDIATE');
   try{
-   const live=db.prepare('SELECT enabled,revision FROM v3_rules WHERE id=?').get(rule.id);
-   if(!live?.enabled||live.revision!==rule.revision){db.exec('COMMIT');return null}
+   const live=db.prepare('SELECT * FROM v3_rules WHERE id=?').get(rule.id),current=control(rule.id);
+   if(!live?.enabled||live.revision!==rule.revision||current.generation!==(rule.generation??0)||live.owner!==rule.owner||!JSON.parse(live.coins).includes(coin)||current.policy.expiresAt!==null&&t>=current.policy.expiresAt){db.exec('COMMIT');return null}
+   const spec=JSON.parse(live.spec);
+   const evaluation=unavailable?{ruleId:spec.id,revision:spec.revision,time:t,hit:null,evidence:{error:unavailable}}:evaluateRule(spec,inputs,t);
    const old=db.prepare('SELECT hit,checked FROM v3_states WHERE rule_id=? AND coin=?').get(rule.id,coin);
    if(old&&old.checked>=t){db.exec('COMMIT');return null}
    const state=transition(old?.hit==null?null:Boolean(old.hit),evaluation.hit);
    db.prepare('INSERT INTO v3_states VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,evaluation.hit===null?null:Number(evaluation.hit),t);
+   const last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin);
+   const decision=triggerDecision(current.policy,{evaluation,state,inputs,last,t});
+   health(rule.id,coin,t,evaluation.hit===null?'degraded':state,unavailable??decision.reason);
    let event=null;
-   if(state==='entered'){
-    const id=randomUUID(),evidence=JSON.stringify({rule:rule.spec,coin,inputs,evaluation,state,delivery:'account_inbox',detectedAt:t});
+   if(decision.fire){
+    const id=randomUUID(),evidence=JSON.stringify({rule:spec,coin,inputs,evaluation,state,trigger:{policy:current.policy,reason:decision.reason,barTime:decision.barTime??null},delivery:'account_inbox',detectedAt:t});
     if(Buffer.byteLength(evidence)>2000000)throw Error('evidence_limit');
     const digest=createHash('sha256').update(evidence).digest('hex');
     db.prepare('INSERT INTO v3_events VALUES(?,?,?,?,?,?,?)').run(id,rule.id,rule.owner,coin,t,evidence,digest);event={id,digest};
+    db.prepare('INSERT INTO v3_monitor_delivery VALUES(?,?,1,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET fired=fired+1,last_event=excluded.last_event,last_bar=excluded.last_bar').run(rule.id,coin,t,decision.barTime??null);
     const consent=db.prepare('SELECT wallet FROM v3_external_rules WHERE rule_id=? AND owner=?').get(rule.id,rule.owner);
     if(consent)db.prepare("INSERT INTO v3_external_queue VALUES(?,?,?,?,?,?,'PENDING',NULL,?)").run(id,rule.owner,rule.id,consent.wallet,coin,t,t);
    }
@@ -149,16 +178,17 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
  async function poll(){
   if(running||closed)return;running=true;
   try{
-   const rules=store.active();if(!rules.length)return;
-   const entries=await loadUniverse(),cache=new Map();
+   const rules=store.active(now());if(!rules.length)return;
+   let entries;try{entries=await loadUniverse()}catch(e){for(const rule of rules)for(const coin of rule.coins)if(!closed)store.record(rule,coin,{},now(),{unavailable:'universe_unavailable'});return}
+   const cache=new Map();
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
-    const entry=entries.find(e=>e.market.coin===coin);if(!entry)continue;
+    const entry=entries.find(e=>e.market.coin===coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
     const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort()]);
     try{
      if(!cache.has(key))cache.set(key,loader(entry,rule.spec));
      const inputs=await cache.get(key);if(!closed)store.record(rule,coin,inputs,now());
-    }catch(e){console.warn('V3 alert evaluation failed:',e.message)}
+    }catch(e){if(!closed)store.record(rule,coin,{},now(),{unavailable:'evaluation_unavailable'});console.warn('V3 alert evaluation failed:',e.message)}
    }
   }catch(e){console.warn('V3 alert poll failed:',e.message)}finally{running=false}
  }

@@ -264,10 +264,10 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         }
         if(route==='v3-enable'){
           if(body.enabled&&!v3Enabled)return failure(res,409,'crypto_monitoring_disabled')
-          return respond(res,200,{updated:store.v3Alerts.setEnabled(account.id,body.id,body.enabled)})
+          return respond(res,200,{updated:store.v3Alerts.setEnabled(account.id,body.id,body.enabled,now())})
         }
         if(route==='v3-revise'){
-          const revised=store.v3Alerts.revise(account.id,body.id,body.revision,body.expression)
+          const revised=store.v3Alerts.revise(account.id,body.id,body.revision,body.expression,body.policy)
           return revised?respond(res,200,revised):failure(res,409,'revision_conflict')
         }
         if(route==='v3-note'){
