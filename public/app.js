@@ -752,7 +752,10 @@ function applyComparisonAxis(m,pane){
  if(m.chart.observed||pane.chart.type==='heikin'||!groupComparison(pane))return
  // Raw price coordinates and raw OHLC are never transformed. Only the axis
  // labels and the mapped comparison price use the shared observed base.
- m.chart.setStyles({yAxis:{type:'normal'},candle:{priceMark:{last:{text:{show:false}}}},crosshair:{horizontal:{text:{show:false}}}})
+ // Auto-sizing the comparison axis feeds its label width back into the
+ // visible-bar count, which can repeatedly change the visible comparison base.
+ // Reserve a stable axis gutter only on charts using a common comparison base.
+ m.chart.setStyles({yAxis:{type:'normal',size:96},candle:{priceMark:{last:{text:{show:false}}}},crosshair:{horizontal:{text:{show:false}}}})
  const name='PE_COMPARE_AXIS_'+charts.indexOf(m)
  klinecharts.registerYAxis({name,createTicks:({defaultTicks})=>pane.comparisonView?comparisonTicks(defaultTicks,m.comparisonBase?.primary,pane.comparisonView.format):defaultTicks})
  m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name}})
@@ -896,7 +899,7 @@ function reconfigureComparisons(i){
  for(const c of m.comparisons??[]){m.chart.removeIndicator(c.id,c.name);c.rail?.remove()}
  m.comparisons=[];m.comparisonBase=null;m.comparisonRangeKey=null
  if(!groupComparison(p)){
-  m.chart.setStyles(rendererStyles(effectiveColors(p.chart,palette(p.chart))));m.chart.setStyles({candle:{priceMark:{last:{text:{show:true}}}},crosshair:{horizontal:{text:{show:true}}}})
+  m.chart.setStyles(rendererStyles(effectiveColors(p.chart,palette(p.chart))));m.chart.setStyles({yAxis:{size:'auto'},candle:{priceMark:{last:{text:{show:true}}}},crosshair:{horizontal:{text:{show:true}}}})
   m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name:p.chart.scale==='indexed100'?'PE_INDEX_'+i:'default'}})
  }
  mountComparisons(m,p,i);m.chart.setBarSpace(barSpace)
