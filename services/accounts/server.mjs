@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { isIP } from 'node:net'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import { openStore } from './store.mjs'
+import {createGoogleLogin} from './google.mjs'
 import { startNotificationBridge } from '../v3/notification-bridge.mjs'
 import { startV3Poll } from '../v3/alerts.mjs'
 import { startReferencePoll } from './reference-alerts.mjs'
@@ -26,7 +27,7 @@ const dummySalt = randomBytes(16)
 const dummyPassword = randomBytes(64)
 
 const routes = new Map([
-  ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'],
+  ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['google-start','GET'], ['google-callback','GET'],
   ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
@@ -102,12 +103,13 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137] }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], googleConfig={} }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   if(!Array.isArray(walletChainIds)||!walletChainIds.length||walletChainIds.some(x=>!Number.isSafeInteger(x)||x<=0))throw Error('Invalid wallet chain configuration')
   const secure = protocol === 'https:'
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
+  const google=createGoogleLogin({origin,now,...googleConfig})
   const store = openStore(database)
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
   const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,{marketFetcher}):null
@@ -189,7 +191,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       return failure(res, 403, 'invalid_host', { Connection: 'close' })
     }
     const path = req.url
-    const route = path.startsWith(apiPath) ? path.slice(apiPath.length) : ''
+    const callback=path.startsWith(apiPath+'google-callback?')
+    const route = callback?'google-callback':path.startsWith(apiPath) ? path.slice(apiPath.length) : ''
     const methods = routes.get(route)
     if (!methods) {
       // Only an explicitly allowlisted static asset can use a cache-version query.
@@ -232,7 +235,23 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       ip = supplied
     }
     if (!apiLimit('ip:' + ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
-    if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration})
+    if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration,googleEnabled:google.enabled})
+    if(route==='google-start'||route==='google-callback'){
+      res.setHeader('Referrer-Policy','no-referrer')
+      if(!google.enabled)return failure(res,503,'google_unavailable')
+      if(!authLimit('google-ip:'+ip,30,now()))return failure(res,429,'rate_limited')
+      if(route==='google-start'){
+        try{const attempt=google.begin();res.writeHead(302,{'Location':attempt.url,'Set-Cookie':attempt.cookie});return res.end()}catch{return failure(res,429,'rate_limited')}
+      }
+      const clear=google.clearCookie()
+      try{
+        const identity=await google.finish(new URL(path,origin).searchParams,req.headers.cookie)
+        const id=store.googleAccount(identity.subject,'google:'+hash(identity.subject),identity.email,randomBytes(16),randomBytes(64))
+        const previous=sessionToken(req,cookieName);if(previous)store.endSession(hash(previous))
+        const token=randomBytes(32).toString('base64url');store.startSession(hash(token),id,now(),sessionTTL)
+        res.writeHead(303,{'Location':'/','Set-Cookie':[clear,cookie(token,Math.ceil(sessionTTL/1000))]});return res.end()
+      }catch{res.writeHead(303,{'Location':'/?google_login=failed','Set-Cookie':clear});return res.end()}
+    }
     if(route==='wallet-challenge'||route==='wallet-verify')return walletAuthenticate(req,res,route,ip)
     if (route === 'register' || route === 'login') return authenticate(req, res, route, ip)
 
@@ -241,7 +260,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!account) return failure(res, 401, 'sign_in_required')
     if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
     const binding = bindingFor(token)
-    if (route === 'session') return respond(res,200,{username:account.address??account.username,...(account.address?{address:account.address,authType:'wallet'}:{}),binding})
+    if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:'wallet'}:account.google_subject?{authType:'google'}:{}),binding})
     // Bind an open page to its session, even if another tab changes the cookie.
     if (req.headers['x-charts-session'] !== binding) return failure(res, 403, 'session_changed')
     if (route === 'logout') {
@@ -330,7 +349,7 @@ export async function startAccounts({
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
     const secret=process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET
-    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     let bridge
     try{if(secret)bridge=await startNotificationBridge(v3Alerts,{secret,port:Number(process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT||8798)})}catch(e){close();throw e}

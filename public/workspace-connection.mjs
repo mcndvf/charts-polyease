@@ -13,7 +13,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  const setSession=next=>{
   cleanup?.();cleanup=null;session=next;onSession(null)
   const address=next?.address
-  button.textContent=address?address.slice(0,6)+'…'+address.slice(-4):next?.username??t('连接钱包')
+  button.textContent=address?address.slice(0,6)+'…'+address.slice(-4):next?.authType==='google'&&next.username.length>18?next.username.slice(0,15)+'…':next?.username??t('连接钱包')
   button.title=next?(address??next.username)+' · '+t('账户与同步'):t('连接钱包')
   button.setAttribute('aria-label',next?t('账户与同步')+' · '+(address??next.username):t('连接钱包'))
   button.dataset.authenticated=String(!!next)
@@ -36,8 +36,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(wallets&&config)return
   loadingWallets=(async()=>{
    const moduleURL='/account/wallet.mjs'
-   if(!wallets){wallets=await import(moduleURL);wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}
-   config=await request('wallet-config')
+   await Promise.allSettled([request('wallet-config').then(value=>{config=value}),!wallets?import(moduleURL).then(value=>{wallets=value;wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}):Promise.resolve()])
   })().catch(()=>{}).finally(()=>{loadingWallets=null;if(dialog.open)paint()})
   return loadingWallets
  }
@@ -109,6 +108,8 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    const choices=wallets?.walletChoices()??[]
    if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),true,!config)}
    else action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
+   action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled)
+   if(config&&!config.googleEnabled){const hint=document.createElement('small');hint.className='muted';hint.textContent=t('Google 登录暂未启用。');body.append(hint)}
    action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})
   }
   action('connection-market',isConnected()?'断开行情':'仅查看实时行情',()=>{dialog.close();void(isConnected()?disconnectMarket():connectMarket())})
@@ -122,6 +123,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  }
  document.getElementById('connection-close').onclick=()=>dialog.close()
  setSession(null)
+ const returnURL=new URL(location.href);if(returnURL.searchParams.get('google_login')==='failed'){returnURL.searchParams.delete('google_login');history.replaceState(null,'',returnURL);notice(t('Google 登录失败或已取消，请重试。'),true)}
  void restore()
  addEventListener('pageshow',e=>{if(e.persisted)void restore()})
  addEventListener('focus',()=>{void restore()})

@@ -261,3 +261,55 @@ test('wallet SIWE shares workspace by verified signer, rejects replay, wrong sig
  assert.equal((await verify(c.data.message,sig)).status,401)
  assert.equal((await request('login',{method:'POST',body:{username:a.address,password}})).status,400)
 })
+
+test('Google OAuth is disabled without configured credentials',async t=>{
+ const {request}=fixture(t,{secure:true})
+ assert.equal((await request('wallet-config')).data.googleEnabled,false)
+ assert.equal((await request('google-start')).status,503)
+ assert.equal((await request('google-callback?state=invalid&code=x')).status,503)
+})
+
+test('Google OAuth verifies state, PKCE, signed identity and isolates account workspaces',async t=>{
+ const {generateKeyPairSync,sign,createHash}=await import('node:crypto')
+ const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+ const key={...publicKey.export({format:'jwk'}),kid:'test-key',alg:'RS256',use:'sig'}
+ const clientId='fixture.apps.googleusercontent.com',clientSecret='fixture-only'
+ let authorization,subject='google-test-1',email='test@example.invalid',claimOverrides={},exchanges=0
+ const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+ const fetcher=async(url,opts)=>{
+  if(url==='https://www.googleapis.com/oauth2/v3/certs')return Response.json({keys:[key]})
+  assert.equal(url,'https://oauth2.googleapis.com/token');exchanges++
+  assert.equal(opts.body.get('client_id'),clientId);assert.equal(opts.body.get('client_secret'),clientSecret)
+  assert.equal(createHash('sha256').update(opts.body.get('code_verifier')).digest('base64url'),authorization.searchParams.get('code_challenge'))
+  const header=encode({alg:'RS256',kid:key.kid}),sec=Math.floor(Date.now()/1000)
+  const claims=encode({iss:'https://accounts.google.com',aud:clientId,iat:sec,exp:sec+300,sub:subject,email,email_verified:true,nonce:authorization.searchParams.get('nonce'),...claimOverrides})
+  const input=header+'.'+claims
+  return Response.json({id_token:input+'.'+sign('RSA-SHA256',Buffer.from(input),privateKey).toString('base64url')})
+ }
+ const {request,signIn}=fixture(t,{secure:true,googleConfig:{clientId,clientSecret,fetcher}})
+ const legacy=await signIn('legacy')
+ async function begin(){
+  const r=await request('google-start');assert.equal(r.status,302);authorization=new URL(r.headers.Location)
+  assert.equal(authorization.searchParams.get('scope'),'openid email');assert.equal(authorization.searchParams.get('code_challenge_method'),'S256')
+  assert.match(r.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Lax/)
+  return {state:authorization.searchParams.get('state'),cookie:r.headers['Set-Cookie'].split(';')[0]}
+ }
+ const callback=(a,cookie=a.cookie)=>request('google-callback?state='+a.state+'&code=fixture',{headers:{cookie}})
+ async function login(){
+  const a=await begin(),r=await callback(a);assert.equal(r.headers.Location,'/')
+  assert.equal(r.status,303);const cookie=r.headers['Set-Cookie'][1].split(';')[0]
+  const s=await request('session',{headers:{cookie}});assert.equal(s.data.authType,'google');assert.equal(s.data.username,email);assert.equal(s.data.address,undefined)
+  return {cookie,binding:s.data.binding}
+ }
+ assert.equal((await request('wallet-config')).data.googleEnabled,true)
+ const invalid=await begin();assert.equal((await callback(invalid,'')).headers.Location,'/?google_login=failed');assert.equal(exchanges,0)
+ const rejected=await begin();claimOverrides={aud:'wrong'};assert.equal((await callback(rejected)).headers.Location,'/?google_login=failed');claimOverrides={}
+ assert.equal((await callback(rejected)).headers.Location,'/?google_login=failed');assert.equal(exchanges,1)
+ const wrongNonce=await begin();claimOverrides={nonce:'bad'};assert.equal((await callback(wrongNonce)).headers.Location,'/?google_login=failed');claimOverrides={}
+ const first=await login();assert.equal((await request('workspace',{method:'PUT',auth:first,body:{revision:0,workspace}})).status,200)
+ email='updated@example.invalid';const sameAccount=await login();assert.equal((await request('workspace',{auth:sameAccount})).data.revision,1)
+ subject='google-test-2';const second=await login();assert.equal((await request('workspace',{auth:second})).data.revision,0)
+ assert.equal((await request('workspace',{auth:legacy})).data.revision,0)
+ assert.equal((await request('logout',{method:'POST',auth:second})).status,200)
+ assert.equal((await request('session',{auth:second})).status,401)
+})

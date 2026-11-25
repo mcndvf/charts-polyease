@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>账户与同步 · Charts</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css?v=wallet-login-2">
-  <script type="module" src="/account-page.bundle.js?v=c691964b4b67a2089815"></script>
+  <script type="module" src="/account-page.bundle.js?v=53e22e8074889da547d6"></script>
 </head>
 <body>
   <header>
@@ -23,6 +23,7 @@
       <p id="wallet-unavailable" hidden>未发现浏览器钱包。请安装钱包扩展，或在手机钱包内置浏览器打开此页面。</p>
       <p>登录后可保存或加载云端工作区，不会自动覆盖当前设备上的布局。</p>
     </section>
+    <section id="google-login" hidden><button id="google-sign-in" type="button">使用 Google 账号登录</button><p id="google-unavailable" class="muted" hidden>Google 登录暂未启用。</p></section>
     <details id="legacy-login" hidden><summary>已有 Charts 密码账户</summary>
       <form id="credentials" class="controls" method="post">
         <label>用户名 <input name="username" autocomplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" maxlength="32"></label>

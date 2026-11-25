@@ -42,6 +42,7 @@ function setSession(next) {
   $('save').textContent = uiText('保存浏览器工作区到账户')
   $('wallet-login').hidden=Boolean(session)
   $('legacy-login').hidden=Boolean(session)
+  $('google-login').hidden=Boolean(session)
   form.querySelector('[value=register]').hidden=!walletConfig?.legacyRegistration
   $('legacy-login').open=!!walletConfig?.legacyRegistration
   workspace.hidden = !session
@@ -143,6 +144,8 @@ function refreshWalletChoices(){
  if(choices.some(w=>w.id===old))select.value=old
  $('wallet-sign-in').disabled=busy||!walletConfig||!choices.length
  $('wallet-unavailable').hidden=!!choices.length
+ $('google-sign-in').disabled=busy||!walletConfig?.googleEnabled
+ $('google-unavailable').hidden=!walletConfig||!!walletConfig.googleEnabled
 }
 function observeWallet(provider,address){
  const changed=accounts=>{
@@ -165,6 +168,7 @@ $('wallet-sign-in').onclick=()=>run(async()=>{
   setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(chosen.provider,next.address);status(uiText('已登录。'))
  }catch(e){if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
 })
+$('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}
 subscribeWallets(refreshWalletChoices)
 run(async () => {
   walletConfig=await request('wallet-config')
@@ -182,7 +186,7 @@ run(async () => {
       }
     }
   }
-  catch(error){if(error.message!=='sign_in_required')throw error;setSession(null);status(uiText('请选择钱包登录。'))}
+  catch(error){if(error.message!=='sign_in_required')throw error;setSession(null);status(uiText('请选择登录方式。'))}
 })
 
 async function refreshReference(expected=session) {

@@ -1,5 +1,9 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "使用 Google 账号登录":["Sign in with Google","使用 Google 帳號登入"],
+ "Google 登录暂未启用。":["Google sign-in is not enabled yet.","Google 登入暫未啟用。"],
+ "Google 登录失败或已取消，请重试。":["Google sign-in failed or was cancelled. Please try again.","Google 登入失敗或已取消，請重試。"],
+ "请选择登录方式。":["Choose a sign-in method.","請選擇登入方式。"],
  "Hyperliquid 实时行情与加密货币高级图表 | PolyEase Charts":["Hyperliquid Real-Time Crypto Charts & Technical Analysis | PolyEase Charts", "Hyperliquid 即時行情與加密貨幣進階圖表 | PolyEase Charts", "Hyperliquid 实时行情与加密货币高级图表 | PolyEase Charts"],
  "Crypto Order Flow &amp; Market Analysis | PolyEase Charts":["Crypto Order Flow & Market Analysis | PolyEase Charts", "加密貨幣訂單流與市場分析 | PolyEase Charts", "加密货币订单流与市场分析 | PolyEase Charts"],
  "ECB 欧元参考汇率与外汇数据 | PolyEase Charts":["ECB Euro Reference Exchange Rates & Forex Data | PolyEase Charts", "ECB 歐元參考匯率與外匯資料 | PolyEase Charts", "ECB 欧元参考汇率与外汇数据 | PolyEase Charts"],

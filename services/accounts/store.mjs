@@ -14,6 +14,9 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS wallet_identities (
       address TEXT PRIMARY KEY, account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS google_identities (
+      subject TEXT PRIMARY KEY, account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id), email TEXT
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS wallet_challenges (
       nonce TEXT PRIMARY KEY, address TEXT NOT NULL, message TEXT NOT NULL, expires INTEGER NOT NULL
     ) STRICT;
@@ -32,13 +35,16 @@ export function openStore(path) {
   const expireSessions = db.prepare('DELETE FROM sessions WHERE expires <= ?')
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?')
   const getSession = db.prepare(`
-    SELECT accounts.id, accounts.username, wallet_identities.address AS address FROM sessions
-    JOIN accounts ON accounts.id = sessions.account_id LEFT JOIN wallet_identities ON wallet_identities.account_id=accounts.id WHERE token = ? AND expires > ?
+    SELECT accounts.id, accounts.username, wallet_identities.address AS address, google_identities.subject AS google_subject, google_identities.email AS google_email FROM sessions
+    JOIN accounts ON accounts.id = sessions.account_id LEFT JOIN wallet_identities ON wallet_identities.account_id=accounts.id LEFT JOIN google_identities ON google_identities.account_id=accounts.id WHERE token = ? AND expires > ?
   `)
   const getWorkspace = db.prepare('SELECT revision, json FROM workspaces WHERE account_id = ?')
   const createWorkspace = db.prepare('INSERT INTO workspaces VALUES (?, 1, ?) ON CONFLICT DO NOTHING')
   const updateWorkspace = db.prepare('UPDATE workspaces SET revision = revision + 1, json = ? WHERE account_id = ? AND revision = ?')
 
+  const getGoogle=db.prepare('SELECT account_id FROM google_identities WHERE subject=?')
+  const insertGoogle=db.prepare('INSERT INTO google_identities VALUES (?,?,?)')
+  const updateGoogle=db.prepare('UPDATE google_identities SET email=? WHERE subject=?')
   const walletAccount=db.prepare('SELECT account_id FROM wallet_identities WHERE address=?')
   const insertWallet=db.prepare('INSERT INTO wallet_identities VALUES (?,?)')
   const issueChallenge=db.prepare('INSERT INTO wallet_challenges VALUES (?,?,?,?)')
@@ -64,6 +70,10 @@ export function openStore(path) {
         if(id===undefined){const r=insertAccount.run('wallet:'+address,salt,disabledPassword);id=Number(r.lastInsertRowid);insertWallet.run(address,id)}
         db.exec('COMMIT');return Number(id)
       }catch(e){db.exec('ROLLBACK');throw e}
+    },
+    googleAccount(subject,username,email,salt,disabledPassword){
+      db.exec('BEGIN IMMEDIATE')
+      try{let id=getGoogle.get(subject)?.account_id; if(id===undefined){const r=insertAccount.run(username,salt,disabledPassword);if(r.changes!==1)throw Error('google_account_conflict');id=Number(r.lastInsertRowid);insertGoogle.run(subject,id,email)}else updateGoogle.run(email,subject);db.exec('COMMIT');return Number(id)}catch(e){db.exec('ROLLBACK');throw e}
     },
     issueWalletChallenge(nonce,address,message,expires,now){
       pruneChallenges.run(now)
