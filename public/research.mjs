@@ -1,0 +1,137 @@
+import { candleState, intervals, market, summarizeBars, validBar } from './market.mjs'
+import { calculateIndicator, INDICATOR_VERSION } from './indicators.mjs'
+
+export const SNAPSHOT_VERSION = 1
+export const BACKTEST_VERSION = '1.0.0'
+
+function freeze(value) {
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach(freeze)
+    Object.freeze(value)
+  }
+  return value
+}
+
+export async function createSnapshot(spec, sourceRows, {
+  capturedAt, source, retrievedAt = null, rejected = 0, duplicates = 0,
+}) {
+  if (typeof spec.coin !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(spec.coin) ||
+      !Object.hasOwn(intervals, spec.period)) throw new Error('快照市场或周期无效')
+  if (!Number.isSafeInteger(capturedAt) || !['browser', 'file'].includes(source)) {
+    throw new Error('快照来源或捕获时间无效')
+  }
+  const interval = intervals[spec.period]
+  const bars = sourceRows.map(row => {
+    if (!row || !validBar(row)) throw new Error('存在无效 OHLCV 记录')
+    const { timestamp, open, high, low, close, volume } = row
+    const closeTime = timestamp + interval - 1
+    if (closeTime > 8.64e15 || (row.closeTime !== undefined && row.closeTime !== closeTime)) {
+      throw new Error('蜡烛结束毫秒与周期不符')
+    }
+    if (timestamp > capturedAt) throw new Error('历史文件包含未来开盘记录')
+    return { timestamp, closeTime, open, high, low, close, volume }
+  })
+  bars.sort((a, b) => a.timestamp - b.timestamp)
+  for (let i = 1; i < bars.length; i++) {
+    if (bars[i].timestamp - bars[i - 1].timestamp < interval) throw new Error('蜡烛时间重复或区间重叠')
+  }
+  const rows = bars.filter(row => candleState(row, capturedAt) === 'elapsed')
+  if (!rows.length) throw new Error('没有已结束的蜡烛区间')
+  const metadata = {
+    schemaVersion: SNAPSHOT_VERSION, indicatorVersion: INDICATOR_VERSION,
+    market: market(spec.coin), period: spec.period, interval, timeZone: 'UTC',
+    source, capturedAt, retrievedAt, rejected, duplicates,
+    finality: 'interval-elapsed-at-capture', excludedOpenBars: bars.length - rows.length,
+    firstOpen: rows[0].timestamp, lastClose: rows.at(-1).closeTime, rowCount: rows.length,
+    gaps: summarizeBars(rows, interval),
+  }
+  const payload = new TextEncoder().encode(JSON.stringify({ metadata, rows }))
+  const hash = await crypto.subtle.digest('SHA-256', payload)
+  const id = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+  return freeze({ id, metadata, rows })
+}
+
+export function screenSnapshots(snapshots) {
+  return snapshots.map(snapshot => {
+    const { interval, market, period, lastClose, gaps } = snapshot.metadata
+    const rows = snapshot.rows
+    return {
+      id: snapshot.id, market: market.id, period, lastClose, gapCount: gaps.length,
+      close: rows.at(-1).close,
+      sma: calculateIndicator(rows, 'SMA', [20], interval).at(-1).p0,
+      rsi: calculateIndicator(rows, 'RSI', [14], interval).at(-1).p0,
+      volume: calculateIndicator(rows, 'VOL', [], interval).at(-1).volume,
+    }
+  }).sort((a, b) => (b.rsi ?? -1) - (a.rsi ?? -1) ||
+    (a.market < b.market ? -1 : a.market > b.market ? 1 : 0) || b.lastClose - a.lastClose)
+}
+
+export function replaySeries(snapshot) {
+  const { rows, metadata } = snapshot
+  return Object.fromEntries(['SMA', 'EMA', 'RSI', 'MACD', 'ATR', 'VOL'].map(name =>
+    [name, calculateIndicator(rows, name, undefined, metadata.interval)]))
+}
+
+export function runBacktest(snapshot, settings) {
+  const { fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity } = settings
+  if (!Number.isInteger(fast) || !Number.isInteger(slow) || fast < 1 || slow <= fast || slow > 10_000 ||
+      ![feeBps, slippageBps].every(value => Number.isFinite(value) && value >= 0 && value <= 1000) ||
+      ![stopPct, targetPct].every(value => Number.isFinite(value) && value >= 0 && value < 100) ||
+      !['reject', 'stop-first', 'target-first'].includes(ambiguity)) {
+    throw new Error('回测参数无效')
+  }
+  if (snapshot.metadata.gaps.length) throw new Error('快照含时间缺口，无法回测')
+  const rows = snapshot.rows
+  if (rows.length < slow + 2) throw new Error(`至少需要 ${slow + 2} 根已结束蜡烛`)
+  const averages = calculateIndicator(rows, 'SMA', [fast, slow], snapshot.metadata.interval)
+  const feeRate = feeBps / 10_000
+  const slippage = slippageBps / 10_000
+  const trades = []
+  let position
+  let pending
+  let ambiguousBars = 0
+
+  function close(price, row, reason) {
+    const exit = price * (1 - slippage)
+    const exitFee = exit * feeRate
+    trades.push({
+      ...position, exitTime: row.timestamp, exit, exitFee, reason, net: exit - position.entry - position.entryFee - exitFee,
+    })
+    position = undefined
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (pending === 'exit') close(row.open, row, 'cross')
+    if (pending === 'entry') {
+      const entry = row.open * (1 + slippage)
+      position = { entry, entryTime: row.timestamp, entryFee: entry * feeRate }
+    }
+    pending = undefined
+    if (position) {
+      const stop = stopPct ? position.entry * (1 - stopPct / 100) : -Infinity
+      const target = targetPct ? position.entry * (1 + targetPct / 100) : Infinity
+      if (row.open <= stop) close(row.open, row, 'stop-open')
+      else if (row.open >= target) close(row.open, row, 'target-open')
+      else if (row.low <= stop && row.high >= target) {
+        ambiguousBars++
+        if (ambiguity === 'reject') throw new Error(`同根蜡烛同时触及止损与止盈 · ${new Date(row.timestamp).toISOString()}`)
+        if (ambiguity === 'stop-first') close(stop, row, 'stop-first')
+        else close(target, row, 'target-first')
+      } else if (row.low <= stop) close(stop, row, 'stop')
+      else if (row.high >= target) close(target, row, 'target')
+    }
+    const previous = averages[i - 1]
+    const current = averages[i]
+    if (previous?.p1 === undefined || current.p1 === undefined) continue
+    if (!position && previous.p0 <= previous.p1 && current.p0 > current.p1) pending = 'entry'
+    if (position && previous.p0 >= previous.p1 && current.p0 < current.p1) pending = 'exit'
+  }
+  return freeze({
+    metadata: { backtestVersion: BACKTEST_VERSION, indicatorVersion: INDICATOR_VERSION,
+      snapshotId: snapshot.id, settings: { fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity } },
+    trades, ambiguousBars, realized: trades.reduce((sum, trade) => sum + trade.net, 0),
+    openPosition: position ? { ...position, markedAt: rows.at(-1).closeTime, mark: rows.at(-1).close,
+      unrealized: rows.at(-1).close - position.entry - position.entryFee } : null,
+    pendingAtEnd: pending ?? null,
+  })
+}

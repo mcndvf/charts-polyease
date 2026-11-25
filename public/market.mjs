@@ -1,0 +1,120 @@
+export const intervals = Object.freeze({
+  '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000,
+  '4h': 14_400_000, '1d': 86_400_000, '1w': 604_800_000,
+})
+
+export const seedCoins = Object.freeze(['BTC', 'ETH', 'SOL', 'HYPE'])
+
+export function market(coin) {
+  return { id: `HYPERLIQUID:PERP:${coin}:USD:TRADE`, coin, venue: 'Hyperliquid',
+    type: 'PERP', quote: 'USD', priceType: 'TRADE' }
+}
+
+export function seriesKey({ coin, period }) {
+  return `${market(coin).id}|${period}`
+}
+
+export function importCandidates(token, known) {
+  // Canonical IDs preserve the exchange symbol, including a possible namespace.
+  if (/^HYPERLIQUID:PERP:.*:USD:TRADE$/i.test(token)) {
+    const exact = token.slice('HYPERLIQUID:PERP:'.length, -':USD:TRADE'.length)
+    return known.has(exact) ? [{ coin: exact, match: 'canonical' }] : []
+  }
+
+  const suggestions = new Map()
+  const add = (symbol, match) => {
+    for (const coin of known) {
+      if (coin.toUpperCase() === symbol.toUpperCase() && !suggestions.has(coin)) {
+        suggestions.set(coin, { coin, match })
+      }
+    }
+  }
+  add(token, 'symbol')
+  const alias = token.slice(token.lastIndexOf(':') + 1).replace(/(?:\.P|-PERP)$/i, '')
+  if (alias !== token) add(alias, 'alias')
+  const base = alias.match(/^(.+?)[-_/]?(?:USDT|USDC|USD)$/i)
+  if (base) add(base[1], 'alias')
+  return [...suggestions.values()]
+}
+
+function numeric(value) {
+  if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return NaN
+  return Number(value)
+}
+
+export function validBar({ timestamp, open, high, low, close, volume }) {
+  return Number.isSafeInteger(timestamp) && timestamp >= 0 && timestamp <= 8.64e15 &&
+    [open, high, low, close, volume].every(Number.isFinite) &&
+    low > 0 && low <= Math.min(open, close) && high >= Math.max(open, close) && volume >= 0
+}
+
+export function normalizeCandle(raw, { coin, period }) {
+  if (!raw || raw.s !== coin || raw.i !== period || !Object.hasOwn(intervals, period)) return null
+  const row = {
+    timestamp: numeric(raw.t), closeTime: numeric(raw.T),
+    open: numeric(raw.o), high: numeric(raw.h), low: numeric(raw.l),
+    close: numeric(raw.c), volume: numeric(raw.v),
+  }
+  // T is the inclusive end of the exchange's interval in Unix milliseconds.
+  return validBar(row) && row.closeTime - row.timestamp === intervals[period] - 1 ? row : null
+}
+
+export function normalizeHistory(raw, spec) {
+  if (!Array.isArray(raw)) throw new Error('无有效历史行情')
+  const byTime = new Map()
+  let rejected = 0
+  let duplicates = 0
+  for (const item of raw) {
+    const row = normalizeCandle(item, spec)
+    if (!row) {
+      rejected++
+      continue
+    }
+    if (byTime.has(row.timestamp)) duplicates++
+    byTime.set(row.timestamp, row)
+  }
+  return { rows: [...byTime.values()].sort((a, b) => a.timestamp - b.timestamp), rejected, duplicates }
+}
+
+export function summarizeBars(rows, interval) {
+  const gaps = []
+  for (let i = 1; i < rows.length; i++) {
+    const expected = rows[i - 1].timestamp + interval
+    const actual = rows[i].timestamp
+    if (actual !== expected) {
+      // A shifted boundary and an integer number of skipped bars are different anomalies.
+      gaps.push({ expected, actual, missing: (actual - expected) % interval === 0
+        ? Math.max(0, (actual - expected) / interval) : null })
+    }
+  }
+  return gaps
+}
+
+export function candleState(row, now) {
+  return now > row.closeTime ? 'elapsed' : 'open'
+}
+
+// Replay and backtest exclude running candles at capture time. Indicators reset
+// across an observed gap so their lookback never crosses missing observations.
+export function lowerBound(rows, timestamp) {
+  let lo = 0
+  let hi = rows.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (rows[mid].timestamp < timestamp) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+export function containingIndex(rows, timestamp, interval) {
+  const next = lowerBound(rows, timestamp)
+  if (rows[next]?.timestamp === timestamp) return next
+  return next > 0 && timestamp < rows[next - 1].timestamp + interval ? next - 1 : -1
+}
+
+export function mergeHistory(rows, live) {
+  const byTime = new Map(rows.map(row => [row.timestamp, row]))
+  for (const row of live) byTime.set(row.timestamp, row)
+  return [...byTime.values()].sort((a, b) => a.timestamp - b.timestamp)
+}
