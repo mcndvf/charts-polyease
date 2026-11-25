@@ -23,3 +23,19 @@ export function compileDraft(raw){
  const rule={id:'ai-draft',revision:1,evaluationMode:'confirmed',expression:{op:raw.mode,children}};
  validateRule(rule);return {status:'draft',rule,requiresConfirmation:true};
 }
+
+// Precisely stated threshold clauses do not need model inference.
+// Match the entire input: never silently discard unknown words or clauses.
+export function explicitRuleDraft(question){
+ const q=question.trim();
+ const clauses=q.split(/\s+(?:and|AND|且|并且)\s+|(?:并且|且)/u);
+ if(!clauses.length||clauses.length>6)return null;
+ const conditions=[];
+ for(const clause of clauses){
+  const m=/^(1m|5m|15m|1h|4h|1d)\s+(RSI|EMA|SMA|ATR)\s+(?:length\s+)?(\d{1,3})\s+(above|below|crosses above|crosses below|>=|<=|>|<)\s+(-?\d+(?:\.\d+)?)$/i.exec(clause.trim());
+  if(!m)return null;
+  const ops={above:'gt',below:'lt','crosses above':'crossUp','crosses below':'crossDown','>':'gt','<':'lt','>=':'gte','<=':'lte'};
+  conditions.push({period:m[1].toLowerCase(),field:m[2].toUpperCase(),length:Number(m[3]),op:ops[m[4].toLowerCase()],threshold:Number(m[5])});
+ }
+ try{return {...compileDraft({status:'draft',mode:'and',conditions}),planner:'explicit-rule-parser'}}catch{return null}
+}

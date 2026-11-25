@@ -1,4 +1,4 @@
-import {compileDraft,draftSchema,draftSystem} from '../v3/ai.mjs';
+import {compileDraft,draftSchema,draftSystem,explicitRuleDraft} from '../v3/ai.mjs';
 import {OPERATIONS} from '../../public/ai/engine.mjs';
 import {STUDY_OPERATIONS} from '../../public/ai/study.mjs';
 const allowed=new Set([...OPERATIONS,...STUDY_OPERATIONS,'unknown']);
@@ -22,13 +22,14 @@ export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
   if(active||count>=20)throw Error('ai_busy');
   const explicit=ruleDraft?null:explicitStudyOperation(question);
   count++;
+  if(ruleDraft){const precise=explicitRuleDraft(question);if(precise)return {...precise,model:MODEL}}
   if(explicit)return {model:MODEL,planner:'explicit-task-router',op:explicit,requiresConfirmation:true,scope:'Local multi-asset research; user confirms operation and settings'};
   active=true;
   try{
    const r=await fetcher('http://127.0.0.1:8794/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(12000),body:JSON.stringify({messages:[{role:'system',content:ruleDraft?draftSystem:system},{role:'user',content:question}],temperature:0,max_tokens:ruleDraft?600:32,response_format:{type:'json_schema',json_schema:{name:'plan',schema:ruleDraft?draftSchema:schema}}})});
    if(!r.ok)throw Error('ai_unavailable');const raw=await r.json();
    const plan=JSON.parse(raw.choices?.[0]?.message?.content??'null');
-   if(ruleDraft)return {...compileDraft(plan),model:MODEL};
+   if(ruleDraft){try{return {...compileDraft(plan),model:MODEL}}catch{return {status:"unsupported",requiresConfirmation:true,model:MODEL,reason:"invalid_model_output"}}}
    if(!plan||Object.keys(plan).length!==1||!allowed.has(plan.op))throw Error('invalid_plan');
    return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations or browser-direct completed Crypto candle closes; or local multi-asset screening and walk-forward backtest; market and window selected by user'};
   }finally{active=false}

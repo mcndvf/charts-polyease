@@ -198,7 +198,7 @@ $('aiDraft').onclick=async()=>{
  if(d.status!=='draft')throw Error(lang==='en'?'Unsupported or ambiguous rule':lang==='zh-Hant'?'條件未支援或有歧義':'条件不支持或有歧义');
  $('customRule').value=JSON.stringify(d.rule.expression,null,2);$('customTitle').parentElement.open=true;
  $('customEnabled').checked=false;
- $('aiStatus').textContent=d.model+' · '+(lang==='en'?'Review JSON and explicitly select Use custom rule':lang==='zh-Hant'?'核對 JSON 後自行勾選使用自訂規則':'核对 JSON 后自行勾选使用自定义规则');
+ $('aiStatus').textContent=(d.planner==='explicit-rule-parser'?(lang==='en'?'Explicit rule parser':lang==='zh-Hant'?'明確規則解析':'明确规则解析'):d.model)+' · '+(lang==='en'?'Review JSON and explicitly select Use custom rule':lang==='zh-Hant'?'核對 JSON 後自行勾選使用自訂規則':'核对 JSON 后自行勾选使用自定义规则');
  }catch(e){$('aiStatus').textContent=e.message}finally{$('aiDraft').disabled=false}
 };
 

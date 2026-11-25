@@ -118,3 +118,11 @@ test('revision is CAS-protected, pauses and preserves event; journal has indepen
  assert.equal(s.note(2,e.id,0,'bad'),null);assert.equal(s.note(1,e.id,0,'review').revision,1);
  assert.equal(s.note(1,e.id,0,'conflict'),null);assert.equal(s.event(1,e.id).note.note,'review');db.close();
 });
+import {explicitRuleDraft} from '../services/v3/ai.mjs';
+test('explicit natural language threshold is deterministic, unknown text never silently dropped',()=>{
+ const result=explicitRuleDraft('4h RSI length 14 above 40');
+ assert.equal(result.rule.expression.children[0].left.period,'4h');
+ assert.equal(result.rule.expression.children[0].right.value,40);
+ assert.equal(explicitRuleDraft('4h RSI length 14 above 40 and something else'),null);
+ assert.equal(explicitRuleDraft('4h RSI length 14 crosses above 40 and 1h EMA length 20 below 100').rule.expression.children.length,2);
+});
