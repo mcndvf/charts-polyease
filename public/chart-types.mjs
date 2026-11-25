@@ -1,4 +1,5 @@
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
+import {DIRECTION_PALETTES} from './chart-palette.mjs'
 import {TIME_PRESENTATIONS} from './time-renderer.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
 // ChartSpec v2: time-based price presentation, not a different execution feed.
@@ -10,7 +11,7 @@ export const CHART_TYPES=Object.freeze({
 });
 export const DEFAULT_CHART=Object.freeze({type:'candles',scale:'normal',side:'right',reverse:false});
 export function validChartSpec(s){
- return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['type','scale','side','reverse','up','down','line','event','haIndicators','baselinePrice','baselinePosition','indexBase'].includes(k))&&Object.hasOwn(CHART_TYPES,s.type)&&['normal','percentage','log','indexed100'].includes(s.scale)&&['left','right'].includes(s.side)&&typeof s.reverse==='boolean'&&(!Object.hasOwn(s,'event')||validEventSettings(s.event))&&(!Object.hasOwn(s,'haIndicators')||['off','displayed','raw'].includes(s.haIndicators))&&(!Object.hasOwn(s,'baselinePrice')||s.baselinePrice===null||Number.isFinite(s.baselinePrice)&&s.baselinePrice>0)&&(!Object.hasOwn(s,'baselinePosition')||Number.isFinite(s.baselinePosition)&&s.baselinePosition>=0&&s.baselinePosition<=100)&&(!Object.hasOwn(s,'indexBase')||s.indexBase===null||Number.isFinite(s.indexBase)&&s.indexBase>0)&&(s.scale!=='indexed100'||Number.isFinite(s.indexBase)&&s.indexBase>0)&&['up','down','line'].every(k=>s[k]===undefined||/^#[0-9a-f]{6}$/i.test(s[k]));
+ return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['type','scale','side','reverse','up','down','line','event','haIndicators','baselinePrice','baselinePosition','indexBase','direction'].includes(k))&&(!Object.hasOwn(s,'direction')||DIRECTION_PALETTES.includes(s.direction))&&Object.hasOwn(CHART_TYPES,s.type)&&['normal','percentage','log','indexed100'].includes(s.scale)&&['left','right'].includes(s.side)&&typeof s.reverse==='boolean'&&(!Object.hasOwn(s,'event')||validEventSettings(s.event))&&(!Object.hasOwn(s,'haIndicators')||['off','displayed','raw'].includes(s.haIndicators))&&(!Object.hasOwn(s,'baselinePrice')||s.baselinePrice===null||Number.isFinite(s.baselinePrice)&&s.baselinePrice>0)&&(!Object.hasOwn(s,'baselinePosition')||Number.isFinite(s.baselinePosition)&&s.baselinePosition>=0&&s.baselinePosition<=100)&&(!Object.hasOwn(s,'indexBase')||s.indexBase===null||Number.isFinite(s.indexBase)&&s.indexBase>0)&&(s.scale!=='indexed100'||Number.isFinite(s.indexBase)&&s.indexBase>0)&&['up','down','line'].every(k=>s[k]===undefined||/^#[0-9a-f]{6}$/i.test(s[k]));
 }
 export function chartSpec(s){return validChartSpec(s)?{...s}:{...DEFAULT_CHART}}
 export function rendererStyles(s){

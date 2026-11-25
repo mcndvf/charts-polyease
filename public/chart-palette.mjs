@@ -3,10 +3,15 @@ const themes={
  dark:{bg:'#151b24',panel:'#1c2430',grid:'#252e3a',border:'#364251',text:'#dbe2eb',muted:'#a5b1c0',accent:'#91b9f2',line:'#91b9f2',drawing:'#d0b4e9',poc:'#dfbd76',va:'#90accf',volume:'#8b9fc0',tpo:'#ac98ce',unknown:'#a5b1c0',risk:'#e9939e',reward:'#63c6b0',up:'#63c6b0',down:'#e9939e',blue:'#7db9ed',orange:'#e8ac70',label:'#151b24',series:['#dfbd76','#9db8f4','#d0b4e9','#77c9d1','#e9a779','#b4c889']},
  light:{bg:'#f4f6f8',panel:'#e9edf2',grid:'#e1e6ed',border:'#c4ced9',text:'#253141',muted:'#4d5e71',accent:'#265ca6',line:'#265ca6',drawing:'#7546a1',poc:'#825c11',va:'#43668b',volume:'#536d95',tpo:'#745b97',unknown:'#596777',risk:'#b03c4d',reward:'#00786a',up:'#00786a',down:'#b03c4d',blue:'#1766a5',orange:'#a44e0a',label:'#f4f6f8',series:['#825c11','#305aa5','#7546a1','#08737f','#a44919','#566f24']}
 }
-export const DIRECTION_PALETTES=['standard','reversed','blue-orange']
+// Separate dark/light values preserve readable price labels and thin wicks.
+const extraDirections={
+ 'violet-gold':{dark:['#c8a6ed','#e4bf75'],light:['#7546a1','#825c11']},
+ 'cyan-magenta':{dark:['#64ccd8','#d999d2'],light:['#006d80','#9b3d87']}
+}
+export const DIRECTION_PALETTES=['standard','reversed','blue-orange','violet-gold','cyan-magenta']
 export function chartPalette(theme='dark',direction='standard'){
  const p=themes[theme==='light'?'light':'dark']
- const [up,down]=direction==='reversed'?[p.down,p.up]:direction==='blue-orange'?[p.blue,p.orange]:[p.up,p.down]
+ const [up,down]=direction==='reversed'?[p.down,p.up]:direction==='blue-orange'?[p.blue,p.orange]:Object.hasOwn(extraDirections,direction)?extraDirections[direction][theme==='light'?'light':'dark']:[p.up,p.down]
  return {...p,up,down}
 }
 export function effectiveColors(spec,p){return {...spec,up:spec.up??p.up,down:spec.down??p.down,line:spec.line??p.line}}

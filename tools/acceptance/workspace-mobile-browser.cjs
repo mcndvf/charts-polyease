@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  try{
  const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000)
  const prices=[100,106,103,100,110,108,99,105,102,111],base=Math.floor(Date.now()/3600000)*3600000
- await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='recentTrades')return r.fulfill({json:prices.map((px,i)=>({coin:q.coin??'BTC',tid:i+1,time:base+i*1000+1000,px:String(px),sz:String(i+1),side:i%2?'A':'B'}))});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})})
+ await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='metaAndAssetCtxs'){const universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]})};if(q.type==='recentTrades')return r.fulfill({json:prices.map((px,i)=>({coin:q.coin??'BTC',tid:i+1,time:base+i*1000+1000,px:String(px),sz:String(i+1),side:i%2?'A':'B'}))});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})})
  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
  await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
  await p.route('**/observed-view.mjs',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+'\nconst originalResize=ObservedView.prototype.resize;ObservedView.prototype.resize=function(){window.__observed??=new WeakMap();window.__observed.set(this.root,this);return originalResize.call(this)};'})})
@@ -52,9 +52,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('.pane-more:visible').tap();await p.locator('#chart-context').getByRole('menuitem',{name:'绘图管理',exact:true}).tap();assert.equal(await p.locator('#dialogBody fieldset').count(),1);await p.locator('#dialog button[value=cancel]').tap()
  await more();await p.locator('#chart-settings').tap();assert.ok(await p.locator('#dialog.mobile-settings-sheet').isVisible());assert.equal(await p.locator('#dialogBody fieldset').count(),3)
  await p.locator('#dialogBody input[type=color]').first().fill('#123456');await p.locator('#confirm').tap();await nativeReady()
- await more();await p.locator('#color-palette').selectOption('blue-orange');await closeMore();await p.locator('#theme').tap()
+ await p.locator('#theme').tap()
  assert.equal((await saved()).panes[0].chart.up,'#123456')
  assert.equal(await p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getStyles().candle.bar.upColor),'#123456')
+ await more();assert.equal(await p.locator('#color-palette').inputValue(),'custom');await p.locator('#color-palette').selectOption('blue-orange');await closeMore()
+ assert.equal((await saved()).panes[0].chart.direction,'blue-orange')
+ assert.equal((await saved()).panes[0].chart.up,undefined)
+ assert.equal(await p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getStyles().candle.bar.upColor),'#1766a5')
+
  await p.locator('#layout-designer').tap();const sels=p.locator('#dialogBody select');await sels.nth(0).selectOption('current');await sels.nth(1).selectOption('4');await sels.nth(2).selectOption('main-left');await p.locator('#confirm').tap();await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4&&document.querySelectorAll('#chart-tabs button').length===4);await nativeReady()
  assert.equal(await p.locator('#chart-tabs button').count(),4);assert.equal(await p.locator('#charts .pane:visible').count(),1)
  const tab0=p.locator('#chart-tabs button[data-pane-index="0"]'),tab2=p.locator('#chart-tabs button[data-pane-index="2"]'),tr0=await tab0.boundingBox(),tr2=await tab2.boundingBox();

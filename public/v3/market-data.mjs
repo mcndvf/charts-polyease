@@ -1,10 +1,10 @@
-import {marketTransport,sourceObservedAt} from '../market-transport.mjs';
+import {marketTransport,marketFetch,sourceObservedAt} from '../market-transport.mjs';
 import {normalizeHistory,market} from '../market.mjs';
 import {periods} from './rules.mjs';
 export const endpoint='https://api.hyperliquid.xyz/info';
 export async function info(body,fetcher=fetch){
  const transport=await marketTransport();
- const r=await fetcher(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+ const r=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)},fetcher);
  if(!r.ok)throw Error('Hyperliquid HTTP '+r.status);const raw=await r.json();if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(r),enumerable:false});return raw;
 }
 export async function universe(fetcher=fetch){

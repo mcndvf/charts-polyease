@@ -11,7 +11,6 @@ import { isIP } from 'node:net'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import { openStore } from './store.mjs'
 import { startNotificationBridge } from '../v3/notification-bridge.mjs'
-import {createInternalMarketFetcher} from '../data/market-client.mjs'
 import { startV3Poll } from '../v3/alerts.mjs'
 import { startReferencePoll } from './reference-alerts.mjs'
 
@@ -330,8 +329,7 @@ export async function startAccounts({
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
     const secret=process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET
-    const marketFetcher=createInternalMarketFetcher({enabled:process.env.CHARTS_SHARED_MARKET_ENABLED==='1',publicOrigin:origin,port:Number(process.env.CHARTS_MARKET_PORT||8801)})
-    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database,marketFetcher, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     let bridge
     try{if(secret)bridge=await startNotificationBridge(v3Alerts,{secret,port:Number(process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT||8798)})}catch(e){close();throw e}

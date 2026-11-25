@@ -1,11 +1,11 @@
-import {marketTransport,sourceObservedAt} from '../market-transport.mjs';
+import {marketTransport,marketFetch,sourceObservedAt} from '../market-transport.mjs';
 import {intervals,normalizeHistory,summarizeBars,market} from '../market.mjs';
 import {calculate,OPERATIONS} from './engine.mjs';
 export async function cryptoResearch({coin,period,n,op,fetcher=fetch,now=Date.now}){
  if(!['BTC','ETH','SOL','HYPE'].includes(coin)||!['1h','4h','1d'].includes(period)||!Number.isInteger(n)||n<2||n>250||!OPERATIONS.includes(op))throw Error('无效 Crypto 查询参数');
  const interval=intervals[period],start=now();
  const transport=await marketTransport();
- const res=await fetcher(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:period,startTime:start-(n+2)*interval,endTime:start}}),signal:AbortSignal.timeout(15000)});
+ const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:period,startTime:start-(n+2)*interval,endTime:start}}),signal:AbortSignal.timeout(15000)},fetcher);
  if(!res.ok)throw Error('Hyperliquid HTTP '+res.status);
  const raw=await res.text(),retrieved=now();
  if(raw.length>2e6)throw Error('数据过大');

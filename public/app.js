@@ -1,7 +1,7 @@
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
-import {marketTransport,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
+import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
@@ -79,7 +79,8 @@ for (const pane of state.panes) {
 }
 let directionPalette='standard'
 try{const stored=localStorage.getItem('charts.direction.v1');if(DIRECTION_PALETTES.includes(stored))directionPalette=stored}catch{}
-const palette=()=>chartPalette(state.theme,directionPalette)
+const paneDirection=spec=>spec?.direction??directionPalette
+const palette=spec=>chartPalette(state.theme,paneDirection(spec))
 let active = 0
 let focusedPane=null
 let layoutViewMode='fit'
@@ -102,7 +103,7 @@ async function loadMarketCatalog(){
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
   const results=await Promise.allSettled(['','xyz'].map(async dex=>{
-   const response=await fetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
+   const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
    if(!response.ok)throw Error('HTTP '+response.status)
    const data=readCatalog(await response.json(),dex)
    if(!data.length)throw Error('empty catalog')
@@ -179,7 +180,7 @@ function paintWalletMarkers(m){
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
  const groups=groupWalletFills(rows,m.interval,p.coin,walletFillFeed.fills(p.coin),range)
  const old=new Map([...layer.children].map(b=>[b.dataset.key,b])),next=[]
- const colors=palette()
+ const colors=effectiveColors(p.chart,palette(p.chart))
  for(const g of groups){
   const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
@@ -209,13 +210,15 @@ function notice(message, error = false) {
   $('status').classList.toggle('error', error)
 }
 
-async function api(body) {
-  const response = await fetch(API, {
+async function api(body, bypass=false) {
+  const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-  })
+  },fetch,{bypass})
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  return response.json()
+  const raw=await response.json()
+  if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(response),enumerable:false})
+  return raw
 }
 
 function getFeed(spec) {
@@ -236,6 +239,7 @@ function updateToolbar() {
   $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
   const spec=state.panes[active].chart
   $('chart-type').value=spec.type
+  updateDirectionControl(spec)
   const observed=isObserved(spec),restricted=(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
   $('indicator').disabled=$('indicator-catalog').disabled=restricted
   $('settings').disabled=restricted&&!state.panes[active].indicators.length
@@ -875,7 +879,7 @@ function reconfigureComparisons(i){
  for(const c of m.comparisons??[]){m.chart.removeIndicator(c.id,c.name);c.rail?.remove()}
  m.comparisons=[];m.comparisonBase=null;m.comparisonRangeKey=null
  if(!groupComparison(p)){
-  m.chart.setStyles(rendererStyles(effectiveColors(p.chart,palette())));m.chart.setStyles({candle:{priceMark:{last:{text:{show:true}}}},crosshair:{horizontal:{text:{show:true}}}})
+  m.chart.setStyles(rendererStyles(effectiveColors(p.chart,palette(p.chart))));m.chart.setStyles({candle:{priceMark:{last:{text:{show:true}}}},crosshair:{horizontal:{text:{show:true}}}})
   m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name:p.chart.scale==='indexed100'?'PE_INDEX_'+i:'default'}})
  }
  mountComparisons(m,p,i);m.chart.setBarSpace(barSpace)
@@ -1125,7 +1129,7 @@ function render() {
 
     const observed=isObserved(pane.chart)
     const chart = observed?new ObservedView(canvas,pane.chart,paneInterval(pane),state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC', locale:uiChartLocale })
-    if(observed)chart.setTheme(state.theme,directionPalette);if(!observed){chart.setStyles(nativePaletteStyles(palette()));chart.setStyles(subplotLegendStyle);chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette())));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})};if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette())},true,{id:'candle_pane'})}
+    if(observed)chart.setTheme(state.theme,paneDirection(pane.chart));if(!observed){chart.setStyles(nativePaletteStyles(palette(pane.chart)));chart.setStyles(subplotLegendStyle);chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette(pane.chart))));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})};if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette(pane.chart))},true,{id:'candle_pane'})}
     const marker = document.createElement('div')
     marker.className = 'sync-cursor'
     marker.hidden = true
@@ -1253,12 +1257,12 @@ async function getHistory(spec, force = false, repair = false) {
   feed.request = api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: now - requestCount * intervals[spec.period], endTime: now },
-  }).then(raw => {
+  },repair||(force&&feed.rows.length>0)).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
     feed.rows = repair || feed.expanded ? repairObservedHistory(feed.rows, rows, feed.pending.values(), feed.expanded ? 5000 : 600) : mergeHistory(rows, feed.pending.values()).slice(-600)
-    feed.snapshotAt = Date.now()
+    feed.snapshotAt = raw.sourceObservedAt??Date.now()
     feed.rejected = rejected
     feed.duplicates = duplicates
     feed.gaps = summarizeBars(feed.rows, intervals[spec.period])
@@ -1579,7 +1583,7 @@ $('chart-type').onchange=e=>{
 }
 $('chart-settings').onclick=()=>{
  const pane=state.panes[active],spec=pane.chart,wrap=document.createElement('div');
- const fields={},defaultColors=palette();
+ const fields={},defaultColors=palette(spec);
  function control(key,title,options){
   const label=document.createElement('label');label.textContent=title+' ';
   const node=document.createElement('select');for(const [v,t] of options)node.add(new Option(t,v));node.value=spec[key]??(key==='haIndicators'?'off':'');label.append(node);wrap.append(label);fields[key]=node
@@ -1833,23 +1837,43 @@ document.addEventListener('keydown',e=>{
  if(e.altKey&&e.key.toLowerCase()==='f'){e.preventDefault();$('chart-fullscreen').click()}
  if(e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();$('jump-time').click()}
 })
+function updateDirectionControl(spec){
+ const control=$('color-palette'),p=palette(spec)
+ const custom=(spec.up!==undefined&&spec.up!==p.up)||(spec.down!==undefined&&spec.down!==p.down)
+ let option=control.querySelector('option[value="custom"]')
+ if(custom&&!option){option=new Option(uiText('自定义配色'),'custom');option.disabled=true;control.add(option)}
+ if(!custom&&option)option.remove()
+ control.value=custom?'custom':paneDirection(spec)
+}
+function applyPaneVisualTheme(m,resetTheme=false){
+ const p=palette(m.spec)
+ if(m.chart.observed){m.chart.setTheme(state.theme,paneDirection(m.spec));return}
+ if(resetTheme)m.chart.setStyles(state.theme)
+ m.chart.setStyles(nativePaletteStyles(p));m.chart.setStyles(subplotLegendStyle);m.chart.setStyles(rendererStyles(effectiveColors(m.spec,p)))
+ applyComparisonAxis(m,state.panes[charts.indexOf(m)])
+ if(TIME_PRESENTATIONS.has(m.spec.type))m.chart.overrideIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(m.spec,p)},'candle_pane')
+ const base=m.chart.getStyles().indicator
+ for(const {alias,id,setting,slot} of m.indicatorVisuals??[])if(id)m.chart.overrideIndicator({name:alias,styles:{lines:base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})})),...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}},id)
+ scheduleWalletMarkers(m)
+}
 function applyVisualTheme(){
  document.body.classList.toggle('light',state.theme==='light')
  document.body.dataset.direction=directionPalette
  const p=palette()
  for(const [key,value] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,'risk':p.risk,'reward':p.reward}))document.body.style.setProperty('--'+key,value)
- for(const m of charts){
-  if(m.chart.observed){m.chart.setTheme(state.theme,directionPalette);continue}
-  m.chart.setStyles(state.theme);m.chart.setStyles(nativePaletteStyles(p));m.chart.setStyles(subplotLegendStyle);m.chart.setStyles(rendererStyles(effectiveColors(m.spec,p)))
-  applyComparisonAxis(m,state.panes[charts.indexOf(m)])
-  if(TIME_PRESENTATIONS.has(m.spec.type))m.chart.overrideIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(m.spec,p)},'candle_pane')
-  const base=m.chart.getStyles().indicator
-  for(const {alias,id,setting,slot} of m.indicatorVisuals??[])if(id)m.chart.overrideIndicator({name:alias,styles:{lines:base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})})),...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}},id)
- }
+ for(const m of charts)applyPaneVisualTheme(m,true)
+ updateDirectionControl(state.panes[active].chart)
 }
 $('theme').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';applyVisualTheme();persist()}
-$('color-palette').onchange=e=>{if(!DIRECTION_PALETTES.includes(e.target.value))return;directionPalette=e.target.value;try{localStorage.setItem('charts.direction.v1',directionPalette)}catch{};applyVisualTheme()}
-$('color-palette').value=directionPalette
+$('color-palette').onchange=e=>{
+ const direction=e.target.value,m=charts[active],spec=state.panes[active]?.chart
+ if(!DIRECTION_PALETTES.includes(direction)||!m||!spec)return
+ // Explicit quick preset replaces only the active pane's directional override.
+ // Keep the original chart spec object, including event and drawing bindings.
+ spec.direction=direction;delete spec.up;delete spec.down
+ applyPaneVisualTheme(m);updateDirectionControl(spec);persist()
+}
+
 
 
 for (const period of periods) {
