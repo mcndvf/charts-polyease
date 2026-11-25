@@ -28,3 +28,13 @@ test('six migrated indicators reset at gaps rather than bridging missing bars',(
   assert.deepEqual(a.slice(50),calc(input.slice(50),name,undefined,ms),name)
  }
 })
+
+test('DMA and TRIX seed and gap behavior match explicit calculation',()=>{
+ near(calc(rows,'DMA',[1,2,2],ms)[2].dma,1)
+ near(calc(rows,'DMA',[1,2,2],ms)[2].ama,1)
+ near(calc(rows,'DMA',[1,2,2],ms)[3].ama,-0.5)
+ const r=calc(rows,'TRIX',[1,2],ms)
+ assert.equal(r[0].trix,0);near(r[1].trix,20);near(r[1].maTrix,10)
+ const gap=rows.map((r,i)=>({...r,timestamp:r.timestamp+(i>=2?ms:0)}))
+ for(const n of ['DMA','TRIX'])assert.deepEqual(calc(gap,n,[...indicatorDefinitions[n].params],ms).slice(2),calc(gap.slice(2),n,[...indicatorDefinitions[n].params],ms))
+})

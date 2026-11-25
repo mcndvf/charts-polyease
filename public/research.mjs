@@ -1,5 +1,5 @@
 import { candleState, intervals, market, summarizeBars, validBar } from './market.mjs'
-import { calculateIndicator, INDICATOR_VERSION, indicatorDefinitions } from './indicators.mjs'
+import { calculateIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields, indicatorParams } from './indicators.mjs'
 
 export const SNAPSHOT_VERSION = 1
 export const BACKTEST_VERSION = '1.1.0'
@@ -64,6 +64,27 @@ export function screenSnapshots(snapshots) {
     }
   }).sort((a, b) => (b.rsi ?? -1) - (a.rsi ?? -1) ||
     (a.market < b.market ? -1 : a.market > b.market ? 1 : 0) || b.lastClose - a.lastClose)
+}
+
+// Optional screening over exactly the captured closed rows, without new data requests.
+export function screenByIndicator(snapshots,{indicator='RSI',params=[14],field='p0',op='all',threshold=null,direction='desc'}={}){
+  if(!['all','gte','lte'].includes(op)||!['asc','desc'].includes(direction)||
+     (op!=='all'&&!Number.isFinite(threshold)))throw Error('无效筛选条件')
+  if(indicator!=='close')indicatorParams(indicator,params)
+  if(!indicatorFields(indicator,params).includes(field))throw Error('无效指标字段')
+  const results=snapshots.map(snapshot=>{
+    const {rows,metadata}=snapshot
+    const value=indicator==='close'?rows.at(-1).close:calculateIndicator(rows,indicator,params,metadata.interval).at(-1)?.[field]
+    return {id:snapshot.id,value:Number.isFinite(value)?value:null,market:metadata.market.id,period:metadata.period,lastClose:metadata.lastClose}
+  })
+  const missing=results.filter(r=>r.value===null).length
+  const matches=results.filter(r=>op==='all'||(r.value!==null&&(op==='gte'?r.value>=threshold:r.value<=threshold)))
+  matches.sort((a,b)=>{
+    if(a.value===null||b.value===null){if(a.value!==b.value)return a.value===null?1:-1}
+    else if(a.value!==b.value)return direction==='asc'?a.value-b.value:b.value-a.value
+    return a.market.localeCompare(b.market)||b.lastClose-a.lastClose||a.id.localeCompare(b.id)
+  })
+  return {matches,missing,total:results.length,engineVersion:INDICATOR_VERSION}
 }
 
 export function replaySeries(snapshot) {

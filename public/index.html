@@ -6,7 +6,7 @@
   <title>Charts · PolyEase</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=a42d124-1"></script>
+  <script type="module" src="/app.js?v=45a1175-1"></script>
 </head>
 <body>
   <header>
@@ -71,9 +71,11 @@
     </div>
     <p class="muted">筛选基于本页捕获的已结束蜡烛。刷新页面会清除本页快照，可重新导入 JSON。</p>
     <p id="research-status" role="status"></p>
+    <form id="screen-filter" class="controls"><label>排序/筛选指标 <select id="screen-indicator"><option value="close">收盘价</option></select></label><label>参数 <input id="screen-params" value="14" size="12"></label><label>字段 <select id="screen-field"></select></label><label>条件 <select id="screen-op"><option value="all">全部（含缺失）</option><option value="gte">大于等于</option><option value="lte">小于等于</option></select></label><label>阈值 <input id="screen-threshold" type="number" step="any" value="50"></label><label>排序 <select id="screen-direction"><option value="desc">降序</option><option value="asc">升序</option></select></label><button>应用筛选</button></form>
+    <p id="screen-status" role="status"></p>
     <div class="table-scroll">
       <table>
-        <thead><tr><th>市场</th><th>周期</th><th>末根结束（UTC）</th><th>收盘</th><th>SMA 20</th><th>RSI 14 ↓</th><th>成交量</th><th>缺口</th><th>快照</th></tr></thead>
+        <thead><tr><th>市场</th><th>周期</th><th>末根结束（UTC）</th><th>收盘</th><th>SMA 20</th><th>RSI 14</th><th>成交量</th><th>缺口</th><th id="screen-value-title">筛选值</th><th>快照</th></tr></thead>
         <tbody id="screen-results"></tbody>
       </table>
     </div>

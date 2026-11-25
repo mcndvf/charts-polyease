@@ -1,4 +1,4 @@
-export const INDICATOR_VERSION = '1.2.0'
+export const INDICATOR_VERSION = '1.3.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -25,6 +25,8 @@ export const indicatorDefinitions = Object.freeze({
   MTM: definition('mtm', 'Momentum', [12,6], 2, 2),
   PSY: definition('psy', 'PSY %', [12,6], 2, 2),
   WR: definition('wr', 'Williams %R', [6,10,14], 8),
+  DMA: definition('dma', 'DMA', [10,50,10], 3, 3),
+  TRIX: definition('trix', 'TRIX', [12,9], 2, 2),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
 })
 
@@ -95,6 +97,20 @@ function calculateSegment(rows, kind, params) {
       signal: signal[i],
       histogram: signal[i] === undefined ? undefined : value - signal[i],
     }))
+  }
+  if (kind === 'dma') {
+    const a=average(closes,params[0]),b=average(closes,params[1])
+    const diff=a.map((v,i)=>v===undefined||b[i]===undefined?undefined:v-b[i])
+    const signal=average(diff,params[2])
+    return diff.map((v,i)=>({dma:v,ama:signal[i]}))
+  }
+  if (kind === 'trix') {
+    const [n,m]=params,alpha=2/(n+1)
+    const ema=average(average(average(closes,n,alpha),n,alpha),n,alpha)
+    // Preserve the built-in chart convention: first initialized triple EMA has TRIX zero.
+    const raw=ema.map((v,i)=>v===undefined?undefined:ema[i-1]===undefined?0:ema[i-1]===0?undefined:100*(v-ema[i-1])/ema[i-1])
+    const signal=average(raw,m)
+    return raw.map((v,i)=>({trix:v,maTrix:signal[i]}))
   }
   if (kind === 'ao') {
     const midpoint=rows.map(r=>(r.high+r.low)/2)
@@ -197,6 +213,7 @@ export function calculateIndicator(rows, name, params, interval) {
 }
 
 function figures(kind, params) {
+  if (kind === 'dma'||kind === 'trix') return (kind==='dma'?['dma','ama']:['trix','maTrix']).map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'ao') return [{key:'ao',title:'AO: ',type:'bar',baseValue:0}]
   if (kind === 'bbi') return [{key:'bbi',title:'BBI: ',type:'line'}]
   if (kind === 'mtm'||kind === 'psy') return [kind,kind==='mtm'?'maMtm':'maPsy'].map(key=>({key,title:key+': ',type:'line'}))

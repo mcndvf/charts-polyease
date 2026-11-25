@@ -1,5 +1,5 @@
-import { chartIndicator, INDICATOR_VERSION } from './indicators.mjs'
-import { createSnapshot, replaySeries, runBacktest, screenSnapshots } from './research.mjs'
+import { chartIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields } from './indicators.mjs'
+import { createSnapshot, replaySeries, runBacktest, screenSnapshots, screenByIndicator } from './research.mjs'
 
 const $ = id => document.getElementById(id)
 const utc = t => new Date(t).toISOString()
@@ -85,10 +85,43 @@ export function initResearch(app) {
     }
   }
 
+  let screenSettings={indicator:'RSI',params:[14],field:'p0',op:'all',threshold:null,direction:'desc'}
+  for(const [name,config] of Object.entries(indicatorDefinitions))if(name!=='MA')$('screen-indicator').add(new Option(config.title,name))
+  $('screen-indicator').value='RSI'
+  function screenFields(reset=false){
+    const name=$('screen-indicator').value
+    if(reset)$('screen-params').value=(indicatorDefinitions[name]?.params??[]).join(',')
+    $('screen-params').disabled=name==='close'||indicatorDefinitions[name]?.max===0
+    const previous=$('screen-field').value
+    try{
+      const params=$('screen-params').value.trim()?$('screen-params').value.split(',').map(Number):[]
+      const fields=indicatorFields(name,params)
+      $('screen-field').replaceChildren(...fields.map(v=>new Option(v,v)))
+      if(fields.includes(previous))$('screen-field').value=previous
+      $('screen-params').setCustomValidity('')
+    }catch(e){$('screen-field').replaceChildren();$('screen-params').setCustomValidity(e.message)}
+  }
+  $('screen-indicator').onchange=()=>screenFields(true)
+  $('screen-params').oninput=()=>screenFields()
+  screenFields()
+  $('screen-filter').onsubmit=e=>{
+    e.preventDefault()
+    try{
+      const next={indicator:$('screen-indicator').value,params:$('screen-params').value.trim()?$('screen-params').value.split(',').map(Number):[],field:$('screen-field').value,op:$('screen-op').value,threshold:$('screen-threshold').valueAsNumber,direction:$('screen-direction').value}
+      screenByIndicator([...snapshots.values()],next)
+      screenSettings=next;updateResults()
+    }catch(error){status('screen-status',error.message,true)}
+  }
   function updateResults() {
     $('snapshot').replaceChildren(...[...snapshots.values()].map(({ id, metadata }) =>
       new Option(`${metadata.market.coin} · ${metadata.period} · ${utc(metadata.lastClose)} · ${id.slice(0, 8)}`, id)))
-    $('screen-results').replaceChildren(...screenSnapshots([...snapshots.values()]).map(result => {
+    const all=[...snapshots.values()]
+    const {matches,missing,total,engineVersion}=screenByIndicator(all,screenSettings)
+    const byId=new Map(screenSnapshots(all).map(r=>[r.id,r]))
+    $('screen-value-title').textContent=screenSettings.indicator+' / '+screenSettings.field
+    status('screen-status','匹配 '+matches.length+' / '+total+' · 指标缺失 '+missing+' · 引擎 v'+engineVersion)
+    $('screen-results').replaceChildren(...matches.map(match => {
+      const result=byId.get(match.id)
       const button = document.createElement('button')
       button.textContent = result.id.slice(0, 8)
       button.title = `回放 ${result.market} 快照 ${result.id}`
@@ -98,7 +131,7 @@ export function initResearch(app) {
         $('tab-replay').focus()
       }
       return rowOf(result.market, result.period, utc(result.lastClose), number(result.close),
-        number(result.sma), number(result.rsi), number(result.volume), result.gapCount, button)
+        number(result.sma), number(result.rsi), number(result.volume), result.gapCount, match.value===null?'—（缺失）':number(match.value), button)
     }))
     if (current) $('snapshot').value = current.id
   }
