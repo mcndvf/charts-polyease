@@ -722,27 +722,42 @@ function copyChartImage(file){
  try{return navigator.clipboard.write([new ClipboardItem({'image/png':file})])}catch(e){return Promise.reject(e)}
 }
 function shareChartToWeb(file,text){
- copyChartImage(file).then(()=>{
-  notice(uiText('图片已复制，请在 X 发帖框粘贴。'))
-  // Open after clipboard completion: opening first can take focus away
-  // from the document and cause the clipboard write to fail.
-  let tab
-  try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.location.replace(xIntent(text));return}}catch{tab?.close()}
-  showShareFallback(file,text);$('chart-share-status').textContent=uiText('图片已复制，请点击打开 X 后粘贴。')
- },()=>{showShareFallback(file,text);$('chart-share-status').textContent=uiText('复制失败，请保存图片后上传。')})
+ showShareFallback(file,text,true)
 }
-function showShareFallback(file,text){
+function showShareFallback(file,text,desktopPrompt=false){
  const d=$('chart-share-dialog'),preview=$('chart-share-preview'),input=$('chart-share-text'),status=$('chart-share-status')
  if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
  shareObjectUrl=URL.createObjectURL(file);preview.src=shareObjectUrl;input.value=text
- const save=$('chart-share-save'),native=$('chart-share-native'),copy=$('chart-share-copy'),open=$('chart-share-open')
+ const save=$('chart-share-save'),native=$('chart-share-native'),copy=$('chart-share-copy'),open=$('chart-share-open'),confirm=$('chart-share-confirm'),cancel=$('chart-share-cancel'),instructions=$('chart-share-instructions')
+ const current=shareObjectUrl
+ const fallback=message=>{
+  instructions.hidden=true;confirm.hidden=true;cancel.hidden=true
+  save.hidden=false;open.hidden=false;native.hidden=desktopPrompt||!supportsFileShare(navigator,file)
+  copy.hidden=!(navigator.clipboard?.write&&typeof ClipboardItem==='function')
+  status.textContent=uiText(message)
+ }
  save.href=shareObjectUrl;save.download=file.name
- native.hidden=!supportsFileShare(navigator,file)
  native.onclick=()=>{try{navigator.share(sharePayload(file,input.value)).then(()=>d.close()).catch(e=>{if(e.name!=='AbortError')status.textContent=uiText('无法打开系统分享，请保存图片后发布。')})}catch{status.textContent=uiText('无法打开系统分享，请保存图片后发布。')}}
- copy.hidden=!(navigator.clipboard?.write&&typeof ClipboardItem==='function')
  copy.onclick=async()=>{try{await copyChartImage(file);status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{status.textContent=uiText('复制失败，请保存图片后上传。')}}
  open.href=xIntent(input.value);input.oninput=()=>open.href=xIntent(input.value)
- status.textContent=uiText('保存或复制图片后，在 X 发帖框添加图片。')
+ confirm.disabled=false
+ cancel.onclick=()=>d.close('cancel')
+ confirm.onclick=()=>{
+  confirm.disabled=true
+  const draft=input.value
+  copyChartImage(file).then(()=>{
+   if(!d.open||shareObjectUrl!==current)return
+   // Open only after clipboard completion, while the original page still has focus.
+   let tab
+   try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.location.replace(xIntent(draft));d.close();return}}catch{tab?.close()}
+   fallback('图片已复制，请点击打开 X 后粘贴。')
+  },()=>{if(d.open&&shareObjectUrl===current)fallback('复制失败，请保存图片后上传。')})
+ }
+ if(desktopPrompt){
+  instructions.hidden=false;confirm.hidden=false;cancel.hidden=false
+  save.hidden=true;open.hidden=true;native.hidden=true;copy.hidden=true
+  status.textContent=''
+ }else fallback('保存或复制图片后，在 X 发帖框添加图片。')
  if(!d.open)d.showModal()
 }
 $('chart-share-dialog').addEventListener('close',()=>{if(shareObjectUrl){URL.revokeObjectURL(shareObjectUrl);shareObjectUrl=null}$('chart-share-preview').removeAttribute('src')})

@@ -19,7 +19,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);
  await p.locator('#symbol').selectOption('ETH');
  await p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);
- const [popup]=await Promise.all([p.waitForEvent('popup'),click()]);
+ const confirm=p.locator('#chart-share-confirm'),cancel=p.locator('#chart-share-cancel');
+ const initial=await p.evaluate(async()=>{await navigator.clipboard.writeText('unchanged');return navigator.clipboard.readText()});
+ await click();await dialog.waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#chart-share-preview').naturalWidth>0);
+ assert.match(await p.locator('#chart-share-instructions').innerText(),/⌘V.*Ctrl\+V/);
+ assert.equal(context.pages().length,1);assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),initial);
+ await cancel.click();assert.equal(await dialog.isVisible(),false);assert.equal(context.pages().length,1);
+ assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),initial);
+ await click();await dialog.waitFor({state:'visible'});assert.equal(context.pages().length,1);
+ await p.locator('#chart-share-text').fill('ETH / USD analysis\nhttps://chats.polyease.app');
+ const [popup]=await Promise.all([p.waitForEvent('popup'),confirm.click()]);
  await popup.waitForURL(url);const intent=new URL(popup.url());
  assert.equal(intent.origin,'https://x.com');assert.ok(intent.searchParams.get('text').includes('ETH / USD')&&intent.searchParams.get('text').includes('https://chats.polyease.app'));
  assert.equal(await dialog.isVisible(),false);assert.equal(await p.evaluate(()=>window.__nativeCalls),0);
@@ -27,15 +36,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await popup.close();await p.bringToFront();
  const image=await p.evaluate(async()=>{const items=await navigator.clipboard.read();const item=items.find(i=>i.types.includes('image/png'));if(!item)return null;const blob=await item.getType('image/png'),bitmap=await createImageBitmap(blob);return {size:blob.size,width:bitmap.width,height:bitmap.height,type:blob.type}});
  assert.ok(image?.size>1000&&image.width>400&&image.height>100&&image.type==='image/png',JSON.stringify(image));
- console.log('PASS actual clipboard PNG and direct X-intent navigation (intercepted), prefilled text, no native chooser, no opener',JSON.stringify(image));
+ console.log('PASS instructions and cancel without clipboard/tab changes; confirm actual clipboard PNG and direct X-intent navigation (intercepted), prefilled text, no native chooser, no opener',JSON.stringify(image));
  // Popup blocked: original image remains available and the link retains edited text.
  await p.evaluate(()=>{window.__realOpen=window.open;window.open=()=>null});
- await click();await dialog.waitFor({state:'visible'});assert.match(await p.locator('#chart-share-status').innerText(),/图片已复制/);
+ await click();await dialog.waitFor({state:'visible'});await confirm.click();await p.locator('#chart-share-open').waitFor({state:'visible'});assert.match(await p.locator('#chart-share-status').innerText(),/图片已复制/);
  await p.locator('#chart-share-text').fill('ETH analysis');assert.equal(new URL(await p.locator('#chart-share-open').getAttribute('href')).searchParams.get('text'),'ETH analysis');
  await p.locator('#chart-share-dialog button[value=cancel]').click();
  // Clipboard unavailable: safe fallback retains image, text and explicit X link.
  await p.evaluate(()=>{window.open=window.__realOpen;Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true})});
- await click();await dialog.waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#chart-share-preview').naturalWidth>0);
+ await click();await dialog.waitFor({state:'visible'});await confirm.click();await p.locator('#chart-share-open').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#chart-share-preview').naturalWidth>0);
  assert.match(await p.locator('#chart-share-status').innerText(),/复制失败/);
  assert.ok(new URL(await p.locator('#chart-share-open').getAttribute('href')).searchParams.get('text').includes('ETH'));
  const [download]=await Promise.all([p.waitForEvent('download'),p.locator('#chart-share-save').click()]);assert.equal(await download.failure(),null);

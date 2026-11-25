@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=pane-groups-1">
+  <link rel="stylesheet" href="/style.css?v=share-confirm-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=b5b38b067d9e684e7de8"></script>
+  <script type="module" src="/workspace.bundle.js?v=fe9497d89636c803ee87"></script>
 </head>
 <body>
   <header>
@@ -158,8 +158,13 @@
     <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭">×</button></form>
     <img id="chart-share-preview" alt="图表分享预览">
     <label for="chart-share-text">分享文字</label><textarea id="chart-share-text" rows="3"></textarea>
+    <div id="chart-share-instructions" hidden>
+      <p>点击确认后，自动复制图表图片，并在新标签页打开 X，预填分享文字。</p>
+      <p><strong>在 X 发帖框中粘贴图片：Mac 按 ⌘V，Windows / Linux 按 Ctrl+V。</strong></p>
+      <p>确认图片和文字后，点击发布。</p>
+    </div>
     <p id="chart-share-status" role="status"></p>
-    <div class="share-actions"><button type="button" id="chart-share-native" class="primary" hidden>系统分享</button><button type="button" id="chart-share-copy" hidden>复制图片</button><a id="chart-share-save" download>保存图片</a><a id="chart-share-open" target="_blank" rel="noopener noreferrer" class="share-x-open">打开 X</a></div>
+    <div class="share-actions"><button type="button" id="chart-share-cancel" hidden>取消</button><button type="button" id="chart-share-confirm" class="share-x-open" hidden>确认并打开 X</button><button type="button" id="chart-share-native" class="primary" hidden>系统分享</button><button type="button" id="chart-share-copy" hidden>复制图片</button><a id="chart-share-save" download>保存图片</a><a id="chart-share-open" target="_blank" rel="noopener noreferrer" class="share-x-open">打开 X</a></div>
   </dialog>
 </body>
 </html>

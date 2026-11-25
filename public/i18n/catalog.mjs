@@ -7234,6 +7234,22 @@ export default {
   "Share to X (copies image; paste in composer)",
   "分享到 X（自動複製圖片，發文框內貼上）"
  ],
+ "点击确认后，自动复制图表图片，并在新标签页打开 X，预填分享文字。": [
+  "Confirm to copy the chart image and open X in a new tab with the text prefilled.",
+  "點擊確認後，自動複製圖表圖片，並在新分頁開啟 X，預填分享文字。"
+ ],
+ "在 X 发帖框中粘贴图片：Mac 按 ⌘V，Windows / Linux 按 Ctrl+V。": [
+  "Paste the image into the X composer: ⌘V on Mac, Ctrl+V on Windows / Linux.",
+  "在 X 發文框中貼上圖片：Mac 按 ⌘V，Windows / Linux 按 Ctrl+V。"
+ ],
+ "确认图片和文字后，点击发布。": [
+  "Review the image and text, then click Post.",
+  "確認圖片和文字後，點擊發佈。"
+ ],
+ "确认并打开 X": [
+  "Confirm and open X",
+  "確認並開啟 X"
+ ],
  "图片已复制，请点击打开 X 后粘贴。": [
   "Image copied. Open X, then paste it into the composer.",
   "圖片已複製，請點擊開啟 X 後貼上。"

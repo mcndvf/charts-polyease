@@ -685,3 +685,9 @@ body.light .paneHeader .pane-group[data-sync-group="A"]{--group-color:#2459a0}
 body.light .paneHeader .pane-group[data-sync-group="B"]{--group-color:#087864}
 body.light .paneHeader .pane-group[data-sync-group="C"]{--group-color:#875a0e}
 body.light .paneHeader .pane-group[data-sync-group="D"]{--group-color:#7544a7}
+
+#chart-share-instructions{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:13px;line-height:1.6}
+#chart-share-instructions p{margin:0 0 6px}
+#chart-share-instructions p:last-child{margin-bottom:0}
+#chart-share-instructions strong{color:var(--text)}
+.share-actions [hidden],#chart-share-instructions[hidden]{display:none!important}
