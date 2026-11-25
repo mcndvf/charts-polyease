@@ -678,8 +678,7 @@ initResearch({
 
 // Pass the chart market identity to the self-hosted reminder authoring page.
 document.getElementById("alert-link")?.addEventListener("click", event => {
- const coin=document.getElementById("symbol")?.value;
- const period=document.querySelector("#periods button.active")?.dataset.period;
+ const {coin,period}=state.panes[active];
  const q=new URLSearchParams();if(coin)q.set("coin",coin);if(period)q.set("period",period);
  event.currentTarget.href="/alerts/?"+q;
 });

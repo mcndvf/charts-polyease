@@ -1,4 +1,5 @@
 import {DatabaseSync} from "node:sqlite";
+import {indicatorDefinitions,indicatorParams,indicatorFields} from "../../public/indicators.mjs";
 import {createHash,randomUUID} from "node:crypto";
 export function openStore(path){
  const db=new DatabaseSync(path);db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
@@ -9,10 +10,11 @@ export function openStore(path){
 }
 export function validateRule(c){
  const periods=["1m","5m","15m","1h","4h","1d","1w"];
- if(!c||!(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,40}$/).test(c.coin)||!periods.includes(c.period)||!["close","SMA","MA","EMA","RSI","MACD","ATR","VOL"].includes(c.indicator)||!["gte","lte","crossUp","crossDown"].includes(c.op)||!Number.isFinite(c.threshold))throw Error("Invalid rule");
+ if(!c||!(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,40}$/).test(c.coin)||!periods.includes(c.period)||!(c.indicator==="close"||Object.hasOwn(indicatorDefinitions,c.indicator))||!["gte","lte","crossUp","crossDown"].includes(c.op)||!Number.isFinite(c.threshold))throw Error("Invalid rule");
  if(c.indicator!=="close"&&(!Array.isArray(c.params)||c.params.length>8||!c.params.every(x=>Number.isInteger(x)&&x>0&&x<=500)))throw Error("Invalid indicator parameters");
  const field=c.indicator==="close"?"close":c.field;
- if(!["close","p0","p1","p2","p3","p4","p5","p6","p7","macd","signal","histogram","volume"].includes(field))throw Error("Invalid field");
+ if(c.indicator!=="close")indicatorParams(c.indicator,c.params);
+ if(!indicatorFields(c.indicator,c.params).includes(field))throw Error("Invalid field for selected indicator");
  return {coin:c.coin,period:c.period,indicator:c.indicator,params:c.indicator==="close"?[]:c.params,field,op:c.op,threshold:c.threshold,source:"Hyperliquid",market:"PERP",priceType:"TRADE",trigger:"closed_bar"};
 }
 export function addRule(db,input,now=Date.now()){const c=validateRule(input),id=randomUUID();db.prepare("INSERT INTO rules(id,config,created,last_examined) VALUES(?,?,?,?)").run(id,JSON.stringify(c),now,now);return {id,...c,created:now}}

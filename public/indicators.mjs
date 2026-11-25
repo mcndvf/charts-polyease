@@ -178,6 +178,14 @@ function figures(kind, params) {
   return lines
 }
 
+// Alert and chart use precisely the same output names.
+export function indicatorFields(name, params) {
+  if (name === 'close') return ['close']
+  const config = configFor(name)
+  const values = indicatorParams(name, params)
+  return figures(config.kind, values).map(f=>f.key)
+}
+
 export function chartIndicator(setting, strict = false) {
   const config = configFor(setting.name)
   if (!config) {

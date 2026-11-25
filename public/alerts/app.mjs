@@ -1,9 +1,28 @@
+import {indicatorDefinitions,indicatorFields} from "../indicators.mjs";
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search);if(q.get("coin"))$("coin").value=q.get("coin");if([...$("period").options].some(o=>o.value===q.get("period")))$("period").value=q.get("period");
 async function api(path,body){const r=await fetch("/api/alerts/"+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!r.ok){let error="HTTP "+r.status;try{error=(await r.json()).error||error}catch{}throw Error(error)}return r.json()}
 function render(id,items,make){const e=$(id);e.replaceChildren();for(const x of items){const a=document.createElement("article");const lines=make(x);const b=document.createElement("b");b.textContent=lines[0];const s=document.createElement("small");s.textContent=lines[1];a.append(b,s);e.append(a)}if(!items.length)e.textContent="暂无记录"}
 async function refresh(){try{const s=await api("status");$("status").textContent="自托管服务在线 · "+(s.enabled?"数据采集已启用":"数据采集未启用")+" · "+s.delivery+(s.lastError?" · "+s.lastError:"");$("create").disabled=!s.enabled;render("rules",await api("rules"),r=>[r.config.coin+" "+r.config.period+" · "+r.config.indicator+" "+r.config.op+" "+r.config.threshold,"规则 ID "+r.id]);render("events",await api("events"),r=>[r.evidence.rule.coin+" · "+r.evidence.value+" · "+new Date(r.evidence.closedAt).toISOString(),r.status+" · "+r.evidence.engineVersion+" · "+r.evidence.inputSha256+(r.evidence.late?" · 延迟补发":"")])}catch(e){$("status").textContent="公共版后台提醒未启用；需要自托管提醒服务。";$("create").disabled=true}}
-$("indicator").onchange=()=>{const i=$("indicator").value;$("params").value=i==="MACD"?"12,26,9":i==="SMA"||i==="EMA"?"20":"14";$("field").value=i==="MACD"?"macd":i==="VOL"?"volume":"p0"};
-$("form").onsubmit=async e=>{e.preventDefault();try{const indicator=$("indicator").value;await api("rules",{coin:$("coin").value.trim(),period:$("period").value,indicator,params:indicator==="close"?[]:$("params").value.split(",").map(Number),field:$("field").value,op:$("op").value,threshold:$("threshold").valueAsNumber});$("message").textContent="提醒已创建";await refresh()}catch(e){$("message").textContent=e.message}};
+for(const [name,config] of Object.entries(indicatorDefinitions)){
+ if(name!=="MA")$("indicator").add(new Option(config.title,name))
+}
+function updateFields(reset=false){
+ const name=$("indicator").value,config=indicatorDefinitions[name];
+ if(reset)$("params").value=(config?.params??[]).join(",");
+ $("params").disabled=name==="close"||config?.max===0;
+ const prev=$("field").value;
+ try{
+  const params=$("params").value.trim()?$("params").value.split(",").map(Number):[];
+  const fields=indicatorFields(name,params);
+  $("field").replaceChildren(...fields.map(v=>new Option(v,v)));
+  if(fields.includes(prev))$("field").value=prev;
+  $("params").setCustomValidity("");
+ }catch(e){$("field").replaceChildren();$("params").setCustomValidity(e.message)}
+}
+$("indicator").onchange=()=>updateFields(true);
+$("params").oninput=()=>updateFields();
+updateFields(true);
+$("form").onsubmit=async e=>{e.preventDefault();try{const indicator=$("indicator").value;await api("rules",{coin:$("coin").value.trim(),period:$("period").value,indicator,params:indicator==="close"||!$("params").value.trim()?[]:$("params").value.split(",").map(Number),field:$("field").value,op:$("op").value,threshold:$("threshold").valueAsNumber});$("message").textContent="提醒已创建";await refresh()}catch(e){$("message").textContent=e.message}};
 $("refresh").onclick=refresh;refresh();setInterval(refresh,30000);
 
