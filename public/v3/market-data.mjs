@@ -15,13 +15,13 @@ export async function universe(fetcher=fetch){
  return {market:market(x.name),funding:numeric(v),openInterest:numeric(ctx?.openInterest),markPx:numeric(ctx?.markPx),oraclePx:numeric(ctx?.oraclePx),observedAt};
  });
 }
-export function requiredPeriods(expression){
+export function requiredPeriods(expression,reference=null){
  const result=new Set();
- function visit(n){if(n.children)n.children.forEach(visit);else for(const x of [n.left,n.right])if(x?.period)result.add(x.period)}
+ function visit(n){if(n.children)n.children.forEach(visit);else for(const x of [n.left,n.right])if(x?.period&&(x.market??null)===reference)result.add(x.period)}
  visit(expression);return [...result];
 }
 export async function loadInputs(entry,rule,fetcher=fetch,{count=500}={}){
- const bars={},coverage={},errors=[];
+ const bars={},coverage={},errors=[],references={};
  for(const period of requiredPeriods(rule.expression)){
   try{
    const interval=periods[period];if(!interval)throw Error('Unsupported period');
@@ -31,6 +31,12 @@ export async function loadInputs(entry,rule,fetcher=fetch,{count=500}={}){
    const rows=bars[period];coverage[period]={count:rows.length,first:rows[0]?.timestamp??null,last:rows.at(-1)?.timestamp??null,rejected:history.rejected,missing:rows.length?Math.max(0,(rows.at(-1).timestamp-rows[0].timestamp)/interval+1-rows.length):0};
   }catch(e){errors.push({period,error:e.message});bars[period]=[]}
  }
+ const refPeriods=requiredPeriods(rule.expression,'BTC');
+ if(refPeriods.length){
+  const refRule={expression:{op:'and',children:refPeriods.map(period=>({op:'gt',left:{kind:'close',period},right:{kind:'constant',value:0}}))}};
+  const ref=await loadInputs({market:market('BTC'),observedAt:entry.observedAt},refRule,fetcher,{count});
+  references.BTC={asset:'BTC',bars:ref.bars,coverage:ref.coverage,errors:ref.errors};
+ }
  const obs=(value,source)=>[{time:entry.observedAt,availableAt:entry.observedAt,value,source}];
- return {bars,coverage,errors,openInterest:obs(entry.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(entry.markPx>0&&entry.oraclePx>0?entry.markPx/entry.oraclePx-1:null,'Hyperliquid mark/oracle observed basis'),funding:[{time:entry.observedAt,availableAt:entry.observedAt,value:entry.funding,source:'Hyperliquid metaAndAssetCtxs (observed current rate)'}]};
+ return {bars,coverage,errors,references,openInterest:obs(entry.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(entry.markPx>0&&entry.oraclePx>0?entry.markPx/entry.oraclePx-1:null,'Hyperliquid mark/oracle observed basis'),funding:[{time:entry.observedAt,availableAt:entry.observedAt,value:entry.funding,source:'Hyperliquid metaAndAssetCtxs (observed current rate)'}]};
 }

@@ -1,6 +1,6 @@
 import {stabilityValue} from './stability.mjs';
 import {calculateIndicator,indicatorFields,indicatorParams} from '../indicators.mjs';
-export const ENGINE_VERSION='3.0.0-alpha.4';
+export const ENGINE_VERSION='3.0.0-alpha.5';
 export const periods=Object.freeze({'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000});
 const finite=Number.isFinite;
 export function drawingOperand(drawing,period){
@@ -36,6 +36,12 @@ function compare(op,a,b,p,q){
  }
 }
 function field(ref,inputs,t,previous=false){
+ if(ref.market!==undefined){
+  if(ref.market!=='BTC'||!['close','volume','indicator'].includes(ref.kind))throw Error('Unsupported reference market');
+  const {market,...operand}=ref,source=inputs.references?.[market];
+  if(!source||source.asset!==market)return {value:null,time:null,market};
+  return {...field(operand,source,t,previous),market};
+ }
  if(ref.kind==='stability')return previous?{value:null}:stabilityValue(ref,inputs,t);
  if(ref.kind==='constant'){if(!finite(ref.value))throw Error('Invalid constant');return {value:ref.value,unit:ref.unit??null}}
  if(['funding','openInterest','basis'].includes(ref.kind)){
@@ -67,7 +73,7 @@ export function evaluateRule(rule,inputs,t){
   }
   const left=field(n.left,inputs,t),right=field(n.right,inputs,t);
   const cross=['crossUp','crossDown'].includes(n.op);
-  if(cross&&n.left.period!==n.right.period&&n.right.kind!=='constant')throw Error('Cross requires same timeframe or constant');
+  if(cross&&n.right.kind!=='constant'&&(n.left.period!==n.right.period||n.left.market!==n.right.market))throw Error('Cross requires same timeframe or constant');
   const priorLeft=cross?field(n.left,inputs,t,true):null,priorRight=cross?field(n.right,inputs,t,true):null;
   return {op:n.op,left,right,priorLeft,priorRight,hit:compare(n.op,left.value,right.value,priorLeft?.value,priorRight?.value)};
  }

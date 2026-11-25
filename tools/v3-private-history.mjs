@@ -1,8 +1,8 @@
 import {exportPrivateHistory} from '../services/v3/private-history.mjs';
 import {join} from 'node:path';
 import {writeFile} from 'node:fs/promises';
-const [dir,coin,out]=process.argv.slice(2);
-if(!dir||!coin||!out)throw Error('Usage: node tools/v3-private-history.mjs PRIVATE_RESEARCH_DIR BTC|ETH|SOL OUTPUT.json');
-const data=await exportPrivateHistory({database:join(dir,'history.sqlite'),stabilityDir:join(dir,'stability-v3'),coin});
+const [dir,coin,out,period='1h']=process.argv.slice(2);
+if(!dir||!coin||!out)throw Error('Usage: node tools/v3-private-history.mjs PRIVATE_RESEARCH_DIR BTC|ETH|SOL|HYPE OUTPUT.json [1h|1m]');
+const data=await exportPrivateHistory({database:join(dir,period==='1m'?'v3-minute.sqlite':'history.sqlite'),stabilityDir:join(dir,'stability-v3'),coin,period});
 await writeFile(out,JSON.stringify(data),{flag:'wx',mode:0o600});
 console.log(JSON.stringify({asset:coin,coverage:data.coverage,stabilitySnapshots:data.stabilitySnapshots,evaluations:data.evaluationTimes.length}));

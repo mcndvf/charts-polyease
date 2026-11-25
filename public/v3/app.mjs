@@ -1,5 +1,6 @@
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
-import {universe,loadInputs,requiredPeriods} from './market-data.mjs';
+import {createDataSession} from './data-session.mjs';
+const dataSession=createDataSession();
 import {scan} from './scanner.mjs';
 import {periods,drawingOperand,drawingValue} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
@@ -15,14 +16,14 @@ let stabilitySnapshots=[];
 let lang='zh-Hans',controller,previous={},previousRule='',lastRows=[];
 try{const saved=localStorage.getItem('charts.locale.v1');if(saved&&Object.hasOwn(copy,saved))$('language').value=saved}catch{}
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
-function translate(){lang=$('language').value;document.documentElement.lang=lang;try{localStorage.setItem('charts.locale.v1',lang)}catch{};ids.forEach((id,i)=>$(id).textContent=copy[lang][i]);render()}
+function translate(){lang=$('language').value;$('regimeNotice').textContent=lang==='en'?'Default market filter: BTC daily close > EMA(200), shared across markets.':lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=lang;try{localStorage.setItem('charts.locale.v1',lang)}catch{};ids.forEach((id,i)=>$(id).textContent=copy[lang][i]);render()}
 $('language').onchange=translate;
 const constant=value=>({kind:'constant',value});
 function spec(){
  if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
  const rsi=Number($('rsi').value),ratio=Number($('ratio').value);
  if(!$('rsi').value||!$('ratio').value||!Number.isFinite(rsi)||rsi<0||rsi>100||!Number.isFinite(ratio)||ratio<=0)throw Error('Invalid thresholds');
- const children=[{op:'gt',left:{kind:'close',period:'1d'},right:{kind:'indicator',period:'1d',name:'EMA',params:[200],field:'p0'}},{op:$('cross').checked?'crossUp':'gt',left:{kind:'indicator',period:'4h',name:'RSI',params:[14],field:'p0'},right:constant(rsi)},{op:'gte',left:{kind:'volume',period:'1h'},right:{kind:'indicator',period:'1h',name:'VOL',params:[20],field:'p0',scale:ratio}}];
+ const children=[{op:'gt',left:{kind:'close',period:'1d',market:'BTC'},right:{kind:'indicator',period:'1d',market:'BTC',name:'EMA',params:[200],field:'p0'}},{op:$('cross').checked?'crossUp':'gt',left:{kind:'indicator',period:'4h',name:'RSI',params:[14],field:'p0'},right:constant(rsi)},{op:'gte',left:{kind:'volume',period:'1h'},right:{kind:'indicator',period:'1h',name:'VOL',params:[20],field:'p0',scale:ratio}}];
  if($('negative').checked)children.push({op:'lt',left:{kind:'funding',maxAge:300000},right:constant(0)});
  return {id:'preview',revision:1,evaluationMode:'confirmed',expression:{op:'and',children}};
 }
@@ -32,7 +33,7 @@ function render(){
  if($('matchedOnly').checked&&row.hit!==true)continue;
  const a=document.createElement('article'),s=document.createElement('strong'),v=document.createElement('span'),b=document.createElement('button');
  s.textContent=row.market.coin;v.textContent=copy[lang][row.hit===true?12:row.hit===false?13:14]+' · '+row.state;b.textContent=copy[lang][15];
- b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
+ b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.left.market?n.left.market+' · ':'')+(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
  p.textContent=JSON.stringify({market:row.market,time:row.time,ruleId:row.ruleId,revision:row.revision,engineVersion:row.engineVersion,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2);$('evidence').replaceChildren(items,p);$('evidence').scrollIntoView({block:'nearest'})};
  const chart=document.createElement('a');chart.textContent=lang==='en'?'Open live chart':lang==='zh-Hant'?'開啟即時圖表':'打开实时图表';
  const q=new URLSearchParams({v3Market:row.market.coin});chart.href='/#'+q.toString();chart.target='_blank';chart.rel='noopener';
@@ -44,11 +45,11 @@ $('run').onclick=async()=>{
  try{
  const rule=spec(),key=JSON.stringify(rule);if(key!==previousRule){previous={};previousRule=key}
  const full=$('allMarkets').checked,coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];if(!full&&(!coins.length||coins.length>16))throw Error('Select 1–16 contracts');
- const all=await universe(),entries=full?all:coins.map(coin=>all.find(e=>e.market.coin===coin));
+ const all=await dataSession.markets(true,controller.signal),entries=full?all:coins.map(coin=>all.find(e=>e.market.coin===coin));
  if(entries.some(e=>!e))throw Error('Unsupported market: '+coins.filter((c,i)=>!entries[i]).join(', '));
- const result=await scan(entries,rule,{loader:async (entry,r)=>({...await loadInputs(entry,r),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}),previous,pauseMs:full&&requiredPeriods(rule.expression).length?350:0,signal:controller.signal,onRow:row=>{lastRows.push(row);render();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
+ const result=await scan(entries,rule,{loader:async (entry,r)=>({...await dataSession.load(entry,r,{signal:controller.signal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}),previous,concurrency:full?4:1,signal:controller.signal,onRow:row=>{lastRows.push(row);render();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
  for(const row of result.rows)previous[row.market.id]={hit:row.hit};
- $('status').textContent=copy[lang][16]+' '+result.processed+'/'+result.declared+' · '+copy[lang][12]+' '+result.matched+' · '+copy[lang][14]+' '+result.unknown;
+ $('status').textContent=copy[lang][16]+' '+result.processed+'/'+result.declared+' · '+copy[lang][12]+' '+result.matched+' · '+copy[lang][14]+' '+result.unknown+' · cache hits '+dataSession.stats.cacheHits;
  }catch(e){$('status').textContent=e.message}finally{$('run').disabled=false;$('stop').disabled=true}
 };
 $('stop').onclick=()=>controller?.abort();
@@ -150,11 +151,11 @@ function operandEditor(){
  const root=document.createElement('span');root.className='operand-editor';
  const kind=control(['close','volume','indicator','funding','openInterest','basis','stability','constant'],'close'),period=control(Object.keys(periods),'1h'),indicator=control(Object.keys(indicatorDefinitions),'RSI'),params=document.createElement('input'),field=control(['p0']),number=document.createElement('input');
  params.value='14';params.size=8;params.setAttribute('aria-label','Indicator parameters');number.type='number';number.step='any';number.value='40';number.setAttribute('aria-label','Constant value');
- const stabilityField=control(Object.keys(stabilityFields));
- const refresh=()=>{const k=kind.value;stabilityField.hidden=k!=='stability';period.hidden=!['close','volume','indicator'].includes(k);indicator.hidden=params.hidden=field.hidden=k!=='indicator';number.hidden=k!=='constant';if(k==='indicator'){const old=field.value;try{const f=indicatorFields(indicator.value,params.value.split(',').filter(Boolean).map(Number));field.replaceChildren(...f.map(v=>new Option(v,v)));if(f.includes(old))field.value=old}catch{field.replaceChildren()}}};
+ const stabilityField=control(Object.keys(stabilityFields)),reference=control(['Current market','BTC']);reference.setAttribute('aria-label','Reference market');
+ const refresh=()=>{const k=kind.value;stabilityField.hidden=k!=='stability';period.hidden=reference.hidden=!['close','volume','indicator'].includes(k);indicator.hidden=params.hidden=field.hidden=k!=='indicator';number.hidden=k!=='constant';if(k==='indicator'){const old=field.value;try{const f=indicatorFields(indicator.value,params.value.split(',').filter(Boolean).map(Number));field.replaceChildren(...f.map(v=>new Option(v,v)));if(f.includes(old))field.value=old}catch{field.replaceChildren()}}};
  kind.onchange=refresh;indicator.onchange=()=>{params.value=indicatorDefinitions[indicator.value].params.join(',');refresh()};params.onchange=refresh;
- root.append(kind,period,indicator,params,field,number,stabilityField);refresh();
- return {root,read(){const k=kind.value;if(k==='stability')return {kind:k,field:stabilityField.value,maxAge:3600000};if(k==='constant'){if(!number.value)throw Error('Missing constant');return {kind:k,value:Number(number.value)}}if(['funding','openInterest','basis'].includes(k))return {kind:k,maxAge:300000};if(k==='indicator')return {kind:k,period:period.value,name:indicator.value,params:params.value.split(',').filter(Boolean).map(Number),field:field.value};return {kind:k,period:period.value}}};
+ root.append(kind,reference,period,indicator,params,field,number,stabilityField);refresh();
+ return {root,read(){const k=kind.value;if(k==='stability')return {kind:k,field:stabilityField.value,maxAge:3600000};if(k==='constant'){if(!number.value)throw Error('Missing constant');return {kind:k,value:Number(number.value)}}if(['funding','openInterest','basis'].includes(k))return {kind:k,maxAge:300000};const market=reference.value==='BTC'?{market:'BTC'}:{};if(k==='indicator')return {kind:k,period:period.value,name:indicator.value,params:params.value.split(',').filter(Boolean).map(Number),field:field.value,...market};return {kind:k,period:period.value,...market}}};
 }
 const visualConditions=[];
 function addCondition(){

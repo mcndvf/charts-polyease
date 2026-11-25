@@ -223,3 +223,56 @@ test('chronological study compares evaluable baseline and excludes cross-cutoff 
  assert.equal(r.ranges[1].decisionCount,3);
  assert.match(r.validation,/not proof/);
 });
+import {createDataSession,createWeightedFetcher} from '../public/v3/data-session.mjs';
+test('session shares confirmed series, incrementally refreshes and keeps real availability',async()=>{
+ let clock=10*H+1,requests=[];
+ const fetcher=async(_,options)=>{
+  const body=JSON.parse(options.body);requests.push(body);
+  if(body.type==='metaAndAssetCtxs')return Response.json([{universe:[{name:'BTC'}]},[{funding:'-0.001'}]]);
+  const r=body.req,begin=Math.ceil(r.startTime/H)*H,end=Math.floor(r.endTime/H)*H;
+  return Response.json(Array.from({length:(end-begin)/H+1},(_,i)=>({s:r.coin,i:r.interval,t:begin+i*H,T:begin+(i+1)*H-1,o:'100',h:'101',l:'99',c:'100',v:'1'})));
+ };
+ const s=createDataSession({fetcher,now:()=>clock,count:5});
+ const [a,b]=await Promise.all([s.candles('BTC','1h'),s.candles('BTC','1h')]);
+ assert.equal(requests.length,1);assert.equal(a,b);assert.equal(a.rows.at(-1).timestamp,9*H);assert.equal(a.rows.at(-1).availableAt,clock);
+ assert.equal(await s.candles('BTC','1h'),a);assert.equal(requests.length,1);
+ clock=11*H+1;const c=await s.candles('BTC','1h');assert.equal(s.stats.incrementalLoads,1);
+ assert.equal(c.rows.at(-2).availableAt,10*H+1);assert.equal(c.rows.at(-1).availableAt,clock);assert.equal(c.rows.at(-1).timestamp,10*H);
+ assert.ok(requests[1].req.endTime-requests[1].req.startTime<5*H);
+});
+test('weighted limit reserves requests across parallel callers',async()=>{
+ let clock=100000,starts=[];
+ const r=createWeightedFetcher({budget:60,windowMs:1000,now:()=>clock,sleep:async ms=>{clock+=ms},fetcher:async()=>{starts.push(clock);return Response.json([])}});
+ const options={body:JSON.stringify({type:'metaAndAssetCtxs'})};
+ await Promise.all(Array.from({length:4},()=>r.fetcher('http://fixture',options)));
+ assert.equal(starts.length,4);assert.ok(starts[3]-starts[0]>=1000);assert.equal(r.stats.reservedWeight,80);
+});
+test('canceled queued requests never reach upstream',async()=>{
+ let clock=100000,calls=0;const controller=new AbortController();
+ const limiter=createWeightedFetcher({budget:30,windowMs:1000,now:()=>clock,sleep:async ms=>{clock+=ms;controller.abort()},fetcher:async()=>{calls++;return Response.json([])}});
+ const options={body:JSON.stringify({type:'metaAndAssetCtxs'})};
+ await limiter.fetcher('http://fixture',options);
+ await assert.rejects(limiter.fetcher('http://fixture',{...options,signal:controller.signal}),/canceled/);
+ assert.equal(calls,1);
+});
+test('reference market evidence never falls back to scanned asset',()=>{
+ const r=rule({op:'gt',left:{kind:'close',period:'1h',market:'BTC'},right:constant(40)});
+ const inputs={asset:'SOL',bars:{'1h':[bar(0,50)]},references:{BTC:{asset:'BTC',bars:{'1h':[bar(0,30)]}}}};
+ const a=evaluateRule(r,inputs,H);assert.equal(a.hit,false);assert.equal(a.evidence.left.market,'BTC');
+ assert.equal(evaluateRule(r,{...inputs,references:{}},H).hit,null);
+ assert.equal(evaluateRule(r,{...inputs,references:{BTC:{asset:'SOL',bars:inputs.bars}}},H).hit,null);
+});
+import {collectMinuteHistory,minuteSeries} from '../services/v3/minute-history.mjs';
+test('private minute collector bootstraps once then appends actual elapsed windows',async()=>{
+ const m=60000;let clock=10000*m+1,calls=[];
+ const store=createLocalHistory({now:()=>clock});
+ const fetcher=async(_,opts)=>{const {req}=JSON.parse(opts.body);calls.push(req);const n=Math.floor((req.endTime-req.startTime+1)/m);return Response.json(Array.from({length:n},(_,i)=>({s:req.coin,i:'1m',t:req.startTime+i*m,T:req.startTime+(i+1)*m-1,o:'100',h:'101',l:'99',c:'100',v:'1'})))};
+ try{
+ const a=await collectMinuteHistory(store,'HYPE',{fetcher,now:()=>clock});
+ assert.equal(a.rows,5000);assert.equal(a.completeThrough,true);
+ assert.equal((await collectMinuteHistory(store,'HYPE',{fetcher,now:()=>clock})).reused,true);
+ clock+=5*m;const b=await collectMinuteHistory(store,'HYPE',{fetcher,now:()=>clock});
+ assert.equal(b.rows,7);assert.equal(calls.length,2);assert.equal(store.list().series[0].versions,2);
+ assert.equal(store.asOf(minuteSeries('HYPE'),clock-1).captured,clock-5*m);
+ }finally{store.close()}
+});

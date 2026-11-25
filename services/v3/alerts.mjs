@@ -2,12 +2,14 @@ import {randomUUID,createHash} from 'node:crypto';
 import {stabilityFields} from '../../public/v3/stability.mjs';
 import {evaluateRule,transition,periods,drawingOperand} from '../../public/v3/rules.mjs';
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
-import {universe,loadInputs,requiredPeriods} from '../../public/v3/market-data.mjs';
+import {requiredPeriods} from '../../public/v3/market-data.mjs';
+import {createDataSession} from '../../public/v3/data-session.mjs';
 export function validateRule(rule,{localContext=false}={}){
  if(rule?.evaluationMode!=='confirmed')throw Error('confirmed_only');
  let nodes=0;
  function operand(x){
   if(!x||typeof x!=='object')throw Error('invalid_operand');
+  if(x.market!==undefined&&(x.market!=='BTC'||!['close','volume','indicator'].includes(x.kind)))throw Error('invalid_reference_market');
   if(x.kind==='stability'){if(!localContext||!Object.hasOwn(stabilityFields,x.field)||!Number.isFinite(x.maxAge)||x.maxAge<1000||x.maxAge>86400000)throw Error('private_context_not_supported');return}
   if(x.kind==='constant'){if(!Number.isFinite(x.value))throw Error('invalid_constant');return}
   if(['funding','openInterest','basis'].includes(x.kind)){if(!Number.isFinite(x.maxAge)||x.maxAge<1000||x.maxAge>3600000)throw Error('invalid_funding_age');return}
@@ -25,7 +27,7 @@ export function validateRule(rule,{localContext=false}={}){
   }
   if(!['gt','gte','lt','lte','crossUp','crossDown'].includes(n.op))throw Error('invalid_operator');
   operand(n.left);operand(n.right);
-  if(n.op.startsWith('cross')&&(!n.left.period||!(n.right.kind==='constant'||n.left.period===n.right.period)))throw Error('invalid_cross');
+  if(n.op.startsWith('cross')&&(!n.left.period||!(n.right.kind==='constant'||(n.left.period===n.right.period&&n.left.market===n.right.market))))throw Error('invalid_cross');
  }
  visit(rule.expression,0);return rule;
 }
@@ -113,7 +115,7 @@ export function attachV3Alerts(db){
   return result.changes?{revision:revision+1,note,updated:now}:null;
  },
  setEnabled(owner,id,enabled){if(typeof enabled!=='boolean')throw Error('invalid_enabled');if(enabled&&db.prepare('SELECT count(*) n FROM v3_rules WHERE enabled=1 AND id<>?').get(id).n>=100)throw Error('active_rule_capacity');const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
-  if(result)db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);return result},
+  if(result){db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
  list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(parse),events:db.prepare('SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100').all(owner)}},
  event(owner,id){const r=db.prepare('SELECT * FROM v3_events WHERE owner=? AND id=?').get(owner,id);return r?{...r,evidence:JSON.parse(r.evidence),note:db.prepare('SELECT revision,note,updated FROM v3_notes WHERE owner=? AND event_id=?').get(owner,id)??{revision:0,note:''}}:null},
  active(){return db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse)},
@@ -141,7 +143,8 @@ export function attachV3Alerts(db){
  }
  };
 }
-export function startV3Poll(store,{interval=60000,loadUniverse=universe,loader=loadInputs,now=Date.now}={}){
+export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now}={}){
+ const session=createDataSession();loadUniverse??=()=>session.markets(true);loader??=(entry,rule)=>session.load(entry,rule);
  let running=false,closed=false;
  async function poll(){
   if(running||closed)return;running=true;
@@ -151,7 +154,7 @@ export function startV3Poll(store,{interval=60000,loadUniverse=universe,loader=l
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
     const entry=entries.find(e=>e.market.coin===coin);if(!entry)continue;
-    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort()]);
+    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort()]);
     try{
      if(!cache.has(key))cache.set(key,loader(entry,rule.spec));
      const inputs=await cache.get(key);if(!closed)store.record(rule,coin,inputs,now());

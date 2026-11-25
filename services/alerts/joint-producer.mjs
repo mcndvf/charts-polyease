@@ -4,6 +4,8 @@ import {createJointAlertStore} from './joint-local.mjs';
 import {buildJointBundle} from './joint-history.mjs';
 import {loadArchive} from '../../public/archive/engine.mjs';
 import {decode} from '../../public/chain/engine.mjs';
+import {collectMinuteHistory,minuteAssets} from '../v3/minute-history.mjs';
+import {createWeightedFetcher} from '../../public/v3/data-session.mjs';
 import {archiveStability} from '../v3/private-history.mjs';
 import {readFile,stat,mkdir,mkdtemp,writeFile,rename,unlink,rm,open} from 'node:fs/promises';
 import {join,resolve,dirname} from 'node:path';
@@ -58,7 +60,7 @@ async function atomic(file,raw){
  try{await writeFile(tmp,raw,{flag:'wx',mode:0o600});await rename(tmp,file)}
  finally{await unlink(tmp).catch(e=>{if(e.code!=='ENOENT')throw e})}
 }
-export async function produceOnce({dir,archiveDir,python='/opt/homebrew/bin/python3',fetcher=fetch,chainCapture=c=>captureChain(c,dir,python)}){
+export async function produceOnce({dir,archiveDir,python='/opt/homebrew/bin/python3',fetcher=fetch,collectMinutes=false,chainCapture=c=>captureChain(c,dir,python)}){
  await mkdir(dir,{recursive:true,mode:0o700});
  const lock=await open(join(dir,'.producer.lock'),'wx',0o600);
  const status={started:Date.now(),history:[],chain:[],archive:null,errors:[],events:0};
@@ -76,6 +78,13 @@ export async function produceOnce({dir,archiveDir,python='/opt/homebrew/bin/pyth
    status.events=(await alerts.poll(raw)).length;
    status.bundleReady=true;
   }catch(e){status.errors.push('bundle/poll: '+e.message)}
+  if(collectMinutes){
+   // Separate quota/database so deep research cannot exhaust the existing joint-history store.
+   let minutes;status.v3Minutes=[];
+   try{minutes=createLocalHistory({database:join(dir,'v3-minute.sqlite')});const rate=createWeightedFetcher({fetcher,budget:600});
+   for(const coin of minuteAssets)try{status.v3Minutes.push(await collectMinuteHistory(minutes,coin,{fetcher:(url,opts)=>rate.fetcher(url,{...opts,signal:undefined})}))}catch(e){status.v3Minutes.push({coin,error:e.message})}status.v3MinuteBytes=minutes.list().bytes;}
+   catch(e){status.v3Minutes.push({error:e.message})}finally{minutes?.close()}
+  }
   status.historyBytes=history.list().bytes;
   status.finished=Date.now();status.delivery='local_only_no_outbound';
   await atomic(join(dir,'status.json'),JSON.stringify(status,null,2));
@@ -86,5 +95,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);
  const [dir,archiveDir,permission]=process.argv.slice(2);
  if(!dir||!archiveDir||permission!=='--permitted-local-use')throw Error('Usage: node services/alerts/joint-producer.mjs PRIVATE_DIR BTC_ARCHIVE_DIR --permitted-local-use');
- const r=await produceOnce({dir,archiveDir});console.log(JSON.stringify(r));if(!r.bundleReady||r.errors.length)process.exitCode=1;
+ const r=await produceOnce({dir,archiveDir,collectMinutes:true});console.log(JSON.stringify(r));if(!r.bundleReady||r.errors.length)process.exitCode=1;
 }
