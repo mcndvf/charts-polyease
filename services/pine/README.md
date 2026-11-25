@@ -1,0 +1,21 @@
+# Pine indicator migration
+
+After `npm ci`, run `node services/pine/server.mjs` and open [the local Pine runner](http://127.0.0.1:8799/pine/). Use **Verify SMA/RSI fixture** for a baseline or select an OHLCV file and paste a native Pine indicator. The local server serves static assets over loopback. The browser reads the file and sends the source and data to a dedicated Worker. The server receives neither input.
+
+## Input and results
+
+Use a UTF-8 JSON file without a BOM. The [synthetic fixture](../../public/pine/fixture.json) shows the format. Set `datasetId`, `source`, `symbol`, and `timeframe` explicitly. Identity fields are supplied by the file author. The SHA-256 in the result identifies the input bytes.
+
+- The file can contain up to 512 KiB and 2,000 rows. Each row requires `timestamp` (UTC opening time in epoch milliseconds), `open`, `high`, `low`, `close`, and `volume` as JSON numbers. Supply completed bars in ascending, non-overlapping order. Gaps are preserved.
+- Pine timeframes are `1`, `5`, `15`, `30`, `60`, `240`, and `1D`. The runner derives close times using those fixed durations. Data that relies on session-specific close times or exchange metadata is outside this workflow.
+- Source is limited to 16,384 characters. Start with `//@version=5` or `//@version=6` and an `indicator(...)` declaration. This workflow supports the local data series and up to 12 numeric plots. Imports, `request.*`, timeframe overrides, alerts, and strategies are excluded.
+- Parse reports whether PineTS prepared the native source. Execution reports whether that source ran on the supplied bars and produced a bounded result. Export the timestamped numeric plots as JSON. `null` means a plot value is unavailable.
+- Numerical verification compares the built-in fixture’s three-bar SMA and RSI with the same shared indicator implementation used by the chart and alerts. It checks timestamp alignment, warm-up, and numerical values at every bar using an absolute tolerance of 1e-8. The fixture result applies to those two series on those bars. User indicators, alerts, strategy fills, and broader Pine compatibility remain unverified.
+
+## Isolation
+
+The dedicated loopback server delivers the complete Worker code in one response. That response’s Content Security Policy blocks connections, script loads, and child Workers. It permits the PineTS transpiler to compile generated code inside the Worker. The Worker disables network APIs and has no data provider or import resolver. The page terminates the Worker on completion, error, or the five-second deadline. The ordinary static site cannot run the feature because it has no protected Worker endpoint.
+
+## Source and license
+
+PineTS comes from [LuxAlgo/PineTS](https://github.com/LuxAlgo/PineTS). The lockfile pins the exact [pinets 0.13.1 distribution](https://registry.npmjs.org/pinets/-/pinets-0.13.1.tgz), whose npm manifest identifies the license as AGPL-3.0-only. The loopback server uses the npm package’s browser bundle and serves its upstream license at `/pine/PineTS-LICENSE` and upstream source map with embedded source at `/pine/PineTS.min.browser.js.map`. The fixture and sample Pine source were written for this repository. This feature is scoped to local use. Public distribution and the complete application’s licensing remain open.
