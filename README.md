@@ -19,7 +19,7 @@ Node 24+; npm ci; npm test; node services/alerts/server.mjs. Loopback only. Data
 Run `node services/accounts/server.mjs` with Node 24 and open
 `http://127.0.0.1:8789/`. The service is a separate process and binds only to
 `127.0.0.1`. Choose **账户与同步** from the chart to register or sign in, then
-press save or load. The public static site has no account service or sync UI.
+press save or load. The public deployment uses an explicit HTTPS reverse proxy mode. A static-only installation requires the separate account service for sync.
 
 Each account has one workspace. Sync handles only the browser's `charts-v1`
 chart workspace (up to 256 KiB), including layouts, watchlists, themes, indicators,
@@ -42,14 +42,14 @@ trusted certificate valid for `127.0.0.1` and open the same address with HTTPS.
 Sessions expire after 12 hours.
 
 ## Still not complete against frozen V1.1
-Broader PineTS compatibility, full indicator and strategy catalog, full historical data coverage, historical wallet positions and Alpha research, public AI and data permissions, live multi-market feeds, production account and workspace service, gateway integration and scale testing remain incomplete. Portfolio research supports long-only equal-starting allocations and independent OOS folds, not a continuous live portfolio. Derivatives funding, partial execution and liquidity models remain unsupported. Browser-only features do not establish public redistribution authorization. Performance targets require formal tests.
+Broader PineTS compatibility, full indicator and strategy catalog, full historical data coverage, historical wallet positions and Alpha research, public AI and data permissions, live multi-market feeds, scale testing for the public account service and broader gateway integration remain incomplete. Portfolio research supports long-only equal-starting allocations and independent OOS folds, not a continuous live portfolio. Derivatives funding, partial execution and liquidity models remain unsupported. Browser-only features do not establish public redistribution authorization. Performance targets require formal tests.
 
 KLineChart is distributed under its included upstream Apache-2.0 license. Application source is released under AGPL-3.0-only; see LICENSE and upstream dependency notices. Market data and third-party marks are not included in that grant.
 
 ## Additional V1.1 implementation
 - /wallets/: local frozen candidate-pool snapshots, actual capture-time membership only. Source can be revised; prior knowledge cannot be reconstructed retrospectively.
 - /archive/: bounded local Hyperliquid observed-market recorder and replay. Not complete exchange history. Run only for permitted use: node services/archive/record.mjs BTC 30 /path/archive.json --permitted-local-use.
-- /data/: source and usage-right registry, fail-closed policy and tested process-local weighted scheduler. No public redistribution enabled.
+- /data/: source and usage-right registry, fail-closed policy and tested process-local weighted scheduler. Only the explicitly approved ECB daily reference CSV route is enabled for public redistribution; other sources remain denied.
 - /markets/: local explicit-identity OHLCV import. Optional Alpaca IEX export uses locally supplied API credentials; actual account test pending. Calendars and adjustment semantics not independently verified.
 - /fundamentals/: SEC Company Facts local file importer and dated facts viewer.
 - /portfolio/: bounded long-only equal allocation, independent walk-forward folds, manual paper ledger.
@@ -57,4 +57,12 @@ KLineChart is distributed under its included upstream Apache-2.0 license. Applic
 - Stability export and local AI: configure CHARTS_STABILITY_URL and CHARTS_OLLAMA_URL on your own machine. Never publish private endpoints, data or credentials.
 
 ## Evidence and remaining V1.1 items
-The project is a working increment, not full Premium/Ultimate equivalence. Public data rights, live non-Crypto feeds, full indicator and Pine/strategy parity, chart-to-alert public workflows, persistent centralized data/permission gateway, historical wallet positions/Alpha, public AI, full production multi-user deployment and performance targets remain incomplete. Local Pine and accounts services are not hosted on the public origin. No actual trade execution is enabled.
+The project is a working increment, not full Premium/Ultimate equivalence. Public data rights, live non-Crypto feeds, full indicator and Pine/strategy parity, chart-to-alert public workflows, persistent centralized data/permission gateway, historical wallet positions/Alpha, public AI, full production multi-user deployment and performance targets remain incomplete. Pine remains local-only; the public account and ECB gateway services use isolated loopback processes. No actual trade execution is enabled.
+
+## Public reverse proxy deployment
+
+The account service accepts `NODE_ENV=production` and `CHARTS_ACCOUNTS_PUBLIC_ORIGIN=https://<your-site>` behind a trusted HTTPS reverse proxy. Bind only loopback, forward the exact public Host, and overwrite X-Charts-Client-IP with the trusted proxy-resolved client IP. Never expose the backend port directly. The public service stores only credentials hashed with scrypt, sessions, and user-selected chart workspaces.
+
+The ECB reference-data gateway is available with `CHARTS_ECB_ENABLED=1 node services/data/gateway.mjs`. It serves only the seven fixed ECB-published daily reference series, validates source and public status, preserves raw CSV and all metadata, caches for one hour and provides provenance headers. Other sources are not enabled. Reverse proxy /gateway/ to its loopback port 8797. Source: ECB statistics; reference rates are informational, not executable prices.
+
+The professional view adds observed time/price footprint and cumulative delta. Coverage is limited to locally observed trades and the bounded retention window.
