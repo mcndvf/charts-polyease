@@ -10,7 +10,7 @@ let lastReport
 editor.value = fixtureScript
 const sampleStrategy='//@version=6\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
 const sampleAlert='//@version=6\nindicator("Alert fixture")\nalertcondition(close > open, "Up", "Up candle")\nplot(close)'
-byId('mode').onchange=()=>{editor.value=byId('mode').value==='strategy'?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
+byId('mode').onchange=()=>{editor.value=['strategy','advanced-strategy'].includes(byId('mode').value)?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
 
 async function run(fixture) {
   byId('submit').disabled = true
@@ -50,7 +50,7 @@ async function run(fixture) {
     } else if (!fixture) {
       byId('numerical').textContent = 'Unverified for this script'
     }
-    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?'historical replay only':'unverified', strategyFills: 'unverified' }
+    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?'historical replay only':'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
     if (result.execution === 'passed') {
       const lines = [
         `Dataset: ${result.data.datasetId} · ${result.data.source}`,
@@ -58,7 +58,7 @@ async function run(fixture) {
         `SHA-256: ${result.data.sha256}`,
       ]
       if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+' historical events; no delivery';lines.push('',JSON.stringify(result.alertReplay,null,2))}
-      if(result.strategy){byId('fills').textContent='PineTS simulated fills; external parity unverified';lines.push('',JSON.stringify(result.strategy,null,2));}
+      if(result.strategy){byId('fills').textContent=result.compatibility==='execution_only'?'Advanced execution only; accounting reconciled; fill parity unverified':'PineTS simulated fills; external parity unverified';lines.push('',JSON.stringify(result.strategy,null,2));}
       if (!result.plots.length) lines.push('', 'No numeric plots.')
       for (const { title, points } of result.plots) {
         lines.push('', `${title} (last ${Math.min(points.length, 10)} of ${points.length} points)`)

@@ -342,6 +342,68 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
 }
 
+// Migration mode delegates native language execution to the pinned transpiler,
+// not a new Pine parser. It never upgrades execution into verified parity.
+export async function runAdvancedStrategy(engine,{source,dataset},reportParse=()=>{}){
+  const bad=error=>({parse:'failed',execution:'not run',error,compatibility:'unsupported'})
+  let inputs
+  try{inputs=parseDataset(dataset)}catch(e){return {parse:'not run',execution:'not run',error:e.message}}
+  if(typeof source!=='string'||source.length>LIMITS.sourceLength)return bad('Invalid strategy source')
+  const code=source.replace(/\r\n?/g,'\n').trimStart()
+  const v=/^\/\/@version=(5|6)[ \t]*\n/.exec(code)
+  if(!v||/^\s*\/\/\s*@version\b/m.test(code.slice(v[0].length)))return bad('Single native v5/v6 directive required')
+  const body=code.slice(v[0].length).replace(/"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\/\/[^\n]*/g,t=>t.startsWith('//')?'':'""')
+  if(!/^\s*strategy\s*\(/.test(body)||/\b(?:import\s|(?:request|library)\s*\.|library\s*\(|alert(?:condition)?\s*\(|timeframe(?:_gaps)?\s*=)/.test(body))return bad('External requests, imports, timeframe overrides and alert delivery are unsupported')
+  // These features require external market context or have known upstream
+  // semantics gaps. Do not silently simulate them as supported.
+  if(/\b(?:oca_name|oca_type|use_bar_magnifier|calc_on_every_tick|calc_on_order_fills|process_orders_on_close|immediately|currency|margin_long|margin_short|backtest_fill_limits_assumption|close_entries_rule|fill_orders_on_standard_ohlc)\s*=|\bstrategy\s*\.\s*(?:oca|risk|convert_to_account|convert_to_symbol|margin_liquidation_price)\b/.test(body))return bad('Unsupported OCA, account/risk, intrabar recalculation, FX or custom timing semantics')
+  const {identity,candles}=inputs
+  if(candles.some((r,i)=>r.closeTime>Date.now()||r.low<=0||(i&&r.openTime!==candles[i-1].closeTime)))return bad('Advanced strategy requires positive, continuous, elapsed candles')
+  // Never allow an implicit min tick for an explicit tick-based order parameter.
+  const tick=identity.tickSize
+  if(/\b(?:slippage|profit|loss|trail_points|trail_offset|trail_price)\s*=/.test(body)&&tick===undefined)return bad('Explicit dataset tickSize is required for tick-based strategy options')
+  let ind
+  try{
+    ind=new engine.Indicator(code);await ind.resolveImports(null)
+    if(ind.prepare().fn._pineVersion!==Number(v[1])||ind.getDeclarationType()!=='strategy')return bad('Native strategy preparation failed')
+  }catch(e){return bad(String(e.message).slice(0,500))}
+  reportParse()
+  try{
+    const local=tick===undefined?candles:{
+      getMarketData:async(symbol,timeframe)=>{if(symbol!==identity.symbol||timeframe!==identity.timeframe)throw Error('Unexpected series');return candles.map(r=>({...r}))},
+      getSymbolInfo:async symbol=>{if(symbol!==identity.symbol)throw Error('Unexpected symbol');return{ticker:symbol,tickerid:symbol,main_tickerid:symbol,mintick:tick,minmove:1,pricescale:1/tick,pointvalue:1,mincontract:1,timezone:'UTC',currency:'USD',type:'crypto',session:'24x7'}},
+      configure(){}
+    }
+    const pine=new engine.PineTS(local,identity.symbol,identity.timeframe,candles.length);pine.setMaxLoops(1000)
+    const out=await pine.run(ind),state=out.strategy
+    if(!state||!['closedtrades','opentrades','pending_orders'].every(k=>Array.isArray(state[k])&&state[k].length<=10000))throw Error('Invalid or excessive order output')
+    const config=state.config
+    if(!config||!Number.isFinite(config.initial_capital)||config.initial_capital<=0||config.initial_capital>1e9||!Number.isSafeInteger(config.pyramiding)||config.pyramiding<0||config.pyramiding>20||!Number.isFinite(config.default_qty_value)||config.default_qty_value<=0||config.default_qty_value>1e9||!['fixed','cash','percent_of_equity'].includes(config.default_qty_type)||!['percent','cash_per_order','cash_per_contract'].includes(config.commission_type)||!Number.isFinite(config.commission_value)||config.commission_value<0||config.commission_value>1e6||!Number.isSafeInteger(config.slippage)||config.slippage<0||config.slippage>1000||(config.slippage>0&&tick===undefined))throw Error('Unsupported or excessive strategy configuration')
+    if(config.calc_on_every_tick||config.calc_on_order_fills||config.use_bar_magnifier||config.process_orders_on_close||config.backtest_fill_limits_assumption||config.fill_orders_on_standard_ohlc||config.currency!=='USD'||config.margin_long!==(v[1]==='5'?0:100)||config.margin_short!==(v[1]==='5'?0:100))throw Error('Unsupported effective strategy configuration')
+    const validTimes=new Set(candles.map(r=>r.openTime))
+    const trade=(t,closed)=>{
+      if(!validTimes.has(t.entry_time)||!Number.isFinite(t.entry_price)||t.entry_price<=0||!Number.isFinite(t.size)||t.size===0)throw Error('Invalid trade entry')
+      const row={entry_id:String(t.entry_id).slice(0,120),entry_time:t.entry_time,entry_price:t.entry_price,size:t.size}
+      if(closed){
+        if(!validTimes.has(t.exit_time)||t.exit_time<t.entry_time||![t.exit_price,t.commission,t.profit].every(Number.isFinite)||t.exit_price<=0||t.commission<0)throw Error('Invalid trade exit')
+        Object.assign(row,{exit_id:String(t.exit_id??'').slice(0,120),exit_time:t.exit_time,exit_price:t.exit_price,commission:t.commission,profit:t.profit})
+      }
+      return row
+    }
+    const trades=state.closedtrades.map(t=>trade(t,true)),openTrades=state.opentrades.map(t=>trade(t,false))
+    const near=(a,b)=>Math.abs(a-b)<=1e-7*Math.max(1,Math.abs(b))
+    if(![state.position_size,state.netprofit].every(Number.isFinite)||!near(state.position_size,openTrades.reduce((n,t)=>n+t.size,0))||!near(state.netprofit,trades.reduce((n,t)=>n+t.profit,0)))throw Error('Position or closed profit reconciliation failed')
+    const pending=state.pending_orders.map(o=>{
+      if(!['market','limit','stop','stop-limit'].includes(o.type)||!Number.isFinite(o.qty)||o.qty<0||!Number.isFinite(o.direction))throw Error('Invalid pending order')
+      const r={id:String(o.id).slice(0,120),type:o.type,qty:o.qty,direction:o.direction,stopTriggered:Boolean(o._stopTriggered)}
+      for(const key of ['limit','stop','profit','loss','trail_price','trail_points','trail_offset','qty_percent'])if(Number.isFinite(o[key]))r[key]=o[key]
+      return r
+    })
+    const sha=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('')
+    return {parse:'passed',execution:'passed',compatibility:'execution_only',externalParity:'unverified',version:Number(v[1]),sourceSha256:await sha(source),data:{...identity,sha256:await sha(dataset),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 native migration',trades,openTrades,pending,openCount:openTrades.length,pendingCount:pending.length,positionSize:state.position_size,netProfit:state.netprofit,configuration:{initialCapital:config.initial_capital,pyramiding:config.pyramiding,defaultQtyType:config.default_qty_type,defaultQtyValue:config.default_qty_value,commissionType:config.commission_type,commissionValue:config.commission_value,slippage:config.slippage,tickSize:tick??null,marginLong:config.margin_long,marginShort:config.margin_short},accountingReconciled:true,limitations:['Execution only; no per-script independent fill proof','OHLC intrabar path and broker assumptions are not TradingView verified','No external data, real orders or notifications']}}
+  }catch(e){return {parse:'passed',execution:'failed',compatibility:'unsupported_or_failed',error:String(e.message).slice(0,500)}}
+}
+
 if (typeof DedicatedWorkerGlobalScope !== 'undefined' && globalThis instanceof DedicatedWorkerGlobalScope) {
   // This source runs only as part of the single CSP-protected Worker response.
   // CSP also blocks script loads and connections if an API is added by a browser.
@@ -357,7 +419,7 @@ if (typeof DedicatedWorkerGlobalScope !== 'undefined' && globalThis instanceof D
   }
   globalThis.addEventListener('message', async ({ data, ports: [port] }) => {
     if (!port) return
-    const runner=data.mode==='strategy'?runNativeStrategy:runIndicator
+    const runner=data.mode==='advanced-strategy'?runAdvancedStrategy:data.mode==='strategy'?runNativeStrategy:runIndicator
     const result = await runner(globalThis.PineTSLib, data, () => port.postMessage({ type: 'parsed' }))
     port.postMessage({ type: 'result', result })
     port.close()

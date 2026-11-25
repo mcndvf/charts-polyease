@@ -304,3 +304,30 @@ test('dynamic SMA crossover with position guard: repeated long/short market fill
   assert.equal((await runNativeStrategy(engine,{source:source+'\nstrategy.position_size := 3',dataset:JSON.stringify(d)})).parse,'failed');
  }
 })
+
+test('advanced native strategy mode verifies known complex fixtures without claiming arbitrary parity',async()=>{
+ const {runAdvancedStrategy}=await import('../public/pine/worker.mjs')
+ const cases=[
+ ['pyramiding=2, commission_value=0.1','if bar_index == 0\n    strategy.entry("A", strategy.long, qty=2)\nif bar_index == 1\n    strategy.entry("B", strategy.long, qty=3)\nif bar_index == 2\n    strategy.entry("C", strategy.long, qty=4)\nif bar_index == 4\n    strategy.close_all()',[[10,14,2,.048],[12,14,3,.078]]],
+ ['commission_value=0.1','if bar_index == 0\n    strategy.entry("A", strategy.long, qty=close/5)\nif bar_index == 3\n    strategy.close_all()',[[10,15,2,.05]]],
+ ['commission_value=0.1','if bar_index == 0\n    strategy.entry("A", strategy.long, qty=2, limit=1)\nif bar_index == 1\n    strategy.cancel("A")',[]],
+ ['commission_value=0.1','if bar_index == 0\n    strategy.order("A", strategy.long, qty=2)\nif bar_index == 3\n    strategy.order("B", strategy.short, qty=2)',[[10,15,2,.05]]],
+ ['commission_value=0.1','if bar_index == 0\n    strategy.entry("A", strategy.long, qty=2)\nif bar_index == 3\n    strategy.entry("B", strategy.short, qty=3)\nif bar_index == 5\n    strategy.close_all()',[[10,15,2,.05],[15,17,-3,.096]]]
+ ]
+ cases.push(
+ ['commission_value=0.1','if bar_index == 0\n    strategy.entry("L", strategy.long, qty=2)\nif strategy.position_size > 0\n    strategy.exit("X", from_entry="L", limit=strategy.position_avg_price+4, stop=strategy.position_avg_price-2)',[[10,14,2,.048]]],
+ ['initial_capital=1000, default_qty_type=strategy.cash, default_qty_value=100','if bar_index == 0\n    strategy.entry("A", strategy.long)\nif bar_index == 3\n    strategy.close_all()',[[10,15,10,0]]],
+ ['pyramiding=2','if bar_index == 0\n    strategy.entry("A", strategy.long, limit=1)\n    strategy.entry("B", strategy.long, limit=2)\nif bar_index == 1\n    strategy.cancel_all()',[]],
+ ['commission_value=0.1','var levels=array.new_float(0)\narray.push(levels, close)\nif array.size(levels)>2\n    array.shift(levels)\nif bar_index == 2\n    strategy.entry("A", strategy.long, qty=array.avg(levels)/5)\nif bar_index == 5\n    strategy.close_all()',[[11,17,2.3,.0644]]]
+ )
+ for(const v of [5,6])for(const [config,body,expected] of cases){
+  const source='//@version='+v+'\nstrategy("Fixture", '+config+')\n'+body;
+  const r=await runAdvancedStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.compatibility,'execution_only');assert.equal(r.externalParity,'unverified');assert.equal(r.strategy.accountingReconciled,true);assert.equal(r.strategy.openCount,0);assert.equal(r.strategy.pendingCount,0);
+  assert.equal(r.strategy.trades.length,expected.length)
+  for(const [i,t] of r.strategy.trades.entries()){const values=[t.entry_price,t.exit_price,t.size,t.commission];assert.ok(values.every((x,j)=>Math.abs(x-expected[i][j])<1e-8))}
+  assert.equal(r.sourceSha256.length,64);assert.equal(r.data.sha256.length,64)
+ }
+ for(const tail of ['\nplot(request.security("BTC", "D", close))','\nstrategy.order("A",strategy.long,oca_name="x")','\nstrategy.risk.max_drawdown(10,strategy.percent_of_equity)','\nstrategy.exit("X",profit=10)']){
+  const source='//@version=6\nstrategy("Fixture")'+tail;assert.equal((await runAdvancedStrategy(engine,{source,dataset})).parse,'failed')
+ }
+})
