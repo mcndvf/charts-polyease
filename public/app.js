@@ -1,3 +1,4 @@
+import {chartSample} from './chart-style-preview.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
@@ -241,6 +242,9 @@ function updateToolbar() {
   $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
   const spec=state.panes[active].chart
   $('chart-type').value=spec.type
+  const picker=$('chart-visual-picker')
+  picker.replaceChildren(chartSample(spec.type))
+  if(!CSS.supports('appearance','base-select'))picker.append(document.createTextNode(CHART_TYPES[spec.type]))
   updateDirectionControl(spec)
   const observed=isObserved(spec),restricted=(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
   $('indicator').disabled=$('indicator-catalog').disabled=restricted
@@ -1579,7 +1583,12 @@ let marketConnectJob=null
 function ensureMarketConnection(){if(connected)return Promise.resolve();if(!marketConnectJob)marketConnectJob=connect().finally(()=>{marketConnectJob=null});return marketConnectJob}
 function stopMarketConnection(){return connected?connect():Promise.resolve()}
 $('symbol').onchange = event => changeCoin(event.target.value)
-for(const [type,label] of Object.entries(CHART_TYPES))$('chart-type').add(new Option(label,type))
+for(const [type,label] of Object.entries(CHART_TYPES)){
+ const option=new Option(label,type)
+ option.setAttribute('aria-label',label)
+ option.prepend(chartSample(type))
+ $('chart-type').add(option)
+}
 $('chart-type').onchange=e=>{
  const pane=state.panes[active];pane.chart={...pane.chart,type:e.target.value};render()
 }
@@ -1640,6 +1649,18 @@ $('chart-settings').onclick=()=>{
    if(!group.length)continue;const section=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=title;section.append(legend,...group);wrap.append(section)
   }
  }
+ const demo=document.createElement('figure'),caption=document.createElement('figcaption'),plot=document.createElement('div')
+ demo.className='chart-settings-sample'
+ caption.textContent=uiText('样式示例')+' · '+CHART_TYPES[spec.type]
+ demo.append(caption,plot);wrap.prepend(demo)
+ const reference=Number(indexBase.value)
+ function refreshSample(){
+  for(const key of ['up','down','line'])demo.style.setProperty('--sample-'+key,fields[key].value)
+  plot.replaceChildren(chartSample(spec.type,{axes:true,scale:fields.scale.value,side:fields.side.value,reverse:reverse.checked,
+   unit:reference>0?reference/99:1,base:Number(indexBase.value),baselinePrice:Number(baseline.baselinePrice?.value),
+   baselinePosition:baseline.baselinePosition?Number(baseline.baselinePosition.value):50}))
+ }
+ wrap.addEventListener('input',refreshSample);wrap.addEventListener('change',refreshSample);refreshSample()
  showDialog(uiText('当前图表设置'),wrap,()=>{
   const next={...spec,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value])),reverse:reverse.checked}
   for(const k of ['up','down','line'])if(spec[k]===undefined&&next[k]===defaultColors[k])delete next[k]
@@ -1851,6 +1872,7 @@ function updateDirectionControl(spec){
   el.style.setProperty('--swatch-up',colors.up)
   el.style.setProperty('--swatch-down',colors.down)
  }
+ for(const [key,value] of Object.entries({up:current.up,down:current.down,line:current.line}))document.body.style.setProperty('--sample-'+key,value)
  preview(control,current)
  for(const item of control.options)preview(item,item.value==='custom'?current:chartPalette(state.theme,item.value))
 }

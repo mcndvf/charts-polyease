@@ -1,3 +1,4 @@
+import {chartSample} from './chart-style-preview.mjs'
 import {t,tr,translate} from './i18n/runtime.mjs'
 import {DRAWING_TOOLS} from './workspace.mjs'
 import {CHART_TYPES} from './chart-types.mjs'
@@ -206,7 +207,7 @@ export function initWorkspaceUX({connectMarket,getMarkets,getActiveCoin,hasData,
   if(!rows.length){const p=document.createElement('p');p.className='ux-group';p.textContent=t('没有匹配功能。试试其他关键词。');results.append(p)}
   for(const [g,list] of grouped){const h=document.createElement('div');h.className='ux-group';h.textContent=g;results.append(h)
    for(const x of list){const row=document.createElement('div');row.className='ux-result';const b=document.createElement('button');b.type='button';b.className='ux-action';b.dataset.uxKey=x.key;b.disabled=!!x.disabled
-    const icon=document.createElement('span');icon.className='ux-glyph';icon.setAttribute('aria-hidden','true');icon.textContent=glyphs[x.value]??(x.kind==='market'||x.kind==='indicator'?x.value.slice(0,4):'◇')
+    const icon=document.createElement('span');icon.className='ux-glyph';icon.setAttribute('aria-hidden','true');if(x.kind==='chart')icon.append(chartSample(x.value));else icon.textContent=glyphs[x.value]??(x.kind==='market'||x.kind==='indicator'?x.value.slice(0,4):'◇')
     const text=document.createElement('span'),title=document.createElement('span'),detail=document.createElement('small');title.className='ux-name';title.textContent=x.label;detail.textContent=x.disabled?t('当前图表不支持此操作。'):x.detail;text.append(title,detail);b.append(icon,text)
     b.onclick=()=>{prefs.recent=[x.key,...prefs.recent.filter(k=>k!==x.key)].slice(0,8);save();dialog.close();x.run()}
     const star=document.createElement('button'),f=prefs.favorites.includes(x.key);star.type='button';star.className='ux-star';star.dataset.star=x.key;star.textContent=f?'★':'☆';star.setAttribute('aria-pressed',String(f));star.setAttribute('aria-label',(f?t('取消收藏'):t('收藏'))+' · '+x.label);star.onclick=()=>{prefs.favorites=f?prefs.favorites.filter(k=>k!==x.key):[x.key,...prefs.favorites].slice(0,128);save();paint(x.key)};row.append(b,star);results.append(row)

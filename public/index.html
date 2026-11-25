@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=chart-palette-2">
+  <link rel="stylesheet" href="/style.css?v=chart-samples-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=26990a3da3a457f24dbe"></script>
+  <script type="module" src="/workspace.bundle.js?v=81e075b06c41b052589e"></script>
 </head>
 <body>
   <header>
@@ -26,7 +26,7 @@
     <div class="toolbar chart-toolbar" aria-label="图表操作">
       <div class="tool-group market-tools"><select id="symbol" class="market-native-select" aria-hidden="true" tabindex="-1"></select><button id="symbol-search" title="Alt+S">⌕ BTC</button><button id="compare-market" class="market-compare-add" type="button" aria-label="比较市场" title="添加比较币种">+</button></div>
       <div class="tool-group period-tools"><div id="periods"></div><button id="custom-period">自定义周期</button></div>
-      <div class="tool-group chart-type-tools"><label>图表类型 <select id="chart-type"></select></label><button id="chart-visual-picker" title="图表类型" aria-label="图表类型">▥</button><button id="chart-settings">图表设置</button></div>
+      <div class="tool-group chart-type-tools"><label>图表类型 <select id="chart-type"><button type="button"><selectedcontent></selectedcontent></button></select></label><button id="chart-visual-picker" title="图表类型" aria-label="图表类型">▥</button><button id="chart-settings">图表设置</button></div>
       <div class="tool-group indicator-tools"><label>指标 <select id="indicator"><option value="">添加指标</option></select></label><button id="indicator-catalog">搜索/收藏指标</button><button id="settings">指标参数</button></div>
       <div class="tool-group layout-tools"><label>布局 <select id="layout"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label><button id="layout-designer" title="布局设计" aria-label="布局设计">布局设计</button><button id="save">保存布局</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button></div>
     </div>

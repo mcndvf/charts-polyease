@@ -650,3 +650,25 @@ body.mobile-workspace .paneHeader .pane-reorder{min-width:28px;min-height:34px}
 #color-palette:focus-visible, #theme:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 2px; }
 #charts .pane.selected { outline-color: color-mix(in srgb, var(--blue) 62%, var(--bg)); }
 #charts .pane.selected .paneHeader { box-shadow: inset 3px 0 var(--blue); }
+
+#chart-visual-picker { display:inline-flex; align-items:center; gap:6px; }
+#chart-visual-picker svg { width:30px; height:20px; }
+#chart-type svg { width:46px; height:26px; flex:none; }
+#chart-type selectedcontent { display:flex; align-items:center; gap:6px; }
+#chart-type selectedcontent svg { width:30px; height:19px; }
+@supports (appearance:base-select) {
+  #chart-type, #chart-type::picker(select) { appearance:base-select; }
+  #chart-type::picker(select) {
+    background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    max-height:min(68dvh,620px); overflow-y:auto; padding:4px; margin-block:4px;
+  }
+  #chart-type option { min-height:36px; display:flex; align-items:center; gap:9px; padding:4px 8px; border-radius:4px; }
+  #chart-type option:is(:hover,:checked,:focus-visible) { background:var(--ux-active); }
+  #chart-type option::checkmark { order:1; margin-inline-start:auto; }
+}
+@supports not (appearance:base-select) {
+  .chart-type-tools label:has(#chart-type) { display:none; }
+}
+.chart-settings-sample { margin:0 0 12px; padding:8px 10px; background:var(--bg); border:1px solid var(--line); border-radius:7px; }
+.chart-settings-sample figcaption { font-size:12px; color:var(--muted); }
+.chart-settings-sample svg { display:block; width:100%; height:clamp(76px,13vh,112px); }

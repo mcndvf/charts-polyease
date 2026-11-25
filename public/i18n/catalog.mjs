@@ -1,5 +1,6 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "样式示例":["Style sample","樣式示例"],
  "A股习惯 · 红涨绿跌":["A-share · red up / green down","A股習慣 · 紅漲綠跌"],
  "紫涨金跌":["Violet up / gold down","紫漲金跌"],
  "蓝绿涨玫红跌":["Cyan up / magenta down","藍綠漲玫紅跌"],
