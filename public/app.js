@@ -402,6 +402,7 @@ function addIndicator(mounted, setting,slot) {
 }
 
 // Use the chart library's actual plot bounds, excluding the price axis.
+const subplotLegendStyle={indicator:{tooltip:{offsetTop:36}}}
 function layoutLayerControls(m){
  const bounds=m.canvas.getBoundingClientRect()
  for(const group of m.layerBar.children){
@@ -483,7 +484,13 @@ function updateLayerBar(m){
  m.layerHeader.replaceChildren();m.layerHeader.hidden=true;m.layerPanel.replaceChildren();m.layerPanel.hidden=true
  for(const [plotId,rows] of groups){
   const group=document.createElement('div');group.className='chart-layer-group';group.dataset.plotId=plotId
-  if(rows.length===1)group.append(rows[0])
+  if(rows.length===1&&plotId!=='candle_pane') {
+   // Native legend already contains the indicator name and parameters.
+   // Keep only the local editing controls; never duplicate that text.
+   const row=rows[0],title=row.querySelector('.chart-layer-title')
+   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','15');icon.setAttribute('height','15');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.7');icon.setAttribute('aria-hidden','true')
+   const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d','M4 7h16M4 17h16M9 4v6M15 14v6');icon.append(path);title.replaceChildren(icon);group.classList.add('chart-layer-subplot');group.append(row)
+  }
   else{
    const toggle=document.createElement('button');toggle.type='button';toggle.className='chart-layer-menu-toggle';toggle.textContent=uiText('图层')+' '+rows.length+' ▾'
    toggle.title=uiText('当前图表图层');toggle.setAttribute('aria-label',toggle.title+' '+rows.length);toggle.setAttribute('aria-expanded',String(openPlots.has(plotId)))
@@ -797,7 +804,7 @@ function render() {
 
     const observed=isObserved(pane.chart)
     const chart = observed?new ObservedView(canvas,pane.chart,paneInterval(pane),state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC', locale:uiChartLocale })
-    if(observed)chart.setTheme(state.theme,directionPalette);if(!observed){chart.setStyles(nativePaletteStyles(palette()));chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette())));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})};if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette())},true,{id:'candle_pane'})}
+    if(observed)chart.setTheme(state.theme,directionPalette);if(!observed){chart.setStyles(nativePaletteStyles(palette()));chart.setStyles(subplotLegendStyle);chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette())));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})};if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette())},true,{id:'candle_pane'})}
     const marker = document.createElement('div')
     marker.className = 'sync-cursor'
     marker.hidden = true
@@ -1374,7 +1381,7 @@ function applyVisualTheme(){
  for(const [key,value] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,'risk':p.risk,'reward':p.reward}))document.body.style.setProperty('--'+key,value)
  for(const m of charts){
   if(m.chart.observed){m.chart.setTheme(state.theme,directionPalette);continue}
-  m.chart.setStyles(state.theme);m.chart.setStyles(nativePaletteStyles(p));m.chart.setStyles(rendererStyles(effectiveColors(m.spec,p)))
+  m.chart.setStyles(state.theme);m.chart.setStyles(nativePaletteStyles(p));m.chart.setStyles(subplotLegendStyle);m.chart.setStyles(rendererStyles(effectiveColors(m.spec,p)))
   if(TIME_PRESENTATIONS.has(m.spec.type))m.chart.overrideIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(m.spec,p)},'candle_pane')
   const base=m.chart.getStyles().indicator
   for(const {alias,id,setting,slot} of m.indicatorVisuals??[])if(id)m.chart.overrideIndicator({name:alias,styles:{lines:base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})})),...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}},id)

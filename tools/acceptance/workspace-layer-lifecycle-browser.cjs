@@ -4,6 +4,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
  const desktop=process.env.DESKTOP==='1',p=await b.newPage({viewport:desktop?{width:1440,height:900}:{width:390,height:844},isMobile:!desktop,hasTouch:!desktop,deviceScaleFactor:desktop?1:2}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000)
+ await p.addInitScript(()=>{
+  const original=CanvasRenderingContext2D.prototype.fillText
+  window.__legendText=[]
+  CanvasRenderingContext2D.prototype.fillText=function(text,x,y,...rest){
+   const c=this.canvas
+   if(c instanceof HTMLCanvasElement&&c.closest('#charts .canvas')&&window.__recordLegend){
+    const a=this.getTransform(),m=this.measureText(String(text)),r=c.getBoundingClientRect(),sx=r.width/c.width,sy=r.height/c.height
+    const left=r.left+(a.a*(x-m.actualBoundingBoxLeft)+a.e)*sx,right=r.left+(a.a*(x+m.actualBoundingBoxRight)+a.e)*sx
+    const top=r.top+(a.d*(y-m.actualBoundingBoxAscent)+a.f)*sy,bottom=r.top+(a.d*(y+m.actualBoundingBoxDescent)+a.f)*sy
+    if([left,right,top,bottom].every(Number.isFinite)&&right>left&&bottom>top)window.__legendText.push({text:String(text),left,right,top,bottom})
+   }
+   return original.call(this,text,x,y,...rest)
+  }
+ })
  const prices=[100,106,103,100,110,108,99,105,102,111],base=Math.floor(Date.now()/3600000)*3600000
  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='recentTrades')return r.fulfill({json:prices.map((px,i)=>({coin:q.coin??'BTC',tid:i+1,time:base+i*1000+1000,px:String(px),sz:String(i+1),side:i%2?'A':'B'}))});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})})
  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
@@ -59,6 +73,30 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   assert.ok(await p.evaluate(()=>window.__originalChart===window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))))
   console.log('LIFECYCLE PASS',name)
  }
+
+ // Exact reported configuration: one EMA on the main chart and MACD below.
+ await picker('indicator','EMA');await picker('indicator','MACD');await positioned()
+ const verifyGlyphs=async()=>{
+  await p.evaluate(()=>{window.__legendText=[];window.__recordLegend=true;window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).resize()})
+  await p.waitForTimeout(220)
+  const proof=await p.evaluate(()=>{
+   window.__recordLegend=false
+   const pane=document.querySelector('#charts .pane.selected'),header=pane.querySelector('.chart-layer-header-group .chart-layer-menu-toggle'),sub=pane.querySelector('.chart-layer-subplot .chart-layer')
+   const controls=[header,sub].map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}})
+   const glyphs=window.__legendText
+   const overlap=glyphs.filter(t=>controls.some(r=>t.left<r.right&&t.right>r.left&&t.top<r.bottom&&t.bottom>r.top))
+   return {glyphs:glyphs.length,ema:glyphs.some(t=>t.text.includes('EMA')),macd:glyphs.some(t=>t.text.includes('MACD')),overlap}
+  })
+  assert.ok(proof.ema&&proof.macd,JSON.stringify(proof))
+  assert.deepEqual(proof.overlap,[],JSON.stringify(proof))
+  console.log('GLYPHS PASS EMA + MACD',JSON.stringify(proof))
+ }
+ for(const [width,height] of desktop?[[1440,900],[1024,768]]:[[320,568],[390,844],[414,736],[768,1024],[844,390]]){
+  await p.setViewportSize({width,height});await positioned();await verifyGlyphs();console.log('SCREENSHOT CASE PASS',width,height)
+ }
+ await p.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await positioned()
+ await activate(layers().filter({has:p.locator('[aria-label^="移除指标 EMA"]')}),'.chart-layer-remove')
+ await activate(layers().filter({has:p.locator('[aria-label^="移除指标 MACD"]')}),'.chart-layer-remove')
  await picker('indicator','MA');await picker('indicator','MA');await picker('indicator','RSI');await positioned()
  const groups=p.locator('#charts .pane.selected .chart-layer-group')
  assert.equal(await groups.count(),2)

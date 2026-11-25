@@ -390,3 +390,9 @@ body.mobile-workspace .chart-layer-menu-toggle{min-height:32px}
 .chart-layer-panel .chart-layer-menu{position:static;max-height:none!important;width:min(100%,280px);min-width:0;overflow:visible;box-shadow:none;padding:0;border:0}
 .chart-layer-panel .chart-layer{flex:none}
 body.mobile-workspace .chart-layer-header-group .chart-layer-menu-toggle{min-height:30px;min-width:34px}
+
+/* Single subplot controls have no duplicate indicator label. Native subplot
+   legends start at y=36; the controls occupy y=3..35 at most. */
+.chart-layer-subplot .chart-layer{border:0;gap:1px;border-radius:4px;background:var(--panel)}
+.chart-layer-subplot .chart-layer button{height:26px;min-height:26px;min-width:26px;display:flex;align-items:center;justify-content:center;padding:2px 4px}
+body.mobile-workspace .chart-layer-subplot .chart-layer button{height:30px;min-height:30px;min-width:30px}
