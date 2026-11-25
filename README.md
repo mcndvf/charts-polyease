@@ -116,3 +116,6 @@ For a private segmented capture directory, `node services/archive/audit.mjs /pri
 
 ## Shared indicator engine v1.2.0
 AO, BIAS, BBI, MTM, PSY and Williams %R now use the common versioned calculation engine in charts, replay and self-hosted alerts. Default periods retain the previous chart conventions; PSY counts the first segment bar as a non-up bar, and Williams %R returns zero for a flat high/low range. Gaps reset warm-up instead of bridging missing data. Earlier shared algorithms are unchanged. Older frozen trigger evidence retains its original version and is not numerically re-verified with the new engine. This is project-level consistency, not external TradingView parity.
+
+## Shared indicator engine v1.3.0 and snapshot screening
+DMA and TRIX join the shared catalog, with the existing default parameters and TRIX first initialized triple-EMA output of zero retained. All 22 distinct shared algorithms and close price are selectable in the frozen snapshot screener, with explicit output fields, parameters, threshold conditions and ascending/descending sorting. Missing values remain missing, are excluded from numerical threshold matches, and are shown last in unfiltered mode. Default screening remains descending RSI(14); no new data requests occur when applying the filter. This is project-level consistency, not verified complete TradingView equivalence.
