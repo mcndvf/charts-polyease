@@ -1,3 +1,4 @@
+import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
@@ -145,6 +146,57 @@ let cursor
 let workspaceUX
 let lastObjectContext=null
 let touchObjectProbe=null
+let fillDialogOwner=null
+const walletFillFeed=createWalletFillFeed({onChange:()=>{
+ if(!walletFillFeed.active&&fillDialogOwner){$('dialog').close('cancel');fillDialogOwner=null;$('dialogBody').replaceChildren()}
+ for(const m of charts){scheduleWalletMarkers(m);if(!walletFillFeed.active)m.walletMarkers?.replaceChildren()}
+ if(charts[active])describe(active)
+}})
+function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
+function openWalletFillDetails(m,group){
+ if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
+ const wrap=document.createElement('div');wrap.className='wallet-fill-details'
+ const total=document.createElement('p');total.textContent=group.fills.length+' '+uiText('笔实际成交')+' · '+uiText(group.side==='B'?'买入':'卖出');wrap.append(total)
+ for(const f of group.fills){
+  const row=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('p')
+  title.textContent=walletFillAccount(f);detail.textContent=utc(f.time)+' · '+uiText('价格')+' '+f.price+' · '+uiText('数量')+' '+f.size+(f.dir?' · '+f.dir:'')+(f.pnl!==null?' · '+uiText('已实现盈亏')+' '+f.pnl:'')+(f.fee!==null?' · '+uiText('手续费')+' '+f.fee+' '+f.feeToken:'');row.append(title,detail);wrap.append(row)
+ }
+ fillDialogOwner=m;showDialog(uiText('钱包成交')+' · '+state.panes[charts.indexOf(m)].coin,wrap,()=>{});$('confirm').textContent=uiText('关闭')
+}
+function scheduleWalletMarkers(m){
+ if(!m||m.chart.observed||!walletFillFeed.active||m.walletFrame)return
+ m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintWalletMarkers(m)})
+}
+function paintWalletMarkers(m){
+ const at=charts.indexOf(m),p=state.panes[at],ch=m.chart
+ if(at<0||ch.observed||!walletFillFeed.active){m.walletMarkers?.replaceChildren();return}
+ const plot=ch.getDom('candle_pane','main'),rows=ch.getDataList()
+ if(!plot||!rows.length){m.walletMarkers?.replaceChildren();return}
+ const r=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect(),range=ch.getVisibleRange()
+ if(!r.width||!r.height)return
+ let layer=m.walletMarkers
+ if(!layer){layer=document.createElement('div');layer.className='wallet-fill-layer';layer.setAttribute('aria-label',uiText('钱包成交'));m.canvas.append(layer);m.walletMarkers=layer}
+ Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
+ const groups=groupWalletFills(rows,m.interval,p.coin,walletFillFeed.fills(p.coin),range)
+ const old=new Map([...layer.children].map(b=>[b.dataset.key,b])),next=[]
+ const colors=palette()
+ for(const g of groups){
+  const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
+  if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
+  const key=row.timestamp+':'+g.side,b=old.get(key)??document.createElement('button')
+  b.type='button';b.className='wallet-fill-marker';b.dataset.key=key;b.dataset.side=g.side
+  b.dataset.count=String(g.fills.length);b.textContent=(g.side==='B'?'B':'S')+(g.fills.length>1?g.fills.length:'')
+  const who=[...new Set(g.fills.map(walletFillAccount))].join(', ')
+  b.title=uiText(g.side==='B'?'买入':'卖出')+' · '+g.fills.length+' · '+who;b.setAttribute('aria-label',b.title)
+  b.style.left=Math.max(12,Math.min(r.width-12,point.x))+'px'
+  b.style.top=Math.max(12,Math.min(r.height-12,point.y+(g.side==='B'?15:-15)))+'px'
+  b.style.background=g.side==='B'?(colors.up??'#139e90'):(colors.down??'#ef5350')
+  b.onclick=e=>{e.stopPropagation();selectPane(at);openWalletFillDetails(m,g)}
+  next.push(b)
+ }
+ if(next.length!==layer.children.length||next.some((b,i)=>layer.children[i]!==b))layer.replaceChildren(...next)
+}
+
 
 function persist() {
   try { localStorage.setItem(workspaceKey, JSON.stringify(state)) } catch {
@@ -325,6 +377,7 @@ function showDrawingQuick(m,id){
 function describe(i) {
   const pane = state.panes[i]
   const mounted = charts[i]
+  scheduleWalletMarkers(mounted)
   if(i===active)workspaceUX?.updateWelcome()
   const feed = getFeed(pane)
   const rows = feed?.rows ?? []
@@ -352,6 +405,7 @@ function describe(i) {
     uiFormat`${finality} · 按浏览器时钟判断，来源未提供最终确认。`,
     uiFormat`内部缺口 ${gaps.length} 处${gaps.length ? uiFormat` · 首处预期 ${utc(gaps[0].expected)}，实际 ${utc(gaps[0].actual)}` : ''}。覆盖范围以外未验证。`,
   ]
+  if(walletFillFeed.active){const w=walletFillFeed.status();lines.push(uiText('钱包成交')+' · '+walletFillFeed.fills(pane.coin).length+' · '+uiText('账户')+' '+w.ready+'/'+w.accounts+(w.catalogError?' · '+uiText('子账户查询失败'):w.discoveryPending?' · '+uiText('正在查询子账户'):'')+(w.errors?' · '+uiText('部分成交查询失败'):'')+' · '+uiText('每账户最近2000笔起始记录，后续增量更新')+(w.partial?' · '+uiText('历史受接口上限限制'):''))}
   if(pane.chart.type==='heikin')lines.unshift(uiText('Heikin Ashi 合成显示 · ')+(pane.chart.haIndicators==='displayed'?uiText('显示指标默认使用 HA 合成 OHLC，可逐实例选择原始数据'):pane.chart.haIndicators==='raw'?uiText('显示指标默认使用原始 OHLC，可逐实例选择合成数据'):uiText('指标暂隐藏'))+uiText(' · 下列详情、研究、提醒使用原始真实K线 · 以当前可用窗口首根为递归种子。'))
   if(pane.chart.scale==='indexed100')lines.unshift(uiText('Indexed100 基准价格 ')+(pane.chart.indexBase??uiText('待设定'))+uiText(' = 100 · 原始价格和指数同时显示于数据窗口；绘图按真实价格保存'))
   if(mounted.hoverData)lines.push(...mounted.hoverData)
@@ -996,6 +1050,7 @@ function render() {
   const root = $('charts')
   for (const mounted of charts) {
     stopReplay(mounted)
+    if(mounted.walletFrame)cancelAnimationFrame(mounted.walletFrame)
     mounted.cancelFreeDraw?.()
     for(const key of mounted.pineJobs?.keys()??[])pineQueue.cancel(key)
     mounted.disposeTouchContext?.()
@@ -1079,7 +1134,7 @@ function render() {
     canvas.append(marker,layerBar)
     const observer = new ResizeObserver(() => {
       chart.resize()
-      refreshCursor()
+      refreshCursor();scheduleWalletMarkers(charts[i])
     })
     observer.observe(canvas)
     let records
@@ -1140,7 +1195,7 @@ function render() {
     }
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
-    chart.subscribeAction('onVisibleRangeChange',()=>scheduleComparisonRefresh(mounted))
+    chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)})
     if(!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
     updateLayerBar(mounted);updateComparisonLegend(mounted)
     const feed = getFeed(pane)
@@ -1509,6 +1564,7 @@ function showDialog(title, body, onConfirm) {
 }
 
 $('dialog').addEventListener('close', () => {
+  if(fillDialogOwner){fillDialogOwner=null;$('dialogBody').replaceChildren()}
   const action=dialogAction;dialogAction=null
   if ($('dialog').returnValue === 'default') action?.()
   else if($('workspace-hint').textContent){$('workspace-hint').textContent='';updateMobileDraft()}
@@ -2331,7 +2387,7 @@ initMobileWorkspace()
 applyVisualTheme()
 watchRender()
 render()
-mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice})
+mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>walletFillFeed.setWallet(address)})
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})
 initResearch({
   activeSpec: () => ({ coin: state.panes[active].coin, period: state.panes[active].period }),

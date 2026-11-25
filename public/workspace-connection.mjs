@@ -2,7 +2,7 @@ import {t} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null
  const request=async(path,method='GET',data,expected=session)=>{
@@ -11,7 +11,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   const result=await r.json();if(!r.ok)throw Object.assign(Error(result.error??'request_failed'),{status:r.status});return result
  }
  const setSession=next=>{
-  cleanup?.();cleanup=null;session=next
+  cleanup?.();cleanup=null;session=next;onSession(null)
   const address=next?.address
   button.textContent=address?address.slice(0,6)+'…'+address.slice(-4):next?.username??t('连接钱包')
   button.title=next?(address??next.username)+' · '+t('账户与同步'):t('连接钱包')
@@ -69,7 +69,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       observe(chosen.provider,expected)
      }
    }
-   if(previous?.binding!==next.binding&&!isConnected())void connectMarket()
+   if(generation===epoch&&session===expected){onSession(expected?.address??null);if(previous?.binding!==next.binding&&!isConnected())void connectMarket()}
   }catch(e){if(generation===epoch&&e.status===401){checked=true;setSession(null)}}
   if(dialog.open)paint()
  }
@@ -82,7 +82,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    if(generation!==epoch)return
    setSession(next);checked=true
    try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{}
-   observe(chosen.provider,next);dialog.close()
+   observe(chosen.provider,next);onSession(next.address);dialog.close()
    if(!isConnected())void connectMarket()
   }catch(e){notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
   finally{busy=false;if(dialog.open)paint()}

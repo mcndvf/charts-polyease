@@ -1,5 +1,15 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "钱包成交":["Wallet fills","錢包成交"],
+ "主账户":["Main account","主帳戶"],
+ "子账户":["Subaccount","子帳戶"],
+ "笔实际成交":["actual fills","筆實際成交"],
+ "子账户查询失败":["Subaccount discovery failed","子帳戶查詢失敗"],
+ "正在查询子账户":["Discovering subaccounts","正在查詢子帳戶"],
+ "部分成交查询失败":["Some fill requests failed","部分成交查詢失敗"],
+ "每账户最近2000笔起始记录，后续增量更新":["Initial latest 2,000 fills per account, then incremental updates","每帳戶最近2000筆起始記錄，後續增量更新"],
+ "历史受接口上限限制":["History limited by API","歷史受介面上限限制"],
+
  "钱包签名仅用于登录，不授权付款或交易。":["Wallet signatures are for sign-in only, not payments or trading.","錢包簽名僅用於登入，不授權付款或交易。"],
  "钱包登录失败，请重试。":["Wallet sign-in failed. Please try again.","錢包登入失敗，請重試。"],
  "断开行情":["Disconnect market data","中斷行情"],
