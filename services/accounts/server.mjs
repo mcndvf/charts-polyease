@@ -26,7 +26,7 @@ const routes = new Map([
 ])
 const publicFiles = [
   'app.js', 'style.css', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
-  'workspace.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'workspace.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/index.html', 'research/app.mjs', 'research/engine.mjs', 'research/style.css',

@@ -143,7 +143,7 @@ export function initResearch(app) {
   async function capture(spec, feed) {
     if (!feed?.rows.length) throw new Error(`${spec.coin} · 尚无图表历史`)
     return createSnapshot(spec, feed.rows, {
-      capturedAt: Date.now(), source: 'browser', retrievedAt: Math.max(feed.snapshotAt ?? 0, feed.liveAt ?? 0),
+      capturedAt: Date.now(), source: 'browser', retrievedAt: Math.max(feed.snapshotAt ?? 0, feed.liveAt ?? 0, feed.olderAt ?? 0),
       rejected: feed.rejected, duplicates: feed.duplicates,
     })
   }

@@ -20,3 +20,5 @@
 #snapshot-meta,#backtest-status{overflow-wrap:anywhere}
 
 .module-links{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.module-links a{color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:5px;padding:6px 9px}.module-links a:hover{border-color:var(--blue);color:#589bff}
+
+.observed-canvas{position:absolute;inset:0;display:block;touch-action:none;outline:none}#observed-controls{display:inline-flex;gap:5px;flex-wrap:wrap}#draw{overflow-y:auto}#dialogBody fieldset{border:1px solid var(--line);margin:8px 0;border-radius:5px}

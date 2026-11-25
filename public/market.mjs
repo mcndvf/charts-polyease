@@ -123,7 +123,7 @@ export function mergeHistory(rows, live) {
 // A repair keeps observed rows, overlays authoritative returned bars, then
 // overlays messages received during the request. No synthetic candle filling.
 export function repairObservedHistory(previous,returned,live,maxRows=600){
-  if(!Number.isSafeInteger(maxRows)||maxRows<1||maxRows>600)throw Error('Invalid repair limit')
+  if(!Number.isSafeInteger(maxRows)||maxRows<1||maxRows>5000)throw Error('Invalid repair limit')
   return mergeHistory(mergeHistory(previous,returned),live).slice(-maxRows)
 }
 export function shouldRepairGap(feed,now,interval){
@@ -135,4 +135,14 @@ export function shouldRepairGap(feed,now,interval){
 // or the inclusive end time must never be skipped.
 export function sameCandle(a,b){
  return !!a&&!!b&&['timestamp','closeTime','open','high','low','close','volume','turnover'].every(k=>a[k]===b[k])
+}
+
+// Request strictly older bars; never overwrite an already observed candle with a
+// response to an older-page request. Keep real gaps visible.
+export function prependObservedHistory(current, older, limit=5000) {
+  if (!Number.isSafeInteger(limit)||limit<1||limit>5000) throw Error('Invalid history limit')
+  if (!current.length) return []
+  const first=current[0].timestamp
+  const eligible=older.filter(row=>row.timestamp<first)
+  return mergeHistory(eligible,current).slice(-limit)
 }

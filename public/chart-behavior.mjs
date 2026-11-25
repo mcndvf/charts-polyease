@@ -2,10 +2,15 @@ import { containingIndex, lowerBound } from './market.mjs'
 
 const candle = { paneId: 'candle_pane' }
 
-function drawingRecord(overlay, rows, interval) {
+function drawingRecord(overlay, rows, interval, observed=false) {
   if (!overlay?.points?.length || overlay.isDrawing()) return null
   const points = overlay.points.map(point => {
     const { timestamp, value } = point
+    if(observed){
+      const row=rows[point.dataIndex],eventId=point.eventId??row?.id
+      const time=Number.isFinite(timestamp)?timestamp:row?.timestamp
+      return {timestamp:time,value,eventId}
+    }
     let anchor = timestamp
     if (!Number.isFinite(anchor) && Number.isInteger(point.dataIndex) && rows.length) {
       anchor = rows[point.dataIndex]?.timestamp ??
@@ -15,40 +20,74 @@ function drawingRecord(overlay, rows, interval) {
     }
     return { timestamp: anchor, value }
   })
-  if (points.some(point => !Number.isFinite(point.value) || !Number.isFinite(point.timestamp))) return null
+  if (points.some(point => !Number.isFinite(point.value) || !Number.isFinite(point.timestamp)||(observed&&typeof point.eventId!=='string'))) return null
   return { id: overlay.id, name: overlay.name, points }
 }
 
+// Undo/redo is transient and isolated by the pane+market record array.
+const histories = new WeakMap()
+function overlaySettings(drawing) {
+  const line={}
+  if(drawing.color)line.color=drawing.color
+  if(drawing.width)line.size=drawing.width
+  if(drawing.lineType)line.style=drawing.lineType
+  return {
+    ...(drawing.lock===undefined?{}:{lock:drawing.lock}),
+    ...(drawing.visible===undefined?{}:{visible:drawing.visible}),
+    ...(drawing.mode===undefined?{}:{mode:drawing.mode}),
+    ...(drawing.label===undefined?{}:{extendData:drawing.label}),
+    ...(Object.keys(line).length?{styles:{line}}:{})
+  }
+}
 export function mountDrawings(chart, records, interval, persist) {
   const overlays = new Set()
+  const history=histories.get(records)??{undo:[],redo:[]}
+  histories.set(records,history)
   let restored = false
   let disposing = false
+  let replacing = false
+  const copy=()=>structuredClone(records)
+  function checkpoint(){
+    history.undo.push(copy());if(history.undo.length>40)history.undo.shift()
+    history.redo.length=0
+  }
   const record = ({ overlay }) => {
-    if (disposing) return
-    const data = drawingRecord(overlay, chart.getDataList(), interval)
+    if (disposing||replacing) return
+    const data = drawingRecord(overlay, chart.getDataList(), interval,chart.observed)
     if (!data) return
     const index = records.findIndex(drawing => drawing.id === data.id)
-    if (index < 0) records.push(data)
-    else records[index] = data
+    const next=index<0?data:{...records[index],...data}
+    // New native overlays can have explicit settings prior to first completion.
+    const pending=options.get(data.id)
+    if(pending)Object.assign(next,pending)
+    if(index>=0&&JSON.stringify(next)===JSON.stringify(records[index]))return
+    checkpoint()
+    if (index < 0) records.push(next)
+    else records[index] = next
     persist()
   }
+  const options=new Map()
   function add(drawing) {
     const id = drawing.id || crypto.randomUUID()
+    const {name,points}=drawing
+    const extras=Object.fromEntries(['lock','visible','mode','color','width','lineType','label'].filter(k=>Object.hasOwn(drawing,k)).map(k=>[k,drawing[k]]))
+    options.set(id,extras)
     const created = chart.createOverlay({
-      ...drawing, id, points: drawing.points?.map(point => ({ ...point })),
+      name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),
       onDrawEnd: record,
       onPressedMoveEnd: record,
       onRemoved: () => {
-        overlays.delete(id)
-        if (disposing) return
+        overlays.delete(id);options.delete(id)
+        if (disposing||replacing) return
         const index = records.findIndex(item => item.id === id)
         if (index >= 0) {
-          records.splice(index, 1)
+          checkpoint();records.splice(index, 1)
           persist()
         }
       },
     }, candle.paneId)
     if (created) overlays.add(id)
+    else options.delete(id)
   }
   function restore() {
     if (restored || disposing || !chart.getDataList().length) return
@@ -59,19 +98,42 @@ export function mountDrawings(chart, records, interval, persist) {
   function flush() {
     for (const id of overlays) record({ overlay: chart.getOverlayById(id) })
   }
-  return {
-    add,
-    flush,
-    clear() {
+  function replace(next){
+    replacing=true
+    try{
       chart.removeOverlay()
-      records.length = 0
-      persist()
+      overlays.clear();options.clear()
+      records.splice(0,records.length,...structuredClone(next))
+      if(chart.getDataList().length){restored=true;for(const drawing of records)add(drawing)}
+      else restored=false
+    }finally{replacing=false}
+    persist()
+  }
+  return {
+    add,flush,
+    list:()=>copy(),
+    update(id,patch){
+      const index=records.findIndex(x=>x.id===id)
+      if(index<0)return false
+      const next={...records[index],...patch}
+      if(JSON.stringify(next)===JSON.stringify(records[index]))return false
+      checkpoint()
+      records[index]=next;options.set(id,Object.fromEntries(['lock','visible','mode','color','width','lineType','label'].filter(k=>Object.hasOwn(next,k)).map(k=>[k,next[k]])))
+      chart.overrideOverlay({id,...overlaySettings(next)})
+      persist();return true
+    },
+    remove(id){chart.removeOverlay({id})},
+    undo(){flush();if(!history.undo.length)return false;history.redo.push(copy());replace(history.undo.pop());return true},
+    redo(){flush();if(!history.redo.length)return false;history.undo.push(copy());replace(history.redo.pop());return true},
+    clear() {
+      if(records.length)checkpoint()
+      replace([])
     },
     dispose() {
       flush()
       disposing = true
       chart.unsubscribeAction('onDataReady', restore)
-    },
+    }
   }
 }
 
@@ -79,12 +141,12 @@ export function visibleTimes(chart, interval) {
   const rows = chart.getDataList()
   const { from, to } = chart.getVisibleRange()
   if (from >= to || !rows[from] || !rows[to - 1]) return null
-  return { start: rows[from].timestamp, end: rows[to - 1].timestamp + interval }
+  return { start: rows[from].timestamp, end: chart.observed?(rows[to-1].endTime??rows[to-1].end??rows[to-1].timestamp)+1:rows[to - 1].timestamp + interval }
 }
 
 export function alignTimeRange(chart, interval, { start, end }) {
   const rows = chart.getDataList()
-  const containing = containingIndex(rows, start, interval)
+  const containing = chart.observed?-1:containingIndex(rows, start, interval)
   const from = containing >= 0 ? containing : lowerBound(rows, start)
   const to = lowerBound(rows, end)
   const width = chart.getSize(candle.paneId, 'main')?.width
@@ -100,9 +162,10 @@ export function alignTimeRange(chart, interval, { start, end }) {
 }
 
 export function cursorPosition(chart, interval, timestamp) {
-  const index = containingIndex(chart.getDataList(), timestamp, interval)
+  const rows=chart.getDataList()
+  const index = chart.observed?rows.findIndex(r=>r.timestamp===timestamp||(r.endTime!==undefined&&timestamp>=r.timestamp&&timestamp<=r.endTime)):containingIndex(rows, timestamp, interval)
   if (index < 0) return null
   const x = chart.convertToPixel({ dataIndex: index }, candle).x
   const width = chart.getSize(candle.paneId, 'main')?.width
-  return x >= 0 && x < width ? x : null
+  return x >= (chart.observed?chart.left:0) && x < width+(chart.observed?chart.left:0) ? x : null
 }

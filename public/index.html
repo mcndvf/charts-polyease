@@ -6,7 +6,7 @@
   <title>Charts · PolyEase</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=supercharts-v2-a1"></script>
+  <script type="module" src="/app.js?v=supercharts-v2-observed"></script>
 </head>
 <body>
   <header>
@@ -27,13 +27,13 @@
       <label>市场 <select id="symbol"></select></label>
       <div id="periods"></div>
       <label>图表类型 <select id="chart-type"></select></label><button id="chart-settings">图表设置</button><label>指标 <select id="indicator"><option value="">添加指标</option></select></label>
-      <button id="settings">指标参数</button>
+      <button id="settings">指标参数</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button>
       <label>布局 <select id="layout"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
-      <label><input type="checkbox" id="syncSymbol" checked>标的联动</label>
+      <label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label>
       <label><input type="checkbox" id="syncPeriod">周期联动</label>
       <label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label>
       <label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label>
-      <button id="save">保存布局</button>
+      <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button><button id="save">保存布局</button>
     </div>
     <main>
       <aside id="draw">
@@ -41,7 +41,7 @@
         <button data-draw="horizontalStraightLine" title="水平线">═</button>
         <button data-draw="verticalStraightLine" title="垂直线">│</button>
         <button data-draw="fibonacciLine" title="斐波那契">≋</button>
-        <button id="clearDraw" title="清除当前图绘图">⌫</button>
+        <button id="undo-draw" title="撤销绘图" aria-label="撤销绘图">↶</button><button id="redo-draw" title="重做绘图" aria-label="重做绘图">↷</button><button id="clearDraw" title="清除当前图绘图">⌫</button>
         <button id="resetView" title="回到最新">↦</button>
       </aside>
       <section id="charts" aria-label="蜡烛图"></section>
