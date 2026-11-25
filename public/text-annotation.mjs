@@ -52,6 +52,15 @@ export function paintTextHandle(ctx,h,color){
   ctx.fill();ctx.stroke();ctx.restore()
 }
 export function registerTextAnnotation(k,palette) {
+  // The native price tag draws its horizontal line with ignoreEvent=true
+  // and no point handle; retain its axis label but make the line selectable.
+  const Tag=k.getOverlayClass('simpleTag')
+  if(Tag){
+    const tag=new Tag()
+    k.registerOverlay({name:'simpleTag',totalStep:tag.totalStep,styles:tag.styles,needDefaultPointFigure:true,
+      createPointFigures(args){const figure=tag.createPointFigures(args);return {...figure,ignoreEvent:false}},
+      createYAxisFigures:tag.createYAxisFigures})
+  }
   k.registerFigure({name:'PE_RotatedAnnotation',
     checkEventOn:(p,b)=>textContains(b,p.x,p.y),
     draw:(ctx,b,styles)=>paintAnnotation(ctx,b,styles.color)})

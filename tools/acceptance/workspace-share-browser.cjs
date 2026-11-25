@@ -90,6 +90,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('.pane-more:visible').tap();await p.locator('#chart-context').getByRole('menuitem',{name:'绘图管理',exact:true}).tap();
  const editor=p.locator('#dialogBody fieldset').filter({hasText:'文字标注'});
  await editor.getByLabel('字号（像素）',{exact:true}).fill('24');await editor.getByLabel('文字角度（°）',{exact:true}).fill('65');await p.locator('#confirm').tap();
+ await p.waitForFunction(()=>{const d=Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().find(d=>d.name==='simpleAnnotation');return d?.fontSize===24&&d?.rotation===65});
  const g3=await nativeGeometry();assert.equal(g3.size,24);assert.equal(g3.rotation,65);assert.deepEqual(g3.points,g.points);
  console.log('NATIVE TOUCH EXACT ANCHOR, OFF-CENTER ROTATION HIT, ROTATED RESIZE, NUMERIC EDIT PASS',JSON.stringify({angle:g1.rotation,size:g2.size,editedAngle:g3.rotation}));
 
@@ -145,6 +146,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  assert.ok(Math.abs(rotated.rotation+45)<=3,JSON.stringify(rotated));assert.deepEqual(rotated.points,beforeRotation.points);assert.equal(rotated.fontSize,beforeRotation.fontSize);
  assert.ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')).panes.some(p=>Object.values(p.eventDrawings??{}).flat().some(d=>d.name==='simpleAnnotation'&&d.rotation< -40))));
  console.log('OBSERVED TEXT TOUCH ROTATION PASS',rotated.rotation);
+ const obj=await p.evaluate(()=>{const v=window.__observed.get(document.querySelector('#charts .pane.selected .canvas')),o=[...v.overlays.values()].find(o=>o.name==='simpleAnnotation'),a=v.overlayPoint(o.points[0]),r=v.canvas.getBoundingClientRect();return {x:r.left+a.x+o.extendData.offsetX,y:r.top+a.y}});
+ const stateBeforeHold=await saved(),context=p.locator('#chart-context');
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:obj.x,y:obj.y}]});
+ await context.waitFor({state:'visible'});await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ assert.ok(await context.getByRole('menuitem',{name:'编辑绘图',exact:true}).isVisible());await context.getByRole('button',{name:'关闭',exact:true}).tap();assert.deepEqual(await saved(),stateBeforeHold);
+ console.log('OBSERVED ROTATED TEXT LONG PRESS OBJECT MENU PASS');
+
 
  await tapShare();const observed=await capture();assert.ok(observed.layers>=1&&observed.bytes>1000&&observed.watermark)
  console.log('OBSERVED CHART PNG PASS',JSON.stringify(observed))

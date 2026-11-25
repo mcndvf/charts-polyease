@@ -4,7 +4,7 @@ import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,r
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
-import {initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
+import {installTouchContext,installTabReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "./i18n/runtime.mjs"
 import {verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
 import {mergeProjectionHistory} from './projection-history.mjs'
@@ -102,6 +102,7 @@ let rendering=false,drawingSyncing=false
 let cursor
 let workspaceUX
 let lastObjectContext=null
+let touchObjectProbe=null
 
 function persist() {
   try { localStorage.setItem(workspaceKey, JSON.stringify(state)) } catch {
@@ -215,6 +216,61 @@ function watchRender() {
   refreshWatchQuotes();workspaceUX?.update()
 }
 
+function clearMobileReadout(m){if(!m)return;m.mobileReading=false;if(m.readout)m.readout.hidden=true}
+function mobileReadout(m,lines){
+ if(!m.mobileReading||!document.body.classList.contains('mobile-workspace'))return
+ if(!m.readout){
+  const box=document.createElement('section'),head=document.createElement('div'),body=document.createElement('div'),close=document.createElement('button')
+  box.className='mobile-chart-readout';head.className='mobile-readout-head';body.className='mobile-readout-values';head.append(uiText('数据窗口'));close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>clearMobileReadout(m);head.append(close);box.append(head,body);m.canvas.parentElement.append(box);m.readout=box;m.readoutBody=body
+ }
+ m.readout.hidden=false;m.readoutBody.replaceChildren(...lines.map(line=>{const el=document.createElement('div');el.textContent=line;return el}))
+}
+const mobileNumber=n=>Number.isFinite(n)?String(Number(n.toPrecision(8))):'—'
+function readMobileAt(m,x,y){
+ if(!m.mobileReading)return
+ const ch=m.chart,p=state.panes[charts.indexOf(m)]
+ if(!p)return
+ if(ch.observed){
+  const pt=ch.pointAt({clientX:x,clientY:y});if(!pt)return
+  ch.drag=null;ch.hover={index:pt.dataIndex,y:pt.y};ch.selection={id:pt.eventId,price:pt.value};ch.paint();ch.emit('onCrosshairChange',{realDataIndex:pt.dataIndex})
+  const r=ch.hovered(),bin=r?.hoverBin;if(!r)return
+  const values=[utc(r.timestamp)]
+  if([r.open,r.high,r.low,r.close].some(Number.isFinite))values.push('O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '))
+  values.push(uiText('观察量 ')+mobileNumber(r.volume??r.volumeArea?.total))
+  if(bin)values.push(uiText('价箱 ')+bin.low+' – '+bin.high,uiText('主动买 ')+bin.buy+' / '+uiText('主动卖 ')+bin.sell,'Delta '+(bin.delta??uiText('未知')))
+  if(r.levels&&!bin)values.push(uiText('未观察到成交；不能确认零成交'));
+  const va=p.chart.type==='tpo'?r.tpoArea:r.volumeArea;if(va)values.push('POC '+va.poc+' · VAH '+va.vah+' · VAL '+va.val)
+  mobileReadout(m,values);describe(charts.indexOf(m));return
+ }
+ const panes=[...new Set(['candle_pane',...(m.indicatorVisuals??[]).map(v=>v.id),...(m.pineReports??[]).map(v=>v.paneId)].filter(Boolean))]
+ const plot=panes.map(id=>({id,rect:ch.getDom(id,'main')?.getBoundingClientRect()})).find(({rect})=>rect&&x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom)
+ if(!plot)return
+ const {id,rect}=plot,point=ch.convertFromPixel([{x:x-rect.left,y:y-rect.top}],{paneId:id})?.[0],rows=ch.getDataList()
+ const idx=Number.isInteger(point?.dataIndex)?point.dataIndex:rows.findIndex(r=>r.timestamp===point?.timestamp),r=rows[idx]
+ if(!r)return
+ ch.executeAction('onCrosshairChange',{x:x-rect.left,y:y-rect.top,paneId:id})
+ const values=[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
+ if(r.rawCandle)values.push(uiText('原始 OHLC ')+[r.rawCandle.open,r.rawCandle.high,r.rawCandle.low,r.rawCandle.close].map(mobileNumber).join(' / '))
+ for(const v of m.indicatorVisuals??[]){if(v.setting.visible===false)continue;const indicator=ch.getIndicatorByPaneId(v.id??'candle_pane',v.alias),result=indicator?.result?.[idx];values.push(v.setting.name+' '+(result?Object.values(result).filter(Number.isFinite).map(mobileNumber).join(' / ')||'—':'—'))}
+ for(const c of m.comparisons??[]){const secondary=c.setting.localId?(getLocalMarket(c.setting.localId)?.rows??[]):chartRows(p,getFeed({coin:c.setting.coin,period:p.period})?.rows??[]),v=matchComparisonRows([r],secondary,c.setting.alignment)[0];values.push(comparisonLabel(c.setting)+' '+mobileNumber(v?.close))}
+ mobileReadout(m,values);cursor={source:charts.indexOf(m),timestamp:r.timestamp};refreshCursor()
+}
+function showDrawingQuick(m,id){
+ if(m.quickDrawing)m.quickDrawing.remove();m.quickDrawing=null
+ if(!id||!document.body.classList.contains('mobile-workspace'))return
+ const d=m.drawings.list().find(r=>r.id===id);if(!d)return
+ const bar=document.createElement('div');bar.className='mobile-drawing-quick';bar.dataset.drawingId=id
+ const label=document.createElement('b');label.textContent=DRAWING_TOOLS[d.name];bar.append(label)
+ const update=patch=>{if(m.drawings.update(id,patch))showDrawingQuick(m,id)}
+ const color=document.createElement('input');color.type='color';color.value=d.color??palette().drawing;color.setAttribute('aria-label',uiText('线色'));color.onchange=()=>update({color:color.value});bar.append(color)
+ const width=document.createElement('select');width.setAttribute('aria-label',uiText('线宽'));for(const v of [1,2,3,4])width.add(new Option(String(v),String(v)));width.value=d.width??1;width.onchange=()=>update({width:Number(width.value)});bar.append(width)
+ const button=(text,title,run)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',uiText(title));b.onclick=run;bar.append(b)}
+ button('⚙','编辑绘图',()=>{showDrawingQuick(m,null);editDrawings(id)})
+ button(d.lock?'🔓':'🔒',d.lock?'解除锁定':'锁定',()=>update({lock:!d.lock}))
+ button('⌫','删除绘图',()=>{m.drawings.remove(id);showDrawingQuick(m,null)})
+ button('×','关闭',()=>showDrawingQuick(m,null))
+ m.canvas.parentElement.append(bar);m.quickDrawing=bar
+}
 function describe(i) {
   const pane = state.panes[i]
   const mounted = charts[i]
@@ -383,7 +439,7 @@ function markTradeDisconnect(){
  for(const [coin,f] of tradeFeeds){f.disconnect=true;f.revision++;paintTradeFeed(coin)}
 }
 function selectPane(i) {
-  if(active!==i){charts[active]?.cancelFreeDraw?.();charts[active]?.drawings.cancelDraft();$('workspace-hint').textContent=''}
+  if(active!==i){clearMobileReadout(charts[active]);if(charts[active])showDrawingQuick(charts[active],null);charts[active]?.cancelFreeDraw?.();charts[active]?.drawings.cancelDraft();$('workspace-hint').textContent=''}
   active = i
   charts.forEach((mounted, index) => mounted.el.classList.toggle('selected', index === i))
   updateToolbar()
@@ -671,7 +727,7 @@ function applyGrid(){
  $('layout-view-control').hidden=count<2;$('layout-view').value=view
  const strip=$('chart-tabs');strip.hidden=!tabs&&!focused;strip.replaceChildren()
  if(!strip.hidden)for(const i of geometry.order??Array.from({length:count},(_,i)=>i)){
-  const p=state.panes[i],b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=p.coin+' · '+periodLabel(p);b.title=CHART_TYPES[p.chart.type];b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b)
+  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=p.coin+' · '+periodLabel(p);b.title=CHART_TYPES[p.chart.type];b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
  }
 
  $('focus-restore').hidden=!focused;$('latest-all').hidden=count<2
@@ -679,14 +735,15 @@ function applyGrid(){
   m.el.hidden=focused?i!==focusedPane:tabs?i!==active:false
   m.resizeHandle.hidden=!scroll;m.el.style.width='';m.el.style.height=''
   const slot=geometry.order?.indexOf(i)??i,pos=panePlacement(count,geometry.shape,slot);m.el.style.order=slot
-  m.el.style.gridColumn=focused||tabs?'1':pos.column;m.el.style.gridRow=focused||tabs?'1':pos.row
+  m.el.style.gridColumn=focused||tabs?'1':pos.column;m.el.style.gridRow=focused||tabs?'1':pos.row;m.el.style.setProperty('--touch-pane-column',String(pos.column));m.el.style.setProperty('--touch-pane-row',String(pos.row))
   const label=focused&&i===focusedPane?uiText('恢复多图'):uiText('聚焦此图')
   m.focusControl.title=label;m.focusControl.setAttribute('aria-label',label);m.focusControl.textContent=focused&&i===focusedPane?'⊞':'⛶';m.focusControl.hidden=count<2
  }
  const place=()=>{root.style.gridTemplateColumns=(focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
+  root.style.setProperty('--touch-grid-columns',root.style.gridTemplateColumns);root.style.setProperty('--touch-grid-rows',root.style.gridTemplateRows)
   if(scroll){const c=small?1:Math.max(1,Math.min(geometry.columns.length,Math.floor(root.clientWidth/360))),available=Math.max(1,root.clientWidth-14)
    root.style.gridTemplateColumns='';root.style.gridTemplateRows='';root.style.gridAutoRows=''
-   for(const [i,m] of charts.entries()){const size=geometry.sizes?.[i];m.el.style.width=Math.min(available,small?available:size?.width??Math.floor((available-(c-1)*4)/c))+'px';m.el.style.height=(size?.height??Math.max(380,Math.round(innerHeight*.52)))+'px';m.el.style.gridColumn='auto';m.el.style.gridRow='auto'}
+   for(const [i,m] of charts.entries()){const size=geometry.sizes?.[i];m.el.style.width=Math.min(available,size?.width??(small?available:Math.floor((available-(c-1)*4)/c)))+'px';m.el.style.height=(size?.height??Math.max(380,Math.round(innerHeight*.52)))+'px';m.el.style.gridColumn='auto';m.el.style.gridRow='auto'}
   }
   else root.style.gridAutoRows=''
   for(const el of root.querySelectorAll('.grid-splitter')){const axis=el.dataset.axis,weights=geometry[axis],i=Number(el.dataset.index),ratio=weights.slice(0,i+1).reduce((a,b)=>a+b,0)
@@ -776,6 +833,7 @@ function render() {
     stopReplay(mounted)
     mounted.cancelFreeDraw?.()
     for(const key of mounted.pineJobs?.keys()??[])pineQueue.cancel(key)
+    mounted.disposeTouchContext?.()
     mounted.drawings.dispose()
     mounted.observer.disconnect()
     mounted.layerObserver?.disconnect()
@@ -824,7 +882,7 @@ function render() {
     canvas.className = 'canvas'
     canvas.tabIndex=0;canvas.setAttribute('aria-label',uiText('图表操作'))
     canvas.addEventListener('pointerdown',e=>{if(e.button===2)lastObjectContext=null},true)
-    canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(lastObjectContext?.index===i){lastObjectContext=null;return};workspaceUX?.showContext(e.clientX,e.clientY,i)})
+    canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(touchObjectProbe?.index===i)return;if(lastObjectContext?.index===i){lastObjectContext=null;return};workspaceUX?.showContext(e.clientX,e.clientY,i)})
     canvas.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();lastObjectContext=null;const r=canvas.getBoundingClientRect();workspaceUX?.showContext(r.left+20,r.top+20,i)}})
     const body=document.createElement('div');body.className='chart-body'
     const axisRails=document.createElement('div');axisRails.className='independent-axes'
@@ -833,8 +891,8 @@ function render() {
     let sizeDrag=null
     const setPaneSize=(width,height)=>{
      const g=state.layoutGeometry??defaultGeometry(state.layout),w=Math.max(260,Math.min(4000,Math.round(width))),h=Math.max(240,Math.min(1600,Math.round(height)))
-     state.layoutGeometry={...g,sizes:{...g.sizes,[i]:{width:document.body.classList.contains('mobile-workspace')?(g.sizes?.[i]?.width??w):w,height:h}}}
-     const available=Math.max(1,root.clientWidth-14);el.style.width=Math.min(available,document.body.classList.contains('mobile-workspace')?available:w)+'px';el.style.height=h+'px'
+     state.layoutGeometry={...g,sizes:{...g.sizes,[i]:{width:w,height:h}}}
+     const available=Math.max(1,root.clientWidth-14);el.style.width=Math.min(available,w)+'px';el.style.height=h+'px'
     }
     resizeHandle.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();resizeHandle.setPointerCapture(e.pointerId);const r=el.getBoundingClientRect();sizeDrag={x:e.clientX,y:e.clientY,width:r.width,height:r.height}}
     resizeHandle.onpointermove=e=>{if(sizeDrag)setPaneSize(sizeDrag.width+(document.body.classList.contains('mobile-workspace')?0:e.clientX-sizeDrag.x),sizeDrag.height+e.clientY-sizeDrag.y)}
@@ -859,9 +917,26 @@ function render() {
     let records
     if(observed){pane.eventDrawings??={};records=pane.eventDrawings[observedKey(market(pane.coin).id,pane.chart)]??=[]}
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
-    const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
+    const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle,layerBar,layerHeader,layerPanel }
     charts.push(mounted)
+    const probe=({target,x,y})=>{
+      touchObjectProbe={index:i,id:null}
+      try{
+        if(!chart.observed)target.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:2,buttons:2,clientX:x,clientY:y}))
+        else target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:x,clientY:y}))
+        return touchObjectProbe.id
+      }finally{touchObjectProbe=null;lastObjectContext=null}
+    }
+    mounted.disposeTouchContext=installTouchContext(canvas,{
+      native:!chart.observed,
+      allowed:e=>!mounted.cancelFreeDraw&&!drawings.hasDraft()&&!!chart.getDataList().length&&!$('dialog').open&&!$('ux-picker').open&&(!e||e.target instanceof HTMLCanvasElement),
+      open:g=>{const id=probe(g);if(!id)return false;clearMobileReadout(mounted);showDrawingQuick(mounted,null);workspaceUX?.showContext(g.x,g.y,i,id);return true},
+      tap:g=>{const id=probe(g);clearMobileReadout(mounted);showDrawingQuick(mounted,id)},
+      inspect:g=>{showDrawingQuick(mounted,null);mounted.mobileReading=true;readMobileAt(mounted,g.x,g.y)},
+      readMove:e=>readMobileAt(mounted,e.clientX,e.clientY),
+      finishRead:()=>{if(chart.observed)chart.drag=null}
+    })
     mountComparisons(mounted,pane,i)
     el.addEventListener('pointerdown', () => {if(active!==i)selectPane(i)})
     canvas.addEventListener('pointerleave', () => {
@@ -1238,6 +1313,8 @@ async function connect() {
 }
 
 function showDialog(title, body, onConfirm) {
+  $('dialog').classList.toggle('pine-editor-dialog',!!body.querySelector?.('.pine-source-editor'))
+  $('dialog').classList.toggle('mobile-settings-sheet',body.classList?.contains('mobile-chart-settings')??false)
   $('dialogTitle').textContent = title
   $('dialogBody').replaceChildren(body)
   dialogAction = onConfirm
@@ -1306,6 +1383,12 @@ $('chart-settings').onclick=()=>{
    if(spec.type==='footprint'){add('imbalanceRatio',uiText('对角失衡倍数'));add('stackedCount',uiText('连续失衡层数'))}
   }
   const note=document.createElement('p');note.textContent=uiText('目前是逐笔观察段、固定箱/段内冻结 ATR 与百分比箱；ATR 只使用连续已结束观察子时段，未满足预热不生成结构。会话支持 IANA 夏令时与参数化分割/合并；不证明完整历史覆盖或外部数值等价。');wrap.append(note)
+ }
+ if(document.body.classList.contains('mobile-workspace')){
+  const nodes=[...wrap.children];wrap.classList.add('mobile-chart-settings')
+  for(const [title,group] of [[uiText('价格坐标'),nodes.slice(0,3)],[uiText('图表配色'),nodes.slice(3,6)],[uiText('图表参数'),nodes.slice(6)]]){
+   if(!group.length)continue;const section=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=title;section.append(legend,...group);wrap.append(section)
+  }
  }
  showDialog(uiText('当前图表设置'),wrap,()=>{
   const next={...spec,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value])),reverse:reverse.checked}
@@ -1514,7 +1597,7 @@ $('pine-workspace').onclick=()=>{
  for(const [v,t] of [['main',uiText('主图')],['separate',uiText('独立子面板')]])placement.add(new Option(t,v))
  for(const [v,t] of [['raw',uiText('原始 OHLCV')],['displayed',uiText('显示 OHLCV')]])input.add(new Option(t,v))
  for(const [v,t] of [['run',uiText('保存并运行')],['save',uiText('仅保存')],['remove',uiText('移除已保存脚本')],['report',uiText('查看最近执行报告')]])action.add(new Option(t,v))
- auto.type='checkbox';mode.onchange=()=>{auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false};name.maxLength=64;source.maxLength=16384;source.rows=9;source.style.width='100%';tick.type='number';tick.step='any'
+ auto.type='checkbox';mode.onchange=()=>{auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false};name.maxLength=64;source.maxLength=16384;source.rows=9;source.classList.add('pine-source-editor');source.spellcheck=false;source.autocapitalize='off';source.style.width='100%';tick.type='number';tick.step='any'
  function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);name.value=p?.name??'Workspace SMA';source.value=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;mode.onchange()}
  saved.onchange=load;load()
  for(const [label,node] of [[uiText('已保存脚本'),saved],[uiText('操作'),action],[uiText('名称'),name],[uiText('执行模式'),mode],[uiText('绘图位置'),placement],[uiText('输入数据'),input],[uiText('显式 tickSize（可空）'),tick],[uiText('指标实时自动运行（包含形成中蜡烛）'),auto],[uiText('Pine v5/v6 源码'),source]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
@@ -1636,7 +1719,7 @@ function beginDrawing(name){
   if(mounted.chart.observed&&!OBSERVED_DRAWINGS.has(name)){notice(uiText('该工具尚未接入事件图'),true);return}
   if(!mounted.chart.getDataList().length){notice(uiText('请先加载蜡烛数据再绘图'),true);return}
   if(candleProjection(mounted.spec)&&tradeDrawing(name)){notice(uiText('蜡烛投影不提供真实逐笔成交'),true);return}
-  mounted.cancelFreeDraw?.();mounted.drawings.cancelDraft();$('workspace-hint').textContent=DRAWING_TOOLS[name]+' · '+drawingHint(name)
+  clearMobileReadout(mounted);showDrawingQuick(mounted,null);mounted.cancelFreeDraw?.();mounted.drawings.cancelDraft();$('workspace-hint').textContent=DRAWING_TOOLS[name]+' · '+drawingHint(name)
   if(freeDrawing(name)){beginFreeDrawing(mounted,name);return}
   if(['PE_VolumeProfile','PE_AnchoredProfile'].includes(name)){
    if(candleProjection(mounted.spec)){notice(uiText('成交量轮廓必须使用真实逐笔；蜡烛投影不可用'),true);return}
@@ -1663,14 +1746,14 @@ for(const [name,label] of Object.entries(DRAWING_TOOLS)){
  drawingGroups.get(group).append(new Option(label,name))
 }
 $('draw-tool').onchange=event=>{if(event.target.value)beginDrawing(event.target.value);event.target.value=''}
-$('undo-draw').onclick=()=>{if(!charts[active].drawings.undo())notice(uiText('没有可撤销的绘图操作'))}
-$('redo-draw').onclick=()=>{if(!charts[active].drawings.redo())notice(uiText('没有可重做的绘图操作'))}
+$('undo-draw').onclick=()=>{showDrawingQuick(charts[active],null);if(!charts[active].drawings.undo())notice(uiText('没有可撤销的绘图操作'))}
+$('redo-draw').onclick=()=>{showDrawingQuick(charts[active],null);if(!charts[active].drawings.redo())notice(uiText('没有可重做的绘图操作'))}
 function editDrawings(onlyId=null){
  const mounted=charts[active];mounted.drawings.flush()
  const wrap=document.createElement('div'),fields=[]
  for(const drawing of mounted.drawings.list().filter(d=>!onlyId||d.id===onlyId)){
    const section=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=DRAWING_TOOLS[drawing.name];section.append(legend)
-   const add=(name,node)=>{const l=document.createElement('label');l.append(name+' ',node);section.append(l);return node}
+   const add=(name,node)=>{node.setAttribute('aria-label',name);const l=document.createElement('label');l.append(name+' ',node);section.append(l);return node}
    const check=(name,val)=>{const n=document.createElement('input');n.type='checkbox';n.checked=val;return add(name,n)}
    const select=(name,opts,val)=>{const n=document.createElement('select');for(const [v,t] of opts)n.add(new Option(t,v));n.value=val;return add(name,n)}
    const lock=check(uiText('锁定'),drawing.lock??false),visible=check(uiText('显示'),drawing.visible??true),remove=check(uiText('删除'),false)
@@ -1692,7 +1775,11 @@ function editDrawings(onlyId=null){
    const pointFields=drawing.points.map((point,i)=>{
     const row=document.createElement('div'),price=document.createElement('input');price.type='number';price.step='any';price.value=point.value;price.setAttribute('aria-label',uiText('锚点 ')+(i+1)+uiText(' 价格'))
     const at=document.createElement('input');at.type='number';at.step='1';at.value=point.timestamp;at.setAttribute('aria-label',uiText('锚点 ')+(i+1)+uiText(' UTC 毫秒'));at.disabled=!!mounted.chart.observed||(i>0&&['verticalRayLine','verticalSegment'].includes(drawing.name));price.disabled=i>0&&['horizontalRayLine','horizontalSegment'].includes(drawing.name)
-    row.append((i+1)+'. ',at,price);anchors.append(row);return {point,at,price}
+    row.append((i+1)+'. ',at,price)
+    if(document.body.classList.contains('mobile-workspace')&&!at.disabled&&point.timestamp>=0&&point.timestamp<=8640000000000000){
+     const date=document.createElement('input');date.type='datetime-local';date.step='1';date.value=utc(point.timestamp).slice(0,19);date.setAttribute('aria-label',uiText('锚点 ')+(i+1)+uiText(' UTC 时间'));date.onchange=()=>{const ts=Date.parse(date.value+'Z');if(Number.isFinite(ts))at.value=String(ts)};at.oninput=()=>{const ts=Number(at.value);if(at.value&&Number.isSafeInteger(ts)&&ts>=0&&ts<=8640000000000000)date.value=utc(ts).slice(0,19)};row.insertBefore(date,at)
+    }
+    anchors.append(row);return {point,at,price}
    });section.append(anchors)
    fields.push({drawing,lock,visible,remove,mode,color,width,lineType,label,textSize,textAngle,profileWidth,kind,parameter,pointFields});wrap.append(section)
  }
@@ -1945,7 +2032,7 @@ workspaceUX=initWorkspaceUX({getMarkets:()=>[...known].sort(),getActiveCoin:()=>
    for(const p of periods)field.add(new Option(p,p))
    field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
    showDialog(uiText('周期'),field,()=>{if(field.value==='custom')$('custom-period').click();else changePeriod(field.value)})
- }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('settings','管理指标'),control('compare-market'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('settings','管理指标'),control('compare-market'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')

@@ -19,7 +19,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const names=await p.locator('#draw-tool option').evaluateAll(os=>os.slice(1).map(o=>o.value))
  const counts=await p.evaluate(()=>Object.fromEntries(klinecharts.getSupportedOverlays().map(n=>[n,new (klinecharts.getOverlayClass(n))().totalStep-1])))
  const results=[]
- for(const name of names.filter((x,i)=>i%6===Number(process.env.SHARD||0))){
+ for(const name of names.filter((x,i)=>process.env.DRAW_ONLY?process.env.DRAW_ONLY.split(',').includes(x):i%6===Number(process.env.SHARD||0))){
   let stage='entry'
   try{
    await p.locator('#clearDraw').tap();await p.locator('#mobile-drawing-picker').tap()
@@ -38,7 +38,47 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.waitForFunction(n=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.name===n),name,{timeout:2000})
    const d=(await drawings()).find(x=>x.name===name);assert.ok(d.points.every(x=>Number.isFinite(x.value)&&Number.isFinite(x.timestamp)))
    stage='undo redo';await p.locator('#undo-draw').tap();assert.ok(!(await drawings()).some(x=>x.id===d.id));await p.locator('#redo-draw').tap();assert.deepEqual((await drawings()).find(x=>x.id===d.id),d)
-   results.push({name,pass:true});console.log('PASS',name,d.points.length)
+   if(process.env.DIRECT_EDIT==='1'){
+    stage='direct touch select and drag'
+    const anchor=await p.evaluate(id=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),o=c.getOverlayById(id),r=c.getDom('candle_pane','main').getBoundingClientRect(),a=c.convertToPixel([o.points[0]],{paneId:'candle_pane'})[0];return {x:r.x+a.x+(o.name==='simpleAnnotation'?(o.extendData.offsetX??0)+3:0),y:r.y+a.y+(o.name==='simpleAnnotation'?5:0)}},d.id)
+    await p.touchscreen.tap(anchor.x,anchor.y);await p.waitForTimeout(100);
+    const quick=p.locator('.mobile-drawing-quick');if(await quick.isVisible())await quick.getByRole('button',{name:'关闭',exact:true}).tap()
+    const before=(await drawings()).find(x=>x.id===d.id)
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...anchor,id:5}]})
+    for(let i=1;i<=5;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:anchor.x+18*i/5,y:anchor.y+24*i/5,id:5}]});await p.waitForTimeout(20)}
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await p.waitForFunction(({id,points})=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.id===id&&JSON.stringify(x.points)!==JSON.stringify(points)),before,{timeout:2000})
+    await p.locator('#undo-draw').tap();assert.deepEqual((await drawings()).find(x=>x.id===d.id),before)
+   }
+   if(process.env.FULL_EDIT==='1'){
+    stage='property edit'
+    const manager=async()=>{await p.locator('.pane-more:visible').tap();await p.locator('#chart-context').getByRole('menuitem',{name:'绘图管理',exact:true}).tap()}
+    await manager();const f=p.locator('#dialogBody fieldset').first()
+    await f.getByLabel('锁定',{exact:true}).check();await f.getByLabel('显示',{exact:true}).uncheck();await f.locator('input[type=color]').fill('#2266aa');await f.getByLabel('线宽',{exact:true}).selectOption('3');await f.getByLabel('线型',{exact:true}).selectOption('dashed')
+    const kind=catalog.drawingParameterKind(name);let expectedParam
+    if(kind==='ratios'){expectedParam=[0,.5,1,2];await f.getByLabel('比例（逗号分隔）',{exact:true}).fill(expectedParam.join(','))}
+    if(kind==='sigma'){expectedParam=3;await f.getByLabel('标准差倍数',{exact:true}).fill('3')}
+    if(kind==='valueArea'){expectedParam=75;await f.getByLabel('价值区间 %',{exact:true}).fill('75')}
+    if(['PE_VolumeProfile','PE_AnchoredProfile'].includes(name))await f.getByLabel('价格分箱宽度',{exact:true}).fill('12')
+    if(['simpleAnnotation','simpleTag'].includes(name)||catalog.textDrawing(name))await f.getByLabel('文字',{exact:true}).fill('编辑测试')
+    if(name==='simpleAnnotation'){await f.getByLabel('字号（像素）',{exact:true}).fill('24');await f.getByLabel('文字角度（°）',{exact:true}).fill('30')}
+    await f.locator('summary').tap();const field=f.getByLabel('锚点 1 价格',{exact:true});const value=d.points[0].value*1.01;await field.fill(String(value));
+    if(process.env.DATE_EDIT==='1'){
+      const ts=d.points[0].timestamp+3600000;await f.getByLabel('锚点 1 UTC 时间',{exact:true}).fill(new Date(ts).toISOString().slice(0,16));assert.equal(Number(await f.getByLabel('锚点 1 UTC 毫秒',{exact:true}).inputValue()),ts);await f.getByLabel('锚点 1 UTC 毫秒',{exact:true}).fill(String(d.points[0].timestamp))
+    }
+    await p.locator('#confirm').tap()
+    await p.waitForFunction(({id,value})=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.id===id&&x.lock===true&&x.visible===false&&x.color==='#2266aa'&&x.width===3&&x.lineType==='dashed'&&Math.abs(x.points[0].value-value)<1e-8),{id:d.id,value})
+    const edited=(await drawings()).find(x=>x.id===d.id);assert.equal(edited.points[0].timestamp,d.points[0].timestamp)
+    if(kind)assert.deepEqual(edited.parameters?.[kind],expectedParam)
+    if(['PE_VolumeProfile','PE_AnchoredProfile'].includes(name))assert.equal(edited.profileWidth,12)
+    if(['simpleAnnotation','simpleTag'].includes(name)||catalog.textDrawing(name))assert.equal(edited.label,'编辑测试')
+    if(name==='simpleAnnotation'){assert.equal(edited.fontSize,24);assert.equal(edited.rotation,30)}
+
+    stage='restore visibility/unlock';await manager();await f.getByLabel('锁定',{exact:true}).uncheck();await f.getByLabel('显示',{exact:true}).check();await p.locator('#confirm').tap();await p.waitForFunction(id=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.id===id&&x.lock===false&&x.visible===true),d.id)
+    const restored=(await drawings()).find(x=>x.id===d.id)
+    stage='delete undo';await manager();await f.getByLabel('删除',{exact:true}).check();await p.locator('#confirm').tap();await p.waitForFunction(id=>!Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.id===id),d.id);await p.locator('#undo-draw').tap();assert.deepEqual((await drawings()).find(x=>x.id===d.id),restored)
+   }
+   results.push({name,pass:true});console.log('PASS',name,d.points.length,process.env.FULL_EDIT==='1'?'full edit':process.env.DIRECT_EDIT==='1'?'direct edit':'create')
   }catch(e){results.push({name,pass:false,stage,error:e.message.split('\n')[0]});console.log('FAIL',name,stage,e.message.split('\n')[0]);if(await p.locator('#dialog').isVisible())await p.locator('#dialog button[value=cancel]').tap().catch(()=>{});if(await p.locator('#ux-picker').isVisible())await p.locator('#ux-close').tap().catch(()=>{});if(await p.locator('#mobile-draw-cancel').isVisible())await p.locator('#mobile-draw-cancel').tap().catch(()=>{})}
  }
  console.log('SUMMARY',JSON.stringify({results,errors}));assert.deepEqual(errors,[]);assert.ok(results.every(x=>x.pass))

@@ -1,5 +1,9 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "图表配色":["Chart colors","圖表配色"],
+ "图表参数":["Chart parameters","圖表參數"],
+ " UTC 时间":[" UTC time"," UTC 時間"],
+ "交换图表位置":["Swap chart position","交換圖表位置"],
  "点击起点和终点，拖动端点调整线段。":["Click the start and end points. Drag either end to resize.","點擊起點和終點，拖曳端點調整線段。"],
  "当前图独立设置":["Unlink this chart","目前圖表獨立設定"],
  "文字颜色":["Text color","文字顏色"],

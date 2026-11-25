@@ -452,3 +452,49 @@ body.mobile-workspace .workspace-hint:not(:empty){display:none}
  body.mobile-workspace #mobile-drawing-actions:not([hidden]){flex-direction:column;align-items:stretch}
  body.mobile-workspace #mobile-draw-hint{font-size:11px;overflow-wrap:anywhere}
 }
+
+/* Touch context menu: anchored to the held point, large rows, explicit dismiss. */
+body.mobile-workspace #chart-context{min-width:min(245px,calc(100vw - 10px));max-height:70dvh;overscroll-behavior:contain;touch-action:pan-y}
+body.mobile-workspace #chart-context .context-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;position:sticky;top:-6px;background:var(--panel);z-index:1}
+body.mobile-workspace #chart-context .context-close{width:44px;min-width:44px;height:44px;text-align:center;font-size:23px;padding:0}
+body.mobile-workspace .canvas{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+
+/* Preserve the actual desktop geometry in explicit mobile overview mode. */
+@media(max-width:760px){
+ body.mobile-workspace #charts.fit-grid{grid-template-columns:var(--touch-grid-columns)!important;grid-template-rows:var(--touch-grid-rows)!important;grid-auto-rows:minmax(0,1fr)}
+ body.mobile-workspace #charts.fit-grid>.pane{grid-column:var(--touch-pane-column)!important;grid-row:var(--touch-pane-row)!important}
+ body.mobile-workspace #charts.fit-grid .grid-splitter{display:block;background:var(--ux-accent);opacity:.35}
+ body.mobile-workspace #charts.fit-grid .split-column{width:15px;background:linear-gradient(90deg,transparent 6px,var(--ux-accent) 6px,var(--ux-accent) 9px,transparent 9px)}
+ body.mobile-workspace #charts.fit-grid .split-row{height:15px;background:linear-gradient(0deg,transparent 6px,var(--ux-accent) 6px,var(--ux-accent) 9px,transparent 9px)}
+}
+#chart-tabs .tab-reordering{opacity:.65;outline:2px solid var(--ux-accent)}
+#chart-tabs .tab-drop-target{outline:2px solid var(--ux-accent)}
+body.mobile-workspace #chart-tabs button{touch-action:pan-x;user-select:none;-webkit-touch-callout:none}
+body.mobile-workspace #chart-tabs button.reorderable-tab{touch-action:none}
+body.mobile-workspace .mobile-chart-readout,body.mobile-workspace .mobile-drawing-quick{position:absolute;z-index:12;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 12px #0004;max-width:calc(100% - 12px)}
+.mobile-chart-readout,.mobile-drawing-quick{display:none}
+body.mobile-workspace .mobile-chart-readout:not([hidden]){display:block;top:5px;left:5px;max-height:48%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;font-size:12px}
+.mobile-readout-head{display:flex;align-items:center;justify-content:space-between;padding:0 8px;font-weight:650}
+.mobile-readout-head button{min-width:44px;min-height:40px}
+.mobile-readout-values{padding:0 8px 8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body.mobile-workspace .mobile-drawing-quick{display:flex;bottom:32px;left:6px;gap:4px;align-items:center;flex-wrap:wrap;padding:4px}
+.mobile-drawing-quick button,.mobile-drawing-quick select,.mobile-drawing-quick input{min-height:44px;min-width:40px}
+.mobile-drawing-quick b{font-size:11px;max-width:95px}
+
+body.mobile-workspace .chart-body{position:relative}
+body.mobile-workspace dialog#dialog.pine-editor-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:12px;overflow:hidden}
+body.mobile-workspace dialog#dialog.pine-editor-dialog>form{height:100%;display:flex;flex-direction:column}
+body.mobile-workspace dialog#dialog.pine-editor-dialog #dialogBody{flex:1;min-height:0;max-height:none;overflow:auto}
+body.mobile-workspace .pine-source-editor{min-height:38dvh;font:16px/1.45 ui-monospace,monospace;tab-size:4;resize:vertical}
+body.mobile-workspace .replay-controls{position:sticky;top:0;z-index:4;background:var(--panel);padding:6px;border:1px solid var(--line);border-radius:8px}
+body.mobile-workspace .replay-controls button,body.mobile-workspace .replay-controls select{min-height:44px}
+body.mobile-workspace .analysis-panel{padding:12px;overflow-x:hidden}
+body.mobile-workspace .analysis-panel .table-scroll{max-width:100%;overscroll-behavior-x:contain}
+body.mobile-workspace .analysis-panel .controls input:not([type=checkbox]),body.mobile-workspace .analysis-panel .controls select{font-size:16px;min-height:40px;max-width:100%}
+
+body.mobile-workspace #dialogBody fieldset details input[type=datetime-local]{width:100%;max-width:100%}
+
+body.mobile-workspace dialog#dialog.mobile-settings-sheet{width:100vw;max-width:100vw;margin:auto 0 0;max-height:88dvh;border-radius:16px 16px 0 0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+body.mobile-workspace .mobile-chart-settings fieldset{display:grid;gap:5px;padding:8px;border-radius:9px}
+body.mobile-workspace .mobile-chart-settings label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+body.mobile-workspace .mobile-chart-settings select,body.mobile-workspace .mobile-chart-settings input:not([type=checkbox]){max-width:100%}

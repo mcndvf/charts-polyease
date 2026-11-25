@@ -20,6 +20,98 @@ export function drawingHint(name){
  return tr`在图表上选择 ${count} 个锚点；Esc 取消。`
 }
 function prefsRead(){try{const p=JSON.parse(localStorage.getItem('charts.ux.tools.v1')??'{}');return {favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>typeof x==='string').slice(0,128):[],recent:Array.isArray(p.recent)?p.recent.filter(x=>typeof x==='string').slice(0,8):[]}}catch{return {favorites:[],recent:[]}}}
+// A stationary single finger invokes the same context path as a desktop right-click.
+export function installTouchContext(root,{allowed,open,tap,inspect,readMove,finishRead,native=false}){
+ const controller=new AbortController(),signal=controller.signal,opts={capture:true,signal}
+ let gesture=null,lastTouch=-Infinity,cancelled=null,releaseClick=null
+ const clear=()=>{if(gesture)clearTimeout(gesture.timer);gesture=null}
+ const down=e=>{
+  releaseClick=null
+  if(e.pointerType!=='touch'){if(e.button===2)lastTouch=-Infinity;return}
+  if(gesture){clear();return}
+  if(!root.contains(e.target))return
+  cancelled=null
+  lastTouch=performance.now()
+  if(!e.isPrimary||!allowed(e))return
+  const g={id:e.pointerId,x:e.clientX,y:e.clientY,target:e.target,fired:false}
+  gesture=g
+  g.timer=setTimeout(()=>{
+   if(gesture!==g||!root.isConnected||!allowed()){clear();return}
+   g.fired=true;g.menu=!!open(g);if(g.menu)releaseClick={x:g.x,y:g.y,until:Infinity};else inspect?.(g)
+  },600)
+ }
+ const move=e=>{
+  if(!gesture||gesture.id!==e.pointerId)return
+  if(gesture.fired){if(gesture.menu){if(e.cancelable)e.preventDefault();e.stopPropagation()}else readMove?.(e);return}
+  if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>8)clear()
+ }
+ const end=e=>{
+  if(e.pointerType==='touch'&&root.contains(e.target))lastTouch=performance.now()
+  if(gesture?.id===e.pointerId){const g=gesture;if(g.fired&&releaseClick)releaseClick.until=performance.now()+800;if(e.type==='pointercancel')cancelled=g;else if(!g.fired&&allowed())tap?.(g);if(g.fired&&!g.menu)finishRead?.();clear()}
+ }
+ // KLineChart v9 only clears its long-tap timer on touchcancel, leaving the
+ // active touch and document touchend listener alive. Complete a cancelled
+ // stationary, non-drawing gesture at its original point so it releases it.
+ // No synthetic completion for pinch, pan or unfinished drawing.
+ if(native)root.addEventListener('touchcancel',e=>{
+  const g=cancelled??gesture;cancelled=null
+  if(!g||!allowed()||e.touches.length||e.changedTouches.length!==1)return
+  clear()
+  const t=e.changedTouches[0]
+  try{
+   const ended=new Touch({identifier:t.identifier,target:t.target,clientX:g.x,clientY:g.y,pageX:g.x+scrollX,pageY:g.y+scrollY,screenX:t.screenX,screenY:t.screenY})
+   e.target.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[ended]}))
+  }catch{}
+ },{signal})
+ // A compatibility click from lifting the original finger must never choose a
+ // menu item that appeared beneath it. A fresh pointerdown clears this guard.
+ document.addEventListener('click',e=>{
+  if(releaseClick&&performance.now()<=releaseClick.until&&Math.hypot(e.clientX-releaseClick.x,e.clientY-releaseClick.y)<=24){e.preventDefault();e.stopImmediatePropagation();releaseClick=null}
+ },opts)
+ document.addEventListener('pointerdown',down,opts)
+ document.addEventListener('pointermove',move,opts)
+ document.addEventListener('pointerup',end,opts)
+ document.addEventListener('pointercancel',end,opts)
+ document.addEventListener('touchmove',e=>{if(gesture?.fired&&gesture.menu){if(e.cancelable)e.preventDefault();e.stopPropagation()}},{capture:true,passive:false,signal})
+ root.addEventListener('contextmenu',e=>{
+  if(e.isTrusted&&(e.pointerType==='touch'||gesture||performance.now()-lastTouch<1000)){e.preventDefault();e.stopImmediatePropagation()}
+ },opts)
+ window.addEventListener('blur',clear,{signal})
+ document.addEventListener('visibilitychange',clear,{signal})
+ return ()=>{clear();controller.abort()}
+}
+
+export function installTabReorder(button,strip,onSwap){
+ button.classList.add('reorderable-tab')
+ let drag=null,suppress=false
+ const clear=()=>{if(!drag)return;clearTimeout(drag.timer);button.classList.remove('tab-reordering');strip.querySelectorAll('.tab-drop-target').forEach(el=>el.classList.remove('tab-drop-target'));drag=null}
+ button.addEventListener('pointerdown',e=>{
+  suppress=false;if(e.pointerType!=='touch'||!e.isPrimary)return
+  const g={id:e.pointerId,x:e.clientX,y:e.clientY,scroll:strip.scrollLeft,mode:'pending'};drag=g
+  try{button.setPointerCapture(g.id)}catch{}
+  g.timer=setTimeout(()=>{if(drag===g&&g.mode==='pending'&&button.isConnected){g.mode='reorder';button.classList.add('tab-reordering')}},350)
+ })
+ button.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  if(drag.mode==='pending'&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8){clearTimeout(drag.timer);drag.mode='scroll'}
+  if(drag.mode==='scroll'){strip.scrollLeft=drag.scroll-(e.clientX-drag.x);e.preventDefault();return}
+  if(drag.mode!=='reorder')return
+  e.preventDefault()
+  const r=strip.getBoundingClientRect();if(e.clientX>r.right-24)strip.scrollLeft+=24;else if(e.clientX<r.left+24)strip.scrollLeft-=24
+  strip.querySelectorAll('.tab-drop-target').forEach(el=>el.classList.remove('tab-drop-target'))
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-pane-index]')
+  if(target&&strip.contains(target)&&target!==button)target.classList.add('tab-drop-target')
+ })
+ button.addEventListener('pointerup',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  const mode=drag.mode,target=document.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-pane-index]')
+  clear()
+  if(mode!=='pending'){suppress=true;e.preventDefault();if(mode==='reorder'&&target&&strip.contains(target)&&target!==button)onSwap(Number(target.dataset.paneIndex))}
+ })
+ button.addEventListener('click',e=>{if(suppress){suppress=false;e.preventDefault();e.stopImmediatePropagation()}},true)
+ button.addEventListener('pointercancel',clear);button.addEventListener('lostpointercapture',clear)
+}
+
 export function initWorkspaceUX({getMarkets,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
  const dialog=$('ux-picker'),query=$('ux-search'),results=$('ux-results'),tabs=$('ux-tabs'),prefs=prefsRead(),menu=$('chart-context')
  let category='all',opener,contextOpener
@@ -63,12 +155,12 @@ export function initWorkspaceUX({getMarkets,getActiveCoin,hasData,isConnected,ac
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}const list=[...results.querySelectorAll('.ux-action:not(:disabled)')],i=list.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(list.length)list[i<0?(e.key==='ArrowDown'?0:list.length-1):(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}else if(e.key==='Enter'&&document.activeElement===query){e.preventDefault();list[0]?.click()}})
  dialog.addEventListener('close',()=>{if(!$('dialog').open&&opener?.isConnected)opener.focus()})
  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('view-chart').hidden){e.preventDefault();if(dialog.open)dialog.close();else open()}if(e.key==='Escape'&&!menu.hidden){e.preventDefault();closeContext(true)}})
- function showContext(x,y,index,objectId=null){if(dialog.open||$('dialog').open)return;activatePane(index);contextOpener=document.activeElement;menu.replaceChildren();const data=contextActions(index,objectId,open);const head=document.createElement('div');head.className='context-head';head.textContent=data.title;menu.append(head)
+ function showContext(x,y,index,objectId=null){if(dialog.open||$('dialog').open)return;activatePane(index);contextOpener=document.activeElement;menu.replaceChildren();const data=contextActions(index,objectId,open);const head=document.createElement('div');head.className='context-head';head.textContent=data.title;if(matchMedia('(pointer: coarse)').matches){const close=document.createElement('button');close.type='button';close.className='context-close';close.textContent='×';close.setAttribute('aria-label',t('关闭'));close.onclick=()=>closeContext(true);head.append(close)}menu.append(head)
   for(const a of data.items){if(a.separator){menu.append(document.createElement('hr'));continue}const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=a.label;b.disabled=!!a.disabled;if(a.danger)b.className='context-danger';b.onclick=()=>{closeContext();a.run()};menu.append(b)}
   // Keep the menu inside the fullscreen subtree and within the viewport.
-  menu.hidden=false;menu.style.left='0px';menu.style.top='0px';const r=menu.getBoundingClientRect();menu.style.left=Math.max(5,Math.min(x,innerWidth-r.width-5))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-r.height-5))+'px';menu.querySelector('button:not(:disabled)')?.focus()
+  menu.hidden=false;menu.style.left='0px';menu.style.top='0px';const r=menu.getBoundingClientRect();menu.style.left=Math.max(5,Math.min(x,innerWidth-r.width-5))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-r.height-5))+'px';if(!matchMedia('(pointer: coarse)').matches)menu.querySelector('[role=menuitem]:not(:disabled)')?.focus()
  }
- menu.addEventListener('keydown',e=>{const list=[...menu.querySelectorAll('button:not(:disabled)')],i=list.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&list.length){e.preventDefault();list[e.key==='Home'?0:e.key==='End'?list.length-1:(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}if(e.key==='Tab')closeContext()})
+ menu.addEventListener('keydown',e=>{const list=[...menu.querySelectorAll('[role=menuitem]:not(:disabled)')],i=list.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&list.length){e.preventDefault();list[e.key==='Home'?0:e.key==='End'?list.length-1:(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}if(e.key==='Tab')closeContext()})
  document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target))closeContext()})
  document.addEventListener('click',e=>{for(const m of document.querySelectorAll('.ux-menu[open]'))if(!m.contains(e.target))m.open=false})
  for(const m of document.querySelectorAll('.ux-menu'))m.addEventListener('click',e=>{if(e.target.closest('.menu-content button,.menu-content a'))m.open=false})
