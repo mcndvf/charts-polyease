@@ -7230,6 +7230,14 @@ export default {
   "Unable to open system sharing. Save the image to post it.",
   "無法開啟系統分享，請儲存圖片後發佈。"
  ],
+ "分享到 X（自动复制图片，发帖框内粘贴）": [
+  "Share to X (copies image; paste in composer)",
+  "分享到 X（自動複製圖片，發文框內貼上）"
+ ],
+ "图片已复制，请点击打开 X 后粘贴。": [
+  "Image copied. Open X, then paste it into the composer.",
+  "圖片已複製，請點擊開啟 X 後貼上。"
+ ],
  "图片已复制，请在 X 发帖框粘贴。": [
   "Image copied. Paste it into the X composer.",
   "圖片已複製，請在 X 發文框貼上。"

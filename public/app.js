@@ -715,6 +715,22 @@ function updateLayerBar(m){
 // Sharing is user initiated. The OS chooses the installed app; a web intent
 // cannot attach a local PNG, so non-supporting browsers get a real file.
 let shareObjectUrl=null
+// Web Intent accepts text, not binary attachments. Copy the actual PNG
+// before opening X so the user only needs to paste in the native composer.
+function copyChartImage(file){
+ if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')return Promise.reject(Error('clipboard_unavailable'))
+ try{return navigator.clipboard.write([new ClipboardItem({'image/png':file})])}catch(e){return Promise.reject(e)}
+}
+function shareChartToWeb(file,text){
+ copyChartImage(file).then(()=>{
+  notice(uiText('图片已复制，请在 X 发帖框粘贴。'))
+  // Open after clipboard completion: opening first can take focus away
+  // from the document and cause the clipboard write to fail.
+  let tab
+  try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.location.replace(xIntent(text));return}}catch{tab?.close()}
+  showShareFallback(file,text);$('chart-share-status').textContent=uiText('图片已复制，请点击打开 X 后粘贴。')
+ },()=>{showShareFallback(file,text);$('chart-share-status').textContent=uiText('复制失败，请保存图片后上传。')})
+}
 function showShareFallback(file,text){
  const d=$('chart-share-dialog'),preview=$('chart-share-preview'),input=$('chart-share-text'),status=$('chart-share-status')
  if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
@@ -724,7 +740,7 @@ function showShareFallback(file,text){
  native.hidden=!supportsFileShare(navigator,file)
  native.onclick=()=>{try{navigator.share(sharePayload(file,input.value)).then(()=>d.close()).catch(e=>{if(e.name!=='AbortError')status.textContent=uiText('无法打开系统分享，请保存图片后发布。')})}catch{status.textContent=uiText('无法打开系统分享，请保存图片后发布。')}}
  copy.hidden=!(navigator.clipboard?.write&&typeof ClipboardItem==='function')
- copy.onclick=async()=>{try{await navigator.clipboard.write([new ClipboardItem({'image/png':file})]);status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{status.textContent=uiText('复制失败，请保存图片后上传。')}}
+ copy.onclick=async()=>{try{await copyChartImage(file);status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{status.textContent=uiText('复制失败，请保存图片后上传。')}}
  open.href=xIntent(input.value);input.oninput=()=>open.href=xIntent(input.value)
  status.textContent=uiText('保存或复制图片后，在 X 发帖框添加图片。')
  if(!d.open)d.showModal()
@@ -738,6 +754,7 @@ function shareChart(i){
   const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}));const image=captureChart(m,{title,comparisons:comparisonLabels,palette:palette(),brand:document.querySelector('.charts-brand-icon')})
   const file=chartShareFile(image.canvas,'PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png')
   const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+SHARE_URL
+  if(!document.body.classList.contains('mobile-workspace')){shareChartToWeb(file,text);return}
   if(supportsFileShare(navigator,file)){
    try{navigator.share(sharePayload(file,text)).catch(e=>{if(e.name!=='AbortError')showShareFallback(file,text)})}catch{showShareFallback(file,text)}
   }else showShareFallback(file,text)
@@ -1120,7 +1137,7 @@ function render() {
     const focus=document.createElement('button');focus.type='button';focus.className='pane-focus';focus.textContent='⛶';focus.title=uiText('聚焦此图');focus.setAttribute('aria-label',focus.title);focus.onclick=e=>{e.stopPropagation();toggleFocus(i)}
     head.append(periodControl)
     const more=document.createElement('button');more.type='button';more.className='pane-more';more.textContent='⋯';more.title=uiText('图表操作');more.setAttribute('aria-label',uiText('图表操作'));more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();workspaceUX?.showContext(r.right-180,r.bottom,i)};head.append(more)
-    const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title)
+    const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title);if(!document.body.classList.contains('mobile-workspace'))share.title=uiText('分享到 X（自动复制图片，发帖框内粘贴）')
     const xIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');xIcon.setAttribute('viewBox','0 0 24 24');xIcon.setAttribute('width','17');xIcon.setAttribute('height','17');xIcon.setAttribute('fill','currentColor');xIcon.setAttribute('aria-hidden','true')
     const xPath=document.createElementNS(xIcon.namespaceURI,'path');xPath.setAttribute('d','M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1 2h6.5l4.4 6.6L18.9 2ZM17.8 20h1.7L6.4 4H4.6l13.2 16Z');xIcon.append(xPath);share.append(xIcon)
     share.onclick=e=>{e.stopPropagation();shareChart(i)};head.append(share,focus)

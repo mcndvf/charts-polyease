@@ -52,7 +52,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
  await apply();await waitGroup(9);assert.equal((await saved()).panes[0].compares.length,9);assert.equal(new Set((await saved()).panes[0].compares.map(c=>c.color)).size,9)
  await add();await p.getByRole('searchbox',{name:'搜索币种'}).fill('SUI');await p.locator('[data-compare-coin="SUI"]').check({force:true}).catch(()=>{});assert.equal(await p.locator('[data-compare-coin="SUI"]').isChecked(),false);await tap(p.locator('#dialog button[value=cancel]'))
  assert.equal(await p.locator('.pane.selected .compare-chip').count(),10)
- await p.evaluate(()=>{Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true})})
+ await p.evaluate(()=>{Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true})})
  await tap(p.locator('.pane.selected .pane-share-x'));await p.locator('#chart-share-preview').waitFor({state:'visible'});assert.ok((await p.locator('#chart-share-text').inputValue()).includes('ETH / SOL / HYPE'));assert.ok(await p.evaluate(()=>['ETH','SOL','HYPE','LINK','chats.polyease.app'].every(x=>window.__sharedText.includes(x))));await tap(p.locator('#chart-share-dialog button[value=cancel]'))
  const snapshot=(await saved()).panes[0];await p.reload();await tap(p.locator('#welcome-connect'));await ready();await waitGroup(9);assert.deepEqual((await saved()).panes[0].compares,snapshot.compares);assert.deepEqual((await saved()).panes[0].comparisonView,snapshot.comparisonView)
  await tap(chip('LINK'));await tap(p.getByRole('button',{name:'移除比较市场',exact:true}));await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes[0].compares.length===8)
