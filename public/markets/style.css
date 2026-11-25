@@ -1,0 +1,1 @@
+body{overflow:auto}header a,a{color:#72aaff}section{width:min(1150px,100%);margin:auto;padding:20px;line-height:1.6}#chart{height:450px;background:var(--bg);border:1px solid var(--line)}#meta{overflow-wrap:anywhere;color:var(--muted)}code{overflow-wrap:anywhere}
