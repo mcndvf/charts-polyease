@@ -1,3 +1,4 @@
+import {configuredNotifier} from "./notify.mjs";
 import {createServer} from "node:http";
 import {readFile,stat} from "node:fs/promises";
 import {resolve,extname,sep} from "node:path";
@@ -6,6 +7,7 @@ import {intervals,normalizeHistory} from "../../public/market.mjs";
 import {calculateIndicator,INDICATOR_VERSION,indicatorParams} from "../../public/indicators.mjs";
 const port=Number(process.env.CHARTS_ALERTS_PORT||8798),origin="http://127.0.0.1:"+port;
 const db=openStore(process.env.CHARTS_ALERTS_DB||"charts-alerts.sqlite");
+const notifier=configuredNotifier();
 const enabled=process.env.CHARTS_ALERTS_HL_ENABLED==="1",endpoint="https://api.hyperliquid.xyz/info";
 const publicDir=resolve("public");let busy=false,lastError=null,lastPoll=null;
 async function poll(){if(!enabled||busy)return;busy=true;try{
@@ -17,13 +19,13 @@ async function poll(){if(!enabled||busy)return;busy=true;try{
   processSeries(db,{...c,rows:normalized.rows,interval,now,engineVersion:INDICATOR_VERSION,calculate:calculateIndicator});
   await new Promise(r=>setTimeout(r,250))
  }
- lastPoll=now;lastError=null;
+ await deliverPending(db,notifier.send);lastPoll=now;lastError=null;
  }catch(e){lastError=e.message}finally{busy=false}}
 const types={".html":"text/html; charset=utf-8",".js":"application/javascript",".mjs":"application/javascript",".css":"text/css",".json":"application/json"};
 const server=createServer(async(req,res)=>{res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Cache-Control","no-store");const send=(status,obj)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(obj))};try{
  if(req.headers.host!=="127.0.0.1:"+port&&req.headers.host!=="localhost:"+port)return send(403,{error:"Local only"});
  const u=new URL(req.url,origin);
- if(u.pathname==="/api/alerts/status"&&req.method==="GET")return send(200,{mode:"self_hosted",enabled,engine:INDICATOR_VERSION,lastPoll,lastError,delivery:"local outbox only"});
+ if(u.pathname==="/api/alerts/status"&&req.method==="GET")return send(200,{mode:"self_hosted",enabled,engine:INDICATOR_VERSION,lastPoll,lastError,delivery:notifier.name});
  if(u.pathname==="/api/alerts/rules"&&req.method==="GET")return send(200,listRules(db));
  if(u.pathname==="/api/alerts/events"&&req.method==="GET")return send(200,getEvents(db));
  if(u.pathname==="/api/alerts/rules"&&req.method==="POST"){
