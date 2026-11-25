@@ -1,0 +1,40 @@
+// Exchange metadata is the authority for availability; aliases describe only
+// known instruments. Never manufacture a tradable symbol from a search term.
+export const marketDex=coin=>typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
+export const marketTicker=coin=>String(coin).split(':').at(-1)
+const aliases={
+ BTC:['Bitcoin','比特币','比特幣'],ETH:['Ethereum','以太坊'],SOL:['Solana','索拉纳','索拉納'],HYPE:['Hyperliquid'],DOGE:['Dogecoin','狗狗币','狗狗幣'],BNB:['BNB','币安币','幣安幣'],XRP:['XRP','瑞波币','瑞波幣'],
+ NVDA:['NVIDIA','英伟达','英偉達','輝達'],TSLA:['Tesla','特斯拉'],AAPL:['Apple','苹果','蘋果'],MSFT:['Microsoft','微软','微軟'],AMZN:['Amazon','亚马逊','亞馬遜'],GOOGL:['Alphabet Google','谷歌','Google'],META:['Meta Platforms','脸书','臉書'],AMD:['Advanced Micro Devices','超威','AMD'],INTC:['Intel','英特尔','英特爾'],MU:['Micron Technology','美光'],TSM:['Taiwan Semiconductor','台积电','台積電','TSMC'],SMSN:['Samsung Electronics','三星电子','三星電子'],SKHX:['SK Hynix','SK 海力士','海力士'],SNDK:['SanDisk','闪迪','閃迪'],AVGO:['Broadcom','博通'],ASML:['ASML','阿斯麦','艾司摩爾'],ARM:['Arm Holdings','安谋','安謀'],QCOM:['Qualcomm','高通'],PLTR:['Palantir','帕兰提尔'],COIN:['Coinbase'],HOOD:['Robinhood'],MSTR:['Strategy MicroStrategy','微策略'],CRCL:['Circle'],ORCL:['Oracle','甲骨文'],NFLX:['Netflix','奈飞','網飛'],BABA:['Alibaba','阿里巴巴'],COST:['Costco','开市客','好市多'],LLY:['Eli Lilly','礼来','禮來'],IBM:['IBM'],DELL:['Dell','戴尔','戴爾'],NOW:['ServiceNow'],CRWV:['CoreWeave'],RKLB:['Rocket Lab'],SPCX:['SpaceX'],SOFTBANK:['SoftBank','软银','軟銀'],HYUNDAI:['Hyundai','现代汽车','現代汽車'],KIOXIA:['Kioxia','铠侠','鎧俠'],MINIMAX:['MiniMax','稀宇科技'],ZHIPU:['Zhipu AI','智谱','智譜'],CAMBRICON:['Cambricon','寒武纪','寒武紀'],GOLD:['Gold','黄金','黃金','XAU'],SILVER:['Silver','白银','白銀','XAG'],CL:['Crude Oil','WTI','原油'],BRENTOIL:['Brent Oil','布伦特原油','布倫特原油'],NATGAS:['Natural Gas','天然气','天然氣'],COPPER:['Copper','铜','銅'],PLATINUM:['Platinum','铂金','鉑金'],PALLADIUM:['Palladium','钯金','鈀金'],EUR:['Euro','欧元','歐元'],JPY:['Japanese Yen','日元','日圓'],GBP:['British Pound','英镑','英鎊'],XYZ100:['XYZ 100','US 100','纳指','納指','纳斯达克','納斯達克','NASDAQ'],SP500:['S&P 500','SPX','标普500','標普500'],JP225:['Nikkei 225','日经225','日經225'],KR200:['KOSPI 200','韩国指数','韓國指數'],NIFTY:['Nifty 50','印度指数','印度指數'],SOXL:['Semiconductor Bull 3X ETF','半导体三倍做多','半導體三倍做多'],SOXS:['Semiconductor Bear 3X ETF'],SMH:['Semiconductor ETF'],TQQQ:['Nasdaq 100 Bull 3X ETF'],EWY:['South Korea ETF'],EWJ:['Japan ETF'],EWZ:['Brazil ETF'],EWT:['Taiwan ETF'],XLE:['Energy Select Sector ETF'],XBI:['Biotech ETF'],TLT:['20+ Year Treasury Bond ETF'],MAGS:['Magnificent Seven ETF'],KORU:['South Korea Bull 3X ETF'],URNM:['Uranium Miners ETF']
+}
+const groups={
+ index:'XYZ100 SP500 JP225 KR200 NIFTY',
+ commodity:'GOLD SILVER CL BRENTOIL NATGAS COPPER PLATINUM PALLADIUM HO',
+ forex:'EUR JPY GBP',
+ etf:'SOXL SOXS SMH TQQQ EWY EWJ EWZ EWT XLE XBI TLT MAGS KORU URNM',
+ stock:'NVDA TSLA AAPL MSFT AMZN GOOGL META AMD INTC MU TSM SMSN SKHX SNDK AVGO ASML ARM QCOM PLTR COIN HOOD MSTR CRCL ORCL NFLX BABA COST LLY IBM DELL NOW CRWV RKLB SPCX SOFTBANK HYUNDAI KIOXIA MINIMAX ZHIPU CAMBRICON RIVN USAR GME HIMS DKNG LITE BX MRVL ZM EBAY BB WDC NOK BE AMAT GEV IREN NET CRWD RDDT AAOI MRNA BMNR CVX LRCX UMC TWST GLW RELIANCE TTWO PANW ICE'
+}
+const categoryByTicker=new Map(Object.entries(groups).flatMap(([group,list])=>list.split(' ').map(t=>[t,group])))
+export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
+export function describeMarket(coin,context){
+ const dex=marketDex(coin),ticker=marketTicker(coin),category=dex==='xyz'?categoryByTicker.get(ticker)??'other':dex?'other':'crypto'
+ // Never borrow a stock alias for a same-named native token.
+ const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex==='xyz')?aliases[ticker]??[]:[]
+ const volume=Number(context?.dayNtlVlm)
+ return {coin,dex,ticker,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null}
+}
+export function readCatalog(raw,dex=''){
+ const m=Array.isArray(raw)?raw[0]:raw,ctx=Array.isArray(raw)?raw[1]:null
+ if(!Array.isArray(m?.universe)||ctx&&(!Array.isArray(ctx)||ctx.length!==m.universe.length))throw Error('invalid market catalog')
+ return m.universe.flatMap((x,i)=>!x.isDelisted&&typeof x.name==='string'&&marketDex(x.name)===dex?[describeMarket(x.name,ctx?.[i])]:[])
+}
+const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')
+export function searchMarkets(entries,{query='',category='all',favorites=[],recent=[],exclude=[]}={}){
+ const q=norm(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
+ return entries.flatMap(e=>{
+  if(omit.has(e.coin)||category!=='all'&&e.category!==category)return []
+  const full=norm(e.coin),ticker=norm(e.ticker),names=e.names.map(norm)
+  let rank=!q?0:full===q?0:ticker===q?1:names.includes(q)?2:ticker.startsWith(q)?3:full.startsWith(q)||names.some(n=>n.startsWith(q))?4:[full,...names].some(n=>n.includes(q))?5:99
+  if(rank===99)return []
+  return [{...e,rank}]
+ }).sort((a,b)=>a.rank-b.rank||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
+}

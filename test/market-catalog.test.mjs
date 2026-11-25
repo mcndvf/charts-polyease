@@ -1,0 +1,28 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {describeMarket,readCatalog,searchMarkets} from '../public/market-catalog.mjs'
+import {market,seriesKey} from '../public/market.mjs'
+import {canonicalInfo,canonicalSub} from '../services/data/market-hub.mjs'
+test('native and XYZ catalog retain exact identifiers and only list active exchange markets',()=>{
+ const raw=[{universe:[{name:'xyz:NVDA'},{name:'xyz:DELISTED',isDelisted:true},{name:'xyz:UNKNOWN'},{name:'BTC'}]},[{dayNtlVlm:'90'},{},{dayNtlVlm:'2'},{}]]
+ const list=readCatalog(raw,'xyz');assert.deepEqual(list.map(x=>x.coin),['xyz:NVDA','xyz:UNKNOWN'])
+ assert.equal(list[0].category,'stock');assert.equal(list[1].category,'other')
+ assert.notEqual(market('NVDA').id,market('xyz:NVDA').id);assert.notEqual(seriesKey({coin:'NVDA',period:'1h'}),seriesKey({coin:'xyz:NVDA',period:'1h'}))
+})
+test('ticker, English/Chinese company names, category and popularity search',()=>{
+ const list=['BTC','ETH','NVDA','xyz:NVDA','xyz:TSLA','xyz:XYZ100','xyz:SP500','xyz:GOLD','xyz:SOXL'].map((c,i)=>describeMarket(c,{dayNtlVlm:String(i+1)}))
+ for(const query of ['英伟达','輝達','NVIDIA','xyz:NVDA'])assert.equal(searchMarkets(list,{query})[0].coin,'xyz:NVDA')
+ assert.equal(searchMarkets(list,{query:'NVDA',category:'stock'})[0].coin,'xyz:NVDA')
+ assert.equal(searchMarkets(list,{query:'纳斯达克'})[0].coin,'xyz:XYZ100')
+ assert.equal(searchMarkets(list,{query:'标普500'})[0].coin,'xyz:SP500')
+ assert.equal(searchMarkets(list,{query:'黄金'})[0].coin,'xyz:GOLD')
+ assert.equal(searchMarkets(list,{category:'etf'})[0].coin,'xyz:SOXL')
+ assert.equal(searchMarkets(list,{query:'不存在'}) .length,0)
+ assert.equal(searchMarkets(list,{favorites:['BTC']})[0].coin,'BTC')
+})
+test('shared candidate namespaces are distinct and rejects unsupported dex',()=>{
+ const now=Date.now()
+ assert.notEqual(canonicalInfo({type:'meta'},now).key,canonicalInfo({type:'meta',dex:'xyz'},now).key)
+ assert.notEqual(canonicalSub({type:'allMids'}).key,canonicalSub({type:'allMids',dex:'xyz'}).key)
+ assert.throws(()=>canonicalInfo({type:'meta',dex:'unverified'},now))
+})

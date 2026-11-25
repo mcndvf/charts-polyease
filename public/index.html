@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=compare-1">
+  <link rel="stylesheet" href="/style.css?v=market-search-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=1d32866dfbdff4306c8c"></script>
+  <script type="module" src="/workspace.bundle.js?v=71264eeaebb02c447a46"></script>
 </head>
 <body>
   <header>
@@ -24,7 +24,7 @@
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
     <div class="toolbar chart-toolbar" aria-label="图表操作">
-      <div class="tool-group market-tools"><label>市场 <select id="symbol"></select></label><button id="symbol-search" title="Alt+S">搜索</button></div>
+      <div class="tool-group market-tools"><select id="symbol" class="market-native-select" aria-hidden="true" tabindex="-1"></select><button id="symbol-search" title="Alt+S">⌕ BTC</button></div>
       <div class="tool-group period-tools"><div id="periods"></div><button id="custom-period">自定义周期</button></div>
       <div class="tool-group chart-type-tools"><label>图表类型 <select id="chart-type"></select></label><button id="chart-visual-picker" title="图表类型" aria-label="图表类型">▥</button><button id="chart-settings">图表设置</button></div>
       <div class="tool-group indicator-tools"><label>指标 <select id="indicator"><option value="">添加指标</option></select></label><button id="indicator-catalog">搜索/收藏指标</button><button id="settings">指标参数</button></div>

@@ -13,7 +13,7 @@ const bucket=(t,p)=>Math.floor((t-origin(p))/intervals[p])*intervals[p]+origin(p
 const send=(ws,obj)=>{if(ws.readyState!==1)return false;if(ws.bufferedAmount>256*1024){ws.close(1013,'slow consumer');return false}try{ws.send(typeof obj==='string'?obj:JSON.stringify(obj));return true}catch{return false}}
 export function marketEntitled(){return ['hyperliquid-rest','hyperliquid-ws'].every(id=>checkEntitlement(id,'serverPublic').allowed)}
 export function canonicalInfo(q,now){
- if(exact(q,['type'])&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))return {body:q,key:q.type,ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,weight:20}
+ if((exact(q,['type'])||exact(q,['type','dex'])&&q.dex==='xyz')&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))return {body:q,key:q.type+(q.dex?':'+q.dex:''),ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,weight:20}
  if(exact(q,['type','coin'])&&q.type==='recentTrades'&&symbol(q.coin))return {body:q,key:'trades:'+q.coin,ttl:1000,weight:120}
  if(!exact(q,['type','req'])||q.type!=='candleSnapshot'||!exact(q.req,['coin','interval','startTime','endTime']))throw Error('invalid_request')
  const {coin,interval,startTime,endTime}=q.req,ms=intervals[interval]
@@ -24,7 +24,7 @@ export function canonicalInfo(q,now){
  return {body:{type:'candleSnapshot',req:{coin,interval,startTime:Math.max(0,start),endTime:Math.min(now,end+ms-1)}},key:'candle:'+coin+':'+interval+':'+start+':'+end,series:'candle:'+coin+':'+interval,ttl:end+ms>now?TTL:300000,weight:20+Math.ceil(Math.min(MAX_ROWS,count)/60)}
 }
 export function canonicalSub(s){
- if(exact(s,['type'])&&s.type==='allMids')return {key:'allMids',sub:s}
+ if((exact(s,['type'])||exact(s,['type','dex'])&&s.dex==='xyz')&&s.type==='allMids')return {key:'allMids'+(s.dex?':'+s.dex:''),sub:s}
  if(exact(s,['type','coin'])&&['trades','l2Book','activeAssetCtx'].includes(s.type)&&symbol(s.coin))return {key:s.type+':'+s.coin,sub:s}
  if(exact(s,['type','coin','interval'])&&s.type==='candle'&&symbol(s.coin)&&Object.hasOwn(intervals,s.interval))return {key:'candle:'+s.coin+':'+s.interval,sub:s}
  throw Error('invalid_subscription')
@@ -63,7 +63,7 @@ function validateResult(q,raw){
  }
  if(q.type==='meta'||q.type==='metaAndAssetCtxs'){
   const m=q.type==='meta'?raw:raw?.[0]
-  if(!Array.isArray(m?.universe)||m.universe.length>5000||m.universe.some(x=>!symbol(x?.name))||q.type==='metaAndAssetCtxs'&&(!Array.isArray(raw?.[1])||raw[1].length!==m.universe.length))throw Error('invalid_upstream')
+  if(!Array.isArray(m?.universe)||m.universe.length>5000||m.universe.some(x=>!symbol(x?.name)||q.dex==='xyz'&&!x.name.startsWith('xyz:')||!q.dex&&x.name.includes(':'))||q.type==='metaAndAssetCtxs'&&(!Array.isArray(raw?.[1])||raw[1].length!==m.universe.length))throw Error('invalid_upstream')
  }else if(q.type==='recentTrades'){if(!Array.isArray(raw)||raw.length>2000||raw.some(x=>x.coin!==q.coin))throw Error('invalid_upstream')}
  else if(!plain(raw))throw Error('invalid_upstream')
  return raw
@@ -114,8 +114,9 @@ export function createMarketHub({fetcher=fetch,openUpstream=()=>new WebSocket('w
  }
  async function prepare(){
   if(!strictCatalog||catalog&&catalogUntil>now())return
-  const x=await info({type:'meta'})
-  catalog=new Set(x.data.universe.filter(c=>!c.isDelisted).map(c=>c.name));catalogUntil=x.observedAt+300000
+  const native=await info({type:'meta'})
+  let xyz=null;try{xyz=await info({type:'meta',dex:'xyz'})}catch{}
+  catalog=new Set([...native.data.universe,...(xyz?.data.universe??[])].filter(c=>!c.isDelisted).map(c=>c.name));catalogUntil=now()+(xyz?300000:30000)
  }
  async function info(q){
   if(stopped)throw Error('closed')
@@ -169,7 +170,7 @@ export function createMarketHub({fetcher=fetch,openUpstream=()=>new WebSocket('w
    if(send(client,payload))stats.fanout++;else if(client.bufferedAmount>256*1024)stats.slow++
   }
  }
- function flushQuotes(){quoteTimer=null;const topic=topics.get('allMids'),msg=latest.get('allMids');if(topic?.ack&&msg)broadcast(topic,msg)}
+ function flushQuotes(){quoteTimer=null;for(const key of ['allMids','allMids:xyz']){const topic=topics.get(key),msg=latest.get(key);if(topic?.ack&&msg)broadcast(topic,msg)}}
 
  function flush(){flushTimer=null;for(const [key,frames] of queued){const topic=topics.get(key);if(topic)for(const msg of frames.values())broadcast(topic,msg)}queued.clear()}
  function defer(topic,msg){
@@ -189,7 +190,7 @@ export function createMarketHub({fetcher=fetch,openUpstream=()=>new WebSocket('w
   const data=msg.data
   let key
   if(msg.channel==='candle'){if(!normalizeCandle(data,{coin:data?.s,period:data?.i})||bucket(Number(data.t),data.i)!==Number(data.t)||Number(data.t)>now())return;key='candle:'+data.s+':'+data.i}
-  else if(msg.channel==='allMids'){if(!plain(data?.mids))return;key='allMids'}
+  else if(msg.channel==='allMids'){if(!plain(data?.mids))return;key='allMids'+(data.dex==='xyz'?':xyz':'')}
   else if(msg.channel==='trades'){if(!Array.isArray(data)||!data.length||data.some(x=>x.coin!==data[0].coin))return;key='trades:'+data[0].coin}
   else if(msg.channel==='l2Book'){if(!normalizeBook(data,data?.coin))return;key='l2Book:'+data.coin}
   else if(msg.channel==='activeAssetCtx'){if(!normalizeContext(data,data?.coin))return;key='activeAssetCtx:'+data.coin}
@@ -202,7 +203,7 @@ export function createMarketHub({fetcher=fetch,openUpstream=()=>new WebSocket('w
   else{
    const observedAt=now();msg={...msg,sourceObservedAt:observedAt}
    if(msg.channel==='candle')seedSeries(key,[{...data,_marketObservedAt:observedAt}],observedAt)
-   latest.set(key,msg);if(key==='allMids'){if(!quoteTimer)quoteTimer=setTimeout(flushQuotes,quotesMs)}else defer(topic,msg)
+   latest.set(key,msg);if(msg.channel==='allMids'){if(!quoteTimer)quoteTimer=setTimeout(flushQuotes,quotesMs)}else defer(topic,msg)
   }
  }
  function connect(slot){
@@ -258,7 +259,7 @@ export function createMarketHub({fetcher=fetch,openUpstream=()=>new WebSocket('w
      if(msg.coins===null){watchFilters.delete(client);return}
      if(!Array.isArray(msg.coins)||msg.coins.length>500||!msg.coins.every(symbol))throw Error('invalid_watch')
      const coins=[...new Set(msg.coins)].sort(),filter={coins,key:JSON.stringify(coins)};watchFilters.set(client,filter)
-     const latestQuote=latest.get('allMids');if(set.has('allMids')&&latestQuote&&now()-latestQuote.sourceObservedAt<10000)send(client,filteredQuotes(latestQuote,filter))
+     for(const key of ['allMids','allMids:xyz']){const latestQuote=latest.get(key);if(set.has(key)&&latestQuote&&now()-latestQuote.sourceObservedAt<10000)send(client,filteredQuotes(latestQuote,filter))}
      return
     }
     if(!exact(msg,['method','subscription'])||!['subscribe','unsubscribe'].includes(msg.method))throw Error('invalid_message')
@@ -270,7 +271,7 @@ export function createMarketHub({fetcher=fetch,openUpstream=()=>new WebSocket('w
     let topic=topics.get(key)
     if(!topic){if(topics.size>=maxTopics){const idle=[...topics.values()].find(t=>!t.clients.size);if(idle){clearTimeout(idle.idle);idle.idle=null;idle.remove=true;drainWire()}}if(topics.size>=maxTopics){stats.rejected++;send(client,{channel:'error',data:{message:'topic_capacity',subscription:sub}});return}const slot=slots.reduce((a,b)=>a.topics.size<=b.topics.size?a:b);topic={key,sub,slot,clients:new Set(),sent:false,ack:false,idle:null,remove:false};topics.set(key,topic);slot.topics.add(topic);if(!slot.retry)connect(slot)}
     clearTimeout(topic.idle);topic.idle=null;topic.remove=false;topic.clients.add(client);set.add(key)
-    if(topic.ack){send(client,{channel:'subscriptionResponse',data:{method:'subscribe',subscription:sub}});const pendingFrames=queued.get(key);if(latest.has(key)&&!pendingFrames?.size&&now()-latest.get(key).sourceObservedAt<10000)send(client,key==='allMids'?filteredQuotes(latest.get(key),watchFilters.get(client)):latest.get(key))}
+    if(topic.ack){send(client,{channel:'subscriptionResponse',data:{method:'subscribe',subscription:sub}});const pendingFrames=queued.get(key);if(latest.has(key)&&!pendingFrames?.size&&now()-latest.get(key).sourceObservedAt<10000)send(client,key.startsWith('allMids')?filteredQuotes(latest.get(key),watchFilters.get(client)):latest.get(key))}
     drainWire()
    }catch(e){stats.rejected++;send(client,{channel:'error',data:{message:e.message}});client.close(1008,'subscription rejected')}
   })

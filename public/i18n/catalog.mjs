@@ -1,5 +1,22 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "资产类别":["Asset class","資產類別"],
+ "加密货币":["Crypto","加密貨幣"],
+ "股票":["Stocks","股票"],
+ "指数":["Indices","指數"],
+ "商品":["Commodities","商品"],
+ "外汇":["Forex","外匯"],
+ "其他":["Other","其他"],
+ "搜索代码、公司名称或中文名称":["Search ticker, company or Chinese name","搜尋代碼、公司名稱或中文名稱"],
+ "24小时成交额快照":["24h volume snapshot","24小時成交額快照"],
+ "正在加载市场目录":["Loading market catalog","正在載入市場目錄"],
+ "部分市场目录不可用":["Some market catalogs unavailable","部分市場目錄無法使用"],
+ "个市场":["markets","個市場"],
+ "没有匹配市场":["No matching markets","沒有符合市場"],
+ "加入自选":["Add to watchlist","加入自選"],
+ "移除自选":["Remove from watchlist","移除自選"],
+ "打开图表":["Open chart","開啟圖表"],
+
  "同时应用到已有比较币种":["Apply to existing comparisons too","同時套用至現有比較幣種"],
  "添加比较币种":["Add comparison symbols","新增比較幣種"],
  "编辑比较币种":["Edit comparison symbol","編輯比較幣種"],

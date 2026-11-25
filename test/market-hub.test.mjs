@@ -23,7 +23,7 @@ function mockFactory(upstreams){
  return ()=>{const ws=new Socket();ws.readyState=0;ws.commands=[];ws.send=raw=>{const x=JSON.parse(raw);ws.commands.push(x);if(x.method==='subscribe')queueMicrotask(()=>ws.emit('message',JSON.stringify({channel:'subscriptionResponse',data:x})))};upstreams.push(ws);queueMicrotask(()=>{ws.readyState=1;ws.emit('open')});return ws}
 }
 function fixtureFetch(calls,delay=5){
- return async(_url,options)=>{const q=JSON.parse(options.body);calls.push(q);await sleep(delay);if(q.type==='meta')return Response.json({universe:[{name:'BTC'}]});return Response.json([bar(q.req.coin,q.req.startTime),bar(q.req.coin,Math.floor(q.req.endTime/minute)*minute)])}
+ return async(_url,options)=>{const q=JSON.parse(options.body);calls.push(q);await sleep(delay);if(q.type==='meta')return Response.json({universe:[{name:q.dex==='xyz'?'xyz:NVDA':'BTC'}]});return Response.json([bar(q.req.coin,q.req.startTime),bar(q.req.coin,Math.floor(q.req.endTime/minute)*minute)])}
 }
 test('canonical history windows share aligned requests, bounded endpoints and accurate weights',()=>{
  const a=canonicalInfo(query('BTC',t),t),b=canonicalInfo(query('BTC',t+500),t+500)
@@ -139,11 +139,11 @@ test('watch quotes are filtered per client with one upstream subscription; book/
 test('strict production catalog rejects invented symbols before upstream requests',async()=>{
  const calls=[],hub=createMarketHub({strictCatalog:true,now:()=>t,fetcher:fixtureFetch(calls),openUpstream:()=>{throw Error('unexpected socket')}}),client=new Socket()
  try{
-  await Promise.all([hub.prepare(),hub.prepare()]);assert.equal(calls.length,1)
+  await Promise.all([hub.prepare(),hub.prepare()]);assert.equal(calls.length,2)
   await assert.rejects(hub.info(query('UNKNOWN')),/unknown_market/)
   hub.attach(client);client.emit('message',msg(candle('UNKNOWN')))
   assert.equal(hub.stats().topics,0);assert.equal(client.received.at(-1).data.message,'unknown_market')
-  assert.equal(calls.length,1)
+  assert.equal(calls.length,2)
  }finally{await hub.close()}
 })
 test('a source candle observed before close cannot become confirmed merely by delayed delivery',async()=>{

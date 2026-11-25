@@ -1,3 +1,4 @@
+import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
@@ -84,6 +85,46 @@ let watchCollapsed=false
 try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
 const known = new Set([...seedCoins, ...state.watch, ...state.panes.map(pane => pane.coin)])
+const marketCatalog=new Map(),catalogState={loaded:false,loading:null,failed:[],at:0,verified:new Set()}
+let recentMarkets=[]
+try{const saved=JSON.parse(localStorage.getItem('charts.market.recent')||'[]');if(Array.isArray(saved))recentMarkets=saved.filter(x=>typeof x==='string').slice(0,30)}catch{}
+const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',other:'其他'}
+const marketEntry=coin=>marketCatalog.get(coin)??describeMarket(coin)
+const marketVenue=coin=>marketDex(coin)==='xyz'?'XYZ · '+uiText('永续合约'):'Hyperliquid · '+uiText('永续合约')
+function marketDescription(coin){const e=marketEntry(coin);return [e.names[0],e.names.slice(1).find(x=>/[\u3400-\u9fff]/.test(x)),marketVenue(coin),uiText(categoryLabels[e.category])].filter(Boolean).join(' · ')}
+function catalogEntries(){return [...known].filter(c=>!catalogState.verified.has(marketDex(c))||marketCatalog.has(c)).map(marketEntry)}
+function recordMarket(coin){recentMarkets=[coin,...recentMarkets.filter(c=>c!==coin)].slice(0,30);try{localStorage.setItem('charts.market.recent',JSON.stringify(recentMarkets))}catch{}}
+async function loadMarketCatalog(){
+ if(catalogState.loading)return catalogState.loading
+ if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000))return
+ catalogState.loading=(async()=>{
+  const transport=await marketTransport()
+  const results=await Promise.allSettled(['','xyz'].map(async dex=>{
+   const response=await fetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
+   if(!response.ok)throw Error('HTTP '+response.status)
+   const data=readCatalog(await response.json(),dex)
+   if(!data.length)throw Error('empty catalog')
+   for(const [coin,entry] of marketCatalog)if(entry.dex===dex)marketCatalog.delete(coin)
+   for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}
+   catalogState.verified.add(dex)
+  }))
+  catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i?'XYZ':'Hyperliquid']:[])
+  catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect()
+ })().finally(()=>{catalogState.loading=null})
+ return catalogState.loading
+}
+function marketFilters(onChange){
+ const bar=document.createElement('div');bar.className='market-filters';bar.setAttribute('role','group');bar.setAttribute('aria-label',uiText('资产类别'))
+ for(const key of marketCategories){const b=document.createElement('button');b.type='button';b.dataset.category=key;b.textContent=uiText(categoryLabels[key]);b.setAttribute('aria-pressed',String(key==='all'));b.onclick=()=>{for(const x of bar.children)x.setAttribute('aria-pressed',String(x===b));onChange(key)};bar.append(b)}
+ return bar
+}
+function marketRowContent(coin){
+ const e=marketEntry(coin),wrap=document.createElement('span');wrap.className='market-row-info';const title=document.createElement('strong'),desc=document.createElement('small');title.textContent=e.ticker+(e.dex?' · '+e.dex.toUpperCase():'');desc.textContent=marketDescription(coin);wrap.append(title,desc);return wrap
+}
+function marketVolume(coin){
+ const e=marketEntry(coin),el=document.createElement('span');el.className='market-volume';if(e.volume!==null)el.textContent='$'+new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(e.volume);else el.textContent='—';el.title=uiText('24小时成交额快照');return el
+}
+
 const feeds = new Map()
 const tradeFeeds=new Map()
 const tradeArchives=new Map()
@@ -130,8 +171,9 @@ function getFeed(spec) {
 
 function setSelect() {
   const select = $('symbol')
-  select.replaceChildren(...[...known].sort().map(coin => new Option(`${coin} · Hyperliquid PERP`, coin)))
+  select.replaceChildren(...[...known].sort().map(coin => new Option(`${coin} · ${marketVenue(coin)}`, coin)))
   select.value = state.panes[active].coin
+  const b=$('symbol-search');if(b){b.textContent='⌕ '+state.panes[active].coin;b.setAttribute('aria-label',uiText('搜索市场')+' · '+state.panes[active].coin);b.title=uiText('搜索市场')+' · Alt+S'}
 }
 
 function updateToolbar() {
@@ -193,6 +235,7 @@ function sendSharedWatch(){
 }
 function watchRender() {
   sendSharedWatch()
+  subscriptions()
   const watch = $('watchlist')
   watch.replaceChildren()
   watchValues.clear()
@@ -203,7 +246,7 @@ function watchRender() {
     const label = document.createElement('button')
     label.className='watch-symbol';label.type='button';label.textContent = coin
     const venue = document.createElement('small')
-    venue.textContent = 'Hyperliquid · PERP'
+    venue.textContent = marketVenue(coin)
     label.append(venue)
     const value = document.createElement('span')
     watchValues.set(coin,value)
@@ -1258,6 +1301,7 @@ function refresh(force = false) {
 
 function changeCoin(coin) {
   if (!known.has(coin)) return
+  recordMarket(coin)
   charts.forEach((_, i) => {
     if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))) state.panes[i].coin = coin
   })
@@ -1291,6 +1335,7 @@ function subscriptions() {
     wanted.set('trades:'+coin,{type:'trades',coin})
   }
   for(const [key,spec] of comparisonSpecs())wanted.set(key,{type:'candle',coin:spec.coin,interval:spec.period})
+  if(state.watch.some(c=>marketDex(c)==='xyz'))wanted.set('mids:xyz',{type:'allMids',dex:'xyz'})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
       socket.send(JSON.stringify({ method: 'unsubscribe', subscription }))
@@ -1445,7 +1490,7 @@ async function connect() {
     for (const item of meta.universe ?? []) {
       if (!item.isDelisted && typeof item.name === 'string') known.add(item.name)
     }
-    setSelect()
+    setSelect();void loadMarketCatalog()
   } catch (error) {
     if (session === connection) notice(uiFormat`标的列表获取失败：${error.message}`, true)
   }
@@ -1453,6 +1498,7 @@ async function connect() {
 
 function showDialog(title, body, onConfirm) {
   $('confirm').textContent=uiText('确认')
+  $('dialog').classList.toggle('market-picker-dialog',body.classList?.contains('market-picker')??false)
   $('dialog').classList.toggle('comparison-sheet',body.classList?.contains('comparison-picker')??false)
   $('dialog').classList.toggle('pine-editor-dialog',!!body.querySelector?.('.pine-source-editor'))
   $('dialog').classList.toggle('mobile-settings-sheet',body.classList?.contains('mobile-chart-settings')??false)
@@ -1608,16 +1654,18 @@ function openComparisonPicker(i=active){
  basis.value=pane.comparisonView?.basis??'visible';basis.id='compare-basis';anchor.type='datetime-local';anchor.id='compare-anchor';anchor.title='UTC';if(pane.comparisonView?.anchor!==null&&pane.comparisonView?.anchor!==undefined)anchor.value=utc(pane.comparisonView.anchor).slice(0,16)
  baseLabel.append(uiText('基准时间 UTC（空白为首次共同蜡烛）')+' ',anchor)
  const modeLabel=document.createElement('label'),basisLabel=document.createElement('label'),applyLabel=document.createElement('label'),applyExisting=document.createElement('input');applyExisting.type='checkbox';applyExisting.setAttribute('aria-label',uiText('同时应用到已有比较币种'));applyLabel.append(applyExisting,uiText('同时应用到已有比较币种'));applyLabel.hidden=!(pane.compares??[]).length;modeLabel.append(uiText('模式')+' ',mode);basisLabel.append(uiText('比较基准')+' ',basis)
+ let compareCategory='all'
+ const filters=marketFilters(key=>{compareCategory=key;paint()})
  const limit=MAX_COMPARISONS-(pane.compares??[]).length
  const update=()=>{summary.textContent=uiText('已选择')+' '+chosen.size+' / '+Math.max(0,limit);$('confirm').textContent=chosen.size?uiText('添加比较币种')+' ('+chosen.size+')':uiText('应用设置');const group=['percentage','index'].includes(mode.value);basisLabel.hidden=!group;baseLabel.hidden=!group||basis.value!=='fixed'}
  const paint=()=>{
-  const q=search.value.trim().toUpperCase(),added=new Set((pane.compares??[]).map(c=>c.coin)),ordered=[...new Set([...state.watch,...recentComparisons,...['ETH','SOL','HYPE','BTC','BNB'],...[...known].sort()])].filter(c=>known.has(c)&&c!==pane.coin&&!added.has(c)&&c.toUpperCase().includes(q))
-  list.replaceChildren(...ordered.map(coin=>{const l=document.createElement('label'),c=document.createElement('input'),text=document.createElement('span');c.type='checkbox';c.checked=chosen.has(coin);c.dataset.compareCoin=coin;c.setAttribute('aria-label',coin);text.textContent=coin+' · Hyperliquid PERP';c.onchange=()=>{if(c.checked&&chosen.size>=limit){c.checked=false;notice(uiText('最多9个比较币种'),true);return}c.checked?chosen.add(coin):chosen.delete(coin);update()};l.append(c,text);return l}))
+  const ordered=searchMarkets(catalogEntries(),{query:search.value,category:compareCategory,favorites:state.watch,recent:recentComparisons,exclude:[pane.coin,...(pane.compares??[]).map(c=>c.coin)]}).map(e=>e.coin)
+  list.replaceChildren(...ordered.map(coin=>{const l=document.createElement('label'),c=document.createElement('input'),text=document.createElement('span');c.type='checkbox';c.checked=chosen.has(coin);c.dataset.compareCoin=coin;c.setAttribute('aria-label',coin);text.append(marketRowContent(coin),marketVolume(coin));c.onchange=()=>{if(c.checked&&chosen.size>=limit){c.checked=false;notice(uiText('最多9个比较币种'),true);return}c.checked?chosen.add(coin):chosen.delete(coin);update()};l.append(c,text);return l}))
   update()
  }
  for(const c of pane.compares??[]){const row=document.createElement('div'),name=document.createElement('button'),toggle=document.createElement('button'),del=document.createElement('button');row.className='comparison-manage-row';name.type=toggle.type=del.type='button';name.textContent=comparisonLabel(c);name.style.borderLeft='4px solid '+c.color;name.onclick=()=>{switchComparisonDialog(()=>editComparison(i,c))};toggle.textContent=uiText(c.visible===false?'显示':'隐藏');toggle.onclick=()=>{setComparisonVisibility(m,c,c.visible===false);toggle.textContent=uiText(c.visible===false?'显示':'隐藏')};del.textContent='×';del.setAttribute('aria-label',uiText('移除比较市场')+' '+comparisonLabel(c));del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(x=>x!==c);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};row.append(name,toggle,del);existing.append(row)}
  const advanced=document.createElement('button');advanced.id='compare-advanced';advanced.type='button';advanced.textContent=uiText('高级比较设置 / 本地行情');advanced.onclick=()=>{switchComparisonDialog(()=>{selectPane(i);openAdvancedComparison()})}
- wrap.append(existing,search,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
+ wrap.append(existing,search,filters,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
  showDialog(uiText('添加比较币种'),wrap,()=>{
   if(state.panes[i]!==pane)return
   const group=['percentage','index'].includes(mode.value),t=anchor.value?Date.parse(anchor.value+'Z'):null
@@ -1631,7 +1679,7 @@ function openComparisonPicker(i=active){
   pane.compares=next;if(chosen.size){recentComparisons=[...new Set([...chosen,...recentComparisons])].slice(0,20);try{localStorage.setItem('charts.compare.recent',JSON.stringify(recentComparisons))}catch{}}
   if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)
  })
- paint()
+ paint();void loadMarketCatalog().then(()=>{if(wrap.isConnected)paint()})
 }
 $('compare-market').onclick=()=>openComparisonPicker(active)
 function setPaneGroup(i,value){
@@ -1687,13 +1735,33 @@ $('named-layouts').onclick=()=>namedDialog('savedLayouts',uiText('具名布局')
 },16)
 $('chart-templates').onclick=()=>namedDialog('chartTemplates',uiText('图表模板'),()=>structuredClone(state.panes[active].chart),v=>{state.panes[active].chart=chartSpec(v);render()},32)
 $('indicator-templates').onclick=()=>namedDialog('indicatorTemplates',uiText('指标模板'),()=>structuredClone(state.panes[active].indicators),v=>{state.panes[active].indicators=v;render()},32)
-$('symbol-search').onclick=()=>{
- const wrap=document.createElement('div'),input=document.createElement('input'),select=document.createElement('select')
- input.type='search';input.placeholder=uiText('搜索已发现的市场')
- const search=()=>{const q=input.value.trim().toUpperCase();select.replaceChildren(...[...known].filter(c=>c.toUpperCase().includes(q)).sort().map(c=>new Option(c,c)))}
- input.oninput=search;search();select.value=state.panes[active].coin;wrap.append(input,select)
- showDialog(uiText('搜索市场'),wrap,()=>{if(select.value)changeCoin(select.value)})
+function openMarketSearch({watch=false,initial=''}={}){
+ const pane=state.panes[active],index=active,wrap=document.createElement('div'),input=document.createElement('input'),list=document.createElement('div'),status=document.createElement('div')
+ wrap.className='market-picker';input.type='search';input.setAttribute('aria-label',uiText('搜索市场'));input.placeholder=uiText('搜索代码、公司名称或中文名称');input.value=initial;input.autocomplete='off';list.className='market-results';status.className='market-search-status';status.setAttribute('aria-live','polite')
+ let category='all',highlight=0,results=[]
+ const choose=coin=>{if(watch){if(!state.watch.includes(coin)){state.watch.push(coin);persist();watchRender()}paint();return}
+  if(state.panes[index]!==pane)return
+  $('dialog').close('cancel');selectPane(index);changeCoin(coin)
+ }
+ const toggle=coin=>{const pos=list.scrollTop;state.watch=state.watch.includes(coin)?state.watch.filter(c=>c!==coin):[...state.watch,coin];persist();watchRender();paint();list.scrollTop=pos}
+ function paint(){
+  results=searchMarkets(catalogEntries(),{query:input.value,category,favorites:state.watch,recent:recentMarkets})
+  highlight=Math.min(highlight,Math.max(0,results.length-1));list.replaceChildren()
+  for(const [i,e] of results.entries()){
+   const row=document.createElement('div');row.className='market-result';row.classList.toggle('market-highlight',i===highlight);row.dataset.coin=e.coin
+   const chooseBtn=document.createElement('button');chooseBtn.type='button';chooseBtn.className='market-choose';chooseBtn.dataset.marketCoin=e.coin;chooseBtn.setAttribute('aria-label',e.coin+' '+marketDescription(e.coin));chooseBtn.append(marketRowContent(e.coin),marketVolume(e.coin));chooseBtn.onclick=()=>choose(e.coin)
+   const star=document.createElement('button');star.type='button';star.className='market-star';const saved=state.watch.includes(e.coin);star.textContent=saved?'★':'☆';star.setAttribute('aria-pressed',String(saved));star.setAttribute('aria-label',uiText(saved?'移除自选':'加入自选')+' '+e.coin);star.onclick=()=>toggle(e.coin)
+   row.append(chooseBtn,star);list.append(row)
+  }
+  status.textContent=(catalogState.loading?uiText('正在加载市场目录')+' · ':catalogState.failed.length?uiText('部分市场目录不可用')+' '+catalogState.failed.join(', ')+' · ':'')+results.length+' '+uiText('个市场')+(results.length?' · '+uiText('24小时成交额快照'):' · '+uiText('没有匹配市场'))
+ }
+ const filters=marketFilters(key=>{category=key;highlight=0;paint()})
+ input.oninput=()=>{highlight=0;paint()}
+ input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(results[highlight])choose(results[highlight].coin)}}
+ wrap.append(input,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
+ paint();input.focus();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}
 }
+$('symbol-search').onclick=()=>openMarketSearch()
 $('mobile-watch').onclick=()=>{const opened=document.querySelector('.watch').classList.toggle('mobile-open');$('mobile-watch').setAttribute('aria-expanded',String(opened))}
 function setImmersive(on){document.body.classList.toggle('chart-immersive',on);$('chart-fullscreen').setAttribute('aria-pressed',String(on));requestAnimationFrame(()=>applyGrid())}
 $('chart-fullscreen').onclick=async()=>{
@@ -1703,6 +1771,7 @@ $('chart-fullscreen').onclick=async()=>{
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('dialog').open&&!$('ux-picker').open&&$('chart-context').hidden){charts[active]?.cancelFreeDraw?.();charts[active]?.drawings.cancelDraft();$('workspace-hint').textContent=''}
  if(e.target.matches('input,select,textarea,button,[contenteditable]')||$('dialog').open||$('ux-picker').open||$('view-chart').hidden)return
+ if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.isComposing&&/^[a-zA-Z0-9]$/.test(e.key)&&e.target.closest?.('.canvas')&&!charts[active]?.drawings?.draft){e.preventDefault();openMarketSearch({initial:e.key});return}
  if(e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();$('symbol-search').click()}
  if(e.altKey&&e.key.toLowerCase()==='f'){e.preventDefault();$('chart-fullscreen').click()}
  if(e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();$('jump-time').click()}
@@ -2166,16 +2235,7 @@ $('observed-file').onchange=async event=>{
   stopReplay(m);m.replay=null;m.imported={...snapshot,coverage:{...snapshot.coverage,profileVersion:snapshot.profileVersion,sha256:snapshot.sha256}};m.chart.setTrades(snapshot.trades,m.imported.coverage);$('observed-import').textContent=uiText('退出快照');updateReplayControls();notice(uiText('已载入验证快照 ')+snapshot.sha256)
  }catch(e){notice(e.message,true)}
 }
-$('add').onclick = () => {
-  const select = document.createElement('select')
-  for (const coin of [...known].sort()) select.add(new Option(`${coin} · Hyperliquid PERP`, coin))
-  showDialog(uiText('添加自选标的'), select, () => {
-    if (state.watch.includes(select.value)) return
-    state.watch.push(select.value)
-    persist()
-    watchRender()
-  })
-}
+$('add').onclick=()=>openMarketSearch({watch:true})
 $('import').onclick = () => $('file').click()
 $('file').onchange = async event => {
   const file = event.target.files[0]
