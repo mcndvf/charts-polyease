@@ -1,0 +1,22 @@
+const allowed=new Set(['latest','change','range','unknown']);
+const system='Map the question to a financial data operation. Output JSON with op only. Operations: latest = latest value or current value; change = change between first and last observations; range = highest and lowest values; unknown = unsupported question. Never answer with a number. Examples: current rate -> latest; 现在的汇率是多少 -> latest; 涨了多少 -> change; 过去最高最低 -> range.';
+const schema={type:'object',properties:{op:{type:'string',enum:[...allowed]}},required:['op'],additionalProperties:false};
+export const MODEL='Qwen2.5-0.5B-Instruct-Q4_K_M';
+export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
+ let active=false,count=0,windowStart=0;
+ return async question=>{
+  if(!enabled)throw Error('ai_disabled');
+  if(typeof question!=='string'||!question.trim()||question.length>200||new TextEncoder().encode(question).length>600)throw Error('invalid_question');
+  const t=now();if(t-windowStart>=60000){windowStart=t;count=0}
+  if(active||count>=20)throw Error('ai_busy');
+  active=true;count++;
+  try{
+   const r=await fetcher('http://127.0.0.1:8794/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(12000),body:JSON.stringify({messages:[{role:'system',content:system},{role:'user',content:question}],temperature:0,max_tokens:32,response_format:{type:'json_schema',json_schema:{name:'plan',schema}}})});
+   if(!r.ok)throw Error('ai_unavailable');const raw=await r.json();
+   const plan=JSON.parse(raw.choices?.[0]?.message?.content??'null');
+   if(!plan||Object.keys(plan).length!==1||!allowed.has(plan.op))throw Error('invalid_plan');
+   return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations; currency and window selected by user'};
+  }finally{active=false}
+ }
+}
+

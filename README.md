@@ -73,3 +73,8 @@ Shared indicator engine v1.1.0 adds eight algorithms with prefix and chart consi
 With CHARTS_REFERENCE_ALERTS_ENABLED=1, public account service supports one-shot daily ECB reference alerts and a persistent account inbox. Rules only consider observation dates strictly after creation UTC date; polling every 15 minutes uses the shared hourly gateway cache. No external push, no intraday trade price, no retrospective point-in-time release claims.
 
 PineTS strategy mode supports only default-emulator long market entry and close; next-open fixture verified, broader broker settings/TradingView parity remain unverified.
+
+## SEC official facts and bounded public AI
+The public gateway can serve SEC Company Facts by ten-digit CIK, subject to the SEC public filing reuse policy and Fair Access guidance. It retains raw JSON with digest, caps concurrency and caches eight company files for up to 24 hours. Configure CHARTS_SEC_ENABLED and CHARTS_SEC_USER_AGENT with a monitored contact.
+
+/ai/ uses a separate Qwen2.5-0.5B-Instruct Q4_K_M (Apache-2.0) local model via llama.cpp, loopback port 8794. The model only proposes one of latest/change/range/unknown. The user chooses currency and observation count and confirms before deterministic calculation on verified public ECB data. This is a limited public AI workflow, not general financial advice or full research-agent parity. No private files, wallet records, account context or credentials are sent. Configure CHARTS_AI_ENABLED and CHARTS_GATEWAY_PUBLIC_ORIGIN; inference bounded to one active call and 20 calls/minute.

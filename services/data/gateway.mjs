@@ -1,3 +1,4 @@
+import {createPlanner} from './ai-plan.mjs';
 import {createSecGateway} from './sec-gateway.mjs';
 import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
@@ -41,9 +42,15 @@ export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,en
  return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
 }
 export function createGatewayServer(options){
- const gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),server=createServer(async(req,res)=>{
+ const planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
+  if(req.url==='/gateway/ai/plan'){
+    if(req.method!=='POST')return send(405,{error:'POST only'});
+    if(req.headers.origin!==options?.publicOrigin||req.headers['content-type']!=='application/json')return send(403,{error:'Invalid origin or content type'});
+    let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1024)return send(413,{error:'Too large'})}
+    try{const q=JSON.parse(body);if(!q||Object.keys(q).length!==1)throw Error('invalid_question');return send(200,await planner(q.question))}catch(e){return send(e.message==='ai_busy'?429:400,{error:['ai_busy','invalid_question','ai_disabled'].includes(e.message)?e.message:'ai_unavailable'})}
+  }
   if(req.method!=='GET')return send(405,{error:'GET only'});
   if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats()});
   const secMatch=/^\/gateway\/sec\/(\d{10})$/.exec(req.url??'');
@@ -56,7 +63,7 @@ export function createGatewayServer(options){
  server.requestTimeout=20000;server.headersTimeout=10000;server.on('close',()=>{gateway.close();sec.close()});return server
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1',secEnabled:process.env.CHARTS_SEC_ENABLED==='1',secUserAgent:process.env.CHARTS_SEC_USER_AGENT});
+ const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1',secEnabled:process.env.CHARTS_SEC_ENABLED==='1',secUserAgent:process.env.CHARTS_SEC_USER_AGENT,aiEnabled:process.env.CHARTS_AI_ENABLED==='1',publicOrigin:process.env.CHARTS_GATEWAY_PUBLIC_ORIGIN});
  server.listen(Number(process.env.CHARTS_GATEWAY_PORT||8797),'127.0.0.1',()=>console.log('ECB gateway listening'));
 }
 
