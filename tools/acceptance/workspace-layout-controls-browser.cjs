@@ -8,7 +8,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
   p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.message))
   await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]});return r.fulfill({json:[]})})
   await p.goto(origin)
-  const order=['pane-reorder','symbol','pane-compare-add','pane-period','pane-more','pane-share-x','pane-group','pane-focus']
+  const order=['pane-reorder','pane-group','symbol','pane-compare-add','pane-period','pane-more','pane-share-x','pane-focus']
   const snapshot=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
   const open=async loc=>{await tap(loc);await p.locator('#dialog.comparison-sheet').waitFor();await tap(p.locator('#dialog button[value=cancel]'))}
   const inspect=async n=>{

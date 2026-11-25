@@ -971,7 +971,7 @@ function applyGrid(){
  $('layout-view-control').hidden=false;$('layout-view').disabled=count<2;$('layout-view').value=count===1?'fit':view
  const strip=$('chart-tabs');strip.hidden=!tabs&&!focused;strip.replaceChildren()
  if(!strip.hidden)for(const i of geometry.order??Array.from({length:count},(_,i)=>i)){
-  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=p.coin+' · '+periodLabel(p);b.title=CHART_TYPES[p.chart.type];b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
+  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=(p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')+' · '+p.coin+' · '+periodLabel(p);b.title=CHART_TYPES[p.chart.type];b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
  }
 
  $('focus-restore').hidden=false;$('focus-restore').disabled=!focused;$('latest-all').hidden=false;$('latest-all').disabled=count<2
@@ -1114,7 +1114,8 @@ function render() {
     if(pane.customMinutes)periodControl.add(new Option(periodLabel(pane),'custom'))
     for(const p of periods)periodControl.add(new Option(p,p));periodControl.value=pane.customMinutes?'custom':pane.period
     periodControl.onchange=()=>{selectPane(i);if(periodControl.value!=='custom')changePeriod(periodControl.value)}
-    const group=document.createElement('select');group.className='pane-group';group.hidden=false;group.title=uiText('当前图联动组');group.setAttribute('aria-label',uiText('当前图联动组'));for(const g of ['A','B','C','D','none'])group.add(new Option(g==='none'?uiText('独立'):g,g));group.value=pane.syncGroup??'A'
+    const group=document.createElement('select');group.className='pane-group';group.hidden=false;group.title=uiText('当前图联动组');group.setAttribute('aria-label',uiText('当前图联动组'));for(const g of ['A','B','C','D','none'])group.add(new Option(g==='none'?uiText('独立'):g,g));group.value=pane.syncGroup??'A';group.dataset.syncGroup=group.value
+    handle.after(group)
     group.onchange=()=>{selectPane(i);setPaneGroup(i,group.value)}
     const focus=document.createElement('button');focus.type='button';focus.className='pane-focus';focus.textContent='⛶';focus.title=uiText('聚焦此图');focus.setAttribute('aria-label',focus.title);focus.onclick=e=>{e.stopPropagation();toggleFocus(i)}
     head.append(periodControl)
@@ -1122,7 +1123,7 @@ function render() {
     const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title)
     const xIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');xIcon.setAttribute('viewBox','0 0 24 24');xIcon.setAttribute('width','17');xIcon.setAttribute('height','17');xIcon.setAttribute('fill','currentColor');xIcon.setAttribute('aria-hidden','true')
     const xPath=document.createElementNS(xIcon.namespaceURI,'path');xPath.setAttribute('d','M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1 2h6.5l4.4 6.6L18.9 2ZM17.8 20h1.7L6.4 4H4.6l13.2 16Z');xIcon.append(xPath);share.append(xIcon)
-    share.onclick=e=>{e.stopPropagation();shareChart(i)};head.append(share,group,focus)
+    share.onclick=e=>{e.stopPropagation();shareChart(i)};head.append(share,focus)
     const layerHeader=document.createElement('div');layerHeader.className='chart-layer-header';layerHeader.hidden=true;head.append(layerHeader,status)
     const canvas = document.createElement('div')
     canvas.className = 'canvas'
@@ -1781,7 +1782,8 @@ function openComparisonPicker(i=active){
 }
 $('compare-market').onclick=()=>openComparisonPicker(active)
 function setPaneGroup(i,value){
- state.panes[i].syncGroup=value;charts[i].groupControl.value=value;updateToolbar();persist();refreshCursor()
+ state.panes[i].syncGroup=value;charts[i].groupControl.value=value;charts[i].groupControl.dataset.syncGroup=value;updateToolbar();persist();refreshCursor()
+ const tab=$('chart-tabs').querySelector('[data-pane-index="'+i+'"]');if(tab)tab.textContent=(value==='none'?uiText('独立'):value)+' · '+state.panes[i].coin+' · '+periodLabel(state.panes[i])
  notice(value==='none'?uiText('当前图独立：不参与联动'):uiText('当前图联动组 ')+value+uiText('：仅组内应用已启用的联动选项'))
 }
 $('sync-group').onchange=event=>setPaneGroup(active,event.target.value)

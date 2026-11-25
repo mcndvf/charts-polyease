@@ -21,9 +21,27 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
  assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['BTC','SOL','BTC','BTC']);
  await header.nth(1).locator('.pane-focus').click();await p.locator('#symbol').selectOption('BTC');await ready();
  assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['BTC','BTC','BTC','BTC']);await p.locator('#focus-restore').click();
+ // All four A members must follow the source period. A right-hand B member
+ // intentionally does not follow, then resumes after joining A.
+ const sync=p.locator('#sync-menu');
+ const groups=()=>header.locator('.pane-group').evaluateAll(els=>els.map(e=>[e.value,e.dataset.syncGroup]));
+ await header.nth(0).click({position:{x:2,y:2}});
+ await sync.locator('summary').click();await p.locator('#syncPeriod').check();await sync.locator('summary').click();
+ await header.nth(0).locator('.pane-period').selectOption('1h');await ready();
+ assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['1h','1h','1h','1h']);
+ assert.deepEqual(await groups(),Array(4).fill(['A','A']));
+ await header.nth(1).locator('.pane-group').selectOption('B');
+ assert.deepEqual(await groups(),[['A','A'],['B','B'],['A','A'],['A','A']]);
+ await header.nth(0).locator('.pane-period').selectOption('4h');await ready();
+ assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['4h','1h','4h','4h']);
+ await header.nth(1).locator('.pane-group').selectOption('A');
+ await header.nth(0).locator('.pane-period').selectOption('15m');await ready();
+ assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['15m','15m','15m','15m']);
+ assert.deepEqual(await groups(),Array(4).fill(['A','A']));
+ console.log('PASS all four A period sync; right-hand B excluded; rejoining A follows; visible labels match group');
  await header.nth(2).locator('.pane-group').selectOption('B');await header.nth(3).locator('.pane-group').selectOption('B');
- const sync=p.locator('#sync-menu');await sync.locator('summary').click();await p.locator('#syncSymbol').uncheck();await p.locator('#syncPeriod').check();await sync.locator('summary').click();
- await header.nth(2).locator('.pane-period').selectOption('4h');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['1d','5m','4h','4h']);
+ await sync.locator('summary').click();await p.locator('#syncSymbol').uncheck();await p.locator('#syncPeriod').check();await sync.locator('summary').click();
+ await header.nth(2).locator('.pane-period').selectOption('4h');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['15m','15m','4h','4h']);
  await header.nth(0).click({position:{x:2,y:2}});await sync.locator('summary').click();await p.locator('#syncSymbol').check();await sync.locator('summary').click();await p.locator('#symbol').selectOption('ETH');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['ETH','ETH','BTC','BTC']);
  await layout('current','main-left',4);await p.locator('#layout-view').selectOption('fit');await ready();
  const before=await state();await p.evaluate(()=>window.__beforeCharts=[...document.querySelectorAll('#charts .canvas')].map(el=>window.__charts.get(el)));

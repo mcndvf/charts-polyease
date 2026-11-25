@@ -672,3 +672,16 @@ body.mobile-workspace .paneHeader .pane-reorder{min-width:28px;min-height:34px}
 .chart-settings-sample { margin:0 0 12px; padding:8px 10px; background:var(--bg); border:1px solid var(--line); border-radius:7px; }
 .chart-settings-sample figcaption { font-size:12px; color:var(--muted); }
 .chart-settings-sample svg { display:block; width:100%; height:clamp(76px,13vh,112px); }
+
+
+/* Put the actual link-group selector beside the pane identity, not at the
+   far end of the scrollable toolbar. Keep the letter visible in narrow panes. */
+.paneHeader .pane-group{position:sticky;left:0;z-index:2;flex:none;min-width:40px;max-width:86px;min-height:26px;padding:2px 5px;font-size:12px;font-weight:750;background:var(--panel);color:var(--group-color,var(--muted));border-color:var(--group-color,var(--line));border-radius:5px}
+.paneHeader .pane-group[data-sync-group="A"]{--group-color:#94bfff}
+.paneHeader .pane-group[data-sync-group="B"]{--group-color:#77d9bd}
+.paneHeader .pane-group[data-sync-group="C"]{--group-color:#e8be78}
+.paneHeader .pane-group[data-sync-group="D"]{--group-color:#c6acf3}
+body.light .paneHeader .pane-group[data-sync-group="A"]{--group-color:#2459a0}
+body.light .paneHeader .pane-group[data-sync-group="B"]{--group-color:#087864}
+body.light .paneHeader .pane-group[data-sync-group="C"]{--group-color:#875a0e}
+body.light .paneHeader .pane-group[data-sync-group="D"]{--group-color:#7544a7}
