@@ -2,7 +2,7 @@ import { calculateIndicator, INDICATOR_VERSION } from '../indicators.mjs'
 
 import { strategySignal } from '../research.mjs'
 
-export const PORTFOLIO_VERSION = '1.2.0'
+export const PORTFOLIO_VERSION = '1.3.0'
 export const CANDIDATES = Object.freeze([[3, 8], [5, 13], [8, 21]].map(Object.freeze))
 export const WARMUP_BARS = Math.max(...CANDIDATES.map(([, slow]) => slow))
 export const MAX_FOLDS = 20
@@ -22,7 +22,7 @@ function validateSettings({ capital, trainBars, testBars, feeBps, slippageBps, s
   }
 }
 
-function simulateSleeve(rows, settings, initialCash, { start, end }, averages, strategy) {
+function simulateSleeve(rows, settings, initialCash, { start, end }, averages, strategy, funding) {
   const feeRate = settings.feeBps / 10_000
   const slippage = settings.slippageBps / 10_000
   let cash = initialCash
@@ -31,6 +31,8 @@ function simulateSleeve(rows, settings, initialCash, { start, end }, averages, s
   let ambiguousBars = 0
   const trades = []
   const equity = []
+  const fundingEvents=[]
+  let accrued=0,totalFunding=0
 
   function buy(row) {
     if (cash <= 0) return
@@ -47,15 +49,25 @@ function simulateSleeve(rows, settings, initialCash, { start, end }, averages, s
     const exit = price * (1 - slippage)
     const notional = position.quantity * exit
     const exitFee = notional * feeRate
-    cash = notional - exitFee
+    cash = notional - exitFee + accrued
+    if(cash<0)throw Error("Funding-adjusted equity exhausted; liquidation is not simulated")
     trades.push({
-      ...position, exitTime: row.timestamp, exit, exitFee, reason, net: cash - position.invested,
+      ...position, exitTime: row.timestamp, exit, exitFee, reason, net: cash - position.invested, ...(funding?{fundingPnl:accrued}:{}),
     })
     position = undefined
+    accrued=0
   }
 
   for (let i = start; i < end; i++) {
     const row = rows[i]
+    // Settle positions carried into this timestamp before any next-open fills.
+    if(funding&&position){
+      const f=funding[i],pnl=-position.quantity*f.markPrice*f.rate
+      if(!Number.isFinite(pnl))throw Error('Funding cost exceeds numeric range')
+      accrued+=pnl;totalFunding+=pnl
+      fundingEvents.push({...f,quantity:position.quantity,pnl})
+      if(position.quantity*row.open+accrued<=0)throw Error('Funding-adjusted equity exhausted; liquidation is not simulated')
+    }
     if (pending === 'sell') sell(row.open, row, 'cross')
     if (pending === 'buy' || (!averages && i === start)) buy(row)
     pending = undefined
@@ -76,7 +88,8 @@ function simulateSleeve(rows, settings, initialCash, { start, end }, averages, s
       else if (row.high >= target) sell(target, row, 'target')
     }
 
-    equity.push(cash + (position ? position.quantity * row.close : 0))
+    equity.push(cash + (position ? position.quantity * row.close + accrued : 0))
+    if(funding&&equity.at(-1)<=0)throw Error("Funding-adjusted equity exhausted; liquidation is not simulated")
     if (!averages) continue
     const previous = averages[i - 1]
     const current = averages[i]
@@ -91,6 +104,7 @@ function simulateSleeve(rows, settings, initialCash, { start, end }, averages, s
     equity, trades, ambiguousBars, endingCash: cash,
     openPosition: position ? { ...position, mark: last.close, markedAt: last.closeTime } : null,
     pendingAtEnd: pending ?? null,
+    ...(funding?{fundingPnl:totalFunding,fundingEvents,openFundingPnl:accrued}:{}),
   }
 }
 
@@ -113,12 +127,12 @@ function evaluate(history, settings, window, candidate) {
   const warmupStart = window.start - WARMUP_BARS
   const range = { start: WARMUP_BARS, end: window.end - warmupStart }
   const equity = Array(window.end - window.start).fill(0)
-  const assets = history.assets.map(({ coin, rows }) => {
+  const assets = history.assets.map(({ coin, rows, funding }) => {
     const sample = rows.slice(warmupStart, window.end)
     const averages = candidate && calculateIndicator(sample, candidate.strategy, ['SMA','EMA'].includes(candidate.strategy)?candidate.parameters:[candidate.parameters[1]], history.interval)
     let sleeve
     try {
-      sleeve = simulateSleeve(sample, settings, allocation, range, averages, candidate?.strategy)
+      sleeve = simulateSleeve(sample, settings, allocation, range, averages, candidate?.strategy,settings.fundingMode==='hourly'?funding.slice(warmupStart,window.end):undefined)
     } catch (error) {
       throw new Error(`${coin}: ${error.message}`, { cause: error })
     }
@@ -131,6 +145,9 @@ function evaluate(history, settings, window, candidate) {
 
 export function runWalkForward(history, settings) {
   validateSettings(settings)
+  const fundingMode=settings.fundingMode??'off'
+  if(!['off','hourly'].includes(fundingMode))throw Error('Invalid funding mode')
+  if(fundingMode==='hourly'&&(history.interval!==3600000||history.assets.some(a=>!a.fundingSha256||a.funding?.length!==a.rows.length||a.funding.some((f,i)=>f.timestamp!==a.rows[i].timestamp||!Number.isFinite(f.rate)||Math.abs(f.rate)>1||!Number.isFinite(f.markPrice)||f.markPrice<=0))))throw Error('Complete explicit hourly funding history is required for every asset')
   const { trainBars, testBars, strategyFamily = 'SMA' } = settings
   const candidates = candidatesFor(strategyFamily)
   const foldCount = Math.floor((history.length - WARMUP_BARS - trainBars) / testBars)
@@ -163,10 +180,10 @@ export function runWalkForward(history, settings) {
   const strategyMeanReturn = mean('strategy')
   const benchmarkMeanReturn = mean('benchmark')
   return {
-    version: PORTFOLIO_VERSION, indicatorVersion: INDICATOR_VERSION, settings: { ...settings, strategyFamily },
+    version: PORTFOLIO_VERSION, indicatorVersion: INDICATOR_VERSION, settings: { ...settings, strategyFamily, fundingMode },
     warmupBars: WARMUP_BARS, unusedTailBars: history.length - WARMUP_BARS - trainBars - foldCount * testBars,
     allocation: settings.capital / history.assets.length,
-    snapshots: history.assets.map(({ coin, id, metadata }) => ({ coin, id, metadata })),
+    snapshots: history.assets.map(({ coin, id, metadata, fundingSha256 }) => ({ coin, id, metadata,...(fundingMode==='hourly'?{fundingSha256}: {}) })),
     selections, folds,
     oos: { strategyMeanReturn, benchmarkMeanReturn, meanExcessReturn: strategyMeanReturn - benchmarkMeanReturn },
   }

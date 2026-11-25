@@ -102,7 +102,8 @@ function renderResults(result) {
     `${dollars.format(allocation)} per asset at each fold start`,
     `${settings.strategyFamily} · ${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
     `${unusedTailBars} unused tail bars`,
-    `${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side`,
+    `${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side · funding ${settings.fundingMode}`,
+    ...(settings.fundingMode==='hourly'?['OOS funding P/L: strategy '+dollars.format(folds.reduce((n,f)=>n+f.strategy.assets.reduce((x,a)=>x+a.fundingPnl,0),0))+' / benchmark '+dollars.format(folds.reduce((n,f)=>n+f.benchmark.assets.reduce((x,a)=>x+a.fundingPnl,0),0))]:[]),
     `${settings.stopPct}% stop / ${settings.targetPct}% target / ${settings.ambiguity}`,
   ].join(' · ')
   $('metrics').replaceChildren(
@@ -139,7 +140,7 @@ $('research-form').addEventListener('submit', event => {
   if (!history) return
   const fields = new FormData(event.currentTarget)
   const settings = Object.fromEntries(Array.from(fields, ([key, value]) =>
-    [key, ['ambiguity','strategyFamily'].includes(key) ? value : Number(value)]))
+    [key, ['ambiguity','strategyFamily','fundingMode'].includes(key) ? value : Number(value)]))
   try {
     renderResults(runWalkForward(history, settings))
     status('run-status', 'Walk-forward run complete.')

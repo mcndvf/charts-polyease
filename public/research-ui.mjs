@@ -1,5 +1,6 @@
+import {extraConditionForm} from './condition-form.mjs'
 import { chartIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields } from './indicators.mjs'
-import { createSnapshot, replaySeries, runBacktest, screenSnapshots, screenByIndicator } from './research.mjs'
+import { createSnapshot, replaySeries, runBacktest, screenSnapshots, screenByIndicator, screenCombined } from './research.mjs'
 
 const $ = id => document.getElementById(id)
 const utc = t => new Date(t).toISOString()
@@ -85,6 +86,8 @@ export function initResearch(app) {
     }
   }
 
+  const extraConditions=extraConditionForm($('screen-extras'),$('screen-add'))
+  let extras=[],combine='all'
   let screenSettings={indicator:'RSI',params:[14],field:'p0',op:'all',threshold:null,direction:'desc'}
   for(const [name,config] of Object.entries(indicatorDefinitions))if(name!=='MA')$('screen-indicator').add(new Option(config.title,name))
   $('screen-indicator').value='RSI'
@@ -108,18 +111,19 @@ export function initResearch(app) {
     e.preventDefault()
     try{
       const next={indicator:$('screen-indicator').value,params:$('screen-params').value.trim()?$('screen-params').value.split(',').map(Number):[],field:$('screen-field').value,op:$('screen-op').value,threshold:$('screen-threshold').valueAsNumber,direction:$('screen-direction').value}
-      screenByIndicator([...snapshots.values()],next)
-      screenSettings=next;updateResults()
+      const e=extraConditions(),m=$('screen-combine').value
+      screenCombined([...snapshots.values()],next,e,m)
+      extras=e;combine=m;screenSettings=next;updateResults()
     }catch(error){status('screen-status',error.message,true)}
   }
   function updateResults() {
     $('snapshot').replaceChildren(...[...snapshots.values()].map(({ id, metadata }) =>
       new Option(`${metadata.market.coin} · ${metadata.period} · ${utc(metadata.lastClose)} · ${id.slice(0, 8)}`, id)))
     const all=[...snapshots.values()]
-    const {matches,missing,total,engineVersion}=screenByIndicator(all,screenSettings)
+    const {matches,missing,total,engineVersion,coverage}=screenCombined(all,screenSettings,extras,combine)
     const byId=new Map(screenSnapshots(all).map(r=>[r.id,r]))
     $('screen-value-title').textContent=screenSettings.indicator+' / '+screenSettings.field
-    status('screen-status','匹配 '+matches.length+' / '+total+' · 指标缺失 '+missing+' · 引擎 v'+engineVersion)
+    status('screen-status','匹配 '+matches.length+' / '+total+' · 指标缺失 '+missing+' · 引擎 v'+engineVersion+(coverage?' · '+(combine==='all'?'全部':'任一')+' · '+coverage.map(x=>x.condition.indicator+'/'+x.condition.field+' 缺失 '+x.missing).join('；'):''))
     $('screen-results').replaceChildren(...matches.map(match => {
       const result=byId.get(match.id)
       const button = document.createElement('button')

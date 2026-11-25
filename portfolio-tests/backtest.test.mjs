@@ -188,3 +188,29 @@ test('explicit strategy modes retain equal cash sleeves, default remains SMA',as
   assert.ok(r.folds.every(x=>x.strategy.assets.every(y=>y.endingCash>=0&&y.trades.every(t=>t.exitTime>t.entryTime))));
  }
 });
+
+test('explicit hourly funding settles only previously held positions, hashes source, and rejects gaps',async()=>{
+ const bars=makeBars(testStart+4),bundle=inputs(bars,bars);
+ for(const [i,a] of bundle.assets.entries())a.funding=a.rows.map(r=>({timestamp:r.timestamp,rate:i===0?.01:-.005,markPrice:10}));
+ const h=alignHistory(await importHistory(bundle)),r=runWalkForward(h,{...settings,fundingMode:'hourly'});
+ const f=r.folds[0],a=f.benchmark.assets[0],b=f.benchmark.assets[1];
+ assert.equal(a.fundingEvents.length,3);assert.equal(a.fundingEvents[0].timestamp,at(testStart+1));closeTo(a.fundingPnl,-15);closeTo(b.fundingPnl,7.5);closeTo(f.benchmark.endingEquity,992.5);closeTo(f.strategy.endingEquity,1000);
+ assert.equal(r.snapshots[0].fundingSha256.length,64);
+ assert.equal(runWalkForward(h,settings).folds[0].benchmark.endingEquity,1000);
+ const changed=structuredClone(bundle);changed.assets[0].funding[testStart+2].rate=.03;
+ const x=runWalkForward(alignHistory(await importHistory(changed)),{...settings,fundingMode:'hourly'});
+ assert.deepEqual(x.selections,r.selections);assert.notEqual(x.snapshots[0].fundingSha256,r.snapshots[0].fundingSha256);
+ assert.notEqual(x.folds[0].benchmark.endingEquity,r.folds[0].benchmark.endingEquity);
+ const missing=structuredClone(bundle);missing.assets[0].funding.pop();await assert.rejects(importHistory(missing),/settlement/);
+ const absent=structuredClone(bundle);delete absent.assets[0].funding;assert.throws(()=>runWalkForward({...h,assets:[{...h.assets[0],funding:undefined},h.assets[1]]},{...settings,fundingMode:'hourly'}),/funding history/);
+});
+
+test('funding charges carried position before exit and reconciles realized trade net',async()=>{
+ const bars=makeBars(testStart+4,{[testStart]:{close:13},[testStart+1]:{open:20,close:13},[testStart+2]:{close:1},[testStart+3]:{open:18,close:18}});
+ const bundle=inputs(bars,makeBars(bars.length));
+ for(const a of bundle.assets)a.funding=a.rows.map(r=>({timestamp:r.timestamp,rate:.01,markPrice:10}));
+ const r=runWalkForward(alignHistory(await importHistory(bundle)),{...settings,fundingMode:'hourly'});
+ const a=r.folds[0].strategy.assets[0],t=a.trades[0];
+ assert.equal(a.fundingEvents.length,2);assert.deepEqual(a.fundingEvents.map(e=>e.timestamp),[at(testStart+2),at(testStart+3)]);
+ closeTo(t.quantity,25);closeTo(t.fundingPnl,-5);closeTo(t.net,-55);closeTo(a.endingCash,445);assert.equal(a.openFundingPnl,0);
+});

@@ -9,7 +9,7 @@ try{
  event=await r.json();
  const x=await verifyEvidence(event),{e,rows,last,interval}=x;
  $('meta').textContent=e.sourceIdentity+' · '+e.rule.period+' · 触发 K 线 '+new Date(e.barTimestamp).toISOString()+' · 检测 '+new Date(e.observedAt).toISOString()+' · SHA-256 '+e.inputSha256;
- $('value').textContent=e.rule.indicator+' / '+e.rule.field+' = '+e.value+' · '+e.rule.op+' '+e.rule.threshold+' · Engine '+e.engineVersion;
+ $('value').textContent=e.rule.indicator+' / '+e.rule.field+' = '+e.value+' · '+e.rule.op+' '+e.rule.threshold+' · Engine '+e.engineVersion+(e.rule.extraConditions?' · '+e.rule.combine+' · '+[e.rule,...e.rule.extraConditions].map((c,i)=>c.indicator+'/'+c.field+' '+c.op+' '+c.threshold+' = '+(e.conditionResults?.[i]?.value??'缺失')+' ('+e.conditionResults?.[i]?.hit+')').join('；'):'');
  registerSharedIndicators(klinecharts);chart=klinecharts.init($('trigger-chart'),{styles:'dark',timezone:'UTC'});
  if(x.verified&&e.rule.indicator!=='close'){
   const spec=chartIndicator({name:e.rule.indicator,calcParams:e.rule.params,interval},true);

@@ -35,13 +35,13 @@
   {"timestamp":1735689600000,"open":100,"high":103,"low":99,"close":102,"volume":14}
 ]}</pre>
           <p>The rolling train window ranks three fixed parameter sets per selected strategy family (SMA/EMA use fast/slow pairs; RSI and Donchian use the slow period). All mode ranks all 12 candidates by ending return. Each window starts in cash, allocated equally across assets. The preceding 21 bars warm the indicators. Signals formed at a bar close fill at the next open inside the same window. Open positions are marked at the final close.</p>
-          <p>The benchmark buys each asset at the first test open with the same fees and slippage. Stops and targets use the slipped entry price. If the open passes a threshold, it fills at the open before slippage. If both thresholds are touched intrabar, the selected policy applies.</p>
+          <p>Optional funding: each asset must provide a <code>funding</code> array with one <code>{"timestamp":1735689600000,"rate":0.0001,"markPrice":100}</code> entry per completed hourly bar, matching timestamps exactly. Long positions held before the settlement pay positive rates and receive negative rates. Settlement occurs before new next-open trades; no inferred rates, liquidation or margin simulation. Input is user-supplied, not verified exchange history.</p><p>The benchmark buys each asset at the first test open with the same fees and slippage. Stops and targets use the slipped entry price. If the open passes a threshold, it fills at the open before slippage. If both thresholds are touched intrabar, the selected policy applies.</p>
         </details>
         <div class="fields">
           <label>Strategy family<select name="strategyFamily"><option value="SMA">SMA (original default)</option><option value="EMA">EMA</option><option value="RSI">RSI 30/70</option><option value="DONCHIAN">Donchian</option><option value="ALL">All four families</option></select></label><label>Starting capital (USD)<input name="capital" type="number" min="1" max="1000000000000" step="any" value="10000" required></label>
           <label>Train bars<input name="trainBars" type="number" min="2" max="5000" value="72" required></label>
           <label>Test bars<input name="testBars" type="number" min="2" max="5000" value="24" required></label>
-          <label>Fee (bps per side)<input name="feeBps" type="number" min="0" max="1000" step="any" value="10" required></label>
+          <label>Funding costs<select name="fundingMode"><option value="off">Off (not modeled)</option><option value="hourly">Explicit hourly settlements</option></select></label><label>Fee (bps per side)<input name="feeBps" type="number" min="0" max="1000" step="any" value="10" required></label>
           <label>Slippage (bps per side)<input name="slippageBps" type="number" min="0" max="1000" step="any" value="5" required></label>
           <label>Stop loss (% · 0 disables)<input name="stopPct" type="number" min="0" step="any" value="0" required></label>
           <label>Target (% · 0 disables)<input name="targetPct" type="number" min="0" step="any" value="0" required></label>

@@ -1,3 +1,4 @@
+import {normalizeCondition,conditionSeries,conditionResults,conditionsHit} from '../../public/conditions.mjs';
 import {DatabaseSync} from "node:sqlite";
 import {indicatorDefinitions,indicatorParams,indicatorFields} from "../../public/indicators.mjs";
 import {createHash,randomUUID} from "node:crypto";
@@ -15,7 +16,12 @@ export function validateRule(c){
  const field=c.indicator==="close"?"close":c.field;
  if(c.indicator!=="close")indicatorParams(c.indicator,c.params);
  if(!indicatorFields(c.indicator,c.params).includes(field))throw Error("Invalid field for selected indicator");
- return {coin:c.coin,period:c.period,indicator:c.indicator,params:c.indicator==="close"?[]:c.params,field,op:c.op,threshold:c.threshold,source:"Hyperliquid",market:"PERP",priceType:"TRADE",trigger:"closed_bar"};
+ const result={coin:c.coin,period:c.period,indicator:c.indicator,params:c.indicator==="close"?[]:c.params,field,op:c.op,threshold:c.threshold,source:"Hyperliquid",market:"PERP",priceType:"TRADE",trigger:"closed_bar"};
+ if(c.extraConditions!==undefined){
+  if(!Array.isArray(c.extraConditions)||c.extraConditions.length<1||c.extraConditions.length>4||!['all','any'].includes(c.combine))throw Error('Invalid compound rule');
+  result.extraConditions=c.extraConditions.map(x=>normalizeCondition(x));result.combine=c.combine;
+ }
+ return result;
 }
 export function addRule(db,input,now=Date.now()){const c=validateRule(input),id=randomUUID();db.prepare("INSERT INTO rules(id,config,created,last_examined) VALUES(?,?,?,?)").run(id,JSON.stringify(c),now,now);return {id,...c,created:now}}
 export function listRules(db){return db.prepare("SELECT * FROM rules WHERE enabled=1").all().map(r=>({...r,config:JSON.parse(r.config)}))}
@@ -25,15 +31,13 @@ export function processSeries(db,{coin,period,rows,interval,now,engineVersion,ca
  const closed=rows.filter(r=>r.closeTime<now),rules=listRules(db).filter(r=>r.config.coin===coin&&r.config.period===period);
  const results=[];db.exec("BEGIN IMMEDIATE");
  try{
-  for(const rule of rules){const c=rule.config,series=c.indicator==="close"?closed.map(r=>({close:r.close})):calculate(closed,c.indicator,c.params,interval);
+  for(const rule of rules){const c=rule.config,conditions=[c,...(c.extraConditions??[])],series=conditionSeries(closed,conditions,interval,calculate);
    let last=rule.last_examined;
    for(let i=0;i<closed.length;i++){const bar=closed[i];if(bar.closeTime<=last)continue;last=bar.closeTime;
-    const value=series[i]?.[c.field],prev=series[i-1]?.[c.field],contiguous=i>0&&bar.timestamp-closed[i-1].timestamp===interval;
-    if(!Number.isFinite(value))continue;
-    const hit=c.op==="gte"?value>=c.threshold:c.op==="lte"?value<=c.threshold:c.op==="crossUp"?contiguous&&Number.isFinite(prev)&&prev<c.threshold&&value>=c.threshold:contiguous&&Number.isFinite(prev)&&prev>c.threshold&&value<=c.threshold;
-    if(!hit)continue;
+    const details=conditionResults(closed,conditions,series,i,interval),{value,previousValue}=details[0];
+    if(!conditionsHit(details,c.combine??'all'))continue;
     const inputs=closed.slice(0,i+1),raw=JSON.stringify(inputs),digest=createHash("sha256").update(raw).digest("hex"),id=rule.id+":"+bar.timestamp;
-    const evidence={rule:c,sourceIdentity:"HYPERLIQUID:PERP:"+coin+":USD:TRADE",barTimestamp:bar.timestamp,closedAt:bar.closeTime,observedAt:now,late:now-bar.closeTime>interval,value,previousValue:contiguous&&Number.isFinite(prev)?prev:null,engineVersion,inputSha256:digest,inputRows:inputs,historyCompleteness:"observed_only"};
+    const evidence={rule:c,sourceIdentity:"HYPERLIQUID:PERP:"+coin+":USD:TRADE",barTimestamp:bar.timestamp,closedAt:bar.closeTime,observedAt:now,late:now-bar.closeTime>interval,value,previousValue,...(c.extraConditions?{conditionResults:details}:{}),engineVersion,inputSha256:digest,inputRows:inputs,historyCompleteness:"observed_only"};
     const insert=db.prepare("INSERT OR IGNORE INTO events(id,rule_id,bar_timestamp,evidence,created) VALUES(?,?,?,?,?)").run(id,rule.id,bar.timestamp,JSON.stringify(evidence),now);
     if(insert.changes){db.prepare("INSERT INTO outbox(event_id) VALUES(?)").run(id);results.push({id,evidence})}
    }

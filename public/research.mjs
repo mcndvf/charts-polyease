@@ -1,3 +1,4 @@
+import {normalizeCondition,conditionSeries,conditionResults,conditionsHit} from './conditions.mjs'
 import { candleState, intervals, market, summarizeBars, validBar } from './market.mjs'
 import { calculateIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields, indicatorParams } from './indicators.mjs'
 
@@ -85,6 +86,18 @@ export function screenByIndicator(snapshots,{indicator='RSI',params=[14],field='
     return a.market.localeCompare(b.market)||b.lastClose-a.lastClose||a.id.localeCompare(b.id)
   })
   return {matches,missing,total:results.length,engineVersion:INDICATOR_VERSION}
+}
+
+export function screenCombined(snapshots,primary,extras=[],mode='all'){
+ if(!Array.isArray(extras)||extras.length>4||!['all','any'].includes(mode))throw Error('无效组合条件');
+ const first=normalizeCondition(primary,{maxPeriod:10000,allowAll:true});
+ if(!extras.length)return screenByIndicator(snapshots,primary);
+ if(first.op==='all'&&mode==='any')throw Error('任一模式要求主条件为实际阈值');
+ const conditions=[first,...extras.map(c=>normalizeCondition(c,{maxPeriod:10000}))];
+ const ranked=screenByIndicator(snapshots,{...primary,op:'all'});
+ const evidence=new Map(snapshots.map(s=>[s.id,conditionResults(s.rows,conditions,conditionSeries(s.rows,conditions,s.metadata.interval),s.rows.length-1,s.metadata.interval)]));
+ const matches=ranked.matches.filter(r=>conditionsHit(evidence.get(r.id),mode)).map(r=>({...r,conditions:evidence.get(r.id)}));
+ return {...ranked,matches,coverage:conditions.map((c,j)=>({condition:c,missing:[...evidence.values()].filter(r=>r[j].value===null).length})),mode};
 }
 
 export function replaySeries(snapshot) {
