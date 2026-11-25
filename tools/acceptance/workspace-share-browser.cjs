@@ -109,6 +109,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  }
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes.some(p=>Object.values(p.eventDrawings??{}).flat().some(d=>d.name==='simpleAnnotation'&&d.fontSize>16)))
  console.log('OBSERVED TEXT PLACEMENT AND TOUCH RESIZE PASS')
+ const beforeRotation=await p.evaluate(async()=>{
+  const view=window.__observed.get(document.querySelector('#charts .pane.selected .canvas')),o=[...view.overlays.values()].find(o=>o.name==='simpleAnnotation'),a=view.overlayPoint(o.points[0]),r=view.canvas.getBoundingClientRect(),{textBox}=await import('/text-annotation.mjs'),b=textBox(a,o.extendData);
+  return {x:r.left+b.x,y:r.top+b.y,rx:r.left+b.rx,ry:r.top+b.ry,points:o.points,fontSize:o.extendData.fontSize}
+ });
+ const dx=beforeRotation.rx-beforeRotation.x,dy=beforeRotation.ry-beforeRotation.y,ang=-Math.PI/4,tx=beforeRotation.x+dx*Math.cos(ang)-dy*Math.sin(ang),ty=beforeRotation.y+dx*Math.sin(ang)+dy*Math.cos(ang);
+ for(const [type,x,y] of [['touchStart',beforeRotation.rx,beforeRotation.ry],['touchMove',(beforeRotation.rx+tx)/2,(beforeRotation.ry+ty)/2],['touchMove',tx,ty],['touchEnd',tx,ty]])await touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+ const rotated=await p.evaluate(()=>{const v=window.__observed.get(document.querySelector('#charts .pane.selected .canvas')),o=[...v.overlays.values()].find(o=>o.name==='simpleAnnotation');return {rotation:o.extendData.rotation,points:o.points,fontSize:o.extendData.fontSize}});
+ assert.ok(Math.abs(rotated.rotation+45)<=3,JSON.stringify(rotated));assert.deepEqual(rotated.points,beforeRotation.points);assert.equal(rotated.fontSize,beforeRotation.fontSize);
+ assert.ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')).panes.some(p=>Object.values(p.eventDrawings??{}).flat().some(d=>d.name==='simpleAnnotation'&&d.rotation< -40))));
+ console.log('OBSERVED TEXT TOUCH ROTATION PASS',rotated.rotation);
+
  await tapShare();const observed=await capture();assert.ok(observed.layers>=1&&observed.bytes>1000&&observed.watermark)
  console.log('OBSERVED CHART PNG PASS',JSON.stringify(observed))
  assert.deepEqual(errors,[]);console.log('SHARE ALL PASS')

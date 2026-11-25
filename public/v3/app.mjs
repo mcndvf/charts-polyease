@@ -1,3 +1,4 @@
+import {textBox,paintAnnotation} from '../text-annotation.mjs';
 import {previewWatchlist} from './migration.mjs';
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
 import {startLiveScan} from './live-scan.mjs';
@@ -196,7 +197,7 @@ function drawSnapshot(){
  rows.forEach((r,i)=>{const x=12+(i+.5)*step;ctx.strokeStyle=ctx.fillStyle=r.close>=r.open?'#169c83':'#d74c5c';ctx.beginPath();ctx.moveTo(x,y(r.high));ctx.lineTo(x,y(r.low));ctx.stroke();ctx.fillRect(x-step*.3,Math.min(y(r.open),y(r.close)),Math.max(1,step*.6),Math.max(1,Math.abs(y(r.open)-y(r.close))))});
  for(const line of lines){ctx.strokeStyle=line.color??'#b88c35';ctx.lineWidth=line.width??1.5;ctx.setLineDash(line.lineType==='dashed'?[5,4]:[]);ctx.beginPath();let pen=false;rows.forEach((r,i)=>{const v=drawingValue(line,r.timestamp);if(v===null){pen=false;return}const x=12+(i+.5)*step;if(pen)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));pen=true});ctx.stroke()}
  ctx.setLineDash([]);ctx.font='12px system-ui';ctx.textAlign='left';
- for(const a of overlays.annotations){const i=rows.findIndex(r=>a.point.timestamp>=r.timestamp&&a.point.timestamp<r.timestamp+periods[period]);if(i<0)continue;ctx.fillStyle=a.color??'#b88c35';ctx.fillText(a.label,Math.min(w-8,12+(i+.5)*step+4),Math.max(12,y(a.point.value)-5),Math.max(1,w-24-(i+.5)*step))}
+ for(const a of overlays.annotations){const i=rows.findIndex(r=>a.point.timestamp>=r.timestamp&&a.point.timestamp<r.timestamp+periods[period]);if(i<0)continue;if(a.fontSize!==undefined){paintAnnotation(ctx,textBox({x:12+(i+.5)*step,y:y(a.point.value)},a),a.color??'#b88c35');continue}ctx.fillStyle=a.color??'#b88c35';ctx.fillText(a.label,Math.min(w-8,12+(i+.5)*step+4),Math.max(12,y(a.point.value)-5),Math.max(1,w-24-(i+.5)*step))}
  ctx.fillStyle='#888';ctx.font='11px system-ui';ctx.fillText(new Date(rows[0].timestamp).toLocaleDateString(),12,h-8);ctx.textAlign='right';ctx.fillText(new Date(rows.at(-1).timestamp).toLocaleDateString(),w-12,h-8);
 }
 $('snapshotPeriod').onchange=drawSnapshot;

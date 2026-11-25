@@ -12,6 +12,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+   const fill=CanvasRenderingContext2D.prototype.fillText;
+   CanvasRenderingContext2D.prototype.fillText=function(label,...args){if(label==='Original frozen note')window.__frozenAngle=Math.atan2(this.getTransform().b,this.getTransform().a)*180/Math.PI;return fill.call(this,label,...args)};
+  });
   await page.goto(origin+'/v3/');
   await page.evaluate(async()=>{const r=await fetch('/account/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'v3fixture',password:'test-password-123456'})});if(!r.ok)throw Error(await r.text())});
   await page.reload();
@@ -139,7 +143,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   await page.waitForFunction(()=>document.querySelectorAll('#results article').length===2);
   assert.match(await page.locator('#status').innerText(),/Processed 2\/2/);
   const draft={coin:'BTC',period:'1h',drawing:{id:'d',name:'horizontalStraightLine',points:[{timestamp:0,value:100}]}};
-  draft.view={coin:'BTC',period:'1h',drawings:[draft.drawing,{id:'txt',name:'simpleAnnotation',points:[{timestamp:H,value:101}],label:'Original frozen note'},{id:'rect',name:'PE_Rectangle',points:[{timestamp:0,value:99},{timestamp:H,value:103}]}]};
+  draft.view={coin:'BTC',period:'1h',drawings:[draft.drawing,{id:'txt',name:'simpleAnnotation',points:[{timestamp:H,value:101}],label:'Original frozen note',rotation:-35,fontSize:20,offsetX:2},{id:'rect',name:'PE_Rectangle',points:[{timestamp:0,value:99},{timestamp:H,value:103}]}]};
   await page.goto(origin+'/v3/#drawing='+encodeURIComponent(JSON.stringify(draft)));
   await page.reload();
   assert.equal(await page.locator('#customEnabled').isChecked(),true);
@@ -151,7 +155,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   try{
    const store=attachV3Alerts(db),owner=db.prepare('SELECT id FROM accounts WHERE username=?').get('v3fixture').id;
    const r=store.list(owner).rules.find(r=>r.spec.view);
-   assert.equal(r.spec.view.drawings[1].label,'Original frozen note');
+   assert.equal(r.spec.view.drawings[1].label,'Original frozen note');assert.equal(r.spec.view.drawings[1].rotation,-35);
    store.setEnabled(owner,r.id,true,H);
    const active=store.active(H).find(x=>x.id===r.id);
    const make=(timestamp,close,availableAt)=>({timestamp,close,open:close,low:close-1,high:close+1,volume:1,confirmed:true,availableAt});
@@ -167,6 +171,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   await page.waitForFunction(()=>document.querySelector('#snapshotNativeChart').dataset.rendered?.includes('rect'));
   assert.match(await page.locator('#snapshotNativeChart').getAttribute('data-rendered'),/txt/);
   assert.match(await page.locator('#snapshotOverlayInfo').innerText(),/3 · 3/);
+  await page.waitForFunction(()=>Math.abs(window.__frozenAngle+35)<.1);
+  console.log('PASS frozen text actual canvas rotation -35 degrees');
   await page.locator('#eventNote').fill('Review fixture');
   await page.locator('#saveNote').click();
   await page.waitForFunction(()=>document.querySelector('#noteStatus').textContent.includes('v1'));

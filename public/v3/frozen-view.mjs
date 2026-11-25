@@ -14,7 +14,7 @@ export function snapshotOverlays(rule,coin,period){
   if(lineNames.has(d.name)){
    try{lines.push({...drawingOperand(d,period).geometry,color:d.color,width:d.width,lineType:d.lineType});seen.set(d.id,JSON.stringify(drawingOperand(d,period).geometry))}catch{unsupported.push(d.name)}
   }else if(['simpleAnnotation','simpleTag'].includes(d.name)&&typeof d.label==='string'&&d.points.length===1){
-   annotations.push({id:d.id,label:d.label,point:d.points[0],color:d.color});
+   annotations.push({id:d.id,label:d.label,point:d.points[0],color:d.color,...(d.name==='simpleAnnotation'?{fontSize:d.fontSize??16,offsetX:d.offsetX??0,rotation:d.rotation??0}:{})});
   }else unsupported.push(d.name);
  }
  function visit(n){if(n.children)n.children.forEach(visit);else for(const o of [n.left,n.right])if(o?.kind==='drawing'&&o.period===period&&seen.get(o.geometry.id)!==JSON.stringify(o.geometry)){lines.push(o.geometry);seen.set(o.geometry.id,JSON.stringify(o.geometry))}}

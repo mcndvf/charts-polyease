@@ -7,7 +7,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.addInitScript(()=>{
   const draw=CanvasRenderingContext2D.prototype.fillText
   CanvasRenderingContext2D.prototype.fillText=function(label,x,y,...rest){
-   if(label==='UX anchor')window.__textPaint={x,y,font:this.font,color:this.fillStyle}
+   if(label==='UX anchor')window.__textPaint={x,y,font:this.font,color:this.fillStyle,angle:Math.atan2(this.getTransform().b,this.getTransform().a)*180/Math.PI}
    return draw.call(this,label,x,y,...rest)
   }
  })
@@ -48,6 +48,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const large=await note();assert.ok(large.fontSize>16,JSON.stringify(large))
  await drag(x+Math.ceil(width*large.fontSize/16)+6,y+large.fontSize+6,-width,-16)
  const small=await note();assert.ok(small.fontSize<large.fontSize);assert.deepEqual(small.points,large.points)
+ // Rotation around the exact original text pivot, with a separate circular handle.
+ const textGeometry=async()=>p.evaluate(async()=>{
+  const c=window.__charts.get(document.querySelector('.pane.selected .canvas')),r=c.getDom('candle_pane','main').getBoundingClientRect(),record=Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().find(d=>d.name==='simpleAnnotation'),o=c.getOverlayById(record.id),a=c.convertToPixel(o.points,{paneId:'candle_pane'})[0];
+  const {textBox}=await import('/text-annotation.mjs'),b=textBox(a,o.extendData);return {...b,left:r.left,top:r.top}
+ });
+ const geom=await textGeometry(),turn=45*Math.PI/180,dx=geom.rx-geom.x,dy=geom.ry-geom.y;
+ await drag(geom.left+geom.rx,geom.top+geom.ry,dx*Math.cos(turn)-dy*Math.sin(turn)-dx,dx*Math.sin(turn)+dy*Math.cos(turn)-dy);
+ const rotated=await note();assert.ok(Math.abs(rotated.rotation-45)<=3,JSON.stringify(rotated));assert.deepEqual(rotated.points,small.points);assert.equal(rotated.offsetX,small.offsetX);assert.equal(rotated.fontSize,small.fontSize);
+ await p.waitForFunction(()=>Math.abs(window.__textPaint.angle-45)<=3);
+ const g2=await textGeometry(),theta=g2.rotation*Math.PI/180;
+ await drag(g2.left+g2.hx,g2.top+g2.hy,24*Math.cos(theta)-18*Math.sin(theta),24*Math.sin(theta)+18*Math.cos(theta));
+ const enlarged=await note();assert.ok(enlarged.fontSize>rotated.fontSize);assert.equal(enlarged.rotation,rotated.rotation);assert.deepEqual(enlarged.points,rotated.points);
+ await p.locator('#undo-draw').click();assert.equal((await note()).fontSize,rotated.fontSize);await p.locator('#undo-draw').click();assert.equal((await note()).rotation??0,0);
+ await p.locator('#redo-draw').click();assert.equal((await note()).rotation,rotated.rotation);await p.locator('#redo-draw').click();assert.equal((await note()).fontSize,enlarged.fontSize);
+ console.log('PASS text rotation around exact pivot, rotated resize, undo/redo',JSON.stringify({rotation:rotated.rotation,fontSize:enlarged.fontSize}));
+
  await p.locator('[data-draw=segment]').click()
  for(const [px,py] of [[x+30,y+80],[x+120,y+60]]){
   await p.mouse.move(px,py,{steps:5});await p.mouse.click(px,py);await p.waitForTimeout(350)

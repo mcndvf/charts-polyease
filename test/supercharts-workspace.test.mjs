@@ -106,3 +106,24 @@ test('Pine workspace captures completed continuous suffix and aligns plots by re
  assert.equal(validWorkspace({...core,indicatorFavorites:['MA','MA']}),false)
  assert.equal(validWorkspace({...core,panes:[{...pane,pine:[setting,setting]}]}),false)
 })
+
+import {normalizeAngle,rotatePoint,rotatedAngle,resizedFont,textContains} from '../public/text-annotation.mjs'
+import {validFrozenDrawingList} from '../public/workspace.mjs'
+test('text rotation preserves pivot and uses rotated local space for hit and resizing',()=>{
+ assert.equal(normalizeAngle(360),0);assert.equal(normalizeAngle(180),-180);assert.equal(normalizeAngle(-225),135)
+ assert.equal(rotatedAngle({rotation:0,pivotX:100,pivotY:100,x:120,y:100},100,120),90)
+ assert.equal(rotatedAngle({rotation:90,pivotX:100,pivotY:100,x:100,y:120},80,100),-180)
+ assert.equal(rotatedAngle({rotation:90,pivotX:100,pivotY:100,x:100,y:120},100,100),90)
+ const p=rotatePoint(10,8,90);assert.ok(Math.abs(p.x+8)<1e-9&&Math.abs(p.y-10)<1e-9)
+ assert.ok(textContains({x:100,y:100,width:80,size:16,rotation:90},92,130))
+ assert.equal(textContains({x:100,y:100,width:80,size:16,rotation:90},130,108),false)
+ assert.equal(resizedFont({x:100,y:100,width:80,size:16,rotation:90},84,180),32)
+})
+test('optional bounded text angle round trips through workspace and frozen drawing validation',()=>{
+ const d={id:'annotation',name:'simpleAnnotation',points:[{timestamp:0,value:100}],label:'test',fontSize:16,offsetX:2,rotation:-45}
+ const full={...core,panes:[{...pane,drawingsByMarket:{'HYPERLIQUID:PERP:BTC:USD:TRADE':[d]}}]}
+ assert.deepEqual(JSON.parse(workspaceJSON(full)),full);assert.ok(validFrozenDrawingList([d]))
+ for(const rotation of [180,-181,NaN,Infinity,0.5,'45'])assert.equal(validFrozenDrawingList([{...d,rotation}]),false)
+ assert.equal(validFrozenDrawingList([{...d,name:'segment'}]),false)
+ const {rotation,...legacy}=d;assert.ok(validFrozenDrawingList([legacy]))
+})
