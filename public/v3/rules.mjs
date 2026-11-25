@@ -1,5 +1,6 @@
+import {stabilityValue} from './stability.mjs';
 import {calculateIndicator,indicatorFields,indicatorParams} from '../indicators.mjs';
-export const ENGINE_VERSION='3.0.0-alpha.3';
+export const ENGINE_VERSION='3.0.0-alpha.4';
 export const periods=Object.freeze({'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000});
 const finite=Number.isFinite;
 export function drawingOperand(drawing,period){
@@ -35,6 +36,7 @@ function compare(op,a,b,p,q){
  }
 }
 function field(ref,inputs,t,previous=false){
+ if(ref.kind==='stability')return previous?{value:null}:stabilityValue(ref,inputs,t);
  if(ref.kind==='constant'){if(!finite(ref.value))throw Error('Invalid constant');return {value:ref.value,unit:ref.unit??null}}
  if(['funding','openInterest','basis'].includes(ref.kind)){
   if(!finite(ref.maxAge)||ref.maxAge<=0)throw Error('Funding maxAge required');

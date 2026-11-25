@@ -1,4 +1,5 @@
-import {universe} from './market-data.mjs';
+import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
+import {universe,loadInputs} from './market-data.mjs';
 import {scan} from './scanner.mjs';
 import {periods,drawingOperand,drawingValue} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
@@ -10,6 +11,7 @@ const copy={
  'zh-Hant':['智慧掃描 · V3 預覽','瀏覽器直接讀取 Hyperliquid。僅目前掃描；關閉頁面後不會繼續監控。資金費率為目前觀測值，不是歷史結算費率。','規則','Hyperliquid 合約（逗號分隔，最多16個）','4小時 RSI(14) 閾值','1小時成交量 / SMA20 最低倍數','要求 Funding < 0','RSI 上穿（關閉則判斷高於閾值）','掃描','取消','掃描結果','逐項證據','符合','不符合','未知','查看證據','已處理'],
  en:['Smart Scanner · V3 Preview','Direct browser access to Hyperliquid. No background monitoring after closing this page. Funding is an observed current rate, not historical settlement.','Rule','Hyperliquid contracts (comma separated, max 16)','4h RSI(14) threshold','1h volume / SMA20 minimum ratio','Require Funding < 0','RSI cross above (otherwise above threshold)','Scan','Cancel','Scan results','Condition evidence','Matched','Not matched','Unknown','View evidence','Processed']
 };
+let stabilitySnapshots=[];
 let lang='zh-Hans',controller,previous={},previousRule='',lastRows=[];
 try{const saved=localStorage.getItem('charts.locale.v1');if(saved&&Object.hasOwn(copy,saved))$('language').value=saved}catch{}
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
@@ -42,7 +44,7 @@ $('run').onclick=async()=>{
  const full=$('allMarkets').checked,coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];if(!full&&(!coins.length||coins.length>16))throw Error('Select 1–16 contracts');
  const all=await universe(),entries=full?all:coins.map(coin=>all.find(e=>e.market.coin===coin));
  if(entries.some(e=>!e))throw Error('Unsupported market: '+coins.filter((c,i)=>!entries[i]).join(', '));
- const result=await scan(entries,rule,{previous,pauseMs:full?350:0,signal:controller.signal,onRow:row=>{lastRows.push(row);render();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
+ const result=await scan(entries,rule,{loader:async (entry,r)=>({...await loadInputs(entry,r),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}),previous,pauseMs:full?350:0,signal:controller.signal,onRow:row=>{lastRows.push(row);render();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
  for(const row of result.rows)previous[row.market.id]={hit:row.hit};
  $('status').textContent=copy[lang][16]+' '+result.processed+'/'+result.declared+' · '+copy[lang][12]+' '+result.matched+' · '+copy[lang][14]+' '+result.unknown;
  }catch(e){$('status').textContent=e.message}finally{$('run').disabled=false;$('stop').disabled=true}
@@ -140,12 +142,13 @@ function control(values,selected){
 }
 function operandEditor(){
  const root=document.createElement('span');root.className='operand-editor';
- const kind=control(['close','volume','indicator','funding','openInterest','basis','constant'],'close'),period=control(Object.keys(periods),'1h'),indicator=control(Object.keys(indicatorDefinitions),'RSI'),params=document.createElement('input'),field=control(['p0']),number=document.createElement('input');
+ const kind=control(['close','volume','indicator','funding','openInterest','basis','stability','constant'],'close'),period=control(Object.keys(periods),'1h'),indicator=control(Object.keys(indicatorDefinitions),'RSI'),params=document.createElement('input'),field=control(['p0']),number=document.createElement('input');
  params.value='14';params.size=8;params.setAttribute('aria-label','Indicator parameters');number.type='number';number.step='any';number.value='40';number.setAttribute('aria-label','Constant value');
- const refresh=()=>{const k=kind.value;period.hidden=!['close','volume','indicator'].includes(k);indicator.hidden=params.hidden=field.hidden=k!=='indicator';number.hidden=k!=='constant';if(k==='indicator'){const old=field.value;try{const f=indicatorFields(indicator.value,params.value.split(',').filter(Boolean).map(Number));field.replaceChildren(...f.map(v=>new Option(v,v)));if(f.includes(old))field.value=old}catch{field.replaceChildren()}}};
+ const stabilityField=control(Object.keys(stabilityFields));
+ const refresh=()=>{const k=kind.value;stabilityField.hidden=k!=='stability';period.hidden=!['close','volume','indicator'].includes(k);indicator.hidden=params.hidden=field.hidden=k!=='indicator';number.hidden=k!=='constant';if(k==='indicator'){const old=field.value;try{const f=indicatorFields(indicator.value,params.value.split(',').filter(Boolean).map(Number));field.replaceChildren(...f.map(v=>new Option(v,v)));if(f.includes(old))field.value=old}catch{field.replaceChildren()}}};
  kind.onchange=refresh;indicator.onchange=()=>{params.value=indicatorDefinitions[indicator.value].params.join(',');refresh()};params.onchange=refresh;
- root.append(kind,period,indicator,params,field,number);refresh();
- return {root,read(){const k=kind.value;if(k==='constant'){if(!number.value)throw Error('Missing constant');return {kind:k,value:Number(number.value)}}if(['funding','openInterest','basis'].includes(k))return {kind:k,maxAge:300000};if(k==='indicator')return {kind:k,period:period.value,name:indicator.value,params:params.value.split(',').filter(Boolean).map(Number),field:field.value};return {kind:k,period:period.value}}};
+ root.append(kind,period,indicator,params,field,number,stabilityField);refresh();
+ return {root,read(){const k=kind.value;if(k==='stability')return {kind:k,field:stabilityField.value,maxAge:3600000};if(k==='constant'){if(!number.value)throw Error('Missing constant');return {kind:k,value:Number(number.value)}}if(['funding','openInterest','basis'].includes(k))return {kind:k,maxAge:300000};if(k==='indicator')return {kind:k,period:period.value,name:indicator.value,params:params.value.split(',').filter(Boolean).map(Number),field:field.value};return {kind:k,period:period.value}}};
 }
 const visualConditions=[];
 function addCondition(){
@@ -242,3 +245,17 @@ $('replayPosition').oninput=renderReplay;$('replayPrev').onclick=()=>stepReplay(
 $('replayPlay').onclick=()=>{if(replayTimer){clearInterval(replayTimer);replayTimer=null;return}replayTimer=setInterval(()=>{if($('replayPosition').value===$('replayPosition').max){clearInterval(replayTimer);replayTimer=null;return}stepReplay(1)},500)};
 function journalText(){const en=lang==='en',tw=lang==='zh-Hant';$('noteLabel').textContent=en?'Review note':tw?'復盤筆記':'复盘笔记';$('saveNote').textContent=en?'Save note':tw?'儲存筆記':'保存笔记';$('replayTitle').textContent=en?'Synchronized multi-timeframe replay':tw?'多週期同步回放':'多周期同步回放';$('replayPlay').textContent=en?'Play / Pause':tw?'播放 / 暫停':'播放 / 暂停'}
 $('language').addEventListener('change',journalText);journalText();
+
+$('stabilityFile').onchange=async()=>{
+ try{
+  const files=[...$('stabilityFile').files];if(files.length>100)throw Error('Too many snapshots');
+  const items=[];for(const f of files){if(f.size>120000)throw Error('Snapshot too large');items.push(await decodeStability(JSON.parse(await f.text())))}
+  stabilitySnapshots=items;$('stabilityStatus').textContent=items.map(x=>x.payload.asset+' · '+new Date(x.payload.source_generated_ms).toISOString()).join(' | ');
+ }catch(e){stabilitySnapshots=[];$('stabilityStatus').textContent=e.message}
+};
+function stabilityText(){
+ const en=lang==='en',tw=lang==='zh-Hant';
+ $('stabilityTitle').textContent=en?'Stability Engine context (local only)':tw?'Stability Engine 資料（僅本機）':'Stability Engine 数据（仅本机）';
+ $('stabilityNotice').textContent=en?'Import verified BTC/ETH/SOL snapshots. Binance and market-wide fields are distinct from Hyperliquid. No data upload; local scan only. Snapshot age limit: 1 hour.':tw?'匯入 BTC/ETH/SOL 驗證快照，Binance 與全市場欄位不替代 Hyperliquid；僅本機掃描，不上傳。快照時效上限 1 小時。':'导入 BTC/ETH/SOL 验证快照，Binance 与全市场字段不替代 Hyperliquid；仅本机扫描，不上传。快照时效上限 1 小时。';
+}
+$('language').addEventListener('change',stabilityText);stabilityText();

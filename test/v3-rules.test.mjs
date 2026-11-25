@@ -126,3 +126,15 @@ test('explicit natural language threshold is deterministic, unknown text never s
  assert.equal(explicitRuleDraft('4h RSI length 14 above 40 and something else'),null);
  assert.equal(explicitRuleDraft('4h RSI length 14 crosses above 40 and 1h EMA length 20 below 100').rule.expression.children.length,2);
 });
+import {decodeStability,stabilityInputs,stabilityFields} from '../public/v3/stability.mjs';
+test('Stability context is asset-scoped, snapshot-aged and cannot replace native funding',async()=>{
+ const payload={schema:'charts.stability_context.v1',asset:'BTC',source_generated_ms:100,captured_at_ms:200,available_from_ms:200,timestamp_precision:'snapshot-only',rows:Object.entries(stabilityFields).map(([field,unit])=>({field,unit,source:'test provider',status:field==='funding_rate'?'observed':'unavailable',value:field==='funding_rate'?-.001:null}))};
+ const payload_json=JSON.stringify(payload),sha256=createHash('sha256').update(payload_json).digest('hex');
+ const snapshot=await decodeStability({payload_json,sha256});
+ const r=rule({op:'lt',left:{kind:'stability',field:'funding_rate',maxAge:1000},right:constant(0)});
+ const inputs={asset:'BTC',stability:stabilityInputs([snapshot],'BTC'),funding:[{time:200,availableAt:200,value:.001}]};
+ assert.equal(evaluateRule(r,inputs,199).hit,null);assert.equal(evaluateRule(r,inputs,200).hit,true);assert.equal(evaluateRule(r,inputs,1101).hit,null);
+ assert.equal(evaluateRule(r,{...inputs,asset:'ETH'},200).hit,null);
+ assert.equal(evaluateRule(rule({op:'lt',left:{kind:'funding',maxAge:1000},right:constant(0)}),inputs,200).hit,false);
+ await assert.rejects(decodeStability({payload_json,sha256:'0'.repeat(64)}));
+});
