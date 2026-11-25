@@ -212,11 +212,8 @@ dialog#dialog{width:min(560px,94vw);border-radius:12px}
  #charts .grid-splitter{display:none}
  .paneHeader .pane-period,.paneHeader .pane-group{max-width:52px}
 }
-#charts[data-count="8"] .paneHeader span,#charts[data-count="9"] .paneHeader span,#charts[data-count="10"] .paneHeader span,#charts[data-count="11"] .paneHeader span,#charts[data-count="12"] .paneHeader span,#charts[data-count="13"] .paneHeader span,#charts[data-count="14"] .paneHeader span,#charts[data-count="15"] .paneHeader span,#charts[data-count="16"] .paneHeader span{display:none}
-#charts.focused-grid .paneHeader span{display:inline}
-@media(max-width:1100px){#charts:not(.focused-grid) .paneHeader{gap:3px;padding-inline:5px}#charts:not(.focused-grid) .paneHeader span{display:none}}
 .paneHeader .pane-reorder{border:0;background:none;min-height:23px;min-width:14px;padding:1px 2px;cursor:grab;color:var(--muted);font-size:11px}
-#charts.focused-grid .pane-reorder{display:none}
+
 /* Responsive display modes separate chart count from visible chart density. */
 #chart-tabs{display:flex;flex:none;gap:4px;overflow-x:auto;padding:5px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
 #chart-tabs button{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
@@ -586,3 +583,22 @@ body.mobile-workspace #connection-body button{min-height:46px}
 .wallet-fill-details>div{border-top:1px solid var(--line);padding:7px 0}
 .wallet-fill-details p{margin:5px 0;font-size:12px}
 body.mobile-workspace .wallet-fill-marker{min-width:26px;height:26px;line-height:23px}
+
+/* Identical chart controls for every count. Adapt to pane width, not layout count. */
+.pane{container-type:inline-size}
+.paneHeader{flex:none;gap:5px;padding:4px 6px;min-height:36px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-inline:contain}
+.paneHeader::-webkit-scrollbar{display:none}
+.paneHeader b[role=button]{flex:1 0 56px;min-width:56px}
+.paneHeader>button,.paneHeader>select,.paneHeader>.chart-layer-header{flex:none}
+.paneHeader>span{flex:0 1 auto;min-width:0;max-width:25%;margin-left:auto}
+.paneHeader button:disabled,.paneHeader select:disabled,#compare-market:disabled,#latest-all:disabled,#focus-restore:disabled,#layout-view:disabled{opacity:.4;cursor:default}
+#compare-market.market-compare-add{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;font-size:21px;line-height:1}
+.market-tools #symbol-search{min-width:0;flex:0 1 auto}
+@container(max-width:460px){.paneHeader>span{display:none}.paneHeader{gap:3px;padding-inline:4px}}
+@container(max-width:250px){.paneHeader b[role=button]{flex:0 0 50px;min-width:50px}}
+body.mobile-workspace .paneHeader{min-height:40px;gap:3px;padding:3px 4px}
+body.mobile-workspace #compare-market.market-compare-add{width:38px;height:38px;min-height:38px}
+body.mobile-workspace .market-tools #symbol-search{min-width:0}
+body.mobile-workspace .paneHeader>span{display:none}
+body.mobile-workspace .paneHeader>button,body.mobile-workspace .paneHeader>select{flex:none}
+@media(max-height:500px) and (pointer:coarse){body.mobile-workspace .chart-toolbar .market-tools{flex:0 1 auto!important;min-width:0}body.mobile-workspace .market-tools #symbol-search{max-width:100px}}

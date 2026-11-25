@@ -128,7 +128,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  if(desktop)await p.locator('#charts .pane').first().locator('.paneHeader').click({position:{x:14,y:12}});else await p.locator('#chart-tabs button').first().tap();await ready()
  await activate(layers().first(),'.chart-layer-remove');assert.equal((await saved()).panes[1].indicators[0].name,'RSI')
  // A comparison is a removable layer as well; remove it without altering indicators.
- if(!desktop)await p.locator('#mobile-more').tap();await p.locator('#compare-market')[desktop?'click':'tap']();await p.locator('#compare-advanced')[desktop?'click':'tap']();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#confirm')[desktop?'click':'tap']()
+ if(!desktop&&await p.locator('#mobile-tools-sheet').isVisible())await p.locator('#mobile-tools-close').tap();await p.locator('#compare-market')[desktop?'click':'tap']();await p.locator('#compare-advanced')[desktop?'click':'tap']();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#confirm')[desktop?'click':'tap']()
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes[0].compares?.length===1);await ready()
  await activate(layers().filter({has:p.locator('.chart-layer-remove[aria-label^="移除比较市场"]')}),'.chart-layer-remove')
  assert.equal((await saved()).panes[0].compares.length,0);assert.equal((await saved()).panes[0].indicators.length,1)

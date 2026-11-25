@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=wallet-fills-1">
+  <link rel="stylesheet" href="/style.css?v=layout-controls-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=7ea9bf6edd0f92c3f826"></script>
+  <script type="module" src="/workspace.bundle.js?v=091bcb100b172336d5a7"></script>
 </head>
 <body>
   <header>
@@ -24,18 +24,18 @@
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
     <div class="toolbar chart-toolbar" aria-label="图表操作">
-      <div class="tool-group market-tools"><select id="symbol" class="market-native-select" aria-hidden="true" tabindex="-1"></select><button id="symbol-search" title="Alt+S">⌕ BTC</button></div>
+      <div class="tool-group market-tools"><select id="symbol" class="market-native-select" aria-hidden="true" tabindex="-1"></select><button id="symbol-search" title="Alt+S">⌕ BTC</button><button id="compare-market" class="market-compare-add" type="button" aria-label="比较市场" title="添加比较币种">+</button></div>
       <div class="tool-group period-tools"><div id="periods"></div><button id="custom-period">自定义周期</button></div>
       <div class="tool-group chart-type-tools"><label>图表类型 <select id="chart-type"></select></label><button id="chart-visual-picker" title="图表类型" aria-label="图表类型">▥</button><button id="chart-settings">图表设置</button></div>
       <div class="tool-group indicator-tools"><label>指标 <select id="indicator"><option value="">添加指标</option></select></label><button id="indicator-catalog">搜索/收藏指标</button><button id="settings">指标参数</button></div>
       <div class="tool-group layout-tools"><label>布局 <select id="layout"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label><button id="layout-designer" title="布局设计" aria-label="布局设计">布局设计</button><button id="save">保存布局</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button></div>
     </div>
     <div class="toolbar chart-secondary" aria-label="分析工具">
-      <div class="tool-group"><button id="compare-market">比较市场</button><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button></div>
+      <div class="tool-group"><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button></div>
       <details class="ux-menu" id="sync-menu"><summary>多图联动 <span aria-hidden="true">⌄</span></summary><div class="menu-content menu-settings"><label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol">标的联动</label><label><input type="checkbox" id="syncPeriod">周期联动</label><label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label><label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label></div></details>
       <details class="ux-menu" id="history-menu"><summary>历史与定位 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button></div></details>
       <details class="ux-menu" id="template-menu"><summary>布局与模板 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button></div></details>
-      <label id="layout-view-control" hidden>显示方式 <select id="layout-view"><option value="auto">自动适应</option><option value="fit">同屏概览</option><option value="scroll">滚动大图</option><option value="tabs">标签切换</option></select></label><button id="watch-toggle" title="显示或隐藏自选栏" aria-label="显示或隐藏自选栏">⇥</button><button id="latest-all" hidden>全部回到最新</button><button id="focus-restore" hidden>恢复多图</button><span class="workspace-hint" id="workspace-hint" role="status"></span>
+      <label id="layout-view-control">显示方式 <select id="layout-view"><option value="auto">自动适应</option><option value="fit">同屏概览</option><option value="scroll">滚动大图</option><option value="tabs">标签切换</option></select></label><button id="watch-toggle" title="显示或隐藏自选栏" aria-label="显示或隐藏自选栏">⇥</button><button id="latest-all">全部回到最新</button><button id="focus-restore" disabled>恢复多图</button><span class="workspace-hint" id="workspace-hint" role="status"></span>
     </div>
     <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><button id="observed-segments">历史观察段</button><button id="observed-history-import">导入历史归档</button><button id="observed-history">本地历史</button><input id="observed-history-files" type="file" accept=".json,application/json" multiple hidden><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span>
     <div id="mobile-layout-controls" class="mobile-only"></div>
