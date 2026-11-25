@@ -1,0 +1,61 @@
+# Supercharts 替代设计 V2.0
+基准：2026-11-25；起点 d9b5036。目标为功能与可用性不低于 TradingView Supercharts，在可验证真实逐笔数据、可追溯计算及本地开放性方面争取超越。不是复制品牌或专有代码。现有交易系统、Alpha/Stability 分离、数据许可边界不变。60 FPS 单独保留原目标，不作为本轮首批上线的完成宣称。
+
+## 1. 对标合同
+参考官方帮助：
+- https://www.tradingview.com/support/solutions/43000703407-chart-types-available-on-tradingview/
+- https://www.tradingview.com/support/solutions/43000748166-how-to-configure-your-supercharts/
+- https://www.tradingview.com/support/solutions/43000746975-tradingview-layouts-a-quick-guide/
+- https://www.tradingview.com/support/solutions/43000543883-custom-chart-intervals-personalizing-your-analysis/
+- https://www.tradingview.com/support/solutions/43000502284-understanding-renko-charts/
+- https://www.tradingview.com/support/solutions/43000474007-understanding-range-charts/
+- https://www.tradingview.com/support/solutions/43000502276-learn-using-point-and-figure-charts/
+- https://www.tradingview.com/support/solutions/43000502273-introduction-to-line-break-charts/
+- https://www.tradingview.com/support/solutions/43000709225-what-are-tick-based-intervals/
+- https://www.tradingview.com/support/solutions/43000726164-volume-footprint-charts-a-complete-guide/
+- https://www.tradingview.com/support/solutions/43000725590-time-price-opportunity-charts-explained/
+- https://www.tradingview.com/support/solutions/43000745275-session-volume-profile-charts-explained/
+- https://www.tradingview.com/support/solutions/43000703396-drawing-tools-available-on-tradingview/
+- https://www.tradingview.com/support/solutions/43000692404-layouts-charts-drawings-indicators-and-their-interaction/
+
+逐项验收，不以数量替代可用性：
+| 功能族 | 必须覆盖 | 验收 |
+|---|---|---|
+| 时间图 | candles/hollow/bars/line/markers/step/area/HLC area/baseline/high-low/volume candles/columns | 同一实时工作区即时切换；OHLC、volume、hover 数值正确 |
+| HA | 递归合成 OHLC、预热、缺口、形成中蜡烛 | 手算、前缀及增量/批量一致；显式合成标记 |
+| Renko | fixed/ATR/percent、价格步长、反向阈值、投影、close/OHLC/真实逐笔源 | 同一明确源的独立 oracle；多砖跳跃、反向、重启、增量 |
+| Range | tick size、固定范围、跳跃/投影、形成中柱 | 价格网格正确、数据覆盖可见 |
+| Kagi/P&F/Line Break | 反转/突破规则、固定/ATR/percent 适用选项、形成中结构 | 柱/线身份及翻转独立校验 |
+| Tick | 1/10/100/1000 笔及自定义合法数目 | 成交 ID 去重、排序、聚合守恒；断流不造数据 |
+| Footprint | bid/ask/unknown、delta、POC、VAH/VAL、对角失衡、堆叠、session CVD、摘要及配置 | 逐级 volume 守恒；缺失与真实零区别；真实方向优先 |
+| TPO/SVP | session/subperiod/timezone、初始平衡、POC/VA、分割合并、发展中及历史轮廓 | 可复算、跨会话归属、无伪造时段 |
+| 交互 | 搜索、收藏、快捷键、工具栏、图表设置、缩放平移、十字线、跳转时间、数据窗口、全屏及响应式 | 真实浏览器操作，不只测试 DOM 存在 |
+| 价格轴 | normal/log/percent/indexed100、左右/反转、多个独立轴、基准锚点 | 正反变换、绘图坐标、切换后恢复 |
+| 图表比较 | 多市场叠加、独立轴/统一收益基准、不同交易时段 | 不跨市场补假值、明确基准 |
+| 指标 | 搜索/收藏/参数/来源/样式/可见性/多实例/模板/拖动面板、现有37算法及 Pine | 原有指标不回归；按明确输入计算；外部对照不伪称 |
+| 绘图 | 趋势线/射线/通道/斐波那契/几何/标注/测量/交易计划/音量轮廓等官方类别及适用工具逐项清单 | 创建、拖动、吸附、样式、锁定、隐藏、撤销重做、删除、同步及恢复 |
+| 工作区 | 每 pane 独立类型与参数、具名布局、图表/指标模板、联动、保存恢复、跨浏览器冲突 | 旧布局无损迁移，本地和账户校验同一 schema |
+| 历史与回放 | 历史分页、向左补载、时间/价格类型回放、暂停/步进/变速、真实历史覆盖 | 回放不见未来，数据源缺失可解释 |
+
+## 2. 统一架构
+1. MarketData：canonical market identity + timestamp + closeTime + source + revision + data availability + completeness。原始成交与蜡烛不可变；共享订阅、缓存、分页及补缺。逐笔有交易ID、接收时间、交易所时间，真实主动方向与推断方向分开。禁止合成成交。
+2. ChartSpec：pane 独立 chartType/scale/style/sourceMode/parameters。老布局默认为普通K线/普通轴；逐项校验、版本迁移、账户同步。运行中状态不进入持久化。
+3. Transform：输入真实序列，输出绘图序列及 sourceRefs、algorithmVersion、confirmed/provisional、coverage、stable bar identity。时间序列可用时间索引；非时间图必须使用独立顺序ID（同毫秒可有多砖）。不得用虚构时间戳冒充市场时间。形成中图形更新不能修改已确认历史，修订须明确版本。ATR/percent 的取样及舍入公开。
+4. Renderer：普通时间图尽量复用 KLineChart 9.8.12；无法支持变宽柱、非时间索引及 profile 时，用独立绘图层或经许可证确认的渲染引擎。共同实现坐标/缩放/命中检测/十字线/导航接口；不以静态 canvas 截图冒充。
+5. AnalysisContext：raw trade/time bars 与 displayed synthetic series 明确区分。显示指标可选择显式来源；提醒、回放、撮合、导出必须记录来源、算法与快照。真实成交价格不使用合成 OHLC；未知交易深度不假定可成交。第一批 HA 显示禁用指标叠加（保留配置），研究/提醒仍用原始行情，直到显式输入契约与坐标映射验收。
+6. Interaction：统一顶部标的、周期、类型、指标、比较、提醒、回放；左侧分组绘图，右侧自选/对象/数据窗口；每图类型菜单和参数入口；快捷键、触屏、可访问性。不要复制专有品牌资产。
+7. Test/observability：版本化 fixtures（固定、缺口、相同时间、多次修订、断流、超范围）、独立算术 oracle、prefix/replay parity、实际浏览器验证、真实16路性能复测。无数据许可不声称公共分发或长历史覆盖。TradingView 外部数值基准需合法样本；独立算法通过与外部等价分别记录。
+
+## 3. 实施顺序与验收门
+A 主工作区基座：原生时间图、HA实时投影、价格轴、颜色、每 pane 设置和保存恢复；旧版布局及 raw research 不回归。未实现类型不可伪装成可用菜单。
+B 完整时间图及导航：剩余时间图形，compare、历史分页、自定义周期/交易日历、指标管理；真实浏览器交互与数据对照。
+C 非时间图：统一事件转换器，Renko/Range/Kagi/P&F/Line Break/Tick；正式逐笔源、确定性历史及投影、事件索引与绘图映射；不把单归档演示认定为完成。
+D 专业结构图：Footprint/TPO/SVP 主图显示，价值区间、失衡、会话参数、精确方向及质量状态；历史覆盖与实时衔接。原表格保留为调试/证据工具。
+E 完整工作区操作：按官方工具目录逐项建立覆盖清单、指标实例及模板、绘图编辑、布局命名/同步、快捷键和移动端；功能矩阵逐项通过。
+F 最终验收：各类型实际切换、真实行情、绘图/指标/回放/保存恢复、断线重连、16图混合类型、性能（独立60 FPS目标）、外部合法数值对照。每项有证据/未验证原因；所有必要能力完成前不得宣布等价替代。
+
+## 4. 超越方向（属于本次目标）
+真实逐笔方向而非仅依赖下级周期推断（仅在数据有此字段时）；精确数据版本、可审计原始输入和结果；显式源与合成价格隔离；本地自托管及可导出工作区。每项必须通过对照验收才称超越。无需采购额外数据就能做的内部工作优先；数据权利、历史覆盖与外部对照仍如实记录。
+
+## 5. 发布
+使用当前 release 分支，增量交付；先本地测试、浏览器、生产测试、源包校验。只修改 charts 服务与文件，不动现有 polyease 主站、交易/钱包策略。每批验收更新本文件状态；整体等价是最终门，不因阶段交付而关闭。
