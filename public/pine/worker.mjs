@@ -36,7 +36,7 @@ export function parseDataset(text) {
   return { identity: { datasetId, source, symbol, timeframe, ...(tickSize===undefined?{}:{tickSize}) }, candles }
 }
 
-export function nativeIndicator(source) {
+export function nativeIndicator(source, {alertReplay=false}={}) {
   if (typeof source !== 'string' || source.length > LIMITS.sourceLength) {
     throw new Error('Pine source exceeds 16,384 characters.')
   }
@@ -52,7 +52,7 @@ export function nativeIndicator(source) {
   if (!/^\s*indicator\s*\(/.test(body)) {
     throw new Error('An indicator() declaration must be the first Pine statement.')
   }
-  if (/\b(?:import\s|(?:request|strategy|library)\s*\.|(?:strategy|library|alert|alertcondition)\s*\(|timeframe(?:_gaps)?\s*=)/.test(body)) {
+  if (/\b(?:import\s|(?:request|strategy|library)\s*\.|(?:strategy|library)\s*\(|timeframe(?:_gaps)?\s*=)/.test(body) || (!alertReplay && /\b(?:alert|alertcondition)\s*\(/.test(body))) {
     throw new Error('Imports, requests, timeframe overrides, alerts, and strategies are outside the local indicator scope.')
   }
   return { code, version: Number(version[1]) }
@@ -76,7 +76,8 @@ function numericPlots(plots, barCount) {
   return result
 }
 
-export async function runIndicator(engine, { source, dataset }, reportParse = () => {}) {
+export async function runIndicator(engine, { source, dataset, mode }, reportParse = () => {}) {
+  const alertReplay=mode==='alert-replay';
   let inputs
   try {
     inputs = parseDataset(dataset)
@@ -87,7 +88,7 @@ export async function runIndicator(engine, { source, dataset }, reportParse = ()
   let indicator
   let version
   try {
-    const native = nativeIndicator(source)
+    const native = nativeIndicator(source,{alertReplay})
     version = native.version
     indicator = new engine.Indicator(native.code)
     await indicator.resolveImports(null)
@@ -105,7 +106,20 @@ export async function runIndicator(engine, { source, dataset }, reportParse = ()
     const { identity, candles } = inputs
     const pine = new engine.PineTS(candles, identity.symbol, identity.timeframe)
     pine.setMaxLoops(1_000)
-    const { plots } = await pine.run(indicator)
+    if(alertReplay){
+      if(candles.some((r,i)=>r.closeTime>Date.now()||(i&&r.openTime!==candles[i-1].closeTime)))throw Error('Alert replay requires elapsed, continuous input bars')
+      pine.setAlertMode('all')
+    }
+    const { plots,alerts } = await pine.run(indicator)
+    let replay
+    if(alertReplay){
+      if(!Array.isArray(alerts)||alerts.length>10000)throw Error('Invalid or excessive alert output')
+      const events=alerts.map(e=>{
+        if(!['alert','alertcondition'].includes(e.type)||typeof e.id!=='string'||e.id.length>120||typeof e.message!=='string'||e.message.length>2048||!Number.isInteger(e.bar_index)||candles[e.bar_index]?.openTime!==e.time)throw Error('Invalid alert event')
+        return {type:e.type,id:e.id,message:e.message,title:e.title??null,frequency:e.freq??null,barIndex:e.bar_index,barOpen:e.time,barEndExclusive:candles[e.bar_index].closeTime}
+      })
+      replay={mode:'historical_all',delivery:'none',externalParity:'unverified',events,sourceSha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))),b=>b.toString(16).padStart(2,'0')).join('')}
+    }
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataset))
     return {
       parse: 'passed', execution: 'passed', version,
@@ -117,6 +131,7 @@ export async function runIndicator(engine, { source, dataset }, reportParse = ()
         lastOpen: candles.at(-1).openTime,
       },
       plots: numericPlots(plots, candles.length),
+      ...(alertReplay?{alertReplay:replay}:{}),
     }
   } catch (error) {
     return { parse: 'passed', execution: 'failed', error: String(error.message).slice(0, 500) }

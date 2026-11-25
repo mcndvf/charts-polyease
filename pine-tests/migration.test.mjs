@@ -244,3 +244,20 @@ test('bounded stop-limit entries prove trigger, fill and pending state independe
   assert.equal((await runNativeStrategy(engine,{source:make('long',14,15).replace('strategy.close("L")','strategy.close("WRONG")'),dataset})).parse,'failed')
  }
 })
+
+test('native v5/v6 historical alerts match hand-calculated events and preserve prefixes',async()=>{
+ const rows=JSON.parse(dataset).rows;
+ for(const v of [5,6]){
+  const source='//@version='+v+'\nindicator("Test")\nalertcondition(close > open, "Up", "Up candle")\nif close > open\n    alert("Up", alert.freq_once_per_bar_close)\nplot(close)';
+  const r=await runIndicator(engine,{source,dataset,mode:'alert-replay'});assert.equal(r.execution,'passed',r.error);
+  const expected=rows.flatMap((r,i)=>r.close>r.open?[['alertcondition',i,r.timestamp],['alert',i,r.timestamp]]:[]);
+  assert.deepEqual(r.alertReplay.events.map(e=>[e.type,e.barIndex,e.barOpen]),expected);
+  assert.equal(r.alertReplay.delivery,'none');assert.equal(r.alertReplay.sourceSha256.length,64)
+  for(let i=1;i<=rows.length;i++){
+   const prefix=await runIndicator(engine,{source,dataset:JSON.stringify({...JSON.parse(dataset),rows:rows.slice(0,i)}),mode:'alert-replay'});
+   assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(prefix.alertReplay.events,r.alertReplay.events.filter(e=>e.barIndex<i))
+  }
+  assert.equal((await runIndicator(engine,{source,dataset})).parse,'failed');
+  const gap=JSON.parse(dataset);gap.rows.splice(2,1);assert.equal((await runIndicator(engine,{source,dataset:JSON.stringify(gap),mode:'alert-replay'})).execution,'failed')
+ }
+});

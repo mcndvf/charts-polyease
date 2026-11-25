@@ -16,7 +16,7 @@
       <label for="dataset">Local OHLCV JSON</label>
       <input id="dataset" type="file" accept=".json,application/json" required>
       <p class="hint">Up to 2,000 bars and 512 KiB. Use the <a href="/pine/fixture.json" download>fixture file</a> as a template.</p>
-      <label for="mode">Mode</label><select id="mode"><option value="indicator">Indicator</option><option value="strategy">Strategy (market / single limit / stop)</option></select><label for="source">Pine source</label>
+      <label for="mode">Mode</label><select id="mode"><option value="indicator">Indicator</option><option value="alert-replay">Historical Pine alert replay (offline)</option><option value="strategy">Strategy (market / single limit / stop)</option></select><label for="source">Pine source</label>
       <textarea id="source" rows="9" maxlength="16384" spellcheck="false" required></textarea>
       <div class="actions">
         <button id="submit" type="submit">Run script</button>
@@ -32,13 +32,13 @@
         <dt>Parse</dt><dd id="parse">Not run</dd>
         <dt>Execution</dt><dd id="execution">Not run</dd>
         <dt>Indicator numerical verification</dt><dd id="numerical">Not run</dd>
-        <dt>Alerts</dt><dd>Unverified</dd>
+        <dt>Alerts</dt><dd id="alerts">Unverified</dd>
         <dt>Strategy fills</dt><dd id="fills">Unverified</dd>
       </dl>
       <pre id="output" hidden></pre>
       <button id="download" type="button" hidden>Download results JSON</button>
     </section>
-    <footer>PineTS is licensed under <a href="/pine/PineTS-LICENSE">AGPL-3.0-only</a>. Strategy results use PineTS bounded broker emulator, not verified TradingView parity. Supports long/short, literal fixed quantity, initial capital and percentage commission. Single literal limit or stop entry or exit supported for one trade. Market-only slippage supports integer ticks when the local dataset declares tickSize and prices align to its grid. Single market-entry bracket with explicit bar_index activation and literal stop/limit is supported only if OHLC determines the exit unambiguously. A single explicit stop-limit entry with later market close is supported when its OHLC sequence is unambiguous. Conditional-order slippage, custom timing and real orders are excluded. Pine compatibility is partial.</footer>
+    <footer>PineTS is licensed under <a href="/pine/PineTS-LICENSE">AGPL-3.0-only</a>. Strategy results use PineTS bounded broker emulator, not verified TradingView parity. Supports long/short, literal fixed quantity, initial capital and percentage commission. Single literal limit or stop entry or exit supported for one trade. Market-only slippage supports integer ticks when the local dataset declares tickSize and prices align to its grid. Single market-entry bracket with explicit bar_index activation and literal stop/limit is supported only if OHLC determines the exit unambiguously. A single explicit stop-limit entry with later market close is supported when its OHLC sequence is unambiguous. Conditional-order slippage, custom timing and real orders are excluded. Historical alert replay supports native alertcondition() and alert() with PineTS all-bar mode on elapsed continuous local bars. It does not send messages or establish realtime TradingView parity. Pine compatibility is partial.</footer>
   </main>
 </body>
 </html>
