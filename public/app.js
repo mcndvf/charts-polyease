@@ -420,13 +420,14 @@ function layoutLayerControls(m){
   }
  }
 }
-function closeLayerMenu(group){
- const button=group.querySelector('.chart-layer-menu-toggle'),menu=group.querySelector('.chart-layer-menu')
- if(button&&menu){menu.hidden=true;button.setAttribute('aria-expanded','false')}
+function setLayerMenuOpen(group,open){
+ const button=group.querySelector('.chart-layer-menu-toggle'),menu=group.layerMenu??group.querySelector('.chart-layer-menu')
+ if(button&&menu){menu.hidden=!open;button.setAttribute('aria-expanded',String(open));if(group.layerMenu)menu.parentElement.hidden=!open}
 }
+function closeLayerMenu(group){setLayerMenuOpen(group,false)}
 document.addEventListener('pointerdown',e=>{
  for(const group of document.querySelectorAll('.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded="true"])'))
-  if(!group.contains(e.target))closeLayerMenu(group)
+  if(!group.contains(e.target)&&!group.layerMenu?.parentElement.contains(e.target))closeLayerMenu(group)
 })
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape')return
@@ -436,7 +437,7 @@ document.addEventListener('keydown',e=>{
 // layer must not recreate the chart, reset its viewport or affect other panes.
 function updateLayerBar(m){
  const i=charts.indexOf(m);if(i<0)return
- const pane=state.panes[i],bar=m.layerBar,groups=new Map(),openPlots=new Set([...bar.querySelectorAll('.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded="true"])')].map(g=>g.dataset.plotId))
+ const pane=state.panes[i],bar=m.layerBar,groups=new Map(),openPlots=new Set([...m.el.querySelectorAll('.chart-layer-group:has(.chart-layer-menu-toggle[aria-expanded="true"])')].map(g=>g.dataset.plotId))
  const restricted=m.chart.observed||m.spec.type==='heikin'&&(!m.spec.haIndicators||m.spec.haIndicators==='off')
  function remove(kind,setting){
   const at=charts.indexOf(m);if(at<0)return
@@ -479,6 +480,7 @@ function updateLayerBar(m){
  }
  for(const setting of pane.compares??[])chip('compare',setting,comparisonLabel(setting),m.chart.observed||m.spec.type==='heikin'||setting.coin===pane.coin)
  const nodes=[]
+ m.layerHeader.replaceChildren();m.layerHeader.hidden=true;m.layerPanel.replaceChildren();m.layerPanel.hidden=true
  for(const [plotId,rows] of groups){
   const group=document.createElement('div');group.className='chart-layer-group';group.dataset.plotId=plotId
   if(rows.length===1)group.append(rows[0])
@@ -486,7 +488,17 @@ function updateLayerBar(m){
    const toggle=document.createElement('button');toggle.type='button';toggle.className='chart-layer-menu-toggle';toggle.textContent=uiText('图层')+' '+rows.length+' ▾'
    toggle.title=uiText('当前图表图层');toggle.setAttribute('aria-label',toggle.title+' '+rows.length);toggle.setAttribute('aria-expanded',String(openPlots.has(plotId)))
    const menu=document.createElement('div');menu.className='chart-layer-menu';menu.hidden=!openPlots.has(plotId);menu.append(...rows)
-   toggle.onclick=()=>{const open=menu.hidden;for(const g of document.querySelectorAll('.chart-layer-group'))closeLayerMenu(g);menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));layoutLayerControls(m)}
+   toggle.onclick=()=>{const open=menu.hidden;for(const g of document.querySelectorAll('.chart-layer-group'))closeLayerMenu(g);setLayerMenuOpen(group,open);layoutLayerControls(m)}
+   if(plotId==='candle_pane'){
+    // Main chart legends are canvas text: keep both the collapsed control and
+    // its expanded list outside the plot, rather than guessing text bounds.
+    group.classList.add('chart-layer-header-group');group.layerMenu=menu
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','16');icon.setAttribute('height','16');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.7');icon.setAttribute('aria-hidden','true')
+    const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d','M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5');icon.append(path);toggle.replaceChildren(icon,document.createTextNode(String(rows.length)))
+    group.append(toggle);m.layerHeader.append(group);m.layerHeader.hidden=false
+    m.layerPanel.append(menu);m.layerPanel.hidden=menu.hidden
+    continue
+   }
    group.append(toggle,menu)
   }
   nodes.push(group)
@@ -759,6 +771,7 @@ function render() {
     const focus=document.createElement('button');focus.type='button';focus.className='pane-focus';focus.textContent='⛶';focus.title=uiText('聚焦此图');focus.setAttribute('aria-label',focus.title);focus.onclick=e=>{e.stopPropagation();toggleFocus(i)}
     head.append(periodControl,group,focus)
     const more=document.createElement('button');more.type='button';more.className='pane-more';more.textContent='⋯';more.setAttribute('aria-label',uiText('图表操作'));more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();workspaceUX?.showContext(r.right-180,r.bottom,i)};head.append(more)
+    const layerHeader=document.createElement('div');layerHeader.className='chart-layer-header';layerHeader.hidden=true;head.append(layerHeader)
     const canvas = document.createElement('div')
     canvas.className = 'canvas'
     canvas.tabIndex=0;canvas.setAttribute('aria-label',uiText('图表操作'))
@@ -767,7 +780,7 @@ function render() {
     canvas.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();lastObjectContext=null;const r=canvas.getBoundingClientRect();workspaceUX?.showContext(r.left+20,r.top+20,i)}})
     const body=document.createElement('div');body.className='chart-body'
     const axisRails=document.createElement('div');axisRails.className='independent-axes'
-    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);el.append(head,body)
+    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);const layerPanel=document.createElement('div');layerPanel.className='chart-layer-panel';layerPanel.hidden=true;el.append(head,layerPanel,body)
     const resizeHandle=document.createElement('button');resizeHandle.className='pane-resize';resizeHandle.type='button';resizeHandle.textContent='◢';resizeHandle.title=uiText('独立调整此图尺寸');resizeHandle.setAttribute('aria-label',resizeHandle.title);resizeHandle.hidden=true;el.append(resizeHandle)
     let sizeDrag=null
     const setPaneSize=(width,height)=>{
@@ -799,7 +812,7 @@ function render() {
     if(observed){pane.eventDrawings??={};records=pane.eventDrawings[observedKey(market(pane.coin).id,pane.chart)]??=[]}
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
-    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle,layerBar }
+    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle,layerBar,layerHeader,layerPanel }
     charts.push(mounted)
     mountComparisons(mounted,pane,i)
     el.addEventListener('pointerdown', () => {if(active!==i)selectPane(i)})

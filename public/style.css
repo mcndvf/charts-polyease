@@ -379,3 +379,14 @@ body.mobile-workspace .chart-layer button{min-height:32px}
 body.mobile-workspace .chart-layer-visibility,body.mobile-workspace .chart-layer-remove{min-width:34px}
 body.mobile-workspace .chart-layer-title{font-size:11px}
 body.mobile-workspace .chart-layer-menu-toggle{min-height:32px}
+
+/* The folded main-chart entry is in the existing title row. Its temporary
+   expanded list is in normal flow, never painted over canvas text. */
+.chart-layer-header{flex:none;display:flex;align-items:center;min-width:0}
+.chart-layer-header-group{position:static;width:auto;display:flex}
+.chart-layer-header-group .chart-layer-menu-toggle{display:flex;align-items:center;gap:3px;min-height:24px;padding:1px 5px;line-height:1;font-variant-numeric:tabular-nums}
+.chart-layer-header-group .chart-layer-menu-toggle svg{flex:none}
+.chart-layer-panel{display:flex;justify-content:flex-end;flex:0 1 auto;min-height:0;max-height:min(132px,22dvh);padding:3px 5px;border-bottom:1px solid var(--line);overflow:auto;background:var(--panel)}
+.chart-layer-panel .chart-layer-menu{position:static;max-height:none!important;width:min(100%,280px);min-width:0;overflow:visible;box-shadow:none;padding:0;border:0}
+.chart-layer-panel .chart-layer{flex:none}
+body.mobile-workspace .chart-layer-header-group .chart-layer-menu-toggle{min-height:30px;min-width:34px}

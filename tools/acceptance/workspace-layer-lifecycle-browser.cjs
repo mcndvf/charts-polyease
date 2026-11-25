@@ -17,15 +17,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const layers=()=>p.locator('#charts .pane.selected .chart-layer')
  const activate=async(row,selector)=>{
   const group=row.locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," chart-layer-group ")]')
-  const toggle=group.locator('.chart-layer-menu-toggle')
+  const toggle=await group.count()?group.locator('.chart-layer-menu-toggle'):p.locator('#charts .pane.selected .chart-layer-header-group .chart-layer-menu-toggle')
   if(await toggle.count()&&await toggle.getAttribute('aria-expanded')==='false')await toggle[desktop?'click':'tap']()
+  if(await row.locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," chart-layer-panel ")]').count()){
+   await p.waitForFunction(()=>{
+    const pane=document.querySelector('#charts .pane.selected'),panel=pane.querySelector('.chart-layer-panel'),body=pane.querySelector('.chart-body'),menu=panel.querySelector('.chart-layer-menu')
+    return !panel.hidden&&menu.getBoundingClientRect().top>=pane.querySelector('.paneHeader').getBoundingClientRect().bottom-1&&panel.getBoundingClientRect().bottom<=body.getBoundingClientRect().top+1
+   })
+  }
   await row.locator(selector)[desktop?'click':'tap']()
  }
  const positioned=()=>p.waitForFunction(()=>{
   const canvas=document.querySelector('#charts .pane.selected .canvas'),chart=window.__charts?.get(canvas),bar=canvas?.querySelector('.chart-layers')
   if(!bar||!chart)return false
   const rect=canvas.getBoundingClientRect(),header=canvas.closest('.pane').querySelector('.paneHeader').getBoundingClientRect(),body=canvas.parentElement.getBoundingClientRect()
-  if(getComputedStyle(bar).position!=='absolute'||Math.abs(body.top-header.bottom)>1||Math.abs(bar.getBoundingClientRect().height-rect.height)>1)return false
+  const panel=canvas.closest('.pane').querySelector('.chart-layer-panel'),entry=canvas.closest('.pane').querySelector('.chart-layer-header-group .chart-layer-menu-toggle')
+  if(getComputedStyle(bar).position!=='absolute'||Math.abs(body.top-(panel.hidden?header.bottom:panel.getBoundingClientRect().bottom))>1||(!bar.hidden&&Math.abs(bar.getBoundingClientRect().height-rect.height)>1))return false
+  if(entry){const r=entry.getBoundingClientRect();if(r.width<1||r.right>header.right+1||r.top<header.top-1||r.bottom>header.bottom+1||r.bottom>body.top)return false}
   for(const group of bar.querySelectorAll('.chart-layer-group')){
    const plot=chart.getDom(group.dataset.plotId,'main')?.getBoundingClientRect(),control=group.querySelector('.chart-layer-menu-toggle')??group.querySelector('.chart-layer'),r=control.getBoundingClientRect()
    if(!plot||r.width<=0||r.height<=0||Math.abs(r.top-plot.top-3)>1.5||Math.abs(r.right-plot.right+3)>1.5||r.left<plot.left-1||r.bottom>plot.bottom+2)return false
@@ -56,8 +64,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  assert.equal(await groups.count(),2)
  assert.equal(await groups.filter({has:p.locator('.chart-layer-menu-toggle')}).count(),1)
  assert.equal(await p.locator('#charts .pane.selected .chart-layer-menu').isVisible(),false)
+ const checkTextSafe=async()=>{
+  const toggle=p.locator('#charts .pane.selected .chart-layer-header-group .chart-layer-menu-toggle')
+  const canvas=p.locator('#charts .pane.selected .canvas'),before=await canvas.boundingBox()
+  await toggle[desktop?'click':'tap']();await positioned()
+  const panel=await p.locator('#charts .pane.selected .chart-layer-panel').boundingBox(),expanded=await canvas.boundingBox()
+  assert.ok(panel&&panel.y+panel.height<=expanded.y+1)
+  await toggle[desktop?'click':'tap']();await positioned()
+  const after=await canvas.boundingBox();assert.ok(Math.abs(after.height-before.height)<2)
+ }
  const sizes=desktop?[[1440,900],[1024,768]]:[[320,568],[390,844],[768,1024],[844,390]]
- for(const [width,height] of sizes){await p.setViewportSize({width,height});await positioned();console.log('POSITION PASS',width,height)}
+ for(const [width,height] of sizes){await p.setViewportSize({width,height});await positioned();await checkTextSafe();console.log('POSITION AND NO TEXT OVERLAP PASS',width,height)}
  await p.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await positioned()
 
  await activate(layers().nth(1),'.chart-layer-title');await p.locator('#dialogBody input[type=text]').fill('7');await p.locator('#confirm')[desktop?'click':'tap']()
