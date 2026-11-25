@@ -4,7 +4,7 @@ export const workspaceKey = 'charts-v1'
 export const workspaceLimit = 256 * 1024
 
 const indicators = new Set([
-  'AO', 'ATR', 'AVP', 'BBI', 'BIAS', 'BOLL', 'BRAR', 'CCI', 'CR', 'DMA', 'DMI',
+  'HMA', 'SUPERTREND', 'ICHIMOKU', 'KELTNER', 'MFI', 'ADX', 'AO', 'ATR', 'AVP', 'BBI', 'BIAS', 'BOLL', 'BRAR', 'CCI', 'CR', 'DMA', 'DMI',
   'EMA', 'EMV', 'KDJ', 'KLINE_SMA', 'MA', 'MACD', 'MTM', 'OBV', 'PSY', 'PVT',
   'WMA', 'DONCHIAN', 'STOCH', 'VWAP', 'ROC', 'RSI', 'SAR', 'SMA', 'TRIX', 'VOL', 'VR', 'WR',
 ])

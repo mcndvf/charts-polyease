@@ -13,7 +13,7 @@ try{
  registerSharedIndicators(klinecharts);chart=klinecharts.init($('trigger-chart'),{styles:'dark',timezone:'UTC'});
  if(x.verified&&e.rule.indicator!=='close'){
   const spec=chartIndicator({name:e.rule.indicator,calcParams:e.rule.params,interval},true);
-  if(['MA','SMA','EMA','WMA','BOLL','DONCHIAN','VWAP','BBI','SAR','AVP'].includes(e.rule.indicator))chart.createIndicator(spec,true,{id:'candle_pane'});
+  if(['MA','SMA','EMA','WMA','BOLL','DONCHIAN','VWAP','BBI','SAR','AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(e.rule.indicator))chart.createIndicator(spec,true,{id:'candle_pane'});
   else chart.createIndicator(spec,false);
  }
  chart.applyNewData(rows,false);

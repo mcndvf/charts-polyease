@@ -1,4 +1,4 @@
-export const INDICATOR_VERSION = '1.5.0'
+export const INDICATOR_VERSION = '1.6.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -36,6 +36,12 @@ export const indicatorDefinitions = Object.freeze({
   PVT: definition('pvt', 'PVT (KLineChart legacy divisor)', [], 0, 0),
   CR: definition('cr', 'CR (KLineChart legacy ratio)', [26,10,20,40,60], 5, 5),
   EMV: definition('emv', 'EMV (KLineChart legacy volume scale)', [14,9], 2, 2),
+  HMA: definition('hma', 'Hull MA (floor half, rounded square root)', [20], 1),
+  SUPERTREND: definition('supertrend', 'Supertrend (Wilder ATR)', [10,3], 2, 2),
+  ICHIMOKU: definition('ichimoku', 'Ichimoku (causal aligned cloud)', [9,26,52,26], 4, 4),
+  KELTNER: definition('keltner', 'Keltner (EMA close / Wilder ATR)', [20,10,2], 3, 3),
+  MFI: definition('mfi', 'Money Flow Index (HLC3 × base volume)', [14], 1),
+  ADX: definition('adx', 'ADX (independent DI / ADX periods)', [14,14], 2, 2),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
 })
 
@@ -92,10 +98,75 @@ function rsiValues(closes, period) {
   })
 }
 
+function weighted(values,n){
+  return values.map((_,i)=>{
+    if(i+1<n)return undefined
+    const window=values.slice(i-n+1,i+1)
+    return window.every(Number.isFinite)?window.reduce((a,b,j)=>a+b*(j+1),0)/(n*(n+1)/2):undefined
+  })
+}
+function ranges(rows){
+ return rows.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-rows[i-1].close),Math.abs(r.low-rows[i-1].close)):r.high-r.low)
+}
+function midpointRange(rows,n){
+ return rows.map((_,i)=>{
+  if(i+1<n)return undefined
+  const w=rows.slice(i-n+1,i+1)
+  return (Math.max(...w.map(x=>x.high))+Math.min(...w.map(x=>x.low)))/2
+ })
+}
 function calculateSegment(rows, kind, params) {
   const result = rows.map(() => ({}))
   const closes = rows.map(row => row.close)
   const volumes = rows.map(row => row.volume)
+  if(kind==='hma'){
+    const n=params[0],half=weighted(closes,Math.max(1,Math.floor(n/2))),full=weighted(closes,n)
+    return weighted(full.map((v,i)=>v===undefined?undefined:2*half[i]-v),Math.max(1,Math.round(Math.sqrt(n)))).map(p0=>({p0}))
+  }
+  if(kind==='keltner'){
+    const [n,m,k]=params,mid=average(closes,n,2/(n+1)),atr=average(ranges(rows),m,1/m)
+    return rows.map((_,i)=>mid[i]===undefined||atr[i]===undefined?{}:{middle:mid[i],upper:mid[i]+k*atr[i],lower:mid[i]-k*atr[i]})
+  }
+  if(kind==='supertrend'){
+    const [n,k]=params,atr=average(ranges(rows),n,1/n)
+    let upper,lower,direction=-1
+    return rows.map((r,i)=>{
+      if(atr[i]===undefined)return {}
+      const mid=(r.high+r.low)/2,u=mid+k*atr[i],l=mid-k*atr[i]
+      if(upper===undefined){upper=u;lower=l}
+      else{
+        const previous=rows[i-1].close
+        upper=u<upper||previous>upper?u:upper
+        lower=l>lower||previous<lower?l:lower
+        if(direction<0&&r.close>upper)direction=1
+        else if(direction>0&&r.close<lower)direction=-1
+      }
+      return {supertrend:direction>0?lower:upper,direction}
+    })
+  }
+  if(kind==='ichimoku'){
+    const [n,m,k,shift]=params,conversion=midpointRange(rows,n),base=midpointRange(rows,m),spanB=midpointRange(rows,k)
+    const spanA=conversion.map((v,i)=>v===undefined||base[i]===undefined?undefined:(v+base[i])/2)
+    // Cloud value at the current timestamp comes only from earlier data.
+    // Projection and backward Chikou are deliberately not research fields.
+    return rows.map((_,i)=>({conversion:conversion[i],base:base[i],cloudA:spanA[i-shift],cloudB:spanB[i-shift]}))
+  }
+  if(kind==='mfi'){
+    const n=params[0],tp=rows.map(r=>(r.high+r.low+r.close)/3)
+    const p=average(tp.map((v,i)=>i? (v>tp[i-1]?v*volumes[i]:0):undefined),n)
+    const q=average(tp.map((v,i)=>i? (v<tp[i-1]?v*volumes[i]:0):undefined),n)
+    return p.map((v,i)=>({p0:v===undefined?undefined:q[i]===0?(v===0?50:100):100-100/(1+v/q[i])}))
+  }
+  if(kind==='adx'){
+    const [n,m]=params,tr=ranges(rows);tr[0]=undefined
+    const plus=rows.map((r,i)=>{if(!i)return undefined;const u=r.high-rows[i-1].high,d=rows[i-1].low-r.low;return u>0&&u>d?u:0})
+    const minus=rows.map((r,i)=>{if(!i)return undefined;const u=r.high-rows[i-1].high,d=rows[i-1].low-r.low;return d>0&&d>u?d:0})
+    const t=average(tr,n,1/n),p=average(plus,n,1/n),q=average(minus,n,1/n)
+    const di=rows.map((_,i)=>t[i]===undefined?{}:{pdi:t[i]===0?0:100*p[i]/t[i],mdi:t[i]===0?0:100*q[i]/t[i]})
+    const dx=di.map(x=>x.pdi===undefined?undefined:x.pdi+x.mdi===0?0:100*Math.abs(x.pdi-x.mdi)/(x.pdi+x.mdi))
+    const adx=average(dx,m,1/m)
+    return di.map((x,i)=>({...x,adx:adx[i]}))
+  }
   if (kind === 'macd') {
     const [fast, slow, signalPeriod] = params
     const fastValues = average(closes, fast, 2 / (fast + 1))
@@ -330,6 +401,9 @@ export function calculateIndicator(rows, name, params, interval) {
 
 function figures(kind, params) {
   if (['avp','pvt','cr','emv'].includes(kind)) return ({avp:['avp'],pvt:['pvt'],cr:['cr','ma1','ma2','ma3','ma4'],emv:['emv','maEmv']})[kind].map(key=>({key,title:key+': ',type:'line'}))
+  if (kind === 'supertrend') return [{key:'supertrend',title:'ST: ',type:'line'},{key:'direction',title:'Direction: ',type:'none'}]
+  if (kind === 'ichimoku') return ['conversion','base','cloudA','cloudB'].map(key=>({key,title:key+': ',type:'line'}))
+  if (kind === 'adx') return ['pdi','mdi','adx'].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'sar') return [{key:'sar',title:'SAR: ',type:'circle'}]
   if (['brar','dmi','kdj','vr'].includes(kind)) return ({brar:['br','ar'],dmi:['pdi','mdi','adx','adxr'],kdj:['k','d','j'],vr:['vr','maVr']})[kind].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'dma'||kind === 'trix') return (kind==='dma'?['dma','ama']:['trix','maTrix']).map(key=>({key,title:key+': ',type:'line'}))
@@ -341,7 +415,7 @@ function figures(kind, params) {
     { key: 'signal', title: 'Signal: ', type: 'line' },
     { key: 'histogram', title: 'Histogram: ', type: 'bar', baseValue: 0 },
   ]
-  if (kind === 'boll' || kind === 'donchian') return ['upper','middle','lower'].map(key=>({key,title:key+': ',type:'line'}))
+  if (kind === 'boll' || kind === 'donchian' || kind === 'keltner') return ['upper','middle','lower'].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'stoch') return ['k','d'].map(key=>({key,title:key.toUpperCase()+': ',type:'line'}))
   if (kind === 'obv' || kind === 'vwap') return [{key:'p0',title:kind.toUpperCase()+': ',type:'line'}]
   const lines = params.map((period, i) => ({ key: `p${i}`, title: `${period}: `, type: 'line' }))

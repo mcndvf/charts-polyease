@@ -190,7 +190,7 @@ function selectPane(i) {
 
 function addIndicator(mounted, setting) {
   const spec = chartIndicator({ ...setting, interval: mounted.interval })
-  const main = ['MA', 'EMA', 'SMA', 'BOLL', 'SAR', 'BBI', 'KLINE_SMA', 'WMA', 'DONCHIAN', 'VWAP', 'AVP'].includes(setting.name)
+  const main = ['MA', 'EMA', 'SMA', 'BOLL', 'SAR', 'BBI', 'KLINE_SMA', 'WMA', 'DONCHIAN', 'VWAP', 'AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
   mounted.chart.createIndicator(spec, main, main ? { id: 'candle_pane' } : undefined)
 }
 
