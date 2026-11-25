@@ -1,5 +1,5 @@
 import { runInWorker, fileBytes } from './client.mjs'
-import { fixtureScript, verifyFixture } from './verification.mjs'
+import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
 
 const byId = id => document.getElementById(id)
 const editor = byId('source')
@@ -14,6 +14,7 @@ byId('mode').onchange=()=>{editor.value=byId('mode').value==='strategy'?sampleSt
 async function run(fixture) {
   byId('submit').disabled = true
   byId('verify').disabled = true
+  byId('verify-extended').disabled = true
   status.textContent = 'Running…'
   output.hidden = true
   download.hidden = true
@@ -37,10 +38,10 @@ async function run(fixture) {
       }
     }
 
-    const result = await runInWorker({ source: fixture ? fixtureScript : editor.value, dataset, mode: fixture ? "indicator":byId("mode").value })
+    const result = await runInWorker({ source: fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value, dataset, mode: fixture ? "indicator":byId("mode").value })
     byId('parse').textContent = result.parse
     byId('execution').textContent = result.execution
-    const checks = fixture && result.execution === 'passed' ? verifyFixture(dataset, result.plots) : []
+    const checks = fixture && result.execution === 'passed' ? (fixture==='extended'?verifyExtended:verifyFixture)(dataset, result.plots) : []
     if (checks.length) {
       byId('numerical').textContent = checks.map(check =>
         `${check.name} ${check.passed ? 'passed' : 'failed'} (${check.bars} bars, ${check.mismatches} mismatches)`).join(' · ')
@@ -72,6 +73,7 @@ async function run(fixture) {
   } finally {
     byId('submit').disabled = false
     byId('verify').disabled = false
+    byId('verify-extended').disabled = false
   }
 }
 
@@ -80,6 +82,7 @@ byId('run').addEventListener('submit', event => {
   void run(false)
 })
 byId('verify').addEventListener('click', () => void run(true))
+byId('verify-extended').addEventListener('click',()=>void run('extended'))
 download.addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' }))
   const link = document.createElement('a')

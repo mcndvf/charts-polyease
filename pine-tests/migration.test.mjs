@@ -160,3 +160,13 @@ test('native long and short with fixed qty and percent costs match hand calculat
   for(const bad of [src.replace('commission_value=0.1','commission_value=0.1, slippage=1'),src.replace('default_qty_value=2','default_qty_value=close'),src.replace('strategy.fixed','strategy.percent_of_equity'),src.replace('commission_value=0.1','commission_value=0.1, commission_value=0.2')])assert.equal((await runNativeStrategy(engine,{source:bad,dataset})).parse,'failed')
  }
 })
+
+test('extended v5 and v6 fixture checks ten series with timestamps and warm-up',async()=>{
+ const {extendedFixtureScript,verifyExtended}=await import('../public/pine/verification.mjs');
+ for(const version of [5,6]){
+  const r=await runIndicator(engine,{source:extendedFixtureScript.replace('version=6','version='+version),dataset});assert.equal(r.execution,'passed',r.error);
+  const checks=verifyExtended(dataset,r.plots);assert.equal(checks.length,10);assert.ok(checks.every(x=>x.passed),JSON.stringify(checks));
+  r.plots.find(p=>p.title==='BOLL upper').points.at(-1).value+=0.01;
+  assert.equal(verifyExtended(dataset,r.plots).find(x=>x.name==='BOLL upper').passed,false);
+ }
+})
