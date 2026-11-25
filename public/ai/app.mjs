@@ -1,11 +1,47 @@
 import {CURRENCIES,observations} from '../macro/data.mjs';
 import {cryptoResearch} from './crypto.mjs';
 import {calculate,OPERATIONS} from './engine.mjs';
+import {loadStudy,runStudy,STUDY_OPERATIONS} from './study.mjs';
+import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 const $=id=>document.getElementById(id);
+let study=null,studyResult=null,revision=0;
+function studyTable(headers,rows){
+ const table=document.createElement('table'),thead=document.createElement('thead'),tbody=document.createElement('tbody');
+ const makeRow=(tag,values)=>{const row=document.createElement('tr');for(const v of values){const cell=document.createElement(tag);cell.textContent=v??'—';row.append(cell)}return row};
+ thead.append(makeRow('th',headers));for(const row of rows)tbody.append(makeRow('td',row));table.append(thead,tbody);$('study-table').replaceChildren(table)
+}
+
+for(const [key,d] of Object.entries(indicatorDefinitions))if(key!=='MA')$('study-indicator').add(new Option(d.title,key));
+$('study-indicator').value='RSI';
+function fields(reset=false){
+ const key=$('study-indicator').value;
+ if(reset)$('study-params').value=(indicatorDefinitions[key]?.params??[]).join(',');
+ $('study-params').disabled=key==='close'||indicatorDefinitions[key]?.max===0;
+ const prev=$('study-field').value;
+ try{const names=indicatorFields(key,params());$('study-field').replaceChildren(...names.map(x=>new Option(x,x)));if(names.includes(prev))$('study-field').value=prev;$('study-params').setCustomValidity('')}
+ catch(e){$('study-field').replaceChildren();$('study-params').setCustomValidity(e.message)}
+}
+function params(){return $('study-params').value.trim()?$('study-params').value.split(',').map(Number):[]}
+$('study-indicator').onchange=()=>fields(true);$('study-params').oninput=()=>fields();fields();
+$('study-file').onchange=async e=>{const id=++revision;study=studyResult=null;$('study-table').replaceChildren();$('study-export').disabled=true;$('result').textContent='';$('meta').textContent='';try{const f=e.target.files[0];if(!f||f.size>8e6)throw Error('请选择8 MB以内文件');const x=await loadStudy(await f.text());if(id!==revision)return;study=x;$('study-status').textContent=x.snapshots.length+' 个资产 · '+new Date(x.availableFromMs).toISOString()+' · SHA-256 '+x.hash}catch(e){if(id===revision)$('study-status').textContent=e.message}};
+$('study-export').onclick=()=>{if(!studyResult||!study)return;const url=URL.createObjectURL(new Blob([JSON.stringify({raw_input:study.raw,report:studyResult},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='charts-ai-study.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+
 for(const c of CURRENCIES)$('currency').add(new Option(c,c));
-$('source').onchange=()=>{const crypto=$('source').value==='crypto';$('ecb-currency').hidden=crypto;$('crypto-coin').hidden=$('crypto-period').hidden=!crypto;$('result').textContent='';$('meta').textContent='';$('status').textContent='';};
-$('plan').onclick=async()=>{$('plan').disabled=true;$('op').value='';$('plan-status').textContent='AI 规划中…';try{const r=await fetch('/gateway/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('AI 暂不可用 HTTP '+r.status);const p=await r.json();if(OPERATIONS.includes(p.op))$('op').value=p.op;$('plan-status').textContent=p.model+' · '+(p.op==='unknown'?'无法识别；可手动选择':'请核对查询类型，再确认执行')}catch(e){$('plan-status').textContent=e.message}finally{$('plan').disabled=false}};
-$('execute').onclick=async()=>{const op=$('op').value,c=$('currency').value,n=$('window').valueAsNumber;$('execute').disabled=true;$('result').textContent='';$('meta').textContent='';$('status').textContent='查询中…';try{
+$('source').onchange=()=>{const crypto=$('source').value==='crypto',local=$('source').value==='local';$('ecb-currency').hidden=crypto||local;$('crypto-coin').hidden=$('crypto-period').hidden=!crypto;$('local-study').hidden=!local;studyResult=null;$('study-table').replaceChildren();$('study-export').disabled=true;$('result').textContent='';$('meta').textContent='';$('status').textContent='';};
+$('plan').onclick=async()=>{$('plan').disabled=true;$('op').value='';$('plan-status').textContent='AI 规划中…';try{const r=await fetch('/gateway/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('AI 暂不可用 HTTP '+r.status);const p=await r.json();if([...OPERATIONS,...STUDY_OPERATIONS].includes(p.op))$('op').value=p.op;$('plan-status').textContent=p.model+' · '+(p.op==='unknown'?'无法识别；可手动选择':'请核对查询类型，再确认执行')}catch(e){$('plan-status').textContent=e.message}finally{$('plan').disabled=false}};
+$('execute').onclick=async()=>{const op=$('op').value,c=$('currency').value,n=$('window').valueAsNumber;$('execute').disabled=true;$('study-table').replaceChildren();$('result').textContent='';$('meta').textContent='';$('status').textContent='查询中…';try{
+ if($('source').value==='local'){
+  studyResult=null;$('study-export').disabled=true;
+  const settings=op==='screen'?{indicator:$('study-indicator').value,params:params(),field:$('study-field').value,op:$('study-op').value,threshold:$('study-op').value==='all'?null:$('study-threshold').valueAsNumber,direction:$('study-dir').value}:{strategyFamily:$('study-family').value,capital:$('study-capital').valueAsNumber,trainBars:$('study-train').valueAsNumber,testBars:$('study-test').valueAsNumber,feeBps:$('study-fee').valueAsNumber,slippageBps:$('study-slip').valueAsNumber,stopPct:0,targetPct:0,ambiguity:'reject'};
+  studyResult=runStudy(study,op,settings);
+  const {result}=studyResult;
+  if(op==='screen')studyTable(['市场','周期','筛选值'],result.matches.map(x=>[x.market,x.period,x.value===null?'缺失':x.value]));
+  else studyTable(['样本外窗口','策略收益','买入持有收益'],result.folds.map(f=>[f.fold,(f.strategy.totalReturn*100).toFixed(2)+'%',(f.benchmark.totalReturn*100).toFixed(2)+'%']));
+
+  $('result').textContent=JSON.stringify(op==='screen'?result:{oos:result.oos,folds:result.folds.map(f=>({fold:f.fold,test:f.test,strategyReturn:f.strategy.totalReturn,benchmarkReturn:f.benchmark.totalReturn})),selections:result.selections},null,2);
+  $('meta').textContent=studyResult.limitations+' · SHA-256 '+study.hash;
+  $('status').textContent='确定性计算完成；完整底层记录可导出';$('study-export').disabled=false;return;
+ }
  if($('source').value==='crypto'){
   const x=await cryptoResearch({coin:$('coin').value,period:$('period').value,n,op});
   $('result').textContent=JSON.stringify(x.result,null,2);$('meta').textContent=x.source+' · '+x.period+' · '+x.retrievedAt+' · SHA-256 '+x.sha256+' · 排除进行中 '+x.excludedOpen+' · '+x.semantics;

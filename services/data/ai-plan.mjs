@@ -1,6 +1,7 @@
 import {OPERATIONS} from '../../public/ai/engine.mjs';
-const allowed=new Set([...OPERATIONS,'unknown']);
-const system='Map the question to a financial data operation. Output JSON with op only. Operations: latest = latest value or current value; change = change between first and last observations; range = highest and lowest values; drawdown = maximum peak to trough decline; volatility = standard deviation of returns; trend = linear trend slope; unknown = unsupported question. Never answer with a number. Examples: current rate -> latest; 现在的汇率是多少 -> latest; 涨了多少 -> change; 过去最高最低 -> range; 最大回撤 -> drawdown; 波动率 -> volatility; 趋势斜率 -> trend.';
+import {STUDY_OPERATIONS} from '../../public/ai/study.mjs';
+const allowed=new Set([...OPERATIONS,...STUDY_OPERATIONS,'unknown']);
+const system='Map the question to a financial data operation. Output JSON with op only. Operations: latest = latest value or current value; change = change between first and last observations; range = highest and lowest values; drawdown = maximum peak to trough decline; volatility = standard deviation of returns; trend = linear trend slope; screen = rank or filter assets by indicator; backtest = historical walk-forward strategy test; unknown = unsupported question. Never answer with a number. Examples: current rate -> latest; 现在的汇率是多少 -> latest; 涨了多少 -> change; 过去最高最低 -> range; 最大回撤 -> drawdown; 波动率 -> volatility; 趋势斜率 -> trend; 按 RSI 筛选资产 -> screen; 样本外回测 -> backtest.';
 const schema={type:'object',properties:{op:{type:'string',enum:[...allowed]}},required:['op'],additionalProperties:false};
 export const MODEL='Qwen2.5-0.5B-Instruct-Q4_K_M';
 export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
@@ -16,7 +17,7 @@ export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
    if(!r.ok)throw Error('ai_unavailable');const raw=await r.json();
    const plan=JSON.parse(raw.choices?.[0]?.message?.content??'null');
    if(!plan||Object.keys(plan).length!==1||!allowed.has(plan.op))throw Error('invalid_plan');
-   return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations or browser-direct completed Crypto candle closes; market and window selected by user'};
+   return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations or browser-direct completed Crypto candle closes; or local multi-asset screening and walk-forward backtest; market and window selected by user'};
   }finally{active=false}
  }
 }
