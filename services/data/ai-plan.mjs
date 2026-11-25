@@ -15,7 +15,7 @@ export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
    if(!r.ok)throw Error('ai_unavailable');const raw=await r.json();
    const plan=JSON.parse(raw.choices?.[0]?.message?.content??'null');
    if(!plan||Object.keys(plan).length!==1||!allowed.has(plan.op))throw Error('invalid_plan');
-   return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations; currency and window selected by user'};
+   return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations or browser-direct completed Crypto candle closes; market and window selected by user'};
   }finally{active=false}
  }
 }
