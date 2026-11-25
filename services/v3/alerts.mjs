@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {stabilityFields} from '../../public/v3/stability.mjs';
-import {evaluateRule,transition,periods,drawingOperand} from '../../public/v3/rules.mjs';
+import {evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
 import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mjs';
@@ -9,30 +9,12 @@ import {recoverClosedWindows,freezeRecoveryInputs,fullyKnown} from './recovery.m
 import {createDataSession} from '../../public/v3/data-session.mjs';
 export function validateRule(rule,{localContext=false}={}){
  if(rule?.evaluationMode!=='confirmed')throw Error('confirmed_only');
- let nodes=0;
- function operand(x){
-  if(!x||typeof x!=='object')throw Error('invalid_operand');
-  if(x.market!==undefined&&(x.market!=='BTC'||!['close','volume','indicator'].includes(x.kind)))throw Error('invalid_reference_market');
-  if(x.kind==='stability'){if(!localContext||!Object.hasOwn(stabilityFields,x.field)||!Number.isFinite(x.maxAge)||x.maxAge<1000||x.maxAge>86400000)throw Error('private_context_not_supported');return}
-  if(x.kind==='constant'){if(!Number.isFinite(x.value))throw Error('invalid_constant');return}
-  if(['funding','openInterest','basis'].includes(x.kind)){if(!Number.isFinite(x.maxAge)||x.maxAge<1000||x.maxAge>3600000)throw Error('invalid_funding_age');return}
-  if(!Object.hasOwn(periods,x.period))throw Error('invalid_period');
-  if(x.scale!==undefined&&(!Number.isFinite(x.scale)||x.scale<=0||x.scale>10000))throw Error('invalid_scale');
-  if(x.kind==='indicator'){const p=indicatorParams(x.name,x.params);if(p.some(v=>v>500)||!indicatorFields(x.name,p).includes(x.field))throw Error('invalid_indicator')}
-  else if(x.kind==='drawing')drawingOperand(x.geometry,x.period);
-  else if(!['close','volume'].includes(x.kind))throw Error('invalid_operand');
- }
- function visit(n,depth){
-  if(++nodes>30||depth>5||!n)throw Error('invalid_expression');
-  if(['and','or','not'].includes(n.op)){
-   if(!Array.isArray(n.children)||!n.children.length||(n.op==='not'&&n.children.length!==1))throw Error('invalid_children');
-   n.children.forEach(x=>visit(x,depth+1));return;
-  }
-  if(!['gt','gte','lt','lte','crossUp','crossDown'].includes(n.op))throw Error('invalid_operator');
-  operand(n.left);operand(n.right);
-  if(n.op.startsWith('cross')&&(!n.left.period||!(n.right.kind==='constant'||(n.left.period===n.right.period&&n.left.market===n.right.market))))throw Error('invalid_cross');
- }
- visit(rule.expression,0);return rule;
+ validateExpression(rule.expression,{localContext});
+ function check(n){if(n.children)n.children.forEach(check);else for(const x of [n.left,n.right,...(n.op==='between'?[n.upper]:[])]){
+  if(x.kind==='stability'&&!Object.hasOwn(stabilityFields,x.field))throw Error('private_context_not_supported');
+  if(['funding','openInterest','basis'].includes(x.kind)&&x.maxAge<1000)throw Error('invalid_context_age');
+ }}
+ check(rule.expression);return rule;
 }
 export function attachV3Alerts(db){
  db.exec(`

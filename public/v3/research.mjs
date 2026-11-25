@@ -1,4 +1,4 @@
-import {periods,evaluateRule,transition,ENGINE_VERSION} from './rules.mjs';
+import {periods,evaluateRule,transition,ENGINE_VERSION,confirmedBarsAsOf} from './rules.mjs';
 export function eventStudy(events,bars,period,horizons=[4,24]){
  const interval=periods[period];if(!interval)throw Error('Invalid period');
  const byTime=new Map(bars.filter(b=>b.confirmed===true).map(b=>[b.timestamp,b]));
@@ -20,6 +20,7 @@ export function eventStudy(events,bars,period,horizons=[4,24]){
 }
 
 export function replayObservedRule(rule,inputs,evaluationTimes){
+ if(rule.evaluationMode!=='confirmed')throw Error('Historical research requires confirmed mode');
  if(!inputs||!Array.isArray(evaluationTimes)||evaluationTimes.length>5000||evaluationTimes.some((t,i)=>!Number.isSafeInteger(t)||(i>0&&t<=evaluationTimes[i-1])))throw Error('Invalid observed evaluation timeline');
  const events=[],evaluations=[],coverage={evaluated:0,unknown:0,matched:0,first:evaluationTimes[0]??null,last:evaluationTimes.at(-1)??null};
  let previous=null;
@@ -54,11 +55,12 @@ export function simulateSignals(events,bars,period,{holdBars,notional,feeBps,sli
 }
 
 export function replayFrame(rule,inputs,time){
+ if(rule.evaluationMode!=='confirmed')throw Error('Historical replay requires confirmed mode');
  if(!Number.isSafeInteger(time))throw Error('Invalid replay time');
  const bars={};
  for(const [period,rows] of Object.entries(inputs.bars??{})){
   if(!Object.hasOwn(periods,period)||!Array.isArray(rows))throw Error('Invalid series');
-  bars[period]=rows.filter(r=>r.confirmed===true&&Number.isFinite(r.availableAt)&&r.availableAt<=time&&r.timestamp+periods[period]<=time);
+  bars[period]=confirmedBarsAsOf(rows,periods[period],time);
  }
  return {time,bars,evaluation:evaluateRule(rule,inputs,time)};
 }
@@ -68,12 +70,14 @@ export function replayFrame(rule,inputs,time){
 // not a market or a strategy selected after inspecting performance.
 export function compareObservedWindows(replay,bars,period,{cutoff=null,horizons=[4,24]}={}){
  const step=periods[period];if(!step)throw Error('Invalid period');
+ if(!Array.isArray(horizons)||!horizons.length||horizons.some(h=>!Number.isFinite(h)||h<=0))throw Error('Invalid horizons');
+ const compatible=horizons.filter(h=>Number.isInteger(h*3600000/step)&&h*3600000>=step),excludedHorizons=horizons.filter(h=>!compatible.includes(h));
  if(cutoff!==null&&(!Number.isSafeInteger(cutoff)||cutoff<=replay.coverage.first||cutoff>replay.coverage.last))throw Error('Cutoff must be within observed timeline');
  const ranges=cutoff===null?[{name:'full',from:null,to:null}]:[{name:'earlier',from:null,to:cutoff},{name:'later',from:cutoff,to:null}];
  const result=ranges.map(range=>{
   const eligible=e=> (range.from===null||e.time>=range.from)&&(range.to===null||e.time<range.to);
   const sample=replay.events.filter(eligible),base=replay.evaluations.filter(e=>e.hit!==null&&eligible(e)).map(e=>({...e,hit:true}));
-  return {...range,decisionCount:replay.evaluations.filter(eligible).length,signalCount:sample.length,windows:horizons.map(hours=>{
+  return {...range,decisionCount:replay.evaluations.filter(eligible).length,signalCount:sample.length,windows:compatible.map(hours=>{
    // Earlier outcomes must finish by cutoff; exclude training-window boundary leakage.
    const outcomeBars=range.to===null?bars:bars.filter(b=>b.timestamp+step<=range.to);
    const signal=eventStudy(sample,outcomeBars,period,[hours])[0],benchmark=eventStudy(base,outcomeBars,period,[hours])[0];
@@ -85,7 +89,7 @@ export function compareObservedWindows(replay,bars,period,{cutoff=null,horizons=
    return {hours,signal:{...signal,...stats(signal.observations)},benchmark:{...benchmark,...stats(benchmark.observations)},meanDifference:signal.count&&benchmark.count?signal.mean-benchmark.mean:null};
   })};
  });
- return {kind:'descriptive-forward-price-observations',benchmark:'all evaluable decision times in same window, including matched; overlapping observations not independent',cutoff,validation:'retrospective chronological split, not proof of prospective out-of-sample performance',ranges:result};
+ return {kind:'descriptive-forward-price-observations',benchmark:'all evaluable decision times in same window, including matched; overlapping observations not independent',cutoff,excludedHorizons:excludedHorizons.map(hours=>({hours,reason:'not aligned with outcome period'})),validation:'retrospective chronological split, not proof of prospective out-of-sample performance',ranges:result};
 }
 
 

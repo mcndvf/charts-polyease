@@ -1987,7 +1987,7 @@ async function openScannerMarket(){
 }
 void openScannerMarket()
 
-mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,openMarket:coin=>{
+mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})

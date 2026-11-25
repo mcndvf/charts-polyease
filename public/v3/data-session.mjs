@@ -1,6 +1,6 @@
 // Private browser/worker cache. Rate budgets are deliberately below the exchange IP limit.
 // No request is made on cache hits; no historical availability is backdated.
-import {normalizeHistory,sameCandle} from '../market.mjs';
+import {normalizeHistory,normalizeCandle,sameCandle} from '../market.mjs';
 import {periods} from './rules.mjs';
 import {info,universe,requiredPeriods} from './market-data.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -33,16 +33,16 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
 export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000}={}){
  const rate=createWeightedFetcher({fetcher,now,budget,sleep}),series=new Map(),inflight=new Map();
  let contexts=null,contextRequest=null;
- const stats={cacheHits:0,fullLoads:0,incrementalLoads:0,revisions:0};
+ const stats={cacheHits:0,fullLoads:0,incrementalLoads:0,revisions:0,streamElapsed:0,streamForming:0,streamRejected:0};
  async function markets(force=false,signal){
   if(!force&&contexts&&now()-contexts.at<120000)return contexts.entries;
   if(!contextRequest)contextRequest=universe((url,opts)=>rate.fetcher(url,{...opts,signal})).then(entries=>{contexts={at:now(),entries};return entries}).finally(()=>{contextRequest=null});
   return contextRequest;
  }
- async function candles(coin,period,{signal}={}){
+ async function candles(coin,period,{signal,includeProvisional=false}={}){
   const interval=periods[period];if(!interval)throw Error('Unsupported period');
   const key=coin+'|'+period,old=series.get(key),end=now(),expected=Math.floor(end/interval)*interval-interval;
-  if(old?.rows.at(-1)?.timestamp===expected&&end-old.checked<interval){
+  if(old?.rows.at(-1)?.timestamp===expected&&end-old.checked<interval&&(!includeProvisional||old.provisional?.timestamp===expected+interval&&end-old.provisional.availableAt<10000)){
    stats.cacheHits++;return old;
   }
   if(inflight.has(key))return inflight.get(key);
@@ -58,26 +58,55 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
     map.set(r.timestamp,{...r,confirmed:true,availableAt,source:'Hyperliquid candleSnapshot'});
    }
    const rows=[...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-count);
-   const result={checked:availableAt,rows,coverage:{count:rows.length,first:rows[0]?.timestamp??null,last:rows.at(-1)?.timestamp??null,rejected:history.rejected,missing:rows.length?Math.max(0,(rows.at(-1).timestamp-rows[0].timestamp)/interval+1-rows.length):0}};
+   const forming=history.rows.find(x=>x.timestamp===Math.floor(availableAt/interval)*interval&&x.timestamp<=end&&end<x.timestamp+interval);
+   const provisional=forming?{...forming,confirmed:false,availableAt,source:'Hyperliquid candleSnapshot (forming)'}:null;
+   const result={checked:availableAt,rows,provisional,coverage:{count:rows.length,first:rows[0]?.timestamp??null,last:rows.at(-1)?.timestamp??null,rejected:history.rejected,missing:rows.length?Math.max(0,(rows.at(-1).timestamp-rows[0].timestamp)/interval+1-rows.length):0}};
    series.delete(key);series.set(key,result);while(series.size>cacheLimit)series.delete(series.keys().next().value);return result;
   })().finally(()=>inflight.delete(key));
   inflight.set(key,run);return run;
  }
  async function load(entry,rule,{signal}={}){
-  const bars={},coverage={},errors=[],references={};
+  const bars={},coverage={},errors=[],references={},provisionalBars={},referenceProvisional={};
+  const includeProvisional=rule.evaluationMode==='provisional';
   // Parallel within one market; the same global session budget applies to every request.
   const referenceBars={},referenceCoverage={},referenceErrors=[];
   await Promise.all([...requiredPeriods(rule.expression).map(period=>({coin:entry.market.coin,period,reference:false})),...requiredPeriods(rule.expression,'BTC').map(period=>({coin:'BTC',period,reference:true}))].map(async ({coin,period,reference})=>{
    const target=reference?referenceBars:bars,cover=reference?referenceCoverage:coverage,fail=reference?referenceErrors:errors;
-   try{const data=await candles(coin,period,{signal});target[period]=data.rows;cover[period]=data.coverage}
+   try{const data=await candles(coin,period,{signal,includeProvisional});target[period]=data.rows;cover[period]=data.coverage;if(includeProvisional)(reference?referenceProvisional:provisionalBars)[period]=data.provisional}
    catch(e){fail.push({period,error:e.message});target[period]=[]}
   }));
-  if(Object.keys(referenceBars).length)references.BTC={asset:'BTC',bars:referenceBars,coverage:referenceCoverage,errors:referenceErrors};
+  if(Object.keys(referenceBars).length)references.BTC={asset:'BTC',bars:referenceBars,coverage:referenceCoverage,errors:referenceErrors,...(includeProvisional?{provisionalBars:referenceProvisional}:{})};
   if(signal?.aborted)throw Error('Scan canceled');
   let current;
   try{current=(await markets(false,signal)).find(x=>x.market.id===entry.market.id)}catch(e){errors.push({source:'context',error:e.message})}
   const obs=(value,source)=>current?[{time:current.observedAt,availableAt:current.observedAt,value,source}]:[];
-  return {bars,coverage,errors,references,funding:obs(current?.funding??null,'Hyperliquid metaAndAssetCtxs (observed current rate)'),openInterest:obs(current?.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(current?.markPx>0&&current?.oraclePx>0?current.markPx/current.oraclePx-1:null,'Hyperliquid mark/oracle observed basis')};
+  return {bars,coverage,errors,references,...(includeProvisional?{provisionalBars}:{}),funding:obs(current?.funding??null,'Hyperliquid metaAndAssetCtxs (observed current rate)'),openInterest:obs(current?.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(current?.markPx>0&&current?.oraclePx>0?current.markPx/current.oraclePx-1:null,'Hyperliquid mark/oracle observed basis')};
  }
- return {markets,candles,load,stats,rateStats:rate.stats};
+ // Only update already seeded series. A pre-close observation never becomes elapsed merely
+ // because the clock crossed the boundary. The exchange must deliver an elapsed observation.
+ function observeCandle(raw,receivedAt=now()){
+  const coin=raw?.s,period=raw?.i,interval=periods[period],key=coin+'|'+period,old=series.get(key);
+  if(!interval||!old||inflight.has(key)||!Number.isSafeInteger(receivedAt))return false;
+  const row=normalizeCandle(raw,{coin,period});
+  if(!row||row.timestamp%interval||row.timestamp>receivedAt){stats.streamRejected++;return false}
+  if(row.timestamp+interval>receivedAt){
+   if(old.provisional?.availableAt>receivedAt)return false;
+   series.set(key,{...old,provisional:{...row,confirmed:false,availableAt:receivedAt,source:'Hyperliquid WebSocket (forming)'}});stats.streamForming++;return true
+  }
+  const last=old.rows.at(-1);
+  if(!last||row.timestamp>last.timestamp+interval){series.set(key,{...old,checked:0});stats.streamRejected++;return false}
+  if(row.timestamp<old.rows[0].timestamp)return false;
+  const prior=old.rows.find(r=>r.timestamp===row.timestamp);
+  if(prior?.availableAt>receivedAt)return false;
+  const replacement=prior&&sameCandle(prior,row)?prior:{...row,confirmed:true,availableAt:receivedAt,source:'Hyperliquid WebSocket (observed after interval end; exchange finality unverified)'};
+  const rows=[...old.rows.filter(r=>r.timestamp!==row.timestamp),replacement].sort((a,b)=>a.timestamp-b.timestamp).slice(-count);
+  const missing=rows.length?Math.max(0,(rows.at(-1).timestamp-rows[0].timestamp)/interval+1-rows.length):0;
+  // A disconnected/gapped series must still be reconciled by HTTP; a lone update does not prove continuity.
+  const checked=old.checked===0||missing?0:receivedAt;
+  series.set(key,{...old,rows,checked,coverage:{...old.coverage,count:rows.length,first:rows[0]?.timestamp??null,last:rows.at(-1)?.timestamp??null,missing}});
+  if(prior&&prior!==replacement)stats.revisions++;
+  stats.streamElapsed++;return true
+ }
+ function invalidateStream(keys){for(const key of keys){const old=series.get(key);if(old)series.set(key,{...old,checked:0,provisional:null})}}
+ return {markets,candles,load,observeCandle,invalidateStream,stats,rateStats:rate.stats};
 }

@@ -27,15 +27,31 @@ export function compileDraft(raw){
 // Precisely stated threshold clauses do not need model inference.
 // Match the entire input: never silently discard unknown words or clauses.
 export function explicitRuleDraft(question){
- const q=question.trim();
- const clauses=q.split(/\s+(?:and|AND|且|并且)\s+|(?:并且|且)/u);
+ if(typeof question!=='string'||question.length>200)return null;
+ const q=question.trim().replace(/（/g,'(').replace(/）/g,')').replace(/≥/g,'>=').replace(/≤/g,'<=').replace(/％/g,'%')
+  .replace(/(1|5|15)\s*分钟/g,'$1m').replace(/(1|4)\s*小时/g,'$1h').replace(/(?:1\s*日|日线)/g,'1d')
+  .replace(/上穿/g,' crosses above ').replace(/下穿/g,' crosses below ').replace(/大于/g,' > ').replace(/小于/g,' < ');
+ const tokens=q.split(/(\s+and\s+|\s+or\s+|并且|且|或者|或)/iu);
+ const modes=tokens.filter((_,i)=>i%2).map(x=>/^(?:or|或|或者)$/i.test(x.trim())?'or':'and');
+ if(new Set(modes).size>1)return null;
+ const clauses=tokens.filter((_,i)=>!(i%2));
  if(!clauses.length||clauses.length>6)return null;
- const conditions=[];
+ const conditions=[],ops={above:'gt',below:'lt','crosses above':'crossUp','crosses below':'crossDown','>':'gt','<':'lt','>=':'gte','<=':'lte'};
+ const number='(-?\\d+(?:\\.\\d+)?)',op='(crosses above|crosses below|above|below|>=|<=|>|<)';
  for(const clause of clauses){
-  const m=/^(1m|5m|15m|1h|4h|1d)\s+(RSI|EMA|SMA|ATR)\s+(?:length\s+)?(\d{1,3})\s+(above|below|crosses above|crosses below|>=|<=|>|<)\s+(-?\d+(?:\.\d+)?)$/i.exec(clause.trim());
-  if(!m)return null;
-  const ops={above:'gt',below:'lt','crosses above':'crossUp','crosses below':'crossDown','>':'gt','<':'lt','>=':'gte','<=':'lte'};
-  conditions.push({period:m[1].toLowerCase(),field:m[2].toUpperCase(),length:Number(m[3]),op:ops[m[4].toLowerCase()],threshold:Number(m[5])});
+  const c=clause.trim();
+  let m=new RegExp('^(1m|5m|15m|1h|4h|1d)\\s+(RSI|EMA|SMA|ATR)\\s*(?:\\(\\s*(\\d{1,3})\\s*\\)|(?:length\\s+)?(\\d{1,3}))\\s*'+op+'\\s*'+number+'$','i').exec(c);
+  if(m){conditions.push({period:m[1].toLowerCase(),field:m[2].toUpperCase(),length:Number(m[3]??m[4]),op:ops[m[5].toLowerCase()],threshold:Number(m[6])});continue}
+  m=new RegExp('^(1m|5m|15m|1h|4h|1d)\\s+(close|volume)\\s*'+op+'\\s*'+number+'$','i').exec(c);
+  if(m){conditions.push({period:m[1].toLowerCase(),field:m[2].toLowerCase(),length:0,op:ops[m[3].toLowerCase()],threshold:Number(m[4])});continue}
+  m=new RegExp('^(funding|basis|openInterest|资金费率|基差|持仓量)\\s*'+op+'\\s*'+number+'\\s*(%|fraction|base units)?$','i').exec(c);
+  if(m){
+   const field=({funding:'funding',basis:'basis',openinterest:'openInterest','资金费率':'funding','基差':'basis','持仓量':'openInterest'})[m[1].toLowerCase()];
+   const unit=m[4]?.toLowerCase(),v=Number(m[3]);
+   if(field==='openInterest'?(unit!==undefined&&unit!=='base units'||v!==0&&unit!=='base units'):(unit!==undefined&&!['%','fraction'].includes(unit)||v!==0&&!unit))return null;
+   conditions.push({period:'context',field,length:0,op:ops[m[2].toLowerCase()],threshold:unit==='%'?v/100:v});continue
+  }
+  return null
  }
- try{return {...compileDraft({status:'draft',mode:'and',conditions}),planner:'explicit-rule-parser'}}catch{return null}
+ try{return {...compileDraft({status:'draft',mode:modes[0]??'and',conditions}),planner:'explicit-rule-parser'}}catch{return null}
 }

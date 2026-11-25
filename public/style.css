@@ -425,3 +425,16 @@ body.mobile-workspace .share-actions a,body.mobile-workspace .share-actions butt
 #v3-panel-results article>span{margin:0 4px}#v3-panel-results article[data-hit=true]>span{color:#169c83}
 #v3-panel-results pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 #v3-panel-events{max-height:24vh;overflow:auto}#v3-panel-events a{display:block;font-size:12px;padding:6px 0}
+
+.watch.v3-editing{width:min(460px,45vw)}
+.mobile-workspace .watch.v3-editing{width:min(92vw,420px)}
+#v3-panel-inline{padding:6px;border:1px solid var(--line);margin:5px 0}
+#v3-panel-inline>label{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding:3px 0}
+#v3-panel-inline input:not([type=checkbox]),#v3-panel-inline select{max-width:100%;min-width:0}
+#v3-panel-rule-tree .v3-expression-node{min-width:0;border-left:2px solid var(--line);padding:3px;margin:3px 0}
+#v3-panel-rule-tree .operand-editor{border:1px solid var(--line);padding:3px;display:flex;flex-wrap:wrap;gap:3px;margin:3px 0}
+#v3-panel-rule-tree .operand-editor>div{min-width:0;max-width:100%}
+#v3-panel-rule-tree input{width:84px}
+#v3-panel-rule-tree input[type=time]{width:110px}
+#v3-panel-rule-tree code{overflow-wrap:anywhere;white-space:pre-wrap}
+#v3-panel-rules article{padding:4px 0;display:flex;gap:4px;align-items:center;justify-content:space-between}

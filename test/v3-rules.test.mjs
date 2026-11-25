@@ -455,3 +455,81 @@ test('native snapshot restores complex geometry, retains labels, excludes trade-
  assert.deepEqual(result.records.map(r=>r.id),['rect','note']);assert.equal(result.records[1].label,'frozen');assert.ok(result.records.every(r=>r.lock));assert.match(result.unavailable[0],/observed trades required/);
  assert.equal(r.view.drawings[0].lock,undefined);
 });
+
+import {validateExpression,ENGINE_VERSION} from '../public/v3/rules.mjs';
+test('nested indicator source is applied, warmup and gaps remain unknown, unsupported input fails',()=>{
+ const bars=Array.from({length:100},(_,i)=>({...bar(i*H,100+i),open:100+i,high:101+i,low:99+i,volume:1}));
+ const r=rule({op:'gt',left:{kind:'indicator',period:'1h',name:'EMA',params:[20],field:'p0',input:{kind:'indicator',period:'1h',name:'RSI',params:[14],field:'p0'}},right:constant(40)});
+ const ev=evaluateRule(r,{bars:{'1h':bars}},100*H);
+ assert.equal(ev.evidence.left.value,100);assert.equal(ev.evidence.left.input.name,'RSI');assert.equal(ev.engineVersion,ENGINE_VERSION);
+ assert.equal(evaluateRule(r,{bars:{'1h':bars}},20*H).hit,null);
+ assert.equal(evaluateRule(r,{bars:{'1h':bars.filter(x=>x.timestamp!==90*H)}},100*H).hit,null);
+ assert.throws(()=>validateExpression({...r.expression,left:{...r.expression.left,name:'ATR'}}),/unsupported_nested_indicator/);
+ assert.throws(()=>validateExpression({...r.expression,left:{...r.expression.left,source:'ignored'}}),/invalid_expression_fields/);
+ const cycle={...r.expression.left};cycle.input=cycle;
+ assert.throws(()=>validateExpression({...r.expression,left:cycle}));
+});
+test('explicit interval, consecutive bars and UTC session conditions are causal',()=>{
+ const bars=[bar(0,30,4*H),bar(H,45,4*H),bar(2*H,50,4*H),bar(3*H,55,4*H)],inputs={bars:{'1h':bars}};
+ const interval={op:'between',left:close,right:constant(40),upper:constant(55)};
+ const r=rule({op:'consecutive',period:'1h',count:3,children:[interval]});
+ assert.equal(evaluateRule(r,inputs,4*H).hit,true);
+ assert.equal(evaluateRule(r,inputs,3*H).hit,null);
+ assert.equal(evaluateRule(r,{bars:{'1h':bars.filter(x=>x.timestamp!==2*H)}},4*H).hit,null);
+ const g=rule({op:'timeWindow',start:'22:00',end:'05:00',children:[r.expression]});
+ assert.equal(evaluateRule(g,inputs,4*H).hit,true);assert.equal(evaluateRule(g,inputs,5*H).hit,false);
+ assert.throws(()=>validateExpression({...r.expression,children:[{op:'gt',left:{kind:'funding',maxAge:H},right:constant(0)}]}),/consecutive_requires_same_period/);
+ assert.equal(evaluateRule(rule({...interval,upper:constant(30)}),inputs,4*H).hit,null);
+});
+test('revision selection is chronological regardless of order and rejects ambiguous equal-time revisions',()=>{
+ const r=rule({op:'gt',left:close,right:constant(40)});
+ const original=bar(0,30),revised=bar(0,50,H+1);
+ assert.equal(evaluateRule(r,{bars:{'1h':[revised,original]}},H).hit,false);
+ assert.equal(evaluateRule(r,{bars:{'1h':[revised,original]}},H+1).hit,true);
+ assert.throws(()=>evaluateRule(r,{bars:{'1h':[revised,{...revised,close:51}]}},H+1),/conflicting_bar_revision/);
+});
+test('daily historical study reports compatible 24h horizon instead of crashing',()=>{
+ const D=24*H,rows=Array.from({length:4},(_,i)=>({...bar(i*D,100+i,(i+1)*D),open:100+i,high:102+i,low:99+i}));
+ const result=compareObservedWindows({coverage:{first:D,last:3*D},evaluations:[{time:D,hit:true}],events:[{time:D,hit:true}]},rows,'1d');
+ assert.deepEqual(result.ranges[0].windows.map(x=>x.hours),[24]);assert.equal(result.ranges[0].windows[0].signal.count,1);
+ assert.deepEqual(result.excludedHorizons,[{hours:4,reason:'not aligned with outcome period'}]);
+});
+test('explicit language parser supports conventional parentheses, compound context and units without guessing',()=>{
+ assert.equal(explicitRuleDraft('4h RSI(14) > 40').rule.expression.children[0].left.name,'RSI');
+ assert.equal(explicitRuleDraft('1h EMA(20) > 100 and funding < 0').rule.expression.children.length,2);
+ assert.equal(explicitRuleDraft('4小时 RSI（14）上穿40 且 资金费率 < 0').rule.expression.children.length,2);
+ assert.equal(explicitRuleDraft('4h RSI(14) > 40 or funding < -0.01%').rule.expression.children[1].right.value,-0.0001);
+ for(const q of ['volume is high','4h RSI(14) > 40 and junk','funding < -0.01','1h EMA(20) > 100 and funding < 0 or basis > 0','openInterest > 100'])assert.equal(explicitRuleDraft(q),null,q);
+});
+test('provisional mode keeps forming observations separate and never leaks into confirmed research',()=>{
+ const t=2*H+10000,inputs={bars:{'1h':[bar(0,30),bar(H,39)]},provisionalBars:{'1h':{timestamp:2*H,close:42,confirmed:false,availableAt:t}}};
+ const r=rule({op:'crossUp',left:close,right:constant(40)}),p={...r,evaluationMode:'provisional'};
+ assert.equal(evaluateRule(r,inputs,t).hit,false);const e=evaluateRule(p,inputs,t);
+ assert.equal(e.hit,true);assert.equal(e.evaluationMode,'provisional');assert.equal(e.evidence.left.time,t);assert.equal(e.evidence.left.scheduledClose,3*H);
+ assert.equal(evaluateRule(p,inputs,t-1).hit,null);assert.equal(evaluateRule(p,inputs,t+15001).hit,null);
+ assert.equal(evaluateRule(p,inputs,3*H).hit,null);
+ assert.throws(()=>replayObservedRule(p,inputs,[t]),/requires confirmed mode/);
+ assert.throws(()=>reconstructClosedRule(p,inputs,2*H,t),/unsupported_reconstruction/);
+});
+import {scanSubscriptions,startLiveScan} from '../public/v3/live-scan.mjs';
+test('warm stream updates only actually elapsed received candles and disconnect requires HTTP reconciliation',async()=>{
+ let clock=10*H+1,calls=0;
+ const raw=(t,c=100)=>({s:'BTC',i:'1h',t,T:t+H-1,o:'100',h:'110',l:'90',c:String(c),v:'1'});
+ const fetcher=async(_,opts)=>{calls++;const {req}=JSON.parse(opts.body);const start=Math.ceil(req.startTime/H)*H,end=Math.floor(req.endTime/H)*H;return Response.json(Array.from({length:(end-start)/H+1},(_,i)=>raw(start+i*H)))};
+ const session=createDataSession({fetcher,now:()=>clock,count:5});
+ await session.candles('BTC','1h');assert.equal(calls,1);
+ assert.equal(session.observeCandle(raw(10*H,105),clock),true);assert.equal(session.stats.streamElapsed,0);
+ clock=11*H+1;
+ // An explicitly received elapsed update, not automatic promotion.
+ assert.equal(session.observeCandle(raw(10*H,106),clock),true);
+ const warm=await session.candles('BTC','1h');assert.equal(warm.rows.at(-1).close,106);assert.equal(warm.rows.at(-1).availableAt,clock);assert.equal(calls,1);
+ session.invalidateStream(['BTC|1h']);await session.candles('BTC','1h');assert.equal(calls,2);
+ clock=13*H+1;assert.equal(session.observeCandle(raw(12*H,108),clock),false);
+ await session.candles('BTC','1h');assert.equal(calls,3);
+});
+test('subscription scope deduplicates BTC reference and caps the session',()=>{
+ const r=rule({op:'and',children:[{op:'gt',left:close,right:constant(0)},{op:'gt',left:{...close,market:'BTC'},right:constant(0)}]});
+ const entries=['BTC','ETH','SOL'].map(coin=>({market:{coin}}));
+ assert.equal(scanSubscriptions(entries,r).size,3);
+ assert.throws(()=>scanSubscriptions(Array.from({length:401},(_,i)=>({market:{coin:'X'+i}})),r),/400/);
+});

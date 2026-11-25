@@ -16,11 +16,35 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   await page.evaluate(async()=>{const r=await fetch('/account/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'v3fixture',password:'test-password-123456'})});if(!r.ok)throw Error(await r.text())});
   await page.reload();
   await page.route('https://api.hyperliquid.xyz/info',async r=>{
-   await r.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify([{universe:[{name:'BTC'},{name:'SOL'}]},[{funding:'-0.001'},{funding:'0.001'}]])});
+   const q=r.request().postDataJSON();let body=[{universe:[{name:'BTC'},{name:'SOL'}]},[{funding:'-0.001'},{funding:'0.001'}]];
+   if(q?.type==='meta')body={universe:[{name:'BTC'},{name:'SOL'}]};
+   if(q?.type==='candleSnapshot'){const h=3600000,t=Math.floor(Date.now()/h)*h;body=[t-2*h,t-h,t].map((t0,i)=>({s:q.req.coin,i:q.req.interval,t:t0,T:t0+h-1,o:'90',c:i===2?'110':'90',h:i===2?'111':'91',l:'89',v:'1'}))}
+   await r.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(body)});
   });
+  await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(raw=>{try{const q=JSON.parse(raw);if(q.method==='subscribe')ws.send(JSON.stringify({channel:'subscriptionResponse',data:q}))}catch{}}));
   await page.locator('#language').selectOption('en');
   await page.locator('#customTitle').click();
   await page.locator('#customEnabled').check();
+  const advanced={op:'timeWindow',start:'08:00',end:'23:00',children:[{op:'consecutive',count:3,period:'1h',children:[{op:'between',left:{kind:'indicator',name:'EMA',params:[20],field:'p0',period:'1h',input:{kind:'indicator',name:'RSI',params:[14],field:'p0',period:'1h'}},right:{kind:'constant',value:40},upper:{kind:'constant',value:100}}]}]};
+  await page.locator('#customRule').fill(JSON.stringify(advanced));
+  await page.locator('#loadVisualRule').click();
+  await page.locator('#buildRule').click();
+  assert.deepEqual(JSON.parse(await page.locator('#customRule').inputValue()),advanced);
+  await page.locator('#customRule').fill(JSON.stringify({op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:17}}));
+  await page.locator('#buildRule').click();
+  assert.equal(JSON.parse(await page.locator('#customRule').inputValue()).right.value,17);
+  assert.match(await page.locator('#visualStatus').innerText(),/JSON differs/);
+  await page.locator('#customRule').fill(JSON.stringify({op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:100}}));
+  await page.locator('#coins').fill('BTC');await page.locator('#provisionalMode').check();await page.locator('#trackScan').check();
+  await page.locator('#run').click();await page.waitForFunction(()=>document.querySelector('#results article')?.textContent.includes('Provisional'));
+  assert.match(await page.locator('#results').innerText(),/Matched/);
+  await page.waitForFunction(()=>document.querySelector('#trackStatus').textContent.includes('subscribed 1/1'));
+  await page.locator('#results article button').click();
+  assert.match(await page.locator('#evidence').innerText(),/scheduledClose/);
+  await page.locator('#stop').click();await page.locator('#provisionalMode').uncheck();await page.locator('#trackScan').uncheck();
+  await page.locator('#run').click();await page.waitForFunction(()=>document.querySelector('#results article')?.textContent.includes('Not matched'));
+
+
   await page.locator('#customRule').fill(JSON.stringify({op:'lt',left:{kind:'funding',maxAge:300000},right:{kind:'constant',value:0}}));
   await page.locator('#coins').fill('BTC,SOL');
   await page.locator('#run').click();
@@ -132,6 +156,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   await page.locator('#v3-panel-title').click();
   await page.waitForFunction(()=>document.querySelector('#v3-panel-list').options.length===1);
   const listId=await page.locator('#v3-panel-list').inputValue();
+  await page.locator('#v3-panel-edit-inline').click();
+  assert.equal(await page.locator('#v3-panel-name').inputValue(),'Funding fixture');
+  await page.locator('#v3-panel-save-inline').click();
+  await page.waitForFunction(()=>document.querySelector('#v3-panel-inline-status').textContent.includes('v3'));
+  assert.equal(await page.locator('#v3-panel-list').inputValue(),listId);
+  await page.locator('#v3-panel-close-inline').click();
+  await page.locator('#v3-panel-monitor-title').click();
+  assert.equal(await page.locator('#v3-panel-rules article button').filter({hasText:/^Enable$/}).isDisabled(),true);
+  assert.equal(await page.locator('#v3-panel-rules article button').filter({hasText:/^Pause$/}).isDisabled(),false);
+
   await page.locator('#v3-panel-run').click();
   await page.waitForFunction(()=>document.querySelectorAll('#v3-panel-results article').length===2);
   assert.match(await page.locator('#v3-panel-status').innerText(),/2\/2/);

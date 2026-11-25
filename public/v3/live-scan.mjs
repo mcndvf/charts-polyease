@@ -1,0 +1,42 @@
+import {requiredPeriods} from './market-data.mjs';
+export function scanSubscriptions(entries,rule){
+ const map=new Map();
+ for(const {market} of entries)for(const interval of requiredPeriods(rule.expression))map.set(market.coin+'|'+interval,{type:'candle',coin:market.coin,interval});
+ for(const interval of requiredPeriods(rule.expression,'BTC'))map.set('BTC|'+interval,{type:'candle',coin:'BTC',interval});
+ if(map.size>400)throw Error('Live preview supports at most 400 distinct candle subscriptions');
+ return map;
+}
+// Direct browser-only stream; no server-side collection or cross-user redistribution.
+export function startLiveScan(session,entries,rule,{WebSocketImpl=globalThis.WebSocket,onState=()=>{}}={}){
+ const subscriptions=scanSubscriptions(entries,rule);
+ if(!subscriptions.size)return {close(){},size:0};
+ if(!WebSocketImpl)throw Error('WebSocket unavailable');
+ let socket,closed=false,retries=0,reconnect,heartbeat,subTimer;
+ const clear=()=>{clearTimeout(subTimer);clearTimeout(reconnect);clearInterval(heartbeat)};
+ function connect(){
+  if(closed)return;
+  const ws=new WebSocketImpl('wss://api.hyperliquid.xyz/ws'),acks=new Set();socket=ws;onState('connecting');
+  ws.addEventListener('open',()=>{
+   if(closed||socket!==ws)return;
+   const items=[...subscriptions.values()];let i=0;
+   function batch(){if(closed||socket!==ws||ws.readyState!==1)return;for(let n=0;n<10&&i<items.length;n++,i++)ws.send(JSON.stringify({method:'subscribe',subscription:items[i]}));
+    if(i<items.length)subTimer=setTimeout(batch,100);else if(acks.size!==subscriptions.size)onState('subscriptions-requested '+acks.size+'/'+subscriptions.size)
+   }
+   batch();heartbeat=setInterval(()=>{if(ws.readyState===1)ws.send('{"method":"ping"}')},30000)
+  });
+  ws.addEventListener('message',event=>{
+   if(closed||socket!==ws)return;
+   try{const data=JSON.parse(event.data);
+    if(data.channel==='subscriptionResponse'){const sub=data.data?.subscription,key=sub?.coin+'|'+sub?.interval;if(sub?.type==='candle'&&subscriptions.has(key)){acks.add(key);onState(acks.size===subscriptions.size?'subscribed '+acks.size+'/'+subscriptions.size:'acknowledged '+acks.size+'/'+subscriptions.size)}return}
+    if(data.channel!=='candle')return;
+    for(const raw of Array.isArray(data.data)?data.data:[data.data])if(subscriptions.has(raw?.s+'|'+raw?.i))session.observeCandle(raw)
+   }catch{}
+  });
+  ws.addEventListener('close',()=>{
+   if(socket!==ws)return;clear();session.invalidateStream(subscriptions.keys());if(closed)return;
+   onState('disconnected-http-fallback');if(retries++<3)reconnect=setTimeout(connect,Math.min(30000,2000*2**(retries-1)))
+  });
+  ws.addEventListener('error',()=>{if(!closed&&socket===ws)onState('stream-error-http-fallback')});
+ }
+ connect();return {size:subscriptions.size,close(){if(closed)return;closed=true;clear();session.invalidateStream(subscriptions.keys());socket?.close();onState('stopped')}};
+}

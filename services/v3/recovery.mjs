@@ -1,6 +1,6 @@
 import {candleOnly,periods,reconstructClosedRule,transition} from '../../public/v3/rules.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
-export function fullyKnown(e){return e.children?e.children.every(fullyKnown):e.left?.value!=null&&e.right?.value!=null&&(!e.op.startsWith('cross')||(e.priorLeft?.value!=null&&e.priorRight?.value!=null))}
+export function fullyKnown(e){return e.children?e.children.every(fullyKnown):e.left?.value!=null&&e.right?.value!=null&&(e.op!=='between'||e.upper?.value!=null)&&(!e.op.startsWith('cross')||(e.priorLeft?.value!=null&&e.priorRight?.value!=null))}
 export function recoverClosedWindows(rule,inputs,checkpoint,detectedAt){
  if(!checkpoint||!candleOnly(rule))return {reason:'context_or_baseline_unavailable',windows:[]};
  const own=requiredPeriods(rule.expression),reference=requiredPeriods(rule.expression,'BTC'),step=Math.min(...[...own,...reference].map(p=>periods[p]));
