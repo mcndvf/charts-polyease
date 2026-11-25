@@ -1,3 +1,4 @@
+import {createSecGateway} from './sec-gateway.mjs';
 import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
@@ -40,19 +41,22 @@ export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,en
  return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
 }
 export function createGatewayServer(options){
- const gateway=createGateway(options),server=createServer(async(req,res)=>{
+ const gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
   if(req.method!=='GET')return send(405,{error:'GET only'});
-  if(req.url==='/gateway/status')return send(200,gateway.stats());
+  if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats()});
+  const secMatch=/^\/gateway\/sec\/(\d{10})$/.exec(req.url??'');
+  if(secMatch){try{const x=await sec.facts(secMatch[1]);res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','X-Source':'SEC EDGAR','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=300'});res.end(x.raw)}catch{send(503,{error:'SEC Company Facts unavailable'})}return}
+
   const match=/^\/gateway\/ecb\/(USD|CAD|GBP|JPY|CHF|AUD|CNY)$/.exec(req.url??'');
   if(!match)return send(404,{error:'Unsupported or unauthorized source'});
   try{const x=await gateway.rates(match[1]);res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=60'});res.end(x.raw)}catch(e){send(503,{error:'ECB reference data unavailable'})}
  });
- server.requestTimeout=20000;server.headersTimeout=10000;server.on('close',gateway.close);return server
+ server.requestTimeout=20000;server.headersTimeout=10000;server.on('close',()=>{gateway.close();sec.close()});return server
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1'});
+ const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1',secEnabled:process.env.CHARTS_SEC_ENABLED==='1',secUserAgent:process.env.CHARTS_SEC_USER_AGENT});
  server.listen(Number(process.env.CHARTS_GATEWAY_PORT||8797),'127.0.0.1',()=>console.log('ECB gateway listening'));
 }
 
