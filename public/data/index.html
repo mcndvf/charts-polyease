@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>数据来源 · Charts</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body class="data-page">
+  <header><a href="/">← 图表</a><strong class="brand">数据来源</strong></header>
+  <main class="data-registry">
+    <h1>数据能力与使用权</h1>
+    <p>按市场查看数据范围、访问限额与使用权。服务端公开再分发只接受已核实的权利。有条件或待核实的来源当前均不开放。</p>
+    <div class="data-controls">
+      <label for="source-filter">筛选来源或市场</label>
+      <input id="source-filter" type="search" placeholder="例如：外汇、EDGAR" autocomplete="off" aria-controls="sources">
+      <span id="source-count" role="status"></span>
+    </div>
+    <div id="sources" class="source-list"></div>
+    <noscript>请启用 JavaScript 查看来源与使用权。</noscript>
+  </main>
+</body>
+</html>
