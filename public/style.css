@@ -358,3 +358,15 @@ body.mobile-workspace #mobile-dock #mobile-watch{display:flex}
 header .brand:has(.charts-brand-icon){display:inline-flex;align-items:center;gap:6px}
 .charts-brand-icon{width:28px;height:28px;flex:none;display:block}
 @media(max-width:760px){.charts-brand-icon{width:24px;height:24px}}
+
+/* Per-chart layer controls are real buttons, never hidden behind a hover state. */
+.chart-layers{display:flex;flex:none;gap:4px;padding:2px 5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;border-bottom:1px solid var(--line);min-width:0}
+.chart-layer{display:flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:5px;background:var(--panel);white-space:nowrap}
+.chart-layer button{border:0;background:transparent;min-height:25px;padding:2px 5px;font-size:11px}
+.chart-layer-title{font-weight:600;color:var(--text)}
+.chart-layer-visibility{color:var(--muted);display:flex;align-items:center;justify-content:center}
+.chart-layer-remove{color:var(--muted);font-size:17px!important;line-height:1}
+.chart-layer-remove:hover{color:var(--risk)}
+.chart-layer.layer-hidden .chart-layer-title{color:var(--muted);text-decoration:line-through}
+body.mobile-workspace .chart-layer button{min-height:34px;min-width:34px}
+body.mobile-workspace .chart-layer-title{font-size:12px}

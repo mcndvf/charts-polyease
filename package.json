@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tools/build-workspace.mjs --check && node --test",
+    "test": "node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node --test",
     "build:workspace": "node tools/build-workspace.mjs"
   },
   "keywords": [],

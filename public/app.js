@@ -136,7 +136,8 @@ function updateToolbar() {
   const spec=state.panes[active].chart
   $('chart-type').value=spec.type
   const observed=isObserved(spec),restricted=(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
-  $('indicator').disabled=$('settings').disabled=$('indicator-catalog').disabled=restricted
+  $('indicator').disabled=$('indicator-catalog').disabled=restricted
+  $('settings').disabled=restricted&&!state.panes[active].indicators.length
   $('indicator').title=restricted?uiText('原指标配置保留；当前显示暂不叠加；研究和提醒继续使用原始K线'):''
   $('compare-market').disabled=observed||spec.type==='heikin'
   $('pine-workspace').disabled=observed
@@ -387,7 +388,7 @@ function selectPane(i) {
 }
 
 function addIndicator(mounted, setting,slot) {
- const index=charts.indexOf(mounted),alias='PE_INST_'+index+'_'+slot
+ const index=charts.indexOf(mounted),alias='PE_INST_'+index+'_'+(mounted.indicatorSerial=(mounted.indicatorSerial??-1)+1)
  const source=setting.source??(mounted.spec.haIndicators==='raw'?'raw':'displayed')
  registerSharedInstance(klinecharts,setting.name,alias,{interval:mounted.interval,source})
  const cfg=indicatorDefinitions[setting.name];let params=cfg?chartIndicator(setting).calcParams:setting.calcParams??[12,2]
@@ -398,6 +399,52 @@ function addIndicator(mounted, setting,slot) {
  const base=mounted.chart.getStyles().indicator,lines=base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})}))
  spec.styles={lines,...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}
  const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot})
+}
+
+// Each control targets one persisted instance, not its indicator type. Removing a
+// layer must not recreate the chart, reset its viewport or affect other panes.
+function updateLayerBar(m){
+ const i=charts.indexOf(m);if(i<0)return
+ const pane=state.panes[i],bar=m.layerBar,items=[]
+ const restricted=m.chart.observed||m.spec.type==='heikin'&&(!m.spec.haIndicators||m.spec.haIndicators==='off')
+ function remove(kind,setting){
+  const at=charts.indexOf(m);if(at<0)return
+  const p=state.panes[at],list=kind==='indicator'?p.indicators:p.compares??[],index=list.indexOf(setting);if(index<0)return
+  if(kind==='indicator'){
+   const visual=m.indicatorVisuals?.find(v=>v.setting===setting)
+   if(visual?.id)m.chart.removeIndicator(visual.id,visual.alias)
+   m.indicatorVisuals=(m.indicatorVisuals??[]).filter(v=>v.setting!==setting)
+  }else{
+   const visual=m.comparisons?.find(v=>v.setting===setting)
+   if(visual?.id)m.chart.removeIndicator(visual.id,visual.name)
+   visual?.rail?.remove();m.comparisons=(m.comparisons??[]).filter(v=>v.setting!==setting)
+  }
+  list.splice(index,1);m.hoverData=null;persist();updateLayerBar(m);if(at===active)updateToolbar();describe(at)
+  if(kind==='compare'&&connected)refresh()
+ }
+ function chip(kind,setting,label,disabledDisplay){
+  const row=document.createElement('div');row.className='chart-layer';row.dataset.kind=kind;row.dataset.name=kind==='indicator'?setting.name:setting.coin
+  const title=document.createElement('button');title.type='button';title.className='chart-layer-title';title.textContent=label
+  title.title=uiText('编辑')+' '+label;title.setAttribute('aria-label',title.title);title.disabled=kind==='compare'&&disabledDisplay;title.onclick=()=>{selectPane(i);if(kind==='indicator')editIndicators(setting);else $('compare-market').click()}
+  row.append(title)
+  if(kind==='indicator'){
+   const toggle=document.createElement('button');toggle.type='button';toggle.className='chart-layer-visibility'
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'+(setting.visible===false?' M3 3l18 18':''));svg.append(path);toggle.append(svg)
+   toggle.title=uiText(setting.visible===false?'显示指标':'隐藏指标')+' '+label;toggle.setAttribute('aria-label',toggle.title)
+   toggle.setAttribute('aria-pressed',String(setting.visible!==false));toggle.disabled=disabledDisplay
+   toggle.onclick=()=>{setting.visible=setting.visible===false;const v=m.indicatorVisuals?.find(v=>v.setting===setting);if(v?.id)m.chart.overrideIndicator({name:v.alias,visible:setting.visible},v.id);persist();updateLayerBar(m)}
+   row.append(toggle)
+  }
+  const close=document.createElement('button');close.type='button';close.className='chart-layer-remove';close.textContent='×';close.title=uiText(kind==='indicator'?'移除指标':'移除比较市场')+' '+label;close.setAttribute('aria-label',close.title);close.onclick=()=>remove(kind,setting);row.append(close)
+  if(disabledDisplay||setting.visible===false)row.classList.add('layer-hidden')
+  items.push(row)
+ }
+ for(const setting of pane.indicators){
+  const cfg=indicatorDefinitions[setting.name],params=setting.calcParams??cfg?.params,label=(setting.name==='MA'?'SMA':setting.name==='KLINE_SMA'?'KLine SMA':setting.name)+(params?.length?' '+params.join(','):'')
+  chip('indicator',setting,label,restricted)
+ }
+ for(const setting of pane.compares??[])chip('compare',setting,comparisonLabel(setting),m.chart.observed||m.spec.type==='heikin'||setting.coin===pane.coin)
+ bar.replaceChildren(...items);bar.hidden=!items.length
 }
 
 function comparisonLabel(setting){const x=setting.localId?getLocalMarket(setting.localId):null;return x?x.market.symbol+' · '+x.market.venue:setting.localId?uiText('本地快照'):setting.coin}
@@ -663,7 +710,7 @@ function render() {
     canvas.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();lastObjectContext=null;const r=canvas.getBoundingClientRect();workspaceUX?.showContext(r.left+20,r.top+20,i)}})
     const body=document.createElement('div');body.className='chart-body'
     const axisRails=document.createElement('div');axisRails.className='independent-axes'
-    body.append(canvas,axisRails);el.append(head,body)
+    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);el.append(head,layerBar,body)
     const resizeHandle=document.createElement('button');resizeHandle.className='pane-resize';resizeHandle.type='button';resizeHandle.textContent='◢';resizeHandle.title=uiText('独立调整此图尺寸');resizeHandle.setAttribute('aria-label',resizeHandle.title);resizeHandle.hidden=true;el.append(resizeHandle)
     let sizeDrag=null
     const setPaneSize=(width,height)=>{
@@ -695,7 +742,7 @@ function render() {
     if(observed){pane.eventDrawings??={};records=pane.eventDrawings[observedKey(market(pane.coin).id,pane.chart)]??=[]}
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
-    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle }
+    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle,layerBar }
     charts.push(mounted)
     mountComparisons(mounted,pane,i)
     el.addEventListener('pointerdown', () => {if(active!==i)selectPane(i)})
@@ -732,6 +779,7 @@ function render() {
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
     if(!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
+    updateLayerBar(mounted)
     const feed = getFeed(pane)
     if(observed){if(candleProjection(pane.chart)){if(feed?.rows.length)showHistory(mounted,feed.rows)}else paintTradeFeed(pane.coin)}
     else if (feed?.rows.length) showHistory(mounted, feed.rows)
@@ -1080,9 +1128,9 @@ function showDialog(title, body, onConfirm) {
 }
 
 $('dialog').addEventListener('close', () => {
-  if ($('dialog').returnValue === 'default') dialogAction?.()
+  const action=dialogAction;dialogAction=null
+  if ($('dialog').returnValue === 'default') action?.()
   else if($('workspace-hint').textContent){$('workspace-hint').textContent='';updateMobileDraft()}
-  dialogAction = null
 })
 $('connect').onclick = connect
 $('symbol').onchange = event => changeCoin(event.target.value)
@@ -1377,13 +1425,14 @@ $('indicator').onchange = event => {
   const pane = state.panes[active]
   const setting={name}
   if(validIndicatorTemplate([...pane.indicators,setting])){
-    pane.indicators.push(setting);addIndicator(charts[active],setting,pane.indicators.length-1);persist()
+    pane.indicators.push(setting);addIndicator(charts[active],setting,pane.indicators.length-1);persist();updateLayerBar(charts[active])
   }else notice(uiText('指标实例达到上限'),true)
   event.target.value = ''
 }
-$('settings').onclick=()=>{
+$('settings').onclick=()=>editIndicators()
+function editIndicators(only=null){
  const pane=state.panes[active],wrap=document.createElement('div')
- const rows=pane.indicators.map((setting,index)=>{
+ const rows=pane.indicators.map((setting,index)=>({setting,index})).filter(x=>!only||x.setting===only).map(({setting,index})=>{
   const section=document.createElement('fieldset'),legend=document.createElement('legend'),cfg=indicatorDefinitions[setting.name]
   legend.textContent=(index+1)+'. '+(cfg?.title??setting.name);section.append(legend)
   const field=(title,node)=>{const l=document.createElement('label');l.append(title+' ',node);section.append(l);return node}
@@ -1397,8 +1446,10 @@ $('settings').onclick=()=>{
   const placement=select(uiText('面板'),[['auto',uiText('自动')],['main',uiText('主图')],['separate',uiText('独立子面板')]],setting.placement??'auto')
   wrap.append(section);return {setting,input,visible,remove,color,custom,source,placement}
  })
+ if(!rows.length){const p=document.createElement('p');p.textContent=uiText('当前图表尚未添加指标');wrap.append(p)}
  showDialog(uiText('当前图表指标实例'),wrap,()=>{
   const next=[]
+  if(!rows.length)return
   for(const f of rows){
    if(f.remove.checked)continue
    const n={name:f.setting.name,visible:f.visible.checked,source:f.source.value,placement:f.placement.value}
@@ -1411,7 +1462,7 @@ $('settings').onclick=()=>{
    }catch(e){notice(e.message,true);return}
    next.push(n)
   }
-  pane.indicators=next;render()
+  pane.indicators=only?pane.indicators.flatMap(s=>s===only?next:[s]):next;render()
  })
 }
 
@@ -1422,8 +1473,10 @@ function beginFreeDrawing(m,name){
  const controller=new AbortController(),signal=controller.signal,preview=document.createElement('canvas')
  preview.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:20;width:100%;height:100%'
  const parent=m.canvas;parent.append(preview);preview.width=parent.clientWidth;preview.height=parent.clientHeight
- const g=preview.getContext('2d');let points=[],pixels=[],held=false
- function cancel(){controller.abort();preview.remove();m.cancelFreeDraw=null;m.finishFreeDraw=null;$('workspace-hint').textContent='';updateMobileDraft()}
+ const g=preview.getContext('2d'),priorTouchAction=root.style.touchAction;let points=[],pixels=[],held=false
+ // A freehand stroke must not be cancelled by browser scrolling/zooming.
+ root.style.touchAction='none'
+ function cancel(){controller.abort();root.style.touchAction=priorTouchAction;preview.remove();m.cancelFreeDraw=null;m.finishFreeDraw=null;$('workspace-hint').textContent='';updateMobileDraft()}
  m.cancelFreeDraw=cancel
  function point(e){
   const b=root.getBoundingClientRect(),x=e.clientX-b.x,y=e.clientY-b.y
@@ -1443,7 +1496,7 @@ function beginFreeDrawing(m,name){
  m.finishFreeDraw=isBrush?null:finish;updateMobileDraft()
  function stop(e){e.preventDefault();e.stopImmediatePropagation()}
  const opts={capture:true,signal}
- root.addEventListener('pointerdown',e=>{if(e.button!==0)return;stop(e);held=true;add(e);if(points.length>=128)finish()},opts)
+ root.addEventListener('pointerdown',e=>{if(e.button!==0)return;stop(e);held=true;if(isBrush)try{root.setPointerCapture(e.pointerId)}catch{};add(e);if(points.length>=128)finish()},opts)
  root.addEventListener('pointermove',e=>{if(isBrush&&held){stop(e);add(e)}},opts)
  root.addEventListener('pointerup',e=>{if(held){stop(e);held=false;if(isBrush){add(e);finish()}}},opts)
  root.addEventListener('dblclick',e=>{if(!isBrush){stop(e);finish()}},opts)
@@ -1759,7 +1812,7 @@ workspaceUX=initWorkspaceUX({getMarkets:()=>[...known].sort(),getActiveCoin:()=>
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)
  const drawing=name=>action(DRAWING_TOOLS[name],()=>beginDrawing(name),!m.chart.getDataList().length||[...$('draw-tool').options].find(o=>o.value===name)?.disabled)
  if(d)return {title:DRAWING_TOOLS[d.name],items:[action('编辑绘图',()=>editDrawings(d.id)),action(d.lock?'解除锁定':'锁定',()=>m.drawings.update(d.id,{lock:!d.lock})),action('隐藏绘图',()=>m.drawings.update(d.id,{visible:false})),action('绘图管理',()=>editDrawings()),{separator:true},action('删除绘图',()=>m.drawings.remove(d.id),false,true),control('undo-draw','撤销绘图')]}
- return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('compare-market'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('settings','管理指标'),control('compare-market'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')

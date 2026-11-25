@@ -7089,5 +7089,33 @@ export default {
  "钱包登录与同步": [
   "Wallet sign-in & sync",
   "錢包登入與同步"
+ ],
+ "当前图表图层": [
+  "Chart layers",
+  "目前圖表圖層"
+ ],
+ "显示指标": [
+  "Show indicator",
+  "顯示指標"
+ ],
+ "隐藏指标": [
+  "Hide indicator",
+  "隱藏指標"
+ ],
+ "移除指标": [
+  "Remove indicator",
+  "移除指標"
+ ],
+ "移除比较市场": [
+  "Remove comparison",
+  "移除比較市場"
+ ],
+ "管理指标": [
+  "Manage indicators",
+  "管理指標"
+ ],
+ "当前图表尚未添加指标": [
+  "No indicators on this chart",
+  "目前圖表尚未新增指標"
  ]
 }
