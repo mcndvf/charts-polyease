@@ -1,0 +1,129 @@
+import {t} from './i18n/runtime.mjs'
+
+// Keep authentication and cloud-workspace conflict resolution on the existing
+// account API. The home page only combines the entry points.
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice}){
+ const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
+ let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null
+ const request=async(path,method='GET',data,expected=session)=>{
+  const headers={...(expected?.binding?{'X-Charts-Session':expected.binding}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})}
+  const r=await fetch('/account/api/'+path,{method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
+  const result=await r.json();if(!r.ok)throw Object.assign(Error(result.error??'request_failed'),{status:r.status});return result
+ }
+ const setSession=next=>{
+  cleanup?.();cleanup=null;session=next
+  const address=next?.address
+  button.textContent=address?address.slice(0,6)+'…'+address.slice(-4):next?.username??t('连接钱包')
+  button.title=next?(address??next.username)+' · '+t('账户与同步'):t('连接钱包')
+  button.setAttribute('aria-label',next?t('账户与同步')+' · '+(address??next.username):t('连接钱包'))
+  button.dataset.authenticated=String(!!next)
+  document.getElementById('connection-title').textContent=t(next?'账户与同步':'连接钱包')
+ }
+ function observe(provider,expected){
+  cleanup?.();cleanup=null
+  const change=accounts=>{
+   if(session!==expected||Array.isArray(accounts)&&accounts[0]?.toLowerCase()===expected.address)return
+   ++epoch;setSession(null)
+   void request('logout','POST',undefined,expected).catch(()=>{})
+   notice(t('钱包账户已切换，请重新登录。'),true);paint()
+  }
+  const disconnect=()=>change([])
+  provider.on?.('accountsChanged',change);provider.on?.('disconnect',disconnect)
+  cleanup=()=>{provider.removeListener?.('accountsChanged',change);provider.removeListener?.('disconnect',disconnect)}
+ }
+ async function loadWallets(){
+  if(loadingWallets)return loadingWallets
+  if(wallets&&config)return
+  loadingWallets=(async()=>{
+   const moduleURL='/account/wallet.mjs'
+   if(!wallets){wallets=await import(moduleURL);wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}
+   config=await request('wallet-config')
+  })().catch(()=>{}).finally(()=>{loadingWallets=null;if(dialog.open)paint()})
+  return loadingWallets
+ }
+ function restore(){
+  if(busy)return
+  if(!restoreJob)restoreJob=restoreSession().finally(()=>{restoreJob=null})
+  return restoreJob
+ }
+ async function restoreSession(){
+  if(busy)return
+  const generation=++epoch,previous=session
+  try{
+   const next=await request('session')
+   if(generation!==epoch||busy)return
+   checked=true
+   if(previous?.binding!==next.binding){
+    setSession(next)
+   }
+   const expected=session
+   if(expected?.address&&!cleanup){
+     await loadWallets()
+     if(generation!==epoch||session!==expected)return
+     let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
+     const chosen=wallets?.walletChoices().find(w=>w.id===remembered)
+     if(chosen){
+      const accounts=await chosen.provider.request({method:'eth_accounts'}).catch(()=>null)
+      if(generation!==epoch||session!==expected)return
+      if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==next.address){++epoch;setSession(null);await request('logout','POST',undefined,next).catch(()=>{});notice(t('钱包账户已切换，请重新登录。'),true);paint();return}
+      observe(chosen.provider,expected)
+     }
+   }
+   if(previous?.binding!==next.binding&&!isConnected())void connectMarket()
+  }catch(e){if(generation===epoch&&e.status===401){checked=true;setSession(null)}}
+  if(dialog.open)paint()
+ }
+ const errorText=e=>e?.code===4001?t('已取消钱包签名。'):e?.message==='wallet_account_changed'?t('钱包账户已切换，请重新登录。'):t('钱包登录失败，请重试。')
+ async function login(chosen){
+  if(busy||!wallets||!config)return
+  const generation=++epoch;busy=true;paint()
+  try{
+   const next=await wallets.signInWallet(chosen.provider,config.chainIds,request)
+   if(generation!==epoch)return
+   setSession(next);checked=true
+   try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{}
+   observe(chosen.provider,next);dialog.close()
+   if(!isConnected())void connectMarket()
+  }catch(e){notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
+  finally{busy=false;if(dialog.open)paint()}
+ }
+ async function logout(){
+  if(busy||!session)return
+  const expected=session;++epoch;busy=true
+  try{await request('logout','POST',undefined,expected);setSession(null);dialog.close();notice(t('已退出。'))}
+  catch(e){notice(t('操作失败，请重试。'),true)}
+  finally{busy=false;if(dialog.open)paint()}
+ }
+ function paint(){
+  const feedback=body.querySelector('.connection-feedback')?.textContent??''
+  const status=document.createElement('p');status.className='connection-feedback';status.setAttribute('role','status');status.textContent=feedback
+  const text=document.createElement('p');text.className='muted';text.textContent=session?(session.address??session.username):t('钱包签名仅用于登录，不授权付款或交易。')
+  body.replaceChildren(text)
+  function action(id,label,run,primary=false,disabled=false){
+   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=t(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;body.append(b);return b
+  }
+  if(session){
+   action('connection-sync','账户与同步',()=>{flush();location.href='/account/'},true)
+   action('connection-logout','退出',logout)
+  }else{
+   const choices=wallets?.walletChoices()??[]
+   if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),true,!config)}
+   else action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
+   action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})
+  }
+  action('connection-market',isConnected()?'断开行情':'仅查看实时行情',()=>{dialog.close();void(isConnected()?disconnectMarket():connectMarket())})
+  body.append(status)
+ }
+ button.onclick=()=>{
+  if(dialog.open){dialog.close();return}
+  paint();dialog.showModal()
+  if(!session&&!config)void loadWallets()
+  if(!checked&&!busy)void restore()
+ }
+ document.getElementById('connection-close').onclick=()=>dialog.close()
+ setSession(null)
+ void restore()
+ addEventListener('pageshow',e=>{if(e.persisted)void restore()})
+ addEventListener('focus',()=>{void restore()})
+ return {update(){if(dialog.open&&!busy)paint()}}
+}

@@ -132,7 +132,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes[0].compares?.length===1);await ready()
  await activate(layers().filter({has:p.locator('.chart-layer-remove[aria-label^="移除比较市场"]')}),'.chart-layer-remove')
  assert.equal((await saved()).panes[0].compares.length,0);assert.equal((await saved()).panes[0].indicators.length,1)
- const before=await saved();await p.reload();await p.locator('#connect')[desktop?'click':'tap']();await ready();await positioned();assert.deepEqual(await saved(),before)
+ const before=await saved();await p.reload();await p.locator('#welcome-connect')[desktop?'click':'tap']();await ready();await positioned();assert.deepEqual(await saved(),before)
  assert.deepEqual(errors,[]);console.log('PASS all '+names.length+' indicator lifecycle operations, duplicate-specific removal, restricted chart cleanup, independent panes, comparison removal, reload; JS errors=0')
  }finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})

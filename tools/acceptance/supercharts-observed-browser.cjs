@@ -16,7 +16,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    return route.fulfill({json:Array.from({length:500},(_,i)=>({s:r.coin,i:r.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:'100',h:'110',l:'90',c:'102',v:'10'}))})
   })
   await p.goto(origin)
-  await p.locator('#connect').click()
+  await p.locator('#welcome-connect').click()
   await p.locator('#chart-type').selectOption('tick')
   await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('10 笔'))
   await p.locator('#chart-settings').click();await p.locator('#dialogBody input[data-event-key=count]').fill('2');await p.locator('#confirm').click()

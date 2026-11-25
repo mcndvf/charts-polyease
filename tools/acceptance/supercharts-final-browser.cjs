@@ -6,7 +6,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}});if(q.type==='recentTrades')return r.fulfill({json:[{coin:'BTC',side:'B',px:'1098',sz:'2',time:Math.floor(Date.now()/3600000)*3600000-2*3600000+1000,tid:1},{coin:'BTC',side:'A',px:'1099',sz:'3',time:Math.floor(Date.now()/3600000)*3600000-3600000+1000,tid:2}]});const req=q.req;if(!req)return r.fulfill({json:[]});const factor=req.coin==='ETH'?2:1,ms=req.interval==='1m'?60000:3600000,start=Math.floor(Date.now()/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String((100+i)*factor),h:String((110+i)*factor),l:String((90+i)*factor),c:String((104+i*2)*factor),v:'10'})).map(x=>({...x,h:String(Math.max(+x.h,+x.c+1))}))})})
  let stream;await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>{stream=ws;ws.onMessage(()=>{})})
  await p.route('**/vendor/klinecharts.min.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text())+';window.__charts=new WeakMap();window.__axisTicks=[];window.__profileFigures=[];{const k=window.klinecharts;window.klinecharts={...k,registerOverlay:(s)=>k.registerOverlay(s.name==="PE_VolumeProfile"?{...s,createPointFigures:(a)=>{const f=s.createPointFigures(a);window.__profileFigures=f;return f}}:s),registerYAxis:(s)=>k.registerYAxis({...s,createTicks:(a)=>{const v=s.createTicks(a);window.__axisTicks=v;return v}}),init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
- await p.goto(origin);await p.locator('#connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('500 根'))
+ await p.goto(origin);await p.locator('#welcome-connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('500 根'))
  const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
 
  if(!process.env.DRAW_FAST){
@@ -16,7 +16,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  stream.send(JSON.stringify({channel:'candle',data:{s:'BTC',i:'1h',t:start+499*ms,T:start+500*ms-1,o:'599',h:'1251',l:'589',c:'1250',v:'12'}}))
  await p.waitForFunction(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...ch.getIndicatorByPaneId('candle_pane').values()].some(x=>x.name.startsWith('PE_PINE_')&&x.result?.at(-1)?.p0===1250)},null,{timeout:20000})
  assert.equal(await liveResult(),1250)
- await p.reload();await p.locator('#connect').click()
+ await p.reload();await p.locator('#welcome-connect').click()
  await p.waitForFunction(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(ch?.getIndicatorByPaneId('candle_pane')?.values()??[])].some(x=>x.name.startsWith('PE_PINE_')&&x.result?.at(-1)?.p0===1102)},null,{timeout:20000})
  console.log('Pine auto: forming bar, WS revision and reload restored, actual numeric result')
  const fixture={schema:'charts.market_history.v1',market:{symbol:'FIXTURE',venue:'NYSE',source:'browser test fixture',currency:'USD',session:'NYSE CORE',adjustment:'none',type:'EQUITY',priceType:'TRADE'},period:'1h',retrievedAt:Date.now(),rows:[495,497].map(i=>({timestamp:start+i*ms+1800000,closeTime:start+(i+1)*ms-1,open:50+i,high:52+i,low:49+i,close:51+i,volume:12}))}
@@ -25,7 +25,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#dialogBody select').nth(2).selectOption('axis');await p.locator('#confirm').click()
  await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('区间内实际收盘'))
  assert.equal((await state()).panes[0].compares[0].alignment,'within')
- await p.reload();await p.locator('#connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('FIXTURE · NYSE'))
+ await p.reload();await p.locator('#welcome-connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('FIXTURE · NYSE'))
  console.log('Private cross-session comparison persisted and restored from IndexedDB')
  await p.locator('#compare-market').click();await p.locator('#compare-advanced').click();await p.locator('#dialogBody select').nth(0).selectOption({index:1});await p.locator('#confirm').click()
  }

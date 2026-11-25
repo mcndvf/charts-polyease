@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
  const stored=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
  const ready=()=>p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
- await p.goto(origin);await p.locator('#connect').click();await ready();await p.waitForTimeout(600)
+ await p.goto(origin);await p.locator('#welcome-connect').click();await ready();await p.waitForTimeout(600)
  await p.locator('#draw-tool').selectOption('PE_FibExtension');await p.waitForTimeout(150)
  const box=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const r=c.getDom('candle_pane','main').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})
  for(let i=0;i<3;i++){const x=box.x+box.w*(.22+i*.07),y=box.y+box.h*(i%2?.6:.32);await p.mouse.move(x,y,{steps:5});await p.waitForTimeout(80);await p.mouse.click(x,y);await p.waitForTimeout(350)}
@@ -30,7 +30,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   assert.equal(await p.locator('#chart-type option[value=candles]').textContent(),type)
   assert.equal(await p.locator('#draw-tool option[value=PE_FibExtension]').textContent(),drawLabel)
   assert.deepEqual(await stored(),saved)
-  await p.locator('#connect').click();await ready()
+  await p.locator('#welcome-connect').click();await ready()
   await p.locator('#chart-settings').click();assert.ok((await p.locator('#dialogTitle').textContent()).length>0);await p.locator('#dialog button[value=cancel]').click()
   await p.locator('#draw-manager').click();assert.equal(await p.locator('#dialogBody input[type=text]').inputValue(),'0,0.5,1,2');await p.locator('#dialog button[value=cancel]').click()
   await p.goto(origin+'/account/');await p.waitForFunction(()=>document.querySelector('#site-language'));assert.equal(await p.locator('h1').textContent(),account)

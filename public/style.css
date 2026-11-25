@@ -566,3 +566,14 @@ body.mobile-workspace .market-results{max-height:61dvh}
 body.mobile-workspace .market-choose,body.mobile-workspace .market-star{min-height:48px}
 body.mobile-workspace .market-filters button{min-height:36px}
 body.mobile-workspace #symbol-search{min-width:92px;min-height:38px}
+
+/* One home connection entry; wallet and public-data actions remain distinct. */
+#connection-dialog{width:min(360px,calc(100vw - 24px));max-width:calc(100vw - 24px);padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text)}
+.connection-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+#connection-close{min-height:32px;min-width:32px;font-size:18px}
+#connection-body{display:flex;flex-direction:column;gap:8px;min-width:0}
+#connection-body p{margin:3px 0;overflow-wrap:anywhere;font-size:12px}
+#connection-body button{min-height:44px;width:100%}
+#connect[data-authenticated=true]{font-variant-numeric:tabular-nums;white-space:nowrap}
+body.mobile-workspace #connection-dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:16px 16px 0 0;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+body.mobile-workspace #connection-body button{min-height:46px}

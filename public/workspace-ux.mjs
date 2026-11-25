@@ -112,7 +112,7 @@ export function installTabReorder(button,strip,onSwap){
  button.addEventListener('pointercancel',clear);button.addEventListener('lostpointercapture',clear)
 }
 
-export function initWorkspaceUX({getMarkets,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
+export function initWorkspaceUX({connectMarket,getMarkets,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
  const dialog=$('ux-picker'),query=$('ux-search'),results=$('ux-results'),tabs=$('ux-tabs'),prefs=prefsRead(),menu=$('chart-context')
  let category='all',opener,contextOpener
  $('view-chart').append(dialog)
@@ -150,7 +150,7 @@ export function initWorkspaceUX({getMarkets,getActiveCoin,hasData,isConnected,ac
  }
  function closeContext(restore=false){menu.hidden=true;if(restore&&contextOpener?.isConnected)contextOpener.focus()}
  function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();opener=document.activeElement;category=tab;query.value='';paint();dialog.showModal();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
- $('quick-search').onclick=()=>open();$('drawing-picker').onclick=()=>open('drawing');$('chart-visual-picker').onclick=()=>open('chart');$('welcome-tools').onclick=()=>open('chart');$('welcome-connect').onclick=()=>$('connect').click();$('ux-close').onclick=()=>dialog.close()
+ $('quick-search').onclick=()=>open();$('drawing-picker').onclick=()=>open('drawing');$('chart-visual-picker').onclick=()=>open('chart');$('welcome-tools').onclick=()=>open('chart');$('welcome-connect').onclick=()=>void connectMarket();$('ux-close').onclick=()=>dialog.close()
  query.oninput=()=>paint();tabs.onclick=e=>{const b=e.target.closest('[data-ux-tab]');if(b){category=b.dataset.uxTab;paint();query.focus()}}
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}const list=[...results.querySelectorAll('.ux-action:not(:disabled)')],i=list.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(list.length)list[i<0?(e.key==='ArrowDown'?0:list.length-1):(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}else if(e.key==='Enter'&&document.activeElement===query){e.preventDefault();list[0]?.click()}})
  dialog.addEventListener('close',()=>{if(!$('dialog').open&&opener?.isConnected)opener.focus()})

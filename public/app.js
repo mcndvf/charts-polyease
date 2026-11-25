@@ -1,3 +1,4 @@
+import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
@@ -1467,7 +1468,6 @@ async function connect() {
     // Preserve already displayed data while rejecting in-flight results.
     for (const [key, feed] of feeds) feeds.set(key, { ...feed, request: null, pending: new Map() })
     notice(uiText('已断开 · 保留最近收到的数据'), true)
-    $('connect').textContent = uiText('连接 Hyperliquid')
     charts.forEach((mounted, i) => {
       mounted.loading = false
       mounted.error = null
@@ -1481,7 +1481,6 @@ async function connect() {
   if(session!==connection)return
   API=transport.info;WS=transport.ws
   connected = true
-  $('connect').textContent = uiText('断开连接')
   openSocket()
   refresh(true)
   try {
@@ -1514,7 +1513,9 @@ $('dialog').addEventListener('close', () => {
   if ($('dialog').returnValue === 'default') action?.()
   else if($('workspace-hint').textContent){$('workspace-hint').textContent='';updateMobileDraft()}
 })
-$('connect').onclick = connect
+let marketConnectJob=null
+function ensureMarketConnection(){if(connected)return Promise.resolve();if(!marketConnectJob)marketConnectJob=connect().finally(()=>{marketConnectJob=null});return marketConnectJob}
+function stopMarketConnection(){return connected?connect():Promise.resolve()}
 $('symbol').onchange = event => changeCoin(event.target.value)
 for(const [type,label] of Object.entries(CHART_TYPES))$('chart-type').add(new Option(label,type))
 $('chart-type').onchange=e=>{
@@ -2284,14 +2285,12 @@ setInterval(() => {
   if (socket?.readyState === 1) socket.send(JSON.stringify({ method: 'ping' }))
 }, 30_000)
 addEventListener('pagehide', flushDrawings)
-if ($('account-link')) {
-  $('account-link').addEventListener('click', flushDrawings)
-  addEventListener('pageshow', event => {
-    if (event.persisted && localStorage.getItem(workspaceKey) !== JSON.stringify(state)) location.reload()
-  })
-}
+addEventListener('pageshow', event => {
+ if(event.persisted&&localStorage.getItem(workspaceKey)!==JSON.stringify(state))location.reload()
+})
 
-workspaceUX=initWorkspaceUX({getMarkets:()=>[...known].sort(),getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open)=>{
+
+workspaceUX=initWorkspaceUX({connectMarket:ensureMarketConnection,getMarkets:()=>[...known].sort(),getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open)=>{
  const m=charts[i],d=id&&m?.drawings.list().find(x=>x.id===id)
  const action=(label,run,disabled=false,danger=false)=>({label:uiText(label),run,disabled,danger})
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)
@@ -2310,7 +2309,7 @@ function initMobileWorkspace(){
  const moves=[
   [document.querySelector('.chart-type-tools'),body],[document.querySelector('.indicator-tools'),body],
   [$('save'),body],[$('chart-fullscreen'),body],[document.querySelector('.chart-secondary'),body],
-  [$('color-palette'),body],[document.querySelector('.nav-menu'),body],[$('account-link'),body],
+  [$('color-palette'),body],[document.querySelector('.nav-menu'),body],
   [$('mobile-watch'),dock],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')]
  ].map(([el,target])=>{const anchor=document.createComment('desktop position');el.before(anchor);return {el,target,anchor}})
  const close=()=>{sheet.hidden=true;scrim.hidden=true;more.setAttribute('aria-expanded','false');for(const d of sheet.querySelectorAll('details[open]'))d.open=false}
@@ -2332,6 +2331,7 @@ initMobileWorkspace()
 applyVisualTheme()
 watchRender()
 render()
+mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice})
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})
 initResearch({
   activeSpec: () => ({ coin: state.panes[active].coin, period: state.panes[active].period }),

@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=market-search-1">
+  <link rel="stylesheet" href="/style.css?v=unified-connection-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=71264eeaebb02c447a46"></script>
+  <script type="module" src="/workspace.bundle.js?v=2b3094c86329fb5fac50"></script>
 </head>
 <body>
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
     <span class="muted brand-tag">POLYEASE · 开源分析终端</span><button id="quick-search" aria-label="查找功能" class="quick-search" title="Ctrl / ⌘ + K"><span aria-hidden="true">⌕</span> <span>查找功能</span><kbd>⌘ K</kbd></button>
-    <button id="connect" class="primary">连接 Hyperliquid</button>
+    <button id="connect" class="primary" aria-haspopup="dialog">连接钱包</button>
     <span id="status" role="status">未连接 · 本地工作区</span>
     <button id="theme" aria-label="切换主题" title="切换主题">☀</button><select id="color-palette" aria-label="涨跌配色" title="涨跌配色"><option value="standard">青涨红跌</option><option value="blue-orange">蓝涨橙跌</option><option value="reversed">红涨绿跌</option></select>
   </header>
@@ -20,7 +20,7 @@
     <button id="tab-chart" role="tab" aria-controls="view-chart" aria-selected="true">图表</button>
     <button id="tab-research" role="tab" aria-controls="view-research" aria-selected="false" tabindex="-1">研究</button>
     <button id="tab-replay" role="tab" aria-controls="view-replay" aria-selected="false" tabindex="-1">回放与回测</button>
-    <details class="nav-menu ux-menu"><summary>更多研究 <span aria-hidden="true">⌄</span></summary><span class="module-links menu-content"><a href="/v3/">智能扫描预览</a><a href="/pro/">专业订单流</a><a href="/macro/">外汇参考</a><a href="/portfolio/">组合回测</a><a href="/data/">数据源</a><a href="/markets/">多市场</a><a href="/fundamentals/">基本面</a><a href="/ai/">AI 研究</a><a href="/source/">开源与自托管</a><a href="/alerts/" id="alert-link">后台提醒</a></span></details><a id="account-link" class="nav-account" href="/account/">钱包登录与同步</a>
+    <details class="nav-menu ux-menu"><summary>更多研究 <span aria-hidden="true">⌄</span></summary><span class="module-links menu-content"><a href="/v3/">智能扫描预览</a><a href="/pro/">专业订单流</a><a href="/macro/">外汇参考</a><a href="/portfolio/">组合回测</a><a href="/data/">数据源</a><a href="/markets/">多市场</a><a href="/fundamentals/">基本面</a><a href="/ai/">AI 研究</a><a href="/source/">开源与自托管</a><a href="/alerts/" id="alert-link">后台提醒</a></span></details>
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
     <div class="toolbar chart-toolbar" aria-label="图表操作">
@@ -142,6 +142,10 @@
     <input id="ux-search" type="search" autocomplete="off" placeholder="搜索工具、图表类型或操作…" aria-label="查找功能">
     <div id="ux-tabs" role="group" aria-label="分类"><button data-ux-tab="all">全部</button><button data-ux-tab="drawing">绘图</button><button data-ux-tab="chart">图表类型</button><button data-ux-tab="indicator">指标</button><button data-ux-tab="action">操作</button><button data-ux-tab="market">市场</button></div>
     <div id="ux-results"></div><div class="picker-footer"><span>↑ ↓ 选择 · Enter 执行 · Esc 关闭</span><span>★ 收藏</span></div>
+  </dialog>
+  <dialog id="connection-dialog" aria-labelledby="connection-title">
+    <div class="connection-head"><strong id="connection-title">连接钱包</strong><button id="connection-close" type="button" aria-label="关闭">×</button></div>
+    <div id="connection-body"></div>
   </dialog>
   <dialog id="dialog">
     <form method="dialog">

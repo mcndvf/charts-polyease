@@ -1,5 +1,10 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "钱包签名仅用于登录，不授权付款或交易。":["Wallet signatures are for sign-in only, not payments or trading.","錢包簽名僅用於登入，不授權付款或交易。"],
+ "钱包登录失败，请重试。":["Wallet sign-in failed. Please try again.","錢包登入失敗，請重試。"],
+ "断开行情":["Disconnect market data","中斷行情"],
+ "仅查看实时行情":["View live data without signing in","僅查看即時行情"],
+
  "资产类别":["Asset class","資產類別"],
  "加密货币":["Crypto","加密貨幣"],
  "股票":["Stocks","股票"],

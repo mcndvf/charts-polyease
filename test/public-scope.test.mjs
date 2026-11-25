@@ -13,7 +13,8 @@ test('Mac mini dependent pages are outside the public web root and absent from n
  }
  for(const name of ['alpha','research','chain','wallets','wallet-positions','archive'])assert.ok(!new RegExp('<a\\s[^>]*href="/'+name+'/').test(home))
  for(const file of ['pro/index.html','markets/index.html','fundamentals/index.html','portfolio/index.html','ai/index.html','local-trade-history.mjs','archive/engine.mjs'])await access(new URL('../public/'+file,import.meta.url))
- assert.ok(home.includes('href="/account/"'))
+ assert.ok(home.includes('id="connect"')&&home.includes('id="connection-dialog"'))
+ assert.ok(!home.includes('id="account-link"'))
 })
 test('account service cannot serve retired pages or their archived source, and preserves public workspace service',async t=>{
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
