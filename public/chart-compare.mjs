@@ -24,9 +24,33 @@ export function compareSeries(primary,secondary,{mode='return',anchor=null,ancho
  const rows=matched.map(other=>other&&other.close>0?{value:base.primary*other.close/base.secondary,raw:other.close,...(alignment==='within'?{observedAt:other.closeTime}: {})}:{})
  return {anchor:base,rows}
 }
+export const MAX_COMPARISONS=9
+export const COMPARISON_COLORS=Object.freeze(['#e5a329','#648cf3','#13b6a0','#ad80e9','#ec729a','#42afd8','#d4c34d','#fa8a4f','#85b95d','#aab4c4'])
+export function nextComparisonColor(used){return COMPARISON_COLORS.find(c=>!used.includes(c))??COMPARISON_COLORS[used.length%COMPARISON_COLORS.length]}
+export const comparisonReturn=(price,base)=>Number.isFinite(price)&&price>0&&Number.isFinite(base)&&base>0?(price/base-1)*100:null
+export function formatComparisonReturn(value,format='percentage'){return value===null||!Number.isFinite(value)?'—':format==='index'?(100+value).toFixed(2):(Math.abs(value)<.005?'0.00':(value>0?'+':'')+value.toFixed(2))+'%'}
+// One closed, genuinely observed UTC anchor for the entire group. Frozen
+// prices survive history eviction and later revisions; missing new assets do
+// not silently rebase the existing group.
+export function commonComparisonBase(primary,secondary,{primaryCoin,from=0,to=primary.length,anchor=null,prices=[],now=Date.now()}={}){
+ const stored=new Map(prices.map(p=>[p.coin,p.price])),valid=r=>r&&Number.isFinite(r.close)&&r.close>0&&Number.isFinite(r.closeTime)&&r.closeTime<now&&!r.provisional
+ const matched=secondary.map(c=>matchComparisonRows(primary,c.rows,c.alignment))
+ const lookup=anchor===null?null:primary.findIndex(r=>r.timestamp===anchor)
+ const coins=[primaryCoin,...secondary.map(c=>c.coin)]
+ const at=i=>{const row=primary[i],timestamp=anchor??row?.timestamp;if(!Number.isSafeInteger(timestamp))return null
+  const values=coins.map((coin,j)=>{const r=j===0?row:matched[j-1][i]??(anchor!==null&&secondary[j-1].alignment!=='within'?secondary[j-1].rows.find(r=>r.timestamp===anchor):null);return {coin,price:stored.get(coin)??(valid(r)?r.close:null)}})
+  if(values.some(v=>!(v.price>0)))return null
+  return {timestamp,primary:values[0].price,prices:values}
+ }
+ if(anchor!==null)return at(lookup)
+ for(let i=Math.max(0,Math.floor(from));i<Math.min(primary.length,Math.ceil(to));i++){const b=at(i);if(b)return b}
+ return null
+}
+export function comparisonTicks(ticks,base,format){return ticks.map(t=>({...t,text:formatComparisonReturn(comparisonReturn(Number(t.value),base),format)}))}
 export function registerComparison(k,name){
  k.registerIndicator({name,shortName:uiText('市场比较'),series:'price',precision:6,figures:[{key:'value',title:uiText('比较: '),type:'line'}],
-  calc:(primary,indicator)=>compareSeries(primary,indicator.extendData?.rows??[],indicator.extendData??{}).rows})
+  calc:(primary,indicator)=>indicator.extendData?.groupPending?primary.map(()=>({})):compareSeries(primary,indicator.extendData?.rows??[],indicator.extendData??{}).rows,
+  createTooltipDataSource:({indicator,crosshair})=>{const o=indicator.extendData??{},r=indicator.result?.[crosshair?.realDataIndex];return {name:o.group?'':indicator.shortName,calcParamsText:'',icons:[],values:o.group?[]:r?.raw!==undefined?[{title:uiText('比较: '),value:String(r.raw)}]:[]}}})
 }
 
 // Independent axes map visible secondary prices directly into the main plot,
@@ -49,7 +73,7 @@ export function registerIndependentComparison(k,name,updateAxis){
    const values=matched.slice(from,to).map(r=>r?.close),axis=independentAxis(values,bounding.height,{reverse:opts.reverse,log:opts.log})
    updateAxis(axis,bounding.height)
    if(!axis)return true
-   ctx.save();ctx.beginPath();ctx.rect(0,0,bounding.width,bounding.height);ctx.clip();ctx.strokeStyle=opts.color??'#f0ad4e';ctx.lineWidth=1.5;ctx.beginPath()
+   ctx.save();ctx.beginPath();ctx.rect(0,0,bounding.width,bounding.height);ctx.clip();ctx.strokeStyle=opts.color??'#f0ad4e';ctx.lineWidth=opts.width??1.5;ctx.setLineDash(opts.lineType==='dashed'?[5,3]:[]);ctx.beginPath()
    let started=false
    for(let i=0;i<rows.length;i++){
     const y=axis.toPixel(values[i]);if(y===null){started=false;continue}

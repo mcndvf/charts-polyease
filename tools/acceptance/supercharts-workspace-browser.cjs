@@ -26,7 +26,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await saveNamed('#named-layouts','HA workspace');await saveNamed('#chart-templates','HA chart');await saveNamed('#indicator-templates','HA indicators')
  assert.equal((await state()).savedLayouts.length,1)
  await p.locator('#chart-type').selectOption('candles')
- await p.locator('#compare-market').click();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#confirm').click()
+ await p.locator('#compare-market').click();await p.locator('#compare-advanced').click();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#confirm').click()
  await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('比较 ETH')&&!document.querySelector('#detail').textContent.includes('无共同已观察基准'))
  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return c?.getIndicatorByPaneId('candle_pane','PE_COMPARE_0_0')?.result?.some(x=>x.value!==undefined)})
  const cmp=(await indicators()).find(x=>x.name==='PE_COMPARE_0_0');assert.equal(cmp.result[0].value,104);assert.equal(cmp.result[1].value,106)

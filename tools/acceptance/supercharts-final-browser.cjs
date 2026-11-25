@@ -20,14 +20,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(ch?.getIndicatorByPaneId('candle_pane')?.values()??[])].some(x=>x.name.startsWith('PE_PINE_')&&x.result?.at(-1)?.p0===1102)},null,{timeout:20000})
  console.log('Pine auto: forming bar, WS revision and reload restored, actual numeric result')
  const fixture={schema:'charts.market_history.v1',market:{symbol:'FIXTURE',venue:'NYSE',source:'browser test fixture',currency:'USD',session:'NYSE CORE',adjustment:'none',type:'EQUITY',priceType:'TRADE'},period:'1h',retrievedAt:Date.now(),rows:[495,497].map(i=>({timestamp:start+i*ms+1800000,closeTime:start+(i+1)*ms-1,open:50+i,high:52+i,low:49+i,close:51+i,volume:12}))}
- await p.locator('#compare-market').click();await p.locator('#dialogBody input[type=file]').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))})
+ await p.locator('#compare-market').click();await p.locator('#compare-advanced').click();await p.locator('#dialogBody input[type=file]').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))})
  await p.waitForFunction(()=>document.querySelector('#dialogBody').textContent.includes('已保存在本浏览器'))
  await p.locator('#dialogBody select').nth(2).selectOption('axis');await p.locator('#confirm').click()
  await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('区间内实际收盘'))
  assert.equal((await state()).panes[0].compares[0].alignment,'within')
  await p.reload();await p.locator('#connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('FIXTURE · NYSE'))
  console.log('Private cross-session comparison persisted and restored from IndexedDB')
- await p.locator('#compare-market').click();await p.locator('#dialogBody select').nth(0).selectOption({index:1});await p.locator('#confirm').click()
+ await p.locator('#compare-market').click();await p.locator('#compare-advanced').click();await p.locator('#dialogBody select').nth(0).selectOption({index:1});await p.locator('#confirm').click()
  }
  await p.waitForFunction(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);await p.waitForTimeout(600);
  const catalog=await import('file://'+path.resolve('public/drawing-catalog.mjs')),shapes=await import('file://'+path.resolve('public/drawing-shapes.mjs'))

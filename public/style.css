@@ -498,3 +498,42 @@ body.mobile-workspace dialog#dialog.mobile-settings-sheet{width:100vw;max-width:
 body.mobile-workspace .mobile-chart-settings fieldset{display:grid;gap:5px;padding:8px;border-radius:9px}
 body.mobile-workspace .mobile-chart-settings label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 body.mobile-workspace .mobile-chart-settings select,body.mobile-workspace .mobile-chart-settings input:not([type=checkbox]){max-width:100%}
+
+/* A pane-local comparison entrance, compact scrollable legend and shared picker. */
+.paneHeader .pane-compare-add{flex:none;display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:50%;padding:0;width:26px;height:26px;font-size:20px;line-height:1;color:var(--text);background:var(--panel)}
+.paneHeader .pane-compare-add:disabled{opacity:.35}
+.paneHeader .pane-compare-add:hover:not(:disabled){color:var(--ux-accent);border-color:var(--ux-accent)}
+.comparison-legend{display:flex;gap:4px;flex:none;align-items:center;min-width:0;max-width:100%;padding:3px 5px;overflow-x:auto;scrollbar-width:thin;background:var(--panel);border-bottom:1px solid var(--line)}
+.compare-chip{flex:none;display:flex;align-items:center;gap:5px;padding:2px 7px;min-height:26px;font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.compare-chip i{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--compare-color)}
+.compare-chip.compare-hidden{opacity:.55;text-decoration:line-through}
+.comparison-picker{display:flex;flex-direction:column;gap:8px;min-width:0}
+.comparison-picker>label{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.comparison-picker input,.comparison-picker select{max-width:100%;min-width:0}
+.comparison-picker input[type=search]{width:100%;min-height:36px}
+.comparison-search-list,.comparison-existing{display:flex;flex-direction:column;gap:3px;min-height:0;max-height: min(25dvh,240px);overflow:auto;overscroll-behavior:contain}
+.comparison-search-list label{display:flex;gap:8px;align-items:center;min-height:32px;border-bottom:1px solid var(--line);padding:4px 6px}
+.comparison-search-list input{flex:none;min-width:18px;min-height:18px}
+.comparison-manage-row{display:flex;gap:4px;align-items:center}
+.comparison-manage-row button:first-child{flex:1;text-align:left;min-width:0}
+.comparison-manage-row button{min-height:32px}
+.comparison-selection-summary{color:var(--muted);font-size:12px}
+body.mobile-workspace dialog#dialog.comparison-sheet{width:100vw;max-width:100vw;margin:auto 0 0;max-height:88dvh;border-radius:16px 16px 0 0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+body.mobile-workspace .comparison-search-list label,body.mobile-workspace .comparison-manage-row button{min-height:44px}
+body.mobile-workspace .comparison-picker select,body.mobile-workspace .comparison-picker button{min-height:40px;font-size:14px}
+body.mobile-workspace .paneHeader .pane-compare-add{width:32px;height:32px}
+body.mobile-workspace .compare-chip{min-height:32px}
+
+/* Many independent axes must not consume the entire plotting area. */
+.chart-body>.independent-axes:not(:empty){max-width:35%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#dialogBody .comparison-search-list label{display:flex;align-items:center;margin:0}
+#dialogBody .comparison-picker>label{display:flex;margin:3px 0}
+
+.compare-chip-host{position:relative;flex:none;display:flex;align-items:center}
+.compare-hover-actions{display:none}
+@media(hover:hover) and (pointer:fine){
+ .compare-chip-host:hover,.compare-chip-host:focus-within{padding-right:0}
+ .compare-chip-host:hover .compare-hover-actions,.compare-chip-host:focus-within .compare-hover-actions{display:flex;align-items:center;gap:1px}
+ .compare-hover-actions button{font-size:12px;padding:0 4px;min-height:26px}
+}
+.compare-chip{touch-action:pan-x;-webkit-touch-callout:none}

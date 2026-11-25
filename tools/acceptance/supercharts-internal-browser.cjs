@@ -26,7 +26,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#confirm').click()
  console.log('Pine strategy: one simulated closed trade through workspace, no order delivery')
 
- await p.locator('#compare-market').click();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#dialogBody select').nth(2).selectOption('axis');await p.locator('#confirm').click()
+ await p.locator('#compare-market').click();await p.locator('#compare-advanced').click();await p.locator('#dialogBody select').nth(1).selectOption('ETH');await p.locator('#dialogBody select').nth(2).selectOption('axis');await p.locator('#confirm').click()
  await p.waitForFunction(()=>document.querySelectorAll('.independent-axis span').length===5)
  const ticks=await p.locator('.independent-axis span').allTextContents();assert.ok(ticks.every(x=>Number(x)>1000));assert.equal((await state()).panes[0].compares[0].mode,'axis')
  const bounds=await p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),box=ch.getDom('candle_pane','main').getBoundingClientRect(),rows=ch.getDataList();return {box:box.toJSON(),p:ch.convertToPixel({dataIndex:rows.length-2,value:rows.at(-2).close},{paneId:'candle_pane'})}})

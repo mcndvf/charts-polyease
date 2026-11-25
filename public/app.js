@@ -14,7 +14,7 @@ import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coales
 import {registerTextAnnotation,normalizeAngle} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
 import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
-import {compareSeries,registerComparison,registerIndependentComparison,matchComparisonRows} from './chart-compare.mjs'
+import {compareSeries,registerComparison,registerIndependentComparison,matchComparisonRows,MAX_COMPARISONS,nextComparisonColor,commonComparisonBase,comparisonTicks,comparisonReturn,formatComparisonReturn} from './chart-compare.mjs'
 import {TIME_PRESENTATIONS,registerTimePresentation} from './time-renderer.mjs'
 import {loadArchive} from './archive/engine.mjs'
 import {CHART_TYPES,chartSpec,rendererStyles,displayRows,validChartSpec,index100Ticks,heikinRow,rollingHeikinRows,index100} from './chart-types.mjs'
@@ -252,7 +252,7 @@ function readMobileAt(m,x,y){
  const values=[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
  if(r.rawCandle)values.push(uiText('原始 OHLC ')+[r.rawCandle.open,r.rawCandle.high,r.rawCandle.low,r.rawCandle.close].map(mobileNumber).join(' / '))
  for(const v of m.indicatorVisuals??[]){if(v.setting.visible===false)continue;const indicator=ch.getIndicatorByPaneId(v.id??'candle_pane',v.alias),result=indicator?.result?.[idx];values.push(v.setting.name+' '+(result?Object.values(result).filter(Number.isFinite).map(mobileNumber).join(' / ')||'—':'—'))}
- for(const c of m.comparisons??[]){const secondary=c.setting.localId?(getLocalMarket(c.setting.localId)?.rows??[]):chartRows(p,getFeed({coin:c.setting.coin,period:p.period})?.rows??[]),v=matchComparisonRows([r],secondary,c.setting.alignment)[0];values.push(comparisonLabel(c.setting)+' '+mobileNumber(v?.close))}
+ values.push(...comparisonReadout(m,r))
  mobileReadout(m,values);cursor={source:charts.indexOf(m),timestamp:r.timestamp};refreshCursor()
 }
 function showDrawingQuick(m,id){
@@ -306,7 +306,9 @@ function describe(i) {
   if(mounted.hoverData)lines.push(...mounted.hoverData)
   for(const report of mounted.pineReports??[])lines.push('Pine '+report.name+' · '+(report.auto?uiText('自动更新')+(report.input.forming?uiText('（形成中）'):''):uiText('冻结已结束数据'))+' '+report.input.count+uiText(' 根 · ')+utc(report.input.last)+' · '+report.result.execution+uiText(' · 外部数值/成交对照未验证'))
   for(const [name,error] of mounted.pineErrors??[])lines.push('Pine '+name+' · '+error)
+  if(groupComparison(pane))lines.push(uiText('比较基准')+' · '+(mounted.comparisonBase?utc(mounted.comparisonBase.timestamp):uiText('无共同已观察基准'))+' · '+uiText(pane.comparisonView.basis==='fixed'?'固定基准':'可见区间'))
   for(const c of mounted.comparisons??[]){
+    if(c.setting.visible===false)continue
     const a=c.anchor
     const local=c.setting.localId?getLocalMarket(c.setting.localId):null
     if(c.setting.localId)lines.push(uiText('比较 ')+(local?local.market.symbol+' · '+local.market.venue+' · '+local.market.currency+' · '+local.period+uiText(' · 本地快照 · ')+(local.calendar?uiText('声明日历 ')+local.calendar.source:uiText('日历未知')):uiText('本地快照未载入'))+' · '+(c.setting.alignment==='within'?uiText('区间内实际收盘，不同时报价'):uiText('精确UTC匹配')))
@@ -513,20 +515,20 @@ function updateLayerBar(m){
    if(visual?.id)m.chart.removeIndicator(visual.id,visual.name)
    visual?.rail?.remove();m.comparisons=(m.comparisons??[]).filter(v=>v.setting!==setting)
   }
-  list.splice(index,1);m.hoverData=null;persist();updateLayerBar(m);if(at===active)updateToolbar();describe(at)
+  list.splice(index,1);m.hoverData=null;if(kind==='compare'&&p.comparisonView&&!groupComparison(p)){delete p.comparisonView;reconfigureComparisons(at);return}persist();updateLayerBar(m);if(kind==='compare'){refreshComparisons(m,p);updateComparisonLegend(m)};if(at===active)updateToolbar();describe(at)
   if(kind==='compare'&&connected)refresh()
  }
  function chip(kind,setting,label,disabledDisplay){
   const row=document.createElement('div');row.className='chart-layer';row.dataset.kind=kind;row.dataset.name=kind==='indicator'?setting.name:setting.coin
   const title=document.createElement('button');title.type='button';title.className='chart-layer-title';title.textContent=label
-  title.title=uiText('编辑')+' '+label;title.setAttribute('aria-label',title.title);title.disabled=kind==='compare'&&disabledDisplay;title.onclick=()=>{selectPane(i);if(kind==='indicator')editIndicators(setting);else $('compare-market').click()}
+  title.title=uiText('编辑')+' '+label;title.setAttribute('aria-label',title.title);title.disabled=kind==='compare'&&disabledDisplay;title.onclick=()=>{selectPane(i);if(kind==='indicator')editIndicators(setting);else editComparison(i,setting)}
   row.append(title)
-  if(kind==='indicator'){
+  if(kind==='indicator'||kind==='compare'){
    const toggle=document.createElement('button');toggle.type='button';toggle.className='chart-layer-visibility'
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'+(setting.visible===false?' M3 3l18 18':''));svg.append(path);toggle.append(svg)
-   toggle.title=uiText(setting.visible===false?'显示指标':'隐藏指标')+' '+label;toggle.setAttribute('aria-label',toggle.title)
+   toggle.title=uiText(kind==='indicator'?(setting.visible===false?'显示指标':'隐藏指标'):(setting.visible===false?'显示比较币种':'隐藏比较币种'))+' '+label;toggle.setAttribute('aria-label',toggle.title)
    toggle.setAttribute('aria-pressed',String(setting.visible!==false));toggle.disabled=disabledDisplay
-   toggle.onclick=()=>{setting.visible=setting.visible===false;const v=m.indicatorVisuals?.find(v=>v.setting===setting);if(v?.id)m.chart.overrideIndicator({name:v.alias,visible:setting.visible},v.id);persist();updateLayerBar(m)}
+   toggle.onclick=()=>{if(kind==='compare'){setComparisonVisibility(m,setting,setting.visible===false);return}setting.visible=setting.visible===false;const v=m.indicatorVisuals?.find(v=>v.setting===setting);if(v?.id)m.chart.overrideIndicator({name:v.alias,visible:setting.visible},v.id);persist();updateLayerBar(m)}
    row.append(toggle)
   }
   const close=document.createElement('button');close.type='button';close.className='chart-layer-remove';close.textContent='×';close.title=uiText(kind==='indicator'?'移除指标':'移除比较市场')+' '+label;close.setAttribute('aria-label',close.title);close.onclick=()=>remove(kind,setting);row.append(close)
@@ -606,9 +608,9 @@ function shareChart(i){
  if(!m?.chart.getDataList().length){notice(uiText('请先加载图表行情'),true);return}
  try{
   const title=p.coin+' / USD · '+periodLabel(p)+' · '+uiText(CHART_TYPES[p.chart.type])
-  const image=captureChart(m,{title,palette:palette(),brand:document.querySelector('.charts-brand-icon')})
+  const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}));const image=captureChart(m,{title,comparisons:comparisonLabels,palette:palette(),brand:document.querySelector('.charts-brand-icon')})
   const file=chartShareFile(image.canvas,'PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png')
-  const text=title+'\n'+SHARE_URL
+  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+SHARE_URL
   if(supportsFileShare(navigator,file)){
    try{navigator.share(sharePayload(file,text)).catch(e=>{if(e.name!=='AbortError')showShareFallback(file,text)})}catch{showShareFallback(file,text)}
   }else showShareFallback(file,text)
@@ -616,14 +618,81 @@ function shareChart(i){
 }
 
 function comparisonLabel(setting){const x=setting.localId?getLocalMarket(setting.localId):null;return x?x.market.symbol+' · '+x.market.venue:setting.localId?uiText('本地快照'):setting.coin}
+function compareRows(pane,setting){return setting.localId?(getLocalMarket(setting.localId)?.rows??[]):chartRows(pane,getFeed({coin:setting.coin,period:pane.period})?.rows??[])}
+function groupComparison(pane){return !!pane.comparisonView&&(pane.compares??[]).some(c=>c.coin!==pane.coin&&c.mode==='return')}
+function comparisonLineStyles(m,setting){return {lines:m.chart.getStyles().indicator.lines.map(x=>({...x,color:setting.color,size:setting.width??1.5,style:setting.lineType??'solid'}))}}
+function applyComparisonAxis(m,pane){
+ if(m.chart.observed||pane.chart.type==='heikin'||!groupComparison(pane))return
+ // Raw price coordinates and raw OHLC are never transformed. Only the axis
+ // labels and the mapped comparison price use the shared observed base.
+ m.chart.setStyles({yAxis:{type:'normal'},candle:{priceMark:{last:{text:{show:false}}}},crosshair:{horizontal:{text:{show:false}}}})
+ const name='PE_COMPARE_AXIS_'+charts.indexOf(m)
+ klinecharts.registerYAxis({name,createTicks:({defaultTicks})=>pane.comparisonView?comparisonTicks(defaultTicks,m.comparisonBase?.primary,pane.comparisonView.format):defaultTicks})
+ m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name}})
+}
+function comparisonValue(m,c,row){
+ if(!row||c.setting.visible===false)return null
+ const pane=state.panes[charts.indexOf(m)],r=matchComparisonRows([row],compareRows(pane,c.setting),c.setting.alignment)[0]
+ return r?{price:r.close,return:comparisonReturn(r.close,c.anchor?.secondary),observedAt:r.closeTime??r.timestamp}:null
+}
+function comparisonReadout(m,row){
+ const pane=state.panes[charts.indexOf(m)],v=pane.comparisonView,lines=[]
+ if(groupComparison(pane))lines.push(pane.coin+' '+formatComparisonReturn(comparisonReturn(row.close,m.comparisonBase?.primary),v.format)+' · '+uiText('原价')+' '+mobileNumber(row.close))
+ for(const c of m.comparisons??[]){if(c.setting.visible===false)continue;const value=comparisonValue(m,c,row);lines.push(comparisonLabel(c.setting)+' '+mobileNumber(value?.price)+(c.setting.mode==='return'?' · '+formatComparisonReturn(value?.return??null,v?.format):'')+(value&&c.setting.alignment==='within'?' · '+utc(value.observedAt):''))}
+ return lines
+}
+function comparisonAtPixel(m,x,y){
+ if(!m||m.chart.observed)return null
+ const ch=m.chart,rows=ch.getDataList();let closest=null,best=7
+ const distance=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,f=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-a.x-f*dx,y-a.y-f*dy)}
+ for(const c of m.comparisons??[]){if(c.setting.visible===false)continue
+  const rect=ch.getDom(c.id,'main')?.getBoundingClientRect();if(!rect||x<rect.left||x>rect.right||y<rect.top||y>rect.bottom)continue
+  const ind=ch.getIndicatorByPaneId(c.id,c.name),index=ch.convertFromPixel([{x:x-rect.left,y:y-rect.top}],{paneId:c.id})?.[0]?.dataIndex
+  if(!Number.isInteger(index))continue
+  const matched=c.setting.mode==='axis'?matchComparisonRows(rows,compareRows(state.panes[charts.indexOf(m)],c.setting),c.setting.alignment):null
+  const point=i=>{const value=matched?matched[i]?.close:ind?.result?.[i]?.value;if(!Number.isFinite(value))return null;const p=ch.convertToPixel({dataIndex:i,value},{paneId:c.id}),py=matched?c.axis?.toPixel(value):p.y;return Number.isFinite(py)?{x:rect.left+p.x,y:rect.top+py}:null}
+  for(const j of [index-1,index]){const a=point(j),b=point(j+1);if(!a||!b)continue;const d=distance(a,b);if(d<best){best=d;closest=c.setting}}
+ }
+ return closest
+}
+function updateComparisonLegend(m){
+ const pane=state.panes[charts.indexOf(m)],legend=m.comparisonLegend
+ if(!legend||!pane)return
+ const enabled=!m.chart.observed&&pane.chart.type!=='heikin',settings=enabled?(pane.compares??[]).filter(c=>c.coin!==pane.coin):[]
+ legend.hidden=!settings.length
+ if(!settings.length){legend.replaceChildren();return}
+ const rows=m.chart.getDataList(),range=m.chart.getVisibleRange(),row=rows[Math.min(rows.length-1,Math.ceil(range.to)-1)],view=pane.comparisonView
+ const old=new Map([...legend.querySelectorAll('.compare-chip')].map(b=>[b.dataset.coin??'@primary',b]))
+ const wanted=[]
+ if(groupComparison(pane)){
+  const b=old.get('@primary')??document.createElement('button');b.className='compare-chip compare-primary';b.type='button';setText(b,pane.coin+' '+formatComparisonReturn(comparisonReturn(row?.close,m.comparisonBase?.primary),view.format));b.title=uiText('比较基准')+' · '+(m.comparisonBase?utc(m.comparisonBase.timestamp):uiText('无共同已观察基准'));b.onclick=()=>{selectPane(charts.indexOf(m));openComparisonPicker(charts.indexOf(m))};wanted.push(b)
+ }
+ for(const setting of settings){
+  const c=m.comparisons.find(v=>v.setting===setting),value=c?comparisonValue(m,c,row):null,b=old.get(setting.coin)??document.createElement('button');b.type='button';b.className='compare-chip';b.dataset.coin=setting.coin;b.setAttribute('aria-label',uiText('编辑比较币种')+' '+comparisonLabel(setting));b.style.setProperty('--compare-color',setting.color);b.classList.toggle('compare-hidden',setting.visible===false)
+  if(!b.firstChild){const dot=document.createElement('i'),label=document.createElement('span');b.append(dot,label)}
+  setText(b.lastChild,comparisonLabel(setting)+(setting.mode==='return'?' '+formatComparisonReturn(value?.return??null,view?.format):' '+mobileNumber(value?.price)))
+  b.onclick=()=>{selectPane(charts.indexOf(m));editComparison(charts.indexOf(m),setting)}
+  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();b.click()}
+  let host=b.parentElement?.classList.contains('compare-chip-host')?b.parentElement:null
+  if(!host){host=document.createElement('div');host.className='compare-chip-host';host.append(b);const controls=document.createElement('div');controls.className='compare-hover-actions';for(const [glyph,action] of [['◉','visibility'],['⚙','edit'],['×','remove']]){const button=document.createElement('button');button.type='button';button.dataset.action=action;button.textContent=glyph;controls.append(button)}host.append(controls)}
+  const hide=host.querySelector('[data-action=visibility]'),edit=host.querySelector('[data-action=edit]'),remove=host.querySelector('[data-action=remove]')
+  hide.title=uiText(setting.visible===false?'显示比较币种':'隐藏比较币种');hide.setAttribute('aria-label',hide.title+' '+comparisonLabel(setting));hide.onclick=()=>setComparisonVisibility(m,setting,setting.visible===false)
+  edit.title=uiText('编辑比较币种');edit.setAttribute('aria-label',edit.title+' '+comparisonLabel(setting));edit.onclick=()=>b.click()
+  remove.title=uiText('移除比较市场');remove.setAttribute('aria-label',remove.title+' '+comparisonLabel(setting));remove.onclick=()=>{const at=charts.indexOf(m);pane.compares=pane.compares.filter(c=>c!==setting);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(at)}
+  wanted.push(host)
+ }
+ if(legend.children.length!==wanted.length||wanted.some((b,i)=>legend.children[i]!==b))legend.replaceChildren(...wanted)
+
+}
 function mountComparisons(m,pane,index){
  m.comparisons=[]
  if(m.chart.observed||m.spec.type==='heikin')return
+ applyComparisonAxis(m,pane)
  for(const [slot,setting] of (pane.compares??[]).entries()){
   if(setting.coin===pane.coin)continue
   const name='PE_COMPARE_'+index+'_'+slot,independent=setting.mode==='price'
   if(setting.mode==='axis'){
-   const rail=document.createElement('div');rail.className='independent-axis';rail.style.color=setting.color;rail.setAttribute('aria-label',setting.coin+uiText(' 独立价格轴'))
+   const rail=document.createElement('div');rail.className='independent-axis';rail.style.color=setting.color;rail.hidden=setting.visible===false;rail.setAttribute('aria-label',setting.coin+uiText(' 独立价格轴'))
    m.axisRails.append(rail)
    let lastKey
    const c={setting,name,rail,axis:null}
@@ -634,33 +703,78 @@ function mountComparisons(m,pane,index){
     const title=document.createElement('b');title.textContent=comparisonLabel(setting);rail.append(title)
     for(const t of axis?.ticks??[]){const label=document.createElement('span');label.style.top=t.y+'px';label.textContent=Number(t.value.toPrecision(6)).toString();rail.append(label)}
    })
-   c.id=m.chart.createIndicator({name,extendData:{rows:[],color:setting.color}},true,{id:'candle_pane'});if(c.id)m.comparisons.push(c)
+   c.id=m.chart.createIndicator({name,visible:setting.visible!==false,extendData:{rows:[],color:setting.color}},true,{id:'candle_pane'});if(c.id)m.comparisons.push(c)
    continue
   }
   registerComparison(klinecharts,name)
-  const spec={name,shortName:comparisonLabel(setting)+(independent?uiText(' · 价格'):uiText(' · 共同基准')),extendData:{rows:[],mode:setting.mode,anchor:setting.anchor},styles:{lines:m.chart.getStyles().indicator.lines.map(x=>({...x,color:setting.color}))}}
+  const spec={name,shortName:comparisonLabel(setting)+(independent?uiText(' · 价格'):uiText(' · 共同基准')),visible:setting.visible!==false,extendData:{rows:[],mode:setting.mode,anchor:setting.anchor,group:groupComparison(pane)&&setting.mode==='return'},styles:comparisonLineStyles(m,setting)}
   const id=m.chart.createIndicator(spec,!independent,independent?undefined:{id:'candle_pane'})
   if(id)m.comparisons.push({setting,name,id,anchor:null,revision:null})
  }
 }
 function refreshComparisons(m,pane){
- if(!m.comparisons?.length)return
- const primary=chartRows(pane,getFeed(pane)?.rows??[])
- for(const c of m.comparisons){
-  const rows=c.setting.localId?(getLocalMarket(c.setting.localId)?.rows??[]):chartRows(pane,getFeed({coin:c.setting.coin,period:pane.period})?.rows??[])
-  if(c.setting.mode==='axis'){m.chart.overrideIndicator({name:c.name,extendData:{rows:[...rows],color:c.setting.color,alignment:c.setting.alignment}},c.id);continue}
+ if(!m.comparisons?.length){updateComparisonLegend(m);return}
+ const primary=chartRows(pane,getFeed(pane)?.rows??[]),group=groupComparison(pane),view=pane.comparisonView
+ const data=m.comparisons.map(c=>({coin:c.setting.coin,rows:compareRows(pane,c.setting),alignment:c.setting.alignment}))
+ const update=(c,rows,options)=>{
+  const raw=c.setting.localId?getLocalMarket(c.setting.localId)?.rows:getFeed({coin:c.setting.coin,period:pane.period})?.rows
+  const signature=JSON.stringify(options),last=raw?.at(-1),first=raw?.[0]
+  if(c.input?.raw===raw&&c.input?.last===last&&c.input?.first===first&&c.input?.length===raw?.length&&c.input?.signature===signature)return
+  c.input={raw,last,first,length:raw?.length,signature}
+  m.chart.overrideIndicator({name:c.name,extendData:{...options,rows:[...rows]}},c.id)
+ }
+
+ if(group){
+  const range=m.chart.getVisibleRange(),fixed=view.basis==='fixed',prior=m.comparisonBase
+  m.comparisonBase=commonComparisonBase(primary,data.filter((_,i)=>m.comparisons[i].setting.mode==='return'),{primaryCoin:pane.coin,from:range.from,to:range.to,anchor:fixed?view.anchor:null,prices:fixed?(view.prices??[]).filter(p=>!m.comparisons.some(c=>c.setting.coin===p.coin&&c.setting.localId)):[]})
+  if(fixed&&m.comparisonBase){
+   const {timestamp}=m.comparisonBase,prices=m.comparisonBase.prices.filter(p=>!m.comparisons.some(c=>c.setting.coin===p.coin&&c.setting.localId))
+   if(view.anchor!==timestamp||JSON.stringify(view.prices)!==JSON.stringify(prices)){view.anchor=timestamp;view.prices=prices;persist()}
+  }
+  if(prior?.timestamp!==m.comparisonBase?.timestamp||prior?.primary!==m.comparisonBase?.primary){
+   // Rebuild the tick labels without replacing any chart data or drawings.
+   m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_COMPARE_AXIS_'+charts.indexOf(m)}})
+  }
+ }
+ for(const [i,c] of m.comparisons.entries()){
+  const rows=data[i].rows
+  if(c.setting.mode==='axis'){update(c,rows,{color:c.setting.color,width:c.setting.width,lineType:c.setting.lineType,alignment:c.setting.alignment});continue}
+  if(group&&c.setting.mode==='return'){
+   const base=m.comparisonBase,secondary=base?.prices.find(p=>p.coin===c.setting.coin)?.price
+   c.anchor=base&&secondary?{timestamp:base.timestamp,primary:base.primary,secondary}:null
+   update(c,c.anchor?rows:[],{mode:'return',group:true,groupPending:!c.anchor,anchor:c.anchor?.timestamp??null,anchorPrices:c.anchor,alignment:c.setting.alignment});continue
+  }
   const now=Date.now(),anchorInput=c.setting.mode==='return'&&!c.anchor&&!c.setting.anchorPrices?primary.filter(r=>r.closeTime<now):primary,anchorRows=c.setting.mode==='return'&&!c.anchor&&!c.setting.anchorPrices?rows.filter(r=>r.closeTime<now):rows
   const result=compareSeries(anchorInput,anchorRows,{mode:c.setting.mode,anchor:c.setting.anchor??c.anchor?.timestamp??null,anchorPrices:c.setting.anchorPrices??c.anchor,alignment:c.setting.alignment})
-  // Once the first common anchor has been found, keep it until the user
-  // explicitly changes the comparison configuration. Never silently rebase.
   if(result.anchor&&!c.anchor){c.anchor=result.anchor
     const closed=primary.find(r=>r.timestamp===result.anchor.timestamp)
     if(closed&&closed.closeTime<Date.now()){c.setting.anchor=result.anchor.timestamp;if(!c.setting.localId)c.setting.anchorPrices=result.anchor;persist()}
   }
   const anchor=c.setting.anchor??c.anchor?.timestamp??null
-  if(c.setting.mode==='return'&&!result.anchor){m.chart.overrideIndicator({name:c.name,extendData:{rows:[],mode:c.setting.mode,anchor,alignment:c.setting.alignment}},c.id);continue}
-  m.chart.overrideIndicator({name:c.name,extendData:{rows:[...rows],mode:c.setting.mode,anchor,anchorPrices:c.setting.anchorPrices??c.anchor,alignment:c.setting.alignment}},c.id)
+  if(c.setting.mode==='return'&&!result.anchor){update(c,[],{mode:c.setting.mode,anchor,alignment:c.setting.alignment});continue}
+  update(c,rows,{mode:c.setting.mode,anchor,anchorPrices:c.setting.anchorPrices??c.anchor,alignment:c.setting.alignment})
  }
+ updateComparisonLegend(m)
+}
+function scheduleComparisonRefresh(m,force=false){
+ if(!m.comparisons?.length)return
+ if(force===true){if(!m.comparisonTimer)m.comparisonTimer=setTimeout(()=>{m.comparisonTimer=null;scheduleComparisonRefresh(m,'flush')},250);return}
+ if(m.comparisonFrame)return
+ const r=m.chart.getVisibleRange(),key=r.from+':'+r.to;if(!force&&m.comparisonRangeKey===key)return;m.comparisonRangeKey=key
+ m.comparisonFrame=requestAnimationFrame(()=>{m.comparisonFrame=null;const i=charts.indexOf(m);if(i>=0)refreshComparisons(m,state.panes[i])})
+}
+function reconfigureComparisons(i){
+ const m=charts[i],p=state.panes[i];if(!m||!p||m.chart.observed||p.chart.type==='heikin')return
+ const range=visibleTimes(m.chart,m.interval),barSpace=m.chart.getBarSpace()
+ for(const c of m.comparisons??[]){m.chart.removeIndicator(c.id,c.name);c.rail?.remove()}
+ m.comparisons=[];m.comparisonBase=null;m.comparisonRangeKey=null
+ if(!groupComparison(p)){
+  m.chart.setStyles(rendererStyles(effectiveColors(p.chart,palette())));m.chart.setStyles({candle:{priceMark:{last:{text:{show:true}}}},crosshair:{horizontal:{text:{show:true}}}})
+  m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name:p.chart.scale==='indexed100'?'PE_INDEX_'+i:'default'}})
+ }
+ mountComparisons(m,p,i);m.chart.setBarSpace(barSpace)
+ if(range)alignTimeRange(m.chart,m.interval,range)
+ updateLayerBar(m);refreshComparisons(m,p);persist();describe(i);if(connected)refresh()
 }
 function comparisonSpecs(){
  const result=new Map()
@@ -834,6 +948,8 @@ function render() {
     mounted.cancelFreeDraw?.()
     for(const key of mounted.pineJobs?.keys()??[])pineQueue.cancel(key)
     mounted.disposeTouchContext?.()
+    if(mounted.comparisonFrame)cancelAnimationFrame(mounted.comparisonFrame)
+    if(mounted.comparisonTimer)clearTimeout(mounted.comparisonTimer)
     mounted.drawings.dispose()
     mounted.observer.disconnect()
     mounted.layerObserver?.disconnect()
@@ -858,7 +974,8 @@ function render() {
     const title = document.createElement('b')
     const status = document.createElement('span')
     title.title=uiText('选择市场');title.tabIndex=0;title.setAttribute('role','button');title.onclick=e=>{e.stopPropagation();selectPane(i);$('symbol-search').click()};title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();title.click()}}
-    head.append(title,status)
+    const compareButton=document.createElement('button');compareButton.type='button';compareButton.className='pane-compare-add';compareButton.textContent='+';compareButton.title=uiText('添加比较币种');compareButton.setAttribute('aria-label',compareButton.title);compareButton.disabled=isObserved(pane.chart)||pane.chart.type==='heikin';compareButton.onclick=e=>{e.stopPropagation();selectPane(i);openComparisonPicker(i)}
+    head.append(title,compareButton,status)
     const handle=document.createElement('button');handle.type='button';handle.className='pane-reorder';handle.textContent='⋮⋮';handle.draggable=count>1;handle.hidden=count<2;handle.title=uiText('拖动交换图表位置');handle.setAttribute('aria-label',handle.title)
     handle.ondragstart=e=>{if(focusedPane!==null){e.preventDefault();return}e.dataTransfer.setData('application/x-charts-pane',String(i));e.dataTransfer.effectAllowed='move'}
     head.ondragover=e=>{if(focusedPane===null&&e.dataTransfer.types.includes('application/x-charts-pane')){e.preventDefault();e.dataTransfer.dropEffect='move'}}
@@ -882,11 +999,11 @@ function render() {
     canvas.className = 'canvas'
     canvas.tabIndex=0;canvas.setAttribute('aria-label',uiText('图表操作'))
     canvas.addEventListener('pointerdown',e=>{if(e.button===2)lastObjectContext=null},true)
-    canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(touchObjectProbe?.index===i)return;if(lastObjectContext?.index===i){lastObjectContext=null;return};workspaceUX?.showContext(e.clientX,e.clientY,i)})
+    canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(touchObjectProbe?.index===i)return;if(lastObjectContext?.index===i){lastObjectContext=null;return};const comparison=comparisonAtPixel(charts[i],e.clientX,e.clientY);if(comparison){selectPane(i);editComparison(i,comparison);return}workspaceUX?.showContext(e.clientX,e.clientY,i)})
     canvas.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();lastObjectContext=null;const r=canvas.getBoundingClientRect();workspaceUX?.showContext(r.left+20,r.top+20,i)}})
     const body=document.createElement('div');body.className='chart-body'
     const axisRails=document.createElement('div');axisRails.className='independent-axes'
-    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);const layerPanel=document.createElement('div');layerPanel.className='chart-layer-panel';layerPanel.hidden=true;el.append(head,layerPanel,body)
+    const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);const layerPanel=document.createElement('div');layerPanel.className='chart-layer-panel';layerPanel.hidden=true;const comparisonLegend=document.createElement('div');comparisonLegend.className='comparison-legend';comparisonLegend.hidden=true;el.append(head,comparisonLegend,layerPanel,body)
     const resizeHandle=document.createElement('button');resizeHandle.className='pane-resize';resizeHandle.type='button';resizeHandle.textContent='◢';resizeHandle.title=uiText('独立调整此图尺寸');resizeHandle.setAttribute('aria-label',resizeHandle.title);resizeHandle.hidden=true;el.append(resizeHandle)
     let sizeDrag=null
     const setPaneSize=(width,height)=>{
@@ -918,7 +1035,7 @@ function render() {
     if(observed){pane.eventDrawings??={};records=pane.eventDrawings[observedKey(market(pane.coin).id,pane.chart)]??=[]}
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
-    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle,layerBar,layerHeader,layerPanel }
+    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     charts.push(mounted)
     const probe=({target,x,y})=>{
       touchObjectProbe={index:i,id:null}
@@ -958,21 +1075,23 @@ function render() {
         if(Number.isFinite(event.y)){const point=chart.convertFromPixel([{x:event.x??0,y:event.y}],{paneId:'candle_pane'})?.[0];if(Number.isFinite(point?.value))lines.push(uiText('十字线 原价 ')+Number(point.value.toPrecision(8))+uiText(' / 指数 ')+label(point.value))}
        }
        if(raw&&pane.chart.type==='heikin')lines.push(uiText('原始 OHLC ')+[raw.open,raw.high,raw.low,raw.close].join(' / '))
-       for(const c of mounted.comparisons??[]){const secondary=c.setting.localId?(getLocalMarket(c.setting.localId)?.rows??[]):chartRows(pane,getFeed({coin:c.setting.coin,period:pane.period})?.rows??[]);const p=matchComparisonRows([shown],secondary,c.setting.alignment)[0];if(p)lines.push(comparisonLabel(c.setting)+uiText(' 比较价格 ')+p.close+' · '+utc(p.closeTime??p.timestamp))}
+       lines.push(...comparisonReadout(mounted,shown))
        mounted.hoverData=lines;describe(i)
       }
       cursor = Number.isFinite(timestamp) ? { source: i, timestamp } : null
       refreshCursor()
     })
     const navigation = () => {
+      scheduleComparisonRefresh(mounted)
       if (aligningRange) return
       syncRange(i)
       refreshCursor()
     }
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
+    chart.subscribeAction('onVisibleRangeChange',()=>scheduleComparisonRefresh(mounted))
     if(!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
-    updateLayerBar(mounted)
+    updateLayerBar(mounted);updateComparisonLegend(mounted)
     const feed = getFeed(pane)
     if(observed){if(candleProjection(pane.chart)){if(feed?.rows.length)showHistory(mounted,feed.rows)}else paintTradeFeed(pane.coin)}
     else if (feed?.rows.length) showHistory(mounted, feed.rows)
@@ -1126,7 +1245,7 @@ async function loadPane(i, force) {
 
 function refresh(force = false) {
   charts.forEach((_, i) => loadPane(i, force))
-  for(const spec of comparisonSpecs().values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{refreshComparisons(m,state.panes[i]);describe(i)})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
+  for(const spec of comparisonSpecs().values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
   subscriptions()
 }
 
@@ -1227,7 +1346,7 @@ function receiveCandle(raw) {
     }
     mounted.drawings.refreshSourceRows();queuePine(mounted,state.panes[i]);describe(i)
   })
-  charts.forEach((m,i)=>{const pane=state.panes[i];if(m.comparisons?.some(c=>pane.period===spec.period&&(c.setting.coin===spec.coin||pane.coin===spec.coin)))refreshComparisons(m,pane)})
+  charts.forEach((m,i)=>{const pane=state.panes[i];if(m.comparisons?.some(c=>pane.period===spec.period&&(c.setting.coin===spec.coin||pane.coin===spec.coin)))scheduleComparisonRefresh(m,true)})
   refreshCursor()
   if(feed.gaps.length)void repairGap(spec,feed)
   measureDispatch(start,false)
@@ -1313,6 +1432,8 @@ async function connect() {
 }
 
 function showDialog(title, body, onConfirm) {
+  $('confirm').textContent=uiText('确认')
+  $('dialog').classList.toggle('comparison-sheet',body.classList?.contains('comparison-picker')??false)
   $('dialog').classList.toggle('pine-editor-dialog',!!body.querySelector?.('.pine-source-editor'))
   $('dialog').classList.toggle('mobile-settings-sheet',body.classList?.contains('mobile-chart-settings')??false)
   $('dialogTitle').textContent = title
@@ -1399,8 +1520,11 @@ $('chart-settings').onclick=()=>{
   if(!validChartSpec(next)||next.event?.sessionMergeDays>1&&next.event?.sessionSplitMinutes>0){notice(uiText('图表参数无效：多日合并与分割不可同时设置'),true);return}pane.chart=next;render()
  })
 }
-$('compare-market').onclick=()=>{
- const pane=state.panes[active],wrap=document.createElement('div'),select=document.createElement('select'),mode=document.createElement('select'),anchor=document.createElement('input'),color=document.createElement('input')
+function switchComparisonDialog(open){
+ const d=$('dialog');d.addEventListener('close',()=>open(),{once:true});d.close('cancel')
+}
+function openAdvancedComparison(){
+ const i=active,pane=state.panes[i],wrap=document.createElement('div'),select=document.createElement('select'),mode=document.createElement('select'),anchor=document.createElement('input'),color=document.createElement('input')
  for(const c of [...known].filter(c=>c!==pane.coin).sort())select.add(new Option(c,c))
  const localFile=document.createElement('input'),localStatus=document.createElement('span'),alignment=document.createElement('select')
  localFile.type='file';localFile.accept='.json';alignment.add(new Option(uiText('精确 UTC 开盘时间'),'exact'));alignment.add(new Option(uiText('主图区间内实际收盘（不跨休市填充）'),'within'))
@@ -1409,22 +1533,87 @@ $('compare-market').onclick=()=>{
 
  mode.add(new Option(uiText('共同收益基准（主图叠加）'),'return'));mode.add(new Option(uiText('独立价格轴（子面板）'),'price'));mode.add(new Option(uiText('独立价格轴（主图叠加）'),'axis'))
  anchor.type='datetime-local';anchor.title='UTC';const first=chartRows(pane,getFeed(pane)?.rows??[])[0];if(first)anchor.value=utc(first.timestamp).slice(0,16)
- color.type='color';color.value=palette().poc
+ color.type='color';color.value=nextComparisonColor((pane.compares??[]).map(c=>c.color))
  const remove=document.createElement('select');remove.add(new Option(uiText('添加或更新'),''));for(const c of pane.compares??[])remove.add(new Option(uiText('移除 ')+comparisonLabel(c),c.coin))
  for(const [label,node] of [[uiText('操作'),remove],[uiText('比较市场'),select],[uiText('模式'),mode],[uiText('基准时间 UTC（空白为首次共同蜡烛）'),anchor],[uiText('颜色'),color],[uiText('时间对齐'),alignment],[uiText('导入有权使用的本地行情'),localFile]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
  wrap.append(localStatus)
  showDialog(uiText('多市场比较（原始观察价格）'),wrap,()=>{
-  if(remove.value){pane.compares=(pane.compares??[]).filter(c=>c.coin!==remove.value);render();return}
+  if(remove.value){pane.compares=(pane.compares??[]).filter(c=>c.coin!==remove.value);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i);return}
   const t=anchor.value?Date.parse(anchor.value+'Z'):null
   if(!select.value||t!==null&&!Number.isSafeInteger(t)){notice(uiText('比较参数无效'),true);return}
   const localId=select.value.startsWith('local:')?select.value.slice(6):null,snap=localId?getLocalMarket(localId):null
   const coin=snap?('LOCAL:'+snap.id.slice(0,24)):select.value
   if(localId&&!snap){notice(uiText('本地快照不可用'),true);return}
   const result=(pane.compares??[]).filter(c=>c.coin!==coin)
-  if(result.length>=4){notice(uiText('最多4个比较市场'),true);return}
-  result.push({coin,mode:mode.value,anchor:t,color:color.value,alignment:alignment.value,...(localId?{localId}:{})});pane.compares=result;render()
+  if(result.length>=MAX_COMPARISONS){notice(uiText('最多9个比较币种'),true);return}
+  result.push({coin,mode:mode.value,anchor:t,color:color.value,alignment:alignment.value,...(localId?{localId}:{})});pane.compares=result;if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)
  })
 }
+function setComparisonVisibility(m,setting,visible){
+ setting.visible=visible;const c=m.comparisons?.find(c=>c.setting===setting)
+ if(c){m.chart.overrideIndicator({name:c.name,visible},c.id);if(c.rail)c.rail.hidden=!visible}
+ persist();updateLayerBar(m);updateComparisonLegend(m);describe(charts.indexOf(m))
+}
+function editComparison(i,setting){
+ const pane=state.panes[i],m=charts[i];if(!pane||!m||!pane.compares.includes(setting))return
+ const wrap=document.createElement('div');wrap.className='comparison-picker'
+ const mode=document.createElement('select'),color=document.createElement('input'),width=document.createElement('select'),line=document.createElement('select'),visible=document.createElement('input')
+ for(const [v,t] of [['return','共同收益基准（主图叠加）'],['axis','独立价格轴（主图叠加）'],['price','独立价格轴（子面板）']])mode.add(new Option(uiText(t),v))
+ mode.value=setting.mode;color.type='color';color.value=setting.color;for(const n of [1,2,3,4])width.add(new Option(String(n),String(n)));width.value=setting.width??2
+ for(const [v,t] of [['solid','实线'],['dashed','虚线']])line.add(new Option(uiText(t),v));line.value=setting.lineType??'solid';visible.type='checkbox';visible.checked=setting.visible!==false
+ const add=(name,node)=>{const l=document.createElement('label');node.setAttribute('aria-label',uiText(name));l.append(uiText(name)+' ',node);wrap.append(l)}
+ add('模式',mode);add('颜色',color);add('线宽',width);add('线型',line);add('显示',visible)
+ const base=document.createElement('button');base.type='button';base.textContent=uiText('比较基准');base.onclick=()=>{switchComparisonDialog(()=>openComparisonPicker(i))};wrap.append(base)
+ const toggle=document.createElement('button');toggle.type='button';toggle.textContent=uiText(setting.visible===false?'显示比较币种':'隐藏比较币种');toggle.onclick=()=>{$('dialog').close('cancel');setComparisonVisibility(m,setting,setting.visible===false)};wrap.append(toggle)
+ const del=document.createElement('button');del.type='button';del.textContent=uiText('移除比较市场');del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(c=>c!==setting);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};wrap.append(del)
+ showDialog(uiText('编辑比较币种')+' · '+comparisonLabel(setting),wrap,()=>{
+  if(state.panes[i]!==pane||!pane.compares.includes(setting))return
+  const changed=setting.mode!==mode.value;Object.assign(setting,{mode:mode.value,color:color.value,width:Number(width.value),lineType:line.value,visible:visible.checked})
+  if(changed){if(!setting.anchorPrices)setting.anchor=null;if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i);return}
+  const c=m.comparisons?.find(c=>c.setting===setting);if(c){m.chart.overrideIndicator({name:c.name,styles:comparisonLineStyles(m,setting),visible:setting.visible},c.id);if(c.rail){c.rail.style.color=setting.color;c.rail.hidden=!setting.visible}}
+  persist();refreshComparisons(m,pane);updateLayerBar(m);describe(i)
+ })
+}
+let recentComparisons=[]
+try{recentComparisons=JSON.parse(localStorage.getItem('charts.compare.recent')||'[]');if(!Array.isArray(recentComparisons))recentComparisons=[]}catch{}
+function openComparisonPicker(i=active){
+ const pane=state.panes[i],m=charts[i];if(!pane||!m||m.chart.observed||pane.chart.type==='heikin')return
+ const wrap=document.createElement('div');wrap.className='comparison-picker'
+ const search=document.createElement('input'),list=document.createElement('div'),chosen=new Set(),summary=document.createElement('div'),mode=document.createElement('select'),basis=document.createElement('select'),anchor=document.createElement('input'),baseLabel=document.createElement('label'),existing=document.createElement('div')
+ search.type='search';search.placeholder=uiText('搜索币种');search.setAttribute('aria-label',uiText('搜索币种'));search.autocomplete='off';list.className='comparison-search-list';summary.className='comparison-selection-summary';existing.className='comparison-existing'
+ const legacy=!pane.comparisonView&&(pane.compares??[]).some(c=>c.mode==='return'&&c.coin!==pane.coin)
+ for(const [v,t] of [['percentage','同百分比坐标'],['index','指数100'],['axis','独立价格轴（主图叠加）'],['price','独立价格轴（子面板）'],['legacy','原固定收益基准']])mode.add(new Option(uiText(t),v))
+ mode.value=pane.comparisonView?.format??(legacy?'legacy':(pane.compares??[]).length&&pane.compares.every(c=>c.mode===pane.compares[0].mode)&&pane.compares[0].mode!=='return'?pane.compares[0].mode:'percentage');mode.id='compare-display'
+ for(const [v,t] of [['visible','可见区间'],['fixed','固定基准']])basis.add(new Option(uiText(t),v))
+ basis.value=pane.comparisonView?.basis??'visible';basis.id='compare-basis';anchor.type='datetime-local';anchor.id='compare-anchor';anchor.title='UTC';if(pane.comparisonView?.anchor!==null&&pane.comparisonView?.anchor!==undefined)anchor.value=utc(pane.comparisonView.anchor).slice(0,16)
+ baseLabel.append(uiText('基准时间 UTC（空白为首次共同蜡烛）')+' ',anchor)
+ const modeLabel=document.createElement('label'),basisLabel=document.createElement('label'),applyLabel=document.createElement('label'),applyExisting=document.createElement('input');applyExisting.type='checkbox';applyExisting.setAttribute('aria-label',uiText('同时应用到已有比较币种'));applyLabel.append(applyExisting,uiText('同时应用到已有比较币种'));applyLabel.hidden=!(pane.compares??[]).length;modeLabel.append(uiText('模式')+' ',mode);basisLabel.append(uiText('比较基准')+' ',basis)
+ const limit=MAX_COMPARISONS-(pane.compares??[]).length
+ const update=()=>{summary.textContent=uiText('已选择')+' '+chosen.size+' / '+Math.max(0,limit);$('confirm').textContent=chosen.size?uiText('添加比较币种')+' ('+chosen.size+')':uiText('应用设置');const group=['percentage','index'].includes(mode.value);basisLabel.hidden=!group;baseLabel.hidden=!group||basis.value!=='fixed'}
+ const paint=()=>{
+  const q=search.value.trim().toUpperCase(),added=new Set((pane.compares??[]).map(c=>c.coin)),ordered=[...new Set([...state.watch,...recentComparisons,...['ETH','SOL','HYPE','BTC','BNB'],...[...known].sort()])].filter(c=>known.has(c)&&c!==pane.coin&&!added.has(c)&&c.toUpperCase().includes(q))
+  list.replaceChildren(...ordered.map(coin=>{const l=document.createElement('label'),c=document.createElement('input'),text=document.createElement('span');c.type='checkbox';c.checked=chosen.has(coin);c.dataset.compareCoin=coin;c.setAttribute('aria-label',coin);text.textContent=coin+' · Hyperliquid PERP';c.onchange=()=>{if(c.checked&&chosen.size>=limit){c.checked=false;notice(uiText('最多9个比较币种'),true);return}c.checked?chosen.add(coin):chosen.delete(coin);update()};l.append(c,text);return l}))
+  update()
+ }
+ for(const c of pane.compares??[]){const row=document.createElement('div'),name=document.createElement('button'),toggle=document.createElement('button'),del=document.createElement('button');row.className='comparison-manage-row';name.type=toggle.type=del.type='button';name.textContent=comparisonLabel(c);name.style.borderLeft='4px solid '+c.color;name.onclick=()=>{switchComparisonDialog(()=>editComparison(i,c))};toggle.textContent=uiText(c.visible===false?'显示':'隐藏');toggle.onclick=()=>{setComparisonVisibility(m,c,c.visible===false);toggle.textContent=uiText(c.visible===false?'显示':'隐藏')};del.textContent='×';del.setAttribute('aria-label',uiText('移除比较市场')+' '+comparisonLabel(c));del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(x=>x!==c);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};row.append(name,toggle,del);existing.append(row)}
+ const advanced=document.createElement('button');advanced.id='compare-advanced';advanced.type='button';advanced.textContent=uiText('高级比较设置 / 本地行情');advanced.onclick=()=>{switchComparisonDialog(()=>{selectPane(i);openAdvancedComparison()})}
+ wrap.append(existing,search,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
+ showDialog(uiText('添加比较币种'),wrap,()=>{
+  if(state.panes[i]!==pane)return
+  const group=['percentage','index'].includes(mode.value),t=anchor.value?Date.parse(anchor.value+'Z'):null
+  if(group&&basis.value==='fixed'&&t!==null&&(!Number.isSafeInteger(t)||t<0)){notice(uiText('比较参数无效'),true);return}
+  if(group&&legacy&&!confirm(uiText('将原收益比较切换为统一基准？原固定基准会保留在原配置中。')))return
+  if(group){const fixed=basis.value==='fixed',prior=pane.comparisonView,keep=fixed&&prior?.basis==='fixed'&&prior.anchor===t;pane.comparisonView={format:mode.value,basis:basis.value,anchor:fixed?t:null,...(keep&&prior.prices?{prices:prior.prices}:{})}}
+  else if(mode.value==='legacy'||applyExisting.checked)delete pane.comparisonView
+  const next=[...(pane.compares??[])],used=next.map(c=>c.color)
+  if(applyExisting.checked)for(const c of next){const target=group||mode.value==='legacy'?'return':mode.value;if(c.mode!==target){c.mode=target;if(target==='return'&&c.anchorPrices===undefined)c.anchor=null}}
+  for(const coin of chosen){if(coin===pane.coin||next.some(c=>c.coin===coin)||next.length>=MAX_COMPARISONS)continue;const color=nextComparisonColor(used);used.push(color);next.push({coin,mode:group||mode.value==='legacy'?'return':mode.value,anchor:null,color,alignment:'exact',visible:true,width:2,lineType:'solid'})}
+  pane.compares=next;if(chosen.size){recentComparisons=[...new Set([...chosen,...recentComparisons])].slice(0,20);try{localStorage.setItem('charts.compare.recent',JSON.stringify(recentComparisons))}catch{}}
+  if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)
+ })
+ paint()
+}
+$('compare-market').onclick=()=>openComparisonPicker(active)
 function setPaneGroup(i,value){
  state.panes[i].syncGroup=value;charts[i].groupControl.value=value;updateToolbar();persist();refreshCursor()
  notice(value==='none'?uiText('当前图独立：不参与联动'):uiText('当前图联动组 ')+value+uiText('：仅组内应用已启用的联动选项'))
@@ -1506,6 +1695,7 @@ function applyVisualTheme(){
  for(const m of charts){
   if(m.chart.observed){m.chart.setTheme(state.theme,directionPalette);continue}
   m.chart.setStyles(state.theme);m.chart.setStyles(nativePaletteStyles(p));m.chart.setStyles(subplotLegendStyle);m.chart.setStyles(rendererStyles(effectiveColors(m.spec,p)))
+  applyComparisonAxis(m,state.panes[charts.indexOf(m)])
   if(TIME_PRESENTATIONS.has(m.spec.type))m.chart.overrideIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(m.spec,p)},'candle_pane')
   const base=m.chart.getStyles().indicator
   for(const {alias,id,setting,slot} of m.indicatorVisuals??[])if(id)m.chart.overrideIndicator({name:alias,styles:{lines:base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})})),...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}},id)

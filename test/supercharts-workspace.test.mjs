@@ -127,3 +127,32 @@ test('optional bounded text angle round trips through workspace and frozen drawi
  assert.equal(validFrozenDrawingList([{...d,name:'segment'}]),false)
  const {rotation,...legacy}=d;assert.ok(validFrozenDrawingList([legacy]))
 })
+
+import {commonComparisonBase,comparisonReturn,comparisonTicks,formatComparisonReturn,nextComparisonColor,MAX_COMPARISONS} from '../public/chart-compare.mjs'
+test('relative comparison uses a single closed common anchor, never independently rebases gaps or open bars',()=>{
+ const rows=(prices)=>prices.flatMap((close,i)=>close===null?[]:[{timestamp:i*60,closeTime:(i+1)*60-1,close}])
+ const primary=rows([100,110,120,130,140]),second=[{coin:'ETH',rows:rows([null,20,30,40,50])},{coin:'SOL',rows:rows([10,null,15,20,25])}]
+ const opts={primaryCoin:'BTC',now:240,from:0,to:5}
+ const b=commonComparisonBase(primary,second,opts)
+ assert.deepEqual(b,{timestamp:120,primary:120,prices:[{coin:'BTC',price:120},{coin:'ETH',price:30},{coin:'SOL',price:15}]})
+ assert.equal(commonComparisonBase(primary,second,{...opts,from:3}).timestamp,180)
+ assert.equal(commonComparisonBase(primary,second,{...opts,from:4}),null)
+ assert.equal(commonComparisonBase(primary,second,{...opts,anchor:60}),null)
+ const frozen=commonComparisonBase([],second.map(c=>({...c,rows:[]})),{...opts,anchor:b.timestamp,prices:b.prices})
+ assert.deepEqual(frozen,b)
+ assert.equal(commonComparisonBase(primary,[...second,{coin:'MISSING',rows:[]}],{...opts,anchor:b.timestamp,prices:b.prices}),null)
+ assert.equal(formatComparisonReturn(comparisonReturn(150,120)),'+25.00%')
+ assert.equal(formatComparisonReturn(comparisonReturn(150,120),'index'),'125.00')
+ assert.equal(comparisonTicks([{value:150,coord:10,text:'150'}],120,'percentage')[0].text,'+25.00%')
+ assert.equal(comparisonTicks([{value:150,coord:10,text:'150'}],undefined,'percentage')[0].text,'—')
+})
+test('ten distinct symbols, styled comparison visibility and shared fixed basis validate and round trip with legacy schema',()=>{
+ const colors=[],compares=Array.from({length:MAX_COMPARISONS},(_,i)=>{const color=nextComparisonColor(colors);colors.push(color);return {coin:'ALT'+i,mode:'return',anchor:null,color,visible:i!==0,width:2,lineType:'solid'}})
+ assert.equal(new Set(colors).size,MAX_COMPARISONS)
+ const comparisonView={format:'index',basis:'fixed',anchor:0,prices:[{coin:'BTC',price:100},...compares.map(c=>({coin:c.coin,price:10}))]}
+ const full={...core,panes:[{...pane,compares,comparisonView}]}
+ assert.deepEqual(JSON.parse(workspaceJSON(full)),full)
+ assert.equal(validWorkspace({...full,panes:[{...full.panes[0],compares:[...compares,{...compares[0],coin:'EXTRA'}]}]}),false)
+ assert.equal(validWorkspace({...full,panes:[{...full.panes[0],comparisonView:{...comparisonView,basis:'visible'}}]}),false)
+ assert.equal(validWorkspace({...full,panes:[{...full.panes[0],comparisonView:{...comparisonView,prices:[{coin:'BTC',price:-1}]}}]}),false)
+})

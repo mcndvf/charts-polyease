@@ -1,5 +1,22 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "同时应用到已有比较币种":["Apply to existing comparisons too","同時套用至現有比較幣種"],
+ "添加比较币种":["Add comparison symbols","新增比較幣種"],
+ "编辑比较币种":["Edit comparison symbol","編輯比較幣種"],
+ "隐藏比较币种":["Hide comparison symbol","隱藏比較幣種"],
+ "显示比较币种":["Show comparison symbol","顯示比較幣種"],
+ "搜索币种":["Search symbols","搜尋幣種"],
+ "同百分比坐标":["Shared percentage scale","共同百分比座標"],
+ "指数100":["Index 100","指數100"],
+ "原固定收益基准":["Original fixed return baseline","原固定收益基準"],
+ "可见区间":["Visible range","可見區間"],
+ "固定基准":["Fixed baseline","固定基準"],
+ "比较基准":["Comparison baseline","比較基準"],
+ "应用设置":["Apply settings","套用設定"],
+ "最多9个比较币种":["Up to 9 comparison symbols","最多9個比較幣種"],
+ "高级比较设置 / 本地行情":["Advanced comparison / local data","進階比較設定 / 本機行情"],
+ "将原收益比较切换为统一基准？原固定基准会保留在原配置中。":["Switch existing return comparisons to a shared baseline? The original fixed baseline remains stored.","將原收益比較切換為統一基準？原固定基準將保留於原設定。"],
+
  "图表配色":["Chart colors","圖表配色"],
  "图表参数":["Chart parameters","圖表參數"],
  " UTC 时间":[" UTC time"," UTC 時間"],

@@ -1,14 +1,18 @@
 // Share the actual painted chart, including native overlay canvases and subplots.
 // No reconstruction from OHLC, no upload, no credentials, no DOM screenshot service.
 export const SHARE_URL='https://chats.polyease.app'
-export function captureChart(m,{title,palette,brand,documentRef=document}){
+export function captureChart(m,{title,palette,brand,comparisons=[],documentRef=document}){
  const body=m.canvas.parentElement,rect=body.getBoundingClientRect()
  const w=Math.round(rect.width),h=Math.round(rect.height)
  if(!w||!h||!m.chart.getDataList().length)throw Error('NO_CHART')
  // Preserve the visible range and aspect; use the native pixel density with a
  // bounded output size so encoding can finish within mobile user activation.
  const scale=Math.min(3,Math.max(1,devicePixelRatio||1,1200/w),2400/Math.max(w,h+100))
- const head=35,foot=38,out=documentRef.createElement('canvas')
+ const out=documentRef.createElement('canvas'),measure=out.getContext('2d')
+ measure.font='600 11px system-ui,sans-serif'
+ const items=[];let x0=10,y0=0
+ for(const item of comparisons){const text=String(item.label),width=Math.min(w-20,measure.measureText(text).width+25);if(x0+width>w-8&&x0>10){x0=10;y0+=18}items.push({...item,x:x0,y:y0,width});x0+=width}
+ const head=35+(items.length?y0+22:0),foot=38
  out.width=Math.round(w*scale);out.height=Math.round((h+head+foot)*scale)
  const c=out.getContext('2d');if(!c)throw Error('NO_CANVAS')
  c.scale(scale,scale);c.fillStyle=palette.bg;c.fillRect(0,0,w,h+head+foot)
@@ -38,7 +42,8 @@ export function captureChart(m,{title,palette,brand,documentRef=document}){
  // Keep the complete market/period label legible even on small phones.
  let label=title
  while(label.length>1&&c.measureText(label).width>w-20)label=label.slice(0,-1)
- c.fillText(label===title?label:label.slice(0,-1)+'…',10,head/2,w-20)
+ c.fillText(label===title?label:label.slice(0,-1)+'…',10,17.5,w-20)
+ for(const item of items){c.fillStyle=item.color;c.fillRect(item.x,35+item.y+5,12,3);c.fillStyle=palette.text;c.font='600 11px system-ui,sans-serif';c.fillText(item.label,item.x+17,35+item.y+7,Math.max(1,item.width-22))}
  const domain='chats.polyease.app',size=14
  c.font='600 '+size+'px system-ui,sans-serif';const tw=c.measureText(domain).width,mark=20,gap=7,x=Math.max(8,w-12-tw-mark-gap),y=head+h+foot/2
  if(brand?.complete&&brand.naturalWidth)c.drawImage(brand,x,y-mark/2,mark,mark)

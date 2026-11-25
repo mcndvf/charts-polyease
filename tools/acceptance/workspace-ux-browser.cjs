@@ -87,7 +87,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await menu('图表类型');await p.locator('[data-ux-key="chart:area"]').click()
  await menu('添加指标',true);await p.locator('[data-ux-key="indicator:RSI"]').click()
  await menu('图表设置');await p.locator('#dialogBody select').nth(1).selectOption('left');await p.locator('#confirm').click()
- await menu('比较市场',true);await p.locator('#dialogBody select').nth(1).selectOption('SOL');await p.locator('#confirm').click()
+ await menu('比较市场',true);await p.locator('#compare-advanced').click();await p.locator('#dialogBody select').nth(1).selectOption('SOL');await p.locator('#confirm').click()
  await menu('水平线',true)
  const otherPlot=await p.evaluate(()=>{const c=window.__charts.get(document.querySelectorAll('.pane .canvas')[1]),r=c.getDom('candle_pane','main').getBoundingClientRect();return {x:r.x+r.width*.6,y:r.y+r.height*.5}})
  await p.mouse.move(otherPlot.x,otherPlot.y,{steps:5});await p.mouse.click(otherPlot.x,otherPlot.y)

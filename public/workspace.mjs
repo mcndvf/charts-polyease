@@ -5,6 +5,7 @@ import {validPineSetting} from './workspace-pine.mjs'
 import {EXTRA_DRAWINGS} from './drawing-shapes.mjs'
 import {validCustomMinutes} from './custom-period.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
+import {MAX_COMPARISONS} from './chart-compare.mjs'
 import {validChartSpec} from './chart-types.mjs'
 import { intervals, market } from './market.mjs'
 
@@ -64,13 +65,17 @@ function drawingList(value, legacy = false,event = false) {
 export const validFrozenDrawingList=value=>drawingList(value);
 
 function paneSchema(pane) {
-  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','customMinutes','pine']) ||
+  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','comparisonView','customMinutes','pine']) ||
       (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||
       !validIndicatorTemplate(pane.indicators)) return false
 
   if(Object.hasOwn(pane,'pine')&&(!list(pane.pine,8,validPineSetting)||new Set(pane.pine.map(x=>x.name)).size!==pane.pine.length))return false
   if(Object.hasOwn(pane,'customMinutes')&&(!validCustomMinutes(pane.customMinutes)||pane.period!=='1m'))return false
-  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,4,c=>fields(c,['coin','mode','anchor','color','localId','alignment','anchorPrices'])&&symbol(c.coin)&&(c.localId===undefined||/^[a-f0-9]{64}$/.test(c.localId))&&(c.alignment===undefined||['exact','within'].includes(c.alignment))&&(c.anchorPrices===undefined||fields(c.anchorPrices,['timestamp','primary','secondary'])&&c.anchorPrices.timestamp===c.anchor&&[c.anchorPrices.primary,c.anchorPrices.secondary].every(v=>Number.isFinite(v)&&v>0))&&['return','price','axis'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
+  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,MAX_COMPARISONS,c=>fields(c,['coin','mode','anchor','color','localId','alignment','anchorPrices','visible','width','lineType'])&&(c.visible===undefined||typeof c.visible==='boolean')&&(c.width===undefined||Number.isInteger(c.width)&&c.width>=1&&c.width<=4)&&(c.lineType===undefined||['solid','dashed'].includes(c.lineType))&&symbol(c.coin)&&(c.localId===undefined||/^[a-f0-9]{64}$/.test(c.localId))&&(c.alignment===undefined||['exact','within'].includes(c.alignment))&&(c.anchorPrices===undefined||fields(c.anchorPrices,['timestamp','primary','secondary'])&&c.anchorPrices.timestamp===c.anchor&&[c.anchorPrices.primary,c.anchorPrices.secondary].every(v=>Number.isFinite(v)&&v>0))&&['return','price','axis'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
+  if(Object.hasOwn(pane,'comparisonView')){
+    const v=pane.comparisonView
+    if(!fields(v,['format','basis','anchor','prices'])||!['percentage','index'].includes(v.format)||!['visible','fixed'].includes(v.basis)||!(v.anchor===null||Number.isSafeInteger(v.anchor)&&v.anchor>=0)||v.basis==='visible'&&(v.anchor!==null||v.prices!==undefined)||v.prices!==undefined&&(!list(v.prices,MAX_COMPARISONS+1,x=>fields(x,['coin','price'])&&symbol(x.coin)&&Number.isFinite(x.price)&&x.price>0)||new Set(v.prices.map(x=>x.coin)).size!==v.prices.length||v.anchor===null))return false
+  }
   if(Object.hasOwn(pane,'eventDrawings')){
     if(!record(pane.eventDrawings)||!Object.entries(pane.eventDrawings).every(([key,drawings])=>{
       try{const [id,type,params]=JSON.parse(key);return key.length<1024&&marketId(id)&&isObserved({type})&&validEventSettings(params)&&drawingList(drawings,false,true)}
