@@ -81,6 +81,72 @@ export function installTouchContext(root,{allowed,open,tap,inspect,readMove,fini
  return ()=>{clear();controller.abort()}
 }
 
+// Drag from the dedicated grip with pointer capture. The whole destination
+// pane (not just its header) accepts the drop; charts are never rebuilt.
+export function installPaneReorder(handle,pane,{root,strip,index,allowed,onSwap}){
+ const controller=new AbortController(),opts={signal:controller.signal}
+ let drag=null,target=null
+ function clearTarget(){target?.classList.remove('pane-drop-target');target=null}
+ function hit(x,y){
+  const node=document.elementFromPoint(x,y)
+  const el=node?.closest('.pane'),tab=node?.closest('button[data-pane-index]')
+  if(el&&el.parentElement===root&&el!==pane&&!el.hidden)return el
+  if(tab&&tab.parentElement===strip&&Number(tab.dataset.paneIndex)!==index)return tab
+  return null
+ }
+ function paint(){
+  if(!drag?.moved)return
+  const next=hit(drag.x,drag.y)
+  if(next!==target){clearTarget();target=next;target?.classList.add('pane-drop-target')}
+ }
+ function stop(){
+  if(!drag)return
+  const id=drag.id;cancelAnimationFrame(drag.frame);drag=null
+  clearTarget();pane.classList.remove('pane-drag-source');root.classList.remove('reordering-panes')
+  if(handle.hasPointerCapture(id))handle.releasePointerCapture(id)
+ }
+ function follow(){
+  if(!drag?.moved)return
+  if(!allowed()){stop();return}
+  if(root.classList.contains('scroll-grid')){
+   const r=root.getBoundingClientRect()
+   if(drag.x>=r.left&&drag.x<=r.right&&drag.y>=r.top&&drag.y<=r.bottom){
+    if(drag.y<r.top+36)root.scrollTop-=12
+    else if(drag.y>r.bottom-36)root.scrollTop+=12
+   }
+  }
+  paint();drag.frame=requestAnimationFrame(follow)
+ }
+ handle.draggable=false
+ handle.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||handle.disabled||!allowed()||drag)return
+  e.preventDefault();e.stopPropagation();handle.focus({preventScroll:true})
+  try{handle.setPointerCapture(e.pointerId)}catch{return}
+  drag={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,moved:false,frame:0}
+ },opts)
+ handle.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  if(!allowed()){stop();return}
+  e.preventDefault();e.stopPropagation();drag.x=e.clientX;drag.y=e.clientY
+  if(!drag.moved&&Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>=5){
+   drag.moved=true;pane.classList.add('pane-drag-source');root.classList.add('reordering-panes');follow()
+  }else if(drag.moved)paint()
+ },opts)
+ handle.addEventListener('pointerup',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  e.preventDefault();e.stopPropagation()
+  const dest=drag.moved&&allowed()?hit(e.clientX,e.clientY):null
+  const to=dest?Number(dest.dataset.paneIndex):NaN
+  stop();if(Number.isInteger(to)&&to!==index)onSwap(to)
+ },opts)
+ handle.addEventListener('pointercancel',stop,opts)
+ handle.addEventListener('lostpointercapture',stop,opts)
+ handle.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.preventDefault();e.stopPropagation();stop()}},opts)
+ handle.addEventListener('click',e=>{e.stopPropagation()},opts)
+ window.addEventListener('blur',stop,opts)
+ return ()=>{stop();controller.abort()}
+}
+
 export function installTabReorder(button,strip,onSwap){
  button.classList.add('reorderable-tab')
  let drag=null,suppress=false

@@ -602,3 +602,12 @@ body.mobile-workspace .market-tools #symbol-search{min-width:0}
 body.mobile-workspace .paneHeader>span{display:none}
 body.mobile-workspace .paneHeader>button,body.mobile-workspace .paneHeader>select{flex:none}
 @media(max-height:500px) and (pointer:coarse){body.mobile-workspace .chart-toolbar .market-tools{flex:0 1 auto!important;min-width:0}body.mobile-workspace .market-tools #symbol-search{max-width:100px}}
+
+/* Pointer-captured pane reorder with a full-size drop target. */
+.paneHeader .pane-reorder{min-width:22px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.mobile-workspace .paneHeader .pane-reorder{min-width:28px;min-height:34px}
+#charts.reordering-panes{user-select:none;cursor:grabbing}
+#charts .pane-drag-source .pane-reorder{cursor:grabbing;color:var(--ux-accent);background:var(--ux-active)}
+#charts .pane-drag-source{opacity:.72}
+#charts .pane-drop-target::after{content:'';position:absolute;inset:1px;z-index:10;border:2px solid var(--ux-accent);background:var(--ux-hover);pointer-events:none}
+#chart-tabs .pane-drop-target{border-color:var(--ux-accent);background:var(--ux-active)}

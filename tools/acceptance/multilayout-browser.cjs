@@ -1,5 +1,5 @@
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
-(async()=>{const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
+(async()=>{const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});const b=process.env.BROWSER==='webkit'?await webkit.launch({headless:true}):await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(8000);
  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='metaAndAssetCtxs'){const universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]})};const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})});
  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}));
@@ -24,7 +24,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await header.nth(2).locator('.pane-more').click();await p.locator('#chart-context').getByRole('menuitem',{name:'设为主图',exact:true}).click();
  assert.equal((await state()).layoutGeometry.order[0],2);
  const boxes=await p.locator('#charts .pane').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}));assert.ok(boxes[2].w>boxes[0].w&&boxes[2].h>boxes[0].h);
- await header.nth(1).locator('.pane-reorder').dragTo(header.nth(3));assert.deepEqual((await state()).layoutGeometry.order,[2,3,0,1]);
+ // Use real mouse input to drop into the chart body, not just the tiny header.
+ const source=header.nth(1).locator('.pane-reorder'),target=p.locator('#charts .pane').nth(3).locator('.canvas')
+ const sr=await source.boundingBox(),tr=await target.boundingBox()
+ await p.mouse.move(sr.x+sr.width/2,sr.y+sr.height/2);await p.mouse.down()
+ await p.mouse.move(tr.x+tr.width/2,tr.y+tr.height/2,{steps:16});await p.mouse.up()
+ assert.deepEqual((await state()).layoutGeometry.order,[2,3,0,1],'handle drag must accept the entire target chart')
+ // Verify feedback and cancellation: pressing Esc over another chart must
+ // leave the order unchanged. A subsequent drag to a header still works.
+ const orderAfter=[...(await state()).layoutGeometry.order]
+ const from=header.nth(1).locator('.pane-reorder'),dest=p.locator('#charts .pane').nth(3)
+ const f=await from.boundingBox(),d=await dest.boundingBox()
+ await p.mouse.move(f.x+f.width/2,f.y+f.height/2);await p.mouse.down();await p.mouse.move(d.x+d.width/2,d.y+d.height/2,{steps:8})
+ assert.equal(await dest.locator('..').locator('.pane-drop-target').count(),1)
+ await p.keyboard.press('Escape');await p.mouse.up()
+ assert.deepEqual((await state()).layoutGeometry.order,orderAfter)
+ assert.equal(await p.locator('.pane-drop-target,.pane-drag-source').count(),0)
+ await from.dragTo(header.nth(3));assert.deepEqual((await state()).layoutGeometry.order,[2,1,0,3])
+ await from.dragTo(header.nth(3));assert.deepEqual((await state()).layoutGeometry.order,orderAfter)
+
+
  await header.nth(2).locator('.pane-focus').click();assert.equal(await p.locator('#charts .pane:visible').count(),1);await p.locator('#focus-restore').click();assert.equal(await p.locator('#charts .pane:visible').count(),4);
  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#charts .canvas')].every((el,i)=>window.__charts.get(el)===window.__beforeCharts[i])));
  assert.deepEqual((await state()).panes,before.panes);assert.deepEqual((await state()).layoutGeometry.columns,resized);

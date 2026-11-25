@@ -8,7 +8,7 @@ import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,r
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
-import {installTouchContext,installTabReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
+import {installTouchContext,installTabReorder,installPaneReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "./i18n/runtime.mjs"
 import {verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
 import {mergeProjectionHistory} from './projection-history.mjs'
@@ -957,7 +957,7 @@ function applyGrid(){
   const slot=geometry.order?.indexOf(i)??i,pos=panePlacement(count,geometry.shape,slot);m.el.style.order=slot
   m.el.style.gridColumn=focused||tabs?'1':pos.column;m.el.style.gridRow=focused||tabs?'1':pos.row;m.el.style.setProperty('--touch-pane-column',String(pos.column));m.el.style.setProperty('--touch-pane-row',String(pos.row))
   const label=focused&&i===focusedPane?uiText('恢复多图'):uiText('聚焦此图')
-  m.focusControl.title=label;m.focusControl.setAttribute('aria-label',label);m.focusControl.textContent=focused&&i===focusedPane?'⊞':'⛶';m.focusControl.hidden=false;m.focusControl.disabled=count<2;m.reorderControl.disabled=count<2||focused;m.reorderControl.draggable=count>1&&!focused
+  m.focusControl.title=label;m.focusControl.setAttribute('aria-label',label);m.focusControl.textContent=focused&&i===focusedPane?'⊞':'⛶';m.focusControl.hidden=false;m.focusControl.disabled=count<2;m.reorderControl.disabled=count<2||focused
  }
  const place=()=>{root.style.gridTemplateColumns=(focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
   root.style.setProperty('--touch-grid-columns',root.style.gridTemplateColumns);root.style.setProperty('--touch-grid-rows',root.style.gridTemplateRows)
@@ -1055,6 +1055,7 @@ function render() {
     mounted.cancelFreeDraw?.()
     for(const key of mounted.pineJobs?.keys()??[])pineQueue.cancel(key)
     mounted.disposeTouchContext?.()
+    mounted.disposePaneReorder?.()
     if(mounted.comparisonFrame)cancelAnimationFrame(mounted.comparisonFrame)
     if(mounted.comparisonTimer)clearTimeout(mounted.comparisonTimer)
     mounted.drawings.dispose()
@@ -1075,7 +1076,7 @@ function render() {
   for (let i = 0; i < count; i++) {
     const pane = state.panes[i]
     const el = document.createElement('article')
-    el.className = 'pane'
+    el.className = 'pane';el.dataset.paneIndex=String(i)
     const head = document.createElement('div')
     head.className = 'paneHeader'
     const title = document.createElement('b')
@@ -1083,10 +1084,7 @@ function render() {
     title.title=uiText('选择市场');title.tabIndex=0;title.setAttribute('role','button');title.onclick=e=>{e.stopPropagation();selectPane(i);$('symbol-search').click()};title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();title.click()}}
     const compareButton=document.createElement('button');compareButton.type='button';compareButton.className='pane-compare-add';compareButton.textContent='+';compareButton.title=uiText('添加比较币种');compareButton.setAttribute('aria-label',compareButton.title);compareButton.disabled=isObserved(pane.chart)||pane.chart.type==='heikin';compareButton.onclick=e=>{e.stopPropagation();selectPane(i);openComparisonPicker(i)}
     head.append(title,compareButton)
-    const handle=document.createElement('button');handle.type='button';handle.className='pane-reorder';handle.textContent='⋮⋮';handle.draggable=count>1;handle.disabled=count<2;handle.title=uiText('拖动交换图表位置');handle.setAttribute('aria-label',handle.title)
-    handle.ondragstart=e=>{if(focusedPane!==null){e.preventDefault();return}e.dataTransfer.setData('application/x-charts-pane',String(i));e.dataTransfer.effectAllowed='move'}
-    head.ondragover=e=>{if(focusedPane===null&&e.dataTransfer.types.includes('application/x-charts-pane')){e.preventDefault();e.dataTransfer.dropEffect='move'}}
-    head.ondrop=e=>{const value=e.dataTransfer.getData('application/x-charts-pane');if(!/^\d+$/.test(value))return;e.preventDefault();movePane(Number(value),i)}
+    const handle=document.createElement('button');handle.type='button';handle.className='pane-reorder';handle.textContent='⋮⋮';handle.disabled=count<2;handle.title=uiText('拖动交换图表位置');handle.setAttribute('aria-label',handle.title)
     head.prepend(handle)
     const periodControl=document.createElement('select');periodControl.className='pane-period';periodControl.setAttribute('aria-label',uiText('周期'))
     if(pane.customMinutes)periodControl.add(new Option(periodLabel(pane),'custom'))
@@ -1144,6 +1142,7 @@ function render() {
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     charts.push(mounted)
+    mounted.disposePaneReorder=installPaneReorder(handle,el,{root,strip:$('chart-tabs'),index:i,allowed:()=>state.layout>1&&focusedPane===null&&!el.hidden,onSwap:target=>movePane(i,target)})
     const probe=({target,x,y})=>{
       touchObjectProbe={index:i,id:null}
       try{
