@@ -1,5 +1,19 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "Hyperliquid 实时行情与加密货币高级图表 | PolyEase Charts":["Hyperliquid Real-Time Crypto Charts & Technical Analysis | PolyEase Charts", "Hyperliquid 即時行情與加密貨幣進階圖表 | PolyEase Charts", "Hyperliquid 实时行情与加密货币高级图表 | PolyEase Charts"],
+ "Crypto Order Flow &amp; Market Analysis | PolyEase Charts":["Crypto Order Flow & Market Analysis | PolyEase Charts", "加密貨幣訂單流與市場分析 | PolyEase Charts", "加密货币订单流与市场分析 | PolyEase Charts"],
+ "ECB 欧元参考汇率与外汇数据 | PolyEase Charts":["ECB Euro Reference Exchange Rates & Forex Data | PolyEase Charts", "ECB 歐元參考匯率與外匯資料 | PolyEase Charts", "ECB 欧元参考汇率与外汇数据 | PolyEase Charts"],
+ "Portfolio Backtesting &amp; Paper Trading | PolyEase Charts":["Portfolio Backtesting & Paper Trading | PolyEase Charts", "投資組合回測與模擬交易 | PolyEase Charts", "投资组合回测与模拟交易 | PolyEase Charts"],
+ "市场数据来源与使用权 | PolyEase Charts":["Market Data Sources & Usage Rights | PolyEase Charts", "市場資料來源與使用權 | PolyEase Charts", "市场数据来源与使用权 | PolyEase Charts"],
+ "多市场历史行情分析 | PolyEase Charts":["Multi-Market Historical Data Analysis | PolyEase Charts", "多市場歷史行情分析 | PolyEase Charts", "多市场历史行情分析 | PolyEase Charts"],
+ "SEC EDGAR 美股基本面分析 | PolyEase Charts":["SEC EDGAR US Stock Fundamentals | PolyEase Charts", "SEC EDGAR 美股基本面分析 | PolyEase Charts", "SEC EDGAR 美股基本面分析 | PolyEase Charts"],
+ "AI 辅助市场研究 | PolyEase Charts":["AI-Assisted Market Research | PolyEase Charts", "AI 輔助市場研究 | PolyEase Charts", "AI 辅助市场研究 | PolyEase Charts"],
+ "开源图表软件与自托管 | PolyEase Charts":["Open-Source Charts & Self-Hosting | PolyEase Charts", "開源圖表軟體與自託管 | PolyEase Charts", "开源图表软件与自托管 | PolyEase Charts"],
+ "ECB 参考汇率冻结历史 | PolyEase Charts":["Frozen ECB Reference Rate History | PolyEase Charts", "ECB 參考匯率凍結歷史 | PolyEase Charts", "ECB 参考汇率冻结历史 | PolyEase Charts"],
+ "Pine v5/v6 Local Indicator &amp; Strategy Research | PolyEase Charts":["Pine v5/v6 Local Indicator & Strategy Research | PolyEase Charts", "Pine v5/v6 本地指標與策略研究 | PolyEase Charts", "Pine v5/v6 本地指标与策略研究 | PolyEase Charts"],
+ "加密货币智能扫描预览 | PolyEase Charts":["Crypto Smart Scanner Preview | PolyEase Charts", "加密貨幣智慧掃描預覽 | PolyEase Charts", "加密货币智能扫描预览 | PolyEase Charts"],
+ "使用指南":["Guides", "使用指南", "使用指南"],
+
  "样式示例":["Style sample","樣式示例"],
  "A股习惯 · 红涨绿跌":["A-share · red up / green down","A股習慣 · 紅漲綠跌"],
  "紫涨金跌":["Violet up / gold down","紫漲金跌"],

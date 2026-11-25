@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /account/
+Disallow: /gateway/
+Disallow: /api/
+Disallow: /downloads/
+Sitemap: https://chats.polyease.app/sitemap.xml
