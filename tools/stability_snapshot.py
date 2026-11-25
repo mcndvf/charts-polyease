@@ -33,7 +33,8 @@ def sanitize(asset,rows):
 def snapshot(asset,hours,limit):
     rows=sanitize(asset,fetch_json(f"{SOURCE}/stability/history/{asset}?hours={hours}&limit={limit}"))
     payload={"schema":"charts.stability.v1","source":"Stability Engine history GET","retrieved_at":dt.datetime.now(dt.timezone.utc).isoformat(),"asset":asset,"hours":hours,"limit":limit,"model_version":None,"historical_availability_verified":False,"rows":rows}
-    return {"payload":payload,"sha256":hashlib.sha256(canonical(payload)).hexdigest()}
+    raw=canonical(payload)
+    return {"payload_json":raw.decode(),"sha256":hashlib.sha256(raw).hexdigest()}
 def validate_plan(plan):
     if not isinstance(plan,dict) or set(plan)!={"asset","field","operator","value"}: raise ValueError("Unsupported query shape")
     if plan["asset"] not in ASSETS or plan["field"] not in NUMERIC or plan["operator"] not in (">=",">","<=","<","=="): raise ValueError("Unsupported query")
@@ -44,7 +45,7 @@ def plan_query(question,model):
     # Only query text and schema are sent to the local model. No trading or wallet data.
     if len(question)>1000: raise ValueError("Question too long")
     prompt="Translate the user question into exactly one JSON object with asset (BTC,ETH,SOL), field ("+",".join(NUMERIC)+"), operator (>=,>,<=,<,==), value (number). If unsupported, return {}. No advice, no code. Do not infer a threshold when missing."
-    result=fetch_json(OLLAMA+"/api/chat",{"model":model,"stream":False,"format":"json","messages":[{"role":"system","content":prompt},{"role":"user","content":question}],"options":{"temperature":0,"num_predict":160}})
+    result=fetch_json(OLLAMA+"/api/chat",{"model":model,"stream":False,"think":False,"format":"json","messages":[{"role":"system","content":prompt},{"role":"user","content":question}],"options":{"temperature":0,"num_predict":300}})
     return validate_plan(json.loads(result["message"]["content"]))
 def run():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest="cmd",required=True)
