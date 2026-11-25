@@ -37,6 +37,8 @@ export function attachV3Alerts(db){
  CREATE TABLE IF NOT EXISTS v3_notes(owner INTEGER NOT NULL,event_id TEXT NOT NULL,revision INTEGER NOT NULL,note TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(owner,event_id)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_rule_versions(rule_id TEXT NOT NULL,revision INTEGER NOT NULL,spec TEXT NOT NULL,coins TEXT NOT NULL,PRIMARY KEY(rule_id,revision)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_lists(id TEXT PRIMARY KEY,owner INTEGER NOT NULL REFERENCES accounts(id),name TEXT NOT NULL,revision INTEGER NOT NULL,spec TEXT NOT NULL,universe TEXT NOT NULL,updated INTEGER NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_external_rules(rule_id TEXT PRIMARY KEY,owner INTEGER NOT NULL,wallet TEXT NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_external_queue(event_id TEXT PRIMARY KEY,owner INTEGER NOT NULL,rule_id TEXT NOT NULL,wallet TEXT NOT NULL,coin TEXT NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL,receipt TEXT,updated INTEGER NOT NULL) STRICT;
  CREATE INDEX IF NOT EXISTS v3_events_owner ON v3_events(owner,created);
  `);
  const parse=r=>({...r,spec:JSON.parse(r.spec),coins:JSON.parse(r.coins)});
@@ -70,6 +72,23 @@ export function attachV3Alerts(db){
   db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,1,JSON.stringify(spec),JSON.stringify(coins));
   return {id,spec,coins,enabled:0};
  },
+ externalConsent(owner,id,enabled,wallet){
+  if(typeof enabled!=='boolean')throw Error('invalid_consent');
+  if(!db.prepare('SELECT 1 FROM v3_rules WHERE owner=? AND id=?').get(owner,id))return false;
+  if(enabled){
+   if(typeof wallet!=='string'||!/^0x[a-fA-F0-9]{40}$/.test(wallet)||!db.prepare('SELECT 1 FROM wallet_identities WHERE account_id=? AND lower(address)=?').get(owner,wallet.toLowerCase()))throw Error('verified_wallet_required');
+   db.prepare('INSERT INTO v3_external_rules VALUES(?,?,?) ON CONFLICT(rule_id) DO UPDATE SET wallet=excluded.wallet').run(id,owner,wallet.toLowerCase());
+  }else{
+   db.prepare('DELETE FROM v3_external_rules WHERE owner=? AND rule_id=?').run(owner,id);
+   db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE owner=? AND rule_id=? AND status='PENDING'").run(owner,id);
+  }
+  return true;
+ },
+ pendingExternal(limit=25){return db.prepare("SELECT event_id AS id,wallet,coin,created FROM v3_external_queue WHERE status='PENDING' ORDER BY created LIMIT ?").all(Math.max(1,Math.min(25,limit)))},
+ ackExternal(id,status,receipt,now=Date.now()){
+  if(!['ACCEPTED','UNLINKED','DECLINED','EXPIRED'].includes(status)||typeof id!=='string'||(status==='ACCEPTED'?!/^[0-9a-f-]{36}$/.test(receipt??''):receipt!==null))throw Error('invalid_receipt');
+  return db.prepare("UPDATE v3_external_queue SET status=?,receipt=?,updated=? WHERE event_id=? AND status='PENDING'").run(status,receipt,now,id).changes===1;
+ },
  revise(owner,id,revision,expression){
   validateRule({evaluationMode:'confirmed',expression});
   if(!Number.isSafeInteger(revision)||revision<1)throw Error('invalid_revision');
@@ -82,6 +101,8 @@ export function attachV3Alerts(db){
    db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,next.revision,JSON.stringify(next),current.coins);
    db.prepare('UPDATE v3_rules SET revision=?,spec=?,enabled=0 WHERE id=?').run(next.revision,JSON.stringify(next),id);
    db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);
+   db.prepare('DELETE FROM v3_external_rules WHERE rule_id=?').run(id);
+   db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id);
    db.exec('COMMIT');return next;
   }catch(e){db.exec('ROLLBACK');throw e}
  },
@@ -93,7 +114,7 @@ export function attachV3Alerts(db){
  },
  setEnabled(owner,id,enabled){if(typeof enabled!=='boolean')throw Error('invalid_enabled');if(enabled&&db.prepare('SELECT count(*) n FROM v3_rules WHERE enabled=1 AND id<>?').get(id).n>=100)throw Error('active_rule_capacity');const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
   if(result)db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);return result},
- list(owner){return {rules:db.prepare('SELECT * FROM v3_rules WHERE owner=? ORDER BY created DESC').all(owner).map(parse),events:db.prepare('SELECT id,rule_id,coin,created,digest FROM v3_events WHERE owner=? ORDER BY created DESC LIMIT 100').all(owner)}},
+ list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(parse),events:db.prepare('SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100').all(owner)}},
  event(owner,id){const r=db.prepare('SELECT * FROM v3_events WHERE owner=? AND id=?').get(owner,id);return r?{...r,evidence:JSON.parse(r.evidence),note:db.prepare('SELECT revision,note,updated FROM v3_notes WHERE owner=? AND event_id=?').get(owner,id)??{revision:0,note:''}}:null},
  active(){return db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse)},
  record(rule,coin,inputs,t){
@@ -112,6 +133,8 @@ export function attachV3Alerts(db){
     if(Buffer.byteLength(evidence)>2000000)throw Error('evidence_limit');
     const digest=createHash('sha256').update(evidence).digest('hex');
     db.prepare('INSERT INTO v3_events VALUES(?,?,?,?,?,?,?)').run(id,rule.id,rule.owner,coin,t,evidence,digest);event={id,digest};
+    const consent=db.prepare('SELECT wallet FROM v3_external_rules WHERE rule_id=? AND owner=?').get(rule.id,rule.owner);
+    if(consent)db.prepare("INSERT INTO v3_external_queue VALUES(?,?,?,?,?,?,'PENDING',NULL,?)").run(id,rule.owner,rule.id,consent.wallet,coin,t,t);
    }
    db.exec('COMMIT');return event;
   }catch(e){db.exec('ROLLBACK');throw e}

@@ -85,11 +85,15 @@ function renderMonitor(){
  revise.textContent=lang==='en'?'Save as new revision':lang==='zh-Hant'?'儲存新版本':'保存新版本';
  load.onclick=()=>{$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
  revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
- a.append(s,b,load,revise);$('savedRules').append(a);
+ const external=document.createElement('button');
+ external.textContent=r.external_enabled?(lang==='en'?'Disable PolyEase delivery':'关闭主站通知'):(lang==='en'?'Use PolyEase notifications':'启用主站通知');
+ external.disabled=!r.external_enabled&&(!d.externalAvailable||!d.walletLinked);
+ external.onclick=async()=>{if(!r.external_enabled&&!confirm(lang==='en'?'Share this rule’s trigger market, time and event link with the same verified wallet’s PolyEase notification account?':'授权将本规则触发的标的、时间及事件链接发送给同一已验证钱包的主站通知账户？'))return;try{await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=e.coin+' · '+new Date(e.created).toLocaleString();b.textContent=c[10];
+ s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
  b.onclick=()=>openEvent(e.id);a.append(s,b);$('inbox').append(a);
  }
  if(!d.events.length)$('inbox').textContent=c[11];

@@ -191,3 +191,24 @@ test('dynamic watchlist saves explicit or native scope without enabling alerts, 
  assert.throws(()=>s.add(1,{rule:rule(expression),coins:['BTC']}));
  assert.equal(s.active().length,0);assert.equal(s.deleteList(1,a.id,2),true);db.close();
 });
+import {startNotificationBridge} from '../services/v3/notification-bridge.mjs';
+test('external consent uses verified wallet, authenticated loopback queue and immutable event identity',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1),(2);CREATE TABLE wallet_identities(address TEXT PRIMARY KEY,account_id INTEGER);');
+ const wallet='0x'+'a'.repeat(40);db.prepare('INSERT INTO wallet_identities VALUES(?,1)').run(wallet);
+ const s=attachV3Alerts(db),d=s.add(1,{rule:rule({op:'gt',left:close,right:constant(40)}),coins:['BTC']});
+ assert.equal(s.externalConsent(2,d.id,true,wallet),false);
+ assert.throws(()=>s.externalConsent(1,d.id,true,'0x'+'b'.repeat(40)));
+ s.externalConsent(1,d.id,true,wallet);s.setEnabled(1,d.id,true);
+ const r=s.active()[0];s.record(r,'BTC',{bars:{'1h':[bar(0,30)]}},H);const e=s.record(r,'BTC',{bars:{'1h':[bar(H,45)]}},2*H);
+ const secret='x'.repeat(43),server=await startNotificationBridge(s,{secret,port:0});
+ const url='http://127.0.0.1:'+server.address().port,headers={authorization:'Bearer '+secret};
+ try{
+  assert.equal((await fetch(url+'/pending')).status,403);
+  const q=await (await fetch(url+'/pending',{headers})).json();
+  assert.deepEqual(q.events,[{id:e.id,wallet,coin:'BTC',created:2*H}]);
+  const receipt='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const ack=await fetch(url+'/ack',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({id:e.id,status:'ACCEPTED',receipt})});
+  assert.equal((await ack.json()).updated,true);assert.equal(s.pendingExternal().length,0);
+  assert.equal(s.list(1).events[0].external_status,'ACCEPTED');
+ }finally{await new Promise(r=>server.close(r));db.close()}
+});

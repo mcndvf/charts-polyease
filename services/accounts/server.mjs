@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { isIP } from 'node:net'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import { openStore } from './store.mjs'
+import { startNotificationBridge } from '../v3/notification-bridge.mjs'
 import { startV3Poll } from '../v3/alerts.mjs'
 import { startReferencePoll } from './reference-alerts.mjs'
 
@@ -26,7 +27,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'],
-  ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'app.js', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
@@ -100,7 +101,7 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, legacyRegistration = !trustedProxy, walletChainIds = [137] }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137] }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   if(!Array.isArray(walletChainIds)||!walletChainIds.length||walletChainIds.some(x=>!Number.isSafeInteger(x)||x<=0))throw Error('Invalid wallet chain configuration')
@@ -250,13 +251,17 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
     if (route.startsWith('v3-')) {
-      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled})
+      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled,externalAvailable:v3BridgeAvailable,walletLinked:!!account.address})
       const body=await readJSON(req,32768)
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{
         if(route==='v3-lists'){const saved=store.v3Alerts.saveList(account.id,body,now());return saved?respond(res,200,saved):failure(res,409,'revision_conflict')}
         if(route==='v3-list-delete'){const deleted=store.v3Alerts.deleteList(account.id,body.id,body.revision);return deleted?respond(res,200,{deleted:true}):failure(res,409,'revision_conflict')}
         if(route==='v3-rules')return respond(res,201,store.v3Alerts.add(account.id,body,now()))
+        if(route==='v3-external'){
+          if(body.enabled&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
+          return respond(res,200,{updated:store.v3Alerts.externalConsent(account.id,body.id,body.enabled,account.address)})
+        }
         if(route==='v3-enable'){
           if(body.enabled&&!v3Enabled)return failure(res,409,'crypto_monitoring_disabled')
           return respond(res,200,{updated:store.v3Alerts.setEnabled(account.id,body.id,body.enabled)})
@@ -309,7 +314,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       console.error('Account service request failed:', error)
       failure(res, 500, 'server_error', { Connection: 'close' })
     })
-  return { listener, close: () => {poller?.close();v3Poller?.close();store.close()} }
+  return { listener, v3Alerts:store.v3Alerts, close: () => {poller?.close();v3Poller?.close();store.close()} }
 }
 
 export async function startAccounts({
@@ -326,9 +331,12 @@ export async function startAccounts({
   })
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
-    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const secret=process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET
+    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
-    server.once('close', close)
+    let bridge
+    try{if(secret)bridge=await startNotificationBridge(v3Alerts,{secret,port:Number(process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT||8798)})}catch(e){close();throw e}
+    server.once('close',()=>{if(bridge)bridge.close(close);else close()})
   } catch (error) {
     server.close()
     throw error
