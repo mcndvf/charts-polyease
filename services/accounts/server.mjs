@@ -1,7 +1,7 @@
 import {getAddress,isAddress,recoverMessageAddress} from 'viem'
 import {createSiweMessage,parseSiweMessage,generateSiweNonce} from 'viem/siwe'
 import {pineWorkerAsset} from '../pine/server.mjs'
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer as httpServer } from 'node:http'
 import { createServer as httpsServer } from 'node:https'
@@ -103,7 +103,7 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], googleConfig={} }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], googleConfig={}, growthSecret="" }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   if(!Array.isArray(walletChainIds)||!walletChainIds.length||walletChainIds.some(x=>!Number.isSafeInteger(x)||x<=0))throw Error('Invalid wallet chain configuration')
@@ -258,8 +258,12 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     const token = sessionToken(req, cookieName)
     const account = token && store.session(hash(token), now())
     if (route === 'trade-handoff') {
-      if (account && req.headers['sec-fetch-mode'] === 'navigate' && !/prefetch/i.test(req.headers['sec-purpose'] ?? req.headers.purpose ?? '')) store.recordHandoff(account.id,now())
-      res.writeHead(303, {'Location':'https://polyease.app/?utm_source=charts','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end()
+      let destination='https://polyease.app/?utm_source=charts'
+      if (account && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-site'] === 'same-origin' && !/prefetch/i.test(req.headers['sec-purpose'] ?? req.headers.purpose ?? '')) {
+        const handoff=store.recordHandoff(account.id,now(),randomBytes(32).toString('base64url'))
+        if(growthSecret){const payload=`${handoff.nonce}.${handoff.first_at}`;const signature=createHmac('sha256',growthSecret).update(payload).digest('base64url');destination+=`#charts_handoff=${payload}.${signature}`}
+      }
+      res.writeHead(303, {'Location':destination,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end()
     }
     if (!account) return failure(res, 401, 'sign_in_required')
     if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
@@ -353,7 +357,7 @@ export async function startAccounts({
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
     const secret=process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET
-    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,growthSecret:process.env.CHARTS_GROWTH_SECRET,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     let bridge
     try{if(secret)bridge=await startNotificationBridge(v3Alerts,{secret,port:Number(process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT||8798)})}catch(e){close();throw e}

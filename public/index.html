@@ -25,15 +25,15 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://chats.polyease.app/#website", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}, {"@type": "WebApplication", "name": "PolyEase Charts", "url": "https://chats.polyease.app/", "applicationCategory": "FinanceApplication", "operatingSystem": "Web browser", "description": "浏览 BTC、ETH、SOL 等 Hyperliquid 永续行情，使用多图布局、技术指标、绘图、钱包成交标记和历史回放。无需钱包即可查看行情。", "inLanguage": ["en", "zh-Hans", "zh-Hant"]}]}</script><link rel="icon" type="image/x-icon" href="/favicon.ico?release=4f1a8e4">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?release=4f1a8e4">
-  <link rel="stylesheet" href="/style.css?v=icon-hints-1">
+  <link rel="stylesheet" href="/style.css?v=charts-growth-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=4c470df7db27f8c8e421"></script>
+  <script type="module" src="/workspace.bundle.js?v=b2efab88a6b909bac87a"></script>
 </head>
 <body>
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
     <span class="muted brand-tag">POLYEASE · 专业分析终端</span><button id="quick-search" aria-label="查找功能" class="quick-search" title="Ctrl / ⌘ + K"><span aria-hidden="true">⌕</span> <span>查找功能</span><kbd>⌘ K</kbd></button>
-    <a class="charts-trade-link" href="/account/api/trade-handoff" target="_blank" rel="noopener" title="在 PolyEase 发现并交易预测市场" aria-label="在 PolyEase 交易预测市场">PolyEase 交易 ↗</a><button id="connect" class="primary" aria-haspopup="dialog">连接钱包</button>
+    <button id="connect" class="primary" aria-haspopup="dialog">连接钱包</button>
     <span id="status" role="status">未连接 · 本地工作区</span>
     <button id="theme" aria-label="切换主题" title="切换主题">☀</button><select id="color-palette" aria-label="涨跌配色" title="涨跌配色"><option value="standard">青涨红跌</option><option value="blue-orange">蓝涨橙跌</option><option value="reversed">A股习惯 · 红涨绿跌</option><option value="violet-gold">紫涨金跌</option><option value="cyan-magenta">蓝绿涨玫红跌</option></select>
   </header>
@@ -42,6 +42,7 @@
     <button id="tab-research" role="tab" aria-controls="view-research" aria-selected="false" tabindex="-1">研究</button>
     <button id="tab-replay" role="tab" aria-controls="view-replay" aria-selected="false" tabindex="-1">回放与回测</button>
     <details class="nav-menu ux-menu"><summary>更多研究 <span aria-hidden="true">⌄</span></summary><span class="module-links menu-content"><a href="/v3/">智能扫描预览</a><a href="/pro/">专业订单流</a><a href="/macro/">外汇参考</a><a href="/portfolio/">组合回测</a><a href="/data/">数据源</a><a href="/markets/">多市场</a><a href="/fundamentals/">基本面</a><a href="/ai/">AI 研究</a><a href="/zh-Hans/">使用指南</a><a href="/en/" lang="en">English guides</a><a href="/zh-Hant/" lang="zh-Hant">繁體指南</a><a href="/alerts/" id="alert-link">后台提醒</a></span></details>
+    <a class="charts-trade-link" href="/account/api/trade-handoff" target="_blank" rel="noopener" title="在 PolyEase 发现并交易预测市场" aria-label="在 PolyEase 交易预测市场">PolyEase 交易 ↗</a>
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
     <div class="toolbar chart-toolbar" aria-label="图表操作">

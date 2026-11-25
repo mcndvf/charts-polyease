@@ -313,3 +313,14 @@ test('Google OAuth verifies state, PKCE, signed identity and isolates account wo
  assert.equal((await request('logout',{method:'POST',auth:second})).status,200)
  assert.equal((await request('session',{auth:second})).status,401)
 })
+
+test('authenticated same-origin trade navigation produces an opaque stable daily handoff', async t => {
+  const {request,signIn}=fixture(t,{growthSecret:'fixture-secret'})
+  const auth=await signIn('growth-user')
+  const headers={'sec-fetch-mode':'navigate','sec-fetch-site':'same-origin'}
+  const first=await request('trade-handoff',{auth,headers})
+  assert.equal(first.status,303)
+  assert.match(first.headers.Location,/^https:\/\/polyease\.app\/\?utm_source=charts#charts_handoff=[A-Za-z0-9_-]{43}\.[0-9]+\.[A-Za-z0-9_-]{43}$/)
+  assert.equal((await request('trade-handoff',{auth,headers})).headers.Location,first.headers.Location)
+  for(const options of [{headers},{auth,headers:{...headers,'sec-fetch-site':'cross-site'}},{auth,headers:{...headers,'sec-purpose':'prefetch'}}]) assert.equal((await request('trade-handoff',options)).headers.Location,'https://polyease.app/?utm_source=charts')
+})

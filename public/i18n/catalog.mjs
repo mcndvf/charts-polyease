@@ -1,5 +1,8 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "PolyEase 交易 ↗": ["Trade on PolyEase ↗", "PolyEase 交易 ↗"],
+ "在 PolyEase 发现并交易预测市场": ["Discover and trade prediction markets on PolyEase", "在 PolyEase 發現並交易預測市場"],
+ "在 PolyEase 交易预测市场": ["Trade prediction markets on PolyEase", "在 PolyEase 交易預測市場"],
  "切换至浅色模式":["Switch to light mode","切換至淺色模式"],
  "切换至深色模式":["Switch to dark mode","切換至深色模式"],
  "展开自选栏":["Show watchlist","展開自選欄"],
