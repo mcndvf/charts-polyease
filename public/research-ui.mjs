@@ -213,7 +213,7 @@ export function initResearch(app) {
   }
 
   const reasons = {
-    cross: 'SMA 交叉', 'stop-open': '开盘跳过止损', 'target-open': '开盘跳过止盈',
+    cross: '策略退出信号', 'stop-open': '开盘跳过止损', 'target-open': '开盘跳过止盈',
     'stop-first': '同根 · 止损优先', 'target-first': '同根 · 止盈优先', stop: '止损', target: '止盈',
   }
   $('backtest-form').onsubmit = event => {
@@ -221,13 +221,14 @@ export function initResearch(app) {
     $('backtest-results').replaceChildren()
     const data = new FormData(event.currentTarget)
     const settings = Object.fromEntries([...data].map(([key, value]) =>
-      [key, key === 'ambiguity' ? value : Number(value)]))
+      [key, ['ambiguity','strategy'].includes(key) ? value : Number(value)]))
     try {
       const result = runBacktest(current, settings)
       $('backtest-results').replaceChildren(...result.trades.map(trade =>
         rowOf(utc(trade.entryTime), utc(trade.exitTime), number(trade.entry), number(trade.exit),
           number(trade.entryFee + trade.exitFee), number(trade.net), reasons[trade.reason])))
       const summary = [
+        `策略 ${result.metadata.settings.strategy}`,
         `${result.trades.length} 笔已平仓 · 已实现净盈亏 ${number(result.realized)} USD`,
         `同根歧义 ${result.ambiguousBars} 次`,
         `单边费用 ${settings.feeBps} bps · 单边滑点 ${settings.slippageBps} bps`,

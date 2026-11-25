@@ -2,7 +2,7 @@ import { candleState, intervals, market, summarizeBars, validBar } from './marke
 import { calculateIndicator, INDICATOR_VERSION, indicatorDefinitions } from './indicators.mjs'
 
 export const SNAPSHOT_VERSION = 1
-export const BACKTEST_VERSION = '1.0.0'
+export const BACKTEST_VERSION = '1.1.0'
 
 function freeze(value) {
   if (value && typeof value === 'object') {
@@ -73,8 +73,8 @@ export function replaySeries(snapshot) {
 }
 
 export function runBacktest(snapshot, settings) {
-  const { fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity } = settings
-  if (!Number.isInteger(fast) || !Number.isInteger(slow) || fast < 1 || slow <= fast || slow > 10_000 ||
+  const { fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity, strategy = 'SMA' } = settings
+  if (!['SMA','EMA','RSI','DONCHIAN'].includes(strategy) || !Number.isInteger(fast) || !Number.isInteger(slow) || fast < 1 || slow <= fast || slow > 10_000 ||
       ![feeBps, slippageBps].every(value => Number.isFinite(value) && value >= 0 && value <= 1000) ||
       ![stopPct, targetPct].every(value => Number.isFinite(value) && value >= 0 && value < 100) ||
       !['reject', 'stop-first', 'target-first'].includes(ambiguity)) {
@@ -83,7 +83,9 @@ export function runBacktest(snapshot, settings) {
   if (snapshot.metadata.gaps.length) throw new Error('快照含时间缺口，无法回测')
   const rows = snapshot.rows
   if (rows.length < slow + 2) throw new Error(`至少需要 ${slow + 2} 根已结束蜡烛`)
-  const averages = calculateIndicator(rows, 'SMA', [fast, slow], snapshot.metadata.interval)
+  // For RSI and Donchian use fixed, explicit thresholds/period conventions.
+  // Every signal uses only the current and earlier closed candles.
+  const averages = calculateIndicator(rows, strategy, ['SMA','EMA'].includes(strategy) ? [fast, slow] : [slow], snapshot.metadata.interval)
   const feeRate = feeBps / 10_000
   const slippage = slippageBps / 10_000
   const trades = []
@@ -122,13 +124,28 @@ export function runBacktest(snapshot, settings) {
     }
     const previous = averages[i - 1]
     const current = averages[i]
-    if (previous?.p1 === undefined || current.p1 === undefined) continue
-    if (!position && previous.p0 <= previous.p1 && current.p0 > current.p1) pending = 'entry'
-    if (position && previous.p0 >= previous.p1 && current.p0 < current.p1) pending = 'exit'
+    if (!previous) continue
+    let enter=false, exit=false
+    if (strategy==='RSI') {
+      if (![previous.p0,current.p0].every(Number.isFinite)) continue
+      enter=previous.p0<=30&&current.p0>30
+      exit=previous.p0>=70&&current.p0<70
+    } else if (strategy==='DONCHIAN') {
+      // Prior channel, excluding the signal candle itself.
+      if (![previous.upper,previous.lower].every(Number.isFinite)) continue
+      enter=row.close>previous.upper
+      exit=row.close<previous.lower
+    } else {
+      if (![previous.p0,previous.p1,current.p0,current.p1].every(Number.isFinite)) continue
+      enter=previous.p0<=previous.p1&&current.p0>current.p1
+      exit=previous.p0>=previous.p1&&current.p0<current.p1
+    }
+    if (!position && enter) pending='entry'
+    if (position && exit) pending='exit'
   }
   return freeze({
     metadata: { backtestVersion: BACKTEST_VERSION, indicatorVersion: INDICATOR_VERSION,
-      snapshotId: snapshot.id, settings: { fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity } },
+      snapshotId: snapshot.id, settings: { strategy, fast, slow, feeBps, slippageBps, stopPct, targetPct, ambiguity } },
     trades, ambiguousBars, realized: trades.reduce((sum, trade) => sum + trade.net, 0),
     openPosition: position ? { ...position, markedAt: rows.at(-1).closeTime, mark: rows.at(-1).close,
       unrealized: rows.at(-1).close - position.entry - position.entryFee } : null,

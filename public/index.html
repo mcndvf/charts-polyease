@@ -89,9 +89,10 @@
     </div>
     <div id="replay-chart" aria-label="历史回放图"></div>
     <p id="replay-indicators"></p>
-    <h2>SMA 交叉回测</h2>
+    <h2>策略回测</h2>
     <p class="muted">仅模拟 1 单位多头。信号以收盘确认，下根开盘执行。止损止盈从入场蜡烛开始，跳越阈值时按开盘计算。每笔成交按输入收取费用并应用不利滑点。</p>
     <form id="backtest-form" class="controls">
+      <label>策略 <select name="strategy"><option value="SMA">SMA 交叉</option><option value="EMA">EMA 交叉</option><option value="RSI">RSI 30/70 回穿</option><option value="DONCHIAN">Donchian 前一通道突破</option></select></label><span class="muted">RSI / Donchian 使用慢线作为周期，快线不参与计算。</span>
       <label>快线 <input name="fast" type="number" min="1" max="9999" value="10" required></label>
       <label>慢线 <input name="slow" type="number" min="2" max="10000" value="20" required></label>
       <label>单边费用（bps） <input name="feeBps" type="number" min="0" max="1000" step="any" value="5" required></label>
