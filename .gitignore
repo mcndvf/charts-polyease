@@ -6,3 +6,5 @@ __pycache__/
 charts-accounts.sqlite*
 
 /public/downloads/
+
+charts-gateway.sqlite*

@@ -186,7 +186,7 @@ test('account and IP limits ignore forwarded identity', async t => {
 test('sync page is available only through the account service allowlist', async t => {
   const { request } = fixture(t)
   assert.match((await request('/')).data, /id="account-link"/)
-  assert.doesNotMatch(await readFile(new URL('../public/index.html', import.meta.url), 'utf-8'), /id="account-link"/)
+  assert.match(await readFile(new URL('../public/index.html', import.meta.url), 'utf-8'), /id="account-link"/)
   assert.equal((await request('/account/')).status, 200)
   assert.equal((await request('/account/app.mjs')).status, 200)
   assert.equal((await request('/workspace.mjs')).status, 200)

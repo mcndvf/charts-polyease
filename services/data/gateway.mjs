@@ -1,0 +1,58 @@
+import {createServer} from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {createScheduler, ECB_INTERNAL_CONFIG} from './scheduler.mjs';
+import {CURRENCIES, endpoint, observations, parseCSV} from '../../public/macro/data.mjs';
+const SOURCE='ecb-reference-fx', TTL=3600000, MAX=2*1024*1024;
+export function verifyPublicCsv(raw,currency){
+ const rows=parseCSV(raw);
+ if(!rows.length||rows.length>250||rows.some(r=>r.OBS_CONF!=='F'||r.SOURCE_AGENCY!=='4F0'||r.EXR_TYPE!=='SP00'||r.EXR_SUFFIX!=='A'||!r.TITLE?.includes('ECB reference exchange rate')))throw Error('Unverified public ECB series');
+ observations(raw,currency);
+ return createHash('sha256').update(raw).digest('hex');
+}
+export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,enabled=false}={}){
+ const db=new DatabaseSync(database);db.exec('CREATE TABLE IF NOT EXISTS reference_cache (currency TEXT PRIMARY KEY, raw TEXT NOT NULL, digest TEXT NOT NULL, retrieved INTEGER NOT NULL) STRICT');
+ const get=db.prepare('SELECT raw,digest,retrieved FROM reference_cache WHERE currency=?');
+ const put=db.prepare('INSERT INTO reference_cache VALUES(?,?,?,?) ON CONFLICT(currency) DO UPDATE SET raw=excluded.raw,digest=excluded.digest,retrieved=excluded.retrieved');
+ let upstream=0,requests=0,hits=0,errors=0,active=0;
+ const scheduler=createScheduler({providers:{[SOURCE]:{...ECB_INTERNAL_CONFIG,ttlMs:TTL,cacheLimit:7,operations:{referenceRatesCsv:1},adapter:async({params:{currency}})=>{
+  const cached=get.get(currency);
+  if(cached&&now()-cached.retrieved<TTL&&verifyPublicCsv(cached.raw,currency)===cached.digest){hits++;return{sourceId:SOURCE,visibility:'public',data:cached}}
+  upstream++;
+  const response=await fetcher(endpoint(currency),{redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('ECB HTTP '+response.status);
+  if(!response.body)throw Error('Empty response');
+  const reader=response.body.getReader();let chunks=[],bytes=0;
+  try{for(;;){const x=await reader.read();if(x.done)break;bytes+=x.value.byteLength;if(bytes>MAX){await reader.cancel();throw Error('Response too large')}chunks.push(Buffer.from(x.value))}}finally{reader.releaseLock()}
+  const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(Buffer.concat(chunks));const digest=verifyPublicCsv(raw,currency),retrieved=now();
+  put.run(currency,raw,digest,retrieved);
+  return{sourceId:SOURCE,visibility:'public',data:{raw,digest,retrieved}}
+ }}}});
+ let timer;function drain(){clearTimeout(timer);const {nextWakeAt,started}=scheduler.drain();for(const p of started)p.finally(drain);if(nextWakeAt!==null)timer=setTimeout(drain,Math.max(1,nextWakeAt-performance.now()))}
+ async function rates(currency){
+  if(!enabled)throw Error('Gateway disabled');
+  if(!CURRENCIES.includes(currency))throw Error('Unknown currency');
+  requests++;if(active>=256)throw Error('Gateway busy');active++;
+  try{const p=scheduler.request({sourceId:SOURCE,purpose:'serverPublic',operation:'referenceRatesCsv',params:{currency}});drain();return(await p).data}catch(e){errors++;throw e}finally{active--}
+ }
+ const stats=()=>({enabled,source:'ECB statistics',requests,upstream,cacheHitsPersistent:hits,errors,active,ttlMs:TTL,series:CURRENCIES.length});
+ return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
+}
+export function createGatewayServer(options){
+ const gateway=createGateway(options),server=createServer(async(req,res)=>{
+  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
+  const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
+  if(req.method!=='GET')return send(405,{error:'GET only'});
+  if(req.url==='/gateway/status')return send(200,gateway.stats());
+  const match=/^\/gateway\/ecb\/(USD|CAD|GBP|JPY|CHF|AUD|CNY)$/.exec(req.url??'');
+  if(!match)return send(404,{error:'Unsupported or unauthorized source'});
+  try{const x=await gateway.rates(match[1]);res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=60'});res.end(x.raw)}catch(e){send(503,{error:'ECB reference data unavailable'})}
+ });
+ server.requestTimeout=20000;server.headersTimeout=10000;server.on('close',gateway.close);return server
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1'});
+ server.listen(Number(process.env.CHARTS_GATEWAY_PORT||8797),'127.0.0.1',()=>console.log('ECB gateway listening'));
+}
+

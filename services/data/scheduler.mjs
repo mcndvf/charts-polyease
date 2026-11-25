@@ -99,7 +99,7 @@ export function createScheduler({ providers = {}, now = () => performance.now() 
   }));
 
   async function request({ sourceId, purpose, operation, params = {} }) {
-    const entitlement = checkEntitlement(sourceId, purpose);
+    const entitlement = checkEntitlement(sourceId, purpose, {operation,params});
     if ((purpose !== "serverInternal" && purpose !== "serverPublic") || !entitlement.allowed) {
       throw new Error("Scheduler entitlement denied: " + entitlement.status);
     }

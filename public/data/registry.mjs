@@ -55,7 +55,7 @@ const entries = [
     status: "已有直连 · 服务端候选",
     access: "公开统计及 API，无需购买行情订阅。未核实通用请求配额。",
     rights: { direct: "allowed", localImport: "allowed", serverInternal: "allowed", serverPublic: "conditional", commercial: "conditional" },
-    note: "仅涵盖公开的 ECB 参考观测值。再分发需准确保留数据并注明 ECB 来源；统计复用政策另列例外与适用条件。",
+    note: "仅限已核验 ECB 发布的七种每日参考汇率原始 CSV，服务端可按条件分发，保留全部元数据和署名；其他用途仍需核实。",
     links: [
       ["参考汇率", "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"],
       ["API 文档", "https://data.ecb.europa.eu/help/api/data"],
@@ -139,7 +139,13 @@ export function getSource(sourceId) {
 }
 
 // Documents conditional uses without treating their conditions as fulfilled.
-export function checkEntitlement(sourceId, purpose) {
+export function checkEntitlement(sourceId, purpose, scope) {
+  // Only the reviewed ECB-published EXR daily reference CSV, unmodified with attribution.
+  if (sourceId === 'ecb-reference-fx' && purpose === 'serverPublic' &&
+      scope?.operation === 'referenceRatesCsv' && Object.keys(scope.params ?? {}).length === 1 &&
+      ['USD','CAD','GBP','JPY','CHF','AUD','CNY'].includes(scope.params.currency)) {
+    return {status:'allowed',allowed:true};
+  }
   const status = Object.hasOwn(PURPOSES, purpose) ?
     (getSource(sourceId)?.rights[purpose] ?? "unknown") : "unknown";
   return { status, allowed: status === "allowed" };
