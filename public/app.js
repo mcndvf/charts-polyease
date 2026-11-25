@@ -1,5 +1,5 @@
 import {
-  candleState, importCandidates, intervals, market, mergeHistory, normalizeCandle,
+  candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, normalizeCandle,
   normalizeHistory, seedCoins, seriesKey, summarizeBars,
 } from './market.mjs'
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
@@ -151,6 +151,7 @@ function describe(i) {
   if (feed?.rejected || feed?.duplicates) lines.push(`已过滤 ${feed.rejected} 条无效记录，合并 ${feed.duplicates} 条重复记录。`)
   if (feed?.snapshotAt) lines.push(`历史接收 ${utc(feed.snapshotAt)}`)
   if (feed?.liveAt) lines.push(`最近推送接收 ${utc(feed.liveAt)}`)
+  if (feed?.repairStatus) lines.push(feed.repairStatus)
   detail.replaceChildren(...lines.map(line => {
     const node = document.createElement('span')
     node.textContent = line
@@ -285,7 +286,7 @@ function showHistory(mounted, rows) {
   mounted.chart.applyNewData([...rows], false)
 }
 
-async function getHistory(spec, force = false) {
+async function getHistory(spec, force = false, repair = false) {
   const key = seriesKey(spec)
   const feed = feeds.get(key) ?? {
     rows: [], pending: new Map(), gaps: [], rejected: 0, duplicates: 0,
@@ -303,7 +304,7 @@ async function getHistory(spec, force = false) {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error('无历史行情')
-    feed.rows = mergeHistory(rows, feed.pending.values()).slice(-600)
+    feed.rows = repair ? repairObservedHistory(feed.rows, rows, feed.pending.values()) : mergeHistory(rows, feed.pending.values()).slice(-600)
     feed.snapshotAt = Date.now()
     feed.rejected = rejected
     feed.duplicates = duplicates
@@ -314,6 +315,27 @@ async function getHistory(spec, force = false) {
     feed.pending.clear()
   })
   return feed.request
+}
+
+async function repairGap(spec,feed){
+  const now=Date.now(),interval=intervals[spec.period],session=connection
+  if(!connected||!shouldRepairGap(feed,now,interval))return
+  feed.lastRepairAt=now;feed.repairStatus='已发现行情缺口 · 正在请求历史补缺'
+  const update=()=>charts.forEach((_,i)=>{if(seriesKey(state.panes[i])===seriesKey(spec))describe(i)})
+  update()
+  try{
+    const result=await getHistory(spec,true,true)
+    if(!result||session!==connection||feeds.get(seriesKey(spec))!==feed)return
+    feed.repairStatus=feed.gaps.length?'历史补缺后仍有 '+feed.gaps.length+' 处缺口':'历史补缺完成（已观测窗口内）'
+    charts.forEach((mounted,i)=>{
+      if(seriesKey(state.panes[i])!==seriesKey(spec))return
+      const range=visibleTimes(mounted.chart,interval)
+      const atTail=mounted.chart.getVisibleRange().to>=mounted.chart.getDataList().length
+      showHistory(mounted,feed.rows)
+      if(range&&!atTail){aligningRange=true;try{alignTimeRange(mounted.chart,interval,range)}finally{aligningRange=false}}
+    })
+  }catch(e){if(session===connection)feed.repairStatus='历史补缺失败 · '+e.message}
+  finally{if(session===connection)update()}
 }
 
 async function loadPane(i, force) {
@@ -415,6 +437,7 @@ function receiveCandle(raw) {
     describe(i)
   })
   refreshCursor()
+  if(feed.gaps.length)void repairGap(spec,feed)
 }
 
 function openSocket() {

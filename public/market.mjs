@@ -119,3 +119,14 @@ export function mergeHistory(rows, live) {
   for (const row of live) byTime.set(row.timestamp, row)
   return [...byTime.values()].sort((a, b) => a.timestamp - b.timestamp)
 }
+
+// A repair keeps observed rows, overlays authoritative returned bars, then
+// overlays messages received during the request. No synthetic candle filling.
+export function repairObservedHistory(previous,returned,live,maxRows=600){
+  if(!Number.isSafeInteger(maxRows)||maxRows<1||maxRows>600)throw Error('Invalid repair limit')
+  return mergeHistory(mergeHistory(previous,returned),live).slice(-maxRows)
+}
+export function shouldRepairGap(feed,now,interval){
+  return !feed.request&&feed.gaps.some(g=>Number.isInteger(g.missing)&&g.missing>0&&g.actual-g.expected<=500*interval)&&
+    now-(feed.lastRepairAt??-Infinity)>=60000
+}

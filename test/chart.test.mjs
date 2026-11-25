@@ -127,3 +127,15 @@ test('time sync maps containing candles, skips gaps, and aligns overlapping rang
   assert.equal(cursorPosition(chart, minute, minute + 1), 20)
   assert.equal(cursorPosition(chart, minute, 2 * minute + 1), null)
 })
+
+test('bounded repair retains observed bars, prefers returned and live rows, and never invents missing bars',async()=>{
+ const {repairObservedHistory,shouldRepairGap}=await import('../public/market.mjs')
+ const a=normalizeHistory([raw(0),raw(3)],spec).rows,b=normalizeHistory([raw(1),raw(3,{c:'5.8'})],spec).rows,l=normalizeHistory([raw(3,{c:'5.9'}),raw(4)],spec).rows
+ const rows=repairObservedHistory(a,b,l)
+ assert.deepEqual(rows.map(x=>[x.timestamp,x.close]),[[0,5.7],[minute,5.7],[3*minute,5.9],[4*minute,5.7]])
+ assert.equal(summarizeBars(rows,minute)[0].missing,1)
+ const f={gaps:summarizeBars(rows,minute),lastRepairAt:0}
+ assert.equal(shouldRepairGap(f,59999,minute),false);assert.equal(shouldRepairGap(f,60000,minute),true);assert.equal(shouldRepairGap({...f,request:Promise.resolve()},60000,minute),false)
+ assert.equal(shouldRepairGap({gaps:[{expected:0,actual:501*minute,missing:501}]},60000,minute),false)
+ assert.deepEqual(repairObservedHistory(a,b,l,2),rows.slice(-2))
+})
