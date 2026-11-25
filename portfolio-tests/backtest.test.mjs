@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { runWalkForward, WARMUP_BARS } from '../public/portfolio/backtest.mjs'
+import { fixture } from '../public/portfolio/fixture.mjs'
+import { alignHistory, importHistory } from '../public/portfolio/history.mjs'
+
+const hour = 3_600_000
+const first = Date.UTC(2025, 0, 1)
+const at = index => first + index * hour
+const settings = {
+  capital: 1000, trainBars: 6, testBars: 4,
+  feeBps: 0, slippageBps: 0, stopPct: 0, targetPct: 0, ambiguity: 'reject',
+}
+const testStart = WARMUP_BARS + settings.trainBars
+
+function makeBars(length, changes = {}) {
+  return Array.from({ length }, (_, i) => {
+    const { open = 10, close = 10, ...rest } = changes[i] ?? {}
+    return {
+      timestamp: at(i), open, close, low: Math.min(open, close),
+      high: Math.max(open, close), volume: 1, ...rest,
+    }
+  })
+}
+
+function inputs(a, b) {
+  return {
+    capturedAt: at(Math.max(a.length, b.length)),
+    assets: [{ coin: 'A', period: '1h', rows: a }, { coin: 'B', period: '1h', rows: b }],
+  }
+}
+
+async function history(a, b = makeBars(a.length)) {
+  return alignHistory(await importHistory(inputs(a, b)))
+}
+
+function closeTo(actual, expected) {
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} differs from ${expected}`)
+}
+
+test('sleeves start equally funded and next-open fills pay costs without borrowing', async () => {
+  const bars = makeBars(testStart + 4, {
+    [testStart]: { close: 13 },
+    [testStart + 1]: { open: 20, close: 13 },
+    [testStart + 2]: { close: 1 },
+    [testStart + 3]: { open: 18, close: 18 },
+  })
+  const result = runWalkForward(await history(bars), { ...settings, feeBps: 100, slippageBps: 200 })
+  const { strategy, benchmark } = result.folds[0]
+  const [a, b] = strategy.assets
+  const [trade] = a.trades
+  const quantity = 500 / (1.01 * 20 * 1.02)
+  const proceeds = quantity * 18 * 0.98 * 0.99
+  assert.equal(result.allocation, 500)
+  assert.equal(a.trades.length, 1)
+  assert.equal(trade.entryTime, at(testStart + 1))
+  assert.equal(trade.exitTime, at(testStart + 3))
+  assert.equal(trade.reason, 'cross')
+  assert.equal(trade.entry, 20 * 1.02)
+  closeTo(trade.quantity, quantity)
+  closeTo(trade.entry * trade.quantity + trade.entryFee, 500)
+  closeTo(trade.net, proceeds - 500)
+  closeTo(a.endingCash, proceeds)
+  assert.equal(strategy.equity[0], 1000)
+  assert.equal(b.endingCash, 500)
+  assert.equal(b.trades.length, 0)
+  closeTo(strategy.equity[1], 500 + quantity * 13)
+  closeTo(strategy.endingEquity, 500 + proceeds)
+  closeTo(strategy.maxDrawdown, 1 - (500 + quantity) / 1000)
+  assert.equal(benchmark.assets[0].openPosition.entryTime, at(testStart))
+  assert.equal(benchmark.assets[0].endingCash, 0)
+  closeTo(benchmark.endingEquity, 500 * (18 + 10) / (10 * 1.02 * 1.01))
+})
+
+test('each parameter selection is independent of its test and later bars', async () => {
+  const count = testStart + 9
+  const earlier = { [testStart]: { close: 11 }, [testStart + 1]: { close: 12 } }
+  const changedTest = { ...earlier, [testStart]: { close: 200 } }
+  const changedFuture = { ...earlier, [testStart + 4]: { close: 300 } }
+  const [base, inTest, future] = await Promise.all(
+    [earlier, changedTest, changedFuture].map(async changes =>
+      runWalkForward(await history(makeBars(count, changes)), settings)),
+  )
+  assert.equal(base.folds.length, 2)
+  assert.equal(base.unusedTailBars, 1)
+  assert.deepEqual(base.selections[0], inTest.selections[0])
+  assert.deepEqual(base.selections[0], future.selections[0])
+  assert.deepEqual(base.selections[1], future.selections[1])
+  assert.notDeepEqual(base.folds[0].strategy, inTest.folds[0].strategy)
+  assert.deepEqual(base.folds[0], future.folds[0])
+  assert.equal(base.selections[0].train.lastClose + 1, base.folds[0].test.firstOpen)
+  assert.equal(base.folds[0].test.lastClose + 1, base.folds[1].test.firstOpen)
+  closeTo(base.oos.strategyMeanReturn, base.folds.reduce((sum, fold) => sum + fold.strategy.totalReturn / 2, 0))
+})
+
+test('warm-up and final-window signals place no trades across window boundaries', async () => {
+  const data = await history(makeBars(testStart + 8, {
+    [WARMUP_BARS - 1]: { close: 11 },
+    [testStart - 1]: { close: 16 },
+  }))
+  const result = runWalkForward(data, settings)
+  assert.deepEqual(result.selections[0].parameters, [3, 8])
+  assert.deepEqual(result.selections[0].scores.map(score => score.totalReturn), [0, 0, 0])
+  assert.equal(result.folds[0].strategy.endingEquity, 1000)
+  assert.equal(result.folds[0].strategy.assets[0].openPosition, null)
+
+  const lastSignal = await history(makeBars(testStart + 8, {
+    [testStart + 3]: { close: 20 },
+  }))
+  const withSignal = runWalkForward(lastSignal, settings)
+  assert.equal(withSignal.folds[0].strategy.assets[0].pendingAtEnd, 'buy')
+  assert.equal(withSignal.folds[0].strategy.assets[0].openPosition, null)
+  assert.equal(withSignal.folds[1].strategy.endingEquity, 1000)
+  assert.equal(withSignal.folds[1].strategy.assets[0].openPosition, null)
+})
+
+test('same-bar exit ambiguity is explicit, and a gap beyond a stop fills at the open', async () => {
+  const bars = makeBars(testStart + 4, {
+    [testStart]: { close: 13 },
+    [testStart + 1]: { low: 5, high: 15 },
+  })
+  const data = await history(bars)
+  const exits = { ...settings, stopPct: 10, targetPct: 10 }
+  assert.throws(() => runWalkForward(data, exits), /Both exits touched/)
+  for (const [ambiguity, price] of [['stop-first', 9], ['target-first', 11]]) {
+    const [asset] = runWalkForward(data, { ...exits, ambiguity }).folds[0].strategy.assets
+    assert.equal(asset.ambiguousBars, 1)
+    assert.equal(asset.trades[0].entryTime, asset.trades[0].exitTime)
+    assert.equal(asset.trades[0].reason, ambiguity)
+    closeTo(asset.trades[0].exit, price)
+  }
+  bars[testStart + 1] = { ...bars[testStart + 1], low: 10, high: 10 }
+  bars[testStart + 2] = { ...bars[testStart + 2], open: 7, low: 7, high: 15 }
+  const gap = runWalkForward(await history(bars), exits).folds[0].strategy.assets[0]
+  assert.equal(gap.ambiguousBars, 0)
+  assert.equal(gap.trades[0].reason, 'stop-open')
+  assert.equal(gap.trades[0].exit, 7)
+})
+
+test('snapshot finality, alignment and identity use the common completed history', async () => {
+  const assetA = makeBars(5)
+  const assetB = makeBars(5).slice(1)
+  const bundle = { ...inputs(assetA, assetB), capturedAt: at(4) }
+  const snapshots = await importHistory(bundle)
+  assert.equal(snapshots[0].metadata.excludedOpenBars, 1)
+  assert.equal(snapshots[1].metadata.excludedOpenBars, 1)
+  assert.equal(snapshots[0].id, (await importHistory(bundle))[0].id)
+  const alignment = alignHistory(snapshots)
+  assert.equal(alignment.length, 3)
+  assert.deepEqual(alignment.assets[0].rows.map(row => row.timestamp), [at(1), at(2), at(3)])
+  assert.throws(() => runWalkForward(alignment, settings), /Provide at least/)
+  const gap = await importHistory(inputs(assetA, assetB.filter(row => row.timestamp !== at(2))))
+  assert.throws(() => alignHistory(gap), /gaps/)
+  const shifted = await importHistory(inputs(assetA, assetB.map(row => ({ ...row, timestamp: row.timestamp + 1 }))))
+  assert.throws(() => alignHistory(shifted), /opens must align/)
+  await assert.rejects(importHistory({ ...bundle, capturedAt: at(3) }), /A:/)
+})
+
+test('the fixture produces reproducible, nontrivial selections across bounded folds', async () => {
+  const data = alignHistory(await importHistory(fixture))
+  const inputs = { ...settings, trainBars: 72, testBars: 24 }
+  const run = runWalkForward(data, inputs)
+  assert.equal(run.folds.length, 5)
+  assert.ok(new Set(run.selections.map(({ parameters }) => parameters.join('/'))).size > 1)
+  assert.deepEqual(run, runWalkForward(data, inputs))
+  assert.throws(() => runWalkForward(data, { ...inputs, testBars: 2 }), /20 folds/)
+})

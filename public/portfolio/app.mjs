@@ -1,0 +1,201 @@
+import { alignHistory, importHistory, MAX_ASSETS, MAX_FILE_BYTES } from './history.mjs'
+import { runWalkForward } from './backtest.mjs'
+import { fixture } from './fixture.mjs'
+import { PAPER_KEY, readPaper, saveFill } from './paper.mjs'
+
+const $ = id => document.getElementById(id)
+const utc = timestamp => new Date(timestamp).toISOString()
+const time = timestamp => utc(timestamp).slice(0, 19).replace('T', ' ')
+const windowLabel = ({ firstOpen, lastClose }) => `${time(firstOpen)} → ${time(lastClose)}`
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', maximumFractionDigits: 4,
+})
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+const points = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const units = new Intl.NumberFormat('en-US', { maximumFractionDigits: 12 })
+let history
+let loadId = 0
+
+function status(id, message, error = false) {
+  const element = $(id)
+  element.textContent = message
+  element.classList.toggle('error', error)
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag)
+  node.textContent = text
+  return node
+}
+
+function row(...values) {
+  const item = document.createElement('tr')
+  item.append(...values.map(value => element('td', value)))
+  return item
+}
+
+function table(id, rows, columns, emptyMessage) {
+  if (rows.length) $(id).replaceChildren(...rows)
+  else {
+    const empty = row(emptyMessage)
+    empty.firstChild.colSpan = columns
+    $(id).replaceChildren(empty)
+  }
+}
+
+function metric(label, value) {
+  const item = document.createElement('div')
+  item.append(element('span', label), element('strong', value))
+  return item
+}
+
+async function readFiles(files) {
+  if (!files.length) throw new Error('Choose local OHLCV JSON files or use the fixture.')
+  if (files.length > MAX_ASSETS || files.reduce((total, file) => total + file.size, 0) > MAX_FILE_BYTES) {
+    throw new Error(`Select up to ${MAX_ASSETS} files with a combined size of 8 MB or less.`)
+  }
+  const documents = await Promise.all(files.map(async file => {
+    try {
+      return JSON.parse(await file.text())
+    } catch {
+      throw new Error(`${file.name}: could not read JSON.`)
+    }
+  }))
+  if (documents.length === 1 && Array.isArray(documents[0]?.assets)) return documents[0]
+  return { assets: documents }
+}
+
+async function selectHistory(read, label) {
+  const id = ++loadId
+  history = undefined
+  $('run').disabled = true
+  $('results').hidden = true
+  status('run-status', '')
+  status('source-status', 'Validating completed bars…')
+  try {
+    const loaded = alignHistory(await importHistory(await read()))
+    if (id !== loadId) return
+    history = loaded
+    const first = loaded.assets[0]
+    status('source-status', `${label} · ${loaded.assets.map(asset => asset.coin).join(', ')} · ${loaded.length} common ${first.metadata.period} bars`)
+    $('run').disabled = false
+  } catch (error) {
+    if (id === loadId) status('source-status', error.message, true)
+  }
+}
+
+$('history-files').addEventListener('change', event => {
+  const files = Array.from(event.target.files)
+  if (files.length) void selectHistory(() => readFiles(files), 'Local files')
+})
+
+$('use-fixture').addEventListener('click', () => {
+  $('history-files').value = ''
+  void selectHistory(() => fixture, 'Synthetic fixture')
+})
+
+function renderResults(result) {
+  const { settings, allocation, folds, selections, oos, snapshots, unusedTailBars, warmupBars } = result
+  $('result-context').textContent = [
+    `${dollars.format(allocation)} per asset at each fold start`,
+    `${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
+    `${unusedTailBars} unused tail bars`,
+    `${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side`,
+    `${settings.stopPct}% stop / ${settings.targetPct}% target / ${settings.ambiguity}`,
+  ].join(' · ')
+  $('metrics').replaceChildren(
+    metric('Mean OOS strategy return', percent.format(oos.strategyMeanReturn)),
+    metric('Mean OOS buy-and-hold return', percent.format(oos.benchmarkMeanReturn)),
+    metric('Mean excess return', `${points.format(oos.meanExcessReturn * 100)} pp`),
+  )
+  $('test-results').replaceChildren(...folds.map(({ fold, test, strategy, benchmark }) => row(
+    fold, windowLabel(test), percent.format(strategy.totalReturn), percent.format(benchmark.totalReturn),
+    percent.format(strategy.maxDrawdown), percent.format(benchmark.maxDrawdown),
+    strategy.assets.reduce((sum, asset) => sum + asset.trades.length, 0),
+    strategy.assets.reduce((sum, asset) => sum + asset.ambiguousBars, 0),
+  )))
+  $('asset-results').replaceChildren(...folds.flatMap(({ fold, strategy, benchmark }) =>
+    strategy.assets.map((asset, i) => row(
+      fold, asset.coin, dollars.format(asset.endingEquity), dollars.format(benchmark.assets[i].endingEquity),
+      dollars.format(asset.endingCash), units.format(asset.openPosition?.quantity ?? 0), asset.pendingAtEnd ?? '—',
+    ))))
+  $('train-results').replaceChildren(...selections.map(({ fold, train, parameters, scores }) => row(
+    fold, windowLabel(train), parameters.join(' / '), ...scores.map(score => percent.format(score.totalReturn)),
+  )))
+  $('snapshots').replaceChildren(...snapshots.map(({ coin, id, metadata }) => element('li', [
+    coin, `${metadata.rowCount} completed bars`, `${metadata.excludedOpenBars} still open at capture`,
+    `captured ${utc(metadata.capturedAt)}`, `SHA-256 ${id}`,
+  ].join(' · '))))
+  $('snapshots').append(element('li', `Portfolio v${result.version} · Shared indicators v${result.indicatorVersion}`))
+  $('results').hidden = false
+}
+
+$('research-form').addEventListener('submit', event => {
+  event.preventDefault()
+  if (!history) return
+  const fields = new FormData(event.currentTarget)
+  const settings = Object.fromEntries(Array.from(fields, ([key, value]) =>
+    [key, key === 'ambiguity' ? value : Number(value)]))
+  try {
+    renderResults(runWalkForward(history, settings))
+    status('run-status', 'Walk-forward run complete.')
+  } catch (error) {
+    $('results').hidden = true
+    status('run-status', error.message, true)
+  }
+})
+
+function renderPaper(state) {
+  $('balances').replaceChildren(
+    metric('Available cash', dollars.format(state.cash)),
+    metric('Realized P/L', dollars.format(state.realized)),
+  )
+  table('holdings', Array.from(state.positions, ([coin, { quantity, basis }]) =>
+    row(coin, units.format(quantity), dollars.format(basis), dollars.format(basis / quantity))), 4, 'No holdings')
+  table('fills', state.fills.slice().reverse().map(fill => row(
+    time(fill.time), fill.coin, fill.side, units.format(fill.quantity), dollars.format(fill.price),
+    dollars.format(fill.fee), dollars.format(fill.cash), dollars.format(fill.realized),
+  )), 8, 'No fills recorded')
+}
+
+function refreshPaper() {
+  const button = $('paper-form').querySelector('button')
+  try {
+    renderPaper(readPaper(localStorage))
+    button.disabled = !navigator.locks
+    status('paper-status', button.disabled ? 'Recording requires a browser with Web Locks on localhost or HTTPS.' : '', button.disabled)
+  } catch (error) {
+    button.disabled = true
+    status('paper-status', `Could not read local ledger: ${error.message}`, true)
+  }
+}
+
+$('paper-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const form = event.currentTarget
+  const button = form.querySelector('button')
+  if (button.disabled) return
+  const fields = new FormData(form)
+  const input = {
+    coin: fields.get('coin'), side: fields.get('side'), quantity: Number(fields.get('quantity')),
+    price: Number(fields.get('price')), fee: Number(fields.get('fee')),
+  }
+  button.disabled = true
+  try {
+    await navigator.locks.request(PAPER_KEY, () => {
+      renderPaper(saveFill(localStorage, { ...input, time: Date.now() }))
+    })
+    form.reset()
+    status('paper-status', 'Simulated fill saved locally.')
+  } catch (error) {
+    status('paper-status', error.message, true)
+  } finally {
+    button.disabled = false
+  }
+})
+
+window.addEventListener('storage', event => {
+  if (event.key === PAPER_KEY || event.key === null) refreshPaper()
+})
+refreshPaper()
+void selectHistory(() => fixture, 'Synthetic fixture')
