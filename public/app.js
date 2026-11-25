@@ -1971,3 +1971,16 @@ document.getElementById("alert-link")?.addEventListener("click", event => {
  const q=new URLSearchParams();if(coin)q.set("coin",coin);if(period)q.set("period",period);
  event.currentTarget.href="/alerts/?"+q;
 });
+
+
+// A scanner result opens a live chart, never substitutes live data for a frozen event.
+async function openScannerMarket(){
+ const coin=new URLSearchParams(location.hash.slice(1)).get('v3Market');
+ if(!coin||!/^[A-Za-z0-9._:-]{1,30}$/.test(coin))return;
+ try{
+  const meta=await api({type:'meta'});
+  if(!meta.universe?.some(x=>x.name===coin&&!x.isDelisted))throw Error('Market unavailable');
+  known.add(coin);changeCoin(coin);
+ }catch(e){notice(uiText('标的列表获取失败：')+e.message,true)}
+}
+void openScannerMarket()

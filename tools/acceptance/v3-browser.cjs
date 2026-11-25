@@ -23,6 +23,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   assert.match(await page.locator('#results').innerText(),/BTC[\s\S]*Matched[\s\S]*SOL[\s\S]*Not matched/);
   await page.locator('#results article').last().locator('button').click();
   assert.match(await page.locator('#evidence').innerText(),/0.001/);
+  assert.equal(await page.locator('#results article').last().locator('a').getAttribute('href'),'/#v3Market=SOL');
+  const chart=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try{
+   await chart.route('https://api.hyperliquid.xyz/info',r=>r.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({universe:[{name:'SOL'},{name:'TEST-NATIVE'}]})}));
+   await chart.goto(origin+'/#v3Market=TEST-NATIVE');
+   await chart.waitForFunction(()=>document.querySelector('#symbol')?.value==='TEST-NATIVE');
+   assert.equal(await chart.locator('#symbol').inputValue(),'TEST-NATIVE');
+  }finally{await chart.close()}
+  const H=3600000,bars=Array.from({length:40},(_,i)=>({timestamp:i*H,availableAt:(i+1)*H,confirmed:true,open:100+i,close:101+i,low:99+i,high:102+i}));
+  await page.locator('#customRule').fill(JSON.stringify({op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:105}}));
+  await page.locator('#researchFile').setInputFiles({name:'observed-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({inputs:{bars:{'1h':bars}},outcomePeriod:'1h',evaluationTimes:[H,2*H,6*H,7*H,12*H,24*H,30*H]}))});
+  await page.locator('#studyCutoff').fill('1970-01-01T12:00');
+  await page.locator('#runResearch').click();
+  await page.waitForFunction(()=>document.querySelector('#researchResult').textContent.includes('descriptive-forward-price-observations'));
+  const study=JSON.parse(await page.locator('#researchResult').innerText());
+  assert.equal(study.results.ranges.length,2);
+  assert.equal(study.results.ranges[0].signalCount,1);
+  assert.equal(study.results.ranges[1].signalCount,0);
+  assert.equal(study.results.cutoff,12*H);
+  await page.locator('#customRule').fill(JSON.stringify({op:'lt',left:{kind:'funding',maxAge:300000},right:{kind:'constant',value:0}}));
   await page.locator('#matchedOnly').check();
   assert.equal(await page.locator('#results article').count(),1);
   await page.locator('#saveRule').click();

@@ -212,3 +212,14 @@ test('external consent uses verified wallet, authenticated loopback queue and im
   assert.equal(s.list(1).events[0].external_status,'ACCEPTED');
  }finally{await new Promise(r=>server.close(r));db.close()}
 });
+import {compareObservedWindows} from '../public/v3/research.mjs';
+test('chronological study compares evaluable baseline and excludes cross-cutoff outcomes',()=>{
+ const bars=Array.from({length:8},(_,i)=>({timestamp:i*H,open:100+i,close:101+i,low:99+i,high:102+i,confirmed:true}));
+ const replay={coverage:{first:H,last:7*H},events:[{time:2*H,hit:true},{time:3*H,hit:true},{time:5*H,hit:true}],evaluations:[{time:H,hit:false},{time:2*H,hit:true},{time:3*H,hit:true},{time:4*H,hit:null},{time:5*H,hit:true},{time:6*H,hit:false}]};
+ const r=compareObservedWindows(replay,bars,'1h',{cutoff:4*H,horizons:[2]});
+ assert.equal(r.ranges[0].windows[0].signal.count,1);
+ assert.equal(r.ranges[0].windows[0].benchmark.count,2);
+ assert.equal(r.ranges[1].windows[0].benchmark.count,2);
+ assert.equal(r.ranges[1].decisionCount,3);
+ assert.match(r.validation,/not proof/);
+});

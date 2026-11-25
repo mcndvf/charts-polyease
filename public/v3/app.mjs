@@ -4,7 +4,7 @@ import {scan} from './scanner.mjs';
 import {periods,drawingOperand,drawingValue} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 import {observedHeatmap,paintHeatmap} from './heatmap.mjs';
-import {replayObservedRule,eventStudy,simulateSignals,replayFrame} from './research.mjs';
+import {replayObservedRule,eventStudy,simulateSignals,replayFrame,compareObservedWindows} from './research.mjs';
 const $=id=>document.getElementById(id);
 const copy={
  'zh-Hans':['智能扫描 · V3 预览','浏览器直接读取 Hyperliquid。仅当前扫描；关闭页面后不会继续监控。资金费率为当前观测值，不是历史结算费率。','规则','Hyperliquid 合约（逗号分隔，最多16个）','4小时 RSI(14) 阈值','1小时成交量 / SMA20 最低倍数','要求 Funding < 0','RSI 上穿（关闭则判断高于阈值）','扫描','取消','扫描结果','逐项证据','符合','不符合','未知','查看证据','已处理'],
@@ -34,7 +34,9 @@ function render(){
  s.textContent=row.market.coin;v.textContent=copy[lang][row.hit===true?12:row.hit===false?13:14]+' · '+row.state;b.textContent=copy[lang][15];
  b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
  p.textContent=JSON.stringify({market:row.market,time:row.time,ruleId:row.ruleId,revision:row.revision,engineVersion:row.engineVersion,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2);$('evidence').replaceChildren(items,p);$('evidence').scrollIntoView({block:'nearest'})};
- a.append(s,v,b);$('results').append(a);
+ const chart=document.createElement('a');chart.textContent=lang==='en'?'Open live chart':lang==='zh-Hant'?'開啟即時圖表':'打开实时图表';
+ const q=new URLSearchParams({v3Market:row.market.coin});chart.href='/#'+q.toString();chart.target='_blank';chart.rel='noopener';
+ a.append(s,v,b,chart);$('results').append(a);
  }
 }
 $('run').onclick=async()=>{
@@ -178,7 +180,8 @@ $('runResearch').onclick=async()=>{
  const file=$('researchFile').files[0];if(!file||file.size>16000000)throw Error('Select JSON ≤16 MB');
  const input=JSON.parse(await file.text());
  const replay=replayObservedRule(spec(),input.inputs,input.evaluationTimes);initReplay(input,spec());
- const results=eventStudy(replay.events,input.inputs.bars?.[input.outcomePeriod]??[],input.outcomePeriod);
+ const cutoff=$('studyCutoff').value?Date.parse($('studyCutoff').value+'Z'):null;
+ const results=compareObservedWindows(replay,input.inputs.bars?.[input.outcomePeriod]??[],input.outcomePeriod,{cutoff});
  $('researchResult').textContent=JSON.stringify({coverage:replay.coverage,signalCount:replay.events.length,results},null,2);
  }catch(e){$('researchResult').textContent=e.message}
 };
@@ -186,6 +189,7 @@ function extraText(){
  const en=lang==='en',tw=lang==='zh-Hant';
  const labels=en?['Custom rule','Use custom rule','Add condition','Combination','Generate JSON','Historical signal study','Import frozen data with actual availability timestamps; downloaded history is not assumed to have been available at the time.','Study']:tw?['自訂規則','使用自訂規則','新增條件','組合','產生 JSON','歷史訊號驗證','匯入含實際採集時間的凍結資料；不把目前下載的歷史行情當作當時已知資料。','驗證']:['自定义规则','使用自定义规则','添加条件','组合','生成 JSON','历史信号验证','导入含实际采集时间的冻结数据；不把当前下载的历史行情当作当时已知数据。','验证'];
  ['customTitle','customLabel','addCondition','combineLabel','buildRule','researchTitle','researchNotice','runResearch'].forEach((id,i)=>$(id).textContent=labels[i]);
+ $('studyCutoffLabel').textContent=en?'Chronological split (UTC, optional)':tw?'時間切分（UTC，選填）':'时间切分（UTC，可选）';
  $('aiTitle').textContent=en?'AI rule draft':tw?'AI 規則草稿':'AI 规则草稿';
  $('aiNotice').textContent=en?'Specify periods, indicator lengths, thresholds and units. Review all generated conditions; nothing is activated automatically. Do not include private information.':tw?'明確指定週期、指標長度、閾值與單位；生成後請核對，不會自動啟用。請勿輸入私人資訊。':'明确指定周期、指标长度、阈值与单位；生成后请核对，不会自动启用。请勿输入私人信息。';
  $('aiDraft').textContent=en?'Generate draft':tw?'產生草稿':'生成草稿';
