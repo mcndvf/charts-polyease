@@ -1,0 +1,16 @@
+{
+  "datasetId": "polyease-sma-rsi-3-v1",
+  "source": "Synthetic PolyEase fixture",
+  "symbol": "FIXTURE:SMA-RSI",
+  "timeframe": "1",
+  "rows": [
+    {"timestamp": 1704067200000, "open": 10, "high": 11, "low": 9, "close": 10, "volume": 1},
+    {"timestamp": 1704067260000, "open": 10, "high": 13, "low": 9, "close": 12, "volume": 2},
+    {"timestamp": 1704067320000, "open": 12, "high": 13, "low": 10, "close": 11, "volume": 3},
+    {"timestamp": 1704067380000, "open": 11, "high": 16, "low": 10, "close": 15, "volume": 4},
+    {"timestamp": 1704067440000, "open": 15, "high": 16, "low": 13, "close": 14, "volume": 5},
+    {"timestamp": 1704067500000, "open": 14, "high": 18, "low": 13, "close": 17, "volume": 6},
+    {"timestamp": 1704067560000, "open": 17, "high": 18, "low": 15, "close": 16, "volume": 7},
+    {"timestamp": 1704067620000, "open": 16, "high": 20, "low": 15, "close": 19, "volume": 8}
+  ]
+}

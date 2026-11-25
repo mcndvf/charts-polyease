@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { createPineServer } from '../services/pine/server.mjs'
+import { runInWorker } from '../public/pine/client.mjs'
+import { fixtureScript, verifyFixture } from '../public/pine/verification.mjs'
+
+const dataset = await readFile(new URL('../public/pine/fixture.json', import.meta.url), 'utf8')
+const server = await createPineServer()
+
+function serve(url, { host = '127.0.0.1:8799', method = 'GET' } = {}) {
+  const response = {
+    headers: {},
+    setHeader(key, value) { this.headers[key] = value },
+    writeHead(status, headers) {
+      this.status = status
+      Object.assign(this.headers, headers)
+      return this
+    },
+    end(body) { this.body = body },
+  }
+  server.emit('request', { url, method, headers: { host }, socket: { localPort: 8799 } }, response)
+  return response
+}
+
+// Load the exact browser artifact delivered by the Worker endpoint.
+// Only the checked-in indicator fixtures execute in these Node tests.
+const workerResponse = serve('/pine/runner.js')
+const { parseDataset, runIndicator, LIMITS } = await import(
+  'data:text/javascript;base64,' + Buffer.from(workerResponse.body).toString('base64')
+)
+const engine = globalThis.PineTSLib
+delete globalThis.PineTSLib
+
+test('the loopback server serves a self-contained Worker with a restrictive CSP', () => {
+  assert.equal(workerResponse.status, 200)
+  assert.equal(workerResponse.headers['Content-Security-Policy'],
+    "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'")
+  assert.equal(workerResponse.headers['X-Content-Type-Options'], 'nosniff')
+  assert.equal(serve('/pine/').status, 200)
+  assert.equal(serve('/pine/worker.mjs').status, 404)
+  assert.equal(serve('/pine/runner.js', { host: 'external.test:8799' }).status, 404)
+  assert.equal(serve('/pine/runner.js', { method: 'POST' }).status, 404)
+  assert.match(serve('/pine/PineTS-LICENSE').body, /GNU AFFERO GENERAL PUBLIC LICENSE/)
+})
+
+test('native v5 and v6 both prepare and match the shared SMA/RSI fixture', async () => {
+  for (const version of [5, 6]) {
+    const source = fixtureScript.replace('version=6', `version=${version}`)
+    let parsed = false
+    const result = await runIndicator(engine, { source, dataset }, () => { parsed = true })
+    assert.equal(parsed, true)
+    assert.equal(result.parse, 'passed')
+    assert.equal(result.execution, 'passed', result.error)
+    assert.equal(result.version, version)
+    assert.equal(result.data.datasetId, 'polyease-sma-rsi-3-v1')
+    assert.equal(result.data.rows, 8)
+    assert.match(result.data.sha256, /^[\da-f]{64}$/)
+    assert.deepEqual(verifyFixture(dataset, result.plots).map(check => [check.name, check.passed]),
+      [['SMA', true], ['RSI', true]])
+    result.plots[0].points[0].value = 0
+    assert.equal(verifyFixture(dataset, result.plots)[0].passed, false)
+    result.plots[1].points[4].timestamp++
+    assert.equal(verifyFixture(dataset, result.plots)[1].passed, false)
+  }
+})
+
+test('source gate and native parser reject unsupported input before execution', async () => {
+  const header = '//@version=6\nindicator("Test")\n'
+  const sources = [
+    'indicator("JS");',
+    '//@version=4\nindicator("Old")',
+    '//@version=6\n//@version=5\nindicator("Duplicate")',
+    '//@version=6\nstrategy("Strategy")',
+    header + 'import someone/library/1',
+    header + 'plot(request.security("EXAMPLE", "1", close))',
+    header + 'alertcondition(close > open, "Up")',
+    '//@version=6\nindicator("HTF", timeframe="60")\nplot(close)',
+    header + 'plot(',
+    header + 'const arbitrary = () => { return 42; }',
+    ' '.repeat(LIMITS.sourceLength + 1),
+  ]
+  for (const source of sources) {
+    const engineSpy = { Indicator: engine.Indicator, PineTS: class {
+      constructor() { assert.fail('Invalid source reached execution') }
+    } }
+    const result = await runIndicator(engineSpy, { source, dataset }, () => assert.fail('Unexpected successful parse'))
+    assert.equal(result.parse, 'failed', source.slice(0, 100))
+    assert.equal(result.execution, 'not run')
+  }
+})
+
+test('valid parse and failed runtime are reported separately', async () => {
+  const engineSpy = {
+    Indicator: engine.Indicator,
+    PineTS: class {
+      setMaxLoops() {}
+      run() { throw new Error('Runtime failure') }
+    },
+  }
+  const report = await runIndicator(engineSpy, { source: fixtureScript, dataset })
+  assert.deepEqual(report, { parse: 'passed', execution: 'failed', error: 'Runtime failure' })
+})
+
+test('OHLCV validation requires explicit identity and bounded, ordered finite data', async () => {
+  const invalid = edit => {
+    const parsed = JSON.parse(dataset)
+    edit(parsed)
+    return JSON.stringify(parsed)
+  }
+  assert.throws(() => parseDataset(' '.repeat(LIMITS.fileBytes + 1)), /512 KiB/)
+  assert.throws(() => parseDataset(invalid(data => delete data.datasetId)), /datasetId/)
+  assert.throws(() => parseDataset(invalid(data => { data.timeframe = 'toString' })), /timeframe/)
+  assert.throws(() => parseDataset(invalid(data => { data.rows = Array(LIMITS.rows + 1).fill(null) })), /2,000|2000/)
+  assert.throws(() => parseDataset(invalid(data => { data.rows[1].timestamp = data.rows[0].timestamp })), /row 2/)
+  assert.throws(() => parseDataset(invalid(data => { data.rows[1].high = 0 })), /row 2/)
+  assert.throws(() => parseDataset(invalid(data => { data.rows[1].close = '12' })), /row 2/)
+  assert.equal((await runIndicator(engine, { source: fixtureScript, dataset: 'invalid' })).parse, 'not run')
+})
+
+test('the client terminates timeouts and fails closed if Worker creation fails', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let terminated = 0
+  const pending = runInWorker({}, () => ({
+    postMessage() {},
+    terminate() { terminated++ },
+  }))
+  t.mock.timers.tick(4999)
+  assert.equal(terminated, 0)
+  t.mock.timers.tick(1)
+  assert.equal((await pending).execution, 'timed out')
+  assert.equal(terminated, 1)
+  const unavailable = await runInWorker({}, () => { throw new Error('No Worker') })
+  assert.equal(unavailable.execution, 'unavailable')
+})

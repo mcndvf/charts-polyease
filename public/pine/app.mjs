@@ -1,0 +1,86 @@
+import { runInWorker, fileBytes } from './client.mjs'
+import { fixtureScript, verifyFixture } from './verification.mjs'
+
+const byId = id => document.getElementById(id)
+const editor = byId('source')
+const status = byId('status')
+const output = byId('output')
+const download = byId('download')
+let lastReport
+editor.value = fixtureScript
+
+async function run(fixture) {
+  byId('submit').disabled = true
+  byId('verify').disabled = true
+  status.textContent = 'Running…'
+  output.hidden = true
+  download.hidden = true
+  byId('parse').textContent = 'Not run'
+  byId('execution').textContent = 'Not run'
+  byId('numerical').textContent = 'Not run'
+  try {
+    let dataset
+    if (fixture) {
+      const response = await fetch('/pine/fixture.json')
+      if (!response.ok) throw new Error('Could not load the local fixture.')
+      dataset = await response.text()
+    } else {
+      const file = byId('dataset').files[0]
+      if (!file || file.size > fileBytes) throw new Error('Choose a local OHLCV JSON file up to 512 KiB.')
+      try {
+        dataset = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+      } catch {
+        throw new Error('The OHLCV file must be UTF-8 JSON.')
+      }
+    }
+
+    const result = await runInWorker({ source: fixture ? fixtureScript : editor.value, dataset })
+    byId('parse').textContent = result.parse
+    byId('execution').textContent = result.execution
+    const checks = fixture && result.execution === 'passed' ? verifyFixture(dataset, result.plots) : []
+    if (checks.length) {
+      byId('numerical').textContent = checks.map(check =>
+        `${check.name} ${check.passed ? 'passed' : 'failed'} (${check.bars} bars, ${check.mismatches} mismatches)`).join(' · ')
+    } else if (!fixture) {
+      byId('numerical').textContent = 'Unverified for this script'
+    }
+    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: 'unverified', strategyFills: 'unverified' }
+    if (result.execution === 'passed') {
+      const lines = [
+        `Dataset: ${result.data.datasetId} · ${result.data.source}`,
+        `Symbol: ${result.data.symbol} · Pine timeframe: ${result.data.timeframe} · ${result.data.rows} bars`,
+        `SHA-256: ${result.data.sha256}`,
+      ]
+      if (!result.plots.length) lines.push('', 'No numeric plots.')
+      for (const { title, points } of result.plots) {
+        lines.push('', `${title} (last ${Math.min(points.length, 10)} of ${points.length} points)`)
+        for (const { timestamp, value } of points.slice(-10)) {
+          lines.push(`${timestamp === null ? '—' : new Date(timestamp).toISOString()}  ${value ?? 'na'}`)
+        }
+      }
+      output.textContent = lines.join('\n')
+      output.hidden = false
+      download.hidden = false
+    }
+    status.textContent = result.error ?? ''
+  } catch (error) {
+    status.textContent = error.message
+  } finally {
+    byId('submit').disabled = false
+    byId('verify').disabled = false
+  }
+}
+
+byId('run').addEventListener('submit', event => {
+  event.preventDefault()
+  void run(false)
+})
+byId('verify').addEventListener('click', () => void run(true))
+download.addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'pine-results.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1_000)
+})
