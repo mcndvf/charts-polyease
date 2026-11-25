@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import test from 'node:test'
+import {privateKeyToAccount} from 'viem/accounts'
+import {generatePrivateKey} from 'viem/accounts'
 import { createAccountsHandler, startAccounts } from '../services/accounts/server.mjs'
 import { workspaceJSON, workspaceLimit } from '../public/workspace.mjs'
 
@@ -200,8 +202,13 @@ test('trusted proxy mode rejects absent or ambiguous client address and uses sec
   assert.equal((await request('session',{headers:{'x-charts-client-ip':'192.0.2.1, 192.0.2.2'}})).status,403)
   assert.equal((await request('session',{headers:{'x-charts-client-ip':'192.0.2.1'}})).status,401)
   const r=await request('register',{method:'POST',body:{username:'proxytest',password},headers:{'x-charts-client-ip':'192.0.2.1'}})
-  assert.equal(r.status,201)
-  assert.match(r.headers['Set-Cookie'],/; Secure$/)
+  assert.equal(r.status,403)
+  const signer=privateKeyToAccount(generatePrivateKey()),headers={'x-charts-client-ip':'192.0.2.1'}
+  const ch=await request('wallet-challenge',{method:'POST',body:{address:signer.address,chainId:137},headers})
+  assert.equal(ch.status,200)
+  const v=await request('wallet-verify',{method:'POST',body:{message:ch.data.message,signature:await signer.signMessage({message:ch.data.message})},headers})
+  assert.equal(v.status,200)
+  assert.match(v.headers['Set-Cookie'],/; Secure$/)
 })
 
 test('local chart entry resolves allowlisted versioned static assets only', async t => {
@@ -213,4 +220,40 @@ test('local chart entry resolves allowlisted versioned static assets only', asyn
   assert.equal((await request('/charts-accounts.sqlite?v=1')).status,404)
   assert.equal((await request('/account/api/session?v=1')).status,404)
   assert.equal((await request('/app.js?other=1')).status,404)
+})
+
+
+test('wallet SIWE shares workspace by verified signer, rejects replay, wrong signer, expiry and cross-origin',async t=>{
+ let clock=Date.now()
+ const {request,origin}=fixture(t,{now:()=>clock})
+ const a=privateKeyToAccount(generatePrivateKey()),b=privateKeyToAccount(generatePrivateKey())
+ const challenge=(address,chainId=137,headers={})=>request('wallet-challenge',{method:'POST',body:{address,chainId},headers})
+ const verify=(message,signature,headers={})=>request('wallet-verify',{method:'POST',body:{message,signature},headers})
+ const login=async(signer,address=signer.address)=>{
+  const c=await challenge(address);assert.equal(c.status,200);assert.ok(c.data.message.includes(origin));assert.ok(c.data.message.includes('does not authorize payments, trading or automation'))
+  const signature=await signer.signMessage({message:c.data.message}),v=await verify(c.data.message,signature)
+  assert.equal(v.status,200);assert.equal(v.data.address,signer.address.toLowerCase());assert.equal(v.data.authType,'wallet')
+  assert.equal((await verify(c.data.message,signature)).status,401)
+  return {cookie:v.headers['Set-Cookie'].split(';')[0],binding:v.data.binding}
+ }
+ const first=await login(a)
+ assert.equal((await request('workspace',{method:'PUT',auth:first,body:{revision:0,workspace}})).status,200)
+ const second=await login(a,a.address.toLowerCase())
+ assert.deepEqual((await request('workspace',{auth:second})).data,{revision:1,workspace})
+ const other=await login(b)
+ assert.deepEqual((await request('workspace',{auth:other})).data,{revision:0,workspace:null})
+ assert.equal((await request('session',{auth:second})).data.address,a.address.toLowerCase())
+ assert.equal((await request('workspace',{auth:other,headers:{'x-charts-session':second.binding}})).status,403)
+ assert.equal((await challenge(a.address,1)).status,400)
+ assert.equal((await challenge(a.address,137,{origin:'https://polyease.app'})).status,403)
+ let c=await challenge(a.address),sig=await b.signMessage({message:c.data.message})
+ assert.equal((await verify(c.data.message,sig)).status,401)
+ assert.equal((await verify(c.data.message,await a.signMessage({message:c.data.message}))).status,401)
+ c=await challenge(a.address);const modified=c.data.message.replace('Sign in to PolyEase Charts.','Sign in to another app.')
+ assert.equal((await verify(modified,await a.signMessage({message:modified}))).status,401)
+ c=await challenge(a.address);sig=await a.signMessage({message:c.data.message})
+ assert.equal((await verify(c.data.message,sig,{origin:'https://polyease.app'})).status,403)
+ clock+=300001
+ assert.equal((await verify(c.data.message,sig)).status,401)
+ assert.equal((await request('login',{method:'POST',body:{username:a.address,password}})).status,400)
 })

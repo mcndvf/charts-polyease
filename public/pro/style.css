@@ -24,7 +24,7 @@ button, select { font: inherit; }
 .masthead { border-bottom: 1px solid var(--line); }
 .masthead-inner { display: flex; justify-content: space-between; align-items: center; min-height: 57px; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 750; letter-spacing: -.025em; }
-.brand-mark { width: 11px; height: 11px; border: 2px solid var(--green); transform: rotate(45deg); border-radius: 2px; }
+.brand-mark { width: 28px; height: 28px; flex: none; display: block; }
 .source { color: var(--muted); font-size: .8rem; }
 .source span { padding-inline: 4px; }
 main { padding-block: 32px 48px; }

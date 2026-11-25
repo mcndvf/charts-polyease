@@ -12,6 +12,7 @@
   "type": "commonjs",
   "dependencies": {
     "klinecharts": "9.8.12",
-    "pinets": "0.13.1"
+    "pinets": "0.13.1",
+    "viem": "2.57.13"
   }
 }

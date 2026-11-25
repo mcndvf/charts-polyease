@@ -1,3 +1,5 @@
+import {getAddress,isAddress,recoverMessageAddress} from 'viem'
+import {createSiweMessage,parseSiweMessage,generateSiweNonce} from 'viem/siwe'
 import {pineWorkerAsset} from '../pine/server.mjs'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -22,15 +24,15 @@ const dummySalt = randomBytes(16)
 const dummyPassword = randomBytes(64)
 
 const routes = new Map([
-  ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'],
+  ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'],
   ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
-  'app.js', 'style.css', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
-  'workspace.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'app.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
+  'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
-  'research/index.html', 'research/app.mjs', 'research/engine.mjs', 'research/style.css',
+  'research/engine.mjs', 'research/style.css',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
 ]
 const files = new Map(publicFiles.map(path => [
@@ -39,6 +41,7 @@ const files = new Map(publicFiles.map(path => [
 files.set('/', new URL('../../public/index.html', import.meta.url))
 files.set('/account/', new URL('./index.html', import.meta.url))
 files.set('/account/app.mjs', new URL('./app.mjs', import.meta.url))
+files.set('/account/wallet.mjs', new URL('./wallet.mjs', import.meta.url))
 
 function limiter(windowMs, cap) {
   const counts = new Map()
@@ -95,9 +98,10 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, legacyRegistration = !trustedProxy, walletChainIds = [137] }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
+  if(!Array.isArray(walletChainIds)||!walletChainIds.length||walletChainIds.some(x=>!Number.isSafeInteger(x)||x<=0))throw Error('Invalid wallet chain configuration')
   const secure = protocol === 'https:'
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
   const store = openStore(database)
@@ -108,7 +112,36 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const cookie = (value, age) =>
     `${cookieName}=${value}; Path=${apiPath}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
 
+  function newSession(req,res,accountId,identity,status=200){
+    const previous=sessionToken(req,cookieName)
+    if(previous)store.endSession(hash(previous))
+    const token=randomBytes(32).toString('base64url')
+    store.startSession(hash(token),accountId,now(),sessionTTL)
+    return respond(res,status,{...identity,binding:bindingFor(token)},{'Set-Cookie':cookie(token,Math.ceil(sessionTTL/1000))})
+  }
+  async function walletAuthenticate(req,res,route,ip){
+    if(!authLimit('wallet-ip:'+ip,60,now()))return failure(res,429,'rate_limited')
+    const body=await readJSON(req,4096)
+    if(route==='wallet-challenge'){
+      if(!keys(body,['address','chainId'])||typeof body.address!=='string'||!isAddress(body.address,{strict:false})||!walletChainIds.includes(body.chainId))return failure(res,400,'invalid_wallet')
+      const address=body.address.toLowerCase(),nonce=generateSiweNonce(),issuedAt=new Date(Math.floor(now()/1000)*1000),expiresAt=new Date(issuedAt.getTime()+300000)
+      if(!authLimit('wallet:'+address,20,now()))return failure(res,429,'rate_limited')
+      const message=createSiweMessage({address:getAddress(address),chainId:body.chainId,domain:host,uri:origin,nonce,version:'1',statement:'Sign in to PolyEase Charts. This signature does not authorize payments, trading or automation.',issuedAt,expirationTime:expiresAt})
+      if(!store.issueWalletChallenge(nonce,address,message,expiresAt.getTime(),now()))return failure(res,429,'rate_limited')
+      return respond(res,200,{message,nonce,expiresAt:expiresAt.toISOString()})
+    }
+    if(!keys(body,['message','signature'])||typeof body.message!=='string'||body.message.length>2048||typeof body.signature!=='string'||!/^0x[0-9a-fA-F]{130}$/.test(body.signature))return failure(res,400,'invalid_wallet_signature')
+    let parsed;try{parsed=parseSiweMessage(body.message)}catch{return failure(res,401,'wallet_auth_failed')}
+    if(!parsed.nonce||parsed.domain!==host||parsed.uri!==origin||parsed.version!=='1'||!walletChainIds.includes(parsed.chainId))return failure(res,401,'wallet_auth_failed')
+    const c=store.consumeWalletChallenge(parsed.nonce)
+    if(!c||c.expires<=now()||c.message!==body.message)return failure(res,401,'wallet_auth_failed')
+    let recovered;try{recovered=await recoverMessageAddress({message:body.message,signature:body.signature})}catch{return failure(res,401,'wallet_auth_failed')}
+    if(recovered.toLowerCase()!==c.address||c.expires<=now())return failure(res,401,'wallet_auth_failed')
+    const accountId=store.walletAccount(c.address,randomBytes(16),randomBytes(64))
+    return newSession(req,res,accountId,{username:c.address,address:c.address,authType:'wallet'})
+  }
   async function authenticate(req, res, route, ip) {
+    if(route==='register'&&!legacyRegistration)return failure(res,403,'wallet_required')
     if (!authLimit('ip:' + ip, 30, now()) || hashing >= 4) return failure(res, 429, 'rate_limited')
     const body = await readJSON(req, 2048)
     const { username, password } = body ?? {}
@@ -139,13 +172,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       accountId = account.id
     }
 
-    const previous = sessionToken(req, cookieName)
-    if (previous) store.endSession(hash(previous))
-    const token = randomBytes(32).toString('base64url')
-    store.startSession(hash(token), accountId, now(), sessionTTL)
-    respond(res, registering ? 201 : 200, { username: name, binding: bindingFor(token) }, {
-      'Set-Cookie': cookie(token, Math.ceil(sessionTTL / 1000)),
-    })
+    return newSession(req,res,accountId,{username:name},registering?201:200)
   }
 
   async function handle(req, res) {
@@ -177,7 +204,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       const file = req.method === 'GET' && files.get(staticPath)
       if (!file) return failure(res, 404, 'not_found')
       const extension = file.pathname.split('.').at(-1)
-      const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' }[extension]
+      const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml' }[extension]
       let content = await readFile(file)
       if (path === '/' && !content.toString().includes('href="/account/"')) {
         content = content.toString().replace('</nav>', '  <a id="account-link" href="/account/">账户与同步</a>\n  </nav>')
@@ -200,6 +227,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       ip = supplied
     }
     if (!apiLimit('ip:' + ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
+    if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration})
+    if(route==='wallet-challenge'||route==='wallet-verify')return walletAuthenticate(req,res,route,ip)
     if (route === 'register' || route === 'login') return authenticate(req, res, route, ip)
 
     const token = sessionToken(req, cookieName)
@@ -207,7 +236,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!account) return failure(res, 401, 'sign_in_required')
     if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
     const binding = bindingFor(token)
-    if (route === 'session') return respond(res, 200, { username: account.username, binding })
+    if (route === 'session') return respond(res,200,{username:account.address??account.username,...(account.address?{address:account.address,authType:'wallet'}:{}),binding})
     // Bind an open page to its session, even if another tab changes the cookie.
     if (req.headers['x-charts-session'] !== binding) return failure(res, 403, 'session_changed')
     if (route === 'logout') {
@@ -254,7 +283,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
 }
 
 export async function startAccounts({
-  port = 8789, database = 'charts-accounts.sqlite', tls, publicOrigin, production = process.env.NODE_ENV === 'production',
+  port = 8789, database = 'charts-accounts.sqlite', tls, publicOrigin, production = process.env.NODE_ENV === 'production', walletChainIds = [137],
 } = {}) {
   if (publicOrigin && (!production || tls || new URL(publicOrigin).origin !== publicOrigin || !publicOrigin.startsWith('https://'))) throw new Error('Reverse proxy requires explicit production HTTPS origin.')
   if (production && !tls && !publicOrigin) throw new Error('Production account service requires HTTPS.')
@@ -267,7 +296,7 @@ export async function startAccounts({
   })
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
-    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     server.once('close', close)
   } catch (error) {

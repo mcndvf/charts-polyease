@@ -1,13 +1,109 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
- "初始平衡子时段数":["Initial balance subperiod count","初始平衡子時段數"],
- " · 未观察到成交；不能确认零成交":[" · No trades observed; zero activity is not established"," · 未觀察到成交；不能確認零成交"],
- "初始平衡（观察值） ":["Initial balance (observed) ","初始平衡（觀察值） "],
- "已知 ":["Known ","已知 "],
- "完整 ":["Full ","完整 "],
- "历史观察区间（不保证完整）":["Historical observation window (completeness not guaranteed)","歷史觀察區間（不保證完整）"],
- "观察尚未覆盖区间结束":["Observations have not reached the window end","觀察尚未覆蓋區間結束"],
- "左肩|颈线|头|颈线|右肩":["Left shoulder|Neckline|Head|Neckline|Right shoulder","左肩|頸線|頭|頸線|右肩"],
+ "快捷操作": [
+  "Quick actions",
+  "快捷操作"
+ ],
+ "更多图表工具": [
+  "More chart tools",
+  "更多圖表工具"
+ ],
+ "更多": [
+  "More",
+  "更多"
+ ],
+ "完成": [
+  "Done",
+  "完成"
+ ],
+ "涨跌配色": [
+  "Price direction colors",
+  "漲跌配色"
+ ],
+ "青涨红跌": [
+  "Teal up / red down",
+  "青漲紅跌"
+ ],
+ "蓝涨橙跌": [
+  "Blue up / orange down",
+  "藍漲橙跌"
+ ],
+ "红涨绿跌": [
+  "Red up / green down",
+  "紅漲綠跌"
+ ],
+ "独立调整此图尺寸": [
+  "Resize this chart independently",
+  "獨立調整此圖尺寸"
+ ],
+ "显示方式": [
+  "Display mode",
+  "顯示方式"
+ ],
+ "自动适应": [
+  "Auto fit",
+  "自動適應"
+ ],
+ "同屏概览": [
+  "All charts overview",
+  "同屏概覽"
+ ],
+ "滚动大图": [
+  "Scrollable large charts",
+  "捲動大圖"
+ ],
+ "标签切换": [
+  "Chart tabs",
+  "分頁切換"
+ ],
+ "显示或隐藏自选栏": [
+  "Toggle watchlist",
+  "顯示或隱藏自選欄"
+ ],
+ "切换图表": [
+  "Switch chart",
+  "切換圖表"
+ ],
+ "拖动交换图表位置": [
+  "Drag to swap chart positions",
+  "拖曳交換圖表位置"
+ ],
+ "设为主图": [
+  "Make primary chart",
+  "設為主圖"
+ ],
+ "初始平衡子时段数": [
+  "Initial balance subperiod count",
+  "初始平衡子時段數"
+ ],
+ " · 未观察到成交；不能确认零成交": [
+  " · No trades observed; zero activity is not established",
+  " · 未觀察到成交；不能確認零成交"
+ ],
+ "初始平衡（观察值） ": [
+  "Initial balance (observed) ",
+  "初始平衡（觀察值） "
+ ],
+ "已知 ": [
+  "Known ",
+  "已知 "
+ ],
+ "完整 ": [
+  "Full ",
+  "完整 "
+ ],
+ "历史观察区间（不保证完整）": [
+  "Historical observation window (completeness not guaranteed)",
+  "歷史觀察區間（不保證完整）"
+ ],
+ "观察尚未覆盖区间结束": [
+  "Observations have not reached the window end",
+  "觀察尚未覆蓋區間結束"
+ ],
+ "左肩|颈线|头|颈线|右肩": [
+  "Left shoulder|Neckline|Head|Neckline|Right shoulder",
+  "左肩|頸線|頭|頸線|右肩"
+ ],
  "\n已知方向累计 Delta ": [
   "\nCumulative known-side delta ",
   "\n已知方向累計 Delta "
@@ -6625,5 +6721,373 @@ export default {
   "Window up to 30 minutes or 10,000 trades.",
   "窗口最多 30 分鐘或 10,000 筆成交。",
   "窗口最多 30 分钟或 10,000 笔成交。"
+ ],
+ "查找功能": [
+  "Find anything",
+  "尋找功能"
+ ],
+ "更多研究": [
+  "More research",
+  "更多研究"
+ ],
+ "图表操作": [
+  "Chart actions",
+  "圖表操作"
+ ],
+ "分析工具": [
+  "Analysis tools",
+  "分析工具"
+ ],
+ "多图联动": [
+  "Chart sync",
+  "多圖連動"
+ ],
+ "历史与定位": [
+  "History & navigation",
+  "歷史與定位"
+ ],
+ "布局与模板": [
+  "Layouts & templates",
+  "版面與範本"
+ ],
+ "绘图工具": [
+  "Drawing tools",
+  "繪圖工具"
+ ],
+ "全部绘图工具": [
+  "All drawing tools",
+  "所有繪圖工具"
+ ],
+ "工具": [
+  "Tools",
+  "工具"
+ ],
+ "从一张图开始": [
+  "Start with a chart",
+  "從一張圖開始"
+ ],
+ "连接真实行情，选择市场和周期，即可添加指标或在图上绘制趋势线。": [
+  "Connect to live data, choose a market and timeframe, then add indicators or draw on the chart.",
+  "連線即時行情，選擇市場與週期，即可新增指標或在圖上繪製趨勢線。"
+ ],
+ "查看实时行情": [
+  "View live market",
+  "查看即時行情"
+ ],
+ "浏览图表工具": [
+  "Explore chart tools",
+  "瀏覽圖表工具"
+ ],
+ "浏览器直接连接交易所，无需账户或钱包。": [
+  "Direct browser connection to the exchange. No account or wallet required.",
+  "瀏覽器直接連線交易所，無需帳戶或錢包。"
+ ],
+ "数据窗口": [
+  "Data window",
+  "資料視窗"
+ ],
+ "图表右键菜单": [
+  "Chart context menu",
+  "圖表右鍵選單"
+ ],
+ "搜索工具、图表类型或操作…": [
+  "Search tools, chart types or actions…",
+  "搜尋工具、圖表類型或操作…"
+ ],
+ "分类": [
+  "Categories",
+  "分類"
+ ],
+ "↑ ↓ 选择 · Enter 执行 · Esc 关闭": [
+  "↑ ↓ Select · Enter Run · Esc Close",
+  "↑ ↓ 選擇 · Enter 執行 · Esc 關閉"
+ ],
+ "★ 收藏": [
+  "★ Favorites",
+  "★ 收藏"
+ ],
+ "收藏": [
+  "Favorites",
+  "收藏"
+ ],
+ "最近使用": [
+  "Recent",
+  "最近使用"
+ ],
+ "取消收藏": [
+  "Remove favorite",
+  "取消收藏"
+ ],
+ "没有匹配功能。试试其他关键词。": [
+  "No matching tools. Try another keyword.",
+  "沒有符合的功能，請試試其他關鍵字。"
+ ],
+ "当前图表不支持此操作。": [
+  "Unavailable on this chart type.",
+  "目前圖表不支援此操作。"
+ ],
+ "价格图表": [
+  "Price charts",
+  "價格圖表"
+ ],
+ "非时间事件图": [
+  "Event charts",
+  "非時間事件圖"
+ ],
+ "专业成交量图": [
+  "Order flow & profiles",
+  "專業成交量圖"
+ ],
+ "按住拖动，松开完成。": [
+  "Drag to draw; release to finish.",
+  "按住拖曳，放開完成。"
+ ],
+ "点击添加顶点，双击或 Enter 完成。": [
+  "Click to add vertices; double-click or Enter to finish.",
+  "點擊新增頂點，雙擊或 Enter 完成。"
+ ],
+ "在图表上选择 ⟦0⟧ 个锚点；Esc 取消。": [
+  "Choose ⟦0⟧ anchors on the chart; Esc to cancel.",
+  "在圖表上選擇 ⟦0⟧ 個錨點；Esc 取消。"
+ ],
+ "标记趋势方向、支撑或阻力。": [
+  "Mark a trend, support or resistance.",
+  "標記趨勢方向、支撐或阻力。"
+ ],
+ "标记支撑、阻力或目标价格。": [
+  "Mark support, resistance or a target price.",
+  "標記支撐、阻力或目標價格。"
+ ],
+ "测量两个价格之间的变化。": [
+  "Measure the change between two prices.",
+  "測量兩個價格之間的變化。"
+ ],
+ "规划多头入场、止损和目标。": [
+  "Plan a long entry, stop and target.",
+  "規劃多頭進場、止損與目標。"
+ ],
+ "规划空头入场、止损和目标。": [
+  "Plan a short entry, stop and target.",
+  "規劃空頭進場、止損與目標。"
+ ],
+ "寻找回撤支撑与阻力位。": [
+  "Identify retracement support and resistance.",
+  "尋找回撤支撐與阻力位。"
+ ],
+ "平滑价格并观察趋势。": [
+  "Smooth price to observe trends.",
+  "平滑價格並觀察趨勢。"
+ ],
+ "观察相对强弱和超买超卖。": [
+  "Observe relative strength and overbought/oversold conditions.",
+  "觀察相對強弱與超買超賣。"
+ ],
+ "查看价格箱内实际主动买卖及失衡。": [
+  "Inspect observed aggressive buys, sells and imbalance.",
+  "查看價格箱內實際主動買賣與失衡。"
+ ],
+ "平均价格蜡烛，非真实成交价。": [
+  "Averaged candles, not actual trade prices.",
+  "平均價格蠟燭，非實際成交價。"
+ ],
+ "编辑绘图": [
+  "Edit drawing",
+  "編輯繪圖"
+ ],
+ "解除锁定": [
+  "Unlock",
+  "解除鎖定"
+ ],
+ "隐藏绘图": [
+  "Hide drawing",
+  "隱藏繪圖"
+ ],
+ "删除绘图": [
+  "Delete drawing",
+  "刪除繪圖"
+ ],
+ "价格区间": [
+  "Price range",
+  "價格區間"
+ ],
+ "布局设计": [
+  "Design layout",
+  "版面設計"
+ ],
+ "全部回到最新": [
+  "All charts to latest",
+  "全部回到最新"
+ ],
+ "恢复多图": [
+  "Restore multi-chart",
+  "恢復多圖"
+ ],
+ "聚焦此图": [
+  "Focus chart",
+  "聚焦此圖"
+ ],
+ "调整图表大小": [
+  "Resize charts",
+  "調整圖表大小"
+ ],
+ "选择市场": [
+  "Select market",
+  "選擇市場"
+ ],
+ "均分网格": [
+  "Equal grid",
+  "均分網格"
+ ],
+ "左右排列": [
+  "Side by side",
+  "左右排列"
+ ],
+ "上下排列": [
+  "Stacked",
+  "上下排列"
+ ],
+ "左侧主图": [
+  "Main chart on left",
+  "左側主圖"
+ ],
+ "上方主图": [
+  "Main chart on top",
+  "上方主圖"
+ ],
+ "自定义布局": [
+  "Custom layout",
+  "自訂版面"
+ ],
+ "单币多周期": [
+  "Single market, multiple timeframes",
+  "單一市場多週期"
+ ],
+ "多市场监控": [
+  "Multi-market monitor",
+  "多市場監控"
+ ],
+ "主图与辅助图": [
+  "Main and supporting charts",
+  "主圖與輔助圖"
+ ],
+ "订单流分析": [
+  "Order flow analysis",
+  "訂單流分析"
+ ],
+ "分析场景": [
+  "Analysis workflow",
+  "分析情境"
+ ],
+ "图表数量": [
+  "Chart count",
+  "圖表數量"
+ ],
+ "排列方式": [
+  "Arrangement",
+  "排列方式"
+ ],
+ "只调整排列与图表数量，不修改已保存的图表配置。": [
+  "Change only arrangement and chart count; existing chart settings are retained.",
+  "只調整排列與圖表數量，不修改已儲存的圖表設定。"
+ ],
+ "同一市场：1D / 4h / 1h / 15m。联动市场与光标，周期独立。": [
+  "One market: 1D / 4h / 1h / 15m. Link symbol and crosshair; keep timeframes independent.",
+  "同一市場：1D / 4h / 1h / 15m。連動市場與游標，週期獨立。"
+ ],
+ "自选市场分别显示，相同周期，市场独立。": [
+  "Watchlist markets at the same timeframe; symbols remain independent.",
+  "自選市場分別顯示，相同週期，市場獨立。"
+ ],
+ "主图保留较大空间，两个辅助图显示高低周期。": [
+  "Keep a large main chart and two supporting higher/lower timeframe charts.",
+  "主圖保留較大空間，兩個輔助圖顯示高低週期。"
+ ],
+ "同一市场：K线、Footprint、TPO、SVP。实际成交覆盖范围不变。": [
+  "One market: Candlesticks, Footprint, TPO and SVP. Observed trade coverage is unchanged.",
+  "同一市場：K線、Footprint、TPO、SVP。實際成交覆蓋範圍不變。"
+ ],
+ "预设将调整可见图的市场、周期、图表类型和联动设置；保留原有绘图及指标配置。": [
+  "The preset changes visible charts’ symbols, timeframes, chart types and sync settings; existing drawings and indicator settings are retained.",
+  "預設將調整可見圖的市場、週期、圖表類型及連動設定；保留原有繪圖及指標設定。"
+ ],
+ "使用与 PolyEase 相同的钱包登录，即可在不同设备同步图表布局、自选列表、指标和绘图。": [
+  "Sign in with the same wallet as PolyEase to sync layouts, watchlists, indicators and drawings across devices.",
+  "使用與 PolyEase 相同的錢包登入，即可在不同裝置同步圖表版面、自選清單、指標和繪圖。"
+ ],
+ "钱包签名仅用于登录，不授权付款、交易或自动化。服务器不接收私钥、助记词或交易凭证。": [
+  "The signature is for sign-in only, not payments, trading or automation. The server never receives private keys, recovery phrases or trading credentials.",
+  "錢包簽名僅用於登入，不授權付款、交易或自動化。伺服器不接收私鑰、助記詞或交易憑證。"
+ ],
+ "连接钱包": [
+  "Connect wallet",
+  "連接錢包"
+ ],
+ "选择钱包": [
+  "Choose wallet",
+  "選擇錢包"
+ ],
+ "签名登录": [
+  "Sign in with signature",
+  "簽名登入"
+ ],
+ "浏览器钱包": [
+  "Browser wallet",
+  "瀏覽器錢包"
+ ],
+ "未发现浏览器钱包。请安装钱包扩展，或在手机钱包内置浏览器打开此页面。": [
+  "No browser wallet found. Install a wallet extension or open this page in your mobile wallet browser.",
+  "未發現瀏覽器錢包。請安裝錢包擴充功能，或在手機錢包內建瀏覽器開啟此頁面。"
+ ],
+ "登录后可保存或加载云端工作区，不会自动覆盖当前设备上的布局。": [
+  "Save or load your cloud workspace after signing in. This will not automatically overwrite the current layout.",
+  "登入後可儲存或載入雲端工作區，不會自動覆蓋目前裝置的版面。"
+ ],
+ "已有 Charts 密码账户": [
+  "Existing Charts password account",
+  "既有 Charts 密碼帳戶"
+ ],
+ "旧账户工作区仍可登录访问，不会自动与钱包合并。": [
+  "Existing account workspaces remain accessible and are not automatically merged with a wallet.",
+  "舊帳戶工作區仍可登入存取，不會自動與錢包合併。"
+ ],
+ "当前钱包 ⟦0⟧": [
+  "Current wallet ⟦0⟧",
+  "目前錢包 ⟦0⟧"
+ ],
+ "钱包地址或网络无效。": [
+  "Invalid wallet address or network.",
+  "錢包地址或網路無效。"
+ ],
+ "钱包签名验证失败，请重新登录。": [
+  "Wallet signature could not be verified. Sign in again.",
+  "錢包簽名驗證失敗，請重新登入。"
+ ],
+ "钱包签名格式无效。": [
+  "Invalid wallet signature format.",
+  "錢包簽名格式無效。"
+ ],
+ "新账户请使用钱包登录。": [
+  "Use wallet sign-in for new accounts.",
+  "新帳戶請使用錢包登入。"
+ ],
+ "未发现可用钱包。": [
+  "No wallet available.",
+  "未發現可用錢包。"
+ ],
+ "钱包账户已切换，请重新登录。": [
+  "Wallet account changed. Sign in again.",
+  "錢包帳戶已切換，請重新登入。"
+ ],
+ "已取消钱包签名。": [
+  "Wallet signature canceled.",
+  "已取消錢包簽名。"
+ ],
+ "请选择钱包登录。": [
+  "Choose a wallet to sign in.",
+  "請選擇錢包登入。"
+ ],
+ "钱包登录与同步": [
+  "Wallet sign-in & sync",
+  "錢包登入與同步"
  ]
 }

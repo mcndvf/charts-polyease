@@ -24,7 +24,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#redo-draw').click();assert.equal((await draw()).points[0].value,512.5)
  await p.locator('#save').click();const saved=await stored()
  for(const [lang,label,type,drawLabel,account,market] of [['en','Chart settings','Candlesticks','Fibonacci extension','Account and workspace sync','Multi-market history'],['zh-Hant','圖表設置','普通K線','斐波那契擴展','帳戶與工作區同步','多市場歷史行情'],['zh-Hans','图表设置','普通K线','斐波那契扩展','账户与工作区同步','多市场历史行情']]){
-  p.once('dialog',d=>d.accept());await p.locator('#site-language').selectOption(lang)
+  p.once('dialog',d=>d.accept());await p.locator('#site-language').click();await p.locator('#language-menu [data-locale='+lang+']').click()
   await p.waitForFunction(lang=>document.documentElement.lang===lang&&document.querySelector('#site-language')?.value===lang,lang)
   assert.equal(await p.locator('#chart-settings').textContent(),label)
   assert.equal(await p.locator('#chart-type option[value=candles]').textContent(),type)
@@ -36,7 +36,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.goto(origin+'/account/');await p.waitForFunction(()=>document.querySelector('#site-language'));assert.equal(await p.locator('h1').textContent(),account)
   await p.goto(origin+'/markets/');await p.waitForFunction(()=>document.querySelector('#site-language'));assert.equal(await p.locator('header strong').textContent(),market)
   await p.goto(origin+'/source/');await p.waitForFunction(()=>document.querySelector('#site-language'))
-  await p.goto(origin);await p.waitForFunction(()=>document.querySelector('#site-language'));assert.equal(await p.locator('#site-language').inputValue(),lang)
+  await p.goto(origin);await p.waitForFunction(()=>document.querySelector('#site-language'));assert.equal(await p.locator('#site-language').getAttribute('value'),lang)
   console.log('locale PASS',lang,'workspace/parameters unchanged, chart settings, account, market and source')
  }
  assert.deepEqual(errors,[]);console.log('PASS: precise anchor edit, fib parameters, undo/redo, 3 locales, persisted workspace, zero JS errors')

@@ -1,3 +1,4 @@
+async function revealMenu(p,id){const d=p.locator('#'+id);if(!(await d.getAttribute('open')!==null))await d.locator('summary').click()}
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
 (async()=>{const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.stack));p.setDefaultTimeout(12000)
@@ -21,7 +22,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return c?.getIndicatorByPaneId('candle_pane','PE_INST_0_2')?.result.length===500})
  const ins=await indicators(),raw=ins.find(i=>i.name==='PE_INST_0_0'),ha=ins.find(i=>i.name==='PE_INST_0_2')
  assert.notDeepEqual(raw.result,ha.result);assert.equal(raw.result[2].p0,106)
- const saveNamed=async(button,name)=>{await p.locator(button).click();await p.locator('#dialogBody select').nth(0).selectOption('save');await p.locator('#dialogBody input').fill(name);await p.locator('#confirm').click();await p.waitForFunction(n=>document.querySelector('#status').textContent==='已保存 '+n,name)}
+ const saveNamed=async(button,name)=>{await revealMenu(p,'template-menu');await p.locator(button).click();await p.locator('#dialogBody select').nth(0).selectOption('save');await p.locator('#dialogBody input').fill(name);await p.locator('#confirm').click();await p.waitForFunction(n=>document.querySelector('#status').textContent==='已保存 '+n,name)}
  await saveNamed('#named-layouts','HA workspace');await saveNamed('#chart-templates','HA chart');await saveNamed('#indicator-templates','HA indicators')
  assert.equal((await state()).savedLayouts.length,1)
  await p.locator('#chart-type').selectOption('candles')
@@ -29,7 +30,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('比较 ETH')&&!document.querySelector('#detail').textContent.includes('无共同已观察基准'))
  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return c?.getIndicatorByPaneId('candle_pane','PE_COMPARE_0_0')?.result?.some(x=>x.value!==undefined)})
  const cmp=(await indicators()).find(x=>x.name==='PE_COMPARE_0_0');assert.equal(cmp.result[0].value,104);assert.equal(cmp.result[1].value,106)
- await p.locator('#named-layouts').click();await p.locator('#dialogBody select').nth(1).selectOption('HA workspace');await p.locator('#confirm').click()
+ await revealMenu(p,'template-menu');await p.locator('#named-layouts').click();await p.locator('#dialogBody select').nth(1).selectOption('HA workspace');await p.locator('#confirm').click()
  await p.waitForFunction(()=>document.querySelector('#chart-type').value==='heikin');assert.equal((await state()).panes[0].compares?.length??0,0);assert.equal((await state()).chartTemplates.length,1)
  await p.locator('#custom-period').click();await p.locator('#dialogBody input').fill('7');await p.locator('#confirm').click()
  await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('自定义 7m')&&window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length>10)
@@ -45,7 +46,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#tab-chart').click();await p.setViewportSize({width:390,height:844})
  await p.waitForFunction(()=>document.querySelector('#charts').getBoundingClientRect().height>240)
  assert.equal(await p.locator('.watch').isVisible(),false);await p.locator('#mobile-watch').click();assert.equal(await p.locator('.watch').isVisible(),true);await p.locator('#mobile-watch').click()
- await p.locator('#layout').selectOption('4');await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4);await p.locator('#charts .pane').nth(3).scrollIntoViewIfNeeded()
+ await p.locator('#layout').selectOption('4');await p.locator('#layout-view').selectOption('scroll');await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4);await p.locator('#charts .pane').nth(3).scrollIntoViewIfNeeded()
  assert.ok(await p.evaluate(()=>document.querySelector('#charts').scrollHeight>document.querySelector('#charts').clientHeight))
  console.log('time replay: autoplay, speed, pause; mobile: 390×844 chart height, watch drawer and four-pane vertical scrolling')
  assert.deepEqual(errors,[]);console.log('PASS: Indexed100 ticks, two SMA instances with independent raw/HA values, named layout, templates, shared workspace storage, actual comparison calculation, 7m aggregation and restoration')

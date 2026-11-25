@@ -1,3 +1,4 @@
+async function revealMenu(p,id){const d=p.locator('#'+id);if(!(await d.getAttribute('open')!==null))await d.locator('summary').click()}
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
 (async()=>{const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.stack));p.setDefaultTimeout(12000)
@@ -33,7 +34,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  if(process.env.DRAW_DRAG){
   await p.locator('#layout').selectOption('2');await p.locator('#charts .pane').nth(1).locator('.paneHeader').click();await p.locator('#periods [data-period="1h"]').click();await p.locator('#charts .pane').nth(0).locator('.paneHeader').click()
   await p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane .canvas')].every(el=>window.__charts.get(el)?.getDataList().length===500))
-  p.once('dialog',d=>d.accept());await p.locator('#syncDrawings').check()
+  p.once('dialog',d=>d.accept());await revealMenu(p,'sync-menu');await p.locator('#syncDrawings').check()
  }
  const names=await p.locator('#draw-tool option').evaluateAll(os=>os.slice(1).map(o=>o.value))
  const native=await p.evaluate(()=>Object.fromEntries(klinecharts.getSupportedOverlays().map(n=>[n,typeof klinecharts.getOverlayClass==='function'?new (klinecharts.getOverlayClass(n))().totalStep-1:null])))

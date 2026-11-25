@@ -1,3 +1,4 @@
+import {chartPalette} from './chart-palette.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {TECHNICAL_DRAWINGS,technicalSteps,technicalFigures} from './drawing-catalog.mjs'
 import {fixedRangeVolumeProfile} from './supercharts-trades.mjs'
@@ -18,6 +19,7 @@ export function positionPlan(name,entry,stop,target){
  return risk>0&&reward>0?{risk,reward,ratio:reward/risk}:null
 }
 export function shapeFigures(name,coordinates,points=[],bounding={width:0,height:0},context={}){
+ const pal=context.palette??chartPalette()
  const [a,b0,c]=coordinates
  const b=name==='PE_AnchoredProfile'&&a?{x:bounding.width,y:a.y}:b0
  if(name!=='PE_AnchoredProfile'&&Object.hasOwn(TECHNICAL_DRAWINGS,name))return technicalFigures(name,coordinates,points,bounding,context)
@@ -37,11 +39,11 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
   for(const bin of profile.levels){if(!bin.volume)continue
    const y=yAxis.convertToPixel((bin.low+bin.high)/2)
    if(!Number.isFinite(y))continue
-   result.push(L([{x:left,y},{x:left+w*bin.volume/max,y}],{color:'#548bf5',size:Math.max(1,Math.min(8,Math.abs(yAxis.convertToPixel(bin.high)-yAxis.convertToPixel(bin.low))))}))
+   result.push(L([{x:left,y},{x:left+w*bin.volume/max,y}],{color:pal.volume,size:Math.max(1,Math.min(8,Math.abs(yAxis.convertToPixel(bin.high)-yAxis.convertToPixel(bin.low))))}))
   }
   const va=profile.volumeArea
-  for(const [price,color] of [[va.poc+width/2,'#f2b84b'],[va.val,'#26a69a'],[va.vah,'#26a69a']]){
-   const y=yAxis.convertToPixel(price);result.push(L([{x:left,y},{x:right,y}],{color}))
+  for(const [price,color,isPoc] of [[va.poc+width/2,pal.poc,true],[va.val,pal.va,false],[va.vah,pal.va,false]]){
+   const y=yAxis.convertToPixel(price);result.push(L([{x:left,y},{x:right,y}],{color,size:isPoc?2:1,style:isPoc?'solid':'dashed',dashedValue:[4,3]}))
   }
   result.push(T(left+3,18,uiText('观察量 ')+fmt(va.total)+' · '+profile.tradeCount+uiText(' 笔 · POC ')+fmt(va.poc)+uiText(' · 不代表完整覆盖')))
   return result
@@ -64,7 +66,7 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
  if(name==='PE_LongPlan'||name==='PE_ShortPlan'){
   if(!c)return [L([a,b])]
   const end=Math.max(a.x,b.x,c.x),right=end===a.x?end+30:end
-  result.push(L([{x:a.x,y:a.y},{x:right,y:a.y}]),L(rect(a,{x:right,y:b.y}),{color:'#ef5350'}),L(rect(a,{x:right,y:c.y}),{color:'#26a69a'}))
+  result.push(L([{x:a.x,y:a.y},{x:right,y:a.y}]),L(rect(a,{x:right,y:b.y}),{color:pal.risk,style:'dashed',dashedValue:[4,3]}),L(rect(a,{x:right,y:c.y}),{color:pal.reward}))
   const plan=positionPlan(name,p?.value,q?.value,r?.value)
   result.push(T(a.x+4,a.y,plan?'R:R '+fmt(plan.ratio)+uiText(' · 风险 ')+fmt(plan.risk)+uiText(' · 收益 ')+fmt(plan.reward):uiText('无效止损/目标方向')))
   return result
@@ -79,8 +81,8 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
  if(name==='PE_DatePriceRange')return [L(rect(a,b)),T(a.x+4,a.y,priceLabel+' · '+timeLabel)]
  return []
 }
-export function registerExtraDrawings(k){
+export function registerExtraDrawings(k,palette=()=>chartPalette()){
  for(const name of Object.keys(EXTRA_DRAWINGS))k.registerOverlay({name,totalStep:extraSteps(name)+1,
   needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,
-  createPointFigures:({coordinates,overlay,bounding,yAxis,xAxis})=>shapeFigures(name,coordinates,overlay.points,bounding,{...(typeof overlay.extendData==='object'?overlay.extendData:{label:overlay.extendData}),yAxis,xAxis,color:overlay.styles?.line?.color}).map(f=>overlay.isDrawing()?{...f,ignoreEvent:true}:f)})
+  createPointFigures:({coordinates,overlay,bounding,yAxis,xAxis})=>shapeFigures(name,coordinates,overlay.points,bounding,{...(typeof overlay.extendData==='object'?overlay.extendData:{label:overlay.extendData}),yAxis,xAxis,color:overlay.styles?.line?.color,palette:palette()}).map(f=>overlay.isDrawing()?{...f,ignoreEvent:true}:f)})
 }

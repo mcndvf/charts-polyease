@@ -2,49 +2,55 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Charts · PolyEase</title>
-  <link rel="stylesheet" href="/style.css">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css?v=workspace-ux-wallet-public-3">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=supercharts-v2-profile-22"></script>
+  <script type="module" src="/app.js?v=workspace-ux-wallet-public-3"></script>
 </head>
 <body>
   <header>
-    <strong class="brand">◈ Charts</strong>
-    <span class="muted">POLYEASE · 开源分析终端</span>
+    <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
+    <span class="muted brand-tag">POLYEASE · 开源分析终端</span><button id="quick-search" aria-label="查找功能" class="quick-search" title="Ctrl / ⌘ + K"><span aria-hidden="true">⌕</span> <span>查找功能</span><kbd>⌘ K</kbd></button>
     <button id="connect" class="primary">连接 Hyperliquid</button>
     <span id="status" role="status">未连接 · 本地工作区</span>
-    <button id="theme" aria-label="切换主题">☀</button>
+    <button id="theme" aria-label="切换主题" title="切换主题">☀</button><select id="color-palette" aria-label="涨跌配色" title="涨跌配色"><option value="standard">青涨红跌</option><option value="blue-orange">蓝涨橙跌</option><option value="reversed">红涨绿跌</option></select>
   </header>
   <nav class="toolbar" role="tablist" aria-label="工作区">
     <button id="tab-chart" role="tab" aria-controls="view-chart" aria-selected="true">图表</button>
     <button id="tab-research" role="tab" aria-controls="view-research" aria-selected="false" tabindex="-1">研究</button>
     <button id="tab-replay" role="tab" aria-controls="view-replay" aria-selected="false" tabindex="-1">回放与回测</button>
-    <span class="module-links"><a href="/pro/">专业订单流</a><a href="/macro/">外汇参考</a><a href="/research/">冻结快照研究</a><a href="/alpha/">Alpha 研究</a><a href="/wallets/">钱包观察池</a><a href="/chain/">链上资金流</a><a href="/archive/">订单流回放</a><a href="/portfolio/">组合回测</a><a href="/data/">数据源</a><a href="/markets/">多市场</a><a href="/fundamentals/">基本面</a><a href="/ai/">AI 研究</a><a href="/source/">开源与自托管</a><a id="account-link" href="/account/">账户与同步</a><a href="/alerts/" id="alert-link">后台提醒</a></span>
+    <details class="nav-menu ux-menu"><summary>更多研究 <span aria-hidden="true">⌄</span></summary><span class="module-links menu-content"><a href="/pro/">专业订单流</a><a href="/macro/">外汇参考</a><a href="/portfolio/">组合回测</a><a href="/data/">数据源</a><a href="/markets/">多市场</a><a href="/fundamentals/">基本面</a><a href="/ai/">AI 研究</a><a href="/source/">开源与自托管</a><a href="/alerts/" id="alert-link">后台提醒</a></span></details><a id="account-link" class="nav-account" href="/account/">钱包登录与同步</a>
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
-    <div class="toolbar">
-      <label>市场 <select id="symbol"></select></label><button id="symbol-search" title="Alt+S">搜索</button>
-      <div id="periods"></div><button id="custom-period">自定义周期</button>
-      <label>图表类型 <select id="chart-type"></select></label><button id="chart-settings">图表设置</button><button id="compare-market">比较市场</button><label>指标 <select id="indicator"><option value="">添加指标</option></select></label>
-      <button id="indicator-catalog">搜索/收藏指标</button><button id="settings">指标参数</button><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button>
-      <label>布局 <select id="layout"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
-      <label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label>
-      <label><input type="checkbox" id="syncPeriod">周期联动</label>
-      <label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label>
-      <label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label>
-      <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><button id="observed-segments">历史观察段</button><button id="observed-history-import">导入历史归档</button><button id="observed-history">本地历史</button><input id="observed-history-files" type="file" accept=".json,application/json" multiple hidden><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button><button id="save">保存布局</button><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button>
+    <div class="toolbar chart-toolbar" aria-label="图表操作">
+      <div class="tool-group market-tools"><label>市场 <select id="symbol"></select></label><button id="symbol-search" title="Alt+S">搜索</button></div>
+      <div class="tool-group period-tools"><div id="periods"></div><button id="custom-period">自定义周期</button></div>
+      <div class="tool-group chart-type-tools"><label>图表类型 <select id="chart-type"></select></label><button id="chart-visual-picker" title="图表类型" aria-label="图表类型">▥</button><button id="chart-settings">图表设置</button></div>
+      <div class="tool-group indicator-tools"><label>指标 <select id="indicator"><option value="">添加指标</option></select></label><button id="indicator-catalog">搜索/收藏指标</button><button id="settings">指标参数</button></div>
+      <div class="tool-group layout-tools"><label>布局 <select id="layout"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label><button id="layout-designer" title="布局设计" aria-label="布局设计">布局设计</button><button id="save">保存布局</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button></div>
     </div>
+    <div class="toolbar chart-secondary" aria-label="分析工具">
+      <div class="tool-group"><button id="compare-market">比较市场</button><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button></div>
+      <details class="ux-menu" id="sync-menu"><summary>多图联动 <span aria-hidden="true">⌄</span></summary><div class="menu-content menu-settings"><label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label><label><input type="checkbox" id="syncPeriod">周期联动</label><label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label><label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label></div></details>
+      <details class="ux-menu" id="history-menu"><summary>历史与定位 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button></div></details>
+      <details class="ux-menu" id="template-menu"><summary>布局与模板 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button></div></details>
+      <label id="layout-view-control" hidden>显示方式 <select id="layout-view"><option value="auto">自动适应</option><option value="fit">同屏概览</option><option value="scroll">滚动大图</option><option value="tabs">标签切换</option></select></label><button id="watch-toggle" title="显示或隐藏自选栏" aria-label="显示或隐藏自选栏">⇥</button><button id="latest-all" hidden>全部回到最新</button><button id="focus-restore" hidden>恢复多图</button><span class="workspace-hint" id="workspace-hint" role="status"></span>
+    </div>
+    <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><button id="observed-segments">历史观察段</button><button id="observed-history-import">导入历史归档</button><button id="observed-history">本地历史</button><input id="observed-history-files" type="file" accept=".json,application/json" multiple hidden><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span>
+    <div id="mobile-layout-controls" class="mobile-only"></div>
+    <div id="chart-tabs" role="tablist" aria-label="切换图表" hidden></div>
     <main>
-      <aside id="draw">
-        <button data-draw="segment" title="趋势线">╱</button>
-        <button data-draw="horizontalStraightLine" title="水平线">═</button>
-        <button data-draw="verticalStraightLine" title="垂直线">│</button>
-        <button data-draw="fibonacciLine" title="斐波那契">≋</button>
-        <button id="undo-draw" title="撤销绘图" aria-label="撤销绘图">↶</button><button id="redo-draw" title="重做绘图" aria-label="重做绘图">↷</button><button id="clearDraw" title="清除当前图绘图">⌫</button>
-        <button id="resetView" title="回到最新">↦</button>
+      <aside id="draw" aria-label="绘图工具"><button id="drawing-picker" class="rail-main" title="全部绘图工具" aria-label="全部绘图工具">⌘<small>工具</small></button><div class="rail-divider"></div>
+        <button data-draw="segment" title="趋势线" aria-label="趋势线">╱</button>
+        <button data-draw="horizontalStraightLine" title="水平线" aria-label="水平线">═</button>
+        <button data-draw="verticalStraightLine" title="垂直线" aria-label="垂直线">│</button>
+        <button data-draw="fibonacciLine" title="斐波那契" aria-label="斐波那契">≋</button>
+        <button data-draw="PE_Rectangle" title="矩形" aria-label="矩形">□</button><button data-draw="PE_PriceRange" title="价格区间" aria-label="价格区间">↕</button><div class="rail-divider"></div><button id="undo-draw" title="撤销绘图" aria-label="撤销绘图">↶</button><button id="redo-draw" title="重做绘图" aria-label="重做绘图">↷</button><button id="clearDraw" title="清除当前图绘图" aria-label="清除当前图绘图">⌫</button>
+        <button id="resetView" title="回到最新" aria-label="回到最新">↦</button>
       </aside>
       <section id="charts" aria-label="蜡烛图"></section>
+      <div id="chart-context" role="menu" aria-label="图表右键菜单" hidden></div><div id="chart-welcome" class="chart-welcome" hidden><div><span class="welcome-kicker">POLYEASE CHARTS</span><h2>从一张图开始</h2><p>连接真实行情，选择市场和周期，即可添加指标或在图上绘制趋势线。</p><button id="welcome-connect" class="primary">查看实时行情</button><button id="welcome-tools">浏览图表工具</button><small>浏览器直接连接交易所，无需账户或钱包。</small></div></div>
       <aside class="watch">
         <div class="watchHead">
           <b>自选列表</b><button id="add" aria-label="添加自选标的">＋</button><button id="import">导入</button>
@@ -53,13 +59,20 @@
         <div class="tableHead"><span>标的 / 场所</span><span id="quoteKind">中间价 · 离线</span></div>
         <div id="watchlist"></div>
         <div class="info">
-          <b>数据说明</b>
-          <p>Hyperliquid USD 永续 · 图表成交价，自选中间价</p>
-          <p>用户发起浏览器直连。公共部署和行情再分发授权待验证。</p>
-          <div id="detail">尚未加载行情。</div>
+          <b>数据窗口</b>
+          <div id="detail">尚未加载行情。</div><details class="data-notes"><summary>数据说明</summary><p>Hyperliquid USD 永续 · 图表成交价，自选中间价</p><p>用户发起浏览器直连。公共部署和行情再分发授权待验证。</p></details>
         </div>
       </aside>
     </main>
+    <div id="mobile-drawing-actions" class="mobile-only" hidden><span id="mobile-draw-hint"></span><button id="mobile-draw-finish" hidden>完成</button><button id="mobile-draw-cancel">取消</button></div>
+    <div id="mobile-dock" class="mobile-only" aria-label="快捷操作">
+      <button id="mobile-chart-picker"><span aria-hidden="true">▥</span>图表类型</button>
+      <button id="mobile-drawing-picker"><span aria-hidden="true">╱</span>绘图</button>
+      <button id="mobile-indicator-picker"><span aria-hidden="true">ƒ</span>指标</button>
+      <button id="mobile-more" aria-expanded="false"><span aria-hidden="true">⋯</span>更多</button>
+    </div>
+    <div id="mobile-tools-scrim" hidden></div>
+    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭">×</button></div><div id="mobile-tools-body"></div></section>
   </div>
   <section id="view-research" class="analysis-panel" role="tabpanel" aria-labelledby="tab-research" hidden>
     <h1>历史研究</h1>
@@ -123,6 +136,12 @@
     <span>研究、回放和回测在浏览器运行 · 关页提醒需要独立服务</span>
     <span id="clock"></span>
   </footer>
+  <dialog id="ux-picker" class="ux-picker" aria-labelledby="ux-picker-title">
+    <div class="picker-top"><h3 id="ux-picker-title">查找功能</h3><button id="ux-close" aria-label="关闭">×</button></div>
+    <input id="ux-search" type="search" autocomplete="off" placeholder="搜索工具、图表类型或操作…" aria-label="查找功能">
+    <div id="ux-tabs" role="group" aria-label="分类"><button data-ux-tab="all">全部</button><button data-ux-tab="drawing">绘图</button><button data-ux-tab="chart">图表类型</button><button data-ux-tab="indicator">指标</button><button data-ux-tab="action">操作</button><button data-ux-tab="market">市场</button></div>
+    <div id="ux-results"></div><div class="picker-footer"><span>↑ ↓ 选择 · Enter 执行 · Esc 关闭</span><span>★ 收藏</span></div>
+  </dialog>
   <dialog id="dialog">
     <form method="dialog">
       <h3 id="dialogTitle"></h3>

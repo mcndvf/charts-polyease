@@ -40,7 +40,7 @@ function overlaySettings(drawing) {
     ...(Object.keys(line).length?{styles:{line}}:{})
   }
 }
-export function mountDrawings(chart, records, interval, persist, profileSource=()=>({trades:[]})) {
+export function mountDrawings(chart, records, interval, persist, profileSource=()=>({trades:[]}),onContext=null) {
   const overlays = new Set()
   const history=histories.get(records)??{undo:[],redo:[]}
   histories.set(records,history)
@@ -75,6 +75,7 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
     options.set(id,extras)
     const created = chart.createOverlay({
       name, id, points: points?.map(point => ({ ...point })),...overlaySettings(drawing),...(tradeDrawing(name)||['PE_Regression','PE_BarsPattern'].includes(name)?{extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:drawing.profileWidth??1,parameters:drawing.parameters,interval:chart.observed?0:interval}}:{}),
+      ...(onContext?{onRightClick:event=>{onContext(event);return true}}:{}),
       onDrawEnd: record,
       onPressedMoveEnd: record,
       onRemoved: () => {
@@ -112,6 +113,7 @@ export function mountDrawings(chart, records, interval, persist, profileSource=(
   }
   return {
     add,flush,
+    cancelDraft(){for(const id of [...overlays])if(chart.getOverlayById(id)?.isDrawing())chart.removeOverlay({id})},
     refreshProfiles(){for(const id of overlays){const o=chart.getOverlayById(id);if(o&&tradeDrawing(o.name))chart.overrideOverlay({id,extendData:{...profileSource(),rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),width:options.get(id)?.profileWidth??1,parameters:options.get(id)?.parameters,interval:chart.observed?0:interval}})}},
     refreshSourceRows(){for(const id of overlays){const o=chart.getOverlayById(id);if(o&&['PE_Regression','PE_BarsPattern'].includes(o.name))chart.overrideOverlay({id,extendData:{rows:profileSource().rows??chart.getDataList().map(r=>r.rawCandle??r),parameters:options.get(id)?.parameters,interval}})}},
     hasProfiles(){return [...overlays].some(id=>tradeDrawing(chart.getOverlayById(id)?.name))||records.some(r=>tradeDrawing(r.name))},

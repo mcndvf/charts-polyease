@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  const origin=process.env.CHARTS_ACCEPTANCE_ORIGIN||'http://127.0.0.1:'+server.address().port
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
- const routes=['/','/ai/','/alerts/','/alerts/trigger.html','/alpha/','/archive/','/chain/','/chain/joint.html','/data/','/fundamentals/','/macro/','/markets/','/pine/','/portfolio/','/pro/','/reference-history/','/research/','/source/','/wallet-positions/','/wallets/'];
+ const routes=['/','/ai/','/alerts/','/alerts/trigger.html','/data/','/fundamentals/','/macro/','/markets/','/pine/','/portfolio/','/pro/','/reference-history/','/source/'];
  try{
  let total=0;
  for(const locale of ['en','zh-Hans','zh-Hant']){

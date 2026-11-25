@@ -1,4 +1,5 @@
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "/i18n/runtime.mjs"
+import {walletChoices,subscribeWallets,signInWallet} from './wallet.mjs'
 import { workspaceJSON, workspaceKey, workspaceLimit } from '/workspace.mjs'
 
 initLocaleUI()
@@ -9,6 +10,8 @@ let session
 let revision = 0
 let conflict
 let busy = false
+let walletConfig=null,providerCleanup=null
+let walletChanged=false
 
 const messages = {
   invalid_credentials: uiText('用户名或密码无效。'),
@@ -18,6 +21,12 @@ const messages = {
   invalid_workspace: uiText('工作区格式无效。'),
   payload_too_large: uiText('工作区超过大小上限。'),
   workspace_too_large: uiText('工作区超过大小上限。'),
+  invalid_wallet: uiText('钱包地址或网络无效。'),
+  wallet_auth_failed: uiText('钱包签名验证失败，请重新登录。'),
+  invalid_wallet_signature: uiText('钱包签名格式无效。'),
+  wallet_required: uiText('新账户请使用钱包登录。'),
+  wallet_unavailable: uiText('未发现可用钱包。'),
+  wallet_account_changed: uiText('钱包账户已切换，请重新登录。'),
   rate_limited: uiText('操作过于频繁，请稍后重试。'),
 }
 
@@ -26,19 +35,25 @@ function status(text) {
 }
 
 function setSession(next) {
+  providerCleanup?.();providerCleanup=null;walletChanged=false
   session = next
   revision = 0
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')
-  form.hidden = Boolean(session)
+  $('wallet-login').hidden=Boolean(session)
+  $('legacy-login').hidden=Boolean(session)
+  form.querySelector('[value=register]').hidden=!walletConfig?.legacyRegistration
+  $('legacy-login').open=!!walletConfig?.legacyRegistration
   workspace.hidden = !session
   $('reference-panel').hidden=true
   if(session) void refreshReference(session)
-  $('identity').textContent = session ? uiFormat`当前账户 ${session.username}` : ''
+  $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
 }
 
 async function request(path, method = 'GET', body) {
   const headers = {}
+  if(walletChanged&&!['logout','wallet-config','wallet-challenge','wallet-verify'].includes(path))throw Error('wallet_account_changed')
+  const expected=session
   if (session) headers['X-Charts-Session'] = session.binding
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch('/account/api/' + path, {
@@ -49,6 +64,7 @@ async function request(path, method = 'GET', body) {
   if (!response.ok) {
     throw Object.assign(new Error(result.error), { currentRevision: result.currentRevision })
   }
+  if(path==='workspace'&&(expected!==session||walletChanged))throw Error('wallet_account_changed')
   return result
 }
 
@@ -71,6 +87,7 @@ async function run(action) {
   } finally {
     busy = false
     buttons.forEach(button => { button.disabled = false })
+    refreshWalletChoices()
   }
 }
 
@@ -118,9 +135,52 @@ $('load').onclick = () => run(async () => {
   status(uiFormat`已加载版本 ${revision}。返回图表查看。`)
 })
 
+function refreshWalletChoices(){
+ const select=$('wallet-choice'),old=select.value,choices=walletChoices()
+ select.replaceChildren(...choices.map(w=>new Option(w.id==='injected'?uiText('浏览器钱包'):w.name,w.id)))
+ if(choices.some(w=>w.id===old))select.value=old
+ $('wallet-sign-in').disabled=busy||!walletConfig||!choices.length
+ $('wallet-unavailable').hidden=!!choices.length
+}
+function observeWallet(provider,address){
+ const changed=accounts=>{
+  if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()===address)return
+  const expected=session;if(!expected?.address||expected.address!==address||walletChanged)return
+  walletChanged=true
+  // Revoke the authenticated session. A pending save/load must not use the new wallet
+  // automatically or accept a response as belonging to another identity.
+  void request('logout','POST').catch(()=>{}).finally(()=>{if(session===expected){setSession(null);status(uiText('钱包账户已切换，请重新登录。'))}})
+ }
+ const disconnected=()=>changed([])
+ provider.on?.('accountsChanged',changed);provider.on?.('disconnect',disconnected)
+ providerCleanup=()=>{provider.removeListener?.('accountsChanged',changed);provider.removeListener?.('disconnect',disconnected)}
+}
+$('wallet-sign-in').onclick=()=>run(async()=>{
+ const chosen=walletChoices().find(w=>w.id===$('wallet-choice').value)
+ if(!chosen||!walletConfig)throw Error('wallet_unavailable')
+ try{
+  const next=await signInWallet(chosen.provider,walletConfig.chainIds,request)
+  setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(chosen.provider,next.address);status(uiText('已登录。'))
+ }catch(e){if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
+})
+subscribeWallets(refreshWalletChoices)
 run(async () => {
-  setSession(await request('session'))
-  status(uiText('已登录。'))
+  walletConfig=await request('wallet-config')
+  refreshWalletChoices()
+  try{
+    setSession(await request('session'));status(uiText('已登录。'))
+    if(session?.address){
+      let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
+      const chosen=walletChoices().find(w=>w.id===remembered),expected=session
+      if(chosen){
+        const accounts=await chosen.provider.request({method:'eth_accounts'}).catch(()=>null)
+        if(session===expected&&Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==expected.address){
+          await request('logout','POST');setSession(null);status(uiText('钱包账户已切换，请重新登录。'))
+        }else if(session===expected)observeWallet(chosen.provider,expected.address)
+      }
+    }
+  }
+  catch(error){if(error.message!=='sign_in_required')throw error;setSession(null);status(uiText('请选择钱包登录。'))}
 })
 
 async function refreshReference(expected=session) {

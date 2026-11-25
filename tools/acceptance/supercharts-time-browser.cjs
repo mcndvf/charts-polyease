@@ -1,3 +1,4 @@
+async function revealMenu(p,id){const d=p.locator('#'+id);if(!(await d.getAttribute('open')!==null))await d.locator('summary').click()}
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
 (async()=>{const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(12000);
@@ -11,14 +12,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  for(const [type,expected] of Object.entries(values)){await p.locator('#chart-type').selectOption(type);await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('500 根')&&window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);const actual=await inspect();console.log(type,JSON.stringify({native:actual.type,points:actual.points,first:actual.first?.close,count:actual.count,indicatorDisabled:await p.locator('#indicator').isDisabled()}));assert.equal(actual.type,expected);assert.equal(actual.points,false);if(['markers','step','hlcarea','baseline','highlow','volumecandles','columns'].includes(type))await p.waitForFunction(type=>window.__painted[type]>0,type);assert.equal(actual.count,500);assert.equal(actual.first.close,type==='heikin'?101:102);assert.equal(await p.locator('#indicator').isDisabled(),type==='heikin');}
  const before=await inspect();stream.send(JSON.stringify({channel:'candle',data:bar(499,650)}));await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('最近推送接收'));const after=await inspect();assert.equal(after.last.close,651);assert.equal(after.last.timestamp,before.last.timestamp);
  await p.locator('#chart-settings').click();const selects=p.locator('#dialogBody select');await selects.nth(0).selectOption('log');await selects.nth(1).selectOption('left');await p.locator('#dialogBody input[type=checkbox]').check();await p.locator('#confirm').click();await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).panes[0].chart.scale==='log');const cfg=await inspect();assert.equal(cfg.axis.type,'log');assert.equal(cfg.axis.position,'left');assert.equal(cfg.axis.reverse,true);
- await p.locator('#layout').selectOption('2');await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===2);await p.locator('#charts .pane').nth(1).locator('.paneHeader').click();await p.locator('#chart-type').selectOption('bars');await p.locator('#save').click();const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')));assert.equal(saved.panes[0].chart.type,'heikin');assert.equal(saved.panes[0].chart.scale,'log');assert.equal(saved.panes[1].chart.type,'bars');
+ await p.locator('#layout').selectOption('2');await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===2);await p.locator('#charts .pane').nth(1).locator('.paneHeader').click({position:{x:15,y:10}});await p.locator('#chart-type').selectOption('bars');await p.locator('#save').click();const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')));assert.equal(saved.panes[0].chart.type,'heikin');assert.equal(saved.panes[0].chart.scale,'log');assert.equal(saved.panes[1].chart.type,'bars');
  await p.reload();await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===2);assert.equal(await p.locator('#chart-type').inputValue(),'heikin');await p.locator('#connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('500 根')&&window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);assert.equal((await inspect()).axis.type,'log');
- await p.locator('#theme').click();assert.equal((await inspect()).axis.type,'log');await p.locator('#charts .pane').nth(1).locator('.paneHeader').click();assert.equal(await p.locator('#chart-type').inputValue(),'bars');assert.equal((await inspect()).type,'ohlc');
- await p.locator('#charts .pane').nth(0).locator('.paneHeader').click();
+ await p.locator('#theme').click();assert.equal((await inspect()).axis.type,'log');await p.locator('#charts .pane').nth(1).locator('.paneHeader').click({position:{x:15,y:10}});assert.equal(await p.locator('#chart-type').inputValue(),'bars');assert.equal((await inspect()).type,'ohlc');
+ await p.locator('#charts .pane').nth(0).locator('.paneHeader').click({position:{x:15,y:10}});
  await p.locator('#chart-type').selectOption('candles');
  await p.waitForFunction(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500);
  const prior=await inspect();
- await p.locator('#older-history').click();
+ await revealMenu(p,'history-menu');await p.locator('#older-history').click();
  await p.waitForFunction(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===1000);
  const older=await inspect();assert.ok(older.first.timestamp<prior.first.timestamp);assert.equal(older.last.timestamp,prior.last.timestamp);assert.equal(older.last.close,prior.last.close);
  const tools=await p.locator('#draw-tool option').evaluateAll(opts=>opts.slice(1).map(x=>x.value))
@@ -46,26 +47,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#draw-tool').selectOption('PE_Rectangle')
  await p.mouse.move(plot.x-45,plot.y-25);await p.mouse.click(plot.x-45,plot.y-25);await p.waitForTimeout(400);await p.mouse.move(plot.x+45,plot.y+25,{steps:5});await p.mouse.click(plot.x+45,plot.y+25);await p.waitForTimeout(100)
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.name==='PE_Rectangle'&&x.points.length===2))
- p.once('dialog',d=>d.accept());await p.locator('#syncDrawings').check()
+ p.once('dialog',d=>d.accept());await revealMenu(p,'sync-menu');await p.locator('#syncDrawings').check()
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[1].drawingsByMarket).flat().some(x=>x.name==='PE_Rectangle'))
- await p.locator('#syncDrawings').uncheck()
+ await revealMenu(p,'sync-menu');await p.locator('#syncDrawings').uncheck()
  console.log('rectangle created and same-market drawing sync verified')
  console.log('89 native and custom drawing types exposed; actual horizontal line, lock/hide/magnet/color, undo/redo/clear verified')
  const target=new Date(older.first.timestamp+100*ms).toISOString().slice(0,16);
- await p.locator('#jump-time').click();await p.locator('#dialogBody input').fill(target);await p.locator('#confirm').click();
+ await revealMenu(p,'history-menu');await p.locator('#jump-time').click();await p.locator('#dialogBody input').fill(target);await p.locator('#confirm').click();
  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('已定位'));
  const visible=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return c.getVisibleRange()});assert.ok(visible.from<=100&&visible.to>100);
  await p.locator('#layout').selectOption('4');await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4);
- for(const i of [2,3]){await p.locator('#charts .pane').nth(i).locator('.paneHeader').click();await p.locator('#sync-group').selectOption(i===2?'B':'none')}
- await p.locator('#charts .pane').nth(0).locator('.paneHeader').click();await p.locator('#syncSymbol').check();await p.locator('#syncPeriod').uncheck();
+ for(const i of [2,3]){await p.locator('#charts .pane').nth(i).locator('.paneHeader').click({position:{x:15,y:10}});await revealMenu(p,'sync-menu');await p.locator('#sync-group').selectOption(i===2?'B':'none')}
+ await p.locator('#charts .pane').nth(0).locator('.paneHeader').click({position:{x:15,y:10}});await revealMenu(p,'sync-menu');await p.locator('#syncSymbol').check();await revealMenu(p,'sync-menu');await p.locator('#syncPeriod').uncheck();
  const beforeGroup=await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')));
  await p.locator('#symbol').selectOption('ETH');
  const afterGroup=await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')));
  assert.deepEqual(afterGroup.panes.slice(0,4).map(x=>x.coin),['ETH','ETH',beforeGroup.panes[2].coin,beforeGroup.panes[3].coin]);
  assert.deepEqual(afterGroup.panes.map(x=>x.period),beforeGroup.panes.map(x=>x.period));
  await p.reload();await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4);
- await p.locator('#charts .pane').nth(2).locator('.paneHeader').click();assert.equal(await p.locator('#sync-group').inputValue(),'B');
- await p.locator('#charts .pane').nth(3).locator('.paneHeader').click();assert.equal(await p.locator('#sync-group').inputValue(),'none');
+ await p.locator('#charts .pane').nth(2).locator('.paneHeader').click({position:{x:15,y:10}});assert.equal(await p.locator('#sync-group').inputValue(),'B');
+ await p.locator('#charts .pane').nth(3).locator('.paneHeader').click({position:{x:15,y:10}});assert.equal(await p.locator('#sync-group').inputValue(),'none');
  console.log('history: 500→1000 bars, prior tail preserved, UTC jump visible; grouped symbol sync + independent periods + reload verified');
  assert.equal(errors.length,0);console.log('browser verified 13 types; raw vs HA, live update, independent panes, persisted settings and theme; 0 JS errors')
 }finally{await b.close();await new Promise(r=>server.close(r))}})().catch(e=>{console.error(e.stack);process.exitCode=1})

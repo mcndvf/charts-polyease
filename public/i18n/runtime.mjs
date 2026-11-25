@@ -35,17 +35,45 @@ export function initLocaleUI(){
  }
  for(const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt],optgroup[label]'))for(const attr of ['title','aria-label','placeholder','alt','label'])if(el.hasAttribute(attr))el.setAttribute(attr,t(el.getAttribute(attr)))
  document.title=t(document.title)
- const label=document.createElement('label');label.className='locale-selector'
- const select=document.createElement('select');select.id='site-language';select.setAttribute('aria-label',t('语言'))
- for(const [value,name] of [['en','English'],['zh-Hans','简体中文'],['zh-Hant','繁體中文']])select.add(new Option(name,value))
- select.value=locale
- select.onchange=()=>{
-  if(!LOCALES.includes(select.value)||select.value===locale)return
-  if(!confirm(t('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？'))){select.value=locale;return}
-  try{localStorage.setItem(localeKey,select.value)}catch{select.value=locale;return}
-  location.reload()
+ const label=document.createElement('div');label.className='locale-selector'
+ const toggle=document.createElement('button');toggle.type='button';toggle.id='site-language';toggle.value=locale
+ toggle.className='locale-toggle';toggle.title=t('语言');toggle.setAttribute('aria-label',t('语言'));toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','language-menu')
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg')
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('aria-hidden','true')
+ const globe=document.createElementNS(ns,'circle');globe.setAttribute('cx','12');globe.setAttribute('cy','12');globe.setAttribute('r','9')
+ const meridian=document.createElementNS(ns,'ellipse');meridian.setAttribute('cx','12');meridian.setAttribute('cy','12');meridian.setAttribute('rx','4');meridian.setAttribute('ry','9')
+ const equator=document.createElementNS(ns,'path');equator.setAttribute('d','M3 12h18');svg.append(globe,meridian,equator);toggle.append(svg)
+ const menu=document.createElement('div');menu.id='language-menu';menu.className='locale-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',t('语言'));menu.hidden=true
+ function close(restore=false){menu.hidden=true;toggle.setAttribute('aria-expanded','false');if(restore)toggle.focus()}
+ function open(){
+  menu.hidden=false;toggle.setAttribute('aria-expanded','true')
+  const rect=toggle.getBoundingClientRect(),width=menu.offsetWidth,height=menu.offsetHeight
+  menu.style.left=Math.max(6,Math.min(rect.right-width,innerWidth-width-6))+'px'
+  menu.style.top=(rect.bottom+height+8<=innerHeight?rect.bottom+6:Math.max(6,rect.top-height-6))+'px'
+  menu.querySelector('[aria-checked=true]')?.focus()
  }
- label.append(select);const header=document.querySelector('header');if(header)header.append(label);else (document.querySelector('main')??document.body).prepend(label)
+ for(const [value,name] of [['en','English'],['zh-Hans','简体中文'],['zh-Hant','繁體中文']]){
+  const item=document.createElement('button');item.type='button';item.dataset.locale=value;item.setAttribute('role','menuitemradio');item.setAttribute('aria-checked',String(value===locale));item.lang=value;item.textContent=name
+  if(value===locale){const mark=document.createElement('span');mark.textContent='✓';mark.setAttribute('aria-hidden','true');item.append(mark)}
+  item.onclick=()=>{close(true);if(value===locale)return
+   if(!confirm(t('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？')))return
+   try{localStorage.setItem(localeKey,value)}catch{return}
+   location.reload()
+  }
+  menu.append(item)
+ }
+ toggle.onclick=()=>menu.hidden?open():close(true)
+ label.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopPropagation();close(true);return}
+  if(e.key==='Tab'){close();return}
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+  e.preventDefault();if(menu.hidden){open();return}
+  const items=[...menu.querySelectorAll('button')],i=items.indexOf(document.activeElement)
+  items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus()
+ })
+ document.addEventListener('pointerdown',e=>{if(!label.contains(e.target))close()})
+ window.addEventListener('resize',()=>close())
+ label.append(toggle,menu);const header=document.querySelector('header');if(header)header.append(label);else (document.querySelector('main')??document.body).prepend(label)
 }
 export function configureChartLocale(k){
  if(locale==='zh-Hant')k.registerLocale('zh-TW',{time:'時間',open:'開盤',high:'最高',low:'最低',close:'收盤',volume:'成交量',change:'漲跌幅',turnover:'成交額'})

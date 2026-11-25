@@ -1,3 +1,4 @@
+import {chartPalette} from './chart-palette.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {tradeDrawing} from './drawing-catalog.mjs'
 import {EXTRA_DRAWINGS,extraSteps,shapeFigures} from './drawing-shapes.mjs'
@@ -65,10 +66,48 @@ export class ObservedView{
    this.end=clip(Math.round(index+(1-fraction)*this.capacity()),1,Math.max(1,this.rows.length))
    this.paint();this.emit('onZoom');this.emit('onVisibleRangeChange')
   },{passive:false})
-  this.canvas.addEventListener('pointerdown',e=>this.pointerDown(e))
-  this.canvas.addEventListener('pointermove',e=>this.pointerMove(e))
-  this.canvas.addEventListener('pointerup',e=>this.pointerUp(e))
-  this.canvas.addEventListener('pointercancel',()=>{this.drag=null})
+  // Touch uses the same viewport as mouse-wheel zoom; two fingers never drag an overlay.
+  const touches=new Map();let pinch=null,blocked=false
+  const draft=()=>[...this.overlays.values()].some(o=>o.isDrawing())
+  const distance=()=>{const [a,b]=touches.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+  const middle=()=>{const [a,b]=touches.values();return (a.x+b.x)/2-this.canvas.getBoundingClientRect().left}
+  this.canvas.addEventListener('pointerdown',e=>{
+   if(e.pointerType!=='touch'){this.pointerDown(e);return}
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(touches.size===1&&!blocked){this.pointerDown(e);return}
+   this.canvas.setPointerCapture(e.pointerId);blocked=true
+   if(this.drag?.overlay){this.drag.overlay.onPressedMoveEnd?.({overlay:this.drag.overlay})}
+   this.drag=null
+   if(touches.size===2&&!draft()){const x=middle();pinch={distance:Math.max(1,distance()),space:this.space,index:this.getVisibleRange().from+(x-this.left)/this.space}}
+  })
+  this.canvas.addEventListener('pointermove',e=>{
+   if(e.pointerType!=='touch'){this.pointerMove(e);return}
+   if(!touches.has(e.pointerId))return
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(pinch&&touches.size===2){
+    const x=middle(),fraction=(x-this.left)/Math.max(1,this.plotWidth)
+    this.space=clip(pinch.space*distance()/pinch.distance,PROFILE_TYPES.has(this.spec.type)?24:4,300)
+    this.end=clip(Math.round(pinch.index+(1-fraction)*this.capacity()),1,Math.max(1,this.rows.length));this.paint();this.emit('onZoom');this.emit('onVisibleRangeChange');return
+   }
+   if(!blocked)this.pointerMove(e)
+  })
+  const release=e=>{
+   if(e.pointerType!=='touch'){if(e.type==='pointercancel')this.drag=null;else this.pointerUp();return}
+   touches.delete(e.pointerId);if(blocked){pinch=null;if(!touches.size)blocked=false;this.drag=null;this.paint()}else if(e.type==='pointercancel')this.drag=null;else this.pointerUp()
+  }
+  this.canvas.addEventListener('pointerup',release)
+  this.canvas.addEventListener('pointercancel',release)
+  this.canvas.addEventListener('contextmenu',e=>{
+   const rect=this.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top
+   const distance=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,f=clip(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(x-a.x-f*dx,y-a.y-f*dy)}
+   for(const o of [...this.overlays.values()].reverse()){
+    if(!o.complete||o.visible===false||!o.onRightClick)continue
+    const points=o.points.map(p=>this.overlayPoint(p));if(!points.length||points.some(p=>!p))continue
+    // Exact anchors; native simple-line shapes also support their visible stroke.
+    const hit=points.some(p=>Math.hypot(x-p.x,y-p.y)<10)||o.name==='horizontalStraightLine'&&Math.abs(y-points[0].y)<7||o.name==='verticalStraightLine'&&Math.abs(x-points[0].x)<7||o.name==='segment'&&points.length===2&&distance(points[0],points[1])<7
+    if(hit){e.preventDefault();e.stopPropagation();o.onRightClick({overlay:o,pageX:e.pageX,pageY:e.pageY});return}
+   }
+  })
   this.canvas.addEventListener('pointerleave',()=>{if(!this.drag){this.hover=null;this.paint();this.changed?.()}})
   this.canvas.addEventListener('keydown',e=>{
    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();this.scrollByDistance(e.key==='ArrowLeft'?this.space:-this.space)}
@@ -90,7 +129,7 @@ export class ObservedView{
  scrollToDataIndex(index){this.end=clip(Math.round(index+this.capacity()/2),1,Math.max(1,this.rows.length));this.paint();this.emit('onScroll')}
  scrollByDistance(dx){this.end=clip(Math.round(this.end-dx/this.space),1,Math.max(1,this.rows.length));this.paint();this.emit('onScroll')}
  convertToPixel({dataIndex,value}){return {x:this.left+(dataIndex-this.getVisibleRange().from+.5)*this.space,y:value===undefined?undefined:this.y(value)}}
- setTheme(theme){this.theme=theme;this.paint()}
+ setTheme(theme,direction=this.direction??'standard'){this.theme=theme;this.direction=direction;this.paint()}
  resize(){
   const w=Math.max(1,this.root.clientWidth),h=Math.max(1,this.root.clientHeight),dpr=Math.min(2,devicePixelRatio||1)
   this.width=w;this.height=h;this.left=this.spec.side==='left'?70:4;this.plotWidth=Math.max(1,w-74);this.plotHeight=Math.max(1,h-27)
@@ -122,10 +161,10 @@ export class ObservedView{
   const first=this.rows[0],base=this.spec.indexBase??first?.close??first?.levels?.[0]?.low
   return this.spec.scale==='indexed100'&&base>0?fmt(p/base*100):this.spec.scale==='percentage'&&base>0?fmt((p/base-1)*100)+'%':fmt(p)
  }
- palette(){return this.theme==='light'?{bg:'#fff',grid:'#e3e9f1',fg:'#26374b',muted:'#65768c'}:{bg:'#10141d',grid:'#2b3544',fg:'#e2e8f2',muted:'#9aa9ba'}}
+ palette(){const p=chartPalette(this.theme,this.direction);return {...p,fg:p.text}}
  paint(){
   const c=this.ctx;if(!c||!this.width)return
-  const pal=this.palette(),up=this.spec.up??'#26a69a',down=this.spec.down??'#ef5350',{from,to}=this.getVisibleRange(),rows=this.rows.slice(from,to)
+  const pal=this.palette(),up=this.spec.up??pal.up,down=this.spec.down??pal.down,{from,to}=this.getVisibleRange(),rows=this.rows.slice(from,to)
   c.clearRect(0,0,this.width,this.height);c.fillStyle=pal.bg;c.fillRect(0,0,this.width,this.height)
   if(!rows.length){text(c,this.error??(candleProjection(this.spec)?uiText('等待已结束蜡烛 · 投影非真实成交'):uiText('等待真实逐笔成交 · 不生成缺失行情')),this.width/2,this.height/2,pal.muted,'center');return}
   const lows=rows.map(r=>bounds(r)[0]).filter(Number.isFinite),highs=rows.map(r=>bounds(r)[1]).filter(Number.isFinite)
@@ -186,16 +225,16 @@ export class ObservedView{
    const y1=this.y(b.low),y2=this.y(b.high),y=Math.min(y1,y2),h=Math.max(1,Math.abs(y2-y1))
    if(!b.sourceRefs.length)continue
    if(foot){
-    const cellWidth=width/2;c.globalAlpha=.25+.55*b.volume/max;c.fillStyle=b.knownDelta>=0?up:down;c.fillRect(x-width/2,y,width,h);c.globalAlpha=1
-    if(this.space>=70&&h>=11){text(c,fmt(b.sell),x-cellWidth/2,y+h/2,pal.fg,'center','10px system-ui');text(c,fmt(b.buy)+(b.unknown?' ?':''),x+cellWidth/2,y+h/2,pal.fg,'center','10px system-ui')}
+    const cellWidth=width/2;c.globalAlpha=.06+.18*b.volume/max;c.fillStyle=b.unknown>0||b.knownDelta===0?pal.unknown:b.knownDelta>0?up:down;c.fillRect(x-width/2,y,width,h);c.globalAlpha=1;const edge=b.unknown>0?pal.unknown:b.knownDelta>0?up:b.knownDelta<0?down:pal.muted;c.fillStyle=edge;c.fillRect(b.knownDelta>0?x+width/2-2:x-width/2,y,2,h)
+    if(this.space>=70&&h>=11){text(c,'−'+fmt(b.sell),x-cellWidth/2,y+h/2,pal.fg,'center','10px system-ui');text(c,'+'+fmt(b.buy)+(b.unknown?' ?':''),x+cellWidth/2,y+h/2,pal.fg,'center','10px system-ui')}
     if(b.buyStacked||b.sellStacked)line(c,x-width/2,y,x+width/2,y,b.buyStacked?up:down,2)
    }else{
-    c.fillStyle=this.spec.type==='tpo'?'#548bf599':'#26a69a99';c.fillRect(x-width/2,y,Math.max(1,width*b[key]/max),h)
+    c.fillStyle=(this.spec.type==='tpo'?pal.tpo:pal.volume)+'40';c.fillRect(x-width/2,y,Math.max(1,width*b[key]/max),h)
     if(this.space>90&&h>=12){const label=this.spec.type==='tpo'?b.subperiods.map(t=>{const i=Math.floor((t-row.timestamp)/(opts.subperiodMinutes*60000));return i<26?String.fromCharCode(65+i):i<52?String.fromCharCode(97+i-26):String(i+1)}).join(' '):fmt(b[key]);c.save();c.beginPath();c.rect(x-width/2,y,width,h);c.clip();text(c,label,x-width/2+4,y+h/2,pal.fg,'left','10px system-ui');c.restore()}
    }
   }
   const area=foot?row.volumeArea:this.spec.type==='tpo'?row.tpoArea:row.volumeArea
-  if(area){line(c,x-width/2,this.y(area.poc+opts.width/2),x+width/2,this.y(area.poc+opts.width/2),'#f2b84b',2);for(const level of [area.val,area.vah])line(c,x-width/2,this.y(level),x+width/2,this.y(level),'#548bf5',1,[3,2])}
+  if(area){line(c,x-width/2,this.y(area.poc+opts.width/2),x+width/2,this.y(area.poc+opts.width/2),pal.poc,2);for(const level of [area.val,area.vah])line(c,x-width/2,this.y(level),x+width/2,this.y(level),pal.va,1,[3,2])}
  }
  hovered(){
   const row=this.rows.find(r=>r.id===this.selection?.id);if(!row)return null
@@ -248,13 +287,13 @@ export class ObservedView{
    const points=o.points.map(p=>this.overlayPoint(p))
    if(o.preview)points.push({x:o.preview.x,y:o.preview.y})
    if(!points.length||points.some(p=>!p))continue
-   const col=o.styles?.line?.color??'#548bf5',width=o.styles?.line?.size??1,dash=o.styles?.line?.style==='dashed'?[4,3]:[]
+   const col=o.styles?.line?.color??pal.drawing,width=o.styles?.line?.size??1,dash=o.styles?.line?.style==='dashed'?[4,3]:[]
    if(o.name==='horizontalStraightLine')line(c,this.left,points[0].y,this.left+this.plotWidth,points[0].y,col,width,dash)
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
-    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,parameters:o.extendData?.parameters,color:col,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){
-     if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,f.styles?.size??width,dash)}
+    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,parameters:o.extendData?.parameters,color:col,palette:pal,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){
+     if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,f.styles?.size??width,f.styles?.style==='dashed'?(f.styles.dashedValue??[4,3]):f.styles?.style==='solid'?[]:dash)}
      if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,pal.fg)
     }
    }else if(points.length>1)line(c,points[0].x,points[0].y,points[1].x,points[1].y,col,width,dash)

@@ -1,3 +1,4 @@
+import {LAYOUT_COUNTS,validGeometry,validGroupSettings} from './multilayout.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {validDrawingParameters} from './drawing-catalog.mjs'
 import {validPineSetting} from './workspace-pine.mjs'
@@ -79,8 +80,8 @@ function paneSchema(pane) {
 }
 
 function validCore(value) {
-  return fields(value, ['layout', 'watch', 'panes', 'theme', ...syncKeys]) &&
-    [1, 2, 4, 8, 16].includes(value.layout) && list(value.watch, 4096, symbol) &&
+  return fields(value, ['layout', 'watch', 'panes', 'theme','layoutGeometry','syncGroups', ...syncKeys]) &&
+    LAYOUT_COUNTS.includes(value.layout) && (value.layoutGeometry===undefined||validGeometry(value.layout,value.layoutGeometry)) && (value.syncGroups===undefined||validGroupSettings(value.syncGroups)) && list(value.watch, 4096, symbol) &&
     list(value.panes, 16, paneSchema) && value.panes.length >= value.layout &&
     ['dark', 'light'].includes(value.theme) &&
     syncKeys.every(key => {

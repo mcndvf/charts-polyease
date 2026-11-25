@@ -1,0 +1,48 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
+(async()=>{const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
+ const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(8000);
+ await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})});
+ await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}));
+ await p.route('**/vendor/klinecharts.min.js',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})});
+
+ await p.goto(origin);await p.locator('#welcome-connect').click();
+ const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')));
+ const ready=()=>p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane .canvas')].every(el=>window.__charts.get(el)?.getDataList().length===500));
+ async function layout(task,shape,count){await p.locator('#layout-designer').click();const sel=p.locator('#dialogBody select');await sel.nth(0).selectOption(task);if(task==='current'&&count)await sel.nth(1).selectOption(String(count));await sel.nth(2).selectOption(shape);await p.locator('#confirm').click();await p.waitForTimeout(250)}
+ await ready();await layout('timeframes','grid');await ready();
+ assert.deepEqual((await state()).panes.slice(0,4).map(x=>[x.coin,x.period]),[['BTC','1d'],['BTC','4h'],['BTC','1h'],['BTC','15m']]);
+ const header=p.locator('#charts .paneHeader');
+ await header.nth(1).locator('.pane-period').selectOption('5m');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['1d','5m','1h','15m']);
+ await header.nth(2).locator('.pane-group').selectOption('B');await header.nth(3).locator('.pane-group').selectOption('B');
+ const sync=p.locator('#sync-menu');await sync.locator('summary').click();await p.locator('#syncSymbol').uncheck();await p.locator('#syncPeriod').check();await sync.locator('summary').click();
+ await header.nth(2).locator('.pane-period').selectOption('4h');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.period),['1d','5m','4h','4h']);
+ await header.nth(0).click({position:{x:2,y:2}});await p.locator('#symbol').selectOption('ETH');await ready();assert.deepEqual((await state()).panes.slice(0,4).map(x=>x.coin),['ETH','ETH','BTC','BTC']);
+ await layout('current','main-left',4);await p.locator('#layout-view').selectOption('fit');await ready();
+ const before=await state();await p.evaluate(()=>window.__beforeCharts=[...document.querySelectorAll('#charts .canvas')].map(el=>window.__charts.get(el)));
+ const sep=p.locator('.split-column').first(),r=await sep.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();await p.mouse.move(r.x+r.width/2+70,r.y+r.height/2,{steps:8});await p.mouse.up();
+ assert.ok((await state()).layoutGeometry.columns[0]>.64);const resized=(await state()).layoutGeometry.columns;
+ await header.nth(2).locator('.pane-more').click();await p.locator('#chart-context').getByRole('menuitem',{name:'设为主图',exact:true}).click();
+ assert.equal((await state()).layoutGeometry.order[0],2);
+ const boxes=await p.locator('#charts .pane').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}));assert.ok(boxes[2].w>boxes[0].w&&boxes[2].h>boxes[0].h);
+ await header.nth(1).locator('.pane-reorder').dragTo(header.nth(3));assert.deepEqual((await state()).layoutGeometry.order,[2,3,0,1]);
+ await header.nth(2).locator('.pane-focus').click();assert.equal(await p.locator('#charts .pane:visible').count(),1);await p.locator('#focus-restore').click();assert.equal(await p.locator('#charts .pane:visible').count(),4);
+ assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#charts .canvas')].every((el,i)=>window.__charts.get(el)===window.__beforeCharts[i])));
+ assert.deepEqual((await state()).panes,before.panes);assert.deepEqual((await state()).layoutGeometry.columns,resized);
+ await p.locator('#latest-all').click();
+ await p.screenshot({path:'/tmp/charts-multilayout-main.png'});
+ await p.locator('#layout-view').selectOption('scroll');
+ const measure=()=>p.locator('#charts .pane').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})));
+ const sizesBefore=await measure(),handle=p.locator('#charts .pane').nth(2).locator('.pane-resize');await handle.scrollIntoViewIfNeeded();
+ const h=await handle.boundingBox();await p.mouse.move(h.x+h.width/2,h.y+h.height/2);await p.mouse.down();await p.mouse.move(h.x+h.width/2+80,h.y+h.height/2+55,{steps:8});await p.mouse.up();
+ const sizesAfter=await measure();assert.ok(sizesAfter[2].width>sizesBefore[2].width&&sizesAfter[2].height>sizesBefore[2].height);for(const i of [0,1,3])assert.deepEqual(sizesAfter[i],sizesBefore[i]);
+ assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#charts .canvas')].every((el,i)=>window.__charts.get(el)===window.__beforeCharts[i])));
+ await p.locator('#layout-view').selectOption('fit');await p.locator('#layout-view').selectOption('scroll');assert.deepEqual(await measure(),sizesAfter);console.log('independent desktop size',JSON.stringify({before:sizesBefore[2],after:sizesAfter[2],otherSizesUnchanged:true}));
+ await p.locator('#watch-toggle').click();assert.equal(await p.locator('.watch').isVisible(),false);await p.locator('#watch-toggle').click();assert.equal(await p.locator('.watch').isVisible(),true);
+ await p.locator('#layout-view').selectOption('fit');
+ const saved=await state();await p.reload();await p.locator('#layout-designer').waitFor();assert.deepEqual((await state()).layoutGeometry,saved.layoutGeometry);assert.deepEqual((await state()).syncGroups,saved.syncGroups);
+ await p.setViewportSize({width:390,height:844});await p.locator('#layout-view').selectOption('auto');await p.waitForTimeout(250);assert.equal(await p.locator('#charts .pane:visible').count(),1);assert.equal(await p.locator('#chart-tabs button').count(),4);await p.locator('#chart-tabs button').nth(1).click();assert.equal(await p.locator('#charts .pane:visible').count(),1);await p.locator('#layout-view').selectOption('scroll');await p.waitForTimeout(250);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const mobile=await p.locator('#charts .pane').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));assert.ok(mobile.every(x=>x>=380));
+ const resize=p.locator('#charts .pane:visible .pane-resize').first();await resize.scrollIntoViewIfNeeded();const rb=await resize.boundingBox(),beforeHeight=await resize.locator('..').evaluate(e=>e.getBoundingClientRect().height);await p.mouse.move(rb.x+rb.width/2,rb.y+rb.height/2);await p.mouse.down();await p.mouse.move(rb.x+rb.width/2,rb.y+rb.height/2+65,{steps:8});await p.mouse.up();assert.ok(await resize.locator('..').evaluate(e=>e.getBoundingClientRect().height)>beforeHeight);assert.ok(Object.values((await state()).layoutGeometry.sizes).some(s=>s.height>beforeHeight));
+ await p.screenshot({path:'/tmp/charts-multilayout-scroll.png'});
+ await p.locator('#layout').selectOption('3');assert.equal(await p.locator('#charts .pane').count(),3);await p.locator('#layout').selectOption('6');assert.equal(await p.locator('#charts .pane').count(),6);await p.locator('#layout').selectOption('16');assert.equal(await p.locator('#charts .pane').count(),16);
+ assert.deepEqual(errors,[]);console.log('PASS multi-timeframe preset, independent per-group sync, resized main layout, drag swap, primary action, focus/restore without recreating instances, persistence, mobile, arbitrary 1–16 count',JSON.stringify({boxes,resized,mobile,errors}));
+ }finally{await b.close();await new Promise(r=>server.close(r))}})().catch(e=>{console.error(e.stack);process.exitCode=1})

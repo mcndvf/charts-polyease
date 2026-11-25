@@ -1,0 +1,22 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {chartPalette,contrast,DIRECTION_PALETTES,effectiveColors,nativePaletteStyles} from '../public/chart-palette.mjs'
+import {rendererStyles} from '../public/chart-types.mjs'
+test('all six default themes have readable text and visible essential colors',()=>{
+ for(const theme of ['dark','light'])for(const direction of DIRECTION_PALETTES){
+  const p=chartPalette(theme,direction)
+  for(const bg of [p.bg,p.panel])for(const c of [p.text,p.muted,p.accent])assert.ok(contrast(c,bg)>=4.5,theme+' text '+c)
+  for(const c of [p.up,p.down,p.poc,p.va,p.drawing,p.risk,p.reward,...p.series])assert.ok(contrast(c,p.bg)>=3,theme+' graphical '+c)
+  for(const c of [p.up,p.down,p.muted])assert.ok(contrast(p.label,c)>=4.5,theme+' label '+c)
+  const blend=(a,b,t)=>'#'+a.slice(1).match(/../g).map((x,i)=>Math.round(parseInt(x,16)*t+parseInt(b.slice(i*2+1,i*2+3),16)*(1-t)).toString(16).padStart(2,'0')).join('')
+  for(const tint of [p.up,p.down,p.unknown,p.volume,p.tpo])assert.ok(contrast(p.text,blend(tint,p.bg,.25))>=4.5,theme+' profile text')
+ }
+})
+test('direction presets and semantic risk/reward are independent; custom chart colors are preserved',()=>{
+ const p=chartPalette('dark'),r=chartPalette('dark','reversed'),b=chartPalette('dark','blue-orange')
+ assert.equal(r.up,p.down);assert.equal(r.down,p.up);assert.equal(r.risk,p.risk);assert.equal(b.up,p.blue);assert.equal(b.down,p.orange);assert.equal(b.reward,p.reward)
+ const spec={type:'area',scale:'normal',side:'right',reverse:false,up:'#123456',line:'#abc123'},original=structuredClone(spec)
+ const e=effectiveColors(spec,b);assert.equal(e.up,spec.up);assert.equal(e.line,spec.line);assert.equal(e.down,b.down);assert.deepEqual(spec,original)
+ assert.equal(rendererStyles(e).candle.area.backgroundColor[0].color,'#abc12333')
+ const style=nativePaletteStyles(p);assert.equal(style.overlay.line.color,p.drawing);assert.equal(style.indicator.lines.length,6);assert.ok(style.indicator.lines.some(x=>x.style==='dashed'))
+})

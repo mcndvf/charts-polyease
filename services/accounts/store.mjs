@@ -10,6 +10,13 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS accounts (
       id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, salt BLOB NOT NULL, password BLOB NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS wallet_identities (
+      address TEXT PRIMARY KEY, account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS wallet_challenges (
+      nonce TEXT PRIMARY KEY, address TEXT NOT NULL, message TEXT NOT NULL, expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS wallet_challenge_expiry ON wallet_challenges(expires);
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL
     ) STRICT;
@@ -24,13 +31,19 @@ export function openStore(path) {
   const expireSessions = db.prepare('DELETE FROM sessions WHERE expires <= ?')
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?')
   const getSession = db.prepare(`
-    SELECT accounts.id, accounts.username FROM sessions
-    JOIN accounts ON accounts.id = sessions.account_id WHERE token = ? AND expires > ?
+    SELECT accounts.id, accounts.username, wallet_identities.address AS address FROM sessions
+    JOIN accounts ON accounts.id = sessions.account_id LEFT JOIN wallet_identities ON wallet_identities.account_id=accounts.id WHERE token = ? AND expires > ?
   `)
   const getWorkspace = db.prepare('SELECT revision, json FROM workspaces WHERE account_id = ?')
   const createWorkspace = db.prepare('INSERT INTO workspaces VALUES (?, 1, ?) ON CONFLICT DO NOTHING')
   const updateWorkspace = db.prepare('UPDATE workspaces SET revision = revision + 1, json = ? WHERE account_id = ? AND revision = ?')
 
+  const walletAccount=db.prepare('SELECT account_id FROM wallet_identities WHERE address=?')
+  const insertWallet=db.prepare('INSERT INTO wallet_identities VALUES (?,?)')
+  const issueChallenge=db.prepare('INSERT INTO wallet_challenges VALUES (?,?,?,?)')
+  const pruneChallenges=db.prepare('DELETE FROM wallet_challenges WHERE expires<=?')
+  const consumeChallenge=db.prepare('DELETE FROM wallet_challenges WHERE nonce=? RETURNING address,message,expires')
+  const challengeCount=db.prepare('SELECT count(*) AS n FROM wallet_challenges')
   const referenceAlerts=attachReferenceAlerts(db)
   return {
     referenceAlerts,
@@ -40,6 +53,22 @@ export function openStore(path) {
       return result.changes === 1 ? Number(result.lastInsertRowid) : null
     },
     account: username => getAccount.get(username),
+    walletAccount(address,salt,disabledPassword){
+      // Namespace is outside the legacy username grammar. The wallet mapping is unique
+      // and never linked based on a claimed address or an existing username.
+      db.exec('BEGIN IMMEDIATE')
+      try{
+        let id=walletAccount.get(address)?.account_id
+        if(id===undefined){const r=insertAccount.run('wallet:'+address,salt,disabledPassword);id=Number(r.lastInsertRowid);insertWallet.run(address,id)}
+        db.exec('COMMIT');return Number(id)
+      }catch(e){db.exec('ROLLBACK');throw e}
+    },
+    issueWalletChallenge(nonce,address,message,expires,now){
+      pruneChallenges.run(now)
+      if(challengeCount.get().n>=4096)return false
+      issueChallenge.run(nonce,address,message,expires);return true
+    },
+    consumeWalletChallenge(nonce){return consumeChallenge.get(nonce)},
     startSession: (token, account, now, ttl) => {
       expireSessions.run(now)
       insertSession.run(token, account, now + ttl)

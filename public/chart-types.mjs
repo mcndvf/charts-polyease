@@ -20,7 +20,7 @@ export function rendererStyles(s){
  const bar={};
  for(const [dir,col] of [['up',s.up],['down',s.down]])if(col){bar[dir+'Color']=col;bar[dir+'BorderColor']=col;bar[dir+'WickColor']=col}
  if(custom)for(const dir of ['up','down','noChange'])for(const part of ['Color','BorderColor','WickColor'])bar[dir+part]='transparent';
- return {candle:{type,bar,area:{value:'close',smooth:false,lineColor:s.line??'#548bf5',backgroundColor:s.type==='area'?[{offset:0,color:'#548bf544'},{offset:1,color:'#548bf500'}]:'transparent',point:{show:false}}},yAxis:{type:s.scale==='indexed100'?'normal':s.scale,position:s.side,reverse:s.reverse}};
+ return {candle:{type,bar,area:{value:'close',smooth:false,lineColor:s.line??'#548bf5',backgroundColor:s.type==='area'?[{offset:0,color:(s.line??'#548bf5')+'33'},{offset:1,color:(s.line??'#548bf5')+'00'}]:'transparent',point:{show:false}}},yAxis:{type:s.scale==='indexed100'?'normal':s.scale,position:s.side,reverse:s.reverse}};
 }
 export function heikinRow(r,prev,interval,withRaw=false){
  if(prev&&r.timestamp-prev.timestamp!==interval)prev=undefined

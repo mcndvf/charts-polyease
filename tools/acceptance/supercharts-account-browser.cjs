@@ -13,6 +13,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const v=await a.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
   v.panes[0].pine=[{name:'fixture live',source:'//@version=6\nindicator("fixture")\nplot(close)',mode:'indicator',placement:'main',input:'raw',auto:true}]
   v.panes[0].drawingsByMarket={'HYPERLIQUID:PERP:BTC:USD:TRADE':[{id:'fixture-wave',name:'PE_ElliottImpulse',points:Array.from({length:6},(_,i)=>({timestamp:10000+i*3600000,value:100+i}))}]}
+  const {defaultGeometry}=await import('file://'+path.resolve('public/multilayout.mjs'))
+  v.layout=3;v.panes=[v.panes[0],{...structuredClone(v.panes[0]),coin:'ETH',syncGroup:'B'},{...structuredClone(v.panes[0]),coin:'SOL',syncGroup:'none'}];v.panes[0].syncGroup='A'
+  v.layoutGeometry={...defaultGeometry(3,'main-left'),order:[1,0,2],view:'scroll',sizes:{0:{width:550,height:650}}};v.syncGroups={A:{syncSymbol:false},B:{syncPeriod:true}}
   await a.evaluate(v=>localStorage.setItem('charts-v1',JSON.stringify(v)),v)
   await signIn(a,'register');await a.locator('#save').click();await waitStatus(a,'已保存版本 1')
   await signIn(z,'login');z.once('dialog',d=>d.accept());await z.locator('#load').click();await waitStatus(z,'已加载版本 1')
@@ -25,6 +28,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   assert.equal(await z.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')).theme),'light')
   a.once('dialog',d=>d.accept());await a.locator('#load').click();await waitStatus(a,'已加载版本 2')
   assert.equal(await a.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')).theme),'light')
-  assert.deepEqual(errors,[]);console.log('PASS: actual two browser contexts, chart/Pine/multi-anchor drawings, version 1→2, stale save conflict, cancel replacement and restore')
+  assert.deepEqual(errors,[]);console.log('PASS: actual two browser contexts, chart/Pine/multi-anchor drawings, layout geometry and sync groups, version 1→2, stale save conflict, cancel replacement and restore')
  }finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})

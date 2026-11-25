@@ -14,12 +14,29 @@ Independent analysis terminal. No order execution and no existing PolyEase servi
 ## Self-hosted usage
 Node 24+; npm ci; npm test; node services/alerts/server.mjs. Loopback only. Data acquisition off by default. Set CHARTS_ALERTS_HL_ENABLED=1 only for permitted self-hosted use; configure delivery explicitly according to services/alerts/README.md. Never publish private snapshots or trading credentials. Source access free does not imply redistribution rights.
 
+## Public service scope
+
+The public site serves independent market data and chart workflows, wallet
+login and explicitly saved workspaces. It does not require any Mac mini
+snapshot, internal wallet pool, Stability, Alpha, chain-flow or private
+collector export. The retired pages are preserved as source under
+`local-only/pages/`, outside the web root. Historical descriptions of these
+pages below refer to the local tools, not the public service. Shared parsing
+engines remain available for supported user-owned browser imports and local
+CLI tools; no private dataset is published. User-owned imports are processed
+in the browser, not uploaded to the server. The public data gateway exposes
+only its existing permitted sources.
+
 ## Local account and workspace sync
 
 Run `node services/accounts/server.mjs` with Node 24 and open
 `http://127.0.0.1:8789/`. The service is a separate process and binds only to
-`127.0.0.1`. Choose **账户与同步** from the chart to register or sign in, then
-press save or load. The public deployment uses an explicit HTTPS reverse proxy mode. A static-only installation requires the separate account service for sync.
+`127.0.0.1`. Choose **钱包登录与同步** from the chart, select a browser wallet, sign the
+EIP-4361 login message, then press save or load. The same verified EOA signer
+address is the identity used by PolyEase; Charts issues its own domain-bound
+session and stores workspaces separately. Polygon (137) is the default SIWE
+chain. Existing password accounts remain accessible; production password
+registration is disabled. WalletConnect pairing is not part of this increment. The public deployment uses an explicit HTTPS reverse proxy mode. A static-only installation requires the separate account service for sync.
 
 Each account has one workspace. Sync handles only the browser's `charts-v1`
 chart workspace (up to 256 KiB), including layouts, watchlists, themes, indicators,
@@ -61,7 +78,7 @@ The project is a working increment, not full Premium/Ultimate equivalence. Publi
 
 ## Public reverse proxy deployment
 
-The account service accepts `NODE_ENV=production` and `CHARTS_ACCOUNTS_PUBLIC_ORIGIN=https://<your-site>` behind a trusted HTTPS reverse proxy. Bind only loopback, forward the exact public Host, and overwrite X-Charts-Client-IP with the trusted proxy-resolved client IP. Never expose the backend port directly. The public service stores only credentials hashed with scrypt, sessions, and user-selected chart workspaces.
+The account service accepts `NODE_ENV=production` and `CHARTS_ACCOUNTS_PUBLIC_ORIGIN=https://<your-site>` behind a trusted HTTPS reverse proxy. Bind only loopback, forward the exact public Host, and overwrite X-Charts-Client-IP with the trusted proxy-resolved client IP. Never expose the backend port directly. The public service stores verified wallet addresses, short-lived single-use SIWE challenges, sessions, user-selected chart workspaces, and legacy password hashes. The two sites do not share session cookies or trading permissions.
 
 The ECB reference-data gateway is available with `CHARTS_ECB_ENABLED=1 node services/data/gateway.mjs`. It serves only the seven fixed ECB-published daily reference series, validates source and public status, preserves raw CSV and all metadata, caches for one hour and provides provenance headers. Other sources are not enabled. Reverse proxy /gateway/ to its loopback port 8797. Source: ECB statistics; reference rates are informational, not executable prices.
 
