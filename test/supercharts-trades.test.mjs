@@ -139,3 +139,24 @@ test('fixed range profile counts only true selected trades, direction and volume
  assert.equal(a.levels[1].unknown,5);assert.equal(a.levels[1].delta,null)
  assert.equal(fixedRangeVolumeProfile(trades,{start:5000,end:6000}).tradeCount,0)
 })
+
+// Hand-calculated endpoints, not a comparison against another call to the
+// transformation implementation. Projection stages are not trade facts.
+test('event chart numeric endpoint matrix for trade and completed close projection',()=>{
+ const path=[100,106,103,98,104,110]
+ const trades=path.map((price,i)=>t(i+1,price,'B',1,i*60000))
+ const candles=path.map((price,i)=>({timestamp:i*60000,closeTime:(i+1)*60000-1,open:price,high:price,low:price,close:price,volume:1}))
+ const expected={
+  renko:[[100,102],[102,104],[104,106],[104,102],[102,100],[100,98],[100,102],[102,104],[104,106],[106,108],[108,110]],
+  range:[[100,102],[102,104],[104,106],[106,104],[104,102],[102,100],[100,98],[98,100],[100,102],[102,104],[104,106],[106,108],[108,110]],
+  kagi:[[100,106],[106,98]],
+  pnf:[[100,106],[104,98]],
+  linebreak:[[100,106],[106,98],[98,110]]
+ }
+ for(const [mode,values] of Object.entries(expected)){
+  const options={mode,box:2,tickSize:1,reversal:3,lineCount:2}
+  const pairs=rows=>rows.filter(x=>x.confirmed).map(x=>[x.open,x.close])
+  assert.deepEqual(pairs(eventBars(trades,options)),values,mode+' trades')
+  assert.deepEqual(pairs(candleEventBars(candles,{...options,coin:'BTC',interval:60000,now:360000,sourceMode:'close'})),values,mode+' close')
+ }
+})

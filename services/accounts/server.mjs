@@ -26,7 +26,7 @@ const routes = new Map([
   ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
-  'app.js', 'style.css', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
+  'app.js', 'style.css', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
   'workspace.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',

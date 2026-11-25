@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 export const INDICATOR_VERSION = '1.6.0'
 
 const definition = (kind, title, params, max, min = 1) =>
@@ -50,12 +51,12 @@ const configFor = name => Object.hasOwn(indicatorDefinitions, name) ? indicatorD
 
 export function indicatorParams(name, params) {
   const config = configFor(name)
-  if (!config) throw new Error(`未知共享指标 ${name}`)
+  if (!config) throw new Error(uiFormat`未知共享指标 ${name}`)
   const values = params ?? config.params
   if (!Array.isArray(values) || values.length < config.min || values.length > config.max ||
       !values.every(amount) || (config.kind === 'macd' && values[0] >= values[1]) ||
       (config.kind === 'sar' && (values[0] > values[2] || values[1] > values[2] || values[2] > 100))) {
-    throw new Error(`${config.title} 参数无效`)
+    throw new Error(uiFormat`${config.title} 参数无效`)
   }
   return values
 }
@@ -434,7 +435,7 @@ export function indicatorFields(name, params) {
 export function chartIndicator(setting, strict = false) {
   const config = configFor(setting.name)
   if (!config) {
-    if (strict && !setting.calcParams?.every(amount)) throw new Error('指标参数无效')
+    if (strict && !setting.calcParams?.every(amount)) throw new Error(uiText('指标参数无效'))
     return setting.name === 'KLINE_SMA' ? { ...setting, name: 'SMA' } : setting
   }
   let calcParams
@@ -467,15 +468,15 @@ export function instanceIndicatorRows(rows,name,params,interval,source='displaye
  const input=source==='raw'?rows.map(row=>row.rawCandle??row):rows
  if(name!=='KLINE_SMA')return calculateIndicator(input,name,params,interval)
  const [n,m]=params??[12,2]
- if(!amount(n)||!amount(m)||m>n+1)throw Error('KLine SMA 参数无效')
+ if(!amount(n)||!amount(m)||m>n+1)throw Error(uiText('KLine SMA 参数无效'))
  let sum=0,sma=0
  return input.map((r,i)=>{sum+=r.close;if(i<n-1)return {};sma=i===n-1?sum/n:(r.close*m+sma*(n-m+1))/(n+1);return {sma}})
 }
 export function registerSharedInstance(k,name,alias,{interval,source='displayed'}={}){
  const config=configFor(name)
- if(!config&&name!=='KLINE_SMA')throw Error('未知指标 '+name)
+ if(!config&&name!=='KLINE_SMA')throw Error(uiText('未知指标 ')+name)
  const kind=config?.kind,params=config?.params??[12,2]
- k.registerIndicator({name:alias,shortName:(config?.title??'KLine SMA')+' · '+(source==='raw'?'原始':'显示'),calcParams:[...params],
+ k.registerIndicator({name:alias,shortName:(config?.title??'KLine SMA')+' · '+(source==='raw'?uiText('原始'):uiText('显示')),calcParams:[...params],
   precision:kind==='volume'?2:6,shouldFormatBigNumber:kind==='volume',
   figures:kind?figures(kind,params):[{key:'sma',title:'SMA: ',type:'line'}],
   ...(kind?{regenerateFigures:p=>figures(kind,p)}:{}),

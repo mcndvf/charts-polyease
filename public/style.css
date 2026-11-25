@@ -44,3 +44,5 @@
 .independent-axis{position:relative;width:66px;flex:none;border-left:1px solid var(--line);font-size:10px;background:var(--bg);overflow:hidden}
 .independent-axis b{position:absolute;top:0;left:3px;font-size:10px}
 .independent-axis span{position:absolute;left:3px;transform:translateY(-50%);white-space:nowrap}
+
+.locale-selector{margin-inline-start:auto;white-space:nowrap;flex-shrink:0}.locale-selector select{max-width:135px}

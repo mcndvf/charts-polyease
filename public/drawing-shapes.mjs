@@ -1,11 +1,12 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {TECHNICAL_DRAWINGS,technicalSteps,technicalFigures} from './drawing-catalog.mjs'
 import {fixedRangeVolumeProfile} from './supercharts-trades.mjs'
 // Geometry and measurements in real chart coordinates; position plans are
 // annotations only and never route orders.
 export const EXTRA_DRAWINGS=Object.freeze({
- PE_Rectangle:'矩形',PE_Ellipse:'椭圆',PE_Triangle:'三角形',
- PE_PriceRange:'价格测量',PE_TimeRange:'时间测量',PE_DatePriceRange:'时间/价格测量',
- PE_LongPlan:'多头交易计划',PE_ShortPlan:'空头交易计划',PE_FibExtension:'斐波那契扩展',PE_VolumeProfile:'固定范围成交量轮廓（逐笔）',...TECHNICAL_DRAWINGS
+ PE_Rectangle:uiText('矩形'),PE_Ellipse:uiText('椭圆'),PE_Triangle:uiText('三角形'),
+ PE_PriceRange:uiText('价格测量'),PE_TimeRange:uiText('时间测量'),PE_DatePriceRange:uiText('时间/价格测量'),
+ PE_LongPlan:uiText('多头交易计划'),PE_ShortPlan:uiText('空头交易计划'),PE_FibExtension:uiText('斐波那契扩展'),PE_VolumeProfile:uiText('固定范围成交量轮廓（逐笔）'),...TECHNICAL_DRAWINGS
 })
 export const extraSteps=name=>technicalSteps(name)??(['PE_Triangle','PE_LongPlan','PE_ShortPlan','PE_FibExtension'].includes(name)?3:2)
 const fmt=x=>Number.isFinite(x)?Number(x.toPrecision(8)).toString():'—'
@@ -27,11 +28,11 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
   const {trades=[],interval=0,width=1,yAxis}=context
   const start=name==='PE_AnchoredProfile'?p?.timestamp:Math.min(p?.timestamp,q?.timestamp),end=name==='PE_AnchoredProfile'?trades.at(-1)?.time:Math.max(p?.timestamp,q?.timestamp)+Math.max(0,interval-1)
   if(!Number.isSafeInteger(start)||!yAxis)return []
-  if(!Number.isSafeInteger(end)||end<start)return [T(a.x+3,18,'无观察成交 · 不推算成交量')]
+  if(!Number.isSafeInteger(end)||end<start)return [T(a.x+3,18,uiText('无观察成交 · 不推算成交量'))]
   let profile
-  try{profile=fixedRangeVolumeProfile(trades,{start,end,width})}catch(e){return [T(Math.min(a.x,b.x)+3,18,e.message)]}
+  try{profile=fixedRangeVolumeProfile(trades,{start,end,width,valueAreaFraction:(context.parameters?.valueArea??70)/100})}catch(e){return [T(Math.min(a.x,b.x)+3,18,e.message)]}
   const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),w=Math.max(20,right-left)
-  if(!profile.tradeCount)return [T(left+3,18,'无观察成交 · 不推算成交量')]
+  if(!profile.tradeCount)return [T(left+3,18,uiText('无观察成交 · 不推算成交量'))]
   const max=Math.max(...profile.levels.map(x=>x.volume))
   for(const bin of profile.levels){if(!bin.volume)continue
    const y=yAxis.convertToPixel((bin.low+bin.high)/2)
@@ -42,7 +43,7 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
   for(const [price,color] of [[va.poc+width/2,'#f2b84b'],[va.val,'#26a69a'],[va.vah,'#26a69a']]){
    const y=yAxis.convertToPixel(price);result.push(L([{x:left,y},{x:right,y}],{color}))
   }
-  result.push(T(left+3,18,'观察量 '+fmt(va.total)+' · '+profile.tradeCount+' 笔 · POC '+fmt(va.poc)+' · 不代表完整覆盖'))
+  result.push(T(left+3,18,uiText('观察量 ')+fmt(va.total)+' · '+profile.tradeCount+uiText(' 笔 · POC ')+fmt(va.poc)+uiText(' · 不代表完整覆盖')))
   return result
  }
  if(name==='PE_Rectangle')return [L(rect(a,b))]
@@ -53,7 +54,7 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
  if(name==='PE_Triangle')return [L(c?[a,b,c,a]:[a,b])]
  if(name==='PE_FibExtension'){
   if(!c)return [L([a,b])]
-  for(const f of [0,.618,1,1.272,1.618,2,2.618]){
+  for(const f of context.parameters?.ratios??[0,.618,1,1.272,1.618,2,2.618]){
    const price=r?.value+(q?.value-p?.value)*f
    const y=context.yAxis&&Number.isFinite(price)?context.yAxis.convertToPixel(price):c.y+(b.y-a.y)*f
    result.push(L([{x:c.x,y},{x:bounding.width,y}]),T(c.x+3,y,fmt(f)))
@@ -65,14 +66,14 @@ export function shapeFigures(name,coordinates,points=[],bounding={width:0,height
   const end=Math.max(a.x,b.x,c.x),right=end===a.x?end+30:end
   result.push(L([{x:a.x,y:a.y},{x:right,y:a.y}]),L(rect(a,{x:right,y:b.y}),{color:'#ef5350'}),L(rect(a,{x:right,y:c.y}),{color:'#26a69a'}))
   const plan=positionPlan(name,p?.value,q?.value,r?.value)
-  result.push(T(a.x+4,a.y,plan?'R:R '+fmt(plan.ratio)+' · 风险 '+fmt(plan.risk)+' · 收益 '+fmt(plan.reward):'无效止损/目标方向'))
+  result.push(T(a.x+4,a.y,plan?'R:R '+fmt(plan.ratio)+uiText(' · 风险 ')+fmt(plan.risk)+uiText(' · 收益 ')+fmt(plan.reward):uiText('无效止损/目标方向')))
   return result
  }
  const price=Number.isFinite(p?.value)&&Number.isFinite(q?.value)?q.value-p.value:null
  const percent=price!==null&&p.value!==0?100*price/p.value:null
  const duration=Number.isFinite(p?.timestamp)&&Number.isFinite(q?.timestamp)?Math.abs(q.timestamp-p.timestamp):null
  const priceLabel='Δ '+fmt(price)+' ('+fmt(percent)+'%)'
- const timeLabel=duration===null?'时间 —':duration>=86400000?fmt(duration/86400000)+' 日':duration>=3600000?fmt(duration/3600000)+' 小时':fmt(duration/60000)+' 分钟'
+ const timeLabel=duration===null?uiText('时间 —'):duration>=86400000?fmt(duration/86400000)+uiText(' 日'):duration>=3600000?fmt(duration/3600000)+uiText(' 小时'):fmt(duration/60000)+uiText(' 分钟')
  if(name==='PE_PriceRange')return [L([a,{x:a.x,y:b.y},b]),T(a.x+4,(a.y+b.y)/2,priceLabel)]
  if(name==='PE_TimeRange')return [L([a,{x:b.x,y:a.y},b]),T((a.x+b.x)/2,a.y,timeLabel)]
  if(name==='PE_DatePriceRange')return [L(rect(a,b)),T(a.x+4,a.y,priceLabel+' · '+timeLabel)]

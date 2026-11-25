@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {loadArchive} from './archive/engine.mjs'
 import {canonicalTrades,tradeSnapshot,verifySnapshotEvidence} from './supercharts-trades.mjs'
 import {validChartSpec} from './chart-types.mjs'
@@ -9,27 +10,27 @@ export async function verifiedTradeSegment(raw,coin){
  let snapshot
  if(parsed.payload_json){
   const a=await loadArchive(parsed)
-  if(a.payload.coin!==coin)throw Error('归档市场不匹配')
+  if(a.payload.coin!==coin)throw Error(uiText('归档市场不匹配'))
   snapshot=await tradeSnapshot(a.payload.records.filter(r=>r.kind==='trade').map(r=>({...r.data,receivedAt:r.received})),{source:'validated local observed archive',archiveHash:a.hash,segmentId:a.hash,start:a.payload.start_ms,end:a.payload.end_ms,disconnect:a.payload.end_reason!=='duration'})
  }else{
   snapshot=await tradeSnapshot(parsed.trades,parsed.coverage)
-  if(parsed.schema!==snapshot.schema||parsed.sha256!==snapshot.sha256)throw Error('快照哈希不匹配')
+  if(parsed.schema!==snapshot.schema||parsed.sha256!==snapshot.sha256)throw Error(uiText('快照哈希不匹配'))
   if(await verifySnapshotEvidence(parsed,snapshot)){
-   if(!validChartSpec(parsed.spec)||!isObserved(parsed.spec))throw Error('快照图表配置无效')
+   if(!validChartSpec(parsed.spec)||!isObserved(parsed.spec))throw Error(uiText('快照图表配置无效'))
    verifyObservedSelection(snapshot.trades,parsed.spec,parsed.interval,parsed.selected)
   }
  }
- if(!snapshot.trades.length||snapshot.trades.length>25000||snapshot.trades.some(t=>t.coin!==coin))throw Error('归档没有有效成交或市场/数量不匹配')
+ if(!snapshot.trades.length||snapshot.trades.length>25000||snapshot.trades.some(t=>t.coin!==coin))throw Error(uiText('归档没有有效成交或市场/数量不匹配'))
  const start=snapshot.coverage.start??snapshot.trades[0].time,end=snapshot.coverage.end??snapshot.trades.at(-1).time
- if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<start)throw Error('归档覆盖范围无效')
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<start)throw Error(uiText('归档覆盖范围无效'))
  return {id:snapshot.sha256,coin,start,end,count:snapshot.trades.length,snapshot}
 }
 export function combineObservedProfiles(segments){
- if(!segments.length)throw Error('请选择历史观察段')
+ if(!segments.length)throw Error(uiText('请选择历史观察段'))
  const items=[...new Map(segments.map(s=>[s.id,s])).values()].sort((a,b)=>a.start-b.start)
- if(items.some(x=>x.coin!==items[0].coin))throw Error('不同市场不可合并轮廓')
+ if(items.some(x=>x.coin!==items[0].coin))throw Error(uiText('不同市场不可合并轮廓'))
  const input=items.flatMap(s=>s.snapshot.trades),trades=canonicalTrades(input)
- if(trades.length>25000)throw Error('选定观察段超过25000笔；请选择较短区间')
+ if(trades.length>25000)throw Error(uiText('选定观察段超过25000笔；请选择较短区间'))
  let gapMs=0,overlaps=0,end=items[0].end
  for(const s of items.slice(1)){if(s.start>end)gapMs+=s.start-end;else if(s.start<end)overlaps++;end=Math.max(end,s.end)}
  return {trades,coverage:{source:'verified local segments, observed only',segmentId:'profile:'+items.map(s=>s.id).join(':').slice(0,300),start:items[0].start,end,segmentCount:items.length,gapMs,overlaps,duplicateCount:input.length-trades.length,archiveHashes:items.map(s=>s.id),disconnect:true}}
@@ -54,10 +55,10 @@ export async function listTradeHistory(coin){
 }
 export async function readTradeHistory(id){
  const item=await transact(['segments'],'readonly',tx=>tx.objectStore('segments').get(id))
- if(!item)throw Error('本地归档不存在')
+ if(!item)throw Error(uiText('本地归档不存在'))
  // Rehash immutable raw trades on every restore.
  const checked=await tradeSnapshot(item.snapshot.trades,item.snapshot.coverage)
- if(checked.sha256!==id)throw Error('本地归档完整性校验失败')
+ if(checked.sha256!==id)throw Error(uiText('本地归档完整性校验失败'))
  return item
 }
 export async function storeTradeHistory(items){
@@ -66,7 +67,7 @@ export async function storeTradeHistory(items){
  const metadata=await transact(['metadata'],'readonly',tx=>tx.objectStore('metadata').getAll())
  const known=new Set(metadata.map(x=>x.id)),added=unique.filter(x=>!known.has(x.id))
  const metas=added.map(({snapshot,...x})=>({...x,bytes:encoder.encode(JSON.stringify(snapshot)).length}))
- if(metadata.length+added.length>MAX_SEGMENTS||metadata.reduce((n,x)=>n+x.bytes,0)+metas.reduce((n,x)=>n+x.bytes,0)>MAX_BYTES)throw Error('本地历史容量64 MiB/256段已达上限；未删除旧归档')
+ if(metadata.length+added.length>MAX_SEGMENTS||metadata.reduce((n,x)=>n+x.bytes,0)+metas.reduce((n,x)=>n+x.bytes,0)>MAX_BYTES)throw Error(uiText('本地历史容量64 MiB/256段已达上限；未删除旧归档'))
  await transact(['segments','metadata'],'readwrite',tx=>{
   for(let i=0;i<added.length;i++){tx.objectStore('segments').add(added[i]);tx.objectStore('metadata').add(metas[i])}
  })

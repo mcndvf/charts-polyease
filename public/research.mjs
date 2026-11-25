@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {normalizeCondition,conditionSeries,conditionResults,conditionsHit} from './conditions.mjs'
 import { candleState, intervals, market, summarizeBars, validBar } from './market.mjs'
 import { calculateIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields, indicatorParams } from './indicators.mjs'
@@ -17,27 +18,27 @@ export async function createSnapshot(spec, sourceRows, {
   capturedAt, source, retrievedAt = null, rejected = 0, duplicates = 0,
 }) {
   if (typeof spec.coin !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(spec.coin) ||
-      !Object.hasOwn(intervals, spec.period)) throw new Error('快照市场或周期无效')
+      !Object.hasOwn(intervals, spec.period)) throw new Error(uiText('快照市场或周期无效'))
   if (!Number.isSafeInteger(capturedAt) || !['browser', 'file'].includes(source)) {
-    throw new Error('快照来源或捕获时间无效')
+    throw new Error(uiText('快照来源或捕获时间无效'))
   }
   const interval = intervals[spec.period]
   const bars = sourceRows.map(row => {
-    if (!row || !validBar(row)) throw new Error('存在无效 OHLCV 记录')
+    if (!row || !validBar(row)) throw new Error(uiText('存在无效 OHLCV 记录'))
     const { timestamp, open, high, low, close, volume } = row
     const closeTime = timestamp + interval - 1
     if (closeTime > 8.64e15 || (row.closeTime !== undefined && row.closeTime !== closeTime)) {
-      throw new Error('蜡烛结束毫秒与周期不符')
+      throw new Error(uiText('蜡烛结束毫秒与周期不符'))
     }
-    if (timestamp > capturedAt) throw new Error('历史文件包含未来开盘记录')
+    if (timestamp > capturedAt) throw new Error(uiText('历史文件包含未来开盘记录'))
     return { timestamp, closeTime, open, high, low, close, volume, ...(row.turnover === undefined ? {} : {turnover:row.turnover}) }
   })
   bars.sort((a, b) => a.timestamp - b.timestamp)
   for (let i = 1; i < bars.length; i++) {
-    if (bars[i].timestamp - bars[i - 1].timestamp < interval) throw new Error('蜡烛时间重复或区间重叠')
+    if (bars[i].timestamp - bars[i - 1].timestamp < interval) throw new Error(uiText('蜡烛时间重复或区间重叠'))
   }
   const rows = bars.filter(row => candleState(row, capturedAt) === 'elapsed')
-  if (!rows.length) throw new Error('没有已结束的蜡烛区间')
+  if (!rows.length) throw new Error(uiText('没有已结束的蜡烛区间'))
   const metadata = {
     schemaVersion: SNAPSHOT_VERSION, indicatorVersion: INDICATOR_VERSION,
     market: market(spec.coin), period: spec.period, interval, timeZone: 'UTC',
@@ -70,9 +71,9 @@ export function screenSnapshots(snapshots) {
 // Optional screening over exactly the captured closed rows, without new data requests.
 export function screenByIndicator(snapshots,{indicator='RSI',params=[14],field='p0',op='all',threshold=null,direction='desc'}={}){
   if(!['all','gte','lte'].includes(op)||!['asc','desc'].includes(direction)||
-     (op!=='all'&&!Number.isFinite(threshold)))throw Error('无效筛选条件')
+     (op!=='all'&&!Number.isFinite(threshold)))throw Error(uiText('无效筛选条件'))
   if(indicator!=='close')indicatorParams(indicator,params)
-  if(!indicatorFields(indicator,params).includes(field))throw Error('无效指标字段')
+  if(!indicatorFields(indicator,params).includes(field))throw Error(uiText('无效指标字段'))
   const results=snapshots.map(snapshot=>{
     const {rows,metadata}=snapshot
     const value=indicator==='close'?rows.at(-1).close:calculateIndicator(rows,indicator,params,metadata.interval).at(-1)?.[field]
@@ -89,10 +90,10 @@ export function screenByIndicator(snapshots,{indicator='RSI',params=[14],field='
 }
 
 export function screenCombined(snapshots,primary,extras=[],mode='all'){
- if(!Array.isArray(extras)||extras.length>4||!['all','any'].includes(mode))throw Error('无效组合条件');
+ if(!Array.isArray(extras)||extras.length>4||!['all','any'].includes(mode))throw Error(uiText('无效组合条件'));
  const first=normalizeCondition(primary,{maxPeriod:10000,allowAll:true});
  if(!extras.length)return screenByIndicator(snapshots,primary);
- if(first.op==='all'&&mode==='any')throw Error('任一模式要求主条件为实际阈值');
+ if(first.op==='all'&&mode==='any')throw Error(uiText('任一模式要求主条件为实际阈值'));
  const conditions=[first,...extras.map(c=>normalizeCondition(c,{maxPeriod:10000}))];
  const ranked=screenByIndicator(snapshots,{...primary,op:'all'});
  const evidence=new Map(snapshots.map(s=>[s.id,conditionResults(s.rows,conditions,conditionSeries(s.rows,conditions,s.metadata.interval),s.rows.length-1,s.metadata.interval)]));
@@ -132,11 +133,11 @@ export function runBacktest(snapshot, settings) {
       ![feeBps, slippageBps].every(value => Number.isFinite(value) && value >= 0 && value <= 1000) ||
       ![stopPct, targetPct].every(value => Number.isFinite(value) && value >= 0 && value < 100) ||
       !['reject', 'stop-first', 'target-first'].includes(ambiguity)) {
-    throw new Error('回测参数无效')
+    throw new Error(uiText('回测参数无效'))
   }
-  if (snapshot.metadata.gaps.length) throw new Error('快照含时间缺口，无法回测')
+  if (snapshot.metadata.gaps.length) throw new Error(uiText('快照含时间缺口，无法回测'))
   const rows = snapshot.rows
-  if (rows.length < slow + 2) throw new Error(`至少需要 ${slow + 2} 根已结束蜡烛`)
+  if (rows.length < slow + 2) throw new Error(uiFormat`至少需要 ${slow + 2} 根已结束蜡烛`)
   // For RSI and Donchian use fixed, explicit thresholds/period conventions.
   // Every signal uses only the current and earlier closed candles.
   const averages = calculateIndicator(rows, strategy, ['SMA','EMA'].includes(strategy) ? [fast, slow] : [slow], snapshot.metadata.interval)
@@ -170,7 +171,7 @@ export function runBacktest(snapshot, settings) {
       else if (row.open >= target) close(row.open, row, 'target-open')
       else if (row.low <= stop && row.high >= target) {
         ambiguousBars++
-        if (ambiguity === 'reject') throw new Error(`同根蜡烛同时触及止损与止盈 · ${new Date(row.timestamp).toISOString()}`)
+        if (ambiguity === 'reject') throw new Error(uiFormat`同根蜡烛同时触及止损与止盈 · ${new Date(row.timestamp).toISOString()}`)
         if (ambiguity === 'stop-first') close(stop, row, 'stop-first')
         else close(target, row, 'target-first')
       } else if (row.low <= stop) close(stop, row, 'stop')

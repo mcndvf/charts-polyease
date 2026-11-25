@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {parseMarketFile} from './markets/engine.mjs'
 const memory=new Map()
 function open(){return new Promise((resolve,reject)=>{
@@ -15,7 +16,7 @@ async function transaction(mode,fn){
 export async function storeLocalMarket(raw){
  const snapshot=await parseMarketFile(raw)
  const all=await transaction('readonly',s=>s.getAll())
- if(!all.some(x=>x.id===snapshot.id)&&(all.length>=16||all.reduce((n,x)=>n+new TextEncoder().encode(x.raw).length,0)+new TextEncoder().encode(raw).length>32*1024*1024))throw Error('本地行情存储已达16份或32 MiB；没有删除任何旧文件')
+ if(!all.some(x=>x.id===snapshot.id)&&(all.length>=16||all.reduce((n,x)=>n+new TextEncoder().encode(x.raw).length,0)+new TextEncoder().encode(raw).length>32*1024*1024))throw Error(uiText('本地行情存储已达16份或32 MiB；没有删除任何旧文件'))
  await transaction('readwrite',s=>s.put({id:snapshot.id,raw}));memory.set(snapshot.id,snapshot);return snapshot
 }
 export async function loadLocalMarkets(){

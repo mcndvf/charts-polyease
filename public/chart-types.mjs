@@ -1,11 +1,12 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {TIME_PRESENTATIONS} from './time-renderer.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
 // ChartSpec v2: time-based price presentation, not a different execution feed.
 export const CHART_TYPES=Object.freeze({
- candles:'普通K线',hollow:'空心K线',bars:'OHLC 美国线',line:'折线',markers:'逐点标记折线',step:'阶梯线',hlcarea:'HLC 面积图',baseline:'基线（可配置）',highlow:'高低价图',volumecandles:'成交量变宽蜡烛',columns:'价格柱形图',area:'面积图',heikin:'Heikin Ashi 平均K线',
- tick:'Tick 成交笔数（观察段）',renko:'Renko（逐笔固定箱）',range:'Range（逐笔固定范围）',
- kagi:'Kagi（逐笔固定反转）',pnf:'P&F（逐笔固定箱）',linebreak:'Line Break（逐笔）',
- footprint:'Footprint（逐笔观察）',tpo:'TPO（UTC观察会话）',svp:'SVP（UTC观察会话）'
+ candles:uiText('普通K线'),hollow:uiText('空心K线'),bars:uiText('OHLC 美国线'),line:uiText('折线'),markers:uiText('逐点标记折线'),step:uiText('阶梯线'),hlcarea:uiText('HLC 面积图'),baseline:uiText('基线（可配置）'),highlow:uiText('高低价图'),volumecandles:uiText('成交量变宽蜡烛'),columns:uiText('价格柱形图'),area:uiText('面积图'),heikin:uiText('Heikin Ashi 平均K线'),
+ tick:uiText('Tick 成交笔数（观察段）'),renko:uiText('Renko（逐笔固定箱）'),range:uiText('Range（逐笔固定范围）'),
+ kagi:uiText('Kagi（逐笔固定反转）'),pnf:uiText('P&F（逐笔固定箱）'),linebreak:uiText('Line Break（逐笔）'),
+ footprint:uiText('Footprint（逐笔观察）'),tpo:uiText('TPO（UTC观察会话）'),svp:uiText('SVP（UTC观察会话）')
 });
 export const DEFAULT_CHART=Object.freeze({type:'candles',scale:'normal',side:'right',reverse:false});
 export function validChartSpec(s){

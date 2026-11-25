@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {tradeDrawing} from './drawing-catalog.mjs'
 import {EXTRA_DRAWINGS,extraSteps,shapeFigures} from './drawing-shapes.mjs'
 import {validSessionZone} from './profile-session.mjs'
@@ -53,7 +54,7 @@ export class ObservedView{
   this.root=root;this.spec=spec;this.interval=interval;this.theme=theme;this.changed=changed;this.observed=true
   this.rows=[];this.trades=[];this.coverage={};this.actions=new Map();this.overlays=new Map();this.hover=null;this.selection=null;this.end=0
   this.space=PROFILE_TYPES.has(spec.type)?(spec.type==='footprint'?100:180):18
-  this.canvas=document.createElement('canvas');this.canvas.className='observed-canvas';this.canvas.tabIndex=0;this.canvas.setAttribute('aria-label','逐笔事件图：拖动平移，滚轮缩放，十字线查看数据')
+  this.canvas=document.createElement('canvas');this.canvas.className='observed-canvas';this.canvas.tabIndex=0;this.canvas.setAttribute('aria-label',uiText('逐笔事件图：拖动平移，滚轮缩放，十字线查看数据'))
   root.append(this.canvas)
   this.ctx=this.canvas.getContext('2d')
   this.canvas.addEventListener('wheel',e=>{
@@ -126,13 +127,13 @@ export class ObservedView{
   const c=this.ctx;if(!c||!this.width)return
   const pal=this.palette(),up=this.spec.up??'#26a69a',down=this.spec.down??'#ef5350',{from,to}=this.getVisibleRange(),rows=this.rows.slice(from,to)
   c.clearRect(0,0,this.width,this.height);c.fillStyle=pal.bg;c.fillRect(0,0,this.width,this.height)
-  if(!rows.length){text(c,this.error??(candleProjection(this.spec)?'等待已结束蜡烛 · 投影非真实成交':'等待真实逐笔成交 · 不生成缺失行情'),this.width/2,this.height/2,pal.muted,'center');return}
+  if(!rows.length){text(c,this.error??(candleProjection(this.spec)?uiText('等待已结束蜡烛 · 投影非真实成交'):uiText('等待真实逐笔成交 · 不生成缺失行情')),this.width/2,this.height/2,pal.muted,'center');return}
   const lows=rows.map(r=>bounds(r)[0]).filter(Number.isFinite),highs=rows.map(r=>bounds(r)[1]).filter(Number.isFinite)
   if(!lows.length||!highs.length)return
   const low=Math.min(...lows),high=Math.max(...highs)
   let min=this.transform(low),max=this.transform(high),padding=(max-min||Math.max(Math.abs(max)*.01,.00000001))*.08
   this.min=min-padding;this.max=max+padding
-  if(this.spec.scale==='log'&&!Number.isFinite(this.min)){this.error='对数轴要求正价格';return}
+  if(this.spec.scale==='log'&&!Number.isFinite(this.min)){this.error=uiText('对数轴要求正价格');return}
   for(let i=0;i<=5;i++){
    const y=i*this.plotHeight/5,p=this.priceAt(y)
    line(c,this.left,y,this.left+this.plotWidth,y,pal.grid)
@@ -174,7 +175,7 @@ export class ObservedView{
   }
   if(this.hover&&this.hover.index>=from&&this.hover.index<to){
    const row=this.rows[this.hover.index]
-   const summary=row.levels?('观察量 '+fmt(row.volume??row.volumeArea?.total)+' · '+(row.delta===null?'完整 Delta 未知':'已知 Delta '+fmt(row.knownDelta))):('O '+fmt(row.open)+' H '+fmt(row.high)+' L '+fmt(row.low)+' C '+fmt(row.close)+(row.confirmed?' · 已确认':' · 形成中'))
+   const summary=row.levels?(uiText('观察量 ')+fmt(row.volume??row.volumeArea?.total)+' · '+(row.delta===null?uiText('完整 Delta 未知'):uiText('已知 Delta ')+fmt(row.knownDelta))):('O '+fmt(row.open)+' H '+fmt(row.high)+' L '+fmt(row.low)+' C '+fmt(row.close)+(row.confirmed?uiText(' · 已确认'):uiText(' · 形成中')))
    c.fillStyle=pal.bg;c.fillRect(this.left+2,2,Math.min(this.plotWidth-2,c.measureText(summary).width+20),18);text(c,summary,this.left+6,11,pal.fg)
   }
  }
@@ -206,9 +207,9 @@ export class ObservedView{
   const r=this.canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,index=this.indexAt(x),row=this.rows[index]
   if(!row||x<this.left||x>this.left+this.plotWidth||y<0||y>this.plotHeight)return null
   let value=this.priceAt(y)
-  const draft=[...this.overlays.values()].find(o=>o.isDrawing())
-  if(draft?.mode&&draft.mode!=='normal'&&Number.isFinite(row.close)){
-   const values=[row.open,row.high,row.low,row.close],nearest=values.reduce((a,b)=>Math.abs(b-value)<Math.abs(a-value)?b:a)
+  const draft=this.drag?.overlay??[...this.overlays.values()].find(o=>o.isDrawing())
+  if(draft?.mode&&draft.mode!=='normal'&&(Number.isFinite(row.close)||row.levels?.length)){
+   const values=Number.isFinite(row.close)?[row.open,row.high,row.low,row.close]:row.levels.filter(b=>b.sourceRefs.length).flatMap(b=>[b.low,b.high]);if(!values.length)return null;const nearest=values.reduce((a,b)=>Math.abs(b-value)<Math.abs(a-value)?b:a)
    if(draft.mode==='strong_magnet'||Math.abs(this.y(nearest)-y)<8)value=nearest
   }
   return {dataIndex:index,eventId:row.id,segmentAnchor:this.segmentAnchor,timestamp:row.timestamp,value,x,y}
@@ -252,7 +253,7 @@ export class ObservedView{
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
-    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){
+    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,parameters:o.extendData?.parameters,color:col,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){
      if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,f.styles?.size??width,dash)}
      if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,pal.fg)
     }

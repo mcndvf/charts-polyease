@@ -1,18 +1,19 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 // Independent technical drawing conventions. Coordinates are screen geometry
 // except labels/price levels that explicitly use the raw anchor prices.
 // Names refer to analytical tool classes, not proprietary source or parity.
 const tools={
- PE_InfoLine:['信息线',2,'trend'],PE_TrendAngle:['趋势角度（屏幕角）',2,'trend'],PE_Crossline:['十字线标记',1,'trend'],
- PE_Regression:['线性回归通道',2,'trend'],PE_FlatChannel:['水平顶底通道',3,'trend'],PE_Disjoint:['非平行通道',4,'trend'],
- PE_Pitchfork:['安德鲁斯干草叉',3,'trend'],PE_InsideFork:['内侧干草叉',3,'trend'],PE_Schiff:['Schiff 干草叉',3,'trend'],PE_ModSchiff:['修正 Schiff 干草叉',3,'trend'],
- PE_FibChannel:['斐波那契通道',3,'fib'],PE_FibTime:['斐波那契时间区间',2,'fib'],PE_FibFan:['斐波那契速度扇',2,'fib'],PE_FibTrendTime:['趋势斐波那契时间',3,'fib'],PE_FibCircles:['斐波那契圆',2,'fib'],PE_FibSpiral:['斐波那契螺旋',2,'fib'],PE_FibArcs:['斐波那契速度弧',2,'fib'],PE_FibWedge:['斐波那契楔形',3,'fib'],PE_Pitchfan:['干草叉扇',3,'fib'],
- PE_GannBox:['江恩箱',2,'fib'],PE_GannSquareFixed:['江恩固定正方形（屏幕比例）',2,'fib'],PE_GannSquare:['江恩正方形',2,'fib'],PE_GannFan:['江恩扇（锚点比例）',2,'fib'],
- PE_XABCD:['XABCD 形态',5,'pattern'],PE_Cypher:['Cypher 形态',5,'pattern'],PE_HeadShoulders:['头肩形态',5,'pattern'],PE_ABCD:['ABCD 形态',4,'pattern'],PE_TrianglePattern:['三角形态',4,'pattern'],PE_ThreeDrives:['三推进形态',7,'pattern'],
- PE_ElliottImpulse:['艾略特推动浪',6,'pattern'],PE_ElliottCorrective:['艾略特调整浪',4,'pattern'],PE_ElliottTriangle:['艾略特三角调整浪',6,'pattern'],PE_ElliottDouble:['艾略特双重调整浪',4,'pattern'],PE_ElliottTriple:['艾略特三重调整浪',6,'pattern'],
- PE_Cyclic:['周期线',2,'pattern'],PE_TimeCycles:['时间周期弧',2,'pattern'],PE_Sine:['正弦线',3,'pattern'],
- PE_Forecast:['价格预测标注',2,'measure'],PE_BarsPattern:['历史柱形投影',3,'measure'],PE_Ghost:['虚拟路径标注',5,'measure'],PE_Sector:['扇形',3,'measure'],PE_AnchoredVWAP:['锚定 VWAP（实际逐笔）',1,'measure'],PE_AnchoredProfile:['锚定成交量轮廓（逐笔）',1,'measure'],
- PE_RotatedRect:['旋转矩形',3,'shape'],PE_Path:['路径（自由点）',2,'shape'],PE_Circle:['圆',2,'shape'],PE_Polyline:['多段线（自由点）',2,'shape'],PE_Arc:['圆弧',3,'shape'],PE_Curve:['贝塞尔曲线',3,'shape'],PE_DoubleCurve:['双贝塞尔曲线',5,'shape'],PE_Brush:['画笔',2,'shape'],PE_Highlighter:['高亮笔',2,'shape'],PE_Arrow:['箭头',2,'shape'],PE_ArrowMarker:['箭头标记',2,'shape'],PE_ArrowUp:['向上箭头',1,'shape'],PE_ArrowDown:['向下箭头',1,'shape'],
- PE_Note:['注释',2,'annotation'],PE_PriceNote:['价格注释',2,'annotation'],PE_Pin:['图钉',1,'annotation'],PE_Callout:['标注框',2,'annotation'],PE_Comment:['评论',2,'annotation'],PE_Signpost:['路标',2,'annotation'],PE_Table:['文字表格（分号分行）',2,'annotation'],PE_Icon:['图标文字',1,'annotation']
+ PE_InfoLine:[uiText('信息线'),2,'trend'],PE_TrendAngle:[uiText('趋势角度（屏幕角）'),2,'trend'],PE_Crossline:[uiText('十字线标记'),1,'trend'],
+ PE_Regression:[uiText('线性回归通道'),2,'trend'],PE_FlatChannel:[uiText('水平顶底通道'),3,'trend'],PE_Disjoint:[uiText('非平行通道'),4,'trend'],
+ PE_Pitchfork:[uiText('安德鲁斯干草叉'),3,'trend'],PE_InsideFork:[uiText('内侧干草叉'),3,'trend'],PE_Schiff:[uiText('Schiff 干草叉'),3,'trend'],PE_ModSchiff:[uiText('修正 Schiff 干草叉'),3,'trend'],
+ PE_FibChannel:[uiText('斐波那契通道'),3,'fib'],PE_FibTime:[uiText('斐波那契时间区间'),2,'fib'],PE_FibFan:[uiText('斐波那契速度扇'),2,'fib'],PE_FibTrendTime:[uiText('趋势斐波那契时间'),3,'fib'],PE_FibCircles:[uiText('斐波那契圆'),2,'fib'],PE_FibSpiral:[uiText('斐波那契螺旋'),2,'fib'],PE_FibArcs:[uiText('斐波那契速度弧'),2,'fib'],PE_FibWedge:[uiText('斐波那契楔形'),3,'fib'],PE_Pitchfan:[uiText('干草叉扇'),3,'fib'],
+ PE_GannBox:[uiText('江恩箱'),2,'fib'],PE_GannSquareFixed:[uiText('江恩固定正方形（屏幕比例）'),2,'fib'],PE_GannSquare:[uiText('江恩正方形'),2,'fib'],PE_GannFan:[uiText('江恩扇（锚点比例）'),2,'fib'],
+ PE_XABCD:[uiText('XABCD 形态'),5,'pattern'],PE_Cypher:[uiText('Cypher 形态'),5,'pattern'],PE_HeadShoulders:[uiText('头肩形态'),5,'pattern'],PE_ABCD:[uiText('ABCD 形态'),4,'pattern'],PE_TrianglePattern:[uiText('三角形态'),4,'pattern'],PE_ThreeDrives:[uiText('三推进形态'),7,'pattern'],
+ PE_ElliottImpulse:[uiText('艾略特推动浪'),6,'pattern'],PE_ElliottCorrective:[uiText('艾略特调整浪'),4,'pattern'],PE_ElliottTriangle:[uiText('艾略特三角调整浪'),6,'pattern'],PE_ElliottDouble:[uiText('艾略特双重调整浪'),4,'pattern'],PE_ElliottTriple:[uiText('艾略特三重调整浪'),6,'pattern'],
+ PE_Cyclic:[uiText('周期线'),2,'pattern'],PE_TimeCycles:[uiText('时间周期弧'),2,'pattern'],PE_Sine:[uiText('正弦线'),3,'pattern'],
+ PE_Forecast:[uiText('价格预测标注'),2,'measure'],PE_BarsPattern:[uiText('历史柱形投影'),3,'measure'],PE_Ghost:[uiText('虚拟路径标注'),5,'measure'],PE_Sector:[uiText('扇形'),3,'measure'],PE_AnchoredVWAP:[uiText('锚定 VWAP（实际逐笔）'),1,'measure'],PE_AnchoredProfile:[uiText('锚定成交量轮廓（逐笔）'),1,'measure'],
+ PE_RotatedRect:[uiText('旋转矩形'),3,'shape'],PE_Path:[uiText('路径（自由点）'),2,'shape'],PE_Circle:[uiText('圆'),2,'shape'],PE_Polyline:[uiText('多段线（自由点）'),2,'shape'],PE_Arc:[uiText('圆弧'),3,'shape'],PE_Curve:[uiText('贝塞尔曲线'),3,'shape'],PE_DoubleCurve:[uiText('双贝塞尔曲线'),5,'shape'],PE_Brush:[uiText('画笔'),2,'shape'],PE_Highlighter:[uiText('高亮笔'),2,'shape'],PE_Arrow:[uiText('箭头'),2,'shape'],PE_ArrowMarker:[uiText('箭头标记'),2,'shape'],PE_ArrowUp:[uiText('向上箭头'),1,'shape'],PE_ArrowDown:[uiText('向下箭头'),1,'shape'],
+ PE_Note:[uiText('注释'),2,'annotation'],PE_PriceNote:[uiText('价格注释'),2,'annotation'],PE_Pin:[uiText('图钉'),1,'annotation'],PE_Callout:[uiText('标注框'),2,'annotation'],PE_Comment:[uiText('评论'),2,'annotation'],PE_Signpost:[uiText('路标'),2,'annotation'],PE_Table:[uiText('文字表格（分号分行）'),2,'annotation'],PE_Icon:[uiText('图标文字'),1,'annotation']
 }
 export const TECHNICAL_DRAWINGS=Object.freeze(Object.fromEntries(Object.entries(tools).map(([name,[label]])=>[name,label])))
 export const technicalSteps=name=>tools[name]?.[1]
@@ -20,7 +21,18 @@ export const drawingGroup=name=>tools[name]?.[2]
 export const textDrawing=name=>tools[name]?.[2]==='annotation'
 export const freeDrawing=name=>['PE_Brush','PE_Highlighter','PE_Path','PE_Polyline'].includes(name)
 export const tradeDrawing=name=>['PE_VolumeProfile','PE_AnchoredProfile','PE_AnchoredVWAP'].includes(name)
-const ratios=[0,.236,.382,.5,.618,.786,1,1.618,2.618]
+const defaultRatios=[0,.236,.382,.5,.618,.786,1,1.618,2.618]
+const fibRatioNames=new Set(['PE_FibChannel','PE_FibFan','PE_FibCircles','PE_FibArcs','PE_FibWedge','PE_FibExtension'])
+export function drawingParameterKind(name){return fibRatioNames.has(name)?'ratios':name==='PE_Regression'?'sigma':['PE_VolumeProfile','PE_AnchoredProfile'].includes(name)?'valueArea':null}
+export function validDrawingParameters(name,params){
+ if(!params||typeof params!=='object'||Array.isArray(params))return false
+ const kind=drawingParameterKind(name)
+ if(!kind||Object.keys(params).length!==1||!Object.hasOwn(params,kind))return false
+ const v=params[kind]
+ return kind==='ratios'?Array.isArray(v)&&v.length>=1&&v.length<=20&&v.every(x=>Number.isFinite(x)&&x>=0&&x<=100)&&new Set(v).size===v.length:kind==='sigma'?Number.isFinite(v)&&v>0&&v<=20:Number.isFinite(v)&&v>0&&v<=100
+}
+export function defaultDrawingParameter(name){const k=drawingParameterKind(name);return k==='ratios'?name==='PE_FibExtension'?[0,.618,1,1.272,1.618,2,2.618]:[...defaultRatios]:k==='sigma'?2:k==='valueArea'?70:null}
+
 const fmt=v=>Number.isFinite(v)?Number(v.toPrecision(7)).toString():'—'
 const P=(x,y)=>({x,y}),L=(coordinates,styles)=>({type:'line',attrs:{coordinates},...(styles?{styles}:{})}),T=(x,y,text)=>({type:'text',attrs:{x,y,text,align:'left',baseline:'bottom'},ignoreEvent:true})
 const add=(a,b)=>P(a.x+b.x,a.y+b.y),sub=(a,b)=>P(a.x-b.x,a.y-b.y),mul=(a,k)=>P(a.x*k,a.y*k),mid=(a,b)=>mul(add(a,b),.5)
@@ -48,7 +60,7 @@ export function linearRegression(rows){
 export function technicalFigures(name,coords,points,bounds,ctx={}){
  const [a,b,c,d]=coords,[p,q,r]=points,W=bounds.width,H=bounds.height
  if(!a)return []
- const label=ctx.label??''
+ const label=ctx.label??'',ratios=ctx.parameters?.ratios??defaultRatios
  if(name==='PE_Crossline')return [L([P(0,a.y),P(W,a.y)]),L([P(a.x,0),P(a.x,H)])]
  if(name==='PE_Pin'||name==='PE_Icon')return [L([a,P(a.x,a.y-18)]),T(a.x+4,a.y-14,label||(name==='PE_Pin'?'●':'★'))]
  if(name==='PE_ArrowUp'||name==='PE_ArrowDown')return arrow(P(a.x,a.y+(name==='PE_ArrowUp'?18:-18)),a)
@@ -71,20 +83,21 @@ export function technicalFigures(name,coords,points,bounds,ctx={}){
   const segments=[];let seg=[]
   for(const pt of coords){if(pt)seg.push(pt);else if(seg.length){segments.push(seg);seg=[]}}
   if(seg.length)segments.push(seg)
-  return [...segments.filter(s=>s.length>1).map(s=>L(s)),T(a.x+4,18,v?'逐笔锚定 VWAP '+fmt(pv/v)+' · 观察量 '+fmt(v):'无观察成交；不估算')]
+  return [...segments.filter(s=>s.length>1).map(s=>L(s)),T(a.x+4,18,v?uiText('逐笔锚定 VWAP ')+fmt(pv/v)+uiText(' · 观察量 ')+fmt(v):uiText('无观察成交；不估算'))]
  }
  if(!b)return []
  const delta=sub(b,a)
  if(name==='PE_InfoLine'||name==='PE_TrendAngle'||name==='PE_Forecast'){
   const change=q?.value-p?.value,pct=p?.value?100*change/p.value:NaN,dt=q?.timestamp-p?.timestamp
-  return [...(name==='PE_Forecast'?arrow(a,b):[L([a,b])]),T(b.x,b.y,name==='PE_TrendAngle'?'屏幕角 '+fmt(Math.atan2(-delta.y,delta.x)*180/Math.PI)+'°':'Δ '+fmt(change)+' ('+fmt(pct)+'%) · '+fmt(dt/3600000)+'h')]
+  return [...(name==='PE_Forecast'?arrow(a,b):[L([a,b])]),T(b.x,b.y,name==='PE_TrendAngle'?uiText('屏幕角 ')+fmt(Math.atan2(-delta.y,delta.x)*180/Math.PI)+'°':'Δ '+fmt(change)+' ('+fmt(pct)+'%) · '+fmt(dt/3600000)+'h')]
  }
  if(name==='PE_Regression'){
   const selected=(ctx.rows??[]).filter(x=>x.timestamp>=Math.min(p?.timestamp,q?.timestamp)&&x.timestamp<=Math.max(p?.timestamp,q?.timestamp)),f=linearRegression(selected.map(x=>x.close))
-  if(!f||!ctx.yAxis)return [T(a.x,a.y,'至少2根真实蜡烛')]
+  if(!f||!ctx.yAxis)return [T(a.x,a.y,uiText('至少2根真实蜡烛'))]
   const [left,right]=[a,b].sort((x,y)=>x.x-y.x),out=[]
-  for(const k of [-2,0,2])out.push(L([P(left.x,ctx.yAxis.convertToPixel(f.intercept+k*f.sigma)),P(right.x,ctx.yAxis.convertToPixel(f.intercept+f.slope*(selected.length-1)+k*f.sigma))]))
-  return [...out,T(left.x,left.y,'OLS ±2σ · '+selected.length+'根')]
+  const sigma=ctx.parameters?.sigma??2
+  for(const k of [-sigma,0,sigma])out.push(L([P(left.x,ctx.yAxis.convertToPixel(f.intercept+k*f.sigma)),P(right.x,ctx.yAxis.convertToPixel(f.intercept+f.slope*(selected.length-1)+k*f.sigma))]))
+  return [...out,T(left.x,left.y,'OLS ±'+sigma+'σ · '+selected.length+uiText('根'))]
  }
  if(name==='PE_FlatChannel')return c?[L([P(a.x,a.y),P(b.x,a.y)]),L([P(a.x,c.y),P(b.x,c.y)]),L([P(a.x,(a.y+c.y)/2),P(b.x,(a.y+c.y)/2)])]:[L([a,b])]
  if(name==='PE_Disjoint')return c?[L([a,b]),L(d?[c,d]:[c,add(c,delta)])]:[L([a,b])]
@@ -112,19 +125,19 @@ export function technicalFigures(name,coords,points,bounds,ctx={}){
   })
  }
  if(name==='PE_FibFan'||name==='PE_GannFan'){
-  const levels=name==='PE_GannFan'?[.125,.25,1/3,.5,1,2,3,4,8]:ratios.slice(1)
+  const levels=name==='PE_GannFan'?[.125,.25,1/3,.5,1,2,3,4,8]:ratios.filter(k=>k>0)
   return levels.map(k=>L(ray(a,P(delta.x,delta.y*k),bounds)))
  }
  if(name==='PE_FibCircles'||name==='PE_FibArcs'||name==='PE_FibSpiral'||name==='PE_Circle'){
   const radius=length(delta),angle=Math.atan2(delta.y,delta.x)
   if(name==='PE_FibSpiral')return [L(curve(160,t=>{const theta=angle+t*Math.PI*4,r=radius*Math.pow(1.618,(theta-angle)/(Math.PI/2)-8);return P(a.x+r*Math.cos(theta),a.y+r*Math.sin(theta))}))]
-  const levels=name==='PE_Circle'?[1]:ratios.slice(1)
+  const levels=name==='PE_Circle'?[1]:ratios.filter(k=>k>0)
   return levels.map(k=>L(curve(64,t=>{const theta=angle+(name==='PE_FibArcs'?Math.PI:2*Math.PI)*t;return P(a.x+radius*k*Math.cos(theta),a.y+radius*k*Math.sin(theta))})))
  }
  if(name==='PE_FibWedge'){
   if(!c)return [L([a,b])]
   const angle=Math.atan2(delta.y,delta.x),end=Math.atan2(c.y-a.y,c.x-a.x),radius=length(delta)
-  return [L([a,b]),L([a,c]),...ratios.slice(1).map(k=>L(curve(40,t=>P(a.x+radius*k*Math.cos(angle+(end-angle)*t),a.y+radius*k*Math.sin(angle+(end-angle)*t)))))]
+  return [L([a,b]),L([a,c]),...ratios.filter(k=>k>0).map(k=>L(curve(40,t=>P(a.x+radius*k*Math.cos(angle+(end-angle)*t),a.y+radius*k*Math.sin(angle+(end-angle)*t)))))]
  }
  if(name==='PE_GannBox'||name==='PE_GannSquare'||name==='PE_GannSquareFixed'){
   const end=name==='PE_GannSquareFixed'?P(b.x,a.y+Math.sign(delta.y||1)*Math.abs(delta.x)):b
@@ -132,9 +145,9 @@ export function technicalFigures(name,coords,points,bounds,ctx={}){
   for(const k of [.125,.25,.375,.5,.625,.75,.875]){const x=a.x+(end.x-a.x)*k,y=a.y+(end.y-a.y)*k;out.push(L([P(x,a.y),P(x,end.y)]),L([P(a.x,y),P(end.x,y)]))}
   return out
  }
- const labels={PE_XABCD:'X A B C D',PE_Cypher:'X A B C D',PE_HeadShoulders:'左肩 颈线 头 颈线 右肩',PE_ABCD:'A B C D',PE_TrianglePattern:'A B C D',PE_ThreeDrives:'0 A 1 B 2 C 3',PE_ElliottImpulse:'0 1 2 3 4 5',PE_ElliottCorrective:'0 A B C',PE_ElliottTriangle:'0 A B C D E',PE_ElliottDouble:'0 W X Y',PE_ElliottTriple:'0 W X Y X Z'}
+ const labels={PE_XABCD:'X A B C D',PE_Cypher:'X A B C D',PE_HeadShoulders:uiText('左肩 颈线 头 颈线 右肩'),PE_ABCD:'A B C D',PE_TrianglePattern:'A B C D',PE_ThreeDrives:'0 A 1 B 2 C 3',PE_ElliottImpulse:'0 1 2 3 4 5',PE_ElliottCorrective:'0 A B C',PE_ElliottTriangle:'0 A B C D E',PE_ElliottDouble:'0 W X Y',PE_ElliottTriple:'0 W X Y X Z'}
  if(labels[name]){
-  const names=labels[name].split(' '),out=[L(coords)]
+  const names=name==='PE_HeadShoulders'?uiText('左肩|颈线|头|颈线|右肩').split('|'):labels[name].split(' '),out=[L(coords)]
   if(name==='PE_HeadShoulders'&&d)out.push(L([b,d]))
   if(name==='PE_TrianglePattern'&&d)out.push(L([a,c]),L([b,d]))
   for(let i=0;i<coords.length;i++)out.push(T(coords[i].x+3,coords[i].y-4,names[i]??''))
@@ -156,14 +169,14 @@ export function technicalFigures(name,coords,points,bounds,ctx={}){
  if(name==='PE_BarsPattern'){
   if(!c||!ctx.rows||!ctx.yAxis||!ctx.xAxis)return [L([a,b])]
   const source=ctx.rows.filter(x=>x.timestamp>=Math.min(p?.timestamp,q?.timestamp)&&x.timestamp<=Math.max(p?.timestamp,q?.timestamp))
-  if(!source.length)return [T(c.x,c.y,'无源柱')]
+  if(!source.length)return [T(c.x,c.y,uiText('无源柱'))]
   const first=source[0].open,base=r?.value,out=[],targetIndex=ctx.rows.findIndex(x=>x.timestamp===r?.timestamp)
-  if(!Number.isFinite(base)||targetIndex<0)return [T(c.x,c.y,'目标需真实柱锚点')]
+  if(!Number.isFinite(base)||targetIndex<0)return [T(c.x,c.y,uiText('目标需真实柱锚点'))]
   for(let i=0;i<Math.min(500,source.length);i++){
    const bar=source[i],x=ctx.xAxis.convertToPixel(targetIndex+i),y=v=>ctx.yAxis.convertToPixel(base+v-first)
    out.push(L([P(x,y(bar.low)),P(x,y(bar.high))]),L(box(P(x-2,y(bar.open)),P(x+2,y(bar.close)))))
   }
-  return [...out,T(c.x,c.y,'历史形状投影（非行情）')]
+  return [...out,T(c.x,c.y,uiText('历史形状投影（非行情）'))]
  }
  if(name==='PE_RotatedRect'){
   if(!c)return [L([a,b])]
@@ -185,7 +198,7 @@ export function technicalFigures(name,coords,points,bounds,ctx={}){
  if(name==='PE_Curve')return [L(c?bez(a,b,c):[a,b])]
  if(name==='PE_DoubleCurve')return [L(c?bez(a,b,c):[a,b]),...(coords[4]?[L(bez(c,d,coords[4]))]:d?[L([c,d])]:[])]
  if(name==='PE_Arrow'||name==='PE_ArrowMarker')return arrow(a,b,name==='PE_ArrowMarker'?{size:3}:undefined)
- if(['PE_Path','PE_Polyline','PE_Ghost','PE_Brush','PE_Highlighter'].includes(name))return [L(coords,name==='PE_Highlighter'?{size:8,color:(ctx.color??'#548bf5')+'66'}:undefined),...(name==='PE_Ghost'?[T(a.x,a.y,'手工假设路径')]:[])]
+ if(['PE_Path','PE_Polyline','PE_Ghost','PE_Brush','PE_Highlighter'].includes(name))return [L(coords,name==='PE_Highlighter'?{size:8,color:(ctx.color??'#548bf5')+'66'}:undefined),...(name==='PE_Ghost'?[T(a.x,a.y,uiText('手工假设路径'))]:[])]
  if(textDrawing(name)){
   const text=name==='PE_PriceNote'?(label+' '+fmt(p?.value)):label
   if(name==='PE_Table'){
@@ -195,7 +208,7 @@ export function technicalFigures(name,coords,points,bounds,ctx={}){
    rows.forEach((row,i)=>{if(i)out.push(L([P(left,top+h*i/rows.length),P(left+w,top+h*i/rows.length)]));row.forEach((v,j)=>out.push(T(left+w*j/cols+3,top+h*(i+.85)/rows.length,v)))})
    return out
   }
-  return [L([a,b]),T(b.x+4,b.y,text||'注释')]
+  return [L([a,b]),T(b.x+4,b.y,text||uiText('注释'))]
  }
  return []
 }

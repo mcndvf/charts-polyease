@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 // Join only identical, actually observed UTC candle starts. No interpolation,
 // zero-fill or reuse of a price from another trading session.
 // A cross-session comparison may opt into the last genuinely observed
@@ -24,7 +25,7 @@ export function compareSeries(primary,secondary,{mode='return',anchor=null,ancho
  return {anchor:base,rows}
 }
 export function registerComparison(k,name){
- k.registerIndicator({name,shortName:'市场比较',series:'price',precision:6,figures:[{key:'value',title:'比较: ',type:'line'}],
+ k.registerIndicator({name,shortName:uiText('市场比较'),series:'price',precision:6,figures:[{key:'value',title:uiText('比较: '),type:'line'}],
   calc:(primary,indicator)=>compareSeries(primary,indicator.extendData?.rows??[],indicator.extendData??{}).rows})
 }
 
@@ -41,7 +42,7 @@ export function independentAxis(values,height,{reverse=false,log=false}={}){
  return {toPixel,fromPixel,ticks:Array.from({length:5},(_,i)=>({y:(i+.5)*height/5,value:fromPixel((i+.5)*height/5)}))}
 }
 export function registerIndependentComparison(k,name,updateAxis){
- k.registerIndicator({name,shortName:'独立价格叠加',series:'normal',figures:[],calc:()=>[],
+ k.registerIndicator({name,shortName:uiText('独立价格叠加'),series:'normal',figures:[],calc:()=>[],
   draw:({ctx,kLineDataList,indicator,visibleRange,bounding,xAxis})=>{
    const opts=indicator.extendData??{},matched=matchComparisonRows(kLineDataList,opts.rows??[],opts.alignment)
    const from=Math.max(0,Math.floor(visibleRange.from)),to=Math.min(kLineDataList.length,Math.ceil(visibleRange.to)),rows=kLineDataList.slice(from,to)

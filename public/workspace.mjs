@@ -1,3 +1,5 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
+import {validDrawingParameters} from './drawing-catalog.mjs'
 import {validPineSetting} from './workspace-pine.mjs'
 import {EXTRA_DRAWINGS} from './drawing-shapes.mjs'
 import {validCustomMinutes} from './custom-period.mjs'
@@ -14,11 +16,11 @@ const indicators = new Set([
   'WMA', 'DONCHIAN', 'STOCH', 'VWAP', 'ROC', 'RSI', 'SAR', 'SMA', 'TRIX', 'VOL', 'VR', 'WR',
 ])
 export const DRAWING_TOOLS=Object.freeze({
- segment:'趋势线',straightLine:'直线',rayLine:'射线',horizontalStraightLine:'水平线',
- horizontalRayLine:'水平射线',horizontalSegment:'水平线段',verticalStraightLine:'垂直线',
- verticalRayLine:'垂直射线',verticalSegment:'垂直线段',parallelStraightLine:'平行通道',
- priceChannelLine:'价格通道',priceLine:'价格标记',fibonacciLine:'斐波那契回撤',
- simpleAnnotation:'文字标注',simpleTag:'价格标签',...EXTRA_DRAWINGS
+ segment:uiText('趋势线'),straightLine:uiText('直线'),rayLine:uiText('射线'),horizontalStraightLine:uiText('水平线'),
+ horizontalRayLine:uiText('水平射线'),horizontalSegment:uiText('水平线段'),verticalStraightLine:uiText('垂直线'),
+ verticalRayLine:uiText('垂直射线'),verticalSegment:uiText('垂直线段'),parallelStraightLine:uiText('平行通道'),
+ priceChannelLine:uiText('价格通道'),priceLine:uiText('价格标记'),fibonacciLine:uiText('斐波那契回撤'),
+ simpleAnnotation:uiText('文字标注'),simpleTag:uiText('价格标签'),...EXTRA_DRAWINGS
 })
 const overlays = new Set(Object.keys(DRAWING_TOOLS))
 const syncKeys = ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDrawings']
@@ -35,7 +37,7 @@ function marketId(id) {
 
 function drawingList(value, legacy = false,event = false) {
   return list(value, 4096, drawing =>
-    fields(drawing, ['id', 'name', 'points','lock','visible','mode','color','width','lineType','label','profileWidth']) &&
+    fields(drawing, ['id', 'name', 'points','lock','visible','mode','color','width','lineType','label','profileWidth','parameters']) &&
     (!Object.hasOwn(drawing,'lock')||typeof drawing.lock==='boolean') &&
     (!Object.hasOwn(drawing,'visible')||typeof drawing.visible==='boolean') &&
     (!Object.hasOwn(drawing,'mode')||['normal','weak_magnet','strong_magnet'].includes(drawing.mode)) &&
@@ -43,6 +45,7 @@ function drawingList(value, legacy = false,event = false) {
     (!Object.hasOwn(drawing,'width')||[1,2,3,4].includes(drawing.width)) &&
     (!Object.hasOwn(drawing,'lineType')||['solid','dashed'].includes(drawing.lineType)) &&
     (!Object.hasOwn(drawing,'profileWidth')||Number.isFinite(drawing.profileWidth)&&drawing.profileWidth>0&&drawing.profileWidth<=1e12) &&
+    (!Object.hasOwn(drawing,'parameters')||validDrawingParameters(drawing.name,drawing.parameters)) &&
     (!Object.hasOwn(drawing,'label')||(typeof drawing.label==='string'&&drawing.label.length<=120)) &&
     typeof drawing.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(drawing.id) &&
     overlays.has(drawing.name) && drawing.points?.length > 0 &&

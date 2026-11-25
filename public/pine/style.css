@@ -14,3 +14,5 @@ dd { margin: 0 0 .5rem; }
 .hint, footer { color: #bcc9da; }
 #status:empty { display: none; }
 pre { overflow: auto; background: #101722; padding: .8rem; }
+
+.locale-selector{display:inline-flex;align-items:center;margin:8px;max-width:100%}.locale-selector select{font:inherit;max-width:100%}

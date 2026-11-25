@@ -49,7 +49,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.waitForFunction(n=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.name===n),name,{timeout:2000})
    const d=(await saved()).find(x=>x.name===name)
    assert.ok(d.points.length>=1);assert.ok(d.points.every(x=>Number.isFinite(x.value)&&Number.isFinite(x.timestamp)))
-   passed.push(name);console.log('drawing UI PASS',name,d.points.length)
+   if(process.env.DRAW_EDIT){
+    await p.locator('#draw-manager').click();const section=p.locator('#dialogBody fieldset').first()
+    await section.locator('summary').click()
+    await section.locator('input[aria-label="锚点 1 价格"]').fill('525.25')
+    await section.locator('input[type=checkbox]').nth(0).check()
+    await section.locator('input[type=checkbox]').nth(1).uncheck()
+    await section.locator('select').nth(0).selectOption('strong_magnet')
+    await section.locator('select').nth(1).selectOption('3')
+    await section.locator('select').nth(2).selectOption('dashed')
+    await section.locator('input[type=color]').fill('#ff9900')
+    await p.locator('#confirm').click()
+    await p.waitForFunction(n=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.name===n&&x.points[0].value===525.25&&x.lock&&x.visible===false),name,{timeout:3000})
+    const edited=(await saved()).find(x=>x.name===name)
+    assert.equal(edited.mode,'strong_magnet');assert.equal(edited.width,3);assert.equal(edited.lineType,'dashed');assert.equal(edited.color,'#ff9900')
+    await p.locator('#undo-draw').click();assert.deepEqual((await saved()).find(x=>x.name===name),d)
+    await p.locator('#redo-draw').click();assert.deepEqual((await saved()).find(x=>x.name===name),edited)
+    await p.locator('#draw-manager').click();await p.locator('#dialogBody fieldset').first().locator('input[type=checkbox]').nth(2).check();await p.locator('#confirm').click()
+    await p.waitForFunction(n=>!Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().some(x=>x.name===n),name,{timeout:3000})
+   }
+   passed.push(name);console.log('drawing UI PASS',name,d.points.length,process.env.DRAW_EDIT?'edit/style/lock/hide/undo/redo/delete':'create')
   }catch(e){failed.push({name,error:e.message.split('\n')[0]});console.log('drawing UI FAIL',name,'steps',count,e.message.split('\n')[0],JSON.stringify(await saved()));await p.keyboard.press('Escape')}
  }
  console.log('DRAWING SUMMARY',JSON.stringify({passed,failed,errors}))

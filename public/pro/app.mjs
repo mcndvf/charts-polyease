@@ -1,3 +1,5 @@
+import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
+initLocaleUI();
 import {
   MINUTE, TRADE_LIMIT, WINDOW_MS, createTradeWindow, updateTradeWindow, summarizeTrades, footprint,
   normalizeTrades, normalizeBook, normalizeContext, feedStatus, recentGaps,
@@ -15,7 +17,7 @@ const market = $('market');
 const button = $('connect');
 
 let connection = null;
-let connectionNote = 'Connect to open the public market feed directly from this browser.';
+let connectionNote = uiText('Connect to open the public market feed directly from this browser.');
 let connectionError = false;
 let tradeWindow = createTradeWindow(market.value);
 let pendingTrades = [];
@@ -49,7 +51,7 @@ function finish(session) {
   if (connection !== session) return;
   if (!session.ending) startGap(session, Date.now());
   connection = null;
-  connectionNote = session.ending?.note ?? 'The market socket closed. Connect to resume.';
+  connectionNote = session.ending?.note ?? uiText('The market socket closed. Connect to resume.');
   connectionError = session.ending?.error ?? true;
   render();
 }
@@ -69,7 +71,7 @@ function send(session, message) {
     session.socket.send(JSON.stringify(message));
     return true;
   } catch {
-    close(session, 'Could not send to the market socket. Connect to retry.', true);
+    close(session, uiText('Could not send to the market socket. Connect to retry.'), true);
     return false;
   }
 }
@@ -80,7 +82,7 @@ function connect() {
     socket = new WebSocket(ENDPOINT);
   } catch {
     connectionError = true;
-    connectionNote = 'The browser could not open the market socket.';
+    connectionNote = uiText('The browser could not open the market socket.');
     render();
     return;
   }
@@ -103,7 +105,7 @@ function connect() {
   });
   socket.addEventListener('message', event => onMessage(session, event.data));
   socket.addEventListener('error', () => {
-    if (connection === session) close(session, 'Market socket error. Connect to retry.', true);
+    if (connection === session) close(session, uiText('Market socket error. Connect to retry.'), true);
   });
   socket.addEventListener('close', () => finish(session));
   render();
@@ -120,7 +122,7 @@ function onMessage(session, raw) {
   const now = Date.now();
   const channel = message?.channel;
   if (channel === 'error') {
-    close(session, 'Hyperliquid reported a feed error. Connect to retry.', true);
+    close(session, uiText('Hyperliquid reported a feed error. Connect to retry.'), true);
     return;
   }
   if (channel === 'pong' || channel === 'subscriptionResponse') {
@@ -161,10 +163,10 @@ function tick() {
   const session = connection;
   if (session && !session.ending) {
     if (session.subscribed === null && now - session.started >= HANDSHAKE_MS) {
-      close(session, 'Market socket connection timed out. Connect to retry.', true);
+      close(session, uiText('Market socket connection timed out. Connect to retry.'), true);
     } else if (session.subscribed !== null) {
       if (now - session.lastMessage >= SILENCE_MS) {
-        close(session, 'Market socket stopped responding. Connect to resume.', true, session.lastMessage);
+        close(session, uiText('Market socket stopped responding. Connect to resume.'), true, session.lastMessage);
       } else if (now - session.lastPing >= PING_MS) {
         session.lastPing = now;
         send(session, { method: 'ping' });
@@ -201,27 +203,27 @@ function renderConnection(connected) {
   const ending = connection?.ending;
   const state = ending ? 'waiting' : connected ? 'live' : connection ? 'waiting' : connectionError ? 'error' : 'idle';
   const label = ending ? 'Closing' : connected ? 'Connected' : connection ? 'Connecting' : 'Disconnected';
-  status('connection-status', state, label);
-  text($('connection-note'), ending?.note ?? (connected ? `Public ${tradeWindow.coin}-PERP feeds are open.` :
-    connection ? 'Opening the Hyperliquid market socket…' : connectionNote));
+  status('connection-status', state, uiText(label));
+  text($('connection-note'), ending?.note ?? (connected ? uiFormat`Public ${tradeWindow.coin}-PERP feeds are open.` :
+    connection ? uiText('Opening the Hyperliquid market socket…') : connectionNote));
   market.disabled = connection !== null;
   button.disabled = Boolean(ending);
   button.dataset.active = String(connection !== null);
-  text(button, ending ? 'Closing…' : connected ? 'Disconnect' : connection ? 'Cancel' : 'Connect');
+  text(button, uiText(ending ? 'Closing…' : connected ? 'Disconnect' : connection ? 'Cancel' : 'Connect'));
 }
 
 const feedLabels = {
-  idle: 'Offline', offline: 'Offline · last sample', missing: 'No recent data',
-  waiting: 'Waiting for data', stale: 'Stale · last sample', live: 'Live',
+  idle: 'Offline', offline: uiText('Offline · last sample'), missing: uiText('No recent data'),
+  waiting: uiText('Waiting for data'), stale: uiText('Stale · last sample'), live: 'Live',
 };
 
 function renderFeed(id, channel, sample, connected, now, threshold) {
   const current = connection?.current.has(channel);
   const state = feedStatus({ connected, sample, since: connection?.subscribed, current, now, threshold });
   let label = feedLabels[state];
-  if (sample && !current && connected) label += ' · previous sample';
-  status(id, state, label);
-  $(id).title = `Freshness threshold ${threshold / 1_000} seconds`;
+  if (sample && !current && connected) label += uiText(' · previous sample');
+  status(id, state, uiText(label));
+  $(id).title = uiFormat`Freshness threshold ${threshold / 1_000} seconds`;
 }
 
 function renderContext() {
@@ -230,7 +232,7 @@ function renderContext() {
   text($('basis'), number(context?.basis, percentages));
   text($('open-interest'), context?.openInterest == null ? '—' : coinAmount(context.openInterest));
   text($('funding'), number(context?.funding, percentages));
-  text($('context-time'), context ? `Received ${utc(context.received)} UTC` : 'Waiting for market context.');
+  text($('context-time'), context ? uiFormat`Received ${utc(context.received)} UTC` : uiText('Waiting for market context.'));
 }
 
 function cell(row, tag, value) {
@@ -254,7 +256,7 @@ function bookRows(levels, side) {
 function renderBook() {
   if (renderedBook === book) return;
   renderedBook = book;
-  text($('book-time'), book ? `Snapshot ${utc(book.time)} UTC` : 'Waiting for a snapshot.');
+  text($('book-time'), book ? uiFormat`Snapshot ${utc(book.time)} UTC` : uiText('Waiting for a snapshot.'));
   $('book-ladder').hidden = !book;
   $('book-empty').hidden = Boolean(book);
   if (!book) return;
@@ -292,10 +294,10 @@ function renderFootprint(trades) {
     }
     return row;
   }));
-  const cvd=document.createElement('tr');cell(cvd,'th','CVD (observed)');
+  const cvd=document.createElement('tr');cell(cvd,'th',uiText('CVD (observed)'));
   for(const f of result.cvd)deltaStyle(cell(cvd,'td',number(f.value,signed)),f.value);
   $('footprint-cvd').replaceChildren(cvd);
-  text($('footprint-note'),result.frames.length?'Observed buckets only · '+result.frames.reduce((n,f)=>n+f.count,0)+' trades · bin width '+prices.format(result.width)+' · '+result.frames.filter(f=>f.count).length+'/'+result.frames.length+' buckets received trades.':'Connect to receive trades. No historical backfill.');
+  text($('footprint-note'),result.frames.length?uiText('Observed buckets only · ')+result.frames.reduce((n,f)=>n+f.count,0)+uiText(' trades · bin width ')+prices.format(result.width)+' · '+result.frames.filter(f=>f.count).length+'/'+result.frames.length+uiText(' buckets received trades.'):uiText('Connect to receive trades. No historical backfill.'));
 }
 $('footprint-frame').onchange=()=>renderFootprint(tradeWindow.trades);
 
@@ -308,17 +310,17 @@ function renderProfile() {
   const { width, bins, minutes, observedMinutes, volume, delta, unknown } = profile;
   const first = trades[0];
   const last = trades.at(-1);
-  text($('coverage-range'), first ? `${amounts.format(trades.length)} retained trades · ${utc(first.time)} to ${utc(last.time)} UTC` :
-    `No retained trades · up to ${WINDOW_MS / MINUTE} minutes or ${amounts.format(TRADE_LIMIT)} trades.`);
+  text($('coverage-range'), first ? uiFormat`${amounts.format(trades.length)} retained trades · ${utc(first.time)} to ${utc(last.time)} UTC` :
+    uiFormat`No retained trades · up to ${WINDOW_MS / MINUTE} minutes or ${amounts.format(TRADE_LIMIT)} trades.`);
   const missing = minutes.length - observedMinutes;
-  text($('coverage-minutes'), first ? `${observedMinutes} of ${minutes.length} spanned UTC minutes observed · ${missing} with no trades received` :
-    'No trade minutes observed.');
+  text($('coverage-minutes'), first ? uiFormat`${observedMinutes} of ${minutes.length} spanned UTC minutes observed · ${missing} with no trades received` :
+    uiText('No trade minutes observed.'));
   const strip = $('coverage-strip');
   strip.hidden = !first;
   strip.replaceChildren(...minutes.map(({ time, observed }) => {
     const node = document.createElement('li');
     node.dataset.observed = String(observed);
-    node.title = `${utc(time)} UTC · ${observed ? 'Trades observed' : 'No trades received'}`;
+    node.title = `${utc(time)} UTC · ${observed ? uiText('Trades observed') : uiText('No trades received')}`;
     node.setAttribute('aria-label', node.title);
     return node;
   }));
@@ -329,7 +331,7 @@ function renderProfile() {
   $('profile-empty').hidden = Boolean(first);
   $('profile-table').hidden = !first;
   $('unknown-sides').hidden = unknown === 0;
-  text($('unknown-sides'), unknown ? `${coinAmount(unknown)} with unknown aggressor side excluded from delta.` : '');
+  text($('unknown-sides'), unknown ? uiFormat`${coinAmount(unknown)} with unknown aggressor side excluded from delta.` : '');
   const maxVolume = Math.max(0, ...bins.map(bin => bin.volume));
   const maxTpo = Math.max(0, ...bins.map(bin => bin.tpo));
   $('profile-rows').replaceChildren(...bins.map(bin => {
@@ -345,12 +347,12 @@ function renderProfile() {
 function renderGaps(now) {
   while (gaps[0]?.end != null && gaps[0].end <= now - WINDOW_MS) gaps.shift();
   const ranges = recentGaps(gaps, now);
-  const labels = ranges.map(gap => `${utc(gap.start)} UTC to ${gap.end === null ? 'now' : `${utc(gap.end)} UTC`}`);
+  const labels = ranges.map(gap => uiFormat`${utc(gap.start)} UTC to ${gap.end === null ? 'now' : `${utc(gap.end)} UTC`}`);
   const key = labels.join('\n');
   if (key === renderedGaps) return;
   renderedGaps = key;
   $('gap-details').hidden = !ranges.length;
-  text($('gap-summary'), `${ranges.length} connection ${ranges.length === 1 ? 'gap' : 'gaps'} in the last 30 min${
+  text($('gap-summary'), uiFormat`${ranges.length} connection ${ranges.length === 1 ? 'gap' : 'gaps'} in the last 30 min${
     ranges.at(-1)?.end === null ? ' · ongoing' : ''}`);
   $('gap-list').replaceChildren(...labels.map(label => {
     const item = document.createElement('li');
@@ -375,13 +377,13 @@ function render() {
   renderGaps(now);
   const cap = tradeWindow.capThrough;
   $('coverage-cap').hidden = !cap;
-  text($('coverage-cap'), cap ? `Trade cap clipped the window through at least ${utc(cap.time)} UTC.` : '');
+  text($('coverage-cap'), cap ? uiFormat`Trade cap clipped the window through at least ${utc(cap.time)} UTC.` : '');
   $('trade-time').hidden = !lastTrade;
-  text($('trade-time'), lastTrade ? `Last trade event ${utc(lastTrade.time)} UTC` : '');
+  text($('trade-time'), lastTrade ? uiFormat`Last trade event ${utc(lastTrade.time)} UTC` : '');
 }
 
 button.addEventListener('click', () => {
-  if (connection) close(connection, 'Disconnected by you. Connect to resume.');
+  if (connection) close(connection, uiText('Disconnected by you. Connect to resume.'));
   else connect();
 });
 market.addEventListener('change', () => {
@@ -390,14 +392,14 @@ market.addEventListener('change', () => {
   lastTrade = tradeSample = book = context = null;
   gaps = [];
   connectionError = false;
-  connectionNote = 'Connect to open the public market feed directly from this browser.';
+  connectionNote = uiText('Connect to open the public market feed directly from this browser.');
   render();
 });
 window.addEventListener('offline', () => {
-  if (connection) close(connection, 'Browser is offline. Connect when your network returns.', true);
+  if (connection) close(connection, uiText('Browser is offline. Connect when your network returns.'), true);
 });
 window.addEventListener('pagehide', () => {
-  if (connection) close(connection, 'Page left the market feed. Connect to resume.');
+  if (connection) close(connection, uiText('Page left the market feed. Connect to resume.'));
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) tick();

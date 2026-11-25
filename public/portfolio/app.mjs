@@ -1,3 +1,5 @@
+import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
+initLocaleUI();
 import { alignHistory, importHistory, MAX_ASSETS, MAX_FILE_BYTES } from './history.mjs'
 import { runWalkForward, candidatesFor } from './backtest.mjs'
 import { fixture } from './fixture.mjs'
@@ -52,15 +54,15 @@ function metric(label, value) {
 }
 
 async function readFiles(files) {
-  if (!files.length) throw new Error('Choose local OHLCV JSON files or use the fixture.')
+  if (!files.length) throw new Error(uiText('Choose local OHLCV JSON files or use the fixture.'))
   if (files.length > MAX_ASSETS || files.reduce((total, file) => total + file.size, 0) > MAX_FILE_BYTES) {
-    throw new Error(`Select up to ${MAX_ASSETS} files with a combined size of 8 MB or less.`)
+    throw new Error(uiFormat`Select up to ${MAX_ASSETS} files with a combined size of 8 MB or less.`)
   }
   const documents = await Promise.all(files.map(async file => {
     try {
       return JSON.parse(await file.text())
     } catch {
-      throw new Error(`${file.name}: could not read JSON.`)
+      throw new Error(uiFormat`${file.name}: could not read JSON.`)
     }
   }))
   if (documents.length === 1 && Array.isArray(documents[0]?.assets)) return documents[0]
@@ -73,13 +75,13 @@ async function selectHistory(read, label) {
   $('run').disabled = true
   $('results').hidden = true
   status('run-status', '')
-  status('source-status', 'Validating completed bars…')
+  status('source-status', uiText('Validating completed bars…'))
   try {
     const loaded = alignHistory(await importHistory(await read()))
     if (id !== loadId) return
     history = loaded
     const first = loaded.assets[0]
-    status('source-status', `${label} · ${loaded.assets.map(asset => asset.coin).join(', ')} · ${loaded.length} common ${first.metadata.period} bars`)
+    status('source-status', uiFormat`${label} · ${loaded.assets.map(asset => asset.coin).join(', ')} · ${loaded.length} common ${first.metadata.period} bars`)
     $('run').disabled = false
   } catch (error) {
     if (id === loadId) status('source-status', error.message, true)
@@ -93,25 +95,25 @@ $('history-files').addEventListener('change', event => {
 
 $('use-fixture').addEventListener('click', () => {
   $('history-files').value = ''
-  void selectHistory(() => fixture, 'Synthetic fixture')
+  void selectHistory(() => fixture, uiText('Synthetic fixture'))
 })
 
 function renderResults(result) {
   report=result;$('continuous-result').hidden=!result.continuous;
-  if(result.continuous){const {strategy,benchmark}=result.continuous;$('continuous-metrics').replaceChildren(metric('Continuous strategy return',percent.format(strategy.totalReturn)),metric('Continuous benchmark return',percent.format(benchmark.totalReturn)),metric('Continuous strategy drawdown',percent.format(strategy.maxDrawdown)),metric('Continuous ending equity',dollars.format(strategy.endingEquity)))}
+  if(result.continuous){const {strategy,benchmark}=result.continuous;$('continuous-metrics').replaceChildren(metric(uiText('Continuous strategy return'),percent.format(strategy.totalReturn)),metric(uiText('Continuous benchmark return'),percent.format(benchmark.totalReturn)),metric(uiText('Continuous strategy drawdown'),percent.format(strategy.maxDrawdown)),metric(uiText('Continuous ending equity'),dollars.format(strategy.endingEquity)))}
   const { settings, allocation, folds, selections, oos, snapshots, unusedTailBars, warmupBars } = result
   $('result-context').textContent = [
-    `${dollars.format(allocation)} per asset at each fold start`,
-    `${settings.strategyFamily} · ${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
-    `${unusedTailBars} unused tail bars`,
-    `${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side · funding ${settings.fundingMode}`,
-    ...(settings.fundingMode==='hourly'?['OOS funding P/L: strategy '+dollars.format(folds.reduce((n,f)=>n+f.strategy.assets.reduce((x,a)=>x+a.fundingPnl,0),0))+' / benchmark '+dollars.format(folds.reduce((n,f)=>n+f.benchmark.assets.reduce((x,a)=>x+a.fundingPnl,0),0))]:[]),
-    `${settings.stopPct}% stop / ${settings.targetPct}% target / ${settings.ambiguity}`,
+    uiFormat`${dollars.format(allocation)} per asset at each fold start`,
+    uiFormat`${settings.strategyFamily} · ${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
+    uiFormat`${unusedTailBars} unused tail bars`,
+    uiFormat`${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side · funding ${settings.fundingMode}`,
+    ...(settings.fundingMode==='hourly'?[uiText('OOS funding P/L: strategy ')+dollars.format(folds.reduce((n,f)=>n+f.strategy.assets.reduce((x,a)=>x+a.fundingPnl,0),0))+uiText(' / benchmark ')+dollars.format(folds.reduce((n,f)=>n+f.benchmark.assets.reduce((x,a)=>x+a.fundingPnl,0),0))]:[]),
+    uiFormat`${settings.stopPct}% stop / ${settings.targetPct}% target / ${settings.ambiguity}`,
   ].join(' · ')
   $('metrics').replaceChildren(
-    metric('Mean OOS strategy return', percent.format(oos.strategyMeanReturn)),
-    metric('Mean OOS buy-and-hold return', percent.format(oos.benchmarkMeanReturn)),
-    metric('Mean excess return', `${points.format(oos.meanExcessReturn * 100)} pp`),
+    metric(uiText('Mean OOS strategy return'), percent.format(oos.strategyMeanReturn)),
+    metric(uiText('Mean OOS buy-and-hold return'), percent.format(oos.benchmarkMeanReturn)),
+    metric(uiText('Mean excess return'), `${points.format(oos.meanExcessReturn * 100)} pp`),
   )
   $('test-results').replaceChildren(...folds.map(({ fold, test, strategy, benchmark }) => row(
     fold, windowLabel(test), percent.format(strategy.totalReturn), percent.format(benchmark.totalReturn),
@@ -125,15 +127,15 @@ function renderResults(result) {
       dollars.format(asset.endingCash), units.format(asset.openPosition?.quantity ?? 0), asset.pendingAtEnd ?? '—',
     ))))
   const label=c=>c.strategy+' '+(['SMA','EMA'].includes(c.strategy)?c.parameters.join(' / '):c.parameters[1])
-  $('train-head').replaceChildren(...['Fold','Train window (UTC)','Selected',...candidatesFor(settings.strategyFamily).map(label)].map(v=>element('th',v)))
+  $('train-head').replaceChildren(...['Fold',uiText('Train window (UTC)'),'Selected',...candidatesFor(settings.strategyFamily).map(label)].map(v=>element('th',v)))
   $('train-results').replaceChildren(...selections.map(({ fold, train, strategy, parameters, scores }) => row(
     fold, windowLabel(train), label({strategy,parameters}), ...scores.map(score => percent.format(score.totalReturn)),
   )))
   $('snapshots').replaceChildren(...snapshots.map(({ coin, id, metadata }) => element('li', [
-    coin, `${metadata.rowCount} completed bars`, `${metadata.excludedOpenBars} still open at capture`,
+    coin, uiFormat`${metadata.rowCount} completed bars`, uiFormat`${metadata.excludedOpenBars} still open at capture`,
     `captured ${utc(metadata.capturedAt)}`, `SHA-256 ${id}`,
   ].join(' · '))))
-  $('snapshots').append(element('li', `Portfolio v${result.version} · Shared indicators v${result.indicatorVersion}`))
+  $('snapshots').append(element('li', uiFormat`Portfolio v${result.version} · Shared indicators v${result.indicatorVersion}`))
   $('results').hidden = false
 }
 
@@ -145,7 +147,7 @@ $('research-form').addEventListener('submit', event => {
     [key, key==='continuous'?value==='on':['ambiguity','strategyFamily','fundingMode'].includes(key) ? value : Number(value)]))
   try {
     renderResults(runWalkForward(history, settings))
-    status('run-status', 'Walk-forward run complete.')
+    status('run-status', uiText('Walk-forward run complete.'))
   } catch (error) {
     report=undefined;$('results').hidden = true
     status('run-status', error.message, true)
@@ -154,7 +156,7 @@ $('research-form').addEventListener('submit', event => {
 
 function renderPaper(state) {
   $('balances').replaceChildren(
-    metric('Available cash', dollars.format(state.cash)),
+    metric(uiText('Available cash'), dollars.format(state.cash)),
     metric('Realized P/L', dollars.format(state.realized)),
   )
   table('holdings', Array.from(state.positions, ([coin, { quantity, basis }]) =>
@@ -162,7 +164,7 @@ function renderPaper(state) {
   table('fills', state.fills.slice().reverse().map(fill => row(
     time(fill.time), fill.coin, fill.side, units.format(fill.quantity), dollars.format(fill.price),
     dollars.format(fill.fee), dollars.format(fill.cash), dollars.format(fill.realized),
-  )), 8, 'No fills recorded')
+  )), 8, uiText('No fills recorded'))
 }
 
 function refreshPaper() {
@@ -170,10 +172,10 @@ function refreshPaper() {
   try {
     renderPaper(broker.getAccount())
     button.disabled = !navigator.locks
-    status('paper-status', button.disabled ? 'Recording requires a browser with Web Locks on localhost or HTTPS.' : '', button.disabled)
+    status('paper-status', button.disabled ? uiText('Recording requires a browser with Web Locks on localhost or HTTPS.') : '', button.disabled)
   } catch (error) {
     button.disabled = true
-    status('paper-status', `Could not read local ledger: ${error.message}`, true)
+    status('paper-status', uiFormat`Could not read local ledger: ${error.message}`, true)
   }
 }
 
@@ -191,7 +193,7 @@ $('paper-form').addEventListener('submit', async event => {
   try {
     renderPaper(await broker.recordManualFill(input))
     form.reset()
-    status('paper-status', 'Simulated fill saved locally.')
+    status('paper-status', uiText('Simulated fill saved locally.'))
   } catch (error) {
     status('paper-status', error.message, true)
   } finally {
@@ -203,6 +205,6 @@ window.addEventListener('storage', event => {
   if (event.key === PAPER_KEY || event.key === null) refreshPaper()
 })
 refreshPaper()
-void selectHistory(() => fixture, 'Synthetic fixture')
+void selectHistory(() => fixture, uiText('Synthetic fixture'))
 
 $('export-report').onclick=()=>{if(!report)return;const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='continuous-portfolio-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};

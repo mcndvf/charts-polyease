@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {runInWorker} from './pine/client.mjs'
 export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay']
 export function validPineSetting(s){
@@ -8,9 +9,9 @@ export function validPineSetting(s){
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D'}
 export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false}){
- const timeframe=frames[interval];if(!timeframe)throw Error('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线')
+ const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
  const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-2000)
- if(!complete.length)throw Error('尚无已结束蜡烛')
+ if(!complete.length)throw Error(uiText('尚无已结束蜡烛'))
  // Never pass a discontinuous sequence as continuous indicator or strategy input.
  let start=0
  for(let i=1;i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
@@ -23,7 +24,7 @@ export function alignPinePlots(rows,plots){
  return rows.map(r=>Object.fromEntries(maps.flatMap((m,i)=>m.has(r.timestamp)?[['p'+i,m.get(r.timestamp)]]:[])))
 }
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
- if(!validPineSetting(setting))throw Error('Pine 参数无效')
+ if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
  const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,includeForming:setting.mode==='indicator'&&!!setting.auto})
  const result=await run({source:setting.source,dataset:input.dataset,mode:setting.mode})
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}

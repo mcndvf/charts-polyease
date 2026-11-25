@@ -25,6 +25,8 @@ export async function createPineServer() {
     ['/pine/verification.mjs', 'public/pine/verification.mjs', 'application/javascript'],
     ['/pine/style.css', 'public/pine/style.css', 'text/css'],
     ['/pine/fixture.json', 'public/pine/fixture.json', 'application/json'],
+    ['/i18n/runtime.mjs', 'public/i18n/runtime.mjs', 'application/javascript'],
+    ['/i18n/catalog.mjs', 'public/i18n/catalog.mjs', 'application/javascript'],
     ['/indicators.mjs', 'public/indicators.mjs', 'application/javascript'],
     ['/pine/PineTS-LICENSE', 'node_modules/pinets/LICENSE', 'text/plain'],
     ['/pine/PineTS.min.browser.js.map', browserBundle + '.map', 'application/json'],

@@ -1,3 +1,4 @@
+import {t as uiText,tr as uiFormat,chartLocale} from "./i18n/runtime.mjs"
 import {extraConditionForm} from './condition-form.mjs'
 import { chartIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields } from './indicators.mjs'
 import { createSnapshot, replaySeries, runBacktest, screenSnapshots, screenByIndicator, screenCombined } from './research.mjs'
@@ -29,7 +30,7 @@ export function initResearch(app) {
   let step = 0
   let replayChart
   let replayTimer=null
-  const pauseReplay=()=>{if(replayTimer!==null)clearInterval(replayTimer);replayTimer=null;$("replay-play").textContent="播放"}
+  const pauseReplay=()=>{if(replayTimer!==null)clearInterval(replayTimer);replayTimer=null;$("replay-play").textContent=uiText("播放")}
 
   function selectTab(name) {
     if(name!=='replay')pauseReplay()
@@ -74,13 +75,13 @@ export function initResearch(app) {
     status('backtest-status', '')
     calculated = current && replaySeries(current)
     const metadata = current.metadata
-    const source = metadata.source === 'file' ? '本地文件 · 市场由文件声明' : 'Hyperliquid 浏览器直连'
+    const source = metadata.source === 'file' ? uiText('本地文件 · 市场由文件声明') : uiText('Hyperliquid 浏览器直连')
     $('snapshot-meta').textContent = [
-      metadata.market.id, metadata.period, source, `捕获 ${utc(metadata.capturedAt)}`,
-      `范围 ${utc(metadata.firstOpen)} 至 ${utc(metadata.lastClose)}`,
-      `${metadata.rowCount} 根区间已结束，排除 ${metadata.excludedOpenBars} 根进行中`,
-      `缺口 ${metadata.gaps.length} 处，无效 ${metadata.rejected} 条，重复 ${metadata.duplicates} 条`,
-      `指标 v${metadata.indicatorVersion}`, `快照 ${current.id}`,
+      metadata.market.id, metadata.period, source, uiFormat`捕获 ${utc(metadata.capturedAt)}`,
+      uiFormat`范围 ${utc(metadata.firstOpen)} 至 ${utc(metadata.lastClose)}`,
+      uiFormat`${metadata.rowCount} 根区间已结束，排除 ${metadata.excludedOpenBars} 根进行中`,
+      uiFormat`缺口 ${metadata.gaps.length} 处，无效 ${metadata.rejected} 条，重复 ${metadata.duplicates} 条`,
+      uiFormat`指标 v${metadata.indicatorVersion}`, uiFormat`快照 ${current.id}`,
     ].join(' · ')
     $('backtest-run').disabled = false
     if (!$('view-replay').hidden) resetReplay()
@@ -127,25 +128,25 @@ export function initResearch(app) {
     const {matches,missing,total,engineVersion,coverage}=screenCombined(all,screenSettings,extras,combine)
     const byId=new Map(screenSnapshots(all).map(r=>[r.id,r]))
     $('screen-value-title').textContent=screenSettings.indicator+' / '+screenSettings.field
-    status('screen-status','匹配 '+matches.length+' / '+total+' · 指标缺失 '+missing+' · 引擎 v'+engineVersion+(coverage?' · '+(combine==='all'?'全部':'任一')+' · '+coverage.map(x=>x.condition.indicator+'/'+x.condition.field+' 缺失 '+x.missing).join('；'):''))
+    status('screen-status',uiText('匹配 ')+matches.length+' / '+total+uiText(' · 指标缺失 ')+missing+uiText(' · 引擎 v')+engineVersion+(coverage?' · '+(combine==='all'?uiText('全部'):uiText('任一'))+' · '+coverage.map(x=>x.condition.indicator+'/'+x.condition.field+uiText(' 缺失 ')+x.missing).join('；'):''))
     $('screen-results').replaceChildren(...matches.map(match => {
       const result=byId.get(match.id)
       const button = document.createElement('button')
       button.textContent = result.id.slice(0, 8)
-      button.title = `回放 ${result.market} 快照 ${result.id}`
+      button.title = uiFormat`回放 ${result.market} 快照 ${result.id}`
       button.onclick = () => {
         setSnapshot(result.id)
         selectTab('replay')
         $('tab-replay').focus()
       }
       return rowOf(result.market, result.period, utc(result.lastClose), number(result.close),
-        number(result.sma), number(result.rsi), number(result.volume), result.gapCount, match.value===null?'—（缺失）':number(match.value), button)
+        number(result.sma), number(result.rsi), number(result.volume), result.gapCount, match.value===null?uiText('—（缺失）'):number(match.value), button)
     }))
     if (current) $('snapshot').value = current.id
   }
 
   async function capture(spec, feed) {
-    if (!feed?.rows.length) throw new Error(`${spec.coin} · 尚无图表历史`)
+    if (!feed?.rows.length) throw new Error(uiFormat`${spec.coin} · 尚无图表历史`)
     return createSnapshot(spec, feed.rows, {
       capturedAt: Date.now(), source: 'browser', retrievedAt: Math.max(feed.snapshotAt ?? 0, feed.liveAt ?? 0, feed.olderAt ?? 0),
       rejected: feed.rejected, duplicates: feed.duplicates,
@@ -163,7 +164,7 @@ export function initResearch(app) {
     try {
       const spec = app.activeSpec()
       addSnapshots([await capture(spec, app.getFeed(spec))])
-      status('research-status', '已捕获当前图表')
+      status('research-status', uiText('已捕获当前图表'))
     } catch (error) {
       status('research-status', error.message, true)
     }
@@ -173,12 +174,12 @@ export function initResearch(app) {
     const { period } = app.activeSpec()
     const coins = app.watch()
     if (!coins.length) {
-      status('research-status', '自选列表为空', true)
+      status('research-status', uiText('自选列表为空'), true)
       return
     }
     const connected = app.isConnected()
     $('capture-watch').disabled = true
-    status('research-status', '正在捕获自选快照…')
+    status('research-status', uiText('正在捕获自选快照…'))
     const results = []
     const failures = []
     try {
@@ -192,7 +193,7 @@ export function initResearch(app) {
         }
       }
       addSnapshots(results)
-      status('research-status', `已捕获 ${results.length} 个快照${failures.length ? `。失败：${failures.join('；')}` : ''}`, !!failures.length)
+      status('research-status', uiFormat`已捕获 ${results.length} 个快照${failures.length ? uiFormat`。失败：${failures.join('；')}` : ''}`, !!failures.length)
     } finally {
       $('capture-watch').disabled = false
     }
@@ -204,13 +205,13 @@ export function initResearch(app) {
     event.target.value = ''
     if (!file) return
     try {
-      if (file.size > 3_000_000) throw new Error('历史文件上限为 3 MB')
+      if (file.size > 3_000_000) throw new Error(uiText('历史文件上限为 3 MB'))
       const data = JSON.parse(await file.text())
       if (!data || !Array.isArray(data.rows) || data.rows.length > 5_000) {
-        throw new Error('需要包含 coin、period、rows 的 JSON，最多 5,000 根蜡烛')
+        throw new Error(uiText('需要包含 coin、period、rows 的 JSON，最多 5,000 根蜡烛'))
       }
       addSnapshots([await createSnapshot(data, data.rows, { capturedAt: Date.now(), source: 'file' })])
-      status('research-status', `已导入 ${file.name}`)
+      status('research-status', uiFormat`已导入 ${file.name}`)
     } catch (error) {
       status('research-status', error.message, true)
     }
@@ -228,7 +229,7 @@ export function initResearch(app) {
     const labels = {
       SMA: { p0: '20', p1: '50' }, EMA: { p0: '20', p1: '50' }, RSI: { p0: '14' },
       ATR: { p0: '14' }, MACD: { macd: 'MACD', signal: 'Signal', histogram: 'Histogram' },
-      VOL: { volume: '量', p0: 'MA 5', p1: 'MA 10', p2: 'MA 20' },
+      VOL: { volume: uiText('量'), p0: 'MA 5', p1: 'MA 10', p2: 'MA 20' },
     }
     $('replay-indicators').textContent = Object.entries(calculated).map(([name, series]) => {
       const fields = Object.entries(labels[name] ?? Object.fromEntries(Object.keys(series[step]).map(key=>[key,key]))).map(([key, label]) => `${label} ${number(series[step][key])}`)
@@ -240,7 +241,7 @@ export function initResearch(app) {
     pauseReplay()
     if (replayChart) klinecharts.dispose($('replay-chart'))
     const interval = current.metadata.interval
-    replayChart = klinecharts.init($('replay-chart'), { styles: app.theme(), timezone: 'UTC' })
+    replayChart = klinecharts.init($('replay-chart'), { styles: app.theme(), timezone: 'UTC', locale:chartLocale })
     replayChart.createIndicator(chartIndicator({ name: 'SMA', interval }), true, { id: 'candle_pane' })
     replayChart.createIndicator(chartIndicator({ name: 'VOL', interval }), false)
     step = 0
@@ -260,13 +261,13 @@ export function initResearch(app) {
   $('replay-play').onclick=()=>{
    if(replayTimer!==null){pauseReplay();return}
    if(!current||step>=current.rows.length-1)return
-   $('replay-play').textContent='暂停'
+   $('replay-play').textContent=uiText('暂停')
    replayTimer=setInterval(()=>$('replay-next').click(),1000/Number($('replay-speed').value))
   }
   $('replay-speed').onchange=()=>{if(replayTimer!==null){pauseReplay();$('replay-play').click()}}
   const reasons = {
-    cross: '策略退出信号', 'stop-open': '开盘跳过止损', 'target-open': '开盘跳过止盈',
-    'stop-first': '同根 · 止损优先', 'target-first': '同根 · 止盈优先', stop: '止损', target: '止盈',
+    cross: uiText('策略退出信号'), 'stop-open': uiText('开盘跳过止损'), 'target-open': uiText('开盘跳过止盈'),
+    'stop-first': uiText('同根 · 止损优先'), 'target-first': uiText('同根 · 止盈优先'), stop: uiText('止损'), target: uiText('止盈'),
   }
   $('backtest-form').onsubmit = event => {
     event.preventDefault()
@@ -280,14 +281,14 @@ export function initResearch(app) {
         rowOf(utc(trade.entryTime), utc(trade.exitTime), number(trade.entry), number(trade.exit),
           number(trade.entryFee + trade.exitFee), number(trade.net), reasons[trade.reason])))
       const summary = [
-        `策略 ${result.metadata.settings.strategy}`,
-        `${result.trades.length} 笔已平仓 · 已实现净盈亏 ${number(result.realized)} USD`,
-        `同根歧义 ${result.ambiguousBars} 次`,
-        `单边费用 ${settings.feeBps} bps · 单边滑点 ${settings.slippageBps} bps`,
-        `指标 v${INDICATOR_VERSION} · 回测 v${result.metadata.backtestVersion} · 快照 ${result.metadata.snapshotId.slice(0, 12)}`,
+        uiFormat`策略 ${result.metadata.settings.strategy}`,
+        uiFormat`${result.trades.length} 笔已平仓 · 已实现净盈亏 ${number(result.realized)} USD`,
+        uiFormat`同根歧义 ${result.ambiguousBars} 次`,
+        uiFormat`单边费用 ${settings.feeBps} bps · 单边滑点 ${settings.slippageBps} bps`,
+        uiFormat`指标 v${INDICATOR_VERSION} · 回测 v${result.metadata.backtestVersion} · 快照 ${result.metadata.snapshotId.slice(0, 12)}`,
       ]
-      if (result.openPosition) summary.push(`期末持仓按收盘价估值，未实现 ${number(result.openPosition.unrealized)} USD（含入场费用）`)
-      if (result.pendingAtEnd) summary.push('末根有待执行信号，快照内无下一根开盘')
+      if (result.openPosition) summary.push(uiFormat`期末持仓按收盘价估值，未实现 ${number(result.openPosition.unrealized)} USD（含入场费用）`)
+      if (result.pendingAtEnd) summary.push(uiText('末根有待执行信号，快照内无下一根开盘'))
       status('backtest-status', summary.join(' · '))
     } catch (error) {
       status('backtest-status', error.message, true)
