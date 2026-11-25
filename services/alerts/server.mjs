@@ -2,7 +2,7 @@ import {configuredNotifier} from "./notify.mjs";
 import {createServer} from "node:http";
 import {readFile,stat} from "node:fs/promises";
 import {resolve,extname,sep} from "node:path";
-import {openStore,addRule,listRules,processSeries,getEvents,deliverPending} from "./store.mjs";
+import {openStore,addRule,listRules,processSeries,getEvents,deliverPending,stopRule,getEvent} from "./store.mjs";
 import {intervals,normalizeHistory} from "../../public/market.mjs";
 import {calculateIndicator,INDICATOR_VERSION,indicatorParams} from "../../public/indicators.mjs";
 const port=Number(process.env.CHARTS_ALERTS_PORT||8798),origin="http://127.0.0.1:"+port;
@@ -28,6 +28,15 @@ const server=createServer(async(req,res)=>{res.setHeader("X-Content-Type-Options
  if(u.pathname==="/api/alerts/status"&&req.method==="GET")return send(200,{mode:"self_hosted",enabled,engine:INDICATOR_VERSION,lastPoll,lastError,delivery:notifier.name});
  if(u.pathname==="/api/alerts/rules"&&req.method==="GET")return send(200,listRules(db));
  if(u.pathname==="/api/alerts/events"&&req.method==="GET")return send(200,getEvents(db));
+ if(u.pathname==="/api/alerts/event"&&req.method==="GET"){
+  const event=getEvent(db,u.searchParams.get("id"));return event?send(200,event):send(404,{error:"Event not found"});
+ }
+ if(u.pathname==="/api/alerts/stop"&&req.method==="POST"){
+  if(req.headers.origin!==origin||req.headers["content-type"]!=="application/json")return send(403,{error:"Origin or content type rejected"});
+  let data="";for await(const chunk of req){data+=chunk;if(data.length>2048)return send(413,{error:"Too large"})}
+  const c=JSON.parse(data);if(!c||Object.keys(c).length!==1)return send(400,{error:"Invalid stop request"});
+  return send(200,{stopped:stopRule(db,c.id)});
+ }
  if(u.pathname==="/api/alerts/rules"&&req.method==="POST"){
   if(req.headers.origin!==origin||req.headers["content-type"]!=="application/json")return send(403,{error:"Origin or content type rejected"});
   if(!enabled)return send(409,{error:"External source not enabled"});

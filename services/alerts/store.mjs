@@ -49,3 +49,14 @@ export async function deliverPending(db,notify){if(typeof notify!=="function")re
   catch(e){db.prepare("UPDATE outbox SET attempts=attempts+1,last_error=? WHERE event_id=?").run(String(e.message).slice(0,200),r.id)}
  }return count}
 
+
+export function stopRule(db,id){
+ if(typeof id!=="string"||!(/^[a-f0-9-]{36}$/).test(id))throw Error("Invalid rule ID");
+ const result=db.prepare("UPDATE rules SET enabled=0 WHERE id=? AND enabled=1").run(id);
+ return result.changes===1;
+}
+export function getEvent(db,id){
+ if(typeof id!=="string"||!(/^[a-f0-9-]{36}:\d{1,16}$/).test(id))throw Error("Invalid event ID");
+ const row=db.prepare("SELECT e.id,e.created,e.evidence,o.status,o.attempts,o.last_error FROM events e JOIN outbox o ON o.event_id=e.id WHERE e.id=?").get(id);
+ return row?{...row,evidence:JSON.parse(row.evidence)}:null;
+}

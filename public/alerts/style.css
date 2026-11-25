@@ -1,1 +1,3 @@
 body{overflow:auto}header a,a{color:#72aaff}section{width:min(1100px,100%);margin:auto;padding:20px;line-height:1.6}form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}form label{display:flex;gap:5px;align-items:center}#coin,#params,#threshold{width:100px}article{padding:9px;border-bottom:1px solid var(--line)}article small{display:block;color:var(--muted)}button:disabled{opacity:.5;cursor:not-allowed}
+
+#trigger-chart{height:480px;border:1px solid var(--line)}#meta{overflow-wrap:anywhere}article button,article a{margin-top:8px;display:inline-block}
