@@ -27,7 +27,7 @@ const dummySalt = randomBytes(16)
 const dummyPassword = randomBytes(64)
 
 const routes = new Map([
-  ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['google-start','GET'], ['google-callback','GET'],
+  ['trade-handoff','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['google-start','GET'], ['google-callback','GET'],
   ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
@@ -257,6 +257,10 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
 
     const token = sessionToken(req, cookieName)
     const account = token && store.session(hash(token), now())
+    if (route === 'trade-handoff') {
+      if (account && req.headers['sec-fetch-mode'] === 'navigate' && !/prefetch/i.test(req.headers['sec-purpose'] ?? req.headers.purpose ?? '')) store.recordHandoff(account.id,now())
+      res.writeHead(303, {'Location':'https://polyease.app/?utm_source=charts','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end()
+    }
     if (!account) return failure(res, 401, 'sign_in_required')
     if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
     const binding = bindingFor(token)

@@ -29,7 +29,11 @@ export function openStore(path) {
       account_id INTEGER PRIMARY KEY REFERENCES accounts(id), revision INTEGER NOT NULL, json TEXT NOT NULL
     ) STRICT;
   `)
-  const insertAccount = db.prepare('INSERT INTO accounts (username, salt, password) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+  // Legacy account creation dates cannot be reconstructed from current sessions.
+  if (!db.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'created_at')) db.exec('ALTER TABLE accounts ADD COLUMN created_at INTEGER')
+  db.exec(`CREATE TABLE IF NOT EXISTS growth_handoffs (account_id INTEGER NOT NULL REFERENCES accounts(id), day TEXT NOT NULL, first_at INTEGER NOT NULL, PRIMARY KEY(account_id,day)) STRICT;`)
+  const recordHandoff=db.prepare('INSERT INTO growth_handoffs VALUES (?,?,?) ON CONFLICT DO NOTHING')
+  const insertAccount = db.prepare('INSERT INTO accounts (username, salt, password, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
   const getAccount = db.prepare('SELECT id, salt, password FROM accounts WHERE username = ?')
   const insertSession = db.prepare('INSERT INTO sessions VALUES (?, ?, ?)')
   const expireSessions = db.prepare('DELETE FROM sessions WHERE expires <= ?')
@@ -53,11 +57,12 @@ export function openStore(path) {
   const challengeCount=db.prepare('SELECT count(*) AS n FROM wallet_challenges')
   const referenceAlerts=attachReferenceAlerts(db)
   return {
+    recordHandoff: (account, at) => recordHandoff.run(account, new Date(at).toISOString().slice(0,10), at),
     referenceAlerts,
     v3Alerts:attachV3Alerts(db),
     close: () => db.close(),
     register: (username, salt, password) => {
-      const result = insertAccount.run(username, salt, password)
+      const result = insertAccount.run(username, salt, password, Date.now())
       return result.changes === 1 ? Number(result.lastInsertRowid) : null
     },
     account: username => getAccount.get(username),
@@ -67,13 +72,13 @@ export function openStore(path) {
       db.exec('BEGIN IMMEDIATE')
       try{
         let id=walletAccount.get(address)?.account_id
-        if(id===undefined){const r=insertAccount.run('wallet:'+address,salt,disabledPassword);id=Number(r.lastInsertRowid);insertWallet.run(address,id)}
+        if(id===undefined){const r=insertAccount.run('wallet:'+address,salt,disabledPassword,Date.now());id=Number(r.lastInsertRowid);insertWallet.run(address,id)}
         db.exec('COMMIT');return Number(id)
       }catch(e){db.exec('ROLLBACK');throw e}
     },
     googleAccount(subject,username,email,salt,disabledPassword){
       db.exec('BEGIN IMMEDIATE')
-      try{let id=getGoogle.get(subject)?.account_id; if(id===undefined){const r=insertAccount.run(username,salt,disabledPassword);if(r.changes!==1)throw Error('google_account_conflict');id=Number(r.lastInsertRowid);insertGoogle.run(subject,id,email)}else updateGoogle.run(email,subject);db.exec('COMMIT');return Number(id)}catch(e){db.exec('ROLLBACK');throw e}
+      try{let id=getGoogle.get(subject)?.account_id; if(id===undefined){const r=insertAccount.run(username,salt,disabledPassword,Date.now());if(r.changes!==1)throw Error('google_account_conflict');id=Number(r.lastInsertRowid);insertGoogle.run(subject,id,email)}else updateGoogle.run(email,subject);db.exec('COMMIT');return Number(id)}catch(e){db.exec('ROLLBACK');throw e}
     },
     issueWalletChallenge(nonce,address,message,expires,now){
       pruneChallenges.run(now)
