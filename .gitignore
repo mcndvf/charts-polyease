@@ -4,3 +4,5 @@ charts-alerts.sqlite*
 __pycache__/
 
 charts-accounts.sqlite*
+
+/public/downloads/

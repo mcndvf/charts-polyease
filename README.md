@@ -44,4 +44,17 @@ Sessions expire after 12 hours.
 ## Still not complete against frozen V1.1
 Broader PineTS compatibility, full indicator and strategy catalog, full historical data coverage, historical wallet positions and Alpha research, public AI and data permissions, live multi-market feeds, production account and workspace service, gateway integration and scale testing remain incomplete. Portfolio research supports long-only equal-starting allocations and independent OOS folds, not a continuous live portfolio. Derivatives funding, partial execution and liquidity models remain unsupported. Browser-only features do not establish public redistribution authorization. Performance targets require formal tests.
 
-KLineChart is distributed under its included upstream Apache-2.0 license. Final license for the complete application and public source publication remain to be settled.
+KLineChart is distributed under its included upstream Apache-2.0 license. Application source is released under AGPL-3.0-only; see LICENSE and upstream dependency notices. Market data and third-party marks are not included in that grant.
+
+## Additional V1.1 implementation
+- /wallets/: local frozen candidate-pool snapshots, actual capture-time membership only. Source can be revised; prior knowledge cannot be reconstructed retrospectively.
+- /archive/: bounded local Hyperliquid observed-market recorder and replay. Not complete exchange history. Run only for permitted use: node services/archive/record.mjs BTC 30 /path/archive.json --permitted-local-use.
+- /data/: source and usage-right registry, fail-closed policy and tested process-local weighted scheduler. No public redistribution enabled.
+- /markets/: local explicit-identity OHLCV import. Optional Alpaca IEX export uses locally supplied API credentials; actual account test pending. Calendars and adjustment semantics not independently verified.
+- /fundamentals/: SEC Company Facts local file importer and dated facts viewer.
+- /portfolio/: bounded long-only equal allocation, independent walk-forward folds, manual paper ledger.
+- /source/: source archive download and local setup.
+- Stability export and local AI: configure CHARTS_STABILITY_URL and CHARTS_OLLAMA_URL on your own machine. Never publish private endpoints, data or credentials.
+
+## Evidence and remaining V1.1 items
+The project is a working increment, not full Premium/Ultimate equivalence. Public data rights, live non-Crypto feeds, full indicator and Pine/strategy parity, chart-to-alert public workflows, persistent centralized data/permission gateway, historical wallet positions/Alpha, public AI, full production multi-user deployment and performance targets remain incomplete. Local Pine and accounts services are not hosted on the public origin. No actual trade execution is enabled.

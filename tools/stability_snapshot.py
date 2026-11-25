@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Read-only, local snapshot export and optional local Ollama query planning."""
-import argparse, datetime as dt, hashlib, json, pathlib, urllib.request, math
+import argparse, datetime as dt, hashlib, json, pathlib, urllib.request, math, os
 ASSETS=("BTC","ETH","SOL")
-SOURCE="http://10.0.0.142:8765"
-OLLAMA="http://10.0.0.100:11434"
+SOURCE=os.environ.get("CHARTS_STABILITY_URL","http://127.0.0.1:8765").rstrip("/")
+OLLAMA=os.environ.get("CHARTS_OLLAMA_URL","http://127.0.0.1:11434").rstrip("/")
 FIELDS=("created_at","time_ms","bias","phase","regime_state","weighted_score","stability_confidence","data_quality","directional_edge_score","crowding_score","execution_suitability")
 NUMERIC=("weighted_score","stability_confidence","directional_edge_score","crowding_score","execution_suitability")
 def canonical(value):
