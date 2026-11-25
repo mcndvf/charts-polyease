@@ -1,4 +1,5 @@
 import { closeSync, openSync } from 'node:fs'
+import { attachV3Alerts } from '../v3/alerts.mjs'
 import { attachReferenceAlerts } from './reference-alerts.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -47,6 +48,7 @@ export function openStore(path) {
   const referenceAlerts=attachReferenceAlerts(db)
   return {
     referenceAlerts,
+    v3Alerts:attachV3Alerts(db),
     close: () => db.close(),
     register: (username, salt, password) => {
       const result = insertAccount.run(username, salt, password)

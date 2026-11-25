@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateRule,transition,combine} from '../public/v3/rules.mjs';
+const H=3600000;
+const constant=value=>({kind:'constant',value});
+const close={kind:'close',period:'1h'};
+const rule=expression=>({id:'r',revision:1,evaluationMode:'confirmed',expression});
+const bar=(timestamp,close,availableAt=timestamp+H)=>({timestamp,close,availableAt,confirmed:true});
+test('positive funding is rejected, missing funding is unknown',()=>{
+ const r=rule({op:'lt',left:{kind:'funding',maxAge:H},right:constant(0)});
+ assert.equal(evaluateRule(r,{funding:[{time:H,availableAt:H,value:0.00005}]},H).hit,false);
+ assert.equal(evaluateRule(r,{},H).hit,null);
+});
+test('cross is not repeated on subsequent bars; future availability excluded',()=>{
+ const r=rule({op:'crossUp',left:close,right:constant(40)});
+ const inputs={bars:{'1h':[bar(0,39),bar(H,42),bar(2*H,46),bar(3*H,50,5*H)]}};
+ assert.equal(evaluateRule(r,inputs,2*H).hit,true);
+ assert.equal(evaluateRule(r,inputs,3*H).hit,false);
+ assert.equal(evaluateRule(r,inputs,4*H).hit,null);
+});
+test('state and edge distinct; unknown does not create an edge',()=>{
+ assert.equal(transition(false,true),'entered');assert.equal(transition(true,true),'continuing');
+ assert.equal(transition(null,true),'initial-match');assert.equal(transition(true,null),'unknown');
+ assert.equal(combine('and',[true,null]),null);assert.equal(combine('and',[false,null]),false);
+});
+import {scan} from '../public/v3/scanner.mjs';
+import {eventStudy} from '../public/v3/research.mjs';
+test('scanner accounts for every declared market including unknown',async()=>{
+ const r=rule({op:'lt',left:{kind:'funding',maxAge:H},right:constant(0)});
+ const entries=['BTC','SOL','ETH'].map(id=>({market:{id}}));
+ const result=await scan(entries,r,{loader:async e=>({funding:e.market.id==='ETH'?[]:[{time:Date.now(),availableAt:Date.now(),value:e.market.id==='BTC'?-0.01:0.01}]})});
+ assert.equal(result.declared,3);assert.equal(result.processed,3);assert.equal(result.matched,1);assert.equal(result.unknown,1);
+});
+test('event study requires complete future windows and does not label strategy profit',()=>{
+ const bars=[{timestamp:0,close:100},{timestamp:H,close:110,low:95,high:115}].map(b=>({...b,confirmed:true}));
+ const out=eventStudy([{time:H,hit:true}],bars,'1h',[1,2]);
+ assert.equal(out[0].count,1);assert.ok(Math.abs(out[0].mean-.1)<1e-10);assert.equal(out[1].count,0);
+});
+
+import {DatabaseSync} from 'node:sqlite';
+import {attachV3Alerts} from '../services/v3/alerts.mjs';
+test('V3 alert drafts, edge persistence, ownership and immutable event',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY); INSERT INTO accounts VALUES(1),(2);');
+ const s=attachV3Alerts(db);
+ const draft=s.add(1,{rule:{evaluationMode:'confirmed',expression:{op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:100}}},coins:['BTC']},0);
+ assert.equal(draft.enabled,0);assert.equal(s.setEnabled(2,draft.id,true),false);
+ assert.equal(s.setEnabled(1,draft.id,true),true);
+ const r=s.active()[0],h=3600000;
+ const input=(t,v)=>({bars:{'1h':[{timestamp:t-h,availableAt:t,confirmed:true,close:v}]}});
+ assert.equal(s.record(r,'BTC',input(h,99),h),null);
+ const event=s.record(r,'BTC',input(h*2,101),h*2);
+ assert.ok(event);assert.equal(s.record(r,'BTC',input(h*2,101),h*2),null);
+ assert.equal(s.record(r,'BTC',input(h*3,102),h*3),null);
+ assert.equal(s.event(2,event.id),null);assert.equal(s.event(1,event.id).evidence.evaluation.hit,true);
+ s.setEnabled(1,draft.id,false);assert.equal(s.record(r,'BTC',input(h*4,98),h*4),null);
+ assert.equal(s.list(1).events.length,1);db.close();
+});
+import {drawingOperand,drawingValue} from '../public/v3/rules.mjs';
+import {replayObservedRule} from '../public/v3/research.mjs';
+test('drawing rules compare frozen geometry at each candle timestamp',()=>{
+ const geometry=drawingOperand({id:'d1',name:'straightLine',points:[{timestamp:0,value:100},{timestamp:H,value:110}]},'1h');
+ assert.equal(drawingValue(geometry.geometry,2*H),120);
+ const r=rule({op:'crossUp',left:close,right:geometry});
+ const input={bars:{'1h':[bar(0,99),bar(H,111)]}};
+ assert.equal(evaluateRule(r,input,2*H).hit,true);
+ assert.equal(drawingValue({...geometry.geometry,name:'segment'},2*H),null);
+});
+test('observed history refuses future acquisition and counts entry once',()=>{
+ const r=rule({op:'gt',left:close,right:constant(40)});
+ const input={bars:{'1h':[bar(0,39),bar(H,42),bar(2*H,46),bar(3*H,48,5*H)]}};
+ const out=replayObservedRule(r,input,[H,2*H,3*H,4*H]);
+ assert.equal(out.events.length,1);assert.equal(out.events[0].time,2*H);assert.equal(out.coverage.unknown,1);
+});
+import {compileDraft} from '../services/v3/ai.mjs';
+test('AI draft is bounded, explicit and never active',()=>{
+ const c={field:'RSI',period:'4h',length:14,op:'crossUp',threshold:40},raw={status:'draft',mode:'and',conditions:[c]};
+ const d=compileDraft(raw);assert.equal(d.requiresConfirmation,true);assert.equal(d.rule.expression.children[0].left.name,'RSI');
+ assert.throws(()=>compileDraft({...raw,conditions:[{...c,length:0}]}));
+ assert.throws(()=>compileDraft({...raw,conditions:[{...c,field:'funding',period:'context',length:0}]}));
+ assert.equal(compileDraft({status:'unsupported',mode:'and',conditions:[]}).status,'unsupported');
+});
+test('OI and basis use observed context and respect staleness',()=>{
+ const inputs={openInterest:[{time:H,availableAt:H,value:100}],basis:[{time:H,availableAt:H,value:.01}]};
+ const r=rule({op:'gt',left:{kind:'openInterest',maxAge:1000},right:constant(90)});
+ assert.equal(evaluateRule(r,inputs,H).hit,true);
+ assert.equal(evaluateRule(r,inputs,H+1001).hit,null);
+});
+import {simulateSignals} from '../public/v3/research.mjs';
+import {observedHeatmap} from '../public/v3/heatmap.mjs';
+import {createHash} from 'node:crypto';
+test('fixed-hold simulation uses strictly later open, explicit costs, no invented funding',()=>{
+ const bars=[{timestamp:H,open:100},{timestamp:2*H,open:110},{timestamp:3*H,open:121}].map(b=>({...b,confirmed:true}));
+ const r=simulateSignals([{time:H,hit:true}],bars,'1h',{holdBars:1,notional:1000,feeBps:0,slippageBps:0,side:'long'});
+ assert.equal(r.trades[0].entryAt,2*H);assert.ok(Math.abs(r.realizedBeforeFunding-100)<1e-8);assert.equal(r.netAfterFunding,null);
+});
+test('heatmap renders only hash-verified observed book frames',async()=>{
+ const payload={schema:'charts.observed_market_archive.v1',coin:'BTC',source:'HYPERLIQUID:PERP:BTC:USD:TRADE',completeness:'observed_only_no_exchange_sequence_guarantee',start_ms:100,end_ms:200,records:[{kind:'book',received:150,data:{time:149,bids:[{price:99,size:2,orders:1}],asks:[{price:101,size:3,orders:1}]}}]};
+ const payload_json=JSON.stringify(payload),sha256=createHash('sha256').update(payload_json).digest('hex');
+ const r=await observedHeatmap({payload_json,sha256});assert.equal(r.frames.length,1);assert.equal(r.priceMin,99);assert.equal(r.priceMax,101);await assert.rejects(observedHeatmap({payload_json,sha256:'0'.repeat(64)}));
+});
+import {replayFrame} from '../public/v3/research.mjs';
+test('replay frame shares cutoff across periods and never shows unavailable future bars',()=>{
+ const inputs={bars:{'1h':[bar(0,30),bar(H,45)],'4h':[{timestamp:0,availableAt:4*H,confirmed:true,close:40}]}};
+ const frame=replayFrame(rule({op:'gt',left:close,right:constant(40)}),inputs,H);
+ assert.equal(frame.bars['1h'].length,1);assert.equal(frame.bars['4h'].length,0);assert.equal(frame.evaluation.hit,false);
+});
+test('revision is CAS-protected, pauses and preserves event; journal has independent CAS',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1),(2)');
+ const s=attachV3Alerts(db),r=rule({op:'gt',left:close,right:constant(40)});
+ const d=s.add(1,{rule:r,coins:['BTC']});s.setEnabled(1,d.id,true);
+ const active=s.active()[0];s.record(active,'BTC',{bars:{'1h':[bar(0,30)]}},H);
+ const e=s.record(active,'BTC',{bars:{'1h':[bar(H,45)]}},2*H);
+ assert.ok(e);assert.equal(s.revise(2,d.id,1,r.expression),null);
+ assert.equal(s.revise(1,d.id,1,r.expression).revision,2);assert.equal(s.active().length,0);
+ assert.equal(s.revise(1,d.id,1,r.expression),null);
+ assert.equal(s.event(1,e.id).evidence.rule.revision,1);
+ assert.equal(s.note(2,e.id,0,'bad'),null);assert.equal(s.note(1,e.id,0,'review').revision,1);
+ assert.equal(s.note(1,e.id,0,'conflict'),null);assert.equal(s.event(1,e.id).note.note,'review');db.close();
+});

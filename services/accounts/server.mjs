@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { isIP } from 'node:net'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import { openStore } from './store.mjs'
+import { startV3Poll } from '../v3/alerts.mjs'
 import { startReferencePoll } from './reference-alerts.mjs'
 
 const bind = '127.0.0.1'
@@ -25,7 +26,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'],
-  ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'app.js', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-behavior.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs',
@@ -33,6 +34,7 @@ const publicFiles = [
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/engine.mjs', 'research/style.css',
+  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
 ]
 const files = new Map(publicFiles.map(path => [
@@ -98,7 +100,7 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, legacyRegistration = !trustedProxy, walletChainIds = [137] }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, legacyRegistration = !trustedProxy, walletChainIds = [137] }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   if(!Array.isArray(walletChainIds)||!walletChainIds.length||walletChainIds.some(x=>!Number.isSafeInteger(x)||x<=0))throw Error('Invalid wallet chain configuration')
@@ -106,6 +108,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
   const store = openStore(database)
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
+  const v3Poller=v3Enabled?startV3Poll(store.v3Alerts):null
   const apiLimit = limiter(60_000, 4096)
   const authLimit = limiter(15 * 60_000, 4096)
   let hashing = 0
@@ -246,6 +249,28 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       store.endSession(hash(token))
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
+    if (route.startsWith('v3-')) {
+      if(req.method==='GET')return respond(res,200,{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled})
+      const body=await readJSON(req,32768)
+      if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+      try{
+        if(route==='v3-rules')return respond(res,201,store.v3Alerts.add(account.id,body,now()))
+        if(route==='v3-enable'){
+          if(body.enabled&&!v3Enabled)return failure(res,409,'crypto_monitoring_disabled')
+          return respond(res,200,{updated:store.v3Alerts.setEnabled(account.id,body.id,body.enabled)})
+        }
+        if(route==='v3-revise'){
+          const revised=store.v3Alerts.revise(account.id,body.id,body.revision,body.expression)
+          return revised?respond(res,200,revised):failure(res,409,'revision_conflict')
+        }
+        if(route==='v3-note'){
+          const note=store.v3Alerts.note(account.id,body.id,body.revision,body.note,now())
+          return note?respond(res,200,note):failure(res,409,'note_conflict_or_not_found')
+        }
+        const event=store.v3Alerts.event(account.id,body.id)
+        return event?respond(res,200,event):failure(res,404,'not_found')
+      }catch(e){return failure(res,400,e.message)}
+    }
     if (route === 'reference-alerts' || route === 'reference-cancel') {
       if (!referenceEnabled) return failure(res,409,'reference_alerts_disabled')
       if (req.method==='GET') return respond(res,200,store.referenceAlerts.list(account.id))
@@ -282,7 +307,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       console.error('Account service request failed:', error)
       failure(res, 500, 'server_error', { Connection: 'close' })
     })
-  return { listener, close: () => {poller?.close();store.close()} }
+  return { listener, close: () => {poller?.close();v3Poller?.close();store.close()} }
 }
 
 export async function startAccounts({
@@ -299,7 +324,7 @@ export async function startAccounts({
   })
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
-    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     server.once('close', close)
   } catch (error) {

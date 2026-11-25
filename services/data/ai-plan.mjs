@@ -1,3 +1,4 @@
+import {compileDraft,draftSchema,draftSystem} from '../v3/ai.mjs';
 import {OPERATIONS} from '../../public/ai/engine.mjs';
 import {STUDY_OPERATIONS} from '../../public/ai/study.mjs';
 const allowed=new Set([...OPERATIONS,...STUDY_OPERATIONS,'unknown']);
@@ -14,19 +15,20 @@ const schema={type:'object',properties:{op:{type:'string',enum:[...allowed]}},re
 export const MODEL='Qwen2.5-0.5B-Instruct-Q4_K_M';
 export function createPlanner({enabled=false,fetcher=fetch,now=Date.now}={}){
  let active=false,count=0,windowStart=0;
- return async question=>{
+ return async (question,{ruleDraft=false}={})=>{
   if(!enabled)throw Error('ai_disabled');
   if(typeof question!=='string'||!question.trim()||question.length>200||new TextEncoder().encode(question).length>600)throw Error('invalid_question');
   const t=now();if(t-windowStart>=60000){windowStart=t;count=0}
   if(active||count>=20)throw Error('ai_busy');
-  const explicit=explicitStudyOperation(question);
+  const explicit=ruleDraft?null:explicitStudyOperation(question);
   count++;
   if(explicit)return {model:MODEL,planner:'explicit-task-router',op:explicit,requiresConfirmation:true,scope:'Local multi-asset research; user confirms operation and settings'};
   active=true;
   try{
-   const r=await fetcher('http://127.0.0.1:8794/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(12000),body:JSON.stringify({messages:[{role:'system',content:system},{role:'user',content:question}],temperature:0,max_tokens:32,response_format:{type:'json_schema',json_schema:{name:'plan',schema}}})});
+   const r=await fetcher('http://127.0.0.1:8794/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(12000),body:JSON.stringify({messages:[{role:'system',content:ruleDraft?draftSystem:system},{role:'user',content:question}],temperature:0,max_tokens:ruleDraft?600:32,response_format:{type:'json_schema',json_schema:{name:'plan',schema:ruleDraft?draftSchema:schema}}})});
    if(!r.ok)throw Error('ai_unavailable');const raw=await r.json();
    const plan=JSON.parse(raw.choices?.[0]?.message?.content??'null');
+   if(ruleDraft)return {...compileDraft(plan),model:MODEL};
    if(!plan||Object.keys(plan).length!==1||!allowed.has(plan.op))throw Error('invalid_plan');
    return {model:MODEL,op:plan.op,requiresConfirmation:true,scope:'ECB reference observations or browser-direct completed Crypto candle closes; or local multi-asset screening and walk-forward backtest; market and window selected by user'};
   }finally{active=false}

@@ -1,5 +1,7 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "创建 V3 提醒": ["Create V3 alert","建立 V3 提醒"],
+ "智能扫描预览": ["Smart Scanner Preview","智慧掃描預覽"],
  "快捷操作": [
   "Quick actions",
   "快捷操作"

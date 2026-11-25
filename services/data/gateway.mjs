@@ -46,11 +46,11 @@ export function createGatewayServer(options){
  const planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),archive=options?.archiveEnabled?createReferenceArchive({database:options.database}):null,poll=archive?startArchivePoll(archive,gateway.rates):null,server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
-  if(req.url==='/gateway/ai/plan'){
+  if(req.url==='/gateway/ai/plan'||req.url==='/gateway/ai/v3-rule'){
     if(req.method!=='POST')return send(405,{error:'POST only'});
     if(req.headers.origin!==options?.publicOrigin||req.headers['content-type']!=='application/json')return send(403,{error:'Invalid origin or content type'});
     let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1024)return send(413,{error:'Too large'})}
-    try{const q=JSON.parse(body);if(!q||Object.keys(q).length!==1)throw Error('invalid_question');return send(200,await planner(q.question))}catch(e){return send(e.message==='ai_busy'?429:400,{error:['ai_busy','invalid_question','ai_disabled'].includes(e.message)?e.message:'ai_unavailable'})}
+    try{const q=JSON.parse(body);if(!q||Object.keys(q).length!==1)throw Error('invalid_question');return send(200,await planner(q.question,{ruleDraft:req.url==='/gateway/ai/v3-rule'}))}catch(e){return send(e.message==='ai_busy'?429:400,{error:['ai_busy','invalid_question','ai_disabled'].includes(e.message)?e.message:'ai_unavailable'})}
   }
   if(req.method!=='GET')return send(405,{error:'GET only'});
   if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats(),archive:archive?.stats()??null});
