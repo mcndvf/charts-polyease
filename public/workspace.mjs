@@ -1,3 +1,4 @@
+import {validChartSpec} from './chart-types.mjs'
 import { intervals, market } from './market.mjs'
 
 export const workspaceKey = 'charts-v1'
@@ -34,8 +35,8 @@ function drawingList(value, legacy = false) {
 }
 
 function paneSchema(pane) {
-  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket']) ||
-      !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||
+  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart']) ||
+      (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||
       !list(pane.indicators, indicators.size, indicator =>
         fields(indicator, ['name', 'calcParams']) && indicators.has(indicator.name) &&
         (!Object.hasOwn(indicator, 'calcParams') || list(indicator.calcParams, 32,

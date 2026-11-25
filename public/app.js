@@ -1,3 +1,4 @@
+import {CHART_TYPES,chartSpec,rendererStyles,displayRows} from './chart-types.mjs'
 import {
   candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, sameCandle, normalizeCandle,
   normalizeHistory, seedCoins, seriesKey, summarizeBars,
@@ -26,7 +27,7 @@ const utc = t => new Date(t).toISOString()
 const defaultPane = () => ({
   coin: 'BTC', period: '1h',
   indicators: [{ name: 'MA', calcParams: [20, 50] }, { name: 'VOL' }],
-  drawingsByMarket: {},
+  drawingsByMarket: {}, chart: chartSpec(),
 })
 
 let saved
@@ -38,6 +39,7 @@ const state = {
 }
 if (!layouts.includes(Number(state.layout))) state.layout = 1
 for (const pane of state.panes) {
+  pane.chart=chartSpec(pane.chart)
   pane.drawingsByMarket ??= { [market(pane.coin).id]: pane.drawings ?? [] }
   delete pane.drawings
   for (const indicator of pane.indicators) {
@@ -91,6 +93,10 @@ function setSelect() {
 function updateToolbar() {
   setSelect()
   $('layout').value = state.layout
+  const spec=state.panes[active].chart
+  $('chart-type').value=spec.type
+  $('indicator').disabled=$('settings').disabled=spec.type==='heikin'
+  $('indicator').title=spec.type==='heikin'?'合成显示：指标保留原设置，暂不叠加；研究和提醒使用真实行情':''
   for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange']) {
     $(option).checked = state[option]
   }
@@ -146,7 +152,7 @@ function describe(i) {
   const pane = state.panes[i]
   const mounted = charts[i]
   const feed = getFeed(pane)
-  const rows = mounted.chart.getDataList()
+  const rows = feed?.rows ?? []
   const last = rows.at(-1)
   const gaps = feed?.gaps ?? []
   const status = mounted.error ? `历史请求失败 · ${mounted.error}` :
@@ -155,7 +161,7 @@ function describe(i) {
     socket?.readyState !== 1 ? '行情推送离线' :
     feed?.liveAt ? '已接收推送' : '历史快照'
   const finality = last && (candleState(last, Date.now()) === 'open' ? '进行中' : '区间已结束')
-  setText(mounted.title,`${pane.coin} / USD · ${pane.period} · Hyperliquid 永续`)
+  setText(mounted.title,`${pane.coin} / USD · ${pane.period} · ${CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`)
   setText(mounted.status,last ? `${status} · UTC · ${finality}${gaps.length ? ` · ${gaps.length} 处缺口` : ''}` : status)
   if (i !== active) return
   const detail = $('detail')
@@ -170,6 +176,7 @@ function describe(i) {
     `${finality} · 按浏览器时钟判断，来源未提供最终确认。`,
     `内部缺口 ${gaps.length} 处${gaps.length ? ` · 首处预期 ${utc(gaps[0].expected)}，实际 ${utc(gaps[0].actual)}` : ''}。覆盖范围以外未验证。`,
   ]
+  if(pane.chart.type==='heikin')lines.unshift('Heikin Ashi 合成显示 · 指标暂隐藏 · 下列详情、研究、提醒使用原始真实K线 · 以当前可用窗口首根为递归种子。')
   if (feed?.rejected || feed?.duplicates) lines.push(`已过滤 ${feed.rejected} 条无效记录，合并 ${feed.duplicates} 条重复记录。`)
   if (feed?.snapshotAt) lines.push(`历史接收 ${utc(feed.snapshotAt)}`)
   if (feed?.liveAt) lines.push(`最近推送接收 ${utc(feed.liveAt)}`)
@@ -253,6 +260,7 @@ function render() {
     root.append(el)
 
     const chart = klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC' })
+    chart.setStyles(rendererStyles(pane.chart))
     const marker = document.createElement('div')
     marker.className = 'sync-cursor'
     marker.hidden = true
@@ -265,7 +273,7 @@ function render() {
     observer.observe(canvas)
     const records = pane.drawingsByMarket[market(pane.coin).id] ??= []
     const drawings = mountDrawings(chart, records, intervals[pane.period], persist)
-    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, interval: intervals[pane.period] }
+    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, interval: intervals[pane.period],spec:pane.chart }
     charts.push(mounted)
     el.addEventListener('pointerdown', () => selectPane(i))
     canvas.addEventListener('pointerleave', () => {
@@ -286,7 +294,7 @@ function render() {
     }
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
-    for (const setting of pane.indicators) addIndicator(mounted, setting)
+    if(pane.chart.type!=='heikin')for (const setting of pane.indicators) addIndicator(mounted, setting)
     const feed = getFeed(pane)
     if (feed?.rows.length) showHistory(mounted, feed.rows)
     describe(i)
@@ -305,7 +313,7 @@ function showHistory(mounted, rows) {
     return Math.max(max, ...digits)
   }, 2)
   mounted.chart.setPriceVolumePrecision(Math.min(12, decimals), 2)
-  mounted.chart.applyNewData([...rows], false)
+  mounted.chart.applyNewData(displayRows(rows,mounted.spec,mounted.interval), false)
 }
 
 async function getHistory(spec, force = false, repair = false) {
@@ -452,9 +460,9 @@ function receiveCandle(raw) {
   if (row.timestamp > last.timestamp) feed.gaps = summarizeBars(feed.rows, intervals[spec.period])
   charts.forEach((mounted, i) => {
     if (seriesKey(state.panes[i]) !== seriesKey(spec) || !mounted.chart.getDataList().length) return
-    if (trimmed) {
+    if (trimmed || mounted.spec.type==='heikin') {
       const range = visibleTimes(mounted.chart, intervals[spec.period])
-      const atTail = mounted.chart.getVisibleRange().to >= 600
+      const atTail = mounted.chart.getVisibleRange().to >= mounted.chart.getDataList().length
       showHistory(mounted, feed.rows)
       if (range && !atTail) {
         aligningRange = true
@@ -561,6 +569,26 @@ $('dialog').addEventListener('close', () => {
 })
 $('connect').onclick = connect
 $('symbol').onchange = event => changeCoin(event.target.value)
+for(const [type,label] of Object.entries(CHART_TYPES))$('chart-type').add(new Option(label,type))
+$('chart-type').onchange=e=>{
+ const pane=state.panes[active];pane.chart={...pane.chart,type:e.target.value};render()
+}
+$('chart-settings').onclick=()=>{
+ const pane=state.panes[active],spec=pane.chart,wrap=document.createElement('div');
+ const fields={};
+ function control(key,title,options){
+  const label=document.createElement('label');label.textContent=title+' ';
+  const node=document.createElement('select');for(const [v,t] of options)node.add(new Option(t,v));node.value=spec[key];label.append(node);wrap.append(label);fields[key]=node
+ }
+ control('scale','价格坐标',[['normal','普通'],['log','对数'],['percentage','百分比（图表基准）']]);
+ control('side','价格轴位置',[['right','右侧'],['left','左侧']]);
+ const reverse=document.createElement('input');reverse.type='checkbox';reverse.checked=spec.reverse;
+ const r=document.createElement('label');r.append(reverse,' 反转价格轴');wrap.append(r);
+ for(const [key,title,defaultValue] of [['up','上涨色','#26a69a'],['down','下跌色','#ef5350'],['line','线图色','#548bf5']]){
+  const l=document.createElement('label'),n=document.createElement('input');n.type='color';n.value=spec[key]??defaultValue;l.append(title+' ',n);wrap.append(l);fields[key]=n
+ }
+ showDialog('当前图表设置',wrap,()=>{pane.chart={...spec,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value])),reverse:reverse.checked};render()})
+}
 $('layout').onchange = event => {
   state.layout = Number(event.target.value)
   render()
@@ -581,7 +609,7 @@ $('save').onclick = () => {
 $('theme').onclick = () => {
   state.theme = state.theme === 'dark' ? 'light' : 'dark'
   document.body.classList.toggle('light', state.theme === 'light')
-  charts.forEach(mounted => mounted.chart.setStyles(state.theme))
+  charts.forEach(mounted => {mounted.chart.setStyles(state.theme);mounted.chart.setStyles(rendererStyles(mounted.spec))})
   persist()
 }
 
