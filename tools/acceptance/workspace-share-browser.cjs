@@ -56,15 +56,43 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.touchscreen.tap(plot.x+plot.width*.45,plot.y+plot.height*.65)
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().length===1)
  await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('文字工具');await p.locator('[data-ux-key="drawing:simpleAnnotation"]').waitFor({state:'visible'});await p.locator('#ux-close').tap();await p.locator('[data-draw="simpleAnnotation"]').tap();await p.locator('#dialogBody input[type=text]').fill('我的支撑位 ETH 2026');await p.locator('#confirm').tap()
- await p.touchscreen.tap(plot.x+plot.width*.3,plot.y+plot.height*.5)
+ await p.waitForTimeout(350);
+ const textPlot=await p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getDom('candle_pane','main').getBoundingClientRect().toJSON());
+ await p.touchscreen.tap(textPlot.x+textPlot.width*.3,textPlot.y+textPlot.height*.5)
  await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().length===2)
  await p.waitForFunction(()=>window.__drawnText.includes('我的支撑位 ETH 2026'))
+
  await p.locator('.pane-more:visible').tap();await p.locator('#chart-context').getByRole('menuitem',{name:'绘图管理',exact:true}).tap()
  await p.locator('#dialogBody fieldset').filter({hasText:'文字标注'}).locator('input[type=text]').fill('我的阻力位 ETH 2026')
  await p.locator('#confirm').tap()
  await p.waitForFunction(()=>window.__drawnText.includes('我的阻力位 ETH 2026'))
  assert.equal(Object.values((await saved()).panes[0].drawingsByMarket).flat().find(d=>d.name==='simpleAnnotation').label,'我的阻力位 ETH 2026')
  console.log('TEXT TOOL CREATE AND EDIT PASS')
+ const touch=await p.context().newCDPSession(p);
+ const dragTouch=async(x,y,tx,ty)=>{
+  for(const [type,px,py] of [['touchStart',x,y],['touchMove',x+(tx-x)/3,y+(ty-y)/3],['touchMove',x+2*(tx-x)/3,y+2*(ty-y)/3],['touchMove',tx,ty],['touchEnd',tx,ty]]){
+   await touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:px,y:py}]});await p.waitForTimeout(40)
+  }
+ };
+ const nativeGeometry=()=>p.evaluate(async()=>{
+  const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),r=c.getDom('candle_pane','main').getBoundingClientRect(),d=Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().find(d=>d.name==='simpleAnnotation'),o=c.getOverlayById(d.id),a=c.convertToPixel(o.points,{paneId:'candle_pane'})[0],{textBox}=await import('/text-annotation.mjs');
+  const b=textBox(a,o.extendData);return {...b,left:r.left,top:r.top,points:d.points,offsetX:d.offsetX}
+ });
+ const g=await nativeGeometry();assert.equal(g.touch,true);assert.ok(Math.abs(g.left+g.x-(textPlot.x+textPlot.width*.3))<=2);
+ assert.ok(Math.abs(g.top+g.y-(textPlot.y+textPlot.height*.5))<=2);
+ // Tap deliberately outside the visible circular grip but inside its 36px target.
+ const sx=g.rx+12,sy=g.ry,dx0=sx-g.x,dy0=sy-g.y,angle=-Math.PI/6;
+ await dragTouch(g.left+sx,g.top+sy,g.left+g.x+dx0*Math.cos(angle)-dy0*Math.sin(angle),g.top+g.y+dx0*Math.sin(angle)+dy0*Math.cos(angle));
+ const g1=await nativeGeometry();assert.ok(Math.abs(g1.rotation+30)<=3,JSON.stringify(g1));assert.deepEqual(g1.points,g.points);assert.equal(g1.offsetX,g.offsetX);assert.equal(g1.size,g.size);
+ const th=g1.rotation*Math.PI/180;
+ await dragTouch(g1.left+g1.hx,g1.top+g1.hy,g1.left+g1.hx+20*Math.cos(th)-16*Math.sin(th),g1.top+g1.hy+20*Math.sin(th)+16*Math.cos(th));
+ const g2=await nativeGeometry();assert.ok(g2.size>g1.size,JSON.stringify(g2));assert.equal(g2.rotation,g1.rotation);assert.deepEqual(g2.points,g1.points);
+ await p.locator('.pane-more:visible').tap();await p.locator('#chart-context').getByRole('menuitem',{name:'绘图管理',exact:true}).tap();
+ const editor=p.locator('#dialogBody fieldset').filter({hasText:'文字标注'});
+ await editor.getByLabel('字号（像素）',{exact:true}).fill('24');await editor.getByLabel('文字角度（°）',{exact:true}).fill('65');await p.locator('#confirm').tap();
+ const g3=await nativeGeometry();assert.equal(g3.size,24);assert.equal(g3.rotation,65);assert.deepEqual(g3.points,g.points);
+ console.log('NATIVE TOUCH EXACT ANCHOR, OFF-CENTER ROTATION HIT, ROTATED RESIZE, NUMERIC EDIT PASS',JSON.stringify({angle:g1.rotation,size:g2.size,editedAngle:g3.rotation}));
+
  await p.waitForTimeout(250)
  const ws=await saved();await tapShare();const after=await capture()
  assert.notEqual(after.sum,before.sum);assert.deepEqual(await saved(),ws)
@@ -97,13 +125,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const point2=await p.evaluate(()=>{const view=window.__observed.get(document.querySelector('#charts .pane.selected .canvas')),r=view.canvas.getBoundingClientRect(),range=view.getVisibleRange(),point=view.convertToPixel({dataIndex:range.from});return {x:r.left+point.x,y:r.top+view.plotHeight*.5}})
  await p.touchscreen.tap(point2.x,point2.y)
  await p.waitForFunction(()=>window.__drawnText.includes('我的订单流说明'))
- const handle=await p.evaluate(()=>{
+ const handle=await p.evaluate(async()=>{
   const view=window.__observed.get(document.querySelector('#charts .pane.selected .canvas'))
   const o=[...view.overlays.values()].find(o=>o.name==='simpleAnnotation'),a=view.overlayPoint(o.points[0]),r=view.canvas.getBoundingClientRect()
-  const ctx=document.createElement('canvas').getContext('2d');ctx.font='16px sans-serif'
-  return {x:r.x+a.x+o.extendData.offsetX+Math.ceil(ctx.measureText(o.extendData.label).width)+6,y:r.y+a.y+22}
+  const {textBox}=await import('/text-annotation.mjs'),b=textBox(a,o.extendData);return {x:r.x+b.hx,y:r.y+b.hy}
  })
- const touch=await p.context().newCDPSession(p)
  for(const [type,dy] of [['touchStart',0],['touchMove',8],['touchMove',16],['touchEnd',16]]){
   await touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:handle.x,y:handle.y+dy}]})
  }

@@ -4,6 +4,10 @@ export default {
  "当前图独立设置":["Unlink this chart","目前圖表獨立設定"],
  "文字颜色":["Text color","文字顏色"],
  "点击放置文字，拖动右下角调节字号。":["Click to place text. Drag its bottom-right handle to resize.","點擊放置文字，拖曳右下角調節字級。"],
+ "点击放置文字，拖方形手柄缩放、圆形手柄旋转。":["Tap or click to place text. Drag the square to resize or circle to rotate.","點擊放置文字，拖曳方形手柄縮放、圓形手柄旋轉。"],
+ "字号（像素）":["Font size (px)","字級（像素）"],
+ "文字角度（°）":["Text angle (°)","文字角度（°）"],
+ "文字字号或角度无效":["Invalid text size or angle","文字字級或角度無效"],
  "创建 V3 提醒": ["Create V3 alert","建立 V3 提醒"],
  "智能扫描预览": ["Smart Scanner Preview","智慧掃描預覽"],
  "快捷操作": [

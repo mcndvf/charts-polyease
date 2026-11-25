@@ -439,3 +439,16 @@ body.mobile-workspace .share-actions a,body.mobile-workspace .share-actions butt
 #v3-panel-rule-tree input[type=time]{width:110px}
 #v3-panel-rule-tree code{overflow-wrap:anywhere;white-space:pre-wrap}
 #v3-panel-rules article{padding:4px 0;display:flex;gap:4px;align-items:center;justify-content:space-between}
+
+/* Keep the plot geometry fixed when a touch drawing starts or finishes. */
+body.mobile-workspace #mobile-dock{position:relative}
+body.mobile-workspace #mobile-dock:has(#mobile-drawing-actions:not([hidden]))>button{visibility:hidden}
+body.mobile-workspace #mobile-drawing-actions:not([hidden]){display:flex;position:absolute;inset:0;z-index:2;border:0;box-sizing:border-box;padding:3px 6px;gap:5px}
+body.mobile-workspace #mobile-drawing-actions button{flex:0 0 auto;min-width:44px;min-height:40px;font-size:13px;padding:4px}
+body.mobile-workspace #mobile-draw-hint{overflow:auto;max-height:100%;line-height:1.25}
+body.mobile-workspace .workspace-hint:not(:empty){display:none}
+@media(max-height:500px) and (pointer:coarse){
+ body.mobile-workspace #mobile-dock{position:absolute}
+ body.mobile-workspace #mobile-drawing-actions:not([hidden]){flex-direction:column;align-items:stretch}
+ body.mobile-workspace #mobile-draw-hint{font-size:11px;overflow-wrap:anywhere}
+}

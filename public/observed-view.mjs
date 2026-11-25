@@ -7,7 +7,7 @@ import {validSessionZone} from './profile-session.mjs'
 // All x positions use unique event identities, never invented market times.
 import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION,LEGACY_PROFILE_VERSION,LEGACY_CIVIL_PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
-import {textBox,resizedFont,rotatedAngle,textContains,paintAnnotation} from './text-annotation.mjs'
+import {textBox,resizedFont,rotatedAngle,textContains,paintAnnotation,textHandles,textHandleHit,paintTextHandle} from './text-annotation.mjs'
 export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine','simpleAnnotation',...Object.keys(EXTRA_DRAWINGS).filter(n=>!['PE_AnchoredVWAP','PE_Regression','PE_BarsPattern'].includes(n))])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
@@ -257,8 +257,7 @@ export class ObservedView{
  textHit(o,anchor,x,y){
   if(!anchor)return null
   const b=textBox(anchor,o.extendData)
-  if(!o.lock&&Math.abs(x-b.hx)<=8&&Math.abs(y-b.hy)<=8)return 'resize'
-  if(!o.lock&&Math.hypot(x-b.rx,y-b.ry)<=10)return 'rotate'
+  if(!o.lock){const h=textHandles(b).find(h=>textHandleHit({x,y},{...h,hit:Math.max(h.hit,8)}));if(h)return h.kind}
   if(textContains(b,x,y))return 'move'
   return null
  }
@@ -313,7 +312,7 @@ export class ObservedView{
    if(o.name==='horizontalStraightLine')line(c,this.left,points[0].y,this.left+this.plotWidth,points[0].y,col,width,dash)
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
    else if(o.name==='simpleAnnotation'){const b=textBox(points[0],o.extendData);paintAnnotation(c,b,o.styles?.text?.color??col)
-    if(!o.lock&&o.complete){c.save();c.strokeStyle=col;c.lineWidth=1;c.strokeRect(b.hx-5,b.hy-5,10,10);c.beginPath();c.moveTo(b.sx,b.sy);c.lineTo(b.rx,b.ry);c.stroke();c.beginPath();c.arc(b.rx,b.ry,7,0,2*Math.PI);c.stroke();c.restore()}}
+    if(!o.lock&&o.complete){c.save();c.strokeStyle=col;c.lineWidth=1;c.beginPath();c.moveTo(b.sx,b.sy);c.lineTo(b.rx,b.ry);c.stroke();c.restore();for(const h of textHandles(b))paintTextHandle(c,h,col)}}
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
     for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,parameters:o.extendData?.parameters,color:col,palette:pal,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){

@@ -5,15 +5,16 @@ export function rotatePoint(x,y,degrees){
   const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
   return {x:x*c-y*s,y:x*s+y*c}
 }
-export function textBox(anchor, data={}) {
+export const touchAnnotationMode=()=>typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches
+export function textBox(anchor, data={}, touch=touchAnnotationMode()) {
   const {label = '', fontSize = 16, offsetX = 0, rotation = 0} = data
   measure ??= document.createElement('canvas').getContext('2d')
   measure.font = fontSize + 'px sans-serif'
   const width = Math.max(1, Math.ceil(measure.measureText(label).width))
   const x = anchor.x + offsetX, y = anchor.y
   const point=(dx,dy)=>{const p=rotatePoint(dx,dy,rotation);return {x:x+p.x,y:y+p.y}}
-  const h=point(width+6,fontSize+6),r=point(Math.max(16,width/2),-22),stem=point(Math.max(16,width/2),-7)
-  return {x,y,width,size:fontSize,label,rotation,hx:h.x,hy:h.y,rx:r.x,ry:r.y,sx:stem.x,sy:stem.y}
+  const h=point(width+(touch?10:6),fontSize+(touch?10:6)),r=point(Math.max(16,width/2),touch?-30:-22),stem=point(Math.max(16,width/2),-7)
+  return {x,y,width,size:fontSize,label,rotation,touch,hx:h.x,hy:h.y,rx:r.x,ry:r.y,sx:stem.x,sy:stem.y}
 }
 export function resizedFont(start,x,y) {
   const delta=rotatePoint(x-start.x,y-start.y,-(start.rotation??0))
@@ -35,10 +36,26 @@ export function paintAnnotation(ctx,b,color){
   ctx.fillStyle=color;ctx.textAlign='left';ctx.textBaseline='top';ctx.font=b.size+'px sans-serif'
   ctx.fillText(b.label,b.x,b.y);ctx.restore()
 }
+// Visible grip and its hit area are separate: finger input gets a 36px target.
+export function textHandleHit(p,h){
+  return h.kind==='rotate'?Math.hypot(p.x-h.x,p.y-h.y)<=h.hit:Math.abs(p.x-h.x)<=h.hit&&Math.abs(p.y-h.y)<=h.hit
+}
+export function textHandles(b){
+  return [{kind:'resize',x:b.hx,y:b.hy,half:b.touch?8:5,hit:b.touch?18:5},
+    {kind:'rotate',x:b.rx,y:b.ry,half:b.touch?10:7,hit:b.touch?18:7}]
+}
+export function paintTextHandle(ctx,h,color){
+  ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color+'33';ctx.lineWidth=1.5
+  ctx.beginPath()
+  if(h.kind==='rotate')ctx.arc(h.x,h.y,h.half,0,Math.PI*2)
+  else ctx.rect(h.x-h.half,h.y-h.half,h.half*2,h.half*2)
+  ctx.fill();ctx.stroke();ctx.restore()
+}
 export function registerTextAnnotation(k,palette) {
   k.registerFigure({name:'PE_RotatedAnnotation',
     checkEventOn:(p,b)=>textContains(b,p.x,p.y),
     draw:(ctx,b,styles)=>paintAnnotation(ctx,b,styles.color)})
+  k.registerFigure({name:'PE_TextHandle',checkEventOn:textHandleHit,draw:(ctx,h,styles)=>paintTextHandle(ctx,h,styles.color)})
   k.registerOverlay({name:'simpleAnnotation', totalStep:2, needDefaultPointFigure:false,
     createPointFigures({coordinates,overlay}) {
       if (!coordinates[0]) return []
@@ -47,8 +64,7 @@ export function registerTextAnnotation(k,palette) {
       const figures = [{type:'PE_RotatedAnnotation',attrs:b,styles:{color}}]
       if (!overlay.lock && !overlay.isDrawing()){
         figures.push({type:'line',ignoreEvent:true,attrs:{coordinates:[{x:b.sx,y:b.sy},{x:b.rx,y:b.ry}]},styles:{color,size:1}})
-        figures.push({type:'rect',key:'resize-text',attrs:{x:b.hx-5,y:b.hy-5,width:10,height:10},styles:{style:'stroke_fill',borderColor:color,borderSize:1,color:color+'33'}})
-        figures.push({type:'circle',key:'rotate-text',attrs:{x:b.rx,y:b.ry,r:7},styles:{style:'stroke_fill',borderColor:color,borderSize:1,color:color+'33'}})
+        for(const h of textHandles(b))figures.push({type:'PE_TextHandle',key:h.kind+'-text',attrs:h,styles:{color}})
       }
       return figures
     }

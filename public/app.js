@@ -11,7 +11,7 @@ import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
 import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset} from './workspace-pine.mjs'
-import {registerTextAnnotation} from './text-annotation.mjs'
+import {registerTextAnnotation,normalizeAngle} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
 import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
 import {compareSeries,registerComparison,registerIndependentComparison,matchComparisonRows} from './chart-compare.mjs'
@@ -1680,6 +1680,11 @@ function editDrawings(onlyId=null){
    const lineType=select(uiText('线型'),[['solid',uiText('实线')],['dashed',uiText('虚线')]],drawing.lineType??'solid')
    let label
    if(['simpleAnnotation','simpleTag'].includes(drawing.name)||textDrawing(drawing.name)){label=document.createElement('input');label.type='text';label.maxLength=120;label.value=drawing.label??'';add(uiText('文字'),label)}
+   let textSize,textAngle
+   if(drawing.name==='simpleAnnotation'){
+    textSize=document.createElement('input');textSize.type='number';textSize.min='8';textSize.max='96';textSize.step='1';textSize.value=drawing.fontSize??16;add(uiText('字号（像素）'),textSize)
+    textAngle=document.createElement('input');textAngle.type='number';textAngle.min='-180';textAngle.max='180';textAngle.step='1';textAngle.value=drawing.rotation??0;add(uiText('文字角度（°）'),textAngle)
+   }
    let profileWidth;if(['PE_VolumeProfile','PE_AnchoredProfile'].includes(drawing.name)){profileWidth=document.createElement('input');profileWidth.type='number';profileWidth.min='0.00000001';profileWidth.max='1000000000000';profileWidth.step='any';profileWidth.value=drawing.profileWidth??1;add(uiText('价格分箱宽度'),profileWidth)}
    const kind=drawingParameterKind(drawing.name),parameter=kind?document.createElement('input'):null
    if(parameter){parameter.type=kind==='ratios'?'text':'number';parameter.step='any';parameter.value=drawing.parameters?.[kind]??defaultDrawingParameter(drawing.name);add({ratios:uiText('比例（逗号分隔）'),sigma:uiText('标准差倍数'),valueArea:uiText('价值区间 %')}[kind],parameter)}
@@ -1689,7 +1694,7 @@ function editDrawings(onlyId=null){
     const at=document.createElement('input');at.type='number';at.step='1';at.value=point.timestamp;at.setAttribute('aria-label',uiText('锚点 ')+(i+1)+uiText(' UTC 毫秒'));at.disabled=!!mounted.chart.observed||(i>0&&['verticalRayLine','verticalSegment'].includes(drawing.name));price.disabled=i>0&&['horizontalRayLine','horizontalSegment'].includes(drawing.name)
     row.append((i+1)+'. ',at,price);anchors.append(row);return {point,at,price}
    });section.append(anchors)
-   fields.push({drawing,lock,visible,remove,mode,color,width,lineType,label,profileWidth,kind,parameter,pointFields});wrap.append(section)
+   fields.push({drawing,lock,visible,remove,mode,color,width,lineType,label,textSize,textAngle,profileWidth,kind,parameter,pointFields});wrap.append(section)
  }
  if(!fields.length)wrap.textContent=uiText('当前图、当前市场没有已完成的绘图。')
  showDialog(uiText('管理当前图绘图'),wrap,()=>{
@@ -1697,13 +1702,14 @@ function editDrawings(onlyId=null){
    if(fields.some(f=>f.profileWidth&&!f.remove.checked&&!(Number(f.profileWidth.value)>0&&Number(f.profileWidth.value)<=1e12))){notice(uiText('价格分箱宽度无效'),true);return}
    for(const f of fields){
      if(f.remove.checked)continue
+     if(f.textSize&&(!f.textSize.value||!Number.isInteger(Number(f.textSize.value))||Number(f.textSize.value)<8||Number(f.textSize.value)>96||!f.textAngle.value||!Number.isInteger(Number(f.textAngle.value))||Math.abs(Number(f.textAngle.value))>180)){notice(uiText('文字字号或角度无效'),true);return}
      if(f.parameter){const v=f.kind==='ratios'?f.parameter.value.split(',').map(x=>x.trim()===''?NaN:Number(x)):Number(f.parameter.value);f.parameters={[f.kind]:v};if(!validDrawingParameters(f.drawing.name,f.parameters)){notice(uiText('绘图参数无效'),true);return}}
      f.points=f.pointFields.map(({point,at,price})=>({...point,timestamp:Number(at.value),value:Number(price.value)}))
      if(f.pointFields.some(({at,price})=>at.value===''||price.value===''||!Number.isSafeInteger(Number(at.value))||Number(at.value)<0||!Number.isFinite(Number(price.value))||Number(price.value)<=0)){notice(uiText('绘图锚点无效'),true);return}
    }
    for(const f of fields){
      if(f.remove.checked)mounted.drawings.remove(f.drawing.id)
-     else mounted.drawings.update(f.drawing.id,{lock:f.lock.checked,visible:f.visible.checked,mode:f.mode.value,...(f.drawing.color!==undefined||f.color.value!==palette().drawing?{color:f.color.value}:{}),width:Number(f.width.value),lineType:f.lineType.value,...(f.label?{label:f.label.value}:{}),...(f.profileWidth?{profileWidth:Number(f.profileWidth.value)}:{}),...(f.parameters?{parameters:f.parameters}:{}),points:f.points})
+     else mounted.drawings.update(f.drawing.id,{lock:f.lock.checked,visible:f.visible.checked,mode:f.mode.value,...(f.drawing.color!==undefined||f.color.value!==palette().drawing?{color:f.color.value}:{}),width:Number(f.width.value),lineType:f.lineType.value,...(f.label?{label:f.label.value}:{}),...(f.textSize?{fontSize:Number(f.textSize.value),...(f.drawing.rotation!==undefined||Number(f.textAngle.value)!==0?{rotation:normalizeAngle(Number(f.textAngle.value))}:{})}:{}),...(f.profileWidth?{profileWidth:Number(f.profileWidth.value)}:{}),...(f.parameters?{parameters:f.parameters}:{}),points:f.points})
    }
  })
 }
