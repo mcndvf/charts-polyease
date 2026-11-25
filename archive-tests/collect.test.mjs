@@ -13,3 +13,20 @@ test('collector refuses a new segment below the disk reserve without removing ex
   assert.equal(calls,0);assert.equal(r.stopReason,'disk_reserve');assert.equal(await readFile(keep,'utf8'),'keep');
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('archive audit reports repeat IDs, boundary gaps, orphans and invalid evidence without modification',async()=>{
+ const {auditArchive}=await import('../services/archive/audit.mjs');
+ const dir=await mkdtemp(join(tmpdir(),'charts-archive-audit-'));
+ try{
+  const payload=start=>({schema:'charts.observed_market_archive.v1',source:'HYPERLIQUID:PERP:BTC:USD:TRADE',coin:'BTC',start_ms:start,end_ms:start+100,end_reason:'duration',completeness:'observed_only_no_exchange_sequence_guarantee',records:[{kind:'trade',received:start+10,data:{coin:'BTC',time:10,tid:1,price:10,size:1,side:'B'}}]});
+  const entries=[];
+  for(const [i,start] of [100,300].entries()){
+   const payload_json=JSON.stringify(payload(start)),hash=createHash('sha256').update(payload_json).digest('hex'),file='segment-'+i+'.json';
+   await writeFile(join(dir,file),JSON.stringify({payload_json,sha256:hash}));entries.push({file,hash,records:1,endReason:'duration',error:null});
+  }
+  const journal=entries.map(x=>JSON.stringify(x)).join('\n')+'\n';
+  await writeFile(join(dir,'segments.jsonl'),journal);await writeFile(join(dir,'orphan.json'),'{}');
+  const r=await auditArchive(dir);assert.equal(r.verifiedSegments,2);assert.equal(r.repeatedTradeRecords,1);assert.equal(r.uniqueTradeIds,1);assert.equal(r.series[0].boundaryGapMs,100);assert.deepEqual(r.orphanFiles,['orphan.json']);assert.equal(await readFile(join(dir,'segments.jsonl'),'utf8'),journal);
+  await writeFile(join(dir,'segment-1.json'),'{}');const bad=await auditArchive(dir);assert.equal(bad.errors.length,1);assert.equal(bad.verifiedSegments,1);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
