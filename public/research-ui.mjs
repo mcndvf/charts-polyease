@@ -188,7 +188,7 @@ export function initResearch(app) {
       VOL: { volume: '量', p0: 'MA 5', p1: 'MA 10', p2: 'MA 20' },
     }
     $('replay-indicators').textContent = Object.entries(calculated).map(([name, series]) => {
-      const fields = Object.entries(labels[name]).map(([key, label]) => `${label} ${number(series[step][key])}`)
+      const fields = Object.entries(labels[name] ?? Object.fromEntries(Object.keys(series[step]).map(key=>[key,key]))).map(([key, label]) => `${label} ${number(series[step][key])}`)
       return `${name} ${fields.join(' / ')}`
     }).join(' · ')
   }

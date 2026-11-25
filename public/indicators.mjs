@@ -1,4 +1,4 @@
-export const INDICATOR_VERSION = '1.0.0'
+export const INDICATOR_VERSION = '1.1.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -11,6 +11,14 @@ export const indicatorDefinitions = Object.freeze({
   RSI: definition('rsi', 'RSI', [14], 8),
   MACD: definition('macd', 'MACD', [12, 26, 9], 3, 3),
   ATR: definition('atr', 'ATR', [14], 8),
+  WMA: definition('wma', 'WMA', [20], 8),
+  BOLL: definition('boll', 'Bollinger Bands', [20, 2], 2, 2),
+  DONCHIAN: definition('donchian', 'Donchian', [20], 1),
+  CCI: definition('cci', 'CCI', [20], 1),
+  ROC: definition('roc', 'ROC %', [12], 1),
+  OBV: definition('obv', 'OBV (segment seed 0)', [], 0, 0),
+  STOCH: definition('stoch', 'Stochastic', [14, 3, 3], 3, 3),
+  VWAP: definition('vwap', 'VWAP (UTC-day HLC3)', [], 0, 0),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
 })
 
@@ -82,6 +90,42 @@ function calculateSegment(rows, kind, params) {
       histogram: signal[i] === undefined ? undefined : value - signal[i],
     }))
   }
+  if (kind === 'obv') {
+    let total = 0
+    return rows.map((r,i)=>({p0: total += i ? Math.sign(r.close-rows[i-1].close)*r.volume : 0}))
+  }
+  if (kind === 'vwap') {
+    let day, pv=0, v=0
+    return rows.map(r=>{
+      const d=Math.floor(r.timestamp/86400000)
+      if(d!==day){day=d;pv=0;v=0}
+      pv+=(r.high+r.low+r.close)/3*r.volume;v+=r.volume
+      return {p0:v>0?pv/v:undefined}
+    })
+  }
+  if (kind === 'boll' || kind === 'donchian' || kind === 'cci' || kind === 'stoch') {
+    const [n,m,k]=params
+    const raw=rows.map((r,i)=>{
+      if(i+1<n)return {}
+      const w=rows.slice(i-n+1,i+1)
+      const hi=Math.max(...w.map(x=>x.high)),lo=Math.min(...w.map(x=>x.low))
+      if(kind==='donchian')return {upper:hi,lower:lo,middle:(hi+lo)/2}
+      if(kind==='stoch')return {raw:hi===lo?undefined:100*(r.close-lo)/(hi-lo)}
+      const vals=w.map(x=>kind==='cci'?(x.high+x.low+x.close)/3:x.close)
+      const mean=vals.reduce((a,b)=>a+b,0)/n
+      if(kind==='cci'){
+        const dev=vals.reduce((a,b)=>a+Math.abs(b-mean),0)/n
+        return {p0:dev?(vals.at(-1)-mean)/(0.015*dev):undefined}
+      }
+      const sd=Math.sqrt(vals.reduce((a,b)=>a+(b-mean)**2,0)/n)
+      return {middle:mean,upper:mean+m*sd,lower:mean-m*sd}
+    })
+    if(kind==='stoch'){
+      const slowK=average(raw.map(x=>x.raw),m),slowD=average(slowK,k)
+      return slowK.map((v,i)=>({k:v,d:slowD[i]}))
+    }
+    return raw
+  }
   if (kind === 'volume') rows.forEach((row, i) => { result[i].volume = row.volume })
   const trueRanges = kind === 'atr' ? rows.map((row, i) => {
     const previous = rows[i - 1]?.close
@@ -91,6 +135,8 @@ function calculateSegment(rows, kind, params) {
   params.forEach((period, parameterIndex) => {
     let values
     switch (kind) {
+      case 'wma': values = closes.map((v,i)=>i+1<period?undefined:closes.slice(i-period+1,i+1).reduce((a,b,j)=>a+b*(j+1),0)/(period*(period+1)/2)); break
+      case 'roc': values = closes.map((v,i)=>i<period||closes[i-period]===0?undefined:100*(v/closes[i-period]-1)); break
       case 'sma': values = average(closes, period); break
       case 'ema': values = average(closes, period, 2 / (period + 1)); break
       case 'rsi': values = rsiValues(closes, period); break
@@ -124,6 +170,9 @@ function figures(kind, params) {
     { key: 'signal', title: 'Signal: ', type: 'line' },
     { key: 'histogram', title: 'Histogram: ', type: 'bar', baseValue: 0 },
   ]
+  if (kind === 'boll' || kind === 'donchian') return ['upper','middle','lower'].map(key=>({key,title:key+': ',type:'line'}))
+  if (kind === 'stoch') return ['k','d'].map(key=>({key,title:key.toUpperCase()+': ',type:'line'}))
+  if (kind === 'obv' || kind === 'vwap') return [{key:'p0',title:kind.toUpperCase()+': ',type:'line'}]
   const lines = params.map((period, i) => ({ key: `p${i}`, title: `${period}: `, type: 'line' }))
   if (kind === 'volume') lines.unshift({ key: 'volume', title: 'Vol: ', type: 'bar', baseValue: 0 })
   return lines
@@ -144,7 +193,7 @@ export function chartIndicator(setting, strict = false) {
 }
 
 export function registerSharedIndicators(klinecharts) {
-  for (const name of ['SMA', 'EMA', 'RSI', 'MACD', 'ATR', 'VOL']) {
+  for (const name of Object.keys(indicatorDefinitions).filter(n=>n!=='MA')) {
     const { kind, title, params } = configFor(name)
     klinecharts.registerIndicator({
       name: `PE_${kind.toUpperCase()}`,

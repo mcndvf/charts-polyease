@@ -1,5 +1,5 @@
 import { candleState, intervals, market, summarizeBars, validBar } from './market.mjs'
-import { calculateIndicator, INDICATOR_VERSION } from './indicators.mjs'
+import { calculateIndicator, INDICATOR_VERSION, indicatorDefinitions } from './indicators.mjs'
 
 export const SNAPSHOT_VERSION = 1
 export const BACKTEST_VERSION = '1.0.0'
@@ -68,7 +68,7 @@ export function screenSnapshots(snapshots) {
 
 export function replaySeries(snapshot) {
   const { rows, metadata } = snapshot
-  return Object.fromEntries(['SMA', 'EMA', 'RSI', 'MACD', 'ATR', 'VOL'].map(name =>
+  return Object.fromEntries(Object.keys(indicatorDefinitions).filter(n=>n!=='MA').map(name =>
     [name, calculateIndicator(rows, name, undefined, metadata.interval)]))
 }
 

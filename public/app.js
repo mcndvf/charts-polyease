@@ -167,7 +167,7 @@ function selectPane(i) {
 
 function addIndicator(mounted, setting) {
   const spec = chartIndicator({ ...setting, interval: mounted.interval })
-  const main = ['MA', 'EMA', 'SMA', 'BOLL', 'SAR', 'BBI', 'KLINE_SMA'].includes(setting.name)
+  const main = ['MA', 'EMA', 'SMA', 'BOLL', 'SAR', 'BBI', 'KLINE_SMA', 'WMA', 'DONCHIAN', 'VWAP'].includes(setting.name)
   mounted.chart.createIndicator(spec, main, main ? { id: 'candle_pane' } : undefined)
 }
 
@@ -539,7 +539,7 @@ for (const period of periods) {
   $('periods').append(button)
 }
 registerSharedIndicators(klinecharts)
-for (const name of [...klinecharts.getSupportedIndicators().filter(name => name !== 'SMA' && !name.startsWith('PE_')), 'ATR']) {
+for (const name of new Set([...klinecharts.getSupportedIndicators().filter(name => name !== 'SMA' && !name.startsWith('PE_')), ...Object.keys(indicatorDefinitions).filter(name=>name!=='SMA')])) {
   const label = name === 'MA' ? 'SMA' : name === 'VOL' ? 'Volume' : name
   $('indicator').add(new Option(label, name))
 }
