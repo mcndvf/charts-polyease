@@ -356,7 +356,17 @@ export async function runAdvancedStrategy(engine,{source,dataset},reportParse=()
   if(!/^\s*strategy\s*\(/.test(body)||/\b(?:import\s|(?:request|library)\s*\.|library\s*\(|alert(?:condition)?\s*\(|timeframe(?:_gaps)?\s*=)/.test(body))return bad('External requests, imports, timeframe overrides and alert delivery are unsupported')
   // These features require external market context or have known upstream
   // semantics gaps. Do not silently simulate them as supported.
-  if(/\b(?:oca_name|oca_type|use_bar_magnifier|calc_on_every_tick|calc_on_order_fills|process_orders_on_close|immediately|currency|margin_long|margin_short|backtest_fill_limits_assumption|close_entries_rule|fill_orders_on_standard_ohlc)\s*=|\bstrategy\s*\.\s*(?:oca|risk|convert_to_account|convert_to_symbol|margin_liquidation_price)\b/.test(body))return bad('Unsupported OCA, account/risk, intrabar recalculation, FX or custom timing semantics')
+  if(/\b(?:oca_name|oca_type|use_bar_magnifier|calc_on_every_tick|calc_on_order_fills|currency|margin_long|margin_short|backtest_fill_limits_assumption|close_entries_rule|fill_orders_on_standard_ohlc)\s*=|\bstrategy\s*\.\s*(?:oca|risk|convert_to_account|convert_to_symbol|margin_liquidation_price)\b/.test(body))return bad('Unsupported OCA, account/risk, intrabar recalculation, FX or custom timing semantics')
+  const onClose=/\bprocess_orders_on_close\s*=\s*true\b/.test(body),immediate=/\bimmediately\s*=\s*true\b/.test(body)
+  const customTiming=/\b(?:process_orders_on_close|immediately)\s*=/.test(body)
+  if(customTiming){
+    // A market-only strategy can use the alternate close-price timing.
+    // Conditional orders, loops with mixed timing, and dynamic timing
+    // arguments remain outside the checked subset.
+    if(/\b(?:limit|stop|profit|loss|trail_points|trail_offset|trail_price)\s*=|\bstrategy\s*\.\s*(?:exit|order|cancel|cancel_all)\s*\(/.test(body)||
+       [...body.matchAll(/\b(?:process_orders_on_close|immediately)\s*=\s*([^,\n)]+)/g)].some(m=>!['true','false'].includes(m[1].trim()))||
+       (onClose&&immediate))return bad('Custom timing is limited to literal market-only orders')
+  }
   const {identity,candles}=inputs
   if(candles.some((r,i)=>r.closeTime>Date.now()||r.low<=0||(i&&r.openTime!==candles[i-1].closeTime)))return bad('Advanced strategy requires positive, continuous, elapsed candles')
   // Never allow an implicit min tick for an explicit tick-based order parameter.
@@ -379,7 +389,7 @@ export async function runAdvancedStrategy(engine,{source,dataset},reportParse=()
     if(!state||!['closedtrades','opentrades','pending_orders'].every(k=>Array.isArray(state[k])&&state[k].length<=10000))throw Error('Invalid or excessive order output')
     const config=state.config
     if(!config||!Number.isFinite(config.initial_capital)||config.initial_capital<=0||config.initial_capital>1e9||!Number.isSafeInteger(config.pyramiding)||config.pyramiding<0||config.pyramiding>20||!Number.isFinite(config.default_qty_value)||config.default_qty_value<=0||config.default_qty_value>1e9||!['fixed','cash','percent_of_equity'].includes(config.default_qty_type)||!['percent','cash_per_order','cash_per_contract'].includes(config.commission_type)||!Number.isFinite(config.commission_value)||config.commission_value<0||config.commission_value>1e6||!Number.isSafeInteger(config.slippage)||config.slippage<0||config.slippage>1000||(config.slippage>0&&tick===undefined))throw Error('Unsupported or excessive strategy configuration')
-    if(config.calc_on_every_tick||config.calc_on_order_fills||config.use_bar_magnifier||config.process_orders_on_close||config.backtest_fill_limits_assumption||config.fill_orders_on_standard_ohlc||config.currency!=='USD'||config.margin_long!==(v[1]==='5'?0:100)||config.margin_short!==(v[1]==='5'?0:100))throw Error('Unsupported effective strategy configuration')
+    if(config.calc_on_every_tick||config.calc_on_order_fills||config.use_bar_magnifier||Boolean(config.process_orders_on_close)!==onClose||config.backtest_fill_limits_assumption||config.fill_orders_on_standard_ohlc||config.currency!=='USD'||config.margin_long!==(v[1]==='5'?0:100)||config.margin_short!==(v[1]==='5'?0:100))throw Error('Unsupported effective strategy configuration')
     const validTimes=new Set(candles.map(r=>r.openTime))
     const trade=(t,closed)=>{
       if(!validTimes.has(t.entry_time)||!Number.isFinite(t.entry_price)||t.entry_price<=0||!Number.isFinite(t.size)||t.size===0)throw Error('Invalid trade entry')
@@ -400,7 +410,7 @@ export async function runAdvancedStrategy(engine,{source,dataset},reportParse=()
       return r
     })
     const sha=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('')
-    return {parse:'passed',execution:'passed',compatibility:'execution_only',externalParity:'unverified',version:Number(v[1]),sourceSha256:await sha(source),data:{...identity,sha256:await sha(dataset),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 native migration',trades,openTrades,pending,openCount:openTrades.length,pendingCount:pending.length,positionSize:state.position_size,netProfit:state.netprofit,configuration:{initialCapital:config.initial_capital,pyramiding:config.pyramiding,defaultQtyType:config.default_qty_type,defaultQtyValue:config.default_qty_value,commissionType:config.commission_type,commissionValue:config.commission_value,slippage:config.slippage,tickSize:tick??null,marginLong:config.margin_long,marginShort:config.margin_short},accountingReconciled:true,limitations:['Execution only; no per-script independent fill proof','OHLC intrabar path and broker assumptions are not TradingView verified','No external data, real orders or notifications']}}
+    return {parse:'passed',execution:'passed',compatibility:'execution_only',externalParity:'unverified',version:Number(v[1]),sourceSha256:await sha(source),data:{...identity,sha256:await sha(dataset),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 native migration',trades,openTrades,pending,openCount:openTrades.length,pendingCount:pending.length,positionSize:state.position_size,netProfit:state.netprofit,configuration:{initialCapital:config.initial_capital,pyramiding:config.pyramiding,defaultQtyType:config.default_qty_type,defaultQtyValue:config.default_qty_value,commissionType:config.commission_type,commissionValue:config.commission_value,slippage:config.slippage,processOrdersOnClose:onClose,explicitImmediateClose:immediate,tickSize:tick??null,marginLong:config.margin_long,marginShort:config.margin_short},accountingReconciled:true,limitations:['Execution only; no per-script independent fill proof','OHLC intrabar path and broker assumptions are not TradingView verified','No external data, real orders or notifications']}}
   }catch(e){return {parse:'passed',execution:'failed',compatibility:'unsupported_or_failed',error:String(e.message).slice(0,500)}}
 }
 

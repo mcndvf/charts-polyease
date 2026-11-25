@@ -331,3 +331,16 @@ test('advanced native strategy mode verifies known complex fixtures without clai
   const source='//@version=6\nstrategy("Fixture")'+tail;assert.equal((await runAdvancedStrategy(engine,{source,dataset})).parse,'failed')
  }
 })
+
+test('advanced market close timing matches independent fill timestamps, prices and fees',async()=>{
+ const {runAdvancedStrategy}=await import('../public/pine/worker.mjs'),rows=JSON.parse(dataset).rows;
+ for(const version of [5,6])for(const side of ['long','short'])for(const timing of ['next','onclose','immediate']){
+  const source='//@version='+version+'\nstrategy("Timing", commission_value=0.1'+(timing==='onclose'?', process_orders_on_close=true':'')+')\nif bar_index == 1\n    strategy.entry("L", strategy.'+side+', qty=2)\nif bar_index == 3\n    strategy.close("L"'+(timing==='immediate'?', immediately=true':'')+')';
+  const r=await runAdvancedStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.externalParity,'unverified');
+  const [t]=r.strategy.trades,entryBar=timing==='onclose'?1:2,exitBar=timing==='next'?4:3;
+  const e=timing==='onclose'?rows[entryBar].close:rows[entryBar].open,x=timing==='next'?rows[exitBar].open:rows[exitBar].close,dir=side==='long'?1:-1,fee=(e+x)*.002;
+  assert.equal(t.entry_time,rows[entryBar].timestamp);assert.equal(t.exit_time,rows[exitBar].timestamp);assert.equal(t.entry_price,e);assert.equal(t.exit_price,x);assert.equal(t.size,2*dir);assert.ok(Math.abs(t.commission-fee)<1e-9);assert.ok(Math.abs(t.profit-(2*dir*(x-e)-fee))<1e-9);assert.equal(r.strategy.openCount,0);
+ }
+ const bad='//@version=6\nstrategy("Mixed", process_orders_on_close=true)\nstrategy.entry("L", strategy.long,limit=10)';
+ assert.equal((await runAdvancedStrategy(engine,{source:bad,dataset})).parse,'failed');
+});
