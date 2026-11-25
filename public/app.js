@@ -1,5 +1,5 @@
 import {
-  candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, normalizeCandle,
+  candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, sameCandle, normalizeCandle,
   normalizeHistory, seedCoins, seriesKey, summarizeBars,
 } from './market.mjs'
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
@@ -8,6 +8,16 @@ import { initResearch } from './research-ui.mjs'
 import { workspaceKey } from './workspace.mjs'
 
 const $ = id => document.getElementById(id)
+// Explicit local diagnostic mode: bounded, no network or sensitive payloads.
+const diagnostics = new URLSearchParams(location.hash.slice(1)).get('diagnostics') === '1'
+let diagnosticSamples = 0
+function measureDispatch(start,duplicate){
+  if(!diagnostics)return
+  if(diagnosticSamples>=512){performance.clearMeasures('charts-candle-dispatch');diagnosticSamples=0}
+  performance.measure('charts-candle-dispatch',{start,end:performance.now(),detail:{duplicate}})
+  diagnosticSamples++
+}
+
 const API = 'https://api.hyperliquid.xyz/info'
 const WS = 'wss://api.hyperliquid.xyz/ws'
 const periods = Object.keys(intervals)
@@ -405,6 +415,7 @@ function subscriptions() {
 
 function receiveCandle(raw) {
   if (!raw) return
+  const start=diagnostics?performance.now():0
   const spec = { coin: raw.s, period: raw.i }
   const feed = getFeed(spec)
   if (!feed || !subscribed.has(seriesKey(spec))) return
@@ -413,6 +424,13 @@ function receiveCandle(raw) {
   if (feed.request) feed.pending.set(row.timestamp, row)
   const last = feed.rows.at(-1)
   if (!last || row.timestamp < last.timestamp) return
+  if(sameCandle(last,row)){
+    feed.liveAt=Date.now()
+    charts.forEach((_,i)=>{if(seriesKey(state.panes[i])===seriesKey(spec))describe(i)})
+    if(feed.gaps.length)void repairGap(spec,feed)
+    measureDispatch(start,true)
+    return
+  }
   if (row.timestamp === last.timestamp) feed.rows[feed.rows.length - 1] = row
   else feed.rows.push(row)
   // Keep the chart and captured research data on the same bounded history.
@@ -438,6 +456,7 @@ function receiveCandle(raw) {
   })
   refreshCursor()
   if(feed.gaps.length)void repairGap(spec,feed)
+  measureDispatch(start,false)
 }
 
 function openSocket() {

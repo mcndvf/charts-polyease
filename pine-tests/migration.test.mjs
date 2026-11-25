@@ -261,3 +261,16 @@ test('native v5/v6 historical alerts match hand-calculated events and preserve p
   const gap=JSON.parse(dataset);gap.rows.splice(2,1);assert.equal((await runIndicator(engine,{source,dataset:JSON.stringify(gap),mode:'alert-replay'})).execution,'failed')
  }
 });
+
+test('market partial closes verify remaining quantity, fees, timing and final position in v5/v6',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ for(const v of [5,6])for(const side of ['long','short']){
+  const make=(partial1,partial2)=>'//@version='+v+'\nstrategy("Fixture", commission_value=0.1)\nif bar_index == 0\n    strategy.entry("L", strategy.'+side+', qty=4)\nif bar_index == 1\n    strategy.close("L", '+partial1+')\nif bar_index == 3\n    strategy.close("L", '+partial2+')\nif bar_index == 5\n    strategy.close("L")';
+  for(const args of [['qty=1','qty=1.5'],['qty_percent=25','qty_percent=50']]){
+   const r=await runNativeStrategy(engine,{source:make(...args),dataset});assert.equal(r.execution,'passed',r.error)
+   const dir=side==='long'?1:-1;assert.deepEqual(r.strategy.trades.map(t=>t.size),[dir,1.5*dir,1.5*dir]);assert.deepEqual(r.strategy.trades.map(t=>t.exit_price),[12,15,17]);assert.equal(r.strategy.openCount,0);assert.equal(r.strategy.pendingCount,0);assert.ok(Math.abs(r.strategy.netProfit-(20*dir-.1))<1e-9)
+  }
+  for(const args of [['qty=4','qty=1'],['qty_percent=100','qty=1'],['qty=0','qty=1'],['qty=1','qty=3']])assert.equal((await runNativeStrategy(engine,{source:make(...args),dataset})).parse,'failed')
+  const future=JSON.parse(dataset);future.rows=future.rows.map((r,i)=>({...r,timestamp:Date.now()+600000+i*60000}));assert.equal((await runNativeStrategy(engine,{source:make('qty=1','qty=1.5'),dataset:JSON.stringify(future)})).parse,'failed')
+ }
+})

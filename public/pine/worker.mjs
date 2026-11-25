@@ -174,9 +174,14 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   const entry=/^\s*""\s*,\s*strategy\s*\.\s*(?:long|short)\s*((?:,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*$/
   const exit=/^\s*""\s*,\s*from_entry\s*=\s*""\s*,\s*(?:limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/
   const positive=v=>Number.isFinite(Number(v))&&Number(v)>0&&Number(v)<=1e9
-  let conditional=false,bracket=false,stopLimit=false
+  let conditional=false,bracket=false,stopLimit=false,partial=false
   if(!commands.length||commands.some(x=>{
-    if(x[1]==='close')return !/^\s*""\s*$/.test(x[2])
+    if(x[1]==='close'){
+      if(/^\s*""\s*$/.test(x[2]))return false
+      const m=/^\s*""\s*,\s*(qty|qty_percent)\s*=\s*(\d+(?:\.\d+)?)\s*$/.exec(x[2])
+      if(!m||!positive(m[2])||(m[1]==='qty_percent'?Number(m[2])>=100:Number(m[2])>1e6))return true
+      partial=true;return false
+    }
     if(x[1]==='exit'){
       conditional=true
       const m=exit.exec(x[2]);if(m)return !positive(m[1])
@@ -198,6 +203,36 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     commands.filter(x=>x[1]!=='entry').length>1||
     (commands.some(x=>x[1]==='exit')&&commands.some(x=>x[1]==='entry'&&/\b(?:limit|stop)\s*=/.test(x[2])))))
     return bad('Conditional strategies support one entry and one closing statement, not combined conditional entry and exit')
+  let partialExpected=null
+  if(partial){
+    if(conditional)return bad('Partial closes require market-only orders')
+    // Verify a literal, single-entry schedule of one or more partial closes
+    // and a final full close. No arbitrary control flow is certified.
+    const rest=code.slice(version[0].length).replace(/^\s*strategy\s*\([^\n]*\)\s*\n/,'').trim()
+    const blocks=[...rest.matchAll(/(?:^|\n)if bar_index == (\d+)\n[ \t]+(strategy\.(?:entry|close)\([^\n]*\))(?=\n|$)/g)]
+    if(blocks.length!==commands.length||blocks.length<3||blocks.length>10||blocks.map(m=>m[0]).join('')!==rest)return bad('Partial closes require an explicit single-entry bar_index schedule')
+    const first=/^strategy\.entry\("([A-Za-z0-9_-]+)",\s*strategy\.(long|short)(?:,\s*qty\s*=\s*(\d+(?:\.\d+)?))?\)$/.exec(blocks[0][2])
+    if(!first)return bad('Partial closes require an explicit market entry')
+    const c=inputs.candles,dir=first[2]==='long'?1:-1,entryBar=Number(blocks[0][1])+1
+    const initial=Number(first[3]??expected.default_qty_value)
+    if(!Number.isSafeInteger(entryBar)||entryBar>=c.length||!positive(initial))return bad('Entry must fill within the dataset')
+    const slip=expected.slippage*(inputs.identity.tickSize??0)
+    const entryPrice=c[entryBar].open+dir*slip
+    let left=initial,lastBar=entryBar
+    partialExpected=[]
+    for(let i=1;i<blocks.length;i++){
+      const m=/^strategy\.close\("([A-Za-z0-9_-]+)"(?:,\s*(qty|qty_percent)\s*=\s*(\d+(?:\.\d+)?))?\)$/.exec(blocks[i][2])
+      const exitBar=Number(blocks[i][1])+1,final=i===blocks.length-1
+      if(!m||m[1]!==first[1]||!Number.isSafeInteger(exitBar)||exitBar<=lastBar||exitBar>=c.length||final===Boolean(m[2]))return bad('Partial closes require ordered fills and final full close')
+      const quantity=final?left:m[2]==='qty_percent'?left*Number(m[3])/100:Number(m[3])
+      if(quantity<=0||(!final&&quantity>=left))return bad('Partial quantity must be strictly below remaining position')
+      const exitPrice=c[exitBar].open-dir*slip
+      if(entryPrice<=0||exitPrice<=0)return bad('Invalid slippage-adjusted price')
+      const commission=(entryPrice+exitPrice)*quantity*expected.commission_value/100
+      partialExpected.push({entry_time:c[entryBar].openTime,exit_time:c[exitBar].openTime,entry_price:entryPrice,exit_price:exitPrice,size:dir*quantity,commission,profit:dir*quantity*(exitPrice-entryPrice)-commission})
+      left-=quantity;lastBar=exitBar
+    }
+  }
   // Brackets are limited to a single, statically auditable market entry and
   // a bracket placed after it. Do not accept an emulator-selected intrabar path.
   let bracketExpected=null
@@ -260,6 +295,7 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   }
   if(expected.slippage>0&&(conditional||inputs.identity.tickSize===undefined))return bad('Nonzero slippage requires explicit dataset tickSize and market orders only')
   if(expected.slippage>0&&inputs.candles.some(r=>[r.open,r.high,r.low,r.close].some(v=>Math.abs(v/inputs.identity.tickSize-Math.round(v/inputs.identity.tickSize))>1e-6)))return bad('Market slippage fixture requires prices on declared tick grid')
+  if(inputs.candles.some(r=>r.closeTime>Date.now()))return bad('Strategy requires elapsed candles only')
   if(inputs.candles.some((r,i)=>i&&r.openTime!==inputs.candles[i-1].closeTime))return bad('Strategy requires continuous candles')
   let ind
   try{ind=new engine.Indicator(code);await ind.resolveImports(null);if(ind.prepare().fn._pineVersion!==Number(version[1])||ind.getDeclarationType()!=='strategy')return bad('Strategy preparation failed')}catch(e){return bad(String(e.message).slice(0,500))}
@@ -296,8 +332,12 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
         if(trades.length!==1||state.opentrades.length||state.pending_orders.length||t.entry_time!==candles[x.fill.bar].openTime||t.exit_time!==candles[x.exitBar].openTime||!near(t.entry_price,x.fill.price)||!near(t.exit_price,candles[x.exitBar].open)||!near(t.size,x.size))throw Error('Stop-limit emulator disagrees with independent OHLC check')
       }else if(trades.length||state.opentrades.length||state.pending_orders.length!==1||state.pending_orders[0].type!=='stop-limit'||Boolean(state.pending_orders[0]._stopTriggered)!==x.triggered)throw Error('Stop-limit pending state disagrees with independent OHLC check')
     }
+    if(partialExpected){
+      const near=(a,b)=>Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(b))
+      if(trades.length!==partialExpected.length||state.opentrades.length||state.pending_orders.length||trades.some((t,i)=>Object.keys(partialExpected[i]).some(k=>!near(t[k],partialExpected[i][k])))||!near(state.netprofit,partialExpected.reduce((n,t)=>n+t.profit,0)))throw Error('Partial close emulator disagrees with independent position and fee calculation')
+    }
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))
-    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null,bracketPolicy:bracketExpected?"reject ambiguous OHLC; independently checked":null,stopLimitPolicy:stopLimitExpected?"reject ambiguous OHLC; independently checked":null,stopLimitState:stopLimitExpected?(stopLimitExpected.fill?"filled_closed":stopLimitExpected.triggered?"triggered_pending":"untriggered_pending"):null}}
+    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null,partialClosePolicy:partialExpected?'remaining-position quantity/percent; independently checked':null,bracketPolicy:bracketExpected?"reject ambiguous OHLC; independently checked":null,stopLimitPolicy:stopLimitExpected?"reject ambiguous OHLC; independently checked":null,stopLimitState:stopLimitExpected?(stopLimitExpected.fill?"filled_closed":stopLimitExpected.triggered?"triggered_pending":"untriggered_pending"):null}}
   }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
 }
 

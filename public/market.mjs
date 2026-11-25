@@ -130,3 +130,9 @@ export function shouldRepairGap(feed,now,interval){
   return !feed.request&&feed.gaps.some(g=>Number.isInteger(g.missing)&&g.missing>0&&g.actual-g.expected<=500*interval)&&
     now-(feed.lastRepairAt??-Infinity)>=60000
 }
+
+// Equality is on the normalized candle fields; changes to volume, turnover,
+// or the inclusive end time must never be skipped.
+export function sameCandle(a,b){
+ return !!a&&!!b&&['timestamp','closeTime','open','high','low','close','volume','turnover'].every(k=>a[k]===b[k])
+}

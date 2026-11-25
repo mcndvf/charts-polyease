@@ -139,3 +139,11 @@ test('bounded repair retains observed bars, prefers returned and live rows, and 
  assert.equal(shouldRepairGap({gaps:[{expected:0,actual:501*minute,missing:501}]},60000,minute),false)
  assert.deepEqual(repairObservedHistory(a,b,l,2),rows.slice(-2))
 })
+
+test('duplicate candle suppression compares every normalized market value',async()=>{
+ const {sameCandle}=await import('../public/market.mjs')
+ const a=normalizeHistory([raw(1)],spec).rows[0]
+ assert.equal(sameCandle(a,{...a}),true)
+ for(const field of ['timestamp','closeTime','open','high','low','close','volume','turnover'])assert.equal(sameCandle(a,{...a,[field]:(a[field]??0)+1}),false,field)
+ assert.equal(sameCandle(null,a),false)
+})
