@@ -35,7 +35,7 @@ const publicFiles = [
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/engine.mjs', 'research/style.css',
-  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs',
+  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
 ]
 const files = new Map(publicFiles.map(path => [
@@ -193,7 +193,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!methods) {
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
-      const staticPath = /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      const staticPath = /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
       if(req.method==='GET'&&['/pine/runner.js','/pine/PineTS-LICENSE','/pine/PineTS.min.browser.js.map'].includes(staticPath)){
         if(!localPine)return failure(res,404,'not_found')
         if(staticPath!=='/pine/runner.js'){
@@ -267,7 +267,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
           return respond(res,200,{updated:store.v3Alerts.setEnabled(account.id,body.id,body.enabled,now())})
         }
         if(route==='v3-revise'){
-          const revised=store.v3Alerts.revise(account.id,body.id,body.revision,body.expression,body.policy)
+          const revised=store.v3Alerts.revise(account.id,body.id,body.revision,body.expression,body.policy,body.view)
           return revised?respond(res,200,revised):failure(res,409,'revision_conflict')
         }
         if(route==='v3-note'){

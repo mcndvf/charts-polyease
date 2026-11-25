@@ -1,8 +1,13 @@
 const assert=require('node:assert/strict');
+const {mkdtempSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+const {DatabaseSync}=require('node:sqlite');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 (async()=>{
  const {startAccounts}=await import('../../services/accounts/server.mjs');
- const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});
+ const dir=mkdtempSync(join(tmpdir(),'charts-v3-browser-')),database=join(dir,'accounts.sqlite');
+ const {server,origin}=await startAccounts({port:0,database,production:false});
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -77,12 +82,37 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   await page.waitForFunction(()=>document.querySelectorAll('#results article').length===2);
   assert.match(await page.locator('#status').innerText(),/Processed 2\/2/);
   const draft={coin:'BTC',period:'1h',drawing:{id:'d',name:'horizontalStraightLine',points:[{timestamp:0,value:100}]}};
+  draft.view={coin:'BTC',period:'1h',drawings:[draft.drawing,{id:'txt',name:'simpleAnnotation',points:[{timestamp:H,value:101}],label:'Original frozen note'},{id:'rect',name:'PE_Rectangle',points:[{timestamp:0,value:99},{timestamp:H,value:103}]}]};
   await page.goto(origin+'/v3/#drawing='+encodeURIComponent(JSON.stringify(draft)));
   await page.reload();
   assert.equal(await page.locator('#customEnabled').isChecked(),true);
   assert.equal(JSON.parse(await page.locator('#customRule').inputValue()).right.geometry.points[0].value,100);
+  await page.locator('#saveRule').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#savedRules article').length===2);
+  const {attachV3Alerts}=await import('../../services/v3/alerts.mjs');
+  const db=new DatabaseSync(database);let id;
+  try{
+   const store=attachV3Alerts(db),owner=db.prepare('SELECT id FROM accounts WHERE username=?').get('v3fixture').id;
+   const r=store.list(owner).rules.find(r=>r.spec.view);
+   assert.equal(r.spec.view.drawings[1].label,'Original frozen note');
+   store.setEnabled(owner,r.id,true,H);
+   const active=store.active(H).find(x=>x.id===r.id);
+   const make=(timestamp,close,availableAt)=>({timestamp,close,open:close,low:close-1,high:close+1,volume:1,confirmed:true,availableAt});
+   const t=4*H+10,rows=[make(0,99,H),make(H,99,2*H),make(2*H,101,t),make(3*H,102,t)];
+   store.record(active,'BTC',{bars:{'1h':rows.slice(0,2)}},2*H);
+   store.record(active,'BTC',{},3*H,{unavailable:'market_unavailable'});
+   id=store.record(active,'BTC',{bars:{'1h':rows}},t).id;
+  }finally{db.close()}
+  await page.goto(origin+'/v3/?event='+id);
+  await page.waitForFunction(()=>document.querySelector('#snapshotSection').hidden===false);
+  assert.match(await page.locator('#snapshotMeta').innerText(),/Late reconstruction/);
+  assert.match(await page.locator('#snapshotEvidence').innerText(),/Original frozen note/);
+  assert.match(await page.locator('#snapshotOverlayInfo').innerText(),/PE_Rectangle/);
+  await page.locator('#eventNote').fill('Review fixture');
+  await page.locator('#saveNote').click();
+  await page.waitForFunction(()=>document.querySelector('#noteStatus').textContent.includes('v1'));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(errors,[]);
   console.log('PASS: mobile-sized Chromium scan, evidence, matched filter, authenticated draft persistence, disabled public monitoring, drawing draft, no overflow or uncaught exceptions');
- }finally{await browser.close();await new Promise(r=>server.close(r))}
+ }finally{await browser.close();await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

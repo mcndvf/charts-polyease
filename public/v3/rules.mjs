@@ -35,12 +35,12 @@ function compare(op,a,b,p,q){
  default:throw Error('Invalid comparator');
  }
 }
-function field(ref,inputs,t,previous=false){
+function field(ref,inputs,t,previous=false,availableAt=t){
  if(ref.market!==undefined){
   if(ref.market!=='BTC'||!['close','volume','indicator'].includes(ref.kind))throw Error('Unsupported reference market');
   const {market,...operand}=ref,source=inputs.references?.[market];
   if(!source||source.asset!==market)return {value:null,time:null,market};
-  return {...field(operand,source,t,previous),market};
+  return {...field(operand,source,t,previous,availableAt),market};
  }
  if(ref.kind==='stability')return previous?{value:null}:stabilityValue(ref,inputs,t);
  if(ref.kind==='constant'){if(!finite(ref.value))throw Error('Invalid constant');return {value:ref.value,unit:ref.unit??null}}
@@ -50,7 +50,7 @@ function field(ref,inputs,t,previous=false){
   return {value:r&&t-r.time<=ref.maxAge&&finite(r.value)?r.value:null,time:r?.time??null,unit:ref.kind==='openInterest'?'base-units':'fraction',source:r?.source??null};
  }
  const interval=periods[ref.period];if(!interval)throw Error('Unsupported period');
- const rows=(inputs.bars?.[ref.period]??[]).filter(r=>r.confirmed===true&&finite(r.availableAt)&&r.availableAt<=t&&r.timestamp+interval<=t).sort((a,b)=>a.timestamp-b.timestamp);
+ const rows=(inputs.bars?.[ref.period]??[]).filter(r=>r.confirmed===true&&finite(r.availableAt)&&r.availableAt<=availableAt&&r.timestamp+interval<=t).sort((a,b)=>a.timestamp-b.timestamp);
  const latest=rows.at(-1),expected=Math.floor(t/interval)*interval-interval;
  const i=rows.length-(previous?2:1),row=rows[i];
  if(!row||latest.timestamp!==expected||(previous&&latest.timestamp-row.timestamp!==interval))return {value:null,time:null};
@@ -63,22 +63,35 @@ function field(ref,inputs,t,previous=false){
   value=calculateIndicator(rows.slice(0,i+1),ref.name,params,interval).at(-1)?.[ref.field];
  }else throw Error('Invalid operand');
  const scale=ref.scale??1;if(!finite(scale)||scale<=0)throw Error('Invalid scale');
- return {value:finite(value)?value*scale:null,rawValue:finite(value)?value:null,scale,time:row.timestamp+interval,source:row.source??null,...(ref.kind==='drawing'?{geometry:ref.geometry}:{})};
+ return {value:finite(value)?value*scale:null,rawValue:finite(value)?value:null,scale,time:row.timestamp+interval,availableAt:row.availableAt,source:row.source??null,...(ref.kind==='drawing'?{geometry:ref.geometry}:{})};
 }
-export function evaluateRule(rule,inputs,t){
+function evaluate(rule,inputs,t,availableAt=t){
  if(rule.evaluationMode!=='confirmed'||!finite(t))throw Error('Only confirmed mode supported');
  function visit(n){
   if(['and','or','not'].includes(n.op)){
    const children=n.children.map(visit);return {op:n.op,children,hit:combine(n.op,children.map(c=>c.hit))};
   }
-  const left=field(n.left,inputs,t),right=field(n.right,inputs,t);
+  const left=field(n.left,inputs,t,false,availableAt),right=field(n.right,inputs,t,false,availableAt);
   const cross=['crossUp','crossDown'].includes(n.op);
   if(cross&&n.right.kind!=='constant'&&(n.left.period!==n.right.period||n.left.market!==n.right.market))throw Error('Cross requires same timeframe or constant');
-  const priorLeft=cross?field(n.left,inputs,t,true):null,priorRight=cross?field(n.right,inputs,t,true):null;
+  const priorLeft=cross?field(n.left,inputs,t,true,availableAt):null,priorRight=cross?field(n.right,inputs,t,true,availableAt):null;
   return {op:n.op,left,right,priorLeft,priorRight,hit:compare(n.op,left.value,right.value,priorLeft?.value,priorRight?.value)};
  }
  const evidence=visit(rule.expression);
  return {ruleId:rule.id,revision:rule.revision,engineVersion:ENGINE_VERSION,time:t,hit:evidence.hit,evidence};
+}
+export function evaluateRule(rule,inputs,t){return evaluate(rule,inputs,t)}
+// Separate from normal as-of replay: only elapsed candle operands are reconstructible.
+export function candleOnly(rule){
+ let hasBars=false;
+ function visit(n){if(n.children)return n.children.every(visit);
+  return [n.left,n.right].every(o=>{if(o.kind==='constant')return true;if(!['close','volume','indicator','drawing'].includes(o.kind)||!periods[o.period])return false;hasBars=true;return true});
+ }
+ return visit(rule.expression)&&hasBars;
+}
+export function reconstructClosedRule(rule,inputs,marketTime,detectedAt){
+ if(!candleOnly(rule)||!Number.isSafeInteger(marketTime)||!Number.isSafeInteger(detectedAt)||marketTime>=detectedAt)throw Error('unsupported_reconstruction');
+ return {...evaluate(rule,inputs,marketTime,detectedAt),reconstructedAt:detectedAt};
 }
 export function transition(previous,current){
  if(current===null)return 'unknown';

@@ -352,3 +352,78 @@ test('background worker records degraded and recovers without invented edge',asy
   clock=5*H+1000;await worker.poll();assert.equal(s.list(1).events.length,1);
  }finally{worker.close();db.close()}
 });
+import {recoverClosedWindows} from '../services/v3/recovery.mjs';
+import {reconstructClosedRule} from '../public/v3/rules.mjs';
+test('late recovery preserves real availability, refuses gaps and context, and never rewrites normal replay',()=>{
+ const r=rule({op:'gt',left:close,right:constant(40)}),detectedAt=5*H+500;
+ const rows=[bar(0,30,H),bar(H,50,detectedAt),bar(2*H,30,detectedAt),bar(3*H,50,detectedAt),bar(4*H,30,detectedAt)];
+ const inputs={bars:{'1h':rows}},checkpoint={checked:H+100,hit:0};
+ assert.equal(evaluateRule(r,inputs,2*H).hit,null);
+ const late=reconstructClosedRule(r,inputs,2*H,detectedAt);
+ assert.equal(late.hit,true);assert.equal(late.evidence.left.availableAt,detectedAt);assert.equal(late.reconstructedAt,detectedAt);
+ const recovery=recoverClosedWindows(r,inputs,checkpoint,detectedAt);
+ assert.deepEqual(recovery.windows.map(w=>[w.evaluation.time,w.state]),[[2*H,'entered'],[3*H,'exited'],[4*H,'entered']]);
+ assert.equal(recoverClosedWindows(r,{bars:{'1h':rows.filter(x=>x.timestamp!==2*H)}},checkpoint,detectedAt).reason,'incomplete_history');
+ assert.equal(recoverClosedWindows(r,inputs,{...checkpoint,hit:1},detectedAt).reason,'baseline_mismatch');
+ const context=rule({op:'and',children:[r.expression,{op:'lt',left:{kind:'funding',maxAge:H},right:constant(0)}]});
+ assert.equal(recoverClosedWindows(context,inputs,checkpoint,detectedAt).windows.length,0);
+ assert.throws(()=>reconstructClosedRule(context,inputs,2*H,detectedAt));
+});
+test('late events persist transactionally without duplicate replay or external handoff after restart',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'charts-late-')),file=join(dir,'alerts.sqlite');
+ let db=new DatabaseSync(file);db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1);CREATE TABLE wallet_identities(address TEXT PRIMARY KEY,account_id INTEGER)');
+ const wallet='0x'+'a'.repeat(40);db.prepare('INSERT INTO wallet_identities VALUES(?,1)').run(wallet);
+ let s=attachV3Alerts(db);
+ const d=s.add(1,{rule:rule({op:'gt',left:close,right:constant(40)}),coins:['BTC']},0);
+ s.externalConsent(1,d.id,true,wallet);s.setEnabled(1,d.id,true,H);
+ try{
+ let r=s.active(H)[0];
+ s.record(r,'BTC',{bars:{'1h':[bar(0,30)]}},H+100);
+ s.record(r,'BTC',{},2*H+100,{unavailable:'market_unavailable'});
+ db.close();db=new DatabaseSync(file);s=attachV3Alerts(db);r=s.active(5*H)[0];
+ const t=5*H+500,inputs={bars:{'1h':[bar(0,30),bar(H,50,t),bar(2*H,30,t),bar(3*H,50,t),bar(4*H,30,t)]}};
+ assert.ok(s.record(r,'BTC',inputs,t));
+ const events=s.list(1).events;
+ assert.equal(events.length,2);assert.ok(events.every(e=>e.recovery_kind==='late-reconstructed'&&e.created===t));
+ assert.deepEqual(events.map(e=>e.market_time).sort((a,b)=>a-b),[2*H,4*H]);
+ const snap=s.event(1,events.find(e=>e.market_time===2*H).id);
+ assert.equal(snap.evidence.inputs.bars['1h'].at(-1).availableAt,t);
+ assert.equal(snap.evidence.inputs.bars['1h'].at(-1).timestamp,H);
+ assert.equal(createHash('sha256').update(JSON.stringify(snap.evidence)).digest('hex'),snap.digest);
+ assert.equal(s.pendingExternal().length,0);
+ assert.equal(s.record(r,'BTC',inputs,t+1),null);assert.equal(s.list(1).events.length,2);
+ }finally{db.close();await rm(dir,{recursive:true,force:true})}
+});
+import {freezeChartView,snapshotOverlays} from '../public/v3/frozen-view.mjs';
+test('frozen chart context is isolated by market and timeframe and retains original annotations',()=>{
+ const drawing={id:'line',name:'horizontalStraightLine',points:[{timestamp:0,value:40}],color:'#ff0000',width:2,lineType:'dashed'};
+ const annotation={id:'note',name:'simpleAnnotation',points:[{timestamp:H,value:43}],label:'Original note'};
+ const hidden={id:'hidden',name:'simpleAnnotation',points:[{timestamp:H,value:45}],label:'Hidden',visible:false};
+ const other={id:'rectangle',name:'PE_Rectangle',points:[{timestamp:0,value:30},{timestamp:H,value:50}]};
+ const view={coin:'BTC',period:'1h',drawings:[drawing,annotation,hidden,other]};
+ const frozen=freezeChartView(view,['BTC']);annotation.label='Edited';
+ const r={...rule({op:'crossUp',left:close,right:drawingOperand(drawing,'1h')}),view:frozen};
+ const overlays=snapshotOverlays(r,'BTC','1h');assert.equal(overlays.lines.length,1);assert.equal(overlays.lines[0].color,'#ff0000');assert.equal(overlays.annotations[0].label,'Original note');assert.deepEqual(overlays.unsupported,['PE_Rectangle']);assert.equal(overlays.captured,4);
+ assert.equal(snapshotOverlays(r,'ETH','1h').annotations.length,0);
+ assert.equal(snapshotOverlays(r,'BTC','4h').annotations.length,0);
+ assert.throws(()=>freezeChartView(view,['ETH']));assert.throws(()=>freezeChartView(view,['BTC','ETH']));
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1)');
+ try{const store=attachV3Alerts(db),draft=store.add(1,{rule:r,coins:['BTC']},0);store.setEnabled(1,draft.id,true,H);
+ const row=store.active(H)[0];store.record(row,'BTC',{bars:{'1h':[bar(0,30),bar(H,35)]}},2*H);
+ const e=store.record(row,'BTC',{bars:{'1h':[bar(0,30),bar(H,35),bar(2*H,45)]}},3*H);
+ assert.equal(store.event(1,e.id).evidence.rule.view.drawings[1].label,'Original note');
+ store.revise(1,draft.id,1,r.expression,undefined,null);
+ assert.equal(store.event(1,e.id).evidence.rule.view.drawings[1].label,'Original note');assert.equal(store.list(1).rules[0].spec.view,undefined);
+ }finally{db.close()}
+});
+test('unreconstructible closed-window outage after restart does not manufacture an edge',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1)');
+ try{
+ const s=attachV3Alerts(db),d=s.add(1,{rule:rule({op:'gt',left:close,right:constant(40)}),coins:['BTC']},0);
+ s.setEnabled(1,d.id,true,H);const r=s.active(H)[0];
+ s.record(r,'BTC',{bars:{'1h':[bar(0,30)]}},H);
+ assert.equal(s.record(r,'BTC',{bars:{'1h':[bar(3*H,50)]}},4*H),null);
+ assert.equal(s.list(1).rules[0].health[0].reason,'recovery_skipped:incomplete_history');
+ assert.equal(s.list(1).events.length,0);
+ }finally{db.close()}
+});

@@ -58,6 +58,8 @@ function drawingList(value, legacy = false,event = false) {
       Object.keys(point).length > 0))
 }
 
+export const validFrozenDrawingList=value=>drawingList(value);
+
 function paneSchema(pane) {
   if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','customMinutes','pine']) ||
       (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||

@@ -1,6 +1,7 @@
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
 import {createDataSession} from './data-session.mjs';
 const dataSession=createDataSession();
+import {freezeChartView,snapshotOverlays,overlayValues} from './frozen-view.mjs';
 import {scan} from './scanner.mjs';
 import {periods,drawingOperand,drawingValue} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
@@ -12,7 +13,7 @@ const copy={
  'zh-Hant':['智慧掃描 · V3 預覽','瀏覽器直接讀取 Hyperliquid。僅目前掃描；關閉頁面後不會繼續監控。資金費率為目前觀測值，不是歷史結算費率。','規則','Hyperliquid 合約（逗號分隔，最多16個）','4小時 RSI(14) 閾值','1小時成交量 / SMA20 最低倍數','要求 Funding < 0','RSI 上穿（關閉則判斷高於閾值）','掃描','取消','掃描結果','逐項證據','符合','不符合','未知','查看證據','已處理'],
  en:['Smart Scanner · V3 Preview','Direct browser access to Hyperliquid. No background monitoring after closing this page. Funding is an observed current rate, not historical settlement.','Rule','Hyperliquid contracts (comma separated, max 16)','4h RSI(14) threshold','1h volume / SMA20 minimum ratio','Require Funding < 0','RSI cross above (otherwise above threshold)','Scan','Cancel','Scan results','Condition evidence','Matched','Not matched','Unknown','View evidence','Processed']
 };
-let stabilitySnapshots=[];
+let stabilitySnapshots=[],chartView=null;
 let lang='zh-Hans',controller,previous={},previousRule='',lastRows=[];
 try{const saved=localStorage.getItem('charts.locale.v1');if(saved&&Object.hasOwn(copy,saved))$('language').value=saved}catch{}
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
@@ -70,6 +71,14 @@ async function api(route,body){
  const r=await fetch('/account/api/'+route,{method:body===undefined?'GET':'POST',headers:{'x-charts-session':binding,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
  const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;throw Error(d.error??String(r.status))}return d;
 }
+function showChartView(){
+ $('viewNotice').hidden=$('clearView').hidden=!chartView;
+ if(!chartView)return;
+ const label=lang==='en'?'Frozen chart context (saved with rule)':lang==='zh-Hant'?'凍結圖表資料（隨規則儲存）':'冻结图表资料（随规则保存）';
+ $('viewNotice').textContent=label+' · '+chartView.coin+' · '+chartView.period+' · '+chartView.drawings.length;
+ $('clearView').textContent=lang==='en'?'Remove attached drawings':lang==='zh-Hant'?'移除附帶繪圖':'移除附带绘图';
+}
+$('clearView').onclick=()=>{chartView=null;showChartView()};
 function monitorPolicy(){
  const mode=$('triggerMode').value;
  return {mode,period:mode==='once-per-bar'?$('triggerPeriod').value:null,intervalMs:mode==='repeat'?Number($('repeatMinutes').value)*60000:0,cooldownMs:Number($('cooldownMinutes').value)*60000,expiresAt:$('ruleExpires').value?Date.parse($('ruleExpires').value+'Z'):null};
@@ -83,7 +92,7 @@ function monitorText(){
  const labels=en?['Trigger mode','Trigger period','Repeat interval (min)','Cooldown (min)','Expires (UTC, optional)','Edge: new entry after a known false; once: first match per market and revision; once per bar: first match for each selected confirmed bar; repeat: while matched.']:tw?['觸發方式','觸發週期','重複間隔（分鐘）','冷卻（分鐘）','到期時間（UTC，選填）','進入：已知不符合後首次符合；一次：每標的每版本首次符合；每根K線：指定已確認K線首次符合；重複：持續符合時按間隔。']:['触发方式','触发周期','重复间隔（分钟）','冷却（分钟）','到期时间（UTC，可选）','进入：已知不符合后首次符合；一次：每标的每版本首次符合；每根K线：指定已确认K线首次符合；重复：持续符合时按间隔。'];
  ['triggerModeLabel','triggerPeriodLabel','repeatLabel','cooldownLabel','expiresLabel','triggerNotice'].forEach((id,i)=>$(id).textContent=labels[i]);
  const modes=en?['New entry','Once','Once per bar','Repeat']:tw?['新進入','一次','每根K線','重複']:['新进入','一次','每根K线','重复'];[...$('triggerMode').options].forEach((o,i)=>o.textContent=modes[i]);policyVisibility();
- if(monitorData)renderMonitor();
+ showChartView();if(monitorData)renderMonitor();
 }
 function renderMonitor(){
  const c=monitorCopy[lang],d=monitorData;
@@ -99,8 +108,8 @@ function renderMonitor(){
  const load=document.createElement('button'),revise=document.createElement('button');
  load.textContent=lang==='en'?'Load rule':lang==='zh-Hant'?'載入規則':'载入规则';
  revise.textContent=lang==='en'?'Save as new revision':lang==='zh-Hant'?'儲存新版本':'保存新版本';
- load.onclick=()=>{loadPolicy(r.policy);$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
- revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression,policy:monitorPolicy()});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
+ revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?'Disable PolyEase delivery':'关闭主站通知'):(lang==='en'?'Use PolyEase notifications':'启用主站通知');
  external.disabled=!r.external_enabled&&(!d.externalAvailable||!d.walletLinked);
@@ -109,7 +118,7 @@ function renderMonitor(){
  }
  for(const e of d.events){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
+ s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+(lang==='en'?'Late reconstruction':lang==='zh-Hant'?'遲到補算':'迟到补算'):'')+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
  b.onclick=()=>openEvent(e.id);a.append(s,b);$('inbox').append(a);
  }
  if(!d.events.length)$('inbox').textContent=c[11];
@@ -120,7 +129,7 @@ async function refreshMonitor(){
 $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
- await api('v3-rules',{rule:spec(),coins,policy:monitorPolicy()});await refreshMonitor();
+ const view=freezeChartView(chartView,coins);await api('v3-rules',{rule:{...spec(),...(view?{view}:{})},coins,policy:monitorPolicy()});await refreshMonitor();
  }catch(e){$('monitorStatus').textContent=e.message}
 };
 $('refreshRules').onclick=refreshMonitor;
@@ -131,24 +140,28 @@ async function openEvent(id){
  if(hash!==data.digest)throw Error('Snapshot digest mismatch');
  openedEvent=id;noteRevision=data.note?.revision??0;$('eventNote').value=data.note?.note??'';$('noteStatus').textContent='';frozen=data.evidence;$('snapshotSection').hidden=false;
  $('snapshotMeta').textContent=frozen.coin+' · '+new Date(frozen.detectedAt).toLocaleString()+' · '+monitorCopy[lang][13];
+ if(frozen.recovery)$('snapshotMeta').textContent+=' · '+(lang==='en'?'Late reconstruction; market time: ':lang==='zh-Hant'?'遲到補算；行情時間：':'迟到补算；行情时间：')+new Date(frozen.evaluation.time).toISOString();
  $('snapshotPeriod').replaceChildren();
  for(const p of Object.keys(frozen.inputs.bars??{})){const o=document.createElement('option');o.value=p;o.textContent=p;$('snapshotPeriod').append(o)}
- $('snapshotEvidence').textContent=JSON.stringify({rule:frozen.rule,evaluation:frozen.evaluation,coverage:frozen.inputs.coverage,trigger:frozen.trigger},null,2);
+ for(const p of Object.keys(frozen.inputs.references?.BTC?.bars??{})){const o=document.createElement('option');o.value='BTC:'+p;o.textContent='BTC · '+p;$('snapshotPeriod').append(o)}
+ $('snapshotEvidence').textContent=JSON.stringify({rule:frozen.rule,evaluation:frozen.evaluation,coverage:frozen.inputs.coverage,trigger:frozen.trigger,recovery:frozen.recovery},null,2);
  drawSnapshot();$('snapshotSection').scrollIntoView({block:'start'});
  }catch(e){$('monitorStatus').textContent=e.message}
 }
 function drawSnapshot(){
  const canvas=$('snapshotChart'),w=Math.max(1,canvas.clientWidth),h=260,dpr=devicePixelRatio||1;
  canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
- const rows=(frozen?.inputs.bars?.[$('snapshotPeriod').value]??[]).filter(r=>r.confirmed&&r.availableAt<=frozen.detectedAt).slice(-80);
- if(!rows.length){ctx.fillStyle='#888';ctx.fillText('No candle data',12,24);return}
- const lines=[];
- function findLines(n){if(n.children)n.children.forEach(findLines);else for(const o of [n.left,n.right])if(o?.kind==='drawing'&&o.period===$('snapshotPeriod').value)lines.push(o.geometry)}
- findLines(frozen.rule.expression);
- const lineValues=lines.flatMap(g=>rows.map(r=>drawingValue(g,r.timestamp)).filter(Number.isFinite));
+ const key=$('snapshotPeriod').value,ref=key.startsWith('BTC:'),period=ref?key.slice(4):key;
+ const rows=((ref?frozen?.inputs.references?.BTC?.bars:frozen?.inputs.bars)?.[period]??[]).filter(r=>r.confirmed&&r.availableAt<=frozen.detectedAt&&r.timestamp+periods[period]<=frozen.evaluation.time).slice(-80);
+ if(!rows.length){$('snapshotOverlayInfo').textContent='';ctx.fillStyle='#888';ctx.fillText('No candle data',12,24);return}
+ const overlays=ref?{lines:[],annotations:[],unsupported:[],captured:0}:snapshotOverlays(frozen.rule,frozen.coin,period),lines=overlays.lines;
+ $('snapshotOverlayInfo').textContent=overlays.captured?(lang==='en'?'Frozen drawings: ':lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+overlays.captured+(overlays.unsupported.length?' · '+(lang==='en'?'Not rendered; original records retained: ':lang==='zh-Hant'?'未繪製，保留原始記錄：':'未绘制，保留原始记录：')+overlays.unsupported.join(', '):''):'';
+ const lineValues=overlayValues(overlays,rows,period);
  const lo=Math.min(...rows.map(r=>r.low),...lineValues),hi=Math.max(...rows.map(r=>r.high),...lineValues),span=hi-lo||1,step=(w-24)/rows.length,y=v=>12+(hi-v)/span*(h-42);
  rows.forEach((r,i)=>{const x=12+(i+.5)*step;ctx.strokeStyle=ctx.fillStyle=r.close>=r.open?'#169c83':'#d74c5c';ctx.beginPath();ctx.moveTo(x,y(r.high));ctx.lineTo(x,y(r.low));ctx.stroke();ctx.fillRect(x-step*.3,Math.min(y(r.open),y(r.close)),Math.max(1,step*.6),Math.max(1,Math.abs(y(r.open)-y(r.close))))});
- for(const line of lines){ctx.strokeStyle='#b88c35';ctx.lineWidth=1.5;ctx.beginPath();let pen=false;rows.forEach((r,i)=>{const v=drawingValue(line,r.timestamp);if(v===null){pen=false;return}const x=12+(i+.5)*step;if(pen)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));pen=true});ctx.stroke()}
+ for(const line of lines){ctx.strokeStyle=line.color??'#b88c35';ctx.lineWidth=line.width??1.5;ctx.setLineDash(line.lineType==='dashed'?[5,4]:[]);ctx.beginPath();let pen=false;rows.forEach((r,i)=>{const v=drawingValue(line,r.timestamp);if(v===null){pen=false;return}const x=12+(i+.5)*step;if(pen)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));pen=true});ctx.stroke()}
+ ctx.setLineDash([]);ctx.font='12px system-ui';ctx.textAlign='left';
+ for(const a of overlays.annotations){const i=rows.findIndex(r=>a.point.timestamp>=r.timestamp&&a.point.timestamp<r.timestamp+periods[period]);if(i<0)continue;ctx.fillStyle=a.color??'#b88c35';ctx.fillText(a.label,Math.min(w-8,12+(i+.5)*step+4),Math.max(12,y(a.point.value)-5),Math.max(1,w-24-(i+.5)*step))}
  ctx.fillStyle='#888';ctx.font='11px system-ui';ctx.fillText(new Date(rows[0].timestamp).toLocaleDateString(),12,h-8);ctx.textAlign='right';ctx.fillText(new Date(rows.at(-1).timestamp).toLocaleDateString(),w-12,h-8);
 }
 $('snapshotPeriod').onchange=drawSnapshot;
@@ -185,6 +198,7 @@ try{
  const fragment=new URLSearchParams(location.hash.slice(1)),draft=fragment.get('drawing');
  if(draft){
  const x=JSON.parse(draft),right=drawingOperand(x.drawing,x.period);
+ chartView=freezeChartView(x.view,[x.coin]);showChartView();
  $('coins').value=x.coin;$('customEnabled').checked=true;
  $('customRule').value=JSON.stringify({op:'crossUp',left:{kind:'close',period:x.period},right},null,2);
  }
@@ -293,7 +307,7 @@ async function refreshLists(){
    const row=document.createElement('article'),name=document.createElement('span'),load=document.createElement('button'),remove=document.createElement('button');
    name.textContent=list.name+' · v'+list.revision+' · '+(list.universe.mode==='native-all'?labels[8]:list.universe.coins.join(', '));
    load.textContent=labels[5];remove.textContent=labels[6];
-   load.onclick=()=>{currentList={id:list.id,revision:list.revision};$('listName').value=list.name;$('allMarkets').checked=list.universe.mode==='native-all';$('coins').value=list.universe.coins?.join(',')??'';$('allMarkets').onchange();$('customRule').value=JSON.stringify(list.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true;};
+   load.onclick=()=>{chartView=null;showChartView();currentList={id:list.id,revision:list.revision};$('listName').value=list.name;$('allMarkets').checked=list.universe.mode==='native-all';$('coins').value=list.universe.coins?.join(',')??'';$('allMarkets').onchange();$('customRule').value=JSON.stringify(list.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true;};
    remove.onclick=async()=>{if(!confirm(labels[6]+' '+list.name+'?'))return;try{await api('v3-list-delete',{id:list.id,revision:list.revision});if(currentList?.id===list.id){currentList=null;$('listName').value=''}await refreshLists()}catch(e){$('listStatus').textContent=e.message}};
    row.append(name,load,remove);$('lists').append(row)
   }

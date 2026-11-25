@@ -4,6 +4,8 @@ import {evaluateRule,transition,periods,drawingOperand} from '../../public/v3/ru
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
 import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mjs';
+import {freezeChartView} from '../../public/v3/frozen-view.mjs';
+import {recoverClosedWindows,freezeRecoveryInputs,fullyKnown} from './recovery.mjs';
 import {createDataSession} from '../../public/v3/data-session.mjs';
 export function validateRule(rule,{localContext=false}={}){
  if(rule?.evaluationMode!=='confirmed')throw Error('confirmed_only');
@@ -45,6 +47,7 @@ export function attachV3Alerts(db){
  CREATE TABLE IF NOT EXISTS v3_monitor_control(rule_id TEXT PRIMARY KEY,generation INTEGER NOT NULL,policy TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS v3_monitor_delivery(rule_id TEXT NOT NULL,coin TEXT NOT NULL,fired INTEGER NOT NULL,last_event INTEGER NOT NULL,last_bar INTEGER,PRIMARY KEY(rule_id,coin)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_monitor_health(rule_id TEXT NOT NULL,coin TEXT NOT NULL,checked INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_monitor_checkpoint(rule_id TEXT NOT NULL,coin TEXT NOT NULL,hit INTEGER NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
  CREATE INDEX IF NOT EXISTS v3_events_owner ON v3_events(owner,created);
  `);
  const control=id=>{const row=db.prepare('SELECT generation,policy FROM v3_monitor_control WHERE rule_id=?').get(id);return row?{generation:row.generation,policy:JSON.parse(row.policy)}:{generation:0,policy:{...defaultPolicy}}};
@@ -77,7 +80,8 @@ export function attachV3Alerts(db){
   const coins=body.coins;
   if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c)))throw Error('invalid_coins');
   if(db.prepare('SELECT count(*) n FROM v3_rules WHERE owner=?').get(owner).n>=20)throw Error('rule_limit');
-  const id=randomUUID(),spec={id,revision:1,evaluationMode:'confirmed',expression:body.rule.expression};
+  const view=freezeChartView(body.rule.view,coins);
+  const id=randomUUID(),spec={id,revision:1,evaluationMode:'confirmed',expression:body.rule.expression,...(view?{view}:{})};
   db.prepare('INSERT INTO v3_rules VALUES(?,?,1,?,?,0,?)').run(id,owner,JSON.stringify(spec),JSON.stringify(coins),now);
   db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,1,JSON.stringify(spec),JSON.stringify(coins));
   bump(id,policy);return {id,spec,coins,enabled:0,policy};
@@ -99,19 +103,20 @@ export function attachV3Alerts(db){
   if(!['ACCEPTED','UNLINKED','DECLINED','EXPIRED'].includes(status)||typeof id!=='string'||(status==='ACCEPTED'?!/^[0-9a-f-]{36}$/.test(receipt??''):receipt!==null))throw Error('invalid_receipt');
   return db.prepare("UPDATE v3_external_queue SET status=?,receipt=?,updated=? WHERE event_id=? AND status='PENDING'").run(status,receipt,now,id).changes===1;
  },
- revise(owner,id,revision,expression,policyInput){
+ revise(owner,id,revision,expression,policyInput,viewInput){
   validateRule({evaluationMode:'confirmed',expression});
   if(!Number.isSafeInteger(revision)||revision<1)throw Error('invalid_revision');
   db.exec('BEGIN IMMEDIATE');
   try{
    const current=db.prepare('SELECT * FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
    if(!current||current.revision!==revision){db.exec('COMMIT');return null}
-   const next={id,revision:revision+1,evaluationMode:'confirmed',expression};
+   const view=freezeChartView(viewInput===undefined?JSON.parse(current.spec).view:viewInput,JSON.parse(current.coins));
+   const next={id,revision:revision+1,evaluationMode:'confirmed',expression,...(view?{view}:{})};
    const policy=normalizePolicy(policyInput??control(id).policy,next);
    db.prepare('INSERT OR IGNORE INTO v3_rule_versions VALUES(?,?,?,?)').run(id,revision,current.spec,current.coins);
    db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,next.revision,JSON.stringify(next),current.coins);
    db.prepare('UPDATE v3_rules SET revision=?,spec=?,enabled=0 WHERE id=?').run(next.revision,JSON.stringify(next),id);
-   db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);
+   db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=?').run(id);
    db.prepare('DELETE FROM v3_monitor_delivery WHERE rule_id=?').run(id);
    db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);bump(id,policy);
    db.prepare('DELETE FROM v3_external_rules WHERE rule_id=?').run(id);
@@ -130,8 +135,8 @@ export function attachV3Alerts(db){
   const policy=control(id).policy;
   if(enabled&&policy.expiresAt!==null&&now>=policy.expiresAt)throw Error('rule_expired');
   const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
-  if(result){bump(id,policy);db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
- list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(r=>({...parse(r),health:db.prepare('SELECT coin,checked,state,reason FROM v3_monitor_health WHERE rule_id=? ORDER BY coin').all(r.id)})),events:db.prepare('SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100').all(owner)}},
+  if(result){bump(id,policy);db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=?').run(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
+ list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(r=>({...parse(r),health:db.prepare('SELECT coin,checked,state,reason FROM v3_monitor_health WHERE rule_id=? ORDER BY coin').all(r.id)})),events:db.prepare("SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status,json_extract(e.evidence,'$.recovery.kind') AS recovery_kind,json_extract(e.evidence,'$.evaluation.time') AS market_time FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100").all(owner)}},
  event(owner,id){const r=db.prepare('SELECT * FROM v3_events WHERE owner=? AND id=?').get(owner,id);return r?{...r,evidence:JSON.parse(r.evidence),note:db.prepare('SELECT revision,note,updated FROM v3_notes WHERE owner=? AND event_id=?').get(owner,id)??{revision:0,note:''}}:null},
  active(now=Date.now()){
   const rows=db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse);
@@ -152,21 +157,34 @@ export function attachV3Alerts(db){
    const evaluation=unavailable?{ruleId:spec.id,revision:spec.revision,time:t,hit:null,evidence:{error:unavailable}}:evaluateRule(spec,inputs,t);
    const old=db.prepare('SELECT hit,checked FROM v3_states WHERE rule_id=? AND coin=?').get(rule.id,coin);
    if(old&&old.checked>=t){db.exec('COMMIT');return null}
-   const state=transition(old?.hit==null?null:Boolean(old.hit),evaluation.hit);
-   db.prepare('INSERT INTO v3_states VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,evaluation.hit===null?null:Number(evaluation.hit),t);
-   const last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin);
-   const decision=triggerDecision(current.policy,{evaluation,state,inputs,last,t});
-   health(rule.id,coin,t,evaluation.hit===null?'degraded':state,unavailable??decision.reason);
-   let event=null;
-   if(decision.fire){
-    const id=randomUUID(),evidence=JSON.stringify({rule:spec,coin,inputs,evaluation,state,trigger:{policy:current.policy,reason:decision.reason,barTime:decision.barTime??null},delivery:'account_inbox',detectedAt:t});
+   const checkpoint=db.prepare('SELECT hit,checked FROM v3_monitor_checkpoint WHERE rule_id=? AND coin=?').get(rule.id,coin);
+   const recovery=!unavailable&&evaluation.hit!==null&&['edge','once-per-bar'].includes(current.policy.mode)?recoverClosedWindows(spec,inputs,checkpoint,t):{reason:'not_attempted',windows:[]};
+   let last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin),event=null;
+   function persist(e,state,decision,evidenceInputs,late=false){
+    const id=randomUUID(),evidence=JSON.stringify({rule:spec,coin,inputs:evidenceInputs,evaluation:e,state,trigger:{policy:current.policy,reason:decision.reason,barTime:decision.barTime??null},delivery:'account_inbox',detectedAt:t,...(late?{recovery:{kind:'late-reconstructed',marketTime:e.time,detectedAt:t,notice:'Reconstructed using candles acquired by detection time, not an originally observed signal; inbox only'}}:{})});
     if(Buffer.byteLength(evidence)>2000000)throw Error('evidence_limit');
     const digest=createHash('sha256').update(evidence).digest('hex');
     db.prepare('INSERT INTO v3_events VALUES(?,?,?,?,?,?,?)').run(id,rule.id,rule.owner,coin,t,evidence,digest);event={id,digest};
     db.prepare('INSERT INTO v3_monitor_delivery VALUES(?,?,1,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET fired=fired+1,last_event=excluded.last_event,last_bar=excluded.last_bar').run(rule.id,coin,t,decision.barTime??null);
+    last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin);
     const consent=db.prepare('SELECT wallet FROM v3_external_rules WHERE rule_id=? AND owner=?').get(rule.id,rule.owner);
-    if(consent)db.prepare("INSERT INTO v3_external_queue VALUES(?,?,?,?,?,?,'PENDING',NULL,?)").run(id,rule.owner,rule.id,consent.wallet,coin,t,t);
+    if(consent&&!late)db.prepare("INSERT INTO v3_external_queue VALUES(?,?,?,?,?,?,'PENDING',NULL,?)").run(id,rule.owner,rule.id,consent.wallet,coin,t,t);
    }
+   let recovered=0;
+   for(const w of recovery.windows){
+    const e=w.evaluation,p=current.policy;
+    if(p.cooldownMs&&last?.last_event!=null&&t-last.last_event<p.cooldownMs)continue;
+    const barTime=p.mode==='once-per-bar'?Math.floor(e.time/periods[p.period])*periods[p.period]:undefined;
+    const fire=e.hit===true&&(p.mode==='edge'?w.state==='entered':(last?.last_bar==null||barTime>last.last_bar));
+    if(fire){persist(e,w.state,{reason:'late-'+p.mode,barTime},freezeRecoveryInputs(inputs,e.time,t),true);recovered++}
+   }
+   const state=transition(recovery.windows.length?recovery.previous:recovery.missed>0||old?.hit==null?null:Boolean(old.hit),evaluation.hit);
+   db.prepare('INSERT INTO v3_states VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,evaluation.hit===null?null:Number(evaluation.hit),t);
+   if(evaluation.hit!==null&&fullyKnown(evaluation.evidence))db.prepare('INSERT INTO v3_monitor_checkpoint VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,Number(evaluation.hit),t);
+   else if(evaluation.hit!==null)db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=? AND coin=?').run(rule.id,coin);
+   const decision=triggerDecision(current.policy,{evaluation,state,inputs,last,t});
+   health(rule.id,coin,t,evaluation.hit===null?'degraded':state,unavailable??(recovery.windows.length?'late_reconstructed:'+recovered:recovery.missed>0?'recovery_skipped:'+recovery.reason:decision.reason));
+   if(decision.fire)persist(evaluation,state,decision,inputs);
    db.exec('COMMIT');return event;
   }catch(e){db.exec('ROLLBACK');throw e}
  }
