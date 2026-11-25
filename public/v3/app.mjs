@@ -85,12 +85,15 @@ const monitorCopy={
  'zh-Hant':['背景監控','儲存規則','重新整理','觸發記錄','凍結觸發圖表','請先登入 Charts 帳戶','背景行情監控尚未啟用，可儲存草稿。','背景監控已啟用','啟用','暫停','查看觸發圖','暫無記錄','規則已儲存','原始快照，不是目前行情'],
  en:['Background monitoring','Save rule','Refresh','Trigger inbox','Frozen trigger chart','Sign in to your Charts account first','Background market monitoring is unavailable; drafts can be saved.','Background monitoring enabled','Enable','Pause','View trigger','No records','Rule saved','Original snapshot, not current market']
 };
-let binding=null,monitorData=null,frozen=null,openedEvent=null,noteRevision=0;
+let binding=null,bindingRequest=null,monitorData=null,frozen=null,openedEvent=null,noteRevision=0;
 async function api(route,body){
  if(!binding){
+ if(!bindingRequest)bindingRequest=(async()=>{
  const s=await fetch('/account/api/session',{cache:'no-store'});
  if(!s.ok)throw Error(monitorCopy[lang][5]);
  binding=(await s.json()).binding;
+ })().finally(()=>{bindingRequest=null});
+ await bindingRequest;
  }
  const r=await fetch('/account/api/'+route,{method:body===undefined?'GET':'POST',headers:{'x-charts-session':binding,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
  const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;throw Error(d.error??String(r.status))}return d;

@@ -37,7 +37,7 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
  const stats={cacheHits:0,fullLoads:0,incrementalLoads:0,revisions:0,streamElapsed:0,streamForming:0,streamRejected:0};
  async function markets(force=false,signal){
   if(!force&&contexts&&now()-contexts.at<120000)return contexts.entries;
-  if(!contextRequest)contextRequest=universe((url,opts)=>rate.fetcher(url,{...opts,signal})).then(entries=>{contexts={at:now(),entries};return entries}).finally(()=>{contextRequest=null});
+  if(!contextRequest)contextRequest=universe((url,opts)=>rate.fetcher(url,{...opts,signal})).then(entries=>{const byId=new Map();for(const e of entries)if(!byId.has(e.market.id))byId.set(e.market.id,e);contexts={at:now(),entries,byId};return entries}).finally(()=>{contextRequest=null});
   return contextRequest;
  }
  async function candles(coin,period,{signal,includeProvisional=false}={}){
@@ -81,7 +81,7 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
   if(Object.keys(referenceBars).length)references.BTC={asset:'BTC',bars:referenceBars,coverage:referenceCoverage,errors:referenceErrors,...(includeProvisional?{provisionalBars:referenceProvisional}:{})};
   if(signal?.aborted)throw Error('Scan canceled');
   let current;
-  try{current=(await markets(false,signal)).find(x=>x.market.id===entry.market.id)}catch(e){errors.push({source:'context',error:e.message})}
+  try{const entries=await markets(false,signal);current=contexts?.entries===entries?contexts.byId.get(entry.market.id):entries.find(x=>x.market.id===entry.market.id)}catch(e){errors.push({source:'context',error:e.message})}
   const obs=(value,source)=>current?[{time:current.observedAt,availableAt:current.availableAt??current.observedAt,value,source}]:[];
   return {bars,coverage,errors,references,...(includeProvisional?{provisionalBars}:{}),funding:obs(current?.funding??null,'Hyperliquid metaAndAssetCtxs (observed current rate)'),openInterest:obs(current?.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(current?.markPx>0&&current?.oraclePx>0?current.markPx/current.oraclePx-1:null,'Hyperliquid mark/oracle observed basis')};
  }

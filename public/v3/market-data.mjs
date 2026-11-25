@@ -11,10 +11,11 @@ export async function universe(fetcher=fetch){
  const raw=await info({type:'metaAndAssetCtxs'},fetcher);
  if(!Array.isArray(raw?.[0]?.universe)||!Array.isArray(raw[1])||raw[0].universe.length!==raw[1].length)throw Error('Invalid universe');
  const availableAt=Date.now(),observedAt=raw.sourceObservedAt??availableAt;
- return raw[0].universe.filter(x=>!x.isDelisted).map(x=>{
- const i=raw[0].universe.indexOf(x),ctx=raw[1][i],v=ctx?.funding;
+ return raw[0].universe.flatMap((x,i)=>{
+ if(x.isDelisted)return [];
+ const ctx=raw[1][i],v=ctx?.funding;
  const numeric=x=>typeof x==='string'&&x.trim()&&Number.isFinite(Number(x))?Number(x):null;
- return {market:market(x.name),funding:numeric(v),openInterest:numeric(ctx?.openInterest),markPx:numeric(ctx?.markPx),oraclePx:numeric(ctx?.oraclePx),observedAt,availableAt};
+ return [{market:market(x.name),funding:numeric(v),openInterest:numeric(ctx?.openInterest),markPx:numeric(ctx?.markPx),oraclePx:numeric(ctx?.oraclePx),observedAt,availableAt}];
  });
 }
 export function requiredPeriods(expression,reference=null){
