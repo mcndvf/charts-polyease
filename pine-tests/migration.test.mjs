@@ -192,7 +192,7 @@ test('single exit limit and stop fixtures and rejection of combined conditions',
  for(const v of [5,6])for(const [side,kind,price,bar,fill] of cases){
   const source='//@version='+v+'\nstrategy("Fixture")\nif bar_index == 0\n    strategy.entry("L", strategy.'+side+')\nif bar_index == 1\n    strategy.exit("X", from_entry="L", '+kind+'='+price+')'
   const r=await runNativeStrategy(engine,{source,dataset});assert.equal(r.execution,'passed',r.error);const t=r.strategy.trades[0];assert.equal(t.exit_time,rows[bar].timestamp);assert.equal(t.exit_price,fill)
-  assert.equal((await runNativeStrategy(engine,{source:source.replace(kind+'='+price,'stop=9, limit=20'),dataset})).parse,'failed')
+  assert.equal((await runNativeStrategy(engine,{source:source.replace(kind+'='+price,'stop=9, stop=20'),dataset})).parse,'failed')
   assert.equal((await runNativeStrategy(engine,{source:source.replace('strategy.'+side+')','strategy.'+side+', limit=10)'),dataset})).parse,'failed')
  }
 })
@@ -210,5 +210,20 @@ test('market slippage uses explicit hashed local tick size, adverse on both side
   assert.equal((await runNativeStrategy(engine,{source:src,dataset})).parse,'failed')
   assert.equal((await runNativeStrategy(engine,{source:src.replace('slippage=2','slippage=1.5'),dataset:data})).parse,'failed')
   assert.equal((await runNativeStrategy(engine,{source:src.replace('strategy.'+side+')','strategy.'+side+', limit=12)'),dataset:data})).parse,'failed')
+ }
+})
+
+test('single market-entry bracket independently checks fills and rejects ambiguous OHLC',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ for(const v of [5,6]){
+  const make=(side,limit,stop)=>'//@version='+v+'\nstrategy("Fixture")\nif bar_index == 0\n    strategy.entry("L", strategy.'+side+')\nif bar_index == 1\n    strategy.exit("X", from_entry="L", limit='+limit+', stop='+stop+')'
+  for(const [side,limit,stop,price] of [['long',14,8,14],['short',8,13,13]]){
+   const r=await runNativeStrategy(engine,{source:make(side,limit,stop),dataset});assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].exit_price,price);assert.equal(r.strategy.pendingCount,0)
+  }
+  // A later bar crosses both prices while opening between them.
+  const d=JSON.parse(dataset);d.rows[2]={...d.rows[2],low:8,high:15}
+  const r=await runNativeStrategy(engine,{source:make('long',14,9),dataset:JSON.stringify(d)});assert.equal(r.parse,'failed');assert.match(r.error,/Ambiguous/)
+  const pending=await runNativeStrategy(engine,{source:make('long',30,8),dataset});assert.equal(pending.execution,'passed',pending.error);assert.equal(pending.strategy.openCount,1);assert.equal(pending.strategy.pendingCount,1)
+  assert.equal((await runNativeStrategy(engine,{source:make('long',14,8).replace('from_entry="L"','from_entry="Wrong"'),dataset})).parse,'failed')
  }
 })

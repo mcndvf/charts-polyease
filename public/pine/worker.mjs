@@ -159,12 +159,15 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   const entry=/^\s*""\s*,\s*strategy\s*\.\s*(?:long|short)\s*((?:,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*$/
   const exit=/^\s*""\s*,\s*from_entry\s*=\s*""\s*,\s*(?:limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/
   const positive=v=>Number.isFinite(Number(v))&&Number(v)>0&&Number(v)<=1e9
-  let conditional=false
+  let conditional=false,bracket=false
   if(!commands.length||commands.some(x=>{
     if(x[1]==='close')return !/^\s*""\s*$/.test(x[2])
     if(x[1]==='exit'){
       conditional=true
-      const m=exit.exec(x[2]);return !m||!positive(m[1])
+      const m=exit.exec(x[2]);if(m)return !positive(m[1])
+      const b=/^\s*""\s*,\s*from_entry\s*=\s*""\s*,\s*(limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*,\s*(limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/.exec(x[2])
+      if(!b||b[1]===b[3]||!positive(b[2])||!positive(b[4]))return true
+      bracket=true;return false
     }
     const m=entry.exec(x[2]);if(!m)return true
     const args=[...m[1].matchAll(/,\s*(qty|limit|stop)\s*=\s*(\d+(?:\.\d+)?)/g)]
@@ -179,6 +182,34 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     commands.filter(x=>x[1]!=='entry').length>1||
     (commands.some(x=>x[1]==='exit')&&commands.some(x=>x[1]==='entry'&&/\b(?:limit|stop)\s*=/.test(x[2])))))
     return bad('Conditional strategies support one entry and one closing statement, not combined conditional entry and exit')
+  // Brackets are limited to a single, statically auditable market entry and
+  // a bracket placed after it. Do not accept an emulator-selected intrabar path.
+  let bracketExpected=null
+  if(bracket){
+    const pattern=/^\s*strategy\s*\([^\n]*\)\s*\n\s*if bar_index == (\d+)\s*\n[ \t]+strategy\.entry\("([A-Za-z0-9_-]+)",\s*strategy\.(long|short)(?:,\s*qty\s*=\s*(\d+(?:\.\d+)?))?\)\s*\n\s*if bar_index == (\d+)\s*\n[ \t]+strategy\.exit\("([A-Za-z0-9_-]+)",\s*from_entry\s*=\s*"([A-Za-z0-9_-]+)",\s*(limit|stop)\s*=\s*(\d+(?:\.\d+)?),\s*(limit|stop)\s*=\s*(\d+(?:\.\d+)?)\)\s*$/
+    const m=pattern.exec(code.slice(version[0].length))
+    if(!m||m[2]!==m[7]||m[2]===m[6])return bad('Bracket requires explicit single bar_index entry and matching exit IDs')
+    const entryBar=Number(m[1])+1,exitStart=Number(m[5])+1,dir=m[3]==='long'?1:-1
+    const c=inputs.candles
+    if(!Number.isSafeInteger(entryBar)||!Number.isSafeInteger(exitStart)||entryBar>=c.length||exitStart<=entryBar||exitStart>=c.length)return bad('Bracket activation must follow filled entry within dataset')
+    const limit=Number(m[8]==='limit'?m[9]:m[11]),stop=Number(m[8]==='stop'?m[9]:m[11])
+    const price=c[entryBar].open
+    if(dir*(limit-price)<=0||dir*(price-stop)<=0)return bad('Bracket must straddle entry price')
+    // The existing array provider uses a 0.01 tick grid. Limit this subset
+    // to prices aligned with that grid; no claim of exchange tick parity.
+    if([limit,stop,...c.flatMap(r=>[r.open,r.high,r.low,r.close])].some(v=>Math.abs(v*100-Math.round(v*100))>1e-6))return bad('Bracket requires emulator 0.01 aligned prices')
+    let fill=null
+    for(let i=exitStart;i<c.length;i++){
+      const r=c[i]
+      const openTarget=dir*(r.open-limit)>=0,openStop=dir*(r.open-stop)<=0
+      if(openTarget||openStop){fill={time:r.openTime,price:r.open};break}
+      const hitTarget=dir===1?r.high>=limit:r.low<=limit
+      const hitStop=dir===1?r.low<=stop:r.high>=stop
+      if(hitTarget&&hitStop)return bad('Ambiguous bracket: both legs touched in one bar; intrabar order unknown')
+      if(hitTarget||hitStop){fill={time:r.openTime,price:hitTarget?limit:stop};break}
+    }
+    bracketExpected={entryTime:c[entryBar].openTime,entryPrice:price,size:dir*Number(m[4]??expected.default_qty_value),fill}
+  }
   if(expected.slippage>0&&(conditional||inputs.identity.tickSize===undefined))return bad('Nonzero slippage requires explicit dataset tickSize and market orders only')
   if(expected.slippage>0&&inputs.candles.some(r=>[r.open,r.high,r.low,r.close].some(v=>Math.abs(v/inputs.identity.tickSize-Math.round(v/inputs.identity.tickSize))>1e-6)))return bad('Market slippage fixture requires prices on declared tick grid')
   if(inputs.candles.some((r,i)=>i&&r.openTime!==inputs.candles[i-1].closeTime))return bad('Strategy requires continuous candles')
@@ -205,8 +236,14 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
       if(![entry_time,exit_time,entry_price,exit_price,size,commission,profit].every(Number.isFinite)||size===0||commission<0||exit_time<=entry_time)throw Error('Unexpected trade')
       return {entry_time,exit_time,entry_price,exit_price,size,commission,profit}
     })
+    if(bracketExpected){
+      const x=bracketExpected,t=trades[0],near=(a,b)=>Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(b))
+      if(x.fill){
+        if(trades.length!==1||state.opentrades.length||state.pending_orders.length||t.entry_time!==x.entryTime||t.exit_time!==x.fill.time||!near(t.entry_price,x.entryPrice)||!near(t.exit_price,x.fill.price)||!near(t.size,x.size))throw Error('Bracket emulator disagrees with independent OHLC check')
+      }else if(trades.length||state.opentrades.length!==1||state.pending_orders.length!==1)throw Error('Bracket pending state disagrees with independent OHLC check')
+    }
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))
-    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null}}
+    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null,bracketPolicy:bracketExpected?"reject ambiguous OHLC; independently checked":null}}
   }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
 }
 
