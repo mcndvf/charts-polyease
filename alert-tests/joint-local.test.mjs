@@ -16,3 +16,19 @@ test('background joint rule requires all assets, respects age and persists one t
  const second=db.add({...config,maxAgeMs:1000});now+=120001;assert.equal((await db.poll(raw)).length,0);assert.equal(db.events().some(x=>x.ruleId===second),false)
  }finally{db.close()}
 });
+
+test('history bridge selects actual stored vintages, preserves original source and rejects foreign venue',async()=>{
+ const {createLocalHistory}=await import('../services/data/local-history.mjs'),{buildJointBundle}=await import('../services/alerts/joint-history.mjs');
+ const store=createLocalHistory({now:()=>t});try{
+ const series=[];
+ for(const coin of ['BTC','ETH']){
+  const p={schema:'charts.market_history.v1',market:{symbol:coin,venue:'Hyperliquid',source:'fixture',currency:'USD',type:'CRYPTO_PERP',priceType:'TRADE',session:'24x7 UTC',adjustment:'none'},period:'1m',retrievedAt:t,rows:[{timestamp:t-60000,closeTime:t-1,open:10,high:10,low:10,close:10,volume:1}]};
+  series.push((await store.add(JSON.stringify(p))).series);
+  if(coin==='BTC'){p.market.venue='Other';const x=await store.add(JSON.stringify(p));await assert.rejects(buildJointBundle(store,[series[0],x.series],[],[],t),/identity/)}
+ }
+ const raw=await buildJointBundle(store,series,[chain('BTC'),chain('ETH')],[archive('BTC'),archive('ETH')],t);
+ const b=JSON.parse(raw);assert.equal(b.historyInputs.length,2);assert.equal(b.historyInputs[0].availableFromMs,t);
+ await assert.rejects(buildJointBundle(store,series,[],[],t-1),/not available/);
+ const db=createJointAlertStore({now:()=>t});try{db.add(config);assert.equal((await db.poll(raw)).length,1);assert.equal(db.events()[0].evidence.rawInput,raw)}finally{db.close()}
+ }finally{store.close()}
+});

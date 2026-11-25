@@ -1,3 +1,4 @@
+import {comprehensiveReport} from './report.mjs';
 import {CURRENCIES,observations} from '../macro/data.mjs';
 import {cryptoResearch} from './crypto.mjs';
 import {calculate,OPERATIONS} from './engine.mjs';
@@ -52,3 +53,13 @@ $('execute').onclick=async()=>{const op=$('op').value,c=$('currency').value,n=$(
  const v=calculate(observations(raw,c),op,n);$('result').textContent=JSON.stringify(v,null,2);$('meta').textContent='ECB statistics · 每 EUR 对应 '+c+' · 获取 '+r.headers.get('X-Retrieved-At')+' · SHA-256 '+hash;$('status').textContent='确定性计算完成'+(v.count<n?'（实际观察数不足所选窗口）':'');
  }catch(e){$('status').textContent=e.message}finally{$('execute').disabled=false}};
 
+
+$('study-report').onclick=()=>{studyResult=null;$('study-export').disabled=true;$('study-table').replaceChildren();$('result').textContent='';$('meta').textContent='';try{
+ if(!study)throw Error('请先导入冻结文件');
+ const screen={indicator:$('study-indicator').value,params:params(),field:$('study-field').value,op:$('study-op').value,threshold:$('study-op').value==='all'?null:$('study-threshold').valueAsNumber,direction:$('study-dir').value};
+ const backtest={strategyFamily:$('study-family').value,capital:$('study-capital').valueAsNumber,trainBars:$('study-train').valueAsNumber,testBars:$('study-test').valueAsNumber,feeBps:$('study-fee').valueAsNumber,slippageBps:$('study-slip').valueAsNumber,stopPct:0,targetPct:0,ambiguity:'reject',continuous:true};
+ const r=comprehensiveReport(study,{screen,backtest});studyResult=r;
+ studyTable(['相关性',...r.correlation.assets],r.correlation.assets.map((a,i)=>[a,...r.correlation.matrix[i].map(x=>x===null?'缺失':x.toFixed(4))]));
+ $('result').textContent=JSON.stringify({screen:r.screen,oos:r.backtest.oos,continuous:{strategyReturn:r.backtest.continuous.strategy.totalReturn,benchmarkReturn:r.backtest.continuous.benchmark.totalReturn,maxDrawdown:r.backtest.continuous.strategy.maxDrawdown},correlation:r.correlation,limitations:r.limitations},null,2);
+ $('meta').textContent='冻结输入 SHA-256 '+r.rawSha256;$('status').textContent='综合研究报告完成（不上传）';$('study-export').disabled=false;
+ }catch(e){$('status').textContent=e.message}};

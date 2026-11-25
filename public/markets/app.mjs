@@ -1,3 +1,4 @@
+import {convertExchangeHistory} from './adapters.mjs';
 import{parseMarketFile,researchValues}from'./engine.mjs';
 import{aggregateMinutes,heikinAshi}from'./aggregation.mjs';
 import{registerSharedIndicators,chartIndicator}from'../indicators.mjs';
@@ -29,3 +30,7 @@ $('export-aggregate').onclick=()=>{if(!derived?.rows.length)return;const url=URL
 $('example').onclick=()=>{const day=86400000,t=Date.UTC(2024,0,1);const p={schema:'charts.market_history.v1',market:{symbol:'SYNTHETIC',venue:'EXAMPLE',source:'synthetic fixture only',currency:'USD',type:'EQUITY',priceType:'TRADE',session:'synthetic UTC 24h',adjustment:'none'},period:'1d',retrievedAt:t+40*day,rows:Array.from({length:30},(_,i)=>({timestamp:t+i*day,closeTime:t+(i+1)*day-1,open:100+i,high:102+i,low:99+i,close:101+i,volume:1000}))};const u=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='synthetic-market-format.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 addEventListener('resize',()=>chart?.resize());
 
+
+let converted=null;
+$('adapter-run').onclick=async()=>{const n=++revision;converted=null;$('adapter-export').disabled=true;try{const f=$('adapter-file').files[0];if(!f||f.size>8e6)throw Error('请选择8MB以内原始文件');const retrievedAt=Date.now(),x=await convertExchangeHistory(await f.text(),{adapter:$('adapter').value,symbol:$('adapter-symbol').value,currency:$('adapter-currency').value,period:$('adapter-period').value,timeUnit:$('adapter-unit').value,retrievedAt,permittedLocalUse:$('adapter-rights').checked});const p=await parseMarketFile(JSON.stringify(x));if(n!==revision)return;converted=x;original=p;$('aggregate').value='';$('aggregate').disabled=p.period!=='1m';$('adapter-status').textContent='转换 '+x.rows.length+' 根 · 缺失 '+x.derivation.missingBars+' · 原始 SHA-256 '+x.derivation.inputSha256;$('adapter-export').disabled=false;render()}catch(e){if(n===revision)$('adapter-status').textContent=e.message}};
+$('adapter-export').onclick=()=>{if(!converted)return;const u=URL.createObjectURL(new Blob([JSON.stringify(converted,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='market-converted.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
