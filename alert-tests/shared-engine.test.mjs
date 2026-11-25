@@ -16,7 +16,7 @@ test("closed-bar alert evidence equals chart shared RSI at every triggered prefi
 test("every shared indicator and valid output can produce the same closed-bar evidence as the chart",async()=>{
  const {indicatorDefinitions,indicatorFields}=await import("../public/indicators.mjs");
  const interval=60000;
- const rows=Array.from({length:120},(_,i)=>{const c=100+i+Math.sin(i/4)*5;return{timestamp:i*interval,closeTime:(i+1)*interval-1,open:c,high:c+1,low:c-1,close:c,volume:i+1}});
+ const rows=Array.from({length:160},(_,i)=>{const c=100+i+Math.sin(i/4)*5;return{timestamp:i*interval,closeTime:(i+1)*interval-1,open:c,high:c+1,low:c-1,close:c,volume:i+1,turnover:c*(i+1)}});
  const db=openStore(":memory:");
  try{
   for(const [indicator,config] of Object.entries(indicatorDefinitions)){

@@ -1,4 +1,4 @@
-export const INDICATOR_VERSION = '1.4.0'
+export const INDICATOR_VERSION = '1.5.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -32,6 +32,10 @@ export const indicatorDefinitions = Object.freeze({
   KDJ: definition('kdj', 'KDJ', [9,3,3], 3, 3),
   VR: definition('vr', 'Volume Ratio', [26,6], 2, 2),
   SAR: definition('sar', 'SAR (chart convention)', [2,2,20], 3, 3),
+  AVP: definition('avp', 'AVP (actual turnover required)', [], 0, 0),
+  PVT: definition('pvt', 'PVT (KLineChart legacy divisor)', [], 0, 0),
+  CR: definition('cr', 'CR (KLineChart legacy ratio)', [26,10,20,40,60], 5, 5),
+  EMV: definition('emv', 'EMV (KLineChart legacy volume scale)', [14,9], 2, 2),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
 })
 
@@ -103,6 +107,51 @@ function calculateSegment(rows, kind, params) {
       signal: signal[i],
       histogram: signal[i] === undefined ? undefined : value - signal[i],
     }))
+  }
+  if (kind === 'avp') {
+    // Actual quote turnover only. Never replace missing turnover with zero or HLC3.
+    let turnover=0,volume=0
+    return rows.map(r=>{
+      if(!Number.isFinite(r.turnover)||r.turnover<0||!Number.isFinite(r.volume)||r.volume<0||(r.volume===0&&r.turnover!==0)){
+        turnover=volume=0
+        return {avp:undefined}
+      }
+      turnover+=r.turnover;volume+=r.volume
+      return {avp:volume>0?turnover/volume:undefined}
+    })
+  }
+  if (kind === 'pvt') {
+    // Historical KLineChart implementation divides by previous close * volume,
+    // unlike the common volume-multiplied PVT. Keep compatibility explicitly.
+    let total=0
+    return rows.map((r,i)=>{
+      const prev=rows[i-1]?.close??r.close,den=prev*r.volume
+      if(den!==0)total+=(r.close-prev)/den
+      return {pvt:total}
+    })
+  }
+  if (kind === 'cr') {
+    // Preserve installed library behavior: per-bar ratio after n-bar warm-up,
+    // not the conventional ratio of rolling sums. MA values are delayed.
+    const raw=rows.map((r,i)=>{
+      if(i+1<params[0])return undefined
+      const p=rows[i-1]??r,mid=(p.high+p.close+p.low+p.open)/4
+      const den=Math.max(0,mid-r.low)
+      return den===0?0:100*Math.max(0,r.high-mid)/den
+    })
+    const smooth=params.slice(1).map(n=>({v:average(raw,n),lag:Math.ceil(n/2.5+1)}))
+    return raw.map((v,i)=>({cr:v,...Object.fromEntries(smooth.map(({v,lag},j)=>['ma'+(j+1),v[i-lag]]))}))
+  }
+  if (kind === 'emv') {
+    // The installed chart library uses raw EMV scaled by 1e8/base volume and
+    // only the first period for its SMA. The second legacy parameter is inert.
+    const raw=rows.map((r,i)=>{
+      if(!i)return undefined
+      const p=rows[i-1],range=r.high-r.low
+      return r.volume===0||range===0?0:((r.high+r.low)/2-(p.high+p.low)/2)*range*1e8/r.volume
+    })
+    const smooth=average(raw,params[0])
+    return raw.map((v,i)=>({emv:v,maEmv:smooth[i]}))
   }
   if (kind === 'brar') {
     const n=params[0]
@@ -280,6 +329,7 @@ export function calculateIndicator(rows, name, params, interval) {
 }
 
 function figures(kind, params) {
+  if (['avp','pvt','cr','emv'].includes(kind)) return ({avp:['avp'],pvt:['pvt'],cr:['cr','ma1','ma2','ma3','ma4'],emv:['emv','maEmv']})[kind].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'sar') return [{key:'sar',title:'SAR: ',type:'circle'}]
   if (['brar','dmi','kdj','vr'].includes(kind)) return ({brar:['br','ar'],dmi:['pdi','mdi','adx','adxr'],kdj:['k','d','j'],vr:['vr','maVr']})[kind].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'dma'||kind === 'trix') return (kind==='dma'?['dma','ama']:['trix','maTrix']).map(key=>({key,title:key+': ',type:'line'}))

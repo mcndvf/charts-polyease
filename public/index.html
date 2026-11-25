@@ -6,7 +6,7 @@
   <title>Charts · PolyEase</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=c3f6e7b-1"></script>
+  <script type="module" src="/app.js?v=3501c26-1"></script>
 </head>
 <body>
   <header>
@@ -69,7 +69,7 @@
       <button id="import-history">导入本地 OHLCV</button>
       <input type="file" id="history-file" accept=".json,application/json" hidden>
     </div>
-    <p class="muted">筛选基于本页捕获的已结束蜡烛。刷新页面会清除本页快照，可重新导入 JSON。</p>
+    <p class="muted">筛选基于本页捕获的已结束蜡烛。刷新页面会清除本页快照，可重新导入 JSON。AVP 仅使用真实报价币种成交额（turnover）；缺失时不显示数值，Hyperliquid K线不提供该字段。PVT、CR、EMV 保留 KLineChart 9.8.12 兼容口径。</p>
     <p id="research-status" role="status"></p>
     <form id="screen-filter" class="controls"><label>排序/筛选指标 <select id="screen-indicator"><option value="close">收盘价</option></select></label><label>参数 <input id="screen-params" value="14" size="12"></label><label>字段 <select id="screen-field"></select></label><label>条件 <select id="screen-op"><option value="all">全部（含缺失）</option><option value="gte">大于等于</option><option value="lte">小于等于</option></select></label><label>阈值 <input id="screen-threshold" type="number" step="any" value="50"></label><label>排序 <select id="screen-direction"><option value="desc">降序</option><option value="asc">升序</option></select></label><button>应用筛选</button></form>
     <p id="screen-status" role="status"></p>

@@ -42,10 +42,11 @@ function numeric(value) {
   return Number(value)
 }
 
-export function validBar({ timestamp, open, high, low, close, volume }) {
+export function validBar({ timestamp, open, high, low, close, volume, turnover }) {
   return Number.isSafeInteger(timestamp) && timestamp >= 0 && timestamp <= 8.64e15 &&
     [open, high, low, close, volume].every(Number.isFinite) &&
-    low > 0 && low <= Math.min(open, close) && high >= Math.max(open, close) && volume >= 0
+    low > 0 && low <= Math.min(open, close) && high >= Math.max(open, close) && volume >= 0 &&
+    (turnover === undefined || (Number.isFinite(turnover) && turnover >= 0 && (volume > 0 || turnover === 0)))
 }
 
 export function normalizeCandle(raw, { coin, period }) {

@@ -29,7 +29,7 @@ export async function createSnapshot(spec, sourceRows, {
       throw new Error('蜡烛结束毫秒与周期不符')
     }
     if (timestamp > capturedAt) throw new Error('历史文件包含未来开盘记录')
-    return { timestamp, closeTime, open, high, low, close, volume }
+    return { timestamp, closeTime, open, high, low, close, volume, ...(row.turnover === undefined ? {} : {turnover:row.turnover}) }
   })
   bars.sort((a, b) => a.timestamp - b.timestamp)
   for (let i = 1; i < bars.length; i++) {

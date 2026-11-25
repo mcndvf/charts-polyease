@@ -13,7 +13,7 @@ export async function parseMarketFile(text, now=Date.now()) {
   if(!validBar(r)||r.timestamp<=previous||!Number.isSafeInteger(r.closeTime)||r.closeTime<r.timestamp||r.closeTime>=p.retrievedAt)throw Error('Invalid, unordered or unclosed bar');
   if(r.timestamp<previous+1)throw Error('Overlapping bars');
   previous=r.closeTime;
-  return {timestamp:r.timestamp,closeTime:r.closeTime,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume};
+  return {timestamp:r.timestamp,closeTime:r.closeTime,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume,...(r.turnover===undefined?{}:{turnover:r.turnover})};
  });
  const identity=Object.fromEntries(['symbol','venue','source','currency','type','priceType','session','adjustment'].map(k=>[k,m[k]]));
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(v=>v.toString(16).padStart(2,'0')).join('');
