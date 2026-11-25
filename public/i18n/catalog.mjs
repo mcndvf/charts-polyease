@@ -7121,5 +7121,61 @@ export default {
  "图层": [
   "Layers",
   "圖層"
+ ],
+ "分享到 X": [
+  "Share to X",
+  "分享到 X"
+ ],
+ "图表分享预览": [
+  "Chart share preview",
+  "圖表分享預覽"
+ ],
+ "分享文字": [
+  "Post text",
+  "分享文字"
+ ],
+ "系统分享": [
+  "Share with apps",
+  "系統分享"
+ ],
+ "复制图片": [
+  "Copy image",
+  "複製圖片"
+ ],
+ "保存图片": [
+  "Save image",
+  "儲存圖片"
+ ],
+ "打开 X": [
+  "Open X",
+  "開啟 X"
+ ],
+ "请先加载图表行情": [
+  "Load chart data first",
+  "請先載入圖表行情"
+ ],
+ "生成分享图片失败，请重试。": [
+  "Could not create the image. Try again.",
+  "無法產生分享圖片，請重試。"
+ ],
+ "无法打开系统分享，请保存图片后发布。": [
+  "Unable to open system sharing. Save the image to post it.",
+  "無法開啟系統分享，請儲存圖片後發佈。"
+ ],
+ "图片已复制，请在 X 发帖框粘贴。": [
+  "Image copied. Paste it into the X composer.",
+  "圖片已複製，請在 X 發文框貼上。"
+ ],
+ "复制失败，请保存图片后上传。": [
+  "Copy failed. Save and upload the image.",
+  "複製失敗，請儲存圖片後上傳。"
+ ],
+ "保存或复制图片后，在 X 发帖框添加图片。": [
+  "Save or copy the image, then attach it in the X composer.",
+  "儲存或複製圖片後，在 X 發文框加入圖片。"
+ ],
+ "输入自己的文字并在图表上选择放置位置。": [
+  "Enter your own text and choose its position on the chart.",
+  "輸入自己的文字並在圖表上選擇放置位置。"
  ]
 }

@@ -7,7 +7,7 @@ import {validSessionZone} from './profile-session.mjs'
 // All x positions use unique event identities, never invented market times.
 import {adaptiveEventBars,candleEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION,LEGACY_PROFILE_VERSION,LEGACY_CIVIL_PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
-export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine',...Object.keys(EXTRA_DRAWINGS).filter(n=>!['PE_AnchoredVWAP','PE_Regression','PE_BarsPattern'].includes(n))])
+export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine','simpleAnnotation',...Object.keys(EXTRA_DRAWINGS).filter(n=>!['PE_AnchoredVWAP','PE_Regression','PE_BarsPattern'].includes(n))])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
 export const candleProjection=spec=>['renko','range','kagi','pnf','linebreak'].includes(spec.type)&&['close','ohlc-hl','ohlc-lh'].includes(spec.event?.sourceMode)
@@ -290,6 +290,7 @@ export class ObservedView{
    const col=o.styles?.line?.color??pal.drawing,width=o.styles?.line?.size??1,dash=o.styles?.line?.style==='dashed'?[4,3]:[]
    if(o.name==='horizontalStraightLine')line(c,this.left,points[0].y,this.left+this.plotWidth,points[0].y,col,width,dash)
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
+   else if(o.name==='simpleAnnotation'){const label=typeof o.extendData==='string'?o.extendData:o.extendData?.label;if(label){const a=points[0];text(c,label,a.x+4,a.y-9,o.styles?.text?.color??col)}}
    else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
     const values=o.preview?[...o.points,o.preview]:o.points
     for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight},{trades:this.trades,width:o.extendData?.width??1,parameters:o.extendData?.parameters,color:col,palette:pal,interval:0,label:typeof o.extendData==='string'?o.extendData:o.extendData?.label,yAxis:{convertToPixel:v=>this.y(v)}})){

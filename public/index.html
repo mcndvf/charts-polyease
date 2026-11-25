@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Charts · PolyEase</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=ux-layers-4">
+  <link rel="stylesheet" href="/style.css?v=chart-share-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=fa8accd1e2ac105db6db"></script>
+  <script type="module" src="/workspace.bundle.js?v=448974143940199abe3b"></script>
 </head>
 <body>
   <header>
@@ -46,7 +46,7 @@
         <button data-draw="horizontalStraightLine" title="水平线" aria-label="水平线">═</button>
         <button data-draw="verticalStraightLine" title="垂直线" aria-label="垂直线">│</button>
         <button data-draw="fibonacciLine" title="斐波那契" aria-label="斐波那契">≋</button>
-        <button data-draw="PE_Rectangle" title="矩形" aria-label="矩形">□</button><button data-draw="PE_PriceRange" title="价格区间" aria-label="价格区间">↕</button><div class="rail-divider"></div><button id="undo-draw" title="撤销绘图" aria-label="撤销绘图">↶</button><button id="redo-draw" title="重做绘图" aria-label="重做绘图">↷</button><button id="clearDraw" title="清除当前图绘图" aria-label="清除当前图绘图">⌫</button>
+        <button data-draw="simpleAnnotation" class="draw-text-shortcut" title="文字标注" aria-label="文字标注">T</button><button data-draw="PE_Rectangle" title="矩形" aria-label="矩形">□</button><button data-draw="PE_PriceRange" title="价格区间" aria-label="价格区间">↕</button><div class="rail-divider"></div><button id="undo-draw" title="撤销绘图" aria-label="撤销绘图">↶</button><button id="redo-draw" title="重做绘图" aria-label="重做绘图">↷</button><button id="clearDraw" title="清除当前图绘图" aria-label="清除当前图绘图">⌫</button>
         <button id="resetView" title="回到最新" aria-label="回到最新">↦</button>
       </aside>
       <section id="charts" aria-label="蜡烛图"></section>
@@ -148,6 +148,13 @@
       <div id="dialogBody"></div>
       <div class="dialogActions"><button value="cancel">取消</button><button id="confirm" value="default" class="primary">确认</button></div>
     </form>
+  </dialog>
+  <dialog id="chart-share-dialog" aria-labelledby="chart-share-title">
+    <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭">×</button></form>
+    <img id="chart-share-preview" alt="图表分享预览">
+    <label for="chart-share-text">分享文字</label><textarea id="chart-share-text" rows="3"></textarea>
+    <p id="chart-share-status" role="status"></p>
+    <div class="share-actions"><button type="button" id="chart-share-native" class="primary" hidden>系统分享</button><button type="button" id="chart-share-copy" hidden>复制图片</button><a id="chart-share-save" download>保存图片</a><a id="chart-share-open" target="_blank" rel="noopener noreferrer" class="share-x-open">打开 X</a></div>
   </dialog>
 </body>
 </html>

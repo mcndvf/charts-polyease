@@ -1,0 +1,105 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
+;(async()=>{
+ const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs')), {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
+ const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
+ try{
+ const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000)
+ const prices=[100,106,103,100,110,108,99,105,102,111],base=Math.floor(Date.now()/3600000)*3600000
+ await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='recentTrades')return r.fulfill({json:prices.map((px,i)=>({coin:q.coin??'BTC',tid:i+1,time:base+i*1000+1000,px:String(px),sz:String(i+1),side:i%2?'A':'B'}))});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})})
+ await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
+ await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
+ await p.route('**/observed-view.mjs',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+'\nconst originalResize=ObservedView.prototype.resize;ObservedView.prototype.resize=function(){window.__observed??=new WeakMap();window.__observed.set(this.root,this);return originalResize.call(this)};'})})
+
+ // Native OS handoff cannot run in headless Chrome. Exercise its exact contract
+ // with a File-receiving share target and assert the click is still activated.
+ await p.evaluate(()=>{})
+ await p.addInitScript(()=>{
+  window.__shares=[];window.__shareMode='native'
+  Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>window.__shareMode!=='fallback'&&files?.length===1&&files[0].type==='image/png'})
+  Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{
+   window.__shares.push({file:data.files[0],text:data.text,active:navigator.userActivation.isActive})
+   if(window.__shareMode==='cancel')throw new DOMException('User cancelled','AbortError')
+   if(window.__shareMode==='failure')throw new DOMException('Unavailable','NotAllowedError')
+  }})
+  window.__exports=[];window.__drawnText=[]
+  const fill=CanvasRenderingContext2D.prototype.fillText,draw=CanvasRenderingContext2D.prototype.drawImage
+  CanvasRenderingContext2D.prototype.fillText=function(t,...args){
+   if(this.canvas.closest('#charts')&&String(t).includes('我的'))window.__drawnText.push(String(t))
+   if(!this.canvas.isConnected)window.__exports.push({text:String(t),x:args[0],y:args[1],w:this.canvas.width,h:this.canvas.height})
+   return fill.call(this,t,...args)
+  }
+  CanvasRenderingContext2D.prototype.drawImage=function(img,...args){
+   if(!this.canvas.isConnected&&img instanceof HTMLCanvasElement&&img.closest('#charts'))window.__exports.push({layer:true,overlay:img.parentElement?.querySelectorAll('canvas').length>1,args,w:img.width,h:img.height})
+   return draw.call(this,img,...args)
+  }
+ })
+ const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
+ const nativeReady=()=>p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
+ const capture=()=>p.evaluate(async()=>{
+  const s=window.__shares.at(-1),bm=await createImageBitmap(s.file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const ctx=c.getContext('2d');ctx.drawImage(bm,0,0)
+  const d=ctx.getImageData(0,0,c.width,c.height).data
+  // Real encoded image, not a placeholder. Pixel content and drawn footer are checked.
+  let colors=new Set();for(let i=0;i<d.length;i+=97*4)colors.add((d[i]<<16)|(d[i+1]<<8)|d[i+2])
+  let sum=0;for(let i=0;i<d.length;i+=4)sum=(sum+d[i]*3+d[i+1]*5+d[i+2]*7)>>>0
+  const bytes=new Uint8Array(await s.file.arrayBuffer());return {active:s.active,text:s.text,name:s.file.name,type:s.file.type,width:c.width,height:c.height,bytes:bytes.length,colors:colors.size,sum,signature:[...bytes.slice(0,8)],watermark:window.__exports.filter(x=>x.text==='chats.polyease.app').at(-1),layers:window.__exports.filter(x=>x.layer).length}
+ })
+ const tapShare=async()=>{await p.evaluate(()=>window.__exports=[]);await p.locator('#charts .pane.selected .pane-share-x').tap();await p.waitForFunction(()=>window.__shares.length>0)}
+ await p.goto(origin);await p.locator('#welcome-connect').tap();await nativeReady()
+ await p.locator('#symbol').selectOption('ETH');await p.locator('#periods button[data-period="1w"]').tap();await nativeReady()
+ await p.locator('#mobile-indicator-picker').tap();await p.locator('#ux-search').fill('MACD');await p.locator('[data-ux-key="indicator:MACD"]').tap()
+ await p.waitForTimeout(250)
+ await tapShare()
+ const before=await capture();assert.ok(before.active&&before.type==='image/png'&&before.colors>20&&before.bytes>1000&&before.layers>=4)
+ assert.equal(before.watermark.text,'chats.polyease.app');assert.ok(before.text.includes('ETH')&&before.text.includes('1w'));assert.deepEqual(before.signature,[137,80,78,71,13,10,26,10])
+ await p.locator('[data-draw="horizontalStraightLine"]').tap()
+ const plot=await p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getDom('candle_pane','main').getBoundingClientRect().toJSON())
+ await p.touchscreen.tap(plot.x+plot.width*.45,plot.y+plot.height*.65)
+ await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().length===1)
+ await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('文字工具');await p.locator('[data-ux-key="drawing:simpleAnnotation"]').waitFor({state:'visible'});await p.locator('#ux-close').tap();await p.locator('[data-draw="simpleAnnotation"]').tap();await p.locator('#dialogBody input').fill('我的支撑位 ETH 2026');await p.locator('#confirm').tap()
+ await p.touchscreen.tap(plot.x+plot.width*.3,plot.y+plot.height*.5)
+ await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat().length===2)
+ await p.waitForFunction(()=>window.__drawnText.includes('我的支撑位 ETH 2026'))
+ await p.locator('.pane-more:visible').tap();await p.locator('#chart-context').getByRole('menuitem',{name:'绘图管理',exact:true}).tap()
+ await p.locator('#dialogBody fieldset').filter({hasText:'文字标注'}).locator('input[type=text]').fill('我的阻力位 ETH 2026')
+ await p.locator('#confirm').tap()
+ await p.waitForFunction(()=>window.__drawnText.includes('我的阻力位 ETH 2026'))
+ assert.equal(Object.values((await saved()).panes[0].drawingsByMarket).flat().find(d=>d.name==='simpleAnnotation').label,'我的阻力位 ETH 2026')
+ console.log('TEXT TOOL CREATE AND EDIT PASS')
+ await p.waitForTimeout(250)
+ const ws=await saved();await tapShare();const after=await capture()
+ assert.notEqual(after.sum,before.sum);assert.deepEqual(await saved(),ws)
+ console.log('NATIVE PNG + DRAWING AND TEXT PASS',JSON.stringify(after))
+ // Compare PNG bytes against a second snapshot after hiding actual overlays.
+ await p.locator('#clearDraw').tap();await p.waitForTimeout(200);await tapShare();assert.notEqual((await capture()).sum,after.sum)
+ console.log('OVERLAY PIXEL DIFFERENCE PASS')
+ // Compact title button remains accessible at narrow and landscape sizes.
+ for(const [width,height] of [[320,568],[390,844],[414,736],[768,1024],[844,390],[1440,900]]){
+  await p.setViewportSize({width,height});await p.waitForTimeout(150)
+  const r=await p.locator('#charts .pane.selected .pane-share-x').boundingBox(),h=await p.locator('#charts .pane.selected .paneHeader').boundingBox()
+  assert.ok(r&&r.x>=h.x&&r.x+r.width<=h.x+h.width+1&&r.y+r.height<=h.y+h.height+1,JSON.stringify({width,height,r,h}))
+  console.log('BUTTON PASS',width,height)
+ }
+ await p.setViewportSize({width:390,height:844});await p.waitForTimeout(150)
+ await p.evaluate(()=>window.__shareMode='cancel');await tapShare();assert.equal(await p.locator('#chart-share-dialog').isVisible(),false)
+ await p.evaluate(()=>window.__shareMode='failure');await tapShare();await p.locator('#chart-share-dialog').waitFor({state:'visible'});await p.locator('#chart-share-dialog button[value=cancel]').tap()
+ await p.evaluate(()=>window.__shareMode='fallback');await p.locator('#charts .pane.selected .pane-share-x').tap();await p.locator('#chart-share-dialog').waitFor({state:'visible'})
+ await p.waitForFunction(()=>document.querySelector('#chart-share-preview').naturalWidth>0)
+ await p.locator('#chart-share-text').fill('ETH analysis\nhttps://chats.polyease.app')
+ assert.equal(new URL(await p.locator('#chart-share-open').getAttribute('href')).searchParams.get('text'),'ETH analysis\nhttps://chats.polyease.app')
+ const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#chart-share-save').tap()]);assert.equal(await d.failure(),null);assert.match(d.suggestedFilename(),/\.png$/)
+ console.log('FALLBACK PREVIEW DOWNLOAD AND X COMPOSER PASS')
+ await p.locator('#chart-share-dialog button[value=cancel]').tap()
+ await p.evaluate(()=>window.__shareMode='native')
+ await p.locator('#mobile-chart-picker').tap();await p.locator('[data-ux-key="chart:footprint"]').tap()
+ await p.waitForFunction(()=>window.__observed?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length>0)
+ await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('文字工具');await p.locator('[data-ux-key="drawing:simpleAnnotation"]').tap()
+ await p.locator('#dialogBody input').fill('我的订单流说明');await p.locator('#confirm').tap()
+ const point2=await p.evaluate(()=>{const view=window.__observed.get(document.querySelector('#charts .pane.selected .canvas')),r=view.canvas.getBoundingClientRect(),range=view.getVisibleRange(),point=view.convertToPixel({dataIndex:range.from});return {x:r.left+point.x,y:r.top+view.plotHeight*.5}})
+ await p.touchscreen.tap(point2.x,point2.y)
+ await p.waitForFunction(()=>window.__drawnText.includes('我的订单流说明'))
+ console.log('OBSERVED TEXT TOOL PASS')
+ await tapShare();const observed=await capture();assert.ok(observed.layers>=1&&observed.bytes>1000&&observed.watermark)
+ console.log('OBSERVED CHART PNG PASS',JSON.stringify(observed))
+ assert.deepEqual(errors,[]);console.log('SHARE ALL PASS')
+ }finally{await b.close();await new Promise(r=>server.close(r))}
+})().catch(e=>{console.error(e.stack);process.exitCode=1})

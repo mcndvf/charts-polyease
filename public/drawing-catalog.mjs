@@ -17,7 +17,7 @@ const tools={
 }
 export const TECHNICAL_DRAWINGS=Object.freeze(Object.fromEntries(Object.entries(tools).map(([name,[label]])=>[name,label])))
 export const technicalSteps=name=>tools[name]?.[1]
-export const drawingGroup=name=>tools[name]?.[2]
+export const drawingGroup=name=>['simpleAnnotation','simpleTag'].includes(name)?'annotation':tools[name]?.[2]
 export const textDrawing=name=>tools[name]?.[2]==='annotation'
 export const freeDrawing=name=>['PE_Brush','PE_Highlighter','PE_Path','PE_Polyline'].includes(name)
 export const tradeDrawing=name=>['PE_VolumeProfile','PE_AnchoredProfile','PE_AnchoredVWAP'].includes(name)

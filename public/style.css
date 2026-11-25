@@ -396,3 +396,21 @@ body.mobile-workspace .chart-layer-header-group .chart-layer-menu-toggle{min-hei
 .chart-layer-subplot .chart-layer{border:0;gap:1px;border-radius:4px;background:var(--panel)}
 .chart-layer-subplot .chart-layer button{height:26px;min-height:26px;min-width:26px;display:flex;align-items:center;justify-content:center;padding:2px 4px}
 body.mobile-workspace .chart-layer-subplot .chart-layer button{height:30px;min-height:30px;min-width:30px}
+
+/* Share is local to the selected chart, without another toolbar row. */
+.paneHeader .pane-share-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:27px;min-height:24px;padding:3px;border:0;background:transparent;color:var(--text)}
+.paneHeader .pane-share-x:hover,.paneHeader .pane-share-x:focus-visible{background:var(--ux-active);color:var(--ux-accent)}
+body.mobile-workspace .paneHeader .pane-share-x{width:32px;min-height:32px}
+.paneHeader b{min-width:0;flex:1}
+#chart-share-dialog{width:min(540px,94vw);max-height:90dvh;overflow:auto;padding:14px}
+.share-dialog-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.share-dialog-head h3{margin:0;font-size:16px}
+#chart-share-preview{display:block;width:100%;max-height:48dvh;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:12px}
+#chart-share-text{display:block;width:100%;resize:vertical;min-height:58px;margin-top:5px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:8px}
+#chart-share-status{font-size:12px;color:var(--muted);line-height:1.5}
+.share-actions{display:flex;gap:7px;flex-wrap:wrap}
+.share-actions a,.share-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;color:var(--text);text-decoration:none}
+.share-actions .share-x-open{background:var(--text);color:var(--bg);font-weight:600}
+body.mobile-workspace .share-actions a,body.mobile-workspace .share-actions button{min-height:44px}
+
+#draw .draw-text-shortcut{font:600 19px system-ui,sans-serif}
