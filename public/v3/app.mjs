@@ -1,3 +1,4 @@
+import {previewWatchlist} from './migration.mjs';
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
 import {startLiveScan} from './live-scan.mjs';
 import {createDataSession} from './data-session.mjs';
@@ -229,7 +230,14 @@ try{
  $('customRule').value=JSON.stringify({op:'crossUp',left:{kind:'close',period:x.period},right},null,2);
  }
 }catch(e){$('status').textContent=e.message}
+let lastResearchReport=null,lastSimulationReport=null;
+function downloadReport(report,name){
+ if(!report)return;const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+$('exportResearch').onclick=()=>downloadReport(lastResearchReport,'polyease-signal-research.json');
+$('exportSimulation').onclick=()=>downloadReport(lastSimulationReport,'polyease-strategy-research.json');
 $('runResearch').onclick=async()=>{
+ lastResearchReport=null;$('exportResearch').disabled=true;
  try{
  const file=$('researchFile').files[0];if(!file||file.size>16000000)throw Error('Select JSON ≤16 MB');
  const raw=await file.text(),input=JSON.parse(raw),r=spec();
@@ -237,7 +245,7 @@ $('runResearch').onclick=async()=>{
  initReplay(input,r,raw);
  const cutoff=$('studyCutoff').value?Date.parse($('studyCutoff').value+'Z'):null;
  const report=await researchReport(raw,r,{cutoff});
- $('researchResult').textContent=JSON.stringify(report,null,2);
+ lastResearchReport=report;$('exportResearch').disabled=false;$('researchResult').textContent=JSON.stringify(report,null,2);
  }catch(e){$('researchResult').textContent=e.message}
 };
 function extraText(){
@@ -277,14 +285,19 @@ $('heatLoad').onclick=async()=>{
  try{const f=$('heatFile').files[0];if(!f||f.size>42000000)throw Error('Select an archive ≤42 MB');heatModel=await observedHeatmap(JSON.parse(await f.text()));paintHeatmap($('heatCanvas'),heatModel);$('heatStatus').textContent=heatModel.coin+' · '+heatModel.frames.length+' snapshots · '+new Date(heatModel.start).toISOString()+' — '+new Date(heatModel.end).toISOString()+' · SHA-256 '+heatModel.hash}catch(e){$('heatStatus').textContent=e.message}
 };
 window.addEventListener('resize',()=>{if(heatModel)paintHeatmap($('heatCanvas'),heatModel)});
+$('customExit').onchange=()=>{$('exitSettings').hidden=!$('customExit').checked};
 $('simulate').onclick=async()=>{
+ lastSimulationReport=null;$('exportSimulation').disabled=true;
  try{const f=$('researchFile').files[0];if(!f||f.size>16000000)throw Error('Select JSON ≤16 MB');const raw=await f.text();
- const simulation={holdBars:Number($('holdBars').value),notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value),side:$('simSide').value};const report=await researchReport(raw,spec(),{simulation});$('simulationResult').textContent=JSON.stringify(report,null,2)
+ const simulation={holdBars:Number($('holdBars').value),notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value),side:$('simSide').value};if($('customExit').checked){const exitExpression=JSON.parse($('exitRule').value);validateExpression(exitExpression);Object.assign(simulation,{exitExpression,initialEquity:Number($('initialEquity').value),sizeMode:$('sizeMode').value,equityPct:Number($('equityPct').value)})}const validation=$('customExit').checked&&$('validateMode').checked?{windowCount:Number($('validationWindows').value),holdVariants:$('holdVariants').value.trim()?$('holdVariants').value.split(',').map(x=>Number(x.trim())):[]}:null;const report=await researchReport(raw,spec(),{simulation,validation});lastSimulationReport=report;$('exportSimulation').disabled=false;$('simulationResult').textContent=JSON.stringify(report,null,2)
  }catch(e){$('simulationResult').textContent=e.message}
 };
 function researchText(){
  const labels=lang==='en'?['Fixed-hold simulation','Holding bars','Trade notional','Fee per side (bps)','Slippage per side (bps)','Side','Simulate','Historical order-book heatmap','Observed snapshots only; unseen levels are not zero.','Load archive']:lang==='zh-Hant'?['固定持有期策略模擬','持有K線數','單次名義金額','單邊手續費 bps','單邊滑點 bps','方向','模擬','歷史盤口熱力圖','僅顯示實際採集的訂單簿快照，未觀察檔位不代表零。','載入歸檔']:['固定持有期策略模拟','持有K线数','单次名义金额','单边手续费 bps','单边滑点 bps','方向','模拟','历史盘口热力图','仅展示实际采集的订单簿快照，未观察档位不代表零。','加载归档'];
- ['simulationTitle','holdLabel','notionalLabel','feeLabel','slipLabel','sideLabel','simulate','heatTitle','heatNotice','heatLoad'].forEach((id,i)=>$(id).textContent=labels[i])
+ ['simulationTitle','holdLabel','notionalLabel','feeLabel','slipLabel','sideLabel','simulate','heatTitle','heatNotice','heatLoad'].forEach((id,i)=>$(id).textContent=labels[i]);
+ const en=lang==='en',tw=lang==='zh-Hant',extra=en?['Use independent exit rule','Exit expression JSON','Initial equity','Position sizing','Equity percentage','Holding bars becomes the maximum-hold decision threshold; next observed open fills, no funding or forced end liquidation.']:tw?['使用獨立離場條件','離場條件 JSON','初始權益','倉位方式','權益百分比','持有K線數為最長持有決策閾值；下一根開盤模擬成交，未扣資金費率，不強制期末平倉。']:['使用独立离场条件','离场条件 JSON','初始权益','仓位方式','权益百分比','持有K线数为最长持有决策阈值；下一根开盘模拟成交，未扣资金费率，不强制期末平仓。'];
+ ['exitModeLabel','exitRuleLabel','equityLabel','sizeModeLabel','equityPctLabel','exitNotice'].forEach((id,i)=>$(id).textContent=extra[i]);$('sizeMode').options[0].textContent=en?'Fixed notional':tw?'固定名義金額':'固定名义金额';$('sizeMode').options[1].textContent=en?'Equity %':tw?'權益比例':'权益比例';
+ const validationLabels=en?['Rolling retrospective validation','Number of windows','Other maximum holding periods (comma separated)','Export report']:tw?['滾動回顧性驗證','分段數','其他最長持有期（逗號分隔）','匯出報告']:['滚动回顾性验证','分段数','其他最长持有期（逗号分隔）','导出报告'];['validateModeLabel','windowsLabel','variantsLabel','exportSimulation','exportResearch'].forEach((id,i)=>$(id).textContent=validationLabels[Math.min(i,3)])
 }
 $('language').addEventListener('change',researchText);researchText();
 
@@ -352,7 +365,13 @@ $('language').addEventListener('change',stabilityText);stabilityText();
 
 let currentList=null,requestedList=new URLSearchParams(location.hash.slice(1)).get('list');
 function listLabels(){return lang==='en'?['Dynamic scan lists','List name','Save list','New','Refresh','Load','Delete','Saved','All native perpetuals']:lang==='zh-Hant'?['動態掃描清單','清單名稱','儲存清單','新增','重新整理','載入','刪除','已儲存','全部原生永續合約']:['动态扫描列表','列表名称','保存列表','新建','刷新','载入','删除','已保存','全部原生永续合约']}
-function listText(){['listsTitle','listNameLabel','saveList','newList','refreshLists'].forEach((id,i)=>$(id).textContent=listLabels()[i])}
+function listText(){['listsTitle','listNameLabel','saveList','newList','refreshLists'].forEach((id,i)=>$(id).textContent=listLabels()[i]);
+ const en=lang==='en',tw=lang==='zh-Hant';const labels=en?['Import watchlist','Local one-column CSV or comma/newline-separated tickers; only verified Hyperliquid native perpetuals. Unsupported entries are reported; no existing list is overwritten.','Preview mapping','Apply to new draft']:tw?['匯入自選','本機單欄 CSV 或逗號／換行標的清單；僅映射已驗證 Hyperliquid 原生永續合約。列出不支援項，不覆寫現有清單。','預覽映射','套用至新草稿']:['导入自选','本机单列 CSV 或逗号／换行标的列表；仅映射已验证 Hyperliquid 原生永续合约。列出不支持项，不覆盖现有列表。','预览映射','应用到新草稿'];['migrationTitle','migrationNotice','previewWatchlist','applyWatchlist'].forEach((id,i)=>$(id).textContent=labels[i])}
+let migrationPreview=null;
+$('watchlistFile').onchange=()=>{migrationPreview=null;$('applyWatchlist').disabled=true;$('migrationResult').textContent=''};
+$('previewWatchlist').onclick=async()=>{migrationPreview=null;$('applyWatchlist').disabled=true;$('previewWatchlist').disabled=true;try{const f=$('watchlistFile').files[0];if(!f||f.size>65536)throw Error('Select CSV/TXT ≤64 KB');const raw=await f.text(),markets=await dataSession.markets(true);if($('watchlistFile').files[0]!==f)return;migrationPreview=previewWatchlist(raw,markets.map(x=>x.market.coin));$('migrationResult').textContent=JSON.stringify(migrationPreview,null,2);$('applyWatchlist').disabled=!migrationPreview.canApply}catch(e){$('migrationResult').textContent=e.message}finally{$('previewWatchlist').disabled=false}};
+$('applyWatchlist').onclick=()=>{if(!migrationPreview?.canApply)return;if(!confirm(lang==='en'?'Apply verified markets to a new unsaved draft? Existing saved lists are unchanged.':'将已验证标的应用到新建未保存草稿？现有已保存列表不变。'))return;currentList=null;$('listName').value='';$('allMarkets').checked=false;$('coins').value=migrationPreview.mapped.map(x=>x.coin).join(',');$('allMarkets').onchange();chartView=null;showChartView();$('listStatus').textContent=lang==='en'?'New draft, not saved':'新草稿，尚未保存'};
+
 async function refreshLists(){
  try{
   const {lists}=await api('v3-lists');$('lists').replaceChildren();

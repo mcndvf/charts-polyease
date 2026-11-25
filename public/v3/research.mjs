@@ -1,4 +1,4 @@
-import {periods,evaluateRule,transition,ENGINE_VERSION,confirmedBarsAsOf} from './rules.mjs';
+import {periods,evaluateRule,transition,ENGINE_VERSION,confirmedBarsAsOf,validateExpression} from './rules.mjs';
 export function eventStudy(events,bars,period,horizons=[4,24]){
  const interval=periods[period];if(!interval)throw Error('Invalid period');
  const byTime=new Map(bars.filter(b=>b.confirmed===true).map(b=>[b.timestamp,b]));
@@ -93,14 +93,79 @@ export function compareObservedWindows(replay,bars,period,{cutoff=null,horizons=
 }
 
 
+// Independent entry/exit rules, single-position simulation using only observed decisions.
+// Fills are retrospective next-open estimates, recognized only when the bar is actually available.
+export function simulateObservedStrategy(entryRule,inputs,times,period,settings){
+ const {exitExpression,holdBars,notional,feeBps,slippageBps,side,initialEquity,sizeMode='fixed',equityPct=10}=settings;
+ const step=periods[period];
+ if(!step||!Number.isSafeInteger(holdBars)||holdBars<1||holdBars>5000||!Number.isFinite(initialEquity)||initialEquity<=0||!Number.isFinite(notional)||notional<=0||!Number.isFinite(equityPct)||equityPct<=0||equityPct>100||!['fixed','equity'].includes(sizeMode)||!['long','short'].includes(side)||![feeBps,slippageBps].every(x=>Number.isFinite(x)&&x>=0&&x<=1000))throw Error('Invalid strategy settings');
+ validateExpression(exitExpression);
+ const exitRule={...entryRule,expression:exitExpression};
+ const replay=replayObservedRule(entryRule,inputs,times),entries=new Set(replay.events.map(e=>e.time));
+ const source=inputs.bars?.[period]??[],direction=side==='long'?1:-1,fee=feeBps/10000,slip=slippageBps/10000;
+ const first=new Map();
+ for(const b of source){
+  if(b.confirmed!==true||!Number.isSafeInteger(b.timestamp)||b.timestamp%step||!Number.isSafeInteger(b.availableAt)||b.availableAt<b.timestamp+step||!Number.isFinite(b.open)||b.open<=0)continue;
+  const prior=first.get(b.timestamp);
+  if(!prior||b.availableAt<prior.availableAt)first.set(b.timestamp,b);
+  else if(b.availableAt===prior.availableAt&&b.open!==prior.open)throw Error('conflicting_execution_bar');
+ }
+ let equity=initialEquity,peak=equity,drawdown=0,pending=null,position=null,excluded=0,unknownExits=0,unresolved=null;
+ const trades=[],next=t=>(Math.floor(t/step)+1)*step;
+ for(const t of times){
+  if(pending&&t>=pending.at+step){
+   const b=first.get(pending.at);
+   if(!b){unresolved={...pending,reason:'missing_execution_bar'};if(pending.kind==='exit')break;pending=null;excluded++}
+   else if(b.availableAt<=t){
+    if(pending.kind==='entry'){
+     const capital=sizeMode==='equity'?equity*equityPct/100:notional;
+     if(capital>equity||equity<=0){excluded++;pending=null}
+     else{const entry=b.open*(1+direction*slip);position={signalAt:pending.signalAt,entryAt:pending.at,entry,rawEntry:b.open,entryKnownAt:t,quantity:capital/entry,capital};pending=null}
+    }else{
+     const exit=b.open*(1-direction*slip),q=position.quantity,fees=fee*q*(position.entry+exit);
+     const beforeFunding=direction*(exit-position.entry)*q-fees;
+     equity+=beforeFunding;peak=Math.max(peak,equity);drawdown=Math.max(drawdown,peak-equity);
+     trades.push({...position,exitSignalAt:pending.signalAt,exitAt:pending.at,exitKnownAt:t,exit,reason:pending.reason,beforeFunding,fees,slippageCost:q*(Math.abs(position.entry-position.rawEntry)+Math.abs(exit-b.open)),equityAfter:equity});
+     position=null;pending=null;
+    }
+   }
+  }
+  if(pending)continue;
+  if(position){
+   const exit=evaluateRule(exitRule,inputs,t).hit;
+   if(exit===null)unknownExits++;
+   if(exit===true||t>=position.entryAt+holdBars*step)pending={kind:'exit',signalAt:t,at:next(t),reason:exit===true?'exit-rule':'maximum-hold-decision'};
+  }else if(entries.has(t))pending={kind:'entry',signalAt:t,at:next(t)};
+ }
+ const pnl=equity-initialEquity;
+ return {kind:'observed-entry-exit-strategy',settings,entryCoverage:replay.coverage,count:trades.length,excluded,unknownExits,realizedBeforeFunding:pnl,realizedMaxDrawdownUSD:drawdown,endingRealizedEquityBeforeFunding:equity,returnBeforeFunding:pnl/initialEquity,winRateBeforeFunding:trades.length?trades.filter(x=>x.beforeFunding>0).length/trades.length:null,expectancyBeforeFunding:trades.length?pnl/trades.length:null,totalFees:trades.reduce((a,x)=>a+x.fees,0),totalSlippageCost:trades.reduce((a,x)=>a+x.slippageCost,0),netAfterFunding:null,fundingStatus:'not-included; historical settlement evidence required',executionModel:'next strictly later open; confirmed when first observed; no intrabar fills, leverage or forced terminal liquidation',openPosition:position,pendingOrder:pending,unresolved,trades};
+}
+
+// Predeclared rolling chronological windows, with independent position/equity state.
+// This is retrospective validation, not prospective OOS or automated parameter selection.
+export function compareStrategyWindows(entryRule,inputs,times,period,settings,{windowCount=3,holdVariants=[]}={}){
+ if(!Number.isSafeInteger(windowCount)||windowCount<2||windowCount>10||times.length<windowCount*2||!Array.isArray(holdVariants)||holdVariants.length>4||holdVariants.some(x=>!Number.isSafeInteger(x)||x<1||x>5000))throw Error('Invalid validation windows or variants');
+ const values=[...new Set([settings.holdBars,...holdVariants])];
+ const variants=values.map(holdBars=>{
+  const windows=Array.from({length:windowCount},(_,i)=>{
+   const begin=Math.floor(i*times.length/windowCount),end=Math.floor((i+1)*times.length/windowCount);
+   const sample=times.slice(begin,end),r=simulateObservedStrategy(entryRule,inputs,sample,period,{...settings,holdBars});
+   return {index:i,role:i===0?'earlier-reference':'later-validation',from:sample[0],to:sample.at(-1),decisions:sample.length,count:r.count,returnBeforeFunding:r.returnBeforeFunding,realizedMaxDrawdownUSD:r.realizedMaxDrawdownUSD,unknownExits:r.unknownExits,openPosition:r.openPosition,pendingOrder:r.pendingOrder,unresolved:r.unresolved,netAfterFunding:null};
+  });
+  return {holdBars,windows};
+ });
+ return {kind:'retrospective-rolling-validation',disclosure:'Fixed predeclared settings, contiguous observed decision windows, separate initial equity, no cross-boundary fills or automatic selection; no prospective OOS or funding-adjusted claim.',variants};
+}
+
 // Freeze exact input bytes, rule and parameters; hash results independently.
 // Hashes prove reproducibility of supplied data, not provider authenticity.
 const digest=async text=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(x=>x.toString(16).padStart(2,'0')).join('');
-export async function researchReport(raw,rule,{cutoff=null,simulation=null}={}){
+export async function researchReport(raw,rule,{cutoff=null,simulation=null,validation=null}={}){
  if(typeof raw!=='string'||raw.length>16000000)throw Error('Invalid research file');
  const data=JSON.parse(raw),replay=replayObservedRule(rule,data.inputs,data.evaluationTimes),bars=data.inputs.bars?.[data.outcomePeriod]??[];
- const parameters={cutoff,simulation};
- const result=simulation===null?compareObservedWindows(replay,bars,data.outcomePeriod,{cutoff}):simulateSignals(replay.events,bars,data.outcomePeriod,simulation);
- const report={schema:'charts.v3.research-report.v1',engineVersion:ENGINE_VERSION,inputSha256:await digest(raw),rule,parameters,asset:data.asset??data.inputs.asset??null,period:data.outcomePeriod,sourceCoverage:data.coverage??null,coverage:replay.coverage,signalCount:replay.events.length,results:result};
+ const parameters={cutoff,simulation,...(validation?{validation}:{})};
+ if(validation&&!simulation?.exitExpression)throw Error('Validation requires independent exit strategy');
+ const result=simulation===null?compareObservedWindows(replay,bars,data.outcomePeriod,{cutoff}):simulation.exitExpression?simulateObservedStrategy(rule,data.inputs,data.evaluationTimes,data.outcomePeriod,simulation):simulateSignals(replay.events,bars,data.outcomePeriod,simulation);
+ const report={schema:'charts.v3.research-report.v1',engineVersion:ENGINE_VERSION,inputSha256:await digest(raw),rule,parameters,asset:data.asset??data.inputs.asset??null,period:data.outcomePeriod,sourceCoverage:data.coverage??null,coverage:replay.coverage,signalCount:replay.events.length,results:result,...(validation?{validation:compareStrategyWindows(rule,data.inputs,data.evaluationTimes,data.outcomePeriod,simulation,validation)}:{})};
  return {...report,resultSha256:await digest(JSON.stringify(report))};
 }

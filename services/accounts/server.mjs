@@ -35,7 +35,7 @@ const publicFiles = [
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/engine.mjs', 'research/style.css',
-  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs', 'v3/paper-replay.mjs', 'v3/native-snapshot.mjs', 'v3/workspace-panel.mjs', 'v3/rule-editor.mjs', 'v3/live-scan.mjs',
+  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs', 'v3/paper-replay.mjs', 'v3/native-snapshot.mjs', 'v3/workspace-panel.mjs', 'v3/rule-editor.mjs', 'v3/live-scan.mjs', 'v3/migration.mjs',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
 ]
 const files = new Map(publicFiles.map(path => [

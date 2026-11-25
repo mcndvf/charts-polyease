@@ -533,3 +533,48 @@ test('subscription scope deduplicates BTC reference and caps the session',()=>{
  assert.equal(scanSubscriptions(entries,r).size,3);
  assert.throws(()=>scanSubscriptions(Array.from({length:401},(_,i)=>({market:{coin:'X'+i}})),r),/400/);
 });
+
+import {simulateObservedStrategy} from '../public/v3/research.mjs';
+test('independent exit strategy uses observed rule and later open, with equity sizing and explicit costs',()=>{
+ const entry=rule({op:'gt',left:close,right:constant(100)});
+ const exitExpression={op:'lt',left:close,right:constant(100)};
+ const rows=[90,110,120,80,70,60,50].map((c,i)=>({...bar(i*H,c),open:c}));
+ const settings={exitExpression,holdBars:10,notional:500,initialEquity:1000,sizeMode:'equity',equityPct:50,feeBps:0,slippageBps:0,side:'long'};
+ const result=simulateObservedStrategy(entry,{bars:{'1h':rows}},rows.map((_,i)=>(i+1)*H),'1h',settings);
+ assert.equal(result.count,1);const trade=result.trades[0];
+ assert.equal(trade.signalAt,2*H);assert.equal(trade.entryAt,3*H);assert.equal(trade.entryKnownAt,4*H);
+ assert.equal(trade.exitSignalAt,4*H);assert.equal(trade.exitAt,5*H);assert.equal(trade.exitKnownAt,6*H);
+ assert.equal(trade.capital,500);assert.equal(trade.beforeFunding,-125);assert.equal(result.netAfterFunding,null);assert.equal(result.realizedMaxDrawdownUSD,125);
+ const truncated=simulateObservedStrategy(entry,{bars:{'1h':rows}},[H,2*H,3*H,4*H],'1h',settings);
+ assert.equal(truncated.count,0);assert.ok(truncated.openPosition);assert.equal(truncated.pendingOrder.kind,'exit');
+});
+test('strategy ignores later price revisions for fills and does not invent missing exit',()=>{
+ const entry=rule({op:'gt',left:close,right:constant(100)}),exitExpression={op:'lt',left:close,right:constant(100)};
+ const rows=[90,110,120,80,70,60,50].map((c,i)=>({...bar(i*H,c),open:c}));
+ const settings={exitExpression,holdBars:10,notional:500,initialEquity:1000,feeBps:0,slippageBps:0,side:'long'};
+ const revised=[...rows,{...rows[3],open:1000,availableAt:7*H}];
+ const result=simulateObservedStrategy(entry,{bars:{'1h':revised}},rows.map((_,i)=>(i+1)*H),'1h',settings);
+ assert.equal(result.trades[0].entry,80);
+ const missing=simulateObservedStrategy(entry,{bars:{'1h':rows.filter(x=>x.timestamp!==5*H)}},rows.map((_,i)=>(i+1)*H),'1h',settings);
+ assert.equal(missing.count,0);assert.equal(missing.unresolved.reason,'missing_execution_bar');
+});
+
+import {previewWatchlist} from '../public/v3/migration.mjs';
+test('watchlist migration validates native market identity and reports unsupported entries without truncating',()=>{
+ const p=previewWatchlist('Symbol\r\n"HYPERLIQUID:BTCUSD.P",SOL\nBINANCE:BTCUSDT.P,ETHUSD,BTC',['BTC','SOL','ETH']);
+ assert.deepEqual(p.mapped.map(x=>x.coin),['BTC','SOL']);assert.equal(p.unsupported.length,2);assert.equal(p.duplicates.length,1);assert.equal(p.canApply,true);
+ const coins=Array.from({length:17},(_,i)=>'COIN'+i);assert.equal(previewWatchlist(coins.join(','),coins).canApply,false);
+});
+
+import {compareStrategyWindows} from '../public/v3/research.mjs';
+test('rolling strategy validation uses independent windows and predeclared variants without cross-window fills',async()=>{
+ const entry=rule({op:'gt',left:close,right:constant(100)}),exitExpression={op:'lt',left:close,right:constant(100)};
+ const rows=[90,110,120,80,70,60,50,110,120,80,70,60].map((c,i)=>({...bar(i*H,c),open:c}));
+ const times=rows.map((_,i)=>(i+1)*H),settings={exitExpression,holdBars:10,notional:500,initialEquity:1000,feeBps:0,slippageBps:0,side:'long'};
+ const result=compareStrategyWindows(entry,{bars:{'1h':rows}},times,'1h',settings,{windowCount:2,holdVariants:[2,10]});
+ assert.deepEqual(result.variants.map(x=>x.holdBars),[10,2]);assert.equal(result.variants[0].windows[0].count,1);
+ assert.equal(result.variants[0].windows[1].from,7*H);assert.equal(result.variants[0].windows[1].netAfterFunding,null);
+ const raw=JSON.stringify({inputs:{bars:{'1h':rows}},outcomePeriod:'1h',evaluationTimes:times}),options={simulation:settings,validation:{windowCount:2,holdVariants:[2]}};
+ const a=await researchReport(raw,entry,options),b=await researchReport(raw,entry,options);
+ assert.deepEqual(a,b);assert.equal(a.validation.variants.length,2);
+});
