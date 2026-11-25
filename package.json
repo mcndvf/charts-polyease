@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node tools/build-workspace.mjs --check && node --test",
+    "build:workspace": "node tools/build-workspace.mjs"
   },
   "keywords": [],
   "author": "",
@@ -14,5 +15,8 @@
     "klinecharts": "9.8.12",
     "pinets": "0.13.1",
     "viem": "2.57.13"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
