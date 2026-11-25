@@ -9,7 +9,7 @@ function drawingRecord(overlay, rows, interval, observed=false) {
     if(observed){
       const row=rows[point.dataIndex],eventId=point.eventId??row?.id
       const time=Number.isFinite(timestamp)?timestamp:row?.timestamp
-      return {timestamp:time,value,eventId}
+      return {timestamp:time,value,eventId,...(typeof point.segmentAnchor==='string'?{segmentAnchor:point.segmentAnchor}:{})}
     }
     let anchor = timestamp
     if (!Number.isFinite(anchor) && Number.isInteger(point.dataIndex) && rows.length) {
@@ -111,6 +111,7 @@ export function mountDrawings(chart, records, interval, persist) {
   }
   return {
     add,flush,
+    replaceSynced(next){if(JSON.stringify(next)!==JSON.stringify(records)){history.undo.length=0;history.redo.length=0;replace(next)}},
     list:()=>copy(),
     update(id,patch){
       const index=records.findIndex(x=>x.id===id)

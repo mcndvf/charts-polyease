@@ -1,0 +1,58 @@
+// Geometry and measurements in real chart coordinates; position plans are
+// annotations only and never route orders.
+export const EXTRA_DRAWINGS=Object.freeze({
+ PE_Rectangle:'矩形',PE_Ellipse:'椭圆',PE_Triangle:'三角形',
+ PE_PriceRange:'价格测量',PE_TimeRange:'时间测量',PE_DatePriceRange:'时间/价格测量',
+ PE_LongPlan:'多头交易计划',PE_ShortPlan:'空头交易计划',PE_FibExtension:'斐波那契扩展'
+})
+export const extraSteps=name=>['PE_Triangle','PE_LongPlan','PE_ShortPlan','PE_FibExtension'].includes(name)?3:2
+const fmt=x=>Number.isFinite(x)?Number(x.toPrecision(8)).toString():'—'
+const L=(points,styles)=>({type:'line',attrs:{coordinates:points},...(styles?{styles}:{})})
+const T=(x,y,text)=>({type:'text',attrs:{x,y,text,align:'left',baseline:'bottom'},ignoreEvent:true})
+const rect=(a,b)=>[a,{x:b.x,y:a.y},b,{x:a.x,y:b.y},a]
+export function positionPlan(name,entry,stop,target){
+ const sign=name==='PE_LongPlan'?1:-1,risk=sign*(entry-stop),reward=sign*(target-entry)
+ return risk>0&&reward>0?{risk,reward,ratio:reward/risk}:null
+}
+export function shapeFigures(name,coordinates,points=[],bounding={width:0,height:0}){
+ const [a,b,c]=coordinates
+ if(!a||!b)return []
+ const [p,q,r]=points
+ const result=[]
+ if(name==='PE_Rectangle')return [L(rect(a,b))]
+ if(name==='PE_Ellipse'){
+  const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2
+  return [L(Array.from({length:49},(_,i)=>({x:cx+rx*Math.cos(i*Math.PI/24),y:cy+ry*Math.sin(i*Math.PI/24)})))]
+ }
+ if(name==='PE_Triangle')return [L(c?[a,b,c,a]:[a,b])]
+ if(name==='PE_FibExtension'){
+  if(!c)return [L([a,b])]
+  for(const f of [0,.618,1,1.272,1.618,2,2.618]){
+   const y=c.y+(b.y-a.y)*f
+   result.push(L([{x:c.x,y},{x:bounding.width,y}]),T(c.x+3,y,fmt(f)))
+  }
+  return result
+ }
+ if(name==='PE_LongPlan'||name==='PE_ShortPlan'){
+  if(!c)return [L([a,b])]
+  const end=Math.max(a.x,b.x,c.x),right=end===a.x?end+30:end
+  result.push(L([{x:a.x,y:a.y},{x:right,y:a.y}]),L(rect(a,{x:right,y:b.y}),{color:'#ef5350'}),L(rect(a,{x:right,y:c.y}),{color:'#26a69a'}))
+  const plan=positionPlan(name,p?.value,q?.value,r?.value)
+  result.push(T(a.x+4,a.y,plan?'R:R '+fmt(plan.ratio)+' · 风险 '+fmt(plan.risk)+' · 收益 '+fmt(plan.reward):'无效止损/目标方向'))
+  return result
+ }
+ const price=Number.isFinite(p?.value)&&Number.isFinite(q?.value)?q.value-p.value:null
+ const percent=price!==null&&p.value!==0?100*price/p.value:null
+ const duration=Number.isFinite(p?.timestamp)&&Number.isFinite(q?.timestamp)?Math.abs(q.timestamp-p.timestamp):null
+ const priceLabel='Δ '+fmt(price)+' ('+fmt(percent)+'%)'
+ const timeLabel=duration===null?'时间 —':duration>=86400000?fmt(duration/86400000)+' 日':duration>=3600000?fmt(duration/3600000)+' 小时':fmt(duration/60000)+' 分钟'
+ if(name==='PE_PriceRange')return [L([a,{x:a.x,y:b.y},b]),T(a.x+4,(a.y+b.y)/2,priceLabel)]
+ if(name==='PE_TimeRange')return [L([a,{x:b.x,y:a.y},b]),T((a.x+b.x)/2,a.y,timeLabel)]
+ if(name==='PE_DatePriceRange')return [L(rect(a,b)),T(a.x+4,a.y,priceLabel+' · '+timeLabel)]
+ return []
+}
+export function registerExtraDrawings(k){
+ for(const name of Object.keys(EXTRA_DRAWINGS))k.registerOverlay({name,totalStep:extraSteps(name)+1,
+  needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,
+  createPointFigures:({coordinates,overlay,bounding})=>shapeFigures(name,coordinates,overlay.points,bounding).map(f=>overlay.isDrawing()?{...f,ignoreEvent:true}:f)})
+}

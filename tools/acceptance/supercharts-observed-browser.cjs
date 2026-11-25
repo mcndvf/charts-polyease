@@ -6,11 +6,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const p=await b.newPage({viewport:{width:1440,height:900},acceptDownloads:true}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(12000)
   const now=Date.now(),base=Math.floor(now/3600000)*3600000,prices=[100,106,103,100,110,108,99,105,102,111]
   const trade=(i,price=prices[i],side=i===3?'?':i%2?'A':'B')=>({coin:'BTC',tid:i+1,time:base+1000+Math.floor(i/5)*1000,px:String(price),sz:String(i+1),side})
-  let ws,subscriptions=[]
+  let ws,subscriptions=[],generation=0
   await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',stream=>{ws=stream;stream.onMessage(message=>subscriptions.push(JSON.parse(message)))})
   await p.route('https://api.hyperliquid.xyz/info',async route=>{
    const q=route.request().postDataJSON()
-   if(q.type==='recentTrades')return route.fulfill({json:prices.map((_,i)=>trade(i))})
+   if(q.type==='recentTrades')return route.fulfill({json:prices.map((_,i)=>generation?{...trade(i),tid:i+101,time:base+60000+Math.floor(i/5)*1000}:trade(i))})
    if(q.type==='meta')return route.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}})
    const r=q.req,ms={'1h':3600000,'5m':300000,'15m':900000,'1m':60000,'4h':14400000,'1d':86400000,'1w':604800000}[r.interval],start=Math.floor(r.endTime/ms)*ms-499*ms
    return route.fulfill({json:Array.from({length:500},(_,i)=>({s:r.coin,i:r.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:'100',h:'110',l:'90',c:'102',v:'10'}))})
@@ -19,7 +19,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.locator('#connect').click()
   await p.locator('#chart-type').selectOption('tick')
   await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('10 笔'))
-  await p.locator('#chart-settings').click();await p.locator('#dialogBody input[type=number]').fill('2');await p.locator('#confirm').click()
+  await p.locator('#chart-settings').click();await p.locator('#dialogBody input[data-event-key=count]').fill('2');await p.locator('#confirm').click()
   await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('10 笔 / 5 图形'))
   assert.ok(subscriptions.some(x=>x.method==='subscribe'&&x.subscription?.type==='trades'))
   for(const type of ['renko','range','kagi','pnf','linebreak','footprint','tpo','svp','tick']){
@@ -36,7 +36,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.mouse.click(r.x+20,r.y+r.height*.35);await p.mouse.click(r.x+50,r.y+r.height*.55)
   await p.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].eventDrawings??{}).flat().length===1)
   const saved=await p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].eventDrawings).flat()[0])
-  assert.ok(saved.points.every(x=>typeof x.eventId==='string'&&Number.isFinite(x.timestamp)));assert.notEqual(saved.points[0].eventId,saved.points[1].eventId)
+  assert.ok(saved.points.every(x=>typeof x.eventId==='string'&&typeof x.segmentAnchor==='string'&&Number.isFinite(x.timestamp)));assert.notEqual(saved.points[0].eventId,saved.points[1].eventId)
   // Select a structure, then leave the canvas to inspect evidence.
   await p.mouse.move(r.x+40,r.y+r.height*.5)
   await p.locator('#observed-evidence').click()
@@ -44,7 +44,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.locator('#confirm').click()
   const downloadPromise=p.waitForEvent('download');await p.locator('#observed-export').click();const download=await downloadPromise
   const file='/tmp/charts-v2-observed-fixture-export.json';await download.saveAs(file)
-  const payload=JSON.parse(await fs.readFile(file,'utf8'));assert.equal(payload.trades.length,10);assert.ok(payload.sha256);assert.ok(payload.selected)
+  const payload=JSON.parse(await fs.readFile(file,'utf8'));assert.equal(payload.trades.length,10);assert.ok(payload.sha256);assert.ok(payload.evidenceSha256);assert.ok(payload.selected)
   await p.locator('#observed-replay').click()
   await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('回放 1/10'))
   await p.locator('#observed-step').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('回放 2/10'))
@@ -55,6 +55,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('冻结快照')&&document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('10 笔'))
   const after=await p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].eventDrawings).flat()[0]);assert.deepEqual(after,saved)
   await p.locator('#observed-import').click();await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('11 笔'))
+  generation=1;await ws.close({code:1001,reason:'fixture disconnect'})
+  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('自动重连'))
+  await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('10 笔')&&!document.querySelector('#detail').textContent.includes('断流：'))
+  await p.locator('#observed-segments').click();await p.locator('#confirm').click()
+  await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('冻结快照')&&document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('11 笔'))
+  await p.locator('#observed-import').click();await p.waitForFunction(()=>document.querySelector('#charts .pane.selected .paneHeader span')?.textContent.includes('10 笔'))
+  console.log('reconnect: previous 11-trade segment preserved independently; new segment 10 trades; restored archived segment and returned live')
   await p.locator('#layout').selectOption('4');await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4)
   await p.locator('#charts .pane').nth(1).locator('.paneHeader').click();await p.locator('#chart-type').selectOption('footprint')
   await p.waitForFunction(()=>document.querySelectorAll('.observed-canvas').length===2)

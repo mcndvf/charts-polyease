@@ -1,3 +1,5 @@
+import {EXTRA_DRAWINGS} from './drawing-shapes.mjs'
+import {validCustomMinutes} from './custom-period.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
 import {validChartSpec} from './chart-types.mjs'
 import { intervals, market } from './market.mjs'
@@ -15,10 +17,10 @@ export const DRAWING_TOOLS=Object.freeze({
  horizontalRayLine:'水平射线',horizontalSegment:'水平线段',verticalStraightLine:'垂直线',
  verticalRayLine:'垂直射线',verticalSegment:'垂直线段',parallelStraightLine:'平行通道',
  priceChannelLine:'价格通道',priceLine:'价格标记',fibonacciLine:'斐波那契回撤',
- simpleAnnotation:'文字标注',simpleTag:'价格标签'
+ simpleAnnotation:'文字标注',simpleTag:'价格标签',...EXTRA_DRAWINGS
 })
 const overlays = new Set(Object.keys(DRAWING_TOOLS))
-const syncKeys = ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange']
+const syncKeys = ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDrawings']
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const fields = (value, keys) => record(value) && Object.keys(value).every(key => keys.includes(key))
@@ -43,21 +45,20 @@ function drawingList(value, legacy = false,event = false) {
     typeof drawing.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(drawing.id) &&
     overlays.has(drawing.name) && drawing.points?.length > 0 &&
     list(drawing.points, 3, point =>
-      fields(point, event?['timestamp','value','eventId']:['timestamp','value']) &&
-      (!event||(typeof point.eventId==='string'&&point.eventId.length>0&&point.eventId.length<=320)) &&
+      fields(point, event?['timestamp','value','eventId','segmentAnchor']:['timestamp','value']) &&
+      (!event||(typeof point.eventId==='string'&&point.eventId.length>0&&point.eventId.length<=320&&(!Object.hasOwn(point,'segmentAnchor')||typeof point.segmentAnchor==='string'&&point.segmentAnchor.length>0&&point.segmentAnchor.length<=320))) &&
       (Number.isFinite(point.timestamp) || (legacy && !Object.hasOwn(point, 'timestamp'))) &&
       (Number.isFinite(point.value) || (legacy && !Object.hasOwn(point, 'value'))) &&
       Object.keys(point).length > 0))
 }
 
 function paneSchema(pane) {
-  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings']) ||
+  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','customMinutes']) ||
       (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||
-      !list(pane.indicators, indicators.size, indicator =>
-        fields(indicator, ['name', 'calcParams']) && indicators.has(indicator.name) &&
-        (!Object.hasOwn(indicator, 'calcParams') || list(indicator.calcParams, 32,
-          value => Number.isFinite(value) && value > 0 && value <= 10_000)))) return false
+      !validIndicatorTemplate(pane.indicators)) return false
 
+  if(Object.hasOwn(pane,'customMinutes')&&(!validCustomMinutes(pane.customMinutes)||pane.period!=='1m'))return false
+  if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,4,c=>fields(c,['coin','mode','anchor','color'])&&symbol(c.coin)&&['return','price'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
   if(Object.hasOwn(pane,'eventDrawings')){
     if(!record(pane.eventDrawings)||!Object.entries(pane.eventDrawings).every(([key,drawings])=>{
       try{const [id,type,params]=JSON.parse(key);return key.length<1024&&marketId(id)&&isObserved({type})&&validEventSettings(params)&&drawingList(drawings,false,true)}
@@ -71,17 +72,37 @@ function paneSchema(pane) {
     .every(([id, drawings]) => marketId(id) && drawingList(drawings, true))
 }
 
-export function validWorkspace(value) {
+function validCore(value) {
   return fields(value, ['layout', 'watch', 'panes', 'theme', ...syncKeys]) &&
     [1, 2, 4, 8, 16].includes(value.layout) && list(value.watch, 4096, symbol) &&
     list(value.panes, 16, paneSchema) && value.panes.length >= value.layout &&
     ['dark', 'light'].includes(value.theme) &&
     syncKeys.every(key => {
-      if ((key === 'syncCursor' || key === 'syncRange') && !Object.hasOwn(value, key)) return true
+      if ((key === 'syncCursor' || key === 'syncRange'||key==='syncDrawings') && !Object.hasOwn(value, key)) return true
       return typeof value[key] === 'boolean'
     })
 }
 
+export function validIndicatorTemplate(items){
+ return list(items,indicators.size,i=>fields(i,['name','calcParams','visible','color','source','placement'])&&indicators.has(i.name)&&
+ (!Object.hasOwn(i,'calcParams')||list(i.calcParams,32,v=>Number.isFinite(v)&&v>0&&v<=10000))&&
+ (!Object.hasOwn(i,'visible')||typeof i.visible==='boolean')&&(!Object.hasOwn(i,'color')||/^#[0-9a-f]{6}$/i.test(i.color))&&
+ (!Object.hasOwn(i,'source')||['raw','displayed'].includes(i.source))&&(!Object.hasOwn(i,'placement')||['auto','main','separate'].includes(i.placement)))
+}
+const named=(value,max,validator)=>list(value,max,x=>fields(x,['name','value'])&&typeof x.name==='string'&&x.name.trim()===x.name&&x.name.length>0&&x.name.length<=64&&validator(x.value))&&new Set(value.map(x=>x.name)).size===value.length
+export function validWorkspace(value){
+ if(!record(value))return false
+ const {savedLayouts,chartTemplates,indicatorTemplates,...core}=value
+ return validCore(core)&&
+ (savedLayouts===undefined||named(savedLayouts,16,validCore))&&
+ (chartTemplates===undefined||named(chartTemplates,32,validChartSpec))&&
+ (indicatorTemplates===undefined||named(indicatorTemplates,32,validIndicatorTemplate))
+}
+export function coreWorkspace(value){
+ const {savedLayouts,chartTemplates,indicatorTemplates,...core}=value
+ if(!validCore(core))throw Error('invalid_workspace')
+ return structuredClone(core)
+}
 export function workspaceJSON(value) {
   if (!validWorkspace(value)) throw new Error('invalid_workspace')
   const json = JSON.stringify(value)

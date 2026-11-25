@@ -1,31 +1,38 @@
+import {EXTRA_DRAWINGS,extraSteps,shapeFigures} from './drawing-shapes.mjs'
+import {validSessionZone} from './profile-session.mjs'
 // Interactive event-index chart, independent of KLineChart's timestamp index.
 // All x positions use unique event identities, never invented market times.
-import {eventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
+import {adaptiveEventBars,observedProfiles,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 export const EVENT_TYPES=Object.freeze(['tick','renko','range','kagi','pnf','linebreak','footprint','tpo','svp'])
+export const OBSERVED_DRAWINGS=new Set(['segment','horizontalStraightLine','verticalStraightLine',...Object.keys(EXTRA_DRAWINGS)])
 export const PROFILE_TYPES=new Set(['footprint','tpo','svp'])
 export const isObserved=spec=>EVENT_TYPES.includes(spec.type)
-export const DEFAULT_EVENT=Object.freeze({count:100,box:1,tickSize:0.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3})
+export const DEFAULT_EVENT=Object.freeze({count:100,box:1,tickSize:0.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3,boxMethod:'fixed',boxPercent:1,atrPeriod:14,atrFrameMinutes:1,sessionZone:'UTC',sessionMergeDays:1,sessionSplitMinutes:0})
 export const eventSettings=spec=>({...DEFAULT_EVENT,...spec.event})
 export function validEventSettings(x){
- return !!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>Object.hasOwn(DEFAULT_EVENT,k))&&
- Object.entries(x).every(([k,v])=>typeof v==='number'&&Number.isFinite(v)&&(
- ['count','reversal','lineCount','subperiodMinutes','sessionOffsetMinutes','stackedCount'].includes(k)?Number.isInteger(v)&&(
- k==='count'?v>=1&&v<=10000:k==='sessionOffsetMinutes'?v>=-1439&&v<=1439:k==='subperiodMinutes'?v>=1&&v<=1440&&1440%v===0:k==='stackedCount'?v>=1&&v<=20:v>=1&&v<=100):
+ return !!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>Object.hasOwn(DEFAULT_EVENT,k))&&!(x.sessionMergeDays>1&&x.sessionSplitMinutes>0)&&
+ Object.entries(x).every(([k,v])=>k==='boxMethod'?['fixed','percent','atr'].includes(v):k==='sessionZone'?validSessionZone(v):typeof v==='number'&&Number.isFinite(v)&&(
+ ['count','reversal','lineCount','subperiodMinutes','sessionOffsetMinutes','stackedCount','atrPeriod','atrFrameMinutes','sessionMergeDays','sessionSplitMinutes'].includes(k)?Number.isInteger(v)&&(
+ k==='count'?v>=1&&v<=10000:k==='sessionOffsetMinutes'?v>=-1439&&v<=1439:k==='subperiodMinutes'?v>=1&&v<=1440&&1440%v===0:k==='stackedCount'?v>=1&&v<=20:k==='atrFrameMinutes'?v>=1&&v<=60:k==='sessionMergeDays'?v>=1&&v<=7:k==='sessionSplitMinutes'?v>=0&&v<1440:v>=1&&v<=100):
  k==='valueArea'?v>0&&v<=100:k==='imbalanceRatio'?v>=1&&v<=1000:v>0&&v<=1e12))
 }
-export const observedKey=(marketId,spec)=>JSON.stringify([marketId,spec.type,eventSettings(spec)])
+export const observedKey=(marketId,spec)=>{
+ const opts=eventSettings(spec),legacy=new Set(['count','box','tickSize','reversal','lineCount','width','subperiodMinutes','sessionOffsetMinutes','valueArea','imbalanceRatio','stackedCount'])
+ const key=Object.fromEntries(Object.entries(opts).filter(([k,v])=>legacy.has(k)||v!==DEFAULT_EVENT[k]))
+ return JSON.stringify([marketId,spec.type,key])
+}
 const fmt=n=>n==null?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:8})
 const utc=t=>Number.isFinite(t)?new Date(t).toISOString():'—'
 const clip=(n,a,b)=>Math.max(a,Math.min(b,n))
 export function observedSeries(trades,spec,interval){
  const opts=eventSettings(spec)
- if(!PROFILE_TYPES.has(spec.type))return eventBars(trades,{mode:spec.type,...opts})
+ if(!PROFILE_TYPES.has(spec.type))return adaptiveEventBars(trades,{mode:spec.type,...opts})
  // Frames remain aligned to the specified fixed UTC session. If the selected
  // candle interval exceeds a day, use one frame per session; no fake periods.
  const frameMs=Math.min(interval,86400000)
- if(86400000%frameMs)throw Error('会话周期必须能整除24小时')
- const sessions=observedProfiles(trades,{width:opts.width,frameMs,subperiodMs:opts.subperiodMinutes*60000,sessionOffsetMs:opts.sessionOffsetMinutes*60000,valueAreaFraction:opts.valueArea/100,imbalanceRatio:opts.imbalanceRatio,stackedCount:opts.stackedCount})
- if(spec.type==='footprint')return sessions.flatMap(s=>s.frames.map(f=>({...f,session:s.timestamp,algorithmVersion:PROFILE_VERSION})))
+ // Last session frame may be shorter; only observed trades are counted.
+ const sessions=observedProfiles(trades,{width:opts.width,frameMs,subperiodMs:opts.subperiodMinutes*60000,sessionOffsetMs:opts.sessionOffsetMinutes*60000,valueAreaFraction:opts.valueArea/100,imbalanceRatio:opts.imbalanceRatio,stackedCount:opts.stackedCount,sessionZone:opts.sessionZone,sessionMergeDays:opts.sessionMergeDays,sessionSplitMinutes:opts.sessionSplitMinutes})
+ if(spec.type==='footprint')return sessions.flatMap(s=>s.frames.map(f=>({...f,session:s.timestamp,algorithmVersion:s.algorithmVersion})))
  return sessions
 }
 function bounds(row){
@@ -89,7 +96,7 @@ export class ObservedView{
  }
  setTrades(trades,coverage={}){
   const wasTail=this.end>=this.rows.length,old=this.rows[this.getVisibleRange().from]?.id
-  this.trades=trades;this.coverage=coverage;this.error=null
+  this.trades=trades;this.coverage=coverage;this.error=null;this.segmentAnchor=trades.length?JSON.stringify([trades[0].coin,trades[0].time,trades[0].tid]):null
   try{this.rows=observedSeries(trades,this.spec,this.interval)}catch(e){this.rows=[];this.error=e.message}
   if(wasTail||!old)this.end=this.rows.length
   else{const i=this.rows.findIndex(x=>x.id===old);this.end=i<0?Math.min(this.end,this.rows.length):Math.min(this.rows.length,i+this.capacity())}
@@ -100,8 +107,8 @@ export class ObservedView{
  y(p){const frac=(this.transform(p)-this.min)/(this.max-this.min||1);return (this.spec.reverse?frac:1-frac)*this.plotHeight}
  priceAt(y){const frac=this.spec.reverse?y/this.plotHeight:1-y/this.plotHeight;return this.inverse(this.min+frac*(this.max-this.min))}
  axisLabel(p){
-  const first=this.rows[0],base=first?.close??first?.levels?.[0]?.low
-  return this.spec.scale==='percentage'&&base>0?fmt((p/base-1)*100)+'%':fmt(p)
+  const first=this.rows[0],base=this.spec.indexBase??first?.close??first?.levels?.[0]?.low
+  return this.spec.scale==='indexed100'&&base>0?fmt(p/base*100):this.spec.scale==='percentage'&&base>0?fmt((p/base-1)*100)+'%':fmt(p)
  }
  palette(){return this.theme==='light'?{bg:'#fff',grid:'#e3e9f1',fg:'#26374b',muted:'#65768c'}:{bg:'#10141d',grid:'#2b3544',fg:'#e2e8f2',muted:'#9aa9ba'}}
  paint(){
@@ -131,7 +138,7 @@ export class ObservedView{
      const prev=rows[i-1];if(prev)line(c,x-this.space,this.y(prev.close),x,y1,col,1)
      line(c,x,y1,x,y2,col,row.direction===1?3:1.5)
     }else if(this.spec.type==='pnf'){
-     const box=eventSettings(this.spec).box,levels=Math.round((row.high-row.low)/box)+1
+     const box=row.boxSize??eventSettings(this.spec).box,levels=Math.round((row.high-row.low)/box)+1
      if(levels<2000)for(let j=0;j<levels;j++){
       const y=this.y(row.low+j*box),sz=Math.min(bw/2,Math.abs(this.y(row.low+box)-this.y(row.low))*.35)
       if(row.direction>0){line(c,x-sz,y-sz,x+sz,y+sz,col,1.5);line(c,x-sz,y+sz,x+sz,y-sz,col,1.5)}
@@ -172,7 +179,7 @@ export class ObservedView{
     if(b.buyStacked||b.sellStacked)line(c,x-width/2,y,x+width/2,y,b.buyStacked?up:down,2)
    }else{
     c.fillStyle=this.spec.type==='tpo'?'#548bf599':'#26a69a99';c.fillRect(x-width/2,y,Math.max(1,width*b[key]/max),h)
-    if(this.space>90&&h>=12)text(c,fmt(b[key]),x-width/2+4,y+h/2,pal.fg,'left','10px system-ui')
+    if(this.space>90&&h>=12){const label=this.spec.type==='tpo'?b.subperiods.map(t=>{const i=Math.floor((t-row.timestamp)/(opts.subperiodMinutes*60000));return i<26?String.fromCharCode(65+i):i<52?String.fromCharCode(97+i-26):String(i+1)}).join(' '):fmt(b[key]);c.save();c.beginPath();c.rect(x-width/2,y,width,h);c.clip();text(c,label,x-width/2+4,y+h/2,pal.fg,'left','10px system-ui');c.restore()}
    }
   }
   const area=foot?row.volumeArea:this.spec.type==='tpo'?row.tpoArea:row.volumeArea
@@ -193,14 +200,14 @@ export class ObservedView{
    const values=[row.open,row.high,row.low,row.close],nearest=values.reduce((a,b)=>Math.abs(b-value)<Math.abs(a-value)?b:a)
    if(draft.mode==='strong_magnet'||Math.abs(this.y(nearest)-y)<8)value=nearest
   }
-  return {dataIndex:index,eventId:row.id,timestamp:row.timestamp,value,x,y}
+  return {dataIndex:index,eventId:row.id,segmentAnchor:this.segmentAnchor,timestamp:row.timestamp,value,x,y}
  }
  pointerDown(e){
   if(e.button!==0)return
   this.canvas.focus();this.canvas.setPointerCapture(e.pointerId)
   const point=this.pointAt(e),draft=[...this.overlays.values()].find(o=>o.isDrawing())
   if(draft&&point){
-   const {eventId,timestamp,value}=point;draft.points.push({eventId,timestamp,value});draft.preview=null
+   const {eventId,segmentAnchor,timestamp,value}=point;draft.points.push({eventId,segmentAnchor,timestamp,value});draft.preview=null
    if(draft.points.length>=draft.required){draft.complete=true;draft.onDrawEnd?.({overlay:draft})}
    this.paint();return
   }
@@ -214,7 +221,7 @@ export class ObservedView{
  }
  pointerMove(e){
   const p=this.pointAt(e),draft=[...this.overlays.values()].find(o=>o.isDrawing())
-  if(this.drag?.overlay&&p){const {eventId,timestamp,value}=p;this.drag.overlay.points[this.drag.index]={eventId,timestamp,value}}
+  if(this.drag?.overlay&&p){const {eventId,segmentAnchor,timestamp,value}=p;this.drag.overlay.points[this.drag.index]={eventId,segmentAnchor,timestamp,value}}
   else if(this.drag&&Number.isFinite(this.drag.x)){this.end=clip(Math.round(this.drag.end-(e.clientX-this.drag.x)/this.space),1,Math.max(1,this.rows.length));this.emit('onScroll')}
   else if(draft)draft.preview=p
   this.hover=p?{index:p.dataIndex,y:p.y}:null;if(p)this.selection={id:p.eventId,price:p.value};this.paint()
@@ -222,7 +229,7 @@ export class ObservedView{
   this.changed?.()
  }
  pointerUp(){if(this.drag?.overlay)this.drag.overlay.onPressedMoveEnd?.({overlay:this.drag.overlay});this.drag=null;this.paint()}
- overlayPoint(p){const index=this.rows.findIndex(r=>r.id===p.eventId);return index<0?null:this.convertToPixel({dataIndex:index,value:p.value})}
+ overlayPoint(p){if(p.segmentAnchor&&p.segmentAnchor!==this.segmentAnchor)return null;const index=this.rows.findIndex(r=>r.id===p.eventId);return index<0?null:this.convertToPixel({dataIndex:index,value:p.value})}
  paintOverlays(c,pal){
   for(const o of this.overlays.values()){
    if(o.visible===false)continue
@@ -232,13 +239,19 @@ export class ObservedView{
    const col=o.styles?.line?.color??'#548bf5',width=o.styles?.line?.size??1,dash=o.styles?.line?.style==='dashed'?[4,3]:[]
    if(o.name==='horizontalStraightLine')line(c,this.left,points[0].y,this.left+this.plotWidth,points[0].y,col,width,dash)
    else if(o.name==='verticalStraightLine')line(c,points[0].x,0,points[0].x,this.plotHeight,col,width,dash)
-   else if(points.length>1)line(c,points[0].x,points[0].y,points[1].x,points[1].y,col,width,dash)
+   else if(Object.hasOwn(EXTRA_DRAWINGS,o.name)){
+    const values=o.preview?[...o.points,o.preview]:o.points
+    for(const f of shapeFigures(o.name,points,values,{width:this.left+this.plotWidth,height:this.plotHeight})){
+     if(f.type==='line')for(let j=1;j<f.attrs.coordinates.length;j++){const a=f.attrs.coordinates[j-1],b=f.attrs.coordinates[j];line(c,a.x,a.y,b.x,b.y,f.styles?.color??col,width,dash)}
+     if(f.type==='text')text(c,f.attrs.text,f.attrs.x,f.attrs.y,pal.fg)
+    }
+   }else if(points.length>1)line(c,points[0].x,points[0].y,points[1].x,points[1].y,col,width,dash)
    if(!o.lock)for(const p of points){c.fillStyle=col;c.beginPath();c.arc(p.x,p.y,3,0,2*Math.PI);c.fill()}
   }
  }
  createOverlay(options){
-  if(!['segment','horizontalStraightLine','verticalStraightLine'].includes(options.name))return null
-  const o={...options,points:options.points??[],required:options.name==='segment'?2:1,complete:!!options.points,visible:options.visible??true,lock:options.lock??false}
+  if(!OBSERVED_DRAWINGS.has(options.name))return null
+  const o={...options,points:options.points??[],required:Object.hasOwn(EXTRA_DRAWINGS,options.name)?extraSteps(options.name):options.name==='segment'?2:1,complete:!!options.points,visible:options.visible??true,lock:options.lock??false}
   o.isDrawing=()=>!o.complete;this.overlays.set(o.id,o);this.paint();return o.id
  }
  getOverlayById(id){return this.overlays.get(id)}
@@ -249,4 +262,13 @@ export class ObservedView{
   this.paint()
  }
  dispose(){this.actions.clear();this.overlays.clear();this.canvas.remove()}
+}
+
+export function verifyObservedSelection(trades,spec,interval,selected){
+ if(selected===null||selected===undefined)return true
+ const {hoverBin,...actual}=selected
+ const row=observedSeries(trades,spec,interval).find(r=>r.id===actual.id)
+ if(!row||JSON.stringify(row)!==JSON.stringify(actual))throw Error('Selected output does not match recomputed input')
+ if(hoverBin!==undefined&&hoverBin!==null&&!row.levels?.some(b=>JSON.stringify(b)===JSON.stringify(hoverBin)))throw Error('Selected price bin does not match recomputed input')
+ return true
 }

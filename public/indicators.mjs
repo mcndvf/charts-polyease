@@ -460,3 +460,24 @@ export function registerSharedIndicators(klinecharts) {
     })
   }
 }
+
+// Workspaces may mount multiple independently configured instances of the same
+// shared indicator. The alias changes only presentation, not alert/research math.
+export function instanceIndicatorRows(rows,name,params,interval,source='displayed'){
+ const input=source==='raw'?rows.map(row=>row.rawCandle??row):rows
+ if(name!=='KLINE_SMA')return calculateIndicator(input,name,params,interval)
+ const [n,m]=params??[12,2]
+ if(!amount(n)||!amount(m)||m>n+1)throw Error('KLine SMA 参数无效')
+ let sum=0,sma=0
+ return input.map((r,i)=>{sum+=r.close;if(i<n-1)return {};sma=i===n-1?sum/n:(r.close*m+sma*(n-m+1))/(n+1);return {sma}})
+}
+export function registerSharedInstance(k,name,alias,{interval,source='displayed'}={}){
+ const config=configFor(name)
+ if(!config&&name!=='KLINE_SMA')throw Error('未知指标 '+name)
+ const kind=config?.kind,params=config?.params??[12,2]
+ k.registerIndicator({name:alias,shortName:(config?.title??'KLine SMA')+' · '+(source==='raw'?'原始':'显示'),calcParams:[...params],
+  precision:kind==='volume'?2:6,shouldFormatBigNumber:kind==='volume',
+  figures:kind?figures(kind,params):[{key:'sma',title:'SMA: ',type:'line'}],
+  ...(kind?{regenerateFigures:p=>figures(kind,p)}:{}),
+  calc:(rows,indicator)=>instanceIndicatorRows(rows,name,indicator.calcParams,interval,source)})
+}

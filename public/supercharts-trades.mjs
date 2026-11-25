@@ -1,19 +1,24 @@
+import {sessionWindow,validSessionZone} from './profile-session.mjs'
 // Raw observed Hyperliquid trades. No price-path interpolation, inferred sides,
 // or synthetic market timestamps. Synthetic prices are display-only.
 export const EVENT_CHART_VERSION='2.0.0-fixed-observed'
+export const ADAPTIVE_EVENT_VERSION='2.1.0-segment-adaptive'
 export const PROFILE_VERSION='2.0.0-observed'
+export const CIVIL_PROFILE_VERSION='2.1.0-civil-session'
 export const eventRef=t=>JSON.stringify([t.coin,t.time,t.tid])
 const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0
 const order=(a,b)=>a.time-b.time||a.tid-b.tid
+const sameTrade=(a,b)=>a.coin===b.coin&&a.time===b.time&&a.tid===b.tid&&a.price===b.price&&a.size===b.size&&a.side===b.side
 export function canonicalTrades(input){
  if(!Array.isArray(input))throw Error('Invalid trades')
  const map=new Map()
  for(const t of input){
   if(!t||typeof t.coin!=='string'||!Number.isSafeInteger(t.time)||t.time<0||!Number.isSafeInteger(t.tid)||t.tid<0||!positive(t.price)||!positive(t.size)||![null,'A','B'].includes(t.side))throw Error('Invalid trade')
   const row={coin:t.coin,time:t.time,tid:t.tid,price:t.price,size:t.size,side:t.side}
+  if(Object.hasOwn(t,'receivedAt')){if(!Number.isSafeInteger(t.receivedAt)||t.receivedAt<0)throw Error('Invalid receipt time');row.receivedAt=t.receivedAt}
   const key=eventRef(row),old=map.get(key)
-  if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('Conflicting trade identity')
-  map.set(key,row)
+  if(old&&!sameTrade(old,row))throw Error('Conflicting trade identity')
+  if(!old||row.receivedAt!==undefined&&(old.receivedAt===undefined||row.receivedAt<old.receivedAt))map.set(key,row)
  }
  const out=[...map.values()].sort(order)
  if(out.some(t=>t.coin!==out[0].coin))throw Error('Mixed markets')
@@ -27,7 +32,7 @@ export function appendObserved(segment,incoming,limit=25000){
  for(const t of rows){
   if(trades.length&&t.coin!==trades[0].coin)throw Error('Mixed markets')
   const old=seen.get(eventRef(t))
-  if(old){if(JSON.stringify(old)!==JSON.stringify(t))conflicts++;continue}
+  if(old){if(!sameTrade(old,t))conflicts++;continue}
   if(trades.length&&order(t,trades.at(-1))<=0){late++;continue}
   if(trades.length>=limit){overflow++;continue}
   seen.set(eventRef(t),t);trades.push(t)
@@ -155,13 +160,20 @@ function dense(map,width){
  if(hi-lo>5000)throw Error('Too many price bins; increase bin width')
  return Array.from({length:hi-lo+1},(_,i)=>materialize(map.get(lo+i)??empty(),lo+i,width))
 }
-export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=1800000,sessionMs=86400000,sessionOffsetMs=0,valueAreaFraction=.7,imbalanceRatio=3,initialBalancePeriods=2,stackedCount=3}={}){
- if(!positive(width)||!Number.isSafeInteger(frameMs)||frameMs<1000||!Number.isSafeInteger(subperiodMs)||subperiodMs<1000||!Number.isSafeInteger(sessionMs)||sessionMs<subperiodMs||sessionMs%subperiodMs||sessionMs%frameMs||!Number.isSafeInteger(sessionOffsetMs)||Math.abs(sessionOffsetMs)>=sessionMs||!(valueAreaFraction>0&&valueAreaFraction<=1)||!Number.isInteger(initialBalancePeriods)||initialBalancePeriods<1||!positive(imbalanceRatio)||imbalanceRatio<1||!Number.isInteger(stackedCount)||stackedCount<1)throw Error('Invalid profile settings')
+export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=1800000,sessionMs=86400000,sessionOffsetMs=0,valueAreaFraction=.7,imbalanceRatio=3,initialBalancePeriods=2,stackedCount=3,sessionZone='UTC',sessionMergeDays=1,sessionSplitMinutes=0}={}){
+ if(!positive(width)||!Number.isSafeInteger(frameMs)||frameMs<1000||!Number.isSafeInteger(subperiodMs)||subperiodMs<1000||!Number.isSafeInteger(sessionMs)||sessionMs<subperiodMs||sessionMs%subperiodMs||frameMs>sessionMs||!Number.isSafeInteger(sessionOffsetMs)||Math.abs(sessionOffsetMs)>=sessionMs||!(valueAreaFraction>0&&valueAreaFraction<=1)||!Number.isInteger(initialBalancePeriods)||initialBalancePeriods<1||!positive(imbalanceRatio)||imbalanceRatio<1||!Number.isInteger(stackedCount)||stackedCount<1)throw Error('Invalid profile settings')
  const trades=canonicalTrades(input),sessions=new Map()
+ const civil=sessionZone!=='UTC'||sessionMergeDays!==1||sessionSplitMinutes!==0
+ if(civil&&(sessionMs!==86400000||!validSessionZone(sessionZone)||!Number.isInteger(sessionOffsetMs/60000)))throw Error('Invalid civil session settings')
+ let window
  for(const t of trades){
-  const start=Math.floor((t.time-sessionOffsetMs)/sessionMs)*sessionMs+sessionOffsetMs
+  if(!window||t.time<window.start||t.time>=window.end){
+   if(civil)window=sessionWindow(t.time,{zone:sessionZone,startMinutes:sessionOffsetMs/60000,mergeDays:sessionMergeDays,splitMinutes:sessionSplitMinutes})
+   else {const start=Math.floor((t.time-sessionOffsetMs)/sessionMs)*sessionMs+sessionOffsetMs;window={start,end:start+sessionMs}}
+  }
+  const {start,end}=window
   const frame=start+Math.floor((t.time-start)/frameMs)*frameMs,sub=start+Math.floor((t.time-start)/subperiodMs)*subperiodMs,i=binIndex(t.price,width)
-  if(!sessions.has(start))sessions.set(start,{start,levels:new Map(),frames:new Map(),initial:[]})
+  if(!sessions.has(start))sessions.set(start,{start,end,levels:new Map(),frames:new Map(),initial:[]})
   const s=sessions.get(start)
   if(!s.levels.has(i))s.levels.set(i,empty())
   accumulate(s.levels.get(i),t,sub)
@@ -191,6 +203,59 @@ export function observedProfiles(input,{width=1,frameMs=60000,subperiodMs=180000
    cvd+=knownDelta;unknownCvd+=unknown
    return {id:JSON.stringify(['footprint',trades[0].coin,timestamp]),timestamp,levels:bins,volume,unknown,knownDelta,delta:unknown?null:knownDelta,knownCvd:cvd,cvd:unknownCvd?null:cvd,volumeArea:valueArea(bins,'volume',valueAreaFraction)}
   })
-  return {id:JSON.stringify(['session',trades[0].coin,s.start]),timestamp:s.start,end:s.start+sessionMs,levels,frames,volumeArea:valueArea(levels,'volume',valueAreaFraction),tpoArea:valueArea(levels,'tpo',valueAreaFraction),initialBalance:s.initial.length?{low:Math.min(...s.initial),high:Math.max(...s.initial)}:null,algorithmVersion:PROFILE_VERSION,coverage:'observed only; absent bins are not proof of complete market activity'}
+  return {id:JSON.stringify(['session',trades[0].coin,s.start]),timestamp:s.start,end:s.end,levels,frames,volumeArea:valueArea(levels,'volume',valueAreaFraction),tpoArea:valueArea(levels,'tpo',valueAreaFraction),initialBalance:s.initial.length?{low:Math.min(...s.initial),high:Math.max(...s.initial)}:null,algorithmVersion:civil?CIVIL_PROFILE_VERSION:PROFILE_VERSION,coverage:'observed only; absent bins are not proof of complete market activity'}
  })
+}
+
+// A segment's adaptive box is frozen from its first trade (percent) or the
+// first contiguous sequence of fully elapsed observed buckets (ATR). ATR
+// warm-up is excluded from chart construction. This is not a retroactive
+// TradingView ATR rescale or an assertion of complete exchange coverage.
+export function adaptiveEventBox(input,{boxMethod='fixed',box=1,boxPercent=1,atrPeriod=14,atrFrameMinutes=1,tickSize=.01}={}){
+ const trades=canonicalTrades(input)
+ if(!['fixed','percent','atr'].includes(boxMethod)||!positive(tickSize)||!positive(boxPercent)||!Number.isInteger(atrPeriod)||atrPeriod<1||atrPeriod>100||!Number.isInteger(atrFrameMinutes)||atrFrameMinutes<1||atrFrameMinutes>60)throw Error('Invalid adaptive box')
+ if(boxMethod==='fixed')return {box,trades,method:'fixed',anchor:null}
+ if(!trades.length)return null
+ const quantize=v=>Number((Math.max(1,Math.round(v/tickSize))*tickSize).toPrecision(15))
+ if(boxMethod==='percent')return {box:quantize(trades[0].price*boxPercent/100),trades,method:boxMethod,anchor:{referencePrice:trades[0].price,sourceRefs:[eventRef(trades[0])]}}
+ const ms=atrFrameMinutes*60000,buckets=new Map()
+ for(const t of trades){
+  const start=Math.floor(t.time/ms)*ms
+  const b=buckets.get(start)??{start,high:t.price,low:t.price,close:t.price,refs:[]}
+  b.high=Math.max(b.high,t.price);b.low=Math.min(b.low,t.price);b.close=t.price;b.refs.push(eventRef(t));buckets.set(start,b)
+ }
+ const all=[...buckets.values()],finished=all.slice(0,-1)
+ let sequence=[]
+ for(const b of finished){
+  if(sequence.length&&b.start-sequence.at(-1).start!==ms)sequence=[]
+  sequence.push(b)
+  if(sequence.length===atrPeriod+1){
+   const tr=sequence.slice(1).map((r,i)=>Math.max(r.high-r.low,Math.abs(r.high-sequence[i].close),Math.abs(r.low-sequence[i].close)))
+   const cutoff=b.start+ms,atr=tr.reduce((a,v)=>a+v,0)/atrPeriod
+   return {box:quantize(atr),trades:trades.filter(t=>t.time>=cutoff),method:boxMethod,anchor:{atr,cutoff,sourceRefs:sequence.flatMap(x=>x.refs)}}
+  }
+ }
+ return null
+}
+export function adaptiveEventBars(input,options={}){
+ const {mode='tick',boxMethod='fixed'}=options
+ if(boxMethod==='fixed'||!['renko','kagi','pnf'].includes(mode))return eventBars(input,options)
+ const resolved=adaptiveEventBox(input,options)
+ if(!resolved)return []
+ return eventBars(resolved.trades,{...options,box:resolved.box}).map(r=>({...r,boxSize:resolved.box,boxMethod:resolved.method,boxAnchor:resolved.anchor,algorithmVersion:ADAPTIVE_EVENT_VERSION}))
+}
+
+// Bind the transformation settings, interval and selected output to the raw
+// snapshot digest. Old v2 raw-only snapshots remain valid raw data inputs.
+export async function evidenceSnapshot(snapshot,spec,interval,selected){
+ const evidence={rawSha256:snapshot.sha256,spec,interval,selected}
+ const evidenceSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(evidence)))),x=>x.toString(16).padStart(2,'0')).join('')
+ return {...snapshot,spec,interval,selected,evidenceSha256}
+}
+export async function verifySnapshotEvidence(file,snapshot){
+ if(!Object.hasOwn(file,'evidenceSha256'))return false
+ if(!Number.isSafeInteger(file.interval)||file.interval<=0||file.interval>604800000)throw Error('Invalid evidence interval')
+ const expected=await evidenceSnapshot(snapshot,file.spec,file.interval,file.selected)
+ if(file.evidenceSha256!==expected.evidenceSha256)throw Error('Snapshot transformation evidence mismatch')
+ return true
 }

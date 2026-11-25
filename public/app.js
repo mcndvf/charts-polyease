@@ -1,16 +1,19 @@
+import {registerExtraDrawings} from './drawing-shapes.mjs'
+import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
+import {compareSeries,registerComparison} from './chart-compare.mjs'
 import {TIME_PRESENTATIONS,registerTimePresentation} from './time-renderer.mjs'
 import {loadArchive} from './archive/engine.mjs'
-import {CHART_TYPES,chartSpec,rendererStyles,displayRows,validChartSpec} from './chart-types.mjs'
+import {CHART_TYPES,chartSpec,rendererStyles,displayRows,validChartSpec,index100Ticks,heikinRow} from './chart-types.mjs'
 import {
   candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, sameCandle, normalizeCandle,
   normalizeHistory, seedCoins, seriesKey, summarizeBars, prependObservedHistory, containingIndex,
 } from './market.mjs'
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
-import { chartIndicator, indicatorDefinitions, registerSharedIndicators } from './indicators.mjs'
+import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
-import { workspaceKey, sameSyncGroup, DRAWING_TOOLS } from './workspace.mjs'
-import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES} from './observed-view.mjs'
-import {appendObserved,canonicalTrades,tradeSnapshot,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
+import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate } from './workspace.mjs'
+import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS} from './observed-view.mjs'
+import {appendObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 import {normalizeTrades} from './pro/market.mjs'
 
 const $ = id => document.getElementById(id)
@@ -27,6 +30,9 @@ function measureDispatch(start,duplicate){
 const API = 'https://api.hyperliquid.xyz/info'
 const WS = 'wss://api.hyperliquid.xyz/ws'
 const periods = Object.keys(intervals)
+const paneInterval=p=>p.customMinutes?p.customMinutes*60000:intervals[p.period]
+const periodLabel=p=>p.customMinutes?p.customMinutes+'m（聚合）':p.period
+const chartRows=(p,rows)=>p.customMinutes?aggregateChartMinutes(rows,p.customMinutes).rows:rows
 const layouts = [1, 2, 4, 8, 16]
 const utc = t => new Date(t).toISOString()
 const defaultPane = () => ({
@@ -39,7 +45,7 @@ let saved
 try { saved = JSON.parse(localStorage.getItem(workspaceKey) || 'null') } catch {}
 const state = {
   layout: 1, watch: [...seedCoins], panes: [defaultPane()], theme: 'dark',
-  syncSymbol: true, syncPeriod: false, syncCursor: false, syncRange: false,
+  syncSymbol: true, syncPeriod: false, syncCursor: false, syncRange: false,syncDrawings:false,
   ...saved,
 }
 if (!layouts.includes(Number(state.layout))) state.layout = 1
@@ -56,6 +62,7 @@ let charts = []
 const known = new Set([...seedCoins, ...state.watch, ...state.panes.map(pane => pane.coin)])
 const feeds = new Map()
 const tradeFeeds=new Map()
+const tradeArchives=new Map()
 let tradeRenderTimer=null
 const quotes = new Map()
 let connected = false
@@ -65,6 +72,7 @@ let subscribed = new Map()
 let reconnectTimer
 let dialogAction
 let aligningRange = false
+let rendering=false,drawingSyncing=false
 let cursor
 
 function persist() {
@@ -103,23 +111,30 @@ function updateToolbar() {
   $('sync-group').value=state.panes[active].syncGroup??'A'
   const spec=state.panes[active].chart
   $('chart-type').value=spec.type
-  const observed=isObserved(spec),restricted=spec.type==='heikin'||observed
+  const observed=isObserved(spec),restricted=(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
   $('indicator').disabled=$('settings').disabled=restricted
   $('indicator').title=restricted?'原指标配置保留；当前显示暂不叠加；研究和提醒继续使用原始K线':''
+  $('compare-market').disabled=observed||spec.type==='heikin'
   $('observed-controls').hidden=!observed
   $('older-history').disabled=observed
   $('older-history').title=observed?'事件图只使用实际观测成交；可载入已验证快照':''
-  for(const opt of $('draw-tool').options)opt.disabled=observed&&!!opt.value&&!['segment','horizontalStraightLine','verticalStraightLine'].includes(opt.value)
+  for(const opt of $('draw-tool').options)opt.disabled=observed&&!!opt.value&&!OBSERVED_DRAWINGS.has(opt.value)
   updateReplayControls()
-  for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange']) {
+  for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDrawings']) {
     $(option).checked = state[option]
   }
+  $('custom-period').textContent=state.panes[active].customMinutes?periodLabel(state.panes[active]):'自定义周期'
   for (const button of $('periods').children) {
-    button.classList.toggle('active', button.dataset.period === state.panes[active].period)
+    button.classList.toggle('active', !state.panes[active].customMinutes&&button.dataset.period === state.panes[active].period)
   }
 }
 
 function setText(node,text){if(node.textContent!==text)node.textContent=text}
+let lastDetail=null
+function setDetailLines(lines){
+ const key=JSON.stringify(lines);if(lastDetail===key)return;lastDetail=key
+ $('detail').replaceChildren(...lines.map(line=>{const n=document.createElement('span');n.textContent=line;return n}))
+}
 function refreshWatchQuotes(){
   for(const [coin,value] of watchValues){
     const quote=quotes.get(coin)
@@ -175,13 +190,13 @@ function describe(i) {
     socket?.readyState !== 1 ? '行情推送离线' :
     feed?.liveAt ? '已接收推送' : '历史快照'
   const finality = last && (candleState(last, Date.now()) === 'open' ? '进行中' : '区间已结束')
-  setText(mounted.title,`${pane.coin} / USD · ${pane.period} · ${CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`)
+  setText(mounted.title,`${pane.coin} / USD · ${periodLabel(pane)} · ${CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`)
   if(mounted.chart.observed){describeObserved(i);return}
   setText(mounted.status,last ? `${status} · UTC · ${finality}${gaps.length ? ` · ${gaps.length} 处缺口` : ''}` : status)
   if (i !== active) return
   const detail = $('detail')
   if (!last) {
-    detail.textContent = `${market(pane.coin).id} · ${pane.period} · UTC。尚无蜡烛数据。`
+    setDetailLines([`${market(pane.coin).id} · ${pane.period} · UTC。尚无蜡烛数据。`])
     return
   }
   const lines = [
@@ -191,17 +206,19 @@ function describe(i) {
     `${finality} · 按浏览器时钟判断，来源未提供最终确认。`,
     `内部缺口 ${gaps.length} 处${gaps.length ? ` · 首处预期 ${utc(gaps[0].expected)}，实际 ${utc(gaps[0].actual)}` : ''}。覆盖范围以外未验证。`,
   ]
-  if(pane.chart.type==='heikin')lines.unshift('Heikin Ashi 合成显示 · 指标暂隐藏 · 下列详情、研究、提醒使用原始真实K线 · 以当前可用窗口首根为递归种子。')
+  if(pane.chart.type==='heikin')lines.unshift('Heikin Ashi 合成显示 · '+(pane.chart.haIndicators==='displayed'?'显示指标默认使用 HA 合成 OHLC，可逐实例选择原始数据':pane.chart.haIndicators==='raw'?'显示指标默认使用原始 OHLC，可逐实例选择合成数据':'指标暂隐藏')+' · 下列详情、研究、提醒使用原始真实K线 · 以当前可用窗口首根为递归种子。')
+  if(pane.chart.scale==='indexed100')lines.unshift('Indexed100 基准价格 '+(pane.chart.indexBase??'待设定')+' = 100 · 十字线与订单价格仍为原始价格单位')
+  for(const c of mounted.comparisons??[]){
+    const a=c.anchor
+    lines.push('比较 '+c.setting.coin+' · '+(c.setting.mode==='return'?'共同收益基准映射到主图价格':'独立价格轴')+' · '+(a?'基准 '+utc(a.timestamp)+' 主图 '+a.primary+' / 比较 '+a.secondary:'无共同已观察基准'))
+  }
+  if(pane.customMinutes){const a=aggregateChartMinutes(rows,pane.customMinutes);lines.unshift('自定义 '+pane.customMinutes+'m · 1m 原始K线聚合 '+a.rows.length+' 根；排除不完整 '+a.excluded.length+' 桶 · 研究和提醒仍使用原始1m') }
   if (feed?.rejected || feed?.duplicates) lines.push(`已过滤 ${feed.rejected} 条无效记录，合并 ${feed.duplicates} 条重复记录。`)
   if (feed?.snapshotAt) lines.push(`历史接收 ${utc(feed.snapshotAt)}`)
   if (feed?.olderAt) lines.push(`更早历史接收 ${utc(feed.olderAt)}`)
   if (feed?.liveAt) lines.push(`最近推送接收 ${utc(feed.liveAt)}`)
   if (feed?.repairStatus) lines.push(feed.repairStatus)
-  detail.replaceChildren(...lines.map(line => {
-    const node = document.createElement('span')
-    node.textContent = line
-    return node
-  }))
+  setDetailLines(lines)
 }
 
 function describeObserved(i){
@@ -225,11 +242,11 @@ function describeObserved(i){
  if(hovered){
   lines.push('当前结构ID '+hovered.id)
   if(bin)lines.push('价箱 '+bin.low+' – '+bin.high+' · 主动买 '+bin.buy+' · 主动卖 '+bin.sell+' · 未知 '+bin.unknown+' · 已知Delta '+bin.knownDelta+' · 完整Delta '+(bin.delta??'未知')+' · TPO '+bin.tpo)
-  else if(!hovered.levels)lines.push('O '+hovered.open+' H '+hovered.high+' L '+hovered.low+' C '+hovered.close+' · '+(hovered.confirmed?'已确认':'形成中'))
+  else if(!hovered.levels){lines.push('O '+hovered.open+' H '+hovered.high+' L '+hovered.low+' C '+hovered.close+' · '+(hovered.confirmed?'已确认':'形成中'));if(hovered.boxMethod)lines.push('箱参数 '+hovered.boxMethod+' · 固定于本观察段 '+hovered.boxSize+' · 算法 '+hovered.algorithmVersion)}
   else {const va=m.spec.type==='tpo'?hovered.tpoArea:hovered.volumeArea;lines.push('POC '+(va?.poc??'—')+' · VAH '+(va?.vah??'—')+' · VAL '+(va?.val??'—')+' · 完整Delta '+(hovered.delta??'未知/不适用'))}
   lines.push('来源引用 '+refs.length+' 笔；可用逐笔证据或导出快照复算')
  }
- $('detail').replaceChildren(...lines.map(line=>{const n=document.createElement('span');n.textContent=line;return n}))
+ setDetailLines(lines)
 }
 function updateReplayControls(){
  const m=charts[active],r=m?.replay
@@ -268,7 +285,7 @@ function queueTrades(data){
  for(const coin of new Set(data.map(x=>x?.coin).filter(x=>typeof x==='string'))){
   const f=tradeFeeds.get(coin)
   if(!f||!subscribed.has('trades:'+coin)||f.stream!==socket)continue
-  const batch=normalizeTrades(data,coin)
+  const receivedAt=Date.now(),batch=normalizeTrades(data,coin).map(t=>({...t,receivedAt}))
   if(!batch.length)continue
   const capacity=Math.max(0,25000-f.pending.length)
   f.pending.push(...batch.slice(0,capacity));f.overflow+=Math.max(0,batch.length-capacity)
@@ -278,13 +295,20 @@ function queueTrades(data){
 async function seedTradeFeed(coin){
  const stream=socket,session=connection,existing=tradeFeeds.get(coin)
  if(existing?.stream===stream)return
+ if(existing?.trades?.length){
+  const archive=tradeArchives.get(coin)??[]
+  if(!archive.some(x=>x.coverage.segmentId===existing.segmentId)){
+   archive.push({trades:[...existing.trades],coverage:{...coverageOf(existing),disconnect:true}})
+   tradeArchives.set(coin,archive.slice(-8))
+  }
+ }
  const f={stream,segmentId:coin+':'+Date.now()+':'+crypto.randomUUID(),revision:0,trades:[],pending:[],ready:false,late:0,conflicts:0,overflow:0,disconnect:false}
  tradeFeeds.set(coin,f);paintTradeFeed(coin)
  let seed=[]
  try{
   const raw=await api({type:'recentTrades',coin})
   if(!Array.isArray(raw))throw Error('返回格式不支持')
-  seed=normalizeTrades(raw,coin)
+  seed=normalizeTrades(raw,coin).map(t=>({...t,receivedAt:Date.now()}))
   if(raw.length&&!seed.length)throw Error('无有效成交')
  }catch(e){f.seedError=e.message}
  if(session!==connection||stream!==socket||tradeFeeds.get(coin)!==f)return
@@ -303,16 +327,56 @@ function selectPane(i) {
   describe(i)
 }
 
-function addIndicator(mounted, setting) {
-  const spec = chartIndicator({ ...setting, interval: mounted.interval })
-  const main = ['MA', 'EMA', 'SMA', 'BOLL', 'SAR', 'BBI', 'KLINE_SMA', 'WMA', 'DONCHIAN', 'VWAP', 'AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
-  mounted.chart.createIndicator(spec, main, main ? { id: 'candle_pane' } : undefined)
+function addIndicator(mounted, setting,slot) {
+ const index=charts.indexOf(mounted),alias='PE_INST_'+index+'_'+slot
+ const source=setting.source??(mounted.spec.haIndicators==='raw'?'raw':'displayed')
+ registerSharedInstance(klinecharts,setting.name,alias,{interval:mounted.interval,source})
+ const cfg=indicatorDefinitions[setting.name];let params=cfg?chartIndicator(setting).calcParams:setting.calcParams??[12,2]
+ if(setting.name==='KLINE_SMA'){try{instanceIndicatorRows([],setting.name,params,1)}catch{params=[12,2]}}
+ const auto=['MA','EMA','SMA','BOLL','SAR','BBI','KLINE_SMA','WMA','DONCHIAN','VWAP','AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
+ const main=setting.placement==='main'||(setting.placement!=='separate'&&auto)
+ const spec={name:alias,calcParams:[...params],visible:setting.visible??true}
+ if(setting.color){const base=mounted.chart.getStyles().indicator;spec.styles={lines:base.lines.map(x=>({...x,color:setting.color})),circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}}
+ mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true})
 }
 
+function mountComparisons(m,pane,index){
+ m.comparisons=[]
+ if(m.chart.observed||m.spec.type==='heikin')return
+ for(const [slot,setting] of (pane.compares??[]).entries()){
+  if(setting.coin===pane.coin)continue
+  const name='PE_COMPARE_'+index+'_'+slot,independent=setting.mode==='price'
+  registerComparison(klinecharts,name)
+  const spec={name,shortName:setting.coin+(independent?' · USD':' · 共同基准'),extendData:{rows:[],mode:setting.mode,anchor:setting.anchor},styles:{lines:m.chart.getStyles().indicator.lines.map(x=>({...x,color:setting.color}))}}
+  const id=m.chart.createIndicator(spec,!independent,independent?undefined:{id:'candle_pane'})
+  if(id)m.comparisons.push({setting,name,id,anchor:null,revision:null})
+ }
+}
+function refreshComparisons(m,pane){
+ if(!m.comparisons?.length)return
+ const primary=chartRows(pane,getFeed(pane)?.rows??[])
+ for(const c of m.comparisons){
+  const rows=chartRows(pane,getFeed({coin:c.setting.coin,period:pane.period})?.rows??[])
+  const result=compareSeries(primary,rows,{mode:c.setting.mode,anchor:c.setting.anchor??c.anchor?.timestamp??null})
+  // Once the first common anchor has been found, keep it until the user
+  // explicitly changes the comparison configuration. Never silently rebase.
+  if(result.anchor&&!c.anchor){c.anchor=result.anchor;if(c.setting.anchor===null){c.setting.anchor=result.anchor.timestamp;persist()}}
+  const anchor=c.setting.anchor??c.anchor?.timestamp??null
+  m.chart.overrideIndicator({name:c.name,extendData:{rows:[...rows],mode:c.setting.mode,anchor}},c.id)
+ }
+}
+function comparisonSpecs(){
+ const result=new Map()
+ for(const [i,m] of charts.entries())for(const c of m.comparisons??[]){
+  const spec={coin:c.setting.coin,period:state.panes[i].period,customMinutes:state.panes[i].customMinutes}
+  result.set(seriesKey(spec),spec)
+ }
+ return result
+}
 function refreshCursor() {
   charts.forEach((mounted, i) => {
     const x = state.syncCursor && cursor && i !== cursor.source && sameSyncGroup(state.panes[i],state.panes[cursor.source])
-      ? cursorPosition(mounted.chart, intervals[state.panes[i].period], cursor.timestamp) : null
+      ? cursorPosition(mounted.chart, paneInterval(state.panes[i]), cursor.timestamp) : null
     mounted.marker.hidden = x === null
     if (x !== null) mounted.marker.style.left = `${x}px`
   })
@@ -320,12 +384,12 @@ function refreshCursor() {
 
 function syncRange(source) {
   if (!state.syncRange || aligningRange) return
-  const range = visibleTimes(charts[source].chart, intervals[state.panes[source].period])
+  const range = visibleTimes(charts[source].chart, paneInterval(state.panes[source]))
   if (!range) return
   aligningRange = true
   try {
     charts.forEach((mounted, i) => {
-      if (i !== source && sameSyncGroup(state.panes[i],state.panes[source])) alignTimeRange(mounted.chart, intervals[state.panes[i].period], range)
+      if (i !== source && sameSyncGroup(state.panes[i],state.panes[source])) alignTimeRange(mounted.chart, paneInterval(state.panes[i]), range)
     })
   } finally {
     aligningRange = false
@@ -337,7 +401,22 @@ function flushDrawings() {
   charts.forEach(mounted => mounted.drawings.flush())
 }
 
+function syncDrawingPeers(source){
+ if(rendering||drawingSyncing||!state.syncDrawings)return
+ const from=charts[source],pane=state.panes[source]
+ if(!from||!pane)return
+ drawingSyncing=true
+ try{
+  for(const [i,to] of charts.entries()){
+   const other=state.panes[i]
+   if(i===source||pane.coin!==other.coin||!sameSyncGroup(pane,other)||!!from.chart.observed!==!!to.chart.observed)continue
+   if(from.chart.observed&&(observedKey(market(pane.coin).id,pane.chart)!==observedKey(market(other.coin).id,other.chart)||from.chart.segmentAnchor!==to.chart.segmentAnchor))continue
+   to.drawings.replaceSynced(from.drawings.list())
+  }
+ }finally{drawingSyncing=false}
+}
 function render() {
+  rendering=true
   const root = $('charts')
   for (const mounted of charts) {
     stopReplay(mounted)
@@ -370,8 +449,8 @@ function render() {
     root.append(el)
 
     const observed=isObserved(pane.chart)
-    const chart = observed?new ObservedView(canvas,pane.chart,intervals[pane.period],state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC' })
-    if(!observed){chart.setStyles(rendererStyles(pane.chart));if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:pane.chart},true,{id:'candle_pane'})}
+    const chart = observed?new ObservedView(canvas,pane.chart,paneInterval(pane),state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC' })
+    if(!observed){chart.setStyles(rendererStyles(pane.chart));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})};if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:pane.chart},true,{id:'candle_pane'})}
     const marker = document.createElement('div')
     marker.className = 'sync-cursor'
     marker.hidden = true
@@ -385,9 +464,10 @@ function render() {
     let records
     if(observed){pane.eventDrawings??={};records=pane.eventDrawings[observedKey(market(pane.coin).id,pane.chart)]??=[]}
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
-    const drawings = mountDrawings(chart, records, intervals[pane.period], persist)
-    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, interval: intervals[pane.period],spec:pane.chart }
+    const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i)})
+    const mounted = { el, canvas, chart, observer, drawings, title, status, marker, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes }
     charts.push(mounted)
+    mountComparisons(mounted,pane,i)
     el.addEventListener('pointerdown', () => selectPane(i))
     canvas.addEventListener('pointerleave', () => {
       if (cursor?.source === i) {
@@ -407,12 +487,13 @@ function render() {
     }
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
-    if(!observed&&pane.chart.type!=='heikin')for (const setting of pane.indicators) addIndicator(mounted, setting)
+    if(!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
     const feed = getFeed(pane)
     if(observed){paintTradeFeed(pane.coin)}
     else if (feed?.rows.length) showHistory(mounted, feed.rows)
     describe(i)
   }
+  rendering=false
   selectPane(active)
   persist()
   if (connected) refresh()
@@ -420,6 +501,7 @@ function render() {
 
 function showHistory(mounted, rows) {
   if(mounted.chart.observed)return
+  if(mounted.customMinutes)rows=aggregateChartMinutes(rows,mounted.customMinutes).rows
   const decimals = rows.slice(-100).reduce((max, row) => {
     const digits = [row.open, row.high, row.low, row.close].map(value => {
       const [base, exponent = 0] = String(value).split('e')
@@ -429,6 +511,7 @@ function showHistory(mounted, rows) {
   }, 2)
   mounted.chart.setPriceVolumePrecision(Math.min(12, decimals), 2)
   mounted.chart.applyNewData(displayRows(rows,mounted.spec,mounted.interval), false)
+  const i=charts.indexOf(mounted);if(i>=0)refreshComparisons(mounted,state.panes[i])
 }
 
 async function getHistory(spec, force = false, repair = false) {
@@ -439,12 +522,14 @@ async function getHistory(spec, force = false, repair = false) {
   feeds.set(key, feed)
   if (feed.request) return feed.request
   const now = Date.now()
-  if (!force && feed.rows.length && now - feed.snapshotAt < 15_000) return feed
+  const requestCount=spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500
+  if (!force && feed.rows.length && (!spec.customMinutes||feed.expanded) && now - feed.snapshotAt < 15_000) return feed
+  if(spec.customMinutes)feed.expanded=true
   const session = connection
   feed.pending.clear()
   feed.request = api({
     type: 'candleSnapshot',
-    req: { coin: spec.coin, interval: spec.period, startTime: now - 500 * intervals[spec.period], endTime: now },
+    req: { coin: spec.coin, interval: spec.period, startTime: now - requestCount * intervals[spec.period], endTime: now },
   }).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
@@ -482,9 +567,9 @@ async function loadOlder(i) {
     try{
       charts.forEach((m,j)=>{
         if(m.chart.observed||seriesKey(state.panes[j])!==seriesKey(spec))return
-        const range=visibleTimes(m.chart,interval)
+        const range=visibleTimes(m.chart,m.interval)
         showHistory(m,feed.rows)
-        if(range)alignTimeRange(m.chart,interval,range)
+        if(range)alignTimeRange(m.chart,m.interval,range)
         describe(j)
       })
     }finally{aligningRange=false}
@@ -506,10 +591,10 @@ async function repairGap(spec,feed){
     feed.repairStatus=feed.gaps.length?'历史补缺后仍有 '+feed.gaps.length+' 处缺口':'历史补缺完成（已观测窗口内）'
     charts.forEach((mounted,i)=>{
       if(mounted.chart.observed||seriesKey(state.panes[i])!==seriesKey(spec))return
-      const range=visibleTimes(mounted.chart,interval)
+      const range=visibleTimes(mounted.chart,mounted.interval)
       const atTail=mounted.chart.getVisibleRange().to>=mounted.chart.getDataList().length
       showHistory(mounted,feed.rows)
-      if(range&&!atTail){aligningRange=true;try{alignTimeRange(mounted.chart,interval,range)}finally{aligningRange=false}}
+      if(range&&!atTail){aligningRange=true;try{alignTimeRange(mounted.chart,mounted.interval,range)}finally{aligningRange=false}}
     })
   }catch(e){if(session===connection)feed.repairStatus='历史补缺失败 · '+e.message}
   finally{if(session===connection)update()}
@@ -517,13 +602,13 @@ async function repairGap(spec,feed){
 
 async function loadPane(i, force) {
   const mounted = charts[i]
-  const { coin, period } = state.panes[i]
+  const { coin, period,customMinutes } = state.panes[i]
   const session = connection
   mounted.loading = true
   mounted.error = null
   describe(i)
   try {
-    const feed = await getHistory({ coin, period }, force)
+    const feed = await getHistory({ coin, period,customMinutes }, force)
     if (!feed || session !== connection || charts[i] !== mounted) return
     if(mounted.chart.observed)return
     const current = mounted.chart.getDataList()
@@ -543,6 +628,7 @@ async function loadPane(i, force) {
 
 function refresh(force = false) {
   charts.forEach((_, i) => loadPane(i, force))
+  for(const spec of comparisonSpecs().values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{refreshComparisons(m,state.panes[i]);describe(i)})}).catch(e=>notice('比较行情: '+e.message,true))
   subscriptions()
 }
 
@@ -556,11 +642,20 @@ function changeCoin(coin) {
 
 function changePeriod(period) {
   charts.forEach((_, i) => {
-    if (i === active || (state.syncPeriod && sameSyncGroup(state.panes[i],state.panes[active]))) state.panes[i].period = period
+    if (i === active || (state.syncPeriod && sameSyncGroup(state.panes[i],state.panes[active]))){state.panes[i].period=period;delete state.panes[i].customMinutes}
   })
   render()
 }
 
+function changeCustomPeriod(minutes){
+ if(!validCustomMinutes(minutes)){notice('周期须为2–1440分钟',true);return}
+ charts.forEach((_,i)=>{if(i===active||state.syncPeriod&&sameSyncGroup(state.panes[i],state.panes[active])){state.panes[i].period='1m';state.panes[i].customMinutes=minutes}})
+ render()
+}
+$('custom-period').onclick=()=>{
+ const input=document.createElement('input');input.type='number';input.min='2';input.max='1440';input.step='1';input.value=state.panes[active].customMinutes??7
+ showDialog('自定义周期（分钟，24/7 UTC真实1m聚合）',input,()=>changeCustomPeriod(Number(input.value)))
+}
 function subscriptions() {
   if (socket?.readyState !== 1) return
   const wanted = new Map(charts.map((_, i) => {
@@ -571,6 +666,7 @@ function subscriptions() {
     const coin=state.panes[i].coin
     wanted.set('trades:'+coin,{type:'trades',coin})
   }
+  for(const [key,spec] of comparisonSpecs())wanted.set(key,{type:'candle',coin:spec.coin,interval:spec.period})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
       socket.send(JSON.stringify({ method: 'unsubscribe', subscription }))
@@ -613,21 +709,26 @@ function receiveCandle(raw) {
   feed.liveAt = Date.now()
   if (row.timestamp > last.timestamp) feed.gaps = summarizeBars(feed.rows, intervals[spec.period])
   charts.forEach((mounted, i) => {
-    if (mounted.chart.observed || seriesKey(state.panes[i]) !== seriesKey(spec) || !mounted.chart.getDataList().length) return
-    if (trimmed || mounted.spec.type==='heikin') {
-      const range = visibleTimes(mounted.chart, intervals[spec.period])
+    if (mounted.chart.observed || seriesKey(state.panes[i]) !== seriesKey(spec) || (!mounted.chart.getDataList().length&&!mounted.customMinutes)) return
+    if (trimmed || mounted.customMinutes) {
+      const range = visibleTimes(mounted.chart,mounted.interval)
       const atTail = mounted.chart.getVisibleRange().to >= mounted.chart.getDataList().length
       showHistory(mounted, feed.rows)
       if (range && !atTail) {
         aligningRange = true
-        try { alignTimeRange(mounted.chart, intervals[spec.period], range) }
+        try { alignTimeRange(mounted.chart,mounted.interval,range) }
         finally { aligningRange = false }
       }
-    } else {
+    } else if(mounted.spec.type==='heikin'){
+      const displayed=mounted.chart.getDataList(),last=displayed.at(-1)
+      const previous=last?.timestamp===row.timestamp?displayed.at(-2):last
+      mounted.chart.updateData(heikinRow(row,previous,mounted.interval,!!mounted.spec.haIndicators&&mounted.spec.haIndicators!=='off'))
+    }else{
       mounted.chart.updateData(row)
     }
     describe(i)
   })
+  charts.forEach((m,i)=>{const pane=state.panes[i];if(m.comparisons?.some(c=>pane.period===spec.period&&(c.setting.coin===spec.coin||pane.coin===spec.coin)))refreshComparisons(m,pane)})
   refreshCursor()
   if(feed.gaps.length)void repairGap(spec,feed)
   measureDispatch(start,false)
@@ -735,32 +836,70 @@ $('chart-settings').onclick=()=>{
  const fields={};
  function control(key,title,options){
   const label=document.createElement('label');label.textContent=title+' ';
-  const node=document.createElement('select');for(const [v,t] of options)node.add(new Option(t,v));node.value=spec[key];label.append(node);wrap.append(label);fields[key]=node
+  const node=document.createElement('select');for(const [v,t] of options)node.add(new Option(t,v));node.value=spec[key]??(key==='haIndicators'?'off':'');label.append(node);wrap.append(label);fields[key]=node
  }
- control('scale','价格坐标',[['normal','普通'],['log','对数'],['percentage','百分比（图表基准）']]);
+ control('scale','价格坐标',[['normal','普通'],['log','对数'],['percentage','百分比（图表基准）'],['indexed100','Indexed100（固定价格基准）']]);
  control('side','价格轴位置',[['right','右侧'],['left','左侧']]);
  const reverse=document.createElement('input');reverse.type='checkbox';reverse.checked=spec.reverse;
  const r=document.createElement('label');r.append(reverse,' 反转价格轴');wrap.append(r);
  for(const [key,title,defaultValue] of [['up','上涨色','#26a69a'],['down','下跌色','#ef5350'],['line','线图色','#548bf5']]){
   const l=document.createElement('label'),n=document.createElement('input');n.type='color';n.value=spec[key]??defaultValue;l.append(title+' ',n);wrap.append(l);fields[key]=n
  }
- const eventFields={}
+ if(spec.type==='heikin')control('haIndicators','指标计算来源',[['off','不叠加指标'],['displayed','默认 HA 合成 OHLC'],['raw','默认原始真实 OHLC']])
+ const indexBase=document.createElement('input');indexBase.id='index-base';indexBase.type='number';indexBase.step='any';indexBase.min='0';indexBase.value=spec.indexBase??charts[active].chart.getDataList()[0]?.close??'';const baseLabel=document.createElement('label');baseLabel.append('Indexed100 基准价格 ',indexBase);wrap.append(baseLabel)
+ const baseline={}
+ if(spec.type==='baseline'){
+  for(const [key,title,val] of [['baselinePrice','固定基线价格（空白则使用视口比例）',spec.baselinePrice??''],['baselinePosition','基线视口比例（0–100）',spec.baselinePosition??50]]){
+   const l=document.createElement('label'),n=document.createElement('input');n.type='number';n.step='any';n.value=val;l.append(title+' ',n);wrap.append(l);baseline[key]=n
+  }
+ }
+ const eventFields={},eventSelects={}
  if(isObserved(spec)){
-  const params=eventSettings(spec),add=(key,title)=>{const l=document.createElement('label'),n=document.createElement('input');n.type='number';n.step='any';n.value=params[key];l.append(title+' ',n);wrap.append(l);eventFields[key]=n}
+  const params=eventSettings(spec),add=(key,title)=>{const l=document.createElement('label'),n=document.createElement('input');n.type='number';n.dataset.eventKey=key;n.step='any';n.value=params[key];l.append(title+' ',n);wrap.append(l);eventFields[key]=n}
   if(spec.type==='tick')add('count','每根成交笔数')
   if(['renko','range','kagi','pnf'].includes(spec.type)){add('box','固定价格箱/范围/反转');add('tickSize','价格最小步长（显式输入）')}
+  if(['renko','kagi','pnf'].includes(spec.type)){
+   const l=document.createElement('label'),n=document.createElement('select')
+   for(const [v,t] of [['fixed','固定价格箱'],['percent','首笔价格百分比（段内冻结）'],['atr','观察段 ATR 预热后冻结']])n.add(new Option(t,v))
+   n.value=params.boxMethod;l.append('箱计算方式 ',n);wrap.append(l);eventSelects.boxMethod=n
+   add('boxPercent','百分比箱 %');add('atrPeriod','ATR 预热周期数');add('atrFrameMinutes','ATR 观察子时段（分钟）')
+  }
   if(spec.type==='pnf')add('reversal','反转箱数')
   if(spec.type==='linebreak')add('lineCount','反转检查线数')
   if(PROFILE_TYPES.has(spec.type)){
-   add('width','价格分箱宽度');add('subperiodMinutes','TPO 子时段（分钟）');add('sessionOffsetMinutes','每日会话开始 UTC 偏移分钟');add('valueArea','价值区间 %')
+   add('width','价格分箱宽度');add('subperiodMinutes','TPO 子时段（分钟）');add('sessionOffsetMinutes','每日会话开始（本地时间分钟，UTC时区则UTC）');add('valueArea','价值区间 %')
+   const l=document.createElement('label'),zone=document.createElement('select')
+   for(const z of ['UTC','America/New_York','America/Vancouver','Europe/London','Asia/Hong_Kong','Asia/Tokyo'])zone.add(new Option(z,z))
+   if(!Array.from(zone.options).some(x=>x.value===params.sessionZone))zone.add(new Option(params.sessionZone,params.sessionZone))
+   zone.value=params.sessionZone;l.append('IANA 会话时区 ',zone);wrap.append(l);eventSelects.sessionZone=zone
+   add('sessionMergeDays','合并连续日数（1–7）');add('sessionSplitMinutes','会话分割点（开始后本地分钟，0关闭）')
    if(spec.type==='footprint'){add('imbalanceRatio','对角失衡倍数');add('stackedCount','连续失衡层数')}
   }
-  const note=document.createElement('p');note.textContent='目前是逐笔观察段、固定箱和固定UTC会话版本；未证明完整历史覆盖、ATR/percent箱或夏令时会话。';wrap.append(note)
+  const note=document.createElement('p');note.textContent='目前是逐笔观察段、固定箱/段内冻结 ATR 与百分比箱；ATR 只使用连续已结束观察子时段，未满足预热不生成结构。会话支持 IANA 夏令时与参数化分割/合并；不证明完整历史覆盖或外部数值等价。';wrap.append(note)
  }
  showDialog('当前图表设置',wrap,()=>{
   const next={...spec,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value])),reverse:reverse.checked}
-  if(isObserved(spec))next.event={...eventSettings(spec),...Object.fromEntries(Object.entries(eventFields).map(([k,n])=>[k,Number(n.value)]))}
-  if(!validChartSpec(next)){notice('图表参数无效',true);return}pane.chart=next;render()
+  if(next.scale==='indexed100'){const value=Number(indexBase.value);if(!Number.isFinite(value)||value<=0){notice('Indexed100 需要正数基准价格',true);return}next.indexBase=value}
+  if(spec.type==='baseline'){next.baselinePrice=baseline.baselinePrice.value===''?null:Number(baseline.baselinePrice.value);next.baselinePosition=Number(baseline.baselinePosition.value)}
+  if(isObserved(spec))next.event={...eventSettings(spec),...Object.fromEntries(Object.entries(eventFields).map(([k,n])=>[k,Number(n.value)])),...Object.fromEntries(Object.entries(eventSelects).map(([k,n])=>[k,n.value]))}
+  if(!validChartSpec(next)||next.event?.sessionMergeDays>1&&next.event?.sessionSplitMinutes>0){notice('图表参数无效：多日合并与分割不可同时设置',true);return}pane.chart=next;render()
+ })
+}
+$('compare-market').onclick=()=>{
+ const pane=state.panes[active],wrap=document.createElement('div'),select=document.createElement('select'),mode=document.createElement('select'),anchor=document.createElement('input'),color=document.createElement('input')
+ for(const c of [...known].filter(c=>c!==pane.coin).sort())select.add(new Option(c,c))
+ mode.add(new Option('共同收益基准（主图叠加）','return'));mode.add(new Option('独立价格轴（子面板）','price'))
+ anchor.type='datetime-local';anchor.title='UTC';const first=chartRows(pane,getFeed(pane)?.rows??[])[0];if(first)anchor.value=utc(first.timestamp).slice(0,16)
+ color.type='color';color.value='#f0ad4e'
+ const remove=document.createElement('select');remove.add(new Option('添加或更新',''));for(const c of pane.compares??[])remove.add(new Option('移除 '+c.coin,c.coin))
+ for(const [label,node] of [['操作',remove],['比较市场',select],['模式',mode],['基准时间 UTC（空白为首次共同蜡烛）',anchor],['颜色',color]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
+ showDialog('多市场比较（仅精确 UTC 匹配）',wrap,()=>{
+  if(remove.value){pane.compares=(pane.compares??[]).filter(c=>c.coin!==remove.value);render();return}
+  const t=anchor.value?Date.parse(anchor.value+'Z'):null
+  if(!select.value||t!==null&&!Number.isSafeInteger(t)){notice('比较参数无效',true);return}
+  const next=(pane.compares??[]).filter(c=>c.coin!==select.value)
+  if(next.length>=4){notice('最多4个比较市场',true);return}
+  next.push({coin:select.value,mode:mode.value,anchor:t,color:color.value});pane.compares=next;render()
  })
 }
 $('sync-group').onchange=event=>{
@@ -772,9 +911,11 @@ $('layout').onchange = event => {
   state.layout = Number(event.target.value)
   render()
 }
-for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange']) {
+for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDrawings']) {
   $(option).onchange = event => {
+    if(option==='syncDrawings'&&event.target.checked&&!confirm('启用后，同组同市场且兼容的图表会以当前图的绘图为准同步，替换目标图绘图。继续？')){event.target.checked=false;return}
     state[option] = event.target.checked
+    if(option==='syncDrawings'&&state.syncDrawings)syncDrawingPeers(active)
     if (option === 'syncCursor') refreshCursor()
     if (option === 'syncRange') syncRange(active)
     persist()
@@ -785,6 +926,52 @@ $('save').onclick = () => {
   persist()
   notice('工作区已保存在此浏览器')
 }
+function namedDialog(key,title,getValue,applyValue,max){
+ const wrap=document.createElement('div'),select=document.createElement('select'),name=document.createElement('input'),action=document.createElement('select')
+ name.type='text';name.maxLength=64;name.placeholder='名称（保存或覆盖）'
+ select.add(new Option('选择已保存项目',''))
+ for(const entry of state[key]??[])select.add(new Option(entry.name,entry.name))
+ for(const [v,t] of [['load','加载'],['save','保存当前（同名覆盖）'],['delete','删除选中']])action.add(new Option(t,v))
+ for(const [label,node] of [['操作',action],['已保存',select],['名称',name]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
+ showDialog(title,wrap,()=>{
+  try{
+   const entries=state[key]??[],selected=entries.find(x=>x.name===select.value)
+   if(action.value==='load'){if(!selected)throw Error('请选择已保存项目');applyValue(structuredClone(selected.value));persist();return}
+   if(action.value==='delete'){if(!selected)throw Error('请选择已保存项目');state[key]=entries.filter(x=>x!==selected);persist();return}
+   const n=name.value.trim();if(!n)throw Error('请输入名称')
+   const next=entries.filter(x=>x.name!==n);if(next.length>=max)throw Error('已达到保存数量上限')
+   flushDrawings();next.push({name:n,value:getValue()})
+   workspaceJSON({...state,[key]:next});state[key]=next;persist();notice('已保存 '+n)
+  }catch(e){notice(e.message,true)}
+ })
+}
+$('named-layouts').onclick=()=>namedDialog('savedLayouts','具名布局',()=>coreWorkspace(state),core=>{
+ flushDrawings()
+ // Keep templates and saved layouts while restoring only the selected layout.
+ Object.assign(state,core);active=0
+ for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
+ for(const coin of state.watch)known.add(coin)
+ document.body.classList.toggle('light',state.theme==='light');watchRender();render()
+},16)
+$('chart-templates').onclick=()=>namedDialog('chartTemplates','图表模板',()=>structuredClone(state.panes[active].chart),v=>{state.panes[active].chart=chartSpec(v);render()},32)
+$('indicator-templates').onclick=()=>namedDialog('indicatorTemplates','指标模板',()=>structuredClone(state.panes[active].indicators),v=>{state.panes[active].indicators=v;render()},32)
+$('symbol-search').onclick=()=>{
+ const wrap=document.createElement('div'),input=document.createElement('input'),select=document.createElement('select')
+ input.type='search';input.placeholder='搜索已发现的市场'
+ const search=()=>{const q=input.value.trim().toUpperCase();select.replaceChildren(...[...known].filter(c=>c.toUpperCase().includes(q)).sort().map(c=>new Option(c,c)))}
+ input.oninput=search;search();wrap.append(input,select)
+ showDialog('搜索市场',wrap,()=>{if(select.value)changeCoin(select.value)})
+}
+$('mobile-watch').onclick=()=>{const opened=document.querySelector('.watch').classList.toggle('mobile-open');$('mobile-watch').setAttribute('aria-expanded',String(opened))}
+$('chart-fullscreen').onclick=async()=>{
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await $('view-chart').requestFullscreen()}catch(e){notice(e.message,true)}
+}
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('input,select,textarea,button,[contenteditable]')||$('dialog').open||$('view-chart').hidden)return
+ if(e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();$('symbol-search').click()}
+ if(e.altKey&&e.key.toLowerCase()==='f'){e.preventDefault();$('chart-fullscreen').click()}
+ if(e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();$('jump-time').click()}
+})
 $('theme').onclick = () => {
   state.theme = state.theme === 'dark' ? 'light' : 'dark'
   document.body.classList.toggle('light', state.theme === 'light')
@@ -801,7 +988,9 @@ for (const period of periods) {
 }
 registerSharedIndicators(klinecharts)
 registerTimePresentation(klinecharts)
+registerExtraDrawings(klinecharts)
 for (const name of new Set([...klinecharts.getSupportedIndicators().filter(name => name !== 'SMA' && !name.startsWith('PE_')), ...Object.keys(indicatorDefinitions).filter(name=>name!=='SMA')])) {
+  if(!validIndicatorTemplate([{name}]))continue
   const label = name === 'MA' ? 'SMA' : ['AVP','PVT','CR','EMV'].includes(name) ? indicatorDefinitions[name].title : name === 'VOL' ? 'Volume' : name
   $('indicator').add(new Option(label, name))
 }
@@ -809,51 +998,49 @@ $('indicator').onchange = event => {
   const name = event.target.value
   if (!name) return
   const pane = state.panes[active]
-  if (!pane.indicators.some(setting => setting.name === name)) {
-    pane.indicators.push({ name })
-    addIndicator(charts[active], { name })
-    persist()
-  }
+  const setting={name}
+  if(validIndicatorTemplate([...pane.indicators,setting])){
+    pane.indicators.push(setting);addIndicator(charts[active],setting,pane.indicators.length-1);persist()
+  }else notice('指标实例达到上限',true)
   event.target.value = ''
 }
-$('settings').onclick = () => {
-  const pane = state.panes[active]
-  const wrap = document.createElement('div')
-  const fields = pane.indicators.map(setting => {
-    const label = document.createElement('label')
-    const config = indicatorDefinitions[setting.name]
-    label.textContent = `${config?.title ?? setting.name} 参数（逗号分隔）`
-    const input = document.createElement('input')
-    input.type = 'text'
-    input.value = (setting.calcParams ?? config?.params ?? []).join(',')
-    input.disabled = config?.max === 0
-    const remove = document.createElement('input')
-    remove.type = 'checkbox'
-    label.append(input, remove, document.createTextNode('移除'))
-    wrap.append(label)
-    return { setting, input, remove }
-  })
-  showDialog('当前图表指标', wrap, () => {
-    pane.indicators = fields.filter(field => !field.remove.checked).map(({ setting, input }) => {
-      if (input.disabled) return setting
-      if (!input.value.trim()) return { name: setting.name }
-      const params = input.value.split(',').map(Number)
-      const override = { name: setting.name, calcParams: params }
-      try {
-        chartIndicator(override, true)
-        return override
-      } catch (error) {
-        notice(error.message, true)
-        return setting
-      }
-    })
-    render()
-  })
+$('settings').onclick=()=>{
+ const pane=state.panes[active],wrap=document.createElement('div')
+ const rows=pane.indicators.map((setting,index)=>{
+  const section=document.createElement('fieldset'),legend=document.createElement('legend'),cfg=indicatorDefinitions[setting.name]
+  legend.textContent=(index+1)+'. '+(cfg?.title??setting.name);section.append(legend)
+  const field=(title,node)=>{const l=document.createElement('label');l.append(title+' ',node);section.append(l);return node}
+  const input=document.createElement('input');input.type='text';input.value=(setting.calcParams??cfg?.params??[12,2]).join(',');input.disabled=cfg?.max===0;field('参数（逗号分隔）',input)
+  const checkbox=(label,checked)=>{const n=document.createElement('input');n.type='checkbox';n.checked=checked;return field(label,n)}
+  const visible=checkbox('显示',setting.visible??true),remove=checkbox('移除',false)
+  const color=document.createElement('input');color.type='color';color.value=setting.color??'#548bf5';field('线色',color)
+  const custom=checkbox('自定义线色',!!setting.color)
+  const select=(label,opts,value)=>{const n=document.createElement('select');for(const [v,t] of opts)n.add(new Option(t,v));n.value=value;return field(label,n)}
+  const source=select('计算来源',[['displayed','显示 OHLC'],['raw','原始 OHLC']],setting.source??(pane.chart.haIndicators==='raw'?'raw':'displayed'))
+  const placement=select('面板',[['auto','自动'],['main','主图'],['separate','独立子面板']],setting.placement??'auto')
+  wrap.append(section);return {setting,input,visible,remove,color,custom,source,placement}
+ })
+ showDialog('当前图表指标实例',wrap,()=>{
+  const next=[]
+  for(const f of rows){
+   if(f.remove.checked)continue
+   const n={name:f.setting.name,visible:f.visible.checked,source:f.source.value,placement:f.placement.value}
+   if(f.custom.checked)n.color=f.color.value
+   if(f.input.value.trim()&&!f.input.disabled)n.calcParams=f.input.value.split(',').map(Number)
+   try{
+    if(n.name==='KLINE_SMA')instanceIndicatorRows([],n.name,n.calcParams,1)
+    else chartIndicator(n,true)
+    if(!validIndicatorTemplate([n]))throw Error('指标配置无效')
+   }catch(e){notice(e.message,true);return}
+   next.push(n)
+  }
+  pane.indicators=next;render()
+ })
 }
 
 function beginDrawing(name){
   const mounted=charts[active]
-  if(mounted.chart.observed&&!['segment','horizontalStraightLine','verticalStraightLine'].includes(name)){notice('事件图目前支持趋势线、水平线、垂直线；其他工具尚未接入',true);return}
+  if(mounted.chart.observed&&!OBSERVED_DRAWINGS.has(name)){notice('该工具尚未接入事件图',true);return}
   if(!mounted.chart.getDataList().length){notice('请先加载蜡烛数据再绘图',true);return}
   if(['simpleAnnotation','simpleTag'].includes(name)){
     const field=document.createElement('input');field.type='text';field.maxLength=120;field.placeholder='文字（最多120字）'
@@ -952,11 +1139,23 @@ $('observed-export').onclick=async()=>{
  if(!trades?.length){notice('没有可导出逐笔',true);return}
  try{
   const selected=structuredClone(m.chart.hovered()),spec=structuredClone(m.spec),coverage=structuredClone(m.chart.coverage)
-  const snapshot=await tradeSnapshot(trades,coverage),file={...snapshot,spec,selected}
+  const snapshot=await tradeSnapshot(trades,coverage),file=await evidenceSnapshot(snapshot,spec,m.interval,selected)
   const blob=new Blob([JSON.stringify(file,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a')
   a.href=url;a.download='polyease-observed-'+snapshot.sha256.slice(0,16)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   notice('快照 SHA-256 '+snapshot.sha256)
  }catch(e){notice(e.message,true)}
+}
+$('observed-segments').onclick=()=>{
+ const m=charts[active],coin=state.panes[active].coin,items=tradeArchives.get(coin)??[]
+ if(!items.length){notice('当前没有已保留的历史断流段；可载入本地归档');return}
+ const select=document.createElement('select')
+ for(const [i,a] of items.entries())select.add(new Option(utc(a.trades[0].time)+' – '+utc(a.trades.at(-1).time)+' · '+a.trades.length+' 笔',String(i)))
+ const wrap=document.createElement('div'),p=document.createElement('p');p.textContent='断流段独立计算，不将断流前后的价格结构拼接成连续历史。最多保留最近8段，本页刷新后需导入快照。';wrap.append(p,select)
+ showDialog('历史观察段',wrap,()=>{
+  if(charts[active]!==m)return
+  const a=items[Number(select.value)];if(!a)return
+  stopReplay(m);m.replay=null;m.imported=a;m.chart.setTrades(a.trades,a.coverage);updateReplayControls();notice('已恢复独立历史观察段')
+ })
 }
 $('observed-import').onclick=()=>{
  const m=charts[active]
@@ -968,8 +1167,8 @@ $('observed-file').onchange=async event=>{
  if(!file||file.size>40e6){notice('快照文件无效或超过40MB',true);return}
  try{
   const raw=JSON.parse(await file.text());let snapshot
-  if(raw.payload_json){const a=await loadArchive(raw);if(a.payload.coin!==coin)throw Error('归档市场不匹配');snapshot=await tradeSnapshot(a.payload.records.filter(r=>r.kind==='trade').map(r=>r.data),{source:'validated local observed archive',archiveHash:a.hash,segmentId:a.hash,start:a.payload.start_ms,end:a.payload.end_ms})}
-  else {snapshot=await tradeSnapshot(raw.trades,raw.coverage);if(raw.schema!==snapshot.schema||raw.sha256!==snapshot.sha256)throw Error('快照哈希不匹配')}
+  if(raw.payload_json){const a=await loadArchive(raw);if(a.payload.coin!==coin)throw Error('归档市场不匹配');snapshot=await tradeSnapshot(a.payload.records.filter(r=>r.kind==='trade').map(r=>({...r.data,receivedAt:r.received})),{source:'validated local observed archive',archiveHash:a.hash,segmentId:a.hash,start:a.payload.start_ms,end:a.payload.end_ms})}
+  else {snapshot=await tradeSnapshot(raw.trades,raw.coverage);if(raw.schema!==snapshot.schema||raw.sha256!==snapshot.sha256)throw Error('快照哈希不匹配');if(await verifySnapshotEvidence(raw,snapshot)){if(!validChartSpec(raw.spec)||!isObserved(raw.spec))throw Error('快照图表配置无效');verifyObservedSelection(snapshot.trades,raw.spec,raw.interval,raw.selected)}}
   if(snapshot.trades.length>25000||snapshot.trades.some(t=>t.coin!==coin))throw Error('快照市场或数量不匹配')
   if(charts[active]!==m)return
   stopReplay(m);m.replay=null;m.imported=snapshot;m.chart.setTrades(snapshot.trades,{...snapshot.coverage,sha256:snapshot.sha256});$('observed-import').textContent='退出快照';updateReplayControls();notice('已载入验证快照 '+snapshot.sha256)

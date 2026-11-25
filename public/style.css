@@ -22,3 +22,18 @@
 .module-links{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.module-links a{color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:5px;padding:6px 9px}.module-links a:hover{border-color:var(--blue);color:#589bff}
 
 .observed-canvas{position:absolute;inset:0;display:block;touch-action:none;outline:none}#observed-controls{display:inline-flex;gap:5px;flex-wrap:wrap}#draw{overflow-y:auto}#dialogBody fieldset{border:1px solid var(--line);margin:8px 0;border-radius:5px}
+
+#mobile-watch{display:none}
+#view-chart:fullscreen{background:var(--bg)}
+@media(max-width:760px){
+ #mobile-watch{display:inline-block}
+ nav.toolbar,.workspace>.toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;flex:none;scrollbar-width:thin;white-space:nowrap}
+ nav.toolbar>*,.workspace>.toolbar>*{flex-shrink:0}
+ .module-links,#periods,#observed-controls{flex-wrap:nowrap;flex-shrink:0}
+ main{position:relative}
+ #charts{grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:minmax(260px,1fr);overflow-y:auto}
+ .watch{display:none;position:absolute;right:0;top:0;bottom:0;width:min(90vw,300px);z-index:5;box-shadow:-5px 0 14px #0006}
+ .watch.mobile-open{display:block}
+ .paneHeader{min-height:26px}
+ footer{font-size:10px}
+}

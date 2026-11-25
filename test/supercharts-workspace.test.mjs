@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {validWorkspace,workspaceJSON,coreWorkspace} from '../public/workspace.mjs'
+import {validChartSpec,chartSpec,index100,index100Ticks,displayRows} from '../public/chart-types.mjs'
+import {calculateIndicator} from '../public/indicators.mjs'
+const pane={coin:'BTC',period:'1h',indicators:[{name:'RSI',calcParams:[14]}],drawingsByMarket:{},chart:chartSpec()}
+const core={layout:1,watch:['BTC'],panes:[pane],theme:'dark',syncSymbol:true,syncPeriod:false}
+test('named layouts and chart/indicator templates round-trip through shared account schema without recursion',()=>{
+ const full={...core,savedLayouts:[{name:'Layout 1',value:coreWorkspace(core)}],chartTemplates:[{name:'Indexed',value:{...chartSpec(),scale:'indexed100',indexBase:100}}],indicatorTemplates:[{name:'RSI',value:pane.indicators}]}
+ assert.deepEqual(JSON.parse(workspaceJSON(full)),full)
+ assert.deepEqual(coreWorkspace(full),core)
+ assert.equal(validWorkspace({...full,savedLayouts:[{name:'bad',value:full}]}),false)
+ assert.equal(validWorkspace({...full,chartTemplates:[...full.chartTemplates,...full.chartTemplates]}),false)
+ assert.equal(validWorkspace({...full,indicatorTemplates:[{name:'bad',value:[{name:'INVALID'}]}]}),false)
+})
+test('indexed labels and fixed price anchor preserve raw coordinate values',()=>{
+ assert.equal(index100(150,100),150)
+ assert.equal(index100(50,200),25)
+ assert.deepEqual(index100Ticks([{value:50,coord:12,text:'50'}],200),[{value:50,coord:12,text:'25.00'}])
+ assert.equal(validChartSpec({...chartSpec(),scale:'indexed100'}),false)
+ assert.ok(validChartSpec({...chartSpec(),scale:'indexed100',indexBase:100}))
+ assert.equal(validChartSpec({...chartSpec(),baselinePrice:-2}),false)
+ assert.equal(validChartSpec({...chartSpec(),baselinePosition:101}),false)
+})
+test('explicit HA displayed indicator series differs from raw and is causal',()=>{
+ const rows=Array.from({length:20},(_,i)=>({timestamp:i*60000,closeTime:(i+1)*60000-1,open:100+i,high:130+i,low:90+i,close:110+i*2,volume:1}))
+ const raw=structuredClone(rows),ha=displayRows(rows,{...chartSpec(),type:'heikin',haIndicators:'displayed'},60000)
+ const a=calculateIndicator(ha,'SMA',[3],60000),b=calculateIndicator(rows,'SMA',[3],60000)
+ assert.notDeepEqual(a,b);assert.deepEqual(rows,raw)
+ assert.deepEqual(calculateIndicator(ha.slice(0,10),'SMA',[3],60000),a.slice(0,10))
+})
+import {compareSeries} from '../public/chart-compare.mjs'
+test('market comparison uses only exact observed time and immutable common anchor',()=>{
+ const primary=[{timestamp:0,close:100},{timestamp:60,close:110},{timestamp:120,close:120}]
+ const other=[{timestamp:0,close:50},{timestamp:120,close:75},{timestamp:180,close:90}]
+ const x=compareSeries(primary,other,{mode:'return',anchor:0})
+ assert.deepEqual(x.anchor,{timestamp:0,primary:100,secondary:50})
+ assert.deepEqual(x.rows,[{value:100,raw:50},{},{value:150,raw:75}])
+ assert.deepEqual(compareSeries(primary,other,{mode:'price',anchor:0}).rows,[{value:50,raw:50},{},{value:75,raw:75}])
+ assert.equal(compareSeries(primary,other,{anchor:60}).anchor,null)
+ assert.ok(validWorkspace({...core,panes:[{...pane,compares:[{coin:'ETH',mode:'return',anchor:0,color:'#123456'}]}]}))
+})
+import {instanceIndicatorRows} from '../public/indicators.mjs'
+test('multiple instances have independent settings and raw HA source is explicit',()=>{
+ const rows=Array.from({length:8},(_,i)=>({timestamp:i*60000,closeTime:(i+1)*60000-1,open:100+i,high:130+i,low:90+i,close:110+i*2,volume:1}))
+ const ha=displayRows(rows,{...chartSpec(),type:'heikin',haIndicators:'raw'},60000)
+ assert.deepEqual(instanceIndicatorRows(ha,'SMA',[3],60000,'raw'),calculateIndicator(rows,'SMA',[3],60000))
+ assert.notDeepEqual(instanceIndicatorRows(ha,'SMA',[3],60000,'displayed'),instanceIndicatorRows(ha,'SMA',[3],60000,'raw'))
+ const inds=[{name:'SMA',calcParams:[3],source:'raw',visible:true,color:'#123456',placement:'main'},{name:'SMA',calcParams:[5],source:'displayed',visible:false,placement:'separate'}]
+ assert.ok(validWorkspace({...core,panes:[{...pane,indicators:inds}]}))
+ assert.equal(validWorkspace({...core,panes:[{...pane,indicators:[{...inds[0],source:'unknown'}]}]}),false)
+})
+import {aggregateChartMinutes} from '../public/custom-period.mjs'
+test('custom periods aggregate exact minute OHLCV, omit holes and keep contiguous live prefix',()=>{
+ const r=i=>({timestamp:i*60000,closeTime:(i+1)*60000-1,open:100+i,high:102+i,low:98+i,close:101+i,volume:2})
+ const result=aggregateChartMinutes([r(0),r(1),r(2),r(3),r(5),r(6),r(7)],3,7*60000+100)
+ assert.equal(result.rows.length,2);assert.deepEqual(result.rows[0],{timestamp:0,closeTime:179999,open:100,high:104,low:98,close:103,volume:6,sourceCount:3,expectedCount:3,provisional:false})
+ assert.equal(result.rows[1].provisional,true);assert.equal(result.rows[1].sourceCount,2);assert.equal(result.excluded[0].timestamp,180000)
+ assert.ok(validWorkspace({...core,panes:[{...pane,period:'1m',customMinutes:7}]}))
+ assert.equal(validWorkspace({...core,panes:[{...pane,customMinutes:7}]}),false)
+})
+import {heikinRow,heikinRows} from '../public/chart-types.mjs'
+test('incremental HA update equals full batch, including replacement and a gap',()=>{
+ const r=(i,c)=>({timestamp:i*60000,open:c-1,high:c+2,low:c-3,close:c,volume:1})
+ const rows=[r(0,100),r(1,105),r(2,110)],a=heikinRows(rows,60000)
+ assert.deepEqual(heikinRow(rows[2],a[1],60000),a[2])
+ const update=r(2,112)
+ assert.deepEqual(heikinRow(update,a[1],60000),heikinRows([...rows.slice(0,2),update],60000)[2])
+ const gap=r(4,120)
+ assert.deepEqual(heikinRow(gap,a[2],60000),heikinRows([...rows,gap],60000)[3])
+})
+import {shapeFigures,positionPlan,EXTRA_DRAWINGS} from '../public/drawing-shapes.mjs'
+test('geometry, price/time measurement and position risk/reward use real values',()=>{
+ const points=[{value:100,timestamp:0},{value:90,timestamp:60000},{value:130,timestamp:120000}],coordinates=[{x:10,y:30},{x:50,y:60},{x:80,y:5}]
+ assert.deepEqual(positionPlan('PE_LongPlan',100,90,130),{risk:10,reward:30,ratio:3})
+ assert.equal(positionPlan('PE_LongPlan',100,110,130),null)
+ assert.deepEqual(positionPlan('PE_ShortPlan',100,110,70),{risk:10,reward:30,ratio:3})
+ assert.equal(Object.keys(EXTRA_DRAWINGS).length,9)
+ assert.equal(shapeFigures('PE_Rectangle',coordinates,points)[0].attrs.coordinates.length,5)
+ assert.match(shapeFigures('PE_DatePriceRange',coordinates,points)[1].attrs.text,/-10.*1 分钟/)
+ assert.match(shapeFigures('PE_LongPlan',coordinates,points).at(-1).attrs.text,/R:R 3/)
+})

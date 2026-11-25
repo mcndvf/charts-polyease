@@ -28,8 +28,11 @@ export function initResearch(app) {
   let calculated
   let step = 0
   let replayChart
+  let replayTimer=null
+  const pauseReplay=()=>{if(replayTimer!==null)clearInterval(replayTimer);replayTimer=null;$("replay-play").textContent="播放"}
 
   function selectTab(name) {
+    if(name!=='replay')pauseReplay()
     for (const tab of tabs) {
       const selected = tab === name
       const button = $(`tab-${tab}`)
@@ -64,6 +67,7 @@ export function initResearch(app) {
   function setSnapshot(id) {
     const snapshot = snapshots.get(id)
     if (current?.id === id) return
+    pauseReplay()
     current = snapshot
     $('snapshot').value = id
     $('backtest-results').replaceChildren()
@@ -218,6 +222,8 @@ export function initResearch(app) {
     const bar = current.rows[step]
     $('replay-reset').disabled = step === 0
     $('replay-next').disabled = step >= current.rows.length - 1
+    $('replay-play').disabled=$('replay-next').disabled
+    if($('replay-next').disabled)pauseReplay()
     $('replay-position').textContent = `${step + 1} / ${current.rows.length} · ${utc(bar.timestamp)}`
     const labels = {
       SMA: { p0: '20', p1: '50' }, EMA: { p0: '20', p1: '50' }, RSI: { p0: '14' },
@@ -231,6 +237,7 @@ export function initResearch(app) {
   }
 
   function resetReplay() {
+    pauseReplay()
     if (replayChart) klinecharts.dispose($('replay-chart'))
     const interval = current.metadata.interval
     replayChart = klinecharts.init($('replay-chart'), { styles: app.theme(), timezone: 'UTC' })
@@ -243,12 +250,20 @@ export function initResearch(app) {
 
   $('replay-reset').onclick = resetReplay
   $('replay-next').onclick = () => {
+    if(!current||!replayChart||step>=current.rows.length-1)return
     step++
     replayChart.updateData(current.rows[step])
     replayChart.scrollToRealTime()
     updateFrame()
   }
 
+  $('replay-play').onclick=()=>{
+   if(replayTimer!==null){pauseReplay();return}
+   if(!current||step>=current.rows.length-1)return
+   $('replay-play').textContent='暂停'
+   replayTimer=setInterval(()=>$('replay-next').click(),1000/Number($('replay-speed').value))
+  }
+  $('replay-speed').onchange=()=>{if(replayTimer!==null){pauseReplay();$('replay-play').click()}}
   const reasons = {
     cross: '策略退出信号', 'stop-open': '开盘跳过止损', 'target-open': '开盘跳过止盈',
     'stop-first': '同根 · 止损优先', 'target-first': '同根 · 止盈优先', stop: '止损', target: '止盈',

@@ -45,3 +45,70 @@ test('Footprint unknown Delta, distinct TPO counts, session volume and source re
  assert.equal(s.volumeArea.poc,100);assert.equal(s.volumeArea.total,11);assert.equal(s.tpoArea.total,4);assert.deepEqual(s.initialBalance,{low:100,high:101})
  assert.equal(s.frames[0].levels[1].sourceRefs[0],eventRef(trades[2]))
 })
+import {adaptiveEventBox,adaptiveEventBars} from '../public/supercharts-trades.mjs'
+test('receipt times preserve earliest observed duplicate without falsely conflicting',()=>{
+ const a={...t(1,100),receivedAt:1001},b={...a,receivedAt:1005}
+ assert.deepEqual(canonicalTrades([b,a]),[a])
+ const s=appendObserved({trades:[a]},[b])
+ assert.equal(s.conflicts,0);assert.deepEqual(s.trades,[a])
+})
+test('percent box freezes from first observed price and confirmed prefix stays stable',()=>{
+ const input=[t(1,100),t(2,104),t(3,108),t(4,100)]
+ const opts={mode:'renko',boxMethod:'percent',boxPercent:2,tickSize:1}
+ const a=adaptiveEventBars(input.slice(0,3),opts),b=adaptiveEventBars(input,opts)
+ assert.equal(a[0].boxSize,2)
+ assert.deepEqual(b.filter(r=>r.confirmed).slice(0,a.filter(r=>r.confirmed).length),a.filter(r=>r.confirmed))
+})
+test('ATR adaptive warm-up ignores forming bucket, missing periods reset, later input does not rebase',()=>{
+ const trades=[t(1,100,'B',1,1000),t(2,105,'B',1,61000),t(3,110,'B',1,121000),t(4,120,'B',1,181000),t(5,130,'B',1,241000)]
+ const opts={mode:'renko',boxMethod:'atr',atrPeriod:2,atrFrameMinutes:1,tickSize:1}
+ assert.equal(adaptiveEventBox(trades.slice(0,3),opts),null)
+ const a=adaptiveEventBox(trades,opts)
+ assert.equal(a.box,5);assert.equal(a.anchor.cutoff,180000);assert.deepEqual(a.trades,trades.slice(3))
+ assert.equal(adaptiveEventBox([...trades,t(6,140,'B',1,301000)],opts).box,5)
+ assert.equal(adaptiveEventBox([trades[0],...trades.slice(2,4)],opts),null)
+})
+import {sessionWindow} from '../public/profile-session.mjs'
+import {observedKey,DEFAULT_EVENT,validEventSettings} from '../public/observed-view.mjs'
+test('New York civil sessions use actual 23h spring and 25h autumn DST days',()=>{
+ const spring=sessionWindow(Date.parse('2026-03-08T12:00Z'),{zone:'America/New_York'})
+ assert.equal(new Date(spring.start).toISOString(),'2026-03-08T05:00:00.000Z')
+ assert.equal(spring.end-spring.start,23*3600000)
+ const autumn=sessionWindow(Date.parse('2026-11-01T12:00Z'),{zone:'America/New_York'})
+ assert.equal(autumn.end-autumn.start,25*3600000)
+ const split=sessionWindow(Date.parse('2026-03-08T18:00Z'),{zone:'America/New_York',splitMinutes:720})
+ assert.equal(new Date(split.start).toISOString(),'2026-03-08T16:00:00.000Z')
+ assert.equal(split.end,spring.end)
+})
+test('profiles split and merge without creating missing prices or changing observed volume',()=>{
+ const start=Date.parse('2026-03-08T05:00Z'),rows=[t(1,100,'B',2,start+1000),t(2,101,'A',3,start+12*3600000),t(3,102,'B',4,start+22*3600000)]
+ const settings={width:1,frameMs:3600000,subperiodMs:3600000,sessionZone:'America/New_York'}
+ const whole=observedProfiles(rows,settings)
+ const split=observedProfiles(rows,{...settings,sessionSplitMinutes:720})
+ assert.equal(whole.length,1);assert.equal(split.length,2)
+ assert.equal(whole[0].volumeArea.total,9);assert.equal(split.reduce((n,r)=>n+r.volumeArea.total,0),9)
+ assert.equal(whole[0].end-whole[0].timestamp,23*3600000)
+})
+test('new default event parameters preserve legacy drawing keys',()=>{
+ const spec={type:'renko'},legacy={count:100,box:1,tickSize:.00000001,reversal:3,lineCount:3,width:1,subperiodMinutes:30,sessionOffsetMinutes:0,valueArea:70,imbalanceRatio:3,stackedCount:3}
+ assert.equal(observedKey('BTC',spec),JSON.stringify(['BTC','renko',legacy]))
+ assert.notEqual(observedKey('BTC',{...spec,event:{boxMethod:'percent'}}),observedKey('BTC',spec))
+ assert.ok(validEventSettings(DEFAULT_EVENT))
+})
+import {evidenceSnapshot,verifySnapshotEvidence} from '../public/supercharts-trades.mjs'
+test('snapshot evidence binds transform settings, selected result and interval',async()=>{
+ const raw=await tradeSnapshot([t(1,100),t(2,102)])
+ const file=await evidenceSnapshot(raw,{type:'renko',event:{box:1}},60000,{close:102})
+ assert.equal(await verifySnapshotEvidence(file,raw),true)
+ assert.equal(await verifySnapshotEvidence(raw,raw),false)
+ await assert.rejects(()=>verifySnapshotEvidence({...file,selected:{close:999}},raw))
+ await assert.rejects(()=>verifySnapshotEvidence({...file,interval:300000},raw))
+})
+import {observedSeries,verifyObservedSelection,ObservedView} from '../public/observed-view.mjs'
+test('selected structure can be recalculated; drawing anchors cannot silently migrate to another segment',()=>{
+ const trades=[t(1,100),t(2,104)],spec={type:'renko',event:{box:2,tickSize:1}}
+ const rows=observedSeries(trades,spec,60000)
+ assert.ok(verifyObservedSelection(trades,spec,60000,rows[0]))
+ assert.throws(()=>verifyObservedSelection(trades,spec,60000,{...rows[0],close:999}))
+ assert.equal(ObservedView.prototype.overlayPoint.call({segmentAnchor:'new',rows}, {eventId:rows[0].id,segmentAnchor:'old',value:100}),null)
+})

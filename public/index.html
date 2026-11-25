@@ -6,7 +6,7 @@
   <title>Charts · PolyEase</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/klinecharts.min.js"></script>
-  <script type="module" src="/app.js?v=supercharts-v2-observed"></script>
+  <script type="module" src="/app.js?v=supercharts-v2-workspace"></script>
 </head>
 <body>
   <header>
@@ -24,16 +24,16 @@
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
     <div class="toolbar">
-      <label>市场 <select id="symbol"></select></label>
-      <div id="periods"></div>
-      <label>图表类型 <select id="chart-type"></select></label><button id="chart-settings">图表设置</button><label>指标 <select id="indicator"><option value="">添加指标</option></select></label>
+      <label>市场 <select id="symbol"></select></label><button id="symbol-search" title="Alt+S">搜索</button>
+      <div id="periods"></div><button id="custom-period">自定义周期</button>
+      <label>图表类型 <select id="chart-type"></select></label><button id="chart-settings">图表设置</button><button id="compare-market">比较市场</button><label>指标 <select id="indicator"><option value="">添加指标</option></select></label>
       <button id="settings">指标参数</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button>
       <label>布局 <select id="layout"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
       <label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol" checked>标的联动</label>
       <label><input type="checkbox" id="syncPeriod">周期联动</label>
       <label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label>
-      <label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label>
-      <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button><button id="save">保存布局</button>
+      <label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label>
+      <span id="observed-controls" hidden><button id="observed-evidence">逐笔证据</button><button id="observed-export">导出快照</button><button id="observed-import">载入快照</button><button id="observed-segments">历史观察段</button><input id="observed-file" type="file" accept=".json,application/json" hidden><button id="observed-replay">开始回放</button><button id="observed-step" disabled>下一笔</button><button id="observed-play" disabled>播放</button><select id="observed-speed" aria-label="回放速度"><option value="1">1 笔/秒</option><option value="5">5 笔/秒</option><option value="20">20 笔/秒</option></select></span><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button><button id="save">保存布局</button><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button><button id="chart-fullscreen" title="Alt+F">全屏</button><button id="mobile-watch" aria-expanded="false">自选及数据</button>
     </div>
     <main>
       <aside id="draw">
@@ -86,7 +86,7 @@
     <p id="snapshot-meta" class="muted"></p>
     <div class="controls">
       <button id="replay-reset" disabled>回到首根</button>
-      <button id="replay-next" disabled>下一根</button>
+      <button id="replay-next" disabled>下一根</button><button id="replay-play" disabled>播放</button><select id="replay-speed" aria-label="时间图回放速度"><option value="1">1 根/秒</option><option value="5">5 根/秒</option><option value="20">20 根/秒</option></select>
       <span id="replay-position" aria-live="polite"></span>
     </div>
     <div id="replay-chart" aria-label="历史回放图"></div>

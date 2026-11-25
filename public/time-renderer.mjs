@@ -18,10 +18,10 @@ export function paintTime({ctx,kLineDataList,visibleRange,bounding,barSpace,xAxi
    const hi=rows.map(r=>[r.x,y(r.high)]),lo=rows.map(r=>[r.x,y(r.low)])
    area(hi,close,up+'33');area(close,lo,down+'33');stroke(hi,up);stroke(lo,down);stroke(close)
   }else if(type==='baseline'){
-   const base=H/2
+   const base=Number.isFinite(spec.baselinePrice)?y(spec.baselinePrice):H*(100-(spec.baselinePosition??50))/100
    for(let i=1;i<close.length;i++){
     const a=close[i-1],b=close[i],segments=(a[1]-base)*(b[1]-base)<0?[a,[a[0]+(b[0]-a[0])*(base-a[1])/(b[1]-a[1]),base],b]:[a,b]
-    for(let j=1;j<segments.length;j++){const p=segments[j-1],q=segments[j],c=(p[1]+q[1])/2<=base?up:down;area([p,q],[[p[0],base],[q[0],base]],c+'33');stroke([p,q],c)}
+    for(let j=1;j<segments.length;j++){const p=segments[j-1],q=segments[j],c=((p[1]+q[1])/2<=base)!==!!spec.reverse?up:down;area([p,q],[[p[0],base],[q[0],base]],c+'33');stroke([p,q],c)}
    }
    stroke([[0,base],[bounding.width,base]],color)
   }else{
