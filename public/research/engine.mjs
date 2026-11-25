@@ -8,3 +8,20 @@ export function validateSnapshot(bundle){
 }
 export function query(p,plan){if(!plan||!ASSETS.includes(plan.asset)||plan.asset!==p.asset||!FIELDS.includes(plan.field)||!Number.isFinite(plan.value))throw Error("无效筛选条件");const ops={">=":(a,b)=>a>=b,">":(a,b)=>a>b,"<=":(a,b)=>a<=b,"<":(a,b)=>a<b,"==":(a,b)=>a===b};if(!Object.hasOwn(ops,plan.operator))throw Error("不支持的运算符");const fn=ops[plan.operator];return p.rows.filter(r=>Number.isFinite(r[plan.field])&&fn(r[plan.field],plan.value));}
 
+
+// Source row time is not historical availability. A bundle is available only
+// at its actual retrieval time; never replay it before that capture.
+export function queryAsOf(p,plan){
+ const captured=Date.parse(p.retrieved_at)
+ if(!Number.isFinite(captured)||!Number.isSafeInteger(plan?.asOfMs)||plan.asOfMs<captured)throw Error("截止时间早于冻结快照实际可获知时间")
+ if(p.historical_availability_verified!==false)throw Error("缺少明确的历史可获知性限制")
+ if(plan.asset!==p.asset||!Array.isArray(plan.conditions)||plan.conditions.length<1||plan.conditions.length>5)throw Error("无效多条件计划")
+ const conditions=plan.conditions.map(c=>{
+  if(!c||Object.keys(c).sort().join(",")!=="field,operator,value")throw Error("无效条件格式")
+  return {asset:p.asset,...c}
+ })
+ const subsets=conditions.map(c=>new Set(query(p,c).map(r=>r.time_ms)))
+ const rows=p.rows.filter(r=>subsets.every(s=>s.has(r.time_ms)))
+ const coverage=conditions.map(c=>({field:c.field,observed:p.rows.filter(r=>Number.isFinite(r[c.field])).length,missing:p.rows.filter(r=>!Number.isFinite(r[c.field])).length}))
+ return {rows,matched:rows.length,total:p.rows.length,coverage,availableFromMs:captured,asOfMs:plan.asOfMs}
+}
