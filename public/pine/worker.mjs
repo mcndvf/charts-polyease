@@ -8,7 +8,7 @@ export function parseDataset(text) {
   }
   let data
   try { data = JSON.parse(text) } catch { throw new Error('OHLCV file must contain valid JSON.') }
-  const { datasetId, source, symbol, timeframe, rows } = data ?? {}
+  const { datasetId, source, symbol, timeframe, rows, tickSize } = data ?? {}
   const identityField = value => typeof value === 'string' && value.length <= 120 &&
     value.trim() && !/[\u0000-\u001f\u007f]/.test(value)
   if (!identityField(datasetId) || !identityField(source) || !identityField(symbol) ||
@@ -19,6 +19,7 @@ export function parseDataset(text) {
     throw new Error(`Provide 1 to ${LIMITS.rows} OHLCV rows.`)
   }
 
+  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid explicit tickSize')
   const interval = minutes[timeframe] * 60_000
   let nextOpen = 0
   const candles = rows.map((row, index) => {
@@ -32,7 +33,7 @@ export function parseDataset(text) {
     nextOpen = timestamp + interval
     return { openTime: timestamp, closeTime: nextOpen, open, high, low, close, volume }
   })
-  return { identity: { datasetId, source, symbol, timeframe }, candles }
+  return { identity: { datasetId, source, symbol, timeframe, ...(tickSize===undefined?{}:{tickSize}) }, candles }
 }
 
 export function nativeIndicator(source) {
@@ -136,7 +137,7 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
   const decl=/^\s*strategy\s*\(\s*""\s*((?:,[^()]*)?)\)/.exec(body)
   if(!decl || /\b(?:import\s|request\s*\.|alert(?:condition)?\s*\(|timeframe\s*=)/.test(body))
     return bad('Only native bounded strategies without imports or external requests are supported')
-  const expected={initial_capital:1000000,default_qty_type:'fixed',default_qty_value:1,commission_type:'percent',commission_value:0}
+  const expected={initial_capital:1000000,default_qty_type:'fixed',default_qty_value:1,commission_type:'percent',commission_value:0,slippage:0}
   const seen=new Set()
   for(const arg of decl[1].split(',').slice(1)){
     const m=/^\s*(\w+)\s*=\s*(.*?)\s*$/.exec(arg)
@@ -147,8 +148,8 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
       if(v!==literal)return bad('Only fixed quantity and percentage commission are supported')
     }else{
       if(!/^\d+(?:\.\d+)?$/.test(v))return bad('Configuration must use numeric literals')
-      const n=Number(v),max=key==='commission_value'?5:key==='initial_capital'?1e9:1e6
-      if(!Number.isFinite(n)||n>max||(key==='commission_value'?n<0:n<=0))return bad('Configuration outside supported range')
+      const n=Number(v),max=key==='commission_value'?5:key==='initial_capital'?1e9:key==='slippage'?1000:1e6
+      if(!Number.isFinite(n)||n>max||(['commission_value','slippage'].includes(key)?n<0:n<=0)||(key==='slippage'&&!Number.isInteger(n)))return bad('Configuration outside supported range')
       expected[key]=n
     }
   }
@@ -178,13 +179,23 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
     commands.filter(x=>x[1]!=='entry').length>1||
     (commands.some(x=>x[1]==='exit')&&commands.some(x=>x[1]==='entry'&&/\b(?:limit|stop)\s*=/.test(x[2])))))
     return bad('Conditional strategies support one entry and one closing statement, not combined conditional entry and exit')
+  if(expected.slippage>0&&(conditional||inputs.identity.tickSize===undefined))return bad('Nonzero slippage requires explicit dataset tickSize and market orders only')
+  if(expected.slippage>0&&inputs.candles.some(r=>[r.open,r.high,r.low,r.close].some(v=>Math.abs(v/inputs.identity.tickSize-Math.round(v/inputs.identity.tickSize))>1e-6)))return bad('Market slippage fixture requires prices on declared tick grid')
   if(inputs.candles.some((r,i)=>i&&r.openTime!==inputs.candles[i-1].closeTime))return bad('Strategy requires continuous candles')
   let ind
   try{ind=new engine.Indicator(code);await ind.resolveImports(null);if(ind.prepare().fn._pineVersion!==Number(version[1])||ind.getDeclarationType()!=='strategy')return bad('Strategy preparation failed')}catch(e){return bad(String(e.message).slice(0,500))}
   reportParse()
   try{
     const {identity,candles}=inputs
-    const pine=new engine.PineTS(candles,identity.symbol,identity.timeframe);pine.setMaxLoops(1000)
+    // Local-only provider: tick size comes from the hashed user file, never a network lookup.
+    // For old datasets retain the original array-source behavior.
+    const tick=expected.slippage>0?identity.tickSize:undefined
+    const local=tick===undefined?candles:{
+      getMarketData:async(symbol,timeframe)=>{if(symbol!==identity.symbol||timeframe!==identity.timeframe)throw Error('Unexpected series');return candles.map(r=>({...r}))},
+      getSymbolInfo:async symbol=>{if(symbol!==identity.symbol)throw Error('Unexpected symbol');return{ticker:symbol,tickerid:symbol,main_tickerid:symbol,mintick:tick,minmove:1,pricescale:1/tick,pointvalue:1,mincontract:1,timezone:'UTC',currency:'USD',type:'crypto',session:'24x7'}},
+      configure(){}
+    }
+    const pine=new engine.PineTS(local,identity.symbol,identity.timeframe,candles.length);pine.setMaxLoops(1000)
     const out=await pine.run(ind),state=out.strategy
     if(!state||!Array.isArray(state.closedtrades)||state.closedtrades.length>candles.length||!Array.isArray(state.opentrades)||state.opentrades.length>1)throw Error('Unexpected emulator output')
     for(const [key,value] of Object.entries(expected))if(state.config[key]!==value)throw Error("Emulator configuration mismatch: "+key)
@@ -195,7 +206,7 @@ export async function runNativeStrategy(engine, {source,dataset}, reportParse=()
       return {entry_time,exit_time,entry_price,exit_price,size,commission,profit}
     })
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))
-    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage}}
+    return {parse:'passed',execution:'passed',version:Number(version[1]),data:{...identity,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),rows:candles.length,firstOpen:candles[0].openTime,lastOpen:candles.at(-1).openTime},plots:numericPlots(out.plots,candles.length),strategy:{engine:'PineTS 0.13.1 bounded broker emulator',trades,openCount:state.opentrades.length,pendingCount:state.pending_orders.length,netProfit:state.netprofit,initialCapital:state.initial_capital,defaultQtyType:state.config.default_qty_type,defaultQtyValue:state.config.default_qty_value,commissionValue:state.config.commission_value,slippage:state.config.slippage,slippageTickSize:expected.slippage>0?tick:null}}
   }catch(e){return {parse:'passed',execution:'failed',error:String(e.message).slice(0,500)}}
 }
 

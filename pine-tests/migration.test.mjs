@@ -196,3 +196,19 @@ test('single exit limit and stop fixtures and rejection of combined conditions',
   assert.equal((await runNativeStrategy(engine,{source:source.replace('strategy.'+side+')','strategy.'+side+', limit=10)'),dataset})).parse,'failed')
  }
 })
+
+test('market slippage uses explicit hashed local tick size, adverse on both sides',async()=>{
+ const {runNativeStrategy}=await import('../public/pine/worker.mjs')
+ for(const version of [5,6])for(const side of ['long','short'])for(const tick of [0.05,0.25]){
+  const data=JSON.stringify({...JSON.parse(dataset),tickSize:tick})
+  const src='//@version='+version+'\nstrategy("Fixture", slippage=2, commission_value=0.1)\nif bar_index == 1\n    strategy.entry("L", strategy.'+side+')\nif bar_index == 4\n    strategy.close("L")'
+  const r=await runNativeStrategy(engine,{source:src,dataset:data});assert.equal(r.execution,'passed',r.error)
+  const t=r.strategy.trades[0],sign=side==='long'?1:-1
+  assert.ok(Math.abs(t.entry_price-(12+sign*2*tick))<1e-9);assert.ok(Math.abs(t.exit_price-(14-sign*2*tick))<1e-9)
+  assert.ok(Math.abs(t.profit-((t.exit_price-t.entry_price)*sign-t.commission))<1e-9)
+  assert.equal(r.strategy.slippageTickSize,tick);assert.equal(r.data.tickSize,tick)
+  assert.equal((await runNativeStrategy(engine,{source:src,dataset})).parse,'failed')
+  assert.equal((await runNativeStrategy(engine,{source:src.replace('slippage=2','slippage=1.5'),dataset:data})).parse,'failed')
+  assert.equal((await runNativeStrategy(engine,{source:src.replace('strategy.'+side+')','strategy.'+side+', limit=12)'),dataset:data})).parse,'failed')
+ }
+})
