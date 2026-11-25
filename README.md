@@ -101,3 +101,5 @@ The private segmented market collector retains its 1 GiB archive budget and addi
 
 ## Extended Pine and local IEX quote snapshots
 The isolated Pine runner supports bounded native long/short market entries, fixed literal quantities, initial capital and percentage commission. Ten-series comparison against the shared indicator engine passes a synthetic eight-bar fixture in v5/v6; no TradingView external equivalence claim. Limits, stops, slippage and timing changes remain unsupported. The IEX quote CLI reads a user-configured private account, batches up to 30 symbols, retains raw response, source time and age; no credentials are written and no public redistribution is enabled. Real account testing remains pending.
+
+The bounded Pine runner additionally accepts a single literal limit or stop entry or exit for one trade. v5/v6 fixtures verify trigger and gap-open prices; combined conditional entries/exits, stop-limit combinations and bracket orders remain excluded. These are local synthetic tests, not a claim of complete TradingView equivalence.
