@@ -1,4 +1,4 @@
-export const INDICATOR_VERSION = '1.3.0'
+export const INDICATOR_VERSION = '1.4.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -27,6 +27,11 @@ export const indicatorDefinitions = Object.freeze({
   WR: definition('wr', 'Williams %R', [6,10,14], 8),
   DMA: definition('dma', 'DMA', [10,50,10], 3, 3),
   TRIX: definition('trix', 'TRIX', [12,9], 2, 2),
+  BRAR: definition('brar', 'BRAR', [26], 1, 1),
+  DMI: definition('dmi', 'DMI (chart convention)', [14,6], 2, 2),
+  KDJ: definition('kdj', 'KDJ', [9,3,3], 3, 3),
+  VR: definition('vr', 'Volume Ratio', [26,6], 2, 2),
+  SAR: definition('sar', 'SAR (chart convention)', [2,2,20], 3, 3),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
 })
 
@@ -38,7 +43,8 @@ export function indicatorParams(name, params) {
   if (!config) throw new Error(`未知共享指标 ${name}`)
   const values = params ?? config.params
   if (!Array.isArray(values) || values.length < config.min || values.length > config.max ||
-      !values.every(amount) || (config.kind === 'macd' && values[0] >= values[1])) {
+      !values.every(amount) || (config.kind === 'macd' && values[0] >= values[1]) ||
+      (config.kind === 'sar' && (values[0] > values[2] || values[1] > values[2] || values[2] > 100))) {
     throw new Error(`${config.title} 参数无效`)
   }
   return values
@@ -97,6 +103,67 @@ function calculateSegment(rows, kind, params) {
       signal: signal[i],
       histogram: signal[i] === undefined ? undefined : value - signal[i],
     }))
+  }
+  if (kind === 'brar') {
+    const n=params[0]
+    const ho=average(rows.map(r=>r.high-r.open),n),ol=average(rows.map(r=>r.open-r.low),n)
+    const hc=average(rows.map((r,i)=>r.high-(rows[i-1]?.close??r.close)),n)
+    const cl=average(rows.map((r,i)=>(rows[i-1]?.close??r.close)-r.low),n)
+    return rows.map((_,i)=>ho[i]===undefined?{}:{ar:ol[i]===0?0:100*ho[i]/ol[i],br:cl[i]===0?0:100*hc[i]/cl[i]})
+  }
+  if (kind === 'dmi') {
+    const [n,m]=params
+    const tr=[],plus=[],minus=[]
+    for(const [i,r] of rows.entries()){
+      const prev=rows[i-1]??r,up=r.high-prev.high,down=prev.low-r.low
+      tr.push(Math.max(r.high-r.low,Math.abs(r.high-prev.close),Math.abs(r.low-prev.close)))
+      plus.push(up>0&&up>down?up:0);minus.push(down>0&&down>up?down:0)
+    }
+    const t=average(tr,n,1/n),p=average(plus,n,1/n),q=average(minus,n,1/n)
+    const di=rows.map((_,i)=>t[i]===undefined?{}:{pdi:t[i]===0?0:100*p[i]/t[i],mdi:t[i]===0?0:100*q[i]/t[i]})
+    // KLineChart 9.8.12 uses n (not m) for the ADX smoother; m is ADXR lag+1.
+    const dx=di.map(x=>x.pdi===undefined?undefined:x.pdi+x.mdi===0?0:100*Math.abs(x.pdi-x.mdi)/(x.pdi+x.mdi))
+    const adx=average(dx,n,1/n)
+    return di.map((x,i)=>({...x,adx:adx[i],adxr:adx[i]===undefined||adx[i-m+1]===undefined?undefined:(adx[i]+adx[i-m+1])/2}))
+  }
+  if (kind === 'kdj') {
+    const [n,m,k]=params
+    let K=50,D=50
+    return rows.map((r,i)=>{
+      if(i+1<n)return {}
+      const w=rows.slice(i-n+1,i+1),hi=Math.max(...w.map(x=>x.high)),lo=Math.min(...w.map(x=>x.low))
+      const rsv=100*(r.close-lo)/(hi===lo?1:hi-lo)
+      K=((m-1)*K+rsv)/m;D=((k-1)*D+K)/k
+      return {k:K,d:D,j:3*K-2*D}
+    })
+  }
+  if (kind === 'vr') {
+    const [n,m]=params
+    const direction=closes.map((v,i)=>Math.sign(v-(closes[i-1]??v)))
+    const u=average(volumes.map((v,i)=>direction[i]>0?v:0),n),d=average(volumes.map((v,i)=>direction[i]<0?v:0),n),f=average(volumes.map((v,i)=>direction[i]===0?v:0),n)
+    const vr=u.map((v,i)=>v===undefined?undefined:d[i]+f[i]/2===0?0:100*(v+f[i]/2)/(d[i]+f[i]/2))
+    const smooth=average(vr,m)
+    return vr.map((v,i)=>({vr:v,maVr:smooth[i]}))
+  }
+  if (kind === 'sar') {
+    // Match existing KLineChart chart convention, including asymmetric reversal AF.
+    const [start,step,max]=params.map(v=>v/100)
+    let af=start,ep=null,up=false,sar=0
+    return rows.map((r,i)=>{
+      const prev=rows[Math.max(0,i-1)]
+      if(up){
+        if(ep===null||ep<r.high){ep=r.high;af=Math.min(af+step,max)}
+        sar+=af*(ep-sar)
+        if(sar>r.low){sar=ep;af=start;ep=null;up=false}
+        else if(sar>Math.min(prev.low,r.low))sar=Math.min(prev.low,r.low)
+      }else{
+        if(ep===null||ep>r.low){ep=r.low;af=Math.min(af+step,max)}
+        sar+=af*(ep-sar)
+        if(sar<r.high){sar=ep;af=0;ep=null;up=true}
+        else if(sar<Math.max(prev.high,r.high))sar=Math.max(prev.high,r.high)
+      }
+      return {sar}
+    })
   }
   if (kind === 'dma') {
     const a=average(closes,params[0]),b=average(closes,params[1])
@@ -213,6 +280,8 @@ export function calculateIndicator(rows, name, params, interval) {
 }
 
 function figures(kind, params) {
+  if (kind === 'sar') return [{key:'sar',title:'SAR: ',type:'circle'}]
+  if (['brar','dmi','kdj','vr'].includes(kind)) return ({brar:['br','ar'],dmi:['pdi','mdi','adx','adxr'],kdj:['k','d','j'],vr:['vr','maVr']})[kind].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'dma'||kind === 'trix') return (kind==='dma'?['dma','ama']:['trix','maTrix']).map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'ao') return [{key:'ao',title:'AO: ',type:'bar',baseValue:0}]
   if (kind === 'bbi') return [{key:'bbi',title:'BBI: ',type:'line'}]

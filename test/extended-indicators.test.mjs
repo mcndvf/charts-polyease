@@ -38,3 +38,21 @@ test('DMA and TRIX seed and gap behavior match explicit calculation',()=>{
  const gap=rows.map((r,i)=>({...r,timestamp:r.timestamp+(i>=2?ms:0)}))
  for(const n of ['DMA','TRIX'])assert.deepEqual(calc(gap,n,[...indicatorDefinitions[n].params],ms).slice(2),calc(gap.slice(2),n,[...indicatorDefinitions[n].params],ms))
 })
+
+test('BRAR DMI KDJ VR SAR hand-calculated chart conventions',()=>{
+ const r=rows
+ const b=calc(r,'BRAR',[2],ms)[1];near(b.ar,100);near(b.br,0);near(calc(r,'BRAR',[2],ms)[2].br,-300)
+ const d=calc(r,'DMI',[2,2],ms);near(d[1].pdi,40);near(d[1].mdi,0);near(d[2].adx,100);near(d[3].adxr,(d[2].adx+d[3].adx)/2)
+ const k=calc(r,'KDJ',[2,3,3],ms)[1];near(k.k,175/3);near(k.d,(100+175/3)/3);near(k.j,3*k.k-2*k.d)
+ const v=calc(r,'VR',[2,2],ms);near(v[1].vr,500);near(v[2].vr,0);near(v[2].maVr,250)
+ const s=calc(r,'SAR',[2,2,20],ms);near(s[0].sar,9);near(s[1].sar,9);near(s[2].sar,9.24)
+})
+test('remaining migrated indicators reset at gaps and preserve all prefixes',()=>{
+ const input=Array.from({length:100},(_,i)=>{const c=100+Math.sin(i/3)*5+i*.1;return{timestamp:i*ms+(i>=50?ms:0),open:c,close:c,high:c+1,low:c-1,volume:i+1}})
+ for(const n of ['BRAR','DMI','KDJ','VR','SAR']){
+  const all=calc(input,n,undefined,ms)
+  assert.deepEqual(all.slice(50),calc(input.slice(50),n,undefined,ms),n)
+  for(let i=1;i<=input.length;i++)assert.deepEqual(calc(input.slice(0,i),n,undefined,ms).at(-1),all[i-1],n)
+ }
+ assert.throws(()=>calc(rows,'SAR',[2,2,101],ms))
+})
