@@ -1,3 +1,4 @@
+import {createReferenceArchive,startArchivePoll} from './reference-archive.mjs';
 import {createPlanner} from './ai-plan.mjs';
 import {createSecGateway} from './sec-gateway.mjs';
 import {createServer} from 'node:http';
@@ -42,7 +43,7 @@ export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,en
  return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
 }
 export function createGatewayServer(options){
- const planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),server=createServer(async(req,res)=>{
+ const planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),archive=options?.archiveEnabled?createReferenceArchive({database:options.database}):null,poll=archive?startArchivePoll(archive,gateway.rates):null,server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
   if(req.url==='/gateway/ai/plan'){
@@ -52,7 +53,11 @@ export function createGatewayServer(options){
     try{const q=JSON.parse(body);if(!q||Object.keys(q).length!==1)throw Error('invalid_question');return send(200,await planner(q.question))}catch(e){return send(e.message==='ai_busy'?429:400,{error:['ai_busy','invalid_question','ai_disabled'].includes(e.message)?e.message:'ai_unavailable'})}
   }
   if(req.method!=='GET')return send(405,{error:'GET only'});
-  if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats()});
+  if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats(),archive:archive?.stats()??null});
+  if(req.url==='/gateway/archive/status')return send(200,archive?.stats()??{disabled:true});
+  const archiveMatch=/^\/gateway\/archive\/(USD|CAD|GBP|JPY|CHF|AUD|CNY)\?asof=(\d{1,16})$/.exec(req.url??'');
+  if(archiveMatch){try{const x=archive?.asOf(archiveMatch[1],Number(archiveMatch[2]));if(!x)return send(404,{error:'No snapshot available at that time'});res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'X-Captured-At':new Date(x.captured).toISOString()});res.end(x.raw)}catch{return send(400,{error:'Invalid archive request'})}return}
+
   const secMatch=/^\/gateway\/sec\/(\d{10})$/.exec(req.url??'');
   if(secMatch){try{const x=await sec.facts(secMatch[1]);res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','X-Source':'SEC EDGAR','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=300'});res.end(x.raw)}catch{send(503,{error:'SEC Company Facts unavailable'})}return}
 
@@ -60,10 +65,10 @@ export function createGatewayServer(options){
   if(!match)return send(404,{error:'Unsupported or unauthorized source'});
   try{const x=await gateway.rates(match[1]);res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=60'});res.end(x.raw)}catch(e){send(503,{error:'ECB reference data unavailable'})}
  });
- server.requestTimeout=20000;server.headersTimeout=10000;server.on('close',()=>{gateway.close();sec.close()});return server
+ server.requestTimeout=20000;server.headersTimeout=10000;server.on('close',()=>{poll?.close();archive?.close();gateway.close();sec.close()});return server
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1',secEnabled:process.env.CHARTS_SEC_ENABLED==='1',secUserAgent:process.env.CHARTS_SEC_USER_AGENT,aiEnabled:process.env.CHARTS_AI_ENABLED==='1',publicOrigin:process.env.CHARTS_GATEWAY_PUBLIC_ORIGIN});
+ const server=createGatewayServer({database:process.env.CHARTS_GATEWAY_DB||'charts-gateway.sqlite',enabled:process.env.CHARTS_ECB_ENABLED==='1',secEnabled:process.env.CHARTS_SEC_ENABLED==='1',secUserAgent:process.env.CHARTS_SEC_USER_AGENT,archiveEnabled:process.env.CHARTS_ECB_ARCHIVE_ENABLED==='1',aiEnabled:process.env.CHARTS_AI_ENABLED==='1',publicOrigin:process.env.CHARTS_GATEWAY_PUBLIC_ORIGIN});
  server.listen(Number(process.env.CHARTS_GATEWAY_PORT||8797),'127.0.0.1',()=>console.log('ECB gateway listening'));
 }
 
