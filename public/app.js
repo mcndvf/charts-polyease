@@ -5,6 +5,7 @@ import {
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
+import { workspaceKey } from './workspace.mjs'
 
 const $ = id => document.getElementById(id)
 const API = 'https://api.hyperliquid.xyz/info'
@@ -19,7 +20,7 @@ const defaultPane = () => ({
 })
 
 let saved
-try { saved = JSON.parse(localStorage.getItem('charts-v1') || 'null') } catch {}
+try { saved = JSON.parse(localStorage.getItem(workspaceKey) || 'null') } catch {}
 const state = {
   layout: 1, watch: [...seedCoins], panes: [defaultPane()], theme: 'dark',
   syncSymbol: true, syncPeriod: false, syncCursor: false, syncRange: false,
@@ -48,7 +49,7 @@ let aligningRange = false
 let cursor
 
 function persist() {
-  try { localStorage.setItem('charts-v1', JSON.stringify(state)) } catch {
+  try { localStorage.setItem(workspaceKey, JSON.stringify(state)) } catch {
     notice('无法保存到此浏览器', true)
   }
 }
@@ -658,6 +659,12 @@ setInterval(() => {
   if (socket?.readyState === 1) socket.send(JSON.stringify({ method: 'ping' }))
 }, 30_000)
 addEventListener('pagehide', flushDrawings)
+if ($('account-link')) {
+  $('account-link').addEventListener('click', flushDrawings)
+  addEventListener('pageshow', event => {
+    if (event.persisted && localStorage.getItem(workspaceKey) !== JSON.stringify(state)) location.reload()
+  })
+}
 
 document.body.classList.toggle('light', state.theme === 'light')
 watchRender()

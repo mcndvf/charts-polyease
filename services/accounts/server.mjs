@@ -1,0 +1,255 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { createServer as httpServer } from 'node:http'
+import { createServer as httpsServer } from 'node:https'
+import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
+import { openStore } from './store.mjs'
+
+const bind = '127.0.0.1'
+const apiPath = '/account/api/'
+const defaultTTL = 12 * 60 * 60 * 1000
+const derive = promisify(scrypt)
+const hashPassword = (password, salt) => derive(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 })
+const hash = value => createHash('sha256').update(value).digest('base64url')
+const bindingFor = token => hash('session-binding:' + token)
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/
+const dummySalt = randomBytes(16)
+const dummyPassword = randomBytes(64)
+
+const routes = new Map([
+  ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'],
+  ['session', 'GET'], ['workspace', 'GET PUT'],
+])
+const publicFiles = [
+  'app.js', 'style.css', 'chart-behavior.mjs', 'market.mjs', 'indicators.mjs',
+  'workspace.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
+  'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
+  'research/index.html', 'research/app.mjs', 'research/engine.mjs', 'research/style.css',
+  'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
+]
+const files = new Map(publicFiles.map(path => [
+  '/' + path.replace(/\/index\.html$/, '/'), new URL('../../public/' + path, import.meta.url),
+]))
+files.set('/', new URL('../../public/index.html', import.meta.url))
+files.set('/account/', new URL('./index.html', import.meta.url))
+files.set('/account/app.mjs', new URL('./app.mjs', import.meta.url))
+
+function limiter(windowMs, cap) {
+  const counts = new Map()
+  let until
+  return (key, limit, now) => {
+    if (until === undefined || now >= until) {
+      counts.clear()
+      until = now + windowMs
+    }
+    const count = counts.get(key) ?? 0
+    if (count >= limit || (!count && counts.size >= cap)) return false
+    counts.set(key, count + 1)
+    return true
+  }
+}
+
+function respond(res, status, body, headers) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers })
+  res.end(JSON.stringify(body))
+}
+
+function failure(res, status, error, headers) {
+  respond(res, status, { error }, headers)
+}
+
+async function readJSON(req, limit) {
+  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    throw { status: 415, code: 'expected_json' }
+  }
+  if (Number(req.headers['content-length']) > limit) throw { status: 413, code: 'payload_too_large' }
+  let size = 0
+  const chunks = []
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length
+    if (size > limit) throw { status: 413, code: 'payload_too_large' }
+    chunks.push(chunk)
+  }
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)))
+  } catch {
+    throw { status: 400, code: 'invalid_json' }
+  }
+}
+
+function keys(body, expected) {
+  return body && typeof body === 'object' && !Array.isArray(body) &&
+    Object.keys(body).length === expected.length && expected.every(key => Object.hasOwn(body, key))
+}
+
+function sessionToken(req, cookieName) {
+  const values = req.headers.cookie?.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(cookieName + '=')) ?? []
+  const token = values.length === 1 ? values[0].slice(cookieName.length + 1) : ''
+  return tokenPattern.test(token) ? token : null
+}
+
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now }) {
+  const { host, protocol } = new URL(origin)
+  const secure = protocol === 'https:'
+  const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
+  const store = openStore(database)
+  const apiLimit = limiter(60_000, 4096)
+  const authLimit = limiter(15 * 60_000, 4096)
+  let hashing = 0
+  const cookie = (value, age) =>
+    `${cookieName}=${value}; Path=${apiPath}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
+
+  async function authenticate(req, res, route, ip) {
+    if (!authLimit('ip:' + ip, 30, now()) || hashing >= 4) return failure(res, 429, 'rate_limited')
+    const body = await readJSON(req, 2048)
+    const { username, password } = body ?? {}
+    if (!keys(body, ['username', 'password']) ||
+        typeof username !== 'string' || !/^[A-Za-z0-9_.-]{3,32}$/.test(username) ||
+        typeof password !== 'string' || [...password].length < 12 || Buffer.byteLength(password) > 256) {
+      return failure(res, 400, 'invalid_credentials')
+    }
+    const name = username.toLowerCase()
+    if (!authLimit('name:' + name, 8, now()) || hashing >= 4) return failure(res, 429, 'rate_limited')
+    const registering = route === 'register'
+    const account = registering ? undefined : store.account(name)
+    const salt = registering ? randomBytes(16) : account?.salt ?? dummySalt
+    hashing++
+    let passwordHash
+    try {
+      passwordHash = await hashPassword(password, salt)
+    } finally {
+      hashing--
+    }
+    let accountId
+    if (registering) {
+      accountId = store.register(name, salt, passwordHash)
+      if (accountId === null) return failure(res, 409, 'username_unavailable')
+    } else {
+      const matches = timingSafeEqual(passwordHash, account?.password ?? dummyPassword)
+      if (!account || !matches) return failure(res, 401, 'invalid_credentials')
+      accountId = account.id
+    }
+
+    const previous = sessionToken(req, cookieName)
+    if (previous) store.endSession(hash(previous))
+    const token = randomBytes(32).toString('base64url')
+    store.startSession(hash(token), accountId, now(), sessionTTL)
+    respond(res, registering ? 201 : 200, { username: name, binding: bindingFor(token) }, {
+      'Set-Cookie': cookie(token, Math.ceil(sessionTTL / 1000)),
+    })
+  }
+
+  async function handle(req, res) {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('X-Frame-Options', 'DENY')
+    if (req.headers.host !== host || req.headersDistinct.host?.length !== 1) {
+      return failure(res, 403, 'invalid_host', { Connection: 'close' })
+    }
+    const path = req.url
+    const route = path.startsWith(apiPath) ? path.slice(apiPath.length) : ''
+    const methods = routes.get(route)
+    if (!methods) {
+      const file = req.method === 'GET' && files.get(path)
+      if (!file) return failure(res, 404, 'not_found')
+      const extension = file.pathname.split('.').at(-1)
+      const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' }[extension]
+      let content = await readFile(file)
+      if (path === '/') {
+        content = content.toString().replace('</nav>', '  <a id="account-link" href="/account/">账户与同步</a>\n  </nav>')
+      }
+      if (path.startsWith('/account/')) {
+        res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      }
+      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
+      return res.end(content)
+    }
+    if (!methods.split(' ').includes(req.method)) return failure(res, 405, 'method_not_allowed', { Allow: methods.replace(' ', ', ') })
+    if ((req.method !== 'GET' || req.headers.origin !== undefined) && req.headers.origin !== origin) {
+      return failure(res, 403, 'invalid_origin', { Connection: 'close' })
+    }
+    const ip = req.socket.remoteAddress
+    if (!apiLimit('ip:' + ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
+    if (route === 'register' || route === 'login') return authenticate(req, res, route, ip)
+
+    const token = sessionToken(req, cookieName)
+    const account = token && store.session(hash(token), now())
+    if (!account) return failure(res, 401, 'sign_in_required')
+    if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
+    const binding = bindingFor(token)
+    if (route === 'session') return respond(res, 200, { username: account.username, binding })
+    // Bind an open page to its session, even if another tab changes the cookie.
+    if (req.headers['x-charts-session'] !== binding) return failure(res, 403, 'session_changed')
+    if (route === 'logout') {
+      store.endSession(hash(token))
+      return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
+    }
+    if (req.method === 'GET') return respond(res, 200, store.workspace(account.id))
+
+    const body = await readJSON(req, workspaceLimit + 1024)
+    if (!keys(body, ['revision', 'workspace']) || !Number.isSafeInteger(body.revision) || body.revision < 0 ||
+        body.revision === Number.MAX_SAFE_INTEGER) return failure(res, 400, 'invalid_revision')
+    let json
+    try {
+      json = workspaceJSON(body.workspace)
+    } catch (error) {
+      return failure(res, error.message === 'workspace_too_large' ? 413 : 400, error.message)
+    }
+    if (!store.session(hash(token), now())) return failure(res, 401, 'sign_in_required')
+    const result = store.save(account.id, body.revision, json)
+    if (Object.hasOwn(result, 'currentRevision')) return respond(res, 409, { error: 'revision_conflict', ...result })
+    respond(res, 200, result)
+  }
+
+  const listener = (req, res) =>
+    handle(req, res).catch(error => {
+      if (res.destroyed) return
+      if (error.status) return failure(res, error.status, error.code, { Connection: 'close' })
+      console.error('Account service request failed:', error)
+      failure(res, 500, 'server_error', { Connection: 'close' })
+    })
+  return { listener, close: store.close }
+}
+
+export async function startAccounts({
+  port = 8789, database = 'charts-accounts.sqlite', tls, production = process.env.NODE_ENV === 'production',
+} = {}) {
+  if (production && !tls) throw new Error('Production account service requires HTTPS.')
+  const options = { maxHeaderSize: 8192, requestTimeout: 15_000, headersTimeout: 10_000 }
+  const server = tls ? httpsServer({ ...tls, ...options }) : httpServer(options)
+  server.setTimeout(15_000, socket => socket.destroy())
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, bind, resolve)
+  })
+  const origin = new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
+  try {
+    const { listener, close } = createAccountsHandler({ origin, database })
+    server.on('request', listener)
+    server.once('close', close)
+  } catch (error) {
+    server.close()
+    throw error
+  }
+  return { server, origin }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { CHARTS_ACCOUNTS_PORT, CHARTS_ACCOUNTS_DB, CHARTS_ACCOUNTS_TLS_CERT, CHARTS_ACCOUNTS_TLS_KEY } = process.env
+  if (Boolean(CHARTS_ACCOUNTS_TLS_CERT) !== Boolean(CHARTS_ACCOUNTS_TLS_KEY)) {
+    throw new Error('Configure both CHARTS_ACCOUNTS_TLS_CERT and CHARTS_ACCOUNTS_TLS_KEY.')
+  }
+  const tls = CHARTS_ACCOUNTS_TLS_CERT ? {
+    cert: await readFile(CHARTS_ACCOUNTS_TLS_CERT), key: await readFile(CHARTS_ACCOUNTS_TLS_KEY),
+  } : undefined
+  const { origin } = await startAccounts({
+    port: CHARTS_ACCOUNTS_PORT === undefined ? undefined : Number(CHARTS_ACCOUNTS_PORT),
+    database: CHARTS_ACCOUNTS_DB, tls,
+  })
+  console.log(`Charts account service listening at ${origin}`)
+}

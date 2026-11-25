@@ -2,3 +2,5 @@ node_modules/
 
 charts-alerts.sqlite*
 __pycache__/
+
+charts-accounts.sqlite*
