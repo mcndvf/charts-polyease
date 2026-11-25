@@ -14,3 +14,8 @@ export function frameAt(p,n){if(!Number.isInteger(n)||n<0||n>p.records.length)th
  return{book,trade,context,tradeCount,delta,unknown,received:n?p.records[n-1].received:p.start_ms}
 }
 
+export function segmentIndex(items){
+ const ordered=[...new Map(items.map(x=>[x.hash,x])).values()].sort((a,b)=>a.payload.start_ms-b.payload.start_ms);
+ if(ordered.some(x=>x.payload.source!==ordered[0]?.payload.source))throw Error('不同市场不可混合回放');
+ return ordered.map((x,i)=>({...x,gapMs:i?Math.max(0,x.payload.start_ms-ordered[i-1].payload.end_ms):null,overlap:i?x.payload.start_ms<ordered[i-1].payload.end_ms:false}));
+}
