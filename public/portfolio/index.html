@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Portfolio · PolyEase</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell">
+      <span class="wordmark">PolyEase / Research</span>
+      <nav aria-label="Portfolio sections"><a href="#research">Walk-forward</a><a href="#paper">Paper ledger</a></nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Portfolio</h1>
+      <p>Compare a multi-asset strategy with buy-and-hold using local historical data, or record simulated fills in your browser.</p>
+    </div>
+    <section id="research" class="panel">
+      <h2>Walk-forward research</h2>
+      <form id="research-form">
+        <div class="source">
+          <label>Local OHLCV JSON <input id="history-files" type="file" multiple accept=".json,application/json"></label>
+          <button id="use-fixture" class="secondary" type="button">Use synthetic fixture</button>
+        </div>
+        <p id="source-status" role="status"></p>
+        <details>
+          <summary>File format and methodology</summary>
+          <p>Upload 2–8 JSON files with one asset each, or one bundle with an <code>assets</code> array and optional <code>capturedAt</code> in Unix milliseconds. Without a capture time, the browser uses the time of import. Up to 5,000 bars per asset and 8 MB total. Assets must share a period and have gap-free, aligned bars. The run uses their common completed history.</p>
+          <pre>{"coin":"BTC","period":"1h","rows":[
+  {"timestamp":1735689600000,"open":100,"high":103,"low":99,"close":102,"volume":14}
+]}</pre>
+          <p>The rolling train window ranks three fixed SMA pairs by ending return. Each window starts in cash, allocated equally across assets. The preceding 21 bars warm the indicators. Signals formed at a bar close fill at the next open inside the same window. Open positions are marked at the final close.</p>
+          <p>The benchmark buys each asset at the first test open with the same fees and slippage. Stops and targets use the slipped entry price. If the open passes a threshold, it fills at the open before slippage. If both thresholds are touched intrabar, the selected policy applies.</p>
+        </details>
+        <div class="fields">
+          <label>Starting capital (USD)<input name="capital" type="number" min="1" max="1000000000000" step="any" value="10000" required></label>
+          <label>Train bars<input name="trainBars" type="number" min="2" max="5000" value="72" required></label>
+          <label>Test bars<input name="testBars" type="number" min="2" max="5000" value="24" required></label>
+          <label>Fee (bps per side)<input name="feeBps" type="number" min="0" max="1000" step="any" value="10" required></label>
+          <label>Slippage (bps per side)<input name="slippageBps" type="number" min="0" max="1000" step="any" value="5" required></label>
+          <label>Stop loss (% · 0 disables)<input name="stopPct" type="number" min="0" step="any" value="0" required></label>
+          <label>Target (% · 0 disables)<input name="targetPct" type="number" min="0" step="any" value="0" required></label>
+          <label>Both exits touched<select name="ambiguity"><option value="reject">Reject run</option><option value="stop-first">Stop first</option><option value="target-first">Target first</option></select></label>
+        </div>
+        <button id="run" type="submit" disabled>Run walk-forward</button>
+        <p id="run-status" role="status"></p>
+      </form>
+      <div id="results" hidden>
+        <h3>Out-of-sample performance</h3>
+        <p id="result-context" class="muted"></p>
+        <div id="metrics" class="metrics"></div>
+        <p class="muted">Mean returns weight each independent test fold equally. Drawdown uses close marks and includes starting capital.</p>
+        <div class="table-scroll"><table>
+          <caption>Test folds</caption>
+          <thead><tr><th>Fold</th><th>Test window (UTC)</th><th>Strategy</th><th>Buy-and-hold</th><th>Strategy drawdown</th><th>Benchmark drawdown</th><th>Closed trades</th><th>Ambiguous bars</th></tr></thead>
+          <tbody id="test-results"></tbody>
+        </table></div>
+        <details><summary>Test results by asset</summary>
+          <div class="table-scroll"><table>
+            <caption>OOS asset results</caption>
+            <thead><tr><th>Fold</th><th>Asset</th><th>Strategy equity</th><th>Benchmark equity</th><th>Cash</th><th>Open units</th><th>Unfilled signal</th></tr></thead>
+            <tbody id="asset-results"></tbody>
+          </table></div>
+        </details>
+        <h3>Training parameter selection</h3>
+        <p class="muted">Highest train return wins. Ties go to the first pair in table order.</p>
+        <div class="table-scroll"><table>
+          <caption>Training folds and candidate returns</caption>
+          <thead><tr><th>Fold</th><th>Train window (UTC)</th><th>Selected SMA</th><th>3 / 8</th><th>5 / 13</th><th>8 / 21</th></tr></thead>
+          <tbody id="train-results"></tbody>
+        </table></div>
+        <details><summary>Snapshot metadata</summary><ul id="snapshots"></ul></details>
+      </div>
+    </section>
+    <section id="paper" class="panel">
+      <h2>Paper ledger</h2>
+      <p class="muted">Manual simulated fills in USD. Cash starts at $10,000. This browser profile stores the ledger locally.</p>
+      <div id="balances" class="metrics"></div>
+      <form id="paper-form">
+        <div class="fields">
+          <label>Asset<input name="coin" maxlength="120" placeholder="BTC" required></label>
+          <label>Side<select name="side"><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
+          <label>Quantity<input name="quantity" type="number" min="0.000000000001" max="1000000000000" step="any" required></label>
+          <label>Fill price (USD)<input name="price" type="number" min="0.000000000001" max="1000000000000" step="any" required></label>
+          <label>Total fill cost (USD)<input name="fee" type="number" min="0" max="1000000000000" step="any" required></label>
+        </div>
+        <button type="submit">Record simulated fill</button>
+        <p id="paper-status" role="status"></p>
+      </form>
+      <h3>Holdings</h3>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Asset</th><th>Quantity</th><th>Cost basis</th><th>Average unit cost</th></tr></thead>
+        <tbody id="holdings"></tbody>
+      </table></div>
+      <h3>Fill history</h3>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Recorded (UTC)</th><th>Asset</th><th>Side</th><th>Quantity</th><th>Price</th><th>Cost</th><th>Cash after fill</th><th>Realized P/L</th></tr></thead>
+        <tbody id="fills"></tbody>
+      </table></div>
+    </section>
+  </main>
+</body>
+</html>
