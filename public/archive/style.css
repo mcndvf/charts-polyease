@@ -1,0 +1,1 @@
+body{overflow:auto}header a{color:#72aaff}section{width:min(1080px,100%);padding:20px;margin:auto;line-height:1.6}#step{width:min(600px,75vw)}#meta{overflow-wrap:anywhere;color:var(--muted)}#metrics{padding:12px;background:var(--panel);white-space:pre-line}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
