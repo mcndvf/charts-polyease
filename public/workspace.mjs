@@ -9,6 +9,7 @@ import {MAX_COMPARISONS} from './chart-compare.mjs'
 import {validChartSpec} from './chart-types.mjs'
 import { intervals, market, isSpotMarket } from './market.mjs'
 import {extensionDefinitions,validExtensionParams} from './indicator-extension.mjs'
+import {validJournal} from './trade-journal.mjs'
 
 export const workspaceKey = 'charts-v1'
 export const workspaceLimit = 256 * 1024
@@ -111,15 +112,16 @@ export function validIndicatorTemplate(items){
 const named=(value,max,validator)=>list(value,max,x=>fields(x,['name','value'])&&typeof x.name==='string'&&x.name.trim()===x.name&&x.name.length>0&&x.name.length<=64&&validator(x.value))&&new Set(value.map(x=>x.name)).size===value.length
 export function validWorkspace(value){
  if(!record(value))return false
- const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,...core}=value
+ const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,tradeJournal,...core}=value
  return validCore(core)&&
+ (tradeJournal===undefined||validJournal(tradeJournal,drawingList))&&
  (indicatorFavorites===undefined||list(indicatorFavorites,indicators.size,x=>indicators.has(x))&&new Set(indicatorFavorites).size===indicatorFavorites.length)&&
  (savedLayouts===undefined||named(savedLayouts,16,validCore))&&
  (chartTemplates===undefined||named(chartTemplates,32,validChartSpec))&&
  (indicatorTemplates===undefined||named(indicatorTemplates,32,validIndicatorTemplate))
 }
 export function coreWorkspace(value){
- const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,...core}=value
+ const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,tradeJournal,...core}=value
  if(!validCore(core))throw Error('invalid_workspace')
  return structuredClone(core)
 }

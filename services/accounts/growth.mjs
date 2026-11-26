@@ -1,5 +1,5 @@
 // Minimal first-party conversion measurements. No IP, fingerprint, signature, wallet address or email in the event table.
-export const browserEvents=new Set(['visit','exposure','click','connected','activated','referral_checked','referral_candidate','referral_claim','wallet_visit'])
+export const browserEvents=new Set(['visit','exposure','click','connected','activated','referral_checked','referral_candidate','referral_claim','wallet_visit','hub_open','hub_tab_overview','hub_tab_trades','hub_tab_review','hub_preview','hub_error','trade_review','journal_save','journal_restore','exec_confirm_open','exec_ok','exec_fail','deeplink_open'])
 export const accountEvents=new Set(['activated','referral_checked','referral_candidate','referral_claim','wallet_visit'])
 export function growthContext(x){return x&&Object.keys(x).length===2&&/^[a-f0-9]{32}$/.test(x.visitor??'')&&['mobile','desktop'].includes(x.device)?x:null}
 export function attachGrowth(db){

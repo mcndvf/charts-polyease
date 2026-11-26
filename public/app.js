@@ -7,8 +7,14 @@ import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
+import {createAccountFeed} from './hl-account.mjs'
+import {parseDeepLink,buildDeepLink} from './deeplink.mjs'
+import {mountAccountHub} from './account-hub.mjs'
+import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
+import {createExchangeSession} from './exchange-session.mjs'
+import {builderConfig} from './hl-exchange.mjs'
 import {mountConnection} from './workspace-connection.mjs'
-import {gt} from './wallet-growth.mjs'
+import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
@@ -45,7 +51,7 @@ import {
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
-import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate } from './workspace.mjs'
+import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList } from './workspace.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 import {normalizeTrades} from './pro/market.mjs'
@@ -175,13 +181,15 @@ let cursor
 let workspaceUX
 let lastObjectContext=null
 let touchObjectProbe=null
-let fillDialogOwner=null,personalConnection=null
-const walletFillFeed=createWalletFillFeed({onChange:()=>{
+let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null
+const fillArchive=createFillArchive()
+const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(!walletFillFeed.active&&fillDialogOwner){$('dialog').close('cancel');fillDialogOwner=null;$('dialogBody').replaceChildren()}
  for(const m of charts){scheduleWalletMarkers(m);if(!walletFillFeed.active)m.walletMarkers?.replaceChildren()}
  if(charts[active])describe(active)
  else personalConnection?.updateTrade()
 }})
+const accountFeed=createAccountFeed({onChange:()=>{if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -1654,7 +1662,7 @@ async function connect() {
     for (const item of meta.universe ?? []) {
       if (!item.isDelisted && typeof item.name === 'string') known.add(item.name)
     }
-    setSelect();void loadMarketCatalog()
+    setSelect();void loadMarketCatalog();deepLinkAfterMeta()
   } catch (error) {
     if (session === connection) notice(uiFormat`标的列表获取失败：${error.message}`, true)
   }
@@ -2800,7 +2808,81 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>walletFillFeed.setWallet(address),getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>{sessionAddress=address;if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+// ---- alert / trade deep link (?coin=&period=&t=&view=) ----
+let deepLinkState=null
+function deepLinkBarUpdate(){
+ const bar=$('deeplink-bar');if(!bar||!deepLinkState)return
+ const p=state.panes[active],pos=accountFeed.positions(p.coin)
+ const text=bar.querySelector('.deeplink-position')
+ text.textContent=pos.length?pos.map(x=>(x.side==='long'?uiText('多'):uiText('空'))+' '+Math.abs(x.size)+' @ '+x.entryPx+' · uPnL '+x.unrealizedPnl).join(' | '):(accountFeed.active?uiText('该市场当前无持仓'):'')
+}
+async function deepLinkShow(view){
+ const link=deepLinkState;if(!link)return
+ const mounted=charts[active],spec=state.panes[active]
+ for(const b of document.querySelectorAll('#deeplink-bar button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===view))
+ if(view==='live'||!link.t){mounted.chart.scrollToRealTime();notice(uiText('已回到当前行情'));return}
+ for(let n=0;n<12;n++){
+  const rows=mounted.chart.getDataList()
+  if(rows.length&&rows[0].timestamp<=link.t)break
+  try{await loadOlder(active)}catch{break}
+ }
+ const rows=mounted.chart.getDataList()
+ const index=containingIndex(rows,link.t,mounted.interval)
+ if(index<0){notice(uiText('触发时刻不在可加载的历史范围内'),true);return}
+ mounted.chart.scrollToDataIndex(index)
+ notice(uiText('已定位触发时刻 ')+utc(rows[index].timestamp))
+}
+function mountDeepLinkBar(link){
+ deepLinkState=link;$('deeplink-bar')?.remove()
+ const bar=document.createElement('div');bar.id='deeplink-bar';bar.className='deeplink-bar';bar.setAttribute('role','group');bar.setAttribute('aria-label',uiText('提醒定位'))
+ const label=document.createElement('span');label.textContent=(link.ref==='trade'?uiText('来自交易复盘'):uiText('来自提醒'))+' · '+(link.t?utc(link.t):'')
+ const mk=(view,text)=>{const b=document.createElement('button');b.type='button';b.dataset.view=view;b.textContent=text;b.onclick=()=>void deepLinkShow(view);return b}
+ const pos=document.createElement('span');pos.className='deeplink-position'
+ const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>{bar.remove();deepLinkState=null}
+ bar.append(label,...(link.t?[mk('trigger',uiText('触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
+ document.body.append(bar);deepLinkBarUpdate()
+}
+async function applyDeepLink(link){
+ if(!link)return
+ const pane=state.panes[active]
+ if(link.coin&&known.has(link.coin))pane.coin=link.coin
+ else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
+ if(link.period){pane.period=link.period;delete pane.customMinutes}
+ render()
+ mountDeepLinkBar(link);recordGrowth('deeplink_open')
+ for(let n=0;n<60&&!charts[active].chart.getDataList().length;n++)await new Promise(r=>setTimeout(r,250))
+ await deepLinkShow(link.view==='live'?'live':'trigger')
+ try{history.replaceState(null,'',location.pathname)}catch{}
+}
+const pendingDeepLink=parseDeepLink(location.search)
+function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkState)return;void applyDeepLink(pendingDeepLink)}
+if(pendingDeepLink)void ensureMarketConnection()
+// ---- account hub: overview / my trades / journal / on-chart execution ----
+const builderMeta=(document.querySelector('meta[name="hl-builder"]')?.content??'').split(':')
+const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1])})
+const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
+let builderOk=false,exchangeSessions=new Map()
+const accountHub=mountAccountHub({
+ t:uiText,accountFeed,fillFeed:walletFillFeed,
+ getJournal:()=>state.tradeJournal??[],
+ setJournal:list=>{state.tradeJournal=list;persist()},
+ validDrawings:validFrozenDrawingList,
+ snapshotDrawings:coin=>{flushDrawings();return structuredClone(state.panes[active].drawingsByMarket[market(coin).id]??[]).map(({id,...d})=>d)},
+ restoreDrawings:(list,coin)=>{const m=charts[active];if(!m||state.panes[active].coin!==coin)return;for(const d of list)m.drawings.add(structuredClone(d));notice(uiText('已恢复当时的绘图'))},
+ reviewTrade:({coin,period,t,id})=>{const lead=(intervals[period]??3600000)*30;applyDeepLink({coin,period,t:Math.max(1e11,t-lead),ref:'trade',id,view:'trigger'})},
+ openCoin:coin=>{if(known.has(coin)){state.panes[active].coin=coin;render()}},
+ getSigner:()=>personalConnection?.signer?.()??null,
+ api:body=>api(body),
+ builder:hubBuilder,builderMaxRate:hubBuilderRate,builderApproved:v=>{if(v!==undefined)builderOk=v;return builderOk},
+ exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
+ previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);accountHubUpdate()},
+ previewState:()=>previewAddr,
+ archive:{enabled:()=>archiveEnabled(),set:on=>setArchiveEnabled(on),clear:()=>fillArchive.clear()},
+ track:name=>{try{recordGrowth?.(name)}catch{}}
+})
+function accountHubUpdate(){accountHub.update()}
+$('account-hub-open')?.addEventListener('click',()=>accountHub.open())
 // Mobile visitors can view public live charts without signing in.
 if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})

@@ -1,0 +1,136 @@
+import {DIRECT_INFO} from './market-transport.mjs'
+import {walletAccounts} from './wallet-fills.mjs'
+// Read-only account state from Hyperliquid public info endpoints, fetched directly by the browser.
+// No keys, no signatures, no storage and no relay. Works for any public address.
+const address=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/i.test(x)?x.toLowerCase():null
+const num=x=>(typeof x==='number'||typeof x==='string'&&x.trim()!=='')?Number(x):NaN
+const fin=x=>Number.isFinite(x)?x:null
+export const isAddress=x=>address(x)!==null
+export const normalizeAddress=address
+export function normalizePerpState(account,raw,dex=''){
+ if(!raw||typeof raw!=='object'||!Array.isArray(raw.assetPositions))throw Error('invalid_account_state')
+ const m=raw.marginSummary??{},positions=[]
+ for(const row of raw.assetPositions){
+  const p=row?.position,size=num(p?.szi)
+  if(typeof p?.coin!=='string'||!p.coin||!Number.isFinite(size)||size===0)continue
+  const lev=p.leverage&&typeof p.leverage==='object'?{type:p.leverage.type==='isolated'?'isolated':'cross',value:fin(num(p.leverage.value))}:null
+  positions.push({account:account.address,name:account.name,dex,coin:p.coin,size,side:size>0?'long':'short',entryPx:fin(num(p.entryPx)),positionValue:fin(num(p.positionValue)),
+   unrealizedPnl:fin(num(p.unrealizedPnl)),roe:fin(num(p.returnOnEquity)),liquidationPx:p.liquidationPx==null?null:fin(num(p.liquidationPx)),marginUsed:fin(num(p.marginUsed)),
+   leverage:lev,fundingSinceOpen:fin(num(p.cumFunding?.sinceOpen))})
+ }
+ return {accountValue:fin(num(m.accountValue)),notional:fin(num(m.totalNtlPos)),marginUsed:fin(num(m.totalMarginUsed)),withdrawable:fin(num(raw.withdrawable)),positions}
+}
+export function normalizeSpotBalances(raw){
+ if(!raw||typeof raw!=='object'||!Array.isArray(raw.balances))throw Error('invalid_spot_state')
+ return raw.balances.map(b=>({coin:typeof b?.coin==='string'?b.coin.slice(0,40):'',total:num(b?.total),hold:num(b?.hold)||0})).filter(b=>b.coin&&Number.isFinite(b.total)&&b.total!==0)
+}
+export function normalizeOrders(account,raw,dex=''){
+ if(!Array.isArray(raw))throw Error('invalid_orders')
+ const out=[]
+ for(const o of raw){
+  const price=num(o?.limitPx),size=num(o?.sz),oid=o?.oid
+  if(typeof o?.coin!=='string'||!['B','A'].includes(o.side)||!Number.isFinite(size)||!(Number.isSafeInteger(oid)&&oid>=0))continue
+  out.push({account:account.address,name:account.name,dex,coin:o.coin,side:o.side,price:fin(price),size,oid,time:fin(num(o.timestamp)),orderType:typeof o.orderType==='string'?o.orderType.slice(0,40):'',
+   trigger:o.isTrigger===true,triggerPx:o.isTrigger===true?fin(num(o.triggerPx)):null,triggerCondition:typeof o.triggerCondition==='string'?o.triggerCondition.slice(0,80):'',
+   reduceOnly:o.reduceOnly===true,positionTpsl:o.isPositionTpsl===true})
+ }
+ return out
+}
+export function normalizeFunding(account,raw){
+ if(!Array.isArray(raw))throw Error('invalid_funding')
+ const out=[]
+ for(const e of raw){
+  const time=num(e?.time),usdc=num(e?.delta?.usdc)
+  if(e?.delta?.type!=='funding'||typeof e.delta.coin!=='string'||!Number.isSafeInteger(time)||!Number.isFinite(usdc))continue
+  out.push({account:account.address,coin:e.delta.coin,time,usdc,rate:fin(num(e.delta.fundingRate))})
+ }
+ return out
+}
+export function summarizeAccounts(list){
+ let equity=0,pnl=0,notional=0,positions=0,known=false
+ for(const a of list){if(a.summary?.accountValue!=null){equity+=a.summary.accountValue;known=true}for(const p of a.positions??[]){positions++;pnl+=p.unrealizedPnl??0;notional+=Math.abs(p.positionValue??0)}}
+ return {equity:known?equity:null,unrealizedPnl:pnl,notional,positions}
+}
+export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null}={}){
+ let master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0,version=0
+ let funding=new Map(),fundingFrom={},fundingAt=new Map(),fundingCursor=new Map()
+ const publish=()=>{version++;onChange()}
+ const schedule=ms=>{clearTimeout(timer);if(master)timer=setTimeout(()=>void run(),Math.max(0,ms))}
+ async function query(body,weight,signal){
+  const t=now();spent=spent.filter(x=>t-x.at<60000)
+  if(t<cooldownUntil||spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
+  const debit={at:t,weight};spent.push(debit)
+  const r=await fetcher(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'})
+  if(r.status===429){cooldownUntil=now()+60000;throw Error('rate_limited')}
+  if(!r.ok)throw Error('account_data_unavailable')
+  const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
+  return raw
+ }
+ const fresh=a=>({...a,summary:null,positions:[],spot:[],orders:[],at:0,ordersAt:0,retry:0,error:false})
+ async function refreshState(a,signal,gen){
+  const perp=normalizePerpState(a,await query({type:'clearinghouseState',user:a.address},2,signal),'');if(gen!==epoch)return false
+  let xyz=null;try{xyz=normalizePerpState(a,await query({type:'clearinghouseState',user:a.address,dex:'xyz'},2,signal),'xyz')}catch(e){if(e.message==='budget_wait'||e.message==='rate_limited')throw e}
+  const spot=normalizeSpotBalances(await query({type:'spotClearinghouseState',user:a.address},2,signal));if(gen!==epoch)return false
+  a.summary={accountValue:perp.accountValue,notional:perp.notional,marginUsed:perp.marginUsed,withdrawable:perp.withdrawable,xyzAccountValue:xyz?.accountValue??null}
+  a.positions=[...perp.positions,...(xyz?.positions??[])];a.spot=spot;a.at=now();a.error=false;a.retry=0
+  return true
+ }
+ async function refreshOrders(a,signal,gen){
+  const due=a.positions.length?ordersMs:idleOrdersMs
+  if(a.ordersAt&&now()-a.ordersAt<due)return
+  const orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address},20,signal),'');if(gen!==epoch)return
+  if(a.positions.some(p=>p.dex==='xyz')){try{orders.push(...normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex:'xyz'},20,signal),'xyz'))}catch(e){if(e.message==='budget_wait'||e.message==='rate_limited')throw e}}
+  a.orders=orders;a.ordersAt=now()
+ }
+ async function refreshFunding(a,signal,gen){
+  const from=fundingStart(a.address)
+  if(from===null||from===undefined)return
+  if(fundingAt.has(a.address)&&now()-fundingAt.get(a.address)<fundingMs&&fundingFrom[a.address]!==undefined&&fundingFrom[a.address]<=from)return
+  let start=fundingCursor.get(a.address)??Math.max(0,from-3600000),pages=0
+  while(pages++<20){
+   const raw=await query({type:'userFunding',user:a.address,startTime:start,endTime:now()},20,signal);if(gen!==epoch)return
+   const rows=normalizeFunding(a,raw)
+   for(const e of rows)funding.set(a.address+':'+e.coin+':'+e.time,e)
+   if(fundingFrom[a.address]===undefined)fundingFrom[a.address]=Math.max(0,from-3600000)
+   if(raw.length<500){fundingCursor.set(a.address,Math.max(start,(rows.at(-1)?.time??start)+1));break}
+   start=Math.max(start+1,(rows.at(-1)?.time??start)+1);fundingCursor.set(a.address,start)
+  }
+  fundingAt.set(a.address,now())
+ }
+ async function run(){
+  if(!master||running)return
+  const gen=epoch,signal=controller.signal;running=true
+  try{
+   if(!catalogAt||now()-catalogAt>=discoveryMs){
+    try{
+     const found=walletAccounts(master,await query({type:'subAccounts',user:master},20,signal));if(gen!==epoch)return
+     const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?{...prior,...a}:fresh(a))}
+     accounts=next;catalogAt=now();catalogError=false;publish()
+    }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;catalogError=true;catalogAt=now()-discoveryMs+pollMs;publish()}
+   }
+   for(const a of [...accounts.values()].filter(x=>now()>=x.retry&&(!x.at||now()-x.at>=pollMs)).sort((x,y)=>x.at-y.at)){
+    if(gen!==epoch)return
+    try{
+     if(!await refreshState(a,signal,gen))return
+     await refreshOrders(a,signal,gen).catch(e=>{if(['budget_wait','rate_limited'].includes(e.message))throw e;a.ordersError=true})
+     await refreshFunding(a,signal,gen).catch(e=>{if(['budget_wait','rate_limited'].includes(e.message))throw e})
+     publish()
+    }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;a.error=true;a.retry=now()+pollMs;publish();if(e.message==='rate_limited')break}
+   }
+   schedule(Math.min(pollMs,5000))
+  }catch(e){if(gen===epoch)schedule(5000)}
+  finally{running=false;if(gen!==epoch&&master)schedule(0)}
+ }
+ function setWallet(next){
+  next=address(next);if(next===master)return
+  ++epoch;clearTimeout(timer);controller?.abort();master=next;accounts=new Map();catalogAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
+  if(master)accounts.set(master,fresh({address:master,name:null}))
+  publish();if(master){controller=new AbortController();schedule(0)}
+ }
+ const list=()=>[...accounts.values()]
+ return {setWallet,close:()=>setWallet(null),refresh(){for(const a of accounts.values()){a.at=0;a.ordersAt=0}fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+  accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
+  funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
+  status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,catalogError,discoveryPending:!!master&&!catalogAt,
+   syncedAt:synced.length===accounts.size&&synced.length?Math.min(...synced.map(a=>a.at)):null}}}
+}

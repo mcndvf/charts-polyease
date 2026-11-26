@@ -153,5 +153,6 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  void restore()
  addEventListener('pageshow',e=>{if(e.persisted)void restore()})
  addEventListener('focus',()=>{void restore()})
- return {update(){if(dialog.open&&!busy)paint()},updateTrade}
+ async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider?{provider,address:s.address}:null}
+ return {update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
 }

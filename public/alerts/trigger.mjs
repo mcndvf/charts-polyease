@@ -1,6 +1,7 @@
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {verifyEvidence} from './evidence.mjs';
+import {buildDeepLink} from '../deeplink.mjs';
 import {registerSharedIndicators,chartIndicator} from '../indicators.mjs';
 const $=id=>document.getElementById(id);let chart,event;
 try{
@@ -24,6 +25,7 @@ try{
  chart.scrollToRealTime();
  $('status').textContent=x.verified?uiText('冻结证据及触发条件校验通过'):x.reason+uiText('；仅显示冻结行情与原始记录');
  $('download').disabled=false;
+ for(const [view,label] of [['trigger','在主图中打开触发时刻'],['live','在主图中查看当前行情']]){const a=document.createElement('a');a.href=buildDeepLink({coin:e.sourceIdentity,period:e.rule.period,t:e.barTimestamp,ref:'alert',id:event.id,view});a.textContent=uiText(label);a.className='deeplink';$('status').after(a)}
 }catch(e){$('status').textContent=e.message;if(chart)klinecharts.dispose($('trigger-chart'));chart=null}
 $('download').onclick=()=>{if(!event)return;const url=URL.createObjectURL(new Blob([JSON.stringify(event,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='alert-trigger-evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 addEventListener('resize',()=>chart?.resize());

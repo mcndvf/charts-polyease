@@ -1,0 +1,188 @@
+import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes} from './trade-ledger.mjs'
+import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
+import {isAddress,normalizeAddress} from './hl-account.mjs'
+import {planClose,planTpsl,planCancel,assetsFromMeta,describeIntent,executeIntent} from './hl-exchange.mjs'
+
+const h=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v===true?'':v)}e.append(...kids.flat().filter(x=>x!==null&&x!==undefined&&x!==false));return e}
+const n=(x,d=2)=>x===null||x===undefined||!Number.isFinite(x)?'–':Math.abs(x)>=1000?x.toLocaleString(undefined,{maximumFractionDigits:d}):String(Number(x.toFixed(d+2)))
+const signed=(x,d=2)=>x===null||x===undefined||!Number.isFinite(x)?'–':(x>0?'+':'')+n(x,d)
+const cls=x=>x>0?'pos':x<0?'neg':''
+const day=ms=>new Date(ms).toISOString().slice(0,10),stamp=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+'Z'
+const short=a=>a.slice(0,6)+'…'+a.slice(-4)
+const acct=(t,x)=>x.name===null||x.name===undefined?t('主账户'):(x.name||t('子账户'))+' · '+short(x.address??x.account)
+
+export function mountAccountHub(deps){
+ const {t,accountFeed,fillFeed,getJournal,setJournal,validDrawings,snapshotDrawings,restoreDrawings,reviewTrade,openCoin,getSigner,api,builder,track=()=>{},previewAddress,previewState,archive}=deps
+ const dialog=h('dialog',{id:'account-hub',class:'account-hub','aria-label':t('账户与交易')})
+ const body=h('div',{class:'hub-body'})
+ let tab='overview',tagFilter='',expanded=new Set(),message='',exec=null,assets=null
+ const say=(m,err=false)=>{message=m;render();if(err)track('hub_error')}
+ const tabs=[['overview',t('账户总览')],['trades',t('我的交易')],['review',t('复盘标签')]]
+ const nav=h('div',{class:'hub-tabs',role:'tablist'},...tabs.map(([id,label])=>h('button',{type:'button',role:'tab','data-tab':id,onclick:()=>{tab=id;track('hub_tab_'+id);render()}},label)),h('button',{type:'button',class:'hub-close','aria-label':t('关闭'),onclick:()=>dialog.close()},'×'))
+ dialog.append(nav,body)
+ document.body.append(dialog)
+
+ function trades(){const f=fillFeed.all?.()??[];return buildTrades(f,{funding:accountFeed.funding(),fundingFrom:accountFeed.fundingFrom()}).trades.sort((a,b)=>(b.closedAt??Infinity)-(a.closedAt??Infinity)||b.openedAt-a.openedAt)}
+
+ // ---- overview (P0)
+ function statusLine(){
+  const s=accountFeed.status(),cov=fillFeed.coverage?.()??[]
+  const synced=s.syncedAt?t('已同步到')+' '+new Date(s.syncedAt).toTimeString().slice(0,5):t('同步中…')
+  const from=cov.filter(c=>c.from).map(c=>c.from).sort((a,b)=>a-b)[0]
+  const partial=cov.some(c=>c.partial)
+  return h('p',{class:'hub-status'},synced+' · '+(from?t('成交覆盖自')+' '+day(from)+(partial?' ('+t('仅交易所保留的最近 10,000 笔')+')':''):t('暂无成交')),s.errors?' · '+t('部分账户读取失败，稍后重试'):'')
+ }
+ function previewBox(){
+  const p=previewState()
+  const input=h('input',{type:'text',placeholder:'0x…',autocomplete:'off','aria-label':t('只读预览钱包地址'),maxlength:'42',value:p??''})
+  const go=h('button',{type:'button',onclick:()=>{const a=normalizeAddress(input.value.trim());if(!a)return say(t('地址格式不正确'),true);previewAddress(a);track('hub_preview');say(t('只读预览已开启，不计入已登录账户'))}},t('只读预览'))
+  const off=p?h('button',{type:'button',onclick:()=>{previewAddress(null);say('')}},t('退出预览')):null
+  return h('div',{class:'hub-preview'},input,go,off,p?h('p',{class:'hub-note'},t('正在预览')+' '+short(p)+' · '+t('仅读取公开数据，不能下单，也不计入你的账户')):null)
+ }
+ const signerAvailable=async()=>{try{return await getSigner()}catch{return null}}
+ function positionRow(a,p){
+  const canAct=!previewState()&&!p.dex
+  return h('tr',{},h('td',{},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},p.coin)),
+   h('td',{class:p.side==='long'?'pos':'neg'},p.side==='long'?t('多'):t('空')),h('td',{},n(Math.abs(p.size),4)),h('td',{},n(p.entryPx,4)),
+   h('td',{class:cls(p.unrealizedPnl)},signed(p.unrealizedPnl)),h('td',{},p.liquidationPx===null?'–':n(p.liquidationPx,4)),
+   h('td',{class:'hub-actions'},canAct?[h('button',{type:'button',onclick:()=>prepare('close',p)},t('平仓')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('止盈止损'))]:null))
+ }
+ function orderRows(a){
+  return a.orders.map(o=>h('li',{},o.coin+' · '+(o.side==='B'?t('买'):t('卖'))+' '+n(o.size,4)+' @ '+(o.trigger?o.triggerCondition||('trigger '+n(o.triggerPx,4)):n(o.price,4))+' · '+(o.positionTpsl?'TP/SL':o.orderType||'Limit')+(o.reduceOnly?' · reduce-only':''),
+   previewState()||o.dex?null:h('button',{type:'button',onclick:()=>prepare('cancel',o)},t('撤单'))))
+ }
+ function overview(){
+  const sum=accountFeed.summary(),list=accountFeed.accounts()
+  const out=[statusLine(),previewBox()]
+  if(!accountFeed.active)return [...out,h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。'))]
+  out.push(h('div',{class:'hub-summary'},h('span',{},t('权益')+' '+n(sum.equity)),h('span',{class:cls(sum.unrealizedPnl)},t('未实现盈亏')+' '+signed(sum.unrealizedPnl)),h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+sum.positions)))
+  for(const a of list){
+   const card=h('section',{class:'hub-account'},h('h3',{},acct(t,a)+(a.error?' ⚠':'')),
+    h('p',{class:'hub-note'},t('权益')+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)+(a.spot.length?' · '+t('现货')+' '+a.spot.map(b=>b.coin+' '+n(b.total,4)).join(', '):'')))
+   card.append(a.positions.length?h('table',{class:'hub-table'},h('thead',{},h('tr',{},...[t('市场'),t('方向'),t('数量'),t('开仓价'),t('未实现盈亏'),t('强平价'),''].map(x=>h('th',{},x)))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.at?t('当前无持仓'):t('读取中…')))
+   if(a.orders.length)card.append(h('h4',{},t('挂单与止盈止损')),h('ul',{class:'hub-orders'},...orderRows(a)))
+   out.push(card)
+  }
+  return out
+ }
+
+ // ---- trades (P1) + journal (P3)
+ function tradeRow(tr,journal){
+  const entry=entryFor(journal,tr),open=expanded.has(tr.id),notes=tradeNotes(tr)
+  const row=h('li',{class:'hub-trade'},
+   h('button',{type:'button',class:'hub-trade-head','aria-expanded':String(open),onclick:()=>{open?expanded.delete(tr.id):expanded.add(tr.id);render()}},
+    h('b',{},tr.coin),' ',h('span',{class:tr.side==='long'?'pos':'neg'},tr.side==='long'?t('多'):t('空')),' · ',stamp(tr.openedAt),tr.status==='open'?' · '+t('持仓中'):'',' · ',h('span',{class:cls(tr.net)},signed(tr.net)),entry?.tags?.length?' · #'+entry.tags.join(' #'):''))
+  if(open){
+   row.append(h('dl',{class:'hub-breakdown'},
+    h('dt',{},t('价格盈亏')),h('dd',{class:cls(tr.pricePnl)},signed(tr.pricePnl)),
+    h('dt',{},t('手续费')),h('dd',{class:cls(-tr.fees)},signed(-tr.fees)),
+    h('dt',{},t('资金费')),h('dd',{class:cls(tr.funding)},tr.fundingKnown?signed(tr.funding):t('未同步')),
+    h('dt',{},t('净盈亏')),h('dd',{class:cls(tr.net)},signed(tr.net)),
+    h('dt',{},t('均价')),h('dd',{},n(tr.avgEntry,4)+' → '+(tr.avgExit?n(tr.avgExit,4):'–')),
+    h('dt',{},t('最大仓位')),h('dd',{},n(tr.maxSize,4)),
+    h('dt',{},t('持仓时长')),h('dd',{},n(tr.holdMs/3600000,1)+' h'),
+    h('dt',{},t('成交笔数')),h('dd',{},String(tr.fillCount))),
+    notes.length?h('p',{class:'hub-note'},notes.map(k=>({'opening-missing':t('开仓记录超出可读取范围'),gap:t('中间有成交缺口'),'funding-unsynced':t('资金费尚未同步完整')})[k]).join(' · ')):null,
+    h('div',{class:'hub-actions'},h('button',{type:'button',onclick:()=>{track('trade_review');dialog.close();reviewTrade({coin:tr.coin,period:reviewPeriod(tr),t:tr.openedAt,id:tr.id})}},t('在图上复盘')),
+     entry?.drawings?.length?h('button',{type:'button',onclick:()=>{dialog.close();openCoin(tr.coin);restoreDrawings(entry.drawings,tr.coin);track('journal_restore')}},t('恢复当时的绘图')):null),
+    journalEditor(tr,entry,journal))
+  }
+  return row
+ }
+ function journalEditor(tr,entry,journal){
+  const note=h('textarea',{maxlength:String(JOURNAL_LIMITS.note),rows:'3','aria-label':t('为什么做这笔'),placeholder:t('为什么做这笔？')},entry?.note??'')
+  const tags=h('input',{type:'text','aria-label':t('标签，逗号分隔'),placeholder:t('标签，逗号分隔'),value:(entry?.tags??[]).join(', ')})
+  const snap=h('input',{type:'checkbox',id:'snap-'+tr.id});const snapLabel=h('label',{for:'snap-'+tr.id},t('保存当前图上的绘图快照'))
+  return h('div',{class:'hub-journal'},note,tags,h('div',{},snap,snapLabel),h('button',{type:'button',onclick:()=>{
+   try{
+    const drawings=snap.checked?snapshotDrawings(tr.coin):entry?.drawings
+    const next=upsertEntry(journal,makeEntry(tr,{note:note.value,tags:tags.value.split(/[,，]/),drawings,period:reviewPeriod(tr)}),validDrawings)
+    setJournal(next);track('journal_save');say(t('已保存笔记'))
+   }catch(e){say(e.message==='journal_full'?t('笔记已满，请先删除旧记录'):t('笔记无效'),true)}
+  }},t('保存笔记')),entry?h('button',{type:'button',onclick:()=>{setJournal(removeEntry(journal,entry.id));say(t('已删除笔记'))}},t('删除笔记')):null)
+ }
+ function tradesTab(){
+  const journal=getJournal(),all=trades(),shown=tagFilter?all.filter(x=>entryFor(journal,x)?.tags.includes(tagFilter)):all,s=summarizeTrades(shown)
+  const cov=fillFeed.coverage?.()??[]
+  const toggle=h('input',{type:'checkbox',id:'archive-opt',checked:archive.enabled()?true:false,onchange:async e=>{archive.set(e.target.checked);if(!e.target.checked)await archive.clear();say(e.target.checked?t('将在本机保存成交历史'):t('已清除本机成交历史'))}})
+  const tagSel=h('select',{'aria-label':t('按标签筛选'),onchange:e=>{tagFilter=e.target.value;render()}},h('option',{value:''},t('全部标签')),...allTags(journal).map(([tag,c])=>h('option',{value:tag,selected:tag===tagFilter},'#'+tag+' ('+c+')')))
+  return [statusLine(),h('div',{class:'hub-summary'},h('span',{},t('交易')+' '+s.count),h('span',{},t('胜')+' '+s.wins+' / '+t('负')+' '+s.losses),h('span',{class:cls(s.net)},t('净盈亏')+' '+signed(s.net)),h('span',{},t('手续费')+' '+n(s.fees)),h('span',{},t('资金费')+' '+signed(s.funding)),s.incomplete?h('span',{class:'hub-note'},s.incomplete+' '+t('笔数据不完整')):null),
+   tagSel,all.length?h('ul',{class:'hub-trades'},...shown.slice(0,200).map(x=>tradeRow(x,journal))):h('p',{},cov.some(c=>c.loading)?t('正在读取成交历史…'):t('暂无成交')),
+   h('p',{class:'hub-note'},h('span',{},toggle),h('label',{for:'archive-opt'},' '+t('在本机保存成交历史（仅存于此浏览器，可随时清除）')))]
+ }
+ function reviewTab(){
+  const journal=getJournal(),all=trades(),tags=allTags(journal)
+  const file=h('input',{type:'file',accept:'application/json','aria-label':t('导入笔记'),onchange:async e=>{const f=e.target.files?.[0];if(!f)return;try{setJournal(importJournal(await f.text(),journal,validDrawings));say(t('已导入笔记'))}catch{say(t('导入失败：文件无效或超出上限'),true)}}})
+  return [h('p',{class:'hub-note'},t('笔记与标签随工作区同步；绘图快照只保存绘图，不保存行情。')),
+   tags.length?h('ul',{class:'hub-tags'},...tags.map(([tag,c])=>{const r=tagReview(journal,all,tag);return h('li',{},h('button',{type:'button',class:'link',onclick:()=>{tagFilter=tag;tab='trades';render()}},'#'+tag),' · '+c+' · '+t('胜率')+' '+(r.closed?Math.round(r.wins/r.closed*100)+'%':'–')+' · '+t('净盈亏')+' '+signed(r.net))})):h('p',{},t('还没有标签。在「我的交易」里为一笔交易写下原因并加标签。')),
+   h('div',{class:'hub-actions'},h('button',{type:'button',onclick:()=>{const a=h('a',{href:URL.createObjectURL(new Blob([exportJournal(journal)],{type:'application/json'})),download:'trade-journal.json'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}},t('导出笔记')),file)]
+ }
+
+ // ---- execution (P4)
+ async function prepare(kind,subject){
+  try{
+   const signer=await signerAvailable();if(!signer)return say(t('请先登录钱包，才能在图上执行'),true)
+   if(!sameAddress(signer.address,accountFeed.master))return say(t('当前钱包与账户不一致'),true)
+   assets??=assetsFromMeta(await api({type:'meta'}))
+   const mids=await api({type:'allMids'}),mark=Number(mids?.[subject.coin])
+   let intent
+   if(kind==='close')intent=await askClose(subject,mark)
+   else if(kind==='tpsl')intent=await askTpsl(subject,mark)
+   else intent=planCancel({orders:[subject],assets})
+   if(!intent)return
+   await confirmIntent(intent,signer)
+  }catch(e){say(errorText(t,e),true)}
+ }
+ const sameAddress=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
+ const ask=(title,fields)=>new Promise(resolve=>{
+  const d=h('dialog',{class:'hub-ask'});const form=h('form',{method:'dialog'},h('h3',{},title),...fields.map(f=>h('label',{},f.label,' ',f.input)),h('div',{class:'hub-actions'},h('button',{value:'ok'},t('下一步')),h('button',{value:'cancel',formnovalidate:true},t('取消'))))
+  d.append(form);document.body.append(d)
+  d.onclose=()=>{const ok=d.returnValue==='ok';d.remove();resolve(ok)}
+  d.showModal()
+ })
+ async function askClose(p,mark){
+  const frac=h('select',{},...[['100','100%'],['50','50%'],['25','25%']].map(([v,l])=>h('option',{value:v},l)))
+  const slip=h('input',{type:'number',min:'0.1',max:'10',step:'0.1',value:'3'})
+  if(!await ask(t('平仓')+' '+p.coin,[{label:t('平仓比例'),input:frac},{label:t('最大滑点 %'),input:slip}]))return null
+  return planClose({position:p,asset:assets[p.coin],mark,fraction:Number(frac.value)/100,slippage:Number(slip.value)/100,builder})
+ }
+ async function askTpsl(p,mark){
+  const tp=h('input',{type:'number',step:'any',min:'0',placeholder:t('留空则不设置')}),sl=h('input',{type:'number',step:'any',min:'0',placeholder:t('留空则不设置')})
+  if(!await ask(t('止盈止损')+' '+p.coin+' · '+t('当前价')+' '+n(mark,4),[{label:t('止盈触发价'),input:tp},{label:t('止损触发价'),input:sl}]))return null
+  return planTpsl({position:p,asset:assets[p.coin],mark,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null,builder})
+ }
+ function confirmIntent(intent,signer){
+  return new Promise(resolve=>{
+   const lines=describeIntent(intent)
+   const labels={account:t('账户'),market:t('市场'),position:t('持仓'),action:t('操作'),'take profit':t('止盈'),'stop loss':t('止损'),note:t('说明'),'builder fee':t('构建者费用')}
+   const status=h('p',{class:'hub-note',role:'status'})
+   const d=h('dialog',{class:'hub-confirm','aria-label':t('确认下单')})
+   const go=h('button',{type:'button'},t('确认并签名发送')),cancel=h('button',{type:'button',onclick:()=>d.close()},t('取消'))
+   d.append(h('h3',{},t('请核对后确认')),h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},labels[k]??k),h('dd',{},String(v))])),
+    h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),status,h('div',{class:'hub-actions'},go,cancel))
+   go.onclick=async()=>{
+    go.disabled=true;status.textContent=t('正在处理…')
+    try{
+     const session=await deps.exchangeSession(signer)
+     if(!session.ready){status.textContent=t('请在钱包中批准一个临时代理密钥（仅用于本次交易，不转移资金）…');await session.approveAgent()}
+     if(intent.summary.builder&&!deps.builderApproved()){status.textContent=t('请在钱包中批准构建者费用上限…');await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});deps.builderApproved(true)}
+     status.textContent=t('正在发送…')
+     const res=await executeIntent(intent,await session.client(),{confirmed:true})
+     track(res.ok?'exec_ok':'exec_fail')
+     if(res.ok){d.close();accountFeed.refresh();say(t('订单已提交，请以账户总览中的实际持仓/挂单为准'))}
+     else{status.textContent=res.errors.join('; ');go.disabled=false}
+    }catch(e){status.textContent=errorText(t,e);go.disabled=false;track('exec_fail')}
+   }
+   d.onclose=()=>{d.remove();resolve()}
+   document.body.append(d);d.showModal();track('exec_confirm_open')
+  })
+ }
+ const errorText=(t,e)=>({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('HIP-3 市场暂只读'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%')})[e?.message]??(String(e?.message??e).slice(0,160))
+
+ function render(){
+  for(const b of nav.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab))
+  const content=tab==='trades'?tradesTab():tab==='review'?reviewTab():overview()
+  body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content)
+ }
+ return {open(initial){if(initial)tab=initial;render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(dialog.open&&!dialog.querySelector(':focus-within textarea,:focus-within input'))render()},isOpen:()=>dialog.open}
+}

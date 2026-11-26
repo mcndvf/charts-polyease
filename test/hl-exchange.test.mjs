@@ -1,0 +1,68 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as v from 'valibot'
+import {OrderRequest} from '@nktkas/hyperliquid/api/exchange'
+import {planClose,planTpsl,planCancel,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
+const sig={r:'0x'+'1'.repeat(64),s:'0x'+'2'.repeat(64),v:27}
+const req=a=>({action:a.action,nonce:Date.now(),signature:sig,...(a.vaultAddress?{vaultAddress:a.vaultAddress}:{})})
+const btc={index:0,szDecimals:5}
+const long={account:'0x'+'a'.repeat(40),name:null,coin:'BTC',size:0.5,dex:''}
+const short={...long,size:-2}
+test('price and size formatting follow exchange rules',()=>{
+  assert.equal(formatPrice(123456.789,5),'123457')
+  assert.equal(formatPrice(1234.5678,5),'1234.6')
+  assert.equal(formatPrice(0.123456789,2),'0.1235')
+  assert.equal(formatSize(0.123456789,5),'0.12345')
+  assert.throws(()=>formatSize(0.000001,5))
+  assert.throws(()=>formatPrice(-1,2))
+})
+test('close plans reduce-only IOC on the right side and validates against SDK schema',()=>{
+  const c=planClose({position:long,asset:btc,mark:60000})
+  const o=c.action.orders[0]
+  assert.equal(o.b,false);assert.equal(o.r,true);assert.equal(o.s,'0.5');assert.deepEqual(o.t,{limit:{tif:'Ioc'}})
+  assert.ok(Number(o.p)<60000)
+  v.parse(OrderRequest,req(c))
+  const s=planClose({position:short,asset:btc,mark:60000,fraction:0.5})
+  assert.equal(s.action.orders[0].b,true);assert.equal(s.action.orders[0].s,'1');assert.ok(Number(s.action.orders[0].p)>60000)
+  v.parse(OrderRequest,req(s))
+})
+test('tp/sl sides, grouping and schema',()=>{
+  const t=planTpsl({position:long,asset:btc,mark:60000,tp:66000,sl:57000})
+  assert.equal(t.action.grouping,'positionTpsl');assert.equal(t.action.orders.length,2)
+  v.parse(OrderRequest,req(t))
+  assert.throws(()=>planTpsl({position:long,asset:btc,mark:60000,tp:59000}),/tp_wrong_side/)
+  assert.throws(()=>planTpsl({position:short,asset:btc,mark:60000,sl:59000}),/sl_wrong_side/)
+  assert.throws(()=>planTpsl({position:long,asset:btc,mark:60000}),/no_trigger/)
+  const s=planTpsl({position:short,asset:btc,mark:60000,tp:55000,sl:63000});v.parse(OrderRequest,req(s))
+})
+test('sub-accounts use vaultAddress, HIP-3 and missing assets are refused',()=>{
+  const sub={...long,name:'bot'}
+  assert.equal(planClose({position:sub,asset:btc,mark:1}).vaultAddress,sub.account)
+  assert.equal(planClose({position:long,asset:btc,mark:1}).vaultAddress,undefined)
+  assert.throws(()=>planClose({position:{...long,dex:'xyz'},asset:btc,mark:1}),/dex_unsupported/)
+  assert.throws(()=>planClose({position:long,asset:null,mark:1}),/asset_unavailable/)
+  assert.throws(()=>planClose({position:long,asset:btc,mark:60000,slippage:0.5}),/invalid_slippage/)
+})
+test('builder fee is opt-in, capped and schema-valid',()=>{
+  assert.equal(builderConfig({}),null)
+  assert.equal(builderConfig({address:'0x'+'B'.repeat(40),fee:101}),null)
+  const b=builderConfig({address:'0x'+'B'.repeat(40),fee:10});assert.deepEqual(b,{b:'0x'+'b'.repeat(40),f:10})
+  v.parse(OrderRequest,req(planClose({position:long,asset:btc,mark:60000,builder:b})))
+})
+test('cancel plan and meta mapping',()=>{
+  const assets=assetsFromMeta({universe:[{name:'BTC',szDecimals:5},{name:'DEAD',szDecimals:1,isDelisted:true},{name:'ETH',szDecimals:4}]})
+  assert.deepEqual(Object.keys(assets),['BTC','ETH']);assert.equal(assets.ETH.index,2)
+  const c=planCancel({orders:[{account:long.account,name:null,coin:'ETH',oid:7}],assets})
+  assert.deepEqual(c.action,{type:'cancel',cancels:[{a:2,o:7}]})
+  assert.throws(()=>planCancel({orders:[{account:'x',coin:'BTC',oid:1},{account:'y',coin:'BTC',oid:2}],assets}),/mixed_accounts/)
+})
+test('executor needs explicit confirmation and reports exchange errors',async()=>{
+  const intent=planClose({position:long,asset:btc,mark:60000})
+  let calls=0
+  const client={order:async()=>{calls++;return {status:'ok',response:{data:{statuses:[{error:'Order could not immediately match'}]}}}}}
+  await assert.rejects(()=>executeIntent(intent,client,{}),/confirmation_required/);assert.equal(calls,0)
+  const r=await executeIntent(intent,client,{confirmed:true})
+  assert.equal(calls,1);assert.equal(r.ok,false);assert.match(r.errors[0],/could not/)
+  assert.equal(parseExchangeResult({status:'err',response:'bad'}).ok,false)
+  assert.ok(describeIntent(intent).length>=3)
+})

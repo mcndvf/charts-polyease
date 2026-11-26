@@ -43,3 +43,37 @@ test('in-flight fills cannot reappear after wallet session changes',async()=>{
  }})
  try{feed.setWallet(master);await until(()=>release);feed.close();release();await wait(30);assert.equal(feed.fills('BTC').length,0)}finally{feed.close()}
 })
+test('first load keeps startPosition and pages back past 2,000 fills until the history runs out',async()=>{
+ const total=4500,all=Array.from({length:total},(_,i)=>({...fill('BTC',i%2?'A':'B',start+i*1000,i+1),startPosition:'0'}))
+ const calls=[]
+ const feed=createWalletFillFeed({pollMs:50,weightLimit:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q.type)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='userFills')return Response.json(all.slice(-2000))
+  return Response.json(all.filter(x=>x.time<=q.endTime).slice(-2000))
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.coverage()[0]?.complete)
+  assert.equal(feed.total(),total);assert.equal(feed.coverage()[0].from,start);assert.equal(feed.coverage()[0].partial,false);assert.equal(feed.fills('BTC')[0].startPosition,0)
+  assert.ok(calls.filter(t=>t==='userFillsByTime').length>=2)
+ }finally{feed.close()}
+})
+test('history stops at the 10,000-fill window and reports partial coverage',async()=>{
+ const all=Array.from({length:12000},(_,i)=>fill('ETH','B',start+i*1000,i+1))
+ const feed=createWalletFillFeed({pollMs:50,weightLimit:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);if(q.type==='subAccounts')return Response.json(null)
+  return Response.json(q.type==='userFills'?all.slice(-2000):all.filter(x=>x.time<=q.endTime).slice(-2000))
+ }})
+ try{feed.setWallet(master);await until(()=>feed.total()>=9990&&!feed.coverage()[0].loading);assert.ok(feed.total()<=10000);assert.equal(feed.coverage()[0].complete,false)}finally{feed.close()}
+})
+test('an opt-in archive restores fills beyond the API window and is written back',async()=>{
+ const stored=new Map(),old=normalizeWalletFill({address:master,name:null},{...fill('ETH','B',start-5e9,99),startPosition:'0'})
+ stored.set(master,[old])
+ const feed=createWalletFillFeed({pollMs:50,archive:{load:async a=>stored.get(a)??[],save:async(a,list)=>{stored.set(a,list)}},fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);return q.type==='subAccounts'?Response.json(null):Response.json([fill('ETH','A',start,1)])
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.total()===2);assert.equal(feed.coverage()[0].archived,1);assert.equal(feed.coverage()[0].from,start-5e9)
+  await until(()=>(stored.get(master)?.length??0)===2)
+ }finally{feed.close()}
+})
