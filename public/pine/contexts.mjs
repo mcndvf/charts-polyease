@@ -15,11 +15,19 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
   if(n.type==='ConditionalExpression')return [...new Set([...read(n.consequent,kind,depth+1),...read(n.alternate,kind,depth+1)])]
   throw Error('Unsupported Pine context selector')
  }
- function walk(n){
+ function walk(n,parent=null){
   if(!n||typeof n!=='object')return
   if(n.type==='CallExpression'&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
    if(n.arguments.length!==3&&(!resin||member(n.callee)!=='request.security'||n.arguments.length<3||n.arguments.slice(3).some(a=>a.type!=='AssignmentExpression'||!(['gaps'].includes(a.left?.name)&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(a.right))||a.left?.name==='lookahead'&&member(a.right)==='barmerge.lookahead_off'))))throw Error('Unsupported Pine request options')
-   for(const symbol of read(n.arguments[0],'symbol'))for(const frame of read(n.arguments[1],'timeframe')){
+   const inherited=(node,kind)=>{
+    if(resin&&parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))){
+     if(!parent[kind])throw Error('Inherited nested selector requires explicit outer context')
+     return [parent[kind]]
+    }
+    return read(node,kind)
+   }
+   const symbols=inherited(n.arguments[0],'symbol'),periods=inherited(n.arguments[1],'timeframe')
+   for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
     if(!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval)throw Error('Pine context unavailable: '+resolved+' '+frame)
     const identity=resin&&coin===baseCoin?market(baseCoin).id:resolved
@@ -28,8 +36,15 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
     specs.set(key,{symbol:identity,coin,period,interval:target})
     if(specs.size>4)throw Error('Pine context limit: four external datasets')
    }
+   if(resin&&member(n.callee)==='request.security'){
+    // Only literal parents (or already-resolved inherited selectors) are
+    // eligible for nested inheritance, matching the guest validator.
+    const exact=(node,kind,values)=>node.type==='Literal'&&typeof node.value==='string'&&node.value!==''||parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))?values[0]:null
+    walk(n.arguments[2],{symbol:exact(n.arguments[0],'symbol',symbols),timeframe:exact(n.arguments[1],'timeframe',periods)})
+    return
+   }
   }
-  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>walk(x,parent));else if(v&&typeof v==='object')walk(v,parent)
  }
  for(const stmt of body){
   const fn=member(stmt.init?.callee)

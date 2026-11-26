@@ -19,7 +19,7 @@ const intrabarFields=new WeakMap()
 Object.defineProperty(globalThis,'__peIntrabarFields',{value:intrabarFields})
 const udtBirth=new WeakMap()
 Object.defineProperty(globalThis,'__peUdtBirth',{value:udtBirth})
-Context.prototype.peTypeObject=function(object,fields){intrabarFields.set(object,new Set(fields));udtBirth.set(object,{...object});return object}
+Context.prototype.peTypeObject=function(object,fields){intrabarFields.set(object,new Set(fields));if(globalThis.__peCaptureUdtBirth)udtBirth.set(object,globalThis.__peCaptureUdtBirth(object));return object}
 
 Context.prototype.peBarState=function(key,i){
  const replay=this.peReplay,u=this.peUpdate,group=replay?.groups.get(i),real=!!group
@@ -59,7 +59,8 @@ function trade(t,closed){
  return a
 }
 function execute(input){
- const {source,rows,timeframe,tickSize,symbol,libraries=[],contexts=[],updates,now}=input
+ let source=input.source
+ const {rows,timeframe,tickSize,symbol,libraries=[],contexts=[],updates,now}=input
  if(typeof source!=='string'||source.length>65536||!Array.isArray(rows)||!rows.length||rows.length>MAX_ROWS)stop('Invalid historical source or data size')
  const sources=[source,...libraries.map(p=>p.source)]
  // No implicit vendor feed or timezone fallback. IANA data is pinned in the guest.
@@ -82,8 +83,48 @@ function execute(input){
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
  const staticString=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
  const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
+ // In nested calls, empty selectors and context built-ins inherit the
+ // enclosing request, not the main chart. Resolve only explicit parents
+ // before compilation; dynamic parents are still rejected by checkNested.
+ const inheritedEdits=[]
+ function inherit(n,parent=null){
+  if(!n||typeof n!=='object')return
+  if(n.kind==='CallExpr'&&member(n.callee)==='request.security'&&n.args.length===3){
+   const literal=(node,kind)=>{
+    const inherited=node.kind==='StringLiteral'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period')
+    if(parent&&inherited){
+     const value=parent[kind]
+     if(!value)stop('Inherited nested selector requires explicit outer context')
+     const line=node.kind==='DotAccess'?node.obj.line:node.line,col=node.kind==='DotAccess'?node.obj.col:node.col
+     const pattern=node.kind==='StringLiteral'?/^(?:""|'')/:kind==='symbol'?/^syminfo[ \t]*\.[ \t]*tickerid\b/:/^timeframe[ \t]*\.[ \t]*period\b/
+     inheritedEdits.push({line,col,pattern,value});return value
+    }
+    return node.kind==='StringLiteral'&&node.value?node.value:null
+   }
+   const ctx={symbol:literal(n.args[0],'symbol'),timeframe:literal(n.args[1],'timeframe')}
+   inherit(n.args[2],ctx)
+   return
+  }
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>inherit(x,parent));else if(v&&typeof v==='object')inherit(v,parent)
+ }
+ inherit(parse(source))
+ if(inheritedEdits.length){
+  const lines=source.replace(/\r\n?/g,'\n').split('\n')
+  for(const e of inheritedEdits.sort((a,b)=>b.line-a.line||b.col-a.col)){
+   const i=e.line-1,j=e.col-1,l=lines[i],token=l?.slice(j).match(e.pattern)?.[0]
+   if(!token)stop('Inherited nested selector source mismatch')
+   lines[i]=l.slice(0,j)+JSON.stringify(e.value)+l.slice(j+token.length)
+  }
+  source=lines.join('\n');sources[0]=source
+ }
  const asts=sources.map(s=>parse(s))
- const supportedUDTs=new Set(asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'&&n.fields.every(f=>intrabarType.test(f.typeHint))).map(n=>n.name)))
+ const typeDecls=asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'))
+ const supportedUDTs=new Set()
+ // Resolve finite ordinary reference graphs. A persistent field still
+ // requires the validated primitive/chart.point collection subset.
+ for(let depth=0;depth<8;depth++){
+  for(const n of typeDecls)if(n.fields.every(f=>intrabarType.test(f.typeHint)||!f.intrabar&&supportedUDTs.has(f.typeHint)))supportedUDTs.add(n.name)
+ }
 
  Object.assign(drawingLimits,{line:50,box:50,label:50,polyline:50})
  const declaration=asts[0].body.find(n=>n.kind==='ExprStmt'&&['indicator','strategy'].includes(n.expr?.callee?.name))?.expr

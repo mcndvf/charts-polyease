@@ -565,3 +565,11 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 嵌套 request.security 的显式高周期路径使用固定上游 pairNested/readNested，新增真实AST层校验：动态请求开启（v6默认或v5明确开启）、显式literal symbol/timeframe、对齐且非递减周期，最多四层边界；本轮只认证实际测试的两层，不承诺所有四层组合。禁止继承symbol、动态选择器嵌套、关闭dynamic_requests及下降周期嵌套，避免将内层上下文错误解释为主图。测试1m图表、ETH 5m外层、BTC 15m内层，按外层收盘读取内层确认数据，45点逐值、截断前缀、gaps_on及缺失feed拒绝通过。独立Chromium Worker实际30点逐值、末值215，外部网络0。该路径原上游具备基础嵌套能力，本轮重点为语义约束及验收，不宣称任意嵌套请求实现。
 
 最终全量449/449，Resin专项37/37，原12脚本12/12，独立PyneCore指标128/128及成交40/40保持；Chromium独立页和完整主图回归通过，原401/404仍见，无页面JS异常。证据 /tmp/pe-resin-nested-all.log、/tmp/pe-resin-nested-browser.log、/tmp/pe-resin-nested-workspace.log、/tmp/pe-resin-nested-corpus.log、/tmp/pe-resin-nested-reference.log、/tmp/pe-resin-nested-strategy.log、/tmp/pe-resin-nested-magnified.log。未部署，原V2文档未提交的用户改动保留。复杂引用、任意嵌套/动态请求、高级策略及图形未验证组合、长期/重连Tick、正式Telegram送达及官方完整等价仍未关闭，完整总验收PARTIAL PASS。
+
+### 2026-11-26 — 新建UDT引用图回滚与嵌套上下文继承（本地候选）
+
+基于 b0934fc。新建/替换 varip UDT 的普通字段回滚从浅层构造值扩展为构造时对象图快照，复用原BarState深度save/restore及同一对象身份映射；已有对象优先使用bar-start快照，新对象使用实际构造快照。仅观测执行采集构造图，原历史执行路径不增加快照。验证普通数组、引用已有普通共享数组、两层嵌套UDT的普通数值及varip字段跨更新状态，保留普通与持久集合混合别名拒绝限制。任意递归类型、复杂持久对象集合、多重生命周期别名未认证。
+
+对明确外层request.security支持内层空symbol/空timeframe、syminfo.tickerid/timeframe.period继承外层上下文；从实际AST定位并仅折叠对应选择器，主图行情依赖发现同时使用外层标的和周期，避免错误地请求主图BTC而不是外层ETH。受控1m BTC主图值999、外层ETH 5m/内层ETH 15m验证30点逐值、末值215，同周期继承也通过；保留动态父选择器、下降周期、非明确嵌套等拒绝。原MIT路径及安全隔离不变。
+
+全量453/453，Resin专项40/40（本轮新增3项，工作区新增1项），原固定脚本12/12，独立PyneCore指标128/128、成交40/40，Chromium独立Worker继承30点通过、外部请求0；完整主图原跨市场、低周期、绘图、实时观测/受控Tick回归通过，原401/404仍见，无页面JS异常。证据 /tmp/pe-resin-inherit-all.log、/tmp/pe-resin-inherit-browser.log、/tmp/pe-resin-inherit-workspace.log、/tmp/pe-resin-inherit-corpus.log、/tmp/pe-resin-inherit-reference.log、/tmp/pe-resin-inherit-strategy.log、/tmp/pe-resin-inherit-magnified.log。未部署；保留用户V2未提交修改。长期/重连Tick、混合持久别名、任意嵌套动态/下降周期请求、复杂订单组合、剩余高级绘图、正式Telegram送达、官方完整等价未关闭，完整总验收PARTIAL PASS。

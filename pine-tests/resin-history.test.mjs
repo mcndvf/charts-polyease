@@ -375,9 +375,39 @@ test('explicit nested higher contexts compute on the outer clock and preserve co
  assert.deepEqual(values(r),expected)
  const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
  assert.equal((await run(src,JSON.stringify({...d,contexts:[outer]}))).execution,'not run')
- for(const code of [src.replace('"BTC","15"','syminfo.tickerid,"15"'),src.replace('version=6','version=5'),src.replace('indicator("Nested")','indicator("Nested",dynamic_requests=false)'),src.replace('"BTC","15"','"BTC","1"')])assert.equal((await run(code,JSON.stringify(d))).execution,'not run')
+ for(const code of [src.replace('version=6','version=5'),src.replace('indicator("Nested")','indicator("Nested",dynamic_requests=false)'),src.replace('"BTC","15"','"BTC","1"')])assert.equal((await run(code,JSON.stringify(d))).execution,'not run')
  const gaps=await run(src.replace('"BTC","15",close','"BTC","15",close,gaps=barmerge.gaps_on'),JSON.stringify(d))
  assert.equal(gaps.execution,'passed',gaps.error)
  assert.deepEqual(values(gaps),base.rows.map((_,i)=>{const o=Math.floor((i+1)/5)-1,n=Math.floor((o+1)/3)-1;return n<0||(o+1)%3!==0?null:inner.rows[n].close+outer.rows[o].close}))
 
+})
+
+test('new observed UDT with ordinary collection graph restores constructor values and existing shared state',async()=>{
+ const source='//@version=6\nindicator("New collections")\ntype State\n    array<float> ordinary\n    varip array<float> ticks\nvarip State s=na\nif na(s) or (barstate.isnew and barstate.isrealtime)\n    s:=State.new(array.from(10.0),array.new_float())\ns.ordinary.push(close)\ns.ticks.push(close)\nplot(s.ordinary.sum())\nplot(s.ticks.size())'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[21,1],[22,2],[23,3],[24,1],[25,2]])
+ const shared='//@version=6\nindicator("Shared ordinary")\ntype State\n    array<float> ordinary\n    varip int ticks=0\nvar array<float> a=array.from(10.0)\nvarip State s=na\nif na(s) or (barstate.isnew and barstate.isrealtime)\n    s:=State.new(a)\ns.ordinary.push(close)\ns.ticks+=1\nplot(a.sum())\nplot(s.ordinary.sum())\nplot(s.ticks)'
+ const q=await runObserved(shared);assert.equal(q.execution,'passed',q.error)
+ assert.deepEqual(q.observedReplay.trace.map(t=>t.values),[[31,31,1],[32,32,2],[33,33,3],[47,47,1],[48,48,2]])
+})
+
+test('nested inherited selectors use outer market and timeframe, not chart identity',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array(30).fill(999)),outer=make('ETH',300000,[10,11,12,13,14,15]),inner=make('ETH',900000,[100,200])
+ const d={...base,contexts:[outer,inner]},head='//@version=6\nindicator("Inherit")\nplot(request.security("ETH","5",'
+ for(const expr of ['request.security(syminfo.tickerid,"15",close)+close','request.security("","15",close)+close']){
+  const r=await run(head+expr+'))',JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(values(r),[...Array(14).fill(null),...Array(5).fill(112),...Array(5).fill(113),...Array(5).fill(114),215])
+ }
+ for(const expr of ['request.security("","",close)+close','request.security(syminfo.tickerid,timeframe.period,close)+close']){
+  const r=await run(head+expr+'))',JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(values(r),base.rows.map((_,i)=>{const j=Math.floor((i+1)/5)-1;return j<0?null:2*outer.rows[j].close}))
+ }
+ const bad=await run(head.replace('"ETH"','close>open?"ETH":"BTC"')+'request.security("","15",close)))',JSON.stringify(d));assert.equal(bad.execution,'not run')
+})
+
+test('new varip parent object restores nested ordinary UDT graph and preserves marked child fields',async()=>{
+ const source='//@version=6\nindicator("Nested state")\ntype Child\n    float value=10\n    varip int ticks=0\ntype Parent\n    Child child\nvarip Parent p=na\nif na(p) or (barstate.isnew and barstate.isrealtime)\n    p:=Parent.new(Child.new())\np.child.value+=close\np.child.ticks+=1\nplot(p.child.value)\nplot(p.child.ticks)'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[21,1],[22,2],[23,3],[24,1],[25,2]])
 })

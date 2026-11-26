@@ -251,3 +251,9 @@ test('trade tick session records actual individual trades across a reconciled cl
  assert.equal(observedUpdates(data.updates,data.rows.map(r=>({...r,openTime:r.timestamp})),interval,now).groups.size,2)
  assert.equal(await s.feed([{...c,price:14}]),false);assert.match(s.stopped,/Conflicting trade/)
 })
+
+test('Resin inherited nested requests discover the enclosing market and timeframe',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const src='//@version=6\nindicator("Nested")\nplot(request.security("ETH","5",request.security(syminfo.tickerid,"15",close)+request.security("",timeframe.period,close)))'
+ assert.deepEqual(pineContextSpecs(src,new Set(['BTC','ETH']),'BTC',60000,{resin:true}).map(x=>[x.coin,x.period]),[['ETH','5m'],['ETH','15m']])
+})
