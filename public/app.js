@@ -2035,10 +2035,10 @@ const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
 })
 const pineContextCache=new WeakMap()
 function pineSpecs(pane,setting){
- if(!['indicator','advanced-strategy'].includes(setting.mode)||!/request\s*\.\s*security/.test(setting.source))return []
+ if(!['indicator','advanced-strategy','resin-history'].includes(setting.mode)||!/request\s*\.\s*security/.test(setting.source))return []
  const key=JSON.stringify([pane.coin,paneInterval(pane),setting.source,known.size]),cached=pineContextCache.get(setting)
  if(cached?.key===key)return cached.specs
- const specs=pineContextSpecs(setting.source,known,pane.coin,paneInterval(pane))
+ const specs=pineContextSpecs(setting.source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history'})
  pineContextCache.set(setting,{key,specs});return specs
 }
 function pineFeedSpecs(){

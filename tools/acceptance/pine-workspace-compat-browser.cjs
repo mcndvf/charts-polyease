@@ -107,6 +107,20 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await p.locator('#confirm').click()
   try{await p.waitForFunction(()=>['PE_BOX_TEXT','PE_LEFT','PE_UP','PE_MARK'].every(x=>window.__resinText.includes(x)),{},{timeout:15000})}catch(e){console.log('TEXT_DEBUG',await p.evaluate(()=>({text:window.__resinText,indicators:[...((window.__charts.get(document.querySelector('#charts .pane.selected .canvas')))?.getIndicatorByPaneId('candle_pane')?.values()??[])].map(i=>({titles:i.extendData?.plots?.map(p=>p.title),drawings:i.extendData?.drawings?.slice(-12)})),body:document.body.innerText.slice(-700)})));throw e}
   console.log('CHROMIUM_RESIN_TEXT_DRAWINGS_PASS',JSON.stringify([...new Set(await p.evaluate(()=>window.__resinText))]))
+  const contextSource='//@version=6\nindicator("Resin context",overlay=true)\nplot(request.security("ETH","60",close),title="Resin ETH")\nplot(request.security(syminfo.tickerid,"1",close),title="Resin lower")'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
+  await p.locator('.pine-source-editor').fill(contextSource)
+  await p.locator('#confirm').click()
+  const getResinContexts=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Resin ETH')?.extendData?.plots})
+  for(let i=0;i<50&&!(await getResinContexts());i++)await p.waitForTimeout(200)
+  const rc=await getResinContexts()
+  assert.ok(rc?.length===2,'Resin context plots absent')
+  assert.equal(rc[0].points.at(-1).value,Number(latestEth.c))
+  const lowerExpected=lowerRows.filter(r=>r.t>=rc[1].points.at(-1).timestamp&&r.t<rc[1].points.at(-1).timestamp+3600000).at(-1)
+  assert.equal(rc[1].points.at(-1).value,Number(lowerExpected.c))
+  assert.deepEqual(errors,[])
+  console.log('CHROMIUM_RESIN_CONTEXT_PASS',JSON.stringify({eth:rc[0].points.at(-1).value,lower:rc[1].points.at(-1).value,formingEthExcluded:true}))
   console.log('CHROMIUM_RESIN_WORKSPACE_PASS',JSON.stringify({rows:historical.plots[0].points.length,last:historical.plots[0].points.at(-1).value,drawings:historical.drawings.length}))
   console.log('CHROMIUM_PINE_CONTEXT_LIBRARY_PASS',JSON.stringify({snapshotCoins,subscriptions:subscriptions.filter(x=>x.type==='candle'),value:externalValue,paint:await p.evaluate(()=>window.__paint)}))
  }finally{await b.close();await new Promise(r=>server.close(r))}

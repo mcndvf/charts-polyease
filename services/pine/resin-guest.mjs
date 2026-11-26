@@ -1,5 +1,5 @@
 // Executed only inside a fresh QuickJS guest, never in the host browser.
-import {transpile,run,Context,compile,VERSION} from '@nullarch/resin'
+import {transpile,run,Context,compile,VERSION,parse} from '@nullarch/resin'
 import {installResinTimezones,tzdataVersion} from './resin-timezones.mjs'
 installResinTimezones()
 const MAX_ROWS=2000
@@ -22,19 +22,58 @@ function trade(t,closed){
  return a
 }
 function execute(input){
- const {source,rows,timeframe,tickSize,symbol,libraries=[]}=input
+ const {source,rows,timeframe,tickSize,symbol,libraries=[],contexts=[]}=input
  if(typeof source!=='string'||source.length>65536||!Array.isArray(rows)||!rows.length||rows.length>MAX_ROWS)stop('Invalid historical source or data size')
  const sources=[source,...libraries.map(p=>p.source)]
  // No implicit vendor feed or timezone fallback. IANA data is pinned in the guest.
- if(sources.some(s=>/\brequest\s*\.|\bsyminfo\s*\.\s*(?:mintick|pricescale|minmove|mincontract|pointvalue)\b/.test(s)))stop('Resin candidate: external requests and symbol grid builtins are not enabled')
- const parts=symbol.split(':')
- const opts={chartTf:timeframe,strict:true,libraries:Object.fromEntries(libraries.map(p=>[p.id,p.source])),syminfo:{timezone:'UTC+0',type:'crypto',prefix:parts.length>1?parts[0]:'',ticker:parts.length>1?parts[2]??parts[1]:symbol}}
+ if(sources.some(s=>/\bsyminfo\s*\.\s*(?:mintick|pricescale|minmove|mincontract|pointvalue)\b/.test(s)))stop('Resin candidate: symbol grid builtins are not enabled')
+ const canonical=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(symbol),parts=(canonical?canonical[1]:symbol).split(':')
+ // The upstream identity options accept at most two colon-separated parts.
+ // Preserve a native namespace (xyz:SP500), and keep the full dataset identity
+ // independently for the actual feed binding.
+ if(parts.length>2)stop('Unsupported Resin symbol identity')
+ const opts={chartTf:timeframe,strict:true,libraries:Object.fromEntries(libraries.map(p=>[p.id,p.source])),syminfo:{timezone:'UTC+0',type:'crypto',prefix:parts.length>1?parts[0]:canonical?'HYPERLIQUID':'',ticker:parts.at(-1)}}
  // Do not invent a tradable tick grid for a script using price-sensitive broker options.
  if(tickSize!==undefined){const scale=1/tickSize;if(!Number.isSafeInteger(scale)||scale<1)stop('Resin candidate requires a reciprocal-integer tick grid');opts.syminfo.mintick=tickSize;opts.syminfo.minmove=1;opts.syminfo.pricescale=scale}
+ const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000},baseInterval=frames[timeframe],chartKey=opts.syminfo.prefix?opts.syminfo.prefix+':'+opts.syminfo.ticker:opts.syminfo.ticker
+ const normalize=tf=>tf==='D'?'1D':tf
+ const member=n=>n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null
+ const requested=new Set()
+ // Inspect real Pine ASTs, not substrings. Refuse selectors whose exact
+ // dataset cannot be established; upstream otherwise silently reads the chart.
+ function walk(n){
+  if(!n||typeof n!=='object')return
+  const fn=member(n.callee)
+  if(n.kind==='CallExpr'&&fn?.startsWith('request.')){
+   if(fn!=='request.security'||n.args.length!==3||n.kwargs.length)stop('Resin context requires request.security with three positional arguments; other requests/options unsupported')
+   const [s,t]=n.args,tf=t.kind==='StringLiteral'?t.value:undefined
+   const sym=s.kind==='StringLiteral'?s.value:member(s)==='syminfo.tickerid'?chartKey:undefined
+   if(!sym||!Object.hasOwn(frames,tf)||Math.max(baseInterval,frames[tf])%Math.min(baseInterval,frames[tf]))stop('Resin context requires explicit static symbol and aligned timeframe')
+   requested.add(JSON.stringify([sym,normalize(tf)]))
+  }
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
+ }
+ for(const s of sources)walk(parse(s))
  const result=transpile(source,opts)
  if(!result.ok)stop(result.errors.join('; ').slice(0,500))
  const alertWarnings=result.warnings.filter(w=>w.kind==='noop'&&['alert','alertcondition'].includes(w.name))
- const remaining=result.warnings.filter(w=>!alertWarnings.includes(w))
+ const security=Object.create(null)
+ for(let i=0;i<result.securityTfs.length;i++){
+  const tf=result.securityTfs[i],sym=result.securitySymbols[i],target=frames[tf]
+  if(!sym||!target||!requested.has(JSON.stringify([sym,normalize(tf)])))stop('Resin context not statically resolved')
+  const actual=sym===chartKey||canonical&&sym===canonical[1]?symbol:sym
+  let feedRows,feedTimeframe
+  if(actual===symbol&&target===baseInterval){feedRows=rows;feedTimeframe=timeframe}
+  else {
+   const matching=contexts.filter(c=>c.symbol===actual&&c.interval===target)
+   if(matching.length!==1)stop('Missing exact observed context: '+actual+' '+tf)
+   feedRows=matching[0].candles;feedTimeframe=matching[0].identity.timeframe
+  }
+  if(feedRows.some(r=>r.openTime%target))stop('Unaligned context bars')
+  security[sym+':'+tf]={...dataOf(feedRows),timeframe:feedTimeframe,syminfo:{timezone:'UTC+0',type:'crypto'}}
+ }
+ const remaining=result.warnings.filter(w=>!alertWarnings.includes(w)&&!(w.name==='request.security'&&w.kind==='approximated'&&result.securityTfs.length>0))
+ if(requested.size&&!result.securityTfs.length)stop('Unresolved request context')
  if(result.isStrategy&&alertWarnings.length)stop('Strategy alert replay not supported')
  if(remaining.length)stop('Resin semantic warnings: '+remaining.map(w=>w.kind+': '+w.message).join('; ').slice(0,420))
  if(result.isStrategy&&tickSize===undefined)stop('Explicit tickSize required for Resin historical strategies')
@@ -42,14 +81,14 @@ function execute(input){
  const limits={maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3500},data=dataOf(rows)
  if(result.varSlots.length>1024||result.plotTitles.length>64)stop('Resin output complexity limit')
  events=[];onceBar=-1
- const out=run(result,data,{limits})
+ const out=run(result,data,{limits,security})
  if(out.warnings.length)stop('Resin data warnings: '+out.warnings.join('; ').slice(0,420))
  const viz=out.viz,plots=out.plots.map((p,i)=>({title:text(p.title)??'Plot '+(i+1),points:p.values.map((value,j)=>({timestamp:rows[j].openTime,value:number(value)}))}))
- const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','No external data requests; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
+ const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','Only explicit exact historical request.security feeds; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
  if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
  if(result.isStrategy){
   // Public streaming API, with identical validated data, no host access.
-  const ctx=Context.from(result,data,{limits}),step=compile(result.code)(ctx)
+  const ctx=Context.from(result,data,{limits,security}),step=compile(result.code)(ctx)
   for(let i=0;i<rows.length;i++){ctx.advance();step()}
   ctx.reportUnusedInputs()
   if(ctx.diagnostics.messages.length)stop('Resin strategy data warnings: '+ctx.diagnostics.messages.join('; ').slice(0,420))

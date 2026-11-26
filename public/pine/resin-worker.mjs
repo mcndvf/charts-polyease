@@ -9,8 +9,8 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
  let rt,ctx
  try{
   if(mode!=='resin-history'||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
-  const input=parseMitDataset(dataset),interval=frames[input.identity.timeframe]
-  if(input.contexts.length||input.candles.some(r=>r.openTime+interval>Date.now()))throw Error('Resin history requires elapsed base candles only')
+  const input=parseMitDataset(dataset,{allowSameSymbolContexts:true}),interval=frames[input.identity.timeframe]
+  if(input.candles.some(r=>r.openTime+interval>Date.now())||input.contexts.some(c=>c.candles.some(r=>r.openTime+c.interval>Date.now())))throw Error('Resin history requires elapsed base candles only')
   const q=await newQuickJSWASMModuleFromVariant(variant)
   rt=q.newRuntime();rt.setMemoryLimit(96*1024*1024);rt.setMaxStackSize(1024*1024)
   const deadline=Date.now()+4000;rt.setInterruptHandler(()=>Date.now()>deadline)
@@ -21,7 +21,7 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
    const value=ctx.dump(r.value);r.value.dispose();return value
   }
   run(guestSource)
-  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:input.libraries}
+  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:input.libraries,contexts:input.contexts}
   // Input is quoted as data, never concatenated as executable source.
   const raw=run('globalThis.__peResinRun(JSON.parse('+JSON.stringify(JSON.stringify(request))+'))')
   if(typeof raw!=='string'||raw.length>MAX_OUTPUT)throw Error('Resin output limit')

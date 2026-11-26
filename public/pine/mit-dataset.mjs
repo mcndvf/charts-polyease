@@ -1,6 +1,6 @@
 import {validPineLibraries} from './libraries.mjs'
 const frames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
-export function parseMitDataset(text){
+export function parseMitDataset(text,{allowSameSymbolContexts=false}={}){
  if(typeof text!=='string'||text.length>524288||new TextEncoder().encode(text).length>524288)throw Error('OHLCV file exceeds 512 KiB')
  const d=JSON.parse(text),{datasetId,source,symbol,timeframe,rows,tickSize,contexts,libraries=[]}=d??{}
  if(!validPineLibraries(libraries))throw Error('Invalid Pine library source pack')
@@ -23,7 +23,7 @@ export function parseMitDataset(text){
   for(const ctx of contexts){
    if(!ctx||(Object.hasOwn(ctx,'contexts')||Object.hasOwn(ctx,'libraries')))throw Error('Nested external contexts unsupported')
    const parsed=parseMitDataset(JSON.stringify(ctx)),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
-   if(keys.has(key)||parsed.identity.symbol===symbol&&frames[parsed.identity.timeframe]*60000>=interval)throw Error('Duplicate or non-lower same-symbol external context')
+   if(keys.has(key)||parsed.identity.symbol===symbol&&(!allowSameSymbolContexts&&frames[parsed.identity.timeframe]*60000>=interval||frames[parsed.identity.timeframe]*60000===interval))throw Error('Duplicate or non-lower same-symbol external context')
    keys.add(key)
    external.push({symbol:parsed.identity.symbol,interval:frames[parsed.identity.timeframe]*60000,candles:parsed.candles,identity:parsed.identity})
   }

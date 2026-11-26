@@ -184,3 +184,11 @@ test('Pine workspace subscribes to explicit same-symbol lower timeframe, not red
  assert.deepEqual(pineContextSpecs(source,known,'BTC',300000),[{symbol:'HYPERLIQUID:PERP:BTC:USD:TRADE',coin:'BTC',period:'1m',interval:60000}])
  assert.throws(()=>pineContextSpecs(source,known,'BTC',60000))
 })
+
+test('Resin workspace discovers exact same-symbol higher and external dependencies',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const source='//@version=6\nindicator("Resin")\nplot(request.security(syminfo.tickerid,"60",close))\nplot(request.security("ETH","5",close))'
+ const specs=pineContextSpecs(source,new Set(['BTC','ETH']),'BTC',300000,{resin:true})
+ assert.deepEqual(specs.map(x=>[x.coin,x.period]),[['BTC','1h'],['ETH','5m']])
+ assert.throws(()=>pineContextSpecs(source.replace('"ETH"','close>open?"ETH":"BTC"'),new Set(['BTC','ETH']),'BTC',300000,{resin:true}))
+})

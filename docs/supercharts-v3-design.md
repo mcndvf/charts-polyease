@@ -497,3 +497,9 @@ Chromium本地独立同构Worker测试两端SMA相同、原MIT CSP保持、Resin
 扩展已有Resin图形适配：区间框文字及对齐、支持的label方向/大小、顶部/底部plotchar文字、仅绘图脚本的时间索引；修复固定上游将显式空char误替换成星号；不支持的样式仍保留原始元数据和警告。复验发现同名脚本更换输出结构时会复用旧注册标识，改为仅在兼容布局时复用，变更结构则创建新标识。未重构其他图表模块。
 
 原始ICT 36,787字符源码无修改，在5分钟合成1500根行情（跨2024-03-10纽约DST）直接运行：15个box、30条line、30个label、34条历史提醒候选；绘图适配均保留这75个对象，另含有界星期字符。独立Chromium Pine页面实测原文及该数据集，无真实提醒发送；主图实际Canvas验证区间框文字、label_left、label_up、顶部plotchar及同名脚本替换；原MIT低周期、外部行情、库及五类绘图回归通过。未登录401及另一个404仍出现，无新增页面JS错误。原固定12样例人工双引擎选路12/12可执行；仅是该样本执行覆盖，不是全量社区脚本或官方逐值等价。全量415/415、Resin专项9/9；原PyneCore两引擎数值64/64无差异。证据 /tmp/pe-ict-final-all.log、/tmp/pe-ict-final-workspace.log、/tmp/pe-ict-final-browser.log、/tmp/pe-ict-corpus.log、/tmp/pe-ict-reference.log。仍待真实tick rollback/varip、Resin跨市场上下文、策略复杂撮合、任意复杂视觉语义、真实提醒及更广外部数值/成交等价。无授权库成员不能凭空获取。未部署，保留用户原V2设计文档改动。
+
+### 2026-11-26 — Resin 精确历史跨市场及跨周期上下文（本地候选）
+
+Resin 历史模式使用原浏览器getHistory/缓存读取显式已知市场及周期，并经同一OHLCV数据校验器提供最多4组已收盘连续行情（原每组2000根、总512KiB、5秒隔离上限不变）。Resin 独立开启同标的更高周期明确数据集支持，原MIT校验和执行语义不变。guest 以真实Pine AST确认三位置参数request.security、字面标的或syminfo.tickerid及字面周期，校验编译后的每一请求slot与明确数据集准确绑定，拒绝缺失、非对齐及动态无法确定的上下文；不再依赖上游缺失feed时回落到主图的近似语义。同级自引用使用真实主数据，其他周期必须提供对应周期实际历史数据，不用不完整主图聚合冒充。保留命名空间标的实际数据身份，适配上游两段式tickerid。闭合历史按目标bar结束时间配对，允许gaps_off默认前值延续（非实时行情保证），禁止lookahead参数等尚未独立验证的请求选项。未开放Resin的security_lower_tf stub或动态selector；这些在原MIT已实现的有界场景可继续使用MIT。主图Resin依赖发现仍受现有严格语法子集限制，任意复杂含请求脚本及库内依赖自动发现尚未完成；独立历史页面可手工提供明确context数据。Resin继续手动历史模式，不改变原实时提醒和实际交易。
+
+验收：全量418/418、Resin专项11/11、原12个第三方脚本12/12、PyneCore数值64/64。专项覆盖ETH/BTC多个真实身份的合成历史数据、5分钟转1分钟、1分钟转5分钟、同周期跨市场、目标周期SMA、历史prefix不变性，拒绝缺失/错误标的、未闭合外部K线、动态选择及lookahead。Chromium受控行情主图实际Resin ETH=1200、低周期末值546，形成中ETH排除，原MIT实时依赖、图形、库功能回归正常。浏览器未登录401及另一个404仍出现，无页面JS异常。证据 /tmp/pe-resin-context-all.log、/tmp/pe-resin-context-browser.log、/tmp/pe-resin-context-corpus.log、/tmp/pe-resin-context-reference.log。未部署；剩余实时Tick、复杂动态上下文/子周期数组、完整撮合及图形语义、外部独立等价性不宣布通过。

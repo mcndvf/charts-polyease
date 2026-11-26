@@ -5,7 +5,7 @@ const frames={'1':'1m','5':'5m','15':'15m','60':'1h','240':'4h','D':'1d','1D':'1
 const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.property?.name:null
 // Static dependency discovery does not execute source. Dynamic selectors can
 // choose only from their statically known literal leaves or input defaults.
-export function pineContextSpecs(source,known,baseCoin,baseInterval){
+export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
  const body=strictSubset(splitPineImports(source).code),inputs=new Map(),specs=new Map()
  const read=(n,kind,depth=0)=>{
   if(!n||depth>12)throw Error('Unsupported Pine context selector')
@@ -18,13 +18,15 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval){
  function walk(n){
   if(!n||typeof n!=='object')return
   if(n.type==='CallExpression'&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
-   if(n.arguments.length!==3)throw Error('Unsupported Pine request options')
+   if(n.arguments.length!==3||resin&&member(n.callee)!=='request.security')throw Error('Unsupported Pine request options')
+   if(resin&&(![null,'syminfo.tickerid'].includes(member(n.arguments[0]))||n.arguments[0].type!=='Literal'&&member(n.arguments[0])!=='syminfo.tickerid'||n.arguments[1].type!=='Literal'))throw Error('Resin historical requests require literal symbol/timeframe or syminfo.tickerid')
    for(const symbol of read(n.arguments[0],'symbol'))for(const frame of read(n.arguments[1],'timeframe')){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
     if(!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval)throw Error('Pine context unavailable: '+resolved+' '+frame)
-    if(resolved===market(baseCoin).id&&target>=baseInterval)continue
-    const key=JSON.stringify([resolved,period])
-    specs.set(key,{symbol:resolved,coin,period,interval:target})
+    const identity=resin&&coin===baseCoin?market(baseCoin).id:resolved
+    if(identity===market(baseCoin).id&&(resin?target===baseInterval:target>=baseInterval))continue
+    const key=JSON.stringify([identity,period])
+    specs.set(key,{symbol:identity,coin,period,interval:target})
     if(specs.size>4)throw Error('Pine context limit: four external datasets')
    }
   }

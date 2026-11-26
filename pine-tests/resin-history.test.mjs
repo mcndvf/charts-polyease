@@ -99,3 +99,31 @@ test('unchanged ICT Killzones source executes across actual New York DST on 1500
  assert.ok(chart.drawings.some(d=>d.kind==='box'&&d.text==='NY AM'))
  assert.ok(r.visuals.chars.every(c=>c.char===''))
 })
+
+test('Resin exact higher, equal and lower context feeds are causal, with no fallback to chart data',async()=>{
+ const make=(symbol,timeframe,step,closes)=>({datasetId:symbol+timeframe,source:'synthetic',symbol,timeframe,rows:closes.map((close,i)=>({timestamp:i*step,open:close,high:close+1,low:close-1,close,volume:1}))})
+ const base=make('BTC','1',60000,Array.from({length:15},(_,i)=>100+i))
+ const eth=make('ETH','5',300000,[20,30,40,9999])
+ const btc5=make('BTC','5',300000,[104,109,114])
+ const eth1=make('ETH','1',60000,Array.from({length:15},(_,i)=>200+i))
+ const source='//@version=6\nindicator("Contexts")\nplot(request.security("ETH","5",close))\nplot(request.security(syminfo.tickerid,"5",close))\nplot(request.security("ETH","1",close))\nplot(request.security("ETH","5",ta.sma(close,2)))'
+ const d={...base,contexts:[eth,btc5,eth1]}
+ const r=await run(source,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[null,null,null,null,20,20,20,20,20,30,30,30,30,30,40])
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),[null,null,null,null,104,104,104,104,104,109,109,109,109,109,114])
+ assert.deepEqual(r.plots[2].points.map(p=>p.value),eth1.rows.map(r=>r.close))
+ assert.deepEqual(r.plots[3].points.map(p=>p.value),[...Array(9).fill(null),25,25,25,25,25,35])
+ for(const n of [1,4,5,9,10,14]){const prefix=await run(source,JSON.stringify({...d,rows:base.rows.slice(0,n)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(prefix.plots,r.plots.map(p=>({...p,points:p.points.slice(0,n)})))}
+ const low=await run('//@version=6\nindicator("Lower")\nplot(request.security("ETH","1",close))',JSON.stringify({...btc5,contexts:[eth1]}))
+ assert.equal(low.execution,'passed',low.error);assert.deepEqual(values(low),[204,209,214])
+ for(const bad of [{...d,contexts:[eth,btc5]},{...d,contexts:[eth1,btc5]},{...d,contexts:[{...eth,symbol:'SOL'},btc5,eth1]}])assert.equal((await run(source,JSON.stringify(bad))).execution,'not run')
+ for(const expr of ['request.security(close>open?"ETH":"BTC","5",close)','request.security("ETH","5",close,lookahead=barmerge.lookahead_on)','request.security_lower_tf("ETH","1",close)'])assert.equal((await run('//@version=6\nindicator("Reject")\nplot('+expr+')',JSON.stringify(d))).execution,'not run')
+ const future={...eth,rows:[{...eth.rows[0],timestamp:Math.floor(Date.now()/300000)*300000}]}
+ assert.equal((await run(source,JSON.stringify({...d,contexts:[future,btc5,eth1]}))).execution,'not run')
+})
+
+test('Resin canonical native symbol preserves self-context identity for a namespaced instrument',async()=>{
+ const symbol='HYPERLIQUID:PERP:xyz:SP500:USD:TRADE',d={...JSON.parse(fixture),symbol}
+ const r=await run('//@version=6\nindicator("Self")\nplot(request.security(syminfo.tickerid,"1",close))',JSON.stringify(d))
+ assert.equal(r.execution,'passed',r.error);assert.deepEqual(values(r),rows.map(r=>r.close))
+})
