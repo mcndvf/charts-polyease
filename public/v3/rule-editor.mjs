@@ -1,10 +1,11 @@
+import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 import {periods,validateExpression} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 import {stabilityFields} from './stability.mjs';
 const leaf=()=>({op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:0}});
 export function mountRuleEditor(host,initial,locale=()=> 'zh-Hans'){
  validateExpression(initial);
- const tr=(en,tw,cn)=>locale()==='en'?en:locale()==='zh-Hant'?tw:cn;
+ const tr=(en,tw,cn)=>baseLocale(locale())==='en'?translateEnglish(en,locale()):locale()==='zh-Hant'?tw:cn;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
  const button=(text,action)=>{const e=el('button',text);e.type='button';e.onclick=action;return e};
  const choice=(values,value,label)=>{const e=el('select');for(const v of values)e.add(new Option(v,v));e.value=value;e.setAttribute('aria-label',label);return e};

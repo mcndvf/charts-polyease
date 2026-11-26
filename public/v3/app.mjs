@@ -1,5 +1,5 @@
 import {eventPresentation,eventText} from './event-view.mjs';
-import {saveNotificationLocale} from '../i18n/runtime.mjs';
+import {saveNotificationLocale,LOCALE_NAMES,locale as selectedLocale,baseLocale,translateEnglish,translate as uiTranslate,initLocaleUI} from '../i18n/runtime.mjs';
 import {isPineAlert,validatePineAlert} from './pine-alert-expression.mjs';
 import {textBox,paintAnnotation} from '../text-annotation.mjs';
 import {previewWatchlist} from './migration.mjs';
@@ -27,11 +27,12 @@ const copy={
  en:['Smart Scanner · V3 Preview','Direct browser access to Hyperliquid. No background monitoring after closing this page. Funding is an observed current rate, not historical settlement.','Rule','Hyperliquid markets (comma separated, max 16)','4h RSI(14) threshold','1h volume / SMA20 minimum ratio','Require Funding < 0','RSI cross above (otherwise above threshold)','Scan','Cancel','Scan results','Condition evidence','Matched','Not matched','Unknown','View evidence','Processed']
 };
 let stabilitySnapshots=[],chartView=null;
-let lang='zh-Hans',controller,previous={},previousRule='',lastRows=[];
-try{const saved=localStorage.getItem('charts.locale.v1');if(saved&&Object.hasOwn(copy,saved))$('language').value=saved}catch{}
+let lang=baseLocale(selectedLocale),controller,previous={},previousRule='',lastRows=[];
+for(const [value,name] of Object.entries(LOCALE_NAMES))if(!Array.from($('language').options).some(o=>o.value===value))$('language').add(new Option(name,value));$('language').value=selectedLocale;
+if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))initLocaleUI({showMenu:false});
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
-function translate(){lang=$('language').value;$('regimeNotice').textContent=lang==='en'?'Default market filter: BTC daily close > EMA(200), shared across markets.':lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=lang;try{localStorage.setItem('charts.locale.v1',lang)}catch{};ids.forEach((id,i)=>$(id).textContent=copy[lang][i]);render()}
-$('language').onchange=()=>{translate();if(binding)void syncTelegramLocale().catch(showLocaleSyncError)};
+function translate(){lang=baseLocale($('language').value);$('regimeNotice').textContent=lang==='en'?'Default market filter: BTC daily close > EMA(200), shared across markets.':lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=$('language').value;document.documentElement.dir=$('language').value==='ar'?'rtl':'ltr';try{localStorage.setItem('charts.locale.v1',$('language').value)}catch{};ids.forEach((id,i)=>$(id).textContent=translateEnglish(copy[lang][i],$('language').value));render()}
+$('language').onchange=()=>{const value=$('language').value,old=document.documentElement.lang,legacy=['en','zh-Hans','zh-Hant'];if(legacy.includes(value)&&legacy.includes(old)){translate();if(binding)void syncTelegramLocale().catch(showLocaleSyncError);return}if(!confirm(uiTranslate('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？',old))){$('language').value=old;return}try{localStorage.setItem('charts.locale.v1',value)}catch{};location.reload()};
 const constant=value=>({kind:'constant',value});
 function spec(forMonitor=false){
  if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);if(isPineAlert(expression)){if(!forMonitor||!monitorData?.pineAlertsAvailable)throw Error('Private Pine conditions are available only in enabled background monitoring');validatePineAlert(expression)}else validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
@@ -46,7 +47,7 @@ function render(){
  for(const row of lastRows){
  if($('matchedOnly').checked&&row.hit!==true)continue;
  const a=document.createElement('article'),s=document.createElement('strong'),v=document.createElement('span'),b=document.createElement('button');
- s.textContent=(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin);v.textContent=copy[lang][row.hit===true?12:row.hit===false?13:14]+' · '+row.state+(row.evaluationMode==='provisional'?' · '+(lang==='en'?'Provisional':lang==='zh-Hant'?'未確認':'未确认'):'');b.textContent=copy[lang][15];
+ s.textContent=(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin);v.textContent=translateEnglish(copy[lang][row.hit===true?12:row.hit===false?13:14],$('language').value)+' · '+row.state+(row.evaluationMode==='provisional'?' · '+(lang==='en'?'Provisional':lang==='zh-Hant'?'未確認':'未确认'):'');b.textContent=translateEnglish(copy[lang][15],$('language').value);
  b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');for(const error of row.errors??[]){const msg=document.createElement('p');msg.textContent=error.error??String(error);items.append(msg)}function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.left.market?n.left.market+' · ':'')+(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+(n.op==='between'?' — '+String(n.upper.value??'—'):'')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
  p.textContent=JSON.stringify({market:row.market,time:row.time,ruleId:row.ruleId,revision:row.revision,engineVersion:row.engineVersion,evaluationMode:row.evaluationMode,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2);$('evidence').replaceChildren(items,p);$('evidence').scrollIntoView({block:'nearest'})};
  const chart=document.createElement('a');chart.textContent=lang==='en'?'Open live chart':lang==='zh-Hant'?'開啟即時圖表':'打开实时图表';
@@ -69,10 +70,10 @@ async function runScan(config=null){
   if(cfg.track&&!config){tracking=cfg;$('trackStatus').textContent=lang==='en'?'Tracking uses this frozen rule and scope while this page remains open.':'仅当前页面持续跟踪，使用本次冻结的规则和范围。'}
   const all=await dataSession.markets(true,active.signal),entries=full?all.filter(e=>cfg.marketType==='spot'?isSpotMarket(e.market.coin):cfg.marketType==='perp'?!isSpotMarket(e.market.coin):cfg.marketType==='all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
   if(full&&all.failedSources?.some(s=>cfg.marketType==='all'||cfg.marketType==='spot'&&s==='spot'||cfg.marketType==='perp'&&s==='xyz'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
-  const result=await scan(entries,rule,{loader:async(entry,r)=>{if(isSpotMarket(entry.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(entry.unavailable)throw Error('market_unavailable');return {...await dataSession.load(entry,r,{signal:active.signal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}},previous,concurrency:full?4:1,signal:active.signal,onRow:row=>{lastRows.push(row);queueRender();$('status').textContent=copy[lang][16]+' '+lastRows.length+'/'+entries.length}});
+  const result=await scan(entries,rule,{loader:async(entry,r)=>{if(isSpotMarket(entry.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(entry.unavailable)throw Error('market_unavailable');return {...await dataSession.load(entry,r,{signal:active.signal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}},previous,concurrency:full?4:1,signal:active.signal,onRow:row=>{lastRows.push(row);queueRender();$('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+lastRows.length+'/'+entries.length}});
   if(active.signal.aborted)return;
   for(const row of result.rows)previous[row.market.id]={hit:row.hit};render();
-  $('status').textContent=copy[lang][16]+' '+result.processed+'/'+result.declared+' · '+copy[lang][12]+' '+result.matched+' · '+copy[lang][14]+' '+result.unknown+' · cache hits '+dataSession.stats.cacheHits;
+  $('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+result.processed+'/'+result.declared+' · '+translateEnglish(copy[lang][12],$('language').value)+' '+result.matched+' · '+translateEnglish(copy[lang][14],$('language').value)+' '+result.unknown+' · cache hits '+dataSession.stats.cacheHits;
   if(tracking===cfg&&!liveScan){
    try{liveScan=startLiveScan(dataSession,entries.filter(e=>!e.unavailable),rule,{onState:state=>{$('trackStatus').textContent='Browser tracking · '+state+' · elapsed WS '+dataSession.stats.streamElapsed}})}
    catch(e){$('trackStatus').textContent=e.message+' · HTTP fallback'}
@@ -93,6 +94,7 @@ const monitorCopy={
  'zh-Hant':['背景監控','儲存規則','重新整理','觸發記錄','凍結觸發圖表','請先登入 Charts 帳戶','背景行情監控尚未啟用，可儲存草稿。','背景監控已啟用','啟用','暫停','查看觸發圖','暫無記錄','規則已儲存','原始快照，不是目前行情'],
  en:['Background monitoring','Save rule','Refresh','Trigger inbox','Frozen trigger chart','Sign in to your Charts account first','Background market monitoring is unavailable; drafts can be saved.','Background monitoring enabled','Enable','Pause','View trigger','No records','Rule saved','Original snapshot, not current market']
 };
+if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))monitorCopy.en=monitorCopy.en.map(x=>translateEnglish(x,selectedLocale));
 let binding=null,bindingRequest=null,monitorData=null,frozen=null,openedEvent=null,noteRevision=0;
 async function api(route,body){
  if(!binding){
@@ -198,7 +200,7 @@ pineTemplate.onclick=()=>{
  $('monitorStatus').textContent=lang==='en'?'Private closed bars only; recomputes on the fixed rolling lookback. Choose the exact alertcondition title and matching trigger period. No historical backfill.':lang==='zh-Hant'?'僅限私有已收盤K線；固定滾動視窗重算。請設定完全相符的 alertcondition 標題及觸發週期，不補發歷史。':'仅限私有已收盘K线；固定滚动窗口重算。请设置完全匹配的 alertcondition 标题及触发周期，不补发历史。';
 };
 
-const eventL=(...args)=>eventText(lang,...args);
+const eventL=(...args)=>eventText($('language').value,...args);
 let activeEvent=null,eventError=null;
 function eventMode(){document.body.classList.add('event-page');try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{};$('eventBack').hidden=false;eventLabels()}
 function eventLabels(){
@@ -208,7 +210,7 @@ function eventLabels(){
 }
 function renderEventStatus(error){$('eventLoadingTitle').textContent=error?eventL('Unable to open this alert','無法開啟這條提醒','无法打开这条提醒'):eventL('Loading alert…','正在載入提醒…','正在加载提醒…');$('eventLoadingMessage').textContent=error?error===monitorCopy[lang][5]?error:eventL('The alert could not be loaded or verified. Check that you are signed in to the original account, then retry.','無法載入或驗證提醒，請確認登入原帳戶後重試。','无法加载或验证提醒，请确认登录原账户后重试。'):eventL('Retrieving the original alert record.','正在取得原始提醒記錄。','正在获取原始提醒记录。');$('eventSignIn').hidden=$('eventRetry').hidden=!error}
 function renderEvent(){
- eventLabels();const view=eventPresentation(frozen,lang),date=v=>Number.isFinite(v)?new Date(v).toLocaleString(lang):'—';
+ eventLabels();const view=eventPresentation(frozen,$('language').value),date=v=>Number.isFinite(v)?new Date(v).toLocaleString(lang):'—';
  $('snapshotMeta').replaceChildren();
  const metrics=[[eventL('Market','交易標的','交易标的'),frozen.coin+' · '+(isSpotMarket(frozen.coin)?eventL('Spot','現貨','现货'):eventL('Perpetual','永續合約','永续合约'))],[eventL('Condition status','條件結果','条件结果'),view.state],[eventL('Alert recorded at (local time)','提醒記錄時間（本地）','提醒记录时间（本地）'),date(frozen.detectedAt)],[eventL('Market evaluated at (local time)','行情判斷時間（本地）','行情判断时间（本地）'),date(frozen.evaluation?.time)],[eventL('Data type','行情類型','行情类型'),view.provisional?eventL('Candle still forming','K 線尚未收盤','K 线尚未收盘'):view.confirmed?eventL('Closed candles','已收盤 K 線','已收盘 K 线'):'—']];
  for(const [label,value] of metrics){const box=document.createElement('div'),name=document.createElement('span'),v=document.createElement('strong');box.className='event-metric';name.textContent=label;v.textContent=value;box.append(name,v);$('snapshotMeta').append(box)}
@@ -275,7 +277,7 @@ const requestedEvent=new URL(location.href).searchParams.get('event');if(request
 let visualEditor=null,visualSource=null;
 function loadVisual(expression){
  validateExpression(expression);
- visualEditor=mountRuleEditor($('visualRules'),expression,()=>lang);visualSource=JSON.stringify(expression);
+ visualEditor=mountRuleEditor($('visualRules'),expression,()=>$('language').value);visualSource=JSON.stringify(expression);
  $('visualStatus').textContent='';
 }
 const defaultVisual={op:'and',children:[{op:'gt',left:{kind:'close',period:'1h'},right:constant(0)}]};

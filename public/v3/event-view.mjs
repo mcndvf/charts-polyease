@@ -1,5 +1,6 @@
+import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 // Presentation only: the verified snapshot is the sole source of all displayed facts.
-export const eventText=(lang,en,tw,zh)=>lang==='en'?en:lang==='zh-Hant'?tw:zh;
+export const eventText=(lang,en,tw,zh)=>baseLocale(lang)==='en'?translateEnglish(en,lang):lang==='zh-Hant'?tw:zh;
 export function eventPresentation(snapshot,lang){
  const t=(...args)=>eventText(lang,...args),rule=snapshot.rule??{},ev=snapshot.evaluation??{},expr=rule.expression??{};
  const periods={ '1m':t('1 min','1 分鐘','1 分钟'),'5m':t('5 min','5 分鐘','5 分钟'),'15m':t('15 min','15 分鐘','15 分钟'),'30m':t('30 min','30 分鐘','30 分钟'),'1h':t('1 hour','1 小時','1 小时'),'4h':t('4 hours','4 小時','4 小时'),'1d':t('1 day','1 天','1 天'),'1w':t('1 week','1 週','1 周')};

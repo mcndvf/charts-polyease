@@ -1,8 +1,9 @@
+import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 import {indicatorDefinitions,calculateIndicator,indicatorFields} from './indicators.mjs'
 import {indicatorNames} from './indicator-names.mjs'
 import data from './indicator-guide-data.mjs'
 import {locale} from './i18n/runtime.mjs'
-const loc=(zh,en,lang=locale)=>lang==='en'?en:lang==='zh-Hant'?(data.traditional[zh]??zh):zh
+const loc=(zh,en,lang=locale)=>baseLocale(lang)==='en'?translateEnglish(en,lang):lang==='zh-Hant'?(data.traditional[zh]??zh):zh
 export const guideText=(key,lang=locale)=>loc(...data.ui[key],lang)
 const englishLegacy={WMA:'Weighted Moving Average',BBI:'Bull and Bear Index',BIAS:'Bias Ratio',PSY:'Psychological Line (smoothed)',DMA:'Difference of Moving Averages',TRIX:'Triple Exponential Rate of Change',BRAR:'Buying/Selling Willingness (BRAR)',DMI:'Directional Movement Index',VR:'Volume Ratio',SAR:'Parabolic Stop and Reverse',PVT:'Price Volume Trend',CR:'Energy Ratio (CR)',EMV:'Ease of Movement',HMA:'Hull Moving Average',ICHIMOKU:'Ichimoku Cloud',KELTNER:'Keltner Channels',AO:'Awesome Oscillator',WR:'Williams Percent Range',MTM:'Momentum',STOCHRSI:'Stochastic Relative Strength Index'}
 const guideCache=new Map()
@@ -20,12 +21,12 @@ export function guideFor(name,lang=locale){
  const cacheKey=lang+':'+name;if(guideCache.has(cacheKey))return guideCache.get(cacheKey)
  const d=indicatorDefinitions[name];if(!d)return null
  const key=guideGroup(name),g=data.groups[key],s=data.specific[name],n=indicatorNames[name],zh=lang==='zh-Hant'?n?.[1]:n?.[0],english=s?.[0]??englishLegacy[name]??d.title,code=name==='MA'?'SMA':name
- const label=lang==='en'?english:zh??english
+ const label=baseLocale(lang)==='en'?translateEnglish(english,lang):zh??english
  const level=starter.includes(name)?'beginner':['statistics','filters','risk','forecast','micro'].includes(key)?'expert':'advanced'
  const detail=s?loc(s[1],s[2],lang):loc(g[2],g[3],lang)
  const how=s?loc(s[3],s[4],lang):loc(g[4],g[5],lang)
  const caution=s?loc(s[5],s[6],lang):loc(g[6],g[7],lang)
- const keywords=[name,code,english,d.title,n?.[0],n?.[1],...g.slice(0,8),g[8],data.traditional[g[8]],...data.questions.filter(q=>q.slice(3).includes(name)).flatMap(q=>[q[1],q[2],data.traditional[q[1]]]),s?.[1],s?.[2],s?.[3],s?.[4]].filter(Boolean).join(' ').toLowerCase()
+ const keywords=[name,code,label,detail,how,caution,english,d.title,n?.[0],n?.[1],...g.slice(0,8),g[8],data.traditional[g[8]],...data.questions.filter(q=>q.slice(3).includes(name)).flatMap(q=>[q[1],q[2],data.traditional[q[1]]]),s?.[1],s?.[2],s?.[3],s?.[4]].filter(Boolean).join(' ').toLowerCase()
  const result=Object.freeze({name,code,label,english,group:key,level,detail,how,caution,specific:!!s,params:d.params,main:!!d.main||overlays.has(name),keywords,source:d.source??'PolyEase shared indicator'});guideCache.set(cacheKey,result);return result
 }
 export const guideNames=Object.freeze(Object.keys(indicatorDefinitions).filter(k=>k!=='SMA'))

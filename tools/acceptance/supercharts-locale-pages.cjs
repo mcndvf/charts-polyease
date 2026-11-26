@@ -5,16 +5,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  const origin=process.env.CHARTS_ACCEPTANCE_ORIGIN||'http://127.0.0.1:'+server.address().port
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
- const routes=['/','/ai/','/alerts/','/alerts/trigger.html','/data/','/fundamentals/','/macro/','/markets/','/pine/','/portfolio/','/pro/','/reference-history/','/source/'];
+ const {LOCALES}=await import('file://'+path.resolve('public/i18n/locales.mjs'));
+ const routes=['/','/ai/','/alerts/','/alerts/trigger.html','/data/','/fundamentals/','/macro/','/markets/','/pine/','/portfolio/','/pro/','/reference-history/','/source/','/v3/'];
  try{
  let total=0;
- for(const locale of ['en','zh-Hans','zh-Hant']){
+ for(const locale of LOCALES){
   const ctx=await browser.newContext()
   await ctx.addInitScript(l=>localStorage.setItem('charts.locale.v1',l),locale)
   await ctx.route('**/*',r=>{const url=new URL(r.request().url());return url.origin===origin&&!url.pathname.startsWith('/gateway/')&&!url.pathname.startsWith('/api/')?r.continue():r.fulfill({status:503,body:'{}'})})
   const p=await ctx.newPage();let errors=[];p.on('pageerror',e=>errors.push(e.message));
   for(const route of routes){
-   errors=[];await p.goto(origin+route,{waitUntil:'load'});await p.waitForFunction(l=>document.documentElement.lang===l&&document.querySelector('#site-language')?.value===l,locale,{timeout:10000});
+   errors=[];await p.goto(origin+route,{waitUntil:'load'});await p.waitForFunction(l=>document.documentElement.lang===l&&(document.querySelector('#site-language')??document.querySelector('#language'))?.value===l,locale,{timeout:10000});
    const title=await p.title(),head=await p.evaluate(()=>document.querySelector('h1')?.textContent??null)
    await p.waitForTimeout(100);assert.deepEqual(errors,[],route+' '+locale);assert.ok(title,route);
    if(locale==='en'&&head)assert.ok(!/[\u3400-\u9fff]/.test(head),route+' '+head);

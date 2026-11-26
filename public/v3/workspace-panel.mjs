@@ -1,12 +1,12 @@
 import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
-import {locale} from '../i18n/runtime.mjs';
+import {locale,baseLocale,translateEnglish} from '../i18n/runtime.mjs';
 import {mountRuleEditor} from './rule-editor.mjs';
 import {periods,requiresPerpetual} from './rules.mjs';
 import {scan} from './scanner.mjs';
 import {createDataSession} from './data-session.mjs';
-const en=locale==='en',tw=locale==='zh-Hant';
-const l=(a,b,c)=>en?a:tw?b:c;
+const en=baseLocale(locale)==='en',tw=locale==='zh-Hant';
+const l=(a,b,c)=>en?translateEnglish(a,locale):tw?b:c;
 export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',addWatch}){
  const session=createDataSession({includeSpot:true,includeXYZ:true});let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
  const $=id=>host.querySelector('#'+id);

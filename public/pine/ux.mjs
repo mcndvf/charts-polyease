@@ -1,5 +1,6 @@
+import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 import {locale} from '../i18n/runtime.mjs'
-export const pineText=(zh,tw,en,lang=locale)=>lang==='en'?en:lang==='zh-Hant'?tw:zh
+export const pineText=(zh,tw,en,lang=locale)=>baseLocale(lang)==='en'?translateEnglish(en,lang):lang==='zh-Hant'?tw:zh
 const t=pineText
 export const pineModeLabel=mode=>({
  indicator:t('普通指标','一般指標','Standard indicator'),

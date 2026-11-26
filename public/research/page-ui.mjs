@@ -1,3 +1,4 @@
+import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 // Presentation only. Existing research engines and request contracts stay unchanged.
 const page=document.body.dataset.research;
 const words={
@@ -61,8 +62,8 @@ const words={
  observed:['结果基于所选已结束观察值，不是盘中极值或未来预测。','結果基於所選已結束觀察值，不是盤中極值或未來預測。','Results use selected completed observations, not intrabar extrema or forecasts.']
 };
 const $=id=>document.getElementById(id);
-function lang(){return document.documentElement.lang==='en'?2:document.documentElement.lang==='zh-Hant'?1:0}
-const t=key=>words[key]?.[lang()]??key;
+function lang(){return baseLocale(document.documentElement.lang)==='en'?2:document.documentElement.lang==='zh-Hant'?1:0}
+const t=key=>lang()===2?translateEnglish(words[key]?.[2]??key,document.documentElement.lang):words[key]?.[lang()]??key;
 function node(tag,cls,key){const e=document.createElement(tag);if(cls)e.className=cls;if(key){e.dataset.researchText=key;e.textContent=t(key)}return e}
 function localized(e,key){e.dataset.researchText=key;e.textContent=t(key);return e}
 function refreshText(){document.querySelectorAll('[data-research-text]').forEach(e=>e.textContent=t(e.dataset.researchText));updateThemeButton()}

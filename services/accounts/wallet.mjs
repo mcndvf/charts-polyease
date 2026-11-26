@@ -1,3 +1,4 @@
+import {baseLocale,translateEnglish} from '../../public/i18n/runtime.mjs'
 // Same browser-wallet discovery and SIWE request pattern as PolyEase, without trade methods.
 const providers=new Map(),listeners=new Set()
 let started=false
@@ -73,7 +74,7 @@ const labels={
  '取消连接':['Cancel connection','取消連接'],
  '未发现浏览器钱包？在手机钱包内打开 Charts：':['No browser wallet detected? Open Charts in your phone wallet:','未發現瀏覽器錢包？在手機錢包內開啟 Charts：']
 }
-const label=(key,locale)=>labels[key]?.[locale==='en'?0:locale==='zh-Hant'?1:2]??key
+const label=(key,locale)=>baseLocale(locale)==='en'?translateEnglish(labels[key]?.[0]??key,locale):labels[key]?.[locale==='zh-Hant'?1:2]??key
 export function mobileWalletLinks(href){
  const u=new URL(href);if(!['https:','http:'].includes(u.protocol))throw Error('invalid_wallet_url')
  // Do not pass account/session query parameters to a third-party wallet app.

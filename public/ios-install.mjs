@@ -1,3 +1,4 @@
+import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 // A website cannot invoke the native iOS Add to Home Screen sheet.
 // Show the actual steps, and hide prompts in an installed standalone instance.
 export function isIOSDevice(nav){
@@ -16,7 +17,7 @@ const copy={
 }
 export function mountIOSInstall(language){
  const $=id=>document.getElementById(id),media=matchMedia('(display-mode: standalone)'),d=$('ios-install-dialog'),entries=[$('ios-install-welcome'),$('ios-install-menu')];
- const c=copy[language]??copy['zh-Hans'],kind=installBrowserKind(navigator.userAgent);
+ const c=(copy[language]??copy.en.map(v=>translateEnglish(v,language))),kind=installBrowserKind(navigator.userAgent);
  for(const [id,i] of [['name',0],['welcome-label',1],['menu-label',1],['benefit',2],['title',3],['intro',4],['step1',5],['step1-note',6],['step2',7],['step2-note',8],['step3',9],['step3-note',10],['done',11],['footer',12],['copy',15]])$('ios-install-'+id).textContent=c[i];
  $('ios-install-close').setAttribute('aria-label',c[18]);
  const tip=$('ios-install-browser-tip');tip.hidden=kind==='safari';tip.textContent=kind==='embedded'?c[13]:c[14];$('ios-install-copy').hidden=kind==='safari';

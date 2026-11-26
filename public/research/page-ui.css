@@ -113,3 +113,5 @@ body[data-research] .research-bar.size-19{width:95%}
 body[data-research] .research-bar.size-20{width:100%}
 body[data-research=ai] #study-table{max-width:100%;overflow-x:auto}
 body[data-research=ai] #study-table th,body[data-research=ai] #study-table td{white-space:nowrap}
+
+body[data-research] .locale-menu{max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}body[data-research] .locale-menu button{text-align:start}

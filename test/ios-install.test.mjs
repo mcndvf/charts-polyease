@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {LOCALES} from '../public/i18n/locales.mjs'
 import {readFile} from 'node:fs/promises'
 import {isIOSDevice,isStandalone,installBrowserKind} from '../public/ios-install.mjs'
 test('only iOS devices receive the guidance, including iPad desktop UA',()=>{
@@ -16,7 +17,8 @@ test('only iOS devices receive the guidance, including iPad desktop UA',()=>{
  assert.equal(installBrowserKind('iPhone MicroMessenger Safari/604.1'),'embedded')
 })
 test('localized manifests keep one app identity, correct icon and standalone launch',async()=>{
- for(const [lang,name] of [['en','Charts'],['zh-Hans','Charts 图表'],['zh-Hant','Charts 圖表']]){
+ for(const lang of LOCALES){
+  const name=lang==='zh-Hans'?'Charts 图表':lang==='zh-Hant'?'Charts 圖表':'Charts';
   const m=JSON.parse(await readFile(new URL('../public/manifest-'+lang+'.json',import.meta.url),'utf8'))
   assert.equal(m.id,'/');assert.equal(m.name,name);assert.equal(m.short_name,name);assert.equal(m.lang,lang)
   assert.equal(m.start_url,'/?app-lang='+lang);assert.equal(m.scope,'/');assert.equal(m.display,'standalone')

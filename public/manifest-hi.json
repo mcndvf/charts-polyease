@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Charts",
+  "short_name": "Charts",
+  "lang": "hi",
+  "start_url": "/?app-lang=hi",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101722",
+  "theme_color": "#101722",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png?release=4f1a8e4",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon-240x240.png",
+      "sizes": "240x240",
+      "type": "image/png"
+    }
+  ]
+}

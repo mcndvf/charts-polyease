@@ -2828,3 +2828,6 @@ mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})
+
+// Explicit ESM entry; locale loading uses top-level await.
+export {}

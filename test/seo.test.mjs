@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {LOCALES} from '../public/i18n/locales.mjs'
 import {readFileSync,existsSync} from 'node:fs'
 const origin='https://chats.polyease.app'
 const read=p=>readFileSync(new URL('../public/'+p,import.meta.url),'utf8')
 const map=read('sitemap.xml')
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
- assert.equal(urls.length,23);assert.equal(new Set(urls).size,urls.length)
+ assert.equal(urls.length,11+4*LOCALES.length);assert.equal(new Set(urls).size,urls.length)
  for(const u of urls){
   assert.ok(u.startsWith(origin+'/'))
   const html=read(u.slice(origin.length+1)+'index.html')
@@ -20,10 +21,10 @@ test('SEO sitemap is unique and every URL has canonical metadata and social card
  const png=readFileSync(new URL('../public/seo/social.png',import.meta.url));assert.equal(png.readUInt32BE(16),1200);assert.equal(png.readUInt32BE(20),630)
 })
 test('localized guides have reciprocal hreflang and a crawlable language switch',()=>{
- for(const u of urls.filter(u=>/\/(en|zh-Hans|zh-Hant)\//.test(u))){
+ for(const u of urls.filter(u=>LOCALES.includes(u.slice(origin.length+1).split('/')[0]))){
   const html=read(u.slice(origin.length+1)+'index.html')
-  const suffix=u.replace(/^https:\/\/chats\.polyease\.app\/(en|zh-Hans|zh-Hant)\//,'')
-  for(const l of ['en','zh-Hans','zh-Hant','x-default']){
+  const suffix=u.slice(origin.length+1).split('/').slice(1).join('/')
+  for(const l of [...LOCALES,'x-default']){
    const target=origin+'/'+(l==='x-default'?'en':l)+'/'+suffix
    assert.ok(urls.includes(target))
    assert.ok(html.includes('hreflang="'+l+'" href="'+target+'"'))
@@ -42,7 +43,7 @@ test('private account and alert evidence excluded from indexing',()=>{
 
 test('public branding is neutral and license access remains available',()=>{
  const home=read('index.html');assert.match(home,/POLYEASE · 专业分析终端/);assert.doesNotMatch(home,/开源分析终端|开源与自托管/);assert.match(home,/<a href="\/source\/">软件许可<\/a>/);
- for(const locale of ['en','zh-Hans','zh-Hant'])for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/']){
+ for(const locale of LOCALES)for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/']){
   const html=read(locale+'/'+suffix+'index.html');assert.doesNotMatch(html,/open.source|开源|開源/i);assert.match(html,/href="\/source\/"/);
  }
  const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/公开源码下载已暂停/);assert.doesNotMatch(source,/release-download|\/downloads\//);assert.doesNotMatch(read('source/app.mjs'),/\/downloads\//);

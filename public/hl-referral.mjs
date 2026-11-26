@@ -1,3 +1,4 @@
+import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 export const REFERRAL_CODE='CHATS'
 export const REFERRAL_URL='https://app.hyperliquid.xyz/join/CHATS'
 const addressPattern=/^0x[0-9a-f]{40}$/i
@@ -105,7 +106,7 @@ const referralLabels={
  ]
 }
 export async function offerReferral({provider,getProvider,address,active,locale,fetcher=fetch,onComplete=()=>{}}){
- const t=key=>referralLabels[key]?.[locale==='en'?0:locale==='zh-Hant'?1:2]??key
+ const t=key=>baseLocale(locale)==='en'?translateEnglish(referralLabels[key]?.[0]??key,locale):referralLabels[key]?.[locale==='zh-Hant'?1:2]??key
  let state
  try{state=await referralState(address,fetcher)}catch{onComplete();return}
  if(!active()||!['eligible','inactive'].includes(state)||document.getElementById('hl-referral-dialog')){onComplete();return}

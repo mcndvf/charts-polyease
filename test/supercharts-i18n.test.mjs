@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import catalog from '../public/i18n/catalog.mjs'
-import {resolveLocale,translate,formatTranslation} from '../public/i18n/runtime.mjs'
+import {resolveLocale,translate,formatTranslation,loadLocale,LOCALES} from '../public/i18n/runtime.mjs'
 import {drawingParameterKind,validDrawingParameters} from '../public/drawing-catalog.mjs'
 import {shapeFigures} from '../public/drawing-shapes.mjs'
 test('three locales preserve placeholders, original Chinese, and unknown/user data',()=>{
- assert.equal(resolveLocale('en'),'en');assert.equal(resolveLocale('zh-Hant'),'zh-Hant');assert.equal(resolveLocale('fr'),'zh-Hans')
+ assert.equal(resolveLocale('en'),'en');assert.equal(resolveLocale('zh-Hant'),'zh-Hant');assert.equal(resolveLocale('fr'),'fr');assert.equal(resolveLocale('invalid'),'zh-Hans')
  assert.equal(translate('图表设置','en'),'Chart settings')
  assert.equal(translate('图表设置','zh-Hant'),'圖表設置')
  assert.equal(translate('图表设置','zh-Hans'),'图表设置')
@@ -29,3 +29,5 @@ test('drawing parameters validate by tool and determine actual fib price levels'
  const f=shapeFigures('PE_FibExtension',coords,points,{width:200,height:200},{parameters:{ratios:[0,.5,2]},yAxis:{convertToPixel:v=>200-v}})
  assert.deepEqual(f.filter(x=>x.type==='line').map(x=>x.attrs.coordinates[0].y),[90,80,50])
 })
+
+test('all 17 locales are selectable and new catalogs preserve interpolation tokens',async()=>{assert.equal(LOCALES.length,17);for(const l of LOCALES.slice(3)){await loadLocale(l);assert.notEqual(translate('图表设置',l),'图表设置',l);assert.equal(translate('unknown 用户标签',l),'unknown 用户标签');for(const source of Object.keys(catalog)){const tokens=x=>[...(x.match(/⟦\d+⟧/g)??[])].sort();assert.deepEqual(tokens(translate(source,l)),tokens(source),l+' '+source)}}})
