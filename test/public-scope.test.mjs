@@ -1,3 +1,4 @@
+import {LOCALES,LEGACY_LOCALES} from '../public/i18n/locales.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile,access} from 'node:fs/promises'
@@ -25,4 +26,18 @@ test('account service cannot serve retired pages or their archived source, and p
  }
  for(const url of ['/alpha/','/research/','/chain/','/wallets/','/wallet-positions/','/archive/'])assert.equal((await fetch(origin+url)).status,404)
  for(const url of ['/','/account/','/account/wallet.mjs','/account/api/wallet-config','/archive/engine.mjs'])assert.equal((await fetch(origin+url)).status,200)
+})
+
+test('browser-served wallet module resolves every public locale dependency',async t=>{
+ const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
+ t.after(()=>new Promise(r=>server.close(r)))
+ const walletURL=origin+'/account/wallet.mjs'
+ const wallet=await(await fetch(walletURL)).text()
+ const dependency=wallet.match(/from ['"]([^'"]*i18n\/runtime\.mjs)['"]/)[1]
+ const runtimeURL=new URL(dependency,walletURL)
+ assert.equal(runtimeURL.pathname,'/i18n/runtime.mjs')
+ for(const url of [runtimeURL,new URL('./catalog.mjs',runtimeURL),new URL('./locales.mjs',runtimeURL),...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>new URL('./locales/'+l+'.mjs',runtimeURL))]){
+  const response=await fetch(url);assert.equal(response.status,200,url.href);assert.match(response.headers.get('content-type'),/javascript/)
+ }
+ assert.equal((await fetch(origin+'/public/i18n/runtime.mjs')).status,404)
 })

@@ -1,4 +1,4 @@
-import {baseLocale,translateEnglish} from '../../public/i18n/runtime.mjs'
+import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 // Same browser-wallet discovery and SIWE request pattern as PolyEase, without trade methods.
 const providers=new Map(),listeners=new Set()
 let started=false
