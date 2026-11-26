@@ -1,0 +1,22 @@
+"""@pyne edge"""
+from pynecore.lib import close, plot, script, ta
+@script.indicator("PolyEase disputed numeric reference")
+def main():
+    plot(ta.atr(3), title="ATR")
+    plus, minus, adx = ta.dmi(3, 2)
+    plot(plus, title="DI+")
+    plot(minus, title="DI-")
+    plot(adx, title="ADX")
+    basis, upper, lower = ta.kc(close, 3, 2)
+    plot(basis, title="KC basis")
+    plot(upper, title="KC upper")
+    plot(lower, title="KC lower")
+    plot(ta.kcw(close, 3, 2), title="KCW")
+    plot(ta.mfi(close, 3), title="MFI")
+    plot(ta.rsi(close, 3), title="RSI")
+    plot(ta.linreg(close, 4, 0), title="Linreg0")
+    plot(ta.linreg(close, 4, 2), title="Linreg2")
+    value, direction = ta.supertrend(2., 3)
+    plot(value, title="Supertrend")
+    plot(direction, title="Direction")
+    plot(ta.bbw(close, 3, 2), title="BBW")

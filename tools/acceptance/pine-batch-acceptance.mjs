@@ -28,6 +28,7 @@ const commands=[
  ['oracle','node',['tools/acceptance/pine-batch-oracle.mjs',resin,oracle,audit]],
  ['corpus','node',['tools/acceptance/pine-dual-corpus.mjs']],
  ['indicators','node',['tools/acceptance/pine-resin-reference.mjs',pyne]],
+ ['disputed-numerics','node',['tools/acceptance/pine-disputed-numeric-reference.mjs',pyne]],
  ['trades','node',['tools/acceptance/pine-resin-strategy-reference.mjs',pyne]],
  ['magnifier','node',['tools/acceptance/pine-resin-magnified-reference.mjs',pyne]],
  ['alias','node',['tools/acceptance/pine-resin-alias-reference.mjs',pyne]],
@@ -51,16 +52,19 @@ const evidence={
  isolatedBrowser:/CHROMIUM_RESIN_GUEST_PASS/.test(await log('browser')),
  workspace:/CHROMIUM_RESIN_TRADE_TICK_PASS/.test(await log('workspace')),
  nativeBarColor:/CHROMIUM_RESIN_NATIVE_BARCOLOR_PASS/.test(await log('workspace')),
+ tableDimensions:/CHROMIUM_RESIN_TABLE_DIMENSIONS_PASS/.test(await log('workspace')),
  retainedWorkspace:/CHROMIUM_RESIN_RETAINED_WORKSPACE_PASS/.test(await log('workspace')),
+ retainedCapacity:/CHROMIUM_RESIN_RETAINED_CAPACITY_PASS/.test(await log('workspace')),
+ disputedNumerics:(await log('disputed-numerics')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse).at(-1),
  durableJournal:/✔ durable journal recovers exact observed state/.test(await log('regression'))&&/✔ durable journal refuses changed event content/.test(await log('regression'))&&/✔ journal survives an independent Node process exit/.test(await log('regression')),
 }
-const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.retainedWorkspace&&evidence.durableJournal&&regressed.length===0
+const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.tableDimensions&&evidence.retainedWorkspace&&evidence.retainedCapacity&&evidence.disputedNumerics?.matched===960&&evidence.disputedNumerics?.expected===960&&evidence.durableJournal&&regressed.length===0
 const criteria={
- runtime:{status:evidence.durableJournal&&evidence.retainedWorkspace?'PARTIAL':'BLOCKED',evidence:['Retained runtime and exact SQLite journal fixture; '+(evidence.durableJournal?'passed':'missing'),'Retained browser workspace: '+(evidence.retainedWorkspace?'passed':'missing')],remaining:['Workspace record and bar capacity; durable state checkpoint integrated with browser, real exchange exact-event reconnect']},
+ runtime:{status:evidence.durableJournal&&evidence.retainedWorkspace?'PARTIAL':'BLOCKED',evidence:['Retained runtime and exact SQLite journal fixture; '+(evidence.durableJournal?'passed':'missing'),'Retained browser workspace: '+(evidence.retainedWorkspace?'passed':'missing')],remaining:['2000-bar capacity; durable state checkpoint integrated with browser, real exchange exact-event reconnect']},
  references:{status:'PARTIAL',evidence:['Independent stable mixed alias fixture'],remaining:['Transient mixed aliases and official rollback semantics']},
- requests:{status:'PARTIAL',evidence:['Controlled browser finite nested contexts'],remaining:['Arbitrary dynamic context/string selection']},
+ requests:{status:'PARTIAL',evidence:['Controlled browser finite nested contexts; shared finite string normalization'],remaining:['Arbitrary dynamic context/string selection']},
  broker:{status:'PARTIAL',evidence:['Independent existing strategy and magnifier fields'],remaining:['Combined limit-entry mismatch and other uncertified order combinations']},
- visuals:{status:evidence.nativeBarColor?'PARTIAL':'BLOCKED',evidence:['Native candle color with offset and reset: '+(evidence.nativeBarColor?'passed':'missing'),'Existing browser drawing regression'],remaining:['Remaining uncertified advanced visual styles and vendor equivalence']},
+ visuals:{status:evidence.nativeBarColor?'PARTIAL':'BLOCKED',evidence:['Native candle color with offset and reset: '+(evidence.nativeBarColor?'passed':'missing'),'Existing browser drawing regression','Actual table pane-relative dimensions and text attributes'],remaining:['Remaining uncertified advanced visual styles and vendor equivalence']},
  notifications:{status:'NOT_VERIFIED',evidence:['This local run does not deploy or send notifications'],remaining:['Actual closed-browser Telegram delivery and deduplication']},
  'external-parity':{status:'NOT_VERIFIED',evidence:['Pinned independent PyneCore and upstream scalar reference are not official equivalence'],remaining:['Lawfully available independent TradingView outputs for frozen scope']}
 }

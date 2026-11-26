@@ -265,3 +265,28 @@ test('Resin discovers finite dynamic inherited parent feeds without using the ch
  assert.deepEqual(specs.map(x=>x.coin+':'+x.period).sort(),['ETH:15m','ETH:5m','SOL:15m','SOL:5m'])
  assert.throws(()=>pineContextSpecs(source,new Set(['BTC','ETH']),'BTC',60000,{resin:true}),/unavailable/)
 })
+
+test('retained live recorder releases only acknowledged revisions and exceeds the old lifetime limit',async()=>{
+ const {createLiveObservationSession}=await import('../public/pine/live-observations.mjs')
+ const t=1704067200000,M=60000,bar={timestamp:t+M,open:10,high:10,low:10,close:10,volume:1},warm={...bar,timestamp:t}
+ const s=createLiveObservationSession([warm,bar],{symbol:'BTC',timeframe:'1',interval:M,now:t+M+1})
+ assert.ok(s.append(bar,t+M+1));const initial=JSON.parse(s.dataset());assert.equal(initial.updates.length,1)
+ // An update arriving during initialization must remain pending.
+ assert.ok(s.append({...bar,volume:2},t+M+2));s.acknowledge(1)
+ assert.equal(s.pending().updates[0].volume,2);assert.throws(()=>s.dataset(),/acknowledged event cursor/)
+ for(let i=3;i<=4200;i++){assert.ok(s.append({...bar,volume:i},t+M+i));if(i%200===0)s.acknowledge(i)}
+ assert.equal(s.count,4200);assert.equal(s.pending().updates.length,0)
+ assert.throws(()=>s.acknowledge(4201),/Invalid/)
+ assert.ok(s.reconcile({...bar,volume:4200},t+2*M))
+ assert.ok(s.append({...bar,timestamp:t+2*M},t+2*M+1))
+ assert.equal(s.pending().from,4200);assert.equal(s.pending().count,4202);assert.equal(s.pending().rows,3)
+ assert.equal(s.pending().updates[0].confirmed,true)
+ assert.equal(s.append({...bar,timestamp:t+4*M},t+4*M+1),false);assert.match(s.stopped,/Missing confirmed close/)
+})
+
+test('computed finite selector discovery matches the normalized compiler branches',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const s='//@version=6\nindicator("Computed")\nplot(request.security((bar_index%2==0?"ETH":"SOL")+"",""+"5",close))'
+ assert.deepEqual(pineContextSpecs(s,new Set(['BTC','ETH','SOL']),'BTC',60000,{resin:true}).map(x=>x.coin+':'+x.period).sort(),['ETH:5m','SOL:5m'])
+ assert.throws(()=>pineContextSpecs(s,new Set(['BTC','ETH']),'BTC',60000,{resin:true}),/unavailable/)
+})

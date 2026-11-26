@@ -121,14 +121,20 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   assert.equal(rc[1].points.at(-1).value,Number(lowerExpected.c))
   assert.deepEqual(errors,[])
   console.log('CHROMIUM_RESIN_CONTEXT_PASS',JSON.stringify({eth:rc[0].points.at(-1).value,lower:rc[1].points.at(-1).value,formingEthExcluded:true}))
-  await p.evaluate(()=>{window.__batchPaint={table:0,background:0,fill:0};const f=CanvasRenderingContext2D.prototype.fillText,r=CanvasRenderingContext2D.prototype.fillRect,z=CanvasRenderingContext2D.prototype.fill;CanvasRenderingContext2D.prototype.fillText=function(...a){if(a[0]==='PE_BATCH_TABLE')window.__batchPaint.table++;return f.apply(this,a)};CanvasRenderingContext2D.prototype.fillRect=function(...a){if(String(this.fillStyle).includes('18, 52, 86'))window.__batchPaint.background++;return r.apply(this,a)};CanvasRenderingContext2D.prototype.fill=function(...a){if(['#12ab34','#34ab12'].includes(String(this.fillStyle).toLowerCase()))window.__batchPaint.fill++;return z.apply(this,a)}})
-  const batchVisual='//@version=6\nindicator("Batch visuals",overlay=true)\np=plot(close,title="Batch fill")\nq=plot(open)\nfill(p,q,close>open?#12AB34:#34AB12)\nbgcolor(color.new(#123456,80))\nvar t=table.new(position.top_right,1,1)\nif barstate.islast\n    table.cell(t,0,0,"PE_BATCH_TABLE",text_color=color.white,bgcolor=color.blue)'
+  await p.evaluate(()=>{window.__batchPaint={table:0,background:0,fill:0};window.__tableRect=null;const f=CanvasRenderingContext2D.prototype.fillText,r=CanvasRenderingContext2D.prototype.fillRect,z=CanvasRenderingContext2D.prototype.fill;CanvasRenderingContext2D.prototype.fillText=function(...a){if(a[0]==='PE_BATCH_TABLE')window.__batchPaint.table++;return f.apply(this,a)};CanvasRenderingContext2D.prototype.fillRect=function(...a){if(String(this.fillStyle).includes('18, 52, 86'))window.__batchPaint.background++;if(String(this.fillStyle).toLowerCase()==='#5a317c')window.__tableRect=a;return r.apply(this,a)};CanvasRenderingContext2D.prototype.fill=function(...a){if(['#12ab34','#34ab12'].includes(String(this.fillStyle).toLowerCase()))window.__batchPaint.fill++;return z.apply(this,a)}})
+  const batchVisual='//@version=6\nindicator("Batch visuals",overlay=true)\np=plot(close,title="Batch fill")\nq=plot(open)\nfill(p,q,close>open?#12AB34:#34AB12)\nbgcolor(color.new(#123456,80))\nvar t=table.new(position.top_right,1,1)\nif barstate.islast\n    table.cell(t,0,0,"PE_BATCH_TABLE",width=20,height=10,text_color=color.white,bgcolor=#5A317C)\n    table.cell_set_width(t,0,0,30)\n    table.cell_set_height(t,0,0,15)'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
   await p.locator('.pine-source-editor').fill(batchVisual)
   await p.locator('#confirm').click()
   await p.waitForFunction(()=>Object.values(window.__batchPaint).every(v=>v>0),{},{timeout:15000})
   console.log('CHROMIUM_RESIN_BATCH_VISUALS_PASS',JSON.stringify(await p.evaluate(()=>window.__batchPaint)))
+  const tableGeometry=await p.evaluate(()=>{const chart=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),bounds=chart.getDom('candle_pane','main').getBoundingClientRect();return {rect:window.__tableRect,paneWidth:bounds.width,paneHeight:bounds.height}})
+  assert.ok(tableGeometry.rect)
+  assert.ok(Math.abs(tableGeometry.rect[2]-tableGeometry.paneWidth*.30)<2,JSON.stringify(tableGeometry))
+  assert.ok(Math.abs(tableGeometry.rect[3]-tableGeometry.paneHeight*.15)<2,JSON.stringify(tableGeometry))
+  console.log('CHROMIUM_RESIN_TABLE_DIMENSIONS_PASS',JSON.stringify(tableGeometry))
+
   await p.evaluate(()=>{window.__objectPaint={polyline:0,linefill:0,table:0,curve:0,customCandle:0,customBar:0,arrow:0};const body=CanvasRenderingContext2D.prototype.fillRect;CanvasRenderingContext2D.prototype.fillRect=function(...a){if(String(this.fillStyle).toLowerCase()==="#1234ab")window.__objectPaint.customCandle++;return body.apply(this,a)};const bez=CanvasRenderingContext2D.prototype.bezierCurveTo;CanvasRenderingContext2D.prototype.bezierCurveTo=function(...a){window.__objectPaint.curve++;return bez.apply(this,a)};const f=CanvasRenderingContext2D.prototype.fillText,z=CanvasRenderingContext2D.prototype.fill,k=CanvasRenderingContext2D.prototype.stroke;CanvasRenderingContext2D.prototype.fillText=function(...a){if(a[0]==='PE_MERGED_TABLE')window.__objectPaint.table++;return f.apply(this,a)};CanvasRenderingContext2D.prototype.fill=function(...a){if(String(this.fillStyle).toLowerCase()==='#34cd56')window.__objectPaint.linefill++;if(String(this.fillStyle).toLowerCase()==='#56ab12')window.__objectPaint.arrow++;return z.apply(this,a)};CanvasRenderingContext2D.prototype.stroke=function(...a){if(String(this.strokeStyle).toLowerCase()==='#12cd34')window.__objectPaint.polyline++;if(String(this.strokeStyle).toLowerCase()==='#ab1234')window.__objectPaint.customBar++;return k.apply(this,a)}})
   const objectVisual='//@version=6\nindicator("Drawing objects",overlay=true)\nvar line a=na\nvar line b=na\nvar polyline p=na\nvar linefill f=na\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    a:=line.new(bar_index-4,close-1,bar_index,close+1,extend=extend.right)\n    b:=line.new(bar_index-4,close+1,bar_index,close-1,extend=extend.right)\n    f:=linefill.new(a,b,#34CD56)\n    p:=polyline.new(array.from(chart.point.from_index(bar_index-4,close),chart.point.from_index(bar_index-2,close+2),chart.point.from_index(bar_index,close)),curved=true,line_color=#12CD34)\n    table.cell(t,0,0,"Initial")\n    table.merge_cells(t,0,0,1,0)\n    table.cell_set_text(t,0,0,"PE_MERGED_TABLE")\nplotcandle(open,high,low,close,color=#1234AB)\nplotbar(open,high,low,close,color=#AB1234)\nplotarrow(1,colorup=#56AB12,minheight=5,maxheight=20)'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
@@ -169,6 +175,19 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const streamEvidence=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...c.getIndicatorByPaneId('candle_pane').values()].find(v=>v.extendData?.plots?.[0]?.title==='Live var')?.extendData.retainedRuntime})
   assert.deepEqual(streamEvidence,{compiledOnce:true,applied:2,barExecutions:501})
   console.log('CHROMIUM_RESIN_RETAINED_WORKSPACE_PASS',JSON.stringify(streamEvidence))
+  // Exercise the real workspace ingestion and retained worker beyond the
+  // old lifetime cap, with acknowledgements between controlled WS batches.
+  const stats=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...c.getIndicatorByPaneId('candle_pane').values()].find(v=>v.extendData?.plots?.[0]?.title==='Live var')?.extendData.retainedRuntime})
+  let sent=2
+  for(const n of [700,700,700]){
+   for(let i=0;i<n;i++){sent++;stream.send(JSON.stringify({channel:'candle',data:{...latestBtc,c:'603',h:'604',v:String(10+sent)}}))}
+   for(let i=0;i<100&&(await stats())?.applied!==sent;i++)await p.waitForTimeout(200)
+   assert.equal((await stats())?.applied,sent,await p.locator('#detail').textContent())
+  }
+  assert.deepEqual(await livePlots(),[500,2601,603])
+  assert.deepEqual(await stats(),{compiledOnce:true,applied:2102,barExecutions:2601})
+  console.log('CHROMIUM_RESIN_RETAINED_CAPACITY_PASS',JSON.stringify(await stats()))
+
 
   assert.deepEqual(errors,[])
   console.log('CHROMIUM_RESIN_LIVE_OBSERVATION_PASS',JSON.stringify({values:await livePlots(),source:'controlled WebSocket candle revisions',delivered:false}))

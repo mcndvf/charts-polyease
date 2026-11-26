@@ -2158,39 +2158,51 @@ async function runPanePine(m,pane,setting,manual){
    if(setting.mode==='resin-tick')subscriptions();describe(charts.indexOf(m));notice(setting.mode==='resin-tick'?'Waiting for next full WebSocket trade bar; no live notifications':'Live observation started; no inferred ticks or notification delivery');return
   }
   const session=m.pineLive?.get(setting.name);if(!session||session.stopped)return
-  const d=session.dataset(),parsed=JSON.parse(d)
-  let raw
+  let raw,d,input
   try{
-  if(!session.replayOnly){
-   if(!session.retained){
-    const client=createResinStreamClient();session.retained=client
-    try{
-     const message=await client.start({source:setting.source,dataset:d})
-     session.applied=parsed.updates.length
-     session.traces=message.initial.map(x=>x.trace);session.lastStreamResult=message.result;session.streamStats=message.initial.at(-1)
-    }catch(e){
-     // Preserve already supported bounded replay scripts (e.g. offline
-     // alert recording). Never conceal an actual stream execution failure.
-     if(session.stopped)return
-     if(!/Incremental candidate requires self-contained|Incremental context\/library support/.test(e.message))throw e
-     session.replayOnly=e.message;session.retained=null
+   if(!session.retained||session.replayOnly){
+    d=session.dataset()
+    const parsed=JSON.parse(d)
+    input={count:parsed.rows.length,first:parsed.rows[0].timestamp,last:parsed.rows.at(-1).timestamp,forming:!parsed.updates.at(-1).confirmed}
+    if(!session.replayOnly){
+     const client=createResinStreamClient();session.retained=client
+     try{
+      const message=await client.start({source:setting.source,dataset:d})
+      session.applied=parsed.updates.length
+      session.traces=message.initial.map(x=>x.trace).slice(-2048);session.lastStreamResult=message.result;session.streamStats=message.initial.at(-1)
+      session.initialDatasetSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(d))),b=>b.toString(16).padStart(2,'0')).join('')
+      if(session.stopped)return
+      session.acknowledge(session.applied)
+     }catch(e){
+      if(session.stopped)return
+      if(!/Incremental candidate requires self-contained|Incremental context\/library support/.test(e.message))throw e
+      session.replayOnly=e.message;session.retained=null
+     }
     }
-   }else if(parsed.updates.length>session.applied){
-    const updates=parsed.updates.slice(session.applied),message=await session.retained.push(updates)
-    if(message.traces.length!==updates.length)throw Error('Retained Pine update count mismatch')
-    session.applied=parsed.updates.length;session.traces.push(...message.traces.map(x=>x.trace));session.lastStreamResult=message.result;session.streamStats=message.traces.at(-1)
+    if(session.replayOnly){raw=await runInWorker({source:setting.source,dataset:d,mode:'resin-observed'});raw.retainedRuntime={compiledOnce:false,reason:session.replayOnly}}
+   }else{
+    const pending=session.pending()
+    if(pending.from!==session.applied)throw Error('Retained Pine cursor mismatch')
+    input={count:pending.rows,first:pending.first,last:pending.last,forming:pending.forming}
+    if(pending.updates.length){
+     const message=await session.retained.push(pending.updates)
+     if(message.traces.length!==pending.updates.length)throw Error('Retained Pine update count mismatch')
+     if(session.stopped)return
+     session.applied=pending.count
+     session.traces=[...session.traces,...message.traces.map(x=>x.trace)].slice(-2048)
+     session.lastStreamResult=message.result;session.streamStats=message.traces.at(-1)
+     session.acknowledge(session.applied)
+    }
    }
    if(!session.replayOnly){
-    if(!session.lastStreamResult||session.applied!==parsed.updates.length)throw Error('Missing retained Pine result')
-    raw={...session.lastStreamResult,observedReplay:{mode:'recorded_updates',trace:[...session.traces],delivered:false},retainedRuntime:{compiledOnce:session.streamStats.compilations===1,applied:session.streamStats.applied,barExecutions:session.streamStats.barExecutions},data:{...session.lastStreamResult.data,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(d))),b=>b.toString(16).padStart(2,'0')).join('')}}
+    if(!session.lastStreamResult||session.streamStats.applied!==session.applied)throw Error('Missing retained Pine result')
+    raw={...session.lastStreamResult,observedReplay:{mode:'recorded_updates',trace:[...session.traces],delivered:false,totalUpdates:session.applied,truncated:session.applied>session.traces.length},retainedRuntime:{compiledOnce:session.streamStats.compilations===1,applied:session.streamStats.applied,barExecutions:session.streamStats.barExecutions},data:{...session.lastStreamResult.data,initialDatasetSha256:session.initialDatasetSha256}}
    }
-  }
-  if(session.replayOnly){raw=await runInWorker({source:setting.source,dataset:d,mode:'resin-observed'});raw.retainedRuntime={compiledOnce:false,reason:session.replayOnly}}
   }catch(e){if(session.stopped||m.pineLive?.get(setting.name)!==session)return;throw e}
   const result=resinChartResult(raw)
   if(session.stopped||m.pineLive?.get(setting.name)!==session)return
   result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?'individual WebSocket trades':'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
-  execution={result,input:{count:parsed.rows.length,first:parsed.rows[0].timestamp,last:parsed.rows.at(-1).timestamp,forming:!parsed.updates.at(-1).confirmed},dataset:d}
+  execution={result,input,...(session.replayOnly?{dataset:d}:{})}
  }else{
  const {rows,context}=pineInput(m,pane,setting)
  const specs=pineSpecs(pane,setting)

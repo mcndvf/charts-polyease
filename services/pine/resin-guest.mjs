@@ -127,7 +127,7 @@ function execute(input){
   if(replay&&n.kind==='TypeField'&&n.intrabar&&!intrabarType.test(n.typeHint))stop('Observed replay supports primitive or primitive-collection varip UDT fields only')
   if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!intrabarType.test(n.typeHint)&&!supportedUDTs.has(n.typeHint))stop('Observed replay supports scalar, primitive collection or known primitive-field UDT varip only')
   const fn=member(n.callee)
-  if(n.kind==='CallExpr'&&['table.cell_set_height','table.cell_set_width','table.cell_set_tooltip','table.cell_set_text_font_family'].includes(fn))stop('Unsupported table style setter')
+  if(n.kind==='CallExpr'&&['table.cell_set_tooltip','table.cell_set_text_font_family'].includes(fn))stop('Unsupported table style setter')
   if(n.kind==='CallExpr'&&fn==='polyline.new'&&n.kwargs.some(k=>!['points','curved','closed','xloc','line_color','fill_color','line_style','line_width'].includes(k.name)))stop('Unsupported polyline option')
 
   if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&n.callee.name==='strategy'){

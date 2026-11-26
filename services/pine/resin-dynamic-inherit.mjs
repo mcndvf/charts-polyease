@@ -1,7 +1,8 @@
+import {normalizeFiniteSelector} from '../../public/pine/finite-selector.mjs'
 // Expand finite explicit outer contexts before binding inherited child selectors.
 // This function is also embedded in the pinned compiler patch; no evaluation of
 // user expressions takes place here.
-export function expandDynamicInheritance(ast,validate=()=>{}){
+export function expandDynamicInheritance(ast,validate=()=>{},normalize=normalizeFiniteSelector){
  let budget=64
  const member=n=>n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null
  const request=n=>n?.kind==='CallExpr'&&member(n.callee)==='request.security'&&n.args.length===3
@@ -13,6 +14,7 @@ export function expandDynamicInheritance(ast,validate=()=>{}){
   if(!n||typeof n!=='object')return n
   if(Array.isArray(n))return n.map(v=>visit(v,parent))
   if(request(n)){
+   n.args[0]=normalize(n.args[0]);n.args[1]=normalize(n.args[1]);
    if(parent)for(let i=0;i<2;i++)if(inherited(n.args[i],i)){
     if(!parent[i])throw Error('Inherited nested selector requires explicit outer context')
     n.args[i]={...n.args[i],kind:'StringLiteral',value:parent[i]}

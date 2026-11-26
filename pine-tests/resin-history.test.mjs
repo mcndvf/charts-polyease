@@ -558,3 +558,25 @@ test('retained chart snapshot matches original replay plots and drawing metadata
   }
  }finally{session.close()}
 })
+
+test('finite computed security strings share compiler dependency semantics and reject unknown feeds',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array(15).fill(999)),eth=make('ETH',300000,[10,11,12]),sol=make('SOL',300000,[20,21,22])
+ const source='//@version=6\nindicator("Computed strings")\nplot(request.security("E"+"TH",""+"5",close))\nplot(request.security((bar_index%2==0?"ET":"SO")+(bar_index%2==0?"H":"L"),"5",close))'
+ // Use one finite varying operand, avoiding impossible Cartesian branches.
+ const src=source.replace('(bar_index%2==0?"ET":"SO")+(bar_index%2==0?"H":"L")','(bar_index%2==0?"ETH":"SOL")+""')
+ const d={...base,contexts:[eth,sol]},r=await run(src,JSON.stringify(d))
+ assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),base.rows.map((_,i)=>eth.rows[Math.floor((i+1)/5)-1]?.close??null))
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),base.rows.map((_,i)=>(i%2===0?eth:sol).rows[Math.floor((i+1)/5)-1]?.close??null))
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[eth]}))).execution,'not run')
+ assert.equal((await run(src.replace('"E"+"TH"','"E"+str.tostring(bar_index)'),JSON.stringify(d))).execution,'not run')
+})
+
+test('table cell construction and setters preserve explicit pane-relative dimensions and text style',async()=>{
+ const source='//@version=6\nindicator("Table dimensions",overlay=true)\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    table.cell(t,0,0,"A",width=20,height=10,text_halign=text.align_left,text_valign=text.align_top,text_size=size.large)\n    table.cell(t,1,0,"B",width=10,height=5)\n    table.cell_set_width(t,1,0,30)\n    table.cell_set_height(t,1,0,15)'
+ const r=await run(source);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),table=resinChartResult(r).drawings.find(d=>d.kind==='table')
+ assert.ok(table);assert.deepEqual(table.cells.map(c=>[c.width,c.height,c.textHAlign,c.textVAlign]),[[20,10,'left','top'],[30,15,'center','center']])
+ assert.equal((await run(source.replace('width(t,1,0,30)','width(t,1,0,-30)'))).execution,'not run')
+})

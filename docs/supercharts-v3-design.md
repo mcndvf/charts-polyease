@@ -615,3 +615,15 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 原生barcolor接入固定KLineChart 9.8.12 主蜡烛绘制颜色选择，按当前chart实例隔离，支持指定颜色、逐bar颜色及有界offset；仅作用于结果数据集中已知时间戳，不修改缓存OHLCV、不叠加伪蜡烛。受控Chromium验证249条映射、128次原生Canvas绘制，offset及na正确，替换后清除颜色。第一次测试误用fillRect监测，原生绘制实际为fill，修正探针后通过。未宣称任意图表类型/样式或官方像素等价。
 
 最终统一执行器10项本地任务全返回0；产品471/471、第三方12/12、独立指标128/128、策略成交字段48/48、混合引用10/10；Chromium独立及主图全部回归通过，原401/404仍出现，无页面JS异常。263组旧参考仍190匹配、36差异、29拒绝、8无法评分，10994/11426比较点匹配且每案例无退化；差异归类6时钟/数据假设、8不可比、1已知语义限制、15类型/签名、13行情上下文/缺供给、20数值参考、10状态/作用域。归类不证明36个差异均是错误。证据 `/tmp/pe-pine-next-complete/summary.json`、`/tmp/pe-pine-next-complete/oracle.json`、`/tmp/pe-pine-next-complete/workspace.log`、`/tmp/pe-pine-next-complete/regression.log`；总门槛实际exit 2。生产只读HEAD 6f46106，charts-accounts active，v3_rules/events/external_rules/external_queue/monitor_health全部0。未部署。剩余：工作区长期记录容量/状态检查点与真实断线续接、临时混合引用、任意动态字符串和上下文、联合limit入场及其他未认证撮合、其余高级绘图样式、真实公网送达、合法独立官方参考。总验收PARTIAL / BLOCKED，未按条件启用后续标准规范；用户原V2文档修改保留。
+
+### 冻结合同第三次集中实施：增量确认游标、有限字符串统一解析、表格尺寸及独立数值复核（本地，PARTIAL / BLOCKED）
+
+基线 f0d09e0。冻结七项合同和原263组参考库存保持不变。改进排查方法：先对有争议的ATR、DMI/ADX、KC/KCW、MFI、RSI、Linreg、Supertrend、BBW进行独立、固定脚本、四组自建输入（混合、上涨、下跌、横盘）的逐值比较；`tools/acceptance/pine-disputed-numeric-reference.mjs` 对固定PyneCore版本得到960/960（含NA与时间戳），已纳入统一执行器。证明新增测试覆盖的场景相符，不证明原36个参考差异全部是错误或已消除，不改写旧参考，不降低冻结通过门槛。
+
+实时工作区原来虽然保留Worker实例，仍累计全部输入并重新序列化，受旧2048更新/512KiB回放上限影响。本轮在成功执行后按确认游标释放已处理输入，只传未确认后缀，初始化期间新到输入保留，积压2048及512KiB限制仍保留，旧有不支持持续模式的脚本继续按原有界回放规则执行。报告保留总更新数、最近2048条轨迹及截断标记，初始数据哈希明确标注，不再把它当全历史哈希。记录器4202条追加/确认及跨bar测试通过，真实Chromium工作区受控WebSocket 2102次更新、一次编译、含预热2601次bar函数执行，最终普通变量500、varip 2601、close 603；原逐笔/关闭核对回归通过。此处的确认是Worker执行确认而非交易所最终性或持久化确认。浏览器未持久化所有已释放事件，仍受2000 bars及其他引擎资源限制，断线仍停止；已有独立SQLite日志候选不等于浏览器持久状态恢复。
+
+有限动态字符串：共享 `public/pine/finite-selector.mjs` 同时用于浏览器依赖发现和隔离编译器AST规范化，有限字面字符串连接、条件分支和周期字符串连接可解析为明确行情依赖，保持v6动态请求及精确数据供给门槛，不猜测缺失市场。任意计算字符串、不可枚举选择器仍拒绝。首次浏览器回归发现新增模块漏列服务端允许列表，补齐后通过。
+
+表格：修复table.cell创建时宽高、对齐及字号等属性丢失，支持cell_set_width/height、百分比尺寸、自动文字测量、合并跨度布局及单元格裁剪；尺寸按官方公开说明 https://www.tradingview.com/pine-script-docs/visuals/tables/ 。Chromium实际pane 1105×490，脚本指定30%×15%，实际填充331.5×73.5。仍不声称官方像素等价、tooltip和字体系列等未认证样式。未修改高级联合limit撮合或临时混合引用的拒绝边界。
+
+最终统一执行器11项本地任务全返回0，475/475产品回归、12/12原脚本、128/128原指标对照、960/960新增独立指标对照、48/48成交字段、10/10稳定混合引用；Chromium原有绘图、动态上下文、实时和新增尺寸/容量通过，原401/404仍见，无页面JS异常。固定263组仍190匹配/36差异/29拒绝/8不可比，无每案例计数退化。证据 `/tmp/pe-pine-third-batch/summary.json`、`/tmp/pe-pine-third-batch/oracle.json`、`/tmp/pe-pine-third-batch/disputed-numerics.log`、`/tmp/pe-pine-third-batch/workspace.log`。本地通过不代表冻结范围全部完成，完整状态PARTIAL / BLOCKED，正式部署及真实外部提醒送达未执行/验证，官方合法独立对照未取得，通用规范未激活。用户已有V2设计文档改动保留。

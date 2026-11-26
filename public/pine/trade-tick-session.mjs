@@ -18,6 +18,8 @@ export function createTradeTickSession(rows,{symbol,timeframe,interval,now=Date.
   get stopped(){return stopped??recorder?.stopped??null},get count(){return recorder?.count??0},get skipped(){return 0},
   stop(reason){stopped??=reason;recorder?.stop(reason);return false},
   dataset(){if(this.stopped||!recorder)throw Error(this.stopped??'Waiting for first complete trade bar');return recorder.dataset()},
+  acknowledge(count){if(!recorder||this.stopped)throw Error(this.stopped??"No trade recorder");return recorder.acknowledge(count)},
+  pending(){if(!recorder||this.stopped)throw Error(this.stopped??"No trade recorder");return recorder.pending()},
   feed(trades,onUpdate=()=>{}){
    if(this.stopped)return Promise.resolve(false)
    if(pending+trades.length>2048)return Promise.resolve(this.stop('Trade backlog limit'))

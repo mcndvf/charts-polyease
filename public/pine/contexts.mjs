@@ -1,3 +1,4 @@
+import {normalizeFiniteSelector} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
 import {market,intervals} from '../market.mjs'
@@ -28,7 +29,8 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
     }
     return read(node,kind)
    }
-   const symbols=inherited(n.arguments[0],'symbol'),periods=inherited(n.arguments[1],'timeframe')
+   const symbolNode=resin&&member(n.callee)==='request.security'?normalizeFiniteSelector(n.arguments[0]):n.arguments[0],frameNode=resin&&member(n.callee)==='request.security'?normalizeFiniteSelector(n.arguments[1]):n.arguments[1]
+   const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
     if(!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval)throw Error('Pine context unavailable: '+resolved+' '+frame)
@@ -42,7 +44,7 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
     // Enumerate finite branches of an explicit outer selector; inherit
     // the individual branch identity rather than the chart identity.
     const explicit=(node,kind)=>node.type==='Literal'&&typeof node.value==='string'&&node.value!==''||node.type==='ConditionalExpression'&&explicit(node.consequent,kind)&&explicit(node.alternate,kind)||parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))
-    const exactSymbol=explicit(n.arguments[0],'symbol'),exactFrame=explicit(n.arguments[1],'timeframe')
+    const exactSymbol=explicit(symbolNode,'symbol'),exactFrame=explicit(frameNode,'timeframe')
     for(const symbol of symbols)for(const timeframe of periods)walk(n.arguments[2],{symbol:exactSymbol?symbol:null,timeframe:exactFrame?timeframe:null})
     return
    }

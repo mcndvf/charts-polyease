@@ -89,16 +89,34 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
    }
    if(d.kind==='marker'){const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i);if(!Number.isFinite(x))continue;ctx.font=(d.fontSize??12)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline=d.location==='top'?'top':'bottom';ctx.fillStyle=d.textColor;ctx.fillText(d.text,x,d.location==='top'?4:bounding.height-4);continue}
    if(d.kind==='table'){
-    const width=Math.min(100,Math.floor(bounding.width/d.cols)),height=23,w=width*d.cols,h=height*d.rows
+    const widths=Array(d.cols).fill(0),heights=Array(d.rows).fill(0)
+    const mergeOf=c=>d.merges.find(m=>c.col>=m.col&&c.col<=m.endCol&&c.row>=m.row&&c.row<=m.endRow)
+    const demands=[]
+    for(const c of d.cells){
+     const m=mergeOf(c);if(m&&(c.col!==m.col||c.row!==m.row))continue
+     const font=c.fontSize??12;ctx.font=font+'px sans-serif'
+     const width=c.width>0?bounding.width*c.width/100:ctx.measureText(c.text).width+8
+     const height=c.height>0?bounding.height*c.height/100:font+8
+     demands.push({c,m,width,height})
+     if(!m||m.endCol===m.col)widths[c.col]=Math.max(widths[c.col],width)
+     if(!m||m.endRow===m.row)heights[c.row]=Math.max(heights[c.row],height)
+    }
+    const span=(a,lo,hi)=>a.slice(lo,hi+1).reduce((n,x)=>n+x,0)
+    for(const {c,m,width,height} of demands)if(m){
+     for(const [a,lo,hi,need] of [[widths,c.col,m.endCol,width],[heights,c.row,m.endRow,height]]){
+      const extra=Math.max(0,need-span(a,lo,hi))/(hi-lo+1);for(let j=lo;j<=hi;j++)a[j]+=extra
+     }
+    }
+    const w=span(widths,0,d.cols-1),h=span(heights,0,d.rows-1)
     const x=d.position.endsWith('left')?4:d.position.endsWith('right')?bounding.width-w-4:(bounding.width-w)/2
     const y=d.position.startsWith('top')?4:d.position.startsWith('bottom')?bounding.height-h-4:(bounding.height-h)/2
     ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
     for(const c of d.cells){
      const m=d.merges.find(m=>c.col>=m.col&&c.col<=m.endCol&&c.row>=m.row&&c.row<=m.endRow)
      if(m&&(c.col!==m.col||c.row!==m.row))continue
-     const cw=width*(m?m.endCol-m.col+1:1),ch=height*(m?m.endRow-m.row+1:1),cx=x+c.col*width,cy=y+c.row*height
+     const cw=span(widths,c.col,m?.endCol??c.col),ch=span(heights,c.row,m?.endRow??c.row),cx=x+span(widths,0,c.col-1),cy=y+span(heights,0,c.row-1)
      ctx.fillStyle=c.background;ctx.fillRect(cx,cy,cw,ch);ctx.strokeStyle=d.borderColor??'#787B86';ctx.lineWidth=d.borderWidth??1;ctx.setLineDash([]);if(ctx.lineWidth>0&&d.borderWidth!==0)ctx.strokeRect(cx,cy,cw,ch)
-     ctx.font=(c.fontSize??12)+'px sans-serif';ctx.textAlign=c.textHAlign??'center';ctx.textBaseline=c.textVAlign==='top'?'top':c.textVAlign==='bottom'?'bottom':'middle';ctx.fillStyle=c.color;ctx.fillText(c.text,c.textHAlign==='left'?cx+3:c.textHAlign==='right'?cx+cw-3:cx+cw/2,c.textVAlign==='top'?cy+2:c.textVAlign==='bottom'?cy+ch-2:cy+ch/2,Math.max(1,cw-6))
+     ctx.font=(c.fontSize??12)+'px sans-serif';ctx.textAlign=c.textHAlign??'center';ctx.textBaseline=c.textVAlign==='top'?'top':c.textVAlign==='bottom'?'bottom':'middle';ctx.fillStyle=c.color;ctx.save();ctx.beginPath();ctx.rect(cx,cy,cw,ch);ctx.clip();ctx.fillText(c.text,c.textHAlign==='left'?cx+3:c.textHAlign==='right'?cx+cw-3:cx+cw/2,c.textVAlign==='top'?cy+2:c.textVAlign==='bottom'?cy+ch-2:cy+ch/2);ctx.restore()
     }
     if(d.frameWidth>0){ctx.strokeStyle=d.frameColor;ctx.lineWidth=d.frameWidth;ctx.strokeRect(x,y,w,h)}
     continue

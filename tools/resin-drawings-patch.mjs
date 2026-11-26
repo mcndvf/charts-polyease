@@ -11,6 +11,14 @@ export function patchDrawings(source){
  'return { time: point.time, index: point.index, price: point.price };'
  ];
  for(const c of constructors){if(source.split(c).length!==2)throw Error('Pinned chart point constructor mismatch');source=source.replace(c,c.replace('return {','return peChartPoint({').replace(' };',' });'))}
+ const begin=source.indexOf('  if (typeof textColor === "string") writeField(handle,',source.indexOf('export function tableCell(')),end=source.indexOf('  return undefined;',begin)
+ if(begin<0||end<0)throw Error('Pinned table cell attributes mismatch')
+ source=source.slice(0,begin)+`
+  for(const [field,value] of Object.entries({text_color:textColor,bgcolor,text_halign:_halign,text_valign:_valign,text_size:_size,width:_width,height:_height})){
+    if(field==="width"||field==="height"){if(value!==undefined&&value!==null&&!(typeof value==="number"&&Number.isNaN(value))&&!(typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=100))throw Error("Unsupported table cell dimension");}
+    writeField(handle,key+":"+field,typeof value==="string"||typeof value==="number"&&Number.isFinite(value)?value:null);
+  }
+`+source.slice(end)
  const registry='const handles = new WeakSet<object>();'
  if(source.split(registry).length!==2)throw Error('Pinned drawing registry mismatch')
  source=source.replace(registry,registry+'\nconst peHandlesByState = new WeakMap<object,DrawingHandle>();')
@@ -43,7 +51,7 @@ function cellKey(h:DrawingHandle,c:unknown,r:unknown):string{
  return "cell:"+c+":"+r;
 }
 export function tableSetCell(field:string){
- return (h:unknown,c:unknown,r:unknown,v:unknown)=>{const t=tableHandle(h);const key=cellKey(t,c,r);writeField(t,key+":"+field,typeof v==="string"||typeof v==="number"?v:null);};
+ return (h:unknown,c:unknown,r:unknown,v:unknown)=>{const t=tableHandle(h);const key=cellKey(t,c,r);if((field==="width"||field==="height")&&!(typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100))throw Error("Unsupported table cell dimension");writeField(t,key+":"+field,typeof v==="string"||typeof v==="number"?v:null);};
 }
 export function tableMerge(h:unknown,c:unknown,r:unknown,ec:unknown,er:unknown){
  const t=tableHandle(h),key=cellKey(t,c,r);cellKey(t,ec,er);
@@ -95,7 +103,7 @@ export function patchDrawingRT(source){
  const chunk=s.slice(start,end)
  let out=chunk
  for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])out=out.replace('set_'+k+': drawingNoop,','set_'+k+': setDisplayField("'+k+'"),')
- for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign'])out=out.replace('cell_set_'+k+': drawingNoop,','cell_set_'+k+': tableSetCell("'+k+'"),')
+ for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign','width','height'])out=out.replace('cell_set_'+k+': drawingNoop,','cell_set_'+k+': tableSetCell("'+k+'"),')
  out=out.replace('merge_cells: drawingNoop,','merge_cells: tableMerge,').replace('clear: drawingNoop,','clear: tableClear,')
  out=out.replace('polyline: {\n    new: drawingNoop,\n    delete: drawingNoop,','polyline: {\n    new: newPolyline,\n    delete: drawingDelete,')
  out=out.replace('linefill: {\n    new: drawingNoop,\n    delete: drawingNoop,\n    set_color: drawingNoop,\n    get_line1: drawingNoop,\n    get_line2: drawingNoop,','linefill: {\n    new: newLinefill,\n    delete: drawingDelete,\n    set_color: setDisplayField("color"),\n    get_line1: (h:unknown)=>linefillGet(h,0),\n    get_line2: (h:unknown)=>linefillGet(h,1),')
