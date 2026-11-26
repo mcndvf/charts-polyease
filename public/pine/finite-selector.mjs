@@ -27,3 +27,71 @@ export function normalizeFiniteSelector(node){
  }
  return visit(node)
 }
+
+// Resolve a finite, immutable top-level string binding without substituting
+// or re-evaluating its initializer. Runtime comparisons use the actual
+// binding's value; the last branch is safe only because its domain is proven.
+// Both parsers share this transformation. Local/shadowed/reassigned bindings,
+// persistent declarations and nested requests are left to the original gate.
+export function expandNamedFiniteSelectors(ast,normalize=normalizeFiniteSelector){
+ const resin=!Array.isArray(ast),body=resin?ast.body:ast
+ const kind=n=>resin?n?.kind:n?.type
+ const decl=n=>resin?n?.kind==='Assignment'&&n.operator==='=':n?.type==='VariableDeclaration'&&n.kind==='let'
+ const name=n=>resin?n.name:n.id?.name
+ const init=n=>resin?n.value:n.init
+ const id=n=>kind(n)==='Identifier'
+ const member=n=>resin?n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null:n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.property?.name:null
+ const request=n=>kind(n)===(resin?'CallExpr':'CallExpression')&&['request.security','request.security_lower_tf'].includes(member(n.callee))
+ const args=n=>resin?n.args:n.arguments
+ const counts=new Map()
+ let visits=0
+ function scan(n){
+  if(!n||typeof n!=='object')return
+  if(++visits>32768)throw Error('Named selector complexity limit')
+  let key
+  if(resin&&['Assignment','VarDecl','FuncDecl','MethodDecl'].includes(n.kind))key=n.name
+  if(!resin&&n.type==='VariableDeclaration')key=n.id?.name
+  if(!resin&&n.type==='AssignmentExpression'&&id(n.left))key=n.left.name
+  if(key)counts.set(key,(counts.get(key)??0)+1)
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(scan);else if(v&&typeof v==='object')scan(v)
+ }
+ scan(body)
+ const domains=new Map()
+ function leaves(n){
+  if(resin?n?.kind==='StringLiteral':n?.type==='Literal'&&typeof n.value==='string')return [n]
+  if(kind(n)===(resin?'TernaryOp':'ConditionalExpression'))return [...leaves(resin?n.trueExpr:n.consequent),...leaves(resin?n.falseExpr:n.alternate)]
+  if(id(n)&&domains.has(n.name))return domains.get(n.name)
+  throw Error('Not a finite string domain')
+ }
+ const nested=n=>!!n&&typeof n==='object'&&(request(n)||Object.values(n).some(v=>Array.isArray(v)?v.some(nested):nested(v)))
+ function resolve(n){
+  if(!id(n)||!domains.has(n.name))return n
+  const values=domains.get(n.name)
+  if(values.length===1)return {...values[0]}
+  let result={...values.at(-1)}
+  for(let i=values.length-2;i>=0;i--){
+   const literal={...values[i]},condition=resin?{...n,kind:'BinOp',op:'==',left:{...n},right:literal}:{type:'BinaryExpression',operator:'==',left:{...n},right:literal}
+   result=resin?{...n,kind:'TernaryOp',condition,trueExpr:literal,falseExpr:result}:{type:'ConditionalExpression',test:condition,consequent:literal,alternate:result}
+  }
+  return result
+ }
+ function walk(n){
+  if(!n||typeof n!=='object')return
+  if(request(n)){
+   const a=args(n)
+   if(!nested(a[2])){a[0]=resolve(a[0]);a[1]=resolve(a[1])}
+   return
+  }
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
+ }
+ for(const stmt of body){
+  const expr=resin?stmt.kind==='ExprStmt'?stmt.expr:['Assignment','VarDecl'].includes(stmt.kind)?stmt.value:null:stmt.type==='ExpressionStatement'?stmt.expression:stmt.type==='VariableDeclaration'?stmt.init:null
+  if(expr)walk(expr)
+  if(!decl(stmt)||counts.get(name(stmt))!==1)continue
+  try{
+   const values=[...new Map(leaves(normalize(init(stmt))).map(v=>[v.value,v])).values()]
+   if(values.length&&values.length<=4&&values.every(v=>v.value.length<=160))domains.set(name(stmt),values)
+  }catch{/* unknown domain is not expanded */}
+ }
+ return ast
+}

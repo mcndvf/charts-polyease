@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory() as temp:
         entry = 'strategy.entry("L", strategy.long, qty=1, stop=11)'
         script_path.write_text(script_path.read_text().replace('strategy.entry("L", strategy.long, qty=1)', entry))
 
+    if magnifier and fixture.get("entryReference") == "limit":
+        entry = 'strategy.entry("L", strategy.long, qty=1, limit=9)'
+        script_path.write_text(script_path.read_text().replace('strategy.entry("L", strategy.long, qty=1)', entry))
     options = {"magnifier_iter": iter(OHLCV(**r) for r in fixture["contexts"][0]["rows"]), "magnifier_source_tf": "1"} if magnifier else {}
     runner = ScriptRunner(script_path=script_path, ohlcv_iter=[] if magnifier else [OHLCV(**r) for r in fixture["rows"]], syminfo=syminfo, **options)
     out = []

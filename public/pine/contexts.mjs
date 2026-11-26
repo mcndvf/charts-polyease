@@ -1,4 +1,4 @@
-import {normalizeFiniteSelector} from './finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
 import {market,intervals} from '../market.mjs'
@@ -8,7 +8,7 @@ const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.p
 // choose only from their statically known literal leaves or input defaults.
 export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
  let visits=0
- const body=strictSubset(splitPineImports(source).code),inputs=new Map(),specs=new Map()
+ const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(parsed):parsed,inputs=new Map(),specs=new Map()
  const read=(n,kind,depth=0)=>{
   if(!n||depth>12)throw Error('Unsupported Pine context selector')
   if(kind==='symbol'&&member(n)==='syminfo.tickerid')return [null]

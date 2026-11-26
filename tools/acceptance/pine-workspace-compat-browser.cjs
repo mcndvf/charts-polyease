@@ -111,7 +111,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await p.locator('#confirm').click()
   try{await p.waitForFunction(()=>['PE_BOX_TEXT','PE_LEFT','PE_UP','PE_MARK'].every(x=>window.__resinText.includes(x)),{},{timeout:15000})}catch(e){console.log('TEXT_DEBUG',await p.evaluate(()=>({text:window.__resinText,indicators:[...((window.__charts.get(document.querySelector('#charts .pane.selected .canvas')))?.getIndicatorByPaneId('candle_pane')?.values()??[])].map(i=>({titles:i.extendData?.plots?.map(p=>p.title),drawings:i.extendData?.drawings?.slice(-12)})),body:document.body.innerText.slice(-700)})));throw e}
   console.log('CHROMIUM_RESIN_TEXT_DRAWINGS_PASS',JSON.stringify([...new Set(await p.evaluate(()=>window.__resinText))]))
-  const contextSource='//@version=6\nindicator("Resin context",overlay=true)\nplot(request.security("ETH","60",close),title="Resin ETH")\nplot(request.security(syminfo.tickerid,"1",close),title="Resin lower")'
+  const contextSource='//@version=6\nindicator("Resin context",overlay=true)\nplot(request.security("ETH","60",close),title="Resin ETH")\nplot(request.security(syminfo.tickerid,"1",close),title="Resin lower")\nstring selected=bar_index%2==0?"ETH":"BTC"\nstring tf="60"\nplot(request.security(selected,tf,close),title="Resin named context")'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
   await p.locator('.pine-source-editor').fill(contextSource)
@@ -119,12 +119,16 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const getResinContexts=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Resin ETH')?.extendData?.plots})
   for(let i=0;i<50&&!(await getResinContexts());i++)await p.waitForTimeout(200)
   const rc=await getResinContexts()
-  assert.ok(rc?.length===2,'Resin context plots absent')
+  assert.ok(rc?.length===3,'Resin context plots absent')
   assert.equal(rc[0].points.at(-1).value,Number(latestEth.c))
   const lowerExpected=lowerRows.filter(r=>r.t>=rc[1].points.at(-1).timestamp&&r.t<rc[1].points.at(-1).timestamp+3600000).at(-1)
   assert.equal(rc[1].points.at(-1).value,Number(lowerExpected.c))
   assert.deepEqual(errors,[])
   console.log('CHROMIUM_RESIN_CONTEXT_PASS',JSON.stringify({eth:rc[0].points.at(-1).value,lower:rc[1].points.at(-1).value,formingEthExcluded:true}))
+  assert.equal(rc[2].points.at(-1).value,Number(latestEth.c))
+  assert.equal(rc[2].points.at(-2).value,599)
+  console.log('CHROMIUM_RESIN_NAMED_CONTEXT_PASS',JSON.stringify({eth:rc[2].points.at(-1).value,btc:rc[2].points.at(-2).value}))
+
   await p.evaluate(()=>{window.__batchPaint={table:0,background:0,fill:0};window.__tableRect=null;const f=CanvasRenderingContext2D.prototype.fillText,r=CanvasRenderingContext2D.prototype.fillRect,z=CanvasRenderingContext2D.prototype.fill;CanvasRenderingContext2D.prototype.fillText=function(...a){if(a[0]==='PE_BATCH_TABLE'){window.__batchPaint.table++;window.__tableFont=this.font;}return f.apply(this,a)};CanvasRenderingContext2D.prototype.fillRect=function(...a){if(String(this.fillStyle).includes('18, 52, 86'))window.__batchPaint.background++;if(String(this.fillStyle).toLowerCase()==='#5a317c')window.__tableRect=a;return r.apply(this,a)};CanvasRenderingContext2D.prototype.fill=function(...a){if(['#12ab34','#34ab12'].includes(String(this.fillStyle).toLowerCase()))window.__batchPaint.fill++;return z.apply(this,a)}})
   const batchVisual='//@version=6\nindicator("Batch visuals",overlay=true)\np=plot(close,title="Batch fill")\nq=plot(open)\nfill(p,q,close>open?#12AB34:#34AB12)\nbgcolor(color.new(#123456,80))\nvar t=table.new(position.top_right,1,1)\nif barstate.islast\n    table.cell(t,0,0,"PE_BATCH_TABLE",width=20,height=10,text_color=color.white,bgcolor=#5A317C,tooltip="old",text_formatting=text.format_bold)\n    table.cell_set_tooltip(t,0,0,"PE_CELL_TOOLTIP")\n    table.cell_set_text_font_family(t,0,0,font.family_monospace)\n    table.cell_set_width(t,0,0,30)\n    table.cell_set_height(t,0,0,15)'
   await p.locator('#pine-workspace').evaluate(e=>e.click())

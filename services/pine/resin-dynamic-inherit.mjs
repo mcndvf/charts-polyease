@@ -1,8 +1,8 @@
-import {normalizeFiniteSelector} from '../../public/pine/finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors} from '../../public/pine/finite-selector.mjs'
 // Expand finite explicit outer contexts before binding inherited child selectors.
 // This function is also embedded in the pinned compiler patch; no evaluation of
 // user expressions takes place here.
-export function expandDynamicInheritance(ast,validate=()=>{},normalize=normalizeFiniteSelector){
+export function expandDynamicInheritance(ast,validate=()=>{},normalize=normalizeFiniteSelector,named=expandNamedFiniteSelectors){
  let budget=64
  const member=n=>n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null
  const request=n=>n?.kind==='CallExpr'&&member(n.callee)==='request.security'&&n.args.length===3
@@ -33,5 +33,5 @@ export function expandDynamicInheritance(ast,validate=()=>{},normalize=normalize
   for(const k of Object.keys(n))if(n[k]&&typeof n[k]==='object')n[k]=visit(n[k],parent)
   return n
  }
- return visit(ast)
+ return visit(named(ast,normalize))
 }

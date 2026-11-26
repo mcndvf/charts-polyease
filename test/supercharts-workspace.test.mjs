@@ -290,3 +290,11 @@ test('computed finite selector discovery matches the normalized compiler branche
  assert.deepEqual(pineContextSpecs(s,new Set(['BTC','ETH','SOL']),'BTC',60000,{resin:true}).map(x=>x.coin+':'+x.period).sort(),['ETH:5m','SOL:5m'])
  assert.throws(()=>pineContextSpecs(s,new Set(['BTC','ETH']),'BTC',60000,{resin:true}),/unavailable/)
 })
+
+test('named finite domains produce the same exact feed discovery and reject mutations',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const source='//@version=6\nindicator("Named")\nstring chosen=bar_index%2==0?"ETH":"SOL"\nstring alias=chosen\nstring period="5"\nplot(request.security(alias,period,close))'
+ const known=new Set(['BTC','ETH','SOL'])
+ assert.deepEqual(pineContextSpecs(source,known,'BTC',60000,{resin:true}).map(x=>x.coin+':'+x.period).sort(),['ETH:5m','SOL:5m'])
+ assert.throws(()=>pineContextSpecs(source.replace('string alias=chosen','string alias=chosen\nalias:="OTHER"'),known,'BTC',60000,{resin:true}),/selector/)
+})

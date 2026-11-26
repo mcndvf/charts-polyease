@@ -312,7 +312,8 @@ function execute(input){
     if(name==='volume'||['ta.vwap','ta.vwma','ta.obv','ta.mfi','ta.pvt','ta.accdist','ta.nvi','ta.pvi','ta.wad','ta.wvad','ta.iii'].includes(name))stop('Magnified fill recalculation has no exact intrabar volume')
     if(n.kind==='CallExpr'&&fn?.startsWith('strategy.')){
      if(!['strategy.entry','strategy.close','strategy.close_all','strategy.exit','strategy.cancel','strategy.cancel_all'].includes(fn))stop('Unsupported magnified fill-recalculation order')
-     if(fn==='strategy.entry'&&(n.args.length>3||n.kwargs.some(k=>!['id','direction','qty','comment','stop'].includes(k.name))))stop('Unsupported magnified fill-recalculation entry options')
+     if(fn==='strategy.entry'&&(n.args.length>3||n.kwargs.some(k=>!['id','direction','qty','comment','stop','limit'].includes(k.name))))stop('Unsupported magnified fill-recalculation entry options')
+     if(fn==='strategy.entry'&&n.kwargs.some(k=>k.name==='limit')&&n.kwargs.some(k=>k.name==='stop'))stop('Combined magnifier stop-limit entry unverified')
      if(fn==='strategy.exit'&&(n.args.length>2||n.kwargs.some(k=>!['id','from_entry','qty','qty_percent','stop','limit','profit','loss','comment'].includes(k.name))))stop('Magnified fill recalculation supports fixed bracket exits only')
      if(n.kwargs.some(k=>k.name==='immediately'))stop('Immediate close with magnified recalculation is unverified')
     }

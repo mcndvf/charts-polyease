@@ -1,4 +1,4 @@
-import {normalizeFiniteSelector} from '../public/pine/finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors} from '../public/pine/finite-selector.mjs'
 import {expandDynamicInheritance} from '../services/pine/resin-dynamic-inherit.mjs'
 import {build} from 'esbuild'
 import {patchDrawings,patchDrawingRT} from './resin-drawings-patch.mjs'
@@ -304,7 +304,7 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
    }
    return n;
   };
-  script=expand((${expandDynamicInheritance.toString()})(script,()=>{},(${normalizeFiniteSelector.toString()})));
+  script=expand((${expandDynamicInheritance.toString()})(script,()=>{},(${normalizeFiniteSelector.toString()}),(${expandNamedFiniteSelectors.toString()})));
 `;
  return {contents:source.replace(a,rewrite+a),loader:'ts'}
 })}}

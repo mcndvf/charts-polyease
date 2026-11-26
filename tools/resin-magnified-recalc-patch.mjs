@@ -10,15 +10,23 @@ export function patchMagnifiedStrategy(source){
       return;
     }
 `+a)
+ // Only allow limit entries whose trigger is the next sub-bar open.
+ // The disputed intrabar case remains fail-closed rather than choosing
+ // an unverified execution ordering. Gate the actual due order, not its
+ // source spelling, so later re-evaluation cannot bypass the restriction.
+ const due='      const leg = price === openPrice ? 0 : price > openPrice === this.pathUpFirst ? 1 : 2;'
+ if(source.split(due).length!==2)throw Error('Pinned limit entry trigger mismatch')
+ source=source.replace(due,due+'\n      if(this.peWalkingMagnified&&!Number.isNaN(e.limit)&&(cursor!==-1||leg!==0))throw Error("Magnified limit entry requires next subbar open; intrabar limit trigger unverified");')
  const anchor='  // A calc_on_order_fills pass (Context.recalcOnOrderFills):'
  if(source.split(anchor).length!==2)throw Error('Pinned magnifier walk mismatch')
  return source.replace(anchor,`  peMagnified:SubBarWindow|undefined;
+  private peWalkingMagnified=false;
   peWalkMagnified(barIndex:number,barTimeMs:number,trial:(subIndex:number,node:number,price:number)=>void):void{
     const sub=this.peMagnified;
     if(!sub)throw Error("Missing magnifier window");
     this.peMagnified=undefined;
     this.coofPending=false;
-    this.coofWalk=true;
+    this.coofWalk=true;this.peWalkingMagnified=true;
     try{
       for(let k=sub.from;k<sub.to;k++){
         let cursor=-1;
@@ -38,7 +46,7 @@ export function patchMagnifiedStrategy(source){
         }
       }
     }finally{
-      this.coofCursor=-1;this.coofWalk=false;this.openGate=null;
+      this.coofCursor=-1;this.coofWalk=false;this.peWalkingMagnified=false;this.openGate=null;
     }
     let high=-Infinity,low=Infinity;for(let k=sub.from;k<sub.to;k++){high=Math.max(high,sub.high[k]!);low=Math.min(low,sub.low[k]!);}
     this.updateTradeExcursion(high,low);

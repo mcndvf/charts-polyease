@@ -611,3 +611,36 @@ test('table tooltip and font family setters preserve real cell attributes',async
  const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),d=resinChartResult(r).drawings.find(d=>d.kind==='table')
  assert.deepEqual(d.cells.map(c=>[c.text,c.tooltip,c.fontFamily,c.formatting]),[['A','first','monospace','bold'],['B','second','monospace','']])
 })
+
+test('finite named selector domains use the actual binding value for higher and lower requests',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array.from({length:15},(_,i)=>100+i)),eth=make('ETH',300000,[10,11,12]),sol=make('SOL',300000,[20,21,22])
+ const source='//@version=6\nindicator("Named domains")\nstring chosen=bar_index%2==0?"ETH":"SOL"\nstring alias=chosen\nstring period=""+ "5"\nplot(request.security(alias,period,close))'
+ const d={...base,contexts:[eth,sol]},r=await run(source,JSON.stringify(d))
+ assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),base.rows.map((_,i)=>(i%2===0?eth:sol).rows[Math.floor((i+1)/5)-1]?.close??null))
+ const p=await run(source,JSON.stringify({...d,rows:base.rows.slice(0,9)}))
+ assert.equal(p.execution,'passed',p.error);assert.deepEqual(values(p),values(r).slice(0,9))
+ for(const code of [source.replace('version=6','version=5'),source.replace('string alias=chosen','string alias=chosen\nalias:="OTHER"')])assert.equal((await run(code,JSON.stringify(d))).execution,'not run')
+ assert.equal((await run(source,JSON.stringify({...d,contexts:[eth]}))).execution,'not run')
+ const lowerBase=make('BTC',300000,[100,101,102]),lowerEth=make('ETH',60000,Array.from({length:15},(_,i)=>10+i)),lowerSol=make('SOL',60000,Array.from({length:15},(_,i)=>20+i))
+ const lower=source.replace('""+ "5"','"1"').replace('plot(request.security(alias,period,close))','plot(request.security_lower_tf(alias,period,close).sum())')
+ const l=await run(lower,JSON.stringify({...lowerBase,contexts:[lowerEth,lowerSol]}))
+ assert.equal(l.execution,'passed',l.error);assert.deepEqual(values(l),[60,135,110])
+})
+
+test('magnified limit entry supports next-subbar opening fills and rejects ambiguous intrabar triggers',async()=>{
+ const t=1704067200000
+ const source='//@version=6\nstrategy("Limit open only",use_bar_magnifier=true,calc_on_order_fills=true)\nif bar_index==0\n    strategy.entry("L",strategy.long,qty=1,limit=9)\nif strategy.position_size>0\n    strategy.exit("X","L",stop=strategy.position_avg_price-2,limit=strategy.position_avg_price+2)'
+ const make=path=>{
+  const sub=Array.from({length:5},()=>[10,10,10,10]).concat(path,Array.from({length:5},()=>[10,10,10,10]))
+  const rows=sub.map(([open,high,low,close],i)=>({timestamp:t+i*60000,open,high,low,close,volume:1}))
+  return JSON.stringify({datasetId:'limit-open',source:'synthetic',symbol:'BTC',timeframe:'5',tickSize:.01,rows:[0,1,2].map(i=>{const r=rows.slice(i*5,i*5+5);return {timestamp:r[0].timestamp,open:r[0].open,high:Math.max(...r.map(x=>x.high)),low:Math.min(...r.map(x=>x.low)),close:r.at(-1).close,volume:5}}),contexts:[{datasetId:'sub',source:'synthetic',symbol:'BTC',timeframe:'1',rows}]})
+ }
+ const accepted=await run(source,make([[9,9,9,9],[9,11,9,11],[11,11,8,9],[9,10,9,10],[10,10,10,10]]))
+ assert.equal(accepted.execution,'passed',accepted.error);assert.deepEqual(accepted.strategy.trades.map(x=>[x.entry_price,x.exit_price,x.profit]),[[9,11,2]])
+ const rejected=await run(source,make([[10,10,8,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]]))
+ assert.equal(rejected.execution,'not run');assert.match(rejected.error,/intrabar limit trigger unverified/)
+ const noFill=await run(source,make(Array.from({length:5},()=>[10,10,10,10])))
+ assert.equal(noFill.execution,'passed',noFill.error);assert.equal(noFill.strategy.trades.length,0)
+})
