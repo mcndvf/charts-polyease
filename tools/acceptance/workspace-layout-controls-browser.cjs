@@ -6,8 +6,11 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
  for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:568},{width:844,height:390}]){
   const mobile=viewport.width<900,p=await b.newPage({viewport,isMobile:mobile,hasTouch:mobile}),errors=[],tap=loc=>loc[mobile?'tap':'click']()
   p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.message))
-  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]});return r.fulfill({json:[]})})
+  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'100'}]]});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]});return r.fulfill({json:[]})})
+  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
   await p.goto(origin)
+  if(!mobile)await p.locator('#welcome-connect').click()
+  await p.waitForFunction(()=>document.querySelector('#chart-welcome').hidden)
   const order=['pane-reorder','pane-group','symbol','pane-compare-add','pane-period','pane-more','pane-share-x','pane-focus']
   const snapshot=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
   const open=async loc=>{await tap(loc);await p.locator('#dialog.comparison-sheet').waitFor();await tap(p.locator('#dialog button[value=cancel]'))}

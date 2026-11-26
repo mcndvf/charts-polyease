@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.route('https://api.hyperliquid.xyz/info',async route=>{
    const q=route.request().postDataJSON()
    if(q.type==='recentTrades')return route.fulfill({json:prices.map((_,i)=>generation?{...trade(i),tid:i+101,time:base+60000+Math.floor(i/5)*1000}:trade(i))})
-   if(q.type==='meta')return route.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}})
+   if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'100'}]]});if(q.type==='metaAndAssetCtxs'){const universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]})};if(q.type==='meta')return route.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}})
    const r=q.req,ms={'1h':3600000,'5m':300000,'15m':900000,'1m':60000,'4h':14400000,'1d':86400000,'1w':604800000}[r.interval],start=Math.floor(r.endTime/ms)*ms-499*ms
    return route.fulfill({json:Array.from({length:500},(_,i)=>({s:r.coin,i:r.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:'100',h:'110',l:'90',c:'102',v:'10'}))})
   })

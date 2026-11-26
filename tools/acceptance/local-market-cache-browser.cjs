@@ -13,7 +13,7 @@ const assert=require('node:assert/strict'),path=require('node:path')
    await c.route('https://api.hyperliquid.xyz/info',async r=>{
     const q=r.request().postDataJSON();calls.push(q)
     if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'}]},headers:{'Access-Control-Allow-Origin':'*'}})
-    if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe:[{name:q.dex?'xyz:NVDA':'BTC'}]},[{}]],headers:{'Access-Control-Allow-Origin':'*'}})
+    if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'100'}]]});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe:[{name:q.dex?'xyz:NVDA':'BTC'}]},[{}]],headers:{'Access-Control-Allow-Origin':'*'}})
     return r.fulfill({status:429,body:'limited',headers:{'Access-Control-Allow-Origin':'*'}})
    })
   }

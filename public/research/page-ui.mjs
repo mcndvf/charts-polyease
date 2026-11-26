@@ -76,10 +76,12 @@ function wrapDetail(el,key){if(!el)return null;const d=detail(key);el.before(d);
 function helpAfter(el,key){if(el)el.after(node('p','research-help',key))}
 function header(){
  const h=document.querySelector('body>header');if(!h)return;
+ const staticShell=!!h.querySelector('.research-brand');
  // Retain original interactive navigation and language control; remove only redundant home links.
- for(const a of h.querySelectorAll('a[href="/"]'))a.remove();
- const brand=node('a','research-brand');brand.href='/';const img=document.createElement('img');img.src='/icon.svg';img.alt='';brand.append(img,document.createTextNode('PolyEase Charts'));
- h.prepend(brand,link('/','back','research-back'));h.append(themeButton());
+ if(!staticShell)for(const a of h.querySelectorAll('a[href="/"]'))a.remove();
+ if(!staticShell){const brand=node('a','research-brand');brand.href='/';const img=document.createElement('img');img.src='/icon.svg';img.alt='';brand.append(img,document.createTextNode('PolyEase Charts'));
+ h.prepend(brand,link('/','back','research-back'));h.append(themeButton())}
+ const theme=$('research-theme');if(theme)theme.onclick=()=>{try{const state=JSON.parse(localStorage.getItem('charts-v1')||'null')??{};state.theme=currentTheme()==='light'?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(state));applyTheme()}catch{}};
  if(page==='guide'){for(const a of h.querySelectorAll('a[hreflang]'))a.addEventListener('click',()=>{try{localStorage.setItem('charts.locale.v1',a.hreflang)}catch{}})}
  if(page==='v3')$('language')?.addEventListener('change',()=>queueMicrotask(refreshText));
 }
@@ -88,8 +90,8 @@ function intro(){
  const main=document.querySelector('body>main,body>section');if(!main)return;
  const h=main.querySelector('h1');
  // Keep existing semantic heading and selectors; add task description before controls.
- if(h){localized(h,page);h.after(node('p','research-help',page+'Help'))}
- else{const div=node('div','research-intro');div.append(node('h2','',page),node('p','',page+'Help'));main.prepend(div)}
+ if(h){localized(h,page);if(!h.nextElementSibling?.matches('[data-research-text="'+page+'Help"]'))h.after(node('p','research-help',page+'Help'))}
+ else if(!main.querySelector('.research-intro')){const div=node('div','research-intro');div.append(node('h2','',page),node('p','',page+'Help'));main.prepend(div)}
 }
 function metric(label,value){const m=node('div','research-metric');m.append(node('span','',label));const strong=node('strong');strong.textContent=value;m.append(strong);return m}
 function setupAI(){

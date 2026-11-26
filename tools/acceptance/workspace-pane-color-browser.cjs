@@ -7,7 +7,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  for(const mobile of [false,true]){
   const p=await b.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile}),errors=[]
   p.on('pageerror',e=>errors.push(e.message))
-  await p.route('https://api.hyperliquid.xyz/info',r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:['BTC','ETH','SOL','HYPE'].map(name=>({name}));if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]});if(q.type!=='candleSnapshot')return r.fulfill({json:[]});const ms={'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000}[q.req.interval],end=Math.floor(q.req.endTime/ms)*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>{const o=100+i*.12+4*Math.sin(i/5),c=o+2*Math.cos(i*1.7);return {s:q.req.coin,i:q.req.interval,t:end-(499-i)*ms,T:end-(498-i)*ms-1,o:String(o),h:String(Math.max(o,c)+.9),l:String(Math.min(o,c)-.9),c:String(c),v:String(20+i%17)}})})})
+  await p.route('https://api.hyperliquid.xyz/info',r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:['BTC','ETH','SOL','HYPE'].map(name=>({name}));if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'100'}]]});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]});if(q.type!=='candleSnapshot')return r.fulfill({json:[]});const ms={'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000}[q.req.interval],end=Math.floor(q.req.endTime/ms)*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>{const o=100+i*.12+4*Math.sin(i/5),c=o+2*Math.cos(i*1.7);return {s:q.req.coin,i:q.req.interval,t:end-(499-i)*ms,T:end-(498-i)*ms-1,o:String(o),h:String(Math.max(o,c)+.9),l:String(Math.min(o,c)-.9),c:String(c),v:String(20+i%17)}})})})
   await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
   await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
   await p.addInitScript(()=>{if(!sessionStorage.getItem('seeded')){localStorage.setItem('charts.direction.v1','reversed');sessionStorage.setItem('seeded','1')}})
@@ -23,12 +23,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const change=async v=>{await more();await control.selectOption(v);await close()}
   const read=async v=>{await more();assert.equal(await control.inputValue(),v);await close()}
   const legacy=await colors(),before=await saved()
-  assert.ok(legacy.every(c=>c[0]==='#e9939e'&&c[1]==='#63c6b0'))
+  const initial=chartPalette('dark','reversed');assert.ok(legacy.every(c=>c[0]===initial.up&&c[1]===initial.down))
   await p.evaluate(()=>window.__instances=[...document.querySelectorAll('#charts .canvas')].map(el=>window.__charts.get(el)))
   await select(2);await read('reversed');await change('blue-orange')
   let after=await saved(),actual=await colors()
   assert.equal(after.panes[2].chart.direction,'blue-orange')
-  assert.deepEqual(actual[2],['#7db9ed','#e8ac70',legacy[2][2]])
+  const blueOrange=chartPalette('dark','blue-orange');assert.deepEqual(actual[2],[blueOrange.up,blueOrange.down,legacy[2][2]])
   for(const i of [0,1,3]){assert.deepEqual(after.panes[i],before.panes[i]);assert.deepEqual(actual[i],legacy[i])}
   await select(1);await read('reversed');await change('standard');await select(2);await read('blue-orange')
   await select(0);await change('violet-gold');await select(3);await change('cyan-magenta');await select(2);await read('blue-orange')
