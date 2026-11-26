@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chartPalette,contrast,DIRECTION_PALETTES,effectiveColors,nativePaletteStyles} from '../public/chart-palette.mjs'
+import {chartPalette,contrast,DIRECTION_PALETTES,PALETTE_TONES,effectiveColors,nativePaletteStyles} from '../public/chart-palette.mjs'
 import {rendererStyles} from '../public/chart-types.mjs'
-test('all ten theme and direction combinations have readable text and visible essential colors',()=>{
- for(const theme of ['dark','light'])for(const direction of DIRECTION_PALETTES){
-  const p=chartPalette(theme,direction)
+test('every tone, theme and direction combination has readable text and visible essential colors',()=>{
+ for(const tone of PALETTE_TONES)for(const theme of ['dark','light'])for(const direction of DIRECTION_PALETTES){
+  const p=chartPalette(theme,direction,tone)
   for(const bg of [p.bg,p.panel])for(const c of [p.text,p.muted,p.accent])assert.ok(contrast(c,bg)>=4.5,theme+' text '+c)
   for(const c of [p.up,p.down,p.poc,p.va,p.drawing,p.risk,p.reward,...p.series])assert.ok(contrast(c,p.bg)>=3,theme+' graphical '+c)
   for(const c of [p.up,p.down,p.muted])assert.ok(contrast(p.label,c)>=4.5,theme+' label '+c)
@@ -29,11 +29,22 @@ test('chart direction preset is a valid persisted chart property, legacy specs r
 })
 
 test('five distinct presets, four different hue-pair families, no change to semantic or comparison colors',()=>{
- for(const theme of ['dark','light']){
-  const palettes=DIRECTION_PALETTES.map(d=>chartPalette(theme,d)),base=palettes[0]
+ for(const tone of PALETTE_TONES)for(const theme of ['dark','light']){
+  const palettes=DIRECTION_PALETTES.map(d=>chartPalette(theme,d,tone)),base=palettes[0]
   assert.equal(palettes.length,5)
   assert.equal(new Set(palettes.map(p=>p.up+':'+p.down)).size,5)
   assert.equal(new Set(palettes.map(p=>[p.up,p.down].sort().join(':'))).size,4)
   for(const p of palettes){for(const k of ['risk','reward','line','drawing','bg','text'])assert.equal(p[k],base[k]);assert.deepEqual(p.series,base.series)}
  }
+})
+
+test('clear tone is the default and is more saturated and higher contrast than soft',()=>{
+ for(const theme of ['dark','light']){
+  const c=chartPalette(theme),s=chartPalette(theme,'standard','soft')
+  assert.equal(c.tone,'clear');assert.equal(s.tone,'soft')
+  assert.ok(contrast(c.text,c.bg)>contrast(s.text,s.bg),theme+' text contrast')
+  const sat=h=>{const v=h.slice(1).match(/../g).map(x=>parseInt(x,16)/255),mx=Math.max(...v),mn=Math.min(...v);return mx===0?0:(mx-mn)/mx}
+  for(const k of ['up','down','accent'])assert.ok(sat(c[k])>sat(s[k]),theme+' '+k+' saturation')
+ }
+ assert.equal(chartPalette('dark','standard','bogus').tone,'clear')
 })

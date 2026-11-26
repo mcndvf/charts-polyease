@@ -240,15 +240,20 @@ body.watch-collapsed .chart-welcome{right:0}
  .pane-resize{min-height:34px;width:34px;cursor:ns-resize}
 }
 /* Long-session chart colors: subdued chrome, legible axes, consistent semantics. */
-:root{--bg:#191e25;--panel:#202730;--line:#37414d;--text:#d6dee5;--muted:#a2afbd;--blue:#94b2d5;--ux-accent:#94b2d5;--market-up:#63c6b0;--market-down:#e9939e;--risk:#e9939e;--reward:#63c6b0}
-body.light{--bg:#f6f5f1;--panel:#eeefec;--line:#c9cec9;--text:#293436;--muted:#566367;--blue:#355f88;--ux-accent:#355f88;--market-up:#167367;--market-down:#a34651;--risk:#a34651;--reward:#167367}
+/* Default "clear" tone: neutral surfaces, high text contrast, saturated market colours. The workspace
+   overwrites these from chart-palette.mjs at runtime; "soft" (data-tone) restores the subdued palette. */
+:root{--bg:#11151c;--panel:#181d25;--line:#2c3440;--text:#f0f3f7;--muted:#9aa6b5;--blue:#5b9dff;--ux-accent:#5b9dff;--ux-hover:#5b9dff14;--ux-active:#5b9dff29;--market-up:#16c784;--market-down:#ff4d63;--risk:#ff4d63;--reward:#16c784}
+body.light{--bg:#fff;--panel:#f5f7fa;--line:#d5dbe3;--text:#0d1520;--muted:#536173;--blue:#1a66e0;--ux-accent:#1a66e0;--ux-hover:#1a66e00d;--ux-active:#1a66e01a;--market-up:#00875f;--market-down:#d6263c;--risk:#d6263c;--reward:#00875f}
+body[data-tone="soft"]{--ux-hover:#94b2d515;--ux-active:#94b2d52a}
+body.light[data-tone="soft"]{--ux-hover:#355f880b;--ux-active:#355f8818}
+#color-tone{font-size:11px}
 button:hover,.active,.module-links a:hover{color:var(--ux-accent)}
 .error,#chart-context button.context-danger{color:var(--risk)!important}
 .sync-cursor{border-left-color:var(--muted)}
 .pane.selected{outline-color:var(--blue)}
 #color-palette{font-size:11px;max-width:145px}
 #charts .split-column{width:7px}
-@media(max-width:760px){#color-palette{max-width:100px;font-size:10px}}
+@media(max-width:760px){#color-palette{max-width:100px;font-size:10px}#color-tone{font-size:10px}}
 /* One set of live controls, adaptive desktop and touch placement. */
 .mobile-only,#mobile-tools-sheet,#mobile-tools-scrim{display:none}
 body.mobile-workspace .mobile-only:not([hidden]){display:flex}

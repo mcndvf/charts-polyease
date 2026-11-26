@@ -6,7 +6,7 @@ import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
-import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES} from './chart-palette.mjs'
+import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
@@ -1947,12 +1947,14 @@ function applyVisualTheme(){
  $('theme').textContent=state.theme==='dark'?'☀':'☾'
  $('theme').title=uiText(state.theme==='dark'?'切换至浅色模式':'切换至深色模式');$('theme').setAttribute('aria-label',$('theme').title)
  document.body.dataset.direction=directionPalette
+ document.body.dataset.tone=paletteTone();if($('color-tone'))$('color-tone').value=paletteTone()
  const p=palette()
  for(const [key,value] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,'risk':p.risk,'reward':p.reward}))document.body.style.setProperty('--'+key,value)
  for(const m of charts)applyPaneVisualTheme(m,true)
  updateDirectionControl(state.panes[active].chart)
 }
 $('theme').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';applyVisualTheme();persist()}
+if($('color-tone'))$('color-tone').onchange=e=>{setPaletteTone(e.target.value);applyVisualTheme()}
 $('color-palette').onchange=e=>{
  const direction=e.target.value,m=charts[active],spec=state.panes[active]?.chart
  if(!DIRECTION_PALETTES.includes(direction)||!m||!spec)return
@@ -2495,7 +2497,7 @@ function initMobileWorkspace(){
  const moves=[
   [document.querySelector('.chart-type-tools'),body],[document.querySelector('.indicator-tools'),body],
   [$('save'),body],[$('chart-fullscreen'),body],[document.querySelector('.chart-secondary'),body],
-  [$('color-palette'),body],[document.querySelector('.nav-menu'),body],
+  [$('color-tone'),body],[$('color-palette'),body],[document.querySelector('.nav-menu'),body],
   [$('mobile-watch'),dock],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')]
  ].map(([el,target])=>{const anchor=document.createComment('desktop position');el.before(anchor);return {el,target,anchor}})
  const close=()=>{sheet.hidden=true;scrim.hidden=true;more.setAttribute('aria-expanded','false');for(const d of sheet.querySelectorAll('details[open]'))d.open=false}
