@@ -1,3 +1,4 @@
+import {attachGrowth} from './growth.mjs'
 import { closeSync, openSync } from 'node:fs'
 import { attachV3Alerts } from '../v3/alerts.mjs'
 import { attachReferenceAlerts } from './reference-alerts.mjs'
@@ -32,15 +33,18 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
   // Legacy account creation dates cannot be reconstructed from current sessions.
   if (!db.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'created_at')) db.exec('ALTER TABLE accounts ADD COLUMN created_at INTEGER')
   db.exec(`CREATE TABLE IF NOT EXISTS growth_handoffs (account_id INTEGER NOT NULL REFERENCES accounts(id), day TEXT NOT NULL, first_at INTEGER NOT NULL, nonce TEXT NOT NULL UNIQUE, PRIMARY KEY(account_id,day)) STRICT;`)
+  if(!db.prepare('PRAGMA table_info(wallet_challenges)').all().some(c=>c.name==='link_binding'))db.exec('ALTER TABLE wallet_challenges ADD COLUMN link_binding TEXT')
+  if(!db.prepare('PRAGMA table_info(sessions)').all().some(c=>c.name==='auth_method'))db.exec('ALTER TABLE sessions ADD COLUMN auth_method TEXT')
+  const growth=attachGrowth(db)
   const recordHandoff=db.prepare('INSERT INTO growth_handoffs VALUES (?,?,?,?) ON CONFLICT DO NOTHING')
   const getHandoff=db.prepare('SELECT first_at,nonce FROM growth_handoffs WHERE account_id=? AND day=?')
   const insertAccount = db.prepare('INSERT INTO accounts (username, salt, password, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
   const getAccount = db.prepare('SELECT id, salt, password FROM accounts WHERE username = ?')
-  const insertSession = db.prepare('INSERT INTO sessions VALUES (?, ?, ?)')
+  const insertSession = db.prepare('INSERT INTO sessions(token,account_id,expires,auth_method) VALUES (?, ?, ?, ?)')
   const expireSessions = db.prepare('DELETE FROM sessions WHERE expires <= ?')
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?')
   const getSession = db.prepare(`
-    SELECT accounts.id, accounts.username, wallet_identities.address AS address, google_identities.subject AS google_subject, google_identities.email AS google_email FROM sessions
+    SELECT sessions.auth_method, accounts.id, accounts.username, wallet_identities.address AS address, google_identities.subject AS google_subject, google_identities.email AS google_email FROM sessions
     JOIN accounts ON accounts.id = sessions.account_id LEFT JOIN wallet_identities ON wallet_identities.account_id=accounts.id LEFT JOIN google_identities ON google_identities.account_id=accounts.id WHERE token = ? AND expires > ?
   `)
   const getWorkspace = db.prepare('SELECT revision, json FROM workspaces WHERE account_id = ?')
@@ -52,13 +56,14 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
   const updateGoogle=db.prepare('UPDATE google_identities SET email=? WHERE subject=?')
   const walletAccount=db.prepare('SELECT account_id FROM wallet_identities WHERE address=?')
   const insertWallet=db.prepare('INSERT INTO wallet_identities VALUES (?,?)')
-  const issueChallenge=db.prepare('INSERT INTO wallet_challenges VALUES (?,?,?,?)')
+  const issueChallenge=db.prepare('INSERT INTO wallet_challenges(nonce,address,message,expires,link_binding) VALUES (?,?,?,?,?)')
   const pruneChallenges=db.prepare('DELETE FROM wallet_challenges WHERE expires<=?')
-  const consumeChallenge=db.prepare('DELETE FROM wallet_challenges WHERE nonce=? RETURNING address,message,expires')
+  const consumeChallenge=db.prepare('DELETE FROM wallet_challenges WHERE nonce=? RETURNING address,message,expires,link_binding')
   const challengeCount=db.prepare('SELECT count(*) AS n FROM wallet_challenges')
   const referenceAlerts=attachReferenceAlerts(db)
   return {
     recordHandoff: (account, at, nonce) => {const day=new Date(at).toISOString().slice(0,10);recordHandoff.run(account,day,at,nonce);return getHandoff.get(account,day)},
+    growth,
     referenceAlerts,
     v3Alerts:attachV3Alerts(db,{allowProvisional,allowPine}),
     close: () => db.close(),
@@ -67,6 +72,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
       return result.changes === 1 ? Number(result.lastInsertRowid) : null
     },
     account: username => getAccount.get(username),
+    hasGoogle: account=>!!db.prepare('SELECT 1 FROM google_identities WHERE account_id=?').get(account),
     walletAccount(address,salt,disabledPassword){
       // Namespace is outside the legacy username grammar. The wallet mapping is unique
       // and never linked based on a claimed address or an existing username.
@@ -81,15 +87,23 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
       db.exec('BEGIN IMMEDIATE')
       try{let id=getGoogle.get(subject)?.account_id; if(id===undefined){const r=insertAccount.run(username,salt,disabledPassword,Date.now());if(r.changes!==1)throw Error('google_account_conflict');id=Number(r.lastInsertRowid);insertGoogle.run(subject,id,email)}else updateGoogle.run(email,subject);db.exec('COMMIT');return Number(id)}catch(e){db.exec('ROLLBACK');throw e}
     },
-    issueWalletChallenge(nonce,address,message,expires,now){
+    linkWallet(account,address,at){
+      db.exec('BEGIN IMMEDIATE')
+      try{const linked=walletAccount.get(address)?.account_id, current=db.prepare('SELECT address FROM wallet_identities WHERE account_id=?').get(account)?.address
+        if((linked!==undefined&&linked!==account)||(current&&current!==address)){db.exec('ROLLBACK');return false}
+        if(!current){insertWallet.run(address,account);growth.linked.run(account,at)}
+        db.exec('COMMIT');return true
+      }catch(e){db.exec('ROLLBACK');throw e}
+    },
+    issueWalletChallenge(nonce,address,message,expires,now,linkBinding=null){
       pruneChallenges.run(now)
       if(challengeCount.get().n>=4096)return false
-      issueChallenge.run(nonce,address,message,expires);return true
+      issueChallenge.run(nonce,address,message,expires,linkBinding);return true
     },
     consumeWalletChallenge(nonce){return consumeChallenge.get(nonce)},
-    startSession: (token, account, now, ttl) => {
+    startSession: (token, account, now, ttl, method=null) => {
       expireSessions.run(now)
-      insertSession.run(token, account, now + ttl)
+      insertSession.run(token, account, now + ttl, method)
     },
     session: (token, now) => getSession.get(token, now),
     endSession: token => deleteSession.run(token),

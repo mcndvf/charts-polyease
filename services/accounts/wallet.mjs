@@ -21,7 +21,7 @@ export function walletChoices(){
 }
 export function subscribeWallets(listener){listeners.add(listener);walletChoices();return ()=>listeners.delete(listener)}
 const addr=/^0x[0-9a-fA-F]{40}$/
-export async function signInWallet(provider,chainIds,request){
+export async function signInWallet(provider,chainIds,request,{link=false,growth,onConnected=()=>{}}={}){
  const accounts=await provider.request({method:'eth_requestAccounts'})
  const address=Array.isArray(accounts)?accounts[0]:null
  if(!addr.test(address??''))throw Error('invalid_wallet')
@@ -29,12 +29,12 @@ export async function signInWallet(provider,chainIds,request){
  // current chain. An EOA signature has no transaction or chain-switch side effect.
  const chainId=chainIds[0]
  if(!Number.isSafeInteger(chainId))throw Error('wallet_unavailable')
- const ch=await request('wallet-challenge','POST',{address,chainId})
+ onConnected();const prefix=link?'wallet-link-':'wallet-';const ch=await request(prefix+'challenge','POST',{address,chainId})
  if(typeof ch.message!=='string')throw Error('wallet_auth_failed')
  const signature=await provider.request({method:'personal_sign',params:[ch.message,address]})
  const current=await provider.request({method:'eth_accounts'})
  if(!Array.isArray(current)||current[0]?.toLowerCase()!==address.toLowerCase())throw Error('wallet_account_changed')
- const session=await request('wallet-verify','POST',{message:ch.message,signature})
+ const session=await request(prefix+'verify','POST',{message:ch.message,signature,...(growth?{growth}:{})})
  if(session.address!==address.toLowerCase())throw Error('wallet_auth_failed')
  return session
 }
@@ -117,3 +117,12 @@ export async function resolveWallet(choice,{locale,restore=false}={}){
  return p
 }
 export async function disconnectPhoneWallet(){const pending=wcPromise;wcPromise=null;if(pending)try{const p=await pending;if(p.session)await p.disconnect()}catch{}}
+
+// Explicit referral claim may reconnect a selected wallet, never sign with a different address.
+export async function referralProvider(address,{locale}={}){
+ let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
+ const choices=walletChoices();const ordered=[...choices].sort((a,b)=>Number(b.id===remembered)-Number(a.id===remembered));
+ for(const w of ordered){const p=await resolveWallet(w,{locale,restore:true}).catch(()=>null);if(p&&(await p.request({method:'eth_accounts'}).catch(()=>[]))?.[0]?.toLowerCase()===address)return p}
+ const choice=ordered.find(w=>w.id===remembered)??(ordered.length===1?ordered[0]:ordered.find(w=>w.id===WALLETCONNECT_ID));if(!choice)return null
+ const p=await resolveWallet(choice,{locale});const accounts=await p?.request({method:'eth_requestAccounts'});return accounts?.[0]?.toLowerCase()===address?p:null
+}

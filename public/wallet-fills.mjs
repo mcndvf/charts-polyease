@@ -95,5 +95,5 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   publish()
   if(master){controller=new AbortController();schedule(0)}
  }
- return {setWallet,close:()=>setWallet(null),get active(){return !!master},get version(){return version},fills:coin=>byCoin.get(coin)??[],status:()=>({accounts:accounts.size,ready:[...accounts.values()].filter(a=>a.at&&!a.error).length,discoveryPending:!!master&&!catalogAt,catalogError,partial:[...accounts.values()].some(a=>a.partial),errors:[...accounts.values()].filter(a=>a.error).length})}
+ return {setWallet,close:()=>setWallet(null),get active(){return !!master},get version(){return version},fills:coin=>byCoin.get(coin)??[],total:()=>[...accounts.values()].reduce((n,a)=>n+a.fills.size,0),status:()=>({accounts:accounts.size,ready:[...accounts.values()].filter(a=>a.at&&!a.error).length,discoveryPending:!!master&&!catalogAt,catalogError,partial:[...accounts.values()].some(a=>a.partial),errors:[...accounts.values()].filter(a=>a.error).length})}
 }

@@ -14,7 +14,7 @@ function fixture({initial=unbound,role='user',after=bound,response={status:'ok'}
 }
 test('fixed official referral code and URL; eligibility branches fail closed',async()=>{
  assert.equal(REFERRAL_CODE,'CHATS');assert.equal(REFERRAL_URL,'https://app.hyperliquid.xyz/join/CHATS')
- for(const [settings,expected] of [[{},'eligible'],[{initial:bound},'bound'],[{initial:{...unbound,referredBy:{code:'OTHER',referrer}}},'existing'],[{initial:{...unbound,cumVlm:'10000'}},'ineligible'],[{role:'missing'},'inactive'],[{role:'agent'},'ineligible'],[{initial:[]},'unknown']]){
+ for(const [settings,expected] of [[{},'eligible'],[{initial:bound},'bound'],[{initial:{...unbound,referredBy:{code:'OTHER',referrer}}},'existing'],[{initial:{...unbound,cumVlm:'10000'}},'uncertain'],[{role:'missing'},'inactive'],[{role:'agent'},'ineligible'],[{initial:[]},'unknown']]){
   const f=fixture(settings);assert.equal(await referralState(address,f.fetcher),expected);assert.deepEqual(f.methods,[])
  }
 })
@@ -26,7 +26,7 @@ test('explicit binding signs the exact official SDK L1 action and verifies attri
  assert.equal(f.calls.at(-1).payload.type,'referral')
 })
 test('existing, ineligible, rejected signature or wallet switch never submits',async()=>{
- for(const [settings,expected] of [[{initial:bound},'bound'],[{initial:{...unbound,referredBy:{code:'OTHER',referrer}}},'existing'],[{initial:{...unbound,cumVlm:'10000'}},'ineligible']]){const f=fixture(settings);assert.equal(await bindReferral({...f,address}),expected);assert.ok(!f.calls.some(x=>x.url.endsWith('/exchange')));assert.ok(!f.methods.includes('eth_signTypedData_v4'))}
+ for(const [settings,expected] of [[{initial:bound},'bound'],[{initial:{...unbound,referredBy:{code:'OTHER',referrer}}},'existing'],[{initial:{...unbound,cumVlm:'10000'}},'uncertain']]){const f=fixture(settings);assert.equal(await bindReferral({...f,address}),expected);assert.ok(!f.calls.some(x=>x.url.endsWith('/exchange')));assert.ok(!f.methods.includes('eth_signTypedData_v4'))}
  for(const settings of [{cancel:true},{switchAfter:true},{wrongSigner:true}]){const f=fixture(settings);await assert.rejects(bindReferral({...f,address}));assert.ok(!f.calls.some(x=>x.url.endsWith('/exchange')))}
 })
 test('ok response without actual attribution is not success; API error is not success',async()=>{

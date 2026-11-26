@@ -1,7 +1,7 @@
-import {offerReferral} from '../../public/hl-referral.mjs'
+import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale} from "/i18n/runtime.mjs"
-import {walletChoices,subscribeWallets,signInWallet,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID} from './wallet.mjs'
+import {walletChoices,subscribeWallets,signInWallet,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
 
 
 try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{}
@@ -15,6 +15,9 @@ let conflict
 let busy = false
 let walletConfig=null,providerCleanup=null
 let walletChanged=false
+const referral=createReferralPanel({session:()=>session,getProvider:expected=>referralProvider(expected.address,{locale}),onUpdate:renderReferral})
+function renderReferral(){const root=$('account-referral');if(!root)return;root.replaceChildren();root.hidden=!session?.address;if(!root.hidden)referral.render(root)}
+recordGrowth('visit')
 const telegramSettings=mountTelegramSettings($('notifications'),request,()=>session)
 
 const messages = {
@@ -26,6 +29,7 @@ const messages = {
   payload_too_large: uiText('工作区超过大小上限。'),
   workspace_too_large: uiText('工作区超过大小上限。'),
   invalid_wallet: uiText('钱包地址或网络无效。'),
+  wallet_already_linked: gt('此钱包已属于其他账户，不能自动合并。'),
   wallet_auth_failed: uiText('钱包签名验证失败，请重新登录。'),
   invalid_wallet_signature: uiText('钱包签名格式无效。'),
   wallet_required: uiText('新账户请使用钱包登录。'),
@@ -44,7 +48,14 @@ function setSession(next) {
   revision = 0
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')
-  $('wallet-login').hidden=Boolean(session)
+  const linking=session?.authType==='google'&&!session?.address
+  $('wallet-login').hidden=Boolean(session)&&!linking
+  $('wallet-login-title').textContent=gt(linking?'关联我的钱包':'连接钱包')
+  $('wallet-sign-in').textContent=gt(linking?'关联我的钱包':'签名登录')
+  $('wallet-link-explanation').hidden=!linking;$('wallet-link-explanation').textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。')
+  $('wallet-benefits').hidden=Boolean(session)
+  $('wallet-link-context').hidden=!linking
+  referral.reset(next);renderReferral();if(next?.address)recordGrowth('wallet_visit',next);if(!next||linking)recordGrowth('exposure',next)
   $('legacy-login').hidden=Boolean(session)
   $('google-login').hidden=Boolean(session)
   form.querySelector('[value=register]').hidden=!walletConfig?.legacyRegistration
@@ -151,7 +162,7 @@ function refreshWalletChoices(){
  if(choices.some(w=>w.id===old))select.value=old
  $('wallet-sign-in').disabled=busy||!walletConfig||!choices.length
  $('wallet-unavailable').hidden=!!walletConfig||choices.some(w=>w.provider)
- const help=$('wallet-mobile-help');if(help){help.replaceChildren();help.hidden=!walletConfig||choices.some(w=>w.provider);if(!help.hidden)mountMobileWalletHelp(help,locale)}
+ const help=$('wallet-mobile-help');if(help){help.replaceChildren();help.hidden=!walletConfig||choices.some(w=>w.provider);if(!help.hidden){if(session?.authType==='google'&&!session.address){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');help.append(p)}else mountMobileWalletHelp(help,locale)}}
  $('google-sign-in').disabled=busy||!walletConfig?.googleEnabled
  $('google-unavailable').hidden=!walletConfig||!!walletConfig.googleEnabled
 }
@@ -169,23 +180,24 @@ function observeWallet(provider,address){
  providerCleanup=()=>{provider.removeListener?.('accountsChanged',changed);provider.removeListener?.('disconnect',disconnected)}
 }
 $('wallet-sign-in').onclick=()=>run(async()=>{
+ const linking=session?.authType==='google'&&!session?.address;recordGrowth('click',session)
  const chosen=walletChoices().find(w=>w.id===$('wallet-choice').value)
  if(!chosen||!walletConfig)throw Error('wallet_unavailable')
  try{
   const provider=await resolveWallet(chosen,{locale});if(!provider)throw Error('wallet_unavailable')
-  const next=await signInWallet(provider,walletConfig.chainIds,request)
+  const next=await signInWallet(provider,walletConfig.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session)})
   setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(provider,next.address);status(uiText('已登录。'))
-  void offerReferral({provider,address:next.address,active:()=>session===next&&!walletChanged,locale}).catch(()=>{})
+  refreshWalletChoices()
  }catch(e){if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
 })
 $('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}
-subscribeWallets(refreshWalletChoices)
+walletBenefits($('wallet-benefits'));subscribeWallets(refreshWalletChoices)
 run(async () => {
   walletConfig=await request('wallet-config');configureWalletConnect(walletConfig)
   refreshWalletChoices()
   try{
     setSession(await request('session'));status(uiText('已登录。'))
-    if(session?.address){
+    if(session?.address&&session.authType!=='google'){
       let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
       const chosen=walletChoices().find(w=>w.id===remembered),expected=session
       if(chosen){

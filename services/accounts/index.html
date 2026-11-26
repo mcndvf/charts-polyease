@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>账户与同步 · Charts</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=walletconnect-1">
+  <link rel="stylesheet" href="/style.css?v=wallet-growth-1">
   <link rel="stylesheet" href="/account-settings.css?v=1">
-  <script type="module" src="/account-page.bundle.js?v=74524f4f5c2d8b96179c"></script>
+  <script type="module" src="/account-page.bundle.js?v=c48f13e31f4b3bd68d78"></script>
 </head>
 <body class="account-page">
   <header>
@@ -19,7 +19,9 @@
     <p>管理账户、图表工作区与通知。</p>
     </div>
     <section id="wallet-login" class="wallet-login" hidden>
-      <h2>连接钱包</h2>
+      <h2 id="wallet-login-title">连接钱包</h2>
+      <div id="wallet-benefits"></div>
+      <p id="wallet-link-explanation" hidden></p><p id="wallet-link-context" hidden><a href="/">返回图表</a></p>
       <label>选择钱包 <select id="wallet-choice" aria-label="选择钱包"></select></label>
       <button id="wallet-sign-in" class="primary" type="button">签名登录</button>
       <p id="wallet-unavailable" hidden>未发现浏览器钱包。请安装钱包扩展，或在手机钱包内置浏览器打开此页面。</p>
@@ -38,6 +40,7 @@
       <p>旧账户工作区仍可登录访问，不会自动与钱包合并。</p>
     </details>
     <section id="workspace" hidden>
+      <section id="account-referral" class="account-card" hidden></section>
       <section id="notifications" class="account-card" hidden aria-label="Telegram"></section>
       <section class="account-card account-sync">
       <h2>工作区同步</h2>

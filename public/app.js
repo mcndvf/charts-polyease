@@ -7,6 +7,7 @@ import {createParameterEditor,parameterText,validateParameterDraft} from './indi
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
+import {gt} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
@@ -173,11 +174,12 @@ let cursor
 let workspaceUX
 let lastObjectContext=null
 let touchObjectProbe=null
-let fillDialogOwner=null
+let fillDialogOwner=null,personalConnection=null
 const walletFillFeed=createWalletFillFeed({onChange:()=>{
  if(!walletFillFeed.active&&fillDialogOwner){$('dialog').close('cancel');fillDialogOwner=null;$('dialogBody').replaceChildren()}
  for(const m of charts){scheduleWalletMarkers(m);if(!walletFillFeed.active)m.walletMarkers?.replaceChildren()}
  if(charts[active])describe(active)
+ else personalConnection?.updateTrade()
 }})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
@@ -411,6 +413,7 @@ function showDrawingQuick(m,id){
  m.canvas.parentElement.append(bar);m.quickDrawing=bar
 }
 function describe(i) {
+ personalConnection?.updateTrade()
   const pane = state.panes[i]
   const mounted = charts[i]
   scheduleWalletMarkers(mounted)
@@ -1896,6 +1899,7 @@ function namedDialog(key,title,getValue,applyValue,max){
  for(const entry of state[key]??[])select.add(new Option(entry.name,entry.name))
  for(const [v,t] of [['load',uiText('加载')],['save',uiText('保存当前（同名覆盖）')],['delete',uiText('删除选中')]])action.add(new Option(t,v))
  for(const [label,node] of [[uiText('操作'),action],[uiText('已保存'),select],[uiText('名称'),name]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
+ if(key==='savedLayouts'){const a=document.createElement('a');a.href='/account/';a.textContent=gt('跨设备保存工作区');a.onclick=()=>{flushDrawings();persist()};wrap.append(a)}
  showDialog(title,wrap,()=>{
   try{
    const entries=state[key]??[],selected=entries.find(x=>x.name===select.value)
@@ -2789,7 +2793,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>walletFillFeed.setWallet(address)})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>walletFillFeed.setWallet(address),getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total()}),focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // Mobile visitors can view public live charts without signing in.
 if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})

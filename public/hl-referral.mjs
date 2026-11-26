@@ -15,7 +15,8 @@ export async function referralState(address,fetcher=fetch){
  if(confirmed(r))return 'bound'
  if(r?.referredBy)return 'existing'
  if(r?.referredBy!==null||typeof r.cumVlm!=='string'||!r.cumVlm.trim()||!Number.isFinite(Number(r.cumVlm))||Number(r.cumVlm)<0)return 'unknown'
- if(Number(r.cumVlm)>=10000)return 'ineligible'
+ // $10k is the documented code-creation threshold, not a proven binding rule. Do not claim ineligibility.
+ if(Number(r.cumVlm)>=10000)return 'uncertain'
  const role=await post('/info',{type:'userRole',user:address},fetcher)
  return role?.role==='user'?'eligible':role?.role==='missing'?'inactive':'ineligible'
 }
@@ -54,9 +55,9 @@ const referralLabels={
   "Claim Hyperliquid trading discount",
   "領取 Hyperliquid 交易優惠"
  ],
- "符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠。": [
-  "Eligible users receive a 4% base fee discount on their first $25M in volume.",
-  "符合官方條件時，前 2500 萬美元交易量享受基礎手續費 4% 優惠。"
+ "符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠（不适用于子账户或 Vault）。": [
+  "Eligible users receive a 4% base fee discount on their first $25M in volume (excluding subaccounts and vaults).",
+  "符合官方條件時，前 2500 萬美元交易量享受基礎手續費 4% 優惠（不適用於子帳戶或 Vault）。"
  ],
  "邀请码 CHATS：确认后将 Chats 设为您的 Hyperliquid 推荐人，Chats 可获得官方推荐奖励。推荐关系不可随意更改；无需付款或交易授权。": [
   "Code CHATS: confirming sets Chats as your Hyperliquid referrer. Chats may receive official referral rewards. The referral cannot be freely changed; no payment or trading authorization is required.",
@@ -103,14 +104,14 @@ const referralLabels={
   "完成"
  ]
 }
-export async function offerReferral({provider,address,active,locale,fetcher=fetch}){
+export async function offerReferral({provider,getProvider,address,active,locale,fetcher=fetch,onComplete=()=>{}}){
  const t=key=>referralLabels[key]?.[locale==='en'?0:locale==='zh-Hant'?1:2]??key
  let state
- try{state=await referralState(address,fetcher)}catch{return}
- if(!active()||!['eligible','inactive'].includes(state)||document.getElementById('hl-referral-dialog'))return
+ try{state=await referralState(address,fetcher)}catch{onComplete();return}
+ if(!active()||!['eligible','inactive'].includes(state)||document.getElementById('hl-referral-dialog')){onComplete();return}
  const dialog=document.createElement('dialog');dialog.id='hl-referral-dialog';dialog.setAttribute('aria-labelledby','hl-referral-title')
  const title=document.createElement('h2');title.id='hl-referral-title';title.textContent=t('领取 Hyperliquid 交易优惠')
- const text=document.createElement('p');text.textContent=t('符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠。')
+ const text=document.createElement('p');text.textContent=t('符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠（不适用于子账户或 Vault）。')
  const disclosure=document.createElement('p');disclosure.className='muted';disclosure.textContent=t('邀请码 CHATS：确认后将 Chats 设为您的 Hyperliquid 推荐人，Chats 可获得官方推荐奖励。推荐关系不可随意更改；无需付款或交易授权。')
  const status=document.createElement('p');status.setAttribute('role','status');status.className='muted'
  const actions=document.createElement('div');actions.className='hl-referral-actions'
@@ -119,11 +120,11 @@ export async function offerReferral({provider,address,active,locale,fetcher=fetc
  const link=document.createElement('a');link.href=REFERRAL_URL;link.target='_blank';link.rel='noopener noreferrer';link.textContent=t('前往 Hyperliquid 官方邀请页')
  if(state==='inactive')status.textContent=t('您的 Hyperliquid 账户尚未激活，可通过官方邀请页完成注册。')
  actions.append(accept,close);dialog.append(title,text,disclosure,status,actions,link);document.body.append(dialog)
- dialog.addEventListener('close',()=>dialog.remove(),{once:true})
+ dialog.addEventListener('close',()=>{dialog.remove();onComplete()},{once:true})
  accept.onclick=async()=>{
   accept.disabled=true;status.textContent=t('请在钱包中确认推荐关系签名。')
   try{
-   const result=await bindReferral({provider,address,active:()=>active()&&dialog.open,fetcher})
+   const signer=provider??await getProvider?.();if(!signer)throw Error('wallet_unavailable');const result=await bindReferral({provider:signer,address,active:()=>active()&&dialog.open,fetcher})
    if(!dialog.open)return
    if(result==='bound'){status.textContent=t('Hyperliquid 已确认绑定 CHATS。');accept.hidden=true;close.textContent=t('完成');link.hidden=true}
    else if(result==='existing'||result==='ineligible'){status.textContent=t('该钱包已有推荐人或不符合绑定条件。');accept.hidden=true}

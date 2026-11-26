@@ -175,8 +175,9 @@ function syncTelegramLocale(){
  });
  localeWrite=operation;return operation;
 }
+function monitorError(e){const box=$('monitorStatus');box.textContent=e.message;if(e.message===monitorCopy[lang][5]){const a=document.createElement('a');a.href='/account/#notifications';a.textContent=lang==='en'?'Sign in to save alerts':lang==='zh-Hant'?'登入以儲存提醒':'登录以保存提醒';box.append(' · ',a)}}
 async function refreshMonitor(){
- try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==lang){try{if(monitorData.telegram?.locale===lang)syncedTelegramLocale=lang;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;$('monitorStatus').textContent=e.message;$('savedRules').replaceChildren();$('inbox').replaceChildren()}
+ try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==lang){try{if(monitorData.telegram?.locale===lang)syncedTelegramLocale=lang;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;monitorError(e);$('savedRules').replaceChildren();$('inbox').replaceChildren()}
 }
 $('saveRule').onclick=async()=>{
  try{
@@ -184,7 +185,7 @@ $('saveRule').onclick=async()=>{
  if(coins.some(isSpotMarket)&&requiresPerpetual(spec(true).expression))throw Error('Derivatives conditions are not applicable to spot');
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?'Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.':lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
  const view=freezeChartView(chartView,coins);const saved=await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();
- }catch(e){$('monitorStatus').textContent=e.message}
+ }catch(e){monitorError(e)}
 };
 $('refreshRules').onclick=refreshMonitor;
 const pineTemplate=document.createElement('button');pineTemplate.id='pineAlertTemplate';pineTemplate.type='button';pineTemplate.hidden=true;

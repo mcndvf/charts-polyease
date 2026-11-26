@@ -1,3 +1,4 @@
+import {growthContext,browserEvents,accountEvents} from './growth.mjs'
 import {polyEaseWalletConnectProjectId} from './walletconnect-config.mjs'
 import {getAddress,isAddress,recoverMessageAddress} from 'viem'
 import {createSiweMessage,parseSiweMessage,generateSiweNonce} from 'viem/siwe'
@@ -30,12 +31,12 @@ const dummySalt = randomBytes(16)
 const dummyPassword = randomBytes(64)
 
 const routes = new Map([
-  ['trade-handoff','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['google-start','GET'], ['google-callback','GET'],
+  ['trade-handoff','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['google-start','GET'], ['google-callback','GET'],
   ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
-  'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
+  'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
@@ -129,29 +130,34 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     const previous=sessionToken(req,cookieName)
     if(previous)store.endSession(hash(previous))
     const token=randomBytes(32).toString('base64url')
-    store.startSession(hash(token),accountId,now(),sessionTTL)
+    store.startSession(hash(token),accountId,now(),sessionTTL,identity.authType??null)
     return respond(res,status,{...identity,binding:bindingFor(token)},{'Set-Cookie':cookie(token,Math.ceil(sessionTTL/1000))})
   }
   async function walletAuthenticate(req,res,route,ip){
     if(!authLimit('wallet-ip:'+ip,60,now()))return failure(res,429,'rate_limited')
     const body=await readJSON(req,4096)
-    if(route==='wallet-challenge'){
+    const linking=route.startsWith('wallet-link-'),token=linking?sessionToken(req,cookieName):null,account=token&&store.session(hash(token),now()),linkBinding=linking&&token?bindingFor(token):null
+    if(linking&&(!account?.google_subject||req.headers['x-charts-session']!==linkBinding))return failure(res,403,'session_changed')
+    if(route.endsWith('challenge')){
       if(!keys(body,['address','chainId'])||typeof body.address!=='string'||!isAddress(body.address,{strict:false})||!walletChainIds.includes(body.chainId))return failure(res,400,'invalid_wallet')
       const address=body.address.toLowerCase(),nonce=generateSiweNonce(),issuedAt=new Date(Math.floor(now()/1000)*1000),expiresAt=new Date(issuedAt.getTime()+300000)
       if(!authLimit('wallet:'+address,20,now()))return failure(res,429,'rate_limited')
-      const message=createSiweMessage({address:getAddress(address),chainId:body.chainId,domain:host,uri:origin,nonce,version:'1',statement:'Sign in to PolyEase Charts. This signature does not authorize payments, trading or automation.',issuedAt,expirationTime:expiresAt})
-      if(!store.issueWalletChallenge(nonce,address,message,expiresAt.getTime(),now()))return failure(res,429,'rate_limited')
+      const message=createSiweMessage({address:getAddress(address),chainId:body.chainId,domain:host,uri:origin,nonce,version:'1',statement:(linking?'Link this wallet to your existing Google account in PolyEase Charts.':'Sign in to PolyEase Charts.')+' This signature does not authorize payments, trading or automation.',issuedAt,expirationTime:expiresAt})
+      if(!store.issueWalletChallenge(nonce,address,message,expiresAt.getTime(),now(),linkBinding))return failure(res,429,'rate_limited')
       return respond(res,200,{message,nonce,expiresAt:expiresAt.toISOString()})
     }
-    if(!keys(body,['message','signature'])||typeof body.message!=='string'||body.message.length>2048||typeof body.signature!=='string'||!/^0x[0-9a-fA-F]{130}$/.test(body.signature))return failure(res,400,'invalid_wallet_signature')
+    if((!keys(body,['message','signature'])&&!keys(body,['message','signature','growth']))||typeof body.message!=='string'||body.message.length>2048||typeof body.signature!=='string'||!/^0x[0-9a-fA-F]{130}$/.test(body.signature))return failure(res,400,'invalid_wallet_signature')
     let parsed;try{parsed=parseSiweMessage(body.message)}catch{return failure(res,401,'wallet_auth_failed')}
     if(!parsed.nonce||parsed.domain!==host||parsed.uri!==origin||parsed.version!=='1'||!walletChainIds.includes(parsed.chainId))return failure(res,401,'wallet_auth_failed')
     const c=store.consumeWalletChallenge(parsed.nonce)
-    if(!c||c.expires<=now()||c.message!==body.message)return failure(res,401,'wallet_auth_failed')
+    if(!c||c.expires<=now()||c.message!==body.message||c.link_binding!==linkBinding)return failure(res,401,'wallet_auth_failed')
     let recovered;try{recovered=await recoverMessageAddress({message:body.message,signature:body.signature})}catch{return failure(res,401,'wallet_auth_failed')}
     if(recovered.toLowerCase()!==c.address||c.expires<=now())return failure(res,401,'wallet_auth_failed')
+    const context=growthContext(body.growth)
+    if(linking){if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required');if(!store.linkWallet(account.id,c.address,now()))return failure(res,409,'wallet_already_linked');try{store.growth.record(context,'google_wallet_link',account.id,now())}catch{};return newSession(req,res,account.id,{username:c.address,address:c.address,authType:'wallet',googleLinked:true})}
     const accountId=store.walletAccount(c.address,randomBytes(16),randomBytes(64))
-    return newSession(req,res,accountId,{username:c.address,address:c.address,authType:'wallet'})
+    try{store.growth.record(context,'wallet_login',accountId,now())}catch{}
+    return newSession(req,res,accountId,{username:c.address,address:c.address,authType:'wallet',...(store.hasGoogle(accountId)?{googleLinked:true}:{})})
   }
   async function authenticate(req, res, route, ip) {
     if(route==='register'&&!legacyRegistration)return failure(res,403,'wallet_required')
@@ -265,15 +271,16 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         const identity=await google.finish(new URL(path,origin).searchParams,req.headers.cookie)
         const id=store.googleAccount(identity.subject,'google:'+hash(identity.subject),identity.email,randomBytes(16),randomBytes(64))
         const previous=sessionToken(req,cookieName);if(previous)store.endSession(hash(previous))
-        const token=randomBytes(32).toString('base64url');store.startSession(hash(token),id,now(),sessionTTL)
+        const token=randomBytes(32).toString('base64url');store.startSession(hash(token),id,now(),sessionTTL,'google')
         res.writeHead(303,{'Location':'/','Set-Cookie':[clear,cookie(token,Math.ceil(sessionTTL/1000))]});return res.end()
       }catch{res.writeHead(303,{'Location':'/?google_login=failed','Set-Cookie':clear});return res.end()}
     }
-    if(route==='wallet-challenge'||route==='wallet-verify')return walletAuthenticate(req,res,route,ip)
+    if(['wallet-challenge','wallet-verify','wallet-link-challenge','wallet-link-verify'].includes(route))return walletAuthenticate(req,res,route,ip)
     if (route === 'register' || route === 'login') return authenticate(req, res, route, ip)
 
     const token = sessionToken(req, cookieName)
     const account = token && store.session(hash(token), now())
+    if(route==='growth-event'){const b=await readJSON(req,1024);const ctx=growthContext({visitor:b?.visitor,device:b?.device});if(!keys(b,['visitor','device','event'])||!ctx||!browserEvents.has(b.event))return failure(res,400,'invalid_growth_event');if(accountEvents.has(b.event)&&(!account?.address||req.headers['x-charts-session']!==bindingFor(token)))return failure(res,403,'session_changed');store.growth.record(ctx,b.event,account?.id??null,now());return respond(res,200,{ok:true})}
     if (route === 'trade-handoff') {
       let destination='https://polyease.app/?utm_source=charts'
       if (account && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-site'] === 'same-origin' && !/prefetch/i.test(req.headers['sec-purpose'] ?? req.headers.purpose ?? '')) {
@@ -285,7 +292,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!account) return failure(res, 401, 'sign_in_required')
     if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
     const binding = bindingFor(token)
-    if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:'wallet'}:account.google_subject?{authType:'google'}:{}),binding})
+    if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:account.auth_method==='google'?'google':'wallet',...(account.google_subject?{googleLinked:true}:{})}:account.google_subject?{authType:'google'}:{}),binding})
     // Bind an open page to its session, even if another tab changes the cookie.
     if (req.headers['x-charts-session'] !== binding) return failure(res, 403, 'session_changed')
     if (route === 'logout') {
