@@ -7304,5 +7304,9 @@ export default {
  "输入自己的文字并在图表上选择放置位置。": [
   "Enter your own text and choose its position on the chart.",
   "輸入自己的文字並在圖表上選擇放置位置。"
- ]
+ ],
+ "界面色调": ["Interface tone", "介面色調"],
+ "界面色调：清晰更锐利，柔和更低饱和": ["Interface tone: Clear is crisper, Soft is less saturated", "介面色調：清晰更銳利，柔和更低飽和"],
+ "清晰": ["Clear", "清晰"],
+ "柔和": ["Soft", "柔和"]
 }
