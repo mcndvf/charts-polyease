@@ -220,7 +220,7 @@ export function mountAccountHub(deps){
  function render(){
   for(const b of nav.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab))
   const content=tab==='order'?orderTab():tab==='trades'?tradesTab():tab==='review'?reviewTab():overview()
-  body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content)
+  body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content.flat().filter(x=>x!==null&&x!==undefined&&x!==false))
  }
  return {open(initial){tab=initial??(accountFeed.active&&!previewState()?'order':'overview');render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(dialog.open&&!dialog.querySelector(':focus-within textarea,:focus-within input'))render()},isOpen:()=>dialog.open}
 }

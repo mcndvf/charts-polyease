@@ -923,3 +923,18 @@ button.link{all:unset;cursor:pointer;color:var(--ux-accent);text-decoration:unde
 .pm-related-link b{color:var(--ux-accent);flex:none}.pm-related-go{flex:none;color:var(--ux-accent);margin-inline-start:auto}.pm-related button{border:0;background:transparent;min-height:24px}
 @media(max-width:760px){.pm-related{font-size:11px;padding:2px 4px}}
 .connection-link-headline{display:block;font-size:15px;margin:2px 0 4px}
+/* account hub: never wider than the screen */
+.account-hub,.hub-confirm,.hub-ask{box-sizing:border-box;max-width:calc(100vw - 12px)}
+.account-hub *,.hub-confirm *,.hub-ask *{box-sizing:border-box}
+.hub-body{grid-template-columns:minmax(0,1fr)}
+.hub-body>*{min-width:0;overflow-wrap:anywhere}
+.hub-tabs{overflow-x:auto;scrollbar-width:none}.hub-tabs button{flex:none}
+.hub-ticket input,.hub-ticket select,.hub-preview input,.hub-journal textarea,.hub-journal input,.hub-ask input,.hub-ask select{width:100%;min-width:0;max-width:100%}
+.hub-account{overflow-x:auto}
+@media(max-width:760px){
+ .account-hub{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}
+ .hub-body{max-height:calc(100dvh - 54px);padding:10px 12px 18px}
+ .hub-ticket{grid-template-columns:minmax(0,1fr)}
+ .hub-actions button.buy,.hub-actions button.sell{flex:1 1 0;min-width:0}
+ .hub-confirm,.hub-ask{width:calc(100vw - 16px)}
+}
