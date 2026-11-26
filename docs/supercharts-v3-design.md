@@ -593,3 +593,13 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 新增plotcandle/plotbar的真实OHLC坐标、逐bar颜色、透明高低范围序列，plotarrow的有界比例高度、plotchar的abovebar/belowbar/absolute。箭头高度使用本地比例算法，非TV像素等价；原图barcolor与剩余样式保留警告。真实Canvas定向复验customCandle=138、customBar=138、arrow=138。第一次回归发现无显式颜色plotchar文字被省略，已恢复原默认颜色，最终主图文字及全量回归通过。原MIT路径和安全隔离保持，原401/404仍见，无页面JS异常。
 
 最终全量461/461（新增5），Resin专项47/47，原第三方脚本12/12，独立指标128/128、独立成交48/48、混合别名状态10/10。浏览器完整工作区回归通过，独立guest外部请求0。日志 /tmp/pe-resin-batch2-final-all.log、/tmp/pe-resin-batch2-browser.log、/tmp/pe-resin-batch2-final-workspace.log、/tmp/pe-resin-batch2-corpus.log、/tmp/pe-resin-batch2-reference.log、/tmp/pe-resin-batch2-strategy.log、/tmp/pe-resin-batch2-magnified.log、/tmp/pe-resin-batch2-alias.log。生产只读检查HEAD仍6f46106、charts-accounts active、v3_rules/events/external_rules/external_queue/monitor_health全0，无真实送达证据。未部署，原V2用户修改保留。长时持久执行及断线无损恢复没有实现（原2048更新/2000bars/512KiB限制保持，缺失逐笔不能由OHLC重构），真实公网Telegram、TV独立完整认证、未验证复杂语义仍未关闭，完整总验收PARTIAL PASS。
+
+### 冻结七项缺口、统一批量验收与持续实例候选（本地，PARTIAL / BLOCKED）
+
+基线 bf51e45。仅落实本轮已授权的七项剩余缺口，不扩大原验收范围。任务专用冻结合同 `tools/acceptance/pine-compat-contract.json`、固定对照库存 `tools/acceptance/pine-compat-baseline.json`、原脚本批量标量检查 `tools/acceptance/pine-batch-oracle.mjs` 和统一执行器 `tools/acceptance/pine-batch-acceptance.mjs` 已落地。它们属于本次候选工程工具，不是已生效的后续通用修复规范。
+
+底层修复：绘图 `.all` 从空数组改为当前绘图日志中的真实对象集合，按现存记录返回原对象身份，覆盖删除、GC、回滚；24x7原生周期 `time_close` 使用已验证周期长度，修复单根数据的结束时间，仍保留子上下文显式结束时间优先。新隔离 `openResinObservedRuntime` 保持同一个QuickJS上下文及编译后的逐bar执行函数，与批量回放共享观测更新逻辑。受控合成输入2202次更新（含确认及下一bar），只执行一次编译，2203次函数执行含预热；普通变量、varip、SMA跨bar正确，独立小样本与原回放的EMA、动态长度SMA结果一致；完整已知事件重建等价、缺失确认/不连续fail closed。仅自包含指标候选，不含策略、提醒、外部上下文或库，不允许依赖最终数据集时点的表达式。保留96MiB内存、每次4秒guest截止及2000根容量，尚无持久化检查点、无损断线恢复、主图集成或长期真实市场认证。原主图执行方式保持不变。
+
+批量证据：263个固定上游案例用原脚本标量快照比较，审计构建仅写入/tmp、不发布，正常构建不包含审计输出。上游参考为pine2py或人工修订，并非官方TradingView真值；缺少有效可比数据的案例不计通过。修正早期追加plot探针的误差后，修复前后均为190匹配、36差异、29拒绝、8无法评分，10994/11426可比标量一致，未观察到该库存回归。不能把差异总数认定为产品缺陷，也不能把匹配数视为完整Pine兼容率。原版上游测试11673项：11564正常通过、108预期失败、1项预期失败测试意外成功而被报告失败；该结果不是修改后产品测试。统一执行器10个本地任务均返回0；产品回归465/465、原脚本12/12、独立指标128/128、成交字段48/48、混合引用10/10、Chromium独立及主图通过，原有401/404仍出现，无新增验收失败。真实通知送达未验证，未部署。原始日志 `/tmp/pe-pine-onebatch-final/summary.json`、`/tmp/pe-pine-onebatch-final/oracle.json`、`/tmp/pe-resin-upstream-all.log`，冻结库存仅保存案例标识和结果计数。
+
+冻结范围仍未全部关闭：持续状态持久化及真实断线恢复、临时混合引用、任意动态字符串/上下文、联合limit-entry撮合及复杂订单、原生barcolor及剩余样式、生产实际提醒交付、合法独立TradingView对照均缺完整证据。已有回归通过不替代总验收。此次结果 PARTIAL / BLOCKED；依用户的条件授权，未将本方法升级为后续正式标准规范。

@@ -87,5 +87,17 @@ export function patchMagnifiedContext(source){
  const c='    this.strategy.barClose = this.close.get(0);'
  if(source.split(c).length!==2)throw Error('Pinned magnifier mark mismatch')
  source=source.replace(c,'    if(this.strategy.peMagnified)return;\n'+c)
+ const from='    ctx.checkData(data, result.calendar.chartTf);'
+ if(source.split(from).length!==2)throw Error('Pinned native close clock mismatch')
+ source=source.replace(from,from+'\n    (ctx as any).peIntervalMs=1000*in_seconds(result.calendar.chartTf);')
+ const hist='    const i = this.idx - t;\n    const n = this.time.length;'
+ if(source.split(hist).length!==2)throw Error('Pinned historical close clock mismatch')
+ source=source.replace(hist,'    const i = this.idx - t;\n    if((this as any).peIntervalMs>0)return this.time[i]!+(this as any).peIntervalMs;\n    const n = this.time.length;')
+ const getter='    const n = this.time.length;\n    if (this.idx + 1 < n)'
+ if(source.split(getter).length!==2)throw Error('Pinned current close clock mismatch')
+ source=source.replace(getter,'    if((this as any).peIntervalMs>0)return this.time[this.idx]!+(this as any).peIntervalMs;\n    const n = this.time.length;\n    if (this.idx + 1 < n)')
+ const count='    return this.close.length;'
+ if(source.split(count).length!==2)throw Error('Pinned logical bar count mismatch')
+ source=source.replace(count,'    return (this as any).peLogicalCount ?? this.close.length;')
  return source
 }

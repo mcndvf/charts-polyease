@@ -5,8 +5,9 @@ import variant from '@jitl/quickjs-singlefile-browser-release-sync'
 import {observedUpdates} from './observed-updates.mjs'
 import {parseMitDataset} from './mit-dataset.mjs'
 const MAX_OUTPUT=4*1024*1024
+const GUEST_SOURCE=typeof __RESIN_GUEST__==='string'?__RESIN_GUEST__:null
 const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000}
-export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestSource=typeof __RESIN_GUEST__==='string'?__RESIN_GUEST__:null){
+export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestSource=GUEST_SOURCE){
  let rt,ctx
  try{
   if(!['resin-history','resin-observed'].includes(mode)||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
@@ -49,6 +50,61 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
   return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256,rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}
  }catch(e){return {parse:'failed',execution:'not run',error:String(e.message).slice(0,500)}}
  finally{ctx?.dispose();rt?.dispose()}
+}
+// Retained isolated runtime candidate. This is a local API for deterministic
+// incremental execution; the existing public worker's one-shot protocol is
+// unchanged until live integration and persisted recovery have been accepted.
+export async function openResinObservedRuntime({source,dataset},guestSource=GUEST_SOURCE){
+ let rt,ctx,closed=false,deadline=0
+ const close=()=>{if(closed)return;closed=true;try{ctx?.dispose()}finally{rt?.dispose()}}
+ try{
+  if(typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid incremental source')
+  const input=parseMitDataset(dataset,{allowSameSymbolContexts:true,allowObservedUpdates:true}),interval=frames[input.identity.timeframe],updates=JSON.parse(dataset).updates,now=Date.now()
+  if(input.contexts.length||input.libraries.length)throw Error('Incremental context/library support is not certified')
+  observedUpdates(updates,input.candles,interval,now)
+  let previous=updates.at(-1),count=updates.length,barCount=input.candles.length,lastTradeTime=-1
+  const seen=new Set()
+  for(const u of updates)if(u.evidence==='ws_trade'){lastTradeTime=u.tradeTime;if(u.timestamp===previous.timestamp)seen.add(u.tradeTime+':'+u.tradeId)}
+  const q=await newQuickJSWASMModuleFromVariant(variant)
+  rt=q.newRuntime();rt.setMemoryLimit(96*1024*1024);rt.setMaxStackSize(1024*1024)
+  rt.setInterruptHandler(()=>Date.now()>deadline);ctx=rt.newContext()
+  const evalGuest=code=>{
+   if(closed)throw Error('Incremental runtime closed')
+   deadline=Date.now()+4000
+   const r=ctx.evalCode(code,'pe-resin-stream.js')
+   if(r.error){const e=ctx.dump(r.error);r.error.dispose();throw Error(String(e?.message??e).slice(0,500))}
+   const value=ctx.dump(r.value);r.value.dispose();return value
+  }
+  const call=(fn,request)=>{
+   const raw=evalGuest(fn+'(JSON.parse('+JSON.stringify(JSON.stringify(request))+'))')
+   if(typeof raw!=='string'||raw.length>MAX_OUTPUT)throw Error('Incremental result limit')
+   return JSON.parse(raw)
+  }
+  evalGuest(guestSource)
+  const initial=call('globalThis.__peResinRun',{source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:[],contexts:[],updates,now,stream:true,capacity:2000})
+  const valid=(r,u,applied,rows)=>r?.compilations===1&&r.applied===applied&&r.barCount===rows&&Number.isInteger(r.barExecutions)&&r.barExecutions>=applied&&r.trace?.observedAt===u.observedAt&&r.trace?.confirmed===u.confirmed&&Number.isInteger(r.trace?.bar)&&Array.isArray(r.trace.values)&&r.trace.values.length<=64&&r.trace.values.every(n=>n===null||Number.isFinite(n))
+  if(initial.mode!=='incremental_observed_candidate'||initial.compilations!==1||!Array.isArray(initial.initial)||initial.initial.length!==updates.length||initial.initial.some((r,i)=>!valid(r,updates[i],i+1,barCount)))throw Error('Invalid incremental initialization')
+  const width=initial.initial.at(-1).trace.values.length
+  return {initial:initial.initial,close,get closed(){return closed},push(u){
+   try{
+    if(closed)throw Error('Incremental runtime closed')
+    const next=u?.timestamp!==previous.timestamp
+    if(next&&(u?.timestamp!==previous.timestamp+interval||!previous.confirmed||barCount>=2000))throw Error('Incremental bar continuity/capacity violation')
+    const row=x=>({openTime:x.timestamp,open:x.open,high:x.high,low:x.low,close:x.close,volume:x.volume})
+    observedUpdates([previous,u],next?[row(previous),row(u)]:[row(u)],interval,Date.now())
+    if(next)seen.clear()
+    if(u.evidence==='ws_trade'){
+     const key=u.tradeTime+':'+u.tradeId
+     if(seen.has(key)||u.tradeTime<lastTradeTime||seen.size>=65536)throw Error('Incremental trade duplicate/order/capacity violation')
+     seen.add(key);lastTradeTime=u.tradeTime
+    }
+    const r=call('globalThis.__peStreamPush',u)
+    if(!valid(r,u,count+1,barCount+Number(next))||r.trace.values.length!==width||r.trace.bar!==barCount+Number(next)-1)throw Error('Invalid incremental result')
+    previous={...u};count++;barCount+=Number(next)
+    return r
+   }catch(e){close();throw e}
+  }}
+ }catch(e){close();throw e}
 }
 if(typeof DedicatedWorkerGlobalScope!=='undefined'&&globalThis instanceof DedicatedWorkerGlobalScope){
  // Imports are bundled; the variant has embedded wasm. No connection required.

@@ -11,6 +11,12 @@ export function patchDrawings(source){
  'return { time: point.time, index: point.index, price: point.price };'
  ];
  for(const c of constructors){if(source.split(c).length!==2)throw Error('Pinned chart point constructor mismatch');source=source.replace(c,c.replace('return {','return peChartPoint({').replace(' };',' });'))}
+ const registry='const handles = new WeakSet<object>();'
+ if(source.split(registry).length!==2)throw Error('Pinned drawing registry mismatch')
+ source=source.replace(registry,registry+'\nconst peHandlesByState = new WeakMap<object,DrawingHandle>();')
+ const register='  handles.add(h);'
+ if(source.split(register).length!==2)throw Error('Pinned drawing handle mismatch')
+ source=source.replace(register,register+'\n  peHandlesByState.set(h.state,h);')
  source+='\nfunction peChartPoint(p:ChartPoint):ChartPoint{(globalThis as any).__peChartPoints?.add(p);return p;}\n';
  return source.replace(a,a+`
     const limit=(globalThis as any).__peDrawingLimits?.[kind];
@@ -18,6 +24,10 @@ export function patchDrawings(source){
       const active=currentSink.drawingLog.filter(d=>d.kind===kind&&d.state.deleted!==1);
       for(let i=0;i<active.length-limit;i++)writeField({state:active[i]!.state} as DrawingHandle,"deleted",1);
     }`)+`
+export function drawingAll(kind:string):DrawingHandle[]{
+ if(!currentSink)return [];
+ return currentSink.drawingLog.filter(d=>d.kind===kind&&d.state.deleted!==1).map(d=>peHandlesByState.get(d.state)!);
+}
 export function drawingCopy(h:unknown):DrawingHandle|null{
  if(!isHandle(h)||!handles.has(h)||h.state.deleted===1)return null;
  const copy=newHandle(h.kind);
@@ -78,7 +88,7 @@ export function linefillGet(h:unknown,n:number){return typeof h==="object"&&h!==
 export function patchDrawingRT(source){
  const a='  setDisplayField,'
  if(source.split(a).length!==2)throw Error('Pinned drawing imports mismatch')
- let s=source.replace(a,a+'\n  drawingCopy, tableSetCell, tableMerge, tableClear, newPolyline, newLinefill, linefillGet,')
+ let s=source.replace(a,a+'\n  drawingAll, drawingCopy, tableSetCell, tableMerge, tableClear, newPolyline, newLinefill, linefillGet,')
  s=s.replaceAll('copy: drawingNoop,','copy: drawingCopy,')
  const start=s.indexOf('  table: {'),end=s.indexOf('  // chart.point.',start)
  if(start<0||end<0)throw Error('Pinned table runtime mismatch')
@@ -89,5 +99,8 @@ export function patchDrawingRT(source){
  out=out.replace('merge_cells: drawingNoop,','merge_cells: tableMerge,').replace('clear: drawingNoop,','clear: tableClear,')
  out=out.replace('polyline: {\n    new: drawingNoop,\n    delete: drawingNoop,','polyline: {\n    new: newPolyline,\n    delete: drawingDelete,')
  out=out.replace('linefill: {\n    new: drawingNoop,\n    delete: drawingNoop,\n    set_color: drawingNoop,\n    get_line1: drawingNoop,\n    get_line2: drawingNoop,','linefill: {\n    new: newLinefill,\n    delete: drawingDelete,\n    set_color: setDisplayField("color"),\n    get_line1: (h:unknown)=>linefillGet(h,0),\n    get_line2: (h:unknown)=>linefillGet(h,1),')
- return s.slice(0,start)+out+s.slice(end)
+ s=s.slice(0,start)+out+s.slice(end)
+ const rt='export const rt = {'
+ if(s.split(rt).length!==2)throw Error('Pinned drawing collection export mismatch')
+ return s.replace(rt,rt+'\n  drawingAll,')
 }

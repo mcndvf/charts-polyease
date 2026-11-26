@@ -5,7 +5,8 @@ import {patchMagnifiedStrategy,patchMagnifiedContext} from './resin-magnified-re
 import {patchNetOrders} from './resin-net-orders-patch.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
-const root=fileURLToPath(new URL('../',import.meta.url)),check=process.argv.includes('--check')
+const root=fileURLToPath(new URL('../',import.meta.url)),check=process.argv.includes('--check'),auditAt=process.argv.indexOf('--audit-output'),auditPath=auditAt<0?null:process.argv[auditAt+1]
+if(auditAt>=0&&(!auditPath?.startsWith('/tmp/')||!auditPath.endsWith('.mjs')||check))throw Error('Audit bundle must be an explicit /tmp/*.mjs path')
 const strictTimezones={name:'resin-guest-timezone-boundary',setup(b){b.onLoad({filter:/\/runtime\/datetime\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),needle='  if (fmt === null) return ms;';if(source.split(needle).length!==2)throw Error('Pinned Resin timezone patch no longer matches');return {contents:source.replace(needle,'  if (fmt === null) throw new Error(\"Unsupported timezone in Resin guest: \" + timezone);'),loader:'ts'}})}}
 // The pinned upstream discards alert arguments. Emit them at the actual AST
 // call site, including inside UDF/method/conditional statements. No text rewriting
@@ -50,6 +51,12 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   }
 `
   source=source.slice(0,fieldStart)+chunk.replace(pointAnchor,pointCode+pointAnchor)+source.slice(fieldEnd)
+  const all='      if (program.builtinArrayConstants.has(expr)) return "[]";'
+  if(source.split(all).length!==2)throw Error('Pinned drawing collection codegen mismatch')
+  source=source.replace(all,'      if (program.builtinArrayConstants.has(expr)) return expr.obj.kind==="Identifier"&&expr.attr==="all"&&["line","label","box","table","polyline","linefill"].includes(expr.obj.name)? `rt.drawingAll(${JSON.stringify(expr.obj.name)})` : "[]";')
+  const count='args.push("$.barCount", secCtx === null ? "$.idx" : secCtx.loopVar);'
+  if(source.split(count).length!==4)throw Error('Pinned dynamic history capacity mismatch')
+  source=source.replaceAll(count,'args.push("($.peCapacity ?? $.barCount)", secCtx === null ? "$.idx" : secCtx.loopVar);')
   const lower='    if (builtinName === "request.security_lower_tf") {'
   const tuple='    const reads = names.map((n, i) => `${n} = [${elemCodes[i]}]`);'
   if(source.split(lower).length!==2||source.split(tuple).length!==2)throw Error('Pinned lower timeframe patch mismatch')
@@ -147,7 +154,63 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
       ctx.peUpdate=undefined;
     }
     const snap: BarSnapshot = {};`
-  return {contents:source.replace(z,code),loader:'ts'}
+  const applyStart=code.indexOf('          ctx.peUpdate='),applyEnd=code.indexOf('          ctx.peReplay.trace.push')
+  if(applyStart<0||applyEnd<0)throw Error('Observed step extraction mismatch')
+  const lineEnd=code.indexOf('\n',applyEnd),apply=code.slice(applyStart,lineEnd).replace('first:j===0','first')
+  const shared='function peApplyObserved(ctx:any,barFn:()=>void,state:BarState,u:any,first:boolean){const i=ctx.idx;\n'+apply+'\n}\n'
+  const batch=code.slice(0,applyStart)+'          peApplyObserved(ctx,barFn,state,u,j===0);'+code.slice(lineEnd)
+  // One retained context, one compiled per-bar body, one rollback snapshot
+  // for the currently observed bar. The original batch and stream share it.
+  const stream=`
+(globalThis as any).__peStartStream=function(result:any,data:any,opts:any,replay:any,capacity:number){
+ const ctx=Context.from(result,data,opts) as any;
+ ctx.peReplay=replay;
+ ctx.peLogicalCount=data.close.length;
+ ctx.peCapacity=capacity;
+ const series=[ctx.open,ctx.high,ctx.low,ctx.close,ctx.volume,...ctx.plots,...ctx.histSlots,...ctx.refHistSlots,...ctx.condCallHistSlots,...ctx.condCallRefHistSlots];
+ for(const s of series)s.peReserve(capacity);
+ const barFn=compile(result.code)(ctx);
+ let state:BarState|null=null,previous:any=null,applied=0,barExecutions=0,initializing=true;
+ function apply(u:any){
+   ctx.limits.deadlineMs=Date.now()+3500;
+   const first=!previous||u.timestamp!==previous.timestamp;
+   if(first){
+     if(previous&&!previous.confirmed)throw Error("Missing previous confirmation");
+     if(!initializing){
+       const next=ctx.peLogicalCount;
+       if(next>=capacity)throw Error("Incremental bar capacity reached");
+       if(u.timestamp!==ctx.time[next-1]+ctx.peIntervalMs)throw Error("Incremental bar discontinuity");
+       for(const [key,channel] of [["open",ctx.open],["high",ctx.high],["low",ctx.low],["close",ctx.close],["volume",ctx.volume]] as const){channel.peSetAt(next,u[key]);data[key].push(u[key]);}
+       ctx.time.push(u.timestamp);ctx.peLogicalCount++;
+       for(const c of ctx.plotColors)c.push(null);
+       for(const v of ctx.vizSeries)v.push(NaN);
+     }
+     ctx.advance();state=new BarState(ctx);
+   }else{
+     if(!state||previous.confirmed)throw Error("Confirmed incremental bar is immutable");
+     state.restore();
+   }
+   const i=ctx.idx,group=ctx.peReplay.groups.get(i)??[];
+   if(!initializing){if(group.length===0)group.push(u);else if(group.length===1)group.push(u);else group[1]=u;ctx.peReplay.groups.set(i,group);}
+   peApplyObserved(ctx,barFn,state!,u,first);
+   previous=u;applied++;barExecutions++;
+   if(u.confirmed){closeDrawingJournal();state=null;}
+   ctx.peUpdate=undefined;
+   const trace=ctx.peReplay.trace.splice(0);
+   if(trace.length!==1)throw Error("Incremental trace mismatch");
+   if(ctx.diagnostics.messages.length)throw Error(ctx.diagnostics.messages.join("; "));
+   return {trace:trace[0],applied,barExecutions,compilations:1,barCount:ctx.barCount};
+ }
+ const initial=[];
+ try{
+   for(let i=0;i<replay.first;i++){ctx.advance();barFn();barExecutions++;}
+   for(const group of replay.groups.values())for(const u of group)initial.push(apply(u));
+   initializing=false;
+   return {initial,apply};
+ }catch(e){closeDrawingJournal();throw e;}
+};
+`
+  return {contents:source.replace(z,batch)+'\n'+shared+stream,loader:'ts'}
  })
 }}
 const emptyArraySum={name:'resin-empty-array-sum',setup(b){b.onLoad({filter:/\/runtime\/array\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='return valid === 0 && arr.length > 0 ? NaN : total;';if(source.split(a).length!==2)throw Error('Pinned array sum patch mismatch');return {contents:source.replace(a,'return valid === 0 ? NaN : total;'),loader:'ts'}})}}
@@ -252,7 +315,25 @@ const pointFields={name:'resin-chart-point-fields',setup(b){b.onLoad({filter:/\/
  if(source.split(a).length!==2)throw Error('Pinned chart point analyzer mismatch')
  return {contents:source.replace(a,'    if(!["time","index","price"].includes(stmt.field))prog.errors.push("Invalid chart.point field");'),loader:'ts'}
 })}}
-const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
+const persistentSeries={name:'resin-persistent-series-capacity',setup(b){b.onLoad({filter:/\/runtime\/series\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ let source=await readFile(path,'utf8')
+ const a='  get length(): number {'
+ if(source.split(a).length!==3)throw Error('Pinned series capacity mismatch')
+ const numeric=`  peReserve(n:number):void{
+   if(n<this.data.length)throw Error("Cannot truncate active series");
+   const data=new Float64Array(n).fill(NaN);data.set(this.data);this.data=data;
+ }
+ peSetAt(i:number,value:number):void{if(i<0||i>=this.data.length)throw Error("Series capacity");this.data[i]=value;}
+`
+ const ref=`  peReserve(n:number):void{while(this.data.length<n)this.data.push(null);}
+`
+ const i=source.indexOf(a),j=source.indexOf(a,i+a.length)
+ source=source.slice(0,j)+ref+source.slice(j)
+ source=source.slice(0,i)+numeric+source.slice(i)
+ return {contents:source,loader:'ts'}
+})}}
+const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields,persistentSeries],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true,define:{__PE_ORACLE_AUDIT__:auditPath?'true':'false'}})
 if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','services/pine/resin-dynamic-inherit.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))
@@ -262,5 +343,6 @@ if(banner.slice(0,-2).includes('*/'))throw Error('Unsafe license banner')
 const out=await build({absWorkingDir:root,entryPoints:['public/pine/resin-worker.mjs'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',minify:true,legalComments:'inline',metafile:true,banner:{js:banner},define:{__RESIN_GUEST__:JSON.stringify(guest.outputFiles[0].text)}})
 if(Object.keys(out.metafile.inputs).some(x=>x.includes('/pinets/')||x.includes('/@nullarch/resin/')))throw Error('Resin or PineTS must not execute in host worker')
 const bytes=Buffer.from(out.outputFiles[0].contents),path=new URL('../services/pine/resin-runner.bundle.mjs',import.meta.url)
+if(auditPath){await writeFile(auditPath,bytes);console.log('Audit-only isolated worker',auditPath);process.exit(0)}
 if(check){if(!bytes.equals(await readFile(path)))throw Error('Resin worker stale')}else await writeFile(path,bytes)
 console.log('Resin guest and isolated worker',bytes.length,'bytes')

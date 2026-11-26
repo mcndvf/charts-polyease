@@ -337,10 +337,22 @@ function execute(input){
  const limits={maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3500},data=dataOf(rows)
  if(result.varSlots.length>1024||result.plotTitles.length>64)stop('Resin output complexity limit')
  events=[];onceBar=-1;conditions=new Map()
+ if(input.stream===true){
+  if(!replay||result.isStrategy||alertWarnings.length||contexts.length||libraries.length||requested.size||lowerRequested.size||/\b(?:last_bar_index|last_bar_time|timenow|session\.islastbar|chart\.(?:left_visible_bar_time|right_visible_bar_time))\b/.test(source))stop('Incremental candidate requires self-contained observed indicator without alerts or final-dataset-dependent values')
+  if(input.capacity!==MAX_ROWS)stop('Invalid incremental capacity')
+  const stream=globalThis.__peStartStream(result,data,{limits,security},replay,input.capacity)
+  globalThis.__peStreamPush=u=>JSON.stringify(stream.apply(u))
+  return JSON.stringify({mode:'incremental_observed_candidate',initial:stream.initial,compilations:1})
+ }
  const out=run(result,data,{limits,security,...(magnifier?{magnifier}:{}),...(replay?{peUpdates:replay}:{})})
  if(out.warnings.length)stop('Resin data warnings: '+out.warnings.join('; ').slice(0,420))
  const viz=out.viz,plots=out.plots.map((p,i)=>({title:text(p.title)??'Plot '+(i+1),points:p.values.map((value,j)=>({timestamp:rows[j].openTime,value:number(value)}))}))
  const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','Only explicit exact historical request.security feeds; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
+ // The separate local audit bundle exposes scalar snapshots of the
+ // original script, never appended plots or executable host code.
+ if(typeof __PE_ORACLE_AUDIT__!=='undefined'&&__PE_ORACLE_AUDIT__){
+  response.auditBars=out.bars.map(b=>Object.fromEntries(Object.entries(b).filter(([,v])=>v===null||['number','string','boolean'].includes(typeof v)).map(([k,v])=>[k,typeof v==='number'&&!Number.isFinite(v)?String(v):v])))
+ }
  if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,conditions:[...conditions.values()],delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
  if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar/primitive collection and existing UDT binding varip; primitive or primitive-collection UDT field varip; indicators without external requests','Independent numerical parity unverified'];if(replay.mixedAlias)response.limitations.push('Stable shared ordinary/varip collection: ordinary object snapshot wins, PyneCore candidate semantics; TradingView parity unverified');if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
  if(result.isStrategy){

@@ -1,0 +1,1592 @@
+{
+  "commit": "62268ab46629aefa6e71334b54d7446cf5803a54",
+  "counts": {
+    "matched_scalar": 190,
+    "mismatch": 36,
+    "rejected": 29,
+    "unscored": 8
+  },
+  "matchedPoints": 10994,
+  "comparedPoints": 11426,
+  "productBaseline": "bf51e45 (original-script audit instrumentation; before runtime and drawing fixes)",
+  "cases": [
+    {
+      "name": "array_basic",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "array_join",
+      "status": "matched_scalar",
+      "matched": 90,
+      "compared": 90
+    },
+    {
+      "name": "array_map_constructor_chain",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "array_map_keyvalues_chain",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "array_map_method_call",
+      "status": "matched_scalar",
+      "matched": 100,
+      "compared": 100
+    },
+    {
+      "name": "array_new_ctor_kwargs",
+      "status": "matched_scalar",
+      "matched": 90,
+      "compared": 90
+    },
+    {
+      "name": "array_new_generic",
+      "status": "matched_scalar",
+      "matched": 120,
+      "compared": 120
+    },
+    {
+      "name": "array_new_generic_types",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "array_new_named_drawing",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "array_new_typed",
+      "status": "matched_scalar",
+      "matched": 170,
+      "compared": 170
+    },
+    {
+      "name": "array_query_ops",
+      "status": "mismatch",
+      "matched": 250,
+      "compared": 280
+    },
+    {
+      "name": "array_residual",
+      "status": "matched_scalar",
+      "matched": 140,
+      "compared": 140
+    },
+    {
+      "name": "array_search",
+      "status": "matched_scalar",
+      "matched": 130,
+      "compared": 130
+    },
+    {
+      "name": "array_slice_ops",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "array_stats",
+      "status": "mismatch",
+      "matched": 180,
+      "compared": 190
+    },
+    {
+      "name": "array_stats2",
+      "status": "mismatch",
+      "matched": 90,
+      "compared": 140
+    },
+    {
+      "name": "array_type_shorthand",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "bar_index_dynamic_offset",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "barstate_session",
+      "status": "mismatch",
+      "matched": 102,
+      "compared": 140
+    },
+    {
+      "name": "bool_literal",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "color_basic",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "color_from_gradient_kwargs",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "color_literal",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "color_new_kwarg",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "compound_assign_modulo",
+      "status": "matched_scalar",
+      "matched": 70,
+      "compared": 70
+    },
+    {
+      "name": "cond_elif_switch_while_direct_ta",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "cond_if_condition_ta",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "cond_if_ta",
+      "status": "mismatch",
+      "matched": 19,
+      "compared": 20
+    },
+    {
+      "name": "cond_lazy_ta",
+      "status": "mismatch",
+      "matched": 39,
+      "compared": 40
+    },
+    {
+      "name": "cond_loop_ta",
+      "status": "mismatch",
+      "matched": 4,
+      "compared": 40
+    },
+    {
+      "name": "cond_switch_ta",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "cond_udf_ta",
+      "status": "mismatch",
+      "matched": 31,
+      "compared": 40
+    },
+    {
+      "name": "ctrl_flow_expr",
+      "status": "matched_scalar",
+      "matched": 36,
+      "compared": 36
+    },
+    {
+      "name": "ctrlflow_selfref_assign",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "derived_bar_vars_basic",
+      "status": "matched_scalar",
+      "matched": 70,
+      "compared": 70
+    },
+    {
+      "name": "dynamic_history_offset",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "dynamic_offset_histslot",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "e2e_accdist",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_atr",
+      "status": "mismatch",
+      "matched": 9,
+      "compared": 10
+    },
+    {
+      "name": "e2e_bb",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "e2e_cci",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_cog",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_dmi",
+      "status": "mismatch",
+      "matched": 10,
+      "compared": 30
+    },
+    {
+      "name": "e2e_ichimoku",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "e2e_kc",
+      "status": "mismatch",
+      "matched": 29,
+      "compared": 30
+    },
+    {
+      "name": "e2e_kcw",
+      "status": "mismatch",
+      "matched": 3,
+      "compared": 10
+    },
+    {
+      "name": "e2e_macd",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "e2e_mfi",
+      "status": "mismatch",
+      "matched": 9,
+      "compared": 10
+    },
+    {
+      "name": "e2e_obv",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_regime_tracker",
+      "status": "mismatch",
+      "matched": 66,
+      "compared": 70
+    },
+    {
+      "name": "e2e_rsi",
+      "status": "mismatch",
+      "matched": 2,
+      "compared": 10
+    },
+    {
+      "name": "e2e_sar",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_squeeze",
+      "status": "mismatch",
+      "matched": 99,
+      "compared": 100
+    },
+    {
+      "name": "e2e_stoch",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_supertrend",
+      "status": "mismatch",
+      "matched": 8,
+      "compared": 20
+    },
+    {
+      "name": "e2e_vwap",
+      "status": "mismatch",
+      "matched": 1,
+      "compared": 10
+    },
+    {
+      "name": "e2e_wavetrend",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "e2e_wpr",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "e2e_zigzag",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "enum_basic",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "enum_forward_ref",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "enum_titled",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "fill_basic",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "fixnan_basic",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "for_basic",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "for_in_loop",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "for_in_matrix",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "func_local_shadows_var",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "generic_type_var_decl",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "history_basic",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "if_basic",
+      "status": "matched_scalar",
+      "matched": 12,
+      "compared": 12
+    },
+    {
+      "name": "input_basic",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "input_enum",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "input_extra",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "input_kwargs",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "library_export_import",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "linefill_new",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "local_history_basic",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "log_runtime_noop",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "map_basic",
+      "status": "matched_scalar",
+      "matched": 160,
+      "compared": 160
+    },
+    {
+      "name": "map_get_default",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "math_avg",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "math_const",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "math_minmax",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "math_misc",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "math_round",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "math_round_to_mintick",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "math_sum",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "math_trig",
+      "status": "matched_scalar",
+      "matched": 90,
+      "compared": 90
+    },
+    {
+      "name": "matrix_basic",
+      "status": "matched_scalar",
+      "matched": 150,
+      "compared": 150
+    },
+    {
+      "name": "matrix_det",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "matrix_eigenvalues",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "matrix_eigenvectors",
+      "status": "matched_scalar",
+      "matched": 260,
+      "compared": 260
+    },
+    {
+      "name": "matrix_inv",
+      "status": "matched_scalar",
+      "matched": 150,
+      "compared": 150
+    },
+    {
+      "name": "matrix_kron",
+      "status": "matched_scalar",
+      "matched": 240,
+      "compared": 240
+    },
+    {
+      "name": "matrix_method_call",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "matrix_mult",
+      "status": "matched_scalar",
+      "matched": 130,
+      "compared": 130
+    },
+    {
+      "name": "matrix_mutate",
+      "status": "matched_scalar",
+      "matched": 190,
+      "compared": 190
+    },
+    {
+      "name": "matrix_pinv",
+      "status": "matched_scalar",
+      "matched": 230,
+      "compared": 230
+    },
+    {
+      "name": "matrix_pow",
+      "status": "matched_scalar",
+      "matched": 210,
+      "compared": 210
+    },
+    {
+      "name": "matrix_predicates",
+      "status": "matched_scalar",
+      "matched": 240,
+      "compared": 240
+    },
+    {
+      "name": "matrix_rank",
+      "status": "matched_scalar",
+      "matched": 130,
+      "compared": 130
+    },
+    {
+      "name": "matrix_row_col",
+      "status": "matched_scalar",
+      "matched": 130,
+      "compared": 130
+    },
+    {
+      "name": "matrix_stats",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "matrix_trace",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "matrix_transform",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "matrix_transpose",
+      "status": "matched_scalar",
+      "matched": 140,
+      "compared": 140
+    },
+    {
+      "name": "method_receiver_reserved_word",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "na_basic",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "nz_basic",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "nz_timeframe_kwargs",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "qualified_type_var_decl",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "request_dividends_splits",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_dividends_splits_kwargs",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_earnings",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_financial",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_financial_kwargs",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_security_bare_ta_multi_return",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_security_bare_udf_call",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_security_bare_udf_call_scalar",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "request_security_lower_tf",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_security_lower_tf_kwargs",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "request_security_na_ternary_tf",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "smoke_var_sma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "str_basic",
+      "status": "matched_scalar",
+      "matched": 120,
+      "compared": 120
+    },
+    {
+      "name": "str_convert",
+      "status": "matched_scalar",
+      "matched": 210,
+      "compared": 210
+    },
+    {
+      "name": "str_format",
+      "status": "matched_scalar",
+      "matched": 120,
+      "compared": 120
+    },
+    {
+      "name": "str_format_number",
+      "status": "matched_scalar",
+      "matched": 120,
+      "compared": 120
+    },
+    {
+      "name": "str_format_time",
+      "status": "matched_scalar",
+      "matched": 100,
+      "compared": 100
+    },
+    {
+      "name": "str_format_time_kwargs",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "str_match",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "str_replace",
+      "status": "matched_scalar",
+      "matched": 110,
+      "compared": 110
+    },
+    {
+      "name": "str_split",
+      "status": "matched_scalar",
+      "matched": 160,
+      "compared": 160
+    },
+    {
+      "name": "str_tostring_int",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "str_tostring_int_local",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "str_tostring_kwargs",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "str_transform",
+      "status": "matched_scalar",
+      "matched": 140,
+      "compared": 140
+    },
+    {
+      "name": "string_eq_local_hist",
+      "status": "mismatch",
+      "matched": 27,
+      "compared": 30
+    },
+    {
+      "name": "string_var_hist",
+      "status": "mismatch",
+      "matched": 27,
+      "compared": 30
+    },
+    {
+      "name": "switch_basic",
+      "status": "matched_scalar",
+      "matched": 18,
+      "compared": 18
+    },
+    {
+      "name": "syminfo_basic",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "ta_alma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_atr_tr",
+      "status": "mismatch",
+      "matched": 19,
+      "compared": 20
+    },
+    {
+      "name": "ta_bare_implicit_calls",
+      "status": "matched_scalar",
+      "matched": 90,
+      "compared": 90
+    },
+    {
+      "name": "ta_barssince",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_bb",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "ta_bbw",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_cci",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_cci_kwargs",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "ta_change_default_length",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_change_mom",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_cmo",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_cog",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_correlation",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_cross",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_crossover_crossunder",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_cum",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_dev",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_dmi",
+      "status": "mismatch",
+      "matched": 10,
+      "compared": 30
+    },
+    {
+      "name": "ta_ema_rsi",
+      "status": "mismatch",
+      "matched": 12,
+      "compared": 20
+    },
+    {
+      "name": "ta_highest_lowest",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_highest_lowest_implicit",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "ta_highest_lowest_varlen",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "ta_highestbars_lowestbars",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_highestbars_lowestbars_varlen",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "ta_hma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_kc_kcw",
+      "status": "mismatch",
+      "matched": 51,
+      "compared": 80
+    },
+    {
+      "name": "ta_kc_kcw_optional_truerange",
+      "status": "mismatch",
+      "matched": 64,
+      "compared": 80
+    },
+    {
+      "name": "ta_kwargs",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "ta_kwargs2",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "ta_linreg",
+      "status": "mismatch",
+      "matched": 13,
+      "compared": 20
+    },
+    {
+      "name": "ta_linreg_implicit",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "ta_macd",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "ta_median",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_median_linreg_varlen",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "ta_mfi",
+      "status": "mismatch",
+      "matched": 9,
+      "compared": 10
+    },
+    {
+      "name": "ta_mode",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_nvi_pvi",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_obv_accdist",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_percentile",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "ta_percentrank",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_pivot",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_pivot_varlen",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_pvt_wad",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_range",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_range_percentile_varlen",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "ta_rising_falling",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_rma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_roc",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_sar",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_sma_varlen",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_stdev_sum_varlen",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "ta_stdev_variance",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_stoch",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_supertrend",
+      "status": "mismatch",
+      "matched": 8,
+      "compared": 20
+    },
+    {
+      "name": "ta_swma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_tsi",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_valuewhen",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_valuewhen_kwargs",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "ta_vwap",
+      "status": "mismatch",
+      "matched": 2,
+      "compared": 20
+    },
+    {
+      "name": "ta_vwap_kwargs",
+      "status": "mismatch",
+      "matched": 2,
+      "compared": 20
+    },
+    {
+      "name": "ta_vwma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_vwma_varlen",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_wma",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_wma_varlen",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ta_wpr",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "ta_wvad_iii",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "ticker_kwargs",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "ticker_timeframe",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "time_channel_smoke",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "time_func_call",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "time_history_basic",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "time_vars",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "time_vars_no_channel",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "time_weekofyear",
+      "status": "unscored",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "timeframe_basic",
+      "status": "mismatch",
+      "matched": 210,
+      "compared": 230
+    },
+    {
+      "name": "timeframe_in_seconds_default",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "timestamp_basic",
+      "status": "mismatch",
+      "matched": 30,
+      "compared": 40
+    },
+    {
+      "name": "tuple_branch_tail_return",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "tuple_discard_stmt",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "tuple_history_basic",
+      "status": "matched_scalar",
+      "matched": 70,
+      "compared": 70
+    },
+    {
+      "name": "tuple_literal_destructure",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "tuple_string_hist",
+      "status": "mismatch",
+      "matched": 27,
+      "compared": 30
+    },
+    {
+      "name": "tuple_udf_tail_return",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "tuple_underscore_placeholder",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "type_cast_basic",
+      "status": "matched_scalar",
+      "matched": 140,
+      "compared": 140
+    },
+    {
+      "name": "typed_local_decl",
+      "status": "matched_scalar",
+      "matched": 80,
+      "compared": 80
+    },
+    {
+      "name": "udf_basic",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udf_forward_ref",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udf_forward_ref_tuple",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "udf_history_basic",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udf_history_nested",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "udf_nested_call",
+      "status": "mismatch",
+      "matched": 16,
+      "compared": 20
+    },
+    {
+      "name": "udf_param_container_typehint",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "udf_param_shadows_var",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udf_param_udt_field_hist",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "udf_single_var",
+      "status": "matched_scalar",
+      "matched": 10,
+      "compared": 10
+    },
+    {
+      "name": "udf_tuple_basic",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udt_array_elem_field",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "udt_bare_method_call",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udt_basic",
+      "status": "matched_scalar",
+      "matched": 90,
+      "compared": 90
+    },
+    {
+      "name": "udt_constructor_method_chain",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udt_enum_field",
+      "status": "mismatch",
+      "matched": 32,
+      "compared": 50
+    },
+    {
+      "name": "udt_field_compound_assign",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "udt_field_container_method_call",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "udt_field_ctrlflow_assign",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udt_forward_ref",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udt_generic_field",
+      "status": "mismatch",
+      "matched": 38,
+      "compared": 40
+    },
+    {
+      "name": "udt_keyword_field",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udt_kwargs",
+      "status": "matched_scalar",
+      "matched": 120,
+      "compared": 120
+    },
+    {
+      "name": "udt_local_var",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udt_matrix_field",
+      "status": "rejected",
+      "matched": 0,
+      "compared": 0
+    },
+    {
+      "name": "udt_method",
+      "status": "matched_scalar",
+      "matched": 30,
+      "compared": 30
+    },
+    {
+      "name": "udt_method_tuple_destructure",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udt_nested",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "udt_nested_field_container_method_call",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "udt_nested_generic_field",
+      "status": "matched_scalar",
+      "matched": 40,
+      "compared": 40
+    },
+    {
+      "name": "udt_tuple_destructure_return",
+      "status": "matched_scalar",
+      "matched": 50,
+      "compared": 50
+    },
+    {
+      "name": "udt_tuple_destructure_return_inferred",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udt_typed_local_no_var",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udt_udf_if_else_return",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    },
+    {
+      "name": "udt_udf_return",
+      "status": "matched_scalar",
+      "matched": 60,
+      "compared": 60
+    },
+    {
+      "name": "while_basic",
+      "status": "matched_scalar",
+      "matched": 20,
+      "compared": 20
+    }
+  ]
+}

@@ -487,3 +487,54 @@ test('Resin renders custom OHLC series and bounded arrows with real coordinates'
  assert.ok(arrows.every(a=>a.height>=5&&a.height<=20))
  assert.equal(v.drawings.filter(d=>d.kind==='shape'&&d.glyph==='x').length,rows.filter(r=>r.close>r.open).length)
 })
+
+test('drawing.all enumerates actual handles, excludes GC/deleted records, and restores on intrabar rollback',async()=>{
+ const src='//@version=6\nindicator("Drawing registry",max_lines_count=2)\nline.new(bar_index,open,bar_index+1,close)\nplot(array.size(line.all))\nif barstate.islast\n    line.delete(array.get(line.all,0))\nplot(array.size(line.all))'
+ const r=await run(src);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[1,...Array(rows.length-1).fill(2)])
+ assert.equal(r.plots[1].points.at(-1).value,1)
+ const o=await runObserved(src);assert.equal(o.execution,'passed',o.error)
+ assert.deepEqual(o.observedReplay.trace.map(t=>t.values),[[2,1],[2,1],[2,1],[2,1],[2,1]])
+})
+test('explicit 24x7 native timeframe gives correct time_close on a single bar',async()=>{
+ const d={...JSON.parse(fixture),rows:rows.slice(0,1)}
+ const r=await run('//@version=6\nindicator("Native close")\nplot(time_close-time)',JSON.stringify(d))
+ assert.equal(r.execution,'passed',r.error);assert.deepEqual(values(r),[60000])
+})
+
+test('retained QuickJS runtime applies over 2048 actual supplied updates without recompiling or historical replay',async()=>{
+ const {openResinObservedRuntime}=await import('../services/pine/resin-runner.bundle.mjs')
+ const t=1704067200000,M=60000
+ const row=(timestamp,open,high,low,close,volume)=>({timestamp,open,high,low,close,volume})
+ const warm=row(t,10,10,10,10,1),first=row(t+M,11,11,11,11,1)
+ const start={...first,observedAt:t+M+1,confirmed:false}
+ const dataset=JSON.stringify({datasetId:'incremental',source:'synthetic actual supplied revisions',symbol:'BTC',timeframe:'1',rows:[warm,first],updates:[start]})
+ const source='//@version=6\nindicator("Incremental")\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a)\nplot(b)\nplot(ta.sma(close,2))'
+ const session=await openResinObservedRuntime({source,dataset})
+ try{
+  assert.deepEqual(session.initial[0].trace.values,[2,2,10.5])
+  let r
+  for(let i=2;i<=2200;i++)r=session.push({...first,volume:i,observedAt:t+M+i,confirmed:false})
+  assert.equal(r.compilations,1);assert.equal(r.barExecutions,2201);assert.equal(r.applied,2200)
+  assert.deepEqual(r.trace.values,[2,2201,10.5])
+  const confirmed=session.push({...first,volume:2200,observedAt:t+2*M,confirmed:true})
+  assert.deepEqual(confirmed.trace.values,[2,2202,10.5])
+  const next=session.push({...row(t+2*M,12,12,12,12,1),observedAt:t+2*M+1,confirmed:false})
+  assert.deepEqual(next.trace.values,[3,2203,11.5]);assert.equal(next.barCount,3);assert.equal(next.barExecutions,2203)
+  assert.throws(()=>session.push({...row(t+4*M,13,13,13,13,1),observedAt:t+4*M+1,confirmed:false}),/continuity/)
+  assert.equal(session.closed,true)
+ }finally{session.close()}
+})
+test('retained runtime agrees with batch replay across stateful indicators and explicit journal reconstruction',async()=>{
+ const {openResinObservedRuntime}=await import('../services/pine/resin-runner.bundle.mjs')
+ const source='//@version=6\nindicator("Incremental parity")\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a)\nplot(b)\nplot(ta.ema(close,2))\nplot(ta.sma(close,bar_index%2+1))'
+ const full=await runObserved(source);assert.equal(full.execution,'passed',full.error)
+ // Same frozen synthetic updates used by runObserved.
+ const d=observationFixture(),initial={...d,rows:d.rows.slice(0,2).map((r,i)=>i===1?{timestamp:r.timestamp,open:d.updates[0].open,high:d.updates[0].high,low:d.updates[0].low,close:d.updates[0].close,volume:d.updates[0].volume}:r),updates:d.updates.slice(0,1)}
+ const session=await openResinObservedRuntime({source,dataset:JSON.stringify(initial)})
+ const trace=[session.initial[0].trace.values]
+ try{for(const u of d.updates.slice(1))trace.push(session.push(u).trace.values)}finally{session.close()}
+ assert.deepEqual(trace,full.observedReplay.trace.map(x=>x.values))
+ const recovered=await openResinObservedRuntime({source,dataset:JSON.stringify(initial)})
+ try{assert.deepEqual(d.updates.slice(1).map(u=>recovered.push(u).trace.values),trace.slice(1))}finally{recovered.close()}
+})
