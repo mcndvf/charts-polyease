@@ -167,6 +167,15 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    const a=child(n.left),b=child(n.right,!['and','or'].includes(n.operator)&&stateful)
    return a.map((x,i)=>operators[n.operator](x,b[i]))
   }
+  if(n.type==='SwitchExpression'){
+   const discriminant=n.discriminant?child(n.discriminant):null,cases=n.cases
+   if(!cases.length||cases.length>16||cases.some((c,i)=>c.test===null&&i!==cases.length-1))fail('Invalid switch cases')
+   const branches=cases.map(c=>({test:c.test?child(c.test,false):null,value:child(c.consequent,false)}))
+   return Array.from({length:N},(_,i)=>{
+    for(const b of branches)if(!b.test||(discriminant?operators['=='](discriminant[i],b.test[i]):bool(b.test[i])))return b.value[i]
+    return NaN
+   })
+  }
   if(n.type==='ConditionalExpression'){
    const c=child(n.test),a=child(n.consequent,false),b=child(n.alternate,false)
    return c.map((v,i)=>bool(v)?a[i]:b[i])
@@ -182,11 +191,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    return expr(method.body,{stateful,depth:depth+1,scope:local,funcs:method.funcs})
   }
   if(funcs.has(fn)){
-   const f=funcs.get(fn)
-   if(args.length!==f.params.length)fail('Function argument count mismatch')
-   const values=args.map(a=>child(a)),local=new Map(f.scope)
-   f.params.forEach((p,i)=>local.set(p,values[i]))
-   return expr(f.body,{stateful,depth:depth+1,scope:local,funcs:f.funcs})
+   return invokeFunction(funcs.get(fn),args,{stateful,depth,scope,funcs},false)
   }
   if(fn==='request.security'){
    const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000}
@@ -348,6 +353,31 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   return smooth(a,len,kind)
  }
  const plots=[]
+ function invokeFunction(f,args,options,wantTuple){
+  if(args.length!==f.params.length)fail('Function argument count mismatch')
+  const values=args.map(a=>expr(a,{...options,depth:options.depth+1})),local=new Map(f.scope)
+  f.params.forEach((p,i)=>local.set(p,values[i]))
+  const localNames=new Set(f.params)
+  const opt={stateful:options.stateful,depth:options.depth+1,scope:local,funcs:f.funcs}
+  let result=f.body
+  if(result.type==='BlockStatement'){
+   const b=result.body
+   if(!b.length||b.length>16)fail('Function block limit')
+   for(const stmt of b.slice(0,-1)){
+    const id=name(stmt.id)
+    if(stmt.type!=='VariableDeclaration'||stmt.kind!=='let'||stmt.typeAnnotation||!id||localNames.has(id)||reserved.has(id))fail('Only immutable local function declarations supported')
+    local.set(id,expr(stmt.init,opt));localNames.add(id)
+   }
+   if(b.at(-1).type!=='ExpressionStatement')fail('Function requires final expression')
+   result=b.at(-1).expression
+  }
+  if(result.type==='ArrayExpression'){
+   if(!wantTuple||result.elements.length<2||result.elements.length>8)fail('Function tuple must be destructured')
+   return result.elements.map(e=>expr(e,opt))
+  }
+  if(wantTuple)fail('Function did not return a tuple')
+  return expr(result,opt)
+ }
  const reserved=new Set(['indicator','strategy','plot','hline','color','alertcondition','na','nz','ta','math','input','request','syminfo','barmerge','array','map','matrix'])
  // One bounded float array block. Mutations must be contiguous before any reads,
  // and are executed in source order on each bar, not vectorized across bars.
@@ -453,8 +483,13 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  }
  function tuple(stmt){
   const names=stmt.id.map(name),call=stmt.init,fn=callable(call?.callee),args=call?.arguments??[]
-  if(names.length!==3||new Set(names).size!==3||names.some(id=>!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)))fail('Invalid tuple declaration')
-  if(call.type!=='CallExpression'||!['ta.bb','ta.macd'].includes(fn)||args.length!==(fn==='ta.bb'?3:4))fail('Unsupported tuple function')
+  if(names.length<2||names.length>8||new Set(names.filter(id=>id!=='_')).size!==names.filter(id=>id!=='_').length||names.some(id=>!id||id!=='_'&&(vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id))))fail('Invalid tuple declaration')
+  if(call.type==='CallExpression'&&functions.has(fn)){
+   const values=invokeFunction(functions.get(fn),args,{stateful:true,depth:0,scope:vars,funcs:functions},true)
+   if(values.length!==names.length)fail('Tuple arity mismatch')
+   names.forEach((id,i)=>{if(id!=='_')vars.set(id,values[i])});return
+  }
+  if(names.length!==3||call.type!=='CallExpression'||!['ta.bb','ta.macd'].includes(fn)||args.length!==(fn==='ta.bb'?3:4))fail('Unsupported tuple function')
   const a=expr(args[0]),length=arg=>{const v=expr(arg),n=period(v[0]);if(v.some(x=>x!==n))fail('Dynamic length unsupported');return n}
   const len=length(args[1]),first=a.findIndex(finite)
   if(first>=0&&a.slice(first).some(x=>!finite(x)))fail('Tuple source contains internal NA')
@@ -470,30 +505,26 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    const fastValues=smooth(a,len,'ema'),slowValues=smooth(a,slow,'ema'),macd=fastValues.map((v,i)=>v-slowValues[i]),signal=smooth(macd,sig,'ema')
    values=[macd,signal,macd.map((v,i)=>v-signal[i])]
   }
-  names.forEach((id,i)=>vars.set(id,values[i]))
+  names.forEach((id,i)=>{if(id!=='_')vars.set(id,values[i])})
  }
 
  // A per-bar bounded numeric state machine. Persistent variables survive
  // bars; ordinary literal-initialized loop accumulators reset on every bar.
- // Exactly one assignment per branch/iteration, no side effects or TA calls.
+ // Bounded nested blocks, same-variable assignments only; no TA calls.
  function accumulator(stmt,next){
   const id=name(stmt.id),persistent=stmt.kind==='var',naInit=stmt.init?.kind==='na'&&persistent&&stmt.typeAnnotation?.name==='float',init=naInit?NaN:literal(stmt.init)
   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||!finite(init)&&!naInit||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
-  let budget=0,loop=null
-  if(next?.type==='ForStatement'){
-   const variable=name(next.init.left),start=literal(next.init.right),end=literal(next.test.right),step=next.update?literal(next.update):1
-   if(persistent||!variable||variable===id||vars.has(variable)||functions.has(variable)||reserved.has(variable)||name(next.test.left)!==variable||next.test.operator!=='<='||![start,end,step].every(Number.isSafeInteger)||start<0||end<start||end>499||step<1||step>500||Math.floor((end-start)/step)+1>128)fail('Only bounded ascending literal loops on a per-bar accumulator supported')
-   loop={variable,start,end,step}
-  }
+  let budget=0
+  const loopNames=new Set()
   function compile(n,depth=0){
    if(!n||++budget>128||depth>24)fail('Accumulator expression exceeds limit')
    if(n.type==='Identifier'&&n.name===id)return (i,v)=>v
-   if(n.type==='Identifier'&&n.name===loop?.variable)return (i,v,k)=>k
+   if(n.type==='Identifier'&&loopNames.has(n.name))return (i,v,k)=>k.get(n.name)
    if(n.type==='Identifier'&&vars.has(n.name)){const a=vars.get(n.name);return i=>a[i]}
    if(n.type==='Literal'&&(finite(n.value)||typeof n.value==='boolean'))return ()=>n.value
    if(n.type==='Literal'&&n.kind==='na')return ()=>NaN
    if(n.type==='MemberExpression'&&n.computed){
-    const key=name(n.object),dynamic=loop&&name(n.property)===loop.variable
+    const key=name(n.object),dynamic=loopNames.has(name(n.property))
     const k=dynamic?null:literal(n.property)
     if(!dynamic&&(!Number.isInteger(k)||k<0||k>2000))fail('Invalid accumulator history')
     if(key===id){
@@ -502,7 +533,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
     }
     if(!vars.has(key))fail('Unknown history series')
     const a=vars.get(key)
-    return(i,v,j)=>{const off=dynamic?j:k;return i>=off?a[i-off]:NaN}
+    return(i,v,j)=>{const off=dynamic?j.get(name(n.property)):k;if(!Number.isSafeInteger(off)||off<0||off>2000)fail('Invalid history offset');return i>=off?a[i-off]:NaN}
    }
    if(n.type==='BinaryExpression'&&Object.hasOwn(operators,n.operator)){const a=compile(n.left,depth+1),b=compile(n.right,depth+1);return(i,v,k,out)=>operators[n.operator](a(i,v,k,out),b(i,v,k,out))}
    if(n.type==='ConditionalExpression'){const a=compile(n.test,depth+1),b=compile(n.consequent,depth+1),c=compile(n.alternate,depth+1);return(i,v,k,out)=>bool(a(i,v,k,out))?b(i,v,k,out):c(i,v,k,out)}
@@ -521,21 +552,39 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(a?.type!=='AssignmentExpression'||a.operator!==':='||name(a.left)!==id)fail('Accumulator assignment must target its own variable')
    return compile(a.right)
   }
-  function block(node){
-   if(node?.type!=='BlockStatement'||node.body.length!==1)fail('Only one accumulator assignment per block supported')
-   return assignment(node.body[0])
+  function block(node,depth){
+   if(node?.type!=='BlockStatement'||!node.body.length||node.body.length>16)fail('Invalid accumulator block')
+   const statements=node.body.map(n=>statement(n,depth+1))
+   return(i,v,k,out,quota)=>{for(const run of statements)v=run(i,v,k,out,quota);return v}
   }
-  let f
-  if(loop)f=block(next.body)
-  else if(persistent&&next?.type==='IfStatement'){
-   const c=compile(next.test),yes=block(next.consequent),no=next.alternate?block(next.alternate):(i,v)=>v
-   f=(i,v,k,out)=>bool(c(i,v,k,out))?yes(i,v,k,out):no(i,v,k,out)
-  }else if(persistent)f=assignment(next)
-  else fail('Ordinary accumulators require a bounded loop')
+  function statement(node,depth=0){
+   if(!node||depth>4||++budget>128)fail('Accumulator control complexity exceeded')
+   if(node.type==='ExpressionStatement')return assignment(node)
+   if(node.type==='IfStatement'){
+    const c=compile(node.test),yes=block(node.consequent,depth),no=node.alternate?block(node.alternate,depth):(i,v)=>v
+    return(i,v,k,out,q)=>bool(c(i,v,k,out))?yes(i,v,k,out,q):no(i,v,k,out,q)
+   }
+   if(node.type==='ForStatement'){
+    const variable=name(node.init.left),start=literal(node.init.right),end=literal(node.test.right),step=node.update?literal(node.update):1
+    if(!variable||variable===id||vars.has(variable)||functions.has(variable)||reserved.has(variable)||loopNames.has(variable)||name(node.test.left)!==variable||node.test.operator!=='<='||![start,end,step].every(Number.isSafeInteger)||start<0||end<0||Math.max(start,end)>499||step<1||step>500||Math.floor(Math.abs(end-start)/step)+1>128)fail('Only bounded literal for loops supported')
+    loopNames.add(variable);const run=block(node.body,depth);loopNames.delete(variable)
+    const direction=start<=end?1:-1
+    return(i,v,k,out,q)=>{
+     for(let j=start;direction>0?j<=end:j>=end;j+=direction*step){if(--q.left<0)fail('Loop iteration budget exceeded');k.set(variable,j);v=run(i,v,k,out,q)}
+     k.delete(variable);return v
+    }
+   }
+   if(node.type==='WhileStatement'){
+    const cond=compile(node.test),run=block(node.body,depth)
+    return(i,v,k,out,q)=>{while(bool(cond(i,v,k,out))){if(--q.left<0)fail('Loop iteration budget exceeded');v=run(i,v,k,out,q)}return v}
+   }
+   fail('Unsupported accumulator statement')
+  }
+  const f=statement(next)
   const out=[];let v=init
   for(let i=0;i<N;i++){
-   if(loop){v=init;for(let k=loop.start;k<=loop.end;k+=loop.step)v=f(i,v,k,out)}
-   else v=f(i,v,0,out)
+   if(!persistent)v=init
+   v=f(i,v,new Map(),out,{left:128})
    if(typeof v!=='number')fail('Accumulator must remain numeric')
    out.push(v)
   }
@@ -580,7 +629,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(stmt.type==='VariableDeclaration'&&['var','let'].includes(stmt.kind)&&['map.new','matrix.new'].includes(callable(stmt.init?.callee))){j=collectionBlock(stmt,ast.body,j);continue}
   if(stmt.type==='VariableDeclaration'&&['var','let'].includes(stmt.kind)&&(['array.new_float','array.new'].includes(callable(stmt.init?.callee)))){j=arrayBlock(stmt,ast.body,j);continue}
-  if(stmt.type==='VariableDeclaration'&&(stmt.kind==='var'||stmt.kind==='let'&&ast.body[j+1]?.type==='ForStatement')){accumulator(stmt,ast.body[++j]);continue}
+  if(stmt.type==='VariableDeclaration'&&(stmt.kind==='var'||stmt.kind==='let'&&['ForStatement','WhileStatement','IfStatement'].includes(ast.body[j+1]?.type))){accumulator(stmt,ast.body[++j]);continue}
   if(stmt.type==='FunctionDeclaration'){
    const id=name(stmt.id),params=stmt.params.map(name)
    if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')

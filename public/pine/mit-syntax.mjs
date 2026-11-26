@@ -26,6 +26,21 @@ export function strictSubset(source){
  function atom(){
   const t=get()
   if(t==='('){const x=expression();need(')');return x}
+  if(t==='['){
+   const elements=[]
+   do{elements.push(expression());if(elements.length>8)fail()}while(eat(','))
+   need(']');return {type:'ArrayExpression',elements}
+  }
+  if(t==='switch'){
+   const discriminant=peek()==='\n'?null:expression(),cases=[]
+   while(peek()==='\n'&&tokens[i+1]==='INDENT:4'){
+    get();get();const test=peek()==='=>'?null:expression();need('=>')
+    cases.push({type:'SwitchCase',test,consequent:expression()})
+    if(cases.length>16)fail()
+   }
+   if(!cases.length)fail()
+   return {type:'SwitchExpression',...(discriminant?{discriminant}:{}),cases}
+  }
   if(['not','+','-'].includes(t))return {type:'UnaryExpression',operator:t,argument:expression(7),prefix:true}
   if(t==='true'||t==='false')return lit(t==='true','boolean')
   if(t==='na'&&peek()!=='(')return lit(null,'na')
@@ -67,18 +82,44 @@ export function strictSubset(source){
   if(min===0&&eat('?')){const consequent=expression();need(':');x={type:'ConditionalExpression',test:x,consequent,alternate:expression()}}
   depth--;return x
  }
- function assignmentBlock(){
-  need('\n')
-  const indentation=get()
-  if(indentation!=='INDENT:4')fail()
-  let e
-  if(peek()==='array'&&tokens[i+1]==='.'){
-   e=expression();if(e.type!=='CallExpression')fail()
-  }else{
-   const n=get();if(!identifier(n))fail();need(':=')
-   e={type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}
+ function controlStatement(level){
+  if(level>16)fail()
+  if(eat('if')){
+   const test=expression(),consequent=block(level+4)
+   let alternate=null
+   const pos=i
+   if(eat('\n')&&(level===0||eat('INDENT:'+level))&&eat('else'))alternate=block(level+4)
+   else i=pos
+   return {type:'IfStatement',test,consequent,...(alternate?{alternate}:{})}
   }
-  return {type:'BlockStatement',body:[{type:'ExpressionStatement',expression:e}]}
+  if(eat('for')){
+   const n=get();if(!identifier(n))fail()
+   need('=');const start=expression();need('to');const end=expression(),update=eat('by')?expression():null
+   return {type:'ForStatement',init:{type:'AssignmentExpression',operator:'=',left:id(n),right:start},test:{type:'BinaryExpression',operator:'<=',left:id(n),right:end},...(update?{update}:{}),body:block(level+4)}
+  }
+  if(eat('while'))return {type:'WhileStatement',test:expression(),body:block(level+4)}
+  fail()
+ }
+ function block(level,fn=false){
+  if(level>16)fail()
+  const statements=[]
+  while(peek()==='\n'&&tokens[i+1]==='INDENT:'+level){
+   get();get()
+   let stmt
+   if(['if','for','while'].includes(peek())&&!fn)stmt=controlStatement(level)
+   else if(identifier(peek())&&tokens[i+1]===':='){
+    const n=get();need(':=');stmt={type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}}
+   }else if(fn&&identifier(peek())&&tokens[i+1]==='='){
+    const n=get();need('=');stmt={type:'VariableDeclaration',id:id(n),init:expression(),kind:'let'}
+   }else{
+    const e=expression()
+    if(!fn&&(e.type!=='CallExpression'||e.callee?.object?.name!=='array'))fail()
+    stmt={type:'ExpressionStatement',expression:e}
+   }
+   statements.push(stmt);if(statements.length>16)fail()
+  }
+  if(!statements.length)fail()
+  return {type:'BlockStatement',body:statements}
  }
  while(i<tokens.length){
   if(eat('\n'))continue
@@ -98,16 +139,8 @@ export function strictSubset(source){
    const typ=get(),receiver=get();if(!identifier(typ)||!identifier(receiver))fail();need(')');need('=>');need('\n');need('INDENT:4')
    const e=expression()
    body.push({type:'FunctionDeclaration',id:id(n),params:[{...id(receiver),typeAnnotation:{type:'TypeAnnotation',name:typ}}],body:{type:'BlockStatement',body:[{type:'ExpressionStatement',expression:e}]},isMethod:true})
-  }else if(eat('if')){
-   const test=expression(),consequent=assignmentBlock()
-   let alternate=null
-   if(peek()==='\n'&&tokens[i+1]==='else'){get();get();alternate=assignmentBlock()}
-   body.push({type:'IfStatement',test,consequent,...(alternate?{alternate}:{})})
-  }else if(eat('for')){
-   const n=get();if(!identifier(n))fail()
-   need('=');const start=expression();need('to');const end=expression()
-   const update=eat('by')?expression():null
-   body.push({type:'ForStatement',init:{type:'AssignmentExpression',operator:'=',left:id(n),right:start},test:{type:'BinaryExpression',operator:'<=',left:id(n),right:end},...(update?{update}:{}),body:assignmentBlock()})
+  }else if(['if','for','while'].includes(peek())){
+   body.push(controlStatement(0))
   }else if(eat('[')){
    const names=[]
    do{const n=get();if(!identifier(n))fail();names.push(id(n));if(names.length>8)fail()}while(eat(','))
@@ -129,7 +162,7 @@ export function strictSubset(source){
    const e=expression()
    if(eat('=>')){
     if(e.type!=='CallExpression'||e.callee.type!=='Identifier'||e.arguments.some(a=>a.type!=='Identifier')||e.arguments.length>8)fail()
-    body.push({type:'FunctionDeclaration',id:e.callee,params:e.arguments,body:expression()})
+    body.push({type:'FunctionDeclaration',id:e.callee,params:e.arguments,body:peek()==='\n'?block(4,true):expression()})
    }else body.push({type:'ExpressionStatement',expression:e})
   }
   if(i<tokens.length)need('\n')

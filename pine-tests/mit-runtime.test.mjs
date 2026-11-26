@@ -217,12 +217,10 @@ test('loop and conditional subset rejects unsupported bounds, side effects and m
  for(const code of [
   'float x=0\nfor i=0 to 500\n    x := x+close[i]\nplot(x)',
   'float x=0\nfor i=0 to bar_index\n    x := x+1\nplot(x)',
-  'float x=0\nfor i=0 to 2\n    x := x+close[i]\n    x := x+1\nplot(x)',
   'float x=0\nfor i=0 to 2\n  x := x+1\nplot(x)',
   'var float x=0\nif close>open\n    y := 1\nplot(x)',
   'var float x=0\nif close>open\n    x := ta.sma(close,3)\nplot(x)',
-  'var float x=0\nfor i=0 to 3\n    x := x+1\nplot(x)',
-  'float x=0\nfor i=2 to 0\n    x := x+1\nplot(x)'
+  'float x=0\nwhile true\n    x := x+1\nplot(x)'
  ])assert.throws(()=>vals(code),undefined,code)
 })
 
@@ -398,4 +396,40 @@ test('static plot colors, line width and horizontal lines retain actual render m
   near(r.plots[1].points.map(x=>x.value),rows.map(()=>12))
  }
  for(const code of ['plot(close,linewidth=0)','plot(close,color=color.new(color.red,101))','plot(close,style=plot.style_histogram)','hline(close)','plot(close,title="a",title="b")'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('multi-statement functions, user tuples, ignored tuple slots and switch expressions are causal',()=>{
+ const code='f(x,n) =>\n    a=x*2\n    b=a+n\n    b\ng(x) =>\n    a=f(x,1)\n    [a,x+1,x*3]\n[a,_,c]=g(close)\ns=switch bar_index\n    0 => 10\n    1 => 20\n    => 30\nt=switch\n    close>12 => 1\n    => 0\nplot(a)\nplot(c)\nplot(s)\nplot(t)'
+ for(const v of [5,6]){
+  const p=vals(code,rows,v)
+  near(p[0],rows.map(r=>r.close*2+1));near(p[1],rows.map(r=>r.close*3));near(p[2],[10,20,30,30,30,30]);near(p[3],rows.map(r=>r.close>12?1:0))
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),v),p.map(a=>a.slice(0,n)))
+ }
+ for(const code of ['f(x) => [x,x+1]\nplot(f(close))','f(x) => x\n[a,b]=f(close)\nplot(a)','f(x) =>\n    a=x\n    a := 2\n    a\nplot(f(close))','x=switch\n    => 1\n    close>open => 2\nplot(x)'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('nested bounded loops, descending for, while, multiple statements and persistent loops run in source order',()=>{
+ const code='float x=0\nfor i=0 to 2\n    for j=0 to 1\n        x := x+i+j\n        x := x+1\nfloat y=0\nfor i=2 to 0\n    y := y*10+i\nfloat w=0\nwhile w<3\n    w := w+1\nvar float z=0\nfor i=0 to 2\n    if close>12\n        z := z+1\n    else\n        z := z+2\nplot(x)\nplot(y)\nplot(w)\nplot(z)'
+ for(const v of [5,6]){
+  const p=vals(code,rows,v)
+  near(p[0],rows.map(()=>15));near(p[1],rows.map(()=>210));near(p[2],rows.map(()=>3));near(p[3],[6,12,18,21,24,27])
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),v),p.map(a=>a.slice(0,n)))
+ }
+ for(const code of ['float x=0\nfor i=0 to 15\n    for j=0 to 15\n        x := x+1\nplot(x)','float x=0\nwhile true\n    x := x+1\nplot(x)','float x=0\nfor i=0 to 2\n    for i=0 to 2\n        x := x+1\nplot(x)'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('advanced market pyramiding, FIFO partial closes, reversal and close_all reconcile fills',async()=>{
+ const d={datasetId:'multi',source:'controlled',symbol:'BTC',timeframe:'1',rows:Array.from({length:10},(_,i)=>({timestamp:i*60000,open:100+i,high:102+i,low:99+i,close:101+i,volume:1}))}
+ const run=(source)=>runMitIndicator({source,dataset:JSON.stringify(d),mode:'advanced-strategy'})
+ for(const v of [5,6]){
+  const source='//@version='+v+'\nstrategy("Multi",initial_capital=10000,pyramiding=2,commission_type=strategy.commission.percent,commission_value=0.1)\nif bar_index == 0 or bar_index == 1 or bar_index == 2\n    strategy.entry("L",strategy.long,qty=2)\nif bar_index == 3\n    strategy.close("L",qty=1)\nif bar_index == 5\n    strategy.entry("S",strategy.short,qty=3)\nif bar_index == 7\n    strategy.close_all()'
+  const r=await run(source);assert.equal(r.execution,'passed',r.error)
+  const expected=[[101,104,1],[101,106,1],[102,106,2],[106,108,-3]]
+  assert.deepEqual(r.strategy.trades.map(t=>[t.entry_price,t.exit_price,t.size]),expected)
+  const pnl=expected.reduce((n,[a,b,q])=>n+(b-a)*q-(a+b)*Math.abs(q)*.001,0)
+  assert.ok(Math.abs(r.strategy.netProfit-pnl)<1e-10);assert.equal(r.strategy.positionSize,0)
+  assert.equal((await run(source.replace('pyramiding=2','pyramiding=11'))).execution,'not run')
+  assert.equal((await run(source.replace('qty=2)','qty=2,limit=99)'))).execution,'not run')
+  assert.equal((await runMitIndicator({source,dataset:JSON.stringify(d),mode:'strategy'})).execution,'not run')
+ }
 })
