@@ -1,5 +1,6 @@
+import {offerReferral} from '../../public/hl-referral.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
-import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "/i18n/runtime.mjs"
+import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet} from './wallet.mjs'
 
 
@@ -171,6 +172,7 @@ $('wallet-sign-in').onclick=()=>run(async()=>{
  try{
   const next=await signInWallet(chosen.provider,walletConfig.chainIds,request)
   setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(chosen.provider,next.address);status(uiText('已登录。'))
+  void offerReferral({provider:chosen.provider,address:next.address,active:()=>session===next&&!walletChanged,locale}).catch(()=>{})
  }catch(e){if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
 })
 $('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}

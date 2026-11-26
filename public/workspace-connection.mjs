@@ -1,3 +1,4 @@
+import {offerReferral} from './hl-referral.mjs'
 import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
@@ -83,6 +84,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    setSession(next);checked=true
    try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{}
    observe(chosen.provider,next);onSession(next.address);dialog.close()
+   void offerReferral({provider:chosen.provider,address:next.address,active:()=>session===next,locale}).catch(()=>{})
    if(!isConnected())void connectMarket()
   }catch(e){notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
   finally{busy=false;if(dialog.open)paint()}
