@@ -10,9 +10,9 @@ const output = byId('output')
 const download = byId('download')
 let lastReport
 if(!localPineOrigin()){
-  byId('pine-mode-note').textContent=uiText('公网支持 Pine v5/v6 数值指标子集；脚本和行情只在浏览器隔离 Worker 中计算，最多2000根蜡烛、5秒截止。策略、提醒回放、外部数据及高级语法仍不支持。')
+  byId('pine-mode-note').textContent=uiText('公网支持 Pine v5/v6 数值指标、有限同标的高周期数据、持久数值变量、固定数量市价策略模拟及历史提醒回放；最多2000根蜡烛、5秒截止，隔离 Worker 本地计算，不发送订单或通知。高级策略及外部数据仍不支持。')
   byId('pine-engine-note').textContent=uiText('公网使用 MIT 许可解析器与独立数值运行时，尚非完整 TradingView Pine 兼容。')
-  for(const opt of byId('mode').options)opt.disabled=opt.value!=='indicator'
+  for(const opt of byId('mode').options)opt.disabled=opt.value==='advanced-strategy'
   byId('verify-extended').hidden=true
 }
 editor.value = fixtureScript
@@ -66,7 +66,7 @@ async function run(fixture) {
         `SHA-256: ${result.data.sha256}`,
       ]
       if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+uiText(' historical events; no delivery');lines.push('',JSON.stringify(result.alertReplay,null,2))}
-      if(result.strategy){byId('fills').textContent=result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText('PineTS simulated fills; external parity unverified');lines.push('',JSON.stringify(result.strategy,null,2));}
+      if(result.strategy){byId('fills').textContent=result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText(localPineOrigin()?'PineTS simulated fills; external parity unverified':'独立市价策略模拟成交；外部等价未验证');lines.push('',JSON.stringify(result.strategy,null,2));}
       if (!result.plots.length) lines.push('', uiText('No numeric plots.'))
       for (const { title, points } of result.plots) {
         lines.push('', uiFormat`${title} (last ${Math.min(points.length, 10)} of ${points.length} points)`)

@@ -36,7 +36,7 @@ function smooth(values,n,kind){
  return out
 }
 const versionPattern=/^\/\/@version=(5|6)[ \t]*\n/
-export function evaluateMitIndicator(source,candles){
+export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false}={}){
  if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>2000)fail('Invalid input size')
  const code=source.replace(/\r\n?/g,'\n').trimStart(),version=versionPattern.exec(code)
  if(!version||/^\s*\/\/\s*@version\b/m.test(code.slice(version[0].length)))fail('Pine v5 or v6 required')
@@ -54,6 +54,21 @@ export function evaluateMitIndicator(source,candles){
  vars.set('hlc3',candles.map(r=>(r.high+r.low+r.close)/3))
  vars.set('ohlc4',candles.map(r=>(r.open+r.high+r.low+r.close)/4))
  vars.set('bar_index',candles.map((_,i)=>i))
+ const higher=new Map(),events=[]
+ function higherSeries(target,field){
+  if(!Number.isSafeInteger(interval)||interval<=0||target<=interval||target%interval||candles.some((r,i)=>r.openTime%interval||i&&r.openTime!==candles[i-1].openTime+interval))fail('Higher timeframe requires aligned continuous base bars and a larger divisible interval')
+  const key=target+':'+field
+  if(higher.has(key))return higher.get(key)
+  let current=null,last=NaN
+  const out=candles.map(r=>{
+   const t=r.openTime,bucket=Math.floor(t/target)*target
+   if(!current||current.bucket!==bucket)current={bucket,first:t,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume}
+   else {current.high=Math.max(current.high,r.high);current.low=Math.min(current.low,r.low);current.close=r.close;current.volume+=r.volume}
+   if(current.first===bucket&&t+interval===bucket+target&&t+interval<=now)last=current[field]
+   return last
+  })
+  higher.set(key,out);return out
+ }
  let nodes=0
  function expr(n,{stateful=true,depth=0}={}){
   if(!n||++nodes>512||depth>32)fail('Unsupported expression complexity')
@@ -86,6 +101,11 @@ export function evaluateMitIndicator(source,candles){
   }
   if(n.type!=='CallExpression')fail('Unsupported expression '+n.type)
   const fn=callable(n.callee),args=n.arguments
+  if(fn==='request.security'){
+   const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000}
+   if(!stateful||args.length!==3||member(args[0])!=='syminfo.tickerid'||!Object.hasOwn(frames,literal(args[1]))||!fields.includes(name(args[2])))fail('Only same-symbol literal higher-timeframe OHLCV with default lookahead_off is supported')
+   return higherSeries(frames[literal(args[1])],name(args[2]))
+  }
   if(['input.int','input.float','input.bool'].includes(fn)){
    const v=literal(args[0]);if(fn==='input.bool'?typeof v!=='boolean':!finite(v)||fn==='input.int'&&!Number.isInteger(v))fail('Invalid input default')
    const seen=new Set()
@@ -122,12 +142,43 @@ export function evaluateMitIndicator(source,candles){
   return smooth(a,len,kind)
  }
  const plots=[]
- for(const stmt of ast.body.slice(1)){
+ // A bounded persistent accumulator: one literal var initialization followed
+ // immediately by its one unconditional reassignment. No hidden intrabar state.
+ function accumulator(stmt,next){
+  const id=name(stmt.id),init=literal(stmt.init),assign=next?.expression
+  if(!id||vars.has(id)||!finite(init)||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float'||assign?.type!=='AssignmentExpression'||assign.operator!==':='||name(assign.left)!==id)fail('Persistent state requires a numeric var followed by one unconditional update')
+  let budget=0
+  function compile(n,depth=0){
+   if(!n||++budget>128||depth>24)fail('Persistent expression exceeds limit')
+   if(n.type==='Identifier'&&n.name===id)return (i,v)=>v
+   if(n.type==='Identifier'&&vars.has(n.name)){const a=vars.get(n.name);return i=>a[i]}
+   if(n.type==='Literal'&&(finite(n.value)||typeof n.value==='boolean'))return ()=>n.value
+   if(n.type==='MemberExpression'&&n.computed&&vars.has(name(n.object))){const a=vars.get(name(n.object)),k=literal(n.property);if(!Number.isInteger(k)||k<0||k>2000)fail('Invalid accumulator history');return i=>i>=k?a[i-k]:NaN}
+   if(n.type==='BinaryExpression'&&Object.hasOwn(operators,n.operator)){const a=compile(n.left,depth+1),b=compile(n.right,depth+1);return(i,v)=>operators[n.operator](a(i,v),b(i,v))}
+   if(n.type==='ConditionalExpression'){const a=compile(n.test,depth+1),b=compile(n.consequent,depth+1),c=compile(n.alternate,depth+1);return(i,v)=>bool(a(i,v))?b(i,v):c(i,v)}
+   if(n.type==='UnaryExpression'&&n.operator==='-'){const a=compile(n.argument,depth+1);return(i,v)=>-numeric(a(i,v))}
+   fail('Unsupported persistent expression')
+  }
+  const f=compile(assign.right);let v=init
+  const out=candles.map((_,i)=>{v=f(i,v);if(typeof v!=='number')fail('Persistent state must remain numeric');return v})
+  vars.set(id,out)
+ }
+ for(let j=1;j<ast.body.length;j++){
+  const stmt=ast.body[j]
+  if(stmt.type==='VariableDeclaration'&&stmt.kind==='var'){accumulator(stmt,ast.body[++j]);continue}
   if(stmt.type==='VariableDeclaration'&&stmt.kind==='let'&&!stmt.typeAnnotation){
    const id=name(stmt.id);if(!id||vars.has(id))fail('Unsupported or duplicate declaration')
    vars.set(id,expr(stmt.init));continue
   }
   const call=stmt.expression
+  if(alertReplay&&stmt.type==='ExpressionStatement'&&call?.type==='CallExpression'&&name(call.callee)==='alertcondition'){
+   if(call.arguments.length!==3||!Number.isSafeInteger(interval)||candles.some(r=>r.openTime+interval>now))fail('Historical alerts require three arguments and elapsed bars')
+   const [condition,titleArg,messageArg]=call.arguments,title=literal(titleArg),message=literal(messageArg)
+   if(typeof title!=='string'||title.length>120||typeof message!=='string'||message.length>2048)fail('Invalid historical alert text')
+   const values=expr(condition)
+   for(let i=0;i<N;i++)if(bool(values[i])){if(events.length>=10000)fail('Too many historical alerts');events.push({type:'alertcondition',id:'alert-'+j,title,message,barIndex:i,barOpen:candles[i].openTime,barEndExclusive:candles[i].openTime+interval})}
+   continue
+  }
   if(stmt.type!=='ExpressionStatement'||call?.type!=='CallExpression'||name(call.callee)!=='plot'||call.arguments.length<1||call.arguments.length>2)fail('Only immutable variables and numeric plots are supported')
   let title='Plot '+(plots.length+1)
   if(call.arguments.length===2){const a=call.arguments[1];title=literal(a.type==='AssignmentExpression'&&a.operator==='='&&name(a.left)==='title'?a.right:a);if(typeof title!=='string'||title.length>120)fail('Unsupported plot title')}
@@ -136,6 +187,6 @@ export function evaluateMitIndicator(source,candles){
   if(series.some(x=>typeof x!=='number'))fail('Numeric plots only')
   plots.push({title,points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
  }
- if(!plots.length)fail('No supported plots')
- return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified'}
+ if(!plots.length&&!alertReplay)fail('No supported plots')
+ return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',events}}:{})}
 }

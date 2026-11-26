@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {stabilityFields} from '../../public/v3/stability.mjs';
-import {evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
+import {candleOnly,evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
 import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mjs';
@@ -185,7 +185,7 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
     const entry=entries.find(e=>e.market.coin===coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
-    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort()]);
+    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),candleOnly(rule.spec)]);
     try{
      if(!cache.has(key))cache.set(key,loader(entry,rule.spec));
      const inputs=await cache.get(key);if(!closed)store.record(rule,coin,inputs,now());

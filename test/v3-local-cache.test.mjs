@@ -56,3 +56,18 @@ test('cache-only poller emits one event and never requests API or fires from sta
   await poller.poll();assert.equal(store.list(1).events.length,1);assert.equal(calls,3)
  }finally{poller.close();db.close()}
 })
+
+import {startMinuteCollector} from '../services/v3/minute-collector.mjs'
+test('fast private collector collects each asset once per minute, retries missing close and never overlaps',async()=>{
+ let clock=T,calls=[],complete=false
+ const collector=startMinuteCollector({store:{},now:()=>clock,interval:1000000,retry:5000,collect:async(_s,coin)=>{
+  calls.push(coin);const ok=coin!=='BTC'||complete
+  return {last:ok?Math.floor(clock/M)*M-M:Math.floor(clock/M)*M-2*M,completeThrough:ok,captured:clock}
+ },fetcher:()=>{throw Error('unexpected network')}})
+ try{
+  await new Promise(r=>setImmediate(r));assert.equal(calls.length,4)
+  await collector.tick();assert.equal(calls.length,4)
+  clock+=5000;complete=true;await collector.tick();assert.equal(calls.length,5);assert.equal(calls.at(-1),'BTC')
+  clock=T+M;await collector.tick();assert.equal(calls.length,9)
+ }finally{collector.close()}
+})

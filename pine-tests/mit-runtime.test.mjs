@@ -42,14 +42,63 @@ test('unsupported code fails closed; no JavaScript, strategy, external requests,
 import {runMitIndicator} from '../public/pine/mit-worker.mjs'
 import {readFile} from 'node:fs/promises'
 import {fixtureScript,verifyFixture} from '../public/pine/verification.mjs'
-test('public worker validates data, verifies fixture and never executes other modes',async()=>{
+test('public worker validates data, verifies fixture and rejects unsupported advanced mode',async()=>{
  const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8')
  const result=await runMitIndicator({source:fixtureScript,dataset,mode:'indicator'})
  assert.equal(result.execution,'passed')
  assert.equal(result.compatibility,'mit_numeric_indicator_subset')
  assert.match(result.data.sha256,/^[a-f0-9]{64}$/)
  assert.ok(verifyFixture(dataset,result.plots).every(c=>c.passed))
- for(const mode of ['strategy','advanced-strategy','alert-replay'])assert.equal((await runMitIndicator({source:fixtureScript,dataset,mode})).execution,'unavailable')
+ for(const mode of ['advanced-strategy'])assert.equal((await runMitIndicator({source:fixtureScript,dataset,mode})).execution,'unavailable')
  const malformed=JSON.parse(dataset);malformed.rows[1].timestamp+=1
  assert.equal((await runMitIndicator({source:fixtureScript,dataset:JSON.stringify(malformed),mode:'indicator'})).execution,'not run')
+})
+
+test('same-symbol lookahead-off OHLCV matches independent complete buckets for every prefix and both versions',()=>{
+ const bars=Array.from({length:16},(_,i)=>({openTime:i*60000,open:i+10,high:i+12,low:i+9,close:i+11,volume:i+1}))
+ const fields=['open','high','low','close','volume']
+ for(const version of [5,6])for(let n=1;n<=bars.length;n++){
+  const source='//@version='+version+'\nindicator("HTF")\n'+fields.map(f=>'plot(request.security(syminfo.tickerid,"5",'+f+'))').join('\n')
+  const out=evaluateMitIndicator(source,bars.slice(0,n),{interval:60000,now:16*60000})
+  for(let i=0;i<n;i++){
+   const k=Math.floor((i+1)/5),start=(k-1)*5
+   const expected=k?[bars[start].open,bars[start+4].high,bars[start].low,bars[start+4].close,bars.slice(start,start+5).reduce((a,b)=>a+b.volume,0)]:[null,null,null,null,null]
+   assert.deepEqual(out.plots.map(p=>p.points[i].value),expected)
+  }
+ }
+ const source='//@version=6\nindicator("HTF")\nplot(request.security(syminfo.tickerid,"5",close))'
+ const unclosed=evaluateMitIndicator(source,bars.slice(0,5),{interval:60000,now:4*60000+1})
+ assert.equal(unclosed.plots[0].points.at(-1).value,null)
+ assert.throws(()=>evaluateMitIndicator(source,[bars[0],bars[2]],{interval:60000}))
+ assert.throws(()=>evaluateMitIndicator(source.replace('syminfo.tickerid','"ETH"'),bars,{interval:60000}))
+ assert.throws(()=>evaluateMitIndicator(source.replace('close)','close,lookahead=barmerge.lookahead_on)'),bars,{interval:60000}))
+})
+test('persistent numeric accumulator is causal and rejects unsupported mutation forms',()=>{
+ const source='//@version=6\nindicator("State")\nvar float sum=0\nsum := sum+close\nplot(sum)'
+ const expected=rows.map((_,i)=>rows.slice(0,i+1).reduce((a,b)=>a+b.close,0))
+ for(let i=1;i<=rows.length;i++)assert.deepEqual(evaluateMitIndicator(source,rows.slice(0,i)).plots[0].points.map(x=>x.value),expected.slice(0,i))
+ assert.throws(()=>evaluateMitIndicator(source.replace('sum+close','ta.sma(close,3)'),rows))
+ assert.throws(()=>evaluateMitIndicator(source+'\nsum := 0',rows))
+})
+test('public historical alert replay emits only elapsed condition events, never sends',async()=>{
+ const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8')
+ const source='//@version=6\nindicator("Alert")\nalertcondition(close>open,"Up","Up candle")'
+ const result=await runMitIndicator({source,dataset,mode:'alert-replay'})
+ assert.equal(result.execution,'passed');assert.equal(result.alertReplay.delivery,'none')
+ const expected=JSON.parse(dataset).rows.flatMap((r,i)=>r.close>r.open?[i]:[])
+ assert.deepEqual(result.alertReplay.events.map(e=>e.barIndex),expected)
+ assert.equal((await runMitIndicator({source,dataset,mode:'indicator'})).execution,'not run')
+})
+test('public fixed market strategies fill only at next open and reconcile long/short commissions',async()=>{
+ const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'),bars=JSON.parse(dataset).rows
+ for(const [version,side,direction] of [[5,'long',1],[6,'short',-1]]){
+  const source='//@version='+version+'\nstrategy("Fixture",initial_capital=10000,default_qty_value=2,commission_type=strategy.commission.percent,commission_value=0.1)\nif bar_index == 1\n    strategy.entry("L", strategy.'+side+')\nif bar_index == 4\n    strategy.close("L")'
+  const r=await runMitIndicator({source,dataset,mode:'strategy'})
+  assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades.length,1)
+  const trade=r.strategy.trades[0],commission=(bars[2].open+bars[5].open)*2*.001
+  assert.equal(trade.entry_time,bars[2].timestamp);assert.equal(trade.exit_time,bars[5].timestamp)
+  assert.equal(trade.size,2*direction);assert.ok(Math.abs(trade.commission-commission)<1e-12)
+  assert.ok(Math.abs(r.strategy.netProfit-direction*2*(bars[5].open-bars[2].open)+commission)<1e-12)
+  assert.equal((await runMitIndicator({source:source.replace('strategy.'+side+')','strategy.'+side+', limit=1)'),dataset,mode:'strategy'})).execution,'not run')
+ }
 })

@@ -1,20 +1,27 @@
 // Read-only adapter for the private, observed-minute archive. No market API
 // fallback, no public entitlement implied by the existence of a local copy.
 import {exportPrivateHistory,aggregateObservedMinutes} from './private-history.mjs'
-import {minuteAssets} from './minute-history.mjs'
+import {minuteAssets,minuteSeries} from './minute-history.mjs'
+import {DatabaseSync} from 'node:sqlite'
 import {requiredPeriods} from '../../public/v3/market-data.mjs'
 import {candleOnly,periods} from '../../public/v3/rules.mjs'
 import {market} from '../../public/market.mjs'
-export function createLocalCacheAlertSource({database,now=Date.now,read=exportPrivateHistory}={}){
+export function createLocalCacheAlertSource({database,now=Date.now,read=exportPrivateHistory,revision=read===exportPrivateHistory?archiveRevision:null}={}){
  if(typeof database!=='string'||!database||database===':memory:')throw Error('private archive path required')
- let at=null,cycle=new Map()
+ let at=null,cycle=new Map();const snapshots=new Map()
  async function loadUniverse(){
   at=now();cycle=new Map()
   return minuteAssets.map(coin=>({market:market(coin)}))
  }
  async function minutes(coin){
   if(!minuteAssets.includes(coin)||at===null)throw Error('local cache market unavailable')
-  if(!cycle.has(coin))cycle.set(coin,read({database,coin,period:'1m',asOf:at,includeStability:false,includeTimeline:false}))
+  if(!cycle.has(coin))cycle.set(coin,(async()=>{
+   const key=revision?.(database,coin,at),prior=snapshots.get(coin)
+   if(key!==undefined&&prior?.key===key&&at-prior.checked<60000)return prior.data
+   const data=await read({database,coin,period:'1m',asOf:at,includeStability:false,includeTimeline:false})
+   if(key!==undefined)snapshots.set(coin,{key,data,checked:at})
+   return data
+  })())
   const data=await cycle.get(coin)
   if(data.coverage.revisionConflicts)throw Error('local cache has conflicting observations')
   return data.inputs.bars['1m']
@@ -39,5 +46,15 @@ export function createLocalCacheAlertSource({database,now=Date.now,read=exportPr
   const refs=requiredPeriods(rule.expression,'BTC')
   return {...own,references:refs.length?{BTC:await loadBars('BTC',refs)}:{}}
  }
- return {loadUniverse,loader}
+ return {loadUniverse,loader,interval:2000}
+}
+
+// The immutable archive grows by insert only. Use the latest capture id and
+// digest to avoid re-parsing the full archive on every 2-second tick. Never
+// cache failures; a newly captured row invalidates the snapshot.
+function archiveRevision(database,coin,at){
+ const db=new DatabaseSync(database,{readOnly:true})
+ try{const r=db.prepare('SELECT id,digest FROM history_captures WHERE series=? AND captured<=? ORDER BY captured DESC,id DESC LIMIT 1').get(minuteSeries(coin),at)
+ return r?String(r.id)+':'+r.digest:'empty'
+ }finally{db.close()}
 }

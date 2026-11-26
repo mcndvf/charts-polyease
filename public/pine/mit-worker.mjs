@@ -1,4 +1,5 @@
 import {evaluateMitIndicator} from './mit-runtime.mjs'
+import {evaluateMitStrategy} from './mit-strategy.mjs'
 const frames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('')
 export function parseMitDataset(text){
@@ -19,11 +20,12 @@ export function parseMitDataset(text){
  return {identity:{datasetId,source,symbol,timeframe,...(tickSize===undefined?{}:{tickSize})},candles}
 }
 export async function runMitIndicator({source,dataset,mode},parsed=()=>{}){
- if(mode!==undefined&&mode!=='indicator')return {parse:'not run',execution:'unavailable',error:'Public Pine supports numeric indicators only; strategies and alert replay are local-only.'}
+ if(mode!==undefined&&!['indicator','alert-replay','strategy'].includes(mode))return {parse:'not run',execution:'unavailable',error:'Advanced strategy execution remains local-only.'}
  let input
  try{input=parseMitDataset(dataset)}catch(e){return {parse:'not run',execution:'not run',error:String(e.message).slice(0,500)}}
  try{
-  const out=evaluateMitIndicator(source,input.candles)
+  const opts={interval:frames[input.identity.timeframe]*60000,tickSize:input.identity.tickSize,alertReplay:mode==='alert-replay'}
+  const out=mode==='strategy'?evaluateMitStrategy(source,input.candles,opts):evaluateMitIndicator(source,input.candles,opts)
   parsed()
   return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256:await digest(dataset),rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}
  }catch(e){return {parse:'failed',execution:'not run',error:String(e.message).slice(0,500)}}

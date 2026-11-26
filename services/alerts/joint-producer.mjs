@@ -95,5 +95,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);
  const [dir,archiveDir,permission]=process.argv.slice(2);
  if(!dir||!archiveDir||permission!=='--permitted-local-use')throw Error('Usage: node services/alerts/joint-producer.mjs PRIVATE_DIR BTC_ARCHIVE_DIR --permitted-local-use');
- const r=await produceOnce({dir,archiveDir,collectMinutes:true});console.log(JSON.stringify(r));if(!r.bundleReady||r.errors.length)process.exitCode=1;
+ const r=await produceOnce({dir,archiveDir,collectMinutes:process.env.CHARTS_SEPARATE_MINUTE_COLLECTOR!=='1'});console.log(JSON.stringify(r));if(!r.bundleReady||r.errors.length)process.exitCode=1;
 }
