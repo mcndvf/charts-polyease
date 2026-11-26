@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {describeMarket,readCatalog,searchMarkets} from '../public/market-catalog.mjs'
-import {market,seriesKey} from '../public/market.mjs'
+import {describeMarket,readCatalog,readSpotCatalog,marketSource,searchMarkets} from '../public/market-catalog.mjs'
+import {market,seriesKey,importCandidates} from '../public/market.mjs'
 import {canonicalInfo,canonicalSub} from '../services/data/market-hub.mjs'
 test('native and XYZ catalog retain exact identifiers and only list active exchange markets',()=>{
  const raw=[{universe:[{name:'xyz:NVDA'},{name:'xyz:DELISTED',isDelisted:true},{name:'xyz:UNKNOWN'},{name:'BTC'}]},[{dayNtlVlm:'90'},{},{dayNtlVlm:'2'},{}]]
@@ -25,4 +25,16 @@ test('shared candidate namespaces are distinct and rejects unsupported dex',()=>
  assert.notEqual(canonicalInfo({type:'meta'},now).key,canonicalInfo({type:'meta',dex:'xyz'},now).key)
  assert.notEqual(canonicalSub({type:'allMids'}).key,canonicalSub({type:'allMids',dex:'xyz'}).key)
  assert.throws(()=>canonicalInfo({type:'meta',dex:'unverified'},now))
+})
+
+test('spot catalog resolves exchange pair identities and preserves native symbols',()=>{
+ const raw=[{tokens:[{index:0,name:'USDC'},{index:846,name:'SPYX',fullName:'Wrapped SP500 xStock'},{index:312,name:'USPYX',fullName:'Unit SP500 xStock'},{index:1,name:'PURR'}],universe:[{name:'@703',tokens:[846,0]},{name:'@189',tokens:[312,0]},{name:'PURR/USDC',tokens:[1,0]},{name:'@999',tokens:[999,0]},{name:'@998',tokens:[846,0],isDelisted:true}]},[{coin:'@189',dayNtlVlm:'0'},{coin:'@703',dayNtlVlm:'50'}]]
+ const list=readSpotCatalog(raw);assert.deepEqual(list.map(x=>x.coin),['@703','@189','PURR/USDC'])
+ assert.equal(list[0].pair,'SPYX/USDC');assert.equal(list[0].volume,50)
+ assert.equal(searchMarkets(list,{query:'SPYX'})[0].coin,'@703')
+ assert.equal(searchMarkets(list,{query:'SPYX/USDC'})[0].coin,'@703')
+ assert.equal(searchMarkets(list,{query:'标普500',category:'etf'})[0].coin,'@703')
+ assert.equal(marketSource('@703'),'spot');assert.equal(marketSource('BTC'),'')
+ assert.equal(market('@703').type,'SPOT');assert.notEqual(market('@703').id,market('SPYX').id)
+ assert.equal(importCandidates(market('@703').id,new Set(['@703']))[0].coin,'@703')
 })

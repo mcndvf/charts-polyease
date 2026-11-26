@@ -1,5 +1,7 @@
 // Exchange metadata is the authority for availability; aliases describe only
 // known instruments. Never manufacture a tradable symbol from a search term.
+import {isSpotMarket} from './market.mjs'
+export const marketSource=coin=>isSpotMarket(coin)?'spot':marketDex(coin)
 export const marketDex=coin=>typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
 export const marketTicker=coin=>String(coin).split(':').at(-1)
 const aliases={
@@ -16,6 +18,7 @@ const groups={
 const categoryByTicker=new Map(Object.entries(groups).flatMap(([group,list])=>list.split(' ').map(t=>[t,group])))
 export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
 export function describeMarket(coin,context){
+ if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
  const dex=marketDex(coin),ticker=marketTicker(coin),category=dex==='xyz'?categoryByTicker.get(ticker)??'other':dex?'other':'crypto'
  // Never borrow a stock alias for a same-named native token.
  const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex==='xyz')?aliases[ticker]??[]:[]
@@ -26,6 +29,21 @@ export function readCatalog(raw,dex=''){
  const m=Array.isArray(raw)?raw[0]:raw,ctx=Array.isArray(raw)?raw[1]:null
  if(!Array.isArray(m?.universe)||ctx&&(!Array.isArray(ctx)||ctx.length!==m.universe.length))throw Error('invalid market catalog')
  return m.universe.flatMap((x,i)=>!x.isDelisted&&typeof x.name==='string'&&marketDex(x.name)===dex?[describeMarket(x.name,ctx?.[i])]:[])
+}
+// Spot universe names are exchange routing IDs, not display tickers.
+export function readSpotCatalog(raw){
+ const [meta,ctx]=Array.isArray(raw)?raw:[]
+ if(!Array.isArray(meta?.universe)||!Array.isArray(meta.tokens)||!Array.isArray(ctx))throw Error('invalid spot catalog')
+ const tokens=new Map(meta.tokens.map(t=>[t.index,t])),contexts=new Map(ctx.map(c=>[c.coin,c]))
+ return meta.universe.flatMap(x=>{
+  if(x.isDelisted||!isSpotMarket(x.name)||!Array.isArray(x.tokens)||x.tokens.length!==2)return []
+  const [base,quote]=x.tokens.map(i=>tokens.get(i))
+  if(typeof base?.name!=='string'||typeof quote?.name!=='string')return []
+  const pair=base.name+'/'+quote.name,full=typeof base.fullName==='string'?base.fullName:'',volume=Number(contexts.get(x.name)?.dayNtlVlm)
+  const stock=/xstock/i.test(full),category=/sp500|s&p\s*500|etf/i.test(full)?'etf':stock?'stock':'crypto'
+  const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?['S&P 500','标普500','標普500']:[])].filter(Boolean)
+  return [{coin:x.name,dex:'',source:'spot',ticker:base.name,pair,category,names,volume:contexts.get(x.name)?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null}]
+ })
 }
 const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')
 export function searchMarkets(entries,{query='',category='all',favorites=[],recent=[],exclude=[]}={}){

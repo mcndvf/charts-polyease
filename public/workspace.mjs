@@ -7,7 +7,7 @@ import {validCustomMinutes} from './custom-period.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
 import {MAX_COMPARISONS} from './chart-compare.mjs'
 import {validChartSpec} from './chart-types.mjs'
-import { intervals, market } from './market.mjs'
+import { intervals, market, isSpotMarket } from './market.mjs'
 import {extensionDefinitions,validExtensionParams} from './indicator-extension.mjs'
 
 export const workspaceKey = 'charts-v1'
@@ -32,10 +32,10 @@ const syncKeys = ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDra
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const fields = (value, keys) => record(value) && Object.keys(value).every(key => keys.includes(key))
 const list = (value, max, valid) => Array.isArray(value) && value.length <= max && value.every(valid)
-const symbol = value => typeof value === 'string' && /^[\p{L}\p{N}_.:/-]{1,64}$/u.test(value)
+const symbol = value => typeof value === 'string' && (isSpotMarket(value)||/^[\p{L}\p{N}_.:/-]{1,64}$/u.test(value))
 
 function marketId(id) {
-  const coin = /^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(id)?.[1]
+  const coin = /^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(id)?.[1]??/^HYPERLIQUID:SPOT:(.+):TRADE$/.exec(id)?.[1]
   return symbol(coin) && market(coin).id === id
 }
 

@@ -6,11 +6,12 @@ const direct=Object.freeze({mode:'direct',info:DIRECT_INFO,ws:DIRECT_WS})
 const local=Object.freeze({...direct,mode:'local-cache'})
 export async function marketTransport(){return typeof window==='undefined'?direct:local}
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k))
-const symbol=x=>typeof x==='string'&&/^[A-Za-z0-9_:@.-]{1,64}$/.test(x)
+const symbol=x=>typeof x==='string'&&/^[A-Za-z0-9_:@./-]{1,64}$/.test(x)
 export function localMarketKey(body,now=Date.now()){
  let q;try{q=JSON.parse(body)}catch{return null}
  if((exact(q,['type'])||exact(q,['type','dex'])&&q.dex==='xyz')&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))
   return {key:JSON.stringify([q.type,q.dex??'']),ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,q}
+ if(exact(q,['type'])&&q.type==='spotMetaAndAssetCtxs')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type','coin'])&&q.type==='recentTrades'&&symbol(q.coin))return {key:JSON.stringify([q.type,q.coin]),ttl:1000,q}
  if(!exact(q,['type','req'])||q.type!=='candleSnapshot'||!exact(q.req,['coin','interval','startTime','endTime']))return null
  const {coin,interval,startTime,endTime}=q.req,ms=Object.hasOwn(intervals,interval)?intervals[interval]:0
@@ -25,6 +26,7 @@ export function localMarketKey(body,now=Date.now()){
 function valid(q,data){
  if(q.type==='candleSnapshot')return Array.isArray(data)&&data.length>0&&data.length<=5001&&data.every(x=>normalizeCandle(x,{coin:q.req.coin,period:q.req.interval}))
  if(q.type==='meta')return Array.isArray(data?.universe)
+ if(q.type==='spotMetaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[0].tokens)&&Array.isArray(data[1])
  if(q.type==='metaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[1])&&data[0].universe.length===data[1].length
  if(q.type==='recentTrades')return Array.isArray(data)&&data.every(x=>x.coin===q.coin)
  return data&&typeof data==='object'&&!Array.isArray(data)

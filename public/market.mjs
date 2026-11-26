@@ -5,7 +5,9 @@ export const intervals = Object.freeze({
 
 export const seedCoins = Object.freeze(['BTC', 'ETH', 'SOL', 'HYPE'])
 
+export const isSpotMarket=coin=>typeof coin==='string'&&(/^@\d{1,12}$/.test(coin)||coin==='PURR/USDC')
 export function market(coin) {
+  if(isSpotMarket(coin))return {id:`HYPERLIQUID:SPOT:${coin}:TRADE`,coin,venue:'Hyperliquid',type:'SPOT',quote:coin.includes('/')?coin.split('/')[1]:null,priceType:'TRADE'}
   return { id: `HYPERLIQUID:PERP:${coin}:USD:TRADE`, coin, venue: 'Hyperliquid',
     type: 'PERP', quote: 'USD', priceType: 'TRADE' }
 }
@@ -16,6 +18,10 @@ export function seriesKey({ coin, period }) {
 
 export function importCandidates(token, known) {
   // Canonical IDs preserve the exchange symbol, including a possible namespace.
+  if (/^HYPERLIQUID:SPOT:.*:TRADE$/i.test(token)) {
+    const exact=token.slice('HYPERLIQUID:SPOT:'.length,-':TRADE'.length)
+    return isSpotMarket(exact)&&known.has(exact)?[{coin:exact,match:'canonical'}]:[]
+  }
   if (/^HYPERLIQUID:PERP:.*:USD:TRADE$/i.test(token)) {
     const exact = token.slice('HYPERLIQUID:PERP:'.length, -':USD:TRADE'.length)
     return known.has(exact) ? [{ coin: exact, match: 'canonical' }] : []
