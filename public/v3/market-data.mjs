@@ -19,6 +19,7 @@ export async function universe(fetcher=fetch){
  });
 }
 export function requiredPeriods(expression,reference=null){
+ if(expression?.op==='pineAlert')return reference===null?[expression.period]:[];
  const result=new Set();
  function visit(n){if(n.children)n.children.forEach(visit);else for(const x of [n.left,n.right,n.upper])if(x?.period&&(x.market??null)===reference)result.add(x.period)}
  visit(expression);return [...result];

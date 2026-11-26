@@ -54,7 +54,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  vars.set('hlc3',candles.map(r=>(r.high+r.low+r.close)/3))
  vars.set('ohlc4',candles.map(r=>(r.open+r.high+r.low+r.close)/4))
  vars.set('bar_index',candles.map((_,i)=>i))
- const higher=new Map(),events=[],functions=new Map()
+ const higher=new Map(),events=[],conditions=[],functions=new Map()
  // Recompute the supported expression in the higher-timeframe context,
  // rather than calculating an indicator on repeated lower-timeframe values.
  function higherExpression(n,depth=0){
@@ -308,6 +308,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    const [condition,titleArg,messageArg]=call.arguments,title=literal(titleArg),message=literal(messageArg)
    if(typeof title!=='string'||title.length>120||typeof message!=='string'||message.length>2048)fail('Invalid historical alert text')
    const values=expr(condition)
+   conditions.push({id:'alert-'+j,title,message})
    for(let i=0;i<N;i++)if(bool(values[i])){if(events.length>=10000)fail('Too many historical alerts');events.push({type:'alertcondition',id:'alert-'+j,title,message,barIndex:i,barOpen:candles[i].openTime,barEndExclusive:candles[i].openTime+interval})}
    continue
   }
@@ -320,5 +321,5 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   plots.push({title,points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
  }
  if(!plots.length&&!alertReplay)fail('No supported plots')
- return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',events}}:{})}
+ return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',conditions,events}}:{})}
 }

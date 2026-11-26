@@ -1,3 +1,4 @@
+import {isPineAlert,validatePineAlert} from './pine-alert-expression.mjs';
 import {textBox,paintAnnotation} from '../text-annotation.mjs';
 import {previewWatchlist} from './migration.mjs';
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
@@ -26,8 +27,8 @@ const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','f
 function translate(){lang=$('language').value;$('regimeNotice').textContent=lang==='en'?'Default market filter: BTC daily close > EMA(200), shared across markets.':lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=lang;try{localStorage.setItem('charts.locale.v1',lang)}catch{};ids.forEach((id,i)=>$(id).textContent=copy[lang][i]);render()}
 $('language').onchange=translate;
 const constant=value=>({kind:'constant',value});
-function spec(){
- if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
+function spec(forMonitor=false){
+ if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);if(isPineAlert(expression)){if(!forMonitor||!monitorData?.pineAlertsAvailable)throw Error('Private Pine conditions are available only in enabled background monitoring');validatePineAlert(expression)}else validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
  const rsi=Number($('rsi').value),ratio=Number($('ratio').value);
  if(!$('rsi').value||!$('ratio').value||!Number.isFinite(rsi)||rsi<0||rsi>100||!Number.isFinite(ratio)||ratio<=0)throw Error('Invalid thresholds');
  const children=[{op:'gt',left:{kind:'close',period:'1d',market:'BTC'},right:{kind:'indicator',period:'1d',market:'BTC',name:'EMA',params:[200],field:'p0'}},{op:$('cross').checked?'crossUp':'gt',left:{kind:'indicator',period:'4h',name:'RSI',params:[14],field:'p0'},right:constant(rsi)},{op:'gte',left:{kind:'volume',period:'1h'},right:{kind:'indicator',period:'1h',name:'VOL',params:[20],field:'p0',scale:ratio}}];
@@ -124,19 +125,20 @@ function monitorText(){
 function renderMonitor(){
  const c=monitorCopy[lang],d=monitorData;
  $('monitorStatus').textContent=d.monitoringAvailable?c[7]:c[6];
+ $('pineAlertTemplate').hidden=!d.pineAlertsAvailable;
  $('savedRules').replaceChildren();$('inbox').replaceChildren();
  for(const r of d.rules){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge')+(r.spec.evaluationMode==='provisional'?' · '+(lang==='en'?'Forming candle':lang==='zh-Hant'?'未收盤':'未收盘'):'');
+ s.textContent=(isPineAlert(r.spec.expression)?'Pine · '+r.spec.expression.title+' · ':'')+r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge')+(r.spec.evaluationMode==='provisional'?' · '+(lang==='en'?'Forming candle':lang==='zh-Hant'?'未收盤':'未收盘'):'');
  if(r.policy?.expiresAt)s.textContent+=' · UTC '+new Date(r.policy.expiresAt).toISOString();
  if(r.health?.length)s.textContent+=' · '+r.health.map(h=>h.coin+': '+h.state+' ('+h.reason+') '+new Date(h.checked).toISOString()).join(' / ');
- b.textContent=r.enabled?c[9]:c[8];b.disabled=!r.enabled&&!d.monitoringAvailable;
+ b.textContent=r.enabled?c[9]:c[8];b.disabled=!r.enabled&&(!d.monitoringAvailable||isPineAlert(r.spec.expression)&&!d.pineAlertsAvailable);
  b.onclick=async()=>{try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const load=document.createElement('button'),revise=document.createElement('button');
  load.textContent=lang==='en'?'Load rule':lang==='zh-Hant'?'載入規則':'载入规则';
  revise.textContent=lang==='en'?'Save as new revision':lang==='zh-Hant'?'儲存新版本':'保存新版本';
  load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('provisionalMode').checked=r.spec.evaluationMode==='provisional';$('provisionalMode').onchange();$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
- revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?'Disable Telegram':lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?'Enable Telegram':lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
  external.disabled=!r.external_enabled&&(!d.externalAvailable||!d.walletLinked);
@@ -151,16 +153,26 @@ function renderMonitor(){
  if(!d.events.length)$('inbox').textContent=c[11];
 }
 async function refreshMonitor(){
- try{monitorData=await api('v3-rules');renderMonitor()}catch(e){monitorData=null;$('monitorStatus').textContent=e.message;$('savedRules').replaceChildren();$('inbox').replaceChildren()}
+ try{monitorData=await api('v3-rules');renderMonitor()}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;$('monitorStatus').textContent=e.message;$('savedRules').replaceChildren();$('inbox').replaceChildren()}
 }
 $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?'Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.':lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
- const view=freezeChartView(chartView,coins);await api('v3-rules',{rule:{...spec(),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});await refreshMonitor();
+ const view=freezeChartView(chartView,coins);await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});await refreshMonitor();
  }catch(e){$('monitorStatus').textContent=e.message}
 };
 $('refreshRules').onclick=refreshMonitor;
+const pineTemplate=document.createElement('button');pineTemplate.id='pineAlertTemplate';pineTemplate.type='button';pineTemplate.hidden=true;
+function pineTemplateLabel(){pineTemplate.textContent=lang==='en'?'Private Pine alert template':lang==='zh-Hant'?'私有 Pine 提醒範本':'私有 Pine 提醒模板';}
+pineTemplateLabel();$('saveRule').after(pineTemplate);$('language').addEventListener('change',pineTemplateLabel);
+pineTemplate.onclick=()=>{
+ const example={op:'pineAlert',period:'1m',lookback:100,title:'Up candle',source:'//@version=6\nindicator("Alert")\nalertcondition(close>open,"Up candle","Up candle")'};
+ $('customEnabled').checked=true;$('customRule').value=JSON.stringify(example,null,2);$('customTitle').parentElement.open=true;
+ $('provisionalMode').checked=false;$('provisionalMode').onchange();loadPolicy({mode:'once-per-bar',period:example.period});
+ $('monitorStatus').textContent=lang==='en'?'Private closed bars only; recomputes on the fixed rolling lookback. Choose the exact alertcondition title and matching trigger period. No historical backfill.':lang==='zh-Hant'?'僅限私有已收盤K線；固定滾動視窗重算。請設定完全相符的 alertcondition 標題及觸發週期，不補發歷史。':'仅限私有已收盘K线；固定滚动窗口重算。请设置完全匹配的 alertcondition 标题及触发周期，不补发历史。';
+};
+
 async function openEvent(id){
  try{
  const data=await api('v3-event',{id});

@@ -7,8 +7,11 @@ import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mj
 import {freezeChartView} from '../../public/v3/frozen-view.mjs';
 import {recoverClosedWindows,freezeRecoveryInputs,fullyKnown} from './recovery.mjs';
 import {createDataSession} from '../../public/v3/data-session.mjs';
-export function validateRule(rule,{localContext=false,allowProvisional=false}={}){
+import {isPineAlert,validatePineAlert} from '../../public/v3/pine-alert-expression.mjs';
+import {evaluatePrivatePineAlert} from './pine-alert.mjs';
+export function validateRule(rule,{localContext=false,allowProvisional=false,allowPine=false}={}){
  if(rule?.evaluationMode!=='confirmed'&&!(allowProvisional&&rule?.evaluationMode==='provisional'))throw Error('confirmed_only');
+ if(isPineAlert(rule.expression)){if(!allowPine||rule.evaluationMode!=='confirmed')throw Error('private_pine_alert_unavailable');validatePineAlert(rule.expression);return rule;}
  validateExpression(rule.expression,{localContext});
  if(rule.evaluationMode==='provisional'){
   const allowed=n=>n.op!=='consecutive'&&(!n.children||n.children.every(allowed))
@@ -20,7 +23,7 @@ export function validateRule(rule,{localContext=false,allowProvisional=false}={}
  }}
  check(rule.expression);return rule;
 }
-export function attachV3Alerts(db,{allowProvisional=false}={}){
+export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  db.exec(`
  CREATE TABLE IF NOT EXISTS v3_rules(id TEXT PRIMARY KEY,owner INTEGER NOT NULL REFERENCES accounts(id),revision INTEGER NOT NULL,spec TEXT NOT NULL,coins TEXT NOT NULL,enabled INTEGER NOT NULL,created INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS v3_states(rule_id TEXT NOT NULL,coin TEXT NOT NULL,hit INTEGER,checked INTEGER NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
@@ -62,7 +65,7 @@ export function attachV3Alerts(db,{allowProvisional=false}={}){
  deleteList(owner,id,revision){return db.prepare('DELETE FROM v3_lists WHERE owner=? AND id=? AND revision=?').run(owner,id,revision).changes===1},
  lists(owner){return db.prepare('SELECT id,name,revision,spec,universe,updated FROM v3_lists WHERE owner=? ORDER BY updated DESC').all(owner).map(r=>({...r,expression:JSON.parse(r.spec),universe:JSON.parse(r.universe),spec:undefined}))},
  add(owner,body,now=Date.now()){
-  validateRule(body?.rule,{allowProvisional});const policy=normalizePolicy(body.policy,body.rule);
+  validateRule(body?.rule,{allowProvisional,allowPine});const policy=normalizePolicy(body.policy,body.rule);
   const coins=body.coins;
   if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c)))throw Error('invalid_coins');
   if(db.prepare('SELECT count(*) n FROM v3_rules WHERE owner=?').get(owner).n>=20)throw Error('rule_limit');
@@ -96,7 +99,7 @@ export function attachV3Alerts(db,{allowProvisional=false}={}){
    const current=db.prepare('SELECT * FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
    if(!current||current.revision!==revision){db.exec('COMMIT');return null}
    const mode=JSON.parse(current.spec).evaluationMode;
-   validateRule({evaluationMode:mode,expression},{allowProvisional});
+   validateRule({evaluationMode:mode,expression},{allowProvisional,allowPine});
    const view=freezeChartView(viewInput===undefined?JSON.parse(current.spec).view:viewInput,JSON.parse(current.coins));
    const next={id,revision:revision+1,evaluationMode:mode,expression,...(view?{view}:{})};
    const policy=normalizePolicy(policyInput??control(id).policy,next);
@@ -119,7 +122,9 @@ export function attachV3Alerts(db,{allowProvisional=false}={}){
  },
  setEnabled(owner,id,enabled,now=Date.now()){if(typeof enabled!=='boolean')throw Error('invalid_enabled');if(enabled&&db.prepare('SELECT count(*) n FROM v3_rules WHERE enabled=1 AND id<>?').get(id).n>=100)throw Error('active_rule_capacity');const current=db.prepare('SELECT id FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
   if(!current)return false;
-  if(enabled&&!allowProvisional&&JSON.parse(db.prepare('SELECT spec FROM v3_rules WHERE id=?').get(id).spec).evaluationMode==='provisional')throw Error('confirmed_only');
+  const spec=JSON.parse(db.prepare('SELECT spec FROM v3_rules WHERE id=?').get(id).spec);
+  if(enabled&&!allowProvisional&&spec.evaluationMode==='provisional')throw Error('confirmed_only');
+  if(enabled&&!allowPine&&isPineAlert(spec.expression))throw Error('private_pine_alert_unavailable');
   const policy=control(id).policy;
   if(enabled&&policy.expiresAt!==null&&now>=policy.expiresAt)throw Error('rule_expired');
   const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
@@ -133,20 +138,22 @@ export function attachV3Alerts(db,{allowProvisional=false}={}){
    db.prepare("UPDATE v3_external_queue SET status='EXPIRED' WHERE rule_id=? AND status='PENDING'").run(r.id);
    for(const coin of r.coins)health(r.id,coin,now,'expired','expired');
   }
-  return rows.filter(r=>(allowProvisional||r.spec.evaluationMode==='confirmed')&&(r.policy.expiresAt===null||now<r.policy.expiresAt));
+  return rows.filter(r=>(allowPine||!isPineAlert(r.spec.expression))&&(allowProvisional||r.spec.evaluationMode==='confirmed')&&(r.policy.expiresAt===null||now<r.policy.expiresAt));
  },
- record(rule,coin,inputs,t,{unavailable=null}={}){
+ record(rule,coin,inputs,t,{unavailable=null,pineEvaluation=null}={}){
   if(!Number.isSafeInteger(t))throw Error('invalid_evaluation_time');
   db.exec('BEGIN IMMEDIATE');
   try{
    const live=db.prepare('SELECT * FROM v3_rules WHERE id=?').get(rule.id),current=control(rule.id);
    if(!live?.enabled||live.revision!==rule.revision||current.generation!==(rule.generation??0)||live.owner!==rule.owner||!JSON.parse(live.coins).includes(coin)||current.policy.expiresAt!==null&&t>=current.policy.expiresAt){db.exec('COMMIT');return null}
    const spec=JSON.parse(live.spec);
-   const evaluation=unavailable?{ruleId:spec.id,revision:spec.revision,time:t,hit:null,evidence:{error:unavailable}}:evaluateRule(spec,inputs,t);
+   const pine=isPineAlert(spec.expression);
+   if(pine&&(!allowPine||!pineEvaluation||pineEvaluation.ruleId!==spec.id||pineEvaluation.revision!==spec.revision||pineEvaluation.evidence?.sourceSha256!==createHash('sha256').update(spec.expression.source).digest('hex')||pineEvaluation.evidence?.barEnd!==Math.floor(t/periods[spec.expression.period])*periods[spec.expression.period]))unavailable??='pine_evaluation_unavailable';
+   const evaluation=unavailable?{ruleId:spec.id,revision:spec.revision,time:t,hit:null,evidence:{error:unavailable}}:pine?{...pineEvaluation,time:t}:evaluateRule(spec,inputs,t);
    const old=db.prepare('SELECT hit,checked FROM v3_states WHERE rule_id=? AND coin=?').get(rule.id,coin);
    if(old&&old.checked>=t){db.exec('COMMIT');return null}
    const checkpoint=db.prepare('SELECT hit,checked FROM v3_monitor_checkpoint WHERE rule_id=? AND coin=?').get(rule.id,coin);
-   const recovery=spec.evaluationMode==='confirmed'&&!unavailable&&evaluation.hit!==null&&['edge','once-per-bar'].includes(current.policy.mode)?recoverClosedWindows(spec,inputs,checkpoint,t):{reason:'not_attempted',windows:[]};
+   const recovery=!pine&&spec.evaluationMode==='confirmed'&&!unavailable&&evaluation.hit!==null&&['edge','once-per-bar'].includes(current.policy.mode)?recoverClosedWindows(spec,inputs,checkpoint,t):{reason:'not_attempted',windows:[]};
    let last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin),event=null;
    function persist(e,state,decision,evidenceInputs,late=false){
     const id=randomUUID(),evidence=JSON.stringify({rule:spec,coin,inputs:evidenceInputs,evaluation:e,state,trigger:{policy:current.policy,reason:decision.reason,barTime:decision.barTime??null},delivery:'account_inbox',detectedAt:t,...(late?{recovery:{kind:'late-reconstructed',marketTime:e.time,detectedAt:t,notice:'Reconstructed using candles acquired by detection time, not an originally observed signal; inbox only'}}:{})});
@@ -168,7 +175,7 @@ export function attachV3Alerts(db,{allowProvisional=false}={}){
    }
    const state=transition(recovery.windows.length?recovery.previous:recovery.missed>0||old?.hit==null?null:Boolean(old.hit),evaluation.hit);
    db.prepare('INSERT INTO v3_states VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,evaluation.hit===null?null:Number(evaluation.hit),t);
-   if(evaluation.hit!==null&&fullyKnown(evaluation.evidence))db.prepare('INSERT INTO v3_monitor_checkpoint VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,Number(evaluation.hit),t);
+   if(!pine&&evaluation.hit!==null&&fullyKnown(evaluation.evidence))db.prepare('INSERT INTO v3_monitor_checkpoint VALUES(?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET hit=excluded.hit,checked=excluded.checked').run(rule.id,coin,Number(evaluation.hit),t);
    else if(evaluation.hit!==null)db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=? AND coin=?').run(rule.id,coin);
    const decision=triggerDecision(current.policy,{evaluation,state,inputs,last,t});
    health(rule.id,coin,t,evaluation.hit===null?'degraded':state,unavailable??(recovery.windows.length?'late_reconstructed:'+recovered:recovery.missed>0?'recovery_skipped:'+recovery.reason:decision.reason));
@@ -178,7 +185,8 @@ export function attachV3Alerts(db,{allowProvisional=false}={}){
  }
  };
 }
-export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null}={}){
+export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null,allowPine=false}={}){
+ if(allowPine&&(!loadUniverse||!loader||marketFetcher))throw Error('Private Pine alerts require an explicit local source');
  if((loadUniverse&&!loader)||(!loadUniverse&&loader))throw Error('Provide both local data-source functions; no implicit network fallback');
  if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
  let running=false,closed=false;
@@ -191,10 +199,14 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
     const entry=entries.find(e=>e.market.coin===coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
-    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,candleOnly(rule.spec)]);
+    const pine=isPineAlert(rule.spec.expression);
+    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,pine?['pine',rule.spec.expression.lookback]:candleOnly(rule.spec)]);
     try{
      if(!cache.has(key))cache.set(key,loader(entry,rule.spec));
-     const inputs=await cache.get(key);if(!closed)store.record(rule,coin,inputs,now());
+     const inputs=await cache.get(key);
+     if(pine&&!allowPine)throw Error('private_pine_alert_unavailable');
+     const pineEvaluation=pine?await evaluatePrivatePineAlert(rule.spec,inputs,now()):null;
+     if(!closed)store.record(rule,coin,inputs,now(),{pineEvaluation});
     }catch(e){if(!closed)store.record(rule,coin,{},now(),{unavailable:'evaluation_unavailable'});console.warn('V3 alert evaluation failed:',e.message)}
    }
   }catch(e){console.warn('V3 alert poll failed:',e.message)}finally{running=false}

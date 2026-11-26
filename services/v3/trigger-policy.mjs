@@ -2,6 +2,7 @@ import {periods} from '../../public/v3/rules.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
 export const defaultPolicy=Object.freeze({mode:'edge',period:null,intervalMs:0,cooldownMs:0,expiresAt:null});
 export function normalizePolicy(raw,rule){
+ if(rule.expression?.op==='pineAlert'&&(raw?.mode!=='once-per-bar'||raw.period!==rule.expression.period))throw Error('pine_requires_once_per_closed_bar');
  if(raw===undefined)return {...defaultPolicy};
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!Object.hasOwn(defaultPolicy,k)))throw Error('invalid_trigger_policy');
  const p={...defaultPolicy,...raw};

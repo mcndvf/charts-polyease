@@ -113,9 +113,9 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
   const google=createGoogleLogin({origin,now,...googleConfig})
   const realtimeAvailable=Boolean(v3Enabled&&localCacheDatabase&&localPine)
-  const store = openStore(database,{allowProvisional:realtimeAvailable})
+  const store = openStore(database,{allowProvisional:realtimeAvailable,allowPine:realtimeAvailable})
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
-  const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now}:{marketFetcher}):null
+  const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now,allowPine:realtimeAvailable}:{marketFetcher}):null
   const apiLimit = limiter(60_000, 4096)
   const authLimit = limiter(15 * 60_000, 4096)
   let hashing = 0
@@ -284,7 +284,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
     if (route.startsWith('v3-')) {
-      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled,realtimeAvailable,externalAvailable:v3BridgeAvailable,walletLinked:!!account.address})
+      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled,realtimeAvailable,pineAlertsAvailable:realtimeAvailable,externalAvailable:v3BridgeAvailable,walletLinked:!!account.address})
       const body=await readJSON(req,32768)
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{

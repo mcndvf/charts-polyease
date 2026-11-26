@@ -45,7 +45,7 @@ export async function exportPrivateHistory({database,stabilityDir,coin,period='1
   if(s.payload.available_from_ms<=asOf){items.push(s);if(includeTimeline)times.add(s.payload.available_from_ms)}
  }
  const bars=[...map.values()].map(x=>({...x.bar,confirmed:true,availableAt:x.availableAt,source:'Hyperliquid locally captured elapsed candle (exchange confirmation unverified)',sourceDigest:x.sourceDigest})).sort((a,b)=>a.timestamp-b.timestamp);
- const coverage={count:bars.length,first:bars[0]?.timestamp??null,last:bars.at(-1)?.timestamp??null,missing:bars.length?(bars.at(-1).timestamp-bars[0].timestamp)/periods[period]+1-bars.length:0,revisionConflicts:conflicts.size,policy:'first observed revision; conflicts reported; no backdated availability'};
+ const coverage={count:bars.length,first:bars[0]?.timestamp??null,last:bars.at(-1)?.timestamp??null,missing:bars.length?(bars.at(-1).timestamp-bars[0].timestamp)/periods[period]+1-bars.length:0,revisionConflicts:conflicts.size,conflictTimestamps:[...conflicts].sort((a,b)=>a-b),policy:'first observed revision; conflicts reported; no backdated availability'};
  const evaluationTimes=[...times].sort((a,b)=>a-b);
  if(evaluationTimes.length>5000)throw Error('Export timeline exceeds current replay bound');
  return {asset:coin,asOf,outcomePeriod:period,evaluationTimes,inputs:{asset:coin,bars:{[period]:bars},stability:stabilityInputs(items,coin)},coverage,stabilitySnapshots:items.length};
