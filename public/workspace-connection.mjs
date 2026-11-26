@@ -78,6 +78,10 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
     setSession(next,{deferWallet:true})
    }
    const expected=session
+   // Public candle and quote loading must not wait for an extension's
+   // account RPC, WalletConnect restore, or a new wallet sign-in signature.
+   // Personal account feeds still wait for the original identity checks below.
+   if(previous?.binding!==next.binding&&!isConnected())void connectMarket()
    if(expected?.address&&expected.authType!=='google'&&!cleanup){
      await loadWallets()
      if(generation!==epoch||session!==expected)return
@@ -91,7 +95,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       if(provider)observe(provider,expected)
      }
    }
-   if(generation===epoch&&session===expected){onSession(expected?.address??null);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected);if(previous?.binding!==next.binding&&!isConnected())void connectMarket()}
+   if(generation===epoch&&session===expected){onSession(expected?.address??null);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
   }catch(e){if(generation===epoch&&e.status===401){checked=true;setSession(null)}}
   if(dialog.open)paint()
  }
