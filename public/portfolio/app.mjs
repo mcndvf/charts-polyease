@@ -3,6 +3,7 @@ initLocaleUI();
 import { alignHistory, importHistory, MAX_ASSETS, MAX_FILE_BYTES } from './history.mjs'
 import { runWalkForward, candidatesFor } from './backtest.mjs'
 import { fixture } from './fixture.mjs'
+import {market} from '../market.mjs'
 import { PAPER_KEY } from './paper.mjs'
 import { createPaperBroker } from './broker.mjs'
 const broker=createPaperBroker({storage:localStorage,locks:navigator.locks})
@@ -81,7 +82,7 @@ async function selectHistory(read, label) {
     if (id !== loadId) return
     history = loaded
     const first = loaded.assets[0]
-    status('source-status', uiFormat`${label} · ${loaded.assets.map(asset => asset.coin).join(', ')} · ${loaded.length} common ${first.metadata.period} bars`)
+    status('source-status', uiFormat`${label} · ${loaded.assets.map(asset => asset.coin+' · '+asset.metadata.market.type).join(', ')} · ${loaded.length} common ${first.metadata.period} bars`)
     $('run').disabled = false
   } catch (error) {
     if (id === loadId) status('source-status', error.message, true)
@@ -107,7 +108,7 @@ function renderResults(result) {
     uiFormat`${settings.strategyFamily} · ${settings.trainBars} train / ${settings.testBars} test / ${warmupBars} warm-up bars`,
     uiFormat`${unusedTailBars} unused tail bars`,
     uiFormat`${settings.feeBps} bps fee / ${settings.slippageBps} bps slippage per side · funding ${settings.fundingMode}`,
-    ...(settings.fundingMode==='hourly'?[uiText('OOS funding P/L: strategy ')+dollars.format(folds.reduce((n,f)=>n+f.strategy.assets.reduce((x,a)=>x+a.fundingPnl,0),0))+uiText(' / benchmark ')+dollars.format(folds.reduce((n,f)=>n+f.benchmark.assets.reduce((x,a)=>x+a.fundingPnl,0),0))]:[]),
+    ...(settings.fundingMode==='hourly'?[uiText('OOS funding P/L: strategy ')+dollars.format(folds.reduce((n,f)=>n+f.strategy.assets.reduce((x,a)=>x+(a.fundingPnl??0),0),0))+uiText(' / benchmark ')+dollars.format(folds.reduce((n,f)=>n+f.benchmark.assets.reduce((x,a)=>x+(a.fundingPnl??0),0),0))]:[]),
     uiFormat`${settings.stopPct}% stop / ${settings.targetPct}% target / ${settings.ambiguity}`,
   ].join(' · ')
   $('metrics').replaceChildren(
@@ -132,7 +133,7 @@ function renderResults(result) {
     fold, windowLabel(train), label({strategy,parameters}), ...scores.map(score => percent.format(score.totalReturn)),
   )))
   $('snapshots').replaceChildren(...snapshots.map(({ coin, id, metadata }) => element('li', [
-    coin, uiFormat`${metadata.rowCount} completed bars`, uiFormat`${metadata.excludedOpenBars} still open at capture`,
+    coin+' · '+metadata.market.type, uiFormat`${metadata.rowCount} completed bars`, uiFormat`${metadata.excludedOpenBars} still open at capture`,
     `captured ${utc(metadata.capturedAt)}`, `SHA-256 ${id}`,
   ].join(' · '))))
   $('snapshots').append(element('li', uiFormat`Portfolio v${result.version} · Shared indicators v${result.indicatorVersion}`))
@@ -160,9 +161,9 @@ function renderPaper(state) {
     metric('Realized P/L', dollars.format(state.realized)),
   )
   table('holdings', Array.from(state.positions, ([coin, { quantity, basis }]) =>
-    row(coin, units.format(quantity), dollars.format(basis), dollars.format(basis / quantity))), 4, 'No holdings')
+    row(coin+' · '+market(coin).type, units.format(quantity), dollars.format(basis), dollars.format(basis / quantity))), 4, 'No holdings')
   table('fills', state.fills.slice().reverse().map(fill => row(
-    time(fill.time), fill.coin, fill.side, units.format(fill.quantity), dollars.format(fill.price),
+    time(fill.time), fill.coin+' · '+market(fill.coin).type, fill.side, units.format(fill.quantity), dollars.format(fill.price),
     dollars.format(fill.fee), dollars.format(fill.cash), dollars.format(fill.realized),
   )), 8, uiText('No fills recorded'))
 }

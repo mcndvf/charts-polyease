@@ -1,14 +1,18 @@
+import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
+import {isSpotMarket} from '../market.mjs';
 import {locale} from '../i18n/runtime.mjs';
 import {mountRuleEditor} from './rule-editor.mjs';
-import {periods} from './rules.mjs';
+import {periods,requiresPerpetual} from './rules.mjs';
 import {scan} from './scanner.mjs';
 import {createDataSession} from './data-session.mjs';
 const en=locale==='en',tw=locale==='zh-Hant';
 const l=(a,b,c)=>en?a:tw?b:c;
 export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',addWatch}){
- const session=createDataSession();let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
+ const session=createDataSession({includeSpot:true,includeXYZ:true});let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
  const $=id=>host.querySelector('#'+id);
  const mk=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;return e};
+ const picker=mountMarketPicker($('v3-panel-coins'),{multiple:true});
+ const scopePick=document.createElement('select');scopePick.setAttribute('aria-label',l('Market scope','市場範圍','市场范围'));for(const [v,label] of [['native-all',l('Native perpetuals','原生永續','原生永续')],['spot-all',l('Spot','現貨','现货')],['perp-all',l('All perpetuals','全部永續','全部永续')],['market-all',l('All markets','全部市場','全部市场')]])scopePick.add(new Option(label,v));$('v3-panel-all').closest('label').after(scopePick);
  const status=$('v3-panel-status'),output=$('v3-panel-results'),select=$('v3-panel-list');
  async function api(route,body){
   const base='/account/api/',auth=await fetch(base+'session',{cache:'no-store'});if(!auth.ok)throw Error(l('Sign in to load saved lists','登入後載入清單','登录后加载列表'));
@@ -20,7 +24,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
  function edit(item=null){
   editing=item?{id:item.id,revision:item.revision}:null;
   $('v3-panel-name').value=item?.name??'';
-  $('v3-panel-all').checked=item?.universe.mode==='native-all';$('v3-panel-coins').value=item?.universe.coins?.join(',')??(item?'':activeMarket());
+  $('v3-panel-all').checked=!!item&&item.universe.mode!=='explicit';scopePick.value=item?.universe.mode==='explicit'?'native-all':item?.universe.mode??'native-all';$('v3-panel-coins').value=item?.universe.coins?.join(',')??(item?'':activeMarket());
   $('v3-panel-coins').disabled=$('v3-panel-all').checked;
   const p=activePeriod(),period=Object.hasOwn(periods,p)?p:'1h';
   const expression=item?.expression??{op:'gt',left:{kind:'close',period},right:{kind:'constant',value:0}};
@@ -39,7 +43,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
     await api('v3-rules',{rule:{id:'workspace-draft',revision:1,evaluationMode:'confirmed',expression},coins});
     msg.textContent=l('Confirmed-mode draft saved; not enabled','已儲存收盤確認草稿；尚未啟用','已保存收盘确认草稿；尚未启用');await refresh();return
    }
-   const body={...(editing??{revision:0}),name:$('v3-panel-name').value.trim(),expression,universe:all?{mode:'native-all'}:{mode:'explicit',coins}};
+   const body={...(editing??{revision:0}),name:$('v3-panel-name').value.trim(),expression,universe:all?{mode:scopePick.value}:{mode:'explicit',coins}};
    const saved=await api('v3-lists',body);editing={id:saved.id,revision:saved.revision};await refresh();select.value=saved.id;msg.textContent='v'+saved.revision+' · '+l('Saved','已儲存','已保存')
   }catch(e){msg.textContent=e.message}finally{saving=false}
  }
@@ -53,7 +57,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
    if(lists.some(x=>x.id===selected))select.value=selected;
    const monitor=$('v3-panel-rules');monitor.replaceChildren();
    $('v3-panel-monitor-status').textContent=b.monitoringAvailable?l('Server monitoring available','伺服器監控可用','服务器监控可用'):l('Server monitoring unavailable; drafts only','伺服器監控未啟用；僅草稿','服务器监控未启用；仅草稿');
-   for(const r of b.rules){const row=mk('article',''),summary=mk('span',r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?l('Active','啟用','启用'):l('Paused','暫停','暂停'))),toggle=mk('button',r.enabled?l('Pause','暫停','暂停'):l('Enable','啟用','启用'),async()=>{if(!r.enabled&&!confirm(l('Enable this saved confirmed rule?','啟用此已儲存的收盤規則？','启用此已保存的收盘规则？')))return;try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refresh()}catch(e){$('v3-panel-monitor-status').textContent=e.message}});
+   for(const r of b.rules){const row=mk('article',''),summary=mk('span',r.coins.map(c=>c+' · '+typeLabel(c)).join(', ')+' · v'+r.revision+' · '+(r.enabled?l('Active','啟用','启用'):l('Paused','暫停','暂停'))),toggle=mk('button',r.enabled?l('Pause','暫停','暂停'):l('Enable','啟用','启用'),async()=>{if(!r.enabled&&!confirm(l('Enable this saved confirmed rule?','啟用此已儲存的收盤規則？','启用此已保存的收盘规则？')))return;try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refresh()}catch(e){$('v3-panel-monitor-status').textContent=e.message}});
     toggle.disabled=!r.enabled&&!b.monitoringAvailable;row.append(summary,toggle);monitor.append(row)
    }
    const inbox=$('v3-panel-events');inbox.replaceChildren();
@@ -69,13 +73,14 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
   controller=new AbortController();const signal=controller.signal;output.replaceChildren();$('v3-panel-run').disabled=true;$('v3-panel-refresh').disabled=true;select.disabled=true;$('v3-panel-stop').disabled=false;
   const key=list.id+':'+list.revision,previous=listStates.get(key)??{},next={...previous};
   try{
-   const all=await session.markets(true,signal),scope=list.universe,entries=scope.mode==='native-all'?all:scope.coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
+   const all=await session.markets(true,signal),scope=list.universe,entries=scope.mode!=='explicit'?all.filter(e=>scope.mode==='spot-all'?isSpotMarket(e.market.coin):scope.mode==='perp-all'?!isSpotMarket(e.market.coin):scope.mode==='market-all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):scope.coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
+   if(all.failedSources?.some(s=>scope.mode==='market-all'||scope.mode==='spot-all'&&s==='spot'||scope.mode==='perp-all'&&s==='xyz'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
    const rule={id:list.id,revision:list.revision,evaluationMode:'confirmed',expression:list.expression};
    let processed=0,matched=0,unknown=0;
-   await scan(entries,rule,{loader:(e,r)=>{if(e.unavailable)throw Error('market_unavailable');return session.load(e,r,{signal})},signal,previous,concurrency:4,onRow:row=>{
+   await scan(entries,rule,{loader:(e,r)=>{if(isSpotMarket(e.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(e.unavailable)throw Error('market_unavailable');return session.load(e,r,{signal})},signal,previous,concurrency:4,onRow:row=>{
     processed++;if(row.hit===true)matched++;if(row.hit===null)unknown++;
     next[row.market.id]={hit:row.hit};
-    const item=mk('article',''),title=mk('button',row.market.coin,()=>openMarket(row.market.coin)),state=mk('span',row.hit===true?l('Matched','符合','符合'):row.hit===false?l('Not matched','不符合','不符合'):l('Unknown','未知','未知'));
+    const item=mk('article',''),title=mk('button',(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin),()=>openMarket(row.market.coin)),state=mk('span',row.hit===true?l('Matched','符合','符合'):row.hit===false?l('Not matched','不符合','不符合'):l('Unknown','未知','未知'));
     title.disabled=row.market.id.startsWith('unavailable:');
     const detail=mk('details',''),summary=mk('summary',l('Evidence','證據','证据')),pre=mk('pre',JSON.stringify({state:row.state,time:row.time,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2));detail.append(summary,pre);
     const watch=mk('button','＋',()=>addWatch(row.market.coin));watch.title=l('Add to watchlist','加入自選','加入自选')+' '+row.market.coin;watch.setAttribute('aria-label',watch.title);watch.disabled=title.disabled;
@@ -85,7 +90,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
    if(!signal.aborted){listStates.set(key,next);while(listStates.size>30)listStates.delete(listStates.keys().next().value)}
   }catch(e){status.textContent=e.message}finally{controller=null;$('v3-panel-run').disabled=!lists.length;$('v3-panel-refresh').disabled=false;select.disabled=false;$('v3-panel-stop').disabled=true}
  }
- const inlineLabels={'v3-panel-edit-inline':l('Edit here','就地編輯','就地编辑'),'v3-panel-name-label':l('List name','清單名稱','列表名称'),'v3-panel-all-label':l('All native markets','全部原生市場','全部原生市场'),'v3-panel-coins-label':l('Contracts','標的','标的'),'v3-panel-save-inline':l('Save list','儲存清單','保存列表'),'v3-panel-draft-inline':l('Save reminder draft','儲存提醒草稿','保存提醒草稿'),'v3-panel-new-inline':l('New','新增','新建'),'v3-panel-close-inline':l('Close','關閉','关闭'),'v3-panel-monitor-title':l('Background monitoring','背景監控','后台监控')};
+ const inlineLabels={'v3-panel-edit-inline':l('Edit here','就地編輯','就地编辑'),'v3-panel-name-label':l('List name','清單名稱','列表名称'),'v3-panel-all-label':l('All in selected scope','所選範圍全部市場','所选范围全部市场'),'v3-panel-coins-label':l('Contracts','標的','标的'),'v3-panel-save-inline':l('Save list','儲存清單','保存列表'),'v3-panel-draft-inline':l('Save reminder draft','儲存提醒草稿','保存提醒草稿'),'v3-panel-new-inline':l('New','新增','新建'),'v3-panel-close-inline':l('Close','關閉','关闭'),'v3-panel-monitor-title':l('Background monitoring','背景監控','后台监控')};
  for(const [id,label] of Object.entries(inlineLabels))$(id).textContent=label;
  $('v3-panel-edit-inline').onclick=()=>{try{edit(lists.find(x=>x.id===select.value)??null)}catch(e){status.textContent=e.message}};
  $('v3-panel-new-inline').onclick=()=>edit(null);$('v3-panel-close-inline').onclick=closeEditor;$('v3-panel-all').onchange=()=>{$('v3-panel-coins').disabled=$('v3-panel-all').checked};

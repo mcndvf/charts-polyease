@@ -806,3 +806,5 @@ dialog#dialog.indicator-center-dialog>form{display:flex;flex-direction:column;mi
 @media(max-height:500px) and (pointer:coarse){
  .chart-welcome>div{padding:12px}
 }
+
+.shared-market-picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%;margin:4px 0}.shared-market-picker input,.shared-market-picker select{min-width:0;max-width:100%}.shared-market-picker small{flex-basis:100%}.shared-market-picker small:empty{display:none}

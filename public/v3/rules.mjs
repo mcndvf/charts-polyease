@@ -6,6 +6,11 @@ const finite=Number.isFinite;
 // Only scalar-series indicators can consume another indicator output. No synthetic OHLC.
 const scalarIndicators=new Set(['MA','SMA','EMA','WMA','RSI','ROC','BIAS','HMA']);
 const keys=(obj,allowed)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).every(k=>allowed.includes(k));
+export function requiresPerpetual(expression){
+ if(!expression||typeof expression!=='object')return false
+ if(expression.children)return expression.children.some(requiresPerpetual)
+ return [expression.left,expression.right,expression.upper].some(x=>['funding','openInterest','basis'].includes(x?.kind))
+}
 export function validateExpression(expression,{localContext=true}={}){
  let expressionNodes=0,operandNodes=0;const stack=new Set();
  function enter(x,depth,allowed){

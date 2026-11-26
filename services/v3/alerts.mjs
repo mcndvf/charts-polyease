@@ -1,7 +1,8 @@
+import {isSpotMarket} from '../../public/market.mjs';
 import {attachChartsTelegram} from './telegram.mjs'
 import {randomUUID,createHash} from 'node:crypto';
 import {stabilityFields} from '../../public/v3/stability.mjs';
-import {candleOnly,evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
+import {requiresPerpetual,candleOnly,evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
 import {indicatorParams,indicatorFields} from '../../public/indicators.mjs';
 import {requiredPeriods} from '../../public/v3/market-data.mjs';
 import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mjs';
@@ -50,10 +51,10 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  telegram,
  saveList(owner,body,now=Date.now()){
   const {id,revision,name,expression,universe}=body??{};
-  if(typeof name!=='string'||!name.trim()||Buffer.byteLength(name)>240||!Number.isSafeInteger(revision)||revision<0||!universe||!['native-all','explicit'].includes(universe.mode))throw Error('invalid_list');
-  if(universe.mode==='explicit'&&(!Array.isArray(universe.coins)||!universe.coins.length||universe.coins.length>16||new Set(universe.coins).size!==universe.coins.length||universe.coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c))))throw Error('invalid_coins');
+  if(typeof name!=='string'||!name.trim()||Buffer.byteLength(name)>240||!Number.isSafeInteger(revision)||revision<0||!universe||!['native-all','spot-all','perp-all','market-all','explicit'].includes(universe.mode))throw Error('invalid_list');
+  if(universe.mode==='explicit'&&(!Array.isArray(universe.coins)||!universe.coins.length||universe.coins.length>16||new Set(universe.coins).size!==universe.coins.length||universe.coins.some(c=>typeof c!=='string'||!(isSpotMarket(c)||/^[A-Za-z0-9._:-]{1,30}$/.test(c)))))throw Error('invalid_coins');
   validateRule({evaluationMode:'confirmed',expression},{localContext:true});
-  const scope=universe.mode==='native-all'?{mode:'native-all'}:{mode:'explicit',coins:universe.coins};
+  const scope=universe.mode==='explicit'?{mode:'explicit',coins:universe.coins}:{mode:universe.mode};
   if(revision===0){
    if(id!==undefined)throw Error('invalid_list');
    if(db.prepare('SELECT count(*) n FROM v3_lists WHERE owner=?').get(owner).n>=30)throw Error('list_limit');
@@ -70,7 +71,8 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  add(owner,body,now=Date.now()){
   validateRule(body?.rule,{allowProvisional,allowPine});const policy=normalizePolicy(body.policy,body.rule);
   const coins=body.coins;
-  if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c)))throw Error('invalid_coins');
+  if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!(isSpotMarket(c)||/^[A-Za-z0-9._:-]{1,30}$/.test(c))))throw Error('invalid_coins');
+  if(coins.some(isSpotMarket)&&requiresPerpetual(body.rule.expression))throw Error('derivatives_not_applicable_to_spot');
   if(db.prepare('SELECT count(*) n FROM v3_rules WHERE owner=?').get(owner).n>=20)throw Error('rule_limit');
   const view=freezeChartView(body.rule.view,coins);
   const id=randomUUID(),spec={id,revision:1,evaluationMode:body.rule.evaluationMode,expression:body.rule.expression,...(view?{view}:{})};
@@ -102,6 +104,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
    const current=db.prepare('SELECT * FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
    if(!current||current.revision!==revision){db.exec('COMMIT');return null}
    const mode=JSON.parse(current.spec).evaluationMode;
+   if(JSON.parse(current.coins).some(isSpotMarket)&&requiresPerpetual(expression))throw Error('derivatives_not_applicable_to_spot');
    validateRule({evaluationMode:mode,expression},{allowProvisional,allowPine});
    const view=freezeChartView(viewInput===undefined?JSON.parse(current.spec).view:viewInput,JSON.parse(current.coins));
    const next={id,revision:revision+1,evaluationMode:mode,expression,...(view?{view}:{})};
@@ -192,7 +195,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
 export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null,allowPine=false}={}){
  if(allowPine&&(!loadUniverse||!loader||marketFetcher))throw Error('Private Pine alerts require an explicit local source');
  if((loadUniverse&&!loader)||(!loadUniverse&&loader))throw Error('Provide both local data-source functions; no implicit network fallback');
- if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
+ if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{includeSpot:true,includeXYZ:true});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
  let running=false,closed=false;
  async function poll(){
   if(running||closed)return;running=true;

@@ -2,12 +2,14 @@ import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {comprehensiveReport} from './report.mjs';
 import {CURRENCIES,observations} from '../macro/data.mjs';
+import {mountMarketPicker,entryLabel} from '../market-picker.mjs';
 import {cryptoResearch} from './crypto.mjs';
 import {calculate,OPERATIONS} from './engine.mjs';
 import {loadStudy,runStudy,STUDY_OPERATIONS} from './study.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 const $=id=>document.getElementById(id);
 let study=null,studyResult=null,revision=0;
+const cryptoPicker=mountMarketPicker($('coin'));
 function studyTable(headers,rows){
  const table=document.createElement('table'),thead=document.createElement('thead'),tbody=document.createElement('tbody');
  const makeRow=(tag,values)=>{const row=document.createElement('tr');for(const v of values){const cell=document.createElement(tag);cell.textContent=v??'—';row.append(cell)}return row};
@@ -46,8 +48,9 @@ $('execute').onclick=async()=>{const op=$('op').value,c=$('currency').value,n=$(
   $('status').textContent=uiText('确定性计算完成；完整底层记录可导出');$('study-export').disabled=false;return;
  }
  if($('source').value==='crypto'){
-  const x=await cryptoResearch({coin:$('coin').value,period:$('period').value,n,op});
-  $('result').textContent=JSON.stringify(x.result,null,2);$('meta').textContent=x.source+' · '+x.period+' · '+x.retrievedAt+' · SHA-256 '+x.sha256+uiText(' · 排除进行中 ')+x.excludedOpen+' · '+x.semantics;
+  const selected=cryptoPicker.entries().find(e=>e.coin===$('coin').value);if(!selected)throw Error('Market unavailable');
+  const x=await cryptoResearch({coin:selected.coin,knownMarkets:new Set(cryptoPicker.entries().map(e=>e.coin)),period:$('period').value,n,op});
+  $('result').textContent=JSON.stringify(x.result,null,2);$('meta').textContent=entryLabel(selected)+' · '+x.source+' · '+x.period+' · '+x.retrievedAt+' · SHA-256 '+x.sha256+uiText(' · 排除进行中 ')+x.excludedOpen+' · '+x.semantics;
   $('status').textContent=uiText('确定性计算完成')+(x.result.count<n?uiText('（实际观察数不足）'):'');return;
  }
  const r=await fetch('/gateway/ecb/'+c,{signal:AbortSignal.timeout(20000)});if(!r.ok||r.headers.get('X-Source')!=='ECB statistics')throw Error(uiText('官方数据不可用'));

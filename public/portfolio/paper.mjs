@@ -1,6 +1,7 @@
 export const STARTING_CASH = 10_000
 export const MAX_FILLS = 1_000
 export const PAPER_KEY = 'charts-polyease.portfolio.paper.v1'
+import {isSpotMarket} from '../market.mjs'
 const symbolPattern = /^[A-Z0-9._:-]{1,120}$/
 const amountInRange = (value, min) => Number.isFinite(value) && value >= min && value <= 1e12
 
@@ -11,7 +12,7 @@ export function emptyPaper() {
 export function recordFill(state, input) {
   const { side, quantity: requestedQuantity, price, fee, time } = input
   const coin = typeof input.coin === 'string' ? input.coin.trim().toUpperCase() : ''
-  if (!symbolPattern.test(coin) || !['buy', 'sell'].includes(side) ||
+  if (!(isSpotMarket(coin)||symbolPattern.test(coin)) || !['buy', 'sell'].includes(side) ||
       !amountInRange(requestedQuantity, 1e-12) || !amountInRange(price, 1e-12) || !amountInRange(fee, 0) ||
       !Number.isSafeInteger(time) || time < 0 || time > 8.64e15) {
     throw new Error('Enter a valid asset, side, quantity, fill price and USD cost.')

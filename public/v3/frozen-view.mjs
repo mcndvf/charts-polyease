@@ -1,9 +1,10 @@
+import {isSpotMarket} from '../market.mjs';
 import {drawingOperand,drawingValue,periods} from './rules.mjs';
 import {validFrozenDrawingList} from '../workspace.mjs';
 const lineNames=new Set(['horizontalStraightLine','straightLine','rayLine','segment','horizontalRayLine','horizontalSegment']);
 export function freezeChartView(view,coins){
  if(view===null||view===undefined)return null;
- if(!view||typeof view!=='object'||Object.keys(view).some(k=>!['coin','period','drawings'].includes(k))||!Array.isArray(coins)||coins.length!==1||coins[0]!==view.coin||!/^[A-Za-z0-9._:-]{1,30}$/.test(view.coin)||!Object.hasOwn(periods,view.period)||!Array.isArray(view.drawings)||view.drawings.length>64||!validFrozenDrawingList(view.drawings)||new TextEncoder().encode(JSON.stringify(view)).length>12000)throw Error('invalid_frozen_chart_view');
+ if(!view||typeof view!=='object'||Object.keys(view).some(k=>!['coin','period','drawings'].includes(k))||!Array.isArray(coins)||coins.length!==1||coins[0]!==view.coin||!(isSpotMarket(view.coin)||/^[A-Za-z0-9._:-]{1,30}$/.test(view.coin))||!Object.hasOwn(periods,view.period)||!Array.isArray(view.drawings)||view.drawings.length>64||!validFrozenDrawingList(view.drawings)||new TextEncoder().encode(JSON.stringify(view)).length>12000)throw Error('invalid_frozen_chart_view');
  return structuredClone(view);
 }
 export function snapshotOverlays(rule,coin,period){

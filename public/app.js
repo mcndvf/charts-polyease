@@ -5,6 +5,7 @@ import {createParameterEditor,parameterText,validateParameterDraft} from './indi
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
+import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
@@ -780,7 +781,7 @@ function shareChart(i){
  const m=charts[i],p=state.panes[i]
  if(!m?.chart.getDataList().length){notice(uiText('请先加载图表行情'),true);return}
  try{
-  const title=(marketSource(p.coin)==='spot'?marketDisplay(p.coin):p.coin+' / USD')+' · '+periodLabel(p)+' · '+uiText(CHART_TYPES[p.chart.type])
+  const title=(marketSource(p.coin)==='spot'?marketDisplay(p.coin):p.coin+' / USD')+' · '+typeLabel(p.coin)+' · '+periodLabel(p)+' · '+uiText(CHART_TYPES[p.chart.type])
   const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}));const image=captureChart(m,{title,comparisons:comparisonLabels,palette:palette(),brand:document.querySelector('.charts-brand-icon')})
   const file=chartShareFile(image.canvas,'PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png')
   const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+SHARE_URL
@@ -1833,18 +1834,18 @@ function openComparisonPicker(i=active){
  basis.value=pane.comparisonView?.basis??'visible';basis.id='compare-basis';anchor.type='datetime-local';anchor.id='compare-anchor';anchor.title='UTC';if(pane.comparisonView?.anchor!==null&&pane.comparisonView?.anchor!==undefined)anchor.value=utc(pane.comparisonView.anchor).slice(0,16)
  baseLabel.append(uiText('基准时间 UTC（空白为首次共同蜡烛）')+' ',anchor)
  const modeLabel=document.createElement('label'),basisLabel=document.createElement('label'),applyLabel=document.createElement('label'),applyExisting=document.createElement('input');applyExisting.type='checkbox';applyExisting.setAttribute('aria-label',uiText('同时应用到已有比较币种'));applyLabel.append(applyExisting,uiText('同时应用到已有比较币种'));applyLabel.hidden=!(pane.compares??[]).length;modeLabel.append(uiText('模式')+' ',mode);basisLabel.append(uiText('比较基准')+' ',basis)
- let compareCategory='all'
- const filters=marketFilters(key=>{compareCategory=key;paint()})
+ let compareCategory='all',compareType='all'
+ const filters=marketFilters(key=>{compareCategory=key;paint()});const typeFilter=marketTypeControl(key=>{compareType=key;paint()})
  const limit=MAX_COMPARISONS-(pane.compares??[]).length
  const update=()=>{summary.textContent=uiText('已选择')+' '+chosen.size+' / '+Math.max(0,limit);$('confirm').textContent=chosen.size?uiText('添加比较币种')+' ('+chosen.size+')':uiText('应用设置');const group=['percentage','index'].includes(mode.value);basisLabel.hidden=!group;baseLabel.hidden=!group||basis.value!=='fixed'}
  const paint=()=>{
-  const ordered=searchMarkets(catalogEntries(),{query:search.value,category:compareCategory,favorites:state.watch,recent:recentComparisons,exclude:[pane.coin,...(pane.compares??[]).map(c=>c.coin)]}).map(e=>e.coin)
+  const ordered=searchMarkets(catalogEntries(),{query:search.value,category:compareCategory,type:compareType,favorites:state.watch,recent:recentComparisons,exclude:[pane.coin,...(pane.compares??[]).map(c=>c.coin)]}).map(e=>e.coin)
   list.replaceChildren(...ordered.map(coin=>{const l=document.createElement('label'),c=document.createElement('input'),text=document.createElement('span');c.type='checkbox';c.checked=chosen.has(coin);c.dataset.compareCoin=coin;c.setAttribute('aria-label',coin);text.append(marketRowContent(coin),marketVolume(coin));c.onchange=()=>{if(c.checked&&chosen.size>=limit){c.checked=false;notice(uiText('最多9个比较币种'),true);return}c.checked?chosen.add(coin):chosen.delete(coin);update()};l.append(c,text);return l}))
   update()
  }
  for(const c of pane.compares??[]){const row=document.createElement('div'),name=document.createElement('button'),toggle=document.createElement('button'),del=document.createElement('button');row.className='comparison-manage-row';name.type=toggle.type=del.type='button';name.textContent=comparisonLabel(c);name.style.borderLeft='4px solid '+c.color;name.onclick=()=>{switchComparisonDialog(()=>editComparison(i,c))};toggle.textContent=uiText(c.visible===false?'显示':'隐藏');toggle.onclick=()=>{setComparisonVisibility(m,c,c.visible===false);toggle.textContent=uiText(c.visible===false?'显示':'隐藏')};del.textContent='×';del.title=uiText('移除比较市场')+' '+comparisonLabel(c);del.setAttribute('aria-label',del.title);del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(x=>x!==c);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};row.append(name,toggle,del);existing.append(row)}
  const advanced=document.createElement('button');advanced.id='compare-advanced';advanced.type='button';advanced.textContent=uiText('高级比较设置 / 本地行情');advanced.onclick=()=>{switchComparisonDialog(()=>{selectPane(i);openAdvancedComparison()})}
- wrap.append(existing,search,filters,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
+ wrap.append(existing,search,typeFilter,filters,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
  showDialog(uiText('添加比较币种'),wrap,()=>{
   if(state.panes[i]!==pane)return
   const group=['percentage','index'].includes(mode.value),t=anchor.value?Date.parse(anchor.value+'Z'):null
@@ -1918,14 +1919,14 @@ $('indicator-templates').onclick=()=>namedDialog('indicatorTemplates',uiText('�
 function openMarketSearch({watch=false,initial=''}={}){
  const pane=state.panes[active],index=active,wrap=document.createElement('div'),input=document.createElement('input'),list=document.createElement('div'),status=document.createElement('div')
  wrap.className='market-picker';input.type='search';input.setAttribute('aria-label',uiText('搜索市场'));input.placeholder=uiText('搜索代码、公司名称或中文名称');input.value=initial;input.autocomplete='off';list.className='market-results';status.className='market-search-status';status.setAttribute('aria-live','polite')
- let category='all',highlight=0,results=[]
+ let category='all',type='all',highlight=0,results=[]
  const choose=coin=>{if(watch){if(!state.watch.includes(coin)){state.watch.push(coin);persist();watchRender()}paint();return}
   if(state.panes[index]!==pane)return
   $('dialog').close('cancel');selectPane(index);changeCoin(coin)
  }
  const toggle=coin=>{const pos=list.scrollTop;state.watch=state.watch.includes(coin)?state.watch.filter(c=>c!==coin):[...state.watch,coin];persist();watchRender();paint();list.scrollTop=pos}
  function paint(){
-  results=searchMarkets(catalogEntries(),{query:input.value,category,favorites:state.watch,recent:recentMarkets})
+  results=searchMarkets(catalogEntries(),{query:input.value,category,type,favorites:state.watch,recent:recentMarkets})
   highlight=Math.min(highlight,Math.max(0,results.length-1));list.replaceChildren()
   for(const [i,e] of results.entries()){
    const row=document.createElement('div');row.className='market-result';row.classList.toggle('market-highlight',i===highlight);row.dataset.coin=e.coin
@@ -1938,7 +1939,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  const filters=marketFilters(key=>{category=key;highlight=0;paint()})
  input.oninput=()=>{highlight=0;paint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(results[highlight])choose(results[highlight].coin)}}
- wrap.append(input,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
+ wrap.append(input,marketTypeControl(key=>{type=key;highlight=0;paint()}),filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
  paint();input.focus();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}
 }
 $('symbol-search').onclick=()=>openMarketSearch()
@@ -2685,11 +2686,11 @@ $('file').onchange = async event => {
     const label = document.createElement('label')
     label.textContent = token
     const select = document.createElement('select')
-    const candidates = importCandidates(token, known)
+    const candidates = importCandidates(token, known, catalogEntries())
     select.add(new Option(candidates.length ? uiText('跳过 · 请选择映射') : uiText('跳过 · 无可用市场'), ''))
     for (const candidate of candidates) {
       const prefix = candidate.match === 'alias' ? uiText('近似映射 · ') : ''
-      select.add(new Option(prefix + market(candidate.coin).id, candidate.coin))
+      select.add(new Option(prefix + marketDisplay(candidate.coin)+' · '+typeLabel(candidate.coin)+' · '+market(candidate.coin).id, candidate.coin))
     }
     label.append(select)
     wrap.append(label)
@@ -2775,10 +2776,10 @@ document.getElementById("alert-link")?.addEventListener("click", event => {
 // A scanner result opens a live chart, never substitutes live data for a frozen event.
 async function openScannerMarket(){
  const coin=new URLSearchParams(location.hash.slice(1)).get('v3Market');
- if(!coin||!/^[A-Za-z0-9._:-]{1,30}$/.test(coin))return;
+ if(!coin||!(/^[A-Za-z0-9._:-]{1,30}$/.test(coin)||marketSource(coin)==='spot'))return;
  try{
-  const meta=await api({type:'meta'});
-  if(!meta.universe?.some(x=>x.name===coin&&!x.isDelisted))throw Error('Market unavailable');
+  if(marketSource(coin)===''){const meta=await api({type:'meta'});if(!meta.universe?.some(x=>x.name===coin&&!x.isDelisted))throw Error('Market unavailable')}
+  else {await loadMarketCatalog();if(!marketCatalog.has(coin))throw Error('Market unavailable')}
   known.add(coin);changeCoin(coin);
  }catch(e){notice(uiText('标的列表获取失败：')+e.message,true)}
 }

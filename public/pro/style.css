@@ -115,3 +115,5 @@ meter::-webkit-meter-bar { background: #28343e; border: 0; border-radius: 2px; }
 .footprint-panel{margin-top:15px}.footprint-panel tfoot{border-top:1px solid var(--line);background:#202730}.footprint-panel label{font-size:.8rem;color:var(--muted)}
 
 .locale-selector{display:inline-flex;align-items:center;margin:8px;max-width:100%}.locale-selector select{font:inherit;max-width:100%}
+
+.shared-market-picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%;margin:4px 0}.shared-market-picker input,.shared-market-picker select{min-width:0;max-width:100%}.shared-market-picker small{flex-basis:100%}.shared-market-picker small:empty{display:none}

@@ -1,3 +1,4 @@
+import {market,isSpotMarket} from '../../public/market.mjs';
 import {normalizeCondition,conditionSeries,conditionResults,conditionsHit} from '../../public/conditions.mjs';
 import {DatabaseSync} from "node:sqlite";
 import {indicatorDefinitions,indicatorParams,indicatorFields} from "../../public/indicators.mjs";
@@ -11,12 +12,12 @@ export function openStore(path){
 }
 export function validateRule(c){
  const periods=["1m","5m","15m","1h","4h","1d","1w"];
- if(!c||!(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,40}$/).test(c.coin)||!periods.includes(c.period)||!(c.indicator==="close"||Object.hasOwn(indicatorDefinitions,c.indicator))||!["gte","lte","crossUp","crossDown"].includes(c.op)||!Number.isFinite(c.threshold))throw Error("Invalid rule");
+ if(!c||!(isSpotMarket(c.coin)||(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,40}$/).test(c.coin))||!periods.includes(c.period)||!(c.indicator==="close"||Object.hasOwn(indicatorDefinitions,c.indicator))||!["gte","lte","crossUp","crossDown"].includes(c.op)||!Number.isFinite(c.threshold))throw Error("Invalid rule");
  if(c.indicator!=="close"&&(!Array.isArray(c.params)||c.params.length>8||!c.params.every(x=>Number.isFinite(x)&&x>=0&&x<=500)))throw Error("Invalid indicator parameters");
  const field=c.indicator==="close"?"close":c.field;
  if(c.indicator!=="close")indicatorParams(c.indicator,c.params);
  if(!indicatorFields(c.indicator,c.params).includes(field))throw Error("Invalid field for selected indicator");
- const result={coin:c.coin,period:c.period,indicator:c.indicator,params:c.indicator==="close"?[]:c.params,field,op:c.op,threshold:c.threshold,source:"Hyperliquid",market:"PERP",priceType:"TRADE",trigger:"closed_bar"};
+ const result={coin:c.coin,period:c.period,indicator:c.indicator,params:c.indicator==="close"?[]:c.params,field,op:c.op,threshold:c.threshold,source:"Hyperliquid",market:market(c.coin).type,priceType:"TRADE",trigger:"closed_bar"};
  if(c.extraConditions!==undefined){
   if(!Array.isArray(c.extraConditions)||c.extraConditions.length<1||c.extraConditions.length>4||!['all','any'].includes(c.combine))throw Error('Invalid compound rule');
   result.extraConditions=c.extraConditions.map(x=>normalizeCondition(x));result.combine=c.combine;
@@ -37,7 +38,7 @@ export function processSeries(db,{coin,period,rows,interval,now,engineVersion,ca
     const details=conditionResults(closed,conditions,series,i,interval),{value,previousValue}=details[0];
     if(!conditionsHit(details,c.combine??'all'))continue;
     const inputs=closed.slice(0,i+1),raw=JSON.stringify(inputs),digest=createHash("sha256").update(raw).digest("hex"),id=rule.id+":"+bar.timestamp;
-    const evidence={rule:c,sourceIdentity:"HYPERLIQUID:PERP:"+coin+":USD:TRADE",barTimestamp:bar.timestamp,closedAt:bar.closeTime,observedAt:now,late:now-bar.closeTime>interval,value,previousValue,...(c.extraConditions?{conditionResults:details}:{}),engineVersion,inputSha256:digest,inputRows:inputs,historyCompleteness:"observed_only"};
+    const evidence={rule:c,sourceIdentity:market(coin).id,barTimestamp:bar.timestamp,closedAt:bar.closeTime,observedAt:now,late:now-bar.closeTime>interval,value,previousValue,...(c.extraConditions?{conditionResults:details}:{}),engineVersion,inputSha256:digest,inputRows:inputs,historyCompleteness:"observed_only"};
     const insert=db.prepare("INSERT OR IGNORE INTO events(id,rule_id,bar_timestamp,evidence,created) VALUES(?,?,?,?,?)").run(id,rule.id,bar.timestamp,JSON.stringify(evidence),now);
     if(insert.changes){db.prepare("INSERT INTO outbox(event_id) VALUES(?)").run(id);results.push({id,evidence})}
    }

@@ -1,4 +1,5 @@
 import {marketTransport,marketFetch,sourceObservedAt} from '../market-transport.mjs';
+import {readSpotCatalog,readCatalog} from '../market-catalog.mjs';
 import {normalizeHistory,market} from '../market.mjs';
 import {periods} from './rules.mjs';
 export const endpoint='https://api.hyperliquid.xyz/info';
@@ -7,16 +8,27 @@ export async function info(body,fetcher=fetch){
  const r=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)},fetcher);
  if(!r.ok)throw Error('Hyperliquid HTTP '+r.status);const raw=await r.json();if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(r),enumerable:false});return raw;
 }
-export async function universe(fetcher=fetch){
+export async function universe(fetcher=fetch,{includeSpot=false,includeXYZ=false}={}){
  const raw=await info({type:'metaAndAssetCtxs'},fetcher);
  if(!Array.isArray(raw?.[0]?.universe)||!Array.isArray(raw[1])||raw[0].universe.length!==raw[1].length)throw Error('Invalid universe');
  const availableAt=Date.now(),observedAt=raw.sourceObservedAt??availableAt;
- return raw[0].universe.flatMap((x,i)=>{
+ const native=raw[0].universe.flatMap((x,i)=>{
  if(x.isDelisted)return [];
  const ctx=raw[1][i],v=ctx?.funding;
  const numeric=x=>typeof x==='string'&&x.trim()&&Number.isFinite(Number(x))?Number(x):null;
  return [{market:market(x.name),funding:numeric(v),openInterest:numeric(ctx?.openInterest),markPx:numeric(ctx?.markPx),oraclePx:numeric(ctx?.oraclePx),observedAt,availableAt}];
  });
+ const load=async dex=>{
+  const raw=await info(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:{type:'metaAndAssetCtxs',dex},fetcher)
+  const list=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex),observedAt=raw.sourceObservedAt??Date.now(),availableAt=Date.now()
+  const contexts=new Map(dex==='spot'?raw[1].map(c=>[c.coin,c]):raw[0].universe.map((e,i)=>[e.name,raw[1][i]]))
+  const number=x=>typeof x==='string'&&x.trim()&&Number.isFinite(Number(x))?Number(x):null
+  return list.map(e=>{const c=contexts.get(e.coin);return {market:{...market(e.coin),label:e.pair??e.coin},funding:dex==='spot'?null:number(c?.funding),openInterest:dex==='spot'?null:number(c?.openInterest),markPx:dex==='spot'?null:number(c?.markPx),oraclePx:dex==='spot'?null:number(c?.oraclePx),observedAt,availableAt}})
+ }
+ const sources=[...(includeSpot?['spot']:[]),...(includeXYZ?['xyz']:[])]
+ const extra=await Promise.allSettled(sources.map(load)),entries=native.concat(...extra.flatMap(r=>r.status==='fulfilled'?[r.value]:[]))
+ Object.defineProperty(entries,'failedSources',{value:sources.filter((_,i)=>extra[i].status==='rejected')})
+ return entries
 }
 export function requiredPeriods(expression,reference=null){
  if(expression?.op==='pineAlert')return reference===null?[expression.period]:[];

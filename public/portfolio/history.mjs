@@ -1,3 +1,4 @@
+import {isSpotMarket} from '../market.mjs'
 import { createSnapshot } from '../research.mjs'
 
 export const MAX_BARS = 5_000
@@ -33,6 +34,7 @@ export async function importHistory({ assets, capturedAt }, now = Date.now()) {
     try {
       const snapshot=await createSnapshot(asset, asset.rows, { capturedAt, source: 'file' })
       if(asset.funding===undefined)return snapshot
+      if(isSpotMarket(asset.coin))throw Error('Funding is not applicable to spot')
       // Explicit hourly settlement input, independently hashed and aligned to
       // the immutable elapsed OHLCV input. No guessed or forward-filled rates.
       if(asset.period!=='1h'||!Array.isArray(asset.funding)||asset.funding.length!==snapshot.rows.length)throw Error('Funding requires one explicit settlement per completed hourly bar')

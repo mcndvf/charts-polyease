@@ -38,3 +38,18 @@ test('spot catalog resolves exchange pair identities and preserves native symbol
  assert.equal(market('@703').type,'SPOT');assert.notEqual(market('@703').id,market('SPYX').id)
  assert.equal(importCandidates(market('@703').id,new Set(['@703']))[0].coin,'@703')
 })
+
+test('market-type and asset-category filters are independent and preserve equal tickers',()=>{
+ const spot=readSpotCatalog([{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'},{index:846,name:'SPYX',fullName:'Wrapped SP500 xStock'}],universe:[{name:'@10',tokens:[1,0]},{name:'@703',tokens:[846,0]}]},[{coin:'@10',dayNtlVlm:'10'},{coin:'@703',dayNtlVlm:'1'}]])
+ const list=[describeMarket('BTC'),describeMarket('xyz:SP500'),...spot]
+ assert.deepEqual(searchMarkets(list,{query:'BTC',type:'spot'}).map(e=>e.coin),['@10'])
+ assert.deepEqual(searchMarkets(list,{query:'BTC',type:'perp'}).map(e=>e.coin),['BTC'])
+ assert.deepEqual(searchMarkets(list,{type:'spot',category:'etf'}).map(e=>e.coin),['@703'])
+})
+
+test('spot pair import never silently maps to same-name perpetual',()=>{
+ const known=new Set(['BTC','@10']),catalog=[{coin:'@10',pair:'BTC/USDC'}]
+ assert.deepEqual(importCandidates('BTC/USDC',known,catalog),[{coin:'@10',match:'canonical'}])
+ assert.deepEqual(importCandidates('BTC/USDC',known),[])
+ assert.deepEqual(importCandidates('HYPERLIQUID:PERP:@10:USD:TRADE',known),[])
+})

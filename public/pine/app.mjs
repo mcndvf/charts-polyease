@@ -59,7 +59,9 @@ async function run(fixture) {
     }
     lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?(result.observedReplay?'recorded updates only; no delivery':'historical replay only; no delivery'):'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
     if (result.execution === 'passed') {
+      const declaredType=/^HYPERLIQUID:(SPOT|PERP):/.exec(result.data.symbol)?.[1];
       const lines = [
+        ...(declaredType?[uiText('Market type')+': '+uiText(declaredType==='SPOT'?'Spot':'Perpetuals')]:[]),
         uiFormat`Dataset: ${result.data.datasetId} · ${result.data.source}`,
         uiFormat`Symbol: ${result.data.symbol} · Pine timeframe: ${result.data.timeframe} · ${result.data.rows} bars`,
         `SHA-256: ${result.data.sha256}`,

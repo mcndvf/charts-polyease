@@ -1,3 +1,5 @@
+import {mountMarketPicker,typeLabel,entryLabel} from '../market-picker.mjs';
+import {isSpotMarket} from '../market.mjs';
 import {marketTransport} from '../market-transport.mjs';
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
@@ -15,6 +17,7 @@ const BOOK_LEVELS = 10;
 const $ = id => document.getElementById(id);
 const market = $('market');
 const button = $('connect');
+const picker=mountMarketPicker(market);
 
 let connection = null;
 let connectionNote = uiText('Connect to open the public market feed directly from this browser.');
@@ -78,7 +81,7 @@ function send(session, message) {
 
 let resolvingTransport=false;
 async function connect() {
-  if(resolvingTransport)return;resolvingTransport=true;
+  if(resolvingTransport||!market.value)return;resolvingTransport=true;
   let socket;
   try {
     const transport=await marketTransport();socket = new WebSocket(transport.ws);
@@ -97,7 +100,7 @@ async function connect() {
   tradeSample = null;
   socket.addEventListener('open', () => {
     if (connection !== session || session.ending) return;
-    for (const type of FEEDS) {
+    for (const type of FEEDS.filter(f=>!isSpotMarket(session.coin)||f!=='activeAssetCtx')) {
       if (!send(session, { method: 'subscribe', subscription: { type, coin: session.coin } })) return;
     }
     const now = Date.now();
@@ -207,10 +210,10 @@ function renderConnection(connected) {
   const state = ending ? 'waiting' : connected ? 'live' : connection ? 'waiting' : connectionError ? 'error' : 'idle';
   const label = ending ? 'Closing' : connected ? 'Connected' : connection ? 'Connecting' : 'Disconnected';
   status('connection-status', state, uiText(label));
-  text($('connection-note'), ending?.note ?? (connected ? uiFormat`Public ${tradeWindow.coin}-PERP feeds are open.` :
+  text($('connection-note'), ending?.note ?? (connected ? (picker.entries().find(e=>e.coin===tradeWindow.coin)?entryLabel(picker.entries().find(e=>e.coin===tradeWindow.coin)):tradeWindow.coin+' · '+typeLabel(tradeWindow.coin)) :
     connection ? uiText('Opening the Hyperliquid market socket…') : connectionNote));
-  market.disabled = connection !== null;
-  button.disabled = Boolean(ending);
+  for(const el of picker.wrap.querySelectorAll('input,select'))el.disabled=connection!==null;
+  button.disabled = Boolean(ending)||(!connection&&!market.value);
   button.dataset.active = String(connection !== null);
   text(button, uiText(ending ? 'Closing…' : connected ? 'Disconnect' : connection ? 'Cancel' : 'Connect'));
 }
@@ -371,7 +374,8 @@ function render() {
   flushTrades(now);
   const connected = connection !== null && connection.subscribed !== null && !connection.ending;
   renderConnection(connected);
-  renderFeed('context-status', 'activeAssetCtx', context, connected, now, 30_000);
+  $('context-title').closest('section').hidden=isSpotMarket(tradeWindow.coin);
+  if(!isSpotMarket(tradeWindow.coin))renderFeed('context-status', 'activeAssetCtx', context, connected, now, 30_000);
   renderFeed('book-status', 'l2Book', book, connected, now, 20_000);
   renderFeed('trades-status', 'trades', tradeSample ?? lastTrade, connected, now, 30_000);
   renderContext();

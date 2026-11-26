@@ -2,3 +2,5 @@
 .condition-editor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid GrayText;padding:8px 0}.operand-editor{display:flex;flex-wrap:wrap;gap:4px}.operand-editor input{max-width:110px}textarea{box-sizing:border-box;font:13px monospace;max-width:100%}[hidden]{display:none!important}
 
 .v3-expression-node{min-width:0;border-left:2px solid GrayText;padding:5px;margin:4px 0}.v3-expression-node>div{min-width:0}.operand-editor{border:1px solid GrayText;padding:5px;margin:4px 0;align-items:flex-start}.operand-editor>div{min-width:0;max-width:100%}.operand-editor code{overflow-wrap:anywhere;white-space:pre-wrap}.operand-editor label{display:inline-flex;margin:4px}.nested-source{min-width:0}.v3-expression-node select{max-width:100%}
+
+.shared-market-picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%;margin:4px 0}.shared-market-picker input,.shared-market-picker select{min-width:0;max-width:100%}.shared-market-picker small{flex-basis:100%}.shared-market-picker small:empty{display:none}

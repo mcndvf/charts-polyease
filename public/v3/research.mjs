@@ -160,9 +160,12 @@ export function compareStrategyWindows(entryRule,inputs,times,period,settings,{w
 // Freeze exact input bytes, rule and parameters; hash results independently.
 // Hashes prove reproducibility of supplied data, not provider authenticity.
 const digest=async text=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+import {isSpotMarket} from '../market.mjs';
 export async function researchReport(raw,rule,{cutoff=null,simulation=null,validation=null}={}){
  if(typeof raw!=='string'||raw.length>16000000)throw Error('Invalid research file');
- const data=JSON.parse(raw),replay=replayObservedRule(rule,data.inputs,data.evaluationTimes),bars=data.inputs.bars?.[data.outcomePeriod]??[];
+ const data=JSON.parse(raw),identity=data.asset??data.inputs?.asset;
+ if(simulation?.side==='short'&&isSpotMarket(identity))throw Error('Spot short simulation requires a margin model; not supported');
+ const replay=replayObservedRule(rule,data.inputs,data.evaluationTimes),bars=data.inputs.bars?.[data.outcomePeriod]??[];
  const parameters={cutoff,simulation,...(validation?{validation}:{})};
  if(validation&&!simulation?.exitExpression)throw Error('Validation requires independent exit strategy');
  const result=simulation===null?compareObservedWindows(replay,bars,data.outcomePeriod,{cutoff}):simulation.exitExpression?simulateObservedStrategy(rule,data.inputs,data.evaluationTimes,data.outcomePeriod,simulation):simulateSignals(replay.events,bars,data.outcomePeriod,simulation);

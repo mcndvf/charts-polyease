@@ -22,6 +22,7 @@ function validateSettings({ capital, trainBars, testBars, feeBps, slippageBps, s
   }
 }
 
+import {isSpotMarket} from '../market.mjs'
 function simulateSleeve(rows, settings, initialCash, { start, end }, averages, strategy, funding) {
   const feeRate = settings.feeBps / 10_000
   const slippage = settings.slippageBps / 10_000
@@ -132,7 +133,7 @@ function evaluate(history, settings, window, candidate) {
     const averages = candidate && calculateIndicator(sample, candidate.strategy, ['SMA','EMA'].includes(candidate.strategy)?candidate.parameters:[candidate.parameters[1]], history.interval)
     let sleeve
     try {
-      sleeve = simulateSleeve(sample, settings, allocation, range, averages, candidate?.strategy,settings.fundingMode==='hourly'?funding.slice(warmupStart,window.end):undefined)
+      sleeve = simulateSleeve(sample, settings, allocation, range, averages, candidate?.strategy,settings.fundingMode==='hourly'&&!isSpotMarket(coin)?funding.slice(warmupStart,window.end):undefined)
     } catch (error) {
       throw new Error(`${coin}: ${error.message}`, { cause: error })
     }
@@ -162,7 +163,7 @@ function continuousOos(history,settings,selections){
      for(let i=a;i<b;i++)signals[i]=strategySignal(c.strategy,values[i-w-1],values[i-w],rows[i]);
     }
    }
-   const {equity:values,...account}=simulateSleeve(rows,settings,allocation,{start,end},signals,signals?i=>signals[i]:undefined,settings.fundingMode==='hourly'?funding:undefined);
+   const {equity:values,...account}=simulateSleeve(rows,settings,allocation,{start,end},signals,signals?i=>signals[i]:undefined,settings.fundingMode==='hourly'&&!isSpotMarket(coin)?funding:undefined);
    values.forEach((v,i)=>equity[i]+=v);
    return {coin,...summarize(values,allocation),...account};
   });
@@ -177,7 +178,7 @@ export function runWalkForward(history, settings) {
   if(settings.continuous!==undefined&&typeof settings.continuous!=='boolean')throw Error('Invalid continuous mode');
   const fundingMode=settings.fundingMode??'off'
   if(!['off','hourly'].includes(fundingMode))throw Error('Invalid funding mode')
-  if(fundingMode==='hourly'&&(history.interval!==3600000||history.assets.some(a=>!a.fundingSha256||a.funding?.length!==a.rows.length||a.funding.some((f,i)=>f.timestamp!==a.rows[i].timestamp||!Number.isFinite(f.rate)||Math.abs(f.rate)>1||!Number.isFinite(f.markPrice)||f.markPrice<=0))))throw Error('Complete explicit hourly funding history is required for every asset')
+  if(fundingMode==='hourly'&&(history.interval!==3600000||history.assets.some(a=>!isSpotMarket(a.coin)&&(!a.fundingSha256||a.funding?.length!==a.rows.length||a.funding.some((f,i)=>f.timestamp!==a.rows[i].timestamp||!Number.isFinite(f.rate)||Math.abs(f.rate)>1||!Number.isFinite(f.markPrice)||f.markPrice<=0)))))throw Error('Complete explicit hourly funding history is required for every perpetual asset')
   const { trainBars, testBars, strategyFamily = 'SMA' } = settings
   const candidates = candidatesFor(strategyFamily)
   const foldCount = Math.floor((history.length - WARMUP_BARS - trainBars) / testBars)

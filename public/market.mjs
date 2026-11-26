@@ -16,7 +16,7 @@ export function seriesKey({ coin, period }) {
   return `${market(coin).id}|${period}`
 }
 
-export function importCandidates(token, known) {
+export function importCandidates(token, known, catalog=[]) {
   // Canonical IDs preserve the exchange symbol, including a possible namespace.
   if (/^HYPERLIQUID:SPOT:.*:TRADE$/i.test(token)) {
     const exact=token.slice('HYPERLIQUID:SPOT:'.length,-':TRADE'.length)
@@ -24,7 +24,7 @@ export function importCandidates(token, known) {
   }
   if (/^HYPERLIQUID:PERP:.*:USD:TRADE$/i.test(token)) {
     const exact = token.slice('HYPERLIQUID:PERP:'.length, -':USD:TRADE'.length)
-    return known.has(exact) ? [{ coin: exact, match: 'canonical' }] : []
+    return !isSpotMarket(exact)&&known.has(exact) ? [{ coin: exact, match: 'canonical' }] : []
   }
 
   const suggestions = new Map()
@@ -36,6 +36,8 @@ export function importCandidates(token, known) {
     }
   }
   add(token, 'symbol')
+  for(const entry of catalog)if(isSpotMarket(entry.coin)&&known.has(entry.coin)&&entry.pair?.toUpperCase()===token.toUpperCase())suggestions.set(entry.coin,{coin:entry.coin,match:'canonical'})
+  if(token.includes('/')&&!/(?:\.P|-PERP)$/i.test(token))return [...suggestions.values()]
   const alias = token.slice(token.lastIndexOf(':') + 1).replace(/(?:\.P|-PERP)$/i, '')
   if (alias !== token) add(alias, 'alias')
   const base = alias.match(/^(.+?)[-_/]?(?:USDT|USDC|USD)$/i)

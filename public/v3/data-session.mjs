@@ -31,13 +31,13 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
  }
  return {fetcher:limited,stats};
 }
-export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000,sharedGateway=false}={}){
+export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000,sharedGateway=false,includeSpot=false,includeXYZ=false}={}){
  const rate=createWeightedFetcher({fetcher,now,budget,sleep,sharedGateway}),series=new Map(),inflight=new Map();
  let contexts=null,contextRequest=null;
  const stats={cacheHits:0,fullLoads:0,incrementalLoads:0,revisions:0,streamElapsed:0,streamForming:0,streamRejected:0};
  async function markets(force=false,signal){
   if(!force&&contexts&&now()-contexts.at<120000)return contexts.entries;
-  if(!contextRequest)contextRequest=universe((url,opts)=>rate.fetcher(url,{...opts,signal})).then(entries=>{const byId=new Map();for(const e of entries)if(!byId.has(e.market.id))byId.set(e.market.id,e);contexts={at:now(),entries,byId};return entries}).finally(()=>{contextRequest=null});
+  if(!contextRequest)contextRequest=universe((url,opts)=>rate.fetcher(url,{...opts,signal}),{includeSpot,includeXYZ}).then(entries=>{const byId=new Map();for(const e of entries)if(!byId.has(e.market.id))byId.set(e.market.id,e);contexts={at:now(),entries,byId};return entries}).finally(()=>{contextRequest=null});
   return contextRequest;
  }
  async function candles(coin,period,{signal,includeProvisional=false}={}){

@@ -123,7 +123,7 @@ export function initResearch(app) {
   }
   function updateResults() {
     $('snapshot').replaceChildren(...[...snapshots.values()].map(({ id, metadata }) =>
-      new Option(`${metadata.market.coin} · ${metadata.period} · ${utc(metadata.lastClose)} · ${id.slice(0, 8)}`, id)))
+      new Option(`${metadata.market.coin} · ${metadata.market.type} · ${metadata.period} · ${utc(metadata.lastClose)} · ${id.slice(0, 8)}`, id)))
     const all=[...snapshots.values()]
     const {matches,missing,total,engineVersion,coverage}=screenCombined(all,screenSettings,extras,combine)
     const byId=new Map(screenSnapshots(all).map(r=>[r.id,r]))

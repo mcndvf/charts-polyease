@@ -227,3 +227,12 @@ test('continuous OOS carries boundary signal and holdings; independent windows u
  const future=runWalkForward(await history(revised),{...settings,continuous:true});
  assert.deepEqual(future.selections[0],r.selections[0]);assert.deepEqual(future.continuous.strategy.equity.slice(0,4),r.continuous.strategy.equity.slice(0,4));
 });
+
+test('mixed spot/perpetual history charges funding only to the perpetual sleeve',async()=>{
+ const rows=makeBars(testStart+8),data=inputs(rows,rows);data.assets[0].coin='@703';data.assets[1].coin='BTC';
+ data.assets[1].funding=rows.map(r=>({timestamp:r.timestamp,rate:0.001,markPrice:r.close}))
+ const h=alignHistory(await importHistory(data)),result=runWalkForward(h,{...settings,fundingMode:'hourly'})
+ assert.equal(h.assets[0].metadata.market.type,'SPOT');assert.equal(h.assets[1].metadata.market.type,'PERP')
+ assert.equal(result.folds[0].benchmark.assets[0].fundingPnl,undefined);assert.ok(result.folds[0].benchmark.assets[1].fundingPnl<0)
+ data.assets[0].funding=data.assets[1].funding;await assert.rejects(importHistory(data),/not applicable to spot/)
+})

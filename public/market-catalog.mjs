@@ -46,10 +46,10 @@ export function readSpotCatalog(raw){
  })
 }
 const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')
-export function searchMarkets(entries,{query='',category='all',favorites=[],recent=[],exclude=[]}={}){
+export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[]}={}){
  const q=norm(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
-  if(omit.has(e.coin)||category!=='all'&&e.category!==category)return []
+  if(omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)?'spot':'perp')||category!=='all'&&e.category!==category)return []
   const full=norm(e.coin),ticker=norm(e.ticker),names=e.names.map(norm)
   let rank=!q?0:full===q?0:ticker===q?1:names.includes(q)?2:ticker.startsWith(q)?3:full.startsWith(q)||names.some(n=>n.startsWith(q))?4:[full,...names].some(n=>n.includes(q))?5:99
   if(rank===99)return []
