@@ -560,3 +560,50 @@ test('third-party historical varip, guarded runtime.error and advanced entry-onl
  assert.throws(()=>evaluateMitIndicator('//@version=6\nindicator("Varip")\nvarip int n=0\nn += 1\nplot(n)',rows,{interval:60000,now:rows.at(-1).openTime}),/elapsed historical bars/)
  assert.throws(()=>vals('if bar_index>=0\n    runtime.error("guard fired")\nplot(close)'),/guard fired/)
 })
+
+test('lower timeframe scalar, intrabar arrays and tuple arrays use only observed elapsed bars',async()=>{
+ const base={datasetId:'base',source:'controlled',symbol:'BTC',timeframe:'5',rows:Array.from({length:4},(_,i)=>({timestamp:i*300000,open:10,high:50,low:1,close:15,volume:5}))}
+ const context={datasetId:'lower',source:'controlled',symbol:'BTC',timeframe:'1',rows:Array.from({length:11},(_,i)=>({timestamp:(i+2)*60000,open:i+10,high:i+12,low:i+9,close:i+11,volume:1}))}
+ for(const v of [5,6]){
+  const source='//@version='+v+'\nindicator("Lower")\nplot(request.security(syminfo.tickerid,"1",close))\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.size())\nplot(array.sum(a))\n[o,h]=request.security_lower_tf(syminfo.tickerid,"1",[open,high])\nplot(array.avg(o))\nplot(array.max(h))'
+  const run=(rows,contexts=[context])=>runMitIndicator({source,dataset:JSON.stringify({...base,rows,contexts}),mode:'indicator'})
+  const r=await run(base.rows);assert.equal(r.execution,'passed',r.error)
+  near(r.plots[0].points.map(p=>p.value),[13,18,21,null])
+  near(r.plots[1].points.map(p=>p.value),[3,5,3,0])
+  near(r.plots[2].points.map(p=>p.value),[36,80,60,null])
+  near(r.plots[3].points.map(p=>p.value),[11,15,19,null])
+  near(r.plots[4].points.map(p=>p.value),[14,19,22,null])
+  for(let n=1;n<=base.rows.length;n++){const prefix=await run(base.rows.slice(0,n));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(prefix.plots,r.plots.map(p=>({...p,points:p.points.slice(0,n)})))}
+  assert.equal((await run(base.rows,[])).execution,'not run')
+  assert.equal((await run(base.rows,[{...context,timeframe:'5'}])).execution,'not run')
+  const bars=base.rows.map(r=>({...r,openTime:r.timestamp}))
+  const lower=context.rows.map(r=>({...r,openTime:r.timestamp}))
+  const partial=evaluateMitIndicator(source,bars,{interval:300000,now:650000,symbol:'BTC',contexts:[{symbol:'BTC',interval:60000,candles:lower}]})
+  near(partial.plots[0].points.map(p=>p.value),[13,18,null,null])
+  near(partial.plots[1].points.map(p=>p.value),[3,5,0,0])
+ }
+})
+
+test('guarded array reads and for-in traversal preserve per-bar bounds and causal state',()=>{
+ const code='a=array.from(close,open)\nfloat total=0\nfor [i,v] in a\n    total += (i+1)*v\nplot(total)\nplot(a.size()>0?a.get(0):na)\nempty=array.new_float(0)\nplot(empty.size()>0?empty.first():na)\nplot(ta.change(close))'
+ for(const v of [5,6]){
+  const full=vals(code,rows,v)
+  near(full[0],rows.map(r=>r.close+2*r.open));near(full[1],rows.map(r=>r.close));near(full[2],rows.map(()=>null));near(full[3],[null,2,-1,4,-1,6])
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),v),full.map(a=>a.slice(0,n)))
+ }
+ assert.throws(()=>vals('a=array.new_float(0)\nplot(true?a.get(0):na)'),/out of bounds/)
+ assert.throws(()=>vals('a=array.new_float(129,1)\nfloat total=0\nfor v in a\n    total+=v\nplot(total)'),/Loop iteration budget/)
+})
+
+test('context requests recompute named immutable source definitions in the requested timeframe',()=>{
+ const bars=Array.from({length:10},(_,i)=>({openTime:i*60000,open:i+10,high:i+12,low:i+9,close:i+11,volume:1}))
+ const source='//@version=6\nindicator("Context source")\nn=input.int(2)\ns=input.source(close)\nchange=ta.change(s)\nsmoothed=ta.sma(change,n)\nplot(request.security(syminfo.tickerid,"5",smoothed))'
+ const long=Array.from({length:20},(_,i)=>({openTime:i*60000,open:i+10,high:i+12,low:i+9,close:i+11,volume:1}))
+ const r=evaluateMitIndicator(source,long,{interval:60000,now:20*60000})
+ near(r.plots[0].points.map(p=>p.value),[...Array(14).fill(null),...Array(6).fill(5)])
+ const base=[0,1].map(i=>({openTime:i*300000,open:10,high:40,low:1,close:20,volume:5}))
+ const lower='//@version=6\nindicator("Lower named")\nchange=ta.change(close)\na=request.security_lower_tf(syminfo.tickerid,"1",change)\nplot(array.sum(a))'
+ const out=evaluateMitIndicator(lower,base,{symbol:'BTC',interval:300000,now:600000,contexts:[{symbol:'BTC',interval:60000,candles:bars}]})
+ near(out.plots[0].points.map(p=>p.value),[4,5])
+ assert.throws(()=>evaluateMitIndicator(source.replace('change=ta.change(s)','var float change=0\nchange+=close'),long,{interval:60000,now:20*60000}))
+})

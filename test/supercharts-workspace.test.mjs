@@ -176,3 +176,11 @@ test('Pine workspace discovers bounded external native-market contexts and seria
  assert.equal(JSON.parse(result.dataset).contexts.length,2)
  assert.deepEqual(JSON.parse(result.dataset).contexts.map(x=>x.rows.length),[1,1])
 })
+
+test('Pine workspace subscribes to explicit same-symbol lower timeframe, not redundant higher context',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const known=new Set(['BTC','ETH'])
+ const source='//@version=6\nindicator("Lower")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(array.size(a))\nplot(request.security(syminfo.tickerid,"60",close))'
+ assert.deepEqual(pineContextSpecs(source,known,'BTC',300000),[{symbol:'HYPERLIQUID:PERP:BTC:USD:TRADE',coin:'BTC',period:'1m',interval:60000}])
+ assert.throws(()=>pineContextSpecs(source,known,'BTC',60000))
+})

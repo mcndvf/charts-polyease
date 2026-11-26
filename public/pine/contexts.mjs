@@ -17,16 +17,14 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval){
  }
  function walk(n){
   if(!n||typeof n!=='object')return
-  if(n.type==='CallExpression'&&member(n.callee)==='request.security'){
+  if(n.type==='CallExpression'&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
    if(n.arguments.length!==3)throw Error('Unsupported Pine request options')
    for(const symbol of read(n.arguments[0],'symbol'))for(const frame of read(n.arguments[1],'timeframe')){
-    if(symbol===null)continue
-    const period=frames[frame],coin=known.has(symbol)?symbol:[...known].find(c=>market(c).id===symbol)
-    if(!period||!coin||intervals[period]<baseInterval||intervals[period]%baseInterval)throw Error('Pine context unavailable: '+symbol+' '+frame)
-    // Same canonical symbol is calculated by the worker on the base bars.
-    if(symbol===market(baseCoin).id)continue
-    const key=JSON.stringify([symbol,period])
-    specs.set(key,{symbol,coin,period,interval:intervals[period]})
+    const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
+    if(!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval)throw Error('Pine context unavailable: '+resolved+' '+frame)
+    if(resolved===market(baseCoin).id&&target>=baseInterval)continue
+    const key=JSON.stringify([resolved,period])
+    specs.set(key,{symbol:resolved,coin,period,interval:target})
     if(specs.size>4)throw Error('Pine context limit: four external datasets')
    }
   }

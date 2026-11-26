@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
-  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[],snapshotCoins=[],subscriptions=[];let stream,latestEth
+  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[],snapshotCoins=[],subscriptions=[];let stream,latestEth,lowerRows
   p.on('pageerror',e=>{errors.push(e.message);console.error('PAGEERROR',e.stack)});p.on('console',m=>{if(m.type()==='error')console.error('CONSOLE',m.text())});p.on('requestfailed',r=>console.error('FAILED',r.url(),r.failure()))
   await p.addInitScript(()=>{
    window.__paint={label:0,table:0,line:0,box:0,fill:0}
@@ -21,7 +21,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
     }
    }
   })
-  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}});if(!q.req)return r.fulfill({json:[]});snapshotCoins.push(q.req.coin);const ms=q.req.interval==='1m'?60000:3600000,start=Math.floor(Date.now()/ms)*ms-499*ms;const k=q.req.coin==='ETH'?2:1,rows=Array.from({length:500},(_,i)=>({s:q.req.coin,i:q.req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String((100+i)*k),h:String((104+i)*k),l:String((98+i)*k),c:String((102+i)*k),v:'10'}));if(q.req.coin==='ETH'){latestEth=rows.at(-2);return r.fulfill({json:rows.slice(0,-2)})}return r.fulfill({json:rows})})
+  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}});if(!q.req)return r.fulfill({json:[]});snapshotCoins.push(q.req.coin);const ms=q.req.interval==='1m'?60000:3600000,start=Math.floor(Date.now()/ms)*ms-499*ms;const k=q.req.coin==='ETH'?2:1,rows=Array.from({length:500},(_,i)=>({s:q.req.coin,i:q.req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String((100+i)*k),h:String((104+i)*k),l:String((98+i)*k),c:String((102+i)*k),v:'10'}));if(q.req.coin==='BTC'&&q.req.interval==='1m')lowerRows=rows;if(q.req.coin==='ETH'){latestEth=rows.at(-2);return r.fulfill({json:rows.slice(0,-2)})}return r.fulfill({json:rows})})
   await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>{stream=ws;ws.onMessage(m=>{const q=JSON.parse(m);if(q.method==='subscribe')subscriptions.push(q.subscription)})})
   // Force the public isolated MIT worker even on loopback.
   await p.route('**/pine/runner.js',async r=>{const response=await r.fetch({url:origin+'/account/pine-mit-runner.js'});await r.fulfill({response})})
@@ -66,6 +66,25 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await p.locator('#confirm').click()
   await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const v=[...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Histogram');return v?.figures?.[0]?.type==='bar'&&v?.result?.some(p=>p.pc0==='#00FF00')&&v?.extendData?.drawings?.some(d=>d.text.startsWith('PINE_DYNAMIC_'))},{},{timeout:15000})
   assert.deepEqual(errors,[])
+  const script4='//@version=6\nindicator("Intrabars")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.size(),title="Intrabar count")\nplot(a.size()>0?a.last():na,title="Intrabar last")\nfloat total=0\nfor v in a\n    total+=v\nplot(total,title="Intrabar sum")'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('.pine-source-editor').fill(script4)
+  await p.locator('#dialogBody input[type=checkbox]').check()
+  await p.locator('#confirm').click()
+  const getLower=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Intrabar count')?.extendData?.plots})
+  for(let i=0;i<50&&!(await getLower());i++)await p.waitForTimeout(200)
+  const lower=await getLower()
+  assert.ok(lower?.length===3,'lower timeframe plots absent')
+  assert.ok(lowerRows?.length===500)
+  assert.ok(subscriptions.some(x=>x.coin==='BTC'&&x.interval==='1m'))
+  const point=lower[0].points.findIndex(p=>p.value===60)
+  assert.ok(point>=0,'no complete 60-minute group')
+  const start=lower[0].points[point].timestamp,group=lowerRows.filter(r=>r.t>=start&&r.t<start+3600000)
+  assert.equal(group.length,60)
+  assert.equal(lower[1].points[point].value,Number(group.at(-1).c))
+  assert.equal(lower[2].points[point].value,group.reduce((s,r)=>s+Number(r.c),0))
+  assert.deepEqual(errors,[])
+  console.log('CHROMIUM_PINE_LOWER_CONTEXT_PASS',JSON.stringify({count:60,last:lower[1].points[point].value,sum:lower[2].points[point].value}))
   console.log('CHROMIUM_PINE_CONTEXT_LIBRARY_PASS',JSON.stringify({snapshotCoins,subscriptions:subscriptions.filter(x=>x.type==='candle'),value:externalValue,paint:await p.evaluate(()=>window.__paint)}))
  }finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e);process.exitCode=1})

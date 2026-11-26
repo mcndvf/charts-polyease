@@ -26,7 +26,7 @@ export function parseMitDataset(text){
   for(const ctx of contexts){
    if(!ctx||(Object.hasOwn(ctx,'contexts')||Object.hasOwn(ctx,'libraries')))throw Error('Nested external contexts unsupported')
    const parsed=parseMitDataset(JSON.stringify(ctx)),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
-   if(keys.has(key)||parsed.identity.symbol===symbol)throw Error('Duplicate or same-symbol external context')
+   if(keys.has(key)||parsed.identity.symbol===symbol&&frames[parsed.identity.timeframe]*60000>=interval)throw Error('Duplicate or non-lower same-symbol external context')
    keys.add(key)
    external.push({symbol:parsed.identity.symbol,interval:frames[parsed.identity.timeframe]*60000,candles:parsed.candles,identity:parsed.identity})
   }

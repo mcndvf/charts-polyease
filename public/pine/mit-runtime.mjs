@@ -71,12 +71,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  const trueRange=handleNa=>candles.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-candles[i-1].close),Math.abs(r.low-candles[i-1].close)):handleNa?r.high-r.low:NaN)
  const higher=new Map(),events=[],conditions=[],functions=new Map(),arrays=new Map(),collections=new Map(),types=new Map(),objects=new Map(),methods=new Map(),contextInputs=new Map()
  let arrayCells=0
+ const numericDefinitions=new Map()
  // Recompute the supported expression in the higher-timeframe context,
  // rather than calculating an indicator on repeated lower-timeframe values.
- function higherExpression(n,depth=0){
-  if(!n||depth>24)fail('Higher timeframe expression exceeds limit')
-  const sub=x=>higherExpression(x,depth+1)
+ function higherExpression(n,depth=0,budget={left:512}){
+  if(!n||depth>24||--budget.left<0)fail('Context expression exceeds limit')
+  const sub=x=>higherExpression(x,depth+1,budget)
   if(n.type==='Identifier'&&[...fields,'hl2','hlc3','ohlc4','bar_index'].includes(n.name))return n.name
+  if(n.type==='Identifier'&&numericDefinitions.has(n.name))return '('+sub(numericDefinitions.get(n.name))+')'
   if(n.type==='Literal'&&finite(n.value)&&typeof n.value==='number')return String(n.value)
   if(n.type==='UnaryExpression'&&['+','-'].includes(n.operator))return '('+n.operator+sub(n.argument)+')'
   if(n.type==='BinaryExpression'&&['+','-','*','/','%'].includes(n.operator))return '('+sub(n.left)+n.operator+sub(n.right)+')'
@@ -125,6 +127,40 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   higher.set(key,out);return out
  }
 
+ // Explicit lower-period context. No synthetic intrabars or use of a
+ // candle which was not yet closed at the base bar's observation boundary.
+ function lowerSeries(symbol,target,expression){
+  if(!Number.isSafeInteger(interval)||!Number.isSafeInteger(target)||target>=interval||interval%target||candles.some(r=>r.openTime%interval))fail('Invalid lower timeframe alignment')
+  const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
+  if(matches.length!==1)fail('Lower timeframe context not supplied')
+  const rows=matches[0].candles
+  if(!Array.isArray(rows)||!rows.length||rows.length>2000||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid lower timeframe context')
+  const code=higherExpression(expression),key='lower:'+JSON.stringify([symbol,target,code])
+  if(higher.has(key))return higher.get(key)
+  const elapsed=rows.filter(r=>r.openTime+target<=now)
+  const values=elapsed.length?evaluateMitIndicator('//@version='+version[1]+'\nindicator("Lower context")\nplot('+code+')',elapsed,{interval:target,now}).plots[0].points.map(p=>p.value===null?NaN:p.value):[]
+  let j=0
+  const snapshots=candles.map(r=>{
+   const end=Math.min(now,r.openTime+interval),a=[]
+   while(j<elapsed.length&&elapsed[j].openTime<r.openTime)j++
+   while(j<elapsed.length&&elapsed[j].openTime+target<=end){a.push(values[j++]);if(a.length>2000)fail('Intrabar capacity exceeded')}
+   return a
+  })
+  arrayCells+=snapshots.reduce((n,a)=>n+a.length,0)
+  if(arrayCells>262144)fail('Collection history budget exceeded')
+  higher.set(key,snapshots);return snapshots
+ }
+ const requestFrames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000}
+ function lowerRequest(args,expression){
+  if(args.length!==3)fail('Only explicit lower timeframe requests supported')
+  const symbols=contextSelector(args[0],'symbol'),timeframes=contextSelector(args[1],'timeframe'),cache=new Map()
+  return symbols.map((s,i)=>{
+   const symbol=s??baseSymbol,frame=timeframes[i],target=requestFrames[frame],key=JSON.stringify([symbol,target])
+   if(!symbol||!Object.hasOwn(requestFrames,frame))fail('Unknown lower timeframe context')
+   if(!cache.has(key)){if(cache.size>=4)fail('Context selector exceeds four contexts');cache.set(key,lowerSeries(symbol,target,expression))}
+   return cache.get(key)[i]
+  })
+ }
  function contextSelector(n,kind,depth=0){
   if(depth>12||!n)fail('Context selector complexity exceeded')
   if(kind==='symbol'&&member(n)==='syminfo.tickerid')return constant(null)
@@ -141,9 +177,9 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  }
 
  let nodes=0
- function expr(n,{stateful=true,depth=0,scope=vars,funcs=functions}={}){
+ function expr(n,{stateful=true,depth=0,scope=vars,funcs=functions,active=null}={}){
   if(!n||++nodes>512||depth>32)fail('Unsupported expression complexity')
-  const child=(a,allow=stateful)=>expr(a,{stateful:allow,depth:depth+1,scope,funcs})
+  const child=(a,allow=stateful,mask=active)=>expr(a,{stateful:allow,depth:depth+1,scope,funcs,active:mask})
   if(n.type==='Literal'){
    if(n.kind==='na')return constant(NaN)
    if(typeof n.value==='number'&&finite(n.value)||typeof n.value==='boolean'||typeof n.value==='string'&&n.value.length<=120)return constant(n.value)
@@ -164,19 +200,19 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(n.type==='MemberExpression'&&n.computed){
    const k=literal(n.property);if(!Number.isInteger(k)||k<0||k>2000)fail('Only literal history offsets supported')
-   const a=child(n.object);return a.map((_,i)=>i>=k?a[i-k]:NaN)
+   const a=child(n.object,stateful,null);return a.map((_,i)=>i>=k?a[i-k]:NaN)
   }
   if(n.type==='UnaryExpression'){
    const a=child(n.argument)
    if(n.operator==='-')return a.map(x=>-numeric(x))
    if(n.operator==='+')return a.map(numeric)
-   if(n.operator==='not')return a.map(x=>!bool(x))
+   if(n.operator==='not')return a.map((x,i)=>active&&!active[i]?false:!bool(x))
    fail('Unsupported unary operator')
   }
   if(n.type==='BinaryExpression'){
    if(!Object.hasOwn(operators,n.operator))fail('Unsupported operator')
    const a=child(n.left),b=child(n.right,!['and','or'].includes(n.operator)&&stateful)
-   return a.map((x,i)=>operators[n.operator](x,b[i]))
+   return a.map((x,i)=>active&&!active[i]?NaN:operators[n.operator](x,b[i]))
   }
   if(n.type==='SwitchExpression'){
    const discriminant=n.discriminant?child(n.discriminant):null,cases=n.cases
@@ -188,8 +224,9 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    })
   }
   if(n.type==='ConditionalExpression'){
-   const c=child(n.test),a=child(n.consequent,false),b=child(n.alternate,false)
-   return c.map((v,i)=>bool(v)?a[i]:b[i])
+   const c=child(n.test),yes=c.map((v,i)=>(!active||active[i])&&bool(v)),no=c.map((v,i)=>(!active||active[i])&&!bool(v))
+   const a=child(n.consequent,false,yes),b=child(n.alternate,false,no)
+   return c.map((v,i)=>active&&!active[i]?NaN:yes[i]?a[i]:b[i])
   }
   if(n.type!=='CallExpression')fail('Unsupported expression '+n.type)
   const fn=callable(n.callee),args=n.arguments
@@ -199,13 +236,13 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(!method)fail('Unknown numeric object method')
    const local=new Map(method.scope)
    for(const [key,value] of object.fields)local.set(method.receiver+'.'+key,value)
-   return expr(method.body,{stateful,depth:depth+1,scope:local,funcs:method.funcs})
+   return expr(method.body,{stateful,depth:depth+1,scope:local,funcs:method.funcs,active})
   }
   if(funcs.has(fn)){
-   return invokeFunction(funcs.get(fn),args,{stateful,depth,scope,funcs},false)
+   return invokeFunction(funcs.get(fn),args,{stateful,depth,scope,funcs,active},false)
   }
   if(fn==='request.security'){
-   const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000}
+   const frames=requestFrames
    if(!stateful||scope!==vars||args.length!==3)fail('Only explicit offline numeric contexts with default lookahead_off are supported')
    const symbols=contextSelector(args[0],'symbol'),timeframes=contextSelector(args[1],'timeframe'),series=new Map()
    return symbols.map((symbol,i)=>{
@@ -214,10 +251,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
     if(!series.has(key)){
      if(series.size>=4)fail('Context selector exceeds four contexts')
      const target=frames[frame]
-     series.set(key,symbol===null||symbol===baseSymbol?(target===interval?(higherExpression(args[2]),child(args[2])):higherSeries(target,args[2])):externalSeries(symbol,target,args[2]))
+     series.set(key,target<interval?lowerSeries(symbol??baseSymbol,target,args[2]).map(a=>a.length?a.at(-1):NaN):symbol===null||symbol===baseSymbol?(target===interval?(higherExpression(args[2]),child(args[2])):higherSeries(target,args[2])):externalSeries(symbol,target,args[2]))
     }
     return series.get(key)[i]
    })
+  }
+  const receiver=name(n.callee?.object),operation=name(n.callee?.property)
+  if(receiver&&arrays.has(scope===vars?receiver:scope.get('@ref:'+receiver))&&['size','get','sum','avg','min','max','first','last'].includes(operation)){
+   return expr({type:'CallExpression',callee:{type:'MemberExpression',object:{type:'Identifier',name:'array'},property:{type:'Identifier',name:operation},computed:false},arguments:[{type:'Identifier',name:receiver},...args]},{stateful,depth:depth+1,scope,funcs,active})
   }
   if(fn?.startsWith('map.')||fn?.startsWith('matrix.')){
    if(!stateful)fail('Collection reads require unconditional evaluation')
@@ -243,13 +284,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    fail('Unsupported matrix read')
   }
   if(fn?.startsWith('array.')){
-   if(!stateful)fail('Array reads require unconditional evaluation')
+   if(!stateful&&!active)fail('Array reads require a conditional mask or unconditional evaluation')
    const array=arrays.get(scope===vars?name(args[0]):scope.get('@ref:'+name(args[0]))),kind=fn.slice(6)
    if(!array)fail('Unknown array')
    const {snapshots,type}=array
    const index=kind==='get'&&args.length===2?child(args[1]):null
    if(!index&&(args.length!==1||!['size','sum','avg','min','max','first','last'].includes(kind)))fail('Unsupported numeric array read')
    return snapshots.map((a,i)=>{
+    if(active&&!active[i])return NaN
     if(kind==='size')return a.length
     if(kind==='get'){const j=index[i];if(!Number.isSafeInteger(j)||j<0||j>=a.length)fail('Array index out of bounds');return a[j]}
     if(kind==='first'||kind==='last'){if(!a.length)fail('Empty array access');return kind==='first'?a[0]:a.at(-1)}
@@ -261,8 +303,8 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    })
   }
   if(fn==='str.tostring'&&args.length===1)return child(args[0]).map(v=>typeof v==='number'?(finite(v)?String(v):'NaN'):String(v))
-  if(fn==='str.length'&&args.length===1)return child(args[0]).map(v=>{if(typeof v!=='string')fail('String required');return v.length})
-  if(['int','float'].includes(fn)&&args.length===1)return child(args[0]).map(v=>{if(typeof v!=='number')fail('Numeric cast requires number');return fn==='int'?Math.trunc(v):v})
+  if(fn==='str.length'&&args.length===1)return child(args[0]).map((v,i)=>{if(active&&!active[i])return NaN;if(typeof v!=='string')fail('String required');return v.length})
+  if(['int','float'].includes(fn)&&args.length===1)return child(args[0]).map((v,i)=>{if(active&&!active[i])return NaN;if(typeof v!=='number')fail('Numeric cast requires number');return fn==='int'?Math.trunc(v):v})
   if(fn==='input.source'){
    const sourceName=name(args[0]),allowed=[...fields,'hl2','hlc3','ohlc4']
    if(!allowed.includes(sourceName)||args.length>2)fail('Input source requires a built-in OHLCV source')
@@ -312,6 +354,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(kind==='atr'&&args.length===1)return smooth(trueRange(true),fixedLength(args[0]),'rma')
   if(kind==='tr'&&args.length===1){const v=literal(args[0]);if(typeof v!=='boolean')fail('True range requires literal boolean');return trueRange(v)}
+  if(kind==='change'&&args.length===1){const a=child(args[0]);return a.map((v,i)=>i&&nums(v,a[i-1])?v-a[i-1]:NaN)}
   if(kind==='cum'&&args.length===1){
    const a=child(args[0]);let total=0
    const first=a.findIndex(finite)
@@ -374,7 +417,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   const local=new Map(f.scope)
   f.params.forEach((p,i)=>{const a=args[i],id=name(a),ref=options.scope.get('@ref:'+id)??(options.scope===vars&&(arrays.has(id)||collections.has(id))?id:null);if(ref){if(f.paramTypes?.[i])fail('Scalar parameter cannot receive reference');local.delete(p);local.set('@ref:'+p,ref)}else{const value=expr(a,{...options,depth:options.depth+1});if(f.paramTypes?.[i]&&value.some(v=>!scalarValid(f.paramTypes[i],v)))fail('Function argument type mismatch');local.set(p,value)}})
   const localNames=new Set(f.params)
-  const opt={stateful:options.stateful,depth:options.depth+1,scope:local,funcs:f.funcs}
+  const opt={stateful:options.stateful,depth:options.depth+1,scope:local,funcs:f.funcs,active:options.active}
   let result=f.body
   if(result.type==='BlockStatement'){
    const b=result.body
@@ -595,6 +638,12 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
     const c=compile(node.test),yes=block(node.consequent,depth),no=node.alternate?block(node.alternate,depth):(i,v)=>v
     return(i,v,k,out,q)=>bool(c(i,v,k,out))?yes(i,v,k,out,q):no(i,v,k,out,q)
    }
+   if(node.type==='ForInStatement'){
+    const names=Array.isArray(node.left)?node.left.map(name):[name(node.left)],array=arrays.get(name(node.right))
+    if(!array||names.some(n=>!n||defs.has(n)||vars.has(n)||functions.has(n)||reserved.has(n)||loopNames.has(n)||localNames.has(n))||new Set(names).size!==names.length)fail('Unsupported array traversal')
+    names.forEach(n=>loopNames.add(n));const run=block(node.body,depth);names.forEach(n=>loopNames.delete(n))
+    return(i,v,k,out,q)=>{const items=array.snapshots[i];for(let j=0;j<items.length;j++){if(--q.left<0)fail('Loop iteration budget exceeded');if(names.length===2)k.set(names[0],j);k.set(names.at(-1),items[j]);v=run(i,v,k,out,q)}names.forEach(n=>k.delete(n));return v}
+   }
    if(node.type==='ForStatement'){
     const variable=name(node.init.left),start=literal(node.init.right),end=literal(node.test.right),step=node.update?literal(node.update):1
     if(!variable||defs.has(variable)||vars.has(variable)||functions.has(variable)||reserved.has(variable)||loopNames.has(variable)||name(node.test.left)!==variable||node.test.operator!=='<='||![start,end,step].every(Number.isSafeInteger)||start<0||end<0||Math.max(start,end)>499||step<1||step>500||Math.floor(Math.abs(end-start)/step)+1>128)fail('Only bounded literal for loops supported')
@@ -796,6 +845,25 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(!handle||stmt.kind!=='let'||stmt.typeAnnotation||vars.has(handle)||functions.has(handle)||arrays.has(handle)||collections.has(handle)||types.has(handle)||objects.has(handle)||contextInputs.has(handle)||drawingIds.has(handle)||plotIds.has(handle)||reserved.has(handle))fail('Invalid plot handle')
    plotId=handle;stmt={type:'ExpressionStatement',expression:dc}
   }
+  if(stmt.type==='VariableDeclaration'&&df==='array.from'){
+   const id=handle,args=dc.arguments
+   if(!id||stmt.kind!=='let'||stmt.typeAnnotation||!args.length||args.length>512||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id))fail('Invalid array.from declaration')
+   const series=args.map(a=>expr(a)),type=scalarTypes.find(t=>series.every(a=>a.every(v=>scalarValid(t,v))))
+   if(!type)fail('Array values must share a supported scalar type')
+   arrayCells+=N*args.length;if(arrayCells>262144)fail('Collection history budget exceeded')
+   arrays.set(id,{type,snapshots:Array.from({length:N},(_,i)=>series.map(a=>a[i]))});continue
+  }
+  if(stmt.type==='VariableDeclaration'&&df==='request.security_lower_tf'){
+   if(stmt.kind!=='let'||dc.arguments.length!==3)fail('Lower timeframe arrays require ordinary declaration')
+   const tuple=Array.isArray(stmt.id),ids=tuple?stmt.id.map(name):[handle],value=dc.arguments[2],expressions=tuple&&value?.type==='ArrayExpression'?value.elements:[value]
+   if(ids.length!==expressions.length||ids.length>8||new Set(ids).size!==ids.length||stmt.typeAnnotation&&(stmt.typeAnnotation.name!=='array'||stmt.typeAnnotation.arguments?.[0]?.name!=='float'))fail('Invalid lower timeframe array declaration')
+   for(let k=0;k<ids.length;k++){
+    const id=ids[k]
+    if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id))fail('Duplicate lower timeframe array')
+    arrays.set(id,{type:'float',snapshots:lowerRequest(dc.arguments,expressions[k])})
+   }
+   continue
+  }
   if(stmt.type==='VariableDeclaration'&&['input.symbol','input.timeframe'].includes(callable(stmt.init?.callee))){
    const id=name(stmt.id),a=stmt.init.arguments,kind=callable(stmt.init.callee).slice(6)
    if(stmt.kind!=='let'||stmt.typeAnnotation||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||a.length<1||a.length>2)fail('Unsupported context input declaration')
@@ -867,7 +935,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(stmt.type==='VariableDeclaration'&&['var','let'].includes(stmt.kind)&&['map.new','matrix.new'].includes(callable(stmt.init?.callee))){j=collectionBlock(stmt,ast.body,j);continue}
   if(stmt.type==='VariableDeclaration'&&['var','let'].includes(stmt.kind)&&(['array.new_float','array.new_int','array.new_bool','array.new_string','array.new'].includes(callable(stmt.init?.callee)))){j=arrayBlock(stmt,ast.body,j);continue}
-  if(stmt.type==='VariableDeclaration'&&(['var','varip'].includes(stmt.kind)||stmt.kind==='let'&&['ForStatement','WhileStatement','IfStatement'].includes(ast.body[j+1]?.type))){
+  if(stmt.type==='VariableDeclaration'&&(['var','varip'].includes(stmt.kind)||stmt.kind==='let'&&['ForStatement','ForInStatement','WhileStatement','IfStatement'].includes(ast.body[j+1]?.type))){
    const declarations=[stmt],statements=[]
    const eligible=n=>n?.type==='VariableDeclaration'&&['var','varip'].includes(n.kind)&&n.init?.type==='Literal'&&['number','na'].includes(n.init.kind)
    while(eligible(ast.body[j+1])&&declarations.length<8)declarations.push(ast.body[++j])
@@ -876,7 +944,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
     if(!n)return false
     if(n.type==='ExpressionStatement')return n.expression?.type==='AssignmentExpression'&&ids.has(name(n.expression.left))
     if(n.type==='IfStatement')return changes(n.consequent)||changes(n.alternate)
-    if(['ForStatement','WhileStatement'].includes(n.type))return changes(n.body)
+    if(['ForStatement','ForInStatement','WhileStatement'].includes(n.type))return changes(n.body)
     return n.type==='BlockStatement'&&n.body.some(changes)
    }
    while(changes(ast.body[j+1])&&statements.length<16)statements.push(ast.body[++j])
@@ -893,7 +961,17 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(Array.isArray(stmt.id)){if(stmt.typeAnnotation)fail('Typed tuple unsupported');tuple(stmt);continue}
    const id=name(stmt.id);if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id))fail('Unsupported or duplicate declaration')
    const v=expr(stmt.init);if(stmt.typeAnnotation&&v.some(x=>!scalarValid(stmt.typeAnnotation.name,x)))fail('Declaration type mismatch')
-   vars.set(id,v);continue
+   vars.set(id,v)
+   // Re-evaluate immutable numeric source definitions in the requested
+   // context. Input defaults are already checked by expr; do not substitute
+   // a base-market observation for a context-dependent value.
+   if(v.every(x=>typeof x==='number')){
+    const fn=callable(stmt.init?.callee)
+    if(['input.int','input.float'].includes(fn))numericDefinitions.set(id,{type:'Literal',kind:'number',value:v[0]})
+    else if(fn==='input.source')numericDefinitions.set(id,stmt.init.arguments[0])
+    else numericDefinitions.set(id,stmt.init)
+   }
+   continue
   }
   const call=stmt.expression
   if(alertReplay&&stmt.type==='ExpressionStatement'&&call?.type==='CallExpression'&&name(call.callee)==='alertcondition'){

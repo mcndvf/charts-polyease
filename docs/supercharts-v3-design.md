@@ -475,3 +475,9 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 复验：Mac npm test 401/401，MIT专项46/46（均0失败/0跳过）；Chromium实际工作区脚本 tools/acceptance/pine-workspace-compat-browser.cjs 在受控BTC/ETH数据及公网同构MIT Worker下验证外部snapshot、独立订阅、单独ETH已收盘推送触发数值2400、形成中数据不污染、库调用、五类Canvas绘制与动态柱图及颜色模型。无页面JS异常；未登录401与另一404控制台日志不作为全站资源验收。固定依赖自带原始12个Pine样例直接执行10个；2个明确拒绝：ict-killzones.pine（36,788字节，超过原16,384字符输入界限），library-import-unused.pine（缺少明确版本user/lib/1源码）。原始样例执行通过不是独立TradingView逐值等价，未声称覆盖社区全量。证据 /tmp/charts-pine-final-all.log、/tmp/charts-pine-final-browser.log、/tmp/charts-pine-final-corpus.log。
 
 完整兼容尚未关闭：任意嵌套引用/集合、完整对象与库类型/方法/生命周期、varip真实tick回滚、全部绘图样式和时间锚点、全市场/低周期/动态请求、并发订单/OCA/风险/强平/任意intrabar撮合、任意大/复杂社区脚本及合法外部逐值验收。上述边界仍是原Pine范围未完成部分，而非新增验收标准。未部署、未宣布完整实现；保留用户原V2文档未提交改动。
+
+### 2026-11-25 — Pine 低周期行情与数组遍历补齐（本地候选）
+
+新增显式已知市场低周期行情依赖，包括同一标的低周期；保留原同级/高周期数据路径。request.security 默认模式低周期返回当前主图bar内最后已收盘子bar表达式数值；request.security_lower_tf 支持数值数组和多数组tuple，每主图bar仅使用其时间范围内已观测且已结束的子bar，未取得子bar为空数组/NA，绝不伪造。具名不可变数值表达式与已检查input默认值在目标上下文重算。支持array.from标量数组、读取方法、带有效分支掩码的数组三元条件保护、for-in元素/索引遍历（沿用每bar128次循环预算）及ta.change单参数。工作区复用现有浏览器snapshot、缓存及WebSocket订阅，不增加服务端行情转发。保持5秒、16,384字符、2,000根/数据组、512KiB总数据限制及严格双AST检查。
+
+验收：Mac 全量405/405、MIT专项49/49，零失败零跳过。实际Chromium主图受控行情复验1h BTC自动订阅1m BTC，完整60根子K线末值204、合计10470与独立计算一致；原ETH自动订阅、库及绘图回归通过，无页面JS异常；控制台未登录401及另一404仍存在。证据/tmp/charts-pine-ltf-final.log、/tmp/charts-pine-ltf-final-browser.log。复杂第三方ICT样例实测36,787字符、36,788字节、上游AST顶层216项（169变量、24函数、7类型、11表达式、4if、1for-in），超出现有长度及语句预算；仅增大长度并不能证明通过。缺少指定版本库源码的样例依旧明确拒绝。任意嵌套引用、完整绘图对象及实时tick状态、复杂撮合和外部数值等价等其余原Pine缺口不认定关闭。不部署。

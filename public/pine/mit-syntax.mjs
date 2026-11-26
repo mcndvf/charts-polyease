@@ -95,7 +95,12 @@ export function strictSubset(source){
    return {type:'IfStatement',test,consequent,...(alternate?{alternate}:{})}
   }
   if(eat('for')){
-   const n=get();if(!identifier(n))fail()
+   let left
+   if(eat('[')){const a=get();need(',');const b=get();need(']');if(!identifier(a)||!identifier(b)||a===b)fail();left=[id(a),id(b)]}
+   else{const n=get();if(!identifier(n))fail();left=id(n)}
+   if(eat('in'))return {type:'ForInStatement',left,right:expression(),body:block(level+4)}
+   if(Array.isArray(left))fail()
+   const n=left.name
    need('=');const start=expression();need('to');const end=expression(),update=eat('by')?expression():null
    return {type:'ForStatement',init:{type:'AssignmentExpression',operator:'=',left:id(n),right:start},test:{type:'BinaryExpression',operator:'<=',left:id(n),right:end},...(update?{update}:{}),body:block(level+4)}
   }
