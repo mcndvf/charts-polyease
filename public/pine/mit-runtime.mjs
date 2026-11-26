@@ -36,7 +36,7 @@ function smooth(values,n,kind){
  return out
 }
 const versionPattern=/^\/\/@version=(5|6)[ \t]*\n/
-export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false}={}){
+export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false,contexts=[]}={}){
  if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>2000)fail('Invalid input size')
  const code=source.replace(/\r\n?/g,'\n').trimStart(),version=versionPattern.exec(code)
  if(!version||/^\s*\/\/\s*@version\b/m.test(code.slice(version[0].length)))fail('Pine v5 or v6 required')
@@ -45,8 +45,11 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  if(ast?.type!=='Program'||!ast.body?.length||ast.body.length>128)fail('Invalid program')
  const declaration=ast.body[0]?.expression
  if(declaration?.type!=='CallExpression'||name(declaration.callee)!=='indicator'||typeof literal(declaration.arguments[0])!=='string')fail('Only indicator declarations are supported')
+ let dynamicRequests=version[1]==='6';const declarationOptions=new Set()
  for(const arg of declaration.arguments.slice(1)){
-  if(arg.type!=='AssignmentExpression'||arg.operator!=='='||name(arg.left)!=='overlay'||typeof literal(arg.right)!=='boolean')fail('Unsupported indicator option')
+  const k=name(arg.left)
+  if(arg.type!=='AssignmentExpression'||arg.operator!=='='||!['overlay','dynamic_requests'].includes(k)||declarationOptions.has(k)||typeof literal(arg.right)!=='boolean')fail('Unsupported indicator option')
+  declarationOptions.add(k);if(k==='dynamic_requests')dynamicRequests=literal(arg.right)
  }
  const N=candles.length,constant=v=>Array(N).fill(v),vars=new Map()
  for(const f of fields)vars.set(f,candles.map(r=>numeric(r[f])))
@@ -55,7 +58,8 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  vars.set('ohlc4',candles.map(r=>(r.open+r.high+r.low+r.close)/4))
  vars.set('bar_index',candles.map((_,i)=>i))
  const trueRange=handleNa=>candles.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-candles[i-1].close),Math.abs(r.low-candles[i-1].close)):handleNa?r.high-r.low:NaN)
- const higher=new Map(),events=[],conditions=[],functions=new Map()
+ const higher=new Map(),events=[],conditions=[],functions=new Map(),arrays=new Map(),collections=new Map(),types=new Map(),objects=new Map(),methods=new Map(),contextInputs=new Map()
+ let arrayCells=0
  // Recompute the supported expression in the higher-timeframe context,
  // rather than calculating an indicator on repeated lower-timeframe values.
  function higherExpression(n,depth=0){
@@ -88,6 +92,43 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   higher.set(key,out);return out
  }
 
+ // Explicit offline external datasets only. Map the last fully available
+ // context bar to the base bar's closing timestamp; never fetch data.
+ function externalSeries(symbol,target,expression){
+  if(!Number.isSafeInteger(interval)||interval<=0||target<interval||target%interval||candles.some(r=>r.openTime%interval))fail('Unsupported external timeframe alignment')
+  const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
+  if(matches.length!==1)fail('External market context not supplied')
+  const rows=matches[0].candles
+  if(!Array.isArray(rows)||!rows.length||rows.length>2000||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid external market context')
+  const code=higherExpression(expression),key='external:'+JSON.stringify([symbol,target,code])
+  if(higher.has(key))return higher.get(key)
+  const elapsed=rows.filter(r=>r.openTime+target<=now)
+  const values=elapsed.length?evaluateMitIndicator('//@version='+version[1]+'\nindicator("External context")\nplot('+code+')',elapsed,{interval:target,now}).plots[0].points.map(p=>p.value===null?NaN:p.value):[]
+  let j=-1
+  const out=candles.map(r=>{
+   const end=Math.min(now,r.openTime+interval)
+   while(j+1<elapsed.length&&elapsed[j+1].openTime+target<=end)j++
+   if(j<0||end>=elapsed[j].openTime+2*target)return NaN
+   return values[j]
+  })
+  higher.set(key,out);return out
+ }
+
+ function contextSelector(n,kind,depth=0){
+  if(depth>12||!n)fail('Context selector complexity exceeded')
+  if(kind==='symbol'&&member(n)==='syminfo.tickerid')return constant(null)
+  if(n.type==='Literal'&&typeof n.value==='string'&&n.value.length<=120&&n.value)return constant(n.value)
+  if(n.type==='Identifier'&&contextInputs.has(n.name)){
+   const input=contextInputs.get(n.name);if(input.kind!==kind)fail('Wrong context input type')
+   return constant(input.value)
+  }
+  if(n.type==='ConditionalExpression'&&dynamicRequests){
+   const cond=expr(n.test,{stateful:false}),a=contextSelector(n.consequent,kind,depth+1),b=contextSelector(n.alternate,kind,depth+1)
+   return cond.map((v,i)=>bool(v)?a[i]:b[i])
+  }
+  fail('Unsupported context selector')
+ }
+
  let nodes=0
  function expr(n,{stateful=true,depth=0,scope=vars,funcs=functions}={}){
   if(!n||++nodes>512||depth>32)fail('Unsupported expression complexity')
@@ -98,6 +139,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    fail('Unsupported literal')
   }
   if(n.type==='Identifier'){if(!scope.has(n.name))fail('Unknown identifier: '+n.name);return scope.get(n.name)}
+  if(n.type==='MemberExpression'&&!n.computed){
+   const object=objects.get(name(n.object))
+   if(object&&scope===vars){
+    const series=object.fields.get(name(n.property));if(!series)fail('Unknown object field');return series
+   }
+   const value=scope.get(name(n.object)+'.'+name(n.property))
+   if(value)return value
+  }
   if(member(n)==='ta.tr'){
    if(!stateful)fail('Conditionally evaluated TA unsupported')
    return trueRange(false)
@@ -124,6 +173,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(n.type!=='CallExpression')fail('Unsupported expression '+n.type)
   const fn=callable(n.callee),args=n.arguments
+  if(n.callee?.type==='MemberExpression'&&!n.callee.computed&&objects.has(name(n.callee.object))){
+   if(scope!==vars||args.length)fail('Unsupported object method arguments')
+   const object=objects.get(name(n.callee.object)),method=methods.get(object.type+'.'+name(n.callee.property))
+   if(!method)fail('Unknown numeric object method')
+   const local=new Map(method.scope)
+   for(const [key,value] of object.fields)local.set(method.receiver+'.'+key,value)
+   return expr(method.body,{stateful,depth:depth+1,scope:local,funcs:method.funcs})
+  }
   if(funcs.has(fn)){
    const f=funcs.get(fn)
    if(args.length!==f.params.length)fail('Function argument count mismatch')
@@ -133,8 +190,57 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(fn==='request.security'){
    const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000}
-   if(!stateful||scope!==vars||args.length!==3||member(args[0])!=='syminfo.tickerid'||!Object.hasOwn(frames,literal(args[1])) )fail('Only same-symbol literal higher-timeframe numeric expressions with default lookahead_off are supported')
-   return higherSeries(frames[literal(args[1])],args[2])
+   if(!stateful||scope!==vars||args.length!==3)fail('Only explicit offline numeric contexts with default lookahead_off are supported')
+   const symbols=contextSelector(args[0],'symbol'),timeframes=contextSelector(args[1],'timeframe'),series=new Map()
+   return symbols.map((symbol,i)=>{
+    const frame=timeframes[i];if(!Object.hasOwn(frames,frame))fail('Unsupported context timeframe')
+    const key=JSON.stringify([symbol,frame])
+    if(!series.has(key)){
+     if(series.size>=4)fail('Context selector exceeds four contexts')
+     const target=frames[frame]
+     series.set(key,symbol===null?higherSeries(target,args[2]):externalSeries(symbol,target,args[2]))
+    }
+    return series.get(key)[i]
+   })
+  }
+  if(fn?.startsWith('map.')||fn?.startsWith('matrix.')){
+   if(!stateful||scope!==vars)fail('Collection reads require unconditional top-level evaluation')
+   const c=collections.get(name(args[0])),[ns,kind]=fn.split('.')
+   if(!c||c.ns!==ns)fail('Unknown collection')
+   if(ns==='map'){
+    if(kind==='size'&&args.length===1)return c.snapshots.map(a=>a.size)
+    if(!['get','contains'].includes(kind)||args.length!==2)fail('Unsupported map read')
+    const key=literal(args[1]);if(typeof key!=='string'||key.length>120)fail('Map key must be a bounded string literal')
+    return c.snapshots.map(a=>kind==='contains'?a.has(key):a.get(key)??NaN)
+   }
+   if(kind==='rows'&&args.length===1)return constant(c.rows)
+   if(kind==='columns'&&args.length===1)return constant(c.cols)
+   if(kind==='get'&&args.length===3){
+    const r=child(args[1]),col=child(args[2])
+    return c.snapshots.map((a,i)=>{const j=r[i],k=col[i];if(!Number.isSafeInteger(j)||!Number.isSafeInteger(k)||j<0||j>=c.rows||k<0||k>=c.cols)fail('Matrix index out of bounds');return a[j*c.cols+k]})
+   }
+   if(['sum','avg','min','max'].includes(kind)&&args.length===1)return c.snapshots.map(a=>{
+    const v=a.filter(finite);if(!v.length)return NaN
+    if(kind==='min'||kind==='max')return Math[kind](...v)
+    const total=v.reduce((s,x)=>s+x,0);return kind==='avg'?total/v.length:total
+   })
+   fail('Unsupported matrix read')
+  }
+  if(fn?.startsWith('array.')){
+   if(!stateful||scope!==vars)fail('Array reads require unconditional top-level evaluation')
+   const snapshots=arrays.get(name(args[0])),kind=fn.slice(6)
+   if(!snapshots)fail('Unknown numeric array')
+   const index=kind==='get'&&args.length===2?child(args[1]):null
+   if(!index&&(args.length!==1||!['size','sum','avg','min','max','first','last'].includes(kind)))fail('Unsupported numeric array read')
+   return snapshots.map((a,i)=>{
+    if(kind==='size')return a.length
+    if(kind==='get'){const j=index[i];if(!Number.isSafeInteger(j)||j<0||j>=a.length)fail('Array index out of bounds');return a[j]}
+    if(kind==='first'||kind==='last'){if(!a.length)fail('Empty array access');return kind==='first'?a[0]:a.at(-1)}
+    const values=a.filter(finite)
+    if(!values.length)return NaN
+    if(kind==='sum'||kind==='avg'){const total=values.reduce((s,x)=>s+x,0);return kind==='sum'?total:total/values.length}
+    return kind==='min'?Math.min(...values):Math.max(...values)
+   })
   }
   if(fn==='input.source'){
    const sourceName=name(args[0]),allowed=[...fields,'hl2','hlc3','ohlc4']
@@ -242,10 +348,112 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   return smooth(a,len,kind)
  }
  const plots=[]
- const reserved=new Set(['indicator','strategy','plot','alertcondition','na','nz','ta','math','input','request','syminfo','barmerge'])
+ const reserved=new Set(['indicator','strategy','plot','hline','color','alertcondition','na','nz','ta','math','input','request','syminfo','barmerge','array','map','matrix'])
+ // One bounded float array block. Mutations must be contiguous before any reads,
+ // and are executed in source order on each bar, not vectorized across bars.
+ // Historical references, aliasing and nested conditional mutation are not accepted.
+ function arrayBlock(stmt,body,start){
+  const id=name(stmt.id),args=stmt.init.arguments,persistent=stmt.kind==='var'
+  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||stmt.typeAnnotation&&(stmt.typeAnnotation.name!=='array'||stmt.typeAnnotation.arguments?.length!==1||stmt.typeAnnotation.arguments[0].name!=='float')||arrays.size>=4||args.length>2)fail('Invalid numeric array declaration')
+  if(callable(stmt.init.callee)==='array.new'&&!(stmt.init.typeArguments?.length===1&&stmt.init.typeArguments[0].name==='float'))fail('Float array type required')
+  const size=args.length?literal(args[0]):0
+  if(!Number.isSafeInteger(size)||size<0||size>512)fail('Array initial size exceeds limit')
+  const init=args.length===2?expr(args[1]):constant(NaN)
+  if(init.some(v=>typeof v!=='number'))fail('Float array requires numeric values')
+  const ops=[];let j=start
+  while(j+1<body.length){
+   const next=body[j+1],conditional=next.type==='IfStatement'
+   const call=conditional?next.consequent?.body?.[0]?.expression:next.expression,fn=callable(call?.callee),a=call?.arguments??[]
+   if(!fn?.startsWith('array.')||name(a[0])!==id)break
+   let condition=null
+   if(conditional){
+    const t=next.test,call=t?.left
+    if(next.alternate||next.consequent.body.length!==1||t?.type!=='BinaryExpression'||!['>','>=','<','<=','==','!='].includes(t.operator)||callable(call?.callee)!=='array.size'||call.arguments.length!==1||name(call.arguments[0])!==id)fail('Unsupported array mutation condition')
+    const threshold=expr(t.right)
+    if(threshold.some(v=>!Number.isSafeInteger(v)||v<0||v>512))fail('Array condition bound')
+    condition=(a,i)=>operators[t.operator](a.length,threshold[i])
+   }
+   const kind=fn.slice(6),arity={push:2,unshift:2,pop:1,shift:1,clear:1,set:3,remove:2,insert:3,reverse:1}
+   if(!Object.hasOwn(arity,kind)||a.length!==arity[kind]||ops.length>=16)fail('Unsupported array mutation')
+   const inputs=a.slice(1).map(v=>expr(v))
+   if(inputs.some(v=>v.some(x=>typeof x!=='number')))fail('Float array requires numeric arguments')
+   ops.push({kind,inputs,condition});j++
+  }
+  let a=[];const snapshots=[]
+  for(let i=0;i<N;i++){
+   if(!persistent||i===0)a=Array(size).fill(init[i])
+   for(const {kind,inputs,condition} of ops){
+    if(condition&&!condition(a,i))continue
+    const x=inputs[0]?.[i],y=inputs[1]?.[i]
+    if(['set','remove','insert'].includes(kind)&&(!Number.isSafeInteger(x)||x<0||x>a.length||kind!=='insert'&&x===a.length))fail('Array index out of bounds')
+    if((kind==='pop'||kind==='shift')&&!a.length)fail('Empty array access')
+    if(kind==='push')a.push(x)
+    else if(kind==='unshift')a.unshift(x)
+    else if(kind==='pop')a.pop()
+    else if(kind==='shift')a.shift()
+    else if(kind==='clear')a.length=0
+    else if(kind==='set')a[x]=y
+    else if(kind==='remove')a.splice(x,1)
+    else if(kind==='insert')a.splice(x,0,y)
+    else if(kind==='reverse')a.reverse()
+    if(a.length>512)fail('Array capacity exceeded')
+   }
+   arrayCells+=a.length
+   if(arrayCells>262144)fail('Array history budget exceeded')
+   snapshots.push(a.slice())
+  }
+  arrays.set(id,snapshots);return j
+ }
+ // Fixed-shape numeric matrices and string-keyed float maps. Only contiguous
+ // unconditional mutations are accepted; snapshots are bounded and never aliased.
+ function collectionBlock(stmt,body,start){
+  const id=name(stmt.id),call=stmt.init,ns=callable(call.callee).split('.')[0],args=call.arguments,typeSignature=call.typeArguments?.map(t=>t.name).join(',')
+  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||stmt.typeAnnotation||collections.size>=4||typeSignature!==(ns==='map'?'string,float':'float'))fail('Unsupported collection declaration')
+  let rows=0,cols=0,init=null
+  if(ns==='map'){if(args.length)fail('Map constructor takes no arguments')}
+  else{
+   if(args.length<2||args.length>3)fail('Matrix constructor requires dimensions')
+   rows=literal(args[0]);cols=literal(args[1])
+   if(![rows,cols].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=32)||rows*cols>512)fail('Matrix shape exceeds limit')
+   init=args.length===3?expr(args[2]):constant(NaN)
+   if(init.some(v=>typeof v!=='number'))fail('Matrix must be numeric')
+  }
+  let j=start;const ops=[]
+  while(j+1<body.length){
+   const a=body[j+1].expression,fn=callable(a?.callee),p=a?.arguments??[]
+   if(!fn?.startsWith(ns+'.')||name(p[0])!==id)break
+   const kind=fn.slice(ns.length+1),arity=ns==='map'?{put:3,remove:2,clear:1}:{set:4,fill:2}
+   if(!Object.hasOwn(arity,kind)||p.length!==arity[kind]||ops.length>=16)fail('Unsupported collection mutation')
+   let key=null,inputs
+   if(ns==='map'&&kind!=='clear'){
+    key=literal(p[1]);if(typeof key!=='string'||key.length>120)fail('Map key must be a bounded string literal')
+    inputs=p.slice(2).map(v=>expr(v))
+   }else inputs=p.slice(1).map(v=>expr(v))
+   if(inputs.some(a=>a.some(v=>typeof v!=='number')))fail('Collection values must be numeric')
+   ops.push({kind,key,inputs});j++
+  }
+  let a;const snapshots=[]
+  for(let i=0;i<N;i++){
+   if(stmt.kind!=='var'||i===0)a=ns==='map'?new Map():Array(rows*cols).fill(init[i])
+   for(const {kind,key,inputs} of ops){
+    const x=inputs[0]?.[i],y=inputs[1]?.[i],z=inputs[2]?.[i]
+    if(ns==='map'){
+     if(kind==='put')a.set(key,x)
+     else if(kind==='remove')a.delete(key)
+     else a.clear()
+     if(a.size>512)fail('Map capacity exceeded')
+    }else if(kind==='fill')a.fill(x)
+    else{if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||x<0||x>=rows||y<0||y>=cols)fail('Matrix index out of bounds');a[x*cols+y]=z}
+   }
+   arrayCells+=ns==='map'?a.size:a.length
+   if(arrayCells>262144)fail('Collection history budget exceeded')
+   snapshots.push(ns==='map'?new Map(a):a.slice())
+  }
+  collections.set(id,{ns,rows,cols,snapshots});return j
+ }
  function tuple(stmt){
   const names=stmt.id.map(name),call=stmt.init,fn=callable(call?.callee),args=call?.arguments??[]
-  if(names.length!==3||new Set(names).size!==3||names.some(id=>!id||vars.has(id)||functions.has(id)||reserved.has(id)))fail('Invalid tuple declaration')
+  if(names.length!==3||new Set(names).size!==3||names.some(id=>!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)))fail('Invalid tuple declaration')
   if(call.type!=='CallExpression'||!['ta.bb','ta.macd'].includes(fn)||args.length!==(fn==='ta.bb'?3:4))fail('Unsupported tuple function')
   const a=expr(args[0]),length=arg=>{const v=expr(arg),n=period(v[0]);if(v.some(x=>x!==n))fail('Dynamic length unsupported');return n}
   const len=length(args[1]),first=a.findIndex(finite)
@@ -270,7 +478,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  // Exactly one assignment per branch/iteration, no side effects or TA calls.
  function accumulator(stmt,next){
   const id=name(stmt.id),persistent=stmt.kind==='var',naInit=stmt.init?.kind==='na'&&persistent&&stmt.typeAnnotation?.name==='float',init=naInit?NaN:literal(stmt.init)
-  if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||!finite(init)&&!naInit||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
+  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||!finite(init)&&!naInit||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
   let budget=0,loop=null
   if(next?.type==='ForStatement'){
    const variable=name(next.init.left),start=literal(next.init.right),end=literal(next.test.right),step=next.update?literal(next.update):1
@@ -335,17 +543,54 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  }
  for(let j=1;j<ast.body.length;j++){
   const stmt=ast.body[j]
+  if(stmt.type==='VariableDeclaration'&&['input.symbol','input.timeframe'].includes(callable(stmt.init?.callee))){
+   const id=name(stmt.id),a=stmt.init.arguments,kind=callable(stmt.init.callee).slice(6)
+   if(stmt.kind!=='let'||stmt.typeAnnotation||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||a.length<1||a.length>2)fail('Unsupported context input declaration')
+   const value=literal(a[0])
+   if(typeof value!=='string'||!value||value.length>120)fail('Context input requires nonempty string default')
+   if(a.length===2){const t=a[1];if(typeof literal(t.type==='AssignmentExpression'&&t.operator==='='&&name(t.left)==='title'?t.right:t)!=='string')fail('Invalid context input title')}
+   contextInputs.set(id,{kind,value});continue
+  }
+  if(stmt.type==='TypeDefinition'){
+   const id=stmt.name
+   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||types.size>=8)fail('Invalid numeric object type')
+   const fields=new Map()
+   for(const f of stmt.fields){
+    const k=name(f.id),v=f.init===null?NaN:literal(f.init)
+    if(!k||fields.has(k)||f.typeAnnotation?.name!=='float'||f.init!==null&&!finite(v)&&f.init.kind!=='na')fail('Unsupported numeric object field')
+    fields.set(k,f.init?.kind==='na'?NaN:v)
+   }
+   types.set(id,fields);continue
+  }
+  if(stmt.type==='FunctionDeclaration'&&stmt.isMethod){
+   const id=name(stmt.id),p=stmt.params[0],typ=p?.typeAnnotation?.name,receiver=name(p),key=typ+'.'+id
+   if(!id||!types.has(typ)||!receiver||stmt.params.length!==1||methods.has(key)||methods.size>=16||stmt.body?.body?.length!==1)fail('Unsupported numeric object method')
+   methods.set(key,{receiver,body:stmt.body.body[0].expression,scope:new Map(vars),funcs:new Map(functions)});continue
+  }
+  if(stmt.type==='VariableDeclaration'&&stmt.init?.type==='CallExpression'&&stmt.init.callee?.type==='MemberExpression'&&types.has(name(stmt.init.callee.object))){
+   const typ=name(stmt.init.callee.object),id=name(stmt.id),fields=types.get(typ),args=stmt.init.arguments
+   if(stmt.kind!=='let'||stmt.typeAnnotation||name(stmt.init.callee.property)!=='new'||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||objects.size>=16||args.length>fields.size)fail('Unsupported numeric object instance')
+   let i=0;const data=new Map()
+   for(const [key,def] of fields){
+    const value=i<args.length?expr(args[i]):constant(def)
+    if(value.some(v=>typeof v!=='number'))fail('Object field requires numeric input')
+    data.set(key,value);i++
+   }
+   objects.set(id,{type:typ,fields:data});continue
+  }
+  if(stmt.type==='VariableDeclaration'&&['var','let'].includes(stmt.kind)&&['map.new','matrix.new'].includes(callable(stmt.init?.callee))){j=collectionBlock(stmt,ast.body,j);continue}
+  if(stmt.type==='VariableDeclaration'&&['var','let'].includes(stmt.kind)&&(['array.new_float','array.new'].includes(callable(stmt.init?.callee)))){j=arrayBlock(stmt,ast.body,j);continue}
   if(stmt.type==='VariableDeclaration'&&(stmt.kind==='var'||stmt.kind==='let'&&ast.body[j+1]?.type==='ForStatement')){accumulator(stmt,ast.body[++j]);continue}
   if(stmt.type==='FunctionDeclaration'){
    const id=name(stmt.id),params=stmt.params.map(name)
-   if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')
+   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')
    // Capture only earlier bindings, not later variables or recursive calls.
    functions.set(id,{params,body:stmt.body,scope:new Map(vars),funcs:new Map(functions)})
    continue
   }
   if(stmt.type==='VariableDeclaration'&&stmt.kind==='let'&&(!stmt.typeAnnotation||stmt.typeAnnotation.name==='float')){
    if(Array.isArray(stmt.id)){if(stmt.typeAnnotation)fail('Typed tuple unsupported');tuple(stmt);continue}
-   const id=name(stmt.id);if(!id||vars.has(id)||functions.has(id)||reserved.has(id))fail('Unsupported or duplicate declaration')
+   const id=name(stmt.id);if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id))fail('Unsupported or duplicate declaration')
    const v=expr(stmt.init);if(stmt.typeAnnotation&&v.some(x=>typeof x!=='number'))fail('Float declaration requires numeric series')
    vars.set(id,v);continue
   }
@@ -359,13 +604,35 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    for(let i=0;i<N;i++)if(bool(values[i])){if(events.length>=10000)fail('Too many historical alerts');events.push({type:'alertcondition',id:'alert-'+j,title,message,barIndex:i,barOpen:candles[i].openTime,barEndExclusive:candles[i].openTime+interval})}
    continue
   }
-  if(stmt.type!=='ExpressionStatement'||call?.type!=='CallExpression'||name(call.callee)!=='plot'||call.arguments.length<1||call.arguments.length>2)fail('Only immutable variables and numeric plots are supported')
-  let title='Plot '+(plots.length+1)
-  if(call.arguments.length===2){const a=call.arguments[1];title=literal(a.type==='AssignmentExpression'&&a.operator==='='&&name(a.left)==='title'?a.right:a);if(typeof title!=='string'||title.length>120)fail('Unsupported plot title')}
+  const plotKind=name(call?.callee)
+  if(stmt.type!=='ExpressionStatement'||call?.type!=='CallExpression'||!['plot','hline'].includes(plotKind)||call.arguments.length<1||call.arguments.length>5)fail('Only numeric plots and bounded horizontal lines are supported')
+  let title='Plot '+(plots.length+1);const visual={},seen=new Set()
+  const colors={aqua:'#00BCD4',black:'#363A45',blue:'#2196F3',fuchsia:'#E040FB',gray:'#787B86',green:'#4CAF50',lime:'#00E676',maroon:'#880E4F',navy:'#311B92',olive:'#808000',orange:'#FF9800',purple:'#9C27B0',red:'#F23645',silver:'#B2B5BE',teal:'#089981',white:'#FFFFFF',yellow:'#FFEB3B'}
+  function plotColor(n){
+   const k=member(n)?.split('.')
+   if(k?.[0]==='color'&&Object.hasOwn(colors,k[1]))return colors[k[1]]
+   if(n.type==='CallExpression'&&callable(n.callee)==='color.new'&&n.arguments.length===2){
+    const base=plotColor(n.arguments[0]),alpha=literal(n.arguments[1])
+    if(base.length!==7||!finite(alpha)||alpha<0||alpha>100)fail('Invalid plot transparency')
+    return base+Math.round(255*(1-alpha/100)).toString(16).padStart(2,'0')
+   }
+   fail('Unsupported static plot color')
+  }
+  for(const [i,a] of call.arguments.slice(1).entries()){
+   const named=a.type==='AssignmentExpression'&&a.operator==='=',key=named?name(a.left):i===0?'title':null,v=named?a.right:a
+   if(!key||seen.has(key))fail('Invalid plot option');seen.add(key)
+   if(key==='title'){title=literal(v);if(typeof title!=='string'||title.length>120)fail('Unsupported plot title')}
+   else if(key==='color')visual.color=plotColor(v)
+   else if(key==='linewidth'){const width=literal(v);if(!Number.isSafeInteger(width)||width<1||width>4)fail('Unsupported plot width');visual.size=width}
+   else if(key==='style'&&plotKind==='plot'&&member(v)==='plot.style_line')visual.style='solid'
+   else if(key==='linestyle'&&plotKind==='hline'&&['hline.style_solid','hline.style_dashed','hline.style_dotted'].includes(member(v))){visual.style=member(v)==='hline.style_solid'?'solid':'dashed';if(visual.style==='dashed')visual.dashedValue=member(v)==='hline.style_dotted'?[1,3]:[4,4]}
+   else fail('Unsupported plot option')
+  }
   if(plots.length>=12)fail('Too many plots')
   const series=expr(call.arguments[0])
   if(series.some(x=>typeof x!=='number'))fail('Numeric plots only')
-  plots.push({title,points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
+  if(plotKind==='hline'&&(!finite(series[0])||series.some(v=>v!==series[0])))fail('Horizontal line must be constant')
+  plots.push({title,...(Object.keys(visual).length?{visual}:{}),points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
  }
  if(!plots.length&&!alertReplay)fail('No supported plots')
  return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',conditions,events}}:{})}

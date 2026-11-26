@@ -156,3 +156,10 @@ test('ten distinct symbols, styled comparison visibility and shared fixed basis 
  assert.equal(validWorkspace({...full,panes:[{...full.panes[0],comparisonView:{...comparisonView,basis:'visible'}}]}),false)
  assert.equal(validWorkspace({...full,panes:[{...full.panes[0],comparisonView:{...comparisonView,prices:[{coin:'BTC',price:-1}]}}]}),false)
 })
+
+test('Pine workspace uses current result visual metadata for chart line styling',async()=>{
+ const {registerPinePlot}=await import('../public/workspace-pine.mjs')
+ let def;registerPinePlot({registerIndicator:x=>{def=x}},'styled','Styled',[{title:'A',visual:{color:'#F23645',size:2},points:[]}])
+ assert.deepEqual(def.figures[0].styles(null,{extendData:[{visual:{color:'#2196F3',size:3}}]}),{color:'#2196F3',size:3})
+ assert.deepEqual(def.figures[0].styles(null,{extendData:[{}]}),{})
+})

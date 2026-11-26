@@ -447,3 +447,9 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 验收：Mac 全量376/376、MIT 专项23/23；新增 v5/v6 独立算例、逐前缀、非法语法、NA、零成交量和高周期 VWMA 对照；独立 Chromium 实际 Worker 对两版本新函数及既有高周期、控制流、策略、10指标、历史提醒回放通过，未产生外部请求。日志 /tmp/charts-pine-extended-all.log、/tmp/charts-mit-extended-browser.log。正式站仍为6f46106，本轮仅本地代码候选，不关闭完整 Pine 兼容验收门。
 
 同期只读复查正式 Charts 服务实际打开的 SQLite：v3_rules/启用规则/v3_events/v3_external_rules/v3_external_queue/v3_monitor_health 均为0，未发现公网监控启用环境变量。原内部私有后台测试通过不变；仍无公网全天候或实际 Telegram 送达的生产证据。未修改提醒规则、数据库或生产开关。
+
+### 2026-11-25 — Pine 剩余兼容缺口实施增量（本地候选）
+
+保留原 MIT 公网独立解释器、严格双 AST 复核及 Worker 隔离。本批补充 float 数组（泛型、持久与每bar重建、基础增删改查及按大小条件滚动）、固定形状 float 矩阵、string→float Map、不可变 float 自定义类型及纯单表达式接收者方法、信号bar冻结的动态订单数量/价格参数、静态 plot 颜色/透明度/线宽及 hline 样式元数据并接入工作区图层。数组及集合有数量、容量和历史快照上限；暂不支持任意引用、嵌套变更、全类型和任意方法。离线数据文件可显式提供最多4个外部行情上下文（每组最多2000根、全文件512KiB），支持 input.symbol/input.timeframe 默认值及有限动态条件选择、同级或更高外部周期、只映射已可用收盘值，缺失为NA；无隐式行情请求。v5动态条件需明确 dynamic_requests=true，v6遵循声明。工作区未自动接入外部上下文；策略复杂状态/订单模型、完整绘图对象、任意脚本/库、动态外部数据及外部逐值等价仍未闭合。
+
+验证：Mac 全量387/387、MIT专项33/33；新增独立数值、前缀一致、非法语义拒绝及工作区样式回归；固定 MIT parser 自带 map/matrix、用户类型方法样例在 v5/v6 通过；独立 Chromium 实际 Worker 复验新增集合、对象、动态订单、样式元数据、显式离线动态跨市场及既有指标/策略功能，无外部网络请求。日志 /tmp/charts-pine-collections-all.log、/tmp/charts-mit-collections-browser.log。构建已更新，未部署。本轮按用户要求优先实施缺口，不宣布最终完整 Pine 验收通过；原许可、提醒生产配置及交易策略均未修改。

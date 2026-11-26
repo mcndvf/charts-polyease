@@ -30,7 +30,7 @@ export async function executeWorkspacePine(setting,rows,context,run=runInWorker)
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots){
- k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:'line'})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData??plots)})
+ k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:'line',styles:(_data,indicator)=>(indicator?.extendData??plots)[i]?.visual??{}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData??plots)})
 }
 
 // Two isolated Workers at most; replace queued work by key instead of piling

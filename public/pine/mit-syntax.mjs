@@ -41,6 +41,13 @@ export function strictSubset(source){
   while(true){
    if(eat('.')){const t=get();if(!identifier(t))fail();x={type:'MemberExpression',object:x,property:id(t),computed:false};continue}
    if(eat('[')){const p=expression();need(']');x={type:'MemberExpression',object:x,property:p,computed:true};continue}
+   let typeArguments
+   if(x.type==='MemberExpression'&&!x.computed&&['array','matrix','map'].includes(x.object.name)&&x.property.name==='new'&&peek()==='<'){
+    get();const types=x.object.name==='map'?['string','float']:['float']
+    for(let k=0;k<types.length;k++){if(k)need(',');need(types[k])}
+    need('>');if(peek()!=='(')fail()
+    typeArguments=types.map(name=>({type:'TypeAnnotation',name}))
+   }
    if(eat('(')){
     const args=[]
     if(!eat(')')){
@@ -51,7 +58,7 @@ export function strictSubset(source){
       need(',')
      }
     }
-    x={type:'CallExpression',callee:x,arguments:args};continue
+    x={type:'CallExpression',callee:x,arguments:args,...(typeArguments?{typeArguments}:{})};continue
    }
    const op=peek(),precedence=binary.get(op)
    if(precedence===undefined||precedence<min)break
@@ -64,13 +71,34 @@ export function strictSubset(source){
   need('\n')
   const indentation=get()
   if(indentation!=='INDENT:4')fail()
-  const n=get();if(!identifier(n))fail()
-  need(':=')
-  return {type:'BlockStatement',body:[{type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}}]}
+  let e
+  if(peek()==='array'&&tokens[i+1]==='.'){
+   e=expression();if(e.type!=='CallExpression')fail()
+  }else{
+   const n=get();if(!identifier(n))fail();need(':=')
+   e={type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}
+  }
+  return {type:'BlockStatement',body:[{type:'ExpressionStatement',expression:e}]}
  }
  while(i<tokens.length){
   if(eat('\n'))continue
-  if(eat('if')){
+  if(eat('type')){
+   const n=get();if(!identifier(n))fail()
+   const fields=[]
+   while(peek()==='\n'&&tokens[i+1]==='INDENT:4'){
+    get();get();need('float');const f=get();if(!identifier(f))fail()
+    const init=eat('=')?expression():null
+    fields.push({type:'VariableDeclaration',id:id(f),init,kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'float'}})
+    if(fields.length>8)fail()
+   }
+   if(!fields.length)fail()
+   body.push({type:'TypeDefinition',name:n,fields})
+  }else if(eat('method')){
+   const n=get();if(!identifier(n))fail();need('(')
+   const typ=get(),receiver=get();if(!identifier(typ)||!identifier(receiver))fail();need(')');need('=>');need('\n');need('INDENT:4')
+   const e=expression()
+   body.push({type:'FunctionDeclaration',id:id(n),params:[{...id(receiver),typeAnnotation:{type:'TypeAnnotation',name:typ}}],body:{type:'BlockStatement',body:[{type:'ExpressionStatement',expression:e}]},isMethod:true})
+  }else if(eat('if')){
    const test=expression(),consequent=assignmentBlock()
    let alternate=null
    if(peek()==='\n'&&tokens[i+1]==='else'){get();get();alternate=assignmentBlock()}
@@ -86,9 +114,15 @@ export function strictSubset(source){
    need(']');need('=');body.push({type:'VariableDeclaration',id:names,init:expression(),kind:'let'})
   }else if(peek()==='float'&&identifier(tokens[i+1])&&tokens[i+2]==='='){
    get();const n=get();need('=');body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'float'}})
+  }else if(peek()==='array'&&tokens[i+1]==='<'){
+   get();need('<');need('float');need('>');const n=get();if(!identifier(n))fail();need('=')
+   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'array',arguments:[{type:'TypeAnnotation',name:'float'}]}})
   }else if(eat('var')){
-   const type=['float','int'].includes(peek())?get():null,n=get();if(!identifier(n))fail();need('=')
-   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'var',...(type?{typeAnnotation:{type:'TypeAnnotation',name:type}}:{})})
+   let annotation
+   if(['float','int'].includes(peek()))annotation={type:'TypeAnnotation',name:get()}
+   else if(eat('array')){need('<');need('float');need('>');annotation={type:'TypeAnnotation',name:'array',arguments:[{type:'TypeAnnotation',name:'float'}]}}
+   const n=get();if(!identifier(n))fail();need('=')
+   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'var',...(annotation?{typeAnnotation:annotation}:{})})
   }else if(identifier(peek())&&tokens[i+1]===':='){const n=get();need(':=');body.push({type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}})}
   else if(identifier(peek())&&tokens[i+1]==='='){const name=get();need('=');body.push({type:'VariableDeclaration',id:id(name),init:expression(),kind:'let'})}
   else {
