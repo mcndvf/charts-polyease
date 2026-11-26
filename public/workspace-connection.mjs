@@ -84,15 +84,17 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  async function login(chosen){
   if(busy||!wallets||!config)return
   const generation=++epoch;const linking=session?.authType==='google'&&!session?.address;busy=true;paint()
+  recordGrowth(linking?'link_wallet_choice':'wallet_choice',session)
   try{
    const provider=await wallets.resolveWallet(chosen,{locale});if(!provider)throw Error('wallet_unavailable')
    const next=await wallets.signInWallet(provider,config.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session)})
    if(generation!==epoch)return
+   if(linking)recordGrowth('wallet_linked',session)
    setSession(next);checked=true
    try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{}
    observe(provider,next);dialog.close();dismissed=false;try{localStorage.removeItem('charts.trades.tip.dismissed')}catch{};updateTrade();focusTrades()
    if(!isConnected())void connectMarket()
-  }catch(e){notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
+  }catch(e){recordGrowth(e?.message==='wallet_unavailable'?'wallet_no_wallet':e?.code===4001?'wallet_rejected':'wallet_failed',session);notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
   finally{busy=false;if(dialog.open)paint()}
  }
  async function logout(){
@@ -123,9 +125,10 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   }
   const linking=session?.authType==='google'&&!session?.address
   if(!session)walletBenefits(body)
-  if(linking){const p=document.createElement('p');p.textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。');body.append(p)}
+  if(linking){const h=document.createElement('strong');h.className='connection-link-headline';h.textContent=gt('关联 HL 钱包，查看我的历史成交');const p=document.createElement('p');p.textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。');body.append(h,p);recordGrowth('link_prompt_shown',session)}
   if(!session||linking){
    const choices=wallets?.walletChoices()??[]
+   if(wallets&&config&&!choices.some(w=>w.provider))recordGrowth('wallet_no_injected',session)
    if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),true,!config)}
    else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
    if(wallets&&config&&!choices.some(w=>w.provider)){if(linking){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');body.append(p)}else wallets.mountMobileWalletHelp(body,locale)}

@@ -408,3 +408,23 @@ test('indicator usage accepts bounded metadata only, never raw Pine or parameter
  assert.equal((await request('indicator-usage')).status,405)
  assert.equal((await request('indicator-usage',{method:'POST',body,headers:{origin:'https://other.invalid'}})).status,403)
 })
+
+test('chart market handoff keeps attribution and related market lookup is validated and cached', async t => {
+  let calls=0
+  const relatedMarkets=(await import('../services/accounts/related-market.mjs')).createRelatedMarkets({fetcher:async url=>{calls++;assert.match(url,/q=bitcoin$/);return {ok:true,json:async()=>({markets:[
+    {slug:'btc-closed',question:'x',tradingState:'CLOSED',volume24h:9e9},
+    {slug:'will-bitcoin-reach-90k',question:'Will Bitcoin reach $90k?',tradingState:'OPEN',volume24h:500,probability:0.2},
+    {slug:'bitcoin-above-60k',question:'Bitcoin above $60k?',tradingState:'OPEN',volume24h:2000,probability:0.6}]})}}})
+  const {request,signIn}=fixture(t,{growthSecret:'fixture-secret',relatedMarkets})
+  const r=await request('related-market?coin=BTC');assert.equal(r.status,200)
+  assert.equal(r.data.market.slug,'bitcoin-above-60k')
+  await request('related-market?coin=BTC');assert.equal(calls,1)
+  assert.equal((await request('related-market?coin=PEPE')).data.market,null)
+  assert.equal((await request('related-market?coin=btc')).status,404)
+  const headers={'sec-fetch-mode':'navigate','sec-fetch-site':'same-origin'}
+  const auth=await signIn('growth-market')
+  const h=await request('trade-handoff?market=bitcoin-above-60k',{auth,headers})
+  assert.match(h.headers.Location,/^https:\/\/polyease\.app\/markets\/bitcoin-above-60k\?utm_source=charts&utm_content=chart_market#charts_handoff=/)
+  assert.equal((await request('trade-handoff?market=bitcoin-above-60k')).headers.Location,'https://polyease.app/markets/bitcoin-above-60k?utm_source=charts&utm_content=chart_market')
+  assert.equal((await request('trade-handoff?market=../evil')).status,404)
+})

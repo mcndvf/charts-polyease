@@ -1,0 +1,31 @@
+// Chart coin -> one live related prediction market on PolyEase. Shows nothing when there is no match.
+export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,interval=1500}){
+ if(!el)return {update(){}}
+ const cache=new Map();let coin=null,dismissed=false,seq=0
+ const link=document.createElement('a'),close=document.createElement('button')
+ link.target='_blank';link.rel='noopener';link.className='pm-related-link'
+ close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭'))
+ close.onclick=()=>{dismissed=true;el.hidden=true;track('pm_market_dismiss')}
+ link.onclick=()=>track('pm_market_click')
+ el.append(link,close)
+ async function lookup(c){
+  const hit=cache.get(c);if(hit&&hit.until>Date.now())return hit.market
+  try{const r=await fetcher('/account/api/related-market?coin='+encodeURIComponent(c),{credentials:'same-origin'});const market=r.ok?(await r.json()).market??null:null;cache.set(c,{market,until:Date.now()+5*60000});return market}
+  catch{return null}
+ }
+ async function update(){
+  const c=getCoin();if(dismissed||!c||c===coin)return
+  coin=c;const my=++seq
+  if(!/^[A-Z]{2,8}$/.test(c)){el.hidden=true;return}
+  const m=await lookup(c);if(my!==seq)return
+  if(!m){el.hidden=true;return}
+  link.href='/account/api/trade-handoff?market='+encodeURIComponent(m.slug)
+  link.replaceChildren()
+  const tag=document.createElement('b');tag.textContent=t('预测市场')
+  const q=document.createElement('span');q.textContent=m.question+(m.probability!==null?' · Yes '+Math.round(m.probability*100)+'%':'')
+  const go=document.createElement('span');go.className='pm-related-go';go.textContent=t('在 PolyEase 交易 →')
+  link.append(tag,q,go);el.hidden=false;track('pm_market_shown')
+ }
+ setInterval(()=>void update(),interval);void update()
+ return {update}
+}

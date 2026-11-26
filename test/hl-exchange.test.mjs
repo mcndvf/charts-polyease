@@ -66,3 +66,24 @@ test('executor needs explicit confirmation and reports exchange errors',async()=
   assert.equal(parseExchangeResult({status:'err',response:'bad'}).ok,false)
   assert.ok(describeIntent(intent).length>=3)
 })
+import {planOpen,builderUsable,MIN_NOTIONAL} from '../public/hl-exchange.mjs'
+test('open plans IOC entry with optional attached tp/sl and validates schema',()=>{
+  const account={address:'0x'+'a'.repeat(40),name:null}
+  const o=planOpen({account,asset:btc,coin:'BTC',side:'long',notional:100,mark:60000})
+  assert.equal(o.action.grouping,'na');assert.equal(o.action.orders[0].b,true);assert.equal(o.action.orders[0].r,false);assert.equal(o.action.orders[0].s,'0.00166')
+  assert.ok(Number(o.action.orders[0].p)>60000);v.parse(OrderRequest,req(o))
+  const s=planOpen({account:{...account,name:'sub'},asset:btc,coin:'BTC',side:'short',notional:200,mark:60000,tp:55000,sl:62000,builder:{b:'0x'+'b'.repeat(40),f:10}})
+  assert.equal(s.action.grouping,'normalTpsl');assert.equal(s.action.orders.length,3);assert.equal(s.vaultAddress,account.address)
+  assert.ok(s.action.orders.slice(1).every(x=>x.r&&x.b===true&&x.s===s.action.orders[0].s));v.parse(OrderRequest,req(s))
+  assert.throws(()=>planOpen({account,asset:btc,coin:'BTC',side:'long',notional:MIN_NOTIONAL-1,mark:60000}),/notional_too_small/)
+  assert.throws(()=>planOpen({account,asset:btc,coin:'BTC',side:'long',notional:100,mark:60000,tp:59000}),/tp_wrong_side/)
+  assert.throws(()=>planOpen({account,asset:btc,coin:'BTC',side:'up',notional:100,mark:60000}),/invalid_side/)
+  assert.ok(describeIntent(s).some(([k])=>k==='builder fee'))
+})
+test('builder is attached only when funded; approval detected from on-chain max',()=>{
+  const b={b:'0x'+'b'.repeat(40),f:10}
+  assert.deepEqual(builderUsable({builder:null}),{use:false,reason:'disabled'})
+  assert.equal(builderUsable({builder:b,builderEquity:99}).reason,'builder_unfunded')
+  assert.deepEqual(builderUsable({builder:b,builderEquity:150,approvedMax:0}),{use:true,needsApproval:true})
+  assert.deepEqual(builderUsable({builder:b,builderEquity:150,approvedMax:10}),{use:true,needsApproval:false})
+})

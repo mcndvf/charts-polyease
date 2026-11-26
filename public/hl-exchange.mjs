@@ -48,6 +48,34 @@ export function planClose({position,asset,mark,fraction=1,slippage=0.03,builder=
   summary:meta('close',position,asset,{size,limitPrice:limit,mark,slippage,builder})}
 }
 
+export const MIN_NOTIONAL=10
+// Market-style open (or add) from flat or existing position: IOC limit bounded by slippage, optional
+// attached TP/SL (normalTpsl: reduce-only triggers sized to the entry).
+export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp=null,sl=null,builder=null,leverage=null}){
+ if(!account||!ADDR.test(account.address??''))throw Error('account_unavailable')
+ if(!asset||!Number.isSafeInteger(asset.index)||asset.index<0||!Number.isInteger(asset.szDecimals))throw Error('asset_unavailable')
+ if(!['long','short'].includes(side))throw Error('invalid_side')
+ if(!fin(mark)||mark<=0)throw Error('mark_unavailable')
+ if(!fin(notional)||notional<MIN_NOTIONAL)throw Error('notional_too_small')
+ if(!(slippage>0&&slippage<=0.1))throw Error('invalid_slippage')
+ const long=side==='long',size=formatSize(notional/mark,asset.szDecimals)
+ if(Number(size)*mark<MIN_NOTIONAL)throw Error('notional_too_small')
+ const limit=formatPrice(long?mark*(1+slippage):mark*(1-slippage),asset.szDecimals)
+ const orders=[{a:asset.index,b:long,p:limit,s:size,r:false,t:{limit:{tif:'Ioc'}}}]
+ const triggers={}
+ for(const [kind,px] of [['tp',tp],['sl',sl]]){
+  if(px===null)continue
+  if(!fin(px)||px<=0)throw Error('invalid_trigger')
+  const above=kind==='tp'?long:!long
+  if(above?px<=mark:px>=mark)throw Error(kind+'_wrong_side')
+  const trigger=formatPrice(px,asset.szDecimals);triggers[kind]=trigger
+  orders.push({a:asset.index,b:!long,p:trigger,s:size,r:true,t:{trigger:{isMarket:true,triggerPx:trigger,tpsl:kind}}})
+ }
+ const sub=account.name!==null&&account.name!==undefined
+ return {action:{type:'order',orders,grouping:orders.length>1?'normalTpsl':'na',...(builder?{builder}:{})},vaultAddress:sub?account.address:undefined,
+  summary:{kind:'open',account:account.address,subAccount:sub,coin,side,size,notional:Number(size)*mark,limitPrice:limit,mark,slippage,tp:triggers.tp??null,sl:triggers.sl??null,leverage,builder}}
+}
+
 // Position-level take profit / stop loss (size 0 = whole position, follows later size changes).
 export function planTpsl({position,asset,mark,tp=null,sl=null,builder=null}){
  need(asset,position)
@@ -98,10 +126,14 @@ export function describeIntent(intent,{builderFeePct=null}={}){
   lines.push(['market',s.coin],['position',s.side+' '+s.positionSize],['action','Reduce-only close '+s.size+' (IOC, limit '+s.limitPrice+', mark '+s.mark+', slippage '+(s.slippage*100).toFixed(1)+'%)'])
  }else if(s.kind==='tpsl'){
   lines.push(['market',s.coin],['position',s.side+' '+s.positionSize],['take profit',s.tp??'-'],['stop loss',s.sl??'-'],['note','Market trigger on the whole position; fills at the then-current market price'])
+ }else if(s.kind==='open'){
+  lines.push(['market',s.coin],['action',(s.side==='long'?'Open long ':'Open short ')+s.size+' (~$'+s.notional.toFixed(2)+', IOC, limit '+s.limitPrice+', mark '+s.mark+', slippage '+(s.slippage*100).toFixed(1)+'%)'])
+  if(s.leverage)lines.push(['leverage',s.leverage])
+  if(s.tp||s.sl)lines.push(['take profit',s.tp??'-'],['stop loss',s.sl??'-'])
  }else if(s.kind==='cancel'){
   lines.push(['action','Cancel '+s.count+' open order(s): '+s.coins.join(', ')])
  }
- if(s.builder)lines.push(['builder fee',(builderFeePct??s.builder.f/10)+' bp to '+s.builder.b+' (requires one-time approval)'])
+ if(s.builder)lines.push(['builder fee',(builderFeePct??s.builder.f/10)+' bp to '+s.builder.b])
  return lines
 }
 
@@ -117,4 +149,12 @@ export function parseExchangeResult(res){
  const statuses=res.response?.data?.statuses??[]
  const errors=statuses.filter(s=>s&&typeof s==='object'&&'error' in s).map(s=>String(s.error).slice(0,200))
  return {ok:errors.length===0,errors,statuses}
+}
+
+// A builder can only be attached when the builder account is funded (>= 100 USDC perps) and the user approved it.
+export const BUILDER_MIN_EQUITY=100
+export function builderUsable({builderEquity,approvedMax,builder}){
+ if(!builder)return {use:false,reason:'disabled'}
+ if(!(builderEquity>=BUILDER_MIN_EQUITY))return {use:false,reason:'builder_unfunded'}
+ return {use:true,needsApproval:!(Number(approvedMax)>=builder.f)}
 }

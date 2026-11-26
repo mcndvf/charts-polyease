@@ -10,6 +10,7 @@ import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed} from './hl-account.mjs'
 import {parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
+import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
 import {builderConfig} from './hl-exchange.mjs'
@@ -188,6 +189,8 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  for(const m of charts){scheduleWalletMarkers(m);if(!walletFillFeed.active)m.walletMarkers?.replaceChildren()}
  if(charts[active])describe(active)
  else personalConnection?.updateTrade()
+ if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
+ else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
 const accountFeed=createAccountFeed({onChange:()=>{if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
@@ -2862,7 +2865,7 @@ if(pendingDeepLink)void ensureMarketConnection()
 const builderMeta=(document.querySelector('meta[name="hl-builder"]')?.content??'').split(':')
 const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1])})
 const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
-let builderOk=false,exchangeSessions=new Map()
+let exchangeSessions=new Map()
 const accountHub=mountAccountHub({
  t:uiText,accountFeed,fillFeed:walletFillFeed,
  getJournal:()=>state.tradeJournal??[],
@@ -2874,7 +2877,7 @@ const accountHub=mountAccountHub({
  openCoin:coin=>{if(known.has(coin)){state.panes[active].coin=coin;render()}},
  getSigner:()=>personalConnection?.signer?.()??null,
  api:body=>api(body),
- builder:hubBuilder,builderMaxRate:hubBuilderRate,builderApproved:v=>{if(v!==undefined)builderOk=v;return builderOk},
+ builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
  previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);accountHubUpdate()},
  previewState:()=>previewAddr,
@@ -2882,6 +2885,8 @@ const accountHub=mountAccountHub({
  track:name=>{try{recordGrowth?.(name)}catch{}}
 })
 function accountHubUpdate(){accountHub.update()}
+mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
+document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open())
 $('mobile-hub')?.addEventListener('click',()=>accountHub.open())
 // Mobile visitors can view public live charts without signing in.
