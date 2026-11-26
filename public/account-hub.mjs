@@ -255,8 +255,12 @@ export function mountAccountHub(deps){
    if(kind==='open'){
     const account=currentAccount(address)
     cap=await capacity(address,subject.coin,subject.slippage)
-    requested=subject.notional;checkOpenCapacity(cap,subject.side,requested)
-    try{intent=planOpen({...subject,account,asset,mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})}
+    requested=subject.minimumMode===true?cap.minimum:subject.notional
+    // A dynamic minimum is an explicit selection. If it has risen since the
+    // click, show the updated order for confirmation even in one-click mode.
+    if(subject.minimumMode===true&&requested>subject.notional)oneClick=false
+    checkOpenCapacity(cap,subject.side,requested)
+    try{intent=planOpen({...subject,notional:requested,account,asset,mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})}
     catch(e){if(e.message==='notional_too_small'||e.message==='invalid_size'&&requested<cap.minimum){const err=Error('notional_too_small');err.minimum=cap.minimum;throw err}throw e}
     checkOpenCapacity(cap,subject.side,requested,intent)
     intent.capacity={requested,side:subject.side,slippage:subject.slippage,max:cap.max[subject.side==='long'?0:1]}
