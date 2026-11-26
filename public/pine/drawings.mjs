@@ -29,6 +29,14 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
   }
   for(const d of drawings){
    if(d.kind==='background'){for(const shade of d.shades){const i=indices.get(shade.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i),a=xAxis.convertToPixel(i-1),b=xAxis.convertToPixel(i+1);if(![x,a,b].every(Number.isFinite))continue;ctx.fillStyle=shade.color;ctx.fillRect((a+x)/2,0,(b-a)/2,bounding.height)}continue}
+   if(d.kind==='shape'){
+    const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue
+    const x=xAxis.convertToPixel(i),row=kLineDataList[i],font=d.fontSize??12,y=d.location==='top'?font:d.location==='bottom'?bounding.height-font:d.location==='abovebar'?yAxis.convertToPixel(row.high)-font:d.location==='belowbar'?yAxis.convertToPixel(row.low)+font:yAxis.convertToPixel(d.value)
+    if(![x,y].every(Number.isFinite))continue
+    ctx.font=font+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=d.color;ctx.fillText(d.glyph,x,y)
+    if(d.text){ctx.fillStyle=d.textColor;ctx.fillText(d.text,x,y+(d.location==='belowbar'||d.location==='bottom'?-1:1)*(font+2))}
+    continue
+   }
    if(d.kind==='marker'){const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i);if(!Number.isFinite(x))continue;ctx.font=(d.fontSize??12)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline=d.location==='top'?'top':'bottom';ctx.fillStyle=d.textColor;ctx.fillText(d.text,x,d.location==='top'?4:bounding.height-4);continue}
    if(d.kind==='table'){
     const width=Math.min(100,Math.floor(bounding.width/d.cols)),height=23,w=width*d.cols,h=height*d.rows

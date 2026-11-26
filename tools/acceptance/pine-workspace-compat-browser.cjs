@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
-  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[],snapshotCoins=[],subscriptions=[];let stream,latestEth,lowerRows,latestBtc
+  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[],snapshotCoins=[],subscriptions=[];let stream,latestEth,lowerRows,latestBtc;const tickSnapshots=new Map()
   p.on('pageerror',e=>{errors.push(e.message);console.error('PAGEERROR',e.stack)});p.on('console',m=>{if(m.type()==='error')console.error('CONSOLE',m.text())});p.on('requestfailed',r=>console.error('FAILED',r.url(),r.failure()))
   await p.addInitScript(()=>{
    window.__paint={label:0,table:0,line:0,box:0,fill:0}
@@ -21,7 +21,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
     }
    }
   })
-  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}});if(!q.req)return r.fulfill({json:[]});snapshotCoins.push(q.req.coin);const ms=q.req.interval==='1m'?60000:3600000,start=Math.floor(Date.now()/ms)*ms-499*ms;const k=q.req.coin==='ETH'?2:1,rows=Array.from({length:500},(_,i)=>({s:q.req.coin,i:q.req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String((100+i)*k),h:String((104+i)*k),l:String((98+i)*k),c:String((102+i)*k),v:'10'}));if(q.req.coin==='BTC'&&q.req.interval==='1m')lowerRows=rows;if(q.req.coin==='BTC'&&q.req.interval==='1h')latestBtc=rows.at(-1);if(q.req.coin==='ETH'){latestEth=rows.at(-2);return r.fulfill({json:rows.slice(0,-2)})}return r.fulfill({json:rows})})
+  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}});if(!q.req)return r.fulfill({json:[]});if(tickSnapshots.has(q.req.startTime)&&q.req.endTime===q.req.startTime+3600000-1)return r.fulfill({json:[tickSnapshots.get(q.req.startTime)]});snapshotCoins.push(q.req.coin);const ms=q.req.interval==='1m'?60000:3600000,start=Math.floor(Date.now()/ms)*ms-499*ms;const k=q.req.coin==='ETH'?2:1,rows=Array.from({length:500},(_,i)=>({s:q.req.coin,i:q.req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String((100+i)*k),h:String((104+i)*k),l:String((98+i)*k),c:String((102+i)*k),v:'10'}));if(q.req.coin==='BTC'&&q.req.interval==='1m')lowerRows=rows;if(q.req.coin==='BTC'&&q.req.interval==='1h')latestBtc=rows.at(-1);if(q.req.coin==='ETH'){latestEth=rows.at(-2);return r.fulfill({json:rows.slice(0,-2)})}return r.fulfill({json:rows})})
   await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>{stream=ws;ws.onMessage(m=>{const q=JSON.parse(m);if(q.method==='subscribe')subscriptions.push(q.subscription)})})
   // Force the public isolated MIT worker even on loopback.
   await p.route('**/pine/runner.js',async r=>{const response=await r.fetch({url:origin+'/account/pine-mit-runner.js'});await r.fulfill({response})})
@@ -145,6 +145,33 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   assert.deepEqual(await livePlots(),[500,501,603])
   assert.deepEqual(errors,[])
   console.log('CHROMIUM_RESIN_LIVE_OBSERVATION_PASS',JSON.stringify({values:await livePlots(),source:'controlled WebSocket candle revisions',delivered:false}))
+  {
+  const start=latestBtc.t-2*3600000,prev=start-3600000,ms=3600000
+  tickSnapshots.set(prev,{...latestBtc,t:prev,T:prev+ms-1})
+  tickSnapshots.set(start,{...latestBtc,t:start,T:start+ms-1,o:'611',h:'612',l:'611',c:'612',v:'0.3'})
+  await p.evaluate(t=>{window.__realNow=Date.now;window.__tickClock=t;Date.now=()=>window.__tickClock},start-1000)
+  const tickSource='//@version=6\nindicator("Tick observation",overlay=true)\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a,title="Tick var")\nplot(b,title="Tick varip")\nplot(close,title="Tick close")'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-tick"]')}).selectOption('resin-tick')
+  await p.locator('.pine-source-editor').fill(tickSource)
+  await p.locator('#confirm').click()
+  for(let i=0;i<30&&!subscriptions.some(x=>x.type==='trades'&&x.coin==='BTC');i++)await p.waitForTimeout(100)
+  assert.ok(subscriptions.some(x=>x.type==='trades'&&x.coin==='BTC'))
+  const tickPlots=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Tick var')?.extendData?.plots.map(p=>p.points.at(-1).value)})
+  const sendTick=async(time,tid,px,sz)=>{await p.evaluate(t=>window.__tickClock=t,time+100);stream.send(JSON.stringify({channel:'trades',data:[{coin:'BTC',side:'B',px:String(px),sz:String(sz),time,tid}]}))}
+  await sendTick(start+100,1,611,.1)
+  for(let i=0;i<50&&!(await tickPlots());i++)await p.waitForTimeout(200)
+  const firstTick=await tickPlots();assert.ok(firstTick,await p.locator('#detail').textContent());assert.equal(firstTick[2],611)
+  await sendTick(start+200,2,612,.2)
+  for(let i=0;i<50&&(await tickPlots())?.[2]!==612;i++)await p.waitForTimeout(200)
+  assert.deepEqual(await tickPlots(),[firstTick[0],firstTick[1]+1,612])
+  await sendTick(start+ms+100,3,613,.4)
+  for(let i=0;i<50&&(await tickPlots())?.[2]!==613;i++)await p.waitForTimeout(200)
+  assert.deepEqual(await tickPlots(),[firstTick[0]+1,firstTick[1]+3,613])
+  await p.evaluate(()=>{Date.now=window.__realNow})
+  assert.deepEqual(errors,[])
+  console.log('CHROMIUM_RESIN_TRADE_TICK_PASS',JSON.stringify({first:firstTick,last:await tickPlots(),snapshotReconciled:true,source:'controlled WebSocket individual trades',delivered:false}))
+  }
   console.log('CHROMIUM_RESIN_WORKSPACE_PASS',JSON.stringify({rows:historical.plots[0].points.length,last:historical.plots[0].points.at(-1).value,drawings:historical.drawings.length}))
   console.log('CHROMIUM_PINE_CONTEXT_LIBRARY_PASS',JSON.stringify({snapshotCoins,subscriptions:subscriptions.filter(x=>x.type==='candle'),value:externalValue,paint:await p.evaluate(()=>window.__paint)}))
  }finally{await b.close();await new Promise(r=>server.close(r))}

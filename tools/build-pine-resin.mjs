@@ -1,4 +1,5 @@
 import {build} from 'esbuild'
+import {patchNetOrders} from './resin-net-orders-patch.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('../',import.meta.url)),check=process.argv.includes('--check')
@@ -30,11 +31,14 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   const varip='  // From v6 on, strategy.exit() weighs both levels'
   if(source.split(varip).length!==2)throw Error('Pinned Resin varip patch mismatch')
   source=source.replace(varip,'  if (!program.isStrategy && (program.varipSlots.length || program.varipFnVarSlots.length)) lines.push(`$.setIntrabarSlots([${program.varipSlots.join(", ")}], [${program.varipFnVarSlots.join(", ")}]);`);\n'+varip)
+  const udt="  return `function ${stmt.name}(${params.join(\", \")}) {\\n  return { ${fieldEntries.join(\", \")} };\\n}`;"
+  if(source.split(udt).length!==2)throw Error('Pinned UDT factory mismatch')
+  source=source.replace(udt,"  const persistentFields=stmt.fields.filter(f=>(f as any).intrabar).map(f=>f.name);\n  return `function ${stmt.name}(${params.join(\", \")}) {\\n  return $.peTypeObject({ ${fieldEntries.join(\", \")} }, ${JSON.stringify(persistentFields)});\\n}`;")
   const lower='    if (builtinName === "request.security_lower_tf") {'
   const tuple='    const reads = names.map((n, i) => `${n} = [${elemCodes[i]}]`);'
   if(source.split(lower).length!==2||source.split(tuple).length!==2)throw Error('Pinned lower timeframe patch mismatch')
-  source=source.replace(lower,lower+'\n      const field=expr.args[2]; if(secCtx!==null||field?.kind!=="Identifier")throw new Error("Unsupported lower expression"); return `$.peLower(${genExpr(expr.args[0]!,program,funcCtx)},${genExpr(expr.args[1]!,program,funcCtx)},${JSON.stringify(field.name)})`;')
-  source=source.replace(tuple,'    const call=stmt.value as any; const reads=names.map((n,i)=>{const field=securityLowerTfTupleElems[i];if(field?.kind!=="Identifier")throw new Error("Unsupported lower tuple expression");return `${n} = $.peLower(${genExpr(call.args[0],program,funcCtx)},${genExpr(call.args[1],program,funcCtx)},${JSON.stringify(field.name)})`;});')
+  source=source.replace(lower,lower+'\n      const field=expr.args[2]; if(secCtx!==null||!field)throw new Error("Unsupported lower expression"); return `$.peLower(${genExpr(expr.args[0]!,program,funcCtx)},${genExpr(expr.args[1]!,program,funcCtx)},${JSON.stringify(field)})`;')
+  source=source.replace(tuple,'    const call=stmt.value as any; const reads=names.map((n,i)=>{const field=securityLowerTfTupleElems[i];if(!field)throw new Error("Unsupported lower tuple expression");return `${n} = $.peLower(${genExpr(call.args[0],program,funcCtx)},${genExpr(call.args[1],program,funcCtx)},${JSON.stringify(field)})`;});')
   return {contents:source,loader:'ts'}
  })
 }}
@@ -103,8 +107,52 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
  })
 }}
 const emptyArraySum={name:'resin-empty-array-sum',setup(b){b.onLoad({filter:/\/runtime\/array\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='return valid === 0 && arr.length > 0 ? NaN : total;';if(source.split(a).length!==2)throw Error('Pinned array sum patch mismatch');return {contents:source.replace(a,'return valid === 0 ? NaN : total;'),loader:'ts'}})}}
-const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
-if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
+const udtRollback={name:'resin-field-intrabar',setup(b){
+ b.onLoad({filter:/\/transpiler\/parser\.ts$/},async({path})=>{
+  if(!path.includes('/@nullarch/resin/'))return
+  let source=await readFile(path,'utf8'),i=source.indexOf('  private parseTypeField(): TypeField {'),j=source.indexOf('  private inferFieldTypeHintFromDefault',i)
+  if(i<0||j<0)throw Error('Pinned UDT parser mismatch')
+  const old=source.slice(i,j),next=old.replace('    if (this.check("VAR") || this.check("VARIP")) this.advance();','    const intrabar=this.check("VARIP");\n    if (this.check("VAR") || intrabar) this.advance();').replaceAll('kind: "TypeField",','kind: "TypeField", intrabar,')
+  if(next===old)throw Error('Pinned UDT parser mismatch')
+  return {contents:source.slice(0,i)+next+source.slice(j),loader:'ts'}
+ })
+ b.onLoad({filter:/\/runtime\/rollback\.ts$/},async({path})=>{
+  if(!path.includes('/@nullarch/resin/'))return
+  let source=await readFile(path,'utf8')
+  const save='for (const k of Object.keys(o)) node.content.push(k, save(o[k], seen));',restore='for (const k of Object.keys(o)) if (!keys.has(k)) delete o[k];'
+  if(source.split(save).length!==2||source.split(restore).length!==2)throw Error('Pinned UDT rollback mismatch')
+  source=source.replace(save,'for (const k of Object.keys(o)) if(!(globalThis as any).__peIntrabarFields?.get(o)?.has(k)) node.content.push(k, save(o[k], seen));').replace(restore,'for (const k of Object.keys(o)) if (!keys.has(k) && !(globalThis as any).__peIntrabarFields?.get(o)?.has(k)) delete o[k];')
+  return {contents:source,loader:'ts'}
+ })
+}}
+const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({filter:/\/transpiler\/pipeline\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ const source=await readFile(path,'utf8'),a='  const analyzed = hoist(analyze(renameShadowingDecls(script), options));'
+ if(source.split(a).length!==2)throw Error('Pinned finite dynamic patch mismatch')
+ // Expand only the request selector ternaries before upstream analysis.
+ // All branch contexts are declared/validated by the guest first.
+ const rewrite=`  let expansionBudget=64;
+  const expand=(n:any):any=>{
+   if(!n||typeof n!=="object")return n;
+   if(Array.isArray(n))return n.map(expand);
+   for(const key of Object.keys(n))if(typeof n[key]==="object"&&n[key]!==null)n[key]=expand(n[key]);
+   if(n.kind==="CallExpr"&&n.callee?.kind==="DotAccess"&&n.callee.obj?.name==="request"&&n.callee.attr==="security"){
+    const idx=n.args.slice(0,2).findIndex((x:any)=>x.kind==="TernaryOp");
+    if(idx>=0){
+     if(--expansionBudget<0)throw Error("Dynamic context expansion limit");
+     const x=n.args[idx],branch=(v:any)=>{const c=JSON.parse(JSON.stringify(n));c.args[idx]=v;return expand(c)};
+     return {...x,trueExpr:branch(x.trueExpr),falseExpr:branch(x.falseExpr)};
+    }
+   }
+   return n;
+  };
+  script=expand(script);
+`;
+ return {contents:source.replace(a,rewrite+a),loader:'ts'}
+})}}
+const netOrderBook={name:'resin-net-order-book',setup(b){b.onLoad({filter:/\/runtime\/strategy\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchNetOrders(await readFile(path,'utf8')),loader:'ts'}})}}
+const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
+if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))
 if(!license.includes('Apache License')||!license.includes('Version 2.0'))throw Error('Resin license mismatch')

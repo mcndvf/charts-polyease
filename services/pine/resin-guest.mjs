@@ -1,10 +1,16 @@
 // Executed only inside a fresh QuickJS guest, never in the host browser.
 import {transpile,run,Context,compile,VERSION,parse} from '@nullarch/resin'
+import {lowerExpression} from './resin-lower-expression.mjs'
 import {observedUpdates} from '../../public/pine/observed-updates.mjs'
 import {installResinTimezones,tzdataVersion} from './resin-timezones.mjs'
 installResinTimezones()
 const MAX_ROWS=2000
-let events=[],onceBar=-1
+let events=[],onceBar=-1,conditions=new Map()
+// The UDT field metadata is guest-private; generated factories register it.
+const intrabarFields=new WeakMap()
+Object.defineProperty(globalThis,'__peIntrabarFields',{value:intrabarFields})
+Context.prototype.peTypeObject=function(object,fields){if(fields.length)intrabarFields.set(object,new Set(fields));return object}
+
 Context.prototype.peBarState=function(key,i){
  const replay=this.peReplay,u=this.peUpdate,group=replay?.groups.get(i),real=!!group
  switch(key){
@@ -19,6 +25,12 @@ Context.prototype.peBarState=function(key,i){
  }
 }
 Context.prototype.peHistoricalAlert=function(kind,line,column,value,second,third){
+ if(kind==='alertcondition'){
+  if(typeof second!=='string'||typeof third!=='string'||second.length>120||third.length>4096)stop('Invalid alertcondition declaration')
+  conditions.set(line+':'+column,{id:line+':'+column,title:second,message:third})
+  if(conditions.size>128)stop('Alert condition limit')
+ }
+
  if(this.peReplay&&(!this.peUpdate||kind==='alertcondition'&&!this.peUpdate.confirmed||kind==='alert'&&second==='freq_once_per_bar_close'&&!this.peUpdate.confirmed))return
  if(kind==='alertcondition'){if(value!==true&&!(typeof value==='number'&&Number.isFinite(value)&&value!==0))return; if(typeof second!=='string'||typeof third!=='string')stop('Invalid alertcondition text')}
  else {if(typeof value!=='string'||!['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(second))stop('Invalid alert message or frequency');if(second==='freq_once_per_bar'){if(onceBar===this.idx)return;onceBar=this.idx}}
@@ -54,7 +66,7 @@ function execute(input){
  const replay=updates===undefined?undefined:observedUpdates(updates,rows,baseInterval,now)
  const normalize=tf=>tf==='D'?'1D':tf
  const member=n=>n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null
- const requested=new Set(),lowerRequested=new Set(),defaults=new Map(),reassigned=new Set()
+ const requested=new Set(),lowerRequested=new Map(),defaults=new Map(),reassigned=new Set()
  let wantsMagnifier=false,orderFillRecalc=false,netOrder=false
  const selectorReplacements=[];let scanningMain=true
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
@@ -68,6 +80,7 @@ function execute(input){
  // dataset cannot be established; upstream otherwise silently reads the chart.
  function walk(n){
   if(!n||typeof n!=='object')return
+  if(replay&&n.kind==='TypeField'&&n.intrabar&&!['int','float','bool','string','color'].includes(n.typeHint))stop('Observed replay supports primitive varip UDT fields only')
   if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!['int','float','bool','string','color','array<int>','array<float>','array<bool>','array<string>','array<color>'].includes(n.typeHint))stop('Observed replay supports scalar and primitive array varip only')
   const fn=member(n.callee)
   if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&n.callee.name==='strategy'){
@@ -81,14 +94,29 @@ function execute(input){
   if(n.kind==='CallExpr'&&fn==='strategy.order')netOrder=true
   if(n.kind==='CallExpr'&&fn?.startsWith('request.')){
    if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_off'))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
-   const [s,t]=n.args,tf=staticString(t),sym=staticString(s)
-   if(!sym||!Object.hasOwn(frames,tf)||Math.max(baseInterval,frames[tf])%Math.min(baseInterval,frames[tf]))stop('Resin context requires explicit static symbol and aligned timeframe')
-   for(const [node,value] of [[s,sym],[t,tf]])if(node.kind==='Identifier'){if(!scanningMain)stop('Library selectors must be literal');selectorReplacements.push({line:node.line,col:node.col,name:node.name,value})}else if(node.kind==='CallExpr')stop('Declare request input defaults as named variables')
-   if(fn==='request.security_lower_tf'){
-    const fields=n.args[2].kind==='TupleExpr'?n.args[2].elements:[n.args[2]]
-    if(n.kwargs.length||frames[tf]>=baseInterval||fields.length>8||fields.some(f=>f.kind!=='Identifier'||!['open','high','low','close','volume','time'].includes(f.name)))stop('Lower timeframe request requires aligned explicit lower feed and raw OHLCV/time fields')
-    lowerRequested.add(JSON.stringify([sym,normalize(tf)]))
-   }else requested.add(JSON.stringify([sym,normalize(tf)]))
+   const [s,t]=n.args,isLower=fn==='request.security_lower_tf'
+   const choices=(node,depth=0)=>{
+    if(depth>6)stop('Request selector complexity limit')
+    if(node.kind==='TernaryOp'){
+     if(!/^\s*\/\/@version\s*=\s*6\b/m.test(source)||/dynamic_requests\s*=\s*false/.test(source))stop('Dynamic selectors require v6 dynamic requests')
+     return [...new Set([...choices(node.trueExpr,depth+1),...choices(node.falseExpr,depth+1)])]
+    }
+    const value=staticString(node)
+    if(!value)stop('Resin context requires explicit static symbol and aligned timeframe')
+    if(node.kind==='Identifier'){if(!scanningMain)stop('Library selectors must be literal');selectorReplacements.push({line:node.line,col:node.col,name:node.name,value})}
+    else if(node.kind==='CallExpr')stop('Declare request input defaults as named variables')
+    return [value]
+   }
+   if(!isLower&&[s,t].some(x=>x.kind==='TernaryOp'))lowerExpression(n.args[2])
+   const fields=isLower?(n.args[2].kind==='TupleExpr'?n.args[2].elements:[n.args[2]]):[]
+   if(isLower&&(n.kwargs.length||fields.length>8))stop('Unsupported lower request options')
+   const expressions=fields.map(lowerExpression)
+   for(const sym of choices(s))for(const tf of choices(t)){
+    if(!Object.hasOwn(frames,tf)||Math.max(baseInterval,frames[tf])%Math.min(baseInterval,frames[tf])||isLower&&frames[tf]>=baseInterval)stop('Unaligned request timeframe')
+    const key=JSON.stringify([sym,normalize(tf)])
+    if(isLower){const values=lowerRequested.get(key)??new Set();expressions.forEach(x=>values.add(x));lowerRequested.set(key,values);if(lowerRequested.size>4)stop('Lower context limit')}
+    else requested.add(key)
+   }
   }
   for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
  }
@@ -118,17 +146,28 @@ function execute(input){
  }
  if(lowerRequested.size&&rows.some(r=>r.openTime%baseInterval))stop('Unaligned lower request base bars')
  const lowerFeeds=Object.create(null)
- for(const key of lowerRequested){
+ for(const [key,expressions] of lowerRequested){
   const [sym,tf]=JSON.parse(key),actual=sym===chartKey||canonical&&sym===canonical[1]?symbol:sym,c=contexts.find(c=>c.symbol===actual&&c.interval===frames[tf])
   if(!c||c.candles.some(r=>r.openTime%c.interval))stop('Missing exact lower context: '+actual+' '+tf)
+  if(expressions.size>16)stop('Lower expression limit')
+  const fields=[...expressions],targetParts=sym.split(':')
+  if(targetParts.length>2)stop('Unsupported lower symbol identity')
+  const subSource='//@version=6\nindicator("Lower context")\n'+fields.map(f=>'plot('+f+')').join('\n')
+  const sub=transpile(subSource,{chartTf:tf,strict:true,syminfo:{timezone:'UTC+0',type:'crypto',prefix:targetParts.length===2?targetParts[0]:'',ticker:targetParts.at(-1)}})
+  if(!sub.ok||sub.warnings.length)stop('Unsupported lower expression compilation')
+  const values=run(sub,dataOf(c.candles),{limits:{maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3000}})
+  if(values.warnings.length||values.plots.length!==fields.length)stop('Unsupported lower expression result: '+values.warnings.join('; ')+' plots '+values.plots.length+'/'+fields.length)
   const groups=new Map()
-  for(const r of c.candles){const t=Math.floor(r.openTime/baseInterval)*baseInterval;const g=groups.get(t)??[];g.push(r);groups.set(t,g)}
-  lowerFeeds[key]=groups
+  for(const [i,r] of c.candles.entries()){
+   const t=Math.floor(r.openTime/baseInterval)*baseInterval,g=groups.get(t)??fields.map(()=>[])
+   fields.forEach((_,j)=>g[j].push(values.plots[j].values[i]));groups.set(t,g)
+  }
+  lowerFeeds[key]={groups,fields}
  }
  Context.prototype.peLower=function(sym,tf,field){
-  const key=JSON.stringify([sym,normalize(tf)]),g=lowerFeeds[key]
-  if(!g)stop('Unresolved lower timeframe request')
-  return (g.get(this.time[this.idx])??[]).map(r=>field==='time'?r.openTime:r[field])
+  const key=JSON.stringify([sym,normalize(tf)]),g=lowerFeeds[key],expression=lowerExpression(field)
+  if(!g||!g.fields.includes(expression))stop('Unresolved lower timeframe request')
+  return (g.groups.get(this.time[this.idx])?.[g.fields.indexOf(expression)]??[]).slice()
  }
  const remaining=result.warnings.filter(w=>!alertWarnings.includes(w)&&!(w.name==='request.security'&&w.kind==='approximated'&&result.securityTfs.length>0)&&!(w.name==='request.security_lower_tf'&&w.kind==='approximated'&&lowerRequested.size>0))
  if(lowerRequested.size&&requested.size)stop('Mixed higher/lower requests not certified in Resin; use separate scripts')
@@ -140,7 +179,7 @@ function execute(input){
  // for missing magnifier intervals. A feed must reconcile all five channels.
  let magnifier
  if(wantsMagnifier){
-  if(orderFillRecalc||netOrder)stop('Combined magnifier and order-fill recalculation or strategy.order not supported')
+  if(orderFillRecalc)stop('Combined magnifier and order-fill recalculation not supported')
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval<baseInterval&&baseInterval%c.interval===0)
   if(matches.length!==1)stop('Bar magnifier requires exactly one lower same-symbol dataset')
   const c=matches[0],n=baseInterval/c.interval,byTime=new Map(c.candles.map(r=>[r.openTime,r]))
@@ -155,13 +194,13 @@ function execute(input){
  }
  const limits={maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3500},data=dataOf(rows)
  if(result.varSlots.length>1024||result.plotTitles.length>64)stop('Resin output complexity limit')
- events=[];onceBar=-1
+ events=[];onceBar=-1;conditions=new Map()
  const out=run(result,data,{limits,security,...(magnifier?{magnifier}:{}),...(replay?{peUpdates:replay}:{})})
  if(out.warnings.length)stop('Resin data warnings: '+out.warnings.join('; ').slice(0,420))
  const viz=out.viz,plots=out.plots.map((p,i)=>({title:text(p.title)??'Plot '+(i+1),points:p.values.map((value,j)=>({timestamp:rows[j].openTime,value:number(value)}))}))
  const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','Only explicit exact historical request.security feeds; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
- if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
- if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar and isolated primitive array varip; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
+ if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,conditions:[...conditions.values()],delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
+ if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar/primitive array varip and primitive UDT field varip; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
  if(result.isStrategy){
   // Public streaming API, with identical validated data, no host access.
   const ctx=Context.from(result,data,{limits,security,...(magnifier?{magnifier}:{})}),step=compile(result.code)(ctx)

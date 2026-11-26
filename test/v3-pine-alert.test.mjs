@@ -70,3 +70,31 @@ test('only conflicts in the actual Pine lookback block evaluation; original arch
  conflicts=[9*M];await source.loadUniverse()
  await assert.rejects(source.loader(entry,rule),/conflicting observations in required window/)
 })
+
+test('opt-in private Resin alert uses isolated confirmed local data and queues only consented notification evidence',async()=>{
+ const start=1704067200000,clock=start+3*M
+ const bars=[10,11,12].map((close,i)=>({timestamp:start+i*M,open:close,high:close,low:close,close,volume:1,confirmed:true,availableAt:start+(i+1)*M}))
+ const source='//@version=6\nindicator("Complex alert")\ntype State\n    float prev=0\nvar State s=State.new()\nalertcondition(close>s.prev,"Up","{{close}}")\ns.prev:=close'
+ const local={asset:'BTC',bars:{'1m':bars}}
+ const r={...rule,expression:{...expression,source,engine:'resin'}}
+ const hit=await evaluatePrivatePineAlert(r,local,clock)
+ assert.equal(hit.hit,true);assert.equal(hit.engineVersion,'private-resin-pine-alert.v1')
+ assert.equal(hit.evidence.condition.title,'Up')
+ const no=await evaluatePrivatePineAlert(r,{asset:'BTC',bars:{'1m':bars.map((b,i)=>i===2?{...b,open:9,high:9,low:9,close:9}:b)}},clock)
+ assert.equal(no.hit,false)
+ await assert.rejects(evaluatePrivatePineAlert({...r,expression:{...r.expression,source:source+'\nalertcondition(false,"Up","Duplicate")'}},local,clock),/exactly one/)
+ const db=new DatabaseSync(':memory:')
+ try{
+  const wallet='0x'+'a'.repeat(40)
+  db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1);CREATE TABLE wallet_identities(account_id INTEGER,address TEXT)')
+  db.prepare('INSERT INTO wallet_identities VALUES(1,?)').run(wallet)
+  const store=attachV3Alerts(db,{allowPine:true}),added=store.add(1,{rule:r,coins:['BTC'],policy},clock-1)
+  store.setEnabled(1,added.id,true,clock-1);store.externalConsent(1,added.id,true,wallet)
+  const active=store.active(clock)[0],evaluation=await evaluatePrivatePineAlert(active.spec,local,clock)
+  store.record(active,'BTC',local,clock,{pineEvaluation:evaluation})
+  assert.equal(store.pendingExternal().length,1)
+  assert.equal(store.pendingExternal()[0].wallet,wallet)
+  store.record(active,'BTC',local,clock+1,{pineEvaluation:evaluation});assert.equal(store.pendingExternal().length,1)
+  // This fixture verifies queueing/deduplication only; no real Telegram delivery.
+ }finally{db.close()}
+})

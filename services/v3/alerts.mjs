@@ -148,7 +148,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
    if(!live?.enabled||live.revision!==rule.revision||current.generation!==(rule.generation??0)||live.owner!==rule.owner||!JSON.parse(live.coins).includes(coin)||current.policy.expiresAt!==null&&t>=current.policy.expiresAt){db.exec('COMMIT');return null}
    const spec=JSON.parse(live.spec);
    const pine=isPineAlert(spec.expression);
-   if(pine&&(!allowPine||!pineEvaluation||pineEvaluation.ruleId!==spec.id||pineEvaluation.revision!==spec.revision||pineEvaluation.evidence?.sourceSha256!==createHash('sha256').update(spec.expression.source).digest('hex')||pineEvaluation.evidence?.barEnd!==Math.floor(t/periods[spec.expression.period])*periods[spec.expression.period]))unavailable??='pine_evaluation_unavailable';
+   if(pine&&(!allowPine||!pineEvaluation||pineEvaluation.ruleId!==spec.id||pineEvaluation.revision!==spec.revision||(spec.expression.engine==='resin'&&pineEvaluation.engineVersion!=='private-resin-pine-alert.v1')||pineEvaluation.evidence?.sourceSha256!==createHash('sha256').update(spec.expression.source).digest('hex')||pineEvaluation.evidence?.barEnd!==Math.floor(t/periods[spec.expression.period])*periods[spec.expression.period]))unavailable??='pine_evaluation_unavailable';
    const evaluation=unavailable?{ruleId:spec.id,revision:spec.revision,time:t,hit:null,evidence:{error:unavailable}}:pine?{...pineEvaluation,time:t}:evaluateRule(spec,inputs,t);
    const old=db.prepare('SELECT hit,checked FROM v3_states WHERE rule_id=? AND coin=?').get(rule.id,coin);
    if(old&&old.checked>=t){db.exec('COMMIT');return null}

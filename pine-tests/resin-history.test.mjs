@@ -117,7 +117,7 @@ test('Resin exact higher, equal and lower context feeds are causal, with no fall
  const low=await run('//@version=6\nindicator("Lower")\nplot(request.security("ETH","1",close))',JSON.stringify({...btc5,contexts:[eth1]}))
  assert.equal(low.execution,'passed',low.error);assert.deepEqual(values(low),[204,209,214])
  for(const bad of [{...d,contexts:[eth,btc5]},{...d,contexts:[eth1,btc5]},{...d,contexts:[{...eth,symbol:'SOL'},btc5,eth1]}])assert.equal((await run(source,JSON.stringify(bad))).execution,'not run')
- for(const expr of ['request.security(close>open?"ETH":"BTC","5",close)','request.security("ETH","5",close,lookahead=barmerge.lookahead_on)','request.security_lower_tf("ETH","1",close)'])assert.equal((await run('//@version=6\nindicator("Reject")\nplot('+expr+')',JSON.stringify(d))).execution,'not run')
+ for(const expr of ['request.security("ETH","5",close,lookahead=barmerge.lookahead_on)','request.security_lower_tf("ETH","1",close)'])assert.equal((await run('//@version=6\nindicator("Reject")\nplot('+expr+')',JSON.stringify(d))).execution,'not run')
  const future={...eth,rows:[{...eth.rows[0],timestamp:Math.floor(Date.now()/300000)*300000}]}
  assert.equal((await run(source,JSON.stringify({...d,contexts:[future,btc5,eth1]}))).execution,'not run')
 })
@@ -207,12 +207,13 @@ test('Resin accepts fixed input defaults and gaps_on without allowing lookahead 
 })
 
 test('Resin lower timeframe array and tuple uses all actual intrabars, including missing-prefix NA coverage',async()=>{
- const rows=Array.from({length:15},(_,i)=>({timestamp:i*60000,open:10+i,high:12+i,low:9+i,close:11+i,volume:1}))
- const d={datasetId:'b',source:'synthetic',symbol:'BTC',timeframe:'5',rows:[0,1,2].map(i=>({timestamp:i*300000,open:10+i*5,high:16+i*5,low:9+i*5,close:15+i*5,volume:5})),contexts:[{datasetId:'c',source:'synthetic',symbol:'BTC',timeframe:'1',rows:rows.slice(5)}]}
+ const rows=Array.from({length:15},(_,i)=>({timestamp:1704067200000+i*60000,open:10+i,high:12+i,low:9+i,close:11+i,volume:1}))
+ const d={datasetId:'b',source:'synthetic',symbol:'BTC',timeframe:'5',rows:[0,1,2].map(i=>({timestamp:1704067200000+i*300000,open:10+i*5,high:16+i*5,low:9+i*5,close:15+i*5,volume:5})),contexts:[{datasetId:'c',source:'synthetic',symbol:'BTC',timeframe:'1',rows:rows.slice(5)}]}
  const src='//@version=6\nindicator("Lower")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\n[b,c]=request.security_lower_tf(syminfo.tickerid,"1",[close,volume])\nplot(a.size())\nplot(b.sum())\nplot(c.sum())'
  const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
  assert.deepEqual(values(r),[0,5,5]);assert.deepEqual(r.plots[1].points.map(p=>p.value),[null,90,115]);assert.deepEqual(r.plots[2].points.map(p=>p.value),[null,5,5])
- assert.equal((await run(src.replace('"1",close','"1",ta.sma(close,2)'),JSON.stringify(d))).execution,'not run')
+ const sub=await run(src.replace('"1",close','"1",ta.sma(close,2)'),JSON.stringify(d));assert.equal(sub.execution,'passed',sub.error)
+ assert.deepEqual(values(sub),[0,5,5])
 })
 test('Resin maps dynamic fill, per-bar background and bounded table cells',async()=>{
  const src='//@version=6\nindicator("Visual")\np=plot(close)\nq=plot(open)\nfill(p,q,close>open?color.green:color.red)\nbgcolor(close>open?color.new(color.blue,80):na)\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    table.cell(t,0,0,"Table A",text_color=color.white,bgcolor=color.blue)'
@@ -221,4 +222,59 @@ test('Resin maps dynamic fill, per-bar background and bounded table cells',async
  assert.equal(chart.fills[0].colors.length,rows.length)
  assert.equal(chart.drawings.find(x=>x.kind==='background').shades.length,rows.filter(x=>x.close>x.open).length)
  assert.equal(chart.drawings.find(x=>x.kind==='table').cells[0].text,'Table A')
+})
+
+test('UDT primitive field varip persists while normal field rolls back through shared ordinary reference',async()=>{
+ const source='//@version=6\nindicator("Field rollback")\ntype State\n    int bars=0\n    varip int ticks=0\nvar State s=State.new()\nvar State alias=s\ns.bars+=1\nalias.ticks+=1\nplot(s.bars)\nplot(s.ticks)'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2],[2,3],[2,4],[3,5],[3,6]])
+})
+test('v6 finite dynamic lower selectors evaluate TA on each target market, without lookahead',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:step===60000?'1':'5',rows:values.map((c,i)=>({timestamp:t+i*step,open:c-1,high:c+1,low:c-2,close:c,volume:1}))})
+ const base=make('BTC',300000,[100,101,102]);base.rows[1].open=102
+ const btc=make('BTC',60000,Array.from({length:15},(_,i)=>10+i)),eth=make('ETH',60000,Array.from({length:15},(_,i)=>100+i))
+ const src='//@version=6\nindicator("Dynamic lower")\na=request.security_lower_tf(close>open?"ETH":"BTC","1",ta.sma(close,2))\nplot(a.sum())'
+ const d={...base,contexts:[btc,eth]},r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[408,82.5,557.5])
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[btc]}))).execution,'not run')
+ assert.equal((await run(src.replace('version=6','version=5'),JSON.stringify(d))).execution,'not run')
+})
+
+test('finite dynamic higher requests switch independently calculated confirmed markets and reject unavailable branches',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:step===60000?'1':'5',rows:values.map((c,i)=>({timestamp:t+i*step,open:c-1,high:c+1,low:c-2,close:c,volume:1}))})
+ const base=make('BTC',60000,Array.from({length:15},(_,i)=>100+i));base.rows[9].open=110
+ const btc=make('BTC',300000,[10,20,30]),eth=make('ETH',300000,[100,200,300])
+ const source='//@version=6\nindicator("Dynamic")\nplot(request.security(close>open?"ETH":"BTC","5",close))\nplot(request.security(close>open?"ETH":"BTC","5",ta.sma(close,2)))'
+ const d={...base,contexts:[btc,eth]},r=await run(source,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[null,null,null,null,100,100,100,100,100,20,200,200,200,200,300])
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),[...Array(9).fill(null),15,150,150,150,150,250])
+ const prefix=await run(source,JSON.stringify({...d,rows:base.rows.slice(0,10)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(prefix.plots,r.plots.map(p=>({...p,points:p.points.slice(0,10)})))
+ assert.equal((await run(source,JSON.stringify({...d,contexts:[eth]}))).execution,'not run')
+})
+test('multiple net orders survive distinct IDs, OCA selects first actually touched with magnifier',async()=>{
+ const t=1704067200000
+ const sub=[...Array(5)].map(()=>[10,10,10,10]).concat([[10,10,8,9],[9,9,6,8],[8,13,8,12],[12,12,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))
+ const rows=sub.map(([open,high,low,close],i)=>({timestamp:t+i*60000,open,high,low,close,volume:1}))
+ const base=[0,1,2].map(i=>{const r=rows.slice(i*5,i*5+5);return {timestamp:r[0].timestamp,open:r[0].open,high:Math.max(...r.map(x=>x.high)),low:Math.min(...r.map(x=>x.low)),close:r.at(-1).close,volume:5}})
+ const d={datasetId:'magnifier-oca',source:'synthetic',symbol:'BTC',timeframe:'5',tickSize:.01,rows:base,contexts:[{datasetId:'sub',source:'synthetic',symbol:'BTC',timeframe:'1',rows}]}
+ const src='//@version=6\nstrategy("Magnified OCA",use_bar_magnifier=true)\nif bar_index==0\n    strategy.order("Buy",strategy.long,qty=1,stop=12,oca_name="x",oca_type=strategy.oca.cancel)\n    strategy.order("Sell",strategy.short,qty=1,stop=8,oca_name="x",oca_type=strategy.oca.cancel)\nif bar_index==1\n    strategy.close_all()'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.strategy.trades.map(t=>[t.entry_id,t.entry_price,t.exit_price,t.size,t.profit]),[['Sell',8,10,-1,-2]])
+ const coarse=await run(src.replace('true','false'),JSON.stringify(d));assert.equal(coarse.execution,'passed',coarse.error);assert.deepEqual(coarse.strategy.trades.map(t=>[t.entry_id,t.entry_price,t.exit_price,t.size,t.profit]),[['Buy',12,10,1,-2]])
+})
+test('multiple market net orders fill in placement order, cancellation and same-id amendment preserve independent pending orders',async()=>{
+ const d={...JSON.parse(fixture),tickSize:.01}
+ const src='//@version=6\nstrategy("Net book",pyramiding=1)\nif bar_index==0\n    strategy.order("A",strategy.long,qty=2)\n    strategy.order("B",strategy.long,qty=3)\n    strategy.order("C",strategy.short,qty=1)\n    strategy.order("D",strategy.long,qty=99)\n    strategy.cancel("D")\n    strategy.order("B",strategy.long,qty=4)\nif bar_index==2\n    strategy.close_all()'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.equal(r.strategy.positionSize,0);assert.equal(r.strategy.trades.reduce((n,t)=>n+t.size,0),6)
+ assert.deepEqual([...new Set(r.strategy.trades.map(t=>t.entry_id))],['A','B'])
+ assert.equal(r.strategy.pendingCounts.netOrder,false)
+})
+
+test('Resin plotshape uses real price anchors and explicit marker colors',async()=>{
+ const src='//@version=6\nindicator("Shapes",overlay=true)\nplotshape(close>open,style=shape.triangleup,location=location.belowbar,color=color.green,text="UP")\nplotshape(close,style=shape.circle,location=location.absolute,color=color.red)'
+ const r=await run(src);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),v=resinChartResult(r)
+ assert.equal(v.drawings.filter(x=>x.kind==='shape'&&x.location==='belowbar').length,rows.filter(x=>x.close>x.open).length)
+ assert.deepEqual(v.drawings.filter(x=>x.kind==='shape'&&x.location==='absolute').map(x=>x.value),rows.map(x=>x.close))
 })

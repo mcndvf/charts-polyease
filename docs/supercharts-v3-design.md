@@ -523,3 +523,17 @@ Resin 历史模式使用原浏览器getHistory/缓存读取显式已知市场及
 新增动态fill颜色、逐bar背景、基础table文字及颜色显示；浏览器Canvas实测table=1、background=138、fill=138，其他原始视觉元数据仍保留警告。并非全部图形样式/生命周期等价。保留原提醒候选的原始模板与实际记录时间，未接入实际通知传输。
 
 最终全量429/429、Resin专项20/20、原12脚本12/12；PyneCore独立自有合成数据增加Highest/Lowest/Stdev/ROC，原4类保留，两引擎各64/64共128/128，容差1e-8且NA/时间一致；非官方TradingView数值及成交导出认证。Chromium独立页ICT及观测回放、安全隔离、主图原有MIT/Resin全部回归及新增画布/观测通过，仍见原有401与另一404，无页面JS异常。证据/tmp/pe-resin-batch-final-all.log、/tmp/pe-resin-batch-final-workspace.log、/tmp/pe-resin-batch-final-browser.log、/tmp/pe-resin-batch-corpus.log、/tmp/pe-resin-batch-reference.log。未部署；用户原V2文档改动保留。剩余连续真实Tick、复杂对象/动态上下文、完整撮合、全部视觉、实际实时提醒及完整独立等价尚未关闭，不能以新增专项通过替代冻结总验收。
+
+### 2026-11-26 — 实际成交观测、动态上下文、净订单簿与私有提醒集中补齐（本地候选）
+
+基于 c7660c9，原有 resin-live 蜡烛观测模式新增跨bar直接核对：下一bar收到后，通过现有浏览器直连 candleSnapshot（绕过缓存、同feed/时间请求去重）核对上一已结束bar OHLCV，完全一致且实际观测时间在结束之后才记录确认，保留 evidence=elapsed_snapshot_match；不把交易所T计划结束当作finality。核对期间先到达的新bar消息不会被回填为更晚到达，显式统计跳过，无法核对或断线停止。新增显式 resin-tick 模式，复用现有公开trades WebSocket及订阅管理，下一完整native bar开始，冻结连续历史预热并核对上根已结束蜡烛，按实际收到的独立成交、成交时间和ID构造OHLCV更新，成交量以8位十进制定点累加，去重/冲突/迟到/缺口/断线fail closed；已结束bar须与直连快照一致才提交确认。记录tradeTime、tradeId、receivedAt及实际处理available时间（observedAt），核对确认是额外观测执行而非虚构成交。处理期间有界缓冲，不声称完整市场Tick覆盖或与TradingView最后Tick完全相同。最多2048更新、2000根、512KiB及原5秒Worker截止；无跨页面或断线续接、无服务器转发行情。Chromium受控WS实际主图跨两bar：第一笔var/varip/close=498/498/611，最后=499/501/613，上一bar OHLCV核对一致；独立单元测试覆盖重复成交、冲突及观测证据。Mac mini真实Hyperliquid公网WS探测读取30条有效且不同的BTC成交消息（仅传输样本，不证明长时间无丢失或已生产部署）。
+
+复杂状态：固定Resin解析器保留UDT字段varip限定，构造时guest内WeakMap登记字段，深度回滚对已存在普通对象的指定基础字段保留更新、其他字段恢复，普通共享引用读取同一对象；专项验证跨两bar普通字段2/2/2/3/3、varip字段2/3/4/5/6。仍未实现所有引用类型varip、任意新建/替换UDT引用、Map/Matrix及混合持久性别名的完整语义。
+
+动态上下文：v6允许有限静态可枚举三元选择器及已冻结input默认值，所有候选feed必须显式验证，禁止lookahead_on和动态_requests=false；高周期请求在分析前展开为有限静态分支，分别计算目标周期TA；低周期表达式从已验证AST生成纯数值子脚本，在独立目标行情预计算OHLCV、算术、历史及白名单TA，按实际子bar分组，支持有限动态选择及元组。拒绝任意未知标的/函数上下文/混合高低请求等未证明的情况，原MIT不修改。专项测试逐值、分支缺失、前缀因果性通过。
+
+高级撮合：定位固定上游strategy.order仅一槽导致不同ID被忽略。构建补丁替换为有界128笔净订单簿，独立ID修改/取消、OCA及市场单放置顺序、路径距离排序接入原净仓位/费用/成交逻辑。Bar Magnifier可使用组合净订单；实际低周期先触卖单=Sell 8、平10，粗OHLC先触买单=Buy 12、平10，各PnL=-2，兄弟单取消；多市场单/改量/取消测试通过。仍不宣告全部撮合等价，magnifier与calc_on_order_fills组合仍拒绝、任意实时策略未认证。图形新增plotshape基础符号及abovebar/belowbar/absolute真实价格锚点；字形为本地近似，其他未适配绘图仍保留警告。
+
+提醒：新增显式engine=resin的私有确认bar Pine条件，现有MIT默认与原确认bar/本地归档/一次每bar/签名钱包同意/持久化及去重机制不变；guest输出条件站点声明（包括false）及候选，私有Worker选择唯一title、最新已确认bar，以现有队列持久化。内存库测试复杂UDT条件true/false、重复标题拒绝、经同意入队一次，无实际通知送达。未把浏览器提交的候选当作可信服务器触发。生产只读检查：VPS HEAD 6f46106，charts-accounts active，v3_rules/events/external_rules/external_queue/monitor_health各0。候选未部署，真实Telegram送达与全天候私有Tick提醒未验收。
+
+最终全量438/438、原固定脚本12/12、独立PyneCore 128/128（各64）；Chromium原MIT、Resin历史、ICT、观测、动态图表回归和新增真实WS形状的受控消息通过，原未登录401/另一404仍见，无页面JS异常；Worker CSP和隔离未变。证据/tmp/pe-resin-close-all.log、/tmp/pe-resin-close-workspace.log、/tmp/pe-resin-close-browser.log、/tmp/pe-resin-close-corpus.log、/tmp/pe-resin-close-reference.log。无官方TradingView独立全量数值/成交导出，不能以单元测试和PyneCore替代；剩余任意复杂Pine、完整绘图/对象生命周期、无限持续会话与逐笔全覆盖、真实公网通知及官方等价均不宣告完成。正式站未部署，用户原V2文档工作树改动保留。总验收仍PARTIAL PASS。

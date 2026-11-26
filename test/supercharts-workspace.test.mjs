@@ -190,7 +190,7 @@ test('Resin workspace discovers exact same-symbol higher and external dependenci
  const source='//@version=6\nindicator("Resin")\nplot(request.security(syminfo.tickerid,"60",close))\nplot(request.security("ETH","5",close))'
  const specs=pineContextSpecs(source,new Set(['BTC','ETH']),'BTC',300000,{resin:true})
  assert.deepEqual(specs.map(x=>[x.coin,x.period]),[['BTC','1h'],['ETH','5m']])
- assert.throws(()=>pineContextSpecs(source.replace('"ETH"','close>open?"ETH":"BTC"'),new Set(['BTC','ETH']),'BTC',300000,{resin:true}))
+ assert.equal(pineContextSpecs(source.replace('"ETH"','close>open?"ETH":"BTC"'),new Set(['BTC','ETH']),'BTC',300000,{resin:true}).length,2)
 })
 
 test('live observation session uses only recorded revisions and halts on missing finality',async()=>{
@@ -220,4 +220,34 @@ test('Resin workspace recognizes fixed input defaults and raw lower-array reques
  assert.deepEqual(pineContextSpecs(a,known,'BTC',60000,{resin:true}).map(x=>[x.coin,x.period]),[['ETH','5m']])
  const b='//@version=6\nindicator("Lower")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.size())'
  assert.deepEqual(pineContextSpecs(b,known,'BTC',300000,{resin:true}).map(x=>[x.coin,x.period]),[['BTC','1m']])
+})
+
+test('live observation can cross a bar using a matching elapsed snapshot, not a fabricated close',async()=>{
+ const {createLiveObservationSession}=await import('../public/pine/live-observations.mjs')
+ const t=1704067200000,interval=60000,bar={timestamp:t+interval,open:10,high:12,low:9,close:11,volume:3},warm={...bar,timestamp:t}
+ const create=()=>createLiveObservationSession([warm,bar],{symbol:'BTC',timeframe:'1',interval,now:t+interval+1000})
+ const s=create();assert.ok(s.append(bar,t+interval+1000));s.noteSkipped()
+ assert.ok(s.reconcile(bar,t+2*interval+1500));assert.ok(s.append({...bar,timestamp:t+2*interval},t+2*interval+2000))
+ const d=JSON.parse(s.dataset());assert.equal(d.updates[1].evidence,'elapsed_snapshot_match');assert.equal(d.updates[1].observedAt,t+2*interval+1500);assert.equal(s.skipped,1)
+ const bad=create();bad.append(bar,t+interval+1000);assert.equal(bad.reconcile({...bar,close:12},t+2*interval+1500),false);assert.match(bad.stopped,/differs/)
+})
+
+test('trade tick session records actual individual trades across a reconciled close and rejects gaps/conflicts',async()=>{
+ const {createTradeTickSession}=await import('../public/pine/trade-tick-session.mjs')
+ const {observedUpdates}=await import('../public/pine/observed-updates.mjs')
+ const interval=60000,t=1704067200000,prior={timestamp:t+interval,open:9,high:10,low:9,close:10,volume:1},warm={...prior,timestamp:t},closed={timestamp:t+2*interval,open:11,high:12,low:11,close:12,volume:.3}
+ let now=t+interval+2000
+ const make=()=>createTradeTickSession([warm,prior],{symbol:'BTC',timeframe:'1',interval,now:()=>now,closeSnapshot:async ts=>({row:ts===prior.timestamp?prior:closed,observedAt:now})})
+ const trade=(time,tid,price,size)=>({time,tid,price,size,side:'B',receivedAt:now})
+ const s=make();now=t+2*interval+1000
+ const a=trade(t+2*interval+100,1,11,.1),b=trade(t+2*interval+200,2,12,.2)
+ assert.ok(await s.feed([a,b,a]))
+ now=t+3*interval+1000
+ const c=trade(t+3*interval+100,3,13,.4)
+ assert.ok(await s.feed([c]));const data=JSON.parse(s.dataset())
+ assert.equal(data.updates.length,4);assert.deepEqual(data.updates.map(u=>u.evidence),['ws_trade','ws_trade','elapsed_snapshot_match','ws_trade'])
+ assert.deepEqual(data.updates.map(u=>u.volume),[.1,.3,.3,.4])
+ assert.equal(data.updates[3].tradeTime,c.time);assert.equal(data.updates[3].receivedAt,c.receivedAt)
+ assert.equal(observedUpdates(data.updates,data.rows.map(r=>({...r,openTime:r.timestamp})),interval,now).groups.size,2)
+ assert.equal(await s.feed([{...c,price:14}]),false);assert.match(s.stopped,/Conflicting trade/)
 })

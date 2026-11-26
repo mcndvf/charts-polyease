@@ -77,6 +77,15 @@ export function resinChartResult(result){
   const shades=times.flatMap((timestamp,i)=>{const c=bg.colors?bg.colors[i]:bg.color;return color(c)?[{timestamp,color:c}]:[]})
   if(shades.length)drawings.unshift({kind:'background',shades})
  }
- for(const key of ['barcolors','shapes','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
+ const shapeGlyphs={triangleup:'▲',triangledown:'▼',arrowup:'↑',arrowdown:'↓',circle:'●',square:'■',diamond:'◆',cross:'+',xcross:'×',flag:'⚑',labelup:'▲',labeldown:'▼'}
+ for(const m of viz.shapes??[]){
+  if(!['top','bottom','abovebar','belowbar','absolute'].includes(m.location)||m.offset!==0||m.forceOverlay||!Object.hasOwn(shapeGlyphs,m.style)||!Array.isArray(m.condition)||m.condition.length!==times.length){warnings.add('Raw shape visual not rendered');continue}
+  for(let i=0;i<times.length;i++)if(m.condition[i]){
+   const c=color(m.colors?.[i]??m.color),value=m.location==='absolute'?m.values?.[i]:undefined
+   if(!c||m.location==='absolute'&&!finite(value))continue
+   drawings.push({kind:'shape',timestamp:times[i],location:m.location,value,glyph:shapeGlyphs[m.style],text:m.text??'',color:c,textColor:color(m.textcolor)??c,fontSize:sizes[m.size??'normal']??12})
+  }
+ }
+ for(const key of ['barcolors','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
  return {...result,plots,drawings,fills,chartWarnings:[...warnings],rawPlots:result.plots}
 }

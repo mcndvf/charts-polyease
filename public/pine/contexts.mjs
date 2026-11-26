@@ -19,7 +19,6 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
   if(!n||typeof n!=='object')return
   if(n.type==='CallExpression'&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
    if(n.arguments.length!==3&&(!resin||member(n.callee)!=='request.security'||n.arguments.length<3||n.arguments.slice(3).some(a=>a.type!=='AssignmentExpression'||!(['gaps'].includes(a.left?.name)&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(a.right))||a.left?.name==='lookahead'&&member(a.right)==='barmerge.lookahead_off'))))throw Error('Unsupported Pine request options')
-   if(resin&&n.arguments.slice(0,2).some(a=>a.type==='ConditionalExpression'))throw Error('Resin historical requests do not support changing selectors')
    for(const symbol of read(n.arguments[0],'symbol'))for(const frame of read(n.arguments[1],'timeframe')){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
     if(!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval)throw Error('Pine context unavailable: '+resolved+' '+frame)
