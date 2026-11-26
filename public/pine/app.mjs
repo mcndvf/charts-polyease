@@ -1,5 +1,7 @@
+import {pineUsage,usageError} from '../indicator-usage.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
+pineUsage(null,'open');
 import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary} from './ux.mjs';
 import { runInWorker, fileBytes, localPineOrigin } from './client.mjs'
 import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
@@ -50,6 +52,7 @@ async function run(fixture) {
   if(running)return
   running=true
   const useSample=!!fixture||selectedData()==='sample',source=fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value,runMode=fixture?'indicator':mode.value
+  const usageSetting={source,mode:runMode};if(!fixture){pineUsage(usageSetting,'import',{once:true});pineUsage(usageSetting,'attempt')}
   byId('submit').disabled = true
   byId('verify').disabled = true
   byId('verify-extended').disabled = true
@@ -89,6 +92,7 @@ async function run(fixture) {
       byId('numerical').textContent = uiText('Unverified for this script')
     }
     lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?(result.observedReplay?'recorded updates only; no delivery':'historical replay only; no delivery'):'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
+    if(!fixture){if(result.execution==='passed'){pineUsage(usageSetting,'success');pineUsage(usageSetting,'use',{once:true})}else pineUsage(usageSetting,'failure',{error:usageError(result.error,result.execution)})}
     if (result.execution === 'passed') {
       const declaredType=/^HYPERLIQUID:(SPOT|PERP):/.exec(result.data.symbol)?.[1];
       const lines = [
@@ -121,6 +125,7 @@ async function run(fixture) {
     }else{status.textContent=pineErrorHelp(result.error);errorText.textContent=result.error??result.execution;errorDetails.hidden=false}
     if(!fixture)byId('results').scrollIntoView({block:'start',behavior:'smooth'})
   } catch (error) {
+    if(!fixture)pineUsage(usageSetting,'failure',{error:usageError(error)})
     status.textContent=pineErrorHelp(error.message);errorText.textContent=error.message;errorDetails.hidden=false;overview.replaceChildren(pineReportSummary({execution:'not run',error:error.message}))
   } finally {
     running=false

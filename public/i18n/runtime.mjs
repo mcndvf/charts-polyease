@@ -1,3 +1,4 @@
+import {recordSiteLanguage} from '../usage-transport.mjs'
 import catalog from './catalog.mjs'
 import {LOCALES,LOCALE_NAMES,LEGACY_LOCALES,isLocale,baseLocale,matchBrowserLocale} from './locales.mjs'
 export {LOCALES,LOCALE_NAMES,baseLocale}
@@ -11,6 +12,7 @@ if(typeof window!=='undefined'){
  if(!isLocale(stored))stored=(navigator.languages??[]).map(matchBrowserLocale).find(Boolean)
 }
 export const locale=resolveLocale(stored)
+if(typeof window!=='undefined')recordSiteLanguage(locale)
 const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){

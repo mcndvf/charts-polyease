@@ -1,4 +1,5 @@
 import {LOCALES,LEGACY_LOCALES,isLocale} from '../../public/i18n/locales.mjs'
+import {validUsage} from './indicator-usage.mjs'
 import {growthContext,browserEvents,accountEvents} from './growth.mjs'
 import {polyEaseWalletConnectProjectId} from './walletconnect-config.mjs'
 import {getAddress,isAddress,recoverMessageAddress} from 'viem'
@@ -32,14 +33,14 @@ const dummySalt = randomBytes(16)
 const dummyPassword = randomBytes(64)
 
 const routes = new Map([
-  ['trade-handoff','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['google-start','GET'], ['google-callback','GET'],
+  ['trade-handoff','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['indicator-usage','POST'], ['google-start','GET'], ['google-callback','GET'],
   ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
-  'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'indicator-usage.mjs', 'usage-transport.mjs', 'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/engine.mjs', 'research/style.css', 'research/page-ui.css', 'research/page-ui.mjs',
@@ -282,6 +283,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
 
     const token = sessionToken(req, cookieName)
     const account = token && store.session(hash(token), now())
+    if(route==='indicator-usage'){const body=await readJSON(req,16384);if(!validUsage(body))return failure(res,400,'invalid_indicator_usage');store.indicatorUsage.record(body,account?.id??null,now());return respond(res,200,{ok:true})}
     if(route==='growth-event'){const b=await readJSON(req,1024);const ctx=growthContext({visitor:b?.visitor,device:b?.device});if(!keys(b,['visitor','device','event'])||!ctx||!browserEvents.has(b.event))return failure(res,400,'invalid_growth_event');if(accountEvents.has(b.event)&&(!account?.address||req.headers['x-charts-session']!==bindingFor(token)))return failure(res,403,'session_changed');store.growth.record(ctx,b.event,account?.id??null,now());return respond(res,200,{ok:true})}
     if (route === 'trade-handoff') {
       let destination='https://polyease.app/?utm_source=charts'

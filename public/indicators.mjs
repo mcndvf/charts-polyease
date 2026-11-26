@@ -482,7 +482,7 @@ export function instanceIndicatorRows(rows,name,params,interval,source='displaye
  let sum=0,sma=0
  return input.map((r,i)=>{sum+=r.close;if(i<n-1)return {};sma=i===n-1?sum/n:(r.close*m+sma*(n-m+1))/(n+1);return {sma}})
 }
-export function registerSharedInstance(k,name,alias,{interval,source='displayed'}={}){
+export function registerSharedInstance(k,name,alias,{interval,source='displayed',onCalc}={}){
  const config=configFor(name)
  if(!config&&name!=='KLINE_SMA')throw Error(uiText('未知指标 ')+name)
  const kind=config?.kind,params=config?.params??[12,2]
@@ -490,5 +490,5 @@ export function registerSharedInstance(k,name,alias,{interval,source='displayed'
   precision:kind==='volume'?2:6,shouldFormatBigNumber:kind==='volume',
   figures:kind?figures(kind,params).filter(f=>f.type!=='none'):[{key:'sma',title:'SMA: ',type:'line'}],
   ...(kind?{regenerateFigures:p=>figures(kind,p).filter(f=>f.type!=='none')}:{}),
-  calc:(rows,indicator)=>instanceIndicatorRows(rows,name,indicator.calcParams,interval,source)})
+  calc:(rows,indicator)=>{try{const result=instanceIndicatorRows(rows,name,indicator.calcParams,interval,source);if(rows.length)onCalc?.(result,null);return result}catch(e){if(rows.length)onCalc?.(null,e);throw e}}})
 }

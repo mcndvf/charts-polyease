@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {attachIndicatorUsage,validUsage} from '../services/accounts/indicator-usage.mjs'
+import {pineKind,usageError} from '../public/indicator-usage.mjs'
+test('aggregate events, isolate tests and automatic refresh, prune after 90 days',()=>{
+ const db=new DatabaseSync(':memory:'),store=attachIndicatorUsage(db),now=Date.UTC(2026,10,26)
+ const event={kind:'pine_custom',id:'b'.repeat(32),event:'success',trigger:'manual',error:'none',mode:'indicator',version:'6',count:2}
+ const body={visitor:'a'.repeat(32),device:'mobile',locale:'ja',test:false,events:[event]}
+ assert.ok(validUsage(body));store.record(body,null,now);store.record(body,3,now+1)
+ store.record({...body,test:true},null,now+2)
+ store.record({...body,events:[{...event,trigger:'auto'}]},null,now+3)
+ const rows=db.prepare('select count,account_id,trigger,is_test from indicator_usage_daily order by is_test,trigger').all()
+ assert.equal(rows.length,3);assert.equal(rows[1].count,4);assert.equal(rows[1].account_id,3)
+ store.record(body,null,now+91*86400000);assert.equal(db.prepare('select count(*) n from indicator_usage_daily').get().n,1)
+ db.close()
+})
+test('classify examples and errors without transmitting private text',()=>{
+ assert.equal(pineKind('//@version=6\nindicator("Workspace SMA")\nplot(ta.sma(close, 20))'),'pine_example')
+ assert.equal(pineKind('//@version=6\nindicator("Private")\nplot(close*2)'),'pine_custom')
+ assert.equal(usageError('secret function unsupported'),'unsupported')
+ assert.equal(usageError('private details','timed out'),'timeout')
+})

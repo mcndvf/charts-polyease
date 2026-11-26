@@ -1,3 +1,4 @@
+import {builtinUsage,pineUsage,usageError} from './indicator-usage.mjs'
 import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
 import {pineTableTooltipAt} from './pine/drawings.mjs'
@@ -230,8 +231,8 @@ function paintWalletMarkers(m){
 
 
 function persist() {
-  try { localStorage.setItem(workspaceKey, JSON.stringify(state)) } catch {
-    notice(uiText('无法保存到此浏览器'), true)
+  try { localStorage.setItem(workspaceKey, JSON.stringify(state));return true } catch {
+    notice(uiText('无法保存到此浏览器'), true);return false
   }
 }
 
@@ -598,7 +599,7 @@ function selectPane(i) {
 function addIndicator(mounted, setting,slot) {
  const index=charts.indexOf(mounted),alias='PE_INST_'+index+'_'+(mounted.indicatorSerial=(mounted.indicatorSerial??-1)+1)
  const source=setting.source??(mounted.spec.haIndicators==='raw'?'raw':'displayed')
- registerSharedInstance(klinecharts,setting.name,alias,{interval:mounted.interval,source})
+ registerSharedInstance(klinecharts,setting.name,alias,{interval:mounted.interval,source,onCalc:(result,error)=>{if(setting.visible===false)return;const opts={trigger:'auto',once:true};builtinUsage(setting.name,'attempt',opts);if(error)builtinUsage(setting.name,'failure',{...opts,error:usageError(error)});else if(result?.some(row=>Object.values(row??{}).some(Number.isFinite))){builtinUsage(setting.name,'success',opts);builtinUsage(setting.name,'use',opts)}}})
  const cfg=indicatorDefinitions[setting.name];let params=cfg?chartIndicator(setting).calcParams:setting.calcParams??[12,2]
  if(setting.name==='KLINE_SMA'){try{instanceIndicatorRows([],setting.name,params,1)}catch{params=[12,2]}}
  const auto=cfg?.main===true||['MA','EMA','SMA','BOLL','SAR','BBI','KLINE_SMA','WMA','DONCHIAN','VWAP','AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
@@ -652,6 +653,7 @@ function updateLayerBar(m){
   const at=charts.indexOf(m);if(at<0)return
   const p=state.panes[at],list=kind==='indicator'?p.indicators:p.compares??[],index=list.indexOf(setting);if(index<0)return
   if(kind==='indicator'){
+   builtinUsage(setting.name,'remove');
    const visual=m.indicatorVisuals?.find(v=>v.setting===setting)
    if(visual?.id)m.chart.removeIndicator(visual.id,visual.alias)
    m.indicatorVisuals=(m.indicatorVisuals??[]).filter(v=>v.setting!==setting)
@@ -2039,7 +2041,7 @@ function renderIndicatorMenu(){
 renderIndicatorMenu()
 const indicatorRecentKey='charts.indicators.recent.v1'
 function readRecentIndicators(){try{const a=JSON.parse(localStorage.getItem(indicatorRecentKey)??'[]');return Array.isArray(a)?a.filter(n=>indicatorCatalog.has(n)).slice(0,20):[]}catch{return []}}
-function recordIndicatorUse(names){try{localStorage.setItem(indicatorRecentKey,JSON.stringify([...new Set([...names,...readRecentIndicators()])].slice(0,20)))}catch{}}
+function recordIndicatorUse(names){for(const name of names){builtinUsage(name,'add');builtinUsage(name,'save')}try{localStorage.setItem(indicatorRecentKey,JSON.stringify([...new Set([...names,...readRecentIndicators()])].slice(0,20)))}catch{}}
 function saveIndicatorFavorites(names){state.indicatorFavorites=names;persist();renderIndicatorMenu()}
 function openIndicatorCenter(focusName=null,focusSetting=null){
  if($('dialog').open||$('ux-picker').open||$('indicator').disabled)return
@@ -2072,7 +2074,7 @@ $('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
  if(!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
- try{await runPanePine(m,pane,setting,false)}catch(e){if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
+ try{await runPanePine(m,pane,setting,false)}catch(e){pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution)});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
 })
 const pineContextCache=new WeakMap()
 function pineSpecs(pane,setting){
@@ -2173,6 +2175,7 @@ function refreshPineBarColors(m){
  m.chart.setStyles({})
 }
 async function runPanePine(m,pane,setting,manual){
+ const usage={trigger:manual?'manual':'auto',once:!manual};pineUsage(setting,'attempt',usage)
  m.pineRuns??=new Map();const run=Symbol();m.pineRuns.set(setting.name,run)
  let execution
  if(['resin-live','resin-tick'].includes(setting.mode)){
@@ -2247,12 +2250,13 @@ async function runPanePine(m,pane,setting,manual){
  }
  if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  const {result}=execution
- if(result.execution!=='passed')throw Error(result.error??result.execution)
+ if(result.execution!=='passed'){const e=Error(result.error??result.execution);e.pineExecution=result.execution;throw e}
  const reports=m.pineReports??=[],prior=reports.find(x=>x.name===setting.name)
  const compatible=prior?.paneId&&prior.placement===setting.placement&&JSON.stringify(prior.result.plots?.map(p=>[p.title,p.visual?.figure,p.visual?.baseValue]))===JSON.stringify(result.plots?.map(p=>[p.title,p.visual?.figure,p.visual?.baseValue]))
  const report={name:setting.name,...execution,auto:!!setting.auto||['resin-live','resin-tick'].includes(setting.mode),alias:compatible?prior.alias:'PE_PINE_'+crypto.randomUUID().replaceAll('-',''),placement:setting.placement}
  if(compatible){report.paneId=prior.paneId;m.chart.overrideIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},report.paneId)}
  else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[]);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
+ pineUsage(setting,'success',usage);pineUsage(setting,'use',{...usage,once:true});if(report.paneId)pineUsage(setting,'rendered',usage)
  m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
  if(manual)notice(uiText('Pine 执行通过 · ')+execution.input.count+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
 }
@@ -2261,6 +2265,7 @@ $('pine-workspace').title=pineText('自定义指标、策略与历史提醒脚�
 const pineSample='//@version=6\nindicator("Workspace SMA")\nplot(ta.sma(close, 20))'
 $('pine-workspace').onclick=()=>{
  const m=charts[active],pane=state.panes[active];if(m.chart.observed)return
+ pineUsage(null,'open')
  const wrap=document.createElement('div'),saved=document.createElement('select'),name=document.createElement('input'),source=document.createElement('textarea'),mode=document.createElement('select'),placement=document.createElement('select'),input=document.createElement('select'),tick=document.createElement('input'),action=document.createElement('select'),auto=document.createElement('input'),libraries=document.createElement('textarea')
  libraries.rows=3;libraries.maxLength=40000;libraries.placeholder='Pine library source pack JSON';libraries.setAttribute('aria-label','Pine library source pack (JSON)')
  saved.add(new Option(uiText('新脚本'),''));for(const p of pane.pine??[])saved.add(new Option(p.name,p.name))
@@ -2316,7 +2321,7 @@ $('pine-workspace').onclick=()=>{
    const report=document.createElement('div'),details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');report.className='pine-beginner';summary.textContent=t('原始计算报告（高级）','原始計算報告（進階）','Raw calculation report (advanced)');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(result,null,2);details.append(summary,pre);report.append(pineReportSummary(result),details)
    showDialog(result.localJournal?.restored?'Pine · 已恢复的本地历史报告（未续接实时行情）':uiText('Pine 执行报告（非真实订单）'),report,()=>{});return
   }
-  if(action.value==='remove'){if(!saved.value)return;pane.pine=(pane.pine??[]).filter(p=>p.name!==saved.value);render();return}
+  if(action.value==='remove'){if(!saved.value)return;const removed=(pane.pine??[]).find(p=>p.name===saved.value);if(removed)pineUsage(removed,'remove');pane.pine=(pane.pine??[]).filter(p=>p.name!==saved.value);render();return}
   const setting={name:name.value.trim(),source:source.value,mode:mode.value,placement:placement.value,input:input.value,...(auto.checked?{auto:true}:{}),...(tick.value?{tickSize:Number(tick.value)}:{})}
   if(libraries.value.trim()){try{setting.libraries=JSON.parse(libraries.value)}catch{notice('Pine library JSON invalid',true);return}}
   if(!validPineSetting(setting)){notice(uiText('Pine 参数无效'),true);return}
@@ -2329,11 +2334,12 @@ $('pine-workspace').onclick=()=>{
    if(key){m.pineJobs?.delete(key);pineQueue.cancel(key)}
    m.pineRuns?.delete(replaced);m.pineLive?.get(replaced)?.stop('Replaced');m.pineLive?.delete(replaced)
   }
-  pane.pine=next;persist();if(connected)subscriptions();if(connected&&setting.auto){try{for(const spec of pineSpecs(pane,setting))void getHistory(spec).then(()=>queuePine(m,pane)).catch(()=>{});subscriptions()}catch(e){notice(e.message,true)}}
+  const old=(pane.pine??[]).find(p=>p.name===saved.value||p.name===setting.name);if(!old||old.source!==setting.source||JSON.stringify(old.libraries??[])!==JSON.stringify(setting.libraries??[])){pineUsage(setting,'import');if(!old)pineUsage(setting,'add')}
+  pane.pine=next;if(persist())pineUsage(setting,'save');if(connected)subscriptions();if(connected&&setting.auto){try{for(const spec of pineSpecs(pane,setting))void getHistory(spec).then(()=>queuePine(m,pane)).catch(()=>{});subscriptions()}catch(e){notice(e.message,true)}}
   if(action.value==='save'){if(setting.auto)queuePine(m,pane);notice(uiText('Pine 已保存'));return}
   $('pine-workspace').disabled=true;notice(uiText('Pine 隔离执行中'))
   try{await runPanePine(m,pane,setting,true);if(setting.auto)queuePine(m,pane)}
-  catch(e){notice(pineErrorHelp(e.message)+' · '+e.message,true)}
+  catch(e){pineUsage(setting,'failure',{error:usageError(e,e.pineExecution)});notice(pineErrorHelp(e.message)+' · '+e.message,true)}
   finally{if(charts[active]===m)$('pine-workspace').disabled=false}
 
  })
@@ -2402,6 +2408,7 @@ function editIndicators(only=null){
   if(!rows.length||state.panes[active]!==pane)return
   const next=[]
   for(const f of rows){if(f.remove.checked)continue;const n=draft(f);if(!n){notice(parameterText('relation'),true);return}next.push(n)}
+  for(const f of rows){if(f.remove.checked)builtinUsage(f.setting.name,'remove');else builtinUsage(f.setting.name,'save')}
   pane.indicators=only?pane.indicators.flatMap(s=>s===only?next:[s]):next;render()
  })
  const form=$('dialog').querySelector('form');form.noValidate=true

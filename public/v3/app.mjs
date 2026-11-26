@@ -1,3 +1,4 @@
+import {recordSiteLanguage} from '../usage-transport.mjs';
 import {eventPresentation,eventText} from './event-view.mjs';
 import {saveNotificationLocale,LOCALE_NAMES,locale as selectedLocale,baseLocale,translateEnglish,translate as uiTranslate,initLocaleUI} from '../i18n/runtime.mjs';
 import {isPineAlert,validatePineAlert} from './pine-alert-expression.mjs';
@@ -33,7 +34,7 @@ for(const [value,name] of Object.entries(LOCALE_NAMES))if(!Array.from($('languag
 if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))initLocaleUI({showMenu:false});
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
 function translate(){lang=baseLocale($('language').value);$('regimeNotice').textContent=lang==='en'?translateEnglish('Default market filter: BTC daily close > EMA(200), shared across markets.', $('language').value):lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=$('language').value;document.documentElement.dir=$('language').value==='ar'?'rtl':'ltr';try{localStorage.setItem('charts.locale.v1',$('language').value)}catch{};ids.forEach((id,i)=>$(id).textContent=translateEnglish(copy[lang][i],$('language').value));render()}
-$('language').onchange=()=>{const value=$('language').value,old=document.documentElement.lang,legacy=['en','zh-Hans','zh-Hant'];if(legacy.includes(value)&&legacy.includes(old)){translate();if(binding)void syncTelegramLocale().catch(showLocaleSyncError);return}if(!confirm(uiTranslate('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？',old))){$('language').value=old;return}try{localStorage.setItem('charts.locale.v1',value)}catch{};location.reload()};
+$('language').onchange=()=>{const value=$('language').value,old=document.documentElement.lang,legacy=['en','zh-Hans','zh-Hant'];if(legacy.includes(value)&&legacy.includes(old)){recordSiteLanguage(value);translate();if(binding)void syncTelegramLocale().catch(showLocaleSyncError);return}if(!confirm(uiTranslate('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？',old))){$('language').value=old;return}try{localStorage.setItem('charts.locale.v1',value)}catch{};location.reload()};
 const constant=value=>({kind:'constant',value});
 function spec(forMonitor=false){
  if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);if(isPineAlert(expression)){if(!forMonitor||!monitorData?.pineAlertsAvailable)throw Error('Private Pine conditions are available only in enabled background monitoring');validatePineAlert(expression)}else validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}

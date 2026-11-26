@@ -396,3 +396,15 @@ test('Telegram account API accepts every supported locale without changing other
  for(const locale of LOCALES){const res=await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale}});assert.equal(res.status,200);assert.equal(res.data.locale,locale);assert.equal((await request('telegram',{auth:b})).data.locale,'zh-Hans')}
  assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'invalid'}})).status,400);
 })
+
+test('indicator usage accepts bounded metadata only, never raw Pine or parameters',async t=>{
+ const {request}=fixture(t)
+ const event={kind:'pine_custom',id:'b'.repeat(32),event:'success',trigger:'manual',error:'none',mode:'indicator',version:'6',count:1}
+ const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false,events:[event]}
+ const post=b=>request('indicator-usage',{method:'POST',body:b})
+ assert.equal((await post(body)).status,200)
+ assert.equal((await post({...body,test:true,events:[{...event,event:'failure',error:'syntax'},{...event,kind:'builtin',id:'RSI',mode:'none',version:'none'}]})).status,200)
+ for(const b of [{...body,locale:'unknown-language'},{...body,source:'private'},{...body,events:[{...event,source:'private'}]},{...body,events:[{...event,id:'private Pine title'}]},{...body,events:[{...event,error:'private error text'}]},{...body,events:[{...event,count:101}]},{...body,events:[{...event,kind:'builtin',mode:'none',version:'none',id:'UNKNOWN'}]},{...body,events:Array(33).fill(event)}])assert.equal((await post(b)).status,400)
+ assert.equal((await request('indicator-usage')).status,405)
+ assert.equal((await request('indicator-usage',{method:'POST',body,headers:{origin:'https://other.invalid'}})).status,403)
+})
