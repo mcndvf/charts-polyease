@@ -21,6 +21,8 @@ export function mountAccountHub(deps){
  const nav=h('div',{class:'hub-tabs',role:'tablist'},...tabs.map(([id,label])=>h('button',{type:'button',role:'tab','data-tab':id,onclick:()=>{tab=id;track('hub_tab_'+id);render()}},label)),h('button',{type:'button',class:'hub-close','aria-label':t('关闭'),onclick:()=>dialog.close()},'×'))
  dialog.append(nav,body)
  document.body.append(dialog)
+ let pendingRender=false
+ dialog.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&dialog.open&&!(document.activeElement&&dialog.contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))){pendingRender=false;render()}},0))
 
  function trades(){const f=fillFeed.all?.()??[];return buildTrades(f,{funding:accountFeed.funding(),fundingFrom:accountFeed.fundingFrom()}).trades.sort((a,b)=>(b.closedAt??Infinity)-(a.closedAt??Infinity)||b.openedAt-a.openedAt)}
 
@@ -206,6 +208,20 @@ export function mountAccountHub(deps){
   if(s.builder)out.push([t('构建者费用'),(s.builder.f/10)+' bp ('+(s.builder.f/1000)+'%) · '+short(s.builder.b)])
   return out
  }
+ // After a successful send: say what the exchange reported, then refresh quickly until the account reflects it.
+ function settle(intent,res){
+  const s=intent.summary,f=res.statuses.find(x=>x?.filled)?.filled,rest=res.statuses.find(x=>x?.resting)
+  const head={open:t('开仓'),close:t('平仓'),tpsl:t('止盈止损'),cancel:t('撤单')}[s.kind]??''
+  say(f?head+' · '+t('已成交')+' '+f.totalSz+' @ '+f.avgPx+' · '+t('正在同步账户…'):rest?head+' · '+t('已挂单')+' · '+t('正在同步账户…'):head+' · '+t('已提交')+' · '+t('正在同步账户…'))
+  if(s.kind==='close'||s.kind==='open')tab='overview'
+  const before=JSON.stringify(accountFeed.positions(s.coin).map(p=>p.size))+accountFeed.orders().length
+  let n=0
+  const tick=()=>{accountFeed.refresh({funding:false});n++
+   setTimeout(()=>{const now=JSON.stringify(accountFeed.positions(s.coin).map(p=>p.size))+accountFeed.orders().length
+    if(now!==before||n>=5){message=message.replace(' · '+t('正在同步账户…'),' · '+(now!==before?t('账户已更新'):t('请稍后刷新确认')));render();return}
+    tick()},n<2?1200:2500)}
+  tick()
+ }
  function confirmIntent(intent,signer){
   return new Promise(resolve=>{
    const lines=localLines(intent)
@@ -229,7 +245,7 @@ export function mountAccountHub(deps){
      // A builder-related rejection means nothing was placed; resend once without the builder so the trade still goes through.
      if(!res.ok&&intent.action.builder&&res.errors.some(e=>/builder/i.test(e))&&res.statuses.every(x=>x&&typeof x==='object'&&'error' in x)){track('builder_rejected');builderEquity=0;const {builder:_b,...rest}=intent.action;res=await executeIntent({...intent,action:rest},await session.client(),{confirmed:true})}
      track(res.ok?'exec_ok':'exec_fail')
-     if(res.ok){d.close();accountFeed.refresh();say(t('订单已提交，请以账户总览中的实际持仓/挂单为准'))}
+     if(res.ok){d.close();settle(intent,res)}
      else{status.textContent=res.errors.join('; ');go.disabled=false}
     }catch(e){status.textContent=errorText(t,e)+causeText(e,signer);go.disabled=false;track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')}
    }
@@ -251,5 +267,5 @@ export function mountAccountHub(deps){
   const content=tab==='order'?orderTab():tab==='trades'?tradesTab():tab==='review'?reviewTab():overview()
   body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content.flat().filter(x=>x!==null&&x!==undefined&&x!==false))
  }
- return {open(initial){tab=initial??(accountFeed.active&&!previewState()?'order':'overview');render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(dialog.open&&!dialog.querySelector(':focus-within textarea,:focus-within input'))render()},isOpen:()=>dialog.open}
+ return {open(initial){tab=initial??(accountFeed.active&&!previewState()?'order':'overview');render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(!dialog.open)return;const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
 }

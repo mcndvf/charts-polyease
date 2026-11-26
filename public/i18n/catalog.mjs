@@ -1,5 +1,12 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "开仓":["Open","開倉"],
+ "已成交":["Filled","已成交"],
+ "正在同步账户…":["syncing account…","正在同步帳戶…"],
+ "已挂单":["Order resting","已掛單"],
+ "已提交":["Submitted","已提交"],
+ "账户已更新":["account updated","帳戶已更新"],
+ "请稍后刷新确认":["refresh shortly to confirm","請稍後重新整理確認"],
  "构建者费用暂不可用，本单不收取界面费用。":["Builder fee is unavailable; this order is sent without the interface fee.","建構者費用暫不可用，本單不收取介面費用。"],
  "成交方式":["Execution","成交方式"],
  "IOC 限价":["IOC limit","IOC 限價"],
