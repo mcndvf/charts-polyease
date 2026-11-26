@@ -7,11 +7,14 @@ const id=name=>({type:'Identifier',name})
 const lit=(value,kind)=>({type:'Literal',value,kind})
 const token=/[ \t]+|\/\/[^\n]*|\n|[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\\n]|\\["\\])*"|'(?:[^'\\\n]|\\['\\])*'|=>|:=|==|!=|>=|<=|[()+*/%.,?=:<>\[\]-]/gy
 function tokenize(source){
- let pos=0;const out=[]
+ let pos=0,lineStart=true,indent=0;const out=[]
  while(pos<source.length){
   token.lastIndex=pos;const m=token.exec(source);if(!m)fail()
   const s=m[0];pos=token.lastIndex
-  if(/^[ \t]/.test(s)||s.startsWith('//'))continue
+  if(/^[ \t]/.test(s)){if(lineStart)indent+=s.replace(/\t/g,'    ').length;continue}
+  if(s.startsWith('//'))continue
+  if(s==='\n'){out.push(s);lineStart=true;indent=0;continue}
+  if(lineStart){if(indent)out.push('INDENT:'+indent);lineStart=false}
   out.push(s);if(out.length>4096)fail()
  }
  return out
@@ -57,9 +60,27 @@ export function strictSubset(source){
   if(min===0&&eat('?')){const consequent=expression();need(':');x={type:'ConditionalExpression',test:x,consequent,alternate:expression()}}
   depth--;return x
  }
+ function assignmentBlock(){
+  need('\n')
+  const indentation=get()
+  if(indentation!=='INDENT:4')fail()
+  const n=get();if(!identifier(n))fail()
+  need(':=')
+  return {type:'BlockStatement',body:[{type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}}]}
+ }
  while(i<tokens.length){
   if(eat('\n'))continue
-  if(eat('[')){
+  if(eat('if')){
+   const test=expression(),consequent=assignmentBlock()
+   let alternate=null
+   if(peek()==='\n'&&tokens[i+1]==='else'){get();get();alternate=assignmentBlock()}
+   body.push({type:'IfStatement',test,consequent,...(alternate?{alternate}:{})})
+  }else if(eat('for')){
+   const n=get();if(!identifier(n))fail()
+   need('=');const start=expression();need('to');const end=expression()
+   const update=eat('by')?expression():null
+   body.push({type:'ForStatement',init:{type:'AssignmentExpression',operator:'=',left:id(n),right:start},test:{type:'BinaryExpression',operator:'<=',left:id(n),right:end},...(update?{update}:{}),body:assignmentBlock()})
+  }else if(eat('[')){
    const names=[]
    do{const n=get();if(!identifier(n))fail();names.push(id(n));if(names.length>8)fail()}while(eat(','))
    need(']');need('=');body.push({type:'VariableDeclaration',id:names,init:expression(),kind:'let'})

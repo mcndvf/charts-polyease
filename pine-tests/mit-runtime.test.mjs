@@ -192,3 +192,36 @@ test('higher-timeframe indicators use completed higher buckets and not repeated 
  const rejected='//@version=6\nindicator("No nested requests")\nplot(request.security(syminfo.tickerid,"5",request.security(syminfo.tickerid,"60",close)))'
  assert.throws(()=>evaluateMitIndicator(rejected,bars,{interval:60000}))
 })
+
+test('bounded per-bar loop supports literal history aggregation, resets on each bar and is causal',()=>{
+ const code='float total=0.0\nfor i=0 to 2\n    total := total+close[i]\nplot(total)'
+ for(const version of [5,6]){
+  const full=vals(code,rows,version)[0]
+  near(full,[null,null,33,38,40,49])
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),version)[0],full.slice(0,n))
+ }
+ near(vals('float total=0.0\nfor i=0 to 2 by 2\n    total := total+close[i]\nplot(total)')[0],[null,null,21,27,25,35])
+})
+test('conditional persistent state and prior-bar state are causal',()=>{
+ const bars=rows.map((r,i)=>({...r,open:i%2===0?r.close-1:r.close+1,high:r.close+2,low:r.close-2}))
+ const code='var float sum=0\nif close > open\n    sum := sum+volume\nelse\n    sum := sum-volume\nplot(sum)'
+ for(const version of [5,6]){
+  const expected=[1,-1,2,-2,3,-3]
+  near(vals(code,bars,version)[0],expected)
+  for(let n=1;n<=bars.length;n++)assert.deepEqual(vals(code,bars.slice(0,n),version)[0],expected.slice(0,n))
+  near(vals('var float x=0\nx := nz(x[1])+close\nplot(x)',rows,version)[0],[10,22,33,48,62,82])
+  near(vals('var float x=0\nif close>open\n    x := x+1\nplot(x)',bars,version)[0],[1,1,2,2,3,3])
+ }
+})
+test('loop and conditional subset rejects unsupported bounds, side effects and malformed blocks',()=>{
+ for(const code of [
+  'float x=0\nfor i=0 to 500\n    x := x+close[i]\nplot(x)',
+  'float x=0\nfor i=0 to bar_index\n    x := x+1\nplot(x)',
+  'float x=0\nfor i=0 to 2\n    x := x+close[i]\n    x := x+1\nplot(x)',
+  'float x=0\nfor i=0 to 2\n  x := x+1\nplot(x)',
+  'var float x=0\nif close>open\n    y := 1\nplot(x)',
+  'var float x=0\nif close>open\n    x := ta.sma(close,3)\nplot(x)',
+  'var float x=0\nfor i=0 to 3\n    x := x+1\nplot(x)',
+  'float x=0\nfor i=2 to 0\n    x := x+1\nplot(x)'
+ ])assert.throws(()=>vals(code),undefined,code)
+})

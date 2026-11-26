@@ -221,30 +221,74 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   names.forEach((id,i)=>vars.set(id,values[i]))
  }
 
- // A bounded persistent accumulator: one literal var initialization followed
- // immediately by its one unconditional reassignment. No hidden intrabar state.
+ // A per-bar bounded numeric state machine. Persistent variables survive
+ // bars; ordinary literal-initialized loop accumulators reset on every bar.
+ // Exactly one assignment per branch/iteration, no side effects or TA calls.
  function accumulator(stmt,next){
-  const id=name(stmt.id),init=literal(stmt.init),assign=next?.expression
-  if(!id||vars.has(id)||!finite(init)||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float'||assign?.type!=='AssignmentExpression'||assign.operator!==':='||name(assign.left)!==id)fail('Persistent state requires a numeric var followed by one unconditional update')
-  let budget=0
+  const id=name(stmt.id),init=literal(stmt.init),persistent=stmt.kind==='var'
+  if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||!finite(init)||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
+  let budget=0,loop=null
+  if(next?.type==='ForStatement'){
+   const variable=name(next.init.left),start=literal(next.init.right),end=literal(next.test.right),step=next.update?literal(next.update):1
+   if(persistent||!variable||variable===id||vars.has(variable)||functions.has(variable)||reserved.has(variable)||name(next.test.left)!==variable||next.test.operator!=='<='||![start,end,step].every(Number.isSafeInteger)||start<0||end<start||end>499||step<1||step>500||Math.floor((end-start)/step)+1>128)fail('Only bounded ascending literal loops on a per-bar accumulator supported')
+   loop={variable,start,end,step}
+  }
   function compile(n,depth=0){
-   if(!n||++budget>128||depth>24)fail('Persistent expression exceeds limit')
+   if(!n||++budget>128||depth>24)fail('Accumulator expression exceeds limit')
    if(n.type==='Identifier'&&n.name===id)return (i,v)=>v
+   if(n.type==='Identifier'&&n.name===loop?.variable)return (i,v,k)=>k
    if(n.type==='Identifier'&&vars.has(n.name)){const a=vars.get(n.name);return i=>a[i]}
    if(n.type==='Literal'&&(finite(n.value)||typeof n.value==='boolean'))return ()=>n.value
-   if(n.type==='MemberExpression'&&n.computed&&vars.has(name(n.object))){const a=vars.get(name(n.object)),k=literal(n.property);if(!Number.isInteger(k)||k<0||k>2000)fail('Invalid accumulator history');return i=>i>=k?a[i-k]:NaN}
-   if(n.type==='BinaryExpression'&&Object.hasOwn(operators,n.operator)){const a=compile(n.left,depth+1),b=compile(n.right,depth+1);return(i,v)=>operators[n.operator](a(i,v),b(i,v))}
-   if(n.type==='ConditionalExpression'){const a=compile(n.test,depth+1),b=compile(n.consequent,depth+1),c=compile(n.alternate,depth+1);return(i,v)=>bool(a(i,v))?b(i,v):c(i,v)}
-   if(n.type==='UnaryExpression'&&n.operator==='-'){const a=compile(n.argument,depth+1);return(i,v)=>-numeric(a(i,v))}
-   fail('Unsupported persistent expression')
+   if(n.type==='Literal'&&n.kind==='na')return ()=>NaN
+   if(n.type==='MemberExpression'&&n.computed){
+    const key=name(n.object),dynamic=loop&&name(n.property)===loop.variable
+    const k=dynamic?null:literal(n.property)
+    if(!dynamic&&(!Number.isInteger(k)||k<0||k>2000))fail('Invalid accumulator history')
+    if(key===id){
+     if(!persistent||dynamic||k<1)fail('Only positive literal persistent-state history supported')
+     return (i,v,j,out)=>i>=k?out[i-k]:NaN
+    }
+    if(!vars.has(key))fail('Unknown history series')
+    const a=vars.get(key)
+    return(i,v,j)=>{const off=dynamic?j:k;return i>=off?a[i-off]:NaN}
+   }
+   if(n.type==='BinaryExpression'&&Object.hasOwn(operators,n.operator)){const a=compile(n.left,depth+1),b=compile(n.right,depth+1);return(i,v,k,out)=>operators[n.operator](a(i,v,k,out),b(i,v,k,out))}
+   if(n.type==='ConditionalExpression'){const a=compile(n.test,depth+1),b=compile(n.consequent,depth+1),c=compile(n.alternate,depth+1);return(i,v,k,out)=>bool(a(i,v,k,out))?b(i,v,k,out):c(i,v,k,out)}
+   if(n.type==='UnaryExpression'&&['-','+','not'].includes(n.operator)){const a=compile(n.argument,depth+1);return(i,v,k,out)=>{const x=a(i,v,k,out);return n.operator==='not'?!bool(x):n.operator==='-'?-numeric(x):numeric(x)}}
+   if(n.type==='CallExpression'&&name(n.callee)==='nz'&&[1,2].includes(n.arguments.length)){
+    const a=compile(n.arguments[0],depth+1),b=n.arguments.length===2?compile(n.arguments[1],depth+1):()=>0
+    return(i,v,k,out)=>{const x=a(i,v,k,out);return finite(x)?x:numeric(b(i,v,k,out))}
+   }
+   fail('Unsupported accumulator expression')
   }
-  const f=compile(assign.right);let v=init
-  const out=candles.map((_,i)=>{v=f(i,v);if(typeof v!=='number')fail('Persistent state must remain numeric');return v})
+  function assignment(node){
+   const a=node?.expression
+   if(a?.type!=='AssignmentExpression'||a.operator!==':='||name(a.left)!==id)fail('Accumulator assignment must target its own variable')
+   return compile(a.right)
+  }
+  function block(node){
+   if(node?.type!=='BlockStatement'||node.body.length!==1)fail('Only one accumulator assignment per block supported')
+   return assignment(node.body[0])
+  }
+  let f
+  if(loop)f=block(next.body)
+  else if(persistent&&next?.type==='IfStatement'){
+   const c=compile(next.test),yes=block(next.consequent),no=next.alternate?block(next.alternate):(i,v)=>v
+   f=(i,v,k,out)=>bool(c(i,v,k,out))?yes(i,v,k,out):no(i,v,k,out)
+  }else if(persistent)f=assignment(next)
+  else fail('Ordinary accumulators require a bounded loop')
+  const out=[];let v=init
+  for(let i=0;i<N;i++){
+   if(loop){v=init;for(let k=loop.start;k<=loop.end;k+=loop.step)v=f(i,v,k,out)}
+   else v=f(i,v,0,out)
+   if(typeof v!=='number')fail('Accumulator must remain numeric')
+   out.push(v)
+  }
   vars.set(id,out)
  }
  for(let j=1;j<ast.body.length;j++){
   const stmt=ast.body[j]
-  if(stmt.type==='VariableDeclaration'&&stmt.kind==='var'){accumulator(stmt,ast.body[++j]);continue}
+  if(stmt.type==='VariableDeclaration'&&(stmt.kind==='var'||stmt.kind==='let'&&ast.body[j+1]?.type==='ForStatement')){accumulator(stmt,ast.body[++j]);continue}
   if(stmt.type==='FunctionDeclaration'){
    const id=name(stmt.id),params=stmt.params.map(name)
    if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')
