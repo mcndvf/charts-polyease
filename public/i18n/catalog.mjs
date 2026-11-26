@@ -1,5 +1,6 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "资金费":["Funding","資金費"],
  "账户与交易":["Account & trades","帳戶與交易"],
  "账户总览":["Account overview","帳戶總覽"],
  "我的交易":["My trades","我的交易"],
