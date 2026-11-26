@@ -138,9 +138,9 @@ function renderMonitor(){
  load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
  revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const external=document.createElement('button');
- external.textContent=r.external_enabled?(lang==='en'?'Disable PolyEase delivery':'关闭主站通知'):(lang==='en'?'Use PolyEase notifications':'启用主站通知');
+ external.textContent=r.external_enabled?(lang==='en'?'Disable Telegram':lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?'Enable Telegram':lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
  external.disabled=!r.external_enabled&&(!d.externalAvailable||!d.walletLinked);
- external.onclick=async()=>{if(!r.external_enabled&&!confirm(lang==='en'?'Share this rule’s trigger market, time and event link with the same verified wallet’s PolyEase notification account?':'授权将本规则触发的标的、时间及事件链接发送给同一已验证钱包的主站通知账户？'))return;try{await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ external.onclick=async()=>{if(!r.external_enabled&&!confirm(lang==='en'?'Send this rule’s trigger market, time and event link to Telegram linked to the same verified wallet on PolyEase? Telegram must be enabled in PolyEase.':lang==='zh-Hant'?'授權將本規則觸發的標的、時間及事件連結傳送至同一已驗證錢包在 PolyEase 綁定的 Telegram？須先在 PolyEase 啟用 Telegram。':'授权将本规则触发的标的、时间及事件链接发送至同一已验证钱包在 PolyEase 绑定的 Telegram？须先在 PolyEase 启用 Telegram。'))return;try{await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
