@@ -31,7 +31,10 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     if(r.ok){
      // A proxy returning HTML or a JSON-RPC error is not a valid HyperCore response.
      const data=await r.clone().json()
-     if(data===null||typeof data!=='object'&&typeof data!=='number'&&typeof data!=='string'||data?.error||data?.jsonrpc)throw Error('invalid_info_response')
+     // Hyperliquid documents/returns JSON null for a wallet without subaccounts.
+     // Preserve that successful read; it is not a transport outage.
+     const validNull=data===null&&q.type==='subAccounts'
+     if(!validNull&&(data===null||typeof data!=='object'&&typeof data!=='number'&&typeof data!=='string'||data?.error||data?.jsonrpc))throw Error('invalid_info_response')
      health[i]={until:0,failures:0,status:200};preferred=i;return r
     }
     if(r.status!==429&&r.status!==408&&r.status<500)return r

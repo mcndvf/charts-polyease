@@ -27,3 +27,23 @@ test('invalid response triggers failover, 4xx and writes never replay, cancellat
  assert.deepEqual(calls,[DIRECT_INFO,'https://api.hyperliquid.xyz/exchange'])
  const c=new AbortController();c.abort();await assert.rejects(()=>bad.request(DIRECT_INFO,{...opts,signal:c.signal}));assert.equal(calls.length,2)
 })
+test('valid null subAccounts must not quarantine either healthy endpoint or block account reads',async()=>{
+ for(const primaryDown of [false,true]){
+  const seen=[],r=createInfoRotator({fetcher:async(url,o)=>{
+   const q=JSON.parse(o.body);seen.push([url,q.type])
+   if(primaryDown&&url===DIRECT_INFO)return new Response('',{status:503})
+   return Response.json(q.type==='subAccounts'?null:{assetPositions:[],marginSummary:{accountValue:'100'}})
+  }})
+  const sub=await r.request(DIRECT_INFO,{...opts,body:JSON.stringify({type:'subAccounts',user:'0x'+'a'.repeat(40)})})
+  assert.equal(sub.status,200);assert.equal(await sub.json(),null)
+  const state=await r.request(DIRECT_INFO,{...opts,body:JSON.stringify({type:'clearinghouseState',user:'0x'+'a'.repeat(40)})})
+  assert.equal(state.status,200);assert.equal((await state.json()).marginSummary.accountValue,'100')
+  assert.equal(seen.length,primaryDown?3:2)
+  assert.equal(r.status()[primaryDown?1:0].failures,0)
+ }
+})
+test('unexpected null for an unrelated info request remains invalid',async()=>{
+ const seen=[],r=createInfoRotator({fetcher:async(url)=>{seen.push(url);return Response.json(url===DIRECT_INFO?null:{BTC:'100'})}})
+ assert.deepEqual(await(await r.request(DIRECT_INFO,opts)).json(),{BTC:'100'})
+ assert.deepEqual(seen,[DIRECT_INFO,BACKUP_INFO])
+})
