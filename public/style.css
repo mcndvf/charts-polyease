@@ -777,3 +777,22 @@ dialog#dialog.indicator-center-dialog>form{display:flex;flex-direction:column;mi
 @media(max-width:760px),(max-width:900px) and (pointer:coarse){
  .ic-right{display:none}.ic-mobile-detail .ic-right{display:flex}
 }
+
+/* Indicator parameters share the same editor before adding and when editing a layer. */
+.ip-editor{border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--panel);min-width:0}
+.ip-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ip-head strong{font-size:13px}.ip-status{font-size:11px;color:var(--muted)}.ip-reset{margin-left:auto;padding:5px 8px;min-height:30px;font-size:12px}
+.ip-defaults{font-size:11px;color:var(--muted);margin:5px 0 8px}.ip-presets{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}.ip-presets small{width:100%;color:var(--muted)}.ip-preset{font-size:11px;min-height:30px;padding:5px 8px}
+.ip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ip-field{min-width:0;display:flex;flex-direction:column;gap:4px}.ip-label{font-size:12px;font-weight:600;color:var(--text)}
+#dialogBody .ip-field label{display:block;padding:0;line-height:1.4}
+#dialogBody .ip-input{width:100%;min-width:0;max-width:none;min-height:36px;padding:7px 8px;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:7px}
+#dialogBody .ip-input[aria-invalid=true]{border-color:#e65d71;outline:1px solid #e65d71}
+.ip-hint{font-size:11px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}.ip-field-error,.ip-error{font-size:11px;color:#e65d71;line-height:1.45}.ip-field-error:empty,.ip-error:empty{display:none}
+.ip-error:not(:empty){margin-top:7px}.ip-variable{grid-column:1/-1;display:flex;gap:7px;flex-wrap:wrap}.ip-variable button{font-size:12px;min-height:32px}
+.ip-preview-host{min-width:0}.ip-preview-host .ic-preview{margin:8px 0}
+.indicator-instance-editor{width:100%;min-width:0}.indicator-instance-editor fieldset{min-width:0;border-radius:10px}
+.indicator-parameter-dialog{width:min(650px,96vw)}.indicator-parameter-dialog #dialogBody{max-height:70dvh;overflow:auto}
+.ip-instance-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ip-instance-options label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.ip-duplicate{margin-top:8px;min-height:36px}
+@media(max-width:760px),(max-width:900px) and (pointer:coarse){
+ .ip-grid{gap:8px}.ip-editor{padding:9px}.ip-preset,.ip-reset,.ip-variable button{min-height:38px}.ip-input{font-size:16px!important;min-height:42px!important}
+ body.mobile-workspace dialog#dialog.indicator-parameter-dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:16px 16px 0 0}
+}

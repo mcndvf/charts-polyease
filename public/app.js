@@ -1,5 +1,6 @@
 import {chartSample} from './chart-style-preview.mjs'
-import {createIndicatorCenter} from './indicator-center.mjs'
+import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs'
+import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
@@ -671,7 +672,7 @@ function updateLayerBar(m){
   groups.get(plotId).push(row)
  }
  for(const setting of pane.indicators){
-  const cfg=indicatorDefinitions[setting.name],params=setting.calcParams??cfg?.params,label=(setting.name==='MA'?'SMA':setting.name==='KLINE_SMA'?'KLine SMA':setting.name)+(params?.length?' '+params.join(','):'')
+  const cfg=indicatorDefinitions[setting.name],params=setting.calcParams??cfg?.params,label=(setting.name==='MA'?'SMA':setting.name==='KLINE_SMA'?'KLine SMA':setting.name)+(params?.length?' ('+params.join(', ')+')':'')
   chip('indicator',setting,label,restricted)
  }
  for(const setting of pane.compares??[])chip('compare',setting,comparisonLabel(setting),m.chart.observed||m.spec.type==='heikin'||setting.coin===pane.coin)
@@ -1614,7 +1615,9 @@ async function connect() {
 }
 
 function showDialog(title, body, onConfirm) {
-  $('confirm').textContent=uiText('确认')
+  $('confirm').textContent=uiText('确认');$('confirm').disabled=false;$('confirm').formNoValidate=body.classList?.contains('indicator-center')??false
+  $('dialog').querySelector('button[value=cancel]').formNoValidate=true
+  $('dialog').classList.toggle('indicator-parameter-dialog',body.classList?.contains('indicator-instance-editor')??false)
   $('dialog').classList.toggle('indicator-center-dialog',body.classList?.contains('indicator-center')??false)
   $('dialog').classList.toggle('market-picker-dialog',body.classList?.contains('market-picker')??false)
   $('dialog').classList.toggle('comparison-sheet',body.classList?.contains('comparison-picker')??false)
@@ -1629,7 +1632,7 @@ function showDialog(title, body, onConfirm) {
 
 $('dialog').addEventListener('close', () => {
   if(fillDialogOwner){fillDialogOwner=null;$('dialogBody').replaceChildren()}
-  const action=dialogAction;dialogAction=null
+  const action=dialogAction;dialogAction=null;$('confirm').disabled=false
   if ($('dialog').returnValue === 'default') action?.()
   else if($('workspace-hint').textContent){$('workspace-hint').textContent='';updateMobileDraft()}
 })
@@ -2006,9 +2009,10 @@ function openIndicatorCenter(focusName=null,focusSetting=null){
    return null
   }catch{return null}
  }
- const center=createIndicatorCenter({favorites:state.indicatorFavorites??[],recent:readRecentIndicators(),present:pane.indicators.map(s=>s.name),focusName,coin:pane.coin,period:periodLabel(pane),getCurrent,saveFavorites:saveIndicatorFavorites,add:(names,isSet)=>{
+ const center=createIndicatorCenter({favorites:state.indicatorFavorites??[],recent:readRecentIndicators(),present:pane.indicators.map(s=>s.name),focusName,coin:pane.coin,period:periodLabel(pane),getCurrent,saveFavorites:saveIndicatorFavorites,add:(names,isSet,params)=>{
   if(index!==active||state.panes[index]!==pane||$('indicator').disabled)return
-  const settings=names.filter(n=>indicatorCatalog.has(n)&&(!isSet||!pane.indicators.some(s=>s.name===n))).map(name=>({name}))
+  const settings=names.filter(n=>indicatorCatalog.has(n)&&(!isSet||!pane.indicators.some(s=>s.name===n))).map(name=>({name,...(!isSet&&params!==undefined?{calcParams:[...params]}:{})}))
+  if(settings.some(s=>s.calcParams&&!validateParameterDraft(s.name,s.calcParams).valid))return
   if(!settings.length){notice(guideText('allPresent'));$('dialog').close('cancel');return}
   if(!validIndicatorTemplate([...pane.indicators,...settings])){notice(guideText('limit'),true);return}
   for(const setting of settings){pane.indicators.push(setting);addIndicator(mounted,setting,pane.indicators.length-1)}
@@ -2101,39 +2105,61 @@ $('indicator').onchange = event => {
 }
 $('settings').onclick=()=>editIndicators()
 function editIndicators(only=null){
- const pane=state.panes[active],wrap=document.createElement('div')
- const rows=pane.indicators.map((setting,index)=>({setting,index})).filter(x=>!only||x.setting===only).map(({setting,index})=>{
+ const pane=state.panes[active],wrap=document.createElement('div'),rows=[]
+ wrap.className='indicator-instance-editor'
+ const ready=()=>rows.every(f=>f.remove.checked||f.editor.valid())
+ const refreshConfirm=()=>{if($('dialog').open&&wrap.isConnected){$('confirm').disabled=!ready();for(const f of rows)if(f.duplicate)f.duplicate.disabled=!f.editor.valid()||f.remove.checked}}
+ function draft(f){
+  const params=f.editor.read();if(!params)return null
+  const n={name:f.setting.name,visible:f.visible.checked,source:f.source.value,placement:f.placement.value}
+  if(f.custom.checked)n.color=f.color.value
+  if(params.length||indicatorDefinitions[n.name]?.min!==indicatorDefinitions[n.name]?.max)n.calcParams=params
+  try{if(n.name==='KLINE_SMA')instanceIndicatorRows([],n.name,n.calcParams,1);else chartIndicator(n,true);return validIndicatorTemplate([n])?n:null}catch{return null}
+ }
+ for(const [index,setting] of pane.indicators.entries()){
+  if(only&&setting!==only)continue
   const section=document.createElement('fieldset'),legend=document.createElement('legend'),cfg=indicatorDefinitions[setting.name]
-  legend.textContent=(index+1)+'. '+(cfg?.title??setting.name);section.append(legend)
-  const field=(title,node)=>{const l=document.createElement('label');l.append(title+' ',node);section.append(l);return node}
-  const input=document.createElement('input');input.type='text';input.value=(setting.calcParams??cfg?.params??[12,2]).join(',');input.disabled=cfg?.max===0;field(uiText('参数（逗号分隔）'),input)
+  legend.textContent=(index+1)+'. '+(guideFor(setting.name)?.label??cfg?.title??setting.name)+' · '+setting.name;section.append(legend)
+  const preview=document.createElement('div');preview.className='ip-preview-host'
+  let timer
+  const editor=createParameterEditor(setting.name,setting.calcParams,{onChange:p=>{
+   clearTimeout(timer);refreshConfirm()
+   if(!only||!cfg)return
+   if(!p){preview.textContent=parameterText('previewWait');return}
+   if(!preview.firstChild)preview.replaceChildren(makeIndicatorPreview(setting.name,p))
+   else timer=setTimeout(()=>{if(preview.isConnected)preview.replaceChildren(makeIndicatorPreview(setting.name,p))},120)
+  }})
+  if(only&&cfg)section.append(preview)
+  section.append(editor.root)
+  const extras=document.createElement('div');extras.className='ip-instance-options';section.append(extras)
+  const field=(title,node)=>{const l=document.createElement('label');l.append(title+' ',node);extras.append(l);return node}
   const checkbox=(label,checked)=>{const n=document.createElement('input');n.type='checkbox';n.checked=checked;return field(label,n)}
   const visible=checkbox(uiText('显示'),setting.visible??true),remove=checkbox(uiText('移除'),false)
+  remove.onchange=refreshConfirm
   const color=document.createElement('input');color.type='color';color.value=setting.color??palette().series[0];field(uiText('线色'),color)
   const custom=checkbox(uiText('自定义线色'),!!setting.color)
   const select=(label,opts,value)=>{const n=document.createElement('select');for(const [v,t] of opts)n.add(new Option(t,v));n.value=value;return field(label,n)}
   const source=select(uiText('计算来源'),[['displayed',uiText('显示 OHLC')],['raw',uiText('原始 OHLC')]],setting.source??(pane.chart.haIndicators==='raw'?'raw':'displayed'))
   const placement=select(uiText('面板'),[['auto',uiText('自动')],['main',uiText('主图')],['separate',uiText('独立子面板')]],setting.placement??'auto')
-  wrap.append(section);return {setting,input,visible,remove,color,custom,source,placement}
- })
+  const f={setting,editor,visible,remove,color,custom,source,placement};rows.push(f)
+  if(only){const dup=document.createElement('button');dup.type='button';dup.className='ip-duplicate';dup.textContent=parameterText('duplicate');dup.title=parameterText('duplicateHint');dup.onclick=()=>{
+    const n=draft(f);if(!n){notice(parameterText('relation'),true);return}
+    if(state.panes[active]!==pane||!validIndicatorTemplate([...pane.indicators,n])){notice(guideText('limit'),true);return}
+    pane.indicators.push(n);recordIndicatorUse([n.name]);$('dialog').close('cancel');render()
+   };f.duplicate=dup;section.append(dup)}
+  wrap.append(section)
+ }
  if(!rows.length){const p=document.createElement('p');p.textContent=uiText('当前图表尚未添加指标');wrap.append(p)}
+ // Explicit validation owns submit state; invalid fields must not trap Cancel.
  showDialog(uiText('当前图表指标实例'),wrap,()=>{
+  if(!rows.length||state.panes[active]!==pane)return
   const next=[]
-  if(!rows.length)return
-  for(const f of rows){
-   if(f.remove.checked)continue
-   const n={name:f.setting.name,visible:f.visible.checked,source:f.source.value,placement:f.placement.value}
-   if(f.custom.checked)n.color=f.color.value
-   if(f.input.value.trim()&&!f.input.disabled)n.calcParams=f.input.value.split(',').map(Number)
-   try{
-    if(n.name==='KLINE_SMA')instanceIndicatorRows([],n.name,n.calcParams,1)
-    else chartIndicator(n,true)
-    if(!validIndicatorTemplate([n]))throw Error(uiText('指标配置无效'))
-   }catch(e){notice(e.message,true);return}
-   next.push(n)
-  }
+  for(const f of rows){if(f.remove.checked)continue;const n=draft(f);if(!n){notice(parameterText('relation'),true);return}next.push(n)}
   pane.indicators=only?pane.indicators.flatMap(s=>s===only?next:[s]):next;render()
  })
+ const form=$('dialog').querySelector('form');form.noValidate=true
+ $('dialog').addEventListener('close',()=>{form.noValidate=false},{once:true})
+ refreshConfirm()
 }
 
 function beginFreeDrawing(m,name){

@@ -60,7 +60,7 @@ export function indicatorParams(name, params) {
     return values
   }
   if (!Array.isArray(values) || values.length < config.min || values.length > config.max ||
-      !values.every(amount) || (config.kind === 'macd' && values[0] >= values[1]) ||
+      !values.every((v,i)=>config.kind==='boll'&&i===1?Number.isFinite(v)&&v>=1&&v<=10000:amount(v)) || (config.kind === 'macd' && values[0] >= values[1]) ||
       (config.kind === 'sar' && (values[0] > values[2] || values[1] > values[2] || values[2] > 100))) {
     throw new Error(uiFormat`${config.title} 参数无效`)
   }

@@ -44,7 +44,7 @@ export const previewRows=Object.freeze(Array.from({length:240},(_,i)=>{
  const p=100+i*.11+8*Math.sin(i*.17)+3.7*Math.sin(i*.41),o=p+Math.sin(i*.7)*2,c=p+Math.cos(i*.53)*1.9,h=Math.max(o,c)+1.1+1.8*Math.abs(Math.sin(i*.91)),l=Math.min(o,c)-1.1-1.4*Math.abs(Math.cos(i*.81)),v=100+80*Math.abs(Math.sin(i*.27))+i%13*7
  return Object.freeze({timestamp:i*60000,open:o,high:h,low:l,close:c,volume:v,turnover:v*(o+c)/2})
 }))
-export function guidePreview(name){const d=indicatorDefinitions[name];return {rows:previewRows,values:calculateIndicator(previewRows,name,undefined,60000),fields:indicatorFields(name),types:d.figureTypes??[]}}
+export function guidePreview(name,params){const d=indicatorDefinitions[name];return {rows:previewRows,values:calculateIndicator(previewRows,name,params,60000),fields:indicatorFields(name,params),types:d.figureTypes??[]}}
 export function currentReading(name,values){
  const a=values??{},v=Object.values(a).find(Number.isFinite)
  if(!Number.isFinite(v))return null

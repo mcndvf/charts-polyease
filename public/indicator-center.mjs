@@ -1,13 +1,14 @@
 import {guideFor,guideText as t,guideNames,guideGroups,groupLabel,guideQuestions,guideSets,searchGuide,guidePreview,currentReading} from './indicator-guide.mjs'
 import {indicatorDefinitions} from './indicators.mjs'
+import {createParameterEditor,parameterText} from './indicator-parameters.mjs'
 const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
 const button=(cls,text,run)=>{const b=node('button',cls,text);b.type='button';b.onclick=run;return b}
 const svgNS='http://www.w3.org/2000/svg',svg=(tag,attrs)=>{const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e}
 const finite=Number.isFinite,fmt=v=>finite(v)?Math.abs(v)>1e7||Math.abs(v)>0&&Math.abs(v)<1e-5?v.toExponential(3):Number(v.toPrecision(6)).toLocaleString(undefined,{maximumFractionDigits:8}):'—'
 const previewColors=['#569aff','#e2a14d','#aa83f4','#20b5a6','#e46c97','#7ca857','#cf8a61','#8fa6be','#a4c2dd']
-export function makeIndicatorPreview(name){
+export function makeIndicatorPreview(name,params){
  const wrap=node('div','ic-preview'),caption=node('div','ic-caption',t('preview'));wrap.append(caption)
- let sample;try{sample=guidePreview(name)}catch{wrap.append(node('p','ic-muted',t('noPreview')));return wrap}
+ let sample;try{sample=guidePreview(name,params)}catch{wrap.append(node('p','ic-muted',t('noPreview')));return wrap}
  const {rows,values,fields,types}=sample,g=guideFor(name),plotFields=fields.filter((_,i)=>types[i]!=='none'),main=g.main
  let start=Math.max(0,rows.length-64)
  if(!values.slice(start).some(r=>plotFields.some(k=>finite(r[k])))){const idx=values.findLastIndex(r=>plotFields.some(k=>finite(r[k])));if(idx>=0)start=Math.max(0,idx-63)}
@@ -39,13 +40,13 @@ export function makeIndicatorPreview(name){
  const legend=node('div','ic-legend');plotFields.forEach((k,i)=>{const e=node('span','',k==='p0'?g.code:k),mark=node('i');mark.style.background=previewColors[i%previewColors.length];e.prepend(mark);legend.append(e)});wrap.append(legend)
  return wrap
 }
-function detailContent(g,values,{params=g.params,currentParams,showPreview=true,previewCache,withCurrent=true}={}){
+function detailContent(g,values,{params=g.params,currentParams,showPreview=true,previewCache,withCurrent=true,parameterEditor,previewHost}={}){
  const box=node('div','ic-details')
  const h=node('h3','',g.label+' · '+g.code),english=node('div','ic-english',g.english)
  box.append(h,english,node('div','ic-meta',t(g.level)+' · '+groupLabel(g.group)+' · '+t(g.main?'main':'sub')))
- if(showPreview){let chart=previewCache?.get(g.name);if(!chart){chart=makeIndicatorPreview(g.name);if(previewCache){if(previewCache.size>=12)previewCache.delete(previewCache.keys().next().value);previewCache.set(g.name,chart)}}box.append(chart)}
+ if(showPreview&&previewHost)box.append(previewHost)
+ if(parameterEditor)box.append(parameterEditor)
  for(const [k,v] of [['what',g.detail],[g.specific?'how':'categoryRead',g.how],['caution',g.caution]]){const section=node('section','ic-explain');section.append(node('h4','',t(k)),node('p','',v));box.append(section)}
- const p=node('section','ic-params');p.append(node('h4','',t('params')),node('div','',params?.length?params.join(' / '):t('noParams')));box.append(p)
  if(withCurrent){const sec=node('section','ic-live');sec.append(node('h4','',t('current')));if(currentParams)sec.append(node('p','ic-muted',t('currentParams')+': '+(currentParams.length?currentParams.join(' / '):t('noParams'))))
   const entries=Object.entries(values??{}).filter(([,v])=>finite(v))
   if(entries.length){const list=node('div','ic-values');for(const [k,v] of entries){const field=node('div');field.append(node('small','',k==='p0'?g.code:k),node('strong','',fmt(v)));list.append(field)}sec.append(list);const text=currentReading(g.name,values);if(text)sec.append(node('p','',text));sec.append(node('p','ic-muted',t('currentNote')))}
@@ -57,7 +58,7 @@ function detailContent(g,values,{params=g.params,currentParams,showPreview=true,
 }
 export function createIndicatorCenter({favorites=[],recent=[],present=[],focusName,coin='',period='',getCurrent=()=>null,add,saveFavorites}){
  const root=node('div','indicator-center'),head=node('div','ic-head'),search=node('input','ic-search'),tabs=node('nav','ic-tabs'),body=node('div','ic-body'),left=node('div','ic-left'),detail=node('aside','ic-right'),questions=node('div','ic-questions'),results=node('div','ic-results'),count=node('div','ic-count'),list=node('div','ic-list'),more=button('ic-more',t('more'),()=>{limit+=40;paintList(false)})
- const selected=new Set(favorites),previewCache=new Map(),presentSet=new Set(present)
+ const selected=new Set(favorites),previewCache=new Map(),presentSet=new Set(present),drafts=new Map();let previewTimer
  let group=focusName?'all':'start',preferred=[],focus=focusName??'EMA',limit=40,mobileDetail=!!focusName
  const labelFor=k=>['start','all','favorites','recent','presets'].includes(k)?t(k):groupLabel(k)
  search.type='search';search.placeholder=t('search');search.setAttribute('aria-label',t('search'));search.id='indicator-center-search';search.autocomplete='off'
@@ -73,14 +74,23 @@ export function createIndicatorCenter({favorites=[],recent=[],present=[],focusNa
  }questions.append(cards)
  results.append(count,list,more);left.append(questions,results);body.append(left,detail);root.append(head,body)
  function persistFav(){saveFavorites([...selected])}
- function handleAdd(names,isSet=false){persistFav();add(names,isSet)}
+ function handleAdd(names,isSet=false,params){persistFav();add(names,isSet,params)}
  function showDetail(name,mobile=true){
   focus=name;mobileDetail=mobile;root.classList.toggle('ic-mobile-detail',mobileDetail)
   for(const b of list.querySelectorAll('[data-indicator-name]'))b.setAttribute('aria-current',String(b.dataset.indicatorName===name))
   const g=guideFor(name);detail.replaceChildren();if(!g)return
   const back=button('ic-back','‹ '+t('back'),()=>{mobileDetail=false;root.classList.remove('ic-mobile-detail');list.querySelector('[data-indicator-name="'+name+'"]')?.focus()})
-  const values=getCurrent(name);detail.append(back,detailContent(g,values?.value??values,{params:g.params,currentParams:values?.params,previewCache,withCurrent:presentSet.has(name)}))
-  const action=button('primary ic-use',t('use'),()=>handleAdd([name]));action.dataset.indicatorUse=name;detail.append(action)
+  clearTimeout(previewTimer)
+  const values=getCurrent(name),previewHost=node('div','ip-preview-host')
+  const action=button('primary ic-use',t('use'),()=>{const p=editor.read();if(p)handleAdd([name],false,p)});action.dataset.indicatorUse=name
+  function preview(p){const key=name+':'+JSON.stringify(p);let chart=previewCache.get(key);if(!chart){chart=makeIndicatorPreview(name,p);if(previewCache.size>=12)previewCache.delete(previewCache.keys().next().value);previewCache.set(key,chart)}previewHost.replaceChildren(chart)}
+  const initial=drafts.get(name)??(focusName===name?values?.params:undefined)??g.params
+  const editor=createParameterEditor(name,initial,{onChange:p=>{
+   clearTimeout(previewTimer);action.disabled=p===null
+   if(!p){previewHost.replaceChildren(node('p','ic-muted',parameterText('previewWait')));return}
+   drafts.set(name,p);if(!previewHost.firstChild)preview(p);else previewTimer=setTimeout(()=>{if(previewHost.isConnected)preview(p)},120)
+  }})
+  detail.append(back,detailContent(g,values?.value??values,{params:g.params,currentParams:values?.params,withCurrent:presentSet.has(name),parameterEditor:editor.root,previewHost}),action)
   detail.scrollTop=0
  }
  function paintList(reset=true){
