@@ -149,3 +149,46 @@ test('windowed indicators reject unsupported dynamic lengths and internal NA',()
  near(vals('plot(ta.lowest(low,3))')[0],[null,null,8,9,9,12])
  near(vals('plot(ta.roc(close,3))')[0],[null,null,null,50,100*(14/12-1),100*(20/11-1)])
 })
+
+test('bounded user-defined expressions, float declarations and BB/MACD tuples are causal',()=>{
+ const code='f(x,n) => ta.sma(x,n)\ng(x) => f(x,3)+1\nfloat a=g(close)\n[m,u,l]=ta.bb(close,3,2)\n[d,s,h]=ta.macd(close,2,3,2)\nplot(a)\nplot(m)\nplot(u)\nplot(l)\nplot(d)\nplot(s)\nplot(h)'
+ for(const version of [5,6]){
+  const full=vals(code,rows,version)
+  near(full[0],[null,null,12,41/3,43/3,52/3])
+  for(let i=0;i<rows.length;i++){
+   if(i<2){assert.equal(full[1][i],null);continue}
+   const w=rows.slice(i-2,i+1).map(x=>x.close),m=w.reduce((a,b)=>a+b,0)/3,sd=Math.sqrt(w.reduce((a,b)=>a+(b-m)**2,0)/3)
+   near([full[1][i],full[2][i],full[3][i]],[m,m+2*sd,m-2*sd])
+  }
+  // First fast EMA = 11; next fast EMA = 11, slow EMA = 11.
+  // The first MACD signal is the mean of the two earliest MACD values.
+  near(full[4],[null,null,0,2/3,7/18,131/108])
+  near(full[5],[null,null,null,1/3,10/27,151/162])
+  near(full[6],[null,null,null,1/3,1/54,91/324])
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),version),full.map(x=>x.slice(0,n)))
+ }
+})
+test('bounded functions have isolated call scopes and reject recursion, invalid arity, invalid tuples, and conditional TA',()=>{
+ const p=vals('f(x) => x*2\nplot(f(close))\nplot(f(volume))')
+ near(p[0],rows.map(r=>r.close*2));near(p[1],rows.map(r=>r.volume*2))
+ for(const code of ['f(x) => f(x)\nplot(f(close))','f(x) => x\nplot(f(close,1))','f(x,x) => x\nplot(f(close,1))','[a,a,b]=ta.bb(close,3,2)\nplot(a)','[a,b]=ta.bb(close,3,2)\nplot(a)','[a,b,c]=ta.macd(close,3,2,1)\nplot(a)','f(x) => ta.sma(x,3)\nplot(close>open?f(close):close)','float x=true\nplot(x)'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('higher-timeframe indicators use completed higher buckets and not repeated lower samples',()=>{
+ const bars=Array.from({length:22},(_,i)=>({openTime:i*60000,open:i+10,high:i+12,low:i+9,close:i+11,volume:i+1}))
+ const expr='plot(request.security(syminfo.tickerid,"5",ta.sma(close,2)))\nplot(request.security(syminfo.tickerid,"5",ta.ema(close,2)))'
+ for(const version of [5,6]){
+  const source='//@version='+version+'\nindicator("Higher")\n'+expr
+  const full=evaluateMitIndicator(source,bars,{interval:60000,now:22*60000}).plots
+  const expected=[...Array(9).fill(null),...Array(5).fill(17.5),...Array(5).fill(22.5),...Array(3).fill(27.5)]
+  near(full[0].points.map(p=>p.value),expected);near(full[1].points.map(p=>p.value),expected)
+  for(let n=1;n<=bars.length;n++){
+   const actual=evaluateMitIndicator(source,bars.slice(0,n),{interval:60000,now:22*60000}).plots
+   assert.deepEqual(actual,full.map(p=>({...p,points:p.points.slice(0,n)})))
+  }
+  const forming=evaluateMitIndicator(source,bars.slice(0,10),{interval:60000,now:9*60000+1})
+  assert.equal(forming.plots[0].points.at(-1).value,null)
+ }
+ const rejected='//@version=6\nindicator("No nested requests")\nplot(request.security(syminfo.tickerid,"5",request.security(syminfo.tickerid,"60",close)))'
+ assert.throws(()=>evaluateMitIndicator(rejected,bars,{interval:60000}))
+})

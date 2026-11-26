@@ -54,31 +54,49 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  vars.set('hlc3',candles.map(r=>(r.high+r.low+r.close)/3))
  vars.set('ohlc4',candles.map(r=>(r.open+r.high+r.low+r.close)/4))
  vars.set('bar_index',candles.map((_,i)=>i))
- const higher=new Map(),events=[]
- function higherSeries(target,field){
+ const higher=new Map(),events=[],functions=new Map()
+ // Recompute the supported expression in the higher-timeframe context,
+ // rather than calculating an indicator on repeated lower-timeframe values.
+ function higherExpression(n,depth=0){
+  if(!n||depth>24)fail('Higher timeframe expression exceeds limit')
+  const sub=x=>higherExpression(x,depth+1)
+  if(n.type==='Identifier'&&[...fields,'hl2','hlc3','ohlc4','bar_index'].includes(n.name))return n.name
+  if(n.type==='Literal'&&finite(n.value)&&typeof n.value==='number')return String(n.value)
+  if(n.type==='UnaryExpression'&&['+','-'].includes(n.operator))return '('+n.operator+sub(n.argument)+')'
+  if(n.type==='BinaryExpression'&&['+','-','*','/','%'].includes(n.operator))return '('+sub(n.left)+n.operator+sub(n.right)+')'
+  if(n.type==='MemberExpression'&&n.computed&&Number.isInteger(literal(n.property))&&n.property.value>=0&&n.property.value<=2000)return '('+sub(n.object)+')['+n.property.value+']'
+  if(n.type==='CallExpression'&&['ta.sma','ta.ema','ta.rma','ta.wma','ta.stdev','ta.rsi','ta.change','ta.atr','ta.roc','ta.cci','ta.highest','ta.lowest','ta.stoch','math.abs','math.sqrt','math.log','nz'].includes(callable(n.callee)))return callable(n.callee)+'('+n.arguments.map(sub).join(',')+')'
+  fail('Unsupported higher timeframe expression; use numeric OHLCV and supported TA')
+ }
+ function higherSeries(target,expression){
   if(!Number.isSafeInteger(interval)||interval<=0||target<=interval||target%interval||candles.some((r,i)=>r.openTime%interval||i&&r.openTime!==candles[i-1].openTime+interval))fail('Higher timeframe requires aligned continuous base bars and a larger divisible interval')
-  const key=target+':'+field
+  const code=higherExpression(expression),key=target+':'+code
   if(higher.has(key))return higher.get(key)
-  let current=null,last=NaN
-  const out=candles.map(r=>{
+  let current=null
+  const buckets=[],indices=[]
+  for(const r of candles){
    const t=r.openTime,bucket=Math.floor(t/target)*target
-   if(!current||current.bucket!==bucket)current={bucket,first:t,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume}
-   else {current.high=Math.max(current.high,r.high);current.low=Math.min(current.low,r.low);current.close=r.close;current.volume+=r.volume}
-   if(current.first===bucket&&t+interval===bucket+target&&t+interval<=now)last=current[field]
-   return last
-  })
+   if(!current||current.openTime!==bucket)current={openTime:bucket,first:t,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume}
+   else{current.high=Math.max(current.high,r.high);current.low=Math.min(current.low,r.low);current.close=r.close;current.volume+=r.volume}
+   if(current.first===bucket&&t+interval===bucket+target&&t+interval<=now)buckets.push({...current})
+   indices.push(buckets.length-1)
+  }
+  // No complete higher bucket yet means every output is unavailable.
+  const values=buckets.length?evaluateMitIndicator('//@version='+version[1]+'\nindicator("Higher context")\nplot('+code+')',buckets,{interval:target,now}).plots[0].points.map(p=>p.value===null?NaN:p.value):[]
+  const out=indices.map(i=>i<0?NaN:values[i])
   higher.set(key,out);return out
  }
+
  let nodes=0
- function expr(n,{stateful=true,depth=0}={}){
+ function expr(n,{stateful=true,depth=0,scope=vars,funcs=functions}={}){
   if(!n||++nodes>512||depth>32)fail('Unsupported expression complexity')
-  const child=(a,allow=stateful)=>expr(a,{stateful:allow,depth:depth+1})
+  const child=(a,allow=stateful)=>expr(a,{stateful:allow,depth:depth+1,scope,funcs})
   if(n.type==='Literal'){
    if(n.kind==='na')return constant(NaN)
    if(typeof n.value==='number'&&finite(n.value)||typeof n.value==='boolean')return constant(n.value)
    fail('Unsupported literal')
   }
-  if(n.type==='Identifier'){if(!vars.has(n.name))fail('Unknown identifier: '+n.name);return vars.get(n.name)}
+  if(n.type==='Identifier'){if(!scope.has(n.name))fail('Unknown identifier: '+n.name);return scope.get(n.name)}
   if(n.type==='MemberExpression'&&n.computed){
    const k=literal(n.property);if(!Number.isInteger(k)||k<0||k>2000)fail('Only literal history offsets supported')
    const a=child(n.object);return a.map((_,i)=>i>=k?a[i-k]:NaN)
@@ -101,10 +119,17 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(n.type!=='CallExpression')fail('Unsupported expression '+n.type)
   const fn=callable(n.callee),args=n.arguments
+  if(funcs.has(fn)){
+   const f=funcs.get(fn)
+   if(args.length!==f.params.length)fail('Function argument count mismatch')
+   const values=args.map(a=>child(a)),local=new Map(f.scope)
+   f.params.forEach((p,i)=>local.set(p,values[i]))
+   return expr(f.body,{stateful,depth:depth+1,scope:local,funcs:f.funcs})
+  }
   if(fn==='request.security'){
    const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000}
-   if(!stateful||args.length!==3||member(args[0])!=='syminfo.tickerid'||!Object.hasOwn(frames,literal(args[1]))||!fields.includes(name(args[2])))fail('Only same-symbol literal higher-timeframe OHLCV with default lookahead_off is supported')
-   return higherSeries(frames[literal(args[1])],name(args[2]))
+   if(!stateful||scope!==vars||args.length!==3||member(args[0])!=='syminfo.tickerid'||!Object.hasOwn(frames,literal(args[1])) )fail('Only same-symbol literal higher-timeframe numeric expressions with default lookahead_off are supported')
+   return higherSeries(frames[literal(args[1])],args[2])
   }
   if(['input.int','input.float','input.bool'].includes(fn)){
    const v=literal(args[0]);if(fn==='input.bool'?typeof v!=='boolean':!finite(v)||fn==='input.int'&&!Number.isInteger(v))fail('Invalid input default')
@@ -173,6 +198,29 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   return smooth(a,len,kind)
  }
  const plots=[]
+ const reserved=new Set(['indicator','strategy','plot','alertcondition','na','nz','ta','math','input','request','syminfo','barmerge'])
+ function tuple(stmt){
+  const names=stmt.id.map(name),call=stmt.init,fn=callable(call?.callee),args=call?.arguments??[]
+  if(names.length!==3||new Set(names).size!==3||names.some(id=>!id||vars.has(id)||functions.has(id)||reserved.has(id)))fail('Invalid tuple declaration')
+  if(call.type!=='CallExpression'||!['ta.bb','ta.macd'].includes(fn)||args.length!==(fn==='ta.bb'?3:4))fail('Unsupported tuple function')
+  const a=expr(args[0]),length=arg=>{const v=expr(arg),n=period(v[0]);if(v.some(x=>x!==n))fail('Dynamic length unsupported');return n}
+  const len=length(args[1]),first=a.findIndex(finite)
+  if(first>=0&&a.slice(first).some(x=>!finite(x)))fail('Tuple source contains internal NA')
+  let values
+  if(fn==='ta.bb'){
+   const mult=expr(args[2]),k=mult[0]
+   if(!finite(k)||k<=0||k>100||mult.some(x=>x!==k))fail('Invalid Bollinger multiplier')
+   const mean=smooth(a,len,'sma'),sd=smooth(a,len,'stdev')
+   values=[mean,mean.map((v,i)=>v+k*sd[i]),mean.map((v,i)=>v-k*sd[i])]
+  }else{
+   const slow=length(args[2]),sig=length(args[3])
+   if(slow<=len)fail('MACD requires slow length above fast length')
+   const fastValues=smooth(a,len,'ema'),slowValues=smooth(a,slow,'ema'),macd=fastValues.map((v,i)=>v-slowValues[i]),signal=smooth(macd,sig,'ema')
+   values=[macd,signal,macd.map((v,i)=>v-signal[i])]
+  }
+  names.forEach((id,i)=>vars.set(id,values[i]))
+ }
+
  // A bounded persistent accumulator: one literal var initialization followed
  // immediately by its one unconditional reassignment. No hidden intrabar state.
  function accumulator(stmt,next){
@@ -197,9 +245,18 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  for(let j=1;j<ast.body.length;j++){
   const stmt=ast.body[j]
   if(stmt.type==='VariableDeclaration'&&stmt.kind==='var'){accumulator(stmt,ast.body[++j]);continue}
-  if(stmt.type==='VariableDeclaration'&&stmt.kind==='let'&&!stmt.typeAnnotation){
-   const id=name(stmt.id);if(!id||vars.has(id))fail('Unsupported or duplicate declaration')
-   vars.set(id,expr(stmt.init));continue
+  if(stmt.type==='FunctionDeclaration'){
+   const id=name(stmt.id),params=stmt.params.map(name)
+   if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')
+   // Capture only earlier bindings, not later variables or recursive calls.
+   functions.set(id,{params,body:stmt.body,scope:new Map(vars),funcs:new Map(functions)})
+   continue
+  }
+  if(stmt.type==='VariableDeclaration'&&stmt.kind==='let'&&(!stmt.typeAnnotation||stmt.typeAnnotation.name==='float')){
+   if(Array.isArray(stmt.id)){if(stmt.typeAnnotation)fail('Typed tuple unsupported');tuple(stmt);continue}
+   const id=name(stmt.id);if(!id||vars.has(id)||functions.has(id)||reserved.has(id))fail('Unsupported or duplicate declaration')
+   const v=expr(stmt.init);if(stmt.typeAnnotation&&v.some(x=>typeof x!=='number'))fail('Float declaration requires numeric series')
+   vars.set(id,v);continue
   }
   const call=stmt.expression
   if(alertReplay&&stmt.type==='ExpressionStatement'&&call?.type==='CallExpression'&&name(call.callee)==='alertcondition'){

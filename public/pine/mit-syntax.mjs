@@ -5,7 +5,7 @@ const fail=()=>{throw Error('Unsupported or invalid Pine subset syntax')}
 const binary=new Map([['or',1],['and',2],['==',3],['!=',3],['>',4],['<',4],['>=',4],['<=',4],['+',5],['-',5],['*',6],['/',6],['%',6]])
 const id=name=>({type:'Identifier',name})
 const lit=(value,kind)=>({type:'Literal',value,kind})
-const token=/[ \t]+|\/\/[^\n]*|\n|[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\\n]|\\["\\])*"|'(?:[^'\\\n]|\\['\\])*'|:=|==|!=|>=|<=|[()+*/%.,?=:<>\[\]-]/gy
+const token=/[ \t]+|\/\/[^\n]*|\n|[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\\n]|\\["\\])*"|'(?:[^'\\\n]|\\['\\])*'|=>|:=|==|!=|>=|<=|[()+*/%.,?=:<>\[\]-]/gy
 function tokenize(source){
  let pos=0;const out=[]
  while(pos<source.length){
@@ -59,12 +59,24 @@ export function strictSubset(source){
  }
  while(i<tokens.length){
   if(eat('\n'))continue
-  if(eat('var')){
+  if(eat('[')){
+   const names=[]
+   do{const n=get();if(!identifier(n))fail();names.push(id(n));if(names.length>8)fail()}while(eat(','))
+   need(']');need('=');body.push({type:'VariableDeclaration',id:names,init:expression(),kind:'let'})
+  }else if(peek()==='float'&&identifier(tokens[i+1])&&tokens[i+2]==='='){
+   get();const n=get();need('=');body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'float'}})
+  }else if(eat('var')){
    const type=['float','int'].includes(peek())?get():null,n=get();if(!identifier(n))fail();need('=')
    body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'var',...(type?{typeAnnotation:{type:'TypeAnnotation',name:type}}:{})})
   }else if(identifier(peek())&&tokens[i+1]===':='){const n=get();need(':=');body.push({type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}})}
   else if(identifier(peek())&&tokens[i+1]==='='){const name=get();need('=');body.push({type:'VariableDeclaration',id:id(name),init:expression(),kind:'let'})}
-  else body.push({type:'ExpressionStatement',expression:expression()})
+  else {
+   const e=expression()
+   if(eat('=>')){
+    if(e.type!=='CallExpression'||e.callee.type!=='Identifier'||e.arguments.some(a=>a.type!=='Identifier')||e.arguments.length>8)fail()
+    body.push({type:'FunctionDeclaration',id:e.callee,params:e.arguments,body:expression()})
+   }else body.push({type:'ExpressionStatement',expression:e})
+  }
   if(i<tokens.length)need('\n')
   if(body.length>128)fail()
  }
