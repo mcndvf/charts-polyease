@@ -47,6 +47,11 @@ export function normalizeFunding(account,raw){
  }
  return out
 }
+// Spot USDC is an actual token balance, not perpetual equity or buying power.
+export function spotUsdcBalance(list){
+ if(!list.length||list.some(a=>!a.summary||!Array.isArray(a.spot)))return null
+ return list.reduce((sum,a)=>sum+a.spot.filter(b=>b.coin==='USDC').reduce((n,b)=>n+b.total,0),0)
+}
 export function summarizeAccounts(list){
  let equity=0,pnl=0,notional=0,positions=0,known=false
  for(const a of list){if(a.summary?.accountValue!=null){equity+=a.summary.accountValue;known=true}for(const p of a.positions??[]){positions++;pnl+=p.unrealizedPnl??0;notional+=Math.abs(p.positionValue??0)}}

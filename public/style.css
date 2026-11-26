@@ -1039,3 +1039,6 @@ body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-positi
 body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-account{max-width:106px;order:-1}
 body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-capacity{flex:0 0 auto;max-width:none;order:5}
 body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-mode{order:-2}
+
+.hub-account-balance{margin:0 0 6px;font-variant-numeric:tabular-nums}
+.hub-cash-balance,.hub-account-balance{color:var(--text)}

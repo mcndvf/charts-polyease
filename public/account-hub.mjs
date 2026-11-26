@@ -1,6 +1,6 @@
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
-import {isAddress,normalizeAddress} from './hl-account.mjs'
+import {isAddress,normalizeAddress,spotUsdcBalance} from './hl-account.mjs'
 import {planClose,planTpsl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 const h=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v===true?'':v)}e.append(...kids.flat().filter(x=>x!==null&&x!==undefined&&x!==false));return e}
@@ -57,10 +57,14 @@ export function mountAccountHub(deps){
   const sum=accountFeed.summary(),list=accountFeed.accounts()
   const out=[statusLine(),previewBox()]
   if(!accountFeed.active)return [...out,h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包')))]
-  out.push(h('div',{class:'hub-summary'},h('span',{},t('权益')+' '+n(sum.equity)),h('span',{class:cls(sum.unrealizedPnl)},t('未实现盈亏')+' '+signed(sum.unrealizedPnl)),h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+sum.positions)))
+  const status=accountFeed.status(),cash=status.discoveryPending||status.catalogError?null:spotUsdcBalance(list)
+  const cashLabel=t('现货 USDC 余额'),perpLabel=t('主市场永续权益')
+  out.push(h('div',{class:'hub-summary'},h('span',{class:'hub-cash-balance'},h('strong',{},cashLabel+' '+n(cash,4))),h('span',{},perpLabel+' '+n(sum.equity)),h('span',{class:cls(sum.unrealizedPnl)},t('未实现盈亏')+' '+signed(sum.unrealizedPnl)),h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+sum.positions)))
   for(const a of list){
    const card=h('section',{class:'hub-account'},h('h3',{},acct(t,a)+(a.error?' ⚠':'')),
-    h('p',{class:'hub-note'},t('权益')+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)+(a.spot.length?' · '+t('现货')+' '+a.spot.map(b=>b.coin+' '+n(b.total,4)).join(', '):'')))
+    h('p',{class:'hub-account-balance'},h('strong',{},cashLabel+' '+n(spotUsdcBalance([a]),4))),
+    h('p',{class:'hub-note'},perpLabel+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)),
+    a.spot.some(b=>b.coin!=='USDC')?h('p',{class:'hub-note'},t('其他现货资产')+' '+a.spot.filter(b=>b.coin!=='USDC').map(b=>b.coin+' '+n(b.total,4)).join(', ')):null)
    card.append(a.positions.length?h('table',{class:'hub-table'},h('thead',{},h('tr',{},...[t('市场'),t('方向'),t('数量'),t('开仓价'),t('未实现盈亏'),t('强平价'),''].map(x=>h('th',{},x)))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.at?t('当前无持仓'):t('读取中…')))
    if(a.orders.length)card.append(h('h4',{},t('挂单与止盈止损')),h('ul',{class:'hub-orders'},...orderRows(a)))
    out.push(card)

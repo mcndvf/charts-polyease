@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -68,4 +68,16 @@ test('HIP-3 feed discovers multiple DEXs, reads namespaced positions and all-DEX
   assert.deepEqual(feed.orders().map(o=>[o.coin,o.dex]),[['flx:ETH','flx'],['xyz:ETH','xyz']])
   assert.ok(seen.some(q=>q.type==='frontendOpenOrders'&&q.dex==='ALL_DEXS'))
  }finally{feed.close()}
+})
+
+
+test('spot USDC balance is separate from perpetual equity and other tokens; pending accounts are unknown',()=>{
+ const a={summary:{accountValue:0},spot:[{coin:'USDC',total:21.550261,hold:2},{coin:'HYPE',total:10}],positions:[]}
+ const b={summary:{accountValue:500},spot:[{coin:'USDC',total:5}],positions:[]}
+ assert.equal(spotUsdcBalance([a]),21.550261)
+ assert.equal(spotUsdcBalance([a,b]),26.550261)
+ assert.equal(summarizeAccounts([a,b]).equity,500)
+ assert.equal(spotUsdcBalance([{summary:{accountValue:0},spot:[]}]),0)
+ assert.equal(spotUsdcBalance([a,{summary:null,spot:[]}]),null)
+ assert.equal(spotUsdcBalance([]),null)
 })
