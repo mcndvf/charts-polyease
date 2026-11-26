@@ -938,3 +938,4 @@ button.link{all:unset;cursor:pointer;color:var(--ux-accent);text-decoration:unde
  .hub-actions button.buy,.hub-actions button.sell{flex:1 1 0;min-width:0}
  .hub-confirm,.hub-ask{width:calc(100vw - 16px)}
 }
+.hub-close{position:sticky;right:0;background:var(--panel);box-shadow:-8px 0 8px var(--panel);flex:none}
