@@ -538,3 +538,23 @@ test('retained runtime agrees with batch replay across stateful indicators and e
  const recovered=await openResinObservedRuntime({source,dataset:JSON.stringify(initial)})
  try{assert.deepEqual(d.updates.slice(1).map(u=>recovered.push(u).trace.values),trace.slice(1))}finally{recovered.close()}
 })
+
+test('retained chart snapshot matches original replay plots and drawing metadata after each supplied update',async()=>{
+ const {openResinObservedRuntime}=await import('../services/pine/resin-runner.bundle.mjs')
+ const d=observationFixture(),source='//@version=6\nindicator("Snapshot",overlay=true)\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a,title="ordinary",color=close>open?color.green:color.red)\nplot(b,title="persistent")\nbarcolor(close>open?#2A7B91:na)\nlabel.new(bar_index,close,str.tostring(close))'
+ const prefix=n=>{
+  const updates=d.updates.slice(0,n),last=updates.at(-1)
+  const rows=d.rows.filter(r=>r.timestamp<=last.timestamp).map(r=>r.timestamp===last.timestamp?Object.fromEntries(['timestamp','open','high','low','close','volume'].map(k=>[k,last[k]])):r)
+  return {...d,rows,updates}
+ }
+ const session=await openResinObservedRuntime({source,dataset:JSON.stringify(prefix(1))})
+ try{
+  for(let n=1;n<=d.updates.length;n++){
+   if(n>1)session.push(d.updates[n-1])
+   const actual=session.snapshot(),expected=await runObserved(source,prefix(n))
+   assert.equal(expected.execution,'passed',expected.error)
+   assert.deepEqual(actual.plots,expected.plots)
+   assert.deepEqual(actual.visuals,expected.visuals)
+  }
+ }finally{session.close()}
+})

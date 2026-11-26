@@ -136,6 +136,11 @@ export function resinChartResult(result){
    for(const field of ['high','low'])plots.push({title:(p.title??kind+' '+(j+1))+' '+field,visual:{color:'transparent',size:1},rangeCarrier:true,points:bars.map(b=>({timestamp:b.timestamp,value:b[field]}))})
   }
  }
- if(viz.barcolors?.length)warnings.add('Native barcolor not rendered: requires original chart candle styling')
- return {...result,plots,drawings,fills,chartWarnings:[...warnings],rawPlots:result.plots}
+ const nativeBarColors=new Map()
+ for(const b of viz.barcolors??[]){
+  if(!Number.isInteger(b.offset)||Math.abs(b.offset)>2000||b.color!==null&&!color(b.color)||b.colors&&(!Array.isArray(b.colors)||b.colors.length!==times.length||b.colors.some(c=>c!==null&&!color(c)))){warnings.add('Unsupported native barcolor');continue}
+  for(let i=0;i<times.length;i++){const j=i+b.offset,c=b.colors?b.colors[i]:b.color;if(j>=0&&j<times.length&&color(c))nativeBarColors.set(times[j],c)}
+ }
+
+ return {...result,plots,drawings,fills,nativeBarColors:[...nativeBarColors].map(([timestamp,color])=>({timestamp,color})),chartWarnings:[...warnings],rawPlots:result.plots}
 }

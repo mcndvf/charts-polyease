@@ -63,6 +63,7 @@ export async function openResinObservedRuntime({source,dataset},guestSource=GUES
   if(input.contexts.length||input.libraries.length)throw Error('Incremental context/library support is not certified')
   observedUpdates(updates,input.candles,interval,now)
   let previous=updates.at(-1),count=updates.length,barCount=input.candles.length,lastTradeTime=-1
+  const times=input.candles.map(r=>r.openTime)
   const seen=new Set()
   for(const u of updates)if(u.evidence==='ws_trade'){lastTradeTime=u.tradeTime;if(u.timestamp===previous.timestamp)seen.add(u.tradeTime+':'+u.tradeId)}
   const q=await newQuickJSWASMModuleFromVariant(variant)
@@ -85,7 +86,13 @@ export async function openResinObservedRuntime({source,dataset},guestSource=GUES
   const valid=(r,u,applied,rows)=>r?.compilations===1&&r.applied===applied&&r.barCount===rows&&Number.isInteger(r.barExecutions)&&r.barExecutions>=applied&&r.trace?.observedAt===u.observedAt&&r.trace?.confirmed===u.confirmed&&Number.isInteger(r.trace?.bar)&&Array.isArray(r.trace.values)&&r.trace.values.length<=64&&r.trace.values.every(n=>n===null||Number.isFinite(n))
   if(initial.mode!=='incremental_observed_candidate'||initial.compilations!==1||!Array.isArray(initial.initial)||initial.initial.length!==updates.length||initial.initial.some((r,i)=>!valid(r,updates[i],i+1,barCount)))throw Error('Invalid incremental initialization')
   const width=initial.initial.at(-1).trace.values.length
-  return {initial:initial.initial,close,get closed(){return closed},push(u){
+  return {initial:initial.initial,close,get closed(){return closed},snapshot(){
+   try{
+    const out=call('globalThis.__peStreamSnapshot',null)
+    if(!Array.isArray(out.plots)||out.plots.length!==width||out.plots.some(p=>typeof p.title!=='string'||!Array.isArray(p.values)||p.values.length!==barCount||p.values.some(v=>v!==null&&!Number.isFinite(v))))throw Error('Invalid incremental snapshot')
+    return {version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin retained QuickJS observed candidate',compatibility:'resin_historical_execution_only',externalParity:'unverified',parse:'passed',execution:'passed',plots:out.plots.map(p=>({title:p.title,points:p.values.map((value,i)=>({timestamp:times[i],value}))})),visuals:out.viz??null,data:{...input.identity,rows:barCount,firstOpen:times[0],lastOpen:times.at(-1)},limitations:['Recorded observations only; no notification delivery','Retained instance; bounded bar and event journal','External equivalence unverified']}
+   }catch(e){close();throw e}
+  },push(u){
    try{
     if(closed)throw Error('Incremental runtime closed')
     const next=u?.timestamp!==previous.timestamp
@@ -100,7 +107,7 @@ export async function openResinObservedRuntime({source,dataset},guestSource=GUES
     }
     const r=call('globalThis.__peStreamPush',u)
     if(!valid(r,u,count+1,barCount+Number(next))||r.trace.values.length!==width||r.trace.bar!==barCount+Number(next)-1)throw Error('Invalid incremental result')
-    previous={...u};count++;barCount+=Number(next)
+    previous={...u};count++;barCount+=Number(next);if(next)times.push(u.timestamp)
     return r
    }catch(e){close();throw e}
   }}
@@ -111,6 +118,23 @@ if(typeof DedicatedWorkerGlobalScope!=='undefined'&&globalThis instanceof Dedica
  for(const name of ['fetch','XMLHttpRequest','WebSocket','WebSocketStream','EventSource','WebTransport','RTCPeerConnection','webkitRTCPeerConnection','importScripts','Worker','SharedWorker','BroadcastChannel','indexedDB','caches'])Object.defineProperty(globalThis,name,{value:undefined,writable:false,configurable:false})
  globalThis.addEventListener('message',async({data,ports:[port]})=>{
   if(!port)return
+  if(data?.mode==='resin-stream-open'){
+   let session
+   try{
+    session=await openResinObservedRuntime(data)
+    port.postMessage({type:'stream-open',initial:session.initial,result:session.snapshot()})
+    port.onmessage=({data:message})=>{
+     try{
+      if(message?.type==='close'){session.close();port.close();return}
+      if(message?.type!=='push'||!Array.isArray(message.updates)||!message.updates.length||message.updates.length>2048)throw Error('Invalid stream message')
+      const traces=message.updates.map(u=>session.push(u))
+      port.postMessage({type:'stream-result',traces,result:session.snapshot()})
+     }catch(e){session.close();port.postMessage({type:'stream-error',error:String(e.message).slice(0,500)});port.close()}
+    }
+    port.onmessageerror=()=>{session.close();port.close()}
+   }catch(e){session?.close();port.postMessage({type:'stream-error',error:String(e.message).slice(0,500)});port.close()}
+   return
+  }
   try{const result=await runResinHistory(data,()=>port.postMessage({type:'parsed'}));port.postMessage({type:'result',result})}finally{port.close()}
  },{once:true})
 }

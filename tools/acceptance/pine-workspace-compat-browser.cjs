@@ -137,6 +137,20 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await p.locator('#confirm').click()
   await p.waitForFunction(()=>Object.values(window.__objectPaint).every(v=>v>0),{},{timeout:15000})
   console.log('CHROMIUM_RESIN_OBJECT_LIFECYCLE_PASS',JSON.stringify(await p.evaluate(()=>window.__objectPaint)))
+  await p.evaluate(()=>{
+   window.__nativeColorPaint=0
+   const old=CanvasRenderingContext2D.prototype.fill
+   CanvasRenderingContext2D.prototype.fill=function(...a){if(String(this.fillStyle).toLowerCase()==='#2a7b91')window.__nativeColorPaint++;return old.apply(this,a)}
+  })
+  const nativeColorSource='//@version=6\nindicator("Native color",overlay=true)\nbarcolor(bar_index%2==0?#2A7B91:na,offset=1)'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
+  await p.locator('.pine-source-editor').fill(nativeColorSource)
+  await p.locator('#confirm').click()
+  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return c?.pePineBarColors?.size>0&&window.__nativeColorPaint>0},{},{timeout:15000})
+  const nativeColor=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),rows=c.getDataList();return {count:c.pePineBarColors.size,paint:window.__nativeColorPaint,first:c.pePineBarColors.get(rows[0].timestamp)??null,second:c.pePineBarColors.get(rows[1].timestamp)?.toLowerCase()}})
+  assert.equal(nativeColor.first,null);assert.equal(nativeColor.second,'#2a7b91');assert.ok(nativeColor.count>200)
+  console.log('CHROMIUM_RESIN_NATIVE_BARCOLOR_PASS',JSON.stringify(nativeColor))
   const liveSource='//@version=6\nindicator("Live observation",overlay=true)\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a,title="Live var")\nplot(b,title="Live varip")\nplot(close,title="Live close")'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-live"]')}).selectOption('resin-live')
@@ -148,9 +162,14 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   stream.send(JSON.stringify({channel:'candle',data:{...latestBtc,c:'602',h:'604',v:'11'}}))
   for(let i=0;i<50&&!(await livePlots());i++)await p.waitForTimeout(200)
   assert.deepEqual(await livePlots(),[500,500,602])
+  assert.equal(await p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).pePineBarColors?.size??0),0)
   stream.send(JSON.stringify({channel:'candle',data:{...latestBtc,c:'603',h:'604',v:'12'}}))
   for(let i=0;i<50&&(await livePlots())?.[2]!==603;i++)await p.waitForTimeout(200)
   assert.deepEqual(await livePlots(),[500,501,603])
+  const streamEvidence=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...c.getIndicatorByPaneId('candle_pane').values()].find(v=>v.extendData?.plots?.[0]?.title==='Live var')?.extendData.retainedRuntime})
+  assert.deepEqual(streamEvidence,{compiledOnce:true,applied:2,barExecutions:501})
+  console.log('CHROMIUM_RESIN_RETAINED_WORKSPACE_PASS',JSON.stringify(streamEvidence))
+
   assert.deepEqual(errors,[])
   console.log('CHROMIUM_RESIN_LIVE_OBSERVATION_PASS',JSON.stringify({values:await livePlots(),source:'controlled WebSocket candle revisions',delivered:false}))
   {

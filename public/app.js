@@ -8,7 +8,7 @@ import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} fro
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
-import {runInWorker} from './pine/client.mjs'
+import {runInWorker,createResinStreamClient} from './pine/client.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs} from './pine/contexts.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
@@ -2088,7 +2088,7 @@ function observePineTrades(coin,batch){
   for(const setting of pane.pine??[])if(setting.mode==='resin-tick'){
    const session=m.pineLive?.get(setting.name);if(!session||session.stopped)continue
    void session.feed(batch,()=>{if(charts.includes(m)&&m.pineLive?.get(setting.name)===session)enqueueLivePine(m,pane,setting,session)}).then(()=>{
-    if(session.stopped&&charts.includes(m)&&m.pineLive?.get(setting.name)===session){m.pineErrors??=new Map();m.pineErrors.set(setting.name,session.stopped);m.pineRuns?.delete(setting.name);describe(charts.indexOf(m))}
+    if(session.stopped&&charts.includes(m)&&m.pineLive?.get(setting.name)===session){session.retained?.close(session.stopped);m.pineErrors??=new Map();m.pineErrors.set(setting.name,session.stopped);m.pineRuns?.delete(setting.name);describe(charts.indexOf(m))}
    })
   }
  }
@@ -2131,6 +2131,16 @@ function queuePine(m,pane){
   }catch(e){m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message)}
  }
 }
+// Only the native main candle renderer reads this per-chart map. No
+// mutation of cached feed rows, no additional candles or cross-pane color.
+function refreshPineBarColors(m){
+ if(m.chart.observed)return
+ const colors=new Map()
+ for(const report of m.pineReports??[])for(const v of report.result.nativeBarColors??[])colors.set(v.timestamp,v.color)
+ if(!colors.size&&!m.chart.pePineBarColors?.size)return
+ m.chart.pePineBarColors=colors
+ m.chart.setStyles({})
+}
 async function runPanePine(m,pane,setting,manual){
  m.pineRuns??=new Map();const run=Symbol();m.pineRuns.set(setting.name,run)
  let execution
@@ -2139,13 +2149,45 @@ async function runPanePine(m,pane,setting,manual){
    if(!connected||socket?.readyState!==1||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
    const rows=getFeed(pane)?.rows??[],interval=m.interval,frame=String(interval/60000)
    const options={symbol:market(pane.coin).id,timeframe:frame==='1440'?'1D':frame,interval,libraries:setting.libraries??[],tickSize:setting.tickSize},session=setting.mode==='resin-tick'?createTradeTickSession(rows,{...options,closeSnapshot:t=>liveCloseSnapshot(pane,t)}):createLiveObservationSession(rows,options)
+   // Closing or replacing a chart also destroys its retained isolated worker.
+   const stop=session.stop.bind(session)
+   session.stop=reason=>{session.retained?.close(reason);return stop(reason)}
    m.pineLive??=new Map();m.pineLive.get(setting.name)?.stop('Replaced');m.pineLive.set(setting.name,session)
-   const prior=m.pineReports?.find(r=>r.name===setting.name);if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);m.pineReports=(m.pineReports??[]).filter(r=>r.name!==setting.name)
+   const prior=m.pineReports?.find(r=>r.name===setting.name);if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);m.pineReports=(m.pineReports??[]).filter(r=>r.name!==setting.name);refreshPineBarColors(m)
    m.pineErrors??=new Map();m.pineErrors.set(setting.name,'Waiting for actual WebSocket candle revisions; no inferred close')
    if(setting.mode==='resin-tick')subscriptions();describe(charts.indexOf(m));notice(setting.mode==='resin-tick'?'Waiting for next full WebSocket trade bar; no live notifications':'Live observation started; no inferred ticks or notification delivery');return
   }
   const session=m.pineLive?.get(setting.name);if(!session||session.stopped)return
-  const d=session.dataset(),result=resinChartResult(await runInWorker({source:setting.source,dataset:d,mode:'resin-observed'})),parsed=JSON.parse(d)
+  const d=session.dataset(),parsed=JSON.parse(d)
+  let raw
+  try{
+  if(!session.replayOnly){
+   if(!session.retained){
+    const client=createResinStreamClient();session.retained=client
+    try{
+     const message=await client.start({source:setting.source,dataset:d})
+     session.applied=parsed.updates.length
+     session.traces=message.initial.map(x=>x.trace);session.lastStreamResult=message.result;session.streamStats=message.initial.at(-1)
+    }catch(e){
+     // Preserve already supported bounded replay scripts (e.g. offline
+     // alert recording). Never conceal an actual stream execution failure.
+     if(session.stopped)return
+     if(!/Incremental candidate requires self-contained|Incremental context\/library support/.test(e.message))throw e
+     session.replayOnly=e.message;session.retained=null
+    }
+   }else if(parsed.updates.length>session.applied){
+    const updates=parsed.updates.slice(session.applied),message=await session.retained.push(updates)
+    if(message.traces.length!==updates.length)throw Error('Retained Pine update count mismatch')
+    session.applied=parsed.updates.length;session.traces.push(...message.traces.map(x=>x.trace));session.lastStreamResult=message.result;session.streamStats=message.traces.at(-1)
+   }
+   if(!session.replayOnly){
+    if(!session.lastStreamResult||session.applied!==parsed.updates.length)throw Error('Missing retained Pine result')
+    raw={...session.lastStreamResult,observedReplay:{mode:'recorded_updates',trace:[...session.traces],delivered:false},retainedRuntime:{compiledOnce:session.streamStats.compilations===1,applied:session.streamStats.applied,barExecutions:session.streamStats.barExecutions},data:{...session.lastStreamResult.data,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(d))),b=>b.toString(16).padStart(2,'0')).join('')}}
+   }
+  }
+  if(session.replayOnly){raw=await runInWorker({source:setting.source,dataset:d,mode:'resin-observed'});raw.retainedRuntime={compiledOnce:false,reason:session.replayOnly}}
+  }catch(e){if(session.stopped||m.pineLive?.get(setting.name)!==session)return;throw e}
+  const result=resinChartResult(raw)
   if(session.stopped||m.pineLive?.get(setting.name)!==session)return
   result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?'individual WebSocket trades':'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
   execution={result,input:{count:parsed.rows.length,first:parsed.rows[0].timestamp,last:parsed.rows.at(-1).timestamp,forming:!parsed.updates.at(-1).confirmed},dataset:d}
@@ -2166,9 +2208,9 @@ async function runPanePine(m,pane,setting,manual){
  const reports=m.pineReports??=[],prior=reports.find(x=>x.name===setting.name)
  const compatible=prior?.paneId&&prior.placement===setting.placement&&JSON.stringify(prior.result.plots?.map(p=>[p.title,p.visual?.figure]))===JSON.stringify(result.plots?.map(p=>[p.title,p.visual?.figure]))
  const report={name:setting.name,...execution,auto:!!setting.auto||['resin-live','resin-tick'].includes(setting.mode),alias:compatible?prior.alias:'PE_PINE_'+crypto.randomUUID().replaceAll('-',''),placement:setting.placement}
- if(compatible){report.paneId=prior.paneId;m.chart.overrideIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[]}},report.paneId)}
- else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[]);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[]}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
- m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
+ if(compatible){report.paneId=prior.paneId;m.chart.overrideIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime}:{})}},report.paneId)}
+ else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[]);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
+ m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
  if(manual)notice(uiText('Pine 执行通过 · ')+execution.input.count+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
 }
 const pineSample='//@version=6\nindicator("Workspace SMA")\nplot(ta.sma(close, 20))'

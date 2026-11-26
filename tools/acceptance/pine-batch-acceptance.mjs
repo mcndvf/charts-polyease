@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process'
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
 import {join} from 'node:path'
+import {compareInventory,summarizeOracle,evaluateClosure} from './pine-closure-evidence.mjs'
 const [resin,pyne,out,baselinePath='tools/acceptance/pine-compat-baseline.json']=process.argv.slice(2)
 if(!resin||!pyne||!out?.startsWith('/tmp/')||!baselinePath)throw Error('Usage: node tools/acceptance/pine-batch-acceptance.mjs RESIN PYNE /tmp/report-dir [BASELINE.json]')
 const contract=JSON.parse(await readFile('tools/acceptance/pine-compat-contract.json','utf8'))
@@ -38,9 +39,7 @@ const queue=[...commands]
 await Promise.all(Array.from({length:2},async()=>{while(queue.length){const [name,cmd,args]=queue.shift();await job(name,cmd,args)}}))
 const before=JSON.parse(await readFile(baselinePath,'utf8')),after=JSON.parse(await readFile(oracle,'utf8'))
 if(before.commit!==contract.resinOracle.commit||after.commit!==before.commit||before.cases.length!==263||after.cases.length!==263)throw Error('Comparison inventory mismatch')
-const old=new Map(before.cases.map(c=>[c.name,c]))
-const changed=after.cases.filter(c=>c.status!==old.get(c.name)?.status||c.matched!==old.get(c.name)?.matched||c.compared!==old.get(c.name)?.compared).map(c=>({name:c.name,before:old.get(c.name)?.status,after:c.status,beforeMatched:old.get(c.name)?.matched,afterMatched:c.matched,compared:c.compared}))
-const regressed=after.cases.filter(c=>old.get(c.name)?.status==='matched_scalar'&&c.status!=='matched_scalar').map(c=>c.name)
+const {changed,regressed}=compareInventory(before.cases,after.cases,contract.resinOracle.cases)
 const log=name=>readFile(results[name].log,'utf8')
 const evidence={
  regression:(await log('regression')).match(/ℹ pass (\d+)/)?.[1]??null,
@@ -51,9 +50,22 @@ const evidence={
  alias:(await log('alias')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse),
  isolatedBrowser:/CHROMIUM_RESIN_GUEST_PASS/.test(await log('browser')),
  workspace:/CHROMIUM_RESIN_TRADE_TICK_PASS/.test(await log('workspace')),
+ nativeBarColor:/CHROMIUM_RESIN_NATIVE_BARCOLOR_PASS/.test(await log('workspace')),
+ retainedWorkspace:/CHROMIUM_RESIN_RETAINED_WORKSPACE_PASS/.test(await log('workspace')),
+ durableJournal:/✔ durable journal recovers exact observed state/.test(await log('regression'))&&/✔ durable journal refuses changed event content/.test(await log('regression'))&&/✔ journal survives an independent Node process exit/.test(await log('regression')),
 }
-const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&regressed.length===0
-const report={contract:contract.version,baseline:contract.baseline,localRegressionPassed,jobs:results,oracle:{before:before.counts,after:after.counts,beforePoints:[before.matchedPoints,before.comparedPoints],afterPoints:[after.matchedPoints,after.comparedPoints],changed,regressed},evidence,closure:'PARTIAL_OR_BLOCKED',productionReceipt:'not verified by this local verifier',officialParity:'not verified by this local verifier',standardActivated:false}
+const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.retainedWorkspace&&evidence.durableJournal&&regressed.length===0
+const criteria={
+ runtime:{status:evidence.durableJournal&&evidence.retainedWorkspace?'PARTIAL':'BLOCKED',evidence:['Retained runtime and exact SQLite journal fixture; '+(evidence.durableJournal?'passed':'missing'),'Retained browser workspace: '+(evidence.retainedWorkspace?'passed':'missing')],remaining:['Workspace record and bar capacity; durable state checkpoint integrated with browser, real exchange exact-event reconnect']},
+ references:{status:'PARTIAL',evidence:['Independent stable mixed alias fixture'],remaining:['Transient mixed aliases and official rollback semantics']},
+ requests:{status:'PARTIAL',evidence:['Controlled browser finite nested contexts'],remaining:['Arbitrary dynamic context/string selection']},
+ broker:{status:'PARTIAL',evidence:['Independent existing strategy and magnifier fields'],remaining:['Combined limit-entry mismatch and other uncertified order combinations']},
+ visuals:{status:evidence.nativeBarColor?'PARTIAL':'BLOCKED',evidence:['Native candle color with offset and reset: '+(evidence.nativeBarColor?'passed':'missing'),'Existing browser drawing regression'],remaining:['Remaining uncertified advanced visual styles and vendor equivalence']},
+ notifications:{status:'NOT_VERIFIED',evidence:['This local run does not deploy or send notifications'],remaining:['Actual closed-browser Telegram delivery and deduplication']},
+ 'external-parity':{status:'NOT_VERIFIED',evidence:['Pinned independent PyneCore and upstream scalar reference are not official equivalence'],remaining:['Lawfully available independent TradingView outputs for frozen scope']}
+}
+const decision=evaluateClosure(contract,criteria,localRegressionPassed)
+const report={contract:contract.version,baseline:contract.baseline,localRegressionPassed,jobs:results,oracle:{before:before.counts,after:after.counts,beforePoints:[before.matchedPoints,before.comparedPoints],afterPoints:[after.matchedPoints,after.comparedPoints],changed,regressed,triage:summarizeOracle(after.cases.filter(c=>c.status!=='matched_scalar'))},evidence,criteria:decision.items,closure:decision.closure,productionReceipt:'not verified by this local verifier',officialParity:'not verified by this local verifier',standardActivated:false}
 await writeFile(join(out,'summary.json'),JSON.stringify(report,null,2)+'\n')
-console.log(JSON.stringify({localRegressionPassed,oracle:report.oracle,closure:report.closure,summary:join(out,'summary.json')}))
-if(!localRegressionPassed)process.exitCode=1
+console.log(JSON.stringify({localRegressionPassed,oracle:after.counts,groups:Object.fromEntries(Object.entries(report.oracle.triage).map(([k,v])=>[k,v.count])),regressed,closure:report.closure,summary:join(out,'summary.json')}))
+process.exitCode=!localRegressionPassed?1:decision.closure==='PASS'?0:2

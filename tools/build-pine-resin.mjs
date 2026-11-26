@@ -154,6 +154,11 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
       ctx.peUpdate=undefined;
     }
     const snap: BarSnapshot = {};`
+  const vizStart=source.indexOf('    base.viz = {'),vizEnd=source.indexOf('    return base;',vizStart)
+  if(vizStart<0||vizEnd<0)throw Error('Pinned visual assembly mismatch')
+  const vizCode=source.slice(vizStart,vizEnd)
+  source=source.slice(0,vizStart)+'    peAssembleVisuals(r,ctx,base);\n'+source.slice(vizEnd)
+  source+='\nfunction peAssembleVisuals(r:any,ctx:any,base:any){\n'+vizCode+'}\n'
   const applyStart=code.indexOf('          ctx.peUpdate='),applyEnd=code.indexOf('          ctx.peReplay.trace.push')
   if(applyStart<0||applyEnd<0)throw Error('Observed step extraction mismatch')
   const lineEnd=code.indexOf('\n',applyEnd),apply=code.slice(applyStart,lineEnd).replace('first:j===0','first')
@@ -206,7 +211,12 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
    for(let i=0;i<replay.first;i++){ctx.advance();barFn();barExecutions++;}
    for(const group of replay.groups.values())for(const u of group)initial.push(apply(u));
    initializing=false;
-   return {initial,apply};
+   return {initial,apply,snapshot:()=>{
+     const base={plots:result.plotTitles.map((title:string,i:number)=>({title,values:ctx.plots[i].toArray().slice(0,ctx.barCount)}))};
+     peAssembleVisuals(result,ctx,base);
+     return base;
+   }};
+
  }catch(e){closeDrawingJournal();throw e;}
 };
 `

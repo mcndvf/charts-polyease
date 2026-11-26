@@ -342,6 +342,8 @@ function execute(input){
   if(input.capacity!==MAX_ROWS)stop('Invalid incremental capacity')
   const stream=globalThis.__peStartStream(result,data,{limits,security},replay,input.capacity)
   globalThis.__peStreamPush=u=>JSON.stringify(stream.apply(u))
+  globalThis.__peStreamSnapshot=()=>JSON.stringify(stream.snapshot())
+
   return JSON.stringify({mode:'incremental_observed_candidate',initial:stream.initial,compilations:1})
  }
  const out=run(result,data,{limits,security,...(magnifier?{magnifier}:{}),...(replay?{peUpdates:replay}:{})})
