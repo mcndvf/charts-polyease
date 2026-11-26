@@ -72,7 +72,7 @@ const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({fil
  'linefill.new':['line1','line2','color'],
  'table.merge_cells':['table_id','start_column','start_row','end_column','end_row'],
  'table.clear':['table_id','start_column','start_row','end_column','end_row']
- };for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])extra['table.set_'+k]=['table_id',k];for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign','width','height'])extra['table.cell_set_'+k]=['table_id','column','row',k];
+ };for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])extra['table.set_'+k]=['table_id',k];for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign','width','height','tooltip','text_font_family'])extra['table.cell_set_'+k]=['table_id','column','row',k];
  const anchor='export const DRAWING_STATE_PARAM_NAMES: Readonly<Record<string, readonly string[]>> = {'
  if(source.split(anchor).length!==2)throw Error('Pinned drawing signatures mismatch')
  return {contents:source.replace(needle,'ch.kind === "StringLiteral" ? ch.value : "★"').replace(anchor,anchor+'\n  ...'+JSON.stringify(extra)+','),loader:'ts'}})}}
@@ -346,7 +346,7 @@ const persistentSeries={name:'resin-persistent-series-capacity',setup(b){b.onLoa
  return {contents:source,loader:'ts'}
 })}}
 const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields,persistentSeries],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true,define:{__PE_ORACLE_AUDIT__:auditPath?'true':'false'}})
-if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','services/pine/resin-dynamic-inherit.mjs','public/pine/observed-updates.mjs','public/pine/finite-selector.mjs'].includes(x)))throw Error('Unexpected guest dependency')
+if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','services/pine/resin-dynamic-inherit.mjs','public/pine/observed-updates.mjs','public/pine/finite-selector.mjs','public/pine/runtime-limits.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))
 if(!license.includes('Apache License')||!license.includes('Version 2.0'))throw Error('Resin license mismatch')

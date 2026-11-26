@@ -637,3 +637,13 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 浏览器 `public/pine/browser-journal.mjs` 在主图保留Worker执行流程引入本地IndexedDB事务提交，初始输入与结果摘要、每批原始事件及结果摘要、游标及链式摘要；提交成功后才允许记录器释放已处理事件。仅明确Worker通信错误触发重建，完整日志逐批校验并与原结果摘要比较，再执行未确认输入；超时、脚本语义错误、缺失或篡改日志不自动回退。实际Chromium工作区2102次受控更新后注入ErrorEvent导致旧Worker终止，恢复一次后第2103条结果为500/2602/603，含预热2602次bar执行。该故障恢复是有完整已接收事件前提下的重新编译及精确重放，不是内存快照直接恢复，不是市场断线无损回补；浏览器关闭/重开自动恢复未集成。日志只存在浏览器本地，保留已创建记录，上限16份/32MiB及每会话50000追加事件，达到限制明确失败；无自动删除旧记录。2000 bars和原有安全限制保持。此轮本地故障注入不是生产真实故障。正式站只读复核HEAD 6f46106、charts-accounts active、v3_rules/events/external_rules/external_queue/monitor_health均0，实际Telegram送达未验证。联合limit撮合的参考冲突仍未解决，未调整盈利或放宽拒绝边界。官方参考文件许可及覆盖未取得充分证据；无未经授权的数据抽取或对外部署。
 
 最终12项本地任务返回0、475/475回归、12/12原脚本、128/128原指标、960/960独立合成指标、400/400同输入仲裁、48/48成交、55/55混合引用状态；实际Chromium保留Worker、持久日志恢复、表格、原生barcolor及原逐笔回归通过，既有401/404仍见，无页面JS异常。证据 /tmp/pe-pine-fourth-batch/summary.json、oracle.json、exact-adjudication.log、workspace.log、alias.log；统一关闭门槛exit 2，PARTIAL / BLOCKED。未启用通用规范，未部署。用户原V2文档修改保持。
+
+### 冻结合同第五次实施：持续容量与真实表格交互（本地，PARTIAL / BLOCKED）
+
+基线 ac34ef3，冻结七项合同不变。持续实例容量与历史导入分离，共享 `public/pine/runtime-limits.mjs` 定义 retained 10000 bars；初始/历史/旧回放仍为2000 bars。固定预留原生序列与历史容量，不丢弃历史、不重置普通或varip变量。专项受控10000 bars（19998条观测更新含确认）全程单次编译，累计和、varip、close[2000]、EMA及最终10000点快照正确，下一根明确拒绝。96MiB内存、每次guest截止、4MiB输出限制及原浏览器日志16份/32MiB/50000追加事件限制保持；复杂脚本可能更早触及资源限制，非无限容量、非真实长时公网验收。现有主图逐笔及持久日志恢复回归保持。
+
+表格cell构造参数及cell_set_tooltip、cell_set_text_font_family实际落盘到绘图状态，支持默认/等宽字体及构造时bold/italic等已识别格式；Canvas测量和绘制同一字体，单元格几何记录供当前图表pane指针命中检测。Tooltip纯文本显示、最多512字符、离开或按下隐藏，不执行脚本内容；未声称官方像素或所有格式等价。真实Chromium捕获bold 12px monospace、单元格悬停显示指定文字、移出隐藏；原表格尺寸及对象生命周期回归保持。公开语义参考 https://www.tradingview.com/pine-script-docs/visuals/tables/ 。
+
+复核联合限价撮合的独立参考源码：固定PyneCore的_coof_magnified_loop先执行整段子bar订单处理，再调用脚本重算，随后从所记录子bar重新处理；与当前逐段重算的语义存在差异。官方 https://www.tradingview.com/pine-script-docs/language/execution-model/ 描述每次成交后重算及每子bar至多四次执行，但本轮没有可裁决原冲突案例的独立官方实测，保持该组合拒绝，不凭盈利选择结果。Hyperliquid公开WebSocket文档说明重连及snapshot/查询方式，公开trades消息为数组且tid是哈希并非连续序号；不能仅凭近期快照或OHLCV证明原观测事件序列完整。真实市场断线重建仍未认证，原缺失事件停止规则保持。动态不可枚举上下文、复杂对象别名未新增支持。生产只读检查HEAD 6f46106，charts-accounts active，v3_rules/events/external_rules/external_queue/monitor_health均0，无真实Telegram送达证据；未部署、未发送测试通知。官方独立参考授权及覆盖仍不足。
+
+最终12项本地验收全返回0、477/477回归、12/12原脚本、128/128原指标、960/960独立合成指标、400/400同输入仲裁、48/48成交、55/55混合引用；真实Chromium全部控制测试通过，原401/404仍见。263组原参考保持190匹配、36差异、29拒绝、8不可比，零退化。证据 /tmp/pe-pine-fifth-batch/summary.json、regression.log、workspace.log、oracle.json，统一门槛exit 2，PARTIAL / BLOCKED。未变更原合同，未启用通用规范，原V2文档用户修改保留。

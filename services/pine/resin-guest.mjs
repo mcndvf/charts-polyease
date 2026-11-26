@@ -1,3 +1,4 @@
+import {RETAINED_BAR_CAPACITY} from '../../public/pine/runtime-limits.mjs'
 import {expandDynamicInheritance} from './resin-dynamic-inherit.mjs'
 // Executed only inside a fresh QuickJS guest, never in the host browser.
 import {transpile,run,Context,compile,VERSION,parse} from '@nullarch/resin'
@@ -127,7 +128,6 @@ function execute(input){
   if(replay&&n.kind==='TypeField'&&n.intrabar&&!intrabarType.test(n.typeHint))stop('Observed replay supports primitive or primitive-collection varip UDT fields only')
   if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!intrabarType.test(n.typeHint)&&!supportedUDTs.has(n.typeHint))stop('Observed replay supports scalar, primitive collection or known primitive-field UDT varip only')
   const fn=member(n.callee)
-  if(n.kind==='CallExpr'&&['table.cell_set_tooltip','table.cell_set_text_font_family'].includes(fn))stop('Unsupported table style setter')
   if(n.kind==='CallExpr'&&fn==='polyline.new'&&n.kwargs.some(k=>!['points','curved','closed','xloc','line_color','fill_color','line_style','line_width'].includes(k.name)))stop('Unsupported polyline option')
 
   if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&n.callee.name==='strategy'){
@@ -339,7 +339,7 @@ function execute(input){
  events=[];onceBar=-1;conditions=new Map()
  if(input.stream===true){
   if(!replay||result.isStrategy||alertWarnings.length||contexts.length||libraries.length||requested.size||lowerRequested.size||/\b(?:last_bar_index|last_bar_time|timenow|session\.islastbar|chart\.(?:left_visible_bar_time|right_visible_bar_time))\b/.test(source))stop('Incremental candidate requires self-contained observed indicator without alerts or final-dataset-dependent values')
-  if(input.capacity!==MAX_ROWS)stop('Invalid incremental capacity')
+  if(input.capacity!==RETAINED_BAR_CAPACITY)stop('Invalid incremental capacity')
   const stream=globalThis.__peStartStream(result,data,{limits,security},replay,input.capacity)
   globalThis.__peStreamPush=u=>JSON.stringify(stream.apply(u))
   globalThis.__peStreamSnapshot=()=>JSON.stringify(stream.snapshot())

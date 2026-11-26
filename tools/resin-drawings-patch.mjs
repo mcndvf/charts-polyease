@@ -11,10 +11,14 @@ export function patchDrawings(source){
  'return { time: point.time, index: point.index, price: point.price };'
  ];
  for(const c of constructors){if(source.split(c).length!==2)throw Error('Pinned chart point constructor mismatch');source=source.replace(c,c.replace('return {','return peChartPoint({').replace(' };',' });'))}
+ const signature='bgcolor?: unknown): undefined {'
+ const startCell=source.indexOf('export function tableCell('),sig=source.indexOf(signature,startCell)
+ if(startCell<0||sig<0)throw Error('Pinned table signature mismatch')
+ source=source.slice(0,sig)+source.slice(sig).replace(signature,'bgcolor?: unknown, tooltip?: unknown, fontFamily?: unknown, formatting?: unknown): undefined {')
  const begin=source.indexOf('  if (typeof textColor === "string") writeField(handle,',source.indexOf('export function tableCell(')),end=source.indexOf('  return undefined;',begin)
  if(begin<0||end<0)throw Error('Pinned table cell attributes mismatch')
  source=source.slice(0,begin)+`
-  for(const [field,value] of Object.entries({text_color:textColor,bgcolor,text_halign:_halign,text_valign:_valign,text_size:_size,width:_width,height:_height})){
+  for(const [field,value] of Object.entries({text_color:textColor,bgcolor,text_halign:_halign,text_valign:_valign,text_size:_size,width:_width,height:_height,tooltip,text_font_family:fontFamily,text_formatting:formatting})){
     if(field==="width"||field==="height"){if(value!==undefined&&value!==null&&!(typeof value==="number"&&Number.isNaN(value))&&!(typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=100))throw Error("Unsupported table cell dimension");}
     writeField(handle,key+":"+field,typeof value==="string"||typeof value==="number"&&Number.isFinite(value)?value:null);
   }
@@ -103,7 +107,7 @@ export function patchDrawingRT(source){
  const chunk=s.slice(start,end)
  let out=chunk
  for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])out=out.replace('set_'+k+': drawingNoop,','set_'+k+': setDisplayField("'+k+'"),')
- for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign','width','height'])out=out.replace('cell_set_'+k+': drawingNoop,','cell_set_'+k+': tableSetCell("'+k+'"),')
+ for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign','width','height','tooltip','text_font_family'])out=out.replace('cell_set_'+k+': drawingNoop,','cell_set_'+k+': tableSetCell("'+k+'"),')
  out=out.replace('merge_cells: drawingNoop,','merge_cells: tableMerge,').replace('clear: drawingNoop,','clear: tableClear,')
  out=out.replace('polyline: {\n    new: drawingNoop,\n    delete: drawingNoop,','polyline: {\n    new: newPolyline,\n    delete: drawingDelete,')
  out=out.replace('linefill: {\n    new: drawingNoop,\n    delete: drawingNoop,\n    set_color: drawingNoop,\n    get_line1: drawingNoop,\n    get_line2: drawingNoop,','linefill: {\n    new: newLinefill,\n    delete: drawingDelete,\n    set_color: setDisplayField("color"),\n    get_line1: (h:unknown)=>linefillGet(h,0),\n    get_line2: (h:unknown)=>linefillGet(h,1),')

@@ -1,3 +1,4 @@
+import {pineTableTooltipAt} from './pine/drawings.mjs'
 import {chartSample} from './chart-style-preview.mjs'
 import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs'
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
@@ -1214,6 +1215,27 @@ function render() {
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     charts.push(mounted)
+    if(!observed){
+     const tip=document.createElement('div');tip.className='pine-table-tooltip';tip.hidden=true;tip.setAttribute('role','tooltip')
+     Object.assign(tip.style,{position:'absolute',zIndex:'20',pointerEvents:'none',maxWidth:'240px',whiteSpace:'pre-wrap',overflowWrap:'anywhere',background:'#202938',color:'#fff',borderRadius:'5px',padding:'6px 9px',fontSize:'12px',boxShadow:'0 2px 8px #0004'})
+     canvas.append(tip)
+     canvas.addEventListener('pointermove',event=>{
+      let value=''
+      for(const [id,indicators] of chart.getIndicatorByPaneId()){
+       const rect=chart.getDom(id,'main')?.getBoundingClientRect()
+       if(!rect||event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom)continue
+       for(const indicator of [...indicators.values()].reverse()){
+        value=pineTableTooltipAt(indicator.extendData,event.clientX-rect.left,event.clientY-rect.top,rect.width,rect.height)
+        if(value)break
+       }
+       if(value)break
+      }
+      tip.hidden=!value
+      if(value){tip.textContent=value;const r=canvas.getBoundingClientRect();tip.style.left=Math.max(0,Math.min(event.clientX-r.left+12,r.width-tip.offsetWidth))+'px';tip.style.top=Math.max(0,Math.min(event.clientY-r.top+12,r.height-tip.offsetHeight))+'px'}
+     })
+     canvas.addEventListener('pointerleave',()=>{tip.hidden=true})
+     canvas.addEventListener('pointerdown',()=>{tip.hidden=true})
+    }
     mounted.disposePaneReorder=installPaneReorder(handle,el,{root,strip:$('chart-tabs'),index:i,allowed:()=>state.layout>1&&focusedPane===null&&!el.hidden,onSwap:target=>movePane(i,target)})
     const probe=({target,x,y})=>{
       touchObjectProbe={index:i,id:null}

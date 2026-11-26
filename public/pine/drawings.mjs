@@ -30,10 +30,19 @@ export function polylinePath(ctx,points,closed,curved){
  }
  if(closed)ctx.closePath()
 }
+const tableHitRegions=new WeakMap()
+const tableFont=c=>(c.formatting?.includes('italic')?'italic ':'')+(c.formatting?.includes('bold')?'bold ':'')+(c.fontSize??12)+'px '+(c.fontFamily==='monospace'?'monospace':'sans-serif')
+export function pineTableTooltipAt(data,x,y,width,height){
+ const layout=tableHitRegions.get(data)
+ if(!layout||Math.abs(layout.width-width)>1||Math.abs(layout.height-height)>1)return ''
+ for(const r of [...layout.regions].reverse())if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return r.tooltip
+ return ''
+}
 export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,bounding,xAxis,yAxis}){
  const data=indicator.extendData
  if(!data||Array.isArray(data))return false
  const {plots=[],drawings=[],fills=[]}=data
+ const regions=[];tableHitRegions.set(data,{width:bounding.width,height:bounding.height,regions})
  const indices=new Map(kLineDataList.map((r,i)=>[r.timestamp,i]))
  const point=(index,value)=>({x:index===undefined?NaN:xAxis.convertToPixel(index),y:yAxis.convertToPixel(value)})
  const valid=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)
@@ -94,7 +103,7 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
     const demands=[]
     for(const c of d.cells){
      const m=mergeOf(c);if(m&&(c.col!==m.col||c.row!==m.row))continue
-     const font=c.fontSize??12;ctx.font=font+'px sans-serif'
+     const font=c.fontSize??12;ctx.font=tableFont(c)
      const width=c.width>0?bounding.width*c.width/100:ctx.measureText(c.text).width+8
      const height=c.height>0?bounding.height*c.height/100:font+8
      demands.push({c,m,width,height})
@@ -115,8 +124,9 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
      const m=d.merges.find(m=>c.col>=m.col&&c.col<=m.endCol&&c.row>=m.row&&c.row<=m.endRow)
      if(m&&(c.col!==m.col||c.row!==m.row))continue
      const cw=span(widths,c.col,m?.endCol??c.col),ch=span(heights,c.row,m?.endRow??c.row),cx=x+span(widths,0,c.col-1),cy=y+span(heights,0,c.row-1)
+     regions.push({x:cx,y:cy,w:cw,h:ch,tooltip:c.tooltip??""})
      ctx.fillStyle=c.background;ctx.fillRect(cx,cy,cw,ch);ctx.strokeStyle=d.borderColor??'#787B86';ctx.lineWidth=d.borderWidth??1;ctx.setLineDash([]);if(ctx.lineWidth>0&&d.borderWidth!==0)ctx.strokeRect(cx,cy,cw,ch)
-     ctx.font=(c.fontSize??12)+'px sans-serif';ctx.textAlign=c.textHAlign??'center';ctx.textBaseline=c.textVAlign==='top'?'top':c.textVAlign==='bottom'?'bottom':'middle';ctx.fillStyle=c.color;ctx.save();ctx.beginPath();ctx.rect(cx,cy,cw,ch);ctx.clip();ctx.fillText(c.text,c.textHAlign==='left'?cx+3:c.textHAlign==='right'?cx+cw-3:cx+cw/2,c.textVAlign==='top'?cy+2:c.textVAlign==='bottom'?cy+ch-2:cy+ch/2);ctx.restore()
+     ctx.font=tableFont(c);ctx.textAlign=c.textHAlign??'center';ctx.textBaseline=c.textVAlign==='top'?'top':c.textVAlign==='bottom'?'bottom':'middle';ctx.fillStyle=c.color;ctx.save();ctx.beginPath();ctx.rect(cx,cy,cw,ch);ctx.clip();ctx.fillText(c.text,c.textHAlign==='left'?cx+3:c.textHAlign==='right'?cx+cw-3:cx+cw/2,c.textVAlign==='top'?cy+2:c.textVAlign==='bottom'?cy+ch-2:cy+ch/2);ctx.restore()
     }
     if(d.frameWidth>0){ctx.strokeStyle=d.frameColor;ctx.lineWidth=d.frameWidth;ctx.strokeRect(x,y,w,h)}
     continue

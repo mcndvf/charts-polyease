@@ -1,3 +1,4 @@
+import {RETAINED_BAR_CAPACITY} from './runtime-limits.mjs'
 // No host functions, module loader, file, network, or generated host JS.
 // The only interface to the guest is a JSON input string and JSON output string.
 import {newQuickJSWASMModuleFromVariant} from 'quickjs-emscripten-core'
@@ -82,7 +83,7 @@ export async function openResinObservedRuntime({source,dataset},guestSource=GUES
    return JSON.parse(raw)
   }
   evalGuest(guestSource)
-  const initial=call('globalThis.__peResinRun',{source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:[],contexts:[],updates,now,stream:true,capacity:2000})
+  const initial=call('globalThis.__peResinRun',{source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:[],contexts:[],updates,now,stream:true,capacity:RETAINED_BAR_CAPACITY})
   const valid=(r,u,applied,rows)=>r?.compilations===1&&r.applied===applied&&r.barCount===rows&&Number.isInteger(r.barExecutions)&&r.barExecutions>=applied&&r.trace?.observedAt===u.observedAt&&r.trace?.confirmed===u.confirmed&&Number.isInteger(r.trace?.bar)&&Array.isArray(r.trace.values)&&r.trace.values.length<=64&&r.trace.values.every(n=>n===null||Number.isFinite(n))
   if(initial.mode!=='incremental_observed_candidate'||initial.compilations!==1||!Array.isArray(initial.initial)||initial.initial.length!==updates.length||initial.initial.some((r,i)=>!valid(r,updates[i],i+1,barCount)))throw Error('Invalid incremental initialization')
   const width=initial.initial.at(-1).trace.values.length
@@ -96,7 +97,7 @@ export async function openResinObservedRuntime({source,dataset},guestSource=GUES
    try{
     if(closed)throw Error('Incremental runtime closed')
     const next=u?.timestamp!==previous.timestamp
-    if(next&&(u?.timestamp!==previous.timestamp+interval||!previous.confirmed||barCount>=2000))throw Error('Incremental bar continuity/capacity violation')
+    if(next&&(u?.timestamp!==previous.timestamp+interval||!previous.confirmed||barCount>=RETAINED_BAR_CAPACITY))throw Error('Incremental bar continuity/capacity violation')
     const row=x=>({openTime:x.timestamp,open:x.open,high:x.high,low:x.low,close:x.close,volume:x.volume})
     observedUpdates([previous,u],next?[row(previous),row(u)]:[row(u)],interval,Date.now())
     if(next)seen.clear()

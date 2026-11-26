@@ -1,3 +1,4 @@
+import {RETAINED_BAR_CAPACITY} from './runtime-limits.mjs'
 // Bounded in-page session. Only actual received candle revisions become events.
 // Hyperliquid's T is the scheduled end, NOT an exchange finality flag.
 const fields=['open','high','low','close','volume']
@@ -42,7 +43,7 @@ export function createLiveObservationSession(rows,{symbol,timeframe,interval,now
    if(data.updates.length>=2048)return this.stop(retained?'Unacknowledged update backlog limit reached':'Recorded update limit reached')
    const r=copy(row)
    if(prior&&row.timestamp===prior.timestamp)data.rows[data.rows.length-1]=r
-   else {if(data.rows.length>=2000)return this.stop('Recorded bar limit reached');data.rows.push(r)}
+   else {if(data.rows.length>=(retained?RETAINED_BAR_CAPACITY:2000))return this.stop('Recorded bar limit reached');data.rows.push(r)}
    const u={...r,observedAt,confirmed,...(evidence?{evidence}:{}),...provenance}
    data.updates.push(u)
    if(retained){pendingBytes+=new TextEncoder().encode(JSON.stringify(u)).length+1;if(pendingBytes>524288){data.updates.pop();return this.stop('Unacknowledged data byte limit reached')}}

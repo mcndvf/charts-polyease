@@ -580,3 +580,34 @@ test('table cell construction and setters preserve explicit pane-relative dimens
  assert.ok(table);assert.deepEqual(table.cells.map(c=>[c.width,c.height,c.textHAlign,c.textVAlign]),[[20,10,'left','top'],[30,15,'center','center']])
  assert.equal((await run(source.replace('width(t,1,0,30)','width(t,1,0,-30)'))).execution,'not run')
 })
+
+test('retained native bars cross the historical import limit without reinitializing state or history',async()=>{
+ const {openResinObservedRuntime}=await import('../services/pine/resin-runner.bundle.mjs')
+ const t=1704067200000,M=60000
+ const row=i=>({timestamp:t+i*M,open:10+i,high:10+i,low:10+i,close:10+i,volume:1})
+ const first={...row(1),observedAt:t+M+1,confirmed:false}
+ const dataset=JSON.stringify({datasetId:'capacity',source:'synthetic continuous revisions',symbol:'BTC',timeframe:'1',rows:[row(0),row(1)],updates:[first]})
+ const source='//@version=6\nindicator("Long runtime")\nvar float total=0\nvarip int ticks=0\ntotal+=close\nticks+=1\nplot(total)\nplot(ticks)\nplot(close[2000])\nplot(ta.ema(close,3))'
+ const s=await openResinObservedRuntime({source,dataset})
+ try{
+  for(let i=1;i<=9999;i++){
+   if(i!==1)s.push({...row(i),observedAt:t+i*M+1,confirmed:false})
+   const r=s.push({...row(i),observedAt:t+(i+1)*M,confirmed:true})
+   assert.equal(r.compilations,1);assert.equal(r.barCount,i+1)
+   assert.equal(r.trace.values[0],(i+1)*(20+i)/2)
+   assert.equal(r.trace.values[1],1+2*i)
+   assert.equal(r.trace.values[2],i>=2000?10+i-2000:null)
+  }
+  const v=s.snapshot();assert.equal(v.plots[0].points.length,10000)
+  assert.ok(Math.abs(v.plots[3].points.at(-1).value-10008)<1e-8)
+  assert.throws(()=>s.push({...row(10000),observedAt:t+10000*M+1,confirmed:false}),/capacity/)
+  assert.equal(s.closed,true)
+ }finally{s.close()}
+})
+
+test('table tooltip and font family setters preserve real cell attributes',async()=>{
+ const code='//@version=6\nindicator("Table fonts",overlay=true)\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    table.cell(t,0,0,"A",tooltip="first",text_font_family=font.family_monospace,text_formatting=text.format_bold)\n    table.cell(t,1,0,"B",tooltip="old")\n    table.cell_set_tooltip(t,1,0,"second")\n    table.cell_set_text_font_family(t,1,0,font.family_monospace)'
+ const r=await run(code);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),d=resinChartResult(r).drawings.find(d=>d.kind==='table')
+ assert.deepEqual(d.cells.map(c=>[c.text,c.tooltip,c.fontFamily,c.formatting]),[['A','first','monospace','bold'],['B','second','monospace','']])
+})
