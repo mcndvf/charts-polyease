@@ -218,33 +218,42 @@ function paintPositionBadge(m){
  const positions=spot?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,pnl:quote==='USDC'&&Number.isFinite(b.entryNtl)?price*b.total-b.entryNtl:null}))):
   accountFeed.positions(pane.coin).map(p=>({size:p.size,pnl:p.entryPx>0?(price-p.entryPx)*p.size:null}))
  if(!positions.length)return hide()
- const plot=m.chart.getDom('candle_pane','main')
- if(!plot)return hide()
- const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
- const point=m.chart.convertToPixel({value:price},{paneId:'candle_pane'})
- if(!Number.isFinite(point?.y)||point.y<0||point.y>bounds.height)return hide()
  const longs=positions.reduce((sum,p)=>sum+Math.max(0,p.size),0),shorts=positions.reduce((sum,p)=>sum+Math.max(0,-p.size),0)
  const pnl=positions.every(p=>Number.isFinite(p.pnl))?positions.reduce((sum,p)=>sum+p.pnl,0):null
- const quantity=[longs&&((spot?'':uiText('多')+' ')+positionAmount.format(longs)),shorts&&(uiText('空')+' '+positionAmount.format(shorts))].filter(Boolean).join(' / ')
  let badge=m.positionBadge
  if(!badge){
   badge=document.createElement('div');badge.className='position-price-badge'
-  for(const label of [uiText('价格'),uiText('当前持仓'),uiText('持仓名义'),uiText('未实现盈亏')]){
-   const cell=document.createElement('span');cell.title=label;badge.append(cell)
+  for(const label of [uiText('价格'),uiText('当前持仓'),uiText('持仓名义'),'PnL']){
+   const field=document.createElement('span'),caption=document.createElement('small'),value=document.createElement('b')
+   caption.textContent=label
+   if(label==='PnL')field.title=uiText('未实现盈亏')
+   field.append(caption,value);badge.append(field)
   }
-  const amount=document.createElement('b');badge.lastChild.append('PnL ',amount)
   m.positionBadge=badge
  }
  const money=n=>(quote==='USD'||quote==='USDC'?'$':'')+positionMoney.format(n)+(quote==='USD'||quote==='USDC'?'':' '+quote)
- const values=[positionAmount.format(price),quantity+' '+entry.ticker,money((longs+shorts)*price)]
- values.forEach((value,i)=>{const cell=badge.children[i];if(cell.textContent!==value)cell.textContent=value})
  const colors=palette(pane.chart),amount=badge.lastChild.lastChild
+ const quantity=badge.children[1].lastChild
+ const sides=spot?[]:[[longs,uiText('多'),colors.up],[shorts,uiText('空'),colors.down]].filter(([size])=>size>0)
+ const quantityKey=JSON.stringify([longs,shorts,entry.ticker,sides])
+ if(badge.dataset.quantity!==quantityKey){
+  quantity.replaceChildren()
+  for(const [size,label,color] of sides){
+   if(quantity.childNodes.length)quantity.append(' / ')
+   const tag=document.createElement('strong');tag.className='position-side';tag.textContent=label;tag.style.color=color
+   quantity.append(tag,' '+positionAmount.format(size))
+  }
+  if(spot)quantity.append(positionAmount.format(longs-shorts))
+  quantity.append(' '+entry.ticker);badge.dataset.quantity=quantityKey
+ }
+ const priceCell=badge.firstChild.lastChild,valueCell=badge.children[2].lastChild
+ const priceText=positionAmount.format(price),valueText=money((longs+shorts)*price)
+ if(priceCell.textContent!==priceText)priceCell.textContent=priceText
+ if(valueCell.textContent!==valueText)valueCell.textContent=valueText
  const formatted=pnl===null?'—':(pnl<0?'−':pnl>0?'+':'')+money(Math.abs(pnl))
  if(amount.textContent!==formatted)amount.textContent=formatted
  amount.style.color=pnl===null||pnl===0?colors.muted:pnl>0?colors.reward:colors.risk
- if(!badge.isConnected)m.canvas.append(badge)
- const height=badge.offsetHeight
- badge.style.top=(bounds.top-outer.top+Math.max(0,Math.min(bounds.height-height,point.y-height/2)))+'px'
+ if(!badge.isConnected)m.comparisonLegend.before(badge)
 }
 function paintWalletMarkers(m){
  const at=charts.indexOf(m),p=state.panes[at],ch=m.chart

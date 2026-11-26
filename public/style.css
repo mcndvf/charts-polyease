@@ -944,8 +944,12 @@ body.mobile-workspace #account-hub-open{display:none}
 .hub-confirm dd,.hub-confirm p{overflow-wrap:anywhere;min-width:0}
 .hub-confirm .hub-actions button{flex:1 1 0}
 
-.position-price-badge{position:absolute;right:0;z-index:6;pointer-events:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;max-width:100%;overflow:hidden;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--text);box-shadow:0 1px 4px #0003;font:600 11px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.position-price-badge span{padding:1px 5px;white-space:nowrap}
-.position-price-badge span:first-child{background:var(--text);color:var(--bg)}
-.position-price-badge span:nth-child(3){color:var(--muted)}
-.position-price-badge span:last-child{border-inline-start:1px solid var(--line)}
+.position-price-badge{flex:none;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 18px;padding:5px 12px 7px;border-block-end:1px solid var(--line);color:var(--text);font:600 12px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.position-price-badge span{display:inline-flex;align-items:baseline;gap:5px;min-width:0;max-width:100%}
+.position-price-badge small{font-size:11px;font-weight:400;color:var(--muted)}
+.position-price-badge b{font-weight:600;overflow-wrap:anywhere}
+@container(max-width:540px){
+ .position-price-badge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px;padding:4px 9px 6px}
+ .position-price-badge span{justify-content:space-between}
+}
+.position-side{display:inline-block;padding:0 4px;border-radius:3px;background:color-mix(in srgb,currentColor 12%,transparent);font-size:11px;font-weight:650}
