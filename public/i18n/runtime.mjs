@@ -22,6 +22,24 @@ function translateNode(node){
  const replacement=t(clean)
  if(replacement!==clean)node.nodeValue=raw.replace(clean,()=>replacement)
 }
+// Save the signed-in account's notification language, not the Bot's client
+// language. No wallet or Telegram identity is accepted from the browser.
+export async function saveNotificationLocale(value,binding){
+ if(!LOCALES.includes(value))throw Error('invalid_locale')
+ // Offline-only pages intentionally forbid networking; sync on the next
+ // authenticated account or alert page instead of relaxing their CSP.
+ const policy=document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content??''
+ if(/(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i.test(policy))return false
+ if(!binding){
+  const session=await fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(5000)})
+  if(session.status===401)return false
+  if(!session.ok)throw Error('notification_language_unavailable')
+  binding=(await session.json()).binding
+ }
+ const res=await fetch('/account/api/telegram',{method:'POST',headers:{'X-Charts-Session':binding,'Content-Type':'application/json'},body:JSON.stringify({action:'locale',locale:value}),cache:'no-store',signal:AbortSignal.timeout(5000)})
+ if(!res.ok)throw Error('notification_language_unavailable')
+ return true
+}
 export function initLocaleUI(){
  if(typeof document==='undefined'||document.querySelector('#site-language'))return
  document.documentElement.lang=locale
@@ -55,9 +73,10 @@ export function initLocaleUI(){
  for(const [value,name] of [['en','English'],['zh-Hans','简体中文'],['zh-Hant','繁體中文']]){
   const item=document.createElement('button');item.type='button';item.dataset.locale=value;item.setAttribute('role','menuitemradio');item.setAttribute('aria-checked',String(value===locale));item.lang=value;item.textContent=name
   if(value===locale){const mark=document.createElement('span');mark.textContent='✓';mark.setAttribute('aria-hidden','true');item.append(mark)}
-  item.onclick=()=>{close(true);if(value===locale)return
+  item.onclick=async()=>{close(true);if(value===locale)return
    if(!confirm(t('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？')))return
    try{localStorage.setItem(localeKey,value)}catch{return}
+   try{await saveNotificationLocale(value)}catch{/* Retry when the account/alert page opens. */}
    location.reload()
   }
   menu.append(item)

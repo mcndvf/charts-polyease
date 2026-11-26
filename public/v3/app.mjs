@@ -1,3 +1,4 @@
+import {saveNotificationLocale} from '../i18n/runtime.mjs';
 import {isPineAlert,validatePineAlert} from './pine-alert-expression.mjs';
 import {textBox,paintAnnotation} from '../text-annotation.mjs';
 import {previewWatchlist} from './migration.mjs';
@@ -25,7 +26,7 @@ let lang='zh-Hans',controller,previous={},previousRule='',lastRows=[];
 try{const saved=localStorage.getItem('charts.locale.v1');if(saved&&Object.hasOwn(copy,saved))$('language').value=saved}catch{}
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
 function translate(){lang=$('language').value;$('regimeNotice').textContent=lang==='en'?'Default market filter: BTC daily close > EMA(200), shared across markets.':lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=lang;try{localStorage.setItem('charts.locale.v1',lang)}catch{};ids.forEach((id,i)=>$(id).textContent=copy[lang][i]);render()}
-$('language').onchange=translate;
+$('language').onchange=()=>{translate();if(binding)void syncTelegramLocale().catch(showLocaleSyncError)};
 const constant=value=>({kind:'constant',value});
 function spec(forMonitor=false){
  if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);if(isPineAlert(expression)){if(!forMonitor||!monitorData?.pineAlertsAvailable)throw Error('Private Pine conditions are available only in enabled background monitoring');validatePineAlert(expression)}else validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
@@ -146,7 +147,7 @@ function renderMonitor(){
  external.textContent=r.external_enabled?(lang==='en'?'Disable Telegram':lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?'Enable Telegram':lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
  external.disabled=!r.external_enabled&&!d.externalAvailable;
  if(!r.external_enabled&&!d.telegram?.linked)external.textContent=lang==='en'?'Connect Telegram':lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram';
- external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!confirm(lang==='en'?'Send this rule’s alerts to your connected Telegram?':lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!confirm(lang==='en'?'Send this rule’s alerts to your connected Telegram?':lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{if(!r.external_enabled)await syncTelegramLocale();await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
@@ -156,14 +157,26 @@ function renderMonitor(){
  }
  if(!d.events.length)$('inbox').textContent=c[11];
 }
+let syncedTelegramLocale=null,localeWrite=Promise.resolve();
+function showLocaleSyncError(){$('monitorStatus').textContent=lang==='en'?'Could not sync notification language. Refresh to retry.':lang==='zh-Hant'?'無法同步通知語言，請重新整理。':'无法同步通知语言，请刷新重试。'}
+function syncTelegramLocale(){
+ const wanted=lang,session=binding;
+ const operation=localeWrite.catch(()=>{}).then(async()=>{
+  if(!session||session!==binding)return;
+  if(syncedTelegramLocale===wanted)return;
+  await saveNotificationLocale(wanted,session);
+  if(session===binding)syncedTelegramLocale=wanted;
+ });
+ localeWrite=operation;return operation;
+}
 async function refreshMonitor(){
- try{monitorData=await api('v3-rules');renderMonitor()}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;$('monitorStatus').textContent=e.message;$('savedRules').replaceChildren();$('inbox').replaceChildren()}
+ try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==lang){try{if(monitorData.telegram?.locale===lang)syncedTelegramLocale=lang;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;$('monitorStatus').textContent=e.message;$('savedRules').replaceChildren();$('inbox').replaceChildren()}
 }
 $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?'Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.':lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
- const view=freezeChartView(chartView,coins);const saved=await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked)await api('v3-external',{id:saved.id,enabled:true});await refreshMonitor();
+ const view=freezeChartView(chartView,coins);const saved=await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();
  }catch(e){$('monitorStatus').textContent=e.message}
 };
 $('refreshRules').onclick=refreshMonitor;

@@ -1,0 +1,41 @@
+/* Account settings use the same workspace palette, masthead and control tokens. */
+.account-page{height:auto;min-height:100dvh;overflow:auto}
+.account-page>header{position:sticky;top:0;z-index:5;flex-shrink:0}
+.account-page .account-back{color:var(--text);text-decoration:none;padding:7px 10px;border:1px solid var(--line);border-radius:6px;white-space:nowrap}
+.account-page .account-back:hover{color:var(--ux-accent);border-color:var(--blue)}
+.account-page .account-shell{display:block;flex:1;width:min(100%,1060px);margin:0 auto;padding:32px 24px 48px;line-height:1.6}
+.account-intro{margin:0 0 24px}
+.account-intro h1{font-size:26px;letter-spacing:-.5px;line-height:1.25;margin:0 0 7px;font-weight:650}
+.account-intro p,.account-card-heading p{margin:0;color:var(--muted)}
+.account-page #workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.account-page .account-card{min-width:0;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px;scroll-margin-top:64px}
+.account-card h2{font-size:17px;margin:0 0 8px;font-weight:650}
+.account-card p{margin:8px 0;overflow-wrap:anywhere}
+.account-card-heading{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.account-card-heading p{margin:0}
+.telegram-channel{display:flex;align-items:center;gap:12px;margin:18px 0}
+.telegram-mark{display:grid;place-items:center;width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ux-accent)}
+.telegram-identity{min-width:0;flex:1}
+.telegram-identity strong{font-size:16px}
+.telegram-identity .telegram-status{margin:2px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.telegram-status[data-state=linked]{color:var(--market-up)}
+.telegram-controls{gap:8px;margin:16px 0 8px}
+.account-card button{min-height:40px;padding:9px 13px;white-space:normal;text-align:center}
+.account-card a{color:var(--ux-accent)}
+.telegram-language{color:var(--muted);font-size:12px;padding-top:12px;border-top:1px solid var(--line)}
+.telegram-qr{border:1px solid var(--line);border-radius:9px;padding:14px;margin-top:16px;background:var(--bg);display:grid;justify-items:start;gap:10px}
+.telegram-qr canvas{max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.telegram-qr p{margin:0;color:var(--muted)}
+.account-page #reference-panel{grid-column:1/-1}
+.account-sync .controls{margin-top:16px}
+.account-page #status{margin:16px 0}
+.account-page .wallet-login,.account-page #google-login,.account-page #legacy-login{max-width:600px}
+@media(max-width:760px){
+ .account-page .account-shell{padding:22px 14px 32px}
+ .account-intro h1{font-size:22px}
+ .account-page #workspace{grid-template-columns:minmax(0,1fr);gap:12px}
+ .account-page .account-card{padding:16px}
+ .account-card button{min-height:44px}
+ .telegram-controls>button{flex:1 1 auto}
+ .account-page .account-back{font-size:12px;padding:6px 9px}
+}

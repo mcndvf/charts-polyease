@@ -32,7 +32,7 @@ const routes = new Map([
   ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
-  'account-page.bundle.js', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
+  'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'workspace-connection.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
@@ -293,11 +293,15 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       const tg=store.v3Alerts.telegram;
       if(req.method==='GET')return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})
       const body=await readJSON(req,1024)
-      if(!keys(body,['action']))return failure(res,400,'invalid_action')
-      if(!v3BridgeAvailable&&body.action!=='unlink')return failure(res,409,'notification_bridge_disabled')
+      if(!keys(body,['action'])&&!keys(body,['action','locale']))return failure(res,400,'invalid_action')
+      if(Object.hasOwn(body,'locale')&&!['zh-Hans','zh-Hant','en'].includes(body.locale)||body.action==='locale'&&!Object.hasOwn(body,'locale'))return failure(res,400,'invalid_locale')
+      if(!v3BridgeAvailable&&!['unlink','locale'].includes(body.action))return failure(res,409,'notification_bridge_disabled')
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{
        if(!authLimit('telegram:'+account.id,20,now()))return failure(res,429,'rate_limited')
+       if(!['locale','link','unlink','test','reuse','confirm-reuse'].includes(body.action))return failure(res,400,'invalid_action')
+       if(Object.hasOwn(body,'locale'))tg.setLocale(account.id,body.locale)
+       if(body.action==='locale')return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})
        if(body.action==='link')return respond(res,200,tg.start(account.id,now()))
        if(body.action==='unlink')tg.unlink(account.id)
        else if(body.action==='test')tg.test(account.id,now())

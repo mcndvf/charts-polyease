@@ -1,4 +1,4 @@
-import {t} from './i18n/runtime.mjs'
+import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
@@ -18,6 +18,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   button.setAttribute('aria-label',next?t('账户与同步')+' · '+(address??next.username):t('连接钱包'))
   button.dataset.authenticated=String(!!next)
   document.getElementById('connection-title').textContent=t(next?'账户与同步':'连接钱包')
+  if(next?.binding)void saveNotificationLocale(locale,next.binding).catch(()=>{})
  }
  function observe(provider,expected){
   cleanup?.();cleanup=null

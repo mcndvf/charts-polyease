@@ -5,23 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>账户与同步 · Charts</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css?v=wallet-login-2">
-  <script type="module" src="/account-page.bundle.js?v=28683702b6bbd5271a37"></script>
+  <link rel="stylesheet" href="/account-settings.css?v=1">
+  <script type="module" src="/account-page.bundle.js?v=dd433e17dfeca3701fbf"></script>
 </head>
-<body>
+<body class="account-page">
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
-    <a href="/">返回图表</a>
+    <a class="account-back" href="/">返回图表</a>
   </header>
-  <section class="analysis-panel" aria-labelledby="title">
+  <main class="account-shell" aria-labelledby="title">
+    <div class="account-intro">
     <h1 id="title">账户与工作区同步</h1>
-    <p>使用与 PolyEase 相同的钱包登录，即可在不同设备同步图表布局、自选列表、指标和绘图。</p>
-    <p>钱包签名仅用于登录，不授权付款、交易或自动化。服务器不接收私钥、助记词或交易凭证。</p>
+    <p>管理账户、图表工作区与通知。</p>
+    </div>
     <section id="wallet-login" class="wallet-login" hidden>
       <h2>连接钱包</h2>
       <label>选择钱包 <select id="wallet-choice" aria-label="选择钱包"></select></label>
       <button id="wallet-sign-in" class="primary" type="button">签名登录</button>
       <p id="wallet-unavailable" hidden>未发现浏览器钱包。请安装钱包扩展，或在手机钱包内置浏览器打开此页面。</p>
       <p>登录后可保存或加载云端工作区，不会自动覆盖当前设备上的布局。</p>
+      <p>钱包签名仅用于登录，不授权付款、交易或自动化。服务器不接收私钥、助记词或交易凭证。</p>
     </section>
     <section id="google-login" hidden><button id="google-sign-in" type="button">使用 Google 账号登录</button><p id="google-unavailable" class="muted" hidden>Google 登录暂未启用。</p></section>
     <details id="legacy-login" hidden><summary>已有 Charts 密码账户</summary>
@@ -34,14 +37,18 @@
       <p>旧账户工作区仍可登录访问，不会自动与钱包合并。</p>
     </details>
     <section id="workspace" hidden>
+      <section id="notifications" class="account-card" hidden aria-label="Telegram"></section>
+      <section class="account-card account-sync">
+      <h2>工作区同步</h2>
       <p id="identity" class="wallet-identity"></p>
+      <p class="muted">使用同一账户在不同设备同步图表布局、自选列表、指标和绘图。</p>
       <div class="controls">
         <button id="save" class="primary">保存浏览器工作区到账户</button>
         <button id="load">加载账户工作区到浏览器</button>
         <button id="logout">退出</button>
       </div>
-      <section id="notifications" hidden aria-label="Telegram"></section>
-      <section id="reference-panel" hidden>
+      </section>
+      <section id="reference-panel" class="account-card" hidden>
         <h2>ECB 每日参考汇率后台提醒</h2>
         <p>仅对创建日之后的观察日期生效。触发一次后停止；关页后继续检查，结果保存在账户收件箱，重新登录可见。不发送外部推送，不属于可交易盘中报价。</p>
         <form id="reference-form" class="controls"><label>每 EUR 对应 <select name="currency"><option>USD</option><option>CAD</option><option>GBP</option><option>JPY</option><option>CHF</option><option>AUD</option><option>CNY</option></select></label><label>条件 <select name="op"><option value="gte">≥</option><option value="lte">≤</option></select></label><label>阈值 <input name="threshold" type="number" min="0.000001" max="1000000" step="any" required></label><button>创建一次性提醒</button></form>
@@ -49,6 +56,6 @@
       </section>
     </section>
     <p id="status" role="status">正在检查会话…</p>
-  </section>
+  </main>
 </body>
 </html>

@@ -90,7 +90,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
   }
   return true;
  },
- pendingExternal(limit=25){return db.prepare("SELECT event_id AS id,wallet,coin,created FROM v3_external_queue WHERE status='PENDING' ORDER BY created LIMIT ?").all(Math.max(1,Math.min(25,limit)))},
+ pendingExternal(limit=25){return db.prepare("SELECT event_id AS id,wallet,coin,created,owner FROM v3_external_queue WHERE status='PENDING' ORDER BY created LIMIT ?").all(Math.max(1,Math.min(25,limit))).map(({owner,...event})=>({...event,locale:telegram.locale(owner)}))},
  ackExternal(id,status,receipt,now=Date.now()){
   if(!['ACCEPTED','UNLINKED','DECLINED','EXPIRED'].includes(status)||typeof id!=='string'||(status==='ACCEPTED'?!/^[0-9a-f-]{36}$/.test(receipt??''):receipt!==null))throw Error('invalid_receipt');
   return db.prepare("UPDATE v3_external_queue SET status=?,receipt=?,updated=? WHERE event_id=? AND status='PENDING'").run(status,receipt,now,id).changes===1;

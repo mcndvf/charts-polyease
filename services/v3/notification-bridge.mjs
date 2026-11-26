@@ -17,7 +17,7 @@ export async function startNotificationBridge(store,{secret,port=8798}={}){
     if(req.url==='/telegram/heartbeat'){tg.heartbeat(x.bot);return send(200,{reuse:tg.reuseRequests()})}
     if(req.url==='/telegram/claim')return send(200,{jobs:tg.claim()})
     if(req.url==='/telegram/ack')return send(200,{updated:tg.ack(x.id,x.status)})
-    if(req.url==='/telegram/link')return send(200,{linked:tg.complete(x.token,x.chat,x.username)})
+    if(req.url==='/telegram/link')return send(200,tg.completeWithLocale(x.token,x.chat,x.username))
     if(req.url==='/telegram/block')return send(200,{updated:tg.block(x.chat)})
     if(req.url==='/telegram/reuse')return send(200,{updated:tg.reuseResult(x.id,x.chat)})
     if(req.url==='/ack')return send(200,{updated:store.ackExternal(x.id,x.status,x.receipt??null)});

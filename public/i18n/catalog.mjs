@@ -5129,6 +5129,9 @@ export default {
   "Financial item",
   "財務科目"
  ],
+ "管理账户、图表工作区与通知。": ["Manage your account, chart workspaces and notifications.","管理帳戶、圖表工作區與通知。"],
+ "工作区同步": ["Workspace sync","工作區同步"],
+ "使用同一账户在不同设备同步图表布局、自选列表、指标和绘图。": ["Sync layouts, watchlists, indicators and drawings across devices with the same account.","使用同一帳戶在不同裝置同步圖表配置、自選清單、指標和繪圖。"],
  "通知设置": ["Notification settings","通知設定"],
  "账户与同步": [
   "Account and sync",

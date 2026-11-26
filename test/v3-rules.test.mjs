@@ -205,7 +205,7 @@ test('external consent uses verified wallet, authenticated loopback queue and im
  try{
   assert.equal((await fetch(url+'/pending')).status,403);
   const q=await (await fetch(url+'/pending',{headers})).json();
-  assert.deepEqual(q.events,[{id:e.id,wallet,coin:'BTC',created:2*H}]);
+  assert.deepEqual(q.events,[{id:e.id,wallet,coin:'BTC',created:2*H,locale:'zh-Hans'}]);
   const receipt='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const ack=await fetch(url+'/ack',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({id:e.id,status:'ACCEPTED',receipt})});
   assert.equal((await ack.json()).updated,true);assert.equal(s.pendingExternal().length,0);
@@ -591,7 +591,7 @@ test('independent Telegram rule consent queues exactly one event without any wal
  const e=s.record(r,'BTC',{bars:{'1h':[bar(t,45)]}},t+H)
  assert.ok(e);assert.equal(s.record(r,'BTC',{bars:{'1h':[bar(t,45)]}},t+H),null)
  assert.deepEqual(s.pendingExternal(),[]);assert.equal(s.list(1).events[0].external_status,'PENDING')
- const [job]=tg.claim(t+H);assert.equal(job.id,e.id);assert.equal(job.chat,'10000001')
+ tg.setLocale(1,'zh-Hant');const [job]=tg.claim(t+H);assert.equal(job.id,e.id);assert.equal(job.chat,'10000001');assert.equal(job.locale,'zh-Hant')
  assert.deepEqual(tg.claim(t+H),[]);assert.equal(tg.ack(job.id,'SENT',t+H),true)
  assert.equal(s.list(1).events[0].external_status,'SENT')
  tg.test(1,clock);tg.unlink(1);assert.deepEqual(tg.claim(clock),[]);assert.equal(s.list(1).rules[0].external_enabled,0)

@@ -3,6 +3,7 @@ import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "/i18
 import {walletChoices,subscribeWallets,signInWallet} from './wallet.mjs'
 
 
+try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{}
 initLocaleUI()
 const $ = id => document.getElementById(id)
 const form = $('credentials')
@@ -50,6 +51,7 @@ function setSession(next) {
   workspace.hidden = !session
   $('reference-panel').hidden=true
   telegramSettings.reset()
+  if(session&&location.hash==='#notifications')requestAnimationFrame(()=>$('notifications').scrollIntoView({block:'nearest'}))
   if(session) void refreshReference(session)
   $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
 }

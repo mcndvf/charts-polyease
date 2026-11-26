@@ -705,3 +705,7 @@ Chats 的账户菜单及账户页提供通知设置，任意已登录账户（Go
 本地部署前置条件：Charts 和 PolyEase Web/Worker 必须协调发布。生产已有 /etc/charts-notification-bridge.env 用于 Charts 与 PolyEase worker，需让处理 Telegram webhook 的 PolyEase Web 主服务及全部 Web 副本同样加载此共享环境文件（仅现有 bridge secret/port，不输出秘密，不向浏览器公开），保持127.0.0.1 bridge。现有 Bot webhook URL不变；不新增 Bot，不改变真实行情监控开关或行情权限。若 worker 心跳缺失，UI 明确显示服务暂不可用。此次仅本地实施；不将模拟 webhook/回执计为真实生产触发送达，不改前述 Pine 验收合同或结论。
 
 验收：Charts 全量487/487、PolyEase TypeScript检查及通知相关52/52，真实Chromium 390px视口的本地账户（无钱包）登录、二维码、受控已认证回调、状态轮询、测试消息唯一领取及回执、页面重载、保存规则时启用Telegram、解绑均通过。证据 /tmp/charts-tg-final-tests.log、/tmp/charts-tg-browser-final.log、/tmp/pe-charts-tg-final-tests.log、/tmp/pe-charts-tg-final-typecheck.log。PolyEase配套提交6b4f3928。真实Bot新流程及生产规则送达未在部署后验证；原Pine七项（其中一项非阻塞）验收状态保持。用户原V2设计文档与PolyEase其他未提交工作保持。
+
+### 账户通知页视觉一致性及 Telegram 多语言（本地实施）
+
+统一账户页与正式 Charts 的品牌、顶部导航、共享配色和按钮规范；通知与工作区同步分卡呈现，桌面双列、移动端单列，随保存的主图深浅主题，保留通知锚点、登录、绑定、二维码、测试、解绑及原规则入口。账户级 charts_tg_locale 采用三种已支持界面语言；默认简体中文，登录后账户页/主图/分析规则页同步，联网页面明确切换语言时通过已认证会话持久化。严格离线页面不改变 CSP，切换语言在下一次联网账户/主图/分析页同步。绑定凭据回调及独立通知领取返回账户语言，发送器按简繁英本地模板生成绑定确认、测试及规则消息。旧钱包通知事件附带 Charts 语言，不覆盖 PolyEase 其他消息偏好。原事件、去重及收件人语义保持。无需重新绑定。未部署，未发送真实测试消息；配套 PolyEase 提交555c55ae。回归 Charts 487/487、PolyEase TypeScript检查和通知53/53，Chromium 桌面/390px移动端列数、无横向溢出、浅色主题、三种语言切换后服务端保存、原绑定及测试流程验证通过。证据/tmp/pe-tg-locale-full.log、/tmp/pe-tg-locale-browser-final.log、/tmp/pe-tg-locale-notify-tests.log。既有未提交V2和PolyEase其他工作保留。
