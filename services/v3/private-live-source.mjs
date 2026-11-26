@@ -1,3 +1,4 @@
+import {WS_ENDPOINTS} from '../../public/market-transport.mjs';
 // Private observed forming candles. This file is not a public feed; the
 // snapshot is invalidated on disconnect. Receipt time is NOT exchange time.
 import {normalizeCandle,validBar} from '../../public/market.mjs'
@@ -42,7 +43,7 @@ export async function readPrivateLive(file,at=Date.now()){
 }
 export function startPrivateLiveWriter({file,now=Date.now,Socket=WebSocket,endpoint='wss://api.hyperliquid.xyz/ws',onStatus=()=>{}}){
  const state=createPrivateLiveState({now})
- let ws=null,closed=false,reconnect=null,writing=false,backoff=1000,heartbeat=0
+ let ws=null,closed=false,reconnect=null,writing=false,backoff=1000,heartbeat=0,index=0,connectTimer=null
  async function flush(){
   if(writing)return
   writing=true
@@ -52,10 +53,11 @@ export function startPrivateLiveWriter({file,now=Date.now,Socket=WebSocket,endpo
  }
  function connect(){
   if(closed)return
-  const socket=ws=new Socket(endpoint)
+  const socket=ws=new Socket(endpoint===WS_ENDPOINTS[0]?WS_ENDPOINTS[index]:endpoint)
+  connectTimer=setTimeout(()=>{if(ws===socket&&socket.readyState!==Socket.OPEN)socket.terminate()},6000)
   socket.on('open',()=>{
    if(closed||ws!==socket)return
-   backoff=1000;heartbeat=now();state.connect();onStatus({connected:true})
+   clearTimeout(connectTimer);backoff=1000;heartbeat=now();state.connect();onStatus({connected:true})
    for(const {coin,period} of keys)socket.send(JSON.stringify({method:'subscribe',subscription:{type:'candle',coin,interval:period}}))
    void flush()
   })
@@ -67,7 +69,7 @@ export function startPrivateLiveWriter({file,now=Date.now,Socket=WebSocket,endpo
   socket.on('error',()=>{if(ws===socket)socket.terminate()})
   socket.on('close',()=>{
    if(ws!==socket)return
-   state.disconnect();onStatus({connected:false});void flush()
+   clearTimeout(connectTimer);index=(index+1)%WS_ENDPOINTS.length;state.disconnect();onStatus({connected:false});void flush()
    if(!closed){reconnect=setTimeout(connect,backoff);backoff=Math.min(30000,backoff*2)}
   })
  }
@@ -79,5 +81,5 @@ export function startPrivateLiveWriter({file,now=Date.now,Socket=WebSocket,endpo
   void flush()
  },1000)
  connect()
- return {close(){closed=true;clearInterval(timer);clearTimeout(reconnect);state.disconnect();ws?.terminate();void flush()}}
+ return {close(){closed=true;clearInterval(timer);clearTimeout(reconnect);clearTimeout(connectTimer);state.disconnect();ws?.terminate();void flush()}}
 }

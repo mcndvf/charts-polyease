@@ -19,7 +19,7 @@ import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
-import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from './market-transport.mjs'
+import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
 import {runInWorker} from './pine/client.mjs'
@@ -72,6 +72,7 @@ function measureDispatch(start,duplicate){
 }
 
 let API = DIRECT_INFO, WS = DIRECT_WS
+let wsLastMessage=0,wsOpenedAt=0,wsLastData=0,wsConnectTimer=null
 const periods = Object.keys(intervals)
 const paneInterval=p=>p.customMinutes?p.customMinutes*60000:intervals[p.period]
 const periodLabel=p=>p.customMinutes?p.customMinutes+uiText('m（聚合）'):p.period
@@ -460,12 +461,12 @@ function refreshWatchQuotes(){
     }else if(value.title)value.removeAttribute('title')
   }
   quickTrade?.updatePrice()
-  setText($('quoteKind'),socket?.readyState===1?uiText('中间价 · 最新接收'):uiText('中间价 · 离线'))
+  setText($('quoteKind'),socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000?uiText('中间价 · 最新接收'):uiText('中间价 · 离线'))
 }
 const watchValues=new Map()
 let sharedWatchKey=null
 function sendSharedWatch(){
- if(WS===DIRECT_WS||socket?.readyState!==1)return
+ if(WS_ENDPOINTS.includes(WS)||socket?.readyState!==1)return
  const coins=[...new Set(state.watch)].sort(),key=JSON.stringify(coins)
  if(key!==sharedWatchKey){const message=JSON.stringify({method:'watch',coins});socket.send(coins.length<=500&&new TextEncoder().encode(message).length<=4096?message:JSON.stringify({method:'watch',coins:null}));sharedWatchKey=key}
 }
@@ -1760,11 +1761,13 @@ function receiveCandle(raw) {
 let sharedReconnectAttempts=0
 function openSocket() {
   const stream = new WebSocket(WS)
-  socket = stream
+  socket = stream;wsLastMessage=wsOpenedAt=wsLastData=0
+  clearTimeout(wsConnectTimer);wsConnectTimer=setTimeout(()=>{if(socket===stream&&stream.readyState!==1)stream.close()},6000)
   sharedWatchKey=null
   subscribed = new Map()
   stream.onopen = () => {
     if (socket !== stream) return
+    clearTimeout(wsConnectTimer);wsOpenedAt=wsLastMessage=Date.now()
     notice(uiText('已连接 · Hyperliquid'))
     subscriptions()
     sendSharedWatch()
@@ -1774,15 +1777,17 @@ function openSocket() {
   }
   stream.onmessage = event => {
     if (socket !== stream) return
+    wsLastMessage=Date.now()
     let message
     try { message = JSON.parse(event.data) } catch { return }
-    if(message.channel==='error'&&WS!==DIRECT_WS){
+    if(message.channel==='error'&&!WS_ENDPOINTS.includes(WS)){
       const sub=message.data?.subscription
       if(sub?.type==='candle'){subscribed.delete(seriesKey({coin:sub.coin,period:sub.interval}));charts.forEach((m,i)=>{if(state.panes[i].coin===sub.coin&&state.panes[i].period===sub.interval){m.error=String(message.data.message??'market_unavailable');describe(i)}})}
       if(sub?.type==='trades')subscribed.delete('trades:'+sub.coin)
       notice(uiText('行情暂不可用')+' · '+String(message.data?.message??'market_unavailable'),true);return
     }
     if (message.channel === 'allMids') {
+      wsLastData=Date.now();sharedReconnectAttempts=0
       const receivedAt = Date.now()
       for (const [coin, raw] of Object.entries(message.data?.mids ?? {})) {
         const value = Number(raw)
@@ -1796,17 +1801,20 @@ function openSocket() {
       }
       refreshWatchQuotes()
     }
-    if (message.channel === 'candle'){sharedReconnectAttempts=0;receiveCandle(message.data)}
+    if (message.channel === 'candle'){wsLastData=Date.now();sharedReconnectAttempts=0;receiveCandle(message.data)}
     if (message.channel === 'trades') queueTrades(message.data)
   }
   stream.onclose = () => {
     if (socket !== stream || !connected) return
-    markTradeDisconnect()
+    clearTimeout(wsConnectTimer);markTradeDisconnect()
     stopLivePine('WebSocket disconnected; observed session stopped')
     notice(uiText('行情断开 · 自动重连'), true)
     watchRender()
     charts.forEach((_, i) => describe(i))
-    const delay=WS===DIRECT_WS?5000:Math.min(30000,2000*2**Math.min(4,sharedReconnectAttempts++))+Math.random()*2000
+    // Switch the actual mainnet host on each failed connection. Keep a
+    // healthy live connection; do not churn subscriptions just to round-robin.
+    if(WS_ENDPOINTS.includes(WS))WS=WS_ENDPOINTS[(WS_ENDPOINTS.indexOf(WS)+1)%WS_ENDPOINTS.length]
+    const delay=Math.min(30000,1000*2**Math.min(5,sharedReconnectAttempts++))+Math.random()*500
     reconnectTimer = setTimeout(() => {
       openSocket()
       refresh(true)
@@ -1819,7 +1827,7 @@ async function connect() {
   const session = ++connection
   if (connected) {
     connected = false
-    clearTimeout(reconnectTimer)
+    clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)
     const stream = socket
     socket = null
     stream?.close()
@@ -2943,10 +2951,34 @@ $('file').onchange = async event => {
 setInterval(() => {
   $('clock').textContent = utc(Date.now()).slice(11, 19) + ' UTC'
   charts.forEach((_, i) => describe(i))
+  if(connected&&socket?.readyState===1&&(Date.now()-wsLastMessage>65000||Date.now()-(wsLastData||wsOpenedAt)>45000))socket.close()
 }, 1_000)
 setInterval(() => {
   if (socket?.readyState === 1) socket.send(JSON.stringify({ method: 'ping' }))
 }, 30_000)
+let degradedPoll=false
+setInterval(async()=>{
+ if(!connected||degradedPoll||socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)return
+ degradedPoll=true
+ const generation=connection
+ try{
+  refresh(true)
+  const dexes=[...new Set(['',...state.watch.map(marketDex),...state.panes.map(p=>marketDex(p.coin))].filter(x=>x!==null&&x!==undefined))]
+  for(const dex of dexes){
+   if(!connected||connection!==generation||socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)break
+   try{
+    const mids=await api({type:'allMids',...(dex?{dex}:{})})
+    if(!connected||connection!==generation||socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)break
+    const receivedAt=mids.sourceObservedAt??Date.now()
+    for(const [coin,raw] of Object.entries(mids)){
+     const value=Number(raw),prior=quotes.get(coin)
+     if(known.has(coin)&&Number.isFinite(value)&&value>0&&(!prior||prior.receivedAt<=receivedAt))quotes.set(coin,{value,receivedAt,direction:'flat',stream:null})
+    }
+    refreshWatchQuotes()
+   }catch{}
+  }
+ }finally{degradedPoll=false}
+},15000)
 addEventListener('pagehide', flushDrawings)
 addEventListener('pageshow', event => {
  if(event.persisted&&localStorage.getItem(workspaceKey)!==JSON.stringify(state))location.reload()

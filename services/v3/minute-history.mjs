@@ -1,3 +1,4 @@
+import {infoFetch} from '../../public/market-transport.mjs';
 import {normalizeHistory,summarizeBars} from '../../public/market.mjs';
 export const minuteAssets=Object.freeze(['BTC','ETH','SOL','HYPE']);
 const source='Hyperliquid Info candleSnapshot (local)',minute=60000;
@@ -9,7 +10,7 @@ export async function collectMinuteHistory(store,coin,{fetcher=fetch,now=Date.no
  if(last?.closeTime===lastEnd)return {coin,reused:true,rows:0,last:last.timestamp};
  // Overlap two minutes; after a prolonged outage request only the exchange's available range.
  const startTime=Math.max(lastEnd+1-5000*minute,last?last.timestamp-minute:lastEnd+1-5000*minute);
- const response=await fetcher('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:'1m',startTime,endTime:lastEnd}}),signal:AbortSignal.timeout(20000)});
+ const response=await infoFetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:'1m',startTime,endTime:lastEnd}}),signal:AbortSignal.timeout(20000)},fetcher);
  if(!response.ok)throw Error('Minute history HTTP '+response.status);
  const raw=await response.text();if(Buffer.byteLength(raw)>4e6)throw Error('Minute response exceeds limit');
  const n=normalizeHistory(JSON.parse(raw),{coin,period:'1m'}),captured=now();

@@ -1,3 +1,4 @@
+import {infoFetch} from './market-transport.mjs'
 import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 export const REFERRAL_CODE='CHATS'
 export const REFERRAL_URL='https://app.hyperliquid.xyz/join/CHATS'
@@ -29,7 +30,8 @@ const addressPattern=/^0x[0-9a-f]{40}$/i
 const sameAddress=(a,b)=>typeof a==='string'&&a.toLowerCase()===b.toLowerCase()
 const endpoint='https://api.hyperliquid.xyz'
 async function post(path,body,fetcher){
- const response=await fetcher(endpoint+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)})
+ const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)}
+ const response=await (path==='/info'?infoFetch(endpoint+path,options,fetcher):fetcher(endpoint+path,options))
  if(!response.ok)throw Error('referral_unavailable')
  return response.json()
 }

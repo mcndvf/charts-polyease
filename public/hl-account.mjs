@@ -1,4 +1,4 @@
-import {DIRECT_INFO} from './market-transport.mjs'
+import {DIRECT_INFO,infoFetch} from './market-transport.mjs'
 import {walletAccounts} from './wallet-fills.mjs'
 import {perpDexOf} from './hl-exchange.mjs'
 // Read-only account state from Hyperliquid public info endpoints, fetched directly by the browser.
@@ -61,7 +61,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const t=now();spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil||spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
   const debit={at:t,weight};spent.push(debit)
-  const r=await fetcher(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'})
+  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher)
   if(r.status===429){cooldownUntil=now()+60000;throw Error('rate_limited')}
   if(!r.ok)throw Error('account_data_unavailable')
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)

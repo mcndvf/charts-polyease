@@ -1,3 +1,4 @@
+import {infoFetch} from '../../public/market-transport.mjs';
 import {configuredNotifier} from "./notify.mjs";
 import {createServer} from "node:http";
 import {readFile,stat} from "node:fs/promises";
@@ -13,7 +14,7 @@ const publicDir=resolve("public");let busy=false,lastError=null,lastPoll=null;
 async function poll(){if(!enabled||busy)return;busy=true;try{
  const series=new Map();for(const {config:c} of listRules(db))series.set(c.coin+"|"+c.period,c);
  const now=Date.now();for(const c of series.values()){
-  const interval=intervals[c.period];const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:c.coin,interval:c.period,startTime:now-500*interval,endTime:now}}),signal:AbortSignal.timeout(10000)});
+  const interval=intervals[c.period];const response=await infoFetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:c.coin,interval:c.period,startTime:now-500*interval,endTime:now}}),signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error("Hyperliquid HTTP "+response.status);const normalized=normalizeHistory(await response.json(),c);
   if(!normalized.rows.length||normalized.rejected)throw Error("Incomplete or malformed series");
   processSeries(db,{...c,rows:normalized.rows,interval,now,engineVersion:INDICATOR_VERSION,calculate:calculateIndicator});

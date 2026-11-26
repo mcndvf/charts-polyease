@@ -2,6 +2,7 @@
 // No request is made on cache hits; no historical availability is backdated.
 import {normalizeHistory,normalizeCandle,sameCandle} from '../market.mjs';
 import {periods} from './rules.mjs';
+import {infoFetch} from '../market-transport.mjs';
 import {info,universe,requiredPeriods} from './market-data.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,now=Date.now,sleep=wait,sharedGateway=false}={}){
@@ -25,7 +26,7 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
   });
   tail=reserve.catch(()=>{});await reserve;
   // Start the network timeout after admission, not during the rate-limit wait.
-  const response=await fetcher(url,{...options,signal:options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});
+  const response=await infoFetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)},fetcher);
   if(response.status===429){stats.limited++;blockedUntil=Math.max(blockedUntil,now()+windowMs)}
   return response;
  }

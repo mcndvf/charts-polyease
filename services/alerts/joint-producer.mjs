@@ -1,3 +1,4 @@
+import {infoFetch} from '../../public/market-transport.mjs';
 import {intervals,normalizeHistory,summarizeBars} from '../../public/market.mjs';
 import {createLocalHistory} from '../data/local-history.mjs';
 import {createJointAlertStore} from './joint-local.mjs';
@@ -21,7 +22,7 @@ export async function collectHistory(store,coin,{fetcher=fetch,now=Date.now}={})
  const t=now(),interval=intervals['1h'],lastEnd=Math.floor(t/interval)*interval-1;
  const old=store.asOf(seriesKey(coin),t);
  if(old&&JSON.parse(old.raw).rows.at(-1)?.closeTime===lastEnd)return {coin,reused:true,rows:JSON.parse(old.raw).rows.length};
- const response=await fetcher('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:'1h',startTime:lastEnd+1-120*interval,endTime:t}}),signal:AbortSignal.timeout(10000)});
+ const response=await infoFetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:'1h',startTime:lastEnd+1-120*interval,endTime:t}}),signal:AbortSignal.timeout(12000)},fetcher);
  if(!response.ok)throw Error('History HTTP '+response.status);
  const raw=await response.text();if(Buffer.byteLength(raw)>2e6)throw Error('History response exceeds limit');
  const n=normalizeHistory(JSON.parse(raw),{coin,period:'1h'}),captured=now();
