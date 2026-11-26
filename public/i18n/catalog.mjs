@@ -1,5 +1,11 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "成交方式":["Execution","成交方式"],
+ "IOC 限价":["IOC limit","IOC 限價"],
+ "最大滑点":["Max slippage","最大滑點"],
+ "只减仓平仓":["Reduce-only close","只減倉平倉"],
+ "对整个仓位生效，触发后按市价成交":["Applies to the whole position; fills at market when triggered","對整個倉位生效，觸發後按市價成交"],
+ "撤销挂单":["Cancel orders","撤銷掛單"],
  "下单":["Order","下單"],
  "连接或关联 HL 钱包":["Connect or link an HL wallet","連接或關聯 HL 錢包"],
  "只读预览中不能下单。":["Orders are disabled in read-only preview.","唯讀預覽中不能下單。"],

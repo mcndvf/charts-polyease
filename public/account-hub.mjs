@@ -187,14 +187,33 @@ export function mountAccountHub(deps){
   if(!await ask(t('止盈止损')+' '+p.coin+' · '+t('当前价')+' '+n(mark,4),[{label:t('止盈触发价'),input:tp},{label:t('止损触发价'),input:sl}]))return null
   return planTpsl({position:p,asset:assets[p.coin],mark,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null,builder})
  }
+ // Confirmation lines in the interface language; numbers come straight from the planned action.
+ function localLines(intent){
+  const s=intent.summary,out=[[t('账户'),short(s.account)+(s.subAccount?' ('+t('子账户')+')':'')]]
+  const sideText=x=>x==='long'?t('多'):t('空'),pct=x=>(x*100).toFixed(1)+'%'
+  if(s.kind==='open'){
+   out.push([t('市场'),s.coin],[t('方向'),s.side==='long'?t('买入 / 做多'):t('卖出 / 做空')],[t('数量'),s.size+' (≈ $'+s.notional.toFixed(2)+')'],
+    [t('成交方式'),t('IOC 限价')+' '+s.limitPrice+' · '+t('当前价')+' '+s.mark+' · '+t('最大滑点')+' '+pct(s.slippage)])
+   if(s.leverage)out.push([t('杠杆'),s.leverage])
+   if(s.tp||s.sl)out.push([t('止盈'),s.tp??'–'],[t('止损'),s.sl??'–'])
+  }else if(s.kind==='close'){
+   out.push([t('市场'),s.coin],[t('持仓'),sideText(s.side)+' '+s.positionSize],[t('操作'),t('只减仓平仓')+' '+s.size],[t('成交方式'),t('IOC 限价')+' '+s.limitPrice+' · '+t('当前价')+' '+s.mark+' · '+t('最大滑点')+' '+pct(s.slippage)])
+  }else if(s.kind==='tpsl'){
+   out.push([t('市场'),s.coin],[t('持仓'),sideText(s.side)+' '+s.positionSize],[t('止盈'),s.tp??'–'],[t('止损'),s.sl??'–'],[t('说明'),t('对整个仓位生效，触发后按市价成交')])
+  }else if(s.kind==='cancel'){
+   out.push([t('操作'),t('撤销挂单')+' '+s.count+' · '+s.coins.join(', ')])
+  }
+  if(s.builder)out.push([t('构建者费用'),(s.builder.f/10)+' bp ('+(s.builder.f/1000)+'%) · '+short(s.builder.b)])
+  return out
+ }
  function confirmIntent(intent,signer){
   return new Promise(resolve=>{
-   const lines=describeIntent(intent)
+   const lines=localLines(intent)
    const labels={account:t('账户'),market:t('市场'),position:t('持仓'),action:t('操作'),'take profit':t('止盈'),'stop loss':t('止损'),note:t('说明'),leverage:t('杠杆'),'builder fee':t('构建者费用')}
    const status=h('p',{class:'hub-note',role:'status'})
    const d=h('dialog',{class:'hub-confirm','aria-label':t('确认下单')})
    const go=h('button',{type:'button'},t('确认并签名发送')),cancel=h('button',{type:'button',onclick:()=>d.close()},t('取消'))
-   d.append(h('h3',{},t('请核对后确认')),h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},labels[k]??k),h('dd',{},String(v))])),
+   d.append(h('h3',{},t('请核对后确认')),h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
     h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),status,h('div',{class:'hub-actions'},go,cancel))
    go.onclick=async()=>{
     go.disabled=true;status.textContent=t('正在处理…')
