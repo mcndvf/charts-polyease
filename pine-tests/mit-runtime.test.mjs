@@ -129,3 +129,23 @@ test('advanced order fills honor gap, delayed activation and reject ambiguous br
  r=await run(source.replace('limit=94','stop=105').replace('limit=108, stop=92','limit=115, stop=80'))
  assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.openTrades[0].entry_price,108)
 })
+
+test('MIT public runner verifies all ten existing indicator fixtures and preserves causality',async()=>{
+ const {extendedFixtureScript,verifyExtended}=await import('../public/pine/verification.mjs')
+ const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'),d=JSON.parse(dataset)
+ const result=await runMitIndicator({source:extendedFixtureScript,dataset,mode:'indicator'})
+ assert.equal(result.execution,'passed',result.error)
+ const checks=verifyExtended(dataset,result.plots)
+ assert.equal(checks.length,10)
+ assert.ok(checks.every(c=>c.passed),JSON.stringify(checks))
+ for(const version of [5,6])for(let n=1;n<=d.rows.length;n++){
+  const r=await runMitIndicator({source:extendedFixtureScript.replace('//@version=6','//@version='+version),dataset:JSON.stringify({...d,rows:d.rows.slice(0,n)}),mode:'indicator'})
+  assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.plots,result.plots.map(p=>({...p,points:p.points.slice(0,n)})))
+ }
+})
+test('windowed indicators reject unsupported dynamic lengths and internal NA',()=>{
+ for(const code of ['plot(ta.atr(bar_index))','plot(ta.highest(bar_index==3?na:close,2))','plot(ta.cci(close,0))','plot(ta.stoch(close,high,low,bar_index))'])assert.throws(()=>vals(code),undefined,code)
+ near(vals('plot(ta.lowest(low,3))')[0],[null,null,8,9,9,12])
+ near(vals('plot(ta.roc(close,3))')[0],[null,null,null,50,100*(14/12-1),100*(20/11-1)])
+})

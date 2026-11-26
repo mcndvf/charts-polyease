@@ -128,9 +128,40 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   if(['crossover','crossunder'].includes(kind)&&args.length===2){
    const a=child(args[0]),b=child(args[1]);return a.map((x,i)=>i>0&&nums(x,b[i])&&nums(a[i-1],b[i-1])&&(kind==='crossover'?x>b[i]&&a[i-1]<=b[i-1]:x<b[i]&&a[i-1]>=b[i-1]))
   }
-  if(!['sma','ema','rma','wma','stdev','rsi','change'].includes(kind)||args.length!==2)fail('Unsupported TA function: '+fn)
-  const a=child(args[0]),lens=child(args[1]),len=period(lens[0]);if(!lens.every(x=>x===len))fail('Dynamic length unsupported')
+  function fixedLength(arg){
+   const lens=child(arg),len=period(lens[0]);if(!lens.every(x=>x===len))fail('Dynamic length unsupported');return len
+  }
+  if(kind==='atr'&&args.length===1){
+   const len=fixedLength(args[0]),tr=candles.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-candles[i-1].close),Math.abs(r.low-candles[i-1].close)):r.high-r.low)
+   return smooth(tr,len,'rma')
+  }
+  // Windowed functions use a complete, finite window; incomplete warmup is
+  // explicitly NA. Reject internal missing source values instead of silently
+  // assuming a vendor-specific NA policy.
+  function completeWindows(a,len,fn){
+   const first=a.findIndex(finite)
+   if(first>=0&&a.slice(first).some(x=>!finite(x)))fail('Window source contains internal NA')
+   return a.map((_,i)=>{
+    if(i+1<len)return NaN
+    const w=a.slice(i+1-len,i+1)
+    return w.every(finite)?fn(w,i):NaN
+   })
+  }
+  if(kind==='stoch'&&args.length===4){
+   const src=child(args[0]),hi=child(args[1]),lo=child(args[2]),len=fixedLength(args[3])
+   const highs=completeWindows(hi,len,w=>Math.max(...w)),lows=completeWindows(lo,len,w=>Math.min(...w))
+   if(src.some(x=>!finite(x)))fail('Stochastic source contains NA')
+   return src.map((x,i)=>nums(highs[i],lows[i])&&highs[i]!==lows[i]?100*(x-lows[i])/(highs[i]-lows[i]):NaN)
+  }
+  if(!['sma','ema','rma','wma','stdev','rsi','change','roc','cci','highest','lowest'].includes(kind)||args.length!==2)fail('Unsupported TA function: '+fn)
+  const a=child(args[0]),len=fixedLength(args[1])
   if(kind==='change')return a.map((x,i)=>i>=len&&nums(x,a[i-len])?x-a[i-len]:NaN)
+  if(kind==='roc')return a.map((x,i)=>i>=len&&nums(x,a[i-len])&&a[i-len]!==0?100*(x/a[i-len]-1):NaN)
+  if(kind==='highest'||kind==='lowest')return completeWindows(a,len,w=>kind==='highest'?Math.max(...w):Math.min(...w))
+  if(kind==='cci')return completeWindows(a,len,w=>{
+   const mean=w.reduce((x,y)=>x+y,0)/len,dev=w.reduce((x,y)=>x+Math.abs(y-mean),0)/len
+   return dev?(w.at(-1)-mean)/(.015*dev):NaN
+  })
   if(kind==='rsi'){
    // Bounded numeric subset: reject discontinuous RSI source rather than
    // silently replacing Pine's NA-aware change semantics.
