@@ -2,6 +2,18 @@
 // approveAgent (and optionally approveBuilderFee) message; orders are signed by a throwaway agent key
 // kept only in this tab's sessionStorage, bound to the master address, and removable at any time.
 const KEY='charts.exchange.agent.v1'
+// Signs through the wallet's own eth_signTypedData_v4. viem's typed-data validator rejects Hyperliquid's
+// "HyperliquidTransaction:ApproveAgent" type name, so the request goes to the wallet unchanged instead.
+export function providerWallet(provider,address){
+ return {
+  async signTypedData(params){
+   const payload=JSON.stringify({domain:params.domain,types:params.types,primaryType:params.primaryType,message:params.message},(_,v)=>typeof v==='bigint'?v.toString():v)
+   return provider.request({method:'eth_signTypedData_v4',params:[address,payload]})
+  },
+  async getAddresses(){return [address]},
+  async getChainId(){return Number.parseInt(await provider.request({method:'eth_chainId'}),16)}
+ }
+}
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
 export function createExchangeSession({provider,address,loadSdk=()=>import('./exchange.bundle.mjs'),storage=globalThis.sessionStorage,now=Date.now}={}){
  let sdk=null,cached=null
@@ -10,8 +22,7 @@ export function createExchangeSession({provider,address,loadSdk=()=>import('./ex
  const masterClient=async()=>{
   if(!provider||!address)throw Error('wallet_unavailable')
   const s=await sdkReady()
-  const wallet=s.createWalletClient({account:address,transport:s.custom(provider)})
-  return new s.ExchangeClient({transport:new s.HttpTransport(),wallet})
+  return new s.ExchangeClient({transport:new s.HttpTransport(),wallet:providerWallet(provider,address)})
  }
  return {
   get ready(){return read()!==null},

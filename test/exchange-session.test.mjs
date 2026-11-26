@@ -14,7 +14,7 @@ test('agent approval stores a bound, expiring key and never exposes the master k
   assert.equal(s.ready,false)
   await assert.rejects(()=>s.client(),/agent_not_approved/)
   await s.approveAgent({ttlMs:5000})
-  assert.equal(log[0][0],'approve');assert.equal(log[0][2].master,master)
+  assert.equal(log[0][0],'approve');assert.deepEqual(await log[0][2].getAddresses(),[master])
   assert.equal(s.ready,true)
   assert.equal((await s.client()).c.wallet.key,'0x'+'3'.repeat(64))
   t=7000;assert.equal(s.ready,false)
@@ -28,4 +28,21 @@ test('stored key is ignored for a different master address',async()=>{
 test('builder approval rejects malformed input',async()=>{
   const s=createExchangeSession({provider:{},address:master,loadSdk:async()=>sdk([]),storage:store()})
   await assert.rejects(()=>s.approveBuilder({builder:{b:'bad'},maxFeeRate:'0.1%'}),/invalid_builder/)
+})
+import {providerWallet} from '../public/exchange-session.mjs'
+import {ExchangeClient,HttpTransport} from '@nktkas/hyperliquid'
+import {privateKeyToAccount} from 'viem/accounts'
+test('approveAgent is signed through eth_signTypedData_v4 with the Hyperliquid type name intact',async()=>{
+  const key='0x'+'5'.repeat(64),acct=privateKeyToAccount(key),calls=[]
+  const provider={request:async({method,params})=>{calls.push(method)
+    if(method==='eth_chainId')return '0x89'
+    if(method==='eth_signTypedData_v4'){assert.equal(params[0],acct.address.toLowerCase());const td=JSON.parse(params[1]);assert.ok(td.types['HyperliquidTransaction:ApproveAgent']);assert.equal(td.domain.chainId,137)
+      assert.equal(td.primaryType,'HyperliquidTransaction:ApproveAgent');return '0x'+'1'.repeat(64)+'2'.repeat(64)+'1b'}
+    throw Error('unexpected '+method)}}
+  let sent
+  const transport=new HttpTransport();transport.request=async(_,body)=>{sent=body;return {status:'ok',response:{type:'default'}}}
+  const client=new ExchangeClient({transport,wallet:providerWallet(provider,acct.address.toLowerCase())})
+  await client.approveAgent({agentAddress:'0x'+'c'.repeat(40),agentName:'charts'})
+  assert.ok(calls.includes('eth_signTypedData_v4'))
+  assert.equal(sent.action.type,'approveAgent');assert.equal(sent.action.signatureChainId,'0x89');assert.match(sent.signature.r,/^0x[0-9a-f]{64}$/)
 })
