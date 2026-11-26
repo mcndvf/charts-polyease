@@ -26,3 +26,17 @@ for(const [name,body] of Object.entries({
  assert.deepEqual(actual.observedReplay.trace.map(x=>x.values),transient[name],name)
  console.log(JSON.stringify({case:name,reference:pin,matched:15,expected:15,trace:transient[name]}))
 }
+
+const graph=JSON.parse(execFileSync('python3',['-B','tools/acceptance/pynecore/graph_alias_reference.py'],{encoding:'utf8',env:{...process.env,PYTHONPATH:resolve(root,'src')}}))
+for(const [name,body] of Object.entries({
+ matrix:'varip matrix<int> a=matrix.new<int>(1,1,0)\nvar matrix<int> b=a\na.set(0,0,a.get(0,0)+1)\nplot(a.get(0,0))\nplot(b.get(0,0))',
+ point:'varip chart.point a=chart.point.now(0)\nvar chart.point b=a\na.price+=1\nplot(a.price)\nplot(b.price)',
+ point_array:'var chart.point b=chart.point.now(0)\nvarip array<chart.point> a=array.from(b)\nb.price+=1\nplot(a.get(0).price)\nplot(b.price)',
+ point_map:'var chart.point b=chart.point.now(0)\nvarip map<string,chart.point> a=map.new<string,chart.point>()\nif barstate.isfirst\n    a.put("p",b)\nb.price+=1\nplot(a.get("p").price)\nplot(b.price)',
+ nested_matrix_point:'var chart.point b=chart.point.now(0)\nvarip matrix<chart.point> a=matrix.new<chart.point>(1,1,b)\nb.price+=1\nplot(a.get(0,0).price)\nplot(b.price)'
+})){
+ const actual=await runResinHistory({source:'//@version=6\nindicator("Graph alias")\n'+body,dataset:JSON.stringify({datasetId:name,source:'synthetic',symbol:'BTC',timeframe:'1',rows,updates}),mode:'resin-observed'})
+ assert.equal(actual.execution,'passed',name+': '+actual.error)
+ assert.deepEqual(actual.observedReplay.trace.map(x=>x.values),graph[name],name)
+ console.log(JSON.stringify({case:name,reference:pin,matched:10,expected:10,trace:graph[name]}))
+}

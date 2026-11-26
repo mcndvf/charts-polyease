@@ -10,7 +10,7 @@ import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS} from
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
 import {runInWorker} from './pine/client.mjs'
-import {createDurableResinStreamClient} from './pine/browser-journal.mjs'
+import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs} from './pine/contexts.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
@@ -2265,7 +2265,21 @@ $('pine-workspace').onclick=()=>{
  const note=document.createElement('p');note.textContent=localPineOrigin()?uiText('仅限本机服务，沿用隔离 Worker、5秒截止、最多2000根连续蜡烛；自动指标可使用形成中蜡烛，手动执行和策略使用已结束蜡烛；策略仅本地模拟，结果冻结且不自动交易。仅支持现有执行器范围。'):uiText('公网支持 Pine v5/v6 的有界指标、绘图、策略模拟及历史提醒回放。支持本平台已知市场的有限跨市场行情、用户提供的库源码包及高级订单子集。并非完整 TradingView 兼容；每组最多2000根蜡烛、总输入512 KiB、5秒截止，不发送订单或通知。');wrap.append(note)
  showDialog(uiText('主工作区 Pine'),wrap,async()=>{
   if(charts[active]!==m)return
-  if(action.value==='report'){const r=(m.pineReports??[]).find(r=>r.name===saved.value)||m.pineReports?.at(-1);if(!r){notice(uiText('没有本页执行报告'));return}const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(r.result,null,2);showDialog(uiText('Pine 执行报告（非真实订单）'),pre,()=>{});return}
+  if(action.value==='report'){
+   let result=(m.pineReports??[]).find(r=>r.name===saved.value)?.result
+   if(!result&&!saved.value)result=m.pineReports?.at(-1)?.result
+   const selected=(pane.pine??[]).find(p=>p.name===saved.value)
+   if(!result&&selected&&['resin-live','resin-tick'].includes(selected.mode)){
+    $('pine-workspace').disabled=true
+    try{const frame=String(m.interval/60000);result=await recoverSavedPineReport({source:selected.source,symbol:market(pane.coin).id,timeframe:frame==='1440'?'1D':frame,tickSize:selected.tickSize,mode:selected.mode})}
+    catch(e){notice('Pine: '+e.message,true);return}
+    finally{if(charts[active]===m)$('pine-workspace').disabled=false}
+    if(charts[active]!==m)return
+   }
+   if(!result){notice(uiText('没有本页执行报告'));return}
+   const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(result,null,2)
+   showDialog(result.localJournal?.restored?'Pine · 已恢复的本地历史报告（未续接实时行情）':uiText('Pine 执行报告（非真实订单）'),pre,()=>{});return
+  }
   if(action.value==='remove'){if(!saved.value)return;pane.pine=(pane.pine??[]).filter(p=>p.name!==saved.value);render();return}
   const setting={name:name.value.trim(),source:source.value,mode:mode.value,placement:placement.value,input:input.value,...(auto.checked?{auto:true}:{}),...(tick.value?{tickSize:Number(tick.value)}:{})}
   if(libraries.value.trim()){try{setting.libraries=JSON.parse(libraries.value)}catch{notice('Pine library JSON invalid',true);return}}

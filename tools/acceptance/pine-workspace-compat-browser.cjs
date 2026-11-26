@@ -244,5 +244,25 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   }
   console.log('CHROMIUM_RESIN_WORKSPACE_PASS',JSON.stringify({rows:historical.plots[0].points.length,last:historical.plots[0].points.at(-1).value,drawings:historical.drawings.length}))
   console.log('CHROMIUM_PINE_CONTEXT_LIBRARY_PASS',JSON.stringify({snapshotCoins,subscriptions:subscriptions.filter(x=>x.type==='candle'),value:externalValue,paint:await p.evaluate(()=>window.__paint)}))
+  const savedTick=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const r=[...c.getIndicatorByPaneId('candle_pane').values()].find(v=>v.extendData?.plots?.[0]?.title==='Tick var')?.extendData;return {values:r.plots.map(p=>p.points.at(-1).value),journal:r.localJournal.id,stats:r.retainedRuntime}})
+  // Destroy the actual page and workers; open the persisted saved report
+  // using the same origin storage, without auto-resuming an unobserved feed.
+  await p.reload()
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="report"]')}).selectOption('report')
+  const scriptSelect=p.locator('#dialogBody select').filter({has:p.locator('option[value="Workspace SMA"]')})
+  await scriptSelect.selectOption('Workspace SMA')
+  await p.locator('#confirm').click()
+  await p.locator('#dialogBody pre').waitFor({state:'visible',timeout:30000})
+  const restored=JSON.parse(await p.locator('#dialogBody pre').textContent())
+  assert.equal(restored.localJournal.id,savedTick.journal)
+  assert.equal(restored.localJournal.restored,true)
+  assert.equal(restored.observedReplay.mode,'frozen_local_journal')
+  assert.equal(restored.observedReplay.delivered,false)
+  assert.deepEqual(restored.plots.map(p=>p.points.at(-1).value),savedTick.values)
+  assert.deepEqual(restored.retainedRuntime,savedTick.stats)
+  assert.deepEqual(errors,[])
+  console.log('CHROMIUM_RESIN_PAGE_RESTORE_PASS',JSON.stringify({values:savedTick.values,applied:savedTick.stats.applied,liveResumed:false}))
+
  }finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e);process.exitCode=1})

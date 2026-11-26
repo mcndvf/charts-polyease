@@ -139,7 +139,7 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
           const seen=new Set();
           function checkAlias(v) {
             if(v==null||typeof v!=="object"||seen.has(v))return;
-            if(persistent.has(v)){if(!state.pePrimitiveMixedAlias(v))throw new Error("Mixed rollback and varip alias unsupported");ctx.peReplay.mixedAlias=true;return;}
+            if(persistent.has(v)){ctx.peReplay.mixedAlias=true;return;}
             seen.add(v);
             if(ArrayBuffer.isView(v))return;
             if(v instanceof Map){for(const [k,x] of v){checkAlias(k);checkAlias(x)}}
@@ -246,14 +246,6 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   const validate='  // Puts the saved state back; the drawings'
   if(source.split(validate).length!==2)throw Error('Pinned UDT binding validation mismatch')
   source=source.replace(validate,`  private peNewUdtSnapshots=new Map<object,Saved>();
-  pePrimitiveMixedAlias(v:unknown):boolean{
-    // The snapshot graph already encodes ordinary reachability at bar start.
-    // A new alias does not retroactively change that graph. Only flat scalar
-    // collections are admitted here; no new UDT or drawing semantics.
-    const scalar=(x:unknown)=>x==null||["number","string","boolean"].includes(typeof x);
-    return Array.isArray(v)?v.every(scalar):v instanceof Map?[...v].every(([k,x])=>scalar(k)&&scalar(x)):false;
-  }
-
   peCheckUdtBindings():void{
     const seen=new Map<object,Saved>();
     // Existing objects keep their original bar-start snapshots. Merge new

@@ -21,10 +21,17 @@ async function tx(mode,fn){
   try{fn(s,b,v=>{value=v},abort)}catch(e){abort(e)}
  })}finally{db.close()}
 }
-const read=(s,b,resolve)=>{const a=s.getAll(),r=b.getAll();let x,y;const finish=()=>{if(x&&y)resolve({sessions:x,batches:y})};a.onsuccess=()=>{x=a.result;finish()};r.onsuccess=()=>{y=r.result;finish()}}
+// Fetch only this session's records in one consistent read transaction.
+const readJournal=(id)=>(s,b,resolve)=>{
+ const a=s.get(id),r=b.getAll(IDBKeyRange.bound([id,0],[id,MAX_EVENTS+1]));let meta,records,ready=false
+ const finish=()=>{if(ready&&records)resolve({meta,batches:records})}
+ a.onsuccess=()=>{meta=a.result;ready=true;finish()};r.onsuccess=()=>{records=r.result;finish()}
+}
+const readSessions=(s,b,resolve)=>{const r=s.getAll();r.onsuccess=()=>resolve(r.result)}
+
 async function initialRecord(id,input,response){
  const result=await digest(response),head=await digest([input,result])
- return {id,input,result,head,seq:0,count:0,size:bytes(input)+512}
+ return {id,input,result,head,seq:0,count:0,lastObservedAt:JSON.parse(input.dataset).updates.at(-1).observedAt,size:bytes(input)+512}
 }
 async function begin(meta){
  await tx('readwrite',(s,b,done,abort)=>{
@@ -37,7 +44,7 @@ async function append(meta,updates,response){
  const batch={id:meta.id,seq,updates,result,head:await digest([meta.head,seq,updates,result])}
  const size=meta.size+bytes(batch)
  if(count>MAX_EVENTS||size>MAX_BYTES)throw Error('Local Pine journal event limit')
- const next={...meta,seq,count,size,head:batch.head}
+ const next={...meta,seq,count,size,head:batch.head,lastObservedAt:updates.at(-1).observedAt}
  await tx('readwrite',(s,b,done,abort)=>{
   const req=s.getAll()
   req.onsuccess=()=>{
@@ -50,9 +57,8 @@ async function append(meta,updates,response){
  return next
 }
 export async function recoverBrowserJournal(id,createClient=createResinStreamClient){
- const all=await tx('readonly',read),meta=all.sessions.find(x=>x.id===id)
+ const {meta,batches}=await tx('readonly',readJournal(id))
  if(!meta)throw Error('Missing Pine journal')
- const batches=all.batches.filter(x=>x.id===id).sort((a,b)=>a.seq-b.seq)
  if(batches.length!==meta.seq||meta.count>MAX_EVENTS)throw Error('Incomplete Pine journal')
  const client=createClient()
  try{
@@ -68,6 +74,28 @@ export async function recoverBrowserJournal(id,createClient=createResinStreamCli
   if(head!==meta.head||count!==meta.count)throw Error('Pine journal checkpoint mismatch')
   return {client,meta,last}
  }catch(e){client.close();throw e}
+}
+// Restore a frozen report after navigation/reload, not a live feed. The
+// selection is bound to the saved source and exact market, frame and grid.
+// The full recovery revalidates the digest chain and closes the worker.
+export async function recoverSavedPineReport({source,symbol,timeframe,tickSize,mode}){
+ const sessions=await tx('readonly',readSessions),matches=[]
+ for(const meta of sessions){
+  if(meta.input?.source!==source)continue
+  let d;try{d=JSON.parse(meta.input.dataset)}catch{continue}
+  const recordedMode=d.updates?.[0]?.evidence==='ws_trade'?'resin-tick':'resin-live'
+  if(d.symbol===symbol&&d.timeframe===timeframe&&d.tickSize===tickSize&&recordedMode===mode)matches.push(meta)
+ }
+ if(!matches.length)return null
+ if(matches.length>1&&matches.some(m=>!Number.isSafeInteger(m.lastObservedAt)))throw Error('Multiple matching older Pine journals; exact selection unavailable')
+ matches.sort((a,b)=>(b.lastObservedAt??0)-(a.lastObservedAt??0))
+ if(matches.length>1&&matches[0].lastObservedAt===matches[1].lastObservedAt)throw Error('Ambiguous Pine journal selection')
+ const recovered=await recoverBrowserJournal(matches[0].id)
+ try{
+  const tail=recovered.last.traces?.at(-1)??recovered.last.initial?.at(-1)
+  if(!tail)throw Error('Missing recovered Pine trace')
+  return {...recovered.last.result,localJournal:{id:recovered.meta.id,restored:true,committedBatches:recovered.meta.seq},observedReplay:{mode:'frozen_local_journal',lastTrace:tail.trace,totalUpdates:tail.applied,delivered:false},retainedRuntime:{compiledOnce:tail.compilations===1,applied:tail.applied,barExecutions:tail.barExecutions},limitations:[...(recovered.last.result.limitations??[]),'Frozen recovered report, not a resumed live session; missing market events are not inferred']}
+ }finally{recovered.client.close()}
 }
 export function createDurableResinStreamClient(createClient=createResinStreamClient){
  let client=createClient(),meta=null,closed=false,recoveries=0
