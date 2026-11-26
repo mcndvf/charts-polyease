@@ -192,7 +192,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active)m.positionBadge?.remove();scheduleWalletMarkers(m)}if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove()}scheduleWalletMarkers(m)}if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -206,13 +206,14 @@ function openWalletFillDetails(m,group){
 }
 function scheduleWalletMarkers(m){
  if(!m||m.chart.observed||!walletFillFeed.active||m.walletFrame)return
- m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintPositionBadge(m);paintWalletMarkers(m)})
+ m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintPositionStrip(m);paintPositionBadge(m);paintWalletMarkers(m)})
 }
 const positionAmount=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8})
 const positionMoney=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})
-function paintPositionBadge(m){
+// Header strip under the chart title: price, position, notional and PnL.
+function paintPositionStrip(m){
  const pane=state.panes[charts.indexOf(m)],price=pane&&getFeed(pane)?.rows.at(-1)?.close
- const hide=()=>m.positionBadge?.remove()
+ const hide=()=>m.positionStrip?.remove()
  if(!pane||!accountFeed.active||!(price>0))return hide()
  const entry=marketEntry(pane.coin),spot=entry.source==='spot',quote=spot?entry.pair.split('/')[1]:'USD'
  const positions=spot?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,pnl:quote==='USDC'&&Number.isFinite(b.entryNtl)?price*b.total-b.entryNtl:null}))):
@@ -220,7 +221,7 @@ function paintPositionBadge(m){
  if(!positions.length)return hide()
  const longs=positions.reduce((sum,p)=>sum+Math.max(0,p.size),0),shorts=positions.reduce((sum,p)=>sum+Math.max(0,-p.size),0)
  const pnl=positions.every(p=>Number.isFinite(p.pnl))?positions.reduce((sum,p)=>sum+p.pnl,0):null
- let badge=m.positionBadge
+ let badge=m.positionStrip
  if(!badge){
   badge=document.createElement('div');badge.className='position-price-badge'
   for(const label of [uiText('价格'),uiText('当前持仓'),uiText('持仓名义'),'PnL']){
@@ -229,7 +230,7 @@ function paintPositionBadge(m){
    if(label==='PnL')field.title=uiText('未实现盈亏')
    field.append(caption,value);badge.append(field)
   }
-  m.positionBadge=badge
+  m.positionStrip=badge
  }
  const money=n=>(quote==='USD'||quote==='USDC'?'$':'')+positionMoney.format(n)+(quote==='USD'||quote==='USDC'?'':' '+quote)
  const colors=palette(pane.chart),amount=badge.lastChild.lastChild
@@ -254,6 +255,75 @@ function paintPositionBadge(m){
  if(amount.textContent!==formatted)amount.textContent=formatted
  amount.style.color=pnl===null||pnl===0?colors.muted:pnl>0?colors.reward:colors.risk
  if(!badge.isConnected)m.comparisonLegend.before(badge)
+}
+// Live position tag pinned to the last price on the chart, plus a dashed average-entry line.
+function paintPositionBadge(m){
+ const pane=state.panes[charts.indexOf(m)],price=pane&&getFeed(pane)?.rows.at(-1)?.close
+ const hide=()=>{m.positionBadge?.remove();m.entryLine?.remove();restorePositionOffset(m)}
+ if(!pane||!accountFeed.active||!(price>0)||m.chart.observed)return hide()
+ const entry=marketEntry(pane.coin),spot=entry.source==='spot',quote=spot?entry.pair.split('/')[1]:'USD',usd=quote==='USD'||quote==='USDC'
+ const positions=spot?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,entryPx:Number.isFinite(b.entryNtl)&&b.total?b.entryNtl/b.total:null,pnl:usd&&Number.isFinite(b.entryNtl)?price*b.total-b.entryNtl:null}))):
+  accountFeed.positions(pane.coin).map(p=>({size:p.size,entryPx:p.entryPx>0?p.entryPx:null,pnl:p.entryPx>0?(price-p.entryPx)*p.size:null}))
+ if(!positions.length)return hide()
+ const net=positions.reduce((n,p)=>n+p.size,0),gross=positions.reduce((n,p)=>n+Math.abs(p.size),0)
+ const pnl=positions.every(p=>Number.isFinite(p.pnl))?positions.reduce((n,p)=>n+p.pnl,0):null
+ const cost=positions.every(p=>p.entryPx>0)?positions.reduce((n,p)=>n+Math.abs(p.size)*p.entryPx,0):null
+ const avgEntry=cost&&gross?cost/gross:null,pct=pnl!==null&&cost?pnl/cost*100:null
+ const colors=palette(pane.chart),long=spot||net>0,sideColor=long?colors.up:colors.down
+ let tag=m.positionBadge
+ if(!tag){
+  tag=document.createElement('div');tag.className='position-tag';tag.setAttribute('role','status');tag.setAttribute('aria-live','off')
+  tag.innerHTML='<div class="pt-top"><b class="pt-side"></b><span class="pt-size"></span><span class="pt-value"></span></div><div class="pt-pnl"><b></b><small></small></div>'
+  m.positionBadge=tag
+ }
+ const money=n=>(usd?'$':'')+positionMoney.format(n)+(usd?'':' '+quote),signed=n=>(n<0?'−':n>0?'+':'')+money(Math.abs(n))
+ const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
+ const side=tag.querySelector('.pt-side')
+ set(side,spot?uiText('持仓'):long?uiText('多'):uiText('空'));side.style.color=sideColor;tag.style.setProperty('--pt-side',sideColor)
+ set(tag.querySelector('.pt-size'),positionAmount.format(spot?net:Math.abs(net)||gross)+' '+entry.ticker)
+ set(tag.querySelector('.pt-value'),money(gross*price))
+ const pnlEl=tag.querySelector('.pt-pnl b'),pctEl=tag.querySelector('.pt-pnl small')
+ set(pnlEl,pnl===null?'—':signed(pnl));set(pctEl,pct===null?'':(pct<0?'−':pct>0?'+':'')+Math.abs(pct).toFixed(2)+'%')
+ const tone=pnl===null||Math.abs(pnl)<1e-9?colors.muted:pnl>0?colors.reward:colors.risk
+ pnlEl.style.color=tone;pctEl.style.color=tone
+ tag.title=uiText('未实现盈亏')+(avgEntry?' · '+uiText('均价')+' '+positionAmount.format(avgEntry):'')
+ // Flash on every PnL tick: green when it improves, red when it worsens.
+ if(pnl!==null&&Number.isFinite(m.lastPnl)&&pnl!==m.lastPnl){
+  tag.classList.remove('pt-up','pt-down');void tag.offsetWidth;tag.classList.add(pnl>m.lastPnl?'pt-up':'pt-down')
+ }
+ m.lastPnl=pnl
+ // Place it on the last-price line, flush against the price axis, inside the plot.
+ const plot=m.chart.getDom('candle_pane','main')
+ if(!plot)return
+ if(!tag.isConnected)m.canvas.append(tag)
+ const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
+ reservePositionOffset(m,tag.offsetWidth+14)
+ const yOf=v=>m.chart.convertToPixel({value:v},{paneId:'candle_pane'})?.y
+ const y=yOf(price),h=tag.offsetHeight
+ if(!Number.isFinite(y)){tag.style.visibility='hidden';return}
+ tag.style.visibility=''
+ tag.style.right=Math.max(0,outer.right-bounds.right+6)+'px'
+ tag.style.top=(bounds.top-outer.top+Math.max(2,Math.min(bounds.height-h-2,y-h/2)))+'px'
+ // Average entry line.
+ let line=m.entryLine
+ const ey=avgEntry?yOf(avgEntry):NaN
+ if(!Number.isFinite(ey)||ey<0||ey>bounds.height){line?.remove();return}
+ if(!line){line=document.createElement('div');line.className='position-entry-line';line.innerHTML='<span></span>';m.entryLine=line}
+ if(!line.isConnected)m.canvas.append(line)
+ line.style.setProperty('--pt-side',sideColor)
+ line.style.left=(bounds.left-outer.left)+'px';line.style.width=bounds.width+'px';line.style.top=(bounds.top-outer.top+ey)+'px'
+ set(line.firstChild,uiText('均价')+' '+positionAmount.format(avgEntry))
+}
+// Keep empty space right of the last candle so the tag never covers it; restore when the position closes.
+function reservePositionOffset(m,width){
+ const ch=m.chart;if(typeof ch.setOffsetRightDistance!=='function')return
+ if(m.baseOffsetRight===undefined)m.baseOffsetRight=ch.getOffsetRightDistance?.()??80
+ const want=Math.max(m.baseOffsetRight,Math.ceil(width/10)*10)
+ if(m.offsetRightSet!==want){m.offsetRightSet=want;ch.setOffsetRightDistance(want)}
+}
+function restorePositionOffset(m){
+ if(m.baseOffsetRight===undefined||m.offsetRightSet===undefined)return
+ m.chart.setOffsetRightDistance?.(m.baseOffsetRight);m.offsetRightSet=undefined;m.lastPnl=undefined
 }
 function paintWalletMarkers(m){
  const at=charts.indexOf(m),p=state.panes[at],ch=m.chart
@@ -1356,7 +1426,7 @@ function render() {
     }
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
-    chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)})
+    chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)});chart.subscribeAction('onPaneDrag',()=>scheduleWalletMarkers(mounted))
     if(!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
     updateLayerBar(mounted);updateComparisonLegend(mounted)
     const feed = getFeed(pane)
