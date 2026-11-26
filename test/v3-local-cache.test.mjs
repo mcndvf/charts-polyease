@@ -1,0 +1,58 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createLocalHistory} from '../services/data/local-history.mjs'
+import {createLocalCacheAlertSource} from '../services/v3/local-cache-source.mjs'
+import {startV3Poll,attachV3Alerts} from '../services/v3/alerts.mjs'
+import {DatabaseSync} from 'node:sqlite'
+const M=60000,T=10*M,market=coin=>({symbol:coin,venue:'Hyperliquid',source:'Hyperliquid Info candleSnapshot (local)',currency:'USD',type:'CRYPTO_PERP',priceType:'TRADE',session:'24x7 UTC',adjustment:'none'})
+const expression={op:'gt',left:{kind:'close',period:'1m'},right:{kind:'constant',value:10}},rule={evaluationMode:'confirmed',expression}
+const bar=(i,close)=>({timestamp:i*M,closeTime:(i+1)*M-1,open:close,high:close,low:close,close,volume:1})
+test('private SQLite archive supplies observed candles with true capture time and no external fallback',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'charts-cache-source-')),database=join(dir,'history.sqlite')
+ let clock=T
+ const history=createLocalHistory({database,now:()=>clock})
+ const add=(coin,rows)=>history.add(JSON.stringify({schema:'charts.market_history.v1',market:market(coin),period:'1m',retrievedAt:clock,rows}))
+ try{
+  await add('BTC',Array.from({length:10},(_,i)=>bar(i,i+1)))
+  await add('ETH',Array.from({length:10},(_,i)=>bar(i,i+20)))
+  const source=createLocalCacheAlertSource({database,now:()=>clock})
+  const entries=await source.loadUniverse()
+  const btc=entries.find(e=>e.market.coin==='BTC')
+  const eth=entries.find(e=>e.market.coin==='ETH')
+  const loaded=await source.loader(btc,rule)
+  assert.equal(loaded.bars['1m'].at(-1).availableAt,T)
+  assert.equal(loaded.bars['1m'].at(-1).close,10)
+  const joint=await source.loader(eth,{...rule,expression:{op:'gt',left:{kind:'close',period:'5m'},right:{kind:'close',period:'5m',market:'BTC'}}})
+  assert.equal(joint.bars['5m'].at(-1).close,29)
+  assert.equal(joint.references.BTC.bars['5m'].at(-1).close,10)
+  assert.equal(joint.references.BTC.bars['5m'].at(-1).availableAt,T)
+  await assert.rejects(source.loader(eth,{...rule,expression:{op:'gt',left:{kind:'funding',maxAge:1000},right:{kind:'constant',value:0}}}),/elapsed candle rules only/)
+  clock=T+M;await source.loadUniverse()
+  await assert.rejects(source.loader(btc,rule),/stale or missing/)
+  await add('BTC',[bar(10,12)]);await source.loadUniverse()
+  assert.equal((await source.loader(btc,rule)).bars['1m'].at(-1).availableAt,clock)
+  await add('BTC',[bar(10,13)]);await source.loadUniverse()
+  await assert.rejects(source.loader(btc,rule),/conflicting/)
+ }finally{history.close();await rm(dir,{recursive:true,force:true})}
+})
+test('cache-only poller emits one event and never requests API or fires from stale data',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1)')
+ const store=attachV3Alerts(db);let clock=T,calls=0,close=10
+ const source=createLocalCacheAlertSource({database:'test-private',now:()=>clock,read:async({asOf})=>{
+  calls++;const r={...bar(asOf/M-1,close),availableAt:asOf,confirmed:true};return {coverage:{revisionConflicts:0},inputs:{bars:{'1m':[r]}}}
+ }})
+ const added=store.add(1,{rule,coins:['BTC']},T)
+ store.setEnabled(1,added.id,true,T)
+ assert.throws(()=>startV3Poll(store,{loadUniverse:source.loadUniverse}),/no implicit network fallback/)
+ const poller=startV3Poll(store,{...source,now:()=>clock,interval:1000000,marketFetcher:()=>{throw Error('Unexpected network')}})
+ try{
+  await new Promise(r=>setImmediate(r))
+  assert.equal(store.list(1).events.length,0)
+  clock+=M;close=12;await poller.poll()
+  assert.equal(store.list(1).events.length,1)
+  await poller.poll();assert.equal(store.list(1).events.length,1);assert.equal(calls,3)
+ }finally{poller.close();db.close()}
+})

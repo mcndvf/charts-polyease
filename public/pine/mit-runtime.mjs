@@ -1,0 +1,141 @@
+// Independent, bounded numeric indicator interpreter. The MIT dependency is
+// used for AST parsing only. No generated JS, eval, PineTS or network access.
+import {parse} from '@opus-aether-ai/pine-transpiler'
+import {assertExactAst} from './mit-syntax.mjs'
+const finite=Number.isFinite
+const fields=['open','high','low','close','volume']
+const fail=msg=>{throw Error(msg)}
+const name=n=>n?.type==='Identifier'?n.name:null
+const member=n=>n?.type==='MemberExpression'&&!n.computed?name(n.object)+'.'+name(n.property):null
+const callable=n=>name(n)||member(n)
+const literal=n=>n?.type==='Literal'?n.value:fail('Literal argument required')
+const numeric=x=>finite(x)?x:NaN
+const nums=(a,b)=>finite(a)&&finite(b)
+const operators={
+ '+':(a,b)=>nums(a,b)?a+b:NaN,'-':(a,b)=>nums(a,b)?a-b:NaN,'*':(a,b)=>nums(a,b)?a*b:NaN,'/':(a,b)=>nums(a,b)&&b!==0?a/b:NaN,'%':(a,b)=>nums(a,b)&&b!==0?a%b:NaN,
+ '>':(a,b)=>nums(a,b)&&a>b,'<':(a,b)=>nums(a,b)&&a<b,'>=':(a,b)=>nums(a,b)&&a>=b,'<=':(a,b)=>nums(a,b)&&a<=b,'==':(a,b)=>nums(a,b)?a===b:typeof a==='boolean'&&typeof b==='boolean'&&a===b,'!=':(a,b)=>nums(a,b)?a!==b:typeof a==='boolean'&&typeof b==='boolean'&&a!==b,
+ 'and':(a,b)=>bool(a)&&bool(b),'or':(a,b)=>bool(a)||bool(b)
+}
+function bool(v){if(typeof v!=='boolean')fail('Boolean condition required');return v}
+function period(x){if(!Number.isInteger(x)||x<1||x>500)fail('Length must be an integer between 1 and 500');return x}
+function smooth(values,n,kind){
+ const out=[],window=[];let prev=NaN
+ for(const v of values){
+  if(finite(v)){window.push(v);if(window.length>n)window.shift()
+   if(kind==='ema'&&finite(prev))prev+=(2/(n+1))*(v-prev)
+   else if(kind==='rma'&&finite(prev))prev+=(v-prev)/n
+   else if(window.length===n){
+    const mean=window.reduce((s,x)=>s+x,0)/n
+    if(['sma','rma','ema'].includes(kind))prev=mean
+    if(kind==='wma')prev=window.reduce((s,x,i)=>s+x*(i+1),0)/(n*(n+1)/2)
+    if(kind==='stdev')prev=Math.sqrt(window.reduce((s,x)=>s+(x-mean)**2,0)/n)
+   }
+  }
+  out.push(prev)
+ }
+ return out
+}
+const versionPattern=/^\/\/@version=(5|6)[ \t]*\n/
+export function evaluateMitIndicator(source,candles){
+ if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>2000)fail('Invalid input size')
+ const code=source.replace(/\r\n?/g,'\n').trimStart(),version=versionPattern.exec(code)
+ if(!version||/^\s*\/\/\s*@version\b/m.test(code.slice(version[0].length)))fail('Pine v5 or v6 required')
+ const ast=parse(code)
+ assertExactAst(code,ast)
+ if(ast?.type!=='Program'||!ast.body?.length||ast.body.length>128)fail('Invalid program')
+ const declaration=ast.body[0]?.expression
+ if(declaration?.type!=='CallExpression'||name(declaration.callee)!=='indicator'||typeof literal(declaration.arguments[0])!=='string')fail('Only indicator declarations are supported')
+ for(const arg of declaration.arguments.slice(1)){
+  if(arg.type!=='AssignmentExpression'||arg.operator!=='='||name(arg.left)!=='overlay'||typeof literal(arg.right)!=='boolean')fail('Unsupported indicator option')
+ }
+ const N=candles.length,constant=v=>Array(N).fill(v),vars=new Map()
+ for(const f of fields)vars.set(f,candles.map(r=>numeric(r[f])))
+ vars.set('hl2',candles.map(r=>(r.high+r.low)/2))
+ vars.set('hlc3',candles.map(r=>(r.high+r.low+r.close)/3))
+ vars.set('ohlc4',candles.map(r=>(r.open+r.high+r.low+r.close)/4))
+ vars.set('bar_index',candles.map((_,i)=>i))
+ let nodes=0
+ function expr(n,{stateful=true,depth=0}={}){
+  if(!n||++nodes>512||depth>32)fail('Unsupported expression complexity')
+  const child=(a,allow=stateful)=>expr(a,{stateful:allow,depth:depth+1})
+  if(n.type==='Literal'){
+   if(n.kind==='na')return constant(NaN)
+   if(typeof n.value==='number'&&finite(n.value)||typeof n.value==='boolean')return constant(n.value)
+   fail('Unsupported literal')
+  }
+  if(n.type==='Identifier'){if(!vars.has(n.name))fail('Unknown identifier: '+n.name);return vars.get(n.name)}
+  if(n.type==='MemberExpression'&&n.computed){
+   const k=literal(n.property);if(!Number.isInteger(k)||k<0||k>2000)fail('Only literal history offsets supported')
+   const a=child(n.object);return a.map((_,i)=>i>=k?a[i-k]:NaN)
+  }
+  if(n.type==='UnaryExpression'){
+   const a=child(n.argument)
+   if(n.operator==='-')return a.map(x=>-numeric(x))
+   if(n.operator==='+')return a.map(numeric)
+   if(n.operator==='not')return a.map(x=>!bool(x))
+   fail('Unsupported unary operator')
+  }
+  if(n.type==='BinaryExpression'){
+   if(!Object.hasOwn(operators,n.operator))fail('Unsupported operator')
+   const a=child(n.left),b=child(n.right,!['and','or'].includes(n.operator)&&stateful)
+   return a.map((x,i)=>operators[n.operator](x,b[i]))
+  }
+  if(n.type==='ConditionalExpression'){
+   const c=child(n.test),a=child(n.consequent,false),b=child(n.alternate,false)
+   return c.map((v,i)=>bool(v)?a[i]:b[i])
+  }
+  if(n.type!=='CallExpression')fail('Unsupported expression '+n.type)
+  const fn=callable(n.callee),args=n.arguments
+  if(['input.int','input.float','input.bool'].includes(fn)){
+   const v=literal(args[0]);if(fn==='input.bool'?typeof v!=='boolean':!finite(v)||fn==='input.int'&&!Number.isInteger(v))fail('Invalid input default')
+   const seen=new Set()
+   for(const a of args.slice(1)){
+    if(a.type==='Literal'&&typeof a.value==='string'&&!seen.has('title')){seen.add('title');continue}
+    if(a.type!=='AssignmentExpression'||a.operator!=='=')fail('Unsupported input option')
+    const k=name(a.left),x=literal(a.right)
+    if(seen.has(k)||!['title','minval','maxval','step'].includes(k)|| (k==='title'?typeof x!=='string':!finite(x)))fail('Unsupported input option')
+    seen.add(k);if(k==='minval'&&v<x||k==='maxval'&&v>x||k==='step'&&x<=0)fail('Invalid input range')
+   }
+   return constant(v)
+  }
+  if(fn==='na'&&args.length===1)return child(args[0]).map(v=>typeof v==='number'&&!finite(v))
+  if(fn==='nz'&&(args.length===1||args.length===2)){
+   const a=child(args[0]),b=args.length===2?child(args[1]):constant(0);return a.map((v,i)=>finite(v)?v:numeric(b[i]))
+  }
+  if(['math.abs','math.sqrt','math.log'].includes(fn)&&args.length===1)return child(args[0]).map(v=>Math[fn.slice(5)](numeric(v)))
+  if(!fn?.startsWith('ta.')||!stateful)fail('Unsupported or conditionally evaluated call: '+fn)
+  const kind=fn.slice(3)
+  if(['crossover','crossunder'].includes(kind)&&args.length===2){
+   const a=child(args[0]),b=child(args[1]);return a.map((x,i)=>i>0&&nums(x,b[i])&&nums(a[i-1],b[i-1])&&(kind==='crossover'?x>b[i]&&a[i-1]<=b[i-1]:x<b[i]&&a[i-1]>=b[i-1]))
+  }
+  if(!['sma','ema','rma','wma','stdev','rsi','change'].includes(kind)||args.length!==2)fail('Unsupported TA function: '+fn)
+  const a=child(args[0]),lens=child(args[1]),len=period(lens[0]);if(!lens.every(x=>x===len))fail('Dynamic length unsupported')
+  if(kind==='change')return a.map((x,i)=>i>=len&&nums(x,a[i-len])?x-a[i-len]:NaN)
+  if(kind==='rsi'){
+   // Bounded numeric subset: reject discontinuous RSI source rather than
+   // silently replacing Pine's NA-aware change semantics.
+   const first=a.findIndex(finite);if(first>=0&&a.slice(first).some(x=>!finite(x)))fail('RSI source contains internal NA')
+   const delta=a.map((x,i)=>i&&nums(x,a[i-1])?x-a[i-1]:NaN)
+   const up=smooth(delta.map(x=>Math.max(x,0)),len,'rma'),down=smooth(delta.map(x=>Math.max(-x,0)),len,'rma')
+   return up.map((x,i)=>nums(x,down[i])?down[i]===0?(x===0?NaN:100):100-100/(1+x/down[i]):NaN)
+  }
+  return smooth(a,len,kind)
+ }
+ const plots=[]
+ for(const stmt of ast.body.slice(1)){
+  if(stmt.type==='VariableDeclaration'&&stmt.kind==='let'&&!stmt.typeAnnotation){
+   const id=name(stmt.id);if(!id||vars.has(id))fail('Unsupported or duplicate declaration')
+   vars.set(id,expr(stmt.init));continue
+  }
+  const call=stmt.expression
+  if(stmt.type!=='ExpressionStatement'||call?.type!=='CallExpression'||name(call.callee)!=='plot'||call.arguments.length<1||call.arguments.length>2)fail('Only immutable variables and numeric plots are supported')
+  let title='Plot '+(plots.length+1)
+  if(call.arguments.length===2){const a=call.arguments[1];title=literal(a.type==='AssignmentExpression'&&a.operator==='='&&name(a.left)==='title'?a.right:a);if(typeof title!=='string'||title.length>120)fail('Unsupported plot title')}
+  if(plots.length>=12)fail('Too many plots')
+  const series=expr(call.arguments[0])
+  if(series.some(x=>typeof x!=='number'))fail('Numeric plots only')
+  plots.push({title,points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
+ }
+ if(!plots.length)fail('No supported plots')
+ return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified'}
+}

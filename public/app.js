@@ -2003,7 +2003,7 @@ function pineInput(m,pane,setting){
  return {rows,context:{symbol:market(pane.coin).id,interval:m.interval}}
 }
 function queuePine(m,pane){
- if(m.chart.observed||!localPineOrigin())return
+ if(m.chart.observed)return
  for(const setting of pane.pine??[]){
   if(!setting.auto||setting.mode!=='indicator')continue
   try{
@@ -2035,7 +2035,7 @@ $('pine-workspace').onclick=()=>{
  const m=charts[active],pane=state.panes[active];if(m.chart.observed)return
  const wrap=document.createElement('div'),saved=document.createElement('select'),name=document.createElement('input'),source=document.createElement('textarea'),mode=document.createElement('select'),placement=document.createElement('select'),input=document.createElement('select'),tick=document.createElement('input'),action=document.createElement('select'),auto=document.createElement('input')
  saved.add(new Option(uiText('新脚本'),''));for(const p of pane.pine??[])saved.add(new Option(p.name,p.name))
- for(const v of PINE_MODES)mode.add(new Option(v,v))
+ for(const v of PINE_MODES){const option=new Option(v,v);option.disabled=!localPineOrigin()&&v!=='indicator';mode.add(option)}
  for(const [v,t] of [['main',uiText('主图')],['separate',uiText('独立子面板')]])placement.add(new Option(t,v))
  for(const [v,t] of [['raw',uiText('原始 OHLCV')],['displayed',uiText('显示 OHLCV')]])input.add(new Option(t,v))
  for(const [v,t] of [['run',uiText('保存并运行')],['save',uiText('仅保存')],['remove',uiText('移除已保存脚本')],['report',uiText('查看最近执行报告')]])action.add(new Option(t,v))
@@ -2043,7 +2043,7 @@ $('pine-workspace').onclick=()=>{
  function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);name.value=p?.name??'Workspace SMA';source.value=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;mode.onchange()}
  saved.onchange=load;load()
  for(const [label,node] of [[uiText('已保存脚本'),saved],[uiText('操作'),action],[uiText('名称'),name],[uiText('执行模式'),mode],[uiText('绘图位置'),placement],[uiText('输入数据'),input],[uiText('显式 tickSize（可空）'),tick],[uiText('指标实时自动运行（包含形成中蜡烛）'),auto],[uiText('Pine v5/v6 源码'),source]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
- const note=document.createElement('p');note.textContent=uiText('仅限本机服务，沿用隔离 Worker、5秒截止、最多2000根连续蜡烛；自动指标可使用形成中蜡烛，手动执行和策略使用已结束蜡烛；策略仅本地模拟，结果冻结且不自动交易。仅支持现有执行器范围。');wrap.append(note)
+ const note=document.createElement('p');note.textContent=localPineOrigin()?uiText('仅限本机服务，沿用隔离 Worker、5秒截止、最多2000根连续蜡烛；自动指标可使用形成中蜡烛，手动执行和策略使用已结束蜡烛；策略仅本地模拟，结果冻结且不自动交易。仅支持现有执行器范围。'):uiText('公网支持 Pine v5/v6 数值指标子集；脚本和行情只在浏览器隔离 Worker 中计算，最多2000根蜡烛、5秒截止。策略、提醒回放、外部数据及高级语法仍不支持。');wrap.append(note)
  showDialog(uiText('主工作区 Pine'),wrap,async()=>{
   if(charts[active]!==m)return
   if(action.value==='report'){const r=(m.pineReports??[]).find(r=>r.name===saved.value)||m.pineReports?.at(-1);if(!r){notice(uiText('没有本页执行报告'));return}const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(r.result,null,2);showDialog(uiText('Pine 执行报告（非真实订单）'),pre,()=>{});return}
@@ -2055,7 +2055,7 @@ $('pine-workspace').onclick=()=>{
   try{workspaceJSON({...state,panes:state.panes.map(p=>p===pane?{...p,pine:next}:p)})}catch(e){notice(e.message,true);return}
   pane.pine=next;persist()
   if(action.value==='save'){if(setting.auto)queuePine(m,pane);notice(uiText('Pine 已保存'));return}
-  if(!localPineOrigin()){notice(uiText('Pine 脚本已保存；执行仅限本机隔离服务'),true);return}
+  if(!localPineOrigin()&&setting.mode!=='indicator'){notice(uiText('Pine 脚本已保存；该执行模式仅限本机隔离服务'),true);return}
   $('pine-workspace').disabled=true;notice(uiText('Pine 隔离执行中'))
   try{await runPanePine(m,pane,setting,true);if(setting.auto)queuePine(m,pane)}
   catch(e){notice('Pine: '+e.message,true)}

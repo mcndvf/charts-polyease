@@ -24,7 +24,7 @@ export async function archiveStability(dir,raw,{maxBytes=64*1024*1024,now=Date.n
  }finally{await unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e})}
  return {asset:p.asset,reused:false,observed:p.rows.filter(r=>r.status==='observed').length,sourceTime:p.source_generated_ms};
 }
-export async function exportPrivateHistory({database,stabilityDir,coin,period='1h',asOf=Date.now()}){
+export async function exportPrivateHistory({database,stabilityDir,coin,period='1h',asOf=Date.now(),includeStability=true,includeTimeline=true}){
  if(!['BTC','ETH','SOL','HYPE'].includes(coin)||!['1h','1m'].includes(period)||!Number.isSafeInteger(asOf)||asOf>Date.now())throw Error('Invalid history selection');
  const db=new DatabaseSync(database,{readOnly:true});
  let captures;
@@ -32,7 +32,7 @@ export async function exportPrivateHistory({database,stabilityDir,coin,period='1
  const map=new Map(),conflicts=new Set(),times=new Set();
  for(const c of captures){
   if(sha(c.raw)!==c.digest)throw Error('History integrity mismatch');
-  const p=await parseMarketFile(c.raw,asOf);times.add(c.captured);
+  const p=await parseMarketFile(c.raw,asOf);if(includeTimeline)times.add(c.captured);
   for(const b of p.rows){
    const old=map.get(b.timestamp);
    if(old){if(JSON.stringify(old.bar)!==JSON.stringify(b))conflicts.add(b.timestamp);continue}
@@ -40,9 +40,9 @@ export async function exportPrivateHistory({database,stabilityDir,coin,period='1
   }
  }
  const items=[];
- for(const name of (await readdir(stabilityDir)).filter(x=>pattern.test(x)&&x.startsWith(coin+'-'))){
+ for(const name of (includeStability?await readdir(stabilityDir):[]).filter(x=>pattern.test(x)&&x.startsWith(coin+'-'))){
   const s=await decodeStability(JSON.parse(await readFile(join(stabilityDir,name),'utf8')));
-  if(s.payload.available_from_ms<=asOf){items.push(s);times.add(s.payload.available_from_ms)}
+  if(s.payload.available_from_ms<=asOf){items.push(s);if(includeTimeline)times.add(s.payload.available_from_ms)}
  }
  const bars=[...map.values()].map(x=>({...x.bar,confirmed:true,availableAt:x.availableAt,source:'Hyperliquid locally captured elapsed candle (exchange confirmation unverified)',sourceDigest:x.sourceDigest})).sort((a,b)=>a.timestamp-b.timestamp);
  const coverage={count:bars.length,first:bars[0]?.timestamp??null,last:bars.at(-1)?.timestamp??null,missing:bars.length?(bars.at(-1).timestamp-bars[0].timestamp)/periods[period]+1-bars.length:0,revisionConflicts:conflicts.size,policy:'first observed revision; conflicts reported; no backdated availability'};

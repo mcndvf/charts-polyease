@@ -1,7 +1,8 @@
 const timeoutMs = 5_000
 export const fileBytes = 512 * 1024
 
-export function runInWorker(input, createWorker = () => new Worker('/pine/runner.js', { type: 'module' })) {
+export const localPineOrigin=()=>typeof location!=='undefined'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+export function runInWorker(input, createWorker = () => new Worker(localPineOrigin()?'/pine/runner.js':'/account/pine-mit-runner.js', { type: 'module' })) {
   return new Promise(resolve => {
     let worker
     let channel
@@ -17,7 +18,7 @@ export function runInWorker(input, createWorker = () => new Worker('/pine/runner
     }
 
     function unavailable() {
-      finish({ parse, execution: 'unavailable', error: 'The isolated Pine Worker could not complete. Use the loopback Pine server.' })
+      finish({ parse, execution: 'unavailable', error: 'The isolated Pine Worker could not complete.' })
     }
 
     try {

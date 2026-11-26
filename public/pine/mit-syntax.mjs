@@ -1,0 +1,74 @@
+// Independent full-consumption grammar for the public numeric subset.
+// The upstream parser recovers from some malformed input; never execute a
+// recovered AST. Compare structure and values, not source-position metadata.
+const fail=()=>{throw Error('Unsupported or invalid Pine subset syntax')}
+const binary=new Map([['or',1],['and',2],['==',3],['!=',3],['>',4],['<',4],['>=',4],['<=',4],['+',5],['-',5],['*',6],['/',6],['%',6]])
+const id=name=>({type:'Identifier',name})
+const lit=(value,kind)=>({type:'Literal',value,kind})
+const token=/[ \t]+|\/\/[^\n]*|\n|[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\\n]|\\["\\])*"|'(?:[^'\\\n]|\\['\\])*'|==|!=|>=|<=|[()+*/%.,?=:<>\[\]-]/gy
+function tokenize(source){
+ let pos=0;const out=[]
+ while(pos<source.length){
+  token.lastIndex=pos;const m=token.exec(source);if(!m)fail()
+  const s=m[0];pos=token.lastIndex
+  if(/^[ \t]/.test(s)||s.startsWith('//'))continue
+  out.push(s);if(out.length>4096)fail()
+ }
+ return out
+}
+export function strictSubset(source){
+ const tokens=tokenize(source),body=[];let i=0,depth=0
+ const peek=()=>tokens[i],get=()=>tokens[i++],eat=s=>peek()===s&&(++i,true),need=s=>{if(!eat(s))fail()}
+ const identifier=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(s)&&!['if','for','while','switch','var','varip','let','const','import','export','type','method','return','and','or','not','true','false','na'].includes(s)
+ function atom(){
+  const t=get()
+  if(t==='('){const x=expression();need(')');return x}
+  if(['not','+','-'].includes(t))return {type:'UnaryExpression',operator:t,argument:expression(7),prefix:true}
+  if(t==='true'||t==='false')return lit(t==='true','boolean')
+  if(t==='na'&&peek()!=='(')return lit(null,'na')
+  if(t==='na'&&peek()==='(')return id(t)
+  if(typeof t==='string'&&/^(?:\d|\.\d)/.test(t)){const n=Number(t);if(!Number.isFinite(n))fail();return lit(n,'number')}
+  if(typeof t==='string'&&/^["']/.test(t))return lit(t.slice(1,-1).replace(/\\(["'\\])/g,'$1'),'string')
+  if(identifier(t))return id(t)
+  fail()
+ }
+ function expression(min=0){
+  if(++depth>40)fail()
+  let x=atom()
+  while(true){
+   if(eat('.')){const t=get();if(!identifier(t))fail();x={type:'MemberExpression',object:x,property:id(t),computed:false};continue}
+   if(eat('[')){const p=expression();need(']');x={type:'MemberExpression',object:x,property:p,computed:true};continue}
+   if(eat('(')){
+    const args=[]
+    if(!eat(')')){
+     while(true){
+      if(identifier(peek())&&tokens[i+1]==='='){const k=id(get());need('=');args.push({type:'AssignmentExpression',operator:'=',left:k,right:expression()})}
+      else args.push(expression())
+      if(eat(')'))break
+      need(',')
+     }
+    }
+    x={type:'CallExpression',callee:x,arguments:args};continue
+   }
+   const op=peek(),precedence=binary.get(op)
+   if(precedence===undefined||precedence<min)break
+   get();x={type:'BinaryExpression',operator:op,left:x,right:expression(precedence+1)}
+  }
+  if(min===0&&eat('?')){const consequent=expression();need(':');x={type:'ConditionalExpression',test:x,consequent,alternate:expression()}}
+  depth--;return x
+ }
+ while(i<tokens.length){
+  if(eat('\n'))continue
+  if(identifier(peek())&&tokens[i+1]==='='){const name=get();need('=');body.push({type:'VariableDeclaration',id:id(name),init:expression(),kind:'let'})}
+  else body.push({type:'ExpressionStatement',expression:expression()})
+  if(i<tokens.length)need('\n')
+  if(body.length>128)fail()
+ }
+ return body
+}
+export function assertExactAst(source,ast){
+ const clean=x=>JSON.stringify(x,(k,v)=>['loc','start','end','raw'].includes(k)?undefined:v)
+ // Compare canonical key order, since the vendor parser may order keys differently.
+ const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).filter(k=>!['loc','start','end','raw'].includes(k)).sort().map(k=>[k,canonical(x[k])])):x
+ if(clean(canonical(strictSubset(source)))!==clean(canonical(ast.body)))fail()
+}

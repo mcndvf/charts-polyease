@@ -324,3 +324,20 @@ test('authenticated same-origin trade navigation produces an opaque stable daily
   assert.equal((await request('trade-handoff',{auth,headers})).headers.Location,first.headers.Location)
   for(const options of [{headers},{auth,headers:{...headers,'sec-fetch-site':'cross-site'}},{auth,headers:{...headers,'sec-purpose':'prefetch'}}]) assert.equal((await request('trade-handoff',options)).headers.Location,'https://polyease.app/?utm_source=charts')
 })
+
+test('public MIT worker is served with restrictive CSP and does not expose legacy PineTS runner',async t=>{
+ const {request}=fixture(t,{secure:true,trustedProxy:true})
+ const response=await request('/account/pine-mit-runner.js')
+ assert.equal(response.status,200)
+ assert.match(response.headers['Content-Type'],/application\/javascript/)
+ assert.equal(response.headers['Content-Security-Policy'],"default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'")
+ assert.match(response.data,/MIT License/)
+ assert.doesNotMatch(response.data,/PineTSLib|GNU AFFERO GENERAL PUBLIC LICENSE|sourceMappingURL=/)
+ assert.equal((await request('/pine/runner.js')).status,404)
+ assert.equal((await request('/pine/PineTS-LICENSE')).status,404)
+})
+
+test('private market archive cannot be enabled behind a public proxy or with a market fetcher',()=>{
+ assert.throws(()=>createAccountsHandler({origin:'https://charts.test',trustedProxy:true,database:':memory:',localCacheDatabase:'/private/history.sqlite'}),/loopback-only/)
+ assert.throws(()=>createAccountsHandler({origin:'http://127.0.0.1:8789',database:':memory:',localCacheDatabase:'/private/history.sqlite',marketFetcher:()=>{}}),/loopback-only/)
+})

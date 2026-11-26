@@ -1,5 +1,8 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "公网支持 Pine v5/v6 数值指标子集；脚本和行情只在浏览器隔离 Worker 中计算，最多2000根蜡烛、5秒截止。策略、提醒回放、外部数据及高级语法仍不支持。":["Public Pine supports a numeric v5/v6 indicator subset. Scripts and prices are computed in an isolated browser Worker (2,000 bars, five-second deadline). Strategies, alert replay, external data and advanced syntax are not supported.", "公網支援 Pine v5/v6 數值指標子集；腳本及行情只在瀏覽器隔離 Worker 中計算，最多2000根蠟燭、5秒截止。策略、提醒回放、外部資料及進階語法仍不支援。"],
+ "公网使用 MIT 许可解析器与独立数值运行时，尚非完整 TradingView Pine 兼容。":["The public runner uses an MIT-licensed parser and independent numeric runtime. Full TradingView Pine compatibility is not claimed.", "公網使用 MIT 授權解析器與獨立數值執行環境，尚非完整 TradingView Pine 相容。"],
+ "Pine 脚本已保存；该执行模式仅限本机隔离服务":["Pine script saved; this execution mode is restricted to the local isolated runner.", "Pine 腳本已儲存；該執行模式僅限本機隔離服務。"],
  "PolyEase 交易 ↗": ["Trade on PolyEase ↗", "PolyEase 交易 ↗"],
  "在 PolyEase 发现并交易预测市场": ["Discover and trade prediction markets on PolyEase", "在 PolyEase 發現並交易預測市場"],
  "在 PolyEase 交易预测市场": ["Trade prediction markets on PolyEase", "在 PolyEase 交易預測市場"],

@@ -1,6 +1,6 @@
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
-import { runInWorker, fileBytes } from './client.mjs'
+import { runInWorker, fileBytes, localPineOrigin } from './client.mjs'
 import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
 
 const byId = id => document.getElementById(id)
@@ -9,6 +9,12 @@ const status = byId('status')
 const output = byId('output')
 const download = byId('download')
 let lastReport
+if(!localPineOrigin()){
+  byId('pine-mode-note').textContent=uiText('公网支持 Pine v5/v6 数值指标子集；脚本和行情只在浏览器隔离 Worker 中计算，最多2000根蜡烛、5秒截止。策略、提醒回放、外部数据及高级语法仍不支持。')
+  byId('pine-engine-note').textContent=uiText('公网使用 MIT 许可解析器与独立数值运行时，尚非完整 TradingView Pine 兼容。')
+  for(const opt of byId('mode').options)opt.disabled=opt.value!=='indicator'
+  byId('verify-extended').hidden=true
+}
 editor.value = fixtureScript
 const sampleStrategy='//@version=6\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
 const sampleAlert='//@version=6\nindicator("Alert fixture")\nalertcondition(close > open, "Up", "Up candle")\nplot(close)'

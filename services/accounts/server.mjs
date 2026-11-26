@@ -1,6 +1,7 @@
 import {getAddress,isAddress,recoverMessageAddress} from 'viem'
 import {createSiweMessage,parseSiweMessage,generateSiweNonce} from 'viem/siwe'
 import {pineWorkerAsset} from '../pine/server.mjs'
+import {createLocalCacheAlertSource} from '../v3/local-cache-source.mjs'
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer as httpServer } from 'node:http'
@@ -103,16 +104,17 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], googleConfig={}, growthSecret="" }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, localCacheDatabase=null, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], googleConfig={}, growthSecret="" }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
+  if(localCacheDatabase&&(!localPine||marketFetcher))throw Error('Private local cache is loopback-only and cannot fall back to a market API')
   if(!Array.isArray(walletChainIds)||!walletChainIds.length||walletChainIds.some(x=>!Number.isSafeInteger(x)||x<=0))throw Error('Invalid wallet chain configuration')
   const secure = protocol === 'https:'
   const cookieName = secure ? '__Secure-charts_session' : 'charts_session'
   const google=createGoogleLogin({origin,now,...googleConfig})
   const store = openStore(database)
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
-  const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,{marketFetcher}):null
+  const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now}:{marketFetcher}):null
   const apiLimit = limiter(60_000, 4096)
   const authLimit = limiter(15 * 60_000, 4096)
   let hashing = 0
@@ -198,6 +200,11 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
       const staticPath = /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      if(req.method==='GET'&&staticPath==='/account/pine-mit-runner.js'){
+        const body=await readFile(new URL('../pine/mit-runner.bundle.js',import.meta.url))
+        res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'"})
+        return res.end(body)
+      }
       if(req.method==='GET'&&['/pine/runner.js','/pine/PineTS-LICENSE','/pine/PineTS.min.browser.js.map'].includes(staticPath)){
         if(!localPine)return failure(res,404,'not_found')
         if(staticPath!=='/pine/runner.js'){
@@ -357,7 +364,7 @@ export async function startAccounts({
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
     const secret=process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET
-    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,growthSecret:process.env.CHARTS_GROWTH_SECRET,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,growthSecret:process.env.CHARTS_GROWTH_SECRET,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, localCacheDatabase:process.env.CHARTS_V3_LOCAL_CACHE_DB||null, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     let bridge
     try{if(secret)bridge=await startNotificationBridge(v3Alerts,{secret,port:Number(process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT||8798)})}catch(e){close();throw e}

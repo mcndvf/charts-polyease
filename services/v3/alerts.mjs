@@ -173,7 +173,8 @@ export function attachV3Alerts(db){
  };
 }
 export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null}={}){
- const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{});loadUniverse??=()=>session.markets(true);loader??=(entry,rule)=>session.load(entry,rule);
+ if((loadUniverse&&!loader)||(!loadUniverse&&loader))throw Error('Provide both local data-source functions; no implicit network fallback');
+ if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
  let running=false,closed=false;
  async function poll(){
   if(running||closed)return;running=true;

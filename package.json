@@ -4,15 +4,17 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node --test",
+    "test": "node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-pine-mit.mjs --check && node --test",
     "build:workspace": "node tools/build-workspace.mjs",
-    "build:pages": "node tools/build-pages.mjs"
+    "build:pages": "node tools/build-pages.mjs",
+    "build:pine-mit": "node tools/build-pine-mit.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "AGPL-3.0-only",
   "type": "commonjs",
   "dependencies": {
+    "@opus-aether-ai/pine-transpiler": "0.4.11",
     "klinecharts": "9.8.12",
     "pinets": "0.13.1",
     "viem": "2.57.13",
