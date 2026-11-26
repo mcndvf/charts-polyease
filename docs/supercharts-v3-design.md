@@ -511,3 +511,15 @@ Resin 历史模式使用原浏览器getHistory/缓存读取显式已知市场及
 固定Resin生成器与运行器最小补丁：指标varip槽注册，barstate依据当前记录与历史区分；复用上游BarState深度状态/引用/TA/历史/绘图journal回滚，每次记录先还原上根bar提交状态并保留标量varip，恢复当前OHLCV、清除当前输出通道，执行后保留最后确认状态；独立输出逐次trace及观测时间。支持v5/v6普通var、函数局部varip、普通可变对象/数组、SMA/EMA、历史引用、绘图与barstate。暂拒绝引用类型varip、策略及跨市场的观测回放；不宣告任意复杂对象别名和完整TradingView执行等价。回放提醒只记录观测更新中的候选，once-per-bar、all及confirmed-close触发受控验证，alertcondition只记录确认记录，不实际发送。原MIT和Resin历史路径及隔离CSP、交易和真实提醒服务不改变。
 
 复验发现同名脚本切换后旧自动队列任务仍可能抢占新执行标识；修复为替换时取消旧队列及执行标识，队列执行前确认定义仍是当前配置。修复后真实主图回归通过。最终全量422/422、Resin专项15/15、原固定12个脚本12/12、PyneCore数值64/64无差异。独立Chromium实测三次记录普通var值2/2/2、varip值2/3/4；无外部连接、无提醒送达；主图原有MIT/Resin低周期、图形、跨市场、库等通过；仍有原未登录401与另一个404控制台记录。证据/tmp/pe-resin-observed-verified.log、/tmp/pe-resin-observed-browser.log、/tmp/pe-resin-observed-workspace-fixed.log、/tmp/pe-resin-observed-corpus.log、/tmp/pe-resin-observed-reference.log。测试使用明确标记的合成记录，不是公网实盘tick。仍未接入持续实时Tick源及实际收盘确认、连续会话状态、实际提醒送达；当前Hyperliquid candle报文的T只是计划结束时间，不可当作明确收盘证明。其余高级撮合、动态请求、复杂绘图及外部独立等价仍未关闭。未部署；用户原V2设计文档改动保留。
+
+### 2026-11-26 — 剩余 Pine 领域集中实施（本地候选，PARTIAL PASS）
+
+基于 bce7c94，新增显式 resin-live 主图模式：用户启动后使用既有浏览器WebSocket已接收的本标的原始蜡烛修订，冻结已结束连续预热数据，每次计算用已记录的更新重放，普通var回滚、标量/基础类型数组varip保留。无新增行情服务器转发、无额外行情订阅、无宿主生成JS执行；原MIT与历史模式不自动切换。每会话最多2048记录、2000根及512KiB，原5秒Worker截止保持；断线、超限、乱序、冲突或缺少确认的跨bar转换停止，不凭T计划结束时间推定收盘。仅会话内有效，不自动跨页面/断线续接。明确不是完整逐笔Tick流。现有Hyperliquid candle报文未提供明确finality布尔字段（https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/websocket/subscriptions），实际生产不能保证跨bar持续。受控WebSocket真实浏览器测试同根两次修订普通var=500、varip=501、close=603。无真实提醒发送/自动交易，未完成公网连续逐笔及实际通知交付。
+
+新增独立历史模式的Bar Magnifier：使用唯一显式同标的更低周期数据，所有主图bar的完整子bar组须逐项核对OHLCV（相对容差1e-8），拒绝缺失/不匹配；手算止盈止损案例粗粒度先盈利+2，实际低周期顺序先止损-2，均与各自已知路径一致。发现固定上游strategy.order组合与magnifier共同运行有偏差，拒绝该组合以及calc_on_order_fills与magnifier组合；不是完整策略撮合认证。独立历史页通过数据文件提供该上下文；主图自动发现magnifier数据尚未接入。
+
+扩展固定输入默认值的request.security、gaps_on/off及显式lookahead_off；用解析位置仅折叠确定的未重赋值顶层input默认引用，固定原稿不改写，明确拒绝变化selector及lookahead_on。Resin security_lower_tf使用明确数据集的实际已结束子bar，支持raw OHLCV/time及最多8元组字段，缺失区间为空数组；不支持任意表达式/混合高低周期请求/动态换标的，原MIT既有有界表达式可继续使用。官方数组文档明确空数组数学汇总为na（https://www.tradingview.com/pine-script-docs/language/arrays/），对固定上游array.sum空数组返回0的差异进行最小补丁。新增独立基础类型varip数组，普通变量共享引用情形明确拒绝，任意复杂UDT/Map/Matrix及别名等价仍未证明。
+
+新增动态fill颜色、逐bar背景、基础table文字及颜色显示；浏览器Canvas实测table=1、background=138、fill=138，其他原始视觉元数据仍保留警告。并非全部图形样式/生命周期等价。保留原提醒候选的原始模板与实际记录时间，未接入实际通知传输。
+
+最终全量429/429、Resin专项20/20、原12脚本12/12；PyneCore独立自有合成数据增加Highest/Lowest/Stdev/ROC，原4类保留，两引擎各64/64共128/128，容差1e-8且NA/时间一致；非官方TradingView数值及成交导出认证。Chromium独立页ICT及观测回放、安全隔离、主图原有MIT/Resin全部回归及新增画布/观测通过，仍见原有401与另一404，无页面JS异常。证据/tmp/pe-resin-batch-final-all.log、/tmp/pe-resin-batch-final-workspace.log、/tmp/pe-resin-batch-final-browser.log、/tmp/pe-resin-batch-corpus.log、/tmp/pe-resin-batch-reference.log。未部署；用户原V2文档改动保留。剩余连续真实Tick、复杂对象/动态上下文、完整撮合、全部视觉、实际实时提醒及完整独立等价尚未关闭，不能以新增专项通过替代冻结总验收。

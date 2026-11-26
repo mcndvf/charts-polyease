@@ -26,12 +26,24 @@ export function resinChartResult(result){
  }
  for(const f of viz.fills??[]){
   const a=index.get(f.a?.kind+':'+f.a?.index),b=index.get(f.b?.kind+':'+f.b?.index),c=f.color??(f.colors?.every(x=>x===f.colors[0])?f.colors[0]:null)
-  if(a===undefined||b===undefined||!color(c)){warnings.add('Unsupported fill visual');continue}
-  fills.push({a,b,color:c})
+  const dynamic=Array.isArray(f.colors)&&f.colors.length===times.length&&f.colors.every(x=>x===null||color(x))
+  if(a===undefined||b===undefined||!color(c)&&!dynamic){warnings.add('Unsupported fill visual');continue}
+  fills.push({a,b,...(dynamic?{colors:times.map((timestamp,i)=>({timestamp,color:f.colors[i]}))}:{color:c})})
  }
  for(const d of viz.drawings??[]){
   const s=d.state??{},anchor=result.data?.firstOpen,kind=d.kind,xloc=s.xloc??'bar_index'
   if(!Number.isSafeInteger(anchor)||!['bar_index','bar_time'].includes(xloc)){warnings.add('Unsupported drawing coordinates');continue}
+  if(kind==='table'){
+   const cols=s.columns,rows=s.rows,position=s.position
+   if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols*rows>128||!['top','middle','bottom'].some(y=>['left','center','right'].some(x=>position===y+'_'+x))||Object.keys(s).some(k=>!['position','columns','rows','bgcolor','frame_color','frame_width','border_color','border_width'].includes(k)&&!/^cell:\d+:\d+:(text|text_color|bgcolor)$/.test(k))){warnings.add('Unsupported table state');continue}
+   const cells=[]
+   for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+    const k='cell:'+col+':'+row,txt=s[k+':text']
+    if(typeof txt==='string'&&txt.length<=120)cells.push({row,col,text:txt,color:color(s[k+':text_color'])??'#000000',background:color(s[k+':bgcolor'])??color(s.bgcolor)??'transparent'})
+   }
+   if(cells.length)drawings.push({kind:'table',position,cols,rows,cells,merges:[],borderColor:color(s.border_color)??'transparent',borderWidth:s.border_width??0,frameColor:color(s.frame_color)??'transparent',frameWidth:s.frame_width??0})
+   continue
+  }
   let coords,extra,allowed
   if(kind==='line'){
    allowed=['x1','y1','x2','y2','xloc','extend','style','width','color']
@@ -60,6 +72,11 @@ export function resinChartResult(result){
    if(t)drawings.push({kind:'marker',timestamp:times[i],location:c.location,text:t,textColor:color(c.textcolor)??color(c.colors?.[i])??color(c.color)??'#787B86',fontSize})
   }
  }
- for(const key of ['bgcolors','barcolors','shapes','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
+ for(const bg of viz.bgcolors??[]){
+  if(bg.offset!==0||bg.forceOverlay||bg.color!==null&&!color(bg.color)||bg.colors&&(!Array.isArray(bg.colors)||bg.colors.length!==times.length||bg.colors.some(c=>c!==null&&!color(c)))){warnings.add('Unsupported background visual');continue}
+  const shades=times.flatMap((timestamp,i)=>{const c=bg.colors?bg.colors[i]:bg.color;return color(c)?[{timestamp,color:c}]:[]})
+  if(shades.length)drawings.unshift({kind:'background',shades})
+ }
+ for(const key of ['barcolors','shapes','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
  return {...result,plots,drawings,fills,chartWarnings:[...warnings],rawPlots:result.plots}
 }

@@ -24,5 +24,5 @@ def safe(v):
     return float(v) if v is not None and math.isfinite(float(v)) else None
 out = []
 for candle, plots in runner.run_iter():
-    out.append({"timestamp": candle.timestamp, **{k: safe(v) for k,v in plots.items() if k in ('SMA','EMA','RSI','WMA')}})
+    out.append({"timestamp": candle.timestamp, **{k: safe(v) for k,v in plots.items() if k in ('SMA','EMA','RSI','WMA','Highest','Lowest','Stdev','ROC')}})
 print(json.dumps(out, allow_nan=False))

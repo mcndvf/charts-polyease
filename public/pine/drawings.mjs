@@ -13,19 +13,22 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
   for(const f of fills){
    const a=new Map((plots[f.a]?.points??[]).map(p=>[p.timestamp,p.value])),b=new Map((plots[f.b]?.points??[]).map(p=>[p.timestamp,p.value]))
    let previous=null
-   ctx.fillStyle=f.color
+   const colors=f.colors?new Map(f.colors.map(x=>[x.timestamp,x.color])):null
+   ctx.fillStyle=f.color??'transparent'
    for(let i=Math.max(0,visibleRange.from-1);i<Math.min(kLineDataList.length,visibleRange.to+1);i++){
     const t=kLineDataList[i].timestamp,v=a.get(t),w=b.get(t)
     if(!Number.isFinite(v)||!Number.isFinite(w)){previous=null;continue}
     const p=point(i,v),q=point(i,w)
     if(!valid(p)||!valid(q)){previous=null;continue}
-    if(previous){
+    if(previous&&(!colors||colors.get(t))){
+     if(colors)ctx.fillStyle=colors.get(t)
      const [u,z]=previous;ctx.beginPath();ctx.moveTo(u.x,u.y);ctx.lineTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.lineTo(z.x,z.y);ctx.closePath();ctx.fill()
     }
     previous=[p,q]
    }
   }
   for(const d of drawings){
+   if(d.kind==='background'){for(const shade of d.shades){const i=indices.get(shade.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i),a=xAxis.convertToPixel(i-1),b=xAxis.convertToPixel(i+1);if(![x,a,b].every(Number.isFinite))continue;ctx.fillStyle=shade.color;ctx.fillRect((a+x)/2,0,(b-a)/2,bounding.height)}continue}
    if(d.kind==='marker'){const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i);if(!Number.isFinite(x))continue;ctx.font=(d.fontSize??12)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline=d.location==='top'?'top':'bottom';ctx.fillStyle=d.textColor;ctx.fillText(d.text,x,d.location==='top'?4:bounding.height-4);continue}
    if(d.kind==='table'){
     const width=Math.min(100,Math.floor(bounding.width/d.cols)),height=23,w=width*d.cols,h=height*d.rows
@@ -36,9 +39,10 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
      const m=d.merges.find(m=>c.col>=m.col&&c.col<=m.endCol&&c.row>=m.row&&c.row<=m.endRow)
      if(m&&(c.col!==m.col||c.row!==m.row))continue
      const cw=width*(m?m.endCol-m.col+1:1),ch=height*(m?m.endRow-m.row+1:1),cx=x+c.col*width,cy=y+c.row*height
-     ctx.fillStyle=c.background;ctx.fillRect(cx,cy,cw,ch);ctx.strokeStyle='#787B86';ctx.lineWidth=1;ctx.setLineDash([]);ctx.strokeRect(cx,cy,cw,ch)
+     ctx.fillStyle=c.background;ctx.fillRect(cx,cy,cw,ch);ctx.strokeStyle=d.borderColor??'#787B86';ctx.lineWidth=d.borderWidth??1;ctx.setLineDash([]);if(ctx.lineWidth>0&&d.borderWidth!==0)ctx.strokeRect(cx,cy,cw,ch)
      ctx.fillStyle=c.color;ctx.fillText(c.text,cx+cw/2,cy+ch/2,Math.max(1,cw-6))
     }
+    if(d.frameWidth>0){ctx.strokeStyle=d.frameColor;ctx.lineWidth=d.frameWidth;ctx.strokeRect(x,y,w,h)}
     continue
    }
    const base=indices.get(d.anchor)

@@ -54,26 +54,51 @@ function execute(input){
  const replay=updates===undefined?undefined:observedUpdates(updates,rows,baseInterval,now)
  const normalize=tf=>tf==='D'?'1D':tf
  const member=n=>n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null
- const requested=new Set()
+ const requested=new Set(),lowerRequested=new Set(),defaults=new Map(),reassigned=new Set()
+ let wantsMagnifier=false,orderFillRecalc=false,netOrder=false
+ const selectorReplacements=[];let scanningMain=true
+ const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
+ const staticString=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
+ const asts=sources.map(s=>parse(s))
+ for(const stmt of asts[0].body){const v=inputDefault(stmt.value);if(['Assignment','VarDecl'].includes(stmt.kind)&&v?.kind==='StringLiteral')defaults.set(stmt.name,{value:v.value,line:stmt.line})}
+ function mutations(n){if(!n||typeof n!=='object')return;if(n.kind==='Assignment'&&n.operator===':='||['VarDecl','Assignment'].includes(n.kind)&&defaults.has(n.name)&&!asts[0].body.includes(n)||['FuncDecl','MethodDecl'].includes(n.kind)) {if(n.name)reassigned.add(n.name);if(['FuncDecl','MethodDecl'].includes(n.kind))for(const key of defaults.keys())reassigned.add(key)};for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mutations);else if(v&&typeof v==='object')mutations(v)}
+ asts.forEach(mutations)
+ for(const key of defaults.keys())if(asts[0].body.filter(n=>['VarDecl','Assignment'].includes(n.kind)&&n.name===key).length!==1)reassigned.add(key)
  // Inspect real Pine ASTs, not substrings. Refuse selectors whose exact
  // dataset cannot be established; upstream otherwise silently reads the chart.
  function walk(n){
   if(!n||typeof n!=='object')return
-  if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!['int','float','bool','string','color'].includes(n.typeHint))stop('Observed replay supports scalar varip only')
+  if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!['int','float','bool','string','color','array<int>','array<float>','array<bool>','array<string>','array<color>'].includes(n.typeHint))stop('Observed replay supports scalar and primitive array varip only')
   const fn=member(n.callee)
+  if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&n.callee.name==='strategy'){
+   for(const k of n.kwargs){if(k.name==='use_bar_magnifier'||k.name==='calc_on_order_fills'||k.name==='calc_on_every_tick'){
+    if(k.value.kind!=='BoolLiteral'&&k.value.kind!=='BooleanLiteral')stop('Explicit boolean strategy execution option required')
+    if(k.name==='use_bar_magnifier')wantsMagnifier=k.value.value===true
+    if(k.name==='calc_on_order_fills')orderFillRecalc=k.value.value===true
+    if(k.name==='calc_on_every_tick'&&k.value.value===true)stop('Historical data cannot simulate real every-tick strategy')
+   }}
+  }
+  if(n.kind==='CallExpr'&&fn==='strategy.order')netOrder=true
   if(n.kind==='CallExpr'&&fn?.startsWith('request.')){
-   if(fn!=='request.security'||n.args.length!==3||n.kwargs.length)stop('Resin context requires request.security with three positional arguments; other requests/options unsupported')
-   const [s,t]=n.args,tf=t.kind==='StringLiteral'?t.value:undefined
-   const sym=s.kind==='StringLiteral'?s.value:member(s)==='syminfo.tickerid'?chartKey:undefined
+   if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_off'))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
+   const [s,t]=n.args,tf=staticString(t),sym=staticString(s)
    if(!sym||!Object.hasOwn(frames,tf)||Math.max(baseInterval,frames[tf])%Math.min(baseInterval,frames[tf]))stop('Resin context requires explicit static symbol and aligned timeframe')
-   requested.add(JSON.stringify([sym,normalize(tf)]))
+   for(const [node,value] of [[s,sym],[t,tf]])if(node.kind==='Identifier'){if(!scanningMain)stop('Library selectors must be literal');selectorReplacements.push({line:node.line,col:node.col,name:node.name,value})}else if(node.kind==='CallExpr')stop('Declare request input defaults as named variables')
+   if(fn==='request.security_lower_tf'){
+    const fields=n.args[2].kind==='TupleExpr'?n.args[2].elements:[n.args[2]]
+    if(n.kwargs.length||frames[tf]>=baseInterval||fields.length>8||fields.some(f=>f.kind!=='Identifier'||!['open','high','low','close','volume','time'].includes(f.name)))stop('Lower timeframe request requires aligned explicit lower feed and raw OHLCV/time fields')
+    lowerRequested.add(JSON.stringify([sym,normalize(tf)]))
+   }else requested.add(JSON.stringify([sym,normalize(tf)]))
   }
   for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
  }
- for(const s of sources)walk(parse(s))
- const result=transpile(source,opts)
+ asts.forEach((a,i)=>{scanningMain=i===0;walk(a)})
+ const lines=source.replace(/\r\n?/g,'\n').split('\n')
+ // Fold only validated immutable input references at the parsed call sites.
+ for(const r of selectorReplacements.sort((a,b)=>b.line-a.line||b.col-a.col)){const i=r.line-1,j=r.col-1,l=lines[i];if(l?.slice(j,j+r.name.length)!==r.name)stop('Static selector location mismatch');lines[i]=l.slice(0,j)+JSON.stringify(r.value)+l.slice(j+r.name.length)}
+ const result=transpile(lines.join('\n'),opts)
  if(!result.ok)stop(result.errors.join('; ').slice(0,500))
- if(replay&&(result.isStrategy||requested.size||contexts.length))stop('Observed replay currently supports indicators without external requests only')
+ if(replay&&(result.isStrategy||requested.size||lowerRequested.size||contexts.length))stop('Observed replay currently supports indicators without external requests only')
  if(replay&&updates.length*result.plotTitles.length>32768)stop('Observed plot trace exceeds limit')
  const alertWarnings=result.warnings.filter(w=>w.kind==='noop'&&['alert','alertcondition'].includes(w.name))
  const security=Object.create(null)
@@ -91,30 +116,62 @@ function execute(input){
   if(feedRows.some(r=>r.openTime%target))stop('Unaligned context bars')
   security[sym+':'+tf]={...dataOf(feedRows),timeframe:feedTimeframe,syminfo:{timezone:'UTC+0',type:'crypto'}}
  }
- const remaining=result.warnings.filter(w=>!alertWarnings.includes(w)&&!(w.name==='request.security'&&w.kind==='approximated'&&result.securityTfs.length>0))
+ if(lowerRequested.size&&rows.some(r=>r.openTime%baseInterval))stop('Unaligned lower request base bars')
+ const lowerFeeds=Object.create(null)
+ for(const key of lowerRequested){
+  const [sym,tf]=JSON.parse(key),actual=sym===chartKey||canonical&&sym===canonical[1]?symbol:sym,c=contexts.find(c=>c.symbol===actual&&c.interval===frames[tf])
+  if(!c||c.candles.some(r=>r.openTime%c.interval))stop('Missing exact lower context: '+actual+' '+tf)
+  const groups=new Map()
+  for(const r of c.candles){const t=Math.floor(r.openTime/baseInterval)*baseInterval;const g=groups.get(t)??[];g.push(r);groups.set(t,g)}
+  lowerFeeds[key]=groups
+ }
+ Context.prototype.peLower=function(sym,tf,field){
+  const key=JSON.stringify([sym,normalize(tf)]),g=lowerFeeds[key]
+  if(!g)stop('Unresolved lower timeframe request')
+  return (g.get(this.time[this.idx])??[]).map(r=>field==='time'?r.openTime:r[field])
+ }
+ const remaining=result.warnings.filter(w=>!alertWarnings.includes(w)&&!(w.name==='request.security'&&w.kind==='approximated'&&result.securityTfs.length>0)&&!(w.name==='request.security_lower_tf'&&w.kind==='approximated'&&lowerRequested.size>0))
+ if(lowerRequested.size&&requested.size)stop('Mixed higher/lower requests not certified in Resin; use separate scripts')
  if(requested.size&&!result.securityTfs.length)stop('Unresolved request context')
  if(result.isStrategy&&alertWarnings.length)stop('Strategy alert replay not supported')
  if(remaining.length)stop('Resin semantic warnings: '+remaining.map(w=>w.kind+': '+w.message).join('; ').slice(0,420))
  if(result.isStrategy&&tickSize===undefined)stop('Explicit tickSize required for Resin historical strategies')
- if(result.isStrategy&&/\buse_bar_magnifier\s*=\s*true\b/.test(source))stop('Bar magnifier requires a validated intrabar feed; not enabled in candidate')
+ // Use only complete, matching lower bars. Never fall back to chart OHLC
+ // for missing magnifier intervals. A feed must reconcile all five channels.
+ let magnifier
+ if(wantsMagnifier){
+  if(orderFillRecalc||netOrder)stop('Combined magnifier and order-fill recalculation or strategy.order not supported')
+  const matches=contexts.filter(c=>c.symbol===symbol&&c.interval<baseInterval&&baseInterval%c.interval===0)
+  if(matches.length!==1)stop('Bar magnifier requires exactly one lower same-symbol dataset')
+  const c=matches[0],n=baseInterval/c.interval,byTime=new Map(c.candles.map(r=>[r.openTime,r]))
+  const bars=[]
+  const near=(a,b)=>Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(a),Math.abs(b))
+  for(const r of rows){
+   const sub=Array.from({length:n},(_,i)=>byTime.get(r.openTime+i*c.interval))
+   if(sub.some(x=>!x)||!near(sub[0].open,r.open)||!near(sub.at(-1).close,r.close)||!near(Math.max(...sub.map(x=>x.high)),r.high)||!near(Math.min(...sub.map(x=>x.low)),r.low)||!near(sub.reduce((a,x)=>a+x.volume,0),r.volume))stop('Magnifier OHLCV mismatch or incomplete coverage')
+   bars.push(...sub)
+  }
+  magnifier=dataOf(bars)
+ }
  const limits={maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3500},data=dataOf(rows)
  if(result.varSlots.length>1024||result.plotTitles.length>64)stop('Resin output complexity limit')
  events=[];onceBar=-1
- const out=run(result,data,{limits,security,...(replay?{peUpdates:replay}:{})})
+ const out=run(result,data,{limits,security,...(magnifier?{magnifier}:{}),...(replay?{peUpdates:replay}:{})})
  if(out.warnings.length)stop('Resin data warnings: '+out.warnings.join('; ').slice(0,420))
  const viz=out.viz,plots=out.plots.map((p,i)=>({title:text(p.title)??'Plot '+(i+1),points:p.values.map((value,j)=>({timestamp:rows[j].openTime,value:number(value)}))}))
  const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','Only explicit exact historical request.security feeds; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
  if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
- if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar varip only; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
+ if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar and isolated primitive array varip; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
  if(result.isStrategy){
   // Public streaming API, with identical validated data, no host access.
-  const ctx=Context.from(result,data,{limits,security}),step=compile(result.code)(ctx)
+  const ctx=Context.from(result,data,{limits,security,...(magnifier?{magnifier}:{})}),step=compile(result.code)(ctx)
   for(let i=0;i<rows.length;i++){ctx.advance();step()}
   ctx.reportUnusedInputs()
   if(ctx.diagnostics.messages.length)stop('Resin strategy data warnings: '+ctx.diagnostics.messages.join('; ').slice(0,420))
   const s=ctx.strategy
   if(s.closedTradeRecords.length>10000||s.openTrades.length>10000)stop('Strategy result limit')
-  response.strategy={engine:'Resin '+VERSION,trades:s.closedTradeRecords.map(t=>trade(t,true)),openTrades:s.openTrades.map(t=>trade(t,false)),netProfit:number(s.realizedPnl),positionSize:number(s.posSize),pendingCounts:{entries:s.pendingEntries.length,closes:s.pendingCloses.length,exits:s.exitLegs.length,netOrder:!!s.orderPending},configuration:{initialCapital:s.initialCapital,pyramiding:s.pyramiding,commissionType:s.commissionType,commissionValue:s.commissionValue},limitations:response.limitations}
+  if(!!s.useBarMagnifier!==!!magnifier)stop('Magnifier option requires explicit validated feed')
+  response.strategy={...(magnifier?{magnifier:{rows:magnifier.close.length,coverage:'complete_reconciled'}}:{}),engine:'Resin '+VERSION,trades:s.closedTradeRecords.map(t=>trade(t,true)),openTrades:s.openTrades.map(t=>trade(t,false)),netProfit:number(s.realizedPnl),positionSize:number(s.posSize),pendingCounts:{entries:s.pendingEntries.length,closes:s.pendingCloses.length,exits:s.exitLegs.length,netOrder:!!s.orderPending},configuration:{initialCapital:s.initialCapital,pyramiding:s.pyramiding,commissionType:s.commissionType,commissionValue:s.commissionValue},limitations:response.limitations}
   const closed=response.strategy.trades,profit=closed.reduce((n,t)=>n+t.profit,0),size=response.strategy.openTrades.reduce((n,t)=>n+t.size,0)
   if(closed.some(t=>[t.entry_price,t.exit_price,t.entry_time,t.exit_time,t.size,t.commission,t.profit].some(x=>x===null))||Math.abs(profit-s.realizedPnl)>1e-7*Math.max(1,Math.abs(profit))||Math.abs(size-s.posSize)>1e-8*Math.max(1,Math.abs(size)))stop('Strategy accounting mismatch')
  }

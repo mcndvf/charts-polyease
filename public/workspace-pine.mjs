@@ -3,12 +3,12 @@ import {runInWorker} from './pine/client.mjs'
 import {drawPineVisuals} from './pine/drawings.mjs'
 import {validPineLibraries} from './pine/libraries.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
-export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay','resin-history']
+export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay','resin-history','resin-live']
 export function validPineSetting(s){
  return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','libraries'].includes(k))&&
- typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(s.mode==='resin-history'?65536:16384)&&
- (s.libraries===undefined||['indicator','advanced-strategy','resin-history'].includes(s.mode)&&validPineLibraries(s.libraries))&&
- (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&
+ typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(['resin-history','resin-live'].includes(s.mode)?65536:16384)&&
+ (s.libraries===undefined||['indicator','advanced-strategy','resin-history','resin-live'].includes(s.mode)&&validPineLibraries(s.libraries))&&
+ (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&(s.mode!=='resin-live'||s.input==='raw')&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D'}

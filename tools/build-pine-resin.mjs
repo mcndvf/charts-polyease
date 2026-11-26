@@ -30,9 +30,15 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   const varip='  // From v6 on, strategy.exit() weighs both levels'
   if(source.split(varip).length!==2)throw Error('Pinned Resin varip patch mismatch')
   source=source.replace(varip,'  if (!program.isStrategy && (program.varipSlots.length || program.varipFnVarSlots.length)) lines.push(`$.setIntrabarSlots([${program.varipSlots.join(", ")}], [${program.varipFnVarSlots.join(", ")}]);`);\n'+varip)
+  const lower='    if (builtinName === "request.security_lower_tf") {'
+  const tuple='    const reads = names.map((n, i) => `${n} = [${elemCodes[i]}]`);'
+  if(source.split(lower).length!==2||source.split(tuple).length!==2)throw Error('Pinned lower timeframe patch mismatch')
+  source=source.replace(lower,lower+'\n      const field=expr.args[2]; if(secCtx!==null||field?.kind!=="Identifier")throw new Error("Unsupported lower expression"); return `$.peLower(${genExpr(expr.args[0]!,program,funcCtx)},${genExpr(expr.args[1]!,program,funcCtx)},${JSON.stringify(field.name)})`;')
+  source=source.replace(tuple,'    const call=stmt.value as any; const reads=names.map((n,i)=>{const field=securityLowerTfTupleElems[i];if(field?.kind!=="Identifier")throw new Error("Unsupported lower tuple expression");return `${n} = $.peLower(${genExpr(call.args[0],program,funcCtx)},${genExpr(call.args[1],program,funcCtx)},${JSON.stringify(field.name)})`;});')
   return {contents:source,loader:'ts'}
  })
 }}
+const lowerSurface={name:'resin-exact-lower-feed',setup(b){b.onLoad({filter:/\/transpiler\/surface\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='name: "request.security_lower_tf",\n    use: "call",\n    tier: "stub",';if(source.split(a).length!==2)throw Error('Pinned lower surface patch mismatch');return {contents:source.replace(a,a.replace('"stub"','"approximated"')),loader:'ts'}})}}
 const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({filter:/\/analyzer\/call-expr\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),needle='ch.kind === "StringLiteral" && ch.value !== "" ? ch.value : "★"';if(source.split(needle).length!==2)throw Error('Pinned Resin char patch mismatch');return {contents:source.replace(needle,'ch.kind === "StringLiteral" ? ch.value : "★"'),loader:'ts'}})}}
 const observedReplay={name:'resin-observed-update-replay',setup(b){
  b.onLoad({filter:/\/transpiler\/analyzer\.ts$/},async({path})=>{
@@ -68,8 +74,25 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
           for (const c of ctx.plotColors) c[i]=null;
           for (const v of ctx.vizSeries) v[i]=NaN;
           barFn();
-          for (const k of ctx.intrabarVarSlots) if(ctx.vars[k]!==undefined && typeof ctx.vars[k]==="object") throw new Error("Observed replay supports scalar varip only");
-          for (const k of ctx.intrabarFnVarSlots) if(ctx.fnVars[k]!==undefined && typeof ctx.fnVars[k]==="object") throw new Error("Observed replay supports scalar varip only");
+          const persistent = new Set();
+          for (const v of [...[...ctx.intrabarVarSlots].map(k=>ctx.vars[k]),...[...ctx.intrabarFnVarSlots].map(k=>ctx.fnVars[k])]) {
+            if(v==null||typeof v!=="object")continue;
+            if(!Array.isArray(v)||v.some(x=>x!==null&&!["number","string","boolean"].includes(typeof x)))throw new Error("Observed replay supports primitive array varip only");
+            persistent.add(v);
+          }
+          const seen=new Set();
+          function checkAlias(v) {
+            if(v==null||typeof v!=="object"||seen.has(v))return;
+            if(persistent.has(v))throw new Error("Mixed rollback and varip alias unsupported");
+            seen.add(v);
+            if(ArrayBuffer.isView(v))return;
+            if(v instanceof Map){for(const [k,x] of v){checkAlias(k);checkAlias(x)}}
+            else if(v instanceof Set){for(const x of v)checkAlias(x)}
+            else for(const x of Object.values(v))checkAlias(x);
+          }
+          ctx.vars.forEach((v,k)=>{if(!ctx.intrabarVarSlots.has(k))checkAlias(v)});
+          ctx.fnVars.forEach((v,k)=>{if(!ctx.intrabarFnVarSlots.has(k))checkAlias(v)});
+          ctx.taSlots.forEach(checkAlias);
           ctx.peReplay.trace.push({bar:i,observedAt:u.observedAt,confirmed:u.confirmed,values:ctx.plots.map(p=>p.get(0))});
         }
       } finally { closeDrawingJournal(); }
@@ -79,7 +102,8 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
   return {contents:source.replace(z,code),loader:'ts'}
  })
 }}
-const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
+const emptyArraySum={name:'resin-empty-array-sum',setup(b){b.onLoad({filter:/\/runtime\/array\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='return valid === 0 && arr.length > 0 ? NaN : total;';if(source.split(a).length!==2)throw Error('Pinned array sum patch mismatch');return {contents:source.replace(a,'return valid === 0 ? NaN : total;'),loader:'ts'}})}}
+const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
 if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))

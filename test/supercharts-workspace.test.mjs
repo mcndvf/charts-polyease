@@ -192,3 +192,32 @@ test('Resin workspace discovers exact same-symbol higher and external dependenci
  assert.deepEqual(specs.map(x=>[x.coin,x.period]),[['BTC','1h'],['ETH','5m']])
  assert.throws(()=>pineContextSpecs(source.replace('"ETH"','close>open?"ETH":"BTC"'),new Set(['BTC','ETH']),'BTC',300000,{resin:true}))
 })
+
+test('live observation session uses only recorded revisions and halts on missing finality',async()=>{
+ const {createLiveObservationSession}=await import('../public/pine/live-observations.mjs')
+ const {validPineSetting}=await import('../public/workspace-pine.mjs')
+ const now=1704067261000,interval=60000,warm={timestamp:1704067200000,open:10,high:11,low:9,close:10,volume:1},bar={timestamp:1704067260000,open:11,high:12,low:11,close:12,volume:2}
+ const make=()=>createLiveObservationSession([warm,bar],{symbol:'BTC',timeframe:'1',interval,now})
+ const s=make();assert.throws(()=>s.dataset(),/Waiting/)
+ assert.equal(s.append(bar,now),true);assert.equal(s.append(bar,now+1),false)
+ assert.equal(s.append({...bar,high:13,close:13,volume:3},now+2),true)
+ assert.equal(JSON.parse(s.dataset()).updates.length,2)
+ assert.equal(s.append({...bar,timestamp:bar.timestamp+interval},bar.timestamp+interval),false)
+ assert.match(s.stopped,/Missing confirmed close/)
+ assert.throws(()=>s.dataset(),/Missing confirmed close/)
+ const explicit=make();assert.ok(explicit.append(bar,now))
+ assert.ok(explicit.append(bar,bar.timestamp+interval,true))
+ assert.ok(explicit.append({...bar,timestamp:bar.timestamp+interval},bar.timestamp+interval+1))
+ assert.equal(JSON.parse(explicit.dataset()).updates.length,3)
+ const setting={name:'Live',source:'//@version=6\nindicator("Live")\nplot(close)',mode:'resin-live',placement:'main',input:'raw'}
+ assert.ok(validPineSetting(setting));assert.equal(validPineSetting({...setting,auto:true}),false);assert.equal(validPineSetting({...setting,input:'displayed'}),false)
+})
+
+test('Resin workspace recognizes fixed input defaults and raw lower-array requests',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const known=new Set(['BTC','ETH'])
+ const a='//@version=6\nindicator("Context")\ns=input.symbol("ETH")\nt=input.timeframe("5")\nplot(request.security(s,t,close,gaps=barmerge.gaps_on,lookahead=barmerge.lookahead_off))'
+ assert.deepEqual(pineContextSpecs(a,known,'BTC',60000,{resin:true}).map(x=>[x.coin,x.period]),[['ETH','5m']])
+ const b='//@version=6\nindicator("Lower")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.size())'
+ assert.deepEqual(pineContextSpecs(b,known,'BTC',300000,{resin:true}).map(x=>[x.coin,x.period]),[['BTC','1m']])
+})

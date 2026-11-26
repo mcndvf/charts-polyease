@@ -163,7 +163,7 @@ test('observed replay rejects missing confirmation, corrections, mismatched fina
   assert.equal((await runObserved(source,{...d,updates})).execution,'not run')
  }
  assert.equal((await run(source,JSON.stringify(d))).execution,'not run')
- for(const code of ['//@version=6\nstrategy("No")\nplot(close)','//@version=6\nindicator("No")\nvarip array<float> a=array.new_float()\nplot(a.size())','//@version=6\nindicator("No")\nplot(request.security("BTC","1",close))'])assert.equal((await runObserved(code)).execution,'not run')
+ for(const code of ['//@version=6\nstrategy("No")\nplot(close)','//@version=6\nindicator("No")\nplot(request.security("BTC","1",close))'])assert.equal((await runObserved(code)).execution,'not run')
 })
 
 test('observed v5/v6 function-local varip and historical/realtime bar states remain distinct',async()=>{
@@ -173,4 +173,52 @@ test('observed v5/v6 function-local varip and historical/realtime bar states rem
   assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2,0,1,0,0],[2,3,0,1,0,0],[2,4,0,1,0,0],[3,5,0,1,0,0],[3,6,0,1,0,0]])
   assert.deepEqual(r.plots.map(p=>p.points[0].value),[1,1,1,0,1,1])
  }
+})
+
+test('observed primitive array varip survives rollback while normal arrays do not',async()=>{
+ const source='//@version=6\nindicator("Arrays")\nvarip array<float> a=array.new_float()\nvar array<float> b=array.new_float()\na.push(close)\nb.push(close)\nplot(a.size())\nplot(b.size())\nplot(a.sum())'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(x=>x.values),[[2,2,21],[3,2,33],[4,2,46],[5,3,60],[6,3,75]])
+ const alias=await runObserved('//@version=6\nindicator("Alias")\nvarip array<float> a=array.new_float()\nvar array<float> b=a\na.push(close)\nplot(b.size())')
+ assert.equal(alias.execution,'not run')
+ assert.match(alias.error,/alias/)
+})
+test('explicit magnifier feed reverses ambiguous coarse OHLC order using actual subbars',async()=>{
+ const sub=[...Array(5)].map((_,i)=>[10,10,10,10]).concat([[10,10,8,9],[9,9,6,8],[8,13,8,12],[12,12,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))
+ const rows=sub.map(([open,high,low,close],i)=>({timestamp:i*60000,open,high,low,close,volume:1}))
+ const base=[0,1,2].map(i=>{const r=rows.slice(i*5,i*5+5);return {timestamp:r[0].timestamp,open:r[0].open,high:Math.max(...r.map(x=>x.high)),low:Math.min(...r.map(x=>x.low)),close:r.at(-1).close,volume:5}})
+ const d={datasetId:'magnifier',source:'synthetic',symbol:'BTC',timeframe:'5',tickSize:.01,rows:base,contexts:[{datasetId:'sub',source:'synthetic',symbol:'BTC',timeframe:'1',rows}]}
+ // Coarse OHLC visits the closer high first; actual subbars hit the stop first.
+ const source='//@version=6\nstrategy("Magnified bracket",use_bar_magnifier=true)\nif bar_index==0\n    strategy.entry("L",strategy.long,qty=1)\n    strategy.exit("Bracket","L",stop=8,limit=12)'
+ const r=await run(source,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.equal(r.strategy.trades[0].entry_id,'L');assert.equal(r.strategy.trades[0].entry_price,10)
+ assert.equal(r.strategy.trades[0].exit_price,8);assert.equal(r.strategy.netProfit,-2)
+ const coarse=await run(source.replace('true','false'),JSON.stringify(d));assert.equal(coarse.strategy.trades[0].exit_price,12);assert.equal(coarse.strategy.netProfit,2)
+ assert.equal(r.strategy.magnifier.rows,15)
+ for(const contexts of [[],[{...d.contexts[0],rows:rows.slice(1)}],[{...d.contexts[0],rows:rows.map((r,i)=>i===0?{...r,volume:2}:r)}]])assert.equal((await run(source,JSON.stringify({...d,contexts}))).execution,'not run')
+})
+test('Resin accepts fixed input defaults and gaps_on without allowing lookahead or changing selectors',async()=>{
+ const d=JSON.parse(fixture)
+ const eth={datasetId:'eth',source:'synthetic',symbol:'ETH',timeframe:'5',rows:[0,1].map(i=>({timestamp:Math.floor(rows[0].timestamp/300000)*300000+i*300000,open:20,high:23,low:19,close:21+i,volume:5}))}
+ const source='//@version=6\nindicator("Input context")\ns=input.symbol("ETH")\nt=input.timeframe("5")\nplot(request.security(s,t,close,gaps=barmerge.gaps_on,lookahead=barmerge.lookahead_off))'
+ const result=await run(source,JSON.stringify({...d,contexts:[eth]}));assert.equal(result.execution,'passed',result.error)
+ assert.deepEqual(values(result),rows.map(r=>eth.rows.find(x=>x.timestamp+300000===r.timestamp+60000)?.close??null))
+ assert.equal((await run(source.replace('lookahead_off','lookahead_on'),JSON.stringify({...d,contexts:[eth]}))).execution,'not run')
+})
+
+test('Resin lower timeframe array and tuple uses all actual intrabars, including missing-prefix NA coverage',async()=>{
+ const rows=Array.from({length:15},(_,i)=>({timestamp:i*60000,open:10+i,high:12+i,low:9+i,close:11+i,volume:1}))
+ const d={datasetId:'b',source:'synthetic',symbol:'BTC',timeframe:'5',rows:[0,1,2].map(i=>({timestamp:i*300000,open:10+i*5,high:16+i*5,low:9+i*5,close:15+i*5,volume:5})),contexts:[{datasetId:'c',source:'synthetic',symbol:'BTC',timeframe:'1',rows:rows.slice(5)}]}
+ const src='//@version=6\nindicator("Lower")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\n[b,c]=request.security_lower_tf(syminfo.tickerid,"1",[close,volume])\nplot(a.size())\nplot(b.sum())\nplot(c.sum())'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[0,5,5]);assert.deepEqual(r.plots[1].points.map(p=>p.value),[null,90,115]);assert.deepEqual(r.plots[2].points.map(p=>p.value),[null,5,5])
+ assert.equal((await run(src.replace('"1",close','"1",ta.sma(close,2)'),JSON.stringify(d))).execution,'not run')
+})
+test('Resin maps dynamic fill, per-bar background and bounded table cells',async()=>{
+ const src='//@version=6\nindicator("Visual")\np=plot(close)\nq=plot(open)\nfill(p,q,close>open?color.green:color.red)\nbgcolor(close>open?color.new(color.blue,80):na)\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    table.cell(t,0,0,"Table A",text_color=color.white,bgcolor=color.blue)'
+ const r=await run(src);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),chart=resinChartResult(r)
+ assert.equal(chart.fills[0].colors.length,rows.length)
+ assert.equal(chart.drawings.find(x=>x.kind==='background').shades.length,rows.filter(x=>x.close>x.open).length)
+ assert.equal(chart.drawings.find(x=>x.kind==='table').cells[0].text,'Table A')
 })
