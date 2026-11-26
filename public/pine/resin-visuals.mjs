@@ -86,11 +86,15 @@ export function resinChartResult(result){
   drawings.push({kind,anchor,xloc,coords,...extra})
  }
  for(const c of viz.chars??[]){
-  if(!['top','bottom'].includes(c.location)||c.offset!==0||c.forceOverlay||!Array.isArray(c.condition)||c.condition.length!==times.length||typeof c.char!=='string'||c.char.length>8||c.text!==null&&(typeof c.text!=='string'||c.text.length>120)){warnings.add('Raw char visual not rendered');continue}
+  if(!['top','bottom','abovebar','belowbar','absolute'].includes(c.location)||c.offset!==0||c.forceOverlay||!Array.isArray(c.condition)||c.condition.length!==times.length||typeof c.char!=='string'||c.char.length>8||c.text!==null&&(typeof c.text!=='string'||c.text.length>120)){warnings.add('Raw char visual not rendered');continue}
   const fontSize=sizes[c.size??'normal']??12
   for(let i=0;i<times.length;i++)if(c.condition[i]){
-   const t=(c.char+(c.text?' '+c.text:'')).trim()
-   if(t)drawings.push({kind:'marker',timestamp:times[i],location:c.location,text:t,textColor:color(c.textcolor)??color(c.colors?.[i])??color(c.color)??'#787B86',fontSize})
+   const value=c.location==='absolute'?c.values?.[i]:undefined,fg=c.colors?color(c.colors[i]):color(c.color)??'#787B86'
+   if(c.location==='absolute'&&!finite(value)||!fg)continue
+   if(['top','bottom'].includes(c.location)){
+    const t=(c.char+(c.text?' '+c.text:'')).trim()
+    if(t)drawings.push({kind:'marker',timestamp:times[i],location:c.location,text:t,textColor:color(c.textcolor)??fg,fontSize})
+   }else drawings.push({kind:'shape',timestamp:times[i],location:c.location,value,glyph:c.char,text:c.text??'',color:fg,textColor:color(c.textcolor)??fg,fontSize})
   }
  }
  for(const bg of viz.bgcolors??[]){
@@ -107,6 +111,31 @@ export function resinChartResult(result){
    drawings.push({kind:'shape',timestamp:times[i],location:m.location,value,glyph:shapeGlyphs[m.style],text:m.text??'',color:c,textColor:color(m.textcolor)??c,fontSize:sizes[m.size??'normal']??12})
   }
  }
- for(const key of ['barcolors','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
+ for(const a of viz.arrows??[]){
+  if(a.offset!==0||a.forceOverlay||!Array.isArray(a.values)||a.values.length!==times.length||!Number.isInteger(a.minheight)||!Number.isInteger(a.maxheight)||a.minheight<1||a.maxheight<a.minheight||a.maxheight>200||a.colorup!==null&&!color(a.colorup)||a.colordown!==null&&!color(a.colordown)){warnings.add('Unsupported arrow visual');continue}
+  const max=Math.max(0,...a.values.filter(finite).map(Math.abs))
+  if(!max)continue
+  warnings.add('Arrow height uses local proportional scaling; TradingView pixel parity unverified')
+  for(const [i,value] of a.values.entries())if(finite(value)&&value!==0)drawings.push({kind:'arrow',timestamp:times[i],up:value>0,height:a.minheight+(a.maxheight-a.minheight)*Math.abs(value)/max,color:value>0?color(a.colorup)??'#4CAF50':color(a.colordown)??'#FF5252'})
+ }
+ for(const [kind,series] of [['candles',viz.candles??[]],['plotbars',viz.plotbars??[]]])for(const [j,p] of series.entries()){
+  const channels=[p.open,p.high,p.low,p.close]
+  if(p.forceOverlay||channels.some(x=>!Array.isArray(x)||x.length!==times.length)||p.colors&&(!Array.isArray(p.colors)||p.colors.length!==times.length||p.colors.some(x=>x!==null&&!color(x)))||[p.color,p.wickcolor,p.bordercolor].some(x=>x!==null&&!color(x))){warnings.add('Unsupported '+kind+' visual');continue}
+  const bars=[]
+  for(let i=0;i<times.length;i++){
+   const [o,h,l,c]=channels.map(x=>x[i])
+   if(![o,h,l,c].every(finite))continue
+   const fill=p.colors?color(p.colors[i]):color(p.color)
+   if(!fill&&!color(p.wickcolor)&&!color(p.bordercolor))continue
+   bars.push({timestamp:times[i],open:o,high:Math.max(o,h,l,c),low:Math.min(o,h,l,c),close:c,color:fill??'transparent',wickColor:color(p.wickcolor)??fill??'transparent',borderColor:color(p.bordercolor)??fill??'transparent'})
+  }
+  if(bars.length){
+   drawings.push({kind:'price-series',style:kind==='candles'?'candle':'ohlc',bars})
+   // Transparent native range carriers let the separate pane scale to the
+   // actual custom high/low values without displaying false numeric lines.
+   for(const field of ['high','low'])plots.push({title:(p.title??kind+' '+(j+1))+' '+field,visual:{color:'transparent',size:1},rangeCarrier:true,points:bars.map(b=>({timestamp:b.timestamp,value:b[field]}))})
+  }
+ }
+ if(viz.barcolors?.length)warnings.add('Native barcolor not rendered: requires original chart candle styling')
  return {...result,plots,drawings,fills,chartWarnings:[...warnings],rawPlots:result.plots}
 }

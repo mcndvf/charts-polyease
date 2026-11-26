@@ -59,6 +59,26 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
   }
   for(const d of drawings){
    if(d.kind==='background'){for(const shade of d.shades){const i=indices.get(shade.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i),a=xAxis.convertToPixel(i-1),b=xAxis.convertToPixel(i+1);if(![x,a,b].every(Number.isFinite))continue;ctx.fillStyle=shade.color;ctx.fillRect((a+x)/2,0,(b-a)/2,bounding.height)}continue}
+   if(d.kind==='price-series'){
+    for(const r of d.bars){
+     const i=indices.get(r.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue
+     const x=xAxis.convertToPixel(i),o=yAxis.convertToPixel(r.open),h=yAxis.convertToPixel(r.high),l=yAxis.convertToPixel(r.low),c=yAxis.convertToPixel(r.close),next=xAxis.convertToPixel(i+1)
+     if(![x,o,h,l,c,next].every(Number.isFinite))continue
+     const w=Math.max(1,Math.min(40,Math.abs(next-x)*.65))
+     ctx.lineWidth=1;ctx.setLineDash([]);ctx.strokeStyle=d.style==='candle'?r.wickColor:r.color;ctx.beginPath();ctx.moveTo(x,h);ctx.lineTo(x,l)
+     if(d.style==='ohlc'){ctx.moveTo(x-w/2,o);ctx.lineTo(x,o);ctx.moveTo(x,c);ctx.lineTo(x+w/2,c)}
+     ctx.stroke()
+     if(d.style==='candle'){ctx.fillStyle=r.color;ctx.fillRect(x-w/2,Math.min(o,c),w,Math.max(1,Math.abs(c-o)));ctx.strokeStyle=r.borderColor;ctx.strokeRect(x-w/2,Math.min(o,c),w,Math.max(1,Math.abs(c-o)))}
+    }
+    continue
+   }
+   if(d.kind==='arrow'){
+    const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue
+    const row=kLineDataList[i],x=xAxis.convertToPixel(i),tip=yAxis.convertToPixel(d.up?row.low:row.high)+(d.up?3:-3),tail=tip+(d.up?d.height:-d.height),head=Math.min(6,d.height/2)
+    if(![x,tip,tail].every(Number.isFinite))continue
+    ctx.fillStyle=d.color;ctx.strokeStyle=d.color;ctx.lineWidth=1;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x,tail);ctx.lineTo(x,tip);ctx.stroke()
+    ctx.beginPath();ctx.moveTo(x,tip);ctx.lineTo(x-head/2,tip+(d.up?head:-head));ctx.lineTo(x+head/2,tip+(d.up?head:-head));ctx.closePath();ctx.fill();continue
+   }
    if(d.kind==='shape'){
     const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue
     const x=xAxis.convertToPixel(i),row=kLineDataList[i],font=d.fontSize??12,y=d.location==='top'?font:d.location==='bottom'?bounding.height-font:d.location==='abovebar'?yAxis.convertToPixel(row.high)-font:d.location==='belowbar'?yAxis.convertToPixel(row.low)+font:yAxis.convertToPixel(d.value)

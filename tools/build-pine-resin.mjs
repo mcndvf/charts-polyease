@@ -1,3 +1,4 @@
+import {expandDynamicInheritance} from '../services/pine/resin-dynamic-inherit.mjs'
 import {build} from 'esbuild'
 import {patchDrawings,patchDrawingRT} from './resin-drawings-patch.mjs'
 import {patchMagnifiedStrategy,patchMagnifiedContext} from './resin-magnified-recalc-patch.mjs'
@@ -130,7 +131,7 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
           const seen=new Set();
           function checkAlias(v) {
             if(v==null||typeof v!=="object"||seen.has(v))return;
-            if(persistent.has(v))throw new Error("Mixed rollback and varip alias unsupported");
+            if(persistent.has(v)){if(!state.peStableMixedAlias(v))throw new Error("Mixed rollback and varip alias unsupported");ctx.peReplay.mixedAlias=true;return;}
             seen.add(v);
             if(ArrayBuffer.isView(v))return;
             if(v instanceof Map){for(const [k,x] of v){checkAlias(k);checkAlias(x)}}
@@ -171,6 +172,13 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   const validate='  // Puts the saved state back; the drawings'
   if(source.split(validate).length!==2)throw Error('Pinned UDT binding validation mismatch')
   source=source.replace(validate,`  private peNewUdtSnapshots=new Map<object,Saved>();
+  private pePersistentRoots=new Set<unknown>();
+  peStableMixedAlias(v:unknown):boolean{
+    if(!this.pePersistentRoots.has(v)||!(Array.isArray(v)||v instanceof Map))return false;
+    return this.vars.some((s,i)=>!this.ctx.intrabarVarSlots.has(i)&&s instanceof Saved&&s.obj===v&&this.ctx.vars[i]===v) ||
+      this.fnVars.some((s,i)=>!this.ctx.intrabarFnVarSlots.has(i)&&s instanceof Saved&&s.obj===v&&this.ctx.fnVars[i]===v);
+  }
+
   peCheckUdtBindings():void{
     const seen=new Map<object,Saved>();
     // Existing objects keep their original bar-start snapshots. Merge new
@@ -201,7 +209,7 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   source=source.replace('if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number];','if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number]; else if(this.vars[i] instanceof Saved)restore(this.vars[i],done);').replace('if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number];','if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number]; else if(this.fnVars[i] instanceof Saved)restore(this.fnVars[i],done);')
   const birth='    openDrawingJournal(ctx.drawingLog);'
   if(source.split(birth).length!==2)throw Error('Pinned UDT birth capture mismatch')
-  source=source.replace(birth,'    if((ctx as any).peReplay)(globalThis as any).__peCaptureUdtBirth=(o:object)=>save(o,new Map());\n'+birth)
+  source=source.replace(birth,'    if((ctx as any).peReplay){(globalThis as any).__peCaptureUdtBirth=(o:object)=>save(o,new Map()); for(const i of ctx.intrabarVarSlots)this.pePersistentRoots.add(ctx.vars[i]);for(const i of ctx.intrabarFnVarSlots)this.pePersistentRoots.add(ctx.fnVars[i]);}\n'+birth)
   const ta='    for (const s of this.taSlots) restore(s, done);'
   if(source.split(ta).length!==2)throw Error('Pinned UDT birth rollback mismatch')
   source=source.replace(ta,ta+'\n    for(const s of this.peNewUdtSnapshots.values())restore(s,done);')
@@ -229,7 +237,7 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
    }
    return n;
   };
-  script=expand(script);
+  script=expand((${expandDynamicInheritance.toString()})(script));
 `;
  return {contents:source.replace(a,rewrite+a),loader:'ts'}
 })}}
@@ -245,7 +253,7 @@ const pointFields={name:'resin-chart-point-fields',setup(b){b.onLoad({filter:/\/
  return {contents:source.replace(a,'    if(!["time","index","price"].includes(stmt.field))prog.errors.push("Invalid chart.point field");'),loader:'ts'}
 })}}
 const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
-if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
+if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','services/pine/resin-dynamic-inherit.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))
 if(!license.includes('Apache License')||!license.includes('Version 2.0'))throw Error('Resin license mismatch')

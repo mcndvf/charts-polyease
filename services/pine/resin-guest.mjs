@@ -1,3 +1,4 @@
+import {expandDynamicInheritance} from './resin-dynamic-inherit.mjs'
 // Executed only inside a fresh QuickJS guest, never in the host browser.
 import {transpile,run,Context,compile,VERSION,parse} from '@nullarch/resin'
 import {lowerExpression} from './resin-lower-expression.mjs'
@@ -83,41 +84,20 @@ function execute(input){
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
  const staticString=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
  const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
- // In nested calls, empty selectors and context built-ins inherit the
- // enclosing request, not the main chart. Resolve only explicit parents
- // before compilation; dynamic parents are still rejected by checkNested.
- const inheritedEdits=[]
- function inherit(n,parent=null){
-  if(!n||typeof n!=='object')return
-  if(n.kind==='CallExpr'&&member(n.callee)==='request.security'&&n.args.length===3){
-   const literal=(node,kind)=>{
-    const inherited=node.kind==='StringLiteral'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period')
-    if(parent&&inherited){
-     const value=parent[kind]
-     if(!value)stop('Inherited nested selector requires explicit outer context')
-     const line=node.kind==='DotAccess'?node.obj.line:node.line,col=node.kind==='DotAccess'?node.obj.col:node.col
-     const pattern=node.kind==='StringLiteral'?/^(?:""|'')/:kind==='symbol'?/^syminfo[ \t]*\.[ \t]*tickerid\b/:/^timeframe[ \t]*\.[ \t]*period\b/
-     inheritedEdits.push({line,col,pattern,value});return value
-    }
-    return node.kind==='StringLiteral'&&node.value?node.value:null
-   }
-   const ctx={symbol:literal(n.args[0],'symbol'),timeframe:literal(n.args[1],'timeframe')}
-   inherit(n.args[2],ctx)
-   return
+ // Use the same AST transformation in validation and compilation. Preserve
+ // dynamic-request and pure-condition gates before expanding branch selectors.
+ const asts=sources.map((s,i)=>expandDynamicInheritance(parse(s),n=>{
+  if(i!==0||!/^\s*\/\/@version\s*=\s*6\b/m.test(source)||/dynamic_requests\s*=\s*false/.test(source))stop('Dynamic inheritance requires v6 dynamic requests')
+  const check=x=>{if(x.kind==='TernaryOp'){lowerExpression(x.condition);check(x.trueExpr);check(x.falseExpr)}}
+  n.args.slice(0,2).forEach(check)
+  const pure=x=>{
+   if(!x||typeof x!=='object')return x
+   if(x.kind==='CallExpr'&&member(x.callee)==='request.security'){lowerExpression(pure(x.args[2]));return {kind:'NumberLiteral',value:0}}
+   if(Array.isArray(x))return x.map(pure)
+   return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,pure(v)]))
   }
-  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>inherit(x,parent));else if(v&&typeof v==='object')inherit(v,parent)
- }
- inherit(parse(source))
- if(inheritedEdits.length){
-  const lines=source.replace(/\r\n?/g,'\n').split('\n')
-  for(const e of inheritedEdits.sort((a,b)=>b.line-a.line||b.col-a.col)){
-   const i=e.line-1,j=e.col-1,l=lines[i],token=l?.slice(j).match(e.pattern)?.[0]
-   if(!token)stop('Inherited nested selector source mismatch')
-   lines[i]=l.slice(0,j)+JSON.stringify(e.value)+l.slice(j+token.length)
-  }
-  source=lines.join('\n');sources[0]=source
- }
- const asts=sources.map(s=>parse(s))
+  lowerExpression(pure(n.args[2]))
+ }))
  const typeDecls=asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'))
  const supportedUDTs=new Set(typeDecls.map(n=>n.name))
  // Greatest fixed point: ordinary recursive fields may form cycles, but
@@ -200,7 +180,7 @@ function execute(input){
  asts.forEach((a,i)=>{scanningMain=i===0;walk(a)})
  // Nested requests have a different clock and symbol identity from the chart.
  // Certify explicit finite nested requests on their actual consumer clock.
- // Inherited selectors were resolved earlier; dynamic inner selectors remain rejected.
+ // Inherited selectors were resolved earlier on the enclosing context.
  const descendingPairs=[]
  const nestedRequest=n=>n?.kind==='CallExpr'&&['request.security','request.security_lower_tf'].includes(member(n.callee))
  function checkNested(n,parents=[]){
@@ -209,7 +189,6 @@ function execute(input){
    if(parents.length){
     const chain=[...parents,n]
     if(chain.length>4||chain.some(r=>member(r.callee)!=='request.security'))stop('Nested context requires security selectors')
-    if(chain.slice(1).some(r=>r.args.slice(0,2).some(n=>n.kind==='TernaryOp')))stop('Nested dynamic inner selectors not certified')
     const leaves=(n,depth=0)=>{
      if(depth>6)stop('Nested selector complexity limit')
      if(n.kind==='StringLiteral'&&n.value)return [n.value]
@@ -240,7 +219,7 @@ function execute(input){
 
  const lines=source.replace(/\r\n?/g,'\n').split('\n')
  // Fold only validated immutable input references at the parsed call sites.
- for(const r of selectorReplacements.sort((a,b)=>b.line-a.line||b.col-a.col)){const i=r.line-1,j=r.col-1,l=lines[i];if(l?.slice(j,j+r.name.length)!==r.name)stop('Static selector location mismatch');lines[i]=l.slice(0,j)+JSON.stringify(r.value)+l.slice(j+r.name.length)}
+ for(const r of [...new Map(selectorReplacements.map(r=>[r.line+':'+r.col,r])).values()].sort((a,b)=>b.line-a.line||b.col-a.col)){const i=r.line-1,j=r.col-1,l=lines[i];if(l?.slice(j,j+r.name.length)!==r.name)stop('Static selector location mismatch');lines[i]=l.slice(0,j)+JSON.stringify(r.value)+l.slice(j+r.name.length)}
  const result=transpile(lines.join('\n'),opts)
  if(!result.ok)stop(result.errors.join('; ').slice(0,500))
  // Use the actual compiled options to detect positional or constant aliases;
@@ -323,7 +302,7 @@ function execute(input){
  let magnifier
  if(wantsMagnifier){
   if(orderFillRecalc){
-   // Certified subset: market entry/close and fixed bracket exits. Reject
+   // Certified subset: market or stop entry/market close and fixed bracket exits. Reject
    // unverified order types, risk callbacks, external or intrabar-volume use.
    if(libraries.length||requested.size||lowerRequested.size)stop('Magnified fill recalculation requires a self-contained strategy')
    const fullName=n=>n?.kind==='Identifier'?n.name:n?.kind==='DotAccess'?fullName(n.obj)+'.'+n.attr:''
@@ -333,7 +312,7 @@ function execute(input){
     if(name==='volume'||['ta.vwap','ta.vwma','ta.obv','ta.mfi','ta.pvt','ta.accdist','ta.nvi','ta.pvi','ta.wad','ta.wvad','ta.iii'].includes(name))stop('Magnified fill recalculation has no exact intrabar volume')
     if(n.kind==='CallExpr'&&fn?.startsWith('strategy.')){
      if(!['strategy.entry','strategy.close','strategy.close_all','strategy.exit','strategy.cancel','strategy.cancel_all'].includes(fn))stop('Unsupported magnified fill-recalculation order')
-     if(fn==='strategy.entry'&&(n.args.length>3||n.kwargs.some(k=>!['id','direction','qty','comment'].includes(k.name))))stop('Magnified fill recalculation supports market entry only')
+     if(fn==='strategy.entry'&&(n.args.length>3||n.kwargs.some(k=>!['id','direction','qty','comment','stop'].includes(k.name))))stop('Unsupported magnified fill-recalculation entry options')
      if(fn==='strategy.exit'&&(n.args.length>2||n.kwargs.some(k=>!['id','from_entry','qty','qty_percent','stop','limit','profit','loss','comment'].includes(k.name))))stop('Magnified fill recalculation supports fixed bracket exits only')
      if(n.kwargs.some(k=>k.name==='immediately'))stop('Immediate close with magnified recalculation is unverified')
     }
@@ -363,7 +342,7 @@ function execute(input){
  const viz=out.viz,plots=out.plots.map((p,i)=>({title:text(p.title)??'Plot '+(i+1),points:p.values.map((value,j)=>({timestamp:rows[j].openTime,value:number(value)}))}))
  const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','Only explicit exact historical request.security feeds; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
  if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,conditions:[...conditions.values()],delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
- if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar/primitive collection and existing UDT binding varip; primitive or primitive-collection UDT field varip; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
+ if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar/primitive collection and existing UDT binding varip; primitive or primitive-collection UDT field varip; indicators without external requests','Independent numerical parity unverified'];if(replay.mixedAlias)response.limitations.push('Stable shared ordinary/varip collection: ordinary object snapshot wins, PyneCore candidate semantics; TradingView parity unverified');if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
  if(result.isStrategy){
   // Public streaming API, with identical validated data, no host access.
   const ctx=Context.from(result,data,{limits,security,...(magnifier?{magnifier}:{})}),step=compile(result.code)(ctx)

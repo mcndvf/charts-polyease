@@ -82,6 +82,16 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   assert.equal(descending.execution,'passed',descending.error)
   assert.deepEqual(descending.plots[0].points.map(p=>p.value),[...Array(14).fill(null),...Array(15).fill(13),26])
   console.log('CHROMIUM_RESIN_DESCENDING_CONTEXT_PASS',JSON.stringify({points:30,last:26}))
+  const dynamic=await page.evaluate(async t=>{
+   const make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+   const d={...make('BTC',60000,Array(30).fill(999)),contexts:[make('ETH',300000,[10,11,12,13,14,15]),make('SOL',300000,[20,21,22,23,24,25]),make('ETH',900000,[100,200]),make('SOL',900000,[1000,2000])]}
+   const source='//@version=6\nindicator("Dynamic inherited")\nplot(request.security(bar_index%2==0?"ETH":"SOL","5",request.security(syminfo.tickerid,"15",close)+close))'
+   return await new Promise((resolve,reject)=>{const w=new Worker('/account/pine-resin-runner.js',{type:'module'}),ch=new MessageChannel(),timer=setTimeout(()=>{w.terminate();reject(Error('timeout'))},5000);w.onerror=e=>{clearTimeout(timer);w.terminate();reject(Error(e.message))};ch.port1.onmessage=({data})=>{if(data.type==='result'){clearTimeout(timer);w.terminate();ch.port1.close();resolve(data.result)}};w.postMessage({source,dataset:JSON.stringify(d),mode:'resin-history'},[ch.port2])})
+  },t)
+  assert.equal(dynamic.execution,'passed',dynamic.error)
+  assert.deepEqual(dynamic.plots[0].points.map(p=>p.value),Array.from({length:30},(_,i)=>{const j=Math.floor((i+1)/5)-1,k=Math.floor((i+1)/15)-1;return k<0?null:(i%2===0?[10,11,12,13,14,15]:[20,21,22,23,24,25])[j]+(i%2===0?[100,200]:[1000,2000])[k]}))
+  console.log('CHROMIUM_RESIN_DYNAMIC_INHERITED_PASS',JSON.stringify({points:30,last:2025}))
+
 
 
   assert.deepEqual(errors,[])

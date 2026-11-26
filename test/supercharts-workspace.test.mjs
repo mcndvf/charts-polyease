@@ -257,3 +257,11 @@ test('Resin inherited nested requests discover the enclosing market and timefram
  const src='//@version=6\nindicator("Nested")\nplot(request.security("ETH","5",request.security(syminfo.tickerid,"15",close)+request.security("",timeframe.period,close)))'
  assert.deepEqual(pineContextSpecs(src,new Set(['BTC','ETH']),'BTC',60000,{resin:true}).map(x=>[x.coin,x.period]),[['ETH','5m'],['ETH','15m']])
 })
+
+test('Resin discovers finite dynamic inherited parent feeds without using the chart as a substitute',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const source='//@version=6\nindicator("Dynamic inherited")\nplot(request.security(bar_index%2==0?"ETH":"SOL","5",request.security(syminfo.tickerid,"15",close)+close))'
+ const specs=pineContextSpecs(source,new Set(['BTC','ETH','SOL']),'BTC',60000,{resin:true})
+ assert.deepEqual(specs.map(x=>x.coin+':'+x.period).sort(),['ETH:15m','ETH:5m','SOL:15m','SOL:5m'])
+ assert.throws(()=>pineContextSpecs(source,new Set(['BTC','ETH']),'BTC',60000,{resin:true}),/unavailable/)
+})

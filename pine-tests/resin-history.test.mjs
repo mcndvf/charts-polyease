@@ -180,8 +180,11 @@ test('observed primitive array varip survives rollback while normal arrays do no
  const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
  assert.deepEqual(r.observedReplay.trace.map(x=>x.values),[[2,2,21],[3,2,33],[4,2,46],[5,3,60],[6,3,75]])
  const alias=await runObserved('//@version=6\nindicator("Alias")\nvarip array<float> a=array.new_float()\nvar array<float> b=a\na.push(close)\nplot(b.size())')
- assert.equal(alias.execution,'not run')
- assert.match(alias.error,/alias/)
+ assert.equal(alias.execution,'passed',alias.error)
+ assert.deepEqual(alias.observedReplay.trace.map(x=>x.values[0]),[2,2,2,3,3])
+ assert.ok(alias.limitations.some(x=>x.includes('ordinary object snapshot wins')))
+ const newAlias=await runObserved('//@version=6\nindicator("New alias")\nvarip array<float> a=array.new_float()\nvar array<float> b=array.new_float()\nif barstate.isrealtime\n    b:=a\na.push(close)\nplot(b.size())')
+ assert.equal(newAlias.execution,'not run');assert.match(newAlias.error,/alias/)
 })
 test('explicit magnifier feed reverses ambiguous coarse OHLC order using actual subbars',async()=>{
  const sub=[...Array(5)].map((_,i)=>[10,10,10,10]).concat([[10,10,8,9],[9,9,6,8],[8,13,8,12],[12,12,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))
@@ -334,7 +337,7 @@ test('magnifier and fill recalculation place bracket immediately after market en
  assert.deepEqual(values(r),[1,2,3]);assert.ok(r.plots[1].points[1].value>2)
  const causal=await run(src.replace('stop=strategy.position_avg_price-2','stop=high>12?strategy.position_avg_price-3:strategy.position_avg_price-2'),JSON.stringify(d))
  assert.equal(causal.execution,'passed',causal.error);assert.equal(causal.strategy.trades[0].exit_price,8)
- for(const unsupported of [src.replace('qty=1','qty=1,limit=10'),src.replace('limit=strategy.position_avg_price+2','trail_points=2,trail_offset=1'),src+'\nplot(volume)'])assert.equal((await run(unsupported,JSON.stringify(d))).execution,'not run')
+ for(const unsupported of [src.replace('qty=1','qty=1,limit=10,stop=11'),src.replace('limit=strategy.position_avg_price+2','trail_points=2,trail_offset=1'),src+'\nplot(volume)'])assert.equal((await run(unsupported,JSON.stringify(d))).execution,'not run')
 
  const no=await run(src.replace('calc_on_order_fills=true','calc_on_order_fills=false'),JSON.stringify(d));assert.equal(no.execution,'passed',no.error);assert.equal(no.strategy.trades.length,0)
 })
@@ -438,4 +441,49 @@ test('finite dynamic outer nested request chooses explicit independent target an
  assert.deepEqual(values(r),expected)
  assert.equal((await run(src,JSON.stringify({...d,contexts:[eth,inner]}))).execution,'not run')
  const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
+})
+
+test('nested dynamic inner selector evaluates on the outer timeframe rather than chart clock',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array(45).fill(999)),outer=make('ETH',300000,Array.from({length:9},(_,i)=>10+i)),btc=make('BTC',900000,[100,200,300]),sol=make('SOL',900000,[1000,2000,3000])
+ const d={...base,contexts:[outer,btc,sol]},src='//@version=6\nindicator("Dynamic inner")\nplot(request.security("ETH","5",request.security(bar_index%2==0?"BTC":"SOL","15",close)+close))'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ const expected=base.rows.map((_,i)=>{const j=Math.floor((i+1)/5)-1,k=Math.floor((j+1)/3)-1;return k<0?null:(j%2===0?btc:sol).rows[k].close+outer.rows[j].close})
+ assert.deepEqual(values(r),expected)
+ const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[outer,btc]}))).execution,'not run')
+})
+
+test('finite dynamic parent resolves inherited child market per selected branch',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array(30).fill(999)),eth=make('ETH',300000,[10,11,12,13,14,15]),sol=make('SOL',300000,[20,21,22,23,24,25]),eth15=make('ETH',900000,[100,200]),sol15=make('SOL',900000,[1000,2000])
+ const src='//@version=6\nindicator("Dynamic inherited")\nplot(request.security(bar_index%2==0?"ETH":"SOL","5",request.security(syminfo.tickerid,"15",close)+close))'
+ const d={...base,contexts:[eth,sol,eth15,sol15]},r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ const expected=base.rows.map((_,i)=>{const j=Math.floor((i+1)/5)-1,k=Math.floor((i+1)/15)-1;return k<0?null:(i%2===0?eth:sol).rows[j].close+(i%2===0?eth15:sol15).rows[k].close})
+ assert.deepEqual(values(r),expected)
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[eth,sol,eth15]}))).execution,'not run')
+ const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
+})
+
+test('magnified stop entry can re-evaluate a bracket in the next subbar',async()=>{
+ const t=1704067200000
+ const sub=Array.from({length:5},()=>[10,10,10,10]).concat([[10,11,10,11],[11,13,11,13],[13,13,8,10],[10,10,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))
+ const rows=sub.map(([open,high,low,close],i)=>({timestamp:t+i*60000,open,high,low,close,volume:1}))
+ const base=[0,1,2].map(i=>{const r=rows.slice(i*5,i*5+5);return {timestamp:r[0].timestamp,open:r[0].open,high:Math.max(...r.map(x=>x.high)),low:Math.min(...r.map(x=>x.low)),close:r.at(-1).close,volume:5}})
+ const d={datasetId:'stop-coof',source:'synthetic',symbol:'BTC',timeframe:'5',tickSize:.01,rows:base,contexts:[{datasetId:'sub',source:'synthetic',symbol:'BTC',timeframe:'1',rows}]}
+ const src='//@version=6\nstrategy("Stop entry",use_bar_magnifier=true,calc_on_order_fills=true)\nif bar_index==0\n    strategy.entry("L",strategy.long,qty=1,stop=11)\nif strategy.position_size>0\n    strategy.exit("X","L",stop=strategy.position_avg_price-2,limit=strategy.position_avg_price+2)'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error);assert.deepEqual(r.strategy.trades.map(t=>[t.entry_price,t.exit_price,t.profit]),[[11,13,2]])
+ assert.equal((await run(src.replace('qty=1,stop=11','qty=1,limit=9'),JSON.stringify(d))).execution,'not run')
+})
+
+test('Resin renders custom OHLC series and bounded arrows with real coordinates',async()=>{
+ const src='//@version=6\nindicator("Series visual")\nplotcandle(open,high,low,close,color=close>open?color.green:color.red,wickcolor=color.blue,bordercolor=color.gray)\nplotbar(open,high,low,close,color=color.orange)\nplotarrow(close-open,colorup=color.green,colordown=color.red,minheight=5,maxheight=20)\nplotchar(close>open,"UP","x",location=location.abovebar,color=color.blue)'
+ const r=await run(src);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),v=resinChartResult(r),series=v.drawings.filter(d=>d.kind==='price-series'),arrows=v.drawings.filter(d=>d.kind==='arrow')
+ assert.deepEqual(series.map(s=>s.style),['candle','ohlc'])
+ for(const s of series)assert.deepEqual(s.bars.map(b=>[b.timestamp,b.open,b.high,b.low,b.close]),rows.map(r=>[r.timestamp,r.open,r.high,r.low,r.close]))
+ assert.equal(v.plots.filter(p=>p.rangeCarrier).length,4)
+ assert.equal(arrows.length,rows.filter(r=>r.close!==r.open).length);assert.equal(Math.max(...arrows.map(a=>a.height)),20)
+ assert.ok(arrows.every(a=>a.height>=5&&a.height<=20))
+ assert.equal(v.drawings.filter(d=>d.kind==='shape'&&d.glyph==='x').length,rows.filter(r=>r.close>r.open).length)
 })

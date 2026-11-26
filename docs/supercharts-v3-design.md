@@ -581,3 +581,15 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 普通递归UDT字段类型按有限声明集合的最大不动点验证，复用原有对象图save/restore及身份映射，新增自引用循环对象专项，普通字段回滚、varip字段持久化。混合普通/持久集合别名仍拒绝，任意递归图与复杂集合未认证。原MIT及QuickJS隔离保持。
 
 全量456/456、Resin专项43/43、固定原始脚本12/12、独立PyneCore指标128/128及成交40/40；Chromium下降嵌套30点末值26，独立Worker外部请求0，完整主图回归通过；原401/404仍见，无页面JS异常。日志 /tmp/pe-resin-descend-all.log、/tmp/pe-resin-descend-browser.log、/tmp/pe-resin-descend-workspace.log、/tmp/pe-resin-descend-corpus.log、/tmp/pe-resin-descend-reference.log、/tmp/pe-resin-descend-strategy.log、/tmp/pe-resin-descend-magnified.log。未部署，原V2文档用户修改保留。长期/断线Tick、混合持久别名、动态内层及动态父继承等未验证请求、复杂撮合/绘图、正式Telegram送达及官方完整等价仍未关闭，总验收PARTIAL PASS。
+
+### 2026-11-26 — 动态嵌套继承、混合引用候选、联合stop入场及剩余序列绘图（本地候选）
+
+基于 e4e9ebd。动态内层有限字面选择器在外层请求的实际时钟上计算；动态外层继承采用同一有限AST变换用于guest验证与固定编译器，逐分支解析syminfo.tickerid/timeframe.period及空选择器，主图依赖发现枚举明确外层市场/周期（原最多4数据集、输入/隔离截止不变），要求全部候选真实供给，不使用主图替代。动态条件为受限纯数值，原v6动态请求要求不变，动态内层45点/前缀及动态父继承30点/前缀/缺失分支拒绝通过。Chromium独立动态继承30点末值2025、外部请求0；任意计算字符串、无限动态上下文及全部组合未认证。
+
+混合普通/varip引用：已在bar-start存在的共同普通根和持久根集合，保留相同对象身份，沿用普通对象快照恢复内容；与固定PyneCore RootVarSnapshot独立状态级参考10/10匹配。新建或临时混合别名继续拒绝；实际TV混合别名优先级并无本轮直接实测，输出明确标记该候选限制，不视为官方等价。官方执行模型和变量声明参考 https://www.tradingview.com/pine-script-docs/language/execution-model/ 与 https://www.tradingview.com/pine-script-docs/language/variable-declarations/ 。
+
+联合Bar Magnifier+calc_on_order_fills新增stop入场的指定场景，独立参考入11出13收益+2，8/8字段；原两组联合参考保持。尝试limit入场时，独立参考与Resin在止盈止损顺序有实际差异（参考9入11出+2，Resin9入7出-2），本轮撤回limit开放并保持拒绝，未将该差异算作通过。其他复杂订单组合仍未认证。
+
+新增plotcandle/plotbar的真实OHLC坐标、逐bar颜色、透明高低范围序列，plotarrow的有界比例高度、plotchar的abovebar/belowbar/absolute。箭头高度使用本地比例算法，非TV像素等价；原图barcolor与剩余样式保留警告。真实Canvas定向复验customCandle=138、customBar=138、arrow=138。第一次回归发现无显式颜色plotchar文字被省略，已恢复原默认颜色，最终主图文字及全量回归通过。原MIT路径和安全隔离保持，原401/404仍见，无页面JS异常。
+
+最终全量461/461（新增5），Resin专项47/47，原第三方脚本12/12，独立指标128/128、独立成交48/48、混合别名状态10/10。浏览器完整工作区回归通过，独立guest外部请求0。日志 /tmp/pe-resin-batch2-final-all.log、/tmp/pe-resin-batch2-browser.log、/tmp/pe-resin-batch2-final-workspace.log、/tmp/pe-resin-batch2-corpus.log、/tmp/pe-resin-batch2-reference.log、/tmp/pe-resin-batch2-strategy.log、/tmp/pe-resin-batch2-magnified.log、/tmp/pe-resin-batch2-alias.log。生产只读检查HEAD仍6f46106、charts-accounts active、v3_rules/events/external_rules/external_queue/monitor_health全0，无真实送达证据。未部署，原V2用户修改保留。长时持久执行及断线无损恢复没有实现（原2048更新/2000bars/512KiB限制保持，缺失逐笔不能由OHLC重构），真实公网Telegram、TV独立完整认证、未验证复杂语义仍未关闭，完整总验收PARTIAL PASS。

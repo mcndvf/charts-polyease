@@ -6,6 +6,7 @@ const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.p
 // Static dependency discovery does not execute source. Dynamic selectors can
 // choose only from their statically known literal leaves or input defaults.
 export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
+ let visits=0
  const body=strictSubset(splitPineImports(source).code),inputs=new Map(),specs=new Map()
  const read=(n,kind,depth=0)=>{
   if(!n||depth>12)throw Error('Unsupported Pine context selector')
@@ -17,6 +18,7 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
  }
  function walk(n,parent=null){
   if(!n||typeof n!=='object')return
+  if(++visits>32768)throw Error('Pine dependency discovery complexity limit')
   if(n.type==='CallExpression'&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
    if(n.arguments.length!==3&&(!resin||member(n.callee)!=='request.security'||n.arguments.length<3||n.arguments.slice(3).some(a=>a.type!=='AssignmentExpression'||!(['gaps'].includes(a.left?.name)&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(a.right))||a.left?.name==='lookahead'&&member(a.right)==='barmerge.lookahead_off'))))throw Error('Unsupported Pine request options')
    const inherited=(node,kind)=>{
@@ -37,10 +39,11 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
     if(specs.size>4)throw Error('Pine context limit: four external datasets')
    }
    if(resin&&member(n.callee)==='request.security'){
-    // Only literal parents (or already-resolved inherited selectors) are
-    // eligible for nested inheritance, matching the guest validator.
-    const exact=(node,kind,values)=>node.type==='Literal'&&typeof node.value==='string'&&node.value!==''||parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))?values[0]:null
-    walk(n.arguments[2],{symbol:exact(n.arguments[0],'symbol',symbols),timeframe:exact(n.arguments[1],'timeframe',periods)})
+    // Enumerate finite branches of an explicit outer selector; inherit
+    // the individual branch identity rather than the chart identity.
+    const explicit=(node,kind)=>node.type==='Literal'&&typeof node.value==='string'&&node.value!==''||node.type==='ConditionalExpression'&&explicit(node.consequent,kind)&&explicit(node.alternate,kind)||parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))
+    const exactSymbol=explicit(n.arguments[0],'symbol'),exactFrame=explicit(n.arguments[1],'timeframe')
+    for(const symbol of symbols)for(const timeframe of periods)walk(n.arguments[2],{symbol:exactSymbol?symbol:null,timeframe:exactFrame?timeframe:null})
     return
    }
   }
