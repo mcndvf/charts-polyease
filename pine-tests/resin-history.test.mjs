@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {runResinHistory} from '../services/pine/resin-runner.bundle.mjs'
+const fixture=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8')
+const rows=JSON.parse(fixture).rows
+const run=(source,dataset=fixture)=>runResinHistory({source,dataset,mode:'resin-history'})
+const values=r=>r.plots[0].points.map(p=>p.value)
+test('isolated historical Resin runs native SMA and pinned unused-library fixture without changing MIT',async()=>{
+ for(const version of [5,6]){
+  const r=await run('//@version='+version+'\nindicator("Resin SMA")\nplot(ta.sma(close,3))')
+  assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(values(r),rows.map((_,i)=>i<2?null:rows.slice(i-2,i+1).reduce((s,x)=>s+x.close,0)/3))
+  assert.equal(r.externalParity,'unverified')
+ }
+ const fixtureSource=await readFile(new URL('../node_modules/@opus-aether-ai/pine-transpiler/fixtures/feature-matrix/library-import-unused.pine',import.meta.url),'utf8')
+ const r=await run(fixtureSource);assert.equal(r.execution,'passed',r.error);assert.deepEqual(values(r),rows.map(r=>r.close))
+ assert.equal((await run(fixtureSource.replace('plot(close, "Close")','plot(Lib.missing(close))'))).execution,'not run')
+})
+test('isolated historical Resin supports a larger source and complex mutable object with array methods',async()=>{
+ const source='//@version=6\nindicator("Large")\n'+('// '+ 'a'.repeat(100)+'\n').repeat(360)+'type State\n    array<float> values\nvar State s=State.new(array.new_float())\ns.values.push(close)\nplot(s.values.size())\nplot(s.values.last())'
+ assert.ok(source.length>36787)
+ const r=await run(source)
+ assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),rows.map((_,i)=>i+1))
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),rows.map(r=>r.close))
+})
+test('historical Resin independently reconciles next-open fills and signed position',async()=>{
+ const d=JSON.stringify({...JSON.parse(fixture),tickSize:.01})
+ for(const [side,sign] of [['long',1],['short',-1]]){
+  const r=await run('//@version=6\nstrategy("Candidate",commission_type=strategy.commission.percent,commission_value=0.1)\nif bar_index==1\n    strategy.entry("L",strategy.'+side+',qty=2)\nif bar_index==4\n    strategy.close("L")',d)
+  assert.equal(r.execution,'passed',r.error)
+  const t=r.strategy.trades[0],commission=(rows[2].open+rows[5].open)*2*.001
+  assert.equal(t.entry_time,rows[2].timestamp);assert.equal(t.exit_time,rows[5].timestamp)
+  assert.equal(t.entry_price,rows[2].open);assert.equal(t.exit_price,rows[5].open)
+  assert.equal(t.size,sign*2);assert.ok(Math.abs(t.commission-commission)<1e-8)
+  assert.ok(Math.abs(r.strategy.netProfit-((rows[5].open-rows[2].open)*2*sign-commission))<1e-8)
+  assert.equal(r.strategy.positionSize,0)
+ }
+})
+test('Resin rejects unsupported alerts, implicit external data, timezone fallback and unbounded loops',async()=>{
+ const prefix='//@version=6\nindicator("Reject")\n'
+ for(const code of ['alert("hi")\nplot(close)','plot(request.security("ETH","5",close))','plot(hour(time,"America/New_York"))','zone="Mars"+"/Phobos"\nplot(hour(time,zone))','var int n=0\nwhile true\n    n+=1\nplot(n)','a=array.new_float(100000000)\nplot(array.size(a))','plot(fetch("https://example.com"))']){
+  const r=await run(prefix+code);assert.equal(r.execution,'not run',code+': '+JSON.stringify(r).slice(0,300))
+ }
+ const d=JSON.parse(fixture),t=Math.floor(Date.now()/60000)*60000
+ d.rows=[{...d.rows[0],timestamp:t}]
+ assert.equal((await run(prefix+'plot(close)',JSON.stringify(d))).execution,'not run')
+})
+
+test('Resin chart adapter maps supported visual records and explicitly preserves unrendered results',async()=>{
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs')
+ const r=await run('//@version=6\nindicator("Chart",overlay=true)\nplot(close,color=close>open?color.green:color.red)\nplot(open,display=display.none)\nplot(high,offset=1)\nline.new(bar_index,high,bar_index+1,low,color=color.orange)')
+ assert.equal(r.execution,'passed',r.error)
+ const chart=resinChartResult(r)
+ assert.equal(chart.plots.length,1)
+ assert.equal(chart.rawPlots.length,3)
+ assert.equal(chart.drawings.length,rows.length)
+ assert.equal(chart.plots[0].points[0].color,'#FF5252')
+ assert.ok(chart.chartWarnings.some(x=>x.startsWith('Unsupported plot visual')))
+})
+
+test('Resin OCA cancel removes the sibling stop order before later price crosses it',async()=>{
+ const d=JSON.parse(fixture);d.tickSize=.01;d.rows[2].low=7
+ const source='//@version=6\nstrategy("OCA",initial_capital=10000)\nif bar_index==0\n    strategy.order("Buy",strategy.long,qty=1,stop=12,oca_name="entry",oca_type=strategy.oca.cancel)\n    strategy.order("Sell",strategy.short,qty=1,stop=8,oca_name="entry",oca_type=strategy.oca.cancel)\nif bar_index==2\n    strategy.close_all()'
+ const r=await run(source,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.strategy.trades.map(t=>[t.entry_id,t.entry_price,t.exit_price,t.size,t.profit]),[['Buy',12,11,1,-1]])
+ assert.equal(r.strategy.netProfit,-1);assert.equal(r.strategy.positionSize,0)
+ assert.deepEqual(r.strategy.pendingCounts,{entries:0,closes:0,exits:0,netOrder:false})
+})

@@ -1,0 +1,44 @@
+// No host functions, module loader, file, network, or generated host JS.
+// The only interface to the guest is a JSON input string and JSON output string.
+import {newQuickJSWASMModuleFromVariant} from 'quickjs-emscripten-core'
+import variant from '@jitl/quickjs-singlefile-browser-release-sync'
+import {parseMitDataset} from './mit-dataset.mjs'
+const MAX_OUTPUT=4*1024*1024
+const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000}
+export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestSource=typeof __RESIN_GUEST__==='string'?__RESIN_GUEST__:null){
+ let rt,ctx
+ try{
+  if(mode!=='resin-history'||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
+  const input=parseMitDataset(dataset),interval=frames[input.identity.timeframe]
+  if(input.contexts.length||input.candles.some(r=>r.openTime+interval>Date.now()))throw Error('Resin history requires elapsed base candles only')
+  const q=await newQuickJSWASMModuleFromVariant(variant)
+  rt=q.newRuntime();rt.setMemoryLimit(96*1024*1024);rt.setMaxStackSize(1024*1024)
+  const deadline=Date.now()+4000;rt.setInterruptHandler(()=>Date.now()>deadline)
+  ctx=rt.newContext()
+  const run=(code)=>{
+   const r=ctx.evalCode(code,'pe-resin.js')
+   if(r.error){const e=ctx.dump(r.error);r.error.dispose();throw Error(String(e?.message??e).slice(0,500))}
+   const value=ctx.dump(r.value);r.value.dispose();return value
+  }
+  run(guestSource)
+  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:input.libraries}
+  // Input is quoted as data, never concatenated as executable source.
+  const raw=run('globalThis.__peResinRun(JSON.parse('+JSON.stringify(JSON.stringify(request))+'))')
+  if(typeof raw!=='string'||raw.length>MAX_OUTPUT)throw Error('Resin output limit')
+  const out=JSON.parse(raw)
+  if(!Array.isArray(out.plots)||out.plots.length>64||out.plots.some(p=>typeof p.title!=='string'||!Array.isArray(p.points)||p.points.length!==input.candles.length||p.points.some((v,i)=>v.timestamp!==input.candles[i].openTime||v.value!==null&&!Number.isFinite(v.value))))throw Error('Invalid Resin plot output')
+  if(out.compatibility!=='resin_historical_execution_only'||out.externalParity!=='unverified')throw Error('Invalid Resin result identity')
+  parsed()
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))),b=>b.toString(16).padStart(2,'0')).join('')
+  return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256,rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}
+ }catch(e){return {parse:'failed',execution:'not run',error:String(e.message).slice(0,500)}}
+ finally{ctx?.dispose();rt?.dispose()}
+}
+if(typeof DedicatedWorkerGlobalScope!=='undefined'&&globalThis instanceof DedicatedWorkerGlobalScope){
+ // Imports are bundled; the variant has embedded wasm. No connection required.
+ for(const name of ['fetch','XMLHttpRequest','WebSocket','WebSocketStream','EventSource','WebTransport','RTCPeerConnection','webkitRTCPeerConnection','importScripts','Worker','SharedWorker','BroadcastChannel','indexedDB','caches'])Object.defineProperty(globalThis,name,{value:undefined,writable:false,configurable:false})
+ globalThis.addEventListener('message',async({data,ports:[port]})=>{
+  if(!port)return
+  try{const result=await runResinHistory(data,()=>port.postMessage({type:'parsed'}));port.postMessage({type:'result',result})}finally{port.close()}
+ },{once:true})
+}

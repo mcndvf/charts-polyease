@@ -341,3 +341,12 @@ test('private market archive cannot be enabled behind a public proxy or with a m
  assert.throws(()=>createAccountsHandler({origin:'https://charts.test',trustedProxy:true,database:':memory:',localCacheDatabase:'/private/history.sqlite'}),/loopback-only/)
  assert.throws(()=>createAccountsHandler({origin:'http://127.0.0.1:8789',database:':memory:',localCacheDatabase:'/private/history.sqlite',marketFetcher:()=>{}}),/loopback-only/)
 })
+
+test('Resin historical worker uses only WASM initialization and leaves the MIT policy unchanged',async t=>{
+ const {request}=fixture(t,{secure:true,trustedProxy:true})
+ const result=await request('/account/pine-resin-runner.js')
+ assert.equal(result.status,200)
+ assert.equal(result.headers['Content-Security-Policy'],"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'")
+ assert.match(result.data,/Apache License/)
+ assert.doesNotMatch(result.data,/GNU AFFERO GENERAL PUBLIC LICENSE|sourceMappingURL=/)
+})

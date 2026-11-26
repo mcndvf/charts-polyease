@@ -2,11 +2,12 @@ import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {runInWorker} from './pine/client.mjs'
 import {drawPineVisuals} from './pine/drawings.mjs'
 import {validPineLibraries} from './pine/libraries.mjs'
-export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay']
+import {resinChartResult} from './pine/resin-visuals.mjs'
+export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay','resin-history']
 export function validPineSetting(s){
  return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','libraries'].includes(k))&&
- typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=16384&&
- (s.libraries===undefined||['indicator','advanced-strategy'].includes(s.mode)&&validPineLibraries(s.libraries))&&
+ typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(s.mode==='resin-history'?65536:16384)&&
+ (s.libraries===undefined||['indicator','advanced-strategy','resin-history'].includes(s.mode)&&validPineLibraries(s.libraries))&&
  (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
@@ -31,7 +32,7 @@ export function alignPinePlots(rows,plots){
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
  const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],includeForming:setting.mode==='indicator'&&!!setting.auto})
- const result=await run({source:setting.source,dataset:input.dataset,mode:setting.mode})
+ const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots){

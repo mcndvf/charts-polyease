@@ -4,10 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tools/build-indicator-vendor.mjs --check && node tools/build-talib-vendor.mjs --check && node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-pine-mit.mjs --check && node --test",
+    "test": "node tools/build-indicator-vendor.mjs --check && node tools/build-talib-vendor.mjs --check && node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-pine-mit.mjs --check && node tools/build-pine-resin.mjs --check && node --test",
     "build:workspace": "node tools/build-workspace.mjs",
     "build:pages": "node tools/build-pages.mjs",
-    "build:pine-mit": "node tools/build-pine-mit.mjs"
+    "build:pine-mit": "node tools/build-pine-mit.mjs",
+    "build:pine-resin": "node tools/build-pine-resin.mjs"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +23,9 @@
     "ws": "8.21.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "@nullarch/resin": "https://codeload.github.com/nullarch/resin/tar.gz/62268ab46629aefa6e71334b54d7446cf5803a54",
+    "esbuild": "0.28.2",
+    "quickjs-emscripten-core": "0.32.0"
   }
 }

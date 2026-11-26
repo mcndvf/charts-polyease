@@ -34,12 +34,13 @@ const routes = new Map([
 const publicFiles = [
   'account-page.bundle.js', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'workspace-connection.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
-  'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/engine.mjs', 'research/style.css',
   'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs', 'v3/paper-replay.mjs', 'v3/native-snapshot.mjs', 'v3/workspace-panel.mjs', 'v3/rule-editor.mjs', 'v3/live-scan.mjs', 'v3/migration.mjs',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
+  'pine/index.html', 'pine/app.bundle.js', 'pine/style.css', 'pine/fixture.json',
 ]
 const files = new Map(publicFiles.map(path => [
   '/' + path.replace(/\/index\.html$/, '/'), new URL('../../public/' + path, import.meta.url),
@@ -201,6 +202,11 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
       const staticPath = /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      if(req.method==='GET'&&staticPath==='/account/pine-resin-runner.js'){
+        const body=await readFile(new URL('../pine/resin-runner.bundle.mjs',import.meta.url))
+        res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'"})
+        return res.end(body)
+      }
       if(req.method==='GET'&&staticPath==='/account/pine-mit-runner.js'){
         const body=await readFile(new URL('../pine/mit-runner.bundle.js',import.meta.url))
         res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'"})

@@ -17,7 +17,7 @@ if(!localPineOrigin()){
 editor.value = fixtureScript
 const sampleStrategy='//@version=6\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
 const sampleAlert='//@version=6\nindicator("Alert fixture")\nalertcondition(close > open, "Up", "Up candle")\nplot(close)'
-byId('mode').onchange=()=>{editor.value=['strategy','advanced-strategy'].includes(byId('mode').value)?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
+byId('mode').onchange=()=>{editor.maxLength=byId('mode').value==='resin-history'?65536:16384;editor.value=['strategy','advanced-strategy'].includes(byId('mode').value)?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
 
 async function run(fixture) {
   byId('submit').disabled = true
@@ -65,7 +65,9 @@ async function run(fixture) {
         `SHA-256: ${result.data.sha256}`,
       ]
       if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+uiText(' historical events; no delivery');lines.push('',JSON.stringify(result.alertReplay,null,2))}
-      if(result.strategy){byId('fills').textContent=result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText(localPineOrigin()?'PineTS simulated fills; external parity unverified':'独立市价策略模拟成交；外部等价未验证');lines.push('',JSON.stringify(result.strategy,null,2));}
+      if(result.engine)lines.push('Engine: '+result.engine, ...((result.limitations??[]).map(x=>'• '+x)))
+      if(result.visuals)lines.push('', 'Raw visual metadata (not rendered):',JSON.stringify(result.visuals,null,2))
+      if(result.strategy){byId('fills').textContent=result.compatibility==='resin_historical_execution_only'?uiText('Unverified'):result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText(localPineOrigin()?'PineTS simulated fills; external parity unverified':'独立市价策略模拟成交；外部等价未验证');lines.push('',JSON.stringify(result.strategy,null,2));}
       if(result.drawings?.length||result.fills?.length)lines.push('',JSON.stringify({drawings:result.drawings??[],fills:result.fills??[]},null,2))
       if (!result.plots.length) lines.push('', uiText('No numeric plots.'))
       for (const { title, points } of result.plots) {
