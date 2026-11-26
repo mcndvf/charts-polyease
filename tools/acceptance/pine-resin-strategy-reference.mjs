@@ -9,7 +9,7 @@ const source='//@version=6\nstrategy("PolyEase independent strategy",initial_cap
 const expected=JSON.parse(execFileSync('python3',['-B','tools/acceptance/pynecore/strategy_compare.py'],{input:JSON.stringify(d),encoding:'utf8',env:{...process.env,PYTHONPATH:resolve(root,'src')}}))
 const r=await runResinHistory({source,dataset:JSON.stringify(d),mode:'resin-history'})
 if(r.execution!=='passed')throw Error(r.error)
-const actual=r.strategy.trades,fields=['entry_id','entry_time','entry_price','exit_time','exit_price','size','commission','profit']
+const actual=r.strategy.trades,fields=['entry_id','entry_time','entry_price','exit_id','exit_time','exit_price','size','commission','profit']
 const mismatches=[]
 let matched=0
 if(actual.length!==expected.length)mismatches.push({actualCount:actual.length,expectedCount:expected.length})

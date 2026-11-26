@@ -307,3 +307,19 @@ test('workspace discovers named request arguments and native chart defaults cons
  assert.deepEqual(pineContextSpecs(head+'a=request.security_lower_tf(expression=close,timeframe="1",symbol="")\nplot(a.sum())',known,'BTC',300000,{resin:true}).map(x=>x.coin+':'+x.period),['BTC:1m'])
  assert.throws(()=>pineContextSpecs(head+'plot(request.security("BTC",symbol="ETH",timeframe="1",expression=close))',known,'BTC',60000,{resin:true}),/Duplicate/)
 })
+
+test('existing synthetic 30-minute chart supplies its own Resin default context',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const {executeWorkspacePine}=await import('../public/workspace-pine.mjs')
+ const {runResinHistory}=await import('../services/pine/resin-runner.bundle.mjs')
+ const {market}=await import('../public/market.mjs')
+ const known=new Set(['BTC','ETH']),interval=1800000,symbol=market('BTC').id
+ const head='//@version=6\nindicator("30-minute self context")\n'
+ const source=head+'plot(request.security("",timeframe.period,close))\nplot(request.security(symbol="BTC",timeframe="30",expression=close))'
+ assert.deepEqual(pineContextSpecs(source,known,'BTC',interval,{resin:true}),[])
+ assert.throws(()=>pineContextSpecs(head+'plot(request.security("ETH","30",close))',known,'BTC',interval,{resin:true}),/unavailable/)
+ const rows=Array.from({length:5},(_,i)=>({timestamp:1704067200000+i*interval,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}))
+ const execution=await executeWorkspacePine({name:'30m',source,mode:'resin-history',placement:'main',input:'raw'},rows,{symbol,interval},runResinHistory)
+ assert.equal(execution.result.execution,'passed',execution.result.error)
+ assert.deepEqual(execution.result.plots.map(p=>p.points.map(x=>x.value)),[rows.map(x=>x.close),rows.map(x=>x.close)])
+})

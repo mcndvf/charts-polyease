@@ -14,7 +14,7 @@ for(const [label,path,entryReference] of [['stop-first',[[10,10,10,10],[10,10,8,
  const code=entryReference?source.replace('qty=1)','qty=1,'+(entryReference==='stop'?'stop=11':'limit=9')+')'):source
  const r=await runResinHistory({source:code,dataset:JSON.stringify(d),mode:'resin-history'})
  if(r.execution!=='passed')throw Error(r.error)
- const actual=r.strategy.trades,fields=['entry_id','entry_time','entry_price','exit_time','exit_price','size','commission','profit'],mismatches=[]
+ const actual=r.strategy.trades,fields=['entry_id','entry_time','entry_price','exit_id','exit_time','exit_price','size','commission','profit'],mismatches=[]
  let matched=0
  if(actual.length!==expected.length)mismatches.push({expectedCount:expected.length,actualCount:actual.length})
  for(const [i,t] of expected.entries())for(const k of fields){const a=actual[i]?.[k],e=t[k];if(typeof e==='number'?typeof a!=='number'||Math.abs(a-e)>1e-8:a!==e)mismatches.push({trade:i,field:k,expected:e,actual:a});else matched++}

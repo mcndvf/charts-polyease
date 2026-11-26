@@ -13,7 +13,7 @@ syminfo = SymInfo(prefix="FIXTURE", ticker="BTC", currency="USD", basecurrency="
     description="Synthetic", period=fixture["timeframe"], type="crypto", mintick=0.01, pricescale=100,
     minmove=1, pointvalue=1.0, mincontract=1, timezone="UTC", volumetype="base",
     opening_hours=[], session_starts=[], session_ends=[])
-fields = ('entry_id','entry_time','entry_price','exit_time','exit_price','size','commission','profit')
+fields = ('entry_id','entry_time','entry_price','exit_id','exit_time','exit_price','size','commission','profit')
 with tempfile.TemporaryDirectory() as temp:
     name = "magnified_recalc_reference.py" if magnifier else "strategy_reference.py"
     script_path = Path(temp) / name
@@ -31,5 +31,5 @@ with tempfile.TemporaryDirectory() as temp:
     out = []
     for candle, plots, trades in runner.run_iter():
         for t in trades:
-            out.append({k: getattr(t,k) if k == 'entry_id' else float(getattr(t,k)) for k in fields})
+            out.append({k: getattr(t,k) if k in ('entry_id','exit_id') else float(getattr(t,k)) for k in fields})
     print(json.dumps(out, allow_nan=False))

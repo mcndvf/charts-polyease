@@ -8,7 +8,7 @@ const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.p
 // choose only from their statically known literal leaves or input defaults.
 export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
  let visits=0
- const baseFrame=Object.keys(frames).find(tf=>intervals[frames[tf]]===baseInterval)
+ const baseFrame=baseInterval===1800000?'30':Object.keys(frames).find(tf=>intervals[frames[tf]]===baseInterval)
  const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(normalizeRequestArguments(parsed)):parsed,inputs=new Map(),specs=new Map()
  const read=(n,kind,depth=0)=>{
   if(!n||depth>12)throw Error('Unsupported Pine context selector')
@@ -35,6 +35,9 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
    const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
+    // A supported synthetic chart period is already supplied by pineDataset.
+    // It needs no native feed. Other markets still require a real native feed.
+    if(resin&&coin===baseCoin&&frame==='30'&&baseInterval===1800000&&member(n.callee)==='request.security')continue
     if(!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval)throw Error('Pine context unavailable: '+resolved+' '+frame)
     const identity=resin&&coin===baseCoin?market(baseCoin).id:resolved
     if(identity===market(baseCoin).id&&(resin?target===baseInterval:target>=baseInterval))continue
