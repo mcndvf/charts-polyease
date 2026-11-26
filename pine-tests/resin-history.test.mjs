@@ -322,3 +322,40 @@ test('existing varip UDT binding does not exempt ordinary fields from rollback',
  const reassign=source.replace('s.bars+=1','if barstate.isrealtime\n    s:=State.new()\ns.bars+=1')
  const bad=await runObserved(reassign);assert.equal(bad.execution,'not run');assert.match(bad.error,/binding must exist/)
 })
+
+test('magnifier and fill recalculation place bracket immediately after market entry without seeing later subbars',async()=>{
+ const t=1704067200000,sub=[...Array(5)].map(()=>[10,10,10,10]).concat([[10,10,10,10],[10,10,8,9],[9,13,9,12],[12,12,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))
+ const rows=sub.map(([open,high,low,close],i)=>({timestamp:t+i*60000,open,high,low,close,volume:1}))
+ const base=[0,1,2].map(i=>{const r=rows.slice(i*5,i*5+5);return {timestamp:r[0].timestamp,open:r[0].open,high:Math.max(...r.map(x=>x.high)),low:Math.min(...r.map(x=>x.low)),close:r.at(-1).close,volume:5}})
+ const d={datasetId:'magnifier-coof',source:'synthetic',symbol:'BTC',timeframe:'5',tickSize:.01,rows:base,contexts:[{datasetId:'sub',source:'synthetic',symbol:'BTC',timeframe:'1',rows}]}
+ const src='//@version=6\nstrategy("Magnified fill recalc",use_bar_magnifier=true,calc_on_order_fills=true)\nif bar_index==0\n    strategy.entry("L",strategy.long,qty=1)\nif strategy.position_size>0\n    strategy.exit("X","L",stop=strategy.position_avg_price-2,limit=strategy.position_avg_price+2)\nvar int ordinary=0\nvarip int ticks=0\nordinary+=1\nticks+=1\nplot(ordinary)\nplot(ticks)'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.strategy.trades.map(x=>[x.entry_id,x.entry_price,x.exit_price,x.profit]),[['L',10,8,-2]])
+ assert.deepEqual(values(r),[1,2,3]);assert.ok(r.plots[1].points[1].value>2)
+ const causal=await run(src.replace('stop=strategy.position_avg_price-2','stop=high>12?strategy.position_avg_price-3:strategy.position_avg_price-2'),JSON.stringify(d))
+ assert.equal(causal.execution,'passed',causal.error);assert.equal(causal.strategy.trades[0].exit_price,8)
+ for(const unsupported of [src.replace('qty=1','qty=1,limit=10'),src.replace('limit=strategy.position_avg_price+2','trail_points=2,trail_offset=1'),src+'\nplot(volume)'])assert.equal((await run(unsupported,JSON.stringify(d))).execution,'not run')
+
+ const no=await run(src.replace('calc_on_order_fills=true','calc_on_order_fills=false'),JSON.stringify(d));assert.equal(no.execution,'passed',no.error);assert.equal(no.strategy.trades.length,0)
+})
+
+test('crossing extended linefill splits at intersection; curved polyline retains geometry',async()=>{
+ const src='//@version=6\nindicator("Advanced geometry")\nvar a=line.new(0,10,2,20,extend=extend.right)\nvar b=line.new(0,20,2,10,extend=extend.right)\nvar f=linefill.new(a,b,color.blue)\nvar p=polyline.new(array.from(chart.point.from_index(0,10),chart.point.from_index(1,15),chart.point.from_index(2,10)),curved=true,line_color=color.red)'
+ const r=await run(src);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),v=resinChartResult(r)
+ assert.equal(v.drawings.find(d=>d.kind==='polyline').curved,true)
+ assert.deepEqual(v.drawings.find(d=>d.kind==='linefill').spans.map(x=>x.extend),['right','right'])
+ assert.ok(v.chartWarnings.some(w=>w.includes('spline')))
+ const {linefillPolygons,polylinePath}=await import('../public/pine/drawings.mjs')
+ const polys=linefillPolygons({points:[{x:0,y:10},{x:2,y:20}],extend:'right'},{points:[{x:0,y:20},{x:2,y:10}],extend:'right'},4)
+ assert.equal(polys.length,2);assert.deepEqual(polys[0][1],{x:1,y:15});assert.deepEqual(polys[1][1],{x:4,y:30})
+ const bez=[];polylinePath({moveTo(){},bezierCurveTo(...a){bez.push(a)},closePath(){}},[{x:0,y:10},{x:1,y:15},{x:2,y:10}],false,true)
+ assert.deepEqual(bez.map(x=>x.slice(-2)),[[1,15],[2,10]])
+})
+
+test('chart.point field mutation respects varip reference, ordinary state and shared persistent collection',async()=>{
+ const source='//@version=6\nindicator("Point rollback")\nvarip chart.point a=chart.point.now(0)\nvar chart.point b=chart.point.now(0)\nvarip array<chart.point> p=array.from(a)\na.price+=1\nb.price+=1\nplot(p.get(0).price)\nplot(b.price)'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2],[3,2],[4,2],[5,3],[6,3]])
+ const bad=await runObserved(source.replace('a.price+=1','a.index:=1.5'));assert.equal(bad.execution,'not run')
+})

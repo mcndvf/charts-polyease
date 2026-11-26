@@ -8,15 +8,18 @@ from pynecore.core.script_runner import ScriptRunner
 from pynecore.core.syminfo import SymInfo
 from pynecore.types.ohlcv import OHLCV
 fixture = json.load(sys.stdin)
+magnifier = fixture.get("magnifierReference",False)
 syminfo = SymInfo(prefix="FIXTURE", ticker="BTC", currency="USD", basecurrency="BTC",
-    description="Synthetic", period="1", type="crypto", mintick=0.01, pricescale=100,
+    description="Synthetic", period=fixture["timeframe"], type="crypto", mintick=0.01, pricescale=100,
     minmove=1, pointvalue=1.0, mincontract=1, timezone="UTC", volumetype="base",
     opening_hours=[], session_starts=[], session_ends=[])
 fields = ('entry_id','entry_time','entry_price','exit_time','exit_price','size','commission','profit')
 with tempfile.TemporaryDirectory() as temp:
-    script_path = Path(temp) / "strategy_reference.py"
-    shutil.copyfile(Path(__file__).with_name("strategy_reference.py"), script_path)
-    runner = ScriptRunner(script_path=script_path, ohlcv_iter=[OHLCV(**r) for r in fixture["rows"]], syminfo=syminfo)
+    name = "magnified_recalc_reference.py" if magnifier else "strategy_reference.py"
+    script_path = Path(temp) / name
+    shutil.copyfile(Path(__file__).with_name(name), script_path)
+    options = {"magnifier_iter": iter(OHLCV(**r) for r in fixture["contexts"][0]["rows"]), "magnifier_source_tf": "1"} if magnifier else {}
+    runner = ScriptRunner(script_path=script_path, ohlcv_iter=[] if magnifier else [OHLCV(**r) for r in fixture["rows"]], syminfo=syminfo, **options)
     out = []
     for candle, plots, trades in runner.run_iter():
         for t in trades:

@@ -37,18 +37,21 @@ export function resinChartResult(result){
   if(kind==='polyline'){
    let coords;try{coords=JSON.parse(s.coords)}catch{warnings.add('Invalid polyline coordinates');continue}
    if(!Array.isArray(coords)||coords.length<4||coords.length>256||coords.length%2||coords.some((v,i)=>!finite(v)||i%2===0&&!Number.isSafeInteger(v))||!['solid','dashed','dotted'].includes(s.style)||!Number.isInteger(s.width)||s.width<1||s.width>4||!color(s.color)){warnings.add('Unsupported polyline state');continue}
-   drawings.push({kind,anchor,xloc,coords,closed:s.closed===1,color:s.color,background:color(s.fill),width:s.width,dash:s.style==='dashed'?[4,4]:s.style==='dotted'?[1,3]:[]});continue
+   if(s.curved===1)warnings.add('Curved polyline uses local interpolating spline; TradingView pixel parity unverified')
+   drawings.push({kind,anchor,xloc,coords,curved:s.curved===1,closed:s.closed===1,color:s.color,background:color(s.fill),width:s.width,dash:s.style==='dashed'?[4,4]:s.style==='dotted'?[1,3]:[]});continue
   }
   if(kind==='linefill'){
    const a=linesById.get(s.a),b=linesById.get(s.b)
    if(!a||!b)continue // deleted/collected source line removes visible fill
    const ax=a.xloc??'bar_index',bx=b.xloc??'bar_index'
-   if(ax!==bx||!['bar_index','bar_time'].includes(ax)||[a,b].some(l=>l.extend&&l.extend!=='none')||!color(s.color)){warnings.add('Unsupported linefill geometry');continue}
+   if(ax!==bx||!['bar_index','bar_time'].includes(ax)||[a,b].some(l=>!['none','left','right','both'].includes(l.extend??'none'))||!color(s.color)){warnings.add('Unsupported linefill geometry');continue}
    const coords=[a.x1,a.y1,a.x2,a.y2,b.x2,b.y2,b.x1,b.y1]
-   if(coords.some((v,i)=>!finite(v)||i%2===0&&!Number.isSafeInteger(v))){warnings.add('Unsupported linefill coordinates');continue}
-   // Do not approximate crossing or differently bounded lines with a self-intersecting quadrilateral.
-   if(a.x1!==b.x1||a.x2!==b.x2||(a.y1-b.y1)*(a.y2-b.y2)<0){warnings.add('Unsupported crossing or unequal-span linefill');continue}
-   drawings.unshift({kind:'linefill',anchor,xloc:ax,coords,closed:true,background:s.color,color:'transparent',width:1});continue
+   if(coords.some((v,i)=>!finite(v)||i%2===0&&!Number.isSafeInteger(v))||a.x1===a.x2||b.x1===b.x2){warnings.add('Unsupported linefill coordinates');continue}
+   // Each line is evaluated from its current geometry at render time. The
+   // renderer splits at an intersection, avoiding a self-crossing polygon.
+   const spans=[a,b].map(l=>({coords:[l.x1,l.y1,l.x2,l.y2],extend:l.extend??'none'}))
+   if(Math.min(a.x1,a.x2)!==Math.min(b.x1,b.x2)||Math.max(a.x1,a.x2)!==Math.max(b.x1,b.x2))warnings.add('Unequal-span linefill uses common horizontal domain; TradingView visual parity unverified')
+   drawings.unshift({kind:'linefill',anchor,xloc:ax,coords,spans,closed:true,background:s.color,color:'transparent',width:1});continue
   }
   if(kind==='table'){
    const cols=s.columns,rows=s.rows,position=s.position

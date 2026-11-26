@@ -9,6 +9,12 @@ let events=[],onceBar=-1,conditions=new Map()
 // The UDT field metadata is guest-private; generated factories register it.
 const drawingLimits=Object.create(null)
 Object.defineProperty(globalThis,'__peDrawingLimits',{value:drawingLimits})
+const chartPoints=new WeakSet()
+Object.defineProperty(globalThis,'__peChartPoints',{value:chartPoints})
+Context.prototype.peAssignPoint=function(p,key,value){
+ if(!chartPoints.has(p)||!['time','index','price'].includes(key)||value!==null&&typeof value!=='number'||typeof value==='number'&&!Number.isNaN(value)&&(!Number.isFinite(value)||key!=='price'&&!Number.isSafeInteger(value)))stop('Invalid chart.point field assignment')
+ p[key]=value
+}
 const intrabarFields=new WeakMap()
 Object.defineProperty(globalThis,'__peIntrabarFields',{value:intrabarFields})
 Context.prototype.peTypeObject=function(object,fields){intrabarFields.set(object,new Set(fields));return object}
@@ -73,7 +79,7 @@ function execute(input){
  const selectorReplacements=[];let scanningMain=true
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
  const staticString=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
- const primitive='(?:int|float|bool|string|color)',intrabarType=new RegExp('^(?:'+primitive+'|(?:array|matrix)<'+primitive+'>|map<'+primitive+', *'+primitive+'>)$')
+ const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
  const asts=sources.map(s=>parse(s))
  const supportedUDTs=new Set(asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'&&n.fields.every(f=>intrabarType.test(f.typeHint))).map(n=>n.name)))
 
@@ -142,6 +148,10 @@ function execute(input){
  for(const r of selectorReplacements.sort((a,b)=>b.line-a.line||b.col-a.col)){const i=r.line-1,j=r.col-1,l=lines[i];if(l?.slice(j,j+r.name.length)!==r.name)stop('Static selector location mismatch');lines[i]=l.slice(0,j)+JSON.stringify(r.value)+l.slice(j+r.name.length)}
  const result=transpile(lines.join('\n'),opts)
  if(!result.ok)stop(result.errors.join('; ').slice(0,500))
+ // Use the actual compiled options to detect positional or constant aliases;
+ // only the explicit literal combination is admitted to the tested branch.
+ if(result.isStrategy&&result.code.includes('$.strategy.useBarMagnifier = true;')&&result.code.includes('$.strategy.calcOnOrderFills = true;')&&!(wantsMagnifier&&orderFillRecalc))stop('Declare combined magnifier options explicitly')
+
  if(replay&&(result.isStrategy||requested.size||lowerRequested.size||contexts.length))stop('Observed replay currently supports indicators without external requests only')
  if(replay&&updates.length*result.plotTitles.length>32768)stop('Observed plot trace exceeds limit')
  const alertWarnings=result.warnings.filter(w=>w.kind==='noop'&&['alert','alertcondition'].includes(w.name))
@@ -204,7 +214,27 @@ function execute(input){
  // for missing magnifier intervals. A feed must reconcile all five channels.
  let magnifier
  if(wantsMagnifier){
-  if(orderFillRecalc)stop('Combined magnifier and order-fill recalculation not supported')
+  if(orderFillRecalc){
+   // Certified subset: market entry/close and fixed bracket exits. Reject
+   // unverified order types, risk callbacks, external or intrabar-volume use.
+   if(libraries.length||requested.size||lowerRequested.size)stop('Magnified fill recalculation requires a self-contained strategy')
+   const fullName=n=>n?.kind==='Identifier'?n.name:n?.kind==='DotAccess'?fullName(n.obj)+'.'+n.attr:''
+   function checkCombined(n){
+    if(!n||typeof n!=='object')return
+    const fn=fullName(n.callee),name=fullName(n)
+    if(name==='volume'||['ta.vwap','ta.vwma','ta.obv','ta.mfi','ta.pvt','ta.accdist','ta.nvi','ta.pvi','ta.wad','ta.wvad','ta.iii'].includes(name))stop('Magnified fill recalculation has no exact intrabar volume')
+    if(n.kind==='CallExpr'&&fn?.startsWith('strategy.')){
+     if(!['strategy.entry','strategy.close','strategy.close_all','strategy.exit','strategy.cancel','strategy.cancel_all'].includes(fn))stop('Unsupported magnified fill-recalculation order')
+     if(fn==='strategy.entry'&&(n.args.length>3||n.kwargs.some(k=>!['id','direction','qty','comment'].includes(k.name))))stop('Magnified fill recalculation supports market entry only')
+     if(fn==='strategy.exit'&&(n.args.length>2||n.kwargs.some(k=>!['id','from_entry','qty','qty_percent','stop','limit','profit','loss','comment'].includes(k.name))))stop('Magnified fill recalculation supports fixed bracket exits only')
+     if(n.kwargs.some(k=>k.name==='immediately'))stop('Immediate close with magnified recalculation is unverified')
+    }
+    if(n.kind==='CallExpr'&&n.callee?.name==='strategy'&&(n.args.length>1||n.kwargs.some(k=>k.name==='process_orders_on_close'&&k.value.value!==false)))stop('Close processing with magnified recalculation is unverified')
+    if(n.intrabar&&(!n.typeHint||!/^(int|float|bool|string|color)$/.test(n.typeHint)))stop('Magnified recalculation supports scalar varip only')
+    for(const v of Object.values(n))if(Array.isArray(v))v.forEach(checkCombined);else if(v&&typeof v==='object')checkCombined(v)
+   }
+   asts.forEach(checkCombined)
+  }
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval<baseInterval&&baseInterval%c.interval===0)
   if(matches.length!==1)stop('Bar magnifier requires exactly one lower same-symbol dataset')
   const c=matches[0],n=baseInterval/c.interval,byTime=new Map(c.candles.map(r=>[r.openTime,r]))
@@ -235,7 +265,7 @@ function execute(input){
   const s=ctx.strategy
   if(s.closedTradeRecords.length>10000||s.openTrades.length>10000)stop('Strategy result limit')
   if(!!s.useBarMagnifier!==!!magnifier)stop('Magnifier option requires explicit validated feed')
-  response.strategy={...(magnifier?{magnifier:{rows:magnifier.close.length,coverage:'complete_reconciled'}}:{}),engine:'Resin '+VERSION,trades:s.closedTradeRecords.map(t=>trade(t,true)),openTrades:s.openTrades.map(t=>trade(t,false)),netProfit:number(s.realizedPnl),positionSize:number(s.posSize),pendingCounts:{entries:s.pendingEntries.length,closes:s.pendingCloses.length,exits:s.exitLegs.length,netOrder:!!s.orderPending},configuration:{initialCapital:s.initialCapital,pyramiding:s.pyramiding,commissionType:s.commissionType,commissionValue:s.commissionValue},limitations:response.limitations}
+  response.strategy={...(magnifier?{magnifier:{rows:magnifier.close.length,coverage:'complete_reconciled',...(orderFillRecalc?{fillRecalculation:'bounded_subbar_path_candidate'}:{})}}:{}),engine:'Resin '+VERSION,trades:s.closedTradeRecords.map(t=>trade(t,true)),openTrades:s.openTrades.map(t=>trade(t,false)),netProfit:number(s.realizedPnl),positionSize:number(s.posSize),pendingCounts:{entries:s.pendingEntries.length,closes:s.pendingCloses.length,exits:s.exitLegs.length,netOrder:!!s.orderPending},configuration:{initialCapital:s.initialCapital,pyramiding:s.pyramiding,commissionType:s.commissionType,commissionValue:s.commissionValue},limitations:response.limitations}
   const closed=response.strategy.trades,profit=closed.reduce((n,t)=>n+t.profit,0),size=response.strategy.openTrades.reduce((n,t)=>n+t.size,0)
   if(closed.some(t=>[t.entry_price,t.exit_price,t.entry_time,t.exit_time,t.size,t.commission,t.profit].some(x=>x===null))||Math.abs(profit-s.realizedPnl)>1e-7*Math.max(1,Math.abs(profit))||Math.abs(size-s.posSize)>1e-8*Math.max(1,Math.abs(size)))stop('Strategy accounting mismatch')
  }

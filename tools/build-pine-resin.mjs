@@ -1,5 +1,6 @@
 import {build} from 'esbuild'
 import {patchDrawings,patchDrawingRT} from './resin-drawings-patch.mjs'
+import {patchMagnifiedStrategy,patchMagnifiedContext} from './resin-magnified-recalc-patch.mjs'
 import {patchNetOrders} from './resin-net-orders-patch.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
@@ -35,6 +36,19 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   const udt="  return `function ${stmt.name}(${params.join(\", \")}) {\\n  return { ${fieldEntries.join(\", \")} };\\n}`;"
   if(source.split(udt).length!==2)throw Error('Pinned UDT factory mismatch')
   source=source.replace(udt,"  const persistentFields=stmt.fields.filter(f=>(f as any).intrabar).map(f=>f.name);\n  return `function ${stmt.name}(${params.join(\", \")}) {\\n  return $.peTypeObject({ ${fieldEntries.join(\", \")} }, ${JSON.stringify(persistentFields)});\\n}`;")
+  const fieldStart=source.indexOf('function genFieldAssignment('),fieldEnd=source.indexOf('\n}',fieldStart)
+  if(fieldStart<0||fieldEnd<0)throw Error('Pinned point field codegen mismatch')
+  const chunk=source.slice(fieldStart,fieldEnd)
+  const pointAnchor='  const typeInfo = program.udtTypes.get(typeName)!;'
+  if(chunk.split(pointAnchor).length!==2)throw Error('Pinned point field codegen anchor mismatch')
+  const pointCode=`  if(typeName===CHART_POINT_FIELD_TYPE){
+    if(isControlFlowExpr(stmt.value))throw Error("Point field control flow not supported");
+    const pre:string[]=[];hoistLazyStatefulCalls(stmt.value,program,funcCtx,pre);
+    const obj=genExpr(stmt.object,program,funcCtx),value=genExpr(stmt.value,program,funcCtx);
+    return withLazyPrelude(pre,\`$.peAssignPoint(\${obj},\${JSON.stringify(stmt.field)},\${value});\`);
+  }
+`
+  source=source.slice(0,fieldStart)+chunk.replace(pointAnchor,pointCode+pointAnchor)+source.slice(fieldEnd)
   const lower='    if (builtinName === "request.security_lower_tf") {'
   const tuple='    const reads = names.map((n, i) => `${n} = [${elemCodes[i]}]`);'
   if(source.split(lower).length!==2||source.split(tuple).length!==2)throw Error('Pinned lower timeframe patch mismatch')
@@ -94,8 +108,9 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
             if(depth>2||v==null||typeof v!=="object")throw new Error("Unsupported varip collection content");
             if(persistent.has(v))return;
             persistent.add(v);
+            if(globalThis.__peChartPoints?.has(v)){if(Object.keys(v).some(k=>!["time","index","price"].includes(k))||Object.values(v).some(x=>x!==null&&typeof x!=="number"))throw new Error("Invalid chart point");return;}
             if(Array.isArray(v)){for(const x of v)persistCollection(x,depth+1);}
-            else if(v instanceof Map){for(const [k,x] of v){if(!scalar(k)||!scalar(x))throw new Error("Unsupported varip map content");}}
+            else if(v instanceof Map){for(const [k,x] of v){if(!scalar(k))throw new Error("Unsupported varip map key");if(!scalar(x)&&!globalThis.__peChartPoints?.has(x))throw new Error("Unsupported varip map content");persistCollection(x,depth+1);}}
             else throw new Error("Observed replay supports primitive collections only");
           }
           state.peCheckUdtBindings();
@@ -196,11 +211,18 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
 `;
  return {contents:source.replace(a,rewrite+a),loader:'ts'}
 })}}
-const netOrderBook={name:'resin-net-order-book',setup(b){b.onLoad({filter:/\/runtime\/strategy\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchNetOrders(await readFile(path,'utf8')),loader:'ts'}})}}
+const netOrderBook={name:'resin-net-order-book',setup(b){b.onLoad({filter:/\/runtime\/strategy\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchMagnifiedStrategy(patchNetOrders(await readFile(path,'utf8'))),loader:'ts'}})}}
 const drawingRuntime={name:'resin-drawing-lifecycle',setup(b){
  for(const [filter,patch] of [[/\/runtime\/drawing\.ts$/,patchDrawings],[/\/runtime\/rt\.ts$/,patchDrawingRT]])b.onLoad({filter},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patch(await readFile(path,'utf8')),loader:'ts'}})
 }}
-const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
+const magnifiedContext={name:'resin-magnified-recalc',setup(b){b.onLoad({filter:/\/runtime\/context\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchMagnifiedContext(await readFile(path,'utf8')),loader:'ts'}})}}
+const pointFields={name:'resin-chart-point-fields',setup(b){b.onLoad({filter:/\/analyzer\/udt-decls\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ const source=await readFile(path,'utf8'),a="    prog.errors.push(`'chart.point' field-level reassignment is not supported (reassign the whole value): (L${stmt.line}:${stmt.col})`);"
+ if(source.split(a).length!==2)throw Error('Pinned chart point analyzer mismatch')
+ return {contents:source.replace(a,'    if(!["time","index","price"].includes(stmt.field))prog.errors.push("Invalid chart.point field");'),loader:'ts'}
+})}}
+const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
 if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))

@@ -1,11 +1,41 @@
 // Render only validated worker drawing records. Coordinates are actual chart
 // indices relative to the dataset's first timestamp, never fabricated bars.
+// Fill polygons are calculated in screen space so interpolation agrees with
+// the rendered axes (including logarithmic scaling). Clip to the viewport.
+export function linefillPolygons(a,b,width){
+ const line=l=>{
+  const [p,q]=l.points[0].x<=l.points[1].x?l.points:[...l.points].reverse()
+  if(p.x===q.x)return null
+  const slope=(q.y-p.y)/(q.x-p.x)
+  return {start:['left','both'].includes(l.extend)?0:p.x,end:['right','both'].includes(l.extend)?width:q.x,slope,y:x=>p.y+(x-p.x)*slope}
+ }
+ const x=line(a),y=line(b);if(!x||!y)return []
+ const lo=Math.max(0,x.start,y.start),hi=Math.min(width,x.end,y.end)
+ if(!(hi>lo))return []
+ const d=x.y(lo)-y.y(lo),s=x.slope-y.slope,cross=s===0?NaN:lo-d/s
+ const cuts=cross>lo&&cross<hi?[lo,cross,hi]:[lo,hi]
+ return cuts.slice(1).map((r,i)=>{const l=cuts[i];return [{x:l,y:x.y(l)},{x:r,y:x.y(r)},{x:r,y:y.y(r)},{x:l,y:y.y(l)}]})
+}
+export function polylinePath(ctx,points,closed,curved){
+ ctx.moveTo(points[0].x,points[0].y)
+ if(!curved||points.length<3){for(const p of points.slice(1))ctx.lineTo(p.x,p.y)}
+ else {
+  // Catmull-Rom interpolation expressed as cubic Bezier segments; passes
+  // through every supplied chart point. The vendor spline is unspecified.
+  const n=points.length,at=i=>points[closed?(i+n)%n:Math.max(0,Math.min(n-1,i))]
+  for(let i=0;i<(closed?n:n-1);i++){
+   const p=at(i-1),q=at(i),r=at(i+1),s=at(i+2)
+   ctx.bezierCurveTo(q.x+(r.x-p.x)/6,q.y+(r.y-p.y)/6,r.x-(s.x-q.x)/6,r.y-(s.y-q.y)/6,r.x,r.y)
+  }
+ }
+ if(closed)ctx.closePath()
+}
 export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,bounding,xAxis,yAxis}){
  const data=indicator.extendData
  if(!data||Array.isArray(data))return false
  const {plots=[],drawings=[],fills=[]}=data
  const indices=new Map(kLineDataList.map((r,i)=>[r.timestamp,i]))
- const point=(index,value)=>({x:xAxis.convertToPixel(index),y:yAxis.convertToPixel(value)})
+ const point=(index,value)=>({x:index===undefined?NaN:xAxis.convertToPixel(index),y:yAxis.convertToPixel(value)})
  const valid=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)
  ctx.save()
  try{
@@ -56,11 +86,17 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
    const base=indices.get(d.anchor)
    if(base===undefined&&d.xloc!=='bar_time')continue
    const xIndex=x=>d.xloc==='bar_time'?indices.get(x):base+x
+   if(d.kind==='linefill'&&d.spans){
+    const lines=d.spans.map(s=>({extend:s.extend,points:[point(xIndex(s.coords[0]),s.coords[1]),point(xIndex(s.coords[2]),s.coords[3])]}))
+    if(lines.some(l=>!l.points.every(valid)))continue
+    ctx.fillStyle=d.background
+    for(const poly of linefillPolygons(lines[0],lines[1],bounding.width)){ctx.beginPath();polylinePath(ctx,poly,true,false);ctx.fill()}
+    continue
+   }
    if(d.kind==='polyline'||d.kind==='linefill'){
     const points=[];for(let k=0;k<d.coords.length;k+=2){const i=xIndex(d.coords[k]);if(i===undefined)break;points.push(point(i,d.coords[k+1]))}
     if(points.length!==d.coords.length/2||!points.every(valid))continue
-    ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);for(const p of points.slice(1))ctx.lineTo(p.x,p.y)
-    if(d.closed)ctx.closePath()
+    ctx.beginPath();polylinePath(ctx,points,d.closed,d.curved)
     if(d.background){ctx.fillStyle=d.background;ctx.fill()}
     if(d.kind==='polyline'){ctx.strokeStyle=d.color;ctx.lineWidth=d.width;ctx.setLineDash(d.dash??[]);ctx.stroke()}continue
    }

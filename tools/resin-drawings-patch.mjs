@@ -2,6 +2,16 @@
 export function patchDrawings(source){
  const a='    currentSink.drawingLog.push({ kind, id: h.id, bar: currentSink.idx, state: h.state });'
  if(source.split(a).length!==2)throw Error('Pinned drawing allocation mismatch')
+ const constructors=[
+ 'return { time: time ?? null, index: index ?? null, price: price ?? null };',
+ 'return { time: null, index, price };',
+ 'return { time, index: null, price };',
+ 'return { time: time ?? null, index: index ?? null, price };',
+ 'return { time: null, index: null, price: null };',
+ 'return { time: point.time, index: point.index, price: point.price };'
+ ];
+ for(const c of constructors){if(source.split(c).length!==2)throw Error('Pinned chart point constructor mismatch');source=source.replace(c,c.replace('return {','return peChartPoint({').replace(' };',' });'))}
+ source+='\nfunction peChartPoint(p:ChartPoint):ChartPoint{(globalThis as any).__peChartPoints?.add(p);return p;}\n';
  return source.replace(a,a+`
     const limit=(globalThis as any).__peDrawingLimits?.[kind];
     if(limit!==undefined){
@@ -43,7 +53,7 @@ export function tableClear(h:unknown,c:unknown,r:unknown,ec:unknown=c,er:unknown
  }
 }
 export function newPolyline(points:unknown,curved=false,closed=false,xloc="bar_index",lineColor="#2196F3",fillColor=null,style="solid",width=1){
- if(curved)throw Error("Curved polylines are not supported");
+ if(typeof curved!=="boolean"||typeof closed!=="boolean")throw Error("Invalid polyline geometry flags");
  if(!Array.isArray(points)||points.length<2||points.length>128||!["bar_index","bar_time"].includes(xloc)||!["solid","dashed","dotted"].includes(style))throw Error("Unsupported polyline geometry");
  const coords=points.flatMap(p=>{
   if(!isChartPoint(p))throw Error("Invalid polyline point");
@@ -52,7 +62,7 @@ export function newPolyline(points:unknown,curved=false,closed=false,xloc="bar_i
   return [x,y];
  });
  const h=newHandle("polyline");
- for(const [k,v] of Object.entries({coords:JSON.stringify(coords),xloc,closed:closed?1:0,color:lineColor,fill:fillColor,style,width}))writeField(h,k,v as any);
+ for(const [k,v] of Object.entries({coords:JSON.stringify(coords),xloc,curved:curved?1:0,closed:closed?1:0,color:lineColor,fill:fillColor,style,width}))writeField(h,k,v as any);
  return h;
 }
 const fillLines=new WeakMap<object,[DrawingHandle,DrawingHandle]>();
