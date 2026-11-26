@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classifyOracle,compareInventory,evaluateClosure} from '../tools/acceptance/pine-closure-evidence.mjs'
+import {classifyOracle,compareInventory,evaluateClosure,productionNotificationCriterion} from '../tools/acceptance/pine-closure-evidence.mjs'
 test('fixed inventory compares case identity and rejects per-case matching or comparison count regression',()=>{
  const a=[{name:'a',status:'matched_scalar',matched:3,compared:3},{name:'b',status:'mismatch',matched:2,compared:3}]
  const b=[{...a[0]},{...a[1],matched:1,compared:2}]
@@ -29,4 +29,11 @@ test('explicit user-authorized external parity waiver remains unverified and can
  assert.equal(evaluateClosure(contract,{'external-parity':criteria['external-parity']},true).closure,'PARTIAL_OR_BLOCKED')
  assert.equal(evaluateClosure(contract,criteria,false).closure,'PARTIAL_OR_BLOCKED')
  assert.throws(()=>evaluateClosure({scope:[{id:'notifications',blocking:false,authorization:'not waived'}]}, {},true),/Unapproved/)
+})
+
+test('historical one-shot notification closure requires matching real rule event and SENT receipt',async()=>{
+ const {readFile}=await import('node:fs/promises')
+ const receipt=JSON.parse(await readFile(new URL('../tools/acceptance/pine-production-notification-evidence.json',import.meta.url),'utf8'))
+ assert.equal(productionNotificationCriterion(receipt).status,'PASS')
+ for(const bad of [{status:'PENDING'},{queueId:'different'},{eventCount:2},{ruleEnabled:1},{confirmedClose:null},{evidenceSha256:'missing'}])assert.notEqual(productionNotificationCriterion({...receipt,...bad}).status,'PASS')
 })

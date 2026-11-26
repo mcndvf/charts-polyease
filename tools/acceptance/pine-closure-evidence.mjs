@@ -50,3 +50,10 @@ export function evaluateClosure(contract,criteria,localRegressionPassed){
  })
  return {items,closure:localRegressionPassed&&items.every(x=>!x.blocking||x.status==='PASS')?'PASS':'PARTIAL_OR_BLOCKED'}
 }
+
+// Historical production evidence is accepted only for the explicitly authorized
+// one-shot closure, not as proof that the local verifier sent a message.
+export function productionNotificationCriterion(r){
+ const valid=r?.contract===2&&r.authorization?.includes('real production server rule trigger followed by SENT')&&r.status==='SENT'&&r.eventCount===1&&r.queueCount===1&&r.ruleEnabled===0&&typeof r.eventId==='string'&&/^[0-9a-f-]{36}$/.test(r.eventId)&&r.eventId===r.queueId&&/^[0-9a-f-]{36}$/.test(r.ruleId??'')&&/^[0-9a-f]{64}$/.test(r.evidenceSha256??'')&&Number.isSafeInteger(r.eventAt)&&Number.isSafeInteger(r.sentAt)&&r.sentAt>=r.eventAt&&Number.isSafeInteger(r.barTimestamp)&&r.eventAt>=r.barTimestamp+60000&&r.confirmedClose>1&&r.trigger==='first-match'&&r.marketSource==='Hyperliquid candleSnapshot'
+ return valid?{status:'PASS',evidence:[`Historical production event ${r.eventId}, matching queue SENT, one event and one send, disabled rule; evidence digest ${r.evidenceSha256}`],remaining:[]}:{status:'PARTIAL',evidence:['No valid recorded production one-shot closure evidence'],remaining:['Production rule delivery evidence']}
+}

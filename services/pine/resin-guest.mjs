@@ -88,9 +88,11 @@ function execute(input){
  const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
  // Use the same AST transformation in validation and compilation. Preserve
  // dynamic-request and pure-condition gates before expanding branch selectors.
+ // Only AST nodes produced by the finite-domain transformer carry this flag.
+ const selectorCondition=n=>{if(n?.peFiniteBinding===true&&n.kind==='BinOp'&&n.op==='=='&&n.left?.kind==='Identifier'&&n.right?.kind==='StringLiteral')return;lowerExpression(n)}
  const asts=sources.map((s,i)=>expandDynamicInheritance(parse(s),n=>{
   if(i!==0||!/^\s*\/\/@version\s*=\s*6\b/m.test(source)||/dynamic_requests\s*=\s*false/.test(source))stop('Dynamic inheritance requires v6 dynamic requests')
-  const check=x=>{if(x.kind==='TernaryOp'){lowerExpression(x.condition);check(x.trueExpr);check(x.falseExpr)}}
+  const check=x=>{if(x.kind==='TernaryOp'){selectorCondition(x.condition);check(x.trueExpr);check(x.falseExpr)}}
   n.args.slice(0,2).forEach(check)
   const pure=x=>{
    if(!x||typeof x!=='object')return x
@@ -193,7 +195,7 @@ function execute(input){
     const leaves=(n,depth=0)=>{
      if(depth>6)stop('Nested selector complexity limit')
      if(n.kind==='StringLiteral'&&n.value)return [n.value]
-     if(n.kind==='TernaryOp'){lowerExpression(n.condition);return [...new Set([...leaves(n.trueExpr,depth+1),...leaves(n.falseExpr,depth+1)])]}
+     if(n.kind==='TernaryOp'){selectorCondition(n.condition);return [...new Set([...leaves(n.trueExpr,depth+1),...leaves(n.falseExpr,depth+1)])]}
      stop('Nested context requires finite explicit security selectors')
     }
     const version=Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6)

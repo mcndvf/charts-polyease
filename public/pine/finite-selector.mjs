@@ -32,7 +32,7 @@ export function normalizeFiniteSelector(node){
 // or re-evaluating its initializer. Runtime comparisons use the actual
 // binding's value; the last branch is safe only because its domain is proven.
 // Both parsers share this transformation. Local/shadowed/reassigned bindings,
-// persistent declarations and nested requests are left to the original gate.
+// persistent declarations and selectors evaluated inside requested contexts are left to the original gate.
 export function expandNamedFiniteSelectors(ast,normalize=normalizeFiniteSelector){
  const resin=!Array.isArray(ast),body=resin?ast.body:ast
  const kind=n=>resin?n?.kind:n?.type
@@ -63,14 +63,13 @@ export function expandNamedFiniteSelectors(ast,normalize=normalizeFiniteSelector
   if(id(n)&&domains.has(n.name))return domains.get(n.name)
   throw Error('Not a finite string domain')
  }
- const nested=n=>!!n&&typeof n==='object'&&(request(n)||Object.values(n).some(v=>Array.isArray(v)?v.some(nested):nested(v)))
  function resolve(n){
   if(!id(n)||!domains.has(n.name))return n
   const values=domains.get(n.name)
   if(values.length===1)return {...values[0]}
   let result={...values.at(-1)}
   for(let i=values.length-2;i>=0;i--){
-   const literal={...values[i]},condition=resin?{...n,kind:'BinOp',op:'==',left:{...n},right:literal}:{type:'BinaryExpression',operator:'==',left:{...n},right:literal}
+   const literal={...values[i]},condition=resin?{...n,kind:'BinOp',op:'==',left:{...n},right:literal,peFiniteBinding:true}:{type:'BinaryExpression',operator:'==',left:{...n},right:literal}
    result=resin?{...n,kind:'TernaryOp',condition,trueExpr:literal,falseExpr:result}:{type:'ConditionalExpression',test:condition,consequent:literal,alternate:result}
   }
   return result
@@ -79,7 +78,9 @@ export function expandNamedFiniteSelectors(ast,normalize=normalizeFiniteSelector
   if(!n||typeof n!=='object')return
   if(request(n)){
    const a=args(n)
-   if(!nested(a[2])){a[0]=resolve(a[0]);a[1]=resolve(a[1])}
+   // This is a chart-scope request. The child expression is deliberately
+   // not traversed: it executes on a different clock.
+   a[0]=resolve(a[0]);a[1]=resolve(a[1])
    return
   }
   for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)

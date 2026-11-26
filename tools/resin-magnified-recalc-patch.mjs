@@ -10,13 +10,14 @@ export function patchMagnifiedStrategy(source){
       return;
     }
 `+a)
- // Only allow limit entries whose trigger is the next sub-bar open.
- // The disputed intrabar case remains fail-closed rather than choosing
- // an unverified execution ordering. Gate the actual due order, not its
- // source spelling, so later re-evaluation cannot bypass the restriction.
+ // Resting pure limit entries use the same bounded end-of-leg COOF
+ // walk as stop entries. Do not restart a completed leg or allow a
+ // second price-based limit entry placed during a recalculation pass.
+ // The independent subbar path fixture tests the existing causal model;
+ // external TradingView equivalence is not claimed.
  const due='      const leg = price === openPrice ? 0 : price > openPrice === this.pathUpFirst ? 1 : 2;'
  if(source.split(due).length!==2)throw Error('Pinned limit entry trigger mismatch')
- source=source.replace(due,due+'\n      if(this.peWalkingMagnified&&!Number.isNaN(e.limit)&&(cursor!==-1||leg!==0))throw Error("Magnified limit entry requires next subbar open; intrabar limit trigger unverified");')
+ source=source.replace(due,due+'\n      if(this.peWalkingMagnified&&!Number.isNaN(e.limit)&&(cursor!==-1||!Number.isNaN(e.stop)))throw Error("Magnified limit entry during fill recalculation or stop-limit is unverified");')
  const anchor='  // A calc_on_order_fills pass (Context.recalcOnOrderFills):'
  if(source.split(anchor).length!==2)throw Error('Pinned magnifier walk mismatch')
  return source.replace(anchor,`  peMagnified:SubBarWindow|undefined;
