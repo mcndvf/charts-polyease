@@ -54,6 +54,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  vars.set('hlc3',candles.map(r=>(r.high+r.low+r.close)/3))
  vars.set('ohlc4',candles.map(r=>(r.open+r.high+r.low+r.close)/4))
  vars.set('bar_index',candles.map((_,i)=>i))
+ const trueRange=handleNa=>candles.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-candles[i-1].close),Math.abs(r.low-candles[i-1].close)):handleNa?r.high-r.low:NaN)
  const higher=new Map(),events=[],conditions=[],functions=new Map()
  // Recompute the supported expression in the higher-timeframe context,
  // rather than calculating an indicator on repeated lower-timeframe values.
@@ -65,7 +66,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   if(n.type==='UnaryExpression'&&['+','-'].includes(n.operator))return '('+n.operator+sub(n.argument)+')'
   if(n.type==='BinaryExpression'&&['+','-','*','/','%'].includes(n.operator))return '('+sub(n.left)+n.operator+sub(n.right)+')'
   if(n.type==='MemberExpression'&&n.computed&&Number.isInteger(literal(n.property))&&n.property.value>=0&&n.property.value<=2000)return '('+sub(n.object)+')['+n.property.value+']'
-  if(n.type==='CallExpression'&&['ta.sma','ta.ema','ta.rma','ta.wma','ta.stdev','ta.rsi','ta.change','ta.atr','ta.roc','ta.cci','ta.highest','ta.lowest','ta.stoch','math.abs','math.sqrt','math.log','nz'].includes(callable(n.callee)))return callable(n.callee)+'('+n.arguments.map(sub).join(',')+')'
+  if(n.type==='CallExpression'&&['ta.sma','ta.ema','ta.rma','ta.wma','ta.stdev','ta.rsi','ta.change','ta.atr','ta.roc','ta.cci','ta.highest','ta.lowest','ta.stoch','ta.vwma','ta.variance','ta.dev','ta.linreg','ta.mom','ta.cum','math.sum','math.abs','math.sqrt','math.log','math.min','math.max','math.avg','math.pow','nz'].includes(callable(n.callee)))return callable(n.callee)+'('+n.arguments.map(sub).join(',')+')'
   fail('Unsupported higher timeframe expression; use numeric OHLCV and supported TA')
  }
  function higherSeries(target,expression){
@@ -97,6 +98,10 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    fail('Unsupported literal')
   }
   if(n.type==='Identifier'){if(!scope.has(n.name))fail('Unknown identifier: '+n.name);return scope.get(n.name)}
+  if(member(n)==='ta.tr'){
+   if(!stateful)fail('Conditionally evaluated TA unsupported')
+   return trueRange(false)
+  }
   if(n.type==='MemberExpression'&&n.computed){
    const k=literal(n.property);if(!Number.isInteger(k)||k<0||k>2000)fail('Only literal history offsets supported')
    const a=child(n.object);return a.map((_,i)=>i>=k?a[i-k]:NaN)
@@ -131,6 +136,12 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(!stateful||scope!==vars||args.length!==3||member(args[0])!=='syminfo.tickerid'||!Object.hasOwn(frames,literal(args[1])) )fail('Only same-symbol literal higher-timeframe numeric expressions with default lookahead_off are supported')
    return higherSeries(frames[literal(args[1])],args[2])
   }
+  if(fn==='input.source'){
+   const sourceName=name(args[0]),allowed=[...fields,'hl2','hlc3','ohlc4']
+   if(!allowed.includes(sourceName)||args.length>2)fail('Input source requires a built-in OHLCV source')
+   if(args.length===2){const a=args[1];if(typeof literal(a.type==='AssignmentExpression'&&a.operator==='='&&name(a.left)==='title'?a.right:a)!=='string')fail('Invalid input source title')}
+   return vars.get(sourceName)
+  }
   if(['input.int','input.float','input.bool'].includes(fn)){
    const v=literal(args[0]);if(fn==='input.bool'?typeof v!=='boolean':!finite(v)||fn==='input.int'&&!Number.isInteger(v))fail('Invalid input default')
    const seen=new Set()
@@ -147,18 +158,38 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   if(fn==='nz'&&(args.length===1||args.length===2)){
    const a=child(args[0]),b=args.length===2?child(args[1]):constant(0);return a.map((v,i)=>finite(v)?v:numeric(b[i]))
   }
-  if(['math.abs','math.sqrt','math.log'].includes(fn)&&args.length===1)return child(args[0]).map(v=>Math[fn.slice(5)](numeric(v)))
-  if(!fn?.startsWith('ta.')||!stateful)fail('Unsupported or conditionally evaluated call: '+fn)
-  const kind=fn.slice(3)
-  if(['crossover','crossunder'].includes(kind)&&args.length===2){
-   const a=child(args[0]),b=child(args[1]);return a.map((x,i)=>i>0&&nums(x,b[i])&&nums(a[i-1],b[i-1])&&(kind==='crossover'?x>b[i]&&a[i-1]<=b[i-1]:x<b[i]&&a[i-1]>=b[i-1]))
+  const unaryMath={abs:Math.abs,sqrt:Math.sqrt,log:Math.log,log10:Math.log10,exp:Math.exp,ceil:Math.ceil,floor:Math.floor,round:Math.round,sign:Math.sign,sin:Math.sin,cos:Math.cos,tan:Math.tan,asin:Math.asin,acos:Math.acos,atan:Math.atan}
+  if(fn?.startsWith('math.')&&Object.hasOwn(unaryMath,fn.slice(5))&&args.length===1)return child(args[0]).map(v=>numeric(unaryMath[fn.slice(5)](numeric(v))))
+  if(['math.min','math.max','math.avg','math.pow'].includes(fn)){
+   if(args.length<2||args.length>16||fn==='math.pow'&&args.length!==2)fail('Invalid math argument count')
+   const series=args.map(a=>child(a))
+   return Array.from({length:N},(_,i)=>{const a=series.map(v=>numeric(v[i]));return a.every(finite)?numeric(fn==='math.avg'?a.reduce((s,v)=>s+v,0)/a.length:Math[fn.slice(5)](...a)):NaN})
+  }
+  if((!fn?.startsWith('ta.')&&fn!=='math.sum')||!stateful)fail('Unsupported or conditionally evaluated call: '+fn)
+  const kind=fn.slice(fn==='math.sum'?5:3)
+  if(['cross','crossover','crossunder'].includes(kind)&&args.length===2){
+   const a=child(args[0]),b=child(args[1]);return a.map((x,i)=>i>0&&nums(x,b[i])&&nums(a[i-1],b[i-1])&&((kind!=='crossunder'&&x>b[i]&&a[i-1]<=b[i-1])||(kind!=='crossover'&&x<b[i]&&a[i-1]>=b[i-1])))
+  }
+  if(kind==='barssince'&&args.length===1){
+   let count=NaN
+   return child(args[0]).map(v=>{count=bool(v)?0:count+1;return count})
+  }
+  if(kind==='valuewhen'&&args.length===3){
+   const occurrence=literal(args[2])
+   if(!Number.isSafeInteger(occurrence)||occurrence<0||occurrence>499)fail('Valuewhen requires bounded literal occurrence')
+   const cond=child(args[0]),src=child(args[1]),history=[]
+   return cond.map((v,i)=>{if(bool(v)){history.push(numeric(src[i]));if(history.length>occurrence+1)history.shift()}return history.length>occurrence?history[history.length-1-occurrence]:NaN})
   }
   function fixedLength(arg){
    const lens=child(arg),len=period(lens[0]);if(!lens.every(x=>x===len))fail('Dynamic length unsupported');return len
   }
-  if(kind==='atr'&&args.length===1){
-   const len=fixedLength(args[0]),tr=candles.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-candles[i-1].close),Math.abs(r.low-candles[i-1].close)):r.high-r.low)
-   return smooth(tr,len,'rma')
+  if(kind==='atr'&&args.length===1)return smooth(trueRange(true),fixedLength(args[0]),'rma')
+  if(kind==='tr'&&args.length===1){const v=literal(args[0]);if(typeof v!=='boolean')fail('True range requires literal boolean');return trueRange(v)}
+  if(kind==='cum'&&args.length===1){
+   const a=child(args[0]);let total=0
+   const first=a.findIndex(finite)
+   if(first>=0&&a.slice(first).some(v=>!finite(v)))fail('Cumulative source contains internal NA')
+   return a.map(v=>finite(v)?total+=v:NaN)
   }
   // Windowed functions use a complete, finite window; incomplete warmup is
   // explicitly NA. Reject internal missing source values instead of silently
@@ -178,8 +209,21 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(src.some(x=>!finite(x)))fail('Stochastic source contains NA')
    return src.map((x,i)=>nums(highs[i],lows[i])&&highs[i]!==lows[i]?100*(x-lows[i])/(highs[i]-lows[i]):NaN)
   }
-  if(!['sma','ema','rma','wma','stdev','rsi','change','roc','cci','highest','lowest'].includes(kind)||args.length!==2)fail('Unsupported TA function: '+fn)
+  if(kind==='linreg'&&args.length===3){
+   const a=child(args[0]),len=fixedLength(args[1]),offset=literal(args[2])
+   if(len<2||!Number.isSafeInteger(offset)||Math.abs(offset)>500)fail('Invalid linear regression length or offset')
+   const meanX=(len-1)/2,den=len*(len*len-1)/12
+   return completeWindows(a,len,w=>{const mean=w.reduce((s,v)=>s+v,0)/len,slope=w.reduce((s,v,i)=>s+(i-meanX)*(v-mean),0)/den;return mean+slope*(len-1-offset-meanX)})
+  }
+  if(['highest','lowest'].includes(kind)&&args.length===1){
+   return completeWindows(vars.get(kind==='highest'?'high':'low'),fixedLength(args[0]),w=>kind==='highest'?Math.max(...w):Math.min(...w))
+  }
+  if(!['sma','ema','rma','wma','stdev','rsi','change','roc','cci','highest','lowest','sum','variance','dev','vwma','mom'].includes(kind)||args.length!==2||kind==='sum'&&fn!=='math.sum')fail('Unsupported TA function: '+fn)
   const a=child(args[0]),len=fixedLength(args[1])
+  if(kind==='sum')return completeWindows(a,len,w=>w.reduce((s,v)=>s+v,0))
+  if(kind==='variance'||kind==='dev')return completeWindows(a,len,w=>{const m=w.reduce((s,v)=>s+v,0)/len;return w.reduce((s,v)=>s+(kind==='variance'?(v-m)**2:Math.abs(v-m)),0)/len})
+  if(kind==='vwma')return completeWindows(a,len,(w,i)=>{const vol=candles.slice(i+1-len,i+1).map(r=>r.volume),total=vol.reduce((s,v)=>s+v,0);return total>0?w.reduce((s,v,j)=>s+v*vol[j],0)/total:NaN})
+  if(kind==='mom')return a.map((x,i)=>i>=len&&nums(x,a[i-len])?x-a[i-len]:NaN)
   if(kind==='change')return a.map((x,i)=>i>=len&&nums(x,a[i-len])?x-a[i-len]:NaN)
   if(kind==='roc')return a.map((x,i)=>i>=len&&nums(x,a[i-len])&&a[i-len]!==0?100*(x/a[i-len]-1):NaN)
   if(kind==='highest'||kind==='lowest')return completeWindows(a,len,w=>kind==='highest'?Math.max(...w):Math.min(...w))
@@ -225,8 +269,8 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  // bars; ordinary literal-initialized loop accumulators reset on every bar.
  // Exactly one assignment per branch/iteration, no side effects or TA calls.
  function accumulator(stmt,next){
-  const id=name(stmt.id),init=literal(stmt.init),persistent=stmt.kind==='var'
-  if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||!finite(init)||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
+  const id=name(stmt.id),persistent=stmt.kind==='var',naInit=stmt.init?.kind==='na'&&persistent&&stmt.typeAnnotation?.name==='float',init=naInit?NaN:literal(stmt.init)
+  if(!id||vars.has(id)||functions.has(id)||reserved.has(id)||!finite(init)&&!naInit||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
   let budget=0,loop=null
   if(next?.type==='ForStatement'){
    const variable=name(next.init.left),start=literal(next.init.right),end=literal(next.test.right),step=next.update?literal(next.update):1
@@ -255,6 +299,9 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(n.type==='BinaryExpression'&&Object.hasOwn(operators,n.operator)){const a=compile(n.left,depth+1),b=compile(n.right,depth+1);return(i,v,k,out)=>operators[n.operator](a(i,v,k,out),b(i,v,k,out))}
    if(n.type==='ConditionalExpression'){const a=compile(n.test,depth+1),b=compile(n.consequent,depth+1),c=compile(n.alternate,depth+1);return(i,v,k,out)=>bool(a(i,v,k,out))?b(i,v,k,out):c(i,v,k,out)}
    if(n.type==='UnaryExpression'&&['-','+','not'].includes(n.operator)){const a=compile(n.argument,depth+1);return(i,v,k,out)=>{const x=a(i,v,k,out);return n.operator==='not'?!bool(x):n.operator==='-'?-numeric(x):numeric(x)}}
+   if(n.type==='CallExpression'&&name(n.callee)==='na'&&n.arguments.length===1){
+    const a=compile(n.arguments[0],depth+1);return(i,v,k,out)=>{const x=a(i,v,k,out);return typeof x==='number'&&!finite(x)}
+   }
    if(n.type==='CallExpression'&&name(n.callee)==='nz'&&[1,2].includes(n.arguments.length)){
     const a=compile(n.arguments[0],depth+1),b=n.arguments.length===2?compile(n.arguments[1],depth+1):()=>0
     return(i,v,k,out)=>{const x=a(i,v,k,out);return finite(x)?x:numeric(b(i,v,k,out))}

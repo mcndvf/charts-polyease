@@ -225,3 +225,57 @@ test('loop and conditional subset rejects unsupported bounds, side effects and m
   'float x=0\nfor i=2 to 0\n    x := x+1\nplot(x)'
  ])assert.throws(()=>vals(code),undefined,code)
 })
+
+test('extended math and rolling TA functions match independent arithmetic across all prefixes',()=>{
+ const code='plot(math.max(close,open,high))\nplot(math.min(close,open,low))\nplot(math.avg(close,open))\nplot(math.pow(volume,2))\nplot(math.sum(close,3))\nplot(ta.mom(close,2))\nplot(ta.variance(close,3))\nplot(ta.dev(close,3))\nplot(ta.vwma(close,3))\nplot(ta.highest(3))\nplot(ta.lowest(3))\nplot(ta.linreg(close,3,0))'
+ for(const version of [5,6]){
+  const out=vals(code,rows,version)
+  near(out[0],rows.map(r=>r.high));near(out[1],rows.map(r=>r.low))
+  near(out[2],rows.map(r=>r.close-.5));near(out[3],[1,4,9,16,25,36])
+  near(out[4],[null,null,33,38,40,49]);near(out[5],[null,null,1,3,3,5])
+  near(out[6],[null,null,2/3,26/9,26/9,62/9])
+  near(out[7],[null,null,2/3,14/9,14/9,22/9])
+  near(out[8],[null,null,67/6,117/9,163/12,250/15])
+  near(out[9],[null,null,13,16,16,21]);near(out[10],[null,null,8,9,9,12])
+  near(out[11],[null,null,11.5,85/6,89/6,113/6])
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),version),out.map(x=>x.slice(0,n)))
+ }
+})
+test('barssince, valuewhen and cross are causal; occurrence bounds and invalid math rejected',()=>{
+ const code='up=close>12\nplot(ta.barssince(up))\nplot(ta.valuewhen(up,close,0))\nplot(ta.valuewhen(up,close,1))\nplot(ta.cross(close,12)?1:0)'
+ for(const version of [5,6]){
+  const out=vals(code,rows,version)
+  near(out[0],[null,null,null,0,0,0]);near(out[1],[null,null,null,15,14,20]);near(out[2],[null,null,null,null,15,14]);near(out[3],[0,0,1,1,0,0])
+  for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),version),out.map(x=>x.slice(0,n)))
+ }
+ for(const code of ['plot(ta.valuewhen(close>12,close,bar_index))','plot(ta.valuewhen(close>12,close,500))','plot(math.pow(close,2,3))','plot(ta.linreg(close,1,0))'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('input.source, cumulative volume, true range and explicit NA state run on both versions',()=>{
+ const bars=rows.map((r,i)=>({...r,open:r.close-1}))
+ const code='src=input.source(hl2,title="Source")\nvar float peak=na\npeak := na(peak)?close:peak>close?peak:close\nplot(src)\nplot(ta.cum(volume))\nplot(ta.tr)\nplot(ta.tr(true))\nplot(peak)'
+ for(const version of [5,6]){
+  const out=vals(code,bars,version)
+  near(out[0],bars.map(r=>(r.high+r.low)/2));near(out[1],[1,3,6,10,15,21])
+  near(out[2],[null,3,3,5,3,7]);near(out[3],[3,3,3,5,3,7])
+  near(out[4],[10,12,12,15,15,20])
+  for(let n=1;n<=bars.length;n++)assert.deepEqual(vals(code,bars.slice(0,n),version),out.map(x=>x.slice(0,n)))
+ }
+ for(const code of ['plot(input.source(close+1))','plot(ta.tr(close>open))','var float x=na\nx := ta.sma(close,3)\nplot(x)'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('new unary math functions, NA propagation and higher-context rolling volume are bounded',()=>{
+ const unary=['log10','exp','ceil','floor','round','sign','sin','cos','tan','asin','acos','atan']
+ for(const version of [5,6]){
+  const out=vals(unary.map(n=>'plot(math.'+n+'(0.5))').join('\n'),rows,version)
+  const expected=[Math.log10(.5),Math.exp(.5),1,0,1,1,Math.sin(.5),Math.cos(.5),Math.tan(.5),Math.asin(.5),Math.acos(.5),Math.atan(.5)]
+  out.forEach((v,i)=>near(v,rows.map(()=>expected[i])))
+  near(vals('plot(math.pow(close[1],0))',rows,version)[0],[null,1,1,1,1,1])
+  near(vals('plot(ta.vwma(close,2))',rows.map(r=>({...r,volume:0})),version)[0],rows.map(()=>null))
+  const bars=Array.from({length:12},(_,i)=>({openTime:i*60000,open:i+10,high:i+12,low:i+9,close:i+11,volume:i+1}))
+  const source='//@version='+version+'\nindicator("HTF")\nplot(request.security(syminfo.tickerid,"5",ta.vwma(close,2)))'
+  const full=evaluateMitIndicator(source,bars,{interval:60000,now:12*60000}).plots[0].points.map(x=>x.value)
+  near(full,[...Array(9).fill(null),...Array(3).fill(205/11)])
+  for(let n=1;n<=bars.length;n++)assert.deepEqual(evaluateMitIndicator(source,bars.slice(0,n),{interval:60000,now:12*60000}).plots[0].points.map(x=>x.value),full.slice(0,n))
+ }
+})

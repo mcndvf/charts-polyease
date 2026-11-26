@@ -439,3 +439,11 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 ### 2026-11-25 — 正式发布与外部送达状态
 
 用户明确要求完成发布及真实送达验收。本轮 VPS 正常 fast-forward 从51865a6切换至已经在Mac/VPS独立环境各359/359通过的bcf64f5（bcf64f50c8bafeb09008fa3e58f79fca878a6d34），charts-accounts.service重启成功、active。Mac公网请求首页、/pine/、/v3/均HTTP200，公网/account/pine-mit-runner.js SHA256=75dc5e6de16b3cedd2f3fb88793418999bdd9ef1effefa0f6e6f8a37026f57bd，与发布包一致。一次组合验证调用被执行工具拦截；公开页面及发布包内容经独立公开HTTP读取核实。未改变公网行情开关或数据权利门。真实Charts→Telegram送达未完成：此前用户确认收到过PolyEase普通测试消息，但没有可核对的当前测试收件钱包及独立Charts规则授权，当前已登录浏览器上下文也不可用；不冒用已有渠道、不写入虚假通知记录。正式发布通过；真实送达未验收，保持原标准。
+
+### 2026-11-25 — 公网 Pine 数学、技术指标和历史信号兼容增量（本地候选）
+
+在原独立 MIT AST 校验与数值解释器中增加 input.source 的内置 OHLCV 源默认值、显式 var float = na 初始化及状态内 na 判断；扩充 math.min/max/avg/pow/sum、log10/exp/ceil/floor/round/sign 与三角函数；增加 ta.vwma/variance/dev/linreg/mom/cum/tr/cross/barssince/valuewhen 及 highest/lowest 单参数形式。部分新增纯数值函数可在既有同标的固定高周期上下文重新计算。保持500长度上限、2000根/512KiB/5秒 Worker 边界、无网络及不执行生成JS。固定长度、数值 valuewhen、有界字面量 occurrence、完整滚动窗口及明确 NA 限制；不支持任意 Pine 语义、全部绘图参数、动态输入或外部数据，不宣称 TradingView 外部等价。未改变既有 EMA/策略、数据权利或后台提醒配置。
+
+验收：Mac 全量376/376、MIT 专项23/23；新增 v5/v6 独立算例、逐前缀、非法语法、NA、零成交量和高周期 VWMA 对照；独立 Chromium 实际 Worker 对两版本新函数及既有高周期、控制流、策略、10指标、历史提醒回放通过，未产生外部请求。日志 /tmp/charts-pine-extended-all.log、/tmp/charts-mit-extended-browser.log。正式站仍为6f46106，本轮仅本地代码候选，不关闭完整 Pine 兼容验收门。
+
+同期只读复查正式 Charts 服务实际打开的 SQLite：v3_rules/启用规则/v3_events/v3_external_rules/v3_external_queue/v3_monitor_health 均为0，未发现公网监控启用环境变量。原内部私有后台测试通过不变；仍无公网全天候或实际 Telegram 送达的生产证据。未修改提醒规则、数据库或生产开关。
