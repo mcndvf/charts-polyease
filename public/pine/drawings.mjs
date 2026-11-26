@@ -48,7 +48,7 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
      if(m&&(c.col!==m.col||c.row!==m.row))continue
      const cw=width*(m?m.endCol-m.col+1:1),ch=height*(m?m.endRow-m.row+1:1),cx=x+c.col*width,cy=y+c.row*height
      ctx.fillStyle=c.background;ctx.fillRect(cx,cy,cw,ch);ctx.strokeStyle=d.borderColor??'#787B86';ctx.lineWidth=d.borderWidth??1;ctx.setLineDash([]);if(ctx.lineWidth>0&&d.borderWidth!==0)ctx.strokeRect(cx,cy,cw,ch)
-     ctx.fillStyle=c.color;ctx.fillText(c.text,cx+cw/2,cy+ch/2,Math.max(1,cw-6))
+     ctx.font=(c.fontSize??12)+'px sans-serif';ctx.textAlign=c.textHAlign??'center';ctx.textBaseline=c.textVAlign==='top'?'top':c.textVAlign==='bottom'?'bottom':'middle';ctx.fillStyle=c.color;ctx.fillText(c.text,c.textHAlign==='left'?cx+3:c.textHAlign==='right'?cx+cw-3:cx+cw/2,c.textVAlign==='top'?cy+2:c.textVAlign==='bottom'?cy+ch-2:cy+ch/2,Math.max(1,cw-6))
     }
     if(d.frameWidth>0){ctx.strokeStyle=d.frameColor;ctx.lineWidth=d.frameWidth;ctx.strokeRect(x,y,w,h)}
     continue
@@ -56,6 +56,14 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
    const base=indices.get(d.anchor)
    if(base===undefined&&d.xloc!=='bar_time')continue
    const xIndex=x=>d.xloc==='bar_time'?indices.get(x):base+x
+   if(d.kind==='polyline'||d.kind==='linefill'){
+    const points=[];for(let k=0;k<d.coords.length;k+=2){const i=xIndex(d.coords[k]);if(i===undefined)break;points.push(point(i,d.coords[k+1]))}
+    if(points.length!==d.coords.length/2||!points.every(valid))continue
+    ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);for(const p of points.slice(1))ctx.lineTo(p.x,p.y)
+    if(d.closed)ctx.closePath()
+    if(d.background){ctx.fillStyle=d.background;ctx.fill()}
+    if(d.kind==='polyline'){ctx.strokeStyle=d.color;ctx.lineWidth=d.width;ctx.setLineDash(d.dash??[]);ctx.stroke()}continue
+   }
    const first=xIndex(d.coords[0]);if(first===undefined)continue
    const p=point(first,d.coords[1])
    if(!valid(p))continue

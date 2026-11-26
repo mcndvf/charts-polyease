@@ -30,18 +30,36 @@ export function resinChartResult(result){
   if(a===undefined||b===undefined||!color(c)&&!dynamic){warnings.add('Unsupported fill visual');continue}
   fills.push({a,b,...(dynamic?{colors:times.map((timestamp,i)=>({timestamp,color:f.colors[i]}))}:{color:c})})
  }
+ const linesById=new Map((viz.drawings??[]).filter(d=>d.kind==='line').map(d=>[d.id,d.state]))
  for(const d of viz.drawings??[]){
   const s=d.state??{},anchor=result.data?.firstOpen,kind=d.kind,xloc=s.xloc??'bar_index'
   if(!Number.isSafeInteger(anchor)||!['bar_index','bar_time'].includes(xloc)){warnings.add('Unsupported drawing coordinates');continue}
+  if(kind==='polyline'){
+   let coords;try{coords=JSON.parse(s.coords)}catch{warnings.add('Invalid polyline coordinates');continue}
+   if(!Array.isArray(coords)||coords.length<4||coords.length>256||coords.length%2||coords.some((v,i)=>!finite(v)||i%2===0&&!Number.isSafeInteger(v))||!['solid','dashed','dotted'].includes(s.style)||!Number.isInteger(s.width)||s.width<1||s.width>4||!color(s.color)){warnings.add('Unsupported polyline state');continue}
+   drawings.push({kind,anchor,xloc,coords,closed:s.closed===1,color:s.color,background:color(s.fill),width:s.width,dash:s.style==='dashed'?[4,4]:s.style==='dotted'?[1,3]:[]});continue
+  }
+  if(kind==='linefill'){
+   const a=linesById.get(s.a),b=linesById.get(s.b)
+   if(!a||!b)continue // deleted/collected source line removes visible fill
+   const ax=a.xloc??'bar_index',bx=b.xloc??'bar_index'
+   if(ax!==bx||!['bar_index','bar_time'].includes(ax)||[a,b].some(l=>l.extend&&l.extend!=='none')||!color(s.color)){warnings.add('Unsupported linefill geometry');continue}
+   const coords=[a.x1,a.y1,a.x2,a.y2,b.x2,b.y2,b.x1,b.y1]
+   if(coords.some((v,i)=>!finite(v)||i%2===0&&!Number.isSafeInteger(v))){warnings.add('Unsupported linefill coordinates');continue}
+   // Do not approximate crossing or differently bounded lines with a self-intersecting quadrilateral.
+   if(a.x1!==b.x1||a.x2!==b.x2||(a.y1-b.y1)*(a.y2-b.y2)<0){warnings.add('Unsupported crossing or unequal-span linefill');continue}
+   drawings.unshift({kind:'linefill',anchor,xloc:ax,coords,closed:true,background:s.color,color:'transparent',width:1});continue
+  }
   if(kind==='table'){
    const cols=s.columns,rows=s.rows,position=s.position
-   if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols*rows>128||!['top','middle','bottom'].some(y=>['left','center','right'].some(x=>position===y+'_'+x))||Object.keys(s).some(k=>!['position','columns','rows','bgcolor','frame_color','frame_width','border_color','border_width'].includes(k)&&!/^cell:\d+:\d+:(text|text_color|bgcolor)$/.test(k))){warnings.add('Unsupported table state');continue}
-   const cells=[]
+   if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols*rows>128||!['top','middle','bottom'].some(y=>['left','center','right'].some(x=>position===y+'_'+x))||Object.keys(s).some(k=>!['position','columns','rows','bgcolor','frame_color','frame_width','border_color','border_width'].includes(k)&&!/^cell:\d+:\d+:(text|text_color|bgcolor|text_size|text_halign|text_valign)$/.test(k)&&!/^merge:\d+:\d+:\d+:\d+$/.test(k))){warnings.add('Unsupported table state');continue}
+   const cells=[],merges=Object.entries(s).filter(([k,v])=>k.startsWith('merge:')&&v===1).map(([k])=>{const [col,row,endCol,endRow]=k.slice(6).split(':').map(Number);return {col,row,endCol,endRow}})
+   if(merges.some(m=>m.col<0||m.row<0||m.endCol>=cols||m.endRow>=rows||m.endCol<m.col||m.endRow<m.row)){warnings.add('Invalid table merge');continue}
    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
     const k='cell:'+col+':'+row,txt=s[k+':text']
-    if(typeof txt==='string'&&txt.length<=120)cells.push({row,col,text:txt,color:color(s[k+':text_color'])??'#000000',background:color(s[k+':bgcolor'])??color(s.bgcolor)??'transparent'})
+    if(typeof txt==='string'&&txt.length<=120)cells.push({row,col,text:txt,color:color(s[k+':text_color'])??'#000000',background:color(s[k+':bgcolor'])??color(s.bgcolor)??'transparent',fontSize:sizes[s[k+':text_size']]??12,textHAlign:['left','center','right'].includes(s[k+':text_halign'])?s[k+':text_halign']:'center',textVAlign:['top','center','bottom'].includes(s[k+':text_valign'])?s[k+':text_valign']:'center'})
    }
-   if(cells.length)drawings.push({kind:'table',position,cols,rows,cells,merges:[],borderColor:color(s.border_color)??'transparent',borderWidth:s.border_width??0,frameColor:color(s.frame_color)??'transparent',frameWidth:s.frame_width??0})
+   if(cells.length)drawings.push({kind:'table',position,cols,rows,cells,merges,borderColor:color(s.border_color)??'transparent',borderWidth:s.border_width??0,frameColor:color(s.frame_color)??'transparent',frameWidth:s.frame_width??0})
    continue
   }
   let coords,extra,allowed

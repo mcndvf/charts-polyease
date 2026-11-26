@@ -278,3 +278,47 @@ test('Resin plotshape uses real price anchors and explicit marker colors',async(
  assert.equal(v.drawings.filter(x=>x.kind==='shape'&&x.location==='belowbar').length,rows.filter(x=>x.close>x.open).length)
  assert.deepEqual(v.drawings.filter(x=>x.kind==='shape'&&x.location==='absolute').map(x=>x.value),rows.map(x=>x.close))
 })
+
+test('primitive varip maps and matrices retain intrabar values, ordinary collections roll back',async()=>{
+ const source='//@version=6\nindicator("Collection rollback")\nvarip map<string,int> a=map.new<string,int>()\nvar map<string,int> b=map.new<string,int>()\nvarip matrix<int> c=matrix.new<int>(1,1,0)\nvar matrix<int> d=matrix.new<int>(1,1,0)\na.put("n",nz(a.get("n"))+1)\nb.put("n",nz(b.get("n"))+1)\nc.set(0,0,c.get(0,0)+1)\nd.set(0,0,d.get(0,0)+1)\nplot(a.get("n"))\nplot(b.get("n"))\nplot(c.get(0,0))\nplot(d.get(0,0))'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(x=>x.values),[[2,2,2,2],[3,2,3,2],[4,2,4,2],[5,3,5,3],[6,3,6,3]])
+})
+test('varip primitive collection UDT fields persist but ordinary fields restore',async()=>{
+ const source='//@version=6\nindicator("UDT collections")\ntype State\n    varip array<float> ticks\n    array<float> bars\nvar State s=State.new(array.new_float(),array.new_float())\ns.ticks.push(close)\ns.bars.push(close)\nplot(s.ticks.size())\nplot(s.bars.size())'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(x=>x.values),[[2,2],[3,2],[4,2],[5,3],[6,3]])
+})
+test('independent lower arrays and higher request can coexist without future data',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c-1,high:c+1,low:c-2,close:c,volume:1}))})
+ const base=make('BTC',300000,Array.from({length:6},(_,i)=>100+i)),lower=make('BTC',60000,Array.from({length:30},(_,i)=>10+i)),higher=make('ETH',900000,[200,300])
+ const source='//@version=6\nindicator("Mixed")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.sum())\nplot(request.security("ETH","15",close))'
+ const d={...base,contexts:[lower,higher]},r=await run(source,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[60,85,110,135,160,185]);assert.deepEqual(r.plots[1].points.map(x=>x.value),[null,null,200,200,200,300])
+ const prefix=await run(source,JSON.stringify({...d,rows:base.rows.slice(0,4)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(prefix.plots,r.plots.map(p=>({...p,points:p.points.slice(0,4)})))
+})
+
+test('Resin drawing GC follows actual creation order and rolls back unconfirmed eviction',async()=>{
+ const source='//@version=6\nindicator("GC",max_lines_count=2)\nline.new(bar_index,open,bar_index+1,close)'
+ const r=await run(source);assert.equal(r.execution,'passed',r.error);assert.deepEqual(r.visuals.drawings.map(d=>d.bar),[rows.length-2,rows.length-1])
+ const o=await runObserved(source);assert.equal(o.execution,'passed',o.error);assert.deepEqual(o.visuals.drawings.map(d=>d.bar),[1,2])
+ const copy=await run('//@version=6\nindicator("Copy")\nvar a=line.new(0,1,2,3)\nvar b=line.copy(a)\nline.set_y1(b,2)\nplot(line.get_y1(a))\nplot(line.get_y1(b))');assert.equal(copy.execution,'passed',copy.error);assert.deepEqual(copy.plots.map(p=>p.points.at(-1).value),[1,2])
+})
+test('Resin straight polyline, linefill and merged table survive through chart adapter',async()=>{
+ const source='//@version=6\nindicator("Objects")\nvar a=line.new(0,1,2,3)\nvar b=line.new(0,2,2,4)\nvar f=linefill.new(a,b,color.red)\nlinefill.set_color(f,color.blue)\nvar p=polyline.new(array.from(chart.point.from_index(0,1),chart.point.from_index(1,2),chart.point.from_index(2,1)),closed=true,line_color=color.red,fill_color=color.green)\nvar t=table.new(position.top_right,2,2)\nif barstate.isfirst\n    table.cell(t,0,0,"A")\n    table.merge_cells(t,0,0,1,0)\n    table.cell_set_text(t,0,0,"B")\n    table.cell(t,1,1,"C")\n    table.clear(t,1,1)'
+ const r=await run(source);assert.equal(r.execution,'passed',r.error)
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs'),v=resinChartResult(r)
+ assert.deepEqual(v.drawings.find(d=>d.kind==='polyline').coords,[0,1,1,2,2,1])
+ assert.deepEqual(v.drawings.find(d=>d.kind==='linefill').coords,[0,1,2,3,2,4,0,2])
+ const t=v.drawings.find(d=>d.kind==='table');assert.deepEqual(t.merges,[{col:0,row:0,endCol:1,endRow:0}]);assert.deepEqual(t.cells.map(x=>x.text),['B'])
+ const deleted=await run(source+'\nline.delete(a)\npolyline.delete(p)');assert.equal(deleted.execution,'passed',deleted.error)
+ assert.equal(resinChartResult(deleted).drawings.some(d=>['polyline','linefill'].includes(d.kind)),false)
+})
+
+test('existing varip UDT binding does not exempt ordinary fields from rollback',async()=>{
+ const source='//@version=6\nindicator("UDT binding")\ntype State\n    int bars=0\n    varip int ticks=0\nvarip State s=State.new()\nvar State alias=s\ns.bars+=1\nalias.ticks+=1\nplot(s.bars)\nplot(s.ticks)'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2],[2,3],[2,4],[3,5],[3,6]])
+ const reassign=source.replace('s.bars+=1','if barstate.isrealtime\n    s:=State.new()\ns.bars+=1')
+ const bad=await runObserved(reassign);assert.equal(bad.execution,'not run');assert.match(bad.error,/binding must exist/)
+})

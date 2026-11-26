@@ -129,6 +129,14 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await p.locator('#confirm').click()
   await p.waitForFunction(()=>Object.values(window.__batchPaint).every(v=>v>0),{},{timeout:15000})
   console.log('CHROMIUM_RESIN_BATCH_VISUALS_PASS',JSON.stringify(await p.evaluate(()=>window.__batchPaint)))
+  await p.evaluate(()=>{window.__objectPaint={polyline:0,linefill:0,table:0};const f=CanvasRenderingContext2D.prototype.fillText,z=CanvasRenderingContext2D.prototype.fill,k=CanvasRenderingContext2D.prototype.stroke;CanvasRenderingContext2D.prototype.fillText=function(...a){if(a[0]==='PE_MERGED_TABLE')window.__objectPaint.table++;return f.apply(this,a)};CanvasRenderingContext2D.prototype.fill=function(...a){if(String(this.fillStyle).toLowerCase()==='#34cd56')window.__objectPaint.linefill++;return z.apply(this,a)};CanvasRenderingContext2D.prototype.stroke=function(...a){if(String(this.strokeStyle).toLowerCase()==='#12cd34')window.__objectPaint.polyline++;return k.apply(this,a)}})
+  const objectVisual='//@version=6\nindicator("Drawing objects",overlay=true)\nvar line a=na\nvar line b=na\nvar polyline p=na\nvar linefill f=na\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    a:=line.new(bar_index-4,close-1,bar_index,close-1)\n    b:=line.new(bar_index-4,close+1,bar_index,close+1)\n    f:=linefill.new(a,b,#34CD56)\n    p:=polyline.new(array.from(chart.point.from_index(bar_index-4,close),chart.point.from_index(bar_index-2,close+2),chart.point.from_index(bar_index,close)),line_color=#12CD34)\n    table.cell(t,0,0,"Initial")\n    table.merge_cells(t,0,0,1,0)\n    table.cell_set_text(t,0,0,"PE_MERGED_TABLE")'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
+  await p.locator('.pine-source-editor').fill(objectVisual)
+  await p.locator('#confirm').click()
+  await p.waitForFunction(()=>Object.values(window.__objectPaint).every(v=>v>0),{},{timeout:15000})
+  console.log('CHROMIUM_RESIN_OBJECT_LIFECYCLE_PASS',JSON.stringify(await p.evaluate(()=>window.__objectPaint)))
   const liveSource='//@version=6\nindicator("Live observation",overlay=true)\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a,title="Live var")\nplot(b,title="Live varip")\nplot(close,title="Live close")'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-live"]')}).selectOption('resin-live')

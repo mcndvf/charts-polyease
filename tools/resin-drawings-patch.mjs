@@ -1,0 +1,83 @@
+// Real drawing handles in the pinned guest, with rollback-journal writes.
+export function patchDrawings(source){
+ const a='    currentSink.drawingLog.push({ kind, id: h.id, bar: currentSink.idx, state: h.state });'
+ if(source.split(a).length!==2)throw Error('Pinned drawing allocation mismatch')
+ return source.replace(a,a+`
+    const limit=(globalThis as any).__peDrawingLimits?.[kind];
+    if(limit!==undefined){
+      const active=currentSink.drawingLog.filter(d=>d.kind===kind&&d.state.deleted!==1);
+      for(let i=0;i<active.length-limit;i++)writeField({state:active[i]!.state} as DrawingHandle,"deleted",1);
+    }`)+`
+export function drawingCopy(h:unknown):DrawingHandle|null{
+ if(!isHandle(h)||!handles.has(h)||h.state.deleted===1)return null;
+ const copy=newHandle(h.kind);
+ for(const [k,v] of Object.entries(h.state))if(k!=="deleted")writeField(copy,k,v);
+ return copy;
+}
+function tableHandle(h:unknown):DrawingHandle{
+ if(!isHandle(h)||!handles.has(h)||h.kind!=="table"||h.state.deleted===1)throw Error("Invalid table handle");
+ return h;
+}
+function cellKey(h:DrawingHandle,c:unknown,r:unknown):string{
+ if(!Number.isInteger(c)||!Number.isInteger(r)||(c as number)<0||(r as number)<0||(c as number)>=Number(h.state.columns)||(r as number)>=Number(h.state.rows))throw Error("Table cell outside bounds");
+ return "cell:"+c+":"+r;
+}
+export function tableSetCell(field:string){
+ return (h:unknown,c:unknown,r:unknown,v:unknown)=>{const t=tableHandle(h);const key=cellKey(t,c,r);writeField(t,key+":"+field,typeof v==="string"||typeof v==="number"?v:null);};
+}
+export function tableMerge(h:unknown,c:unknown,r:unknown,ec:unknown,er:unknown){
+ const t=tableHandle(h),key=cellKey(t,c,r);cellKey(t,ec,er);
+ if(Number(ec)<Number(c)||Number(er)<Number(r))throw Error("Invalid table merge");
+ for(const [k,v] of Object.entries(t.state))if(k.startsWith("merge:")&&v===1){
+  const [x,y,xx,yy]=k.slice(6).split(":").map(Number);
+  if(Number(c)<=xx!&&Number(ec)>=x!&&Number(r)<=yy!&&Number(er)>=y!)throw Error("Overlapping table merge");
+ }
+ writeField(t,"merge:"+c+":"+r+":"+ec+":"+er,1);
+}
+export function tableClear(h:unknown,c:unknown,r:unknown,ec:unknown=c,er:unknown=r){
+ const t=tableHandle(h);cellKey(t,c,r);cellKey(t,ec,er);
+ if(Number(ec)<Number(c)||Number(er)<Number(r))throw Error("Invalid clear range");
+ for(let x=Number(c);x<=Number(ec);x++)for(let y=Number(r);y<=Number(er);y++){
+  const key=cellKey(t,x,y);
+  for(const k of Object.keys(t.state))if(k.startsWith(key+":"))writeField(t,k,null);
+ }
+}
+export function newPolyline(points:unknown,curved=false,closed=false,xloc="bar_index",lineColor="#2196F3",fillColor=null,style="solid",width=1){
+ if(curved)throw Error("Curved polylines are not supported");
+ if(!Array.isArray(points)||points.length<2||points.length>128||!["bar_index","bar_time"].includes(xloc)||!["solid","dashed","dotted"].includes(style))throw Error("Unsupported polyline geometry");
+ const coords=points.flatMap(p=>{
+  if(!isChartPoint(p))throw Error("Invalid polyline point");
+  const x=xloc==="bar_time"?p.time:p.index,y=p.price;
+  if(!Number.isSafeInteger(x)||typeof y!=="number"||!Number.isFinite(y))throw Error("Invalid polyline coordinate");
+  return [x,y];
+ });
+ const h=newHandle("polyline");
+ for(const [k,v] of Object.entries({coords:JSON.stringify(coords),xloc,closed:closed?1:0,color:lineColor,fill:fillColor,style,width}))writeField(h,k,v as any);
+ return h;
+}
+const fillLines=new WeakMap<object,[DrawingHandle,DrawingHandle]>();
+export function newLinefill(a:unknown,b:unknown,color:unknown){
+ if(!isHandle(a)||!isHandle(b)||!handles.has(a)||!handles.has(b)||a.kind!=="line"||b.kind!=="line"||a===b||a.state.deleted===1||b.state.deleted===1)throw Error("Invalid linefill lines");
+ // One fill per unordered line pair. Keep the original handles for getters.
+ for(const d of currentSink?.drawingLog??[])if(d.kind==="linefill"&&d.state.deleted!==1&&((d.state.a===a.id&&d.state.b===b.id)||(d.state.a===b.id&&d.state.b===a.id)))writeField({state:d.state} as DrawingHandle,"deleted",1);
+ const h=newHandle("linefill");fillLines.set(h,[a,b]);writeField(h,"a",a.id);writeField(h,"b",b.id);writeField(h,"color",typeof color==="string"?color:null);return h;
+}
+export function linefillGet(h:unknown,n:number){return typeof h==="object"&&h!==null?fillLines.get(h)?.[n]??null:null;}
+`
+}
+export function patchDrawingRT(source){
+ const a='  setDisplayField,'
+ if(source.split(a).length!==2)throw Error('Pinned drawing imports mismatch')
+ let s=source.replace(a,a+'\n  drawingCopy, tableSetCell, tableMerge, tableClear, newPolyline, newLinefill, linefillGet,')
+ s=s.replaceAll('copy: drawingNoop,','copy: drawingCopy,')
+ const start=s.indexOf('  table: {'),end=s.indexOf('  // chart.point.',start)
+ if(start<0||end<0)throw Error('Pinned table runtime mismatch')
+ const chunk=s.slice(start,end)
+ let out=chunk
+ for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])out=out.replace('set_'+k+': drawingNoop,','set_'+k+': setDisplayField("'+k+'"),')
+ for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign'])out=out.replace('cell_set_'+k+': drawingNoop,','cell_set_'+k+': tableSetCell("'+k+'"),')
+ out=out.replace('merge_cells: drawingNoop,','merge_cells: tableMerge,').replace('clear: drawingNoop,','clear: tableClear,')
+ out=out.replace('polyline: {\n    new: drawingNoop,\n    delete: drawingNoop,','polyline: {\n    new: newPolyline,\n    delete: drawingDelete,')
+ out=out.replace('linefill: {\n    new: drawingNoop,\n    delete: drawingNoop,\n    set_color: drawingNoop,\n    get_line1: drawingNoop,\n    get_line2: drawingNoop,','linefill: {\n    new: newLinefill,\n    delete: drawingDelete,\n    set_color: setDisplayField("color"),\n    get_line1: (h:unknown)=>linefillGet(h,0),\n    get_line2: (h:unknown)=>linefillGet(h,1),')
+ return s.slice(0,start)+out+s.slice(end)
+}

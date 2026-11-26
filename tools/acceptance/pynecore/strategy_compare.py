@@ -1,0 +1,24 @@
+"""Independent, repository-owned synthetic fixture; no TradingView export."""
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from pynecore.core.script_runner import ScriptRunner
+from pynecore.core.syminfo import SymInfo
+from pynecore.types.ohlcv import OHLCV
+fixture = json.load(sys.stdin)
+syminfo = SymInfo(prefix="FIXTURE", ticker="BTC", currency="USD", basecurrency="BTC",
+    description="Synthetic", period="1", type="crypto", mintick=0.01, pricescale=100,
+    minmove=1, pointvalue=1.0, mincontract=1, timezone="UTC", volumetype="base",
+    opening_hours=[], session_starts=[], session_ends=[])
+fields = ('entry_id','entry_time','entry_price','exit_time','exit_price','size','commission','profit')
+with tempfile.TemporaryDirectory() as temp:
+    script_path = Path(temp) / "strategy_reference.py"
+    shutil.copyfile(Path(__file__).with_name("strategy_reference.py"), script_path)
+    runner = ScriptRunner(script_path=script_path, ohlcv_iter=[OHLCV(**r) for r in fixture["rows"]], syminfo=syminfo)
+    out = []
+    for candle, plots, trades in runner.run_iter():
+        for t in trades:
+            out.append({k: getattr(t,k) if k == 'entry_id' else float(getattr(t,k)) for k in fields})
+    print(json.dumps(out, allow_nan=False))

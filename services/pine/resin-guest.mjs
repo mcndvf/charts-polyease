@@ -7,9 +7,11 @@ installResinTimezones()
 const MAX_ROWS=2000
 let events=[],onceBar=-1,conditions=new Map()
 // The UDT field metadata is guest-private; generated factories register it.
+const drawingLimits=Object.create(null)
+Object.defineProperty(globalThis,'__peDrawingLimits',{value:drawingLimits})
 const intrabarFields=new WeakMap()
 Object.defineProperty(globalThis,'__peIntrabarFields',{value:intrabarFields})
-Context.prototype.peTypeObject=function(object,fields){if(fields.length)intrabarFields.set(object,new Set(fields));return object}
+Context.prototype.peTypeObject=function(object,fields){intrabarFields.set(object,new Set(fields));return object}
 
 Context.prototype.peBarState=function(key,i){
  const replay=this.peReplay,u=this.peUpdate,group=replay?.groups.get(i),real=!!group
@@ -71,7 +73,18 @@ function execute(input){
  const selectorReplacements=[];let scanningMain=true
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
  const staticString=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
+ const primitive='(?:int|float|bool|string|color)',intrabarType=new RegExp('^(?:'+primitive+'|(?:array|matrix)<'+primitive+'>|map<'+primitive+', *'+primitive+'>)$')
  const asts=sources.map(s=>parse(s))
+ const supportedUDTs=new Set(asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'&&n.fields.every(f=>intrabarType.test(f.typeHint))).map(n=>n.name)))
+
+ Object.assign(drawingLimits,{line:50,box:50,label:50,polyline:50})
+ const declaration=asts[0].body.find(n=>n.kind==='ExprStmt'&&['indicator','strategy'].includes(n.expr?.callee?.name))?.expr
+ for(const k of declaration?.kwargs??[]){
+  const kind=({max_lines_count:'line',max_boxes_count:'box',max_labels_count:'label',max_polylines_count:'polyline'})[k.name]
+  if(kind){const v=k.value;if(v.kind!=='NumberLiteral'||!Number.isInteger(v.value)||v.value<1||v.value>(kind==='polyline'?100:500))stop('Invalid explicit drawing limit');drawingLimits[kind]=v.value}
+ }
+
+
  for(const stmt of asts[0].body){const v=inputDefault(stmt.value);if(['Assignment','VarDecl'].includes(stmt.kind)&&v?.kind==='StringLiteral')defaults.set(stmt.name,{value:v.value,line:stmt.line})}
  function mutations(n){if(!n||typeof n!=='object')return;if(n.kind==='Assignment'&&n.operator===':='||['VarDecl','Assignment'].includes(n.kind)&&defaults.has(n.name)&&!asts[0].body.includes(n)||['FuncDecl','MethodDecl'].includes(n.kind)) {if(n.name)reassigned.add(n.name);if(['FuncDecl','MethodDecl'].includes(n.kind))for(const key of defaults.keys())reassigned.add(key)};for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mutations);else if(v&&typeof v==='object')mutations(v)}
  asts.forEach(mutations)
@@ -80,9 +93,12 @@ function execute(input){
  // dataset cannot be established; upstream otherwise silently reads the chart.
  function walk(n){
   if(!n||typeof n!=='object')return
-  if(replay&&n.kind==='TypeField'&&n.intrabar&&!['int','float','bool','string','color'].includes(n.typeHint))stop('Observed replay supports primitive varip UDT fields only')
-  if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!['int','float','bool','string','color','array<int>','array<float>','array<bool>','array<string>','array<color>'].includes(n.typeHint))stop('Observed replay supports scalar and primitive array varip only')
+  if(replay&&n.kind==='TypeField'&&n.intrabar&&!intrabarType.test(n.typeHint))stop('Observed replay supports primitive or primitive-collection varip UDT fields only')
+  if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!intrabarType.test(n.typeHint)&&!supportedUDTs.has(n.typeHint))stop('Observed replay supports scalar, primitive collection or known primitive-field UDT varip only')
   const fn=member(n.callee)
+  if(n.kind==='CallExpr'&&['table.cell_set_height','table.cell_set_width','table.cell_set_tooltip','table.cell_set_text_font_family'].includes(fn))stop('Unsupported table style setter')
+  if(n.kind==='CallExpr'&&fn==='polyline.new'&&n.kwargs.some(k=>!['points','curved','closed','xloc','line_color','fill_color','line_style','line_width'].includes(k.name)))stop('Unsupported polyline option')
+
   if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&n.callee.name==='strategy'){
    for(const k of n.kwargs){if(k.name==='use_bar_magnifier'||k.name==='calc_on_order_fills'||k.name==='calc_on_every_tick'){
     if(k.value.kind!=='BoolLiteral'&&k.value.kind!=='BooleanLiteral')stop('Explicit boolean strategy execution option required')
@@ -169,8 +185,17 @@ function execute(input){
   if(!g||!g.fields.includes(expression))stop('Unresolved lower timeframe request')
   return (g.groups.get(this.time[this.idx])?.[g.fields.indexOf(expression)]??[]).slice()
  }
- const remaining=result.warnings.filter(w=>!alertWarnings.includes(w)&&!(w.name==='request.security'&&w.kind==='approximated'&&result.securityTfs.length>0)&&!(w.name==='request.security_lower_tf'&&w.kind==='approximated'&&lowerRequested.size>0))
- if(lowerRequested.size&&requested.size)stop('Mixed higher/lower requests not certified in Resin; use separate scripts')
+ const remaining=result.warnings.filter(w=>!alertWarnings.includes(w)&&!(w.kind==='noop'&&['polyline.new','polyline.delete','linefill.new','linefill.delete','linefill.set_color','linefill.get_line1','linefill.get_line2'].includes(w.name))&&!(w.name==='request.security'&&w.kind==='approximated'&&result.securityTfs.length>0)&&!(w.name==='request.security_lower_tf'&&w.kind==='approximated'&&lowerRequested.size>0))
+ if(lowerRequested.size&&requested.size){
+  const containsRequest=n=>!!n&&typeof n==='object'&&(n.kind==='CallExpr'&&member(n.callee)?.startsWith('request.')||Object.values(n).some(v=>Array.isArray(v)?v.some(containsRequest):containsRequest(v)))
+  function checkIndependent(n){
+   if(!n||typeof n!=='object')return
+   if(['FuncDecl','MethodDecl'].includes(n.kind)&&containsRequest(n)||n.kind==='CallExpr'&&member(n.callee)?.startsWith('request.')&&n.args.some(containsRequest))stop('Mixed contexts require independent requests outside functions')
+   if(n.kind==='CallExpr'&&member(n.callee)==='request.security')lowerExpression(n.args[2])
+   for(const v of Object.values(n))if(Array.isArray(v))v.forEach(checkIndependent);else if(v&&typeof v==='object')checkIndependent(v)
+  }
+  asts.forEach(checkIndependent)
+ }
  if(requested.size&&!result.securityTfs.length)stop('Unresolved request context')
  if(result.isStrategy&&alertWarnings.length)stop('Strategy alert replay not supported')
  if(remaining.length)stop('Resin semantic warnings: '+remaining.map(w=>w.kind+': '+w.message).join('; ').slice(0,420))
@@ -200,7 +225,7 @@ function execute(input){
  const viz=out.viz,plots=out.plots.map((p,i)=>({title:text(p.title)??'Plot '+(i+1),points:p.values.map((value,j)=>({timestamp:rows[j].openTime,value:number(value)}))}))
  const response={version:Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6),engine:'Resin '+VERSION+' (QuickJS historical candidate)',compatibility:'resin_historical_execution_only',externalParity:'unverified',plots,visuals:viz??null,limitations:['Historical bars only; no realtime tick or alert delivery','Raw visual metadata; not certified for chart-renderer parity','Only explicit exact historical request.security feeds; IANA tzdata '+tzdataVersion,'Independent numerical parity unverified']}
  if(alertWarnings.length)response.alertReplay={mode:'historical_close_only',events,conditions:[...conditions.values()],delivered:false,limitations:['Historical close executions, not actual realtime alerts; alertcondition message placeholders are not expanded']}
- if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar/primitive array varip and primitive UDT field varip; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
+ if(replay){response.observedReplay={mode:'recorded_updates',trace:replay.trace,delivered:false};response.engine='Resin '+VERSION+' (QuickJS observed replay candidate)';response.limitations=['Recorded OHLCV revisions only; no reconstructed ticks or live delivery','Scalar/primitive collection and existing UDT binding varip; primitive or primitive-collection UDT field varip; indicators without external requests','Independent numerical parity unverified'];if(response.alertReplay){response.alertReplay.mode='observed_updates';response.alertReplay.limitations=['Recorded observation events only; no live delivery or placeholder expansion']}}
  if(result.isStrategy){
   // Public streaming API, with identical validated data, no host access.
   const ctx=Context.from(result,data,{limits,security,...(magnifier?{magnifier}:{})}),step=compile(result.code)(ctx)

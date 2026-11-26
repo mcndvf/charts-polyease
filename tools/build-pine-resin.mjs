@@ -1,4 +1,5 @@
 import {build} from 'esbuild'
+import {patchDrawings,patchDrawingRT} from './resin-drawings-patch.mjs'
 import {patchNetOrders} from './resin-net-orders-patch.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
@@ -43,7 +44,15 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
  })
 }}
 const lowerSurface={name:'resin-exact-lower-feed',setup(b){b.onLoad({filter:/\/transpiler\/surface\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='name: "request.security_lower_tf",\n    use: "call",\n    tier: "stub",';if(source.split(a).length!==2)throw Error('Pinned lower surface patch mismatch');return {contents:source.replace(a,a.replace('"stub"','"approximated"')),loader:'ts'}})}}
-const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({filter:/\/analyzer\/call-expr\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),needle='ch.kind === "StringLiteral" && ch.value !== "" ? ch.value : "★"';if(source.split(needle).length!==2)throw Error('Pinned Resin char patch mismatch');return {contents:source.replace(needle,'ch.kind === "StringLiteral" ? ch.value : "★"'),loader:'ts'}})}}
+const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({filter:/\/analyzer\/call-expr\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),needle='ch.kind === "StringLiteral" && ch.value !== "" ? ch.value : "★"';if(source.split(needle).length!==2)throw Error('Pinned Resin char patch mismatch');const extra={
+ 'polyline.new':['points','curved','closed','xloc','line_color','fill_color','line_style','line_width'],
+ 'linefill.new':['line1','line2','color'],
+ 'table.merge_cells':['table_id','start_column','start_row','end_column','end_row'],
+ 'table.clear':['table_id','start_column','start_row','end_column','end_row']
+ };for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])extra['table.set_'+k]=['table_id',k];for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign'])extra['table.cell_set_'+k]=['table_id','column','row',k];
+ const anchor='export const DRAWING_STATE_PARAM_NAMES: Readonly<Record<string, readonly string[]>> = {'
+ if(source.split(anchor).length!==2)throw Error('Pinned drawing signatures mismatch')
+ return {contents:source.replace(needle,'ch.kind === "StringLiteral" ? ch.value : "★"').replace(anchor,anchor+'\n  ...'+JSON.stringify(extra)+','),loader:'ts'}})}}
 const observedReplay={name:'resin-observed-update-replay',setup(b){
  b.onLoad({filter:/\/transpiler\/analyzer\.ts$/},async({path})=>{
   if(!path.includes('/@nullarch/resin/'))return
@@ -79,11 +88,30 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
           for (const v of ctx.vizSeries) v[i]=NaN;
           barFn();
           const persistent = new Set();
-          for (const v of [...[...ctx.intrabarVarSlots].map(k=>ctx.vars[k]),...[...ctx.intrabarFnVarSlots].map(k=>ctx.fnVars[k])]) {
-            if(v==null||typeof v!=="object")continue;
-            if(!Array.isArray(v)||v.some(x=>x!==null&&!["number","string","boolean"].includes(typeof x)))throw new Error("Observed replay supports primitive array varip only");
+          const scalar = v=>v==null||["number","string","boolean"].includes(typeof v);
+          function persistCollection(v,depth=0) {
+            if(scalar(v))return;
+            if(depth>2||v==null||typeof v!=="object")throw new Error("Unsupported varip collection content");
+            if(persistent.has(v))return;
             persistent.add(v);
+            if(Array.isArray(v)){for(const x of v)persistCollection(x,depth+1);}
+            else if(v instanceof Map){for(const [k,x] of v){if(!scalar(k)||!scalar(x))throw new Error("Unsupported varip map content");}}
+            else throw new Error("Observed replay supports primitive collections only");
           }
+          state.peCheckUdtBindings();
+          for (const v of [...[...ctx.intrabarVarSlots].map(k=>ctx.vars[k]),...[...ctx.intrabarFnVarSlots].map(k=>ctx.fnVars[k])])if(!globalThis.__peIntrabarFields?.has(v))persistCollection(v);
+          // Field-level persistence is independent of the variable holding the
+          // UDT. Find the marked fields before checking ordinary aliases.
+          const roots=[...ctx.vars,...ctx.fnVars,...ctx.taSlots],visited=new Set();
+          function scanFields(v){
+            if(v==null||typeof v!=="object"||visited.has(v)||ArrayBuffer.isView(v))return;
+            visited.add(v);
+            if(v instanceof Map){for(const [k,x] of v){scanFields(k);scanFields(x)}return;}
+            if(v instanceof Set){for(const x of v)scanFields(x);return;}
+            const fields=globalThis.__peIntrabarFields?.get(v);
+            for(const [k,x] of Object.entries(v)){if(fields?.has(k))persistCollection(x);else scanFields(x);}
+          }
+          roots.forEach(scanFields);
           const seen=new Set();
           function checkAlias(v) {
             if(v==null||typeof v!=="object"||seen.has(v))return;
@@ -91,11 +119,11 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
             seen.add(v);
             if(ArrayBuffer.isView(v))return;
             if(v instanceof Map){for(const [k,x] of v){checkAlias(k);checkAlias(x)}}
-            else if(v instanceof Set){for(const x of v)checkAlias(x)}
-            else for(const x of Object.values(v))checkAlias(x);
+            else if(v instanceof Set){for(const x of v)checkAlias(x);}
+            else {const fields=globalThis.__peIntrabarFields?.get(v);for(const [k,x] of Object.entries(v))if(!fields?.has(k))checkAlias(x);}
           }
-          ctx.vars.forEach((v,k)=>{if(!ctx.intrabarVarSlots.has(k))checkAlias(v)});
-          ctx.fnVars.forEach((v,k)=>{if(!ctx.intrabarFnVarSlots.has(k))checkAlias(v)});
+          ctx.vars.forEach((v,k)=>{if(!ctx.intrabarVarSlots.has(k)||globalThis.__peIntrabarFields?.has(v))checkAlias(v)});
+          ctx.fnVars.forEach((v,k)=>{if(!ctx.intrabarFnVarSlots.has(k)||globalThis.__peIntrabarFields?.has(v))checkAlias(v)});
           ctx.taSlots.forEach(checkAlias);
           ctx.peReplay.trace.push({bar:i,observedAt:u.observedAt,confirmed:u.confirmed,values:ctx.plots.map(p=>p.get(0))});
         }
@@ -122,6 +150,24 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   const save='for (const k of Object.keys(o)) node.content.push(k, save(o[k], seen));',restore='for (const k of Object.keys(o)) if (!keys.has(k)) delete o[k];'
   if(source.split(save).length!==2||source.split(restore).length!==2)throw Error('Pinned UDT rollback mismatch')
   source=source.replace(save,'for (const k of Object.keys(o)) if(!(globalThis as any).__peIntrabarFields?.get(o)?.has(k)) node.content.push(k, save(o[k], seen));').replace(restore,'for (const k of Object.keys(o)) if (!keys.has(k) && !(globalThis as any).__peIntrabarFields?.get(o)?.has(k)) delete o[k];')
+  const slotA='skipVars.has(i) ? undefined : save(v, seen)',slotB='skipFnVars.has(i) ? undefined : save(v, seen)'
+  if(source.split(slotA).length!==2||source.split(slotB).length!==2)throw Error('Pinned UDT slot snapshot mismatch')
+  source=source.replace(slotA,'skipVars.has(i) && !(globalThis as any).__peIntrabarFields?.has(v) ? undefined : save(v, seen)').replace(slotB,'skipFnVars.has(i) && !(globalThis as any).__peIntrabarFields?.has(v) ? undefined : save(v, seen)')
+  const validate='  // Puts the saved state back; the drawings'
+  if(source.split(validate).length!==2)throw Error('Pinned UDT binding validation mismatch')
+  source=source.replace(validate,`  peCheckUdtBindings():void{
+    const check=(slots:ReadonlySet<number>,current:unknown[],saved:unknown[])=>{
+      for(const i of slots){
+        const prior=saved[i],v=current[i];
+        if(prior instanceof Saved&&((globalThis as any).__peIntrabarFields?.has(prior.obj))&&v!==prior.obj||
+           (globalThis as any).__peIntrabarFields?.has(v)&&(!(prior instanceof Saved)||prior.obj!==v))throw Error("Observed varip UDT binding must exist at bar start and remain unchanged");
+      }
+    };
+    check(this.ctx.intrabarVarSlots,this.ctx.vars,this.vars);
+    check(this.ctx.intrabarFnVarSlots,this.ctx.fnVars,this.fnVars);
+  }
+`+validate)
+  source=source.replace('if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number];','if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number]; else if(this.vars[i] instanceof Saved)restore(this.vars[i],done);').replace('if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number];','if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number]; else if(this.fnVars[i] instanceof Saved)restore(this.fnVars[i],done);')
   return {contents:source,loader:'ts'}
  })
 }}
@@ -151,7 +197,10 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
  return {contents:source.replace(a,rewrite+a),loader:'ts'}
 })}}
 const netOrderBook={name:'resin-net-order-book',setup(b){b.onLoad({filter:/\/runtime\/strategy\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchNetOrders(await readFile(path,'utf8')),loader:'ts'}})}}
-const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
+const drawingRuntime={name:'resin-drawing-lifecycle',setup(b){
+ for(const [filter,patch] of [[/\/runtime\/drawing\.ts$/,patchDrawings],[/\/runtime\/rt\.ts$/,patchDrawingRT]])b.onLoad({filter},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patch(await readFile(path,'utf8')),loader:'ts'}})
+}}
+const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true})
 if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','public/pine/observed-updates.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))
