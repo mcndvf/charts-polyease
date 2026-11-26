@@ -45,6 +45,8 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
   const cmd=lines[++i]??''
   const entry=/^(?: {4}|\t)strategy\.entry\(\s*"([A-Za-z0-9_-]{1,64})"\s*,\s*strategy\.(long|short)((?:\s*,\s*(?:qty|limit|stop)\s*=\s*(?:\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*))*)\s*\)$/.exec(cmd)
   const close=/^(?: {4}|\t)strategy\.close\(\s*"([A-Za-z0-9_-]{1,64})"((?:\s*,\s*(?:qty|qty_percent)\s*=\s*(?:\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*))*)\s*\)$/.exec(cmd)
+  const cancel=/^(?: {4}|\t)strategy\.cancel\(\s*"([A-Za-z0-9_-]{1,64})"\s*\)$/.exec(cmd)
+  const cancelAll=/^(?: {4}|\t)strategy\.cancel_all\(\s*\)$/.exec(cmd)
   const closeAll=/^(?: {4}|\t)strategy\.close_all\(\s*\)$/.exec(cmd)
   const bracket=/^(?: {4}|\t)strategy\.exit\(\s*"([A-Za-z0-9_-]{1,64})"\s*,\s*from_entry\s*=\s*"([A-Za-z0-9_-]{1,64})"((?:\s*,\s*(?:limit|stop)\s*=\s*(?:\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*))*)\s*\)$/.exec(cmd)
   function options(text){
@@ -68,6 +70,8 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
    const o=options(close[2])
    if(o.qty&&o.qty_percent||!advanced&&Object.keys(o).length)fail('Unsupported close quantity')
    orders.push({type:'close',id:close[1],qty:o.qty,qty_percent:o.qty_percent})
+  }else if(advanced&&(cancel||cancelAll)){
+   orders.push(cancel?{type:'cancel',id:cancel[1]}:{type:'cancel_all'})
   }else if(closeAll&&advanced){
    orders.push({type:'close_all'})
   }else if(bracket&&advanced){
@@ -82,14 +86,14 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
  const entryIds=new Set(orders.filter(o=>o.type==='entry').map(o=>o.id))
  if(multi){
   if(!entryIds.size||orders.some(o=>o.type==='exit'||o.limit!==undefined||o.stop!==undefined||o.type==='close'&&!entryIds.has(o.id)))fail('Multi-entry mode supports market entries and closes only')
- }else if(orders.length<2||orders[0].type!=='entry'||orders.slice(1).some(o=>o.type==='entry'||(o.from??o.id)!==orders[0].id)||orders.filter(o=>o.type==='exit').length>1||!advanced&&orders.length!==2)fail('Expected one entry followed by matching exits')
+ }else if(orders.length<2||orders[0].type!=='entry'||orders.slice(1).some(o=>o.type==='entry'||!['cancel','cancel_all'].includes(o.type)&&(o.from??o.id)!==orders[0].id)||orders.filter(o=>o.type==='exit').length>1||!advanced&&orders.length!==2)fail('Expected one entry followed by matching exits')
  // Ensure the vendor AST recognized every original statement and the two
  // one-line conditional blocks, not an error-recovered alternative.
  const ast=parse(code),body=ast.body
  if(body.length!==1+vars.length+orders.length||body[0]?.expression?.callee?.name!=='strategy')fail('Strategy parse mismatch')
  for(let i=0;i<orders.length;i++){
   const stmt=body[1+vars.length+i],call=stmt?.consequent?.body?.[0]?.expression
-  if(stmt?.type!=='IfStatement'||stmt.alternate||stmt.consequent.body.length!==1||call?.callee?.object?.name!=='strategy'||call.callee.property?.name!==orders[i].type||(orders[i].type==='close_all'?call.arguments.length!==0:val(call.arguments[0])!==orders[i].id))fail('Strategy block parse mismatch')
+  if(stmt?.type!=='IfStatement'||stmt.alternate||stmt.consequent.body.length!==1||call?.callee?.object?.name!=='strategy'||call.callee.property?.name!==orders[i].type||(['close_all','cancel_all'].includes(orders[i].type)?call.arguments.length!==0:val(call.arguments[0])!==orders[i].id))fail('Strategy block parse mismatch')
  }
  const dynamic=[...new Set(orders.flatMap(o=>['qty','qty_percent','limit','stop'].map(k=>o[k]?.series).filter(Boolean)))]
  if(dynamic.length+conditions.length>12)fail('Strategy signal and dynamic series limit')
@@ -166,7 +170,10 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
   if(matched.length>1)fail('Ambiguous simultaneous signals')
   if(!matched.length)continue
   const order=resolveOrder(matched[0],i)
-  if(order.type==='entry'&&!position)pending=order
+  if(order.type==='cancel_all'||order.type==='cancel'){
+   if(pending&&(order.type==='cancel_all'||pending.id===order.id))pending=null
+   if(bracket&&(order.type==='cancel_all'||bracket.id===order.id))bracket=null
+  }else if(order.type==='entry'&&!position)pending=order
   else if(order.type==='close'&&position){if(bracket)fail('Market close with active bracket is unsupported');pending=order}
   else if(order.type==='exit'&&position)bracket=order
  }

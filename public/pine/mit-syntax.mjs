@@ -113,7 +113,7 @@ export function strictSubset(source){
     const n=get();need('=');stmt={type:'VariableDeclaration',id:id(n),init:expression(),kind:'let'}
    }else{
     const e=expression()
-    if(!fn&&(e.type!=='CallExpression'||e.callee?.object?.name!=='array'))fail()
+    if(!fn&&(e.type!=='CallExpression'||!['array','table'].includes(e.callee?.object?.name)))fail()
     stmt={type:'ExpressionStatement',expression:e}
    }
    statements.push(stmt);if(statements.length>16)fail()

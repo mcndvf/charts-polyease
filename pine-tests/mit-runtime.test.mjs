@@ -433,3 +433,34 @@ test('advanced market pyramiding, FIFO partial closes, reversal and close_all re
   assert.equal((await runMitIndicator({source,dataset:JSON.stringify(d),mode:'strategy'})).execution,'not run')
  }
 })
+
+test('line, box, label, fill and table objects produce bounded concrete render records',async()=>{
+ for(const v of [5,6]){
+  const src='//@version='+v+'\nindicator("Objects",overlay=true,max_lines_count=2)\nln=line.new(bar_index,high,bar_index+1,low)\nln.set_x2(bar_index+2)\nln.set_color(color.orange)\nvar l=line.new(0,close,1,close)\nline.set_xy2(l,bar_index,close)\nbox.new(bar_index-1,high,bar_index,low,bgcolor=color.new(color.blue,80))\nlabel.new(bar_index,high,"Hi",color=color.red)\np=plot(close)\nq=plot(open)\nfill(p,q,color.new(color.blue,80))\nvar t=table.new(position.top_right,2,2)\nif barstate.islast\n    table.cell(t,0,0,"A")\n    table.cell(t,1,0,"B")\n    table.merge_cells(t,0,0,1,0)'
+  const r=evaluateMitIndicator(src,rows)
+  assert.deepEqual(r.drawings.filter(d=>d.kind==='line').map(d=>d.coords),[[4,15,6,12],[5,21,7,18]])
+  assert.equal(r.drawings.filter(d=>d.kind==='box').at(-1).background,'#2196F333')
+  assert.equal(r.drawings.filter(d=>d.kind==='label').at(-1).text,'Hi')
+  assert.deepEqual(r.fills,[{a:0,b:1,color:'#2196F333'}])
+  const table=r.drawings.find(d=>d.kind==='table');assert.equal(table.cells.length,2);assert.deepEqual(table.merges,[{col:0,row:0,endCol:1,endRow:0}])
+  const persistent=evaluateMitIndicator('//@version='+v+'\nindicator("Persistent")\nvar l=line.new(0,close,1,close)\nline.set_xy2(l,bar_index,close)',rows)
+  assert.deepEqual(persistent.drawings[0].coords,[0,10,5,20])
+  const fixture=await readFile(new URL('../node_modules/@opus-aether-ai/pine-transpiler/fixtures/feature-matrix/table-cell-merge.pine',import.meta.url),'utf8')
+  assert.equal(evaluateMitIndicator(fixture.replace('//@version=6','//@version='+v),rows).drawings[0].merges.length,1)
+ }
+ for(const code of ['line.new(bar_index,high,bar_index+501,low)','p=plot(close)\nfill(p,unknown,color.red)','var t=table.new(position.top_right,20,2)\nif barstate.islast\n    table.cell(t,0,0,"A")','ln=line.new(0,close,1,close)\nln.set_color(color.invalid)'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('advanced pending entry and bracket cancellation takes effect after the signal bar',async()=>{
+ const d={datasetId:'cancel',source:'controlled',symbol:'BTC',timeframe:'1',rows:[100,100,90,100,100,100].map((open,i)=>({timestamp:i*60000,open,high:open+1,low:open-1,close:open,volume:1}))}
+ for(const v of [5,6])for(const cancel of ['strategy.cancel("L")','strategy.cancel_all()']){
+  const source='//@version='+v+'\nstrategy("Cancel")\nif bar_index == 0\n    strategy.entry("L",strategy.long,limit=95)\nif bar_index == 1\n    '+cancel+'\nif bar_index == 4\n    strategy.close("L")'
+  const r=await runMitIndicator({source,dataset:JSON.stringify(d),mode:'advanced-strategy'})
+  assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.positionSize,0);assert.deepEqual(r.strategy.pending,[]);assert.deepEqual(r.strategy.trades,[])
+  const control=await runMitIndicator({source:source.replace('if bar_index == 1','if bar_index == 3'),dataset:JSON.stringify(d),mode:'advanced-strategy'})
+  assert.equal(control.execution,'passed',control.error);assert.equal(control.strategy.trades[0].entry_price,90)
+ }
+ const source='//@version=6\nstrategy("Bracket cancel")\nif bar_index == 0\n    strategy.entry("L",strategy.long)\nif bar_index == 1\n    strategy.exit("X",from_entry="L",limit=120,stop=80)\nif bar_index == 2\n    strategy.cancel("X")\nif bar_index == 3\n    strategy.close("L")'
+ const r=await runMitIndicator({source,dataset:JSON.stringify(d),mode:'advanced-strategy'})
+ assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].exit_time,240000)
+})

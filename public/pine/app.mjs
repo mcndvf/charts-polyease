@@ -66,6 +66,7 @@ async function run(fixture) {
       ]
       if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+uiText(' historical events; no delivery');lines.push('',JSON.stringify(result.alertReplay,null,2))}
       if(result.strategy){byId('fills').textContent=result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText(localPineOrigin()?'PineTS simulated fills; external parity unverified':'独立市价策略模拟成交；外部等价未验证');lines.push('',JSON.stringify(result.strategy,null,2));}
+      if(result.drawings?.length||result.fills?.length)lines.push('',JSON.stringify({drawings:result.drawings??[],fills:result.fills??[]},null,2))
       if (!result.plots.length) lines.push('', uiText('No numeric plots.'))
       for (const { title, points } of result.plots) {
         lines.push('', uiFormat`${title} (last ${Math.min(points.length, 10)} of ${points.length} points)`)

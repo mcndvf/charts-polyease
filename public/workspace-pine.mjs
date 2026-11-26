@@ -1,5 +1,6 @@
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {runInWorker} from './pine/client.mjs'
+import {drawPineVisuals} from './pine/drawings.mjs'
 export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay']
 export function validPineSetting(s){
  return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto'].includes(k))&&
@@ -30,7 +31,7 @@ export async function executeWorkspacePine(setting,rows,context,run=runInWorker)
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots){
- k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:'line',styles:(_data,indicator)=>(indicator?.extendData??plots)[i]?.visual??{}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData??plots)})
+ k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:'line',styles:(_data,indicator)=>(indicator?.extendData?.plots??indicator?.extendData??plots)[i]?.visual??{}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData?.plots??indicator?.extendData??plots),draw:drawPineVisuals})
 }
 
 // Two isolated Workers at most; replace queued work by key instead of piling

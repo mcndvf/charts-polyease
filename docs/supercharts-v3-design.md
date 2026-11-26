@@ -459,3 +459,9 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 沿用原 MIT 独立执行器及严格双 AST 校验。补充多语句函数（不可变局部变量、最后表达式返回）、2–8 元自定义 tuple 与下划线忽略项、带判别值或布尔分支的数值 switch、单数值状态的多语句 if/else、有限嵌套 for/while、升序与降序固定整数 for、持久状态循环。每 bar 合计128次循环预算，有限嵌套、禁止任意变更及条件内 TA。高级策略增加独立的 market-only 多仓位模拟路径，支持多个入场ID、最多10笔同向开仓、FIFO部分平仓、反向开仓、close_all；保留下一根开盘成交、信号bar冻结参数、手续费与滑点。拒绝同时触发、复杂多仓条件订单、强平等未支持语义；不改变原单仓条件订单路径的成交规则，不发送真实订单。
 
 验收：Mac 全量390/390、Pine MIT专项36/36；v5/v6独立计算、逐前缀一致、无穷循环拒绝、多仓数量/价格/手续费/盈亏算例通过；实际 Chromium Worker 复验新增函数、tuple、switch、嵌套循环、while、多仓反向和原功能，无外部网络请求。日志 /tmp/charts-pine-control-multi-all.log 和 /tmp/charts-mit-control-multi-browser.log。未部署；仍不宣布完整 Pine 实现或外部等价。复杂可变对象、集合引用、任意局部控制流、完整绘图对象、实时跨市场接入、任意策略撮合和库迁移仍待补齐；未改其他业务模块或原验收要求。
+
+### 2026-11-25 — Pine 基础绘图对象与订单取消增量（本地候选）
+
+独立 MIT 执行器新增 line/box/label 对象构造、相邻有限 setter/delete 操作与数量上限，保留实际输入 bar_index 锚点；支持同类 plot/hline 句柄间静态颜色 fill，以及持久 table 在 barstate.islast 单块内设置字面量文本、颜色和合并单元格（最多4表，每表8×8）。工作区实际 Canvas 绘制并保留原数值曲线；新增 renderer 模块加入本地静态文件白名单，重新构建主图、Pine 页面与隔离 Worker。支持高级单仓策略的 strategy.cancel(id)/cancel_all() 对未成交 entry/exit 挂单取消，不回溯已发生的成交，不改原成交时间与价格模型。仍非完整绘图生命周期、动态文本/坐标类型/任意引用或多仓条件订单撮合；不声明 TradingView 外部逐值等价，不发送真实订单。
+
+复验：Mac 全量392/392、MIT专项38/38；v5/v6 绘图记录、数量上限、表格合并、挂单取消及原功能通过。实际 Chromium 本地工作区使用模拟OHLCV和公网同构MIT Worker，五类绘图进入真实 Canvas 调用（label=3、table=1、line=3、box=3、fill=138），无页面JS异常；未登录账户请求401及另一个404控制台记录不计为全部页面资源验收。首次测试发现新 renderer 模块未在本地静态文件白名单，已修复并重新验证。证据 /tmp/charts-pine-draw-all.log、/tmp/charts-mit-draw-workspace.log。未部署；不关闭完整Pine验收门。原用户V2文档工作树修改保留。

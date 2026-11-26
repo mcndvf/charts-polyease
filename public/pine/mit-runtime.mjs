@@ -45,11 +45,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  if(ast?.type!=='Program'||!ast.body?.length||ast.body.length>128)fail('Invalid program')
  const declaration=ast.body[0]?.expression
  if(declaration?.type!=='CallExpression'||name(declaration.callee)!=='indicator'||typeof literal(declaration.arguments[0])!=='string')fail('Only indicator declarations are supported')
- let dynamicRequests=version[1]==='6';const declarationOptions=new Set()
+ let dynamicRequests=version[1]==='6';const declarationOptions=new Set(),drawingLimits={line:50,box:50,label:50}
  for(const arg of declaration.arguments.slice(1)){
   const k=name(arg.left)
-  if(arg.type!=='AssignmentExpression'||arg.operator!=='='||!['overlay','dynamic_requests'].includes(k)||declarationOptions.has(k)||typeof literal(arg.right)!=='boolean')fail('Unsupported indicator option')
-  declarationOptions.add(k);if(k==='dynamic_requests')dynamicRequests=literal(arg.right)
+  if(arg.type!=='AssignmentExpression'||arg.operator!=='='||declarationOptions.has(k))fail('Unsupported indicator option')
+  const v=literal(arg.right),limit=/^max_(lines|boxes|labels)_count$/.exec(k)
+  if(limit){if(!Number.isSafeInteger(v)||v<1||v>500)fail('Drawing count limit');drawingLimits[{lines:'line',boxes:'box',labels:'label'}[limit[1]]]=v}
+  else if(!['overlay','dynamic_requests'].includes(k)||typeof v!=='boolean')fail('Unsupported indicator option')
+  declarationOptions.add(k);if(k==='dynamic_requests')dynamicRequests=v
  }
  const N=candles.length,constant=v=>Array(N).fill(v),vars=new Map()
  for(const f of fields)vars.set(f,candles.map(r=>numeric(r[f])))
@@ -378,13 +381,13 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   if(wantTuple)fail('Function did not return a tuple')
   return expr(result,opt)
  }
- const reserved=new Set(['indicator','strategy','plot','hline','color','alertcondition','na','nz','ta','math','input','request','syminfo','barmerge','array','map','matrix'])
+ const reserved=new Set(['indicator','strategy','plot','hline','color','line','box','label','table','fill','position','barstate','alertcondition','na','nz','ta','math','input','request','syminfo','barmerge','array','map','matrix'])
  // One bounded float array block. Mutations must be contiguous before any reads,
  // and are executed in source order on each bar, not vectorized across bars.
  // Historical references, aliasing and nested conditional mutation are not accepted.
  function arrayBlock(stmt,body,start){
   const id=name(stmt.id),args=stmt.init.arguments,persistent=stmt.kind==='var'
-  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||stmt.typeAnnotation&&(stmt.typeAnnotation.name!=='array'||stmt.typeAnnotation.arguments?.length!==1||stmt.typeAnnotation.arguments[0].name!=='float')||arrays.size>=4||args.length>2)fail('Invalid numeric array declaration')
+  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||stmt.typeAnnotation&&(stmt.typeAnnotation.name!=='array'||stmt.typeAnnotation.arguments?.length!==1||stmt.typeAnnotation.arguments[0].name!=='float')||arrays.size>=4||args.length>2)fail('Invalid numeric array declaration')
   if(callable(stmt.init.callee)==='array.new'&&!(stmt.init.typeArguments?.length===1&&stmt.init.typeArguments[0].name==='float'))fail('Float array type required')
   const size=args.length?literal(args[0]):0
   if(!Number.isSafeInteger(size)||size<0||size>512)fail('Array initial size exceeds limit')
@@ -438,7 +441,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  // unconditional mutations are accepted; snapshots are bounded and never aliased.
  function collectionBlock(stmt,body,start){
   const id=name(stmt.id),call=stmt.init,ns=callable(call.callee).split('.')[0],args=call.arguments,typeSignature=call.typeArguments?.map(t=>t.name).join(',')
-  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||stmt.typeAnnotation||collections.size>=4||typeSignature!==(ns==='map'?'string,float':'float'))fail('Unsupported collection declaration')
+  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||stmt.typeAnnotation||collections.size>=4||typeSignature!==(ns==='map'?'string,float':'float'))fail('Unsupported collection declaration')
   let rows=0,cols=0,init=null
   if(ns==='map'){if(args.length)fail('Map constructor takes no arguments')}
   else{
@@ -483,7 +486,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  }
  function tuple(stmt){
   const names=stmt.id.map(name),call=stmt.init,fn=callable(call?.callee),args=call?.arguments??[]
-  if(names.length<2||names.length>8||new Set(names.filter(id=>id!=='_')).size!==names.filter(id=>id!=='_').length||names.some(id=>!id||id!=='_'&&(vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id))))fail('Invalid tuple declaration')
+  if(names.length<2||names.length>8||new Set(names.filter(id=>id!=='_')).size!==names.filter(id=>id!=='_').length||names.some(id=>!id||id!=='_'&&(vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id))))fail('Invalid tuple declaration')
   if(call.type==='CallExpression'&&functions.has(fn)){
    const values=invokeFunction(functions.get(fn),args,{stateful:true,depth:0,scope:vars,funcs:functions},true)
    if(values.length!==names.length)fail('Tuple arity mismatch')
@@ -513,7 +516,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  // Bounded nested blocks, same-variable assignments only; no TA calls.
  function accumulator(stmt,next){
   const id=name(stmt.id),persistent=stmt.kind==='var',naInit=stmt.init?.kind==='na'&&persistent&&stmt.typeAnnotation?.name==='float',init=naInit?NaN:literal(stmt.init)
-  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||!finite(init)&&!naInit||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
+  if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||!finite(init)&&!naInit||stmt.typeAnnotation&&stmt.typeAnnotation.name!=='float')fail('Invalid numeric accumulator')
   let budget=0
   const loopNames=new Set()
   function compile(n,depth=0){
@@ -590,11 +593,125 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   vars.set(id,out)
  }
+  const colors={aqua:'#00BCD4',black:'#363A45',blue:'#2196F3',fuchsia:'#E040FB',gray:'#787B86',green:'#4CAF50',lime:'#00E676',maroon:'#880E4F',navy:'#311B92',olive:'#808000',orange:'#FF9800',purple:'#9C27B0',red:'#F23645',silver:'#B2B5BE',teal:'#089981',white:'#FFFFFF',yellow:'#FFEB3B'}
+  function plotColor(n){
+   const k=member(n)?.split('.')
+   if(k?.[0]==='color'&&Object.hasOwn(colors,k[1]))return colors[k[1]]
+   if(n.type==='CallExpression'&&callable(n.callee)==='color.new'&&n.arguments.length===2){
+    const base=plotColor(n.arguments[0]),alpha=literal(n.arguments[1])
+    if(base.length!==7||!finite(alpha)||alpha<0||alpha>100)fail('Invalid plot transparency')
+    return base+Math.round(255*(1-alpha/100)).toString(16).padStart(2,'0')
+   }
+   fail('Unsupported static plot color')
+  }
+ const drawings=[],fills=[],plotIds=new Map(),drawingIds=new Set()
+ function drawingOptions(args,allowed){
+  const out=new Map()
+  for(const arg of args){
+   const k=name(arg.left)
+   if(arg.type!=='AssignmentExpression'||arg.operator!=='='||!allowed.includes(k)||out.has(k))fail('Unsupported drawing option')
+   out.set(k,arg.right)
+  }
+  return out
+ }
+ function drawingBlock(call,id,persistent,j){
+  const kind=callable(call.callee).split('.')[0],args=call.arguments
+  if(id&&(drawingIds.has(id)||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||plotIds.has(id)||reserved.has(id)))fail('Duplicate drawing ID')
+  if(id)drawingIds.add(id)
+  if(kind==='table'){
+   if(!id||!persistent||args.length!==3)fail('Table requires named persistent constructor')
+   const position=member(args[0])?.split('.')[1],cols=literal(args[1]),rows=literal(args[2])
+   if(member(args[0])?.split('.')[0]!=='position'||!['top_left','top_center','top_right','middle_left','middle_center','middle_right','bottom_left','bottom_center','bottom_right'].includes(position)||![cols,rows].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=8))fail('Unsupported table shape or position')
+   const next=ast.body[j+1]
+   if(next?.type!=='IfStatement'||member(next.test)!=='barstate.islast'||next.alternate)fail('Table cells require final-bar block')
+   const cells=[],merges=[]
+   for(const stmt of next.consequent.body){
+    const c=stmt.expression,a=c?.arguments??[],fn=callable(c?.callee)
+    if(name(a[0])!==id)fail('Unknown table handle')
+    const coords=(values)=>values.map((v,i)=>{const n=literal(v);if(!Number.isSafeInteger(n)||n<0||n>=(i%2===0?cols:rows))fail('Table index out of bounds');return n})
+    if(fn==='table.cell'&&a.length>=4){
+     const [col,row]=coords(a.slice(1,3)),text=literal(a[3]),opts=drawingOptions(a.slice(4),['text_color','bgcolor'])
+     if(typeof text!=='string'||text.length>120)fail('Invalid table text')
+     const cell={col,row,text,color:opts.has('text_color')?plotColor(opts.get('text_color')):'#FFFFFF',background:opts.has('bgcolor')?plotColor(opts.get('bgcolor')):'#363A45'}
+     const ix=cells.findIndex(c=>c.col===col&&c.row===row);if(ix>=0)cells[ix]=cell;else cells.push(cell)
+    }else if(fn==='table.merge_cells'&&a.length===5){
+     const [col,row,endCol,endRow]=coords(a.slice(1))
+     if(endCol<col||endRow<row||merges.some(m=>!(endCol<m.col||col>m.endCol||endRow<m.row||row>m.endRow)))fail('Invalid table merge')
+     merges.push({col,row,endCol,endRow})
+    }else fail('Unsupported table operation')
+   }
+   if(drawings.filter(d=>d.kind==='table').length>=4)fail('Table count limit')
+   drawings.push({kind,position,cols,rows,cells,merges});return j+1
+  }
+  const n=kind==='label'?3:4
+  if(args.length<n)fail('Drawing requires explicit coordinates')
+  const coords=args.slice(0,kind==='label'?2:4).map(a=>expr(a))
+  const opts=drawingOptions(args.slice(n),kind==='line'?['color','width','style']:kind==='box'?['border_color','border_width','bgcolor']:['color','textcolor'])
+  const width=k=>{const v=opts.has(k)?literal(opts.get(k)):1;if(!Number.isInteger(v)||v<1||v>4)fail('Invalid drawing width');return v}
+  const color=(k,d)=>opts.has(k)?plotColor(opts.get(k)):d
+  const style=opts.has('style')?member(opts.get('style')):'line.style_solid'
+  if(!['line.style_solid','line.style_dashed','line.style_dotted'].includes(style))fail('Unsupported line style')
+  const text=kind==='label'?literal(args[2]):null
+  if(kind==='label'&&(typeof text!=='string'||text.length>120))fail('Invalid label text')
+  const operations=[]
+  while(id&&j+1<ast.body.length){
+   const c=ast.body[j+1].expression,fn=callable(c?.callee),a=c?.arguments??[]
+   const method=fn?.startsWith(id+'.'),namespace=fn?.startsWith(kind+'.')&&name(a[0])===id
+   if(!method&&!namespace)break
+   const op=fn.split('.')[1],p=method?a:a.slice(1)
+   const fields=kind==='line'?{set_x1:[0],set_y1:[1],set_x2:[2],set_y2:[3],set_xy1:[0,1],set_xy2:[2,3]}:kind==='box'?{set_left:[0],set_top:[1],set_right:[2],set_bottom:[3]}:{set_x:[0],set_y:[1],set_xy:[0,1]}
+   if(Object.hasOwn(fields,op)&&p.length===fields[op].length)operations.push({fields:fields[op],series:p.map(v=>expr(v))})
+   else if(op==='set_color'&&kind!=='box'&&p.length===1)operations.push({color:plotColor(p[0])})
+   else if(op==='set_text'&&kind==='label'&&p.length===1&&typeof literal(p[0])==='string'&&p[0].value.length<=120)operations.push({text:p[0].value})
+   else if(op==='delete'&&!p.length)operations.push({delete:true})
+   else fail('Unsupported drawing operation')
+   if(operations.length>16)fail('Drawing operation limit')
+   j++
+  }
+  const limit=drawingLimits[kind],objectsForCall=[];let obj
+  for(let i=0;i<N;i++){
+   if(!persistent||i===0)obj={kind,createdBar:i,anchor:candles[0].openTime,coords:coords.map(v=>v[i]),color:color(kind==='box'?'border_color':'color','#2196F3'),width:width(kind==='box'?'border_width':'width'),...(kind==='box'?{background:color('bgcolor','#2196F333')}:kind==='label'?{text,textColor:color('textcolor','#FFFFFF')}:{dash:style==='line.style_dotted'?[1,3]:style==='line.style_dashed'?[4,4]:[]})}
+   for(const op of operations){
+    if(op.delete){obj.deleted=true;continue}
+    if(obj.deleted)fail('Drawing update after deletion')
+    if(op.fields)op.fields.forEach((f,k)=>obj.coords[f]=op.series[k][i])
+    if(op.color)obj.color=op.color
+    if(op.text!==undefined)obj.text=op.text
+   }
+   if(!persistent||i===N-1){
+    if(!obj.deleted&&obj.coords.every(finite)){
+     if(obj.coords.some((v,k)=>k%2===0&&(!Number.isSafeInteger(v)||v< -10000||v>i+500)))fail('Drawing bar index out of bounds')
+     objectsForCall.push({...obj,coords:obj.coords.slice()})
+     if(objectsForCall.length>limit)objectsForCall.shift()
+    }
+   }
+  }
+  drawings.push(...objectsForCall)
+  const same=drawings.filter(d=>d.kind===kind).sort((a,b)=>a.createdBar-b.createdBar)
+  for(const old of same.slice(0,Math.max(0,same.length-limit)))drawings.splice(drawings.indexOf(old),1)
+  return j
+ }
  for(let j=1;j<ast.body.length;j++){
-  const stmt=ast.body[j]
+  let stmt=ast.body[j]
+  const handle=stmt.type==='VariableDeclaration'?name(stmt.id):null,dc=stmt.type==='VariableDeclaration'?stmt.init:stmt.expression,df=callable(dc?.callee)
+  if(['line.new','box.new','label.new','table.new'].includes(df)){
+   if(alertReplay||stmt.type==='VariableDeclaration'&&(!handle||stmt.typeAnnotation||!['var','let'].includes(stmt.kind)))fail('Unsupported drawing declaration')
+   j=drawingBlock(dc,handle,stmt.kind==='var',j);continue
+  }
+  if(df==='fill'&&stmt.type==='ExpressionStatement'){
+   if(alertReplay||dc.arguments.length!==3||fills.length>=12)fail('Unsupported fill')
+   const a=plotIds.get(name(dc.arguments[0])),b=plotIds.get(name(dc.arguments[1]))
+   if(a===undefined||b===undefined||a===b||plots[a].plotKind!==plots[b].plotKind)fail('Fill requires matching plot handles')
+   fills.push({a,b,color:plotColor(dc.arguments[2])});continue
+  }
+  let plotId=null
+  if(stmt.type==='VariableDeclaration'&&['plot','hline'].includes(df)){
+   if(!handle||stmt.kind!=='let'||stmt.typeAnnotation||vars.has(handle)||functions.has(handle)||arrays.has(handle)||collections.has(handle)||types.has(handle)||objects.has(handle)||contextInputs.has(handle)||drawingIds.has(handle)||plotIds.has(handle)||reserved.has(handle))fail('Invalid plot handle')
+   plotId=handle;stmt={type:'ExpressionStatement',expression:dc}
+  }
   if(stmt.type==='VariableDeclaration'&&['input.symbol','input.timeframe'].includes(callable(stmt.init?.callee))){
    const id=name(stmt.id),a=stmt.init.arguments,kind=callable(stmt.init.callee).slice(6)
-   if(stmt.kind!=='let'||stmt.typeAnnotation||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||a.length<1||a.length>2)fail('Unsupported context input declaration')
+   if(stmt.kind!=='let'||stmt.typeAnnotation||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||a.length<1||a.length>2)fail('Unsupported context input declaration')
    const value=literal(a[0])
    if(typeof value!=='string'||!value||value.length>120)fail('Context input requires nonempty string default')
    if(a.length===2){const t=a[1];if(typeof literal(t.type==='AssignmentExpression'&&t.operator==='='&&name(t.left)==='title'?t.right:t)!=='string')fail('Invalid context input title')}
@@ -602,7 +719,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(stmt.type==='TypeDefinition'){
    const id=stmt.name
-   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||types.size>=8)fail('Invalid numeric object type')
+   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||types.size>=8)fail('Invalid numeric object type')
    const fields=new Map()
    for(const f of stmt.fields){
     const k=name(f.id),v=f.init===null?NaN:literal(f.init)
@@ -618,7 +735,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(stmt.type==='VariableDeclaration'&&stmt.init?.type==='CallExpression'&&stmt.init.callee?.type==='MemberExpression'&&types.has(name(stmt.init.callee.object))){
    const typ=name(stmt.init.callee.object),id=name(stmt.id),fields=types.get(typ),args=stmt.init.arguments
-   if(stmt.kind!=='let'||stmt.typeAnnotation||name(stmt.init.callee.property)!=='new'||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||objects.size>=16||args.length>fields.size)fail('Unsupported numeric object instance')
+   if(stmt.kind!=='let'||stmt.typeAnnotation||name(stmt.init.callee.property)!=='new'||!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||objects.size>=16||args.length>fields.size)fail('Unsupported numeric object instance')
    let i=0;const data=new Map()
    for(const [key,def] of fields){
     const value=i<args.length?expr(args[i]):constant(def)
@@ -632,14 +749,14 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   if(stmt.type==='VariableDeclaration'&&(stmt.kind==='var'||stmt.kind==='let'&&['ForStatement','WhileStatement','IfStatement'].includes(ast.body[j+1]?.type))){accumulator(stmt,ast.body[++j]);continue}
   if(stmt.type==='FunctionDeclaration'){
    const id=name(stmt.id),params=stmt.params.map(name)
-   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')
+   if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id)||functions.size>=16||params.length>8||new Set(params).size!==params.length||params.some(p=>!p||reserved.has(p)||functions.has(p)))fail('Unsupported function declaration')
    // Capture only earlier bindings, not later variables or recursive calls.
    functions.set(id,{params,body:stmt.body,scope:new Map(vars),funcs:new Map(functions)})
    continue
   }
   if(stmt.type==='VariableDeclaration'&&stmt.kind==='let'&&(!stmt.typeAnnotation||stmt.typeAnnotation.name==='float')){
    if(Array.isArray(stmt.id)){if(stmt.typeAnnotation)fail('Typed tuple unsupported');tuple(stmt);continue}
-   const id=name(stmt.id);if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||reserved.has(id))fail('Unsupported or duplicate declaration')
+   const id=name(stmt.id);if(!id||vars.has(id)||functions.has(id)||arrays.has(id)||collections.has(id)||types.has(id)||objects.has(id)||contextInputs.has(id)||drawingIds.has(id)||plotIds.has(id)||reserved.has(id))fail('Unsupported or duplicate declaration')
    const v=expr(stmt.init);if(stmt.typeAnnotation&&v.some(x=>typeof x!=='number'))fail('Float declaration requires numeric series')
    vars.set(id,v);continue
   }
@@ -656,17 +773,6 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   const plotKind=name(call?.callee)
   if(stmt.type!=='ExpressionStatement'||call?.type!=='CallExpression'||!['plot','hline'].includes(plotKind)||call.arguments.length<1||call.arguments.length>5)fail('Only numeric plots and bounded horizontal lines are supported')
   let title='Plot '+(plots.length+1);const visual={},seen=new Set()
-  const colors={aqua:'#00BCD4',black:'#363A45',blue:'#2196F3',fuchsia:'#E040FB',gray:'#787B86',green:'#4CAF50',lime:'#00E676',maroon:'#880E4F',navy:'#311B92',olive:'#808000',orange:'#FF9800',purple:'#9C27B0',red:'#F23645',silver:'#B2B5BE',teal:'#089981',white:'#FFFFFF',yellow:'#FFEB3B'}
-  function plotColor(n){
-   const k=member(n)?.split('.')
-   if(k?.[0]==='color'&&Object.hasOwn(colors,k[1]))return colors[k[1]]
-   if(n.type==='CallExpression'&&callable(n.callee)==='color.new'&&n.arguments.length===2){
-    const base=plotColor(n.arguments[0]),alpha=literal(n.arguments[1])
-    if(base.length!==7||!finite(alpha)||alpha<0||alpha>100)fail('Invalid plot transparency')
-    return base+Math.round(255*(1-alpha/100)).toString(16).padStart(2,'0')
-   }
-   fail('Unsupported static plot color')
-  }
   for(const [i,a] of call.arguments.slice(1).entries()){
    const named=a.type==='AssignmentExpression'&&a.operator==='=',key=named?name(a.left):i===0?'title':null,v=named?a.right:a
    if(!key||seen.has(key))fail('Invalid plot option');seen.add(key)
@@ -681,8 +787,9 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   const series=expr(call.arguments[0])
   if(series.some(x=>typeof x!=='number'))fail('Numeric plots only')
   if(plotKind==='hline'&&(!finite(series[0])||series.some(v=>v!==series[0])))fail('Horizontal line must be constant')
-  plots.push({title,...(Object.keys(visual).length?{visual}:{}),points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
+  if(plotId!==null)plotIds.set(plotId,plots.length)
+  plots.push({title,...(plotId!==null?{plotKind}:{}),...(Object.keys(visual).length?{visual}:{}),points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null}))})
  }
- if(!plots.length&&!alertReplay)fail('No supported plots')
- return {version:Number(version[1]),plots,compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',conditions,events}}:{})}
+ if(!plots.length&&!drawings.length&&!alertReplay)fail('No supported plots')
+ return {version:Number(version[1]),plots,...(drawings.length?{drawings}:{}),...(fills.length?{fills}:{}),compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',conditions,events}}:{})}
 }
