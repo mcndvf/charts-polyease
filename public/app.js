@@ -2790,6 +2790,8 @@ applyVisualTheme()
 watchRender()
 render()
 mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>walletFillFeed.setWallet(address)})
+// Mobile visitors can view public live charts without signing in.
+if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})
 initResearch({
   activeSpec: () => ({ coin: state.panes[active].coin, period: state.panes[active].period }),

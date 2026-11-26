@@ -9,7 +9,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
   const measure=ms=>p.evaluate(ms=>new Promise(resolve=>{let first,prev,a=[];function tick(t){if(first===undefined)first=prev=t;else{a.push(t-prev);prev=t}if(t-first<ms)requestAnimationFrame(tick);else{a.sort((a,b)=>a-b);resolve({fps:a.length*1000/(t-first),p95:a[Math.ceil(a.length*.95)-1],visibility:document.visibilityState})}}requestAnimationFrame(tick)}),ms)
   const blank=await measure(5000)
-  await p.goto(origin);await p.locator('#welcome-connect').tap()
+  await p.goto(origin)
   await p.waitForFunction(coins=>coins.every(c=>Array.from(document.querySelectorAll('#symbol option')).some(o=>o.value===c)),coins,{timeout:20000})
   await p.waitForFunction(()=>window.__charts.get(document.querySelector('.pane.selected .canvas'))?.getDataList().length>0);const single=await measure(8000);console.log('BASELINES',JSON.stringify({blank,single}))
   await p.locator('.pane.selected .pane-compare-add').tap()

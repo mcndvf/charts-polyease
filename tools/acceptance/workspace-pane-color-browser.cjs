@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
   await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
   await p.addInitScript(()=>{if(!sessionStorage.getItem('seeded')){localStorage.setItem('charts.direction.v1','reversed');sessionStorage.setItem('seeded','1')}})
-  await p.goto(origin);await p.locator('#welcome-connect')[mobile?'tap':'click']();await p.locator('#layout').selectOption('4');await p.waitForFunction(()=>[...document.querySelectorAll('#charts .canvas')].every(el=>window.__charts.get(el)?.getDataList().length===500))
+  await p.goto(origin);if(!mobile)await p.locator('#welcome-connect').click();await p.locator('#layout').selectOption('4');await p.waitForFunction(()=>[...document.querySelectorAll('#charts .canvas')].every(el=>window.__charts.get(el)?.getDataList().length===500))
   await p.locator('#layout-view').selectOption(mobile?'tabs':'fit')
   const tap=loc=>loc[mobile?'tap':'click'](),saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
   const colors=()=>p.evaluate(()=>[...document.querySelectorAll('#charts .canvas')].map(el=>{const c=window.__charts.get(el),s=c.getStyles();return [s.candle.bar.upColor,s.candle.bar.downColor,s.candle.area.lineColor]}))

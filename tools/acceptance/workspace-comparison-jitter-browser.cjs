@@ -14,7 +14,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
  const ready=()=>p.waitForFunction(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
  const add=()=>tap(p.locator('.pane.selected .pane-compare-add')),apply=()=>tap(p.locator('#confirm')),chip=coin=>p.locator('.pane.selected .compare-chip[data-coin="'+coin+'"]')
  const waitGroup=async n=>p.waitForFunction(n=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),xs=[...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].filter(x=>x.name.startsWith('PE_COMPARE_'));return xs.length===n&&xs.every(x=>x.extendData?.anchorPrices&&x.result?.length===500&&x.result.some(y=>Number.isFinite(y.value)))},n)
- await p.goto(origin);await tap(p.locator('#welcome-connect'));await ready();await p.waitForFunction(()=>document.querySelector('#symbol option[value=SUI]'))
+ await p.goto(origin);if(desktop)await tap(p.locator('#welcome-connect'));await ready();await p.waitForFunction(()=>document.querySelector('#symbol option[value=SUI]'))
 
  await add();await p.getByRole('searchbox',{name:'搜索币种'}).fill('ETH');await p.locator('[data-compare-coin="ETH"]').check();await apply();await waitGroup(1);
  await p.locator('#layout').selectOption('4');await p.locator('#layout-view').selectOption('fit');await waitGroup(1);

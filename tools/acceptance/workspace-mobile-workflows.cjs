@@ -14,7 +14,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'
  const more=async()=>{if(!await p.locator('#mobile-tools-sheet').isVisible())await p.locator('#mobile-more').tap()}
  const closeMore=async()=>{if(await p.locator('#mobile-tools-sheet').isVisible())await p.locator('#mobile-tools-close').tap()}
  const noOverflow=()=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)
- await p.goto(origin);await p.locator('#welcome-connect').tap();await nativeReady()
+ await p.goto(origin);await nativeReady()
 
  const run=async(name,fn)=>{await fn();console.log('WORKFLOW PASS',name)};
  const action=async(id,section)=>{await more();if(section){const d=p.locator('#'+section);if(await d.getAttribute('open')===null)await d.locator('summary').tap()}await p.locator('#'+id).tap()};

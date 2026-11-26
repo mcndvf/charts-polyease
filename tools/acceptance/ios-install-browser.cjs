@@ -25,7 +25,9 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwrig
    const m=await (await p.request.get(origin+href)).json()
    assert.equal(m.short_name,name);assert.equal(m.display,'standalone')
    assert.equal((await p.request.get(origin+m.icons[0].src)).status(),200)
-   const entry=p.locator('#ios-install-welcome'),dialog=p.locator('#ios-install-dialog')
+   await p.waitForFunction(()=>document.querySelector('#chart-welcome').hidden)
+   const entry=p.locator('#ios-install-menu'),dialog=p.locator('#ios-install-dialog')
+   await p.locator('#mobile-more').tap()
    assert.equal(await entry.isVisible(),!standalone)
    assert.equal(await dialog.isVisible(),false)
    if(!standalone){
@@ -35,7 +37,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwrig
     assert.equal(await p.locator('#ios-install-copy').isVisible(),embedded)
     assert.ok(await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&e.scrollWidth<=e.clientWidth+1}))
     await p.locator('#ios-install-done').tap();assert.equal(await dialog.isVisible(),false)
-    await p.locator('#welcome-connect').tap();await p.waitForFunction(()=>document.querySelector('#chart-welcome').hidden)
+    await p.waitForFunction(()=>document.querySelector('#chart-welcome').hidden)
     await p.locator('#mobile-more').tap();await p.locator('#ios-install-menu').tap();assert.ok(await dialog.isVisible());await p.locator('#ios-install-close').tap();assert.equal(await dialog.isVisible(),false)
    }else{assert.equal(await p.locator('#ios-install-menu').getAttribute('hidden'),'')}
    assert.deepEqual(errors,[]);console.log('PASS',locale,standalone?'standalone':embedded?'embedded':'Safari',name);await p.close()

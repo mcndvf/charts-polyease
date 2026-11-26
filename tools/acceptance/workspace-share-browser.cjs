@@ -44,7 +44,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const bytes=new Uint8Array(await s.file.arrayBuffer());return {active:s.active,text:s.text,name:s.file.name,type:s.file.type,width:c.width,height:c.height,bytes:bytes.length,colors:colors.size,sum,signature:[...bytes.slice(0,8)],watermark:window.__exports.filter(x=>x.text==='chats.polyease.app').at(-1),layers:window.__exports.filter(x=>x.layer).length}
  })
  const tapShare=async()=>{await p.evaluate(()=>window.__exports=[]);await p.locator('#charts .pane.selected .pane-share-x').tap();await p.waitForFunction(()=>window.__shares.length>0)}
- await p.goto(origin);await p.locator('#welcome-connect').tap();await nativeReady()
+ await p.goto(origin);await nativeReady()
  await p.locator('#symbol').selectOption('ETH');await p.locator('#periods button[data-period="1w"]').tap();await nativeReady()
  await p.locator('#mobile-indicator-picker').tap();await p.locator('#indicator-center-search').fill('MACD');await p.locator('[data-indicator-add=MACD]').tap()
  await p.waitForTimeout(250)

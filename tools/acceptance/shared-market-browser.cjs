@@ -25,7 +25,7 @@ const {createServer,request}=require('node:http'),{EventEmitter}=require('node:e
    await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
    await p.goto(origin)
   }
-  await Promise.all(pages.map((p,i)=>p.locator('#welcome-connect')[i?'tap':'click']()))
+  await pages[0].locator('#welcome-connect').click()
   const ready=p=>p.waitForFunction(()=>window.__charts.get(document.querySelector('.pane.selected .canvas'))?.getDataList().length>0)
   await Promise.all(pages.map(ready));await Promise.all(pages.map(p=>p.waitForFunction(()=>document.querySelector('#symbol option[value=SOL]'))))
   for(let i=0;i<pages.length;i++){const p=pages[i],tap=loc=>loc[i?'tap':'click']();await tap(p.locator('.pane.selected .pane-compare-add'));for(const coin of ['ETH','SOL']){await p.getByRole('searchbox',{name:'搜索币种'}).fill(coin);await p.locator('[data-compare-coin="'+coin+'"]').check()}await tap(p.locator('#confirm'))}

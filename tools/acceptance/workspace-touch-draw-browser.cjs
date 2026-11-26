@@ -15,7 +15,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const drawings=()=>p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('charts-v1')).panes[0].drawingsByMarket).flat())
  const ready=()=>p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
  const cdp=await p.context().newCDPSession(p)
- await p.goto(origin);await p.locator('#welcome-connect').tap();await ready()
+ await p.goto(origin);await ready()
  const names=await p.locator('#draw-tool option').evaluateAll(os=>os.slice(1).map(o=>o.value))
  const counts=await p.evaluate(()=>Object.fromEntries(klinecharts.getSupportedOverlays().map(n=>[n,new (klinecharts.getOverlayClass(n))().totalStep-1])))
  const results=[]

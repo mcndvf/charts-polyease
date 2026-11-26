@@ -55,7 +55,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   return true
  },null,{timeout:5000})
  const native=()=>p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...ch.getIndicatorByPaneId().values()].flatMap(m=>[...m.values()].map(i=>({name:i.name,visible:i.visible,params:i.calcParams})))})
- await p.goto(origin);await p.locator('#welcome-connect')[desktop?'click':'tap']();await ready()
+ await p.goto(origin);if(desktop)await p.locator('#welcome-connect').click();await ready()
  while(await layers().count())await activate(layers().first(),'.chart-layer-remove')
  const names=await p.locator('#indicator option').evaluateAll(os=>os.filter(o=>o.value).map(o=>o.value))
  // Every supported indicator must actually appear, hide, show, disappear and stay deleted.

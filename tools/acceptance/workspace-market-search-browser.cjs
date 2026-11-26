@@ -10,7 +10,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    let stream;await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>{stream=ws;ws.onMessage(raw=>{const q=JSON.parse(raw);if(q.method==='subscribe'){subs.push(q.subscription);ws.send(JSON.stringify({channel:'subscriptionResponse',data:q}))}})})
    await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
    const tap=loc=>loc[mobile?'tap':'click'](),search=p.getByRole('searchbox',{name:'搜索市场',exact:true}),row=coin=>p.locator('[data-market-coin="'+coin+'"]'),saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
-   await p.goto(origin);await tap(p.locator('#welcome-connect'))
+   await p.goto(origin);if(!mobile)await tap(p.locator('#welcome-connect'))
    await p.waitForFunction(()=>document.querySelector('#symbol option[value="xyz:NVDA"]'))
    await tap(p.locator('#symbol-search'));await p.locator('#dialog.market-picker-dialog').waitFor()
    if(mobile){const r=await p.locator('#dialog').boundingBox();assert.ok(r.width>=388&&r.y+r.height>=842,JSON.stringify(r))}
@@ -36,7 +36,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const st=await saved();assert.equal(st.panes[0].coin,'@703');assert.ok(st.watch.includes('@703'))
    const {validWorkspace}=await import('file://'+path.resolve('public/workspace.mjs'));assert.ok(validWorkspace(st))
    assert.match(await p.locator('#symbol-search').innerText(),/SPYX\/USDC/);assert.match(await p.locator('.watchRow[data-coin="@703"]').innerText(),/SPYX\/USDC/)
-   await p.reload();assert.equal((await saved()).panes[0].coin,'@703');await tap(p.locator('#welcome-connect'));await p.waitForFunction(()=>document.querySelector('#symbol-search')?.textContent.includes('SPYX/USDC'));await p.waitForFunction(()=>window.__charts.get(document.querySelector('.pane.selected .canvas'))?.getDataList().at(-1)?.close===725)
+   await p.reload();assert.equal((await saved()).panes[0].coin,'@703');if(!mobile)await tap(p.locator('#welcome-connect'));await p.waitForFunction(()=>document.querySelector('#symbol-search')?.textContent.includes('SPYX/USDC'));await p.waitForFunction(()=>window.__charts.get(document.querySelector('.pane.selected .canvas'))?.getDataList().at(-1)?.close===725)
 
    assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
    console.log('PASS',mobile?'mobile':'desktop','catalog, namespaced duplicate ticker, Chinese search, category, watch, native XYZ candle & quote, cross-asset compare, delisted exclusion, no overflow/errors')

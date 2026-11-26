@@ -55,7 +55,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   return true
  },null,{timeout:5000})
  const native=()=>p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...ch.getIndicatorByPaneId().values()].flatMap(m=>[...m.values()].map(i=>({name:i.name,visible:i.visible,params:i.calcParams})))})
- await p.goto(process.env.APP_ORIGIN||origin);await p.locator('#welcome-connect')[desktop?'click':'tap']();await ready()
+ await p.goto(process.env.APP_ORIGIN||origin);if(desktop)await p.locator('#welcome-connect').click();await ready()
  while(await layers().count())await activate(layers().first(),'.chart-layer-remove')
 
 

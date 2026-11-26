@@ -10,10 +10,19 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwrig
     let release;const gate=new Promise(r=>{release=r});await page.route('**/workspace.bundle.js?*',async r=>{await gate;await r.continue()})
     await page.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'}]}});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe:[{name:'BTC'}]},[{dayNtlVlm:'100'}]]});if(q.type==='candleSnapshot'){const {coin,interval,endTime}=q.req,ms=3600000;return r.fulfill({json:Array.from({length:10},(_,i)=>({s:coin,i:interval,t:Math.floor(endTime/ms)*ms-(10-i)*ms,T:Math.floor(endTime/ms)*ms-(9-i)*ms-1,o:'100',h:'104',l:'98',c:'102',v:'10'}))})}return r.fulfill({json:[]})})
     await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
+    await page.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__firstVisitChart=c;return c}}}'})})
+
     await page.goto(origin,{waitUntil:'commit'});const card=page.locator('#chart-welcome>div'),live=page.locator('#welcome-connect'),tools=page.locator('#welcome-tools');await card.waitFor({state:'visible'});assert.equal(await live.isDisabled(),true);assert.equal(await tools.isDisabled(),true)
     const within=()=>card.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})
     if(opts.isMobile)assert.ok(await within(),name+' before initialization')
-    release();await page.waitForFunction(()=>!document.querySelector('#welcome-connect').disabled);await page.waitForFunction(()=>document.querySelector('#charts').dataset.count==='1');assert.ok(await within(),name+' after initialization');assert.ok(await live.isVisible());assert.ok(await tools.isVisible());await tools.click();await page.locator('#ux-picker').waitFor({state:'visible'});await page.locator('#ux-close').click();await live.click();await page.waitForFunction(()=>document.querySelector('#chart-welcome').hidden);assert.deepEqual(errors,[]);console.log('PASS',engine.name(),name,'initial card, bounds, tools, live and hide');await page.close()
+    release();await page.waitForFunction(()=>!document.querySelector('#welcome-connect').disabled);await page.waitForFunction(()=>document.querySelector('#charts').dataset.count==='1');
+    if(!opts.isMobile){assert.ok(await within(),name+' after initialization');assert.ok(await live.isVisible());assert.ok(await tools.isVisible());await tools.click();await page.locator('#ux-picker').waitFor({state:'visible'});await page.locator('#ux-close').click();await live.click()}
+    await page.waitForFunction(()=>document.querySelector('#chart-welcome').hidden);
+    await page.waitForFunction(()=>window.__firstVisitChart?.getDataList().length>0);
+    assert.equal(await page.locator('#connect').getAttribute('data-authenticated'),'false');
+    await page.locator('#connect').click();assert.ok(await page.locator('#connection-market').isVisible());await page.locator('#connection-market').click();
+    await page.locator('#connect').click();assert.ok(await page.locator('#connection-market').isVisible());await page.locator('#connection-market').click();
+    assert.deepEqual(errors,[]);console.log('PASS',engine.name(),name,opts.isMobile?'automatic public chart, wallet remains optional':'manual public chart unchanged');await page.close()
    }}finally{await browser.close()}
   }
  }finally{await new Promise(r=>server.close(r))}
