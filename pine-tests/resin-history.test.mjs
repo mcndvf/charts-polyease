@@ -184,7 +184,7 @@ test('observed primitive array varip survives rollback while normal arrays do no
  assert.deepEqual(alias.observedReplay.trace.map(x=>x.values[0]),[2,2,2,3,3])
  assert.ok(alias.limitations.some(x=>x.includes('ordinary object snapshot wins')))
  const newAlias=await runObserved('//@version=6\nindicator("New alias")\nvarip array<float> a=array.new_float()\nvar array<float> b=array.new_float()\nif barstate.isrealtime\n    b:=a\na.push(close)\nplot(b.size())')
- assert.equal(newAlias.execution,'not run');assert.match(newAlias.error,/alias/)
+ assert.equal(newAlias.execution,'passed',newAlias.error);assert.deepEqual(newAlias.observedReplay.trace.map(x=>x.values[0]),[2,3,4,5,5])
 })
 test('explicit magnifier feed reverses ambiguous coarse OHLC order using actual subbars',async()=>{
  const sub=[...Array(5)].map((_,i)=>[10,10,10,10]).concat([[10,10,8,9],[9,9,6,8],[8,13,8,12],[12,12,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))

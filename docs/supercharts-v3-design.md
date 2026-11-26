@@ -627,3 +627,13 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 表格：修复table.cell创建时宽高、对齐及字号等属性丢失，支持cell_set_width/height、百分比尺寸、自动文字测量、合并跨度布局及单元格裁剪；尺寸按官方公开说明 https://www.tradingview.com/pine-script-docs/visuals/tables/ 。Chromium实际pane 1105×490，脚本指定30%×15%，实际填充331.5×73.5。仍不声称官方像素等价、tooltip和字体系列等未认证样式。未修改高级联合limit撮合或临时混合引用的拒绝边界。
 
 最终统一执行器11项本地任务全返回0，475/475产品回归、12/12原脚本、128/128原指标对照、960/960新增独立指标对照、48/48成交字段、10/10稳定混合引用；Chromium原有绘图、动态上下文、实时和新增尺寸/容量通过，原401/404仍见，无页面JS异常。固定263组仍190匹配/36差异/29拒绝/8不可比，无每案例计数退化。证据 `/tmp/pe-pine-third-batch/summary.json`、`/tmp/pe-pine-third-batch/oracle.json`、`/tmp/pe-pine-third-batch/disputed-numerics.log`、`/tmp/pe-pine-third-batch/workspace.log`。本地通过不代表冻结范围全部完成，完整状态PARTIAL / BLOCKED，正式部署及真实外部提醒送达未执行/验证，官方合法独立对照未取得，通用规范未激活。用户已有V2设计文档改动保留。
+
+### 冻结合同第四次集中实施：同输入仲裁、临时别名及浏览器持久恢复（本地，PARTIAL / BLOCKED）
+
+基线 a8f071a，七项原合同不变。减少重复排查的方法为固定原脚本/原行情的独立仲裁，而非仅增加不同数据的测试。`tools/acceptance/pine-exact-oracle-adjudication.mjs` 对15个原差异脚本使用同一上游合成sample10、固定PyneCore独立手写参考，完整观察通道400/400一致，旧golden有144点不同。该15组场景没有证据支持修改现有算法；原263组库存未重写，仍为190匹配、36差异、29拒绝、8不可比，10994/11426标量匹配，无每案例退化。第三方一致不是官方等价。
+
+混合别名由仅稳定根绑定扩展到平坦标量数组及Map引用，直接遵循原bar-start对象图可达性与普通槽绑定恢复，不对暂时出现的别名追溯修改快照。新增普通指向持久、持久指向普通、盘中新建持久集合三个独立PyneCore RootVarSnapshot场景，45/45新增状态值匹配，稳定场景10/10保留；复杂嵌套引用及官方优先级未认证。原拒绝非支持引用类型保持。公开文档参考 https://www.tradingview.com/pine-script-docs/language/execution-model/ 及 https://www.tradingview.com/pine-script-docs/language/variable-declarations/ ，不以文档概述推断任意对象组合真值。
+
+浏览器 `public/pine/browser-journal.mjs` 在主图保留Worker执行流程引入本地IndexedDB事务提交，初始输入与结果摘要、每批原始事件及结果摘要、游标及链式摘要；提交成功后才允许记录器释放已处理事件。仅明确Worker通信错误触发重建，完整日志逐批校验并与原结果摘要比较，再执行未确认输入；超时、脚本语义错误、缺失或篡改日志不自动回退。实际Chromium工作区2102次受控更新后注入ErrorEvent导致旧Worker终止，恢复一次后第2103条结果为500/2602/603，含预热2602次bar执行。该故障恢复是有完整已接收事件前提下的重新编译及精确重放，不是内存快照直接恢复，不是市场断线无损回补；浏览器关闭/重开自动恢复未集成。日志只存在浏览器本地，保留已创建记录，上限16份/32MiB及每会话50000追加事件，达到限制明确失败；无自动删除旧记录。2000 bars和原有安全限制保持。此轮本地故障注入不是生产真实故障。正式站只读复核HEAD 6f46106、charts-accounts active、v3_rules/events/external_rules/external_queue/monitor_health均0，实际Telegram送达未验证。联合limit撮合的参考冲突仍未解决，未调整盈利或放宽拒绝边界。官方参考文件许可及覆盖未取得充分证据；无未经授权的数据抽取或对外部署。
+
+最终12项本地任务返回0、475/475回归、12/12原脚本、128/128原指标、960/960独立合成指标、400/400同输入仲裁、48/48成交、55/55混合引用状态；实际Chromium保留Worker、持久日志恢复、表格、原生barcolor及原逐笔回归通过，既有401/404仍见，无页面JS异常。证据 /tmp/pe-pine-fourth-batch/summary.json、oracle.json、exact-adjudication.log、workspace.log、alias.log；统一关闭门槛exit 2，PARTIAL / BLOCKED。未启用通用规范，未部署。用户原V2文档修改保持。

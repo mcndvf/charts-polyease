@@ -13,3 +13,16 @@ assert.equal(r.execution,'passed',r.error)
 const expected=JSON.parse(execFileSync('python3',['-B','tools/acceptance/pynecore/mixed_alias_reference.py'],{encoding:'utf8',env:{...process.env,PYTHONPATH:resolve(root,'src')}}))
 assert.deepEqual(r.observedReplay.trace.map(x=>x.values),expected)
 console.log(JSON.stringify({reference:pin,matched:expected.length*2,expected:expected.length*2,trace:expected,policy:'ordinary bar-start object snapshot wins; TradingView unverified'}))
+
+const transient=JSON.parse(execFileSync('python3',['-B','tools/acceptance/pynecore/transient_alias_reference.py'],{encoding:'utf8',env:{...process.env,PYTHONPATH:resolve(root,'src')}}))
+for(const [name,body] of Object.entries({
+ ordinary_to_persistent:'if barstate.isrealtime\n    b:=a',
+ persistent_to_ordinary:'if barstate.isrealtime\n    a:=b',
+ new_persistent:'if barstate.isrealtime\n    if barstate.isnew\n        a:=array.new_float()\n    b:=a'
+})){
+ const code='//@version=6\nindicator("Transient alias")\nvarip array<float> a=array.new_float()\nvar array<float> b=array.new_float()\n'+body+'\na.push(close)\n'+(name==='ordinary_to_persistent'?'':'if barstate.ishistory\n    b.push(close)\n')+'plot(a.size())\nplot(b.size())\nplot(a.sum())'
+ const actual=await runResinHistory({source:code,dataset:JSON.stringify({datasetId:name,source:'synthetic',symbol:'BTC',timeframe:'1',rows,updates}),mode:'resin-observed'})
+ assert.equal(actual.execution,'passed',actual.error)
+ assert.deepEqual(actual.observedReplay.trace.map(x=>x.values),transient[name],name)
+ console.log(JSON.stringify({case:name,reference:pin,matched:15,expected:15,trace:transient[name]}))
+}

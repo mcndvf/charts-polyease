@@ -8,6 +8,10 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[],snapshotCoins=[],subscriptions=[];let stream,latestEth,lowerRows,latestBtc;const tickSnapshots=new Map()
   p.on('pageerror',e=>{errors.push(e.message);console.error('PAGEERROR',e.stack)});p.on('console',m=>{if(m.type()==='error')console.error('CONSOLE',m.text())});p.on('requestfailed',r=>console.error('FAILED',r.url(),r.failure()))
   await p.addInitScript(()=>{
+   const NativeWorker=window.Worker
+   window.Worker=class extends NativeWorker {
+    constructor(url,options){super(url,options);if(String(url).includes('pine-resin-runner.js'))window.__lastResinWorker=this}
+   }
    window.__paint={label:0,table:0,line:0,box:0,fill:0}
    for(const method of ['fillText','stroke','strokeRect','fill']){
     const old=CanvasRenderingContext2D.prototype[method]
@@ -187,6 +191,16 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   assert.deepEqual(await livePlots(),[500,2601,603])
   assert.deepEqual(await stats(),{compiledOnce:true,applied:2102,barExecutions:2601})
   console.log('CHROMIUM_RESIN_RETAINED_CAPACITY_PASS',JSON.stringify(await stats()))
+  const journalEvidence=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...c.getIndicatorByPaneId('candle_pane').values()].find(v=>v.extendData?.plots?.[0]?.title==='Live var')?.extendData.localJournal})
+  const beforeJournal=await journalEvidence();assert.ok(beforeJournal?.id);assert.equal(beforeJournal.recoveries,0)
+  await p.evaluate(()=>window.__lastResinWorker.dispatchEvent(new ErrorEvent('error',{message:'controlled worker transport loss'})))
+  stream.send(JSON.stringify({channel:'candle',data:{...latestBtc,c:'603',h:'604',v:'2113'}}))
+  for(let i=0;i<150&&(await stats())?.applied!==2103;i++)await p.waitForTimeout(200)
+  assert.deepEqual(await stats(),{compiledOnce:true,applied:2103,barExecutions:2602},await p.locator('#detail').textContent())
+  assert.deepEqual(await journalEvidence(),{id:beforeJournal.id,recoveries:1})
+  assert.deepEqual(await livePlots(),[500,2602,603])
+  console.log('CHROMIUM_RESIN_BROWSER_JOURNAL_RECOVERY_PASS',JSON.stringify({applied:2103,recoveries:1,exactState:true}))
+
 
 
   assert.deepEqual(errors,[])

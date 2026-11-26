@@ -29,6 +29,7 @@ const commands=[
  ['corpus','node',['tools/acceptance/pine-dual-corpus.mjs']],
  ['indicators','node',['tools/acceptance/pine-resin-reference.mjs',pyne]],
  ['disputed-numerics','node',['tools/acceptance/pine-disputed-numeric-reference.mjs',pyne]],
+ ['exact-adjudication','node',['tools/acceptance/pine-exact-oracle-adjudication.mjs',resin,pyne,audit]],
  ['trades','node',['tools/acceptance/pine-resin-strategy-reference.mjs',pyne]],
  ['magnifier','node',['tools/acceptance/pine-resin-magnified-reference.mjs',pyne]],
  ['alias','node',['tools/acceptance/pine-resin-alias-reference.mjs',pyne]],
@@ -55,13 +56,15 @@ const evidence={
  tableDimensions:/CHROMIUM_RESIN_TABLE_DIMENSIONS_PASS/.test(await log('workspace')),
  retainedWorkspace:/CHROMIUM_RESIN_RETAINED_WORKSPACE_PASS/.test(await log('workspace')),
  retainedCapacity:/CHROMIUM_RESIN_RETAINED_CAPACITY_PASS/.test(await log('workspace')),
+ browserJournal:/CHROMIUM_RESIN_BROWSER_JOURNAL_RECOVERY_PASS/.test(await log('workspace')),
+ exactAdjudication:(await log('exact-adjudication')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse).at(-1),
  disputedNumerics:(await log('disputed-numerics')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse).at(-1),
  durableJournal:/✔ durable journal recovers exact observed state/.test(await log('regression'))&&/✔ durable journal refuses changed event content/.test(await log('regression'))&&/✔ journal survives an independent Node process exit/.test(await log('regression')),
 }
-const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.tableDimensions&&evidence.retainedWorkspace&&evidence.retainedCapacity&&evidence.disputedNumerics?.matched===960&&evidence.disputedNumerics?.expected===960&&evidence.durableJournal&&regressed.length===0
+const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.tableDimensions&&evidence.retainedWorkspace&&evidence.retainedCapacity&&evidence.browserJournal&&evidence.exactAdjudication?.matched===400&&evidence.exactAdjudication?.expected===400&&evidence.disputedNumerics?.matched===960&&evidence.disputedNumerics?.expected===960&&evidence.durableJournal&&evidence.alias.reduce((n,r)=>n+r.matched,0)===55&&evidence.alias.reduce((n,r)=>n+r.expected,0)===55&&regressed.length===0
 const criteria={
- runtime:{status:evidence.durableJournal&&evidence.retainedWorkspace?'PARTIAL':'BLOCKED',evidence:['Retained runtime and exact SQLite journal fixture; '+(evidence.durableJournal?'passed':'missing'),'Retained browser workspace: '+(evidence.retainedWorkspace?'passed':'missing')],remaining:['2000-bar capacity; durable state checkpoint integrated with browser, real exchange exact-event reconnect']},
- references:{status:'PARTIAL',evidence:['Independent stable mixed alias fixture'],remaining:['Transient mixed aliases and official rollback semantics']},
+ runtime:{status:evidence.durableJournal&&evidence.retainedWorkspace?'PARTIAL':'BLOCKED',evidence:['Retained runtime and exact SQLite journal fixture; '+(evidence.durableJournal?'passed':'missing'),'Retained browser workspace: '+(evidence.retainedWorkspace?'passed':'missing'),'Browser journal transport recovery: '+(evidence.browserJournal?'passed':'missing')],remaining:['2000-bar capacity; browser restart/resume and real exchange exact-event reconnect remain unverified']},
+ references:{status:'PARTIAL',evidence:['Independent stable and transient primitive mixed alias fixtures, 55 state values'],remaining:['Complex object mixed aliases and official rollback semantics']},
  requests:{status:'PARTIAL',evidence:['Controlled browser finite nested contexts; shared finite string normalization'],remaining:['Arbitrary dynamic context/string selection']},
  broker:{status:'PARTIAL',evidence:['Independent existing strategy and magnifier fields'],remaining:['Combined limit-entry mismatch and other uncertified order combinations']},
  visuals:{status:evidence.nativeBarColor?'PARTIAL':'BLOCKED',evidence:['Native candle color with offset and reset: '+(evidence.nativeBarColor?'passed':'missing'),'Existing browser drawing regression','Actual table pane-relative dimensions and text attributes'],remaining:['Remaining uncertified advanced visual styles and vendor equivalence']},

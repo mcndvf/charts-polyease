@@ -44,14 +44,15 @@ export function runInWorker(input, createWorker = () => new Worker(['resin-histo
 // Each operation retains the existing outer five-second deadline.
 export function createResinStreamClient(createWorker=()=>new Worker('/account/pine-resin-runner.js',{type:'module'})){
  let worker,channel,pending=null,closed=false,started=false
- const close=(reason='Retained Pine stream stopped')=>{
+ let failure=null
+ const close=(reason='Retained Pine stream stopped',code)=>{
   if(closed)return
-  closed=true
-  if(pending){const p=pending;pending=null;clearTimeout(p.timer);p.reject(Error(reason))}
+  closed=true;failure=Object.assign(Error(reason),{code})
+  if(pending){const p=pending;pending=null;clearTimeout(p.timer);p.reject(failure)}
   worker?.terminate();channel?.port1.close();channel?.port2.close()
  }
  function request(send,expected){
-  if(closed||pending)return Promise.reject(Error('Retained Pine stream unavailable or busy'))
+  if(closed||pending)return Promise.reject(failure??Error('Retained Pine stream unavailable or busy'))
   return new Promise((resolve,reject)=>{
    pending={resolve,reject,expected,timer:setTimeout(()=>close('Retained Pine Worker deadline exceeded'),timeoutMs)}
    try{send()}catch(e){close(e.message)}
@@ -62,7 +63,7 @@ export function createResinStreamClient(createWorker=()=>new Worker('/account/pi
   started=true
   try{
    worker=createWorker();channel=new MessageChannel()
-   worker.onerror=()=>close('Retained Pine Worker failed')
+   worker.onerror=()=>close('Retained Pine Worker failed','PINE_TRANSPORT_LOST')
    channel.port1.onmessageerror=()=>close('Invalid retained Pine message')
    channel.port1.onmessage=({data})=>{
     if(!pending){close('Unexpected retained Pine response');return}

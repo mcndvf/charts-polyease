@@ -139,7 +139,7 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
           const seen=new Set();
           function checkAlias(v) {
             if(v==null||typeof v!=="object"||seen.has(v))return;
-            if(persistent.has(v)){if(!state.peStableMixedAlias(v))throw new Error("Mixed rollback and varip alias unsupported");ctx.peReplay.mixedAlias=true;return;}
+            if(persistent.has(v)){if(!state.pePrimitiveMixedAlias(v))throw new Error("Mixed rollback and varip alias unsupported");ctx.peReplay.mixedAlias=true;return;}
             seen.add(v);
             if(ArrayBuffer.isView(v))return;
             if(v instanceof Map){for(const [k,x] of v){checkAlias(k);checkAlias(x)}}
@@ -246,11 +246,12 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   const validate='  // Puts the saved state back; the drawings'
   if(source.split(validate).length!==2)throw Error('Pinned UDT binding validation mismatch')
   source=source.replace(validate,`  private peNewUdtSnapshots=new Map<object,Saved>();
-  private pePersistentRoots=new Set<unknown>();
-  peStableMixedAlias(v:unknown):boolean{
-    if(!this.pePersistentRoots.has(v)||!(Array.isArray(v)||v instanceof Map))return false;
-    return this.vars.some((s,i)=>!this.ctx.intrabarVarSlots.has(i)&&s instanceof Saved&&s.obj===v&&this.ctx.vars[i]===v) ||
-      this.fnVars.some((s,i)=>!this.ctx.intrabarFnVarSlots.has(i)&&s instanceof Saved&&s.obj===v&&this.ctx.fnVars[i]===v);
+  pePrimitiveMixedAlias(v:unknown):boolean{
+    // The snapshot graph already encodes ordinary reachability at bar start.
+    // A new alias does not retroactively change that graph. Only flat scalar
+    // collections are admitted here; no new UDT or drawing semantics.
+    const scalar=(x:unknown)=>x==null||["number","string","boolean"].includes(typeof x);
+    return Array.isArray(v)?v.every(scalar):v instanceof Map?[...v].every(([k,x])=>scalar(k)&&scalar(x)):false;
   }
 
   peCheckUdtBindings():void{
@@ -283,7 +284,7 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   source=source.replace('if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number];','if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number]; else if(this.vars[i] instanceof Saved)restore(this.vars[i],done);').replace('if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number];','if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number]; else if(this.fnVars[i] instanceof Saved)restore(this.fnVars[i],done);')
   const birth='    openDrawingJournal(ctx.drawingLog);'
   if(source.split(birth).length!==2)throw Error('Pinned UDT birth capture mismatch')
-  source=source.replace(birth,'    if((ctx as any).peReplay){(globalThis as any).__peCaptureUdtBirth=(o:object)=>save(o,new Map()); for(const i of ctx.intrabarVarSlots)this.pePersistentRoots.add(ctx.vars[i]);for(const i of ctx.intrabarFnVarSlots)this.pePersistentRoots.add(ctx.fnVars[i]);}\n'+birth)
+  source=source.replace(birth,'    if((ctx as any).peReplay){(globalThis as any).__peCaptureUdtBirth=(o:object)=>save(o,new Map());}\n'+birth)
   const ta='    for (const s of this.taSlots) restore(s, done);'
   if(source.split(ta).length!==2)throw Error('Pinned UDT birth rollback mismatch')
   source=source.replace(ta,ta+'\n    for(const s of this.peNewUdtSnapshots.values())restore(s,done);')

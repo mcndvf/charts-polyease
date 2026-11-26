@@ -6,7 +6,7 @@ from pynecore.core.syminfo import SymInfo
 from pynecore.types.ohlcv import OHLCV
 fixture=json.load(sys.stdin)
 syminfo=SymInfo(prefix="FIXTURE", ticker="BTC", currency="USD", basecurrency="BTC",
-    description="Synthetic", period="1", type="crypto", mintick=.01, pricescale=100,
+    description="Synthetic", period=fixture["timeframe"], type="crypto", mintick=.01, pricescale=100,
     minmove=1, pointvalue=1., mincontract=1, timezone="UTC", volumetype="base",
     opening_hours=[], session_starts=[], session_ends=[])
 def safe(v):
