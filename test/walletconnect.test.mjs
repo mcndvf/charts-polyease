@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {walletConnectOptions,mobileWalletLinks} from '../services/accounts/wallet.mjs'
+import {walletConnectOptions,mobileWalletLinks,metaMaskPairingLink} from '../services/accounts/wallet.mjs'
 const id='1'.repeat(32),origin='https://chats.polyease.app'
 test('PolyEase WalletConnect transport adapted to Charts identity-only capabilities',()=>{
  const opts=walletConnectOptions(id,[137],origin)
@@ -10,4 +10,10 @@ test('PolyEase WalletConnect transport adapted to Charts identity-only capabilit
 })
 test('mobile wallet deep links target Chats and do not pass URL query tokens',()=>{
  const list=mobileWalletLinks(origin+'/account/?token=private#notifications');assert.equal(list.length,3);assert.equal(list[0].url,'https://metamask.app.link/dapp/chats.polyease.app/account/');assert.equal(new URL(list[1].url).searchParams.get('cb_url'),origin+'/account/');assert.equal(new URL(list[2].url).searchParams.get('url'),origin+'/account/');assert.ok(!list.some(x=>x.url.includes('private')));assert.throws(()=>mobileWalletLinks('javascript:alert(1)'))
+})
+
+test('MetaMask pairing uses native wallet scheme and preserves the exact WalletConnect URI',()=>{
+ const uri='wc:fixture@2?relay-protocol=irn&symKey=test';const link=new URL(metaMaskPairingLink(uri))
+ assert.equal(link.protocol,'metamask:');assert.equal(link.host,'wc');assert.equal(link.searchParams.get('uri'),uri)
+ assert.throws(()=>metaMaskPairingLink('https://example.com/'))
 })

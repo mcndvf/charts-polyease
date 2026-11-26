@@ -1,4 +1,4 @@
-import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
+import {baseLocale,translateEnglish,translate} from '../i18n/runtime.mjs'
 // Same browser-wallet discovery and SIWE request pattern as PolyEase, without trade methods.
 const providers=new Map(),listeners=new Set()
 let started=false
@@ -32,7 +32,7 @@ export async function signInWallet(provider,chainIds,request,{link=false,growth,
  if(!Number.isSafeInteger(chainId))throw Error('wallet_unavailable')
  onConnected();const prefix=link?'wallet-link-':'wallet-';const ch=await request(prefix+'challenge','POST',{address,chainId})
  if(typeof ch.message!=='string')throw Error('wallet_auth_failed')
- const signature=await provider.request({method:'personal_sign',params:[ch.message,address]})
+ const signature=await (phoneProviders.has(provider)?signPhoneWallet(provider,ch.message,address):provider.request({method:'personal_sign',params:[ch.message,address]}))
  const current=await provider.request({method:'eth_accounts'})
  if(!Array.isArray(current)||current[0]?.toLowerCase()!==address.toLowerCase())throw Error('wallet_account_changed')
  const session=await request(prefix+'verify','POST',{message:ch.message,signature,...(growth?{growth}:{})})
@@ -49,6 +49,7 @@ export function walletConnectOptions(projectId,chainIds,origin){
  return {projectId,chains:[chainIds[0]],optionalChains:[...new Set([1,...chainIds])],methods:['personal_sign'],optionalMethods:[...SIGN_METHODS],events:['accountsChanged','chainChanged'],optionalEvents:['accountsChanged','chainChanged'],showQrModal:false,metadata:{name:'PolyEase Charts',description:'Read-only Hyperliquid charts and personal trade analysis',url:origin,icons:[origin+'/apple-touch-icon.png']}}
 }
 let walletConnectConfig=null,wcPromise=null
+const phoneProviders=new WeakSet()
 export function configureWalletConnect(config){
  const id=config?.walletConnectProjectId
  const next=/^[a-f0-9]{32}$/i.test(id??'')&&config?.chainIds?.length?{id,chains:config.chainIds}:null
@@ -59,7 +60,7 @@ async function phoneProvider(){
  if(!walletConnectConfig)return null
  const {id,chains}=walletConnectConfig
  if(!wcPromise){let timer;const init=loadSDK().then(({EthereumProvider})=>EthereumProvider.init(walletConnectOptions(id,chains,location.origin)));const pending=Promise.race([init,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('wallet_unavailable')),15000)})]).finally(()=>clearTimeout(timer));wcPromise=pending;pending.catch(()=>{if(wcPromise===pending)wcPromise=null})}
- return wcPromise
+ return wcPromise.then(p=>{if(p)phoneProviders.add(p);return p})
 }
 const labels={
  '打开手机钱包':['Open phone wallet','開啟手機錢包'],
@@ -87,35 +88,82 @@ export function mountMobileWalletHelp(root,locale){
  for(const item of mobileWalletLinks(location.href)){const a=document.createElement('a');a.href=item.url;a.rel='noopener noreferrer';a.textContent=item.name;wrap.append(a)}
  const copy=document.createElement('button');copy.type='button';copy.textContent=label('复制网页链接',locale);copy.onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+(location.pathname==='/account/'?'/account/':'/'));copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}};wrap.append(copy);root.append(wrap);return wrap
 }
-export async function pairPhoneWallet(provider,{locale,qrEncoder,root=document.body}={}){
+export function metaMaskPairingLink(uri){if(typeof uri!=='string'||!uri.startsWith('wc:'))throw Error('invalid_pairing_uri');return 'metamask://wc?uri='+encodeURIComponent(uri)}
+export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=document.body}={}){
  const d=document.createElement('dialog');d.className='charts-walletconnect';d.id='walletconnect-dialog';d.setAttribute('aria-labelledby','wc-title')
  const title=document.createElement('h2');title.id='wc-title';title.textContent=label('扫码或连接手机钱包',locale)
  const hint=document.createElement('p');hint.textContent=label('用支持 WalletConnect 的钱包扫描二维码，或在本机钱包中打开。',locale)
  const qr=document.createElement('img');qr.alt='WalletConnect QR';qr.width=240;qr.height=240;qr.hidden=true
  const status=document.createElement('p');status.setAttribute('role','status');status.textContent=label('正在生成连接二维码…',locale)
  const link=document.createElement('a');link.hidden=true;link.textContent=label('在钱包 App 中打开',locale)
+ const metamask=document.createElement('a');metamask.id='wc-metamask';metamask.hidden=true;metamask.textContent='MetaMask';
  const copy=document.createElement('button');copy.type='button';copy.hidden=true;copy.textContent=label('复制连接链接',locale)
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=label('取消连接',locale)
- d.append(title,hint,qr,status,link,copy,cancel);root.append(d)
- let rejectPair,live=true,uri=null,finished=false,timer
+ d.append(title,hint,qr,status,metamask,link,copy,cancel);root.append(d)
+ let rejectPair,live=true,uri=null,finished=false,timer,provider
  const cancelled=new Promise((_,reject)=>{rejectPair=reject})
- const abandon=error=>{if(!live||finished)return;wcPromise=null;try{provider.signer?.abortPairingAttempt?.()}catch{};rejectPair(error)}
+ const abandon=error=>{if(!live||finished)return;wcPromise=null;try{provider?.signer?.abortPairingAttempt?.()}catch{};rejectPair(error)}
  const abort=()=>abandon(Object.assign(Error('cancelled'),{code:4001}))
  cancel.onclick=abort;d.addEventListener('cancel',e=>{e.preventDefault();abort()});d.addEventListener('close',abort)
  copy.onclick=async()=>{try{if(uri)await navigator.clipboard.writeText(uri);copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}}
- const onUri=async value=>{if(!live||typeof value!=='string'||!value.startsWith('wc:'))return;clearTimeout(timer);uri=value;link.href=value;link.hidden=false;copy.hidden=false;status.textContent='';try{const encode=qrEncoder??(await loadSDK()).toDataURL;const src=await encode(value,{margin:1,width:240,errorCorrectionLevel:'M'});if(live&&uri===value){qr.src=src;qr.hidden=false}}catch{}}
- provider.on?.('display_uri',onUri)
- try{d.showModal();timer=setTimeout(()=>abandon(Error('wallet_unavailable')),18000);const connection=Promise.resolve().then(()=>provider.connect());connection.then(()=>{if(!live&&!finished)void Promise.resolve(provider.disconnect?.()).catch(()=>{})},()=>{});await Promise.race([connection,cancelled]);finished=true}
- finally{live=false;clearTimeout(timer);provider.removeListener?.('display_uri',onUri);if(d.open)d.close();d.remove()}
+ const onUri=async value=>{if(!live||typeof value!=='string'||!value.startsWith('wc:'))return;clearTimeout(timer);uri=value;link.href=value;link.hidden=false;metamask.href=metaMaskPairingLink(value);metamask.hidden=false;copy.hidden=false;status.textContent='';try{const encode=qrEncoder??(await loadSDK()).toDataURL;const src=await encode(value,{margin:1,width:240,errorCorrectionLevel:'M'});if(live&&uri===value){qr.src=src;qr.hidden=false}}catch{}}
+ try{
+  // Display progress synchronously from the user's click, even during SDK initialization.
+  d.showModal()
+  provider=await Promise.race([Promise.resolve(providerPromise),cancelled])
+  if(!provider)throw Error('wallet_unavailable')
+  timer=setTimeout(()=>abandon(Error('wallet_unavailable')),18000)
+  let linked=false
+  linked=(await Promise.race([Promise.resolve().then(()=>provider.request({method:'eth_accounts'})).catch(()=>[]),cancelled]))?.length>0
+  if(linked){finished=true;return provider}
+  provider.on?.('display_uri',onUri)
+  const connection=Promise.resolve().then(()=>provider.connect())
+  connection.then(()=>{if(!live&&!finished)void Promise.resolve(provider.disconnect?.()).catch(()=>{})},()=>{})
+  await Promise.race([connection,cancelled]);finished=true;return provider
+ }finally{live=false;clearTimeout(timer);provider?.removeListener?.('display_uri',onUri);if(d.open)d.close();d.remove()}
+}
+const signatureCopy={
+ 'zh-Hans':'请在钱包 App 中确认登录签名。签名后返回本页。',
+ 'zh-Hant':'請在錢包 App 中確認登入簽名。簽名後返回本頁。',
+ en:'Confirm the sign-in signature in your wallet app, then return here.',
+ es:'Confirma la firma de inicio de sesión en tu billetera y vuelve a esta página.',
+ ko:'지갑 앱에서 로그인 서명을 승인한 후 이 페이지로 돌아오세요.',
+ 'pt-BR':'Confirme a assinatura de login no aplicativo da carteira e volte a esta página.',
+ tr:'Cüzdan uygulamanızda oturum açma imzasını onaylayın ve bu sayfaya dönün.',
+ de:'Bestätige die Anmeldesignatur in deiner Wallet-App und kehre zu dieser Seite zurück.',
+ ja:'ウォレットアプリでログイン署名を承認してから、このページに戻ってください。',
+ fr:'Confirmez la signature de connexion dans votre portefeuille, puis revenez sur cette page.',
+ vi:'Xác nhận chữ ký đăng nhập trong ứng dụng ví, sau đó quay lại trang này.',
+ id:'Konfirmasi tanda tangan masuk di aplikasi dompet, lalu kembali ke halaman ini.',
+ ru:'Подтвердите подпись для входа в приложении кошелька и вернитесь на эту страницу.',
+ th:'ยืนยันลายเซ็นเข้าสู่ระบบในแอปกระเป๋าเงิน แล้วกลับมาที่หน้านี้',
+ hi:'वॉलेट ऐप में लॉगिन हस्ताक्षर की पुष्टि करें, फिर इस पेज पर लौटें।',
+ ar:'أكّد توقيع تسجيل الدخول في تطبيق المحفظة، ثم عُد إلى هذه الصفحة.',
+ uk:'Підтвердьте підпис для входу в застосунку гаманця, а потім поверніться на цю сторінку.'
+}
+async function signPhoneWallet(provider,message,address){
+ const locale=document.documentElement.lang,d=document.createElement('dialog')
+ d.id='walletconnect-sign-dialog';d.className='charts-walletconnect';d.setAttribute('aria-labelledby','wc-sign-title')
+ const title=document.createElement('h2');title.id='wc-sign-title';title.textContent=translate('签名登录',locale)
+ const hint=document.createElement('p');hint.setAttribute('role','status');hint.textContent=signatureCopy[locale]??signatureCopy.en
+ const disclaimer=document.createElement('p');disclaimer.textContent=translate('钱包签名仅用于登录，不授权付款或交易。',locale)
+ d.append(title,hint,disclaimer)
+ // Only a known MetaMask peer gets a MetaMask app-open shortcut. No untrusted peer URLs.
+ if(/metamask/i.test(provider.session?.peer?.metadata?.name??'')){const a=document.createElement('a');a.href='metamask://';a.textContent='MetaMask';d.append(a)}
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent=label('取消连接',locale);d.append(cancel)
+ let rejectCancel,timer
+ const cancelled=new Promise((_,reject)=>{rejectCancel=reject})
+ const abort=()=>rejectCancel(Object.assign(Error('cancelled'),{code:4001}))
+ cancel.onclick=abort;d.addEventListener('cancel',e=>{e.preventDefault();abort()})
+ document.body.append(d)
+ try{d.showModal();timer=setTimeout(()=>rejectCancel(Error('wallet_unavailable')),120000);return await Promise.race([Promise.resolve().then(()=>provider.request({method:'personal_sign',params:[message,address]})),cancelled])}
+ finally{clearTimeout(timer);if(d.open)d.close();d.remove()}
 }
 export async function resolveWallet(choice,{locale,restore=false}={}){
  if(!choice)return null
  if(choice.id!==WALLETCONNECT_ID)return choice.provider
- const p=await phoneProvider();if(!p)return null
- if(restore){if(!p.session)return null;return p}
- let linked=false;try{linked=(await p.request({method:'eth_accounts'}))?.length>0}catch{}
- if(!linked)await pairPhoneWallet(p,{locale})
- return p
+ if(restore){const p=await phoneProvider();return p?.session?p:null}
+ return pairPhoneWallet(phoneProvider(),{locale})
 }
 export async function disconnectPhoneWallet(){const pending=wcPromise;wcPromise=null;if(pending)try{const p=await pending;if(p.session)await p.disconnect()}catch{}}
 
