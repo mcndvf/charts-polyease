@@ -1,5 +1,6 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "请在钱包中确认登录签名。":["Confirm the sign-in signature in your wallet.","請在錢包中確認登入簽名。"],
  "名义价值":["Notional value","名義價值"],
  "保证金币种":["Collateral token","保證金幣種"],
  "参考价（非成交报价）":["Reference price (not executable quote)","參考價（非成交報價）"],

@@ -1,7 +1,7 @@
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale} from "/i18n/runtime.mjs"
-import {walletChoices,subscribeWallets,signInWallet,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
+import {walletChoices,subscribeWallets,signInWallet,switchWalletSession,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
 
 
 try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{}
@@ -14,7 +14,7 @@ let revision = 0
 let conflict
 let busy = false
 let walletConfig=null,providerCleanup=null
-let walletChanged=false
+let walletChanged=false,switching=false
 const referral=createReferralPanel({session:()=>session,getProvider:expected=>referralProvider(expected.address,{locale}),onUpdate:renderReferral})
 function renderReferral(){const root=$('account-referral');if(!root)return;root.replaceChildren();root.hidden=!session?.address;if(!root.hidden)referral.render(root)}
 recordGrowth('visit')
@@ -68,11 +68,11 @@ function setSession(next) {
   $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
 }
 
-async function request(path, method = 'GET', body) {
+async function request(path, method = 'GET', body, bound=session) {
   const headers = {}
   if(walletChanged&&!['logout','wallet-config','wallet-challenge','wallet-verify'].includes(path))throw Error('wallet_account_changed')
-  const expected=session
-  if (session) headers['X-Charts-Session'] = session.binding
+  const expected=bound
+  if (bound) headers['X-Charts-Session'] = bound.binding
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch('/account/api/' + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
@@ -80,20 +80,21 @@ async function request(path, method = 'GET', body) {
   })
   const result = await response.json()
   if (!response.ok) {
-    throw Object.assign(new Error(result.error), { currentRevision: result.currentRevision })
+    throw Object.assign(new Error(result.error), { currentRevision: result.currentRevision,status:response.status })
   }
   if(path==='workspace'&&(expected!==session||walletChanged))throw Error('wallet_account_changed')
   return result
 }
 
 async function run(action) {
-  if (busy) return
+  if (busy||switching) return
   busy = true
   const buttons = [...document.querySelectorAll('button')]
   buttons.forEach(button => { button.disabled = true })
   try {
     await action()
   } catch (error) {
+    if(switching||error.message==='wallet_account_changed')return
     if (error.message === 'sign_in_required') setSession(null)
     if (error.message === 'revision_conflict') {
       conflict = error.currentRevision
@@ -104,7 +105,7 @@ async function run(action) {
     }
   } finally {
     busy = false
-    buttons.forEach(button => { button.disabled = false })
+    buttons.forEach(button => { button.disabled = switching })
     refreshWalletChoices()
   }
 }
@@ -127,6 +128,7 @@ $('logout').onclick = () => run(async () => {
 })
 
 $('save').onclick = () => run(async () => {
+  const owner=session
   const {workspaceJSON,workspaceKey,workspaceLimit}=await import('/workspace.mjs')
   const raw = localStorage.getItem(workspaceKey)
   if (raw === null) return status(uiText('请先打开图表以建立浏览器工作区。'))
@@ -134,8 +136,10 @@ $('save').onclick = () => run(async () => {
   let value
   try { value = JSON.parse(raw) } catch { throw new Error('invalid_workspace') }
   workspaceJSON(value)
+  if(session!==owner||walletChanged)throw Error('wallet_account_changed')
   if (conflict !== undefined && !confirm(uiFormat`用浏览器工作区替换 ${session.username} 的版本 ${conflict}？`)) return
-  const saved = await request('workspace', 'PUT', { revision: conflict ?? revision, workspace: value })
+  if(session!==owner||walletChanged)throw Error('wallet_account_changed')
+  const saved = await request('workspace', 'PUT', { revision: conflict ?? revision, workspace: value },owner)
   revision = saved.revision
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')
@@ -143,10 +147,12 @@ $('save').onclick = () => run(async () => {
 })
 
 $('load').onclick = () => run(async () => {
+  const owner=session
   const {workspaceJSON,workspaceKey}=await import('/workspace.mjs')
+  if(session!==owner||walletChanged)throw Error('wallet_account_changed')
   if (!confirm(uiFormat`用 ${session.username} 的账户工作区替换此浏览器的图表工作区？`)) return
   const before = localStorage.getItem(workspaceKey)
-  const saved = await request('workspace')
+  const saved = await request('workspace','GET',undefined,owner)
   if (saved.workspace === null) return status(uiText('此账户还没有保存工作区。'))
   if (localStorage.getItem(workspaceKey) !== before) return status(uiText('浏览器工作区已在其他页面变更，请重新加载。'))
   localStorage.setItem(workspaceKey, workspaceJSON(saved.workspace))
@@ -160,22 +166,27 @@ function refreshWalletChoices(){
  const select=$('wallet-choice'),old=select.value,choices=walletChoices()
  select.replaceChildren(...choices.map(w=>new Option(w.id==='injected'?uiText('浏览器钱包'):w.name,w.id)))
  if(choices.some(w=>w.id===old))select.value=old
- $('wallet-sign-in').disabled=busy||!walletConfig||!choices.length
+ $('wallet-sign-in').disabled=busy||switching||!walletConfig||!choices.length
  $('wallet-unavailable').hidden=!!walletConfig||choices.some(w=>w.provider)
  const help=$('wallet-mobile-help');if(help){help.replaceChildren();help.hidden=!walletConfig||choices.some(w=>w.provider);if(!help.hidden){if(session?.authType==='google'&&!session.address){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');help.append(p)}else mountMobileWalletHelp(help,locale)}}
- $('google-sign-in').disabled=busy||!walletConfig?.googleEnabled
+ $('google-sign-in').disabled=busy||switching||!walletConfig?.googleEnabled
  $('google-unavailable').hidden=!walletConfig||!!walletConfig.googleEnabled
 }
+async function switchAccount(provider,expected,accounts,disconnected=false){
+ if(switching||session!==expected||!expected?.address||!disconnected&&accounts?.[0]?.toLowerCase()===expected.address)return
+ switching=true;setSession(null);walletChanged=true;refreshWalletChoices()
+ status(uiText(disconnected?'已退出。':'请在钱包中确认登录签名。'))
+ try{
+  const next=await switchWalletSession(provider,accounts,walletConfig.chainIds,request,expected,{disconnected,growth:growthContext(),onConnected:()=>recordGrowth('connected')})
+  if(next){setSession(next);observeWallet(provider,next.address);status(uiText('已登录。'))}
+  else status(uiText('已退出。'))
+ }catch(e){status(e?.code===4001?uiText('已取消钱包签名。'):messages[e?.message]??uiText('钱包登录失败，请重试。'))}
+ finally{switching=false;walletChanged=false;refreshWalletChoices()}
+}
 function observeWallet(provider,address){
- const changed=accounts=>{
-  if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()===address)return
-  const expected=session;if(!expected?.address||expected.address!==address||walletChanged)return
-  walletChanged=true
-  // Revoke the authenticated session. A pending save/load must not use the new wallet
-  // automatically or accept a response as belonging to another identity.
-  void request('logout','POST').catch(()=>{}).finally(()=>{if(session===expected){setSession(null);status(uiText('钱包账户已切换，请重新登录。'))}})
- }
- const disconnected=()=>changed([])
+ const expected=session
+ const changed=accounts=>void switchAccount(provider,expected,accounts)
+ const disconnected=()=>void switchAccount(provider,expected,[],true)
  provider.on?.('accountsChanged',changed);provider.on?.('disconnect',disconnected)
  providerCleanup=()=>{provider.removeListener?.('accountsChanged',changed);provider.removeListener?.('disconnect',disconnected)}
 }
@@ -204,7 +215,7 @@ run(async () => {
         const provider=await resolveWallet(chosen,{locale,restore:true}).catch(()=>null)
         const accounts=provider?await provider.request({method:'eth_accounts'}).catch(()=>null):null
         if(session===expected&&Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==expected.address){
-          await request('logout','POST');setSession(null);status(uiText('钱包账户已切换，请重新登录。'))
+          await switchAccount(provider,expected,accounts)
         }else if(session===expected&&provider)observeWallet(provider,expected.address)
       }
     }

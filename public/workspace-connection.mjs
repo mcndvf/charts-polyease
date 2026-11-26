@@ -26,15 +26,30 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   document.getElementById('connection-title').textContent=gt('我的交易')
   if(next?.binding)void saveNotificationLocale(locale,next.binding).catch(()=>{})
  }
+ async function switchAccount(provider,expected,accounts,disconnected=false){
+  if(session!==expected||busy||!expected?.address||!disconnected&&accounts?.[0]?.toLowerCase()===expected.address)return
+  ++epoch;busy=true
+  // Invalidate the old wallet locally before any asynchronous logout/signature.
+  setSession(null);checked=true;paint()
+  notice(disconnected?t('已退出。'):t('请在钱包中确认登录签名。'))
+  try{
+   await loadWallets()
+   const next=await wallets.switchWalletSession(provider,accounts,config.chainIds,request,expected,{disconnected,growth:growthContext(),onConnected:()=>recordGrowth('connected')})
+   if(!next){notice(t('已退出。'));if(dialog.open)paint();return}
+   setSession(next);observe(provider,next)
+   if(dialog.open)dialog.close()
+   notice(t('已登录。'));dismissed=false;updateTrade()
+   if(!isConnected())void connectMarket()
+  }catch(e){
+   const message=errorText(e);notice(message,true)
+   if(!disconnected&&!dialog.open)dialog.showModal()
+   if(dialog.open){paint();body.querySelector('.connection-feedback').textContent=message}
+  }finally{busy=false;if(dialog.open)paint()}
+ }
  function observe(provider,expected){
   cleanup?.();cleanup=null
-  const change=accounts=>{
-   if(session!==expected||Array.isArray(accounts)&&accounts[0]?.toLowerCase()===expected.address)return
-   ++epoch;setSession(null)
-   void request('logout','POST',undefined,expected).catch(()=>{})
-   notice(t('钱包账户已切换，请重新登录。'),true);paint()
-  }
-  const disconnect=()=>change([])
+  const change=accounts=>void switchAccount(provider,expected,accounts)
+  const disconnect=()=>void switchAccount(provider,expected,[],true)
   provider.on?.('accountsChanged',change);provider.on?.('disconnect',disconnect)
   cleanup=()=>{provider.removeListener?.('accountsChanged',change);provider.removeListener?.('disconnect',disconnect)}
  }
@@ -72,7 +87,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       const provider=await wallets.resolveWallet(chosen,{locale,restore:true}).catch(()=>null)
       const accounts=provider?await provider.request({method:'eth_accounts'}).catch(()=>null):null
       if(generation!==epoch||session!==expected)return
-      if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==next.address){++epoch;setSession(null);await request('logout','POST',undefined,next).catch(()=>{});notice(t('钱包账户已切换，请重新登录。'),true);paint();return}
+      if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==next.address){await switchAccount(provider,expected,accounts);return}
       if(provider)observe(provider,expected)
      }
    }
@@ -156,6 +171,6 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  void restore()
  addEventListener('pageshow',e=>{if(e.persisted)void restore()})
  addEventListener('focus',()=>{void restore()})
- async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider?{provider,address:s.address}:null}
+ async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider&&session===s?{provider,address:s.address}:null}
  return {update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
 }

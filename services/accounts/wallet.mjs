@@ -22,8 +22,8 @@ export function walletChoices(){
 }
 export function subscribeWallets(listener){listeners.add(listener);walletChoices();return ()=>listeners.delete(listener)}
 const addr=/^0x[0-9a-fA-F]{40}$/
-export async function signInWallet(provider,chainIds,request,{link=false,growth,onConnected=()=>{}}={}){
- const accounts=await provider.request({method:'eth_requestAccounts'})
+export async function signInWallet(provider,chainIds,request,{link=false,growth,onConnected=()=>{},address:switchedAddress}={}){
+ const accounts=switchedAddress?[switchedAddress]:await provider.request({method:'eth_requestAccounts'})
  const address=Array.isArray(accounts)?accounts[0]:null
  if(!addr.test(address??''))throw Error('invalid_wallet')
  // PolyEase authenticates with its configured SIWE chain, not the trading wallet's
@@ -38,6 +38,29 @@ export async function signInWallet(provider,chainIds,request,{link=false,growth,
  const session=await request(prefix+'verify','POST',{message:ch.message,signature,...(growth?{growth}:{})})
  if(session.address!==address.toLowerCase())throw Error('wallet_auth_failed')
  return session
+}
+
+// Same switch sequence as PolyEase: end the old identity, then sign in
+// with the already-selected account. An empty accountsChanged event may
+// mean the new account has not yet granted this origin permission.
+export async function switchWalletSession(provider,accounts,chainIds,request,previous,{disconnected=false,growth,onConnected}={}){
+ try{await request('logout','POST',undefined,previous)}
+ catch(e){if(e?.status!==401&&e?.message!=='sign_in_required')throw e}
+ if(disconnected)return null
+ let address=Array.isArray(accounts)?accounts[0]:null
+ if(!address){
+  try{address=(await provider.request({method:'eth_requestAccounts'}))?.[0]}catch(e){if(e?.code===4001)throw e;return null}
+ }
+ if(!addr.test(address??''))return null
+ const next=await signInWallet(provider,chainIds,request,{address,growth,onConnected})
+ // Account can change while the verify HTTP response is in flight. Never
+ // publish a session for an address that is no longer selected.
+ const current=await provider.request({method:'eth_accounts'}).catch(()=>[])
+ if(current?.[0]?.toLowerCase()!==next.address){
+  await request('logout','POST',undefined,next)
+  throw Error('wallet_account_changed')
+ }
+ return next
 }
 
 // Port of PolyEase src/lib/wallet/registry.ts and WalletPicker/WalletConnectDialog.
