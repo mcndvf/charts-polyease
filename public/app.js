@@ -14,7 +14,7 @@ import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
-import {builderConfig} from './hl-exchange.mjs'
+import {builderConfig,isPerpTradeCoin} from './hl-exchange.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
@@ -129,7 +129,7 @@ try{const saved=JSON.parse(localStorage.getItem('charts.market.recent')||'[]');i
 const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',other:'其他'}
 const marketEntry=coin=>marketCatalog.get(coin)??describeMarket(coin)
 const marketDisplay=coin=>marketEntry(coin).pair??coin
-const marketVenue=coin=>marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)==='xyz'?'XYZ · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
+const marketVenue=coin=>marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
 function marketDescription(coin){const e=marketEntry(coin);return [e.names[0],e.names.slice(1).find(x=>/[\u3400-\u9fff]/.test(x)),marketVenue(coin),uiText(categoryLabels[e.category])].filter(Boolean).join(' · ')}
 function catalogEntries(){return [...known].filter(c=>!catalogState.verified.has(marketSource(c))||marketCatalog.has(c)).map(marketEntry)}
 function recordMarket(coin){recentMarkets=[coin,...recentMarkets.filter(c=>c!==coin)].slice(0,30);try{localStorage.setItem('charts.market.recent',JSON.stringify(recentMarkets))}catch{}}
@@ -138,7 +138,9 @@ async function loadMarketCatalog(){
  if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000))return
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
-  const results=await Promise.allSettled(['','xyz','spot'].map(async dex=>{
+  let dexes=['xyz'];try{const raw=await api({type:'perpDexs'});if(Array.isArray(raw)&&raw[0]===null)dexes=raw.slice(1).map(x=>x?.name).filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_-]+$/.test(x)&&x!=='spot')}catch{}
+  const sources=['',...new Set(dexes),'spot']
+  const results=await Promise.allSettled(sources.map(async dex=>{
    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
    if(!response.ok)throw Error('HTTP '+response.status)
    const raw=await response.json(),data=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
@@ -147,7 +149,7 @@ async function loadMarketCatalog(){
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}
    catalogState.verified.add(dex)
   }))
-  catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[['Hyperliquid','XYZ','Spot'][i]]:[])
+  catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[sources[i]?sources[i].toUpperCase():'Hyperliquid']:[])
   catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
  })().finally(()=>{catalogState.loading=null})
  return catalogState.loading
@@ -286,7 +288,7 @@ function paintPositionBadge(m){
  set(side,spot?uiText('持仓'):long?uiText('多'):uiText('空'));side.style.color=sideColor;tag.style.setProperty('--pt-side',sideColor)
  set(tag.querySelector('.pt-size'),positionAmount.format(spot?net:Math.abs(net)||gross)+' '+entry.ticker)
  set(tag.querySelector('.pt-value'),money(gross*price))
- tag.querySelector('.pt-manage').hidden=!!previewAddr||!sessionAddress||marketSource(pane.coin)!==''
+ tag.querySelector('.pt-manage').hidden=!!previewAddr||!sessionAddress||!isPerpTradeCoin(pane.coin)
  const pnlEl=tag.querySelector('.pt-pnl b'),pctEl=tag.querySelector('.pt-pnl small')
  set(pnlEl,pnl===null?'—':signed(pnl));set(pctEl,pct===null?'':(pct<0?'−':pct>0?'+':'')+Math.abs(pct).toFixed(2)+'%')
  const tone=pnl===null||Math.abs(pnl)<1e-9?colors.muted:pnl>0?colors.reward:colors.risk
@@ -1684,7 +1686,7 @@ function subscriptions() {
   for(const [i,m] of charts.entries())if((state.panes[i].pine??[]).some(s=>s.mode==='resin-tick'&&m.pineLive?.has(s.name)&&!m.pineLive.get(s.name).stopped)){const coin=state.panes[i].coin;wanted.set('trades:'+coin,{type:'trades',coin})}
   for(const [key,spec] of comparisonSpecs())wanted.set(key,{type:'candle',coin:spec.coin,interval:spec.period})
   for(const [key,spec] of pineFeedSpecs())wanted.set(key,{type:'candle',coin:spec.coin,interval:spec.period})
-  if(state.watch.some(c=>marketDex(c)==='xyz'))wanted.set('mids:xyz',{type:'allMids',dex:'xyz'})
+  for(const dex of new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].map(marketDex).filter(Boolean)))wanted.set('mids:'+dex,{type:'allMids',dex})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
       socket.send(JSON.stringify({ method: 'unsubscribe', subscription }))
@@ -3073,7 +3075,7 @@ function mountQuickTrade(m,i){
  quickTrade.mount(host,state.panes[i].coin,i)
 }
 quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
- marketSupported:coin=>marketSource(coin)==='',price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
+ marketSupported:isPerpTradeCoin,price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
  capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
 charts.forEach(mountQuickTrade)
 mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})

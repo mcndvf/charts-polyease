@@ -9,7 +9,7 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
 const symbol=x=>typeof x==='string'&&/^[A-Za-z0-9_:@./-]{1,64}$/.test(x)
 export function localMarketKey(body,now=Date.now()){
  let q;try{q=JSON.parse(body)}catch{return null}
- if((exact(q,['type'])||exact(q,['type','dex'])&&q.dex==='xyz')&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))
+ if((exact(q,['type'])||exact(q,['type','dex'])&&typeof q.dex==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(q.dex))&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))
   return {key:JSON.stringify([q.type,q.dex??'']),ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,q}
  if(exact(q,['type'])&&q.type==='spotMetaAndAssetCtxs')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type','coin'])&&q.type==='recentTrades'&&symbol(q.coin))return {key:JSON.stringify([q.type,q.coin]),ttl:1000,q}

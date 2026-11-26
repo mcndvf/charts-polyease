@@ -103,3 +103,26 @@ test('trade capacity uses side-specific exchange margin and size, rejects invali
  assert.equal(checkOpenCapacity(cap,'long',100,intent),148.22)
  assert.throws(()=>checkOpenCapacity({...cap,sizes:[.5,.5]},'long',100,intent),/insufficient_balance/)
 })
+
+import {perpDexIndex,isPerpTradeCoin} from '../public/hl-exchange.mjs'
+test('HIP-3 asset IDs preserve dex slots and delisted asset slots; orders, closes, triggers and cancels retain exact IDs',()=>{
+ const dexes=[null,{name:'xyz'},null,{name:'flx'}]
+ const index=perpDexIndex(dexes,'flx')
+ assert.equal(index,3)
+ assert.throws(()=>perpDexIndex(dexes,'missing'),/asset_unavailable/)
+ assert.throws(()=>perpDexIndex([null,{name:'flx'},{name:'flx'}],'flx'),/asset_unavailable/)
+ const assets=assetsFromMeta({universe:[{name:'flx:OLD',szDecimals:2,isDelisted:true},{name:'xyz:WRONG',szDecimals:2},{name:'flx:TEST',szDecimals:3}]},{dex:'flx',dexIndex:index})
+ const asset=assets['flx:TEST'],account={address:long.account,name:'desk'},position={...long,account:account.address,name:account.name,coin:'flx:TEST',dex:'flx',size:-2},builder={b:'0x'+'b'.repeat(40),f:10}
+ assert.equal(asset.index,130002);assert.equal(Object.keys(assets).length,1)
+ const o=planOpen({account,coin:position.coin,asset,side:'short',notional:100,mark:50,tp:40,sl:60,builder})
+ assert.equal(o.action.orders.length,3);assert.ok(o.action.orders.every(x=>x.a===130002));assert.equal(o.vaultAddress,account.address);assert.deepEqual(o.action.builder,builder);v.parse(OrderRequest,req(o))
+ const close=planClose({position,asset,mark:50,fraction:.25,builder});assert.equal(close.action.orders[0].a,130002);assert.equal(close.action.orders[0].b,true);assert.equal(close.action.orders[0].r,true);assert.equal(close.action.orders[0].s,'0.5');v.parse(OrderRequest,req(close))
+ const t=planTpsl({position,asset,mark:50,tp:40,sl:60,builder});assert.ok(t.action.orders.every(x=>x.a===130002&&x.r));v.parse(OrderRequest,req(t))
+ assert.deepEqual(planCancel({orders:[{...position,oid:42}],assets}).action.cancels,[{a:130002,o:42}])
+ assert.throws(()=>planOpen({account,coin:'flx:TEST',asset:btc,side:'long',notional:50,mark:50}),/dex_unsupported/)
+ assert.throws(()=>planClose({position:{...position,dex:'xyz'},asset,mark:50}),/dex_unsupported/)
+ assert.throws(()=>planOpen({account,coin:'@123',asset,side:'long',notional:50,mark:50}),/asset_unavailable/)
+ assert.equal(isPerpTradeCoin('PURR/USDC'),false)
+ const cap=tradeCapacity({user:account.address,coin:position.coin,markPx:'50',leverage:{type:'isolated',value:3},maxTradeSzs:['1','2'],availableToTrade:['100','100']},{account:account.address,coin:position.coin,slippage:.01})
+ assert.deepEqual(cap.max,[49.26,98.52]);assert.throws(()=>checkOpenCapacity(cap,'long',50),/insufficient_balance/)
+})

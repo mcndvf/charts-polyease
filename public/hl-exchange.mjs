@@ -28,12 +28,27 @@ export function formatSize(sz,szDecimals){
  return s
 }
 
-function need(asset,position){
- if(!asset||!Number.isSafeInteger(asset.index)||asset.index<0||!Number.isInteger(asset.szDecimals))throw Error('asset_unavailable')
- if(!position||!fin(position.size)||position.size===0)throw Error('no_position')
- if(position.dex)throw Error('dex_unsupported') // HIP-3 markets are read-only here
+// Resolve the venue from the full exchange symbol, never from its ticker.
+export const perpDexOf=coin=>typeof coin==='string'&&coin.includes(':')?coin.split(':')[0]:''
+export const isPerpTradeCoin=coin=>typeof coin==='string'&&/^(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_.-]+$/.test(coin)
+export function perpDexIndex(rows,dex){
+ if(!Array.isArray(rows)||rows[0]!==null||!dex)throw Error('asset_unavailable')
+ const matches=rows.flatMap((x,i)=>i>0&&x?.name===dex?[i]:[])
+ if(matches.length!==1)throw Error('asset_unavailable')
+ return matches[0]
 }
-const meta=(kind,position,asset,extra)=>({kind,account:position.account,subAccount:position.name!==null&&position.name!==undefined,coin:position.coin,side:position.size>0?'long':'short',positionSize:Math.abs(position.size),...extra})
+function needAsset(asset,coin,dex=perpDexOf(coin)){
+ if(dex!==perpDexOf(coin))throw Error('dex_unsupported')
+ if(!isPerpTradeCoin(coin)||!asset||!Number.isSafeInteger(asset.index)||asset.index<0||!Number.isInteger(asset.szDecimals)||asset.szDecimals<0||asset.szDecimals>6)throw Error('asset_unavailable')
+ if(dex){
+  if(asset.dex!==dex||asset.coin!==coin||asset.index<110000)throw Error('dex_unsupported')
+ }else if(asset.index>=10000||asset.dex||asset.coin&&asset.coin!==coin)throw Error('asset_unavailable')
+}
+function need(asset,position){
+ if(!position||!fin(position.size)||position.size===0)throw Error('no_position')
+ needAsset(asset,position.coin,position.dex??'')
+}
+const meta=(kind,position,asset,extra)=>({kind,account:position.account,subAccount:position.name!==null&&position.name!==undefined,coin:position.coin,dex:perpDexOf(position.coin),side:position.size>0?'long':'short',positionSize:Math.abs(position.size),...extra})
 
 // Reduce-only IOC at a bounded price around the mark: a "market" close with explicit slippage protection.
 export function planClose({position,asset,mark,fraction=1,slippage=0.03,builder=null}){
@@ -53,7 +68,7 @@ export const MIN_NOTIONAL=10
 // attached TP/SL (normalTpsl: reduce-only triggers sized to the entry).
 export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp=null,sl=null,builder=null,leverage=null}){
  if(!account||!ADDR.test(account.address??''))throw Error('account_unavailable')
- if(!asset||!Number.isSafeInteger(asset.index)||asset.index<0||!Number.isInteger(asset.szDecimals))throw Error('asset_unavailable')
+ needAsset(asset,coin)
  if(!['long','short'].includes(side))throw Error('invalid_side')
  if(!fin(mark)||mark<=0)throw Error('mark_unavailable')
  if(!fin(notional)||notional<MIN_NOTIONAL)throw Error('notional_too_small')
@@ -73,7 +88,7 @@ export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp
  }
  const sub=account.name!==null&&account.name!==undefined
  return {action:{type:'order',orders,grouping:orders.length>1?'normalTpsl':'na',...(builder?{builder}:{})},vaultAddress:sub?account.address:undefined,
-  summary:{kind:'open',account:account.address,subAccount:sub,coin,side,size,notional:Number(size)*mark,limitPrice:limit,mark,slippage,tp:triggers.tp??null,sl:triggers.sl??null,leverage,builder}}
+  summary:{kind:'open',account:account.address,subAccount:sub,coin,dex:perpDexOf(coin),side,size,notional:Number(size)*mark,limitPrice:limit,mark,slippage,tp:triggers.tp??null,sl:triggers.sl??null,leverage,builder}}
 }
 
 // Position-level take profit / stop loss (size 0 = whole position, follows later size changes).
@@ -101,8 +116,8 @@ export function planCancel({orders,assets}){
  const cancels=orders.map(o=>{
   const asset=assets[o.coin]
   if(o.account!==account)throw Error('mixed_accounts')
-  if(o.dex)throw Error('dex_unsupported')
-  if(!asset||!Number.isSafeInteger(asset.index)||!Number.isSafeInteger(o.oid))throw Error('asset_unavailable')
+  needAsset(asset,o.coin,o.dex??'')
+  if(!Number.isSafeInteger(o.oid)||o.oid<0)throw Error('asset_unavailable')
   return {a:asset.index,o:o.oid}
  })
  const first=orders[0]
@@ -110,11 +125,17 @@ export function planCancel({orders,assets}){
   summary:{kind:'cancel',account,subAccount:first.name!==null&&first.name!==undefined,count:cancels.length,coins:[...new Set(orders.map(o=>o.coin))]}}
 }
 
-// Perp universe -> coin => {index, szDecimals, maxLeverage}; only the first (core) dex.
-export function assetsFromMeta(meta){
- const out={}
- if(!Array.isArray(meta?.universe))return out
- meta.universe.forEach((u,index)=>{if(typeof u?.name==='string'&&Number.isInteger(u.szDecimals)&&!u.isDelisted)out[u.name]={index,szDecimals:u.szDecimals,maxLeverage:u.maxLeverage??null}})
+// The exchange keeps slots for delisted coins. Do not filter before indexing.
+// HIP-3 IDs use the original index from perpDexs (including its null first slot).
+export function assetsFromMeta(meta,{dex='',dexIndex=0}={}){
+ const out=Object.create(null)
+ if(!Array.isArray(meta?.universe)||meta.universe.length>=10000||!Number.isSafeInteger(dexIndex)||(dex?dexIndex<1:dexIndex!==0))return out
+ meta.universe.forEach((u,index)=>{
+  if(isPerpTradeCoin(u?.name)&&perpDexOf(u.name)===dex&&Number.isInteger(u.szDecimals)&&u.szDecimals>=0&&u.szDecimals<=6&&!u.isDelisted){
+   const id=dex?100000+dexIndex*10000+index:index
+   if(Number.isSafeInteger(id))out[u.name]={index:id,szDecimals:u.szDecimals,maxLeverage:u.maxLeverage??null,...(dex?{coin:u.name,dex}:{})}
+  }
+ })
  return out
 }
 
@@ -168,12 +189,13 @@ export function tradeCapacity(raw,{account,coin,slippage=0.01}){
  if(!(mark>0&&Number.isFinite(mark)&&lev>0&&Number.isFinite(lev)&&slippage>=.001&&slippage<=.1)||!['cross','isolated'].includes(raw.leverage?.type)||![...sizes,...available].every(n=>Number.isFinite(n)&&n>=0))throw Error('capacity_unavailable')
  // Reserve price movement up to the configured slippage and 0.2% for fees.
  // Round down the UI ceiling; check the planned size again before sending.
- const max=sizes.map((sz,i)=>Math.floor(Math.min(sz*mark,available[i]*lev)/(1+slippage+.002)*100)/100)
- return {account,coin,mark,leverage:lev,leverageType:raw.leverage.type,sizes,available,max}
+ const buffer=1+slippage+(perpDexOf(coin)? .005 : .002)
+ const max=sizes.map((sz,i)=>Math.floor(Math.min(sz*mark,available[i]*lev)/buffer*100)/100)
+ return {account,coin,mark,leverage:lev,leverageType:raw.leverage.type,sizes,available,max,buffer}
 }
 export function checkOpenCapacity(cap,side,notional,intent=null){
  const i=side==='long'?0:side==='short'?1:-1
  if(i<0||!cap||!Number.isFinite(notional)||notional<MIN_NOTIONAL||!Number.isFinite(cap.max[i]))throw Error('capacity_unavailable')
- if(notional>cap.max[i]||intent&&(Number(intent.summary.size)>cap.sizes[i]||Number(intent.summary.size)*Math.max(cap.mark,Number(intent.summary.limitPrice))>cap.max[i]*(1+intent.summary.slippage+.002)+1e-8))throw Error('insufficient_balance')
+ if(notional>cap.max[i]||intent&&(Number(intent.summary.size)>cap.sizes[i]||Number(intent.summary.size)*Math.max(cap.mark,Number(intent.summary.limitPrice))>cap.max[i]*cap.buffer+1e-8))throw Error('insufficient_balance')
  return cap.max[i]
 }

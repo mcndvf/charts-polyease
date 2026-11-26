@@ -1,5 +1,6 @@
 import {DIRECT_INFO} from './market-transport.mjs'
 import {walletAccounts} from './wallet-fills.mjs'
+import {perpDexOf} from './hl-exchange.mjs'
 // Read-only account state from Hyperliquid public info endpoints, fetched directly by the browser.
 // No keys, no signatures, no storage and no relay. Works for any public address.
 const address=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/i.test(x)?x.toLowerCase():null
@@ -30,7 +31,7 @@ export function normalizeOrders(account,raw,dex=''){
  for(const o of raw){
   const price=num(o?.limitPx),size=num(o?.sz),oid=o?.oid
   if(typeof o?.coin!=='string'||!['B','A'].includes(o.side)||!Number.isFinite(size)||!(Number.isSafeInteger(oid)&&oid>=0))continue
-  out.push({account:account.address,name:account.name,dex,coin:o.coin,side:o.side,price:fin(price),size,oid,time:fin(num(o.timestamp)),orderType:typeof o.orderType==='string'?o.orderType.slice(0,40):'',
+  out.push({account:account.address,name:account.name,dex:dex==='ALL_DEXS'?perpDexOf(o.coin):dex,coin:o.coin,side:o.side,price:fin(price),size,oid,time:fin(num(o.timestamp)),orderType:typeof o.orderType==='string'?o.orderType.slice(0,40):'',
    trigger:o.isTrigger===true,triggerPx:o.isTrigger===true?fin(num(o.triggerPx)):null,triggerCondition:typeof o.triggerCondition==='string'?o.triggerCondition.slice(0,80):'',
    reduceOnly:o.reduceOnly===true,positionTpsl:o.isPositionTpsl===true})
  }
@@ -53,7 +54,7 @@ export function summarizeAccounts(list){
 }
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null}={}){
  let master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0,version=0
- let funding=new Map(),fundingFrom={},fundingAt=new Map(),fundingCursor=new Map()
+ let funding=new Map(),fundingFrom={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
  const publish=()=>{version++;onChange()}
  const schedule=ms=>{clearTimeout(timer);if(master)timer=setTimeout(()=>void run(),Math.max(0,ms))}
  async function query(body,weight,signal){
@@ -69,17 +70,43 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const fresh=a=>({...a,summary:null,positions:[],spot:[],orders:[],at:0,ordersAt:0,retry:0,error:false})
  async function refreshState(a,signal,gen){
   const perp=normalizePerpState(a,await query({type:'clearinghouseState',user:a.address},2,signal),'');if(gen!==epoch)return false
-  let xyz=null;try{xyz=normalizePerpState(a,await query({type:'clearinghouseState',user:a.address,dex:'xyz'},2,signal),'xyz')}catch(e){if(e.message==='budget_wait'||e.message==='rate_limited')throw e}
+  const extra=[],prior=a.positions,errors=[]
+  // Keep the existing weight budget. Concurrent batches bound latency without
+  // opening an additional WebSocket or mixing balances across DEXs.
+  for(let i=0;i<dexes.length;i+=4){
+   const batch=dexes.slice(i,i+4)
+   const result=await Promise.allSettled(batch.map(async dex=>normalizePerpState(a,await query({type:'clearinghouseState',user:a.address,dex},2,signal),dex)))
+   if(gen!==epoch)return false
+   for(let j=0;j<result.length;j++){
+    const r=result[j],dex=batch[j]
+    if(r.status==='fulfilled')extra.push(...r.value.positions)
+    else{
+     if(['budget_wait','rate_limited'].includes(r.reason?.message))throw r.reason
+     errors.push(dex);extra.push(...prior.filter(p=>p.dex===dex))
+    }
+   }
+  }
   const spot=normalizeSpotBalances(await query({type:'spotClearinghouseState',user:a.address},2,signal));if(gen!==epoch)return false
-  a.summary={accountValue:perp.accountValue,notional:perp.notional,marginUsed:perp.marginUsed,withdrawable:perp.withdrawable,xyzAccountValue:xyz?.accountValue??null}
-  a.positions=[...perp.positions,...(xyz?.positions??[])];a.spot=spot;a.at=now();a.error=false;a.retry=0
+  a.summary={accountValue:perp.accountValue,notional:perp.notional,marginUsed:perp.marginUsed,withdrawable:perp.withdrawable}
+  a.positions=[...perp.positions,...extra];a.spot=spot;a.at=now();a.error=!!errors.length;a.retry=0
   return true
  }
  async function refreshOrders(a,signal,gen){
   const due=a.positions.length?ordersMs:idleOrdersMs
   if(a.ordersAt&&now()-a.ordersAt<due)return
-  const orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address},20,signal),'');if(gen!==epoch)return
-  if(a.positions.some(p=>p.dex==='xyz')){try{orders.push(...normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex:'xyz'},20,signal),'xyz'))}catch(e){if(e.message==='budget_wait'||e.message==='rate_limited')throw e}}
+  // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
+  // each order's venue from the fully qualified symbol.
+  let orders
+  try{orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex:'ALL_DEXS'},20,signal),'ALL_DEXS')}
+  catch(e){
+   if(['budget_wait','rate_limited'].includes(e.message))throw e
+   orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address},20,signal),'')
+   for(const dex of new Set([...a.positions,...a.orders].map(p=>p.dex).filter(Boolean))){
+    try{orders.push(...normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex},20,signal),dex))}
+    catch(e){if(['budget_wait','rate_limited'].includes(e.message))throw e;orders.push(...a.orders.filter(o=>o.dex===dex))}
+   }
+  }
+  if(gen!==epoch)return
   a.orders=orders;a.ordersAt=now()
  }
  async function refreshFunding(a,signal,gen){
@@ -104,6 +131,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    if(!catalogAt||now()-catalogAt>=discoveryMs){
     try{
      const found=walletAccounts(master,await query({type:'subAccounts',user:master},20,signal));if(gen!==epoch)return
+     try{const raw=await query({type:'perpDexs'},2,signal)
+      if(Array.isArray(raw)&&raw[0]===null)dexes=[...new Set(raw.slice(1).map(x=>x?.name).filter(x=>typeof x==='string'&&/^[A-Za-z0-9_-]+$/.test(x)&&x!=='spot'))]
+     }catch(e){if(['budget_wait','rate_limited'].includes(e.message))throw e}
+     if(gen!==epoch)return
      const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?{...prior,...a}:fresh(a))}
      accounts=next;catalogAt=now();catalogError=false;publish()
     }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;catalogError=true;catalogAt=now()-discoveryMs+pollMs;publish()}
@@ -123,7 +154,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function setWallet(next){
   next=address(next);if(next===master)return
-  ++epoch;clearTimeout(timer);controller?.abort();master=next;accounts=new Map();catalogAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
+  ++epoch;clearTimeout(timer);controller?.abort();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
   if(master)accounts.set(master,fresh({address:master,name:null}))
   publish();if(master){controller=new AbortController();schedule(0)}
  }

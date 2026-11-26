@@ -52,3 +52,20 @@ test('rate limit pauses the feed instead of hammering the endpoint',async()=>{
  let n=0;const feed=createAccountFeed({pollMs:10,fetcher:async()=>{n++;return new Response('',{status:429})}})
  try{feed.setWallet(master);await wait(150);assert.ok(n<=3);assert.equal(feed.status().ready,0)}finally{feed.close()}
 })
+
+test('HIP-3 feed discovers multiple DEXs, reads namespaced positions and all-DEX orders without conflating same ticker',async()=>{
+ const seen=[],feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);seen.push(q)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'},null,{name:'flx'}])
+  if(q.type==='clearinghouseState')return Response.json({...perp,assetPositions:q.dex?[{position:{coin:q.dex+':ETH',szi:'1'}}]:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([{coin:'flx:ETH',side:'A',limitPx:'5',sz:'1',oid:123},{coin:'xyz:ETH',side:'B',limitPx:'6',sz:'1',oid:456}])
+  throw Error(q.type)
+ }})
+ try{feed.setWallet(master);await until(()=>feed.status().ready===1&&feed.orders().length===2)
+  assert.deepEqual(feed.positions().map(p=>[p.coin,p.dex]),[['xyz:ETH','xyz'],['flx:ETH','flx']])
+  assert.deepEqual(feed.orders().map(o=>[o.coin,o.dex]),[['flx:ETH','flx'],['xyz:ETH','xyz']])
+  assert.ok(seen.some(q=>q.type==='frontendOpenOrders'&&q.dex==='ALL_DEXS'))
+ }finally{feed.close()}
+})

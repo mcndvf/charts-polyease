@@ -1,7 +1,7 @@
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
 import {isAddress,normalizeAddress} from './hl-account.mjs'
-import {planClose,planTpsl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity} from './hl-exchange.mjs'
+import {planClose,planTpsl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 const h=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v===true?'':v)}e.append(...kids.flat().filter(x=>x!==null&&x!==undefined&&x!==false));return e}
 const n=(x,d=2)=>x===null||x===undefined||!Number.isFinite(x)?'–':Math.abs(x)>=1000?x.toLocaleString(undefined,{maximumFractionDigits:d}):String(Number(x.toFixed(d+2)))
@@ -15,7 +15,7 @@ export function mountAccountHub(deps){
  const {t,accountFeed,fillFeed,getJournal,setJournal,validDrawings,snapshotDrawings,restoreDrawings,reviewTrade,openCoin,getSigner,api,builder:builderConfig,activeCoin=()=>null,track=()=>{},previewAddress,previewState,archive}=deps
  const dialog=h('dialog',{id:'account-hub',class:'account-hub','aria-label':t('账户与交易')})
  const body=h('div',{class:'hub-body'})
- let tab='overview',tagFilter='',expanded=new Set(),message='',exec=null,assets=null
+ let tab='overview',tagFilter='',expanded=new Set(),message='',exec=null
  const say=(m,err=false)=>{message=m;render();if(err)track('hub_error')}
  const tabs=[['order',t('下单')],['overview',t('账户总览')],['trades',t('我的交易')],['review',t('复盘标签')]]
  const nav=h('div',{class:'hub-tabs',role:'tablist'},...tabs.map(([id,label])=>h('button',{type:'button',role:'tab','data-tab':id,onclick:()=>{tab=id;track('hub_tab_'+id);render()}},label)),h('button',{type:'button',class:'hub-close','aria-label':t('关闭'),onclick:()=>dialog.close()},'×'))
@@ -43,7 +43,7 @@ export function mountAccountHub(deps){
  }
  const signerAvailable=async()=>{try{return await getSigner()}catch{return null}}
  function positionRow(a,p){
-  const canAct=!previewState()&&!p.dex
+  const canAct=!previewState()&&isPerpTradeCoin(p.coin)
   return h('tr',{},h('td',{},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},p.coin)),
    h('td',{class:p.side==='long'?'pos':'neg'},p.side==='long'?t('多'):t('空')),h('td',{},n(Math.abs(p.size),4)),h('td',{},n(p.entryPx,4)),
    h('td',{class:cls(p.unrealizedPnl)},signed(p.unrealizedPnl)),h('td',{},p.liquidationPx===null?'–':n(p.liquidationPx,4)),
@@ -51,7 +51,7 @@ export function mountAccountHub(deps){
  }
  function orderRows(a){
   return a.orders.map(o=>h('li',{},o.coin+' · '+(o.side==='B'?t('买'):t('卖'))+' '+n(o.size,4)+' @ '+(o.trigger?o.triggerCondition||('trigger '+n(o.triggerPx,4)):n(o.price,4))+' · '+(o.positionTpsl?'TP/SL':o.orderType||'Limit')+(o.reduceOnly?' · reduce-only':''),
-   previewState()||o.dex?null:h('button',{type:'button',onclick:()=>prepare('cancel',o)},t('撤单'))))
+   previewState()||!isPerpTradeCoin(o.coin)?null:h('button',{type:'button',onclick:()=>prepare('cancel',o)},t('撤单'))))
  }
  function overview(){
   const sum=accountFeed.summary(),list=accountFeed.accounts()
@@ -127,18 +127,19 @@ export function mountAccountHub(deps){
   if(previewState())return [h('p',{},t('只读预览中不能下单。'))]
   if(!accountFeed.active)return [h('p',{},t('登录钱包后，可在当前图表的市场直接下单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包')))]
   if(!coin)return [h('p',{},t('请先在图表中选择市场'))]
+  if(!isPerpTradeCoin(coin))return [h('p',{},t('该市场暂不支持在图上执行'))]
   const accounts=accountFeed.accounts()
   const acctSel=h('select',{'aria-label':t('账户')},...accounts.map(a=>h('option',{value:a.address},acct(t,a))))
   const pos=accountFeed.positions(coin)
   const positionLine=h('p',{class:'hub-note'});const syncPosition=()=>{const ps=pos.filter(p=>p.account===acctSel.value);positionLine.textContent=t('当前持仓')+': '+(ps.length?ps.map(p=>(p.side==='long'?t('多'):t('空'))+' '+n(Math.abs(p.size),4)+' @ '+n(p.entryPx,4)).join(' | '):t('当前无持仓'))};acctSel.onchange=syncPosition;syncPosition()
-  const notional=h('input',{type:'number',min:String(MIN_NOTIONAL),step:'any',value:'50','aria-label':t('金额 (USDC 名义价值)')})
+  const notional=h('input',{type:'number',min:String(MIN_NOTIONAL),step:'any',value:'50','aria-label':t(perpDexOf(coin)?'名义价值':'金额 (USDC 名义价值)')})
   const slip=h('input',{type:'number',min:'0.1',max:'10',step:'0.1',value:'1','aria-label':t('最大滑点 %')})
   const tp=h('input',{type:'number',step:'any',min:'0',placeholder:t('留空则不设置'),'aria-label':t('止盈触发价')}),sl=h('input',{type:'number',step:'any',min:'0',placeholder:t('留空则不设置'),'aria-label':t('止损触发价')})
   const go=side=>()=>{const a=accounts.find(x=>x.address===acctSel.value);const p=a?.positions.find(x=>x.coin===coin);track('order_ticket_'+side)
    prepare('open',{account:a,coin,side,notional:Number(notional.value),slippage:Number(slip.value)/100,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null,leverage:p?.leverage?p.leverage.type+' '+p.leverage.value+'x':null})}
   return [h('h3',{},t('下单')+' · '+coin),
    positionLine,
-   h('div',{class:'hub-ticket'},h('label',{},t('账户'),' ',acctSel),h('label',{},t('金额 (USDC 名义价值)'),' ',notional),h('label',{},t('最大滑点 %'),' ',slip),h('label',{},t('止盈触发价'),' ',tp),h('label',{},t('止损触发价'),' ',sl)),
+   h('div',{class:'hub-ticket'},h('label',{},t('账户'),' ',acctSel),h('label',{},t(perpDexOf(coin)?'名义价值':'金额 (USDC 名义价值)'),' ',notional),h('label',{},t('最大滑点 %'),' ',slip),h('label',{},t('止盈触发价'),' ',tp),h('label',{},t('止损触发价'),' ',sl)),
    h('div',{class:'hub-actions'},h('button',{type:'button',class:'buy',onclick:go('long')},t('买入 / 做多')),h('button',{type:'button',class:'sell',onclick:go('short')},t('卖出 / 做空'))),
    h('p',{class:'hub-note'},t('市价单以 IOC 限价成交，超出滑点部分不成交；杠杆沿用该账户在此市场的当前设置。下单前会显示完整确认。')+(builderConfig?' '+t('通过本页下单包含')+' '+(builderConfig.f/10)+' bp '+t('界面费用。'):''))]
  }
@@ -156,8 +157,34 @@ export function mountAccountHub(deps){
   }catch{return {builder:null,needsApproval:false}}
  }
  let executing=false
+ const dexAssets=new Map(),dexJobs=new Map()
+ async function marketAssets(coin,force=false){
+  if(!isPerpTradeCoin(coin))throw Error('asset_unavailable')
+  const dex=perpDexOf(coin),cached=dexAssets.get(dex)
+  if(!force&&cached&&Date.now()-cached.at<300000)return cached
+  if(dexJobs.has(dex))return dexJobs.get(dex)
+  const job=(async()=>{
+   const idx=dex?perpDexIndex(await api({type:'perpDexs'},true),dex):0
+   const meta=await api({type:'meta',...(dex?{dex}:{})},true)
+   const assets=assetsFromMeta(meta,{dex,dexIndex:idx})
+   let collateral='USDC'
+   if(dex&&meta.collateralToken!==0){
+    const spot=await api({type:'spotMeta'},true),token=spot?.tokens?.find(t=>t.index===meta.collateralToken)
+    if(typeof token?.name!=='string'||!token.name)throw Error('asset_unavailable')
+    collateral=token.name
+   }
+   const entry={at:Date.now(),assets,collateral};dexAssets.set(dex,entry);return entry
+  })().finally(()=>dexJobs.delete(dex))
+  dexJobs.set(dex,job);return job
+ }
+ async function resolveAsset(coin,force=false){
+  const m=await marketAssets(coin,force)
+  if(!Object.hasOwn(m.assets,coin))throw Error('asset_unavailable')
+  return {...m.assets[coin],collateral:m.collateral}
+ }
  async function capacity(account,coin,slippage){
-  return tradeCapacity(await api({type:'activeAssetData',user:account,coin},true),{account,coin,slippage})
+  const asset=await resolveAsset(coin)
+  return {...tradeCapacity(await api({type:'activeAssetData',user:account,coin},true),{account,coin,slippage}),collateral:asset.collateral}
  }
  function currentAccount(address){return accountFeed.accounts().find(a=>sameAddress(a.address,address))}
  function assertSession(signer,account){
@@ -170,28 +197,28 @@ export function mountAccountHub(deps){
    const signer=await signerAvailable();if(!signer)throw Error(t('请先登录钱包，才能在图上执行'))
    const address=kind==='open'?subject.account?.address:subject.account
    assertSession(signer,address)
-   assets??=assetsFromMeta(await api({type:'meta'}))
-   if(kind!=='cancel'&&!assets[subject.coin])throw Error('asset_unavailable')
+   const asset=await resolveAsset(subject.coin,true)
    const fee=kind==='cancel'?{builder:null,needsApproval:false}:await resolveBuilder(signer.address)
    let intent,cap,requested
    if(kind==='open'){
     const account=currentAccount(address)
     cap=await capacity(address,subject.coin,subject.slippage)
     requested=subject.notional;checkOpenCapacity(cap,subject.side,requested)
-    intent=planOpen({...subject,account,asset:assets[subject.coin],mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})
+    intent=planOpen({...subject,account,asset,mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})
     checkOpenCapacity(cap,subject.side,requested,intent)
     intent.capacity={requested,side:subject.side,slippage:subject.slippage,max:cap.max[subject.side==='long'?0:1]}
    }else{
-    const mark=Number((await api({type:'allMids'},true))?.[subject.coin])
+    const dex=perpDexOf(subject.coin),mark=kind==='cancel'?null:Number((await api({type:'allMids',...(dex?{dex}:{})},true))?.[subject.coin])
     if(kind==='close'){
      const p=accountFeed.positions(subject.coin).find(x=>sameAddress(x.account,address)&&x.dex===subject.dex)
      if(!p||p.size*subject.size<=0)throw Error('no_position')
-     intent=fraction===null?await askClose(p,mark,fee.builder):planClose({position:p,asset:assets[p.coin],mark,fraction,slippage:subject.slippage??.03,builder:fee.builder})
-    }else if(kind==='tpsl')intent=await askTpsl(subject,mark,fee.builder)
-    else intent=planCancel({orders:[subject],assets})
+     intent=fraction===null?await askClose(p,mark,fee.builder,asset):planClose({position:p,asset,mark,fraction,slippage:subject.slippage??.03,builder:fee.builder})
+    }else if(kind==='tpsl')intent=await askTpsl(subject,mark,fee.builder,asset)
+    else intent=planCancel({orders:[subject],assets:{[subject.coin]:asset}})
    }
    if(!intent)return false
    intent.needsBuilderApproval=fee.needsApproval
+   intent.summary.collateral=asset.collateral
    const session=oneClick?await deps.exchangeSession(signer):null
    if(oneClick&&session.ready&&!fee.needsApproval){
     await sendIntent(intent,signer,()=>{},false);return true
@@ -207,16 +234,16 @@ export function mountAccountHub(deps){
   d.onclose=()=>{const ok=d.returnValue==='ok';d.remove();resolve(ok)}
   d.showModal()
  })
- async function askClose(p,mark,builder){
+ async function askClose(p,mark,builder,asset){
   const frac=h('select',{},...[['100','100%'],['50','50%'],['25','25%']].map(([v,l])=>h('option',{value:v},l)))
   const slip=h('input',{type:'number',min:'0.1',max:'10',step:'0.1',value:'3'})
   if(!await ask(t('平仓')+' '+p.coin,[{label:t('平仓比例'),input:frac},{label:t('最大滑点 %'),input:slip}]))return null
-  return planClose({position:p,asset:assets[p.coin],mark,fraction:Number(frac.value)/100,slippage:Number(slip.value)/100,builder})
+  return planClose({position:p,asset,mark,fraction:Number(frac.value)/100,slippage:Number(slip.value)/100,builder})
  }
- async function askTpsl(p,mark,builder){
+ async function askTpsl(p,mark,builder,asset){
   const tp=h('input',{type:'number',step:'any',min:'0',placeholder:t('留空则不设置')}),sl=h('input',{type:'number',step:'any',min:'0',placeholder:t('留空则不设置')})
   if(!await ask(t('止盈止损')+' '+p.coin+' · '+t('当前价')+' '+n(mark,4),[{label:t('止盈触发价'),input:tp},{label:t('止损触发价'),input:sl}]))return null
-  return planTpsl({position:p,asset:assets[p.coin],mark,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null,builder})
+  return planTpsl({position:p,asset,mark,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null,builder})
  }
  // Confirmation lines in the interface language; numbers come straight from the planned action.
  function localLines(intent){
@@ -235,6 +262,7 @@ export function mountAccountHub(deps){
   }else if(s.kind==='cancel'){
    out.push([t('操作'),t('撤销挂单')+' '+s.count+' · '+s.coins.join(', ')])
   }
+  if(s.collateral&&s.kind!=='cancel')out.push([t('保证金币种'),s.collateral])
   if(s.builder)out.push([t('构建者费用'),(s.builder.f/10)+' bp ('+(s.builder.f/1000)+'%) · '+short(s.builder.b)])
   return out
  }
@@ -272,10 +300,10 @@ export function mountAccountHub(deps){
     const c=intent.capacity,cap=await capacity(address,intent.summary.coin,c.slippage)
     checkOpenCapacity(cap,c.side,c.requested,intent)
    }
-   if(intent.summary.kind==='close'){
-    const fresh=await api({type:'clearinghouseState',user:address},true)
+   if(['close','tpsl'].includes(intent.summary.kind)){
+    const dex=perpDexOf(intent.summary.coin),fresh=await api({type:'clearinghouseState',user:address,...(dex?{dex}:{})},true)
     const size=Number(fresh?.assetPositions?.find(x=>x.position?.coin===intent.summary.coin)?.position?.szi)
-    if(!Number.isFinite(size)||size===0||(size>0?'long':'short')!==intent.summary.side||Math.abs(size)<Number(intent.summary.size))throw Error('no_position')
+    if(!Number.isFinite(size)||size===0||(size>0?'long':'short')!==intent.summary.side||intent.summary.kind==='close'&&Math.abs(size)<Number(intent.summary.size))throw Error('no_position')
    }
    assertSession(signer,address)
   }
@@ -318,7 +346,7 @@ export function mountAccountHub(deps){
   const p=signer?.provider,w=p?.session?.peer?.metadata?.name??(p?.isRabby?'Rabby':p?.isOkxWallet||p?.isOKExWallet?'OKX':p?.isCoinbaseWallet?'Coinbase':p?.isTrust?'Trust':p?.isMetaMask?'MetaMask':null)
   return (parts.length?' · '+parts.join(' · '):'')+(w?' · '+w:'')
  }
- const errorText=(t,e)=>({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('HIP-3 市场暂只读'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),capacity_unavailable:t('无法确认可交易金额'),insufficient_balance:t('金额超过可交易上限'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向')})[e?.message]??(String(e?.message??e).slice(0,160))
+ const errorText=(t,e)=>({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('该市场暂不支持在图上执行'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),capacity_unavailable:t('无法确认可交易金额'),insufficient_balance:t('金额超过可交易上限'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向')})[e?.message]??(String(e?.message??e).slice(0,160))
 
  function render(){
   for(const b of nav.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab))
