@@ -128,3 +128,21 @@ test('private background provisional rules trigger once with frozen forming evid
   assert.equal(store.list(1).rules[0].health[0].state,'degraded')
  }finally{poller.close();db.close()}
 })
+
+test('private collector waits for configured close settling interval without backdating or extra requests',async()=>{
+ let clock=T+100,requests=[]
+ const collector=startMinuteCollector({store:{},now:()=>clock,interval:1000000,settleMs:3000,collect:async(_s,coin)=>{
+  requests.push({coin,clock})
+  return {completeThrough:true,last:Math.floor(clock/M)*M-M,captured:clock}
+ }})
+ try{
+  await new Promise(r=>setImmediate(r));assert.equal(requests.length,0)
+  clock=T+2999;await collector.tick();assert.equal(requests.length,0)
+  clock=T+3000;await collector.tick();assert.equal(requests.length,4)
+  assert.ok(requests.every(r=>r.clock===T+3000))
+  clock=T+7000;await collector.tick();assert.equal(requests.length,4)
+  clock=T+M+100;await collector.tick();assert.equal(requests.length,4)
+  clock=T+M+3000;await collector.tick();assert.equal(requests.length,8)
+ }finally{collector.close()}
+ assert.throws(()=>startMinuteCollector({store:{},settleMs:6000}),/Invalid collector cadence/)
+})
