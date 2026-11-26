@@ -127,7 +127,7 @@ function renderMonitor(){
  $('savedRules').replaceChildren();$('inbox').replaceChildren();
  for(const r of d.rules){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge');
+ s.textContent=r.coins.join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge')+(r.spec.evaluationMode==='provisional'?' · '+(lang==='en'?'Forming candle':lang==='zh-Hant'?'未收盤':'未收盘'):'');
  if(r.policy?.expiresAt)s.textContent+=' · UTC '+new Date(r.policy.expiresAt).toISOString();
  if(r.health?.length)s.textContent+=' · '+r.health.map(h=>h.coin+': '+h.state+' ('+h.reason+') '+new Date(h.checked).toISOString()).join(' / ');
  b.textContent=r.enabled?c[9]:c[8];b.disabled=!r.enabled&&!d.monitoringAvailable;
@@ -135,7 +135,7 @@ function renderMonitor(){
  const load=document.createElement('button'),revise=document.createElement('button');
  load.textContent=lang==='en'?'Load rule':lang==='zh-Hant'?'載入規則':'载入规则';
  revise.textContent=lang==='en'?'Save as new revision':lang==='zh-Hant'?'儲存新版本':'保存新版本';
- load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
+ load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('provisionalMode').checked=r.spec.evaluationMode==='provisional';$('provisionalMode').onchange();$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
  revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec().expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?'Disable Telegram':lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?'Enable Telegram':lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
@@ -156,7 +156,8 @@ async function refreshMonitor(){
 $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
- const view=freezeChartView(chartView,coins);await api('v3-rules',{rule:{...spec(),...(view?{view}:{})},coins,policy:monitorPolicy()});await refreshMonitor();
+ if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?'Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.':lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
+ const view=freezeChartView(chartView,coins);await api('v3-rules',{rule:{...spec(),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});await refreshMonitor();
  }catch(e){$('monitorStatus').textContent=e.message}
 };
 $('refreshRules').onclick=refreshMonitor;
@@ -167,6 +168,7 @@ async function openEvent(id){
  if(hash!==data.digest)throw Error('Snapshot digest mismatch');
  openedEvent=id;noteRevision=data.note?.revision??0;$('eventNote').value=data.note?.note??'';$('noteStatus').textContent='';frozen=data.evidence;$('snapshotSection').hidden=false;
  $('snapshotMeta').textContent=frozen.coin+' · '+new Date(frozen.detectedAt).toLocaleString()+' · '+monitorCopy[lang][13];
+ if(frozen.rule.evaluationMode==='provisional')$('snapshotMeta').textContent+=' · '+(lang==='en'?'Unconfirmed observation':lang==='zh-Hant'?'未收盤觀測':'未收盘观测');
  if(frozen.recovery)$('snapshotMeta').textContent+=' · '+(lang==='en'?'Late reconstruction; market time: ':lang==='zh-Hant'?'遲到補算；行情時間：':'迟到补算；行情时间：')+new Date(frozen.evaluation.time).toISOString();
  $('snapshotPeriod').replaceChildren();
  for(const p of Object.keys(frozen.inputs.bars??{})){const o=document.createElement('option');o.value=p;o.textContent=p;$('snapshotPeriod').append(o)}
@@ -182,6 +184,8 @@ function drawSnapshot(){
  canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
  const key=$('snapshotPeriod').value,ref=key.startsWith('BTC:'),period=ref?key.slice(4):key;
  const allRows=((ref?frozen?.inputs.references?.BTC?.bars:frozen?.inputs.bars)?.[period]??[]).filter(r=>r.confirmed&&r.availableAt<=frozen.detectedAt&&r.timestamp+periods[period]<=frozen.evaluation.time);
+ const live=(ref?frozen?.inputs.references?.BTC:frozen?.inputs)?.provisionalBars?.[period];
+ if(frozen.rule.evaluationMode==='provisional'&&live?.confirmed===false&&live.availableAt<=frozen.evaluation.time&&live.timestamp===Math.floor(frozen.evaluation.time/periods[period])*periods[period])allRows.push(live);
  const rows=allRows.slice(-80);
  if(allRows.length){
   try{
@@ -262,7 +266,7 @@ function extraText(){
  $('aiDraft').textContent=en?'Generate draft':tw?'產生草稿':'生成草稿';
  $('trackLabel').textContent=en?'Keep tracking while this page is open':tw?'此頁面保持開啟時持續追蹤':'当前页面保持打开时持续跟踪';
  $('provisionalLabel').textContent=en?'Preview forming candles (provisional)':tw?'預覽形成中K線（未確認）':'预览形成中K线（未确认）';
- $('provisionalNotice').textContent=en?'Values may change until close. Preview only; saved rules and historical research always use confirmed candles.':tw?'數值在收盤前可能變動。僅預覽；儲存規則及歷史研究仍採用收盤確認。':'数值在收盘前可能变化。仅预览；保存规则与历史研究仍使用收盘确认。';
+ $('provisionalNotice').textContent=en?'Values may change until close. Background realtime rules require an enabled realtime source; historical research uses confirmed candles.':tw?'數值在收盤前可能變動。即時背景規則需啟用即時來源；歷史研究仍採用收盤確認。':'数值在收盘前可能变化。实时后台规则需启用实时来源；历史研究仍使用收盘确认。';
  $('allMarketsLabel').textContent=en?'All listed Hyperliquid native perpetuals (may take several minutes)':tw?'全部 Hyperliquid 原生永續合約（可能需數分鐘）':'全部 Hyperliquid 原生永续合约（可能需数分钟）';
  $('matchedOnlyLabel').textContent=en?'Matched only':tw?'只顯示符合':'只显示符合';
 }

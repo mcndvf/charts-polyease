@@ -3,14 +3,16 @@
 import {exportPrivateHistory,aggregateObservedMinutes} from './private-history.mjs'
 import {minuteAssets,minuteSeries} from './minute-history.mjs'
 import {DatabaseSync} from 'node:sqlite'
+import {dirname,join} from 'node:path'
+import {readPrivateLive} from './private-live-source.mjs'
 import {requiredPeriods} from '../../public/v3/market-data.mjs'
 import {candleOnly,periods} from '../../public/v3/rules.mjs'
 import {market} from '../../public/market.mjs'
-export function createLocalCacheAlertSource({database,now=Date.now,read=exportPrivateHistory,revision=read===exportPrivateHistory?archiveRevision:null}={}){
+export function createLocalCacheAlertSource({database,now=Date.now,read=exportPrivateHistory,revision=read===exportPrivateHistory?archiveRevision:null,liveFile=join(dirname(database??''),'v3-forming.json'),readLive=readPrivateLive}={}){
  if(typeof database!=='string'||!database||database===':memory:')throw Error('private archive path required')
- let at=null,cycle=new Map();const snapshots=new Map()
+ let at=null,cycle=new Map(),live=null;const snapshots=new Map()
  async function loadUniverse(){
-  at=now();cycle=new Map()
+  at=now();cycle=new Map();live=null
   return minuteAssets.map(coin=>({market:market(coin)}))
  }
  async function minutes(coin){
@@ -41,10 +43,20 @@ export function createLocalCacheAlertSource({database,now=Date.now,read=exportPr
   return {asset:coin,bars,coverage,errors:[]}
  }
  async function loader(entry,rule){
-  if(rule.evaluationMode!=='confirmed'||!candleOnly(rule))throw Error('local cache supports elapsed candle rules only')
-  const own=await loadBars(entry.market.coin,requiredPeriods(rule.expression))
-  const refs=requiredPeriods(rule.expression,'BTC')
-  return {...own,references:refs.length?{BTC:await loadBars('BTC',refs)}:{}}
+  if(!['confirmed','provisional'].includes(rule.evaluationMode)||!candleOnly(rule))throw Error('local cache supports elapsed candle rules only, or explicitly selected forming candle rules')
+  const ownPeriods=requiredPeriods(rule.expression),refs=requiredPeriods(rule.expression,'BTC')
+  const own=await loadBars(entry.market.coin,ownPeriods),reference=refs.length?await loadBars('BTC',refs):null
+  if(rule.evaluationMode==='provisional'){
+   live??=readLive(liveFile,at)
+   const feed=await live
+   function addProvisional(out,coin,ps){
+    out.provisionalBars={}
+    for(const p of ps){const r=feed.get(coin+'|'+p);if(!r)throw Error('Private forming candle unavailable or stale');out.provisionalBars[p]=r}
+   }
+   addProvisional(own,entry.market.coin,ownPeriods)
+   if(reference)addProvisional(reference,'BTC',refs)
+  }
+  return {...own,references:reference?{BTC:reference}:{}}
  }
  return {loadUniverse,loader,interval:2000}
 }

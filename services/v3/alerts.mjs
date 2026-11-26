@@ -7,16 +7,20 @@ import {defaultPolicy,normalizePolicy,triggerDecision} from './trigger-policy.mj
 import {freezeChartView} from '../../public/v3/frozen-view.mjs';
 import {recoverClosedWindows,freezeRecoveryInputs,fullyKnown} from './recovery.mjs';
 import {createDataSession} from '../../public/v3/data-session.mjs';
-export function validateRule(rule,{localContext=false}={}){
- if(rule?.evaluationMode!=='confirmed')throw Error('confirmed_only');
+export function validateRule(rule,{localContext=false,allowProvisional=false}={}){
+ if(rule?.evaluationMode!=='confirmed'&&!(allowProvisional&&rule?.evaluationMode==='provisional'))throw Error('confirmed_only');
  validateExpression(rule.expression,{localContext});
+ if(rule.evaluationMode==='provisional'){
+  const allowed=n=>n.op!=='consecutive'&&(!n.children||n.children.every(allowed))
+  if(!candleOnly(rule)||!allowed(rule.expression))throw Error('provisional_requires_candle_rule')
+ }
  function check(n){if(n.children)n.children.forEach(check);else for(const x of [n.left,n.right,...(n.op==='between'?[n.upper]:[])]){
   if(x.kind==='stability'&&!Object.hasOwn(stabilityFields,x.field))throw Error('private_context_not_supported');
   if(['funding','openInterest','basis'].includes(x.kind)&&x.maxAge<1000)throw Error('invalid_context_age');
  }}
  check(rule.expression);return rule;
 }
-export function attachV3Alerts(db){
+export function attachV3Alerts(db,{allowProvisional=false}={}){
  db.exec(`
  CREATE TABLE IF NOT EXISTS v3_rules(id TEXT PRIMARY KEY,owner INTEGER NOT NULL REFERENCES accounts(id),revision INTEGER NOT NULL,spec TEXT NOT NULL,coins TEXT NOT NULL,enabled INTEGER NOT NULL,created INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS v3_states(rule_id TEXT NOT NULL,coin TEXT NOT NULL,hit INTEGER,checked INTEGER NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
@@ -58,12 +62,12 @@ export function attachV3Alerts(db){
  deleteList(owner,id,revision){return db.prepare('DELETE FROM v3_lists WHERE owner=? AND id=? AND revision=?').run(owner,id,revision).changes===1},
  lists(owner){return db.prepare('SELECT id,name,revision,spec,universe,updated FROM v3_lists WHERE owner=? ORDER BY updated DESC').all(owner).map(r=>({...r,expression:JSON.parse(r.spec),universe:JSON.parse(r.universe),spec:undefined}))},
  add(owner,body,now=Date.now()){
-  validateRule(body?.rule);const policy=normalizePolicy(body.policy,body.rule);
+  validateRule(body?.rule,{allowProvisional});const policy=normalizePolicy(body.policy,body.rule);
   const coins=body.coins;
   if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!/^[A-Za-z0-9._:-]{1,30}$/.test(c)))throw Error('invalid_coins');
   if(db.prepare('SELECT count(*) n FROM v3_rules WHERE owner=?').get(owner).n>=20)throw Error('rule_limit');
   const view=freezeChartView(body.rule.view,coins);
-  const id=randomUUID(),spec={id,revision:1,evaluationMode:'confirmed',expression:body.rule.expression,...(view?{view}:{})};
+  const id=randomUUID(),spec={id,revision:1,evaluationMode:body.rule.evaluationMode,expression:body.rule.expression,...(view?{view}:{})};
   db.prepare('INSERT INTO v3_rules VALUES(?,?,1,?,?,0,?)').run(id,owner,JSON.stringify(spec),JSON.stringify(coins),now);
   db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,1,JSON.stringify(spec),JSON.stringify(coins));
   bump(id,policy);return {id,spec,coins,enabled:0,policy};
@@ -86,14 +90,15 @@ export function attachV3Alerts(db){
   return db.prepare("UPDATE v3_external_queue SET status=?,receipt=?,updated=? WHERE event_id=? AND status='PENDING'").run(status,receipt,now,id).changes===1;
  },
  revise(owner,id,revision,expression,policyInput,viewInput){
-  validateRule({evaluationMode:'confirmed',expression});
   if(!Number.isSafeInteger(revision)||revision<1)throw Error('invalid_revision');
   db.exec('BEGIN IMMEDIATE');
   try{
    const current=db.prepare('SELECT * FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
    if(!current||current.revision!==revision){db.exec('COMMIT');return null}
+   const mode=JSON.parse(current.spec).evaluationMode;
+   validateRule({evaluationMode:mode,expression},{allowProvisional});
    const view=freezeChartView(viewInput===undefined?JSON.parse(current.spec).view:viewInput,JSON.parse(current.coins));
-   const next={id,revision:revision+1,evaluationMode:'confirmed',expression,...(view?{view}:{})};
+   const next={id,revision:revision+1,evaluationMode:mode,expression,...(view?{view}:{})};
    const policy=normalizePolicy(policyInput??control(id).policy,next);
    db.prepare('INSERT OR IGNORE INTO v3_rule_versions VALUES(?,?,?,?)').run(id,revision,current.spec,current.coins);
    db.prepare('INSERT INTO v3_rule_versions VALUES(?,?,?,?)').run(id,next.revision,JSON.stringify(next),current.coins);
@@ -114,6 +119,7 @@ export function attachV3Alerts(db){
  },
  setEnabled(owner,id,enabled,now=Date.now()){if(typeof enabled!=='boolean')throw Error('invalid_enabled');if(enabled&&db.prepare('SELECT count(*) n FROM v3_rules WHERE enabled=1 AND id<>?').get(id).n>=100)throw Error('active_rule_capacity');const current=db.prepare('SELECT id FROM v3_rules WHERE owner=? AND id=?').get(owner,id);
   if(!current)return false;
+  if(enabled&&!allowProvisional&&JSON.parse(db.prepare('SELECT spec FROM v3_rules WHERE id=?').get(id).spec).evaluationMode==='provisional')throw Error('confirmed_only');
   const policy=control(id).policy;
   if(enabled&&policy.expiresAt!==null&&now>=policy.expiresAt)throw Error('rule_expired');
   const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
@@ -127,7 +133,7 @@ export function attachV3Alerts(db){
    db.prepare("UPDATE v3_external_queue SET status='EXPIRED' WHERE rule_id=? AND status='PENDING'").run(r.id);
    for(const coin of r.coins)health(r.id,coin,now,'expired','expired');
   }
-  return rows.filter(r=>r.policy.expiresAt===null||now<r.policy.expiresAt);
+  return rows.filter(r=>(allowProvisional||r.spec.evaluationMode==='confirmed')&&(r.policy.expiresAt===null||now<r.policy.expiresAt));
  },
  record(rule,coin,inputs,t,{unavailable=null}={}){
   if(!Number.isSafeInteger(t))throw Error('invalid_evaluation_time');
@@ -140,7 +146,7 @@ export function attachV3Alerts(db){
    const old=db.prepare('SELECT hit,checked FROM v3_states WHERE rule_id=? AND coin=?').get(rule.id,coin);
    if(old&&old.checked>=t){db.exec('COMMIT');return null}
    const checkpoint=db.prepare('SELECT hit,checked FROM v3_monitor_checkpoint WHERE rule_id=? AND coin=?').get(rule.id,coin);
-   const recovery=!unavailable&&evaluation.hit!==null&&['edge','once-per-bar'].includes(current.policy.mode)?recoverClosedWindows(spec,inputs,checkpoint,t):{reason:'not_attempted',windows:[]};
+   const recovery=spec.evaluationMode==='confirmed'&&!unavailable&&evaluation.hit!==null&&['edge','once-per-bar'].includes(current.policy.mode)?recoverClosedWindows(spec,inputs,checkpoint,t):{reason:'not_attempted',windows:[]};
    let last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin),event=null;
    function persist(e,state,decision,evidenceInputs,late=false){
     const id=randomUUID(),evidence=JSON.stringify({rule:spec,coin,inputs:evidenceInputs,evaluation:e,state,trigger:{policy:current.policy,reason:decision.reason,barTime:decision.barTime??null},delivery:'account_inbox',detectedAt:t,...(late?{recovery:{kind:'late-reconstructed',marketTime:e.time,detectedAt:t,notice:'Reconstructed using candles acquired by detection time, not an originally observed signal; inbox only'}}:{})});
@@ -185,7 +191,7 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
     const entry=entries.find(e=>e.market.coin===coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
-    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),candleOnly(rule.spec)]);
+    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,candleOnly(rule.spec)]);
     try{
      if(!cache.has(key))cache.set(key,loader(entry,rule.spec));
      const inputs=await cache.get(key);if(!closed)store.record(rule,coin,inputs,now());

@@ -71,3 +71,60 @@ test('fast private collector collects each asset once per minute, retries missin
   clock=T+M;await collector.tick();assert.equal(calls.length,9)
  }finally{collector.close()}
 })
+
+import {createPrivateLiveState,readPrivateLive} from '../services/v3/private-live-source.mjs'
+import {writeFile} from 'node:fs/promises'
+test('private forming input expires and cannot become a confirmed candle',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'charts-forming-')),file=join(dir,'forming.json')
+ let clock=T+1000
+ const state=createPrivateLiveState({now:()=>clock})
+ const raw=(close,volume)=>({s:'BTC',i:'1m',t:T,T:T+M-1,o:'10',h:String(Math.max(10,close)),l:'9',c:String(close),v:String(volume)})
+ try{
+  assert.equal(state.observe(raw(10,1)),false)
+  state.connect();assert.equal(state.observe(raw(10,1)),true)
+  assert.equal(state.observe(raw(12,2)),true)
+  assert.equal(state.observe(raw(10,1)),false)
+  await writeFile(file,JSON.stringify(state.snapshot()))
+  const feed=await readPrivateLive(file,clock)
+  assert.equal(feed.get('BTC|1m').close,12)
+  assert.equal(feed.get('BTC|1m').confirmed,false)
+  assert.equal(feed.get('BTC|1m').availableAt,clock)
+  assert.equal((await readPrivateLive(file,clock+5000)).size,1)
+  await assert.rejects(readPrivateLive(file,clock+5001),/stale/)
+  clock=T+M;assert.equal(state.snapshot().rows.length,0)
+  state.disconnect();await writeFile(file,JSON.stringify(state.snapshot()))
+  await assert.rejects(readPrivateLive(file,clock),/disconnected/)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+test('private background provisional rules trigger once with frozen forming evidence and never reconstruct or run when capability is disabled',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1)')
+ let clock=T+1000,forming=9,disconnected=false
+ const realtime={...rule,evaluationMode:'provisional'}
+ assert.throws(()=>attachV3Alerts(db).add(1,{rule:realtime,coins:['BTC']},clock),/confirmed_only/)
+ const store=attachV3Alerts(db,{allowProvisional:true})
+ assert.throws(()=>store.add(1,{rule:realtime,coins:['BTC'],policy:{mode:'once-per-bar',period:'1m'}},clock),/once_per_bar/)
+ const added=store.add(1,{rule:realtime,coins:['BTC']},clock)
+ assert.equal(added.spec.evaluationMode,'provisional')
+ store.setEnabled(1,added.id,true,clock)
+ assert.equal(attachV3Alerts(db).active(clock).length,0)
+ const source=createLocalCacheAlertSource({database:'fixture-private',now:()=>clock,read:async()=>({coverage:{revisionConflicts:0},inputs:{bars:{'1m':[{...bar(9,9),confirmed:true,availableAt:T}]}}}),readLive:async()=>{
+  if(disconnected)throw Error('disconnected')
+  return new Map([['BTC|1m',{...bar(10,forming),confirmed:false,availableAt:clock,source:'controlled forming observation'}]])
+ }})
+ const poller=startV3Poll(store,{...source,interval:1000000,now:()=>clock})
+ try{
+  await new Promise(r=>setImmediate(r));assert.equal(store.list(1).events.length,0)
+  clock+=2000;forming=12;await poller.poll()
+  const events=store.list(1).events;assert.equal(events.length,1)
+  const e=store.event(1,events[0].id).evidence
+  assert.equal(e.inputs.provisionalBars['1m'].confirmed,false)
+  assert.equal(e.inputs.provisionalBars['1m'].close,12)
+  assert.equal(e.rule.evaluationMode,'provisional')
+  assert.equal(e.detectedAt-e.inputs.provisionalBars['1m'].availableAt,0)
+  assert.equal(e.recovery,undefined)
+  clock+=2000;await poller.poll();assert.equal(store.list(1).events.length,1)
+  disconnected=true;clock+=2000;await poller.poll()
+  assert.equal(store.list(1).events.length,1)
+  assert.equal(store.list(1).rules[0].health[0].state,'degraded')
+ }finally{poller.close();db.close()}
+})

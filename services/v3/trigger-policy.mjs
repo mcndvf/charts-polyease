@@ -7,6 +7,7 @@ export function normalizePolicy(raw,rule){
  const p={...defaultPolicy,...raw};
  if(!['edge','once','once-per-bar','repeat'].includes(p.mode)||!Number.isSafeInteger(p.cooldownMs)||p.cooldownMs<0||p.cooldownMs>86400000||!Number.isSafeInteger(p.intervalMs)||p.intervalMs<0||p.intervalMs>86400000||p.expiresAt!==null&&(!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=0))throw Error('invalid_trigger_policy');
  if(p.mode==='once-per-bar'){
+  if(rule.evaluationMode==='provisional')throw Error('once_per_bar_requires_confirmed_mode');
   if(!Object.hasOwn(periods,p.period)||!requiredPeriods(rule.expression).includes(p.period))throw Error('trigger_period_not_in_rule');
  }else if(p.period!==null)throw Error('invalid_trigger_period');
  if(p.mode==='repeat'?p.intervalMs<60000:p.intervalMs!==0)throw Error('invalid_trigger_interval');

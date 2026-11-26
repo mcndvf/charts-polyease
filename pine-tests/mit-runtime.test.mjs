@@ -42,14 +42,14 @@ test('unsupported code fails closed; no JavaScript, strategy, external requests,
 import {runMitIndicator} from '../public/pine/mit-worker.mjs'
 import {readFile} from 'node:fs/promises'
 import {fixtureScript,verifyFixture} from '../public/pine/verification.mjs'
-test('public worker validates data, verifies fixture and rejects unsupported advanced mode',async()=>{
+test('public worker validates data, verifies fixture and rejects unsupported execution mode',async()=>{
  const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8')
  const result=await runMitIndicator({source:fixtureScript,dataset,mode:'indicator'})
  assert.equal(result.execution,'passed')
  assert.equal(result.compatibility,'mit_numeric_indicator_subset')
  assert.match(result.data.sha256,/^[a-f0-9]{64}$/)
  assert.ok(verifyFixture(dataset,result.plots).every(c=>c.passed))
- for(const mode of ['advanced-strategy'])assert.equal((await runMitIndicator({source:fixtureScript,dataset,mode})).execution,'unavailable')
+ for(const mode of ['unsupported'])assert.equal((await runMitIndicator({source:fixtureScript,dataset,mode})).execution,'unavailable')
  const malformed=JSON.parse(dataset);malformed.rows[1].timestamp+=1
  assert.equal((await runMitIndicator({source:fixtureScript,dataset:JSON.stringify(malformed),mode:'indicator'})).execution,'not run')
 })
@@ -101,4 +101,31 @@ test('public fixed market strategies fill only at next open and reconcile long/s
   assert.ok(Math.abs(r.strategy.netProfit-direction*2*(bars[5].open-bars[2].open)+commission)<1e-12)
   assert.equal((await runMitIndicator({source:source.replace('strategy.'+side+')','strategy.'+side+', limit=1)'),dataset,mode:'strategy'})).execution,'not run')
  }
+})
+
+test('advanced fixed-quantity market strategy supports independently checked partial closes',async()=>{
+ const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'),b=JSON.parse(dataset).rows
+ const source='//@version=6\nstrategy("Partial",initial_capital=10000,default_qty_value=4,commission_type=strategy.commission.percent,commission_value=0.1)\nif bar_index == 0\n    strategy.entry("L", strategy.long)\nif bar_index == 2\n    strategy.close("L", qty_percent=50)\nif bar_index == 4\n    strategy.close("L")'
+ const r=await runMitIndicator({source,dataset,mode:'advanced-strategy'})
+ assert.equal(r.execution,'passed',r.error)
+ assert.equal(r.compatibility,'mit_advanced_order_subset')
+ assert.deepEqual(r.strategy.trades.map(t=>[t.size,t.entry_price,t.exit_price]),[[2,b[1].open,b[3].open],[2,b[1].open,b[5].open]])
+ const net=[b[3].open,b[5].open].reduce((n,p)=>n+(p-b[1].open)*2-(p+b[1].open)*2*.001,0)
+ assert.ok(Math.abs(r.strategy.netProfit-net)<1e-12);assert.equal(r.strategy.positionSize,0)
+ assert.equal((await runMitIndicator({source,dataset,mode:'strategy'})).execution,'not run')
+})
+test('advanced order fills honor gap, delayed activation and reject ambiguous bracket fills',async()=>{
+ const d={datasetId:'advanced',source:'controlled',symbol:'BTC',timeframe:'1',rows:[
+  [100,105,95,100],[100,103,95,101],[96,99,94,98],[100,104,98,102],[103,110,102,108],[108,112,105,110],[110,111,108,109]
+ ].map(([open,high,low,close],i)=>({timestamp:i*60000,open,high,low,close,volume:1}))}
+ const source='//@version=6\nstrategy("Bracket",initial_capital=10000)\nif bar_index == 0\n    strategy.entry("L", strategy.long, limit=94)\nif bar_index == 2\n    strategy.exit("B", from_entry="L", limit=108, stop=92)'
+ const run=(s=source)=>runMitIndicator({source:s,dataset:JSON.stringify(d),mode:'advanced-strategy'})
+ let r=await run();assert.equal(r.execution,'passed',r.error);assert.deepEqual(r.strategy.trades.map(t=>[t.entry_time,t.entry_price,t.exit_time,t.exit_price,t.profit]),[[120000,94,240000,108,14]])
+ d.rows[4].low=91
+ r=await run();assert.equal(r.execution,'not run');assert.match(r.error,/Ambiguous same-bar/)
+ d.rows[4]={...d.rows[4],open:90,low:89,high:110,close:108}
+ r=await run();assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].exit_price,90)
+ d.rows[1]={...d.rows[1],open:108,high:110,low:104,close:105}
+ r=await run(source.replace('limit=94','stop=105').replace('limit=108, stop=92','limit=115, stop=80'))
+ assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.openTrades[0].entry_price,108)
 })

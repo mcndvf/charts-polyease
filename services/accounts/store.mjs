@@ -3,7 +3,7 @@ import { attachV3Alerts } from '../v3/alerts.mjs'
 import { attachReferenceAlerts } from './reference-alerts.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
-export function openStore(path) {
+export function openStore(path,{allowProvisional=false}={}) {
   if (path !== ':memory:') closeSync(openSync(path, 'a', 0o600))
   const db = new DatabaseSync(path)
   db.exec(`
@@ -60,7 +60,7 @@ export function openStore(path) {
   return {
     recordHandoff: (account, at, nonce) => {const day=new Date(at).toISOString().slice(0,10);recordHandoff.run(account,day,at,nonce);return getHandoff.get(account,day)},
     referenceAlerts,
-    v3Alerts:attachV3Alerts(db),
+    v3Alerts:attachV3Alerts(db,{allowProvisional}),
     close: () => db.close(),
     register: (username, salt, password) => {
       const result = insertAccount.run(username, salt, password, Date.now())

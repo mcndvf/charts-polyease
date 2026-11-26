@@ -6,6 +6,7 @@ import {createWeightedFetcher} from '../../public/v3/data-session.mjs'
 import {collectMinuteHistory,minuteAssets} from './minute-history.mjs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {startPrivateLiveWriter} from './private-live-source.mjs'
 export function startMinuteCollector({store,fetcher=fetch,now=Date.now,interval=2000,retry=5000,collect=collectMinuteHistory,onResult=()=>{}}){
  if(!Number.isSafeInteger(interval)||interval<1000||!Number.isSafeInteger(retry)||retry<2000)throw Error('Invalid collector cadence')
  const rate=createWeightedFetcher({fetcher,budget:600,now})
@@ -35,7 +36,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(!dir||permission!=='--permitted-local-use')throw Error('Usage: minute-collector.mjs PRIVATE_DIR --permitted-local-use')
  const store=createLocalHistory({database:join(dir,'v3-minute.sqlite')})
  const collector=startMinuteCollector({store,onResult:r=>console.log(JSON.stringify(r))})
+ const live=startPrivateLiveWriter({file:join(dir,'v3-forming.json'),onStatus:r=>console.log(JSON.stringify({live:r}))})
  let stopping=false
- function shutdown(){if(stopping)return;stopping=true;collector.close();const timer=setInterval(()=>{if(!collector.busy){clearInterval(timer);store.close();process.exitCode=0}},50)}
+ function shutdown(){if(stopping)return;stopping=true;collector.close();live.close();const timer=setInterval(()=>{if(!collector.busy){clearInterval(timer);store.close();process.exitCode=0}},50)}
  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown)
 }

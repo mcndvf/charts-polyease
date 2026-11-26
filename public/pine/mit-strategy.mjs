@@ -8,7 +8,7 @@ const fail=x=>{throw Error(x)}
 const num=(x,max,zero=false)=>{const n=Number(x);if(!Number.isFinite(n)||n>max||(zero?n<0:n<=0))fail('Invalid strategy configuration');return n}
 const named=(n,k)=>n?.type==='AssignmentExpression'&&n.operator==='='&&n.left?.name===k
 const val=n=>n?.type==='Literal'?n.value:fail('Literal required')
-export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tickSize}={}){
+export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tickSize,advanced=false}={}){
  if(typeof source!=='string'||source.length>16384||!Number.isSafeInteger(interval)||interval<=0||candles.some((r,i)=>r.openTime+interval>now||r.low<=0||i&&r.openTime!==candles[i-1].openTime+interval))fail('Strategies require continuous positive elapsed candles')
  const code=source.replace(/\r\n?/g,'\n').trimStart()
  const lines=code.split('\n'),v=/^\/\/@version=(5|6)[ \t]*$/.exec(lines.shift())
@@ -40,21 +40,42 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
    vars.push(line);continue
   }
   commandsStarted=true
-  if(orders.length>=2)fail('Only one entry and one close statement supported')
+  if(orders.length>=(advanced?12:2))fail('Strategy order statement limit')
   const cmd=lines[++i]??''
-  const entry=/^(?: {4}|\t)strategy\.entry\(\s*"([A-Za-z0-9_-]{1,64})"\s*,\s*strategy\.(long|short)(?:\s*,\s*qty\s*=\s*(\d+(?:\.\d+)?))?\s*\)$/.exec(cmd)
-  const close=/^(?: {4}|\t)strategy\.close\(\s*"([A-Za-z0-9_-]{1,64})"\s*\)$/.exec(cmd)
-  if(!entry&&!close)fail('Unsupported order; market entry and full close only')
-  orders.push(entry?{type:'entry',id:entry[1],direction:entry[2]==='long'?1:-1,qty:entry[3]?num(entry[3],1e6):cfg.qty}:{type:'close',id:close[1]})
+  const entry=/^(?: {4}|\t)strategy\.entry\(\s*"([A-Za-z0-9_-]{1,64})"\s*,\s*strategy\.(long|short)((?:\s*,\s*(?:qty|limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*\)$/.exec(cmd)
+  const close=/^(?: {4}|\t)strategy\.close\(\s*"([A-Za-z0-9_-]{1,64})"((?:\s*,\s*(?:qty|qty_percent)\s*=\s*\d+(?:\.\d+)?)*)\s*\)$/.exec(cmd)
+  const bracket=/^(?: {4}|\t)strategy\.exit\(\s*"([A-Za-z0-9_-]{1,64})"\s*,\s*from_entry\s*=\s*"([A-Za-z0-9_-]{1,64})"((?:\s*,\s*(?:limit|stop)\s*=\s*\d+(?:\.\d+)?)*)\s*\)$/.exec(cmd)
+  function options(text){
+   const out={}
+   for(const a of text.split(',').slice(1)){
+    const m=/^\s*(qty|qty_percent|limit|stop)\s*=\s*(\d+(?:\.\d+)?)\s*$/.exec(a)
+    if(!m||Object.hasOwn(out,m[1]))fail('Invalid or duplicate order option')
+    out[m[1]]=num(m[2],m[1]==='qty_percent'?100:m[1]==='qty'?1e6:1e12)
+   }
+   return out
+  }
+  if(entry){
+   const o=options(entry[3])
+   if(o.limit&&o.stop||!advanced&&(o.limit||o.stop))fail('Unsupported entry order type')
+   orders.push({type:'entry',id:entry[1],direction:entry[2]==='long'?1:-1,qty:o.qty??cfg.qty,limit:o.limit,stop:o.stop})
+  }else if(close){
+   const o=options(close[2])
+   if(o.qty&&o.qty_percent||!advanced&&Object.keys(o).length)fail('Unsupported close quantity')
+   orders.push({type:'close',id:close[1],qty:o.qty,qty_percent:o.qty_percent})
+  }else if(bracket&&advanced){
+   const o=options(bracket[3])
+   if(!o.limit&&!o.stop)fail('Bracket requires stop or limit')
+   orders.push({type:'exit',id:bracket[1],from:bracket[2],limit:o.limit,stop:o.stop})
+  }else fail('Unsupported order statement')
   // Wrap the entire condition, so nested ternaries cannot change the mapping.
   conditions.push('plot(('+match[1]+')?1:0,"Signal '+orders.length+'")')
  }
- if(orders.length!==2||orders[0].type!=='entry'||orders[1].type!=='close'||orders[0].id!==orders[1].id)fail('Expected one entry followed by matching close')
+ if(orders.length<2||orders[0].type!=='entry'||orders.slice(1).some(o=>o.type==='entry'||(o.from??o.id)!==orders[0].id)||orders.filter(o=>o.type==='exit').length>1||!advanced&&orders.length!==2)fail('Expected one entry followed by matching exits')
  // Ensure the vendor AST recognized every original statement and the two
  // one-line conditional blocks, not an error-recovered alternative.
  const ast=parse(code),body=ast.body
- if(body.length!==1+vars.length+2||body[0]?.expression?.callee?.name!=='strategy')fail('Strategy parse mismatch')
- for(let i=0;i<2;i++){
+ if(body.length!==1+vars.length+orders.length||body[0]?.expression?.callee?.name!=='strategy')fail('Strategy parse mismatch')
+ for(let i=0;i<orders.length;i++){
   const stmt=body[1+vars.length+i],call=stmt?.consequent?.body?.[0]?.expression
   if(stmt?.type!=='IfStatement'||stmt.alternate||stmt.consequent.body.length!==1||call?.callee?.object?.name!=='strategy'||call.callee.property?.name!==orders[i].type||val(call.arguments[0])!==orders[i].id)fail('Strategy block parse mismatch')
  }
@@ -64,28 +85,67 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
  assertExactAst([head,...vars,...conditions].join('\n'),rewritten)
  const canon=x=>JSON.stringify(x,(k,v)=>['loc','start','end','raw'].includes(k)?undefined:v)
  for(let i=0;i<vars.length;i++)if(canon(body[i+1])!==canon(rewritten.body[i+1]))fail('Strategy variable parse mismatch')
- for(let i=0;i<2;i++)if(canon(body[1+vars.length+i].test)!==canon(rewritten.body[1+vars.length+i].expression.arguments[0].test))fail('Strategy condition parse mismatch')
- const [enter,exit]=signals.plots.map(p=>p.points.map(x=>x.value))
+ for(let i=0;i<orders.length;i++)if(canon(body[1+vars.length+i].test)!==canon(rewritten.body[1+vars.length+i].expression.arguments[0].test))fail('Strategy condition parse mismatch')
+ const signalValues=signals.plots.map(p=>p.points.map(x=>x.value))
  const entry=orders[0],slip=cfg.slippage*(tickSize??0),fee=cfg.commission/100
  if(cfg.slippage&&candles.some(r=>['open','high','low','close'].some(k=>Math.abs(r[k]/tickSize-Math.round(r[k]/tickSize))>1e-6)))fail('Tick grid mismatch')
- const trades=[];let position=null,pending=null,profit=0
+ const trades=[];let position=null,pending=null,bracket=null,profit=0
+ // Order activation is after the signal close. Gap fills use the observed
+ // open. Reject ambiguous bracket intrabar ordering instead of guessing.
+ function trigger(bar,dir,order){
+  if(order.limit!==undefined&&order.stop!==undefined){
+   if(dir===1&&order.limit>=order.stop||dir===-1&&order.limit<=order.stop)fail('Invalid bracket geometry')
+   const a=trigger(bar,dir,{limit:order.limit}),b=trigger(bar,dir,{stop:order.stop})
+   if(a?.atOpen)return a
+   if(b?.atOpen)return b
+   if(a&&b)fail('Ambiguous same-bar stop and limit')
+   return a??b
+  }
+  if(order.limit!==undefined){
+   const p=order.limit,atOpen=dir===1?bar.open<=p:bar.open>=p
+   return atOpen?{price:bar.open,atOpen:true}:dir===1?bar.low<=p?{price:p}:null:bar.high>=p?{price:p}:null
+  }
+  if(order.stop!==undefined){
+   const p=order.stop,atOpen=dir===1?bar.open>=p:bar.open<=p
+   return atOpen?{price:bar.open+dir*slip,atOpen:true}:dir===1?bar.high>=p?{price:p+slip}:null:bar.low<=p?{price:p-slip}:null
+  }
+  return {price:bar.open+dir*slip,atOpen:true}
+ }
+ function exitAt(bar,price,order){
+  const available=Math.abs(position.size),qty=order.qty!==undefined?Math.min(order.qty,available):order.qty_percent!==undefined?available*order.qty_percent/100:available
+  if(price<=0||qty<=0)fail('Invalid simulated exit')
+  const commission=(position.entry_price+price)*qty*fee,pnl=(price-position.entry_price)*qty*entry.direction-commission
+  trades.push({...position,size:qty*entry.direction,exit_id:order.id,exit_time:bar.openTime,exit_price:price,commission,profit:pnl})
+  profit+=pnl
+  const remaining=available-qty
+  if(remaining<1e-10){position=null;bracket=null}
+  else position={...position,size:remaining*entry.direction}
+ }
  for(let i=0;i<candles.length;i++){
   const bar=candles[i]
-  if(pending==='entry'){
-   const price=bar.open+entry.direction*slip
-   if(price<=0||entry.qty*price*(1+fee)>cfg.initialCapital+profit)fail('Insufficient simulated capital')
-   position={entry_id:entry.id,entry_time:bar.openTime,entry_price:price,size:entry.direction*entry.qty}
-  }else if(pending==='close'){
-   const price=bar.open-entry.direction*slip
-   if(price<=0)fail('Invalid simulated exit')
-   const commission=(position.entry_price+price)*entry.qty*fee,pnl=(price-position.entry_price)*position.size-commission
-   trades.push({...position,exit_id:entry.id,exit_time:bar.openTime,exit_price:price,commission,profit:pnl})
-   profit+=pnl;position=null
+  if(pending?.type==='entry'){
+   const f=trigger(bar,entry.direction,pending)
+   if(f){
+    const price=f.price
+    if(price<=0||entry.qty*price*(1+fee)>cfg.initialCapital+profit)fail('Insufficient simulated capital')
+    position={entry_id:entry.id,entry_time:bar.openTime,entry_price:price,size:entry.direction*entry.qty}
+    pending=null
+   }
+  }else if(pending?.type==='close'){
+   exitAt(bar,bar.open-entry.direction*slip,pending);pending=null
   }
-  pending=null
-  if(enter[i]===1&&exit[i]===1)fail('Ambiguous simultaneous signals')
-  if(!position&&enter[i]===1)pending='entry'
-  if(position&&exit[i]===1)pending='close'
+  if(position&&bracket){
+   const f=trigger(bar,-entry.direction,bracket)
+   if(f)exitAt(bar,f.price,bracket)
+  }
+  const matched=orders.filter((_,j)=>signalValues[j][i]===1)
+  if(matched.length>1)fail('Ambiguous simultaneous signals')
+  const order=matched[0]
+  if(!order)continue
+  if(order.type==='entry'&&!position)pending=order
+  else if(order.type==='close'&&position){if(bracket)fail('Market close with active bracket is unsupported');pending=order}
+  else if(order.type==='exit'&&position)bracket=order
  }
- return {version:Number(v[1]),plots:[],compatibility:'mit_fixed_market_strategy_subset',externalParity:'unverified',strategy:{engine:'PolyEase independent MIT numeric strategy subset',trades,openTrades:position?[position]:[],pending:pending?[{id:entry.id,type:pending}]:[],netProfit:profit,positionSize:position?.size??0,configuration:cfg,limitations:['Next observed open fills, fixed size, one position, full close','No liquidation, intrabar path, reversal, limit or stop orders','No external parity or real orders']}}
+ return {version:Number(v[1]),plots:[],compatibility:advanced?'mit_advanced_order_subset':'mit_fixed_market_strategy_subset',externalParity:'unverified',strategy:{engine:'PolyEase independent MIT numeric strategy subset',trades,openTrades:position?[position]:[],pending:[...(pending?[pending]:[]),...(bracket?[bracket]:[])],netProfit:profit,positionSize:position?.size??0,configuration:cfg,limitations:advanced?['Next-bar activation; fixed size, one position, partial market closes and full bracket exit','Ambiguous intrabar fills rejected; no pyramiding, reversal, liquidation or external parity','No real orders']:['Next observed open fills, fixed size, one position, full close','No liquidation, intrabar path, reversal, limit or stop orders','No external parity or real orders']}}
+
 }
