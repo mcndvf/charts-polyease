@@ -64,6 +64,28 @@ export function planClose({position,asset,mark,fraction=1,slippage=0.03,builder=
 }
 
 export const MIN_NOTIONAL=10
+// Minimum selectable quote amount at cent precision, accounting for size rounding.
+export function minimumOpenNotional(mark,szDecimals){
+ if(!fin(mark)||mark<=0||!Number.isInteger(szDecimals)||szDecimals<0||szDecimals>6)throw Error('invalid_size')
+ const scale=10**szDecimals
+ const units=Math.max(1,Math.ceil(MIN_NOTIONAL/mark*scale-1e-9))
+ let amount=Math.max(MIN_NOTIONAL,Math.ceil(units/scale*mark*100-1e-9)/100)
+ // Verify with exactly the same rounding used by planOpen.
+ for(let i=0;i<3;i++){
+  try{if(Number(formatSize(amount/mark,szDecimals))*mark>=MIN_NOTIONAL)return amount}catch(e){if(e.message!=='invalid_size')throw e}
+  amount=Math.round((amount+.01)*100)/100
+ }
+ throw Error('invalid_size')
+}
+
+ // Default only: never increase a manually entered amount or bypass the side-specific ceiling.
+export function defaultOpenNotional(cap,preferred=50){
+ if(!cap||!Number.isFinite(cap.minimum)||!Array.isArray(cap.max))return null
+ const max=Math.max(...cap.max)
+ const amount=Math.min(preferred,max)
+ return amount>=cap.minimum?amount:null
+}
+
 // Market-style open (or add) from flat or existing position: IOC limit bounded by slippage, optional
 // attached TP/SL (normalTpsl: reduce-only triggers sized to the entry).
 export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp=null,sl=null,builder=null,leverage=null}){

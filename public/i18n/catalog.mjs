@@ -1,5 +1,8 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "余额不足，无法达到最低下单金额":["Insufficient balance for the minimum order amount","餘額不足，無法達到最低下單金額"],
+ "最低金额":["Minimum amount","最低金額"],
+ "按当前价格及数量精度，最低下单金额":["Minimum order at current price and size precision","按目前價格及數量精度，最低下單金額"],
  "请在钱包中确认登录签名。":["Confirm the sign-in signature in your wallet.","請在錢包中確認登入簽名。"],
  "名义价值":["Notional value","名義價值"],
  "保证金币种":["Collateral token","保證金幣種"],

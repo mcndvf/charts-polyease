@@ -126,3 +126,23 @@ test('HIP-3 asset IDs preserve dex slots and delisted asset slots; orders, close
  const cap=tradeCapacity({user:account.address,coin:position.coin,markPx:'50',leverage:{type:'isolated',value:3},maxTradeSzs:['1','2'],availableToTrade:['100','100']},{account:account.address,coin:position.coin,slippage:.01})
  assert.deepEqual(cap.max,[49.26,98.52]);assert.throws(()=>checkOpenCapacity(cap,'long',50),/insufficient_balance/)
 })
+
+import {minimumOpenNotional,defaultOpenNotional} from '../public/hl-exchange.mjs'
+test('SKHX actual price/size precision exposes executable minimum without silently increasing requested amount',()=>{
+ const account={address:long.account,name:null},coin='xyz:SKHX',asset={index:110022,coin,dex:'xyz',szDecimals:3},mark=777.91
+ const args={account,coin,asset,mark,side:'long'}
+ assert.throws(()=>planOpen({...args,notional:10}),/notional_too_small/)
+ const min=minimumOpenNotional(mark,3)
+ assert.equal(min,10.12)
+ assert.throws(()=>planOpen({...args,notional:10.11}),/notional_too_small/)
+ const intent=planOpen({...args,notional:min})
+ assert.equal(intent.summary.size,'0.013')
+ assert.ok(intent.summary.notional>=10&&intent.summary.notional<=min)
+ assert.equal(minimumOpenNotional(60000,5),10.2)
+ assert.equal(minimumOpenNotional(100,2),10)
+ assert.throws(()=>minimumOpenNotional(0,3),/invalid_size/)
+ assert.equal(defaultOpenNotional({minimum:min,max:[21.55,20]}),21.55)
+ assert.equal(defaultOpenNotional({minimum:min,max:[9,8]}),null)
+ assert.equal(defaultOpenNotional({minimum:min,max:[212,210]}),50)
+ assert.equal(defaultOpenNotional(null),null)
+})
