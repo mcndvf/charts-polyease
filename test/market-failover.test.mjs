@@ -47,3 +47,16 @@ test('unexpected null for an unrelated info request remains invalid',async()=>{
  assert.deepEqual(await(await r.request(DIRECT_INFO,opts)).json(),{BTC:'100'})
  assert.deepEqual(seen,[DIRECT_INFO,BACKUP_INFO])
 })
+test('shared background weight budget reserves capacity for user-initiated balance recheck',async()=>{
+ let now=1000,calls=0
+ const r=createInfoRotator({now:()=>now,backgroundLimit:40,tradeLimit:80,fetcher:async()=>{calls++;return Response.json({ok:true})}})
+ const query={...opts,body:JSON.stringify({type:'activeAssetData'})}
+ for(let i=0;i<2;i++)assert.equal((await r.request(DIRECT_INFO,query)).status,200)
+ const limited=await r.request(DIRECT_INFO,query)
+ assert.equal(limited.status,429);assert.equal(limited.headers.get('Retry-After'),'60');assert.equal(calls,2)
+ assert.equal((await r.request(DIRECT_INFO,query,{priority:true})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,query,{priority:true})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,query,{priority:true})).status,429)
+ assert.equal(calls,4);assert.equal(r.status()[0].failures,0)
+ now+=60001;assert.equal((await r.request(DIRECT_INFO,query)).status,200)
+})

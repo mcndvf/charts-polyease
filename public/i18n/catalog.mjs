@@ -1,5 +1,17 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "正在复核账户余额…":["Rechecking account balance…", "正在複核帳戶餘額…"],
+ "代理密钥授权":["Agent approval", "代理金鑰授權"],
+ "构建者费用授权":["Builder fee approval", "構建者費用授權"],
+ "余额复核":["Balance recheck", "餘額複核"],
+ "订单发送":["Order submission", "訂單送出"],
+ "交易所请求限流（HTTP 429）":["Exchange rate limit (HTTP 429)", "交易所請求限流（HTTP 429）"],
+ "请先核对成交记录，勿重复提交。":["Check fills before submitting another order.", "請先核對成交紀錄，勿重複提交。"],
+ "订单尚未发送。":["Order has not been sent.", "訂單尚未送出。"],
+ "后可重试":["until retry", "後可重試"],
+ "可重新确认":["You may confirm again", "可重新確認"],
+ "重新确认":["Confirm again", "重新確認"],
+
  "余额不足，无法达到最低下单金额":["Insufficient balance for the minimum order amount","餘額不足，無法達到最低下單金額"],
  "最低金额":["Minimum amount","最低金額"],
  "按当前价格及数量精度，最低下单金额":["Minimum order at current price and size precision","按目前價格及數量精度，最低下單金額"],

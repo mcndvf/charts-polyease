@@ -377,12 +377,12 @@ function notice(message, error = false) {
   $('status').classList.toggle('error', error)
 }
 
-async function api(body, bypass=false) {
+async function api(body, bypass=false,priority=false) {
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-  },fetch,{bypass})
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  },fetch,{bypass,priority})
+  if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');throw e}
   const raw=await response.json()
   if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(response),enumerable:false})
   return raw
@@ -3092,7 +3092,7 @@ const accountHub=mountAccountHub({
  reviewTrade:({coin,period,t,id})=>{const lead=(intervals[period]??3600000)*30;applyDeepLink({coin,period,t:Math.max(1e11,t-lead),ref:'trade',id,view:'trigger'})},
  openCoin:coin=>{if(known.has(coin)){state.panes[active].coin=coin;render()}},
  getSigner:()=>personalConnection?.signer?.()??null,
- api:(body,bypass)=>api(body,bypass),
+ api:(body,bypass,priority)=>api(body,bypass,priority),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
  previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()},

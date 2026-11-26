@@ -6,14 +6,20 @@ export const BACKUP_INFO='https://api-ui.hyperliquid.xyz/info',BACKUP_WS='wss://
 export const INFO_ENDPOINTS=Object.freeze([DIRECT_INFO,BACKUP_INFO]),WS_ENDPOINTS=Object.freeze([DIRECT_WS,BACKUP_WS])
 // Read-only /info transport: sticky healthy route, bounded attempts, cooldown
 // and automatic recovery. No exchange action or signed payload is replayed.
-export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000}={}){
- const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0
+// All reads in this tab share a weighted minute budget; reserve headroom for
+// user-initiated trade validation and exchange actions. Hosts may share limits.
+const lightInfo=new Set(['l2Book','allMids','clearinghouseState','orderStatus','spotClearinghouseState','exchangeStatus'])
+const itemWeighted=new Set(['recentTrades','historicalOrders','userFills','userFillsByTime','fundingHistory','userFunding','nonUserFundingUpdates','twapHistory','userTwapSliceFills','userTwapSliceFillsByTime','delegatorHistory','delegatorRewards','validatorStats'])
+const baseWeight=q=>lightInfo.has(q.type)?2:q.type==='userRole'?60:20
+export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100}={}){
+ const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0,spent=[]
+ const limitedResponse=(until)=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000)))}})
  const fail=(i,status,retryAfter=0)=>{
   const h=health[i];h.failures++;h.status=status
   h.until=now()+Math.max(retryAfter,Math.min(300000,(status===429?60000:15000)*2**Math.min(4,h.failures-1)))
   if(preferred===i)preferred=(i+1)%endpoints.length
  }
- async function request(url,opts){
+ async function request(url,opts,{priority=false}={}){
   if(!INFO_ENDPOINTS.includes(url)||opts?.method!=='POST'||opts.credentials==='include'||new Headers(opts.headers).has('authorization'))return fetcher(url,opts)
   let q;try{q=JSON.parse(opts.body)}catch{return fetcher(url,opts)}
   if(typeof q?.type!=='string'||q.action||q.signature)return fetcher(url,opts)
@@ -24,6 +30,11 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
   for(const i of order){
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
+   spent=spent.filter(x=>x.at>now()-60000)
+   const weight=baseWeight(q),total=spent.reduce((n,x)=>n+x.weight,0),background=spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
+   const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
+   if(total+weight>(priority?tradeLimit:tradeLimit-reserve)||!priority&&background+weight>backgroundLimit)return limitedResponse((spent[0]?.at??now())+60000)
+   const debit={at:now(),weight,priority};spent.push(debit)
    const probe=health[i].failures>0;if(probe)probing.add(i)
    try{
     const signal=opts.signal?AbortSignal.any([opts.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)
@@ -31,6 +42,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     if(r.ok){
      // A proxy returning HTML or a JSON-RPC error is not a valid HyperCore response.
      const data=await r.clone().json()
+     if(Array.isArray(data))debit.weight+=q.type==='candleSnapshot'?Math.ceil(data.length/60):itemWeighted.has(q.type)?Math.ceil(data.length/20):0
      // Hyperliquid documents/returns JSON null for a wallet without subaccounts.
      // Preserve that successful read; it is not a transport outage.
      const validNull=data===null&&q.type==='subAccounts'
@@ -42,19 +54,20 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     fail(i,r.status,Number.isFinite(retry)?retry:0)
    }catch(e){if(opts.signal?.aborted)throw opts.signal.reason;fail(i,503)}finally{if(probe)probing.delete(i)}
   }
+  const limited=health.filter(h=>h.until>now()&&h.status===429)
+  if(limited.length)return limitedResponse(Math.min(...health.filter(h=>h.until>now()).map(h=>h.until)))
   if(last)return last
-  const limited=health.some(h=>h.until>now()&&h.status===429)
-  return new Response(JSON.stringify({error:'market_endpoint_unavailable'}),{status:limited?429:503,headers:{'Content-Type':'application/json'}})
+  return new Response(JSON.stringify({error:'market_endpoint_unavailable'}),{status:503,headers:{'Content-Type':'application/json'}})
  }
  return {request,status:()=>health.map((h,i)=>({endpoint:endpoints[i],...h,preferred:i===preferred}))}
 }
 let infoRotator
-export function infoFetch(url,options,fetcher=fetch){
+export function infoFetch(url,options,fetcher=fetch,config){
  // Injected fetchers (tests or separately authorized internal relays) retain
  // their contract and are never bypassed by the browser's endpoint pool.
  if(fetcher!==globalThis.fetch)return fetcher(url,options)
  infoRotator??=createInfoRotator({fetcher})
- return infoRotator.request(url,options)
+ return infoRotator.request(url,options,config)
 }
 const direct=Object.freeze({mode:'direct',info:DIRECT_INFO,ws:DIRECT_WS})
 const local=Object.freeze({...direct,mode:'local-cache'})
@@ -141,9 +154,9 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
 }
 let cache
 export function marketFetch(url,options,fetcher=fetch,config){
- if(typeof window==='undefined')return infoFetch(url,options,fetcher)
+ if(typeof window==='undefined')return infoFetch(url,options,fetcher,config)
  if(!cache){let storage,locks;try{storage=globalThis.caches}catch{}try{locks=navigator.locks}catch{}cache=createLocalMarketCache({storage,locks,origin:location.origin})}
- return cache.request(url,options,(u,o)=>infoFetch(u,o,fetcher),config)
+ return cache.request(url,options,(u,o)=>infoFetch(u,o,fetcher,config),config)
 }
 export function sourceObservedAt(response,receivedAt=Date.now()){
  const raw=response.headers?.get('X-Market-Observed-At'),t=Number(raw)

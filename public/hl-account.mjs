@@ -164,7 +164,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   publish();if(master){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
- return {setWallet,close:()=>setWallet(null),refresh({funding=true}={}){for(const a of accounts.values()){a.at=0;a.ordersAt=0}if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {setWallet,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;if(orders)a.ordersAt=0}if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,catalogError,discoveryPending:!!master&&!catalogAt,

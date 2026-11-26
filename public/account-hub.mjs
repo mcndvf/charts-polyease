@@ -200,27 +200,34 @@ export function mountAccountHub(deps){
  async function resolveBuilder(user){
   if(!builderConfig)return {builder:null,needsApproval:false}
   try{
-   if(builderEquity===null){const st=await api({type:'clearinghouseState',user:builderConfig.b});builderEquity=Number(st?.marginSummary?.accountValue)||0}
-   const approvedMax=await api({type:'maxBuilderFee',user,builder:builderConfig.b})
+   if(builderEquity===null){const st=await api({type:'clearinghouseState',user:builderConfig.b},true,true);builderEquity=Number(st?.marginSummary?.accountValue)||0}
+   const approvedMax=await api({type:'maxBuilderFee',user,builder:builderConfig.b},true,true)
    const u=builderUsable({builder:builderConfig,builderEquity,approvedMax})
    if(!u.use){track('builder_skipped');return {builder:null,needsApproval:false}}
    return {builder:builderConfig,needsApproval:u.needsApproval}
   }catch{return {builder:null,needsApproval:false}}
  }
  let executing=false
- const dexAssets=new Map(),dexJobs=new Map()
- async function marketAssets(coin,force=false){
+ const dexAssets=new Map(),dexJobs=new Map();let dexCatalog=null,dexCatalogJob=null
+ async function marketAssets(coin,force=false,priority=false){
   if(!isPerpTradeCoin(coin))throw Error('asset_unavailable')
   const dex=perpDexOf(coin),cached=dexAssets.get(dex)
   if(!force&&cached&&Date.now()-cached.at<300000)return cached
   if(dexJobs.has(dex))return dexJobs.get(dex)
   const job=(async()=>{
-   const idx=dex?perpDexIndex(await api({type:'perpDexs'},true),dex):0
-   const meta=await api({type:'meta',...(dex?{dex}:{})},true)
+   let idx=0
+   if(dex){
+    if(!dexCatalog||Date.now()-dexCatalog.at>=300000){
+     dexCatalogJob??=api({type:'perpDexs'},true,priority).then(rows=>(dexCatalog={rows,at:Date.now()})).finally(()=>{dexCatalogJob=null})
+     await dexCatalogJob
+    }
+    idx=perpDexIndex(dexCatalog.rows,dex)
+   }
+   const meta=await api({type:'meta',...(dex?{dex}:{})},true,priority)
    const assets=assetsFromMeta(meta,{dex,dexIndex:idx})
    let collateral='USDC'
    if(dex&&meta.collateralToken!==0){
-    const spot=await api({type:'spotMeta'},true),token=spot?.tokens?.find(t=>t.index===meta.collateralToken)
+    const spot=await api({type:'spotMeta'},true,priority),token=spot?.tokens?.find(t=>t.index===meta.collateralToken)
     if(typeof token?.name!=='string'||!token.name)throw Error('asset_unavailable')
     collateral=token.name
    }
@@ -228,14 +235,14 @@ export function mountAccountHub(deps){
   })().finally(()=>dexJobs.delete(dex))
   dexJobs.set(dex,job);return job
  }
- async function resolveAsset(coin,force=false){
-  const m=await marketAssets(coin,force)
+ async function resolveAsset(coin,force=false,priority=false){
+  const m=await marketAssets(coin,force,priority)
   if(!Object.hasOwn(m.assets,coin))throw Error('asset_unavailable')
   return {...m.assets[coin],collateral:m.collateral}
  }
- async function capacity(account,coin,slippage){
-  const asset=await resolveAsset(coin)
-  const cap=tradeCapacity(await api({type:'activeAssetData',user:account,coin},true),{account,coin,slippage})
+ async function capacity(account,coin,slippage,priority=false){
+  const asset=await resolveAsset(coin,false,priority)
+  const cap=tradeCapacity(await api({type:'activeAssetData',user:account,coin},true,priority),{account,coin,slippage})
   return {...cap,minimum:minimumOpenNotional(cap.mark,asset.szDecimals),collateral:asset.collateral}
  }
  function currentAccount(address){return accountFeed.accounts().find(a=>sameAddress(a.address,address))}
@@ -249,12 +256,12 @@ export function mountAccountHub(deps){
    const signer=await signerAvailable();if(!signer)throw Error(t('请先登录钱包，才能在图上执行'))
    const address=kind==='open'?subject.account?.address:subject.account
    assertSession(signer,address)
-   const asset=await resolveAsset(subject.coin,true)
+   const asset=await resolveAsset(subject.coin,false,true)
    const fee=kind==='cancel'?{builder:null,needsApproval:false}:await resolveBuilder(signer.address)
    let intent,cap,requested
    if(kind==='open'){
     const account=currentAccount(address)
-    cap=await capacity(address,subject.coin,subject.slippage)
+    cap=await capacity(address,subject.coin,subject.slippage,true)
     requested=subject.minimumMode===true?cap.minimum:subject.notional
     // A dynamic minimum is an explicit selection. If it has risen since the
     // click, show the updated order for confirmation even in one-click mode.
@@ -265,7 +272,7 @@ export function mountAccountHub(deps){
     checkOpenCapacity(cap,subject.side,requested,intent)
     intent.capacity={requested,side:subject.side,slippage:subject.slippage,max:cap.max[subject.side==='long'?0:1]}
    }else{
-    const dex=perpDexOf(subject.coin),mark=kind==='cancel'?null:Number((await api({type:'allMids',...(dex?{dex}:{})},true))?.[subject.coin])
+    const dex=perpDexOf(subject.coin),mark=kind==='cancel'?null:Number((await api({type:'allMids',...(dex?{dex}:{})},true,true))?.[subject.coin])
     if(kind==='close'){
      const p=accountFeed.positions(subject.coin).find(x=>sameAddress(x.account,address)&&x.dex===subject.dex)
      if(!p||p.size*subject.size<=0)throw Error('no_position')
@@ -281,7 +288,7 @@ export function mountAccountHub(deps){
     await sendIntent(intent,signer,()=>{},false);return true
    }
    await confirmIntent(intent,signer);return true
-  }catch(e){if(quick){const msg=errorText(t,e);deps.quickNotice?.(msg,true);onNotice?.(msg,true)}else if(onNotice)onNotice(errorText(t,e),true);else say(errorText(t,e),true);return false}
+  }catch(e){if(quick){const msg=isRateLimit(e)?stageLabel(e.tradeStage)+' · '+t('交易所请求限流（HTTP 429）')+' · '+(e.tradeStage==='order'?t('请先核对成交记录，勿重复提交。'):t('订单尚未发送。')):errorText(t,e);deps.quickNotice?.(msg,true);onNotice?.(msg,true)}else if(onNotice)onNotice(errorText(t,e),true);else say(errorText(t,e),true);return false}
   finally{executing=false;deps.quickUpdate?.()}
  }
  const sameAddress=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
@@ -324,58 +331,71 @@ export function mountAccountHub(deps){
   return out
  }
  // After a successful send: say what the exchange reported, then refresh quickly until the account reflects it.
+ const settlementTimers=new Map()
  function settle(intent,res){
   const s=intent.summary,f=res.statuses.find(x=>x?.filled)?.filled,rest=res.statuses.find(x=>x?.resting)
   const head={open:t('开仓'),close:t('平仓'),tpsl:t('止盈止损'),cancel:t('撤单')}[s.kind]??''
   say(f?head+' · '+t('已成交')+' '+f.totalSz+' @ '+f.avgPx+' · '+t('正在同步账户…'):rest?head+' · '+t('已挂单')+' · '+t('正在同步账户…'):head+' · '+t('已提交')+' · '+t('正在同步账户…'))
   if(s.kind==='close'||s.kind==='open'){tab='overview';orderView=null}
-  const before=JSON.stringify(accountFeed.positions(s.coin).map(p=>p.size))+accountFeed.orders().length
-  let n=0
-  const tick=()=>{accountFeed.refresh({funding:false});n++
-   setTimeout(()=>{const now=JSON.stringify(accountFeed.positions(s.coin).map(p=>p.size))+accountFeed.orders().length
-    if(now!==before||n>=5){message=message.replace(' · '+t('正在同步账户…'),' · '+(now!==before?t('账户已更新'):t('请稍后刷新确认')));render();return}
-    tick()},n<2?1200:2500)}
-  tick()
+  const owner=accountFeed.master,key=s.account,previous=settlementTimers.get(key)
+  if(previous)clearTimeout(previous.timer)
+  const snapshot=()=>JSON.stringify(accountFeed.positions(s.coin).filter(p=>sameAddress(p.account,key)).map(p=>p.size))+accountFeed.orders().filter(o=>sameAddress(o.account,key)).length
+  const before=snapshot(),job={timer:null};settlementTimers.set(key,job)
+  // One immediate targeted refresh; subsequent updates use the regular account
+  // feed. Do not start five overlapping forced polls for each consecutive trade.
+  accountFeed.refresh({funding:false,account:key,orders:s.kind==='cancel'||s.kind==='tpsl'||!!rest||!!s.tp||!!s.sl})
+  job.timer=setTimeout(()=>{if(settlementTimers.get(key)!==job)return
+   settlementTimers.delete(key);if(accountFeed.master!==owner)return
+   message=message.replace(' · '+t('正在同步账户…'),' · '+(snapshot()!==before?t('账户已更新'):t('请稍后刷新确认')));render()
+  },2500)
  }
  async function sendIntent(intent,signer,status,allowApproval){
   const address=intent.summary.account
   assertSession(signer,address)
+  let stage='agent'
+  try{
   const session=await deps.exchangeSession(signer)
   if(!session.ready){
    if(!allowApproval)throw Error('agent_not_approved')
    status(t('请在钱包中批准一个临时代理密钥（仅用于本次交易，不转移资金）…'));await session.approveAgent()
   }
+  stage='builder'
   if(intent.summary.builder&&intent.needsBuilderApproval){
    if(!allowApproval)throw Error('confirmation_required')
    status(t('请在钱包中批准构建者费用上限…'))
-   let ok=false;try{const r=await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});ok=!r||r.status==='ok'}catch(err){if(err?.code===4001||/reject|denied/i.test(String(err?.message)))throw err}
-   if(ok)track('builder_approved');else{track('builder_rejected');builderEquity=0;const {builder:_x,...rest}=intent.action;intent={...intent,action:rest,summary:{...intent.summary,builder:null}};status(t('构建者费用暂不可用，本单不收取界面费用。'))}
+   let ok=false;try{const r=await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});ok=!r||r.status==='ok'}catch(err){if(isRateLimit(err)||err?.code===4001||/reject|denied/i.test(String(err?.message)))throw err}
+   if(ok){intent.needsBuilderApproval=false;track('builder_approved')}else{track('builder_rejected');builderEquity=0;const {builder:_x,...rest}=intent.action;intent={...intent,action:rest,summary:{...intent.summary,builder:null}};status(t('构建者费用暂不可用，本单不收取界面费用。'))}
   }
   async function recheck(){
    assertSession(signer,address)
    if(intent.capacity){
-    const c=intent.capacity,cap=await capacity(address,intent.summary.coin,c.slippage)
+    const c=intent.capacity,cap=await capacity(address,intent.summary.coin,c.slippage,true)
     checkOpenCapacity(cap,c.side,c.requested,intent)
    }
    if(['close','tpsl'].includes(intent.summary.kind)){
-    const dex=perpDexOf(intent.summary.coin),fresh=await api({type:'clearinghouseState',user:address,...(dex?{dex}:{})},true)
+    const dex=perpDexOf(intent.summary.coin),fresh=await api({type:'clearinghouseState',user:address,...(dex?{dex}:{})},true,true)
     const size=Number(fresh?.assetPositions?.find(x=>x.position?.coin===intent.summary.coin)?.position?.szi)
     if(!Number.isFinite(size)||size===0||(size>0?'long':'short')!==intent.summary.side||intent.summary.kind==='close'&&Math.abs(size)<Number(intent.summary.size))throw Error('no_position')
    }
    assertSession(signer,address)
   }
-  status(t('正在发送…'))
+  stage='recheck';status(t('正在复核账户余额…'))
   await recheck()
   const client=await session.client();assertSession(signer,address)
+  stage='order';status(t('正在发送…'))
   let res=await executeIntent(intent,client,{confirmed:true})
   if(!res.ok&&intent.action.builder&&res.errors.some(e=>/builder/i.test(e))&&res.statuses.every(x=>x&&typeof x==='object'&&'error' in x)){
    track('builder_rejected');builderEquity=0;const {builder:_b,...rest}=intent.action
-   await recheck();res=await executeIntent({...intent,action:rest},client,{confirmed:true})
+   stage='recheck';await recheck();stage='order';res=await executeIntent({...intent,action:rest},client,{confirmed:true})
   }
   track(res.ok?'exec_ok':'exec_fail')
   if(!res.ok)throw Error(res.errors.join('; '))
   settle(intent,res);deps.quickNotice?.(message)
+  }catch(e){e.tradeStage=stage;throw e}
  }
+ function isRateLimit(e){return e?.status===429||e?.response?.status===429||/^(?:HTTP )?429(?:\b|$)/.test(String(e?.message))}
+ function rateDelay(e){const raw=e.retryAfter??e.response?.headers?.get('Retry-After');const n=Number(raw);return Math.max(1,raw&&Number.isFinite(n)?n:raw&&Number.isFinite(Date.parse(raw))?Math.ceil((Date.parse(raw)-Date.now())/1000):60)}
+ function stageLabel(stage){return t(({agent:'代理密钥授权',builder:'构建者费用授权',recheck:'余额复核',order:'订单发送'})[stage]??'下单')}
  function confirmIntent(intent,signer){
   return new Promise(resolve=>{
    const lines=localLines(intent)
@@ -385,14 +405,27 @@ export function mountAccountHub(deps){
    const go=h('button',{type:'button'},t('确认并签名发送')),cancel=h('button',{type:'button',onclick:()=>d.close()},t('取消'))
    d.append(h('h3',{},t('请核对后确认')),h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
     h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),status,h('div',{class:'hub-actions'},go,cancel))
+   let cooldownTimer=null,inFlight=false
    go.onclick=async()=>{
-    go.disabled=true;cancel.disabled=true;status.textContent=t('正在处理…')
+    if(inFlight||go.disabled)return
+    inFlight=true;go.disabled=true;cancel.disabled=true;status.textContent=t('正在处理…')
     try{
      await sendIntent(intent,signer,text=>{status.textContent=text},true)
      d.close()
-    }catch(e){status.textContent=errorText(t,e)+causeText(e,signer);go.disabled=false;cancel.disabled=false;track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')}
+    }catch(e){
+     const stage=e.tradeStage;cancel.disabled=false
+     if(isRateLimit(e)){
+      const until=Date.now()+rateDelay(e)*1000
+      const tick=()=>{const left=Math.max(0,Math.ceil((until-Date.now())/1000))
+       status.textContent=stageLabel(stage)+' · '+t('交易所请求限流（HTTP 429）')+' · '+(stage==='order'?t('请先核对成交记录，勿重复提交。'):t('订单尚未发送。'))+(left?' · '+left+'s '+t('后可重试'):stage==='order'?'':' · '+t('可重新确认'))
+       if(!left){clearInterval(cooldownTimer);cooldownTimer=null;go.disabled=stage==='order';go.textContent=t('重新确认')}
+      }
+      tick();if(cooldownTimer===null&&until>Date.now())cooldownTimer=setInterval(tick,1000)
+     }else{status.textContent=stageLabel(stage)+' · '+errorText(t,e)+causeText(e,signer);go.disabled=false}
+     track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')
+    }finally{inFlight=false}
    }
-   d.oncancel=e=>{if(go.disabled)e.preventDefault()};d.onclose=()=>{d.remove();resolve()}
+   d.oncancel=e=>{if(inFlight)e.preventDefault()};d.onclose=()=>{clearInterval(cooldownTimer);d.remove();resolve()}
    document.body.append(d);d.showModal();track('exec_confirm_open')
   })
  }

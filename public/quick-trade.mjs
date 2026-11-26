@@ -131,7 +131,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   try{
    const ts=triggers.get(coin)??{}
    await execute(kind,kind==='open'?{account:a,coin,side,notional:p.amount,minimumMode:p.minimumMode,slippage:p.slippage,tp:ts.tp??null,sl:ts.sl??null}:{...pos,slippage:p.slippage},{quick:true,oneClick:armed,fraction,onNotice:(msg,error)=>feedback(v,msg,error)})
-  }finally{running=false;if(!v.feedback.classList.contains('error'))feedback(v);caps.clear();paintAll()}
+  }finally{running=false;if(!v.feedback.classList.contains('error'))feedback(v);if(wallet===a.address||accounts().some(x=>x.address===a.address))caps.delete(key(a,coin,p));paintAll()}
  }
  function mount(parent,coin,index){
   const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>e.stopPropagation());const line=el('div','quick-trade-line'),account=el('select','quick-account'),amount=el('select','quick-amount')
