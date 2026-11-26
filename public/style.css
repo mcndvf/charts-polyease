@@ -114,7 +114,19 @@ main{position:relative}
 .watchRow>.watch-quote{border-radius:3px;white-space:nowrap;color:var(--text)}
 .watch-quote[data-direction=up]{color:var(--market-up)}
 .watch-quote[data-direction=down]{color:var(--market-down)}
+#position-watch{border-bottom:1px solid var(--line)}
+#position-watch-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.position-watch-row>button.position-watch-symbol{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;opacity:1}
+.position-watch-info{min-width:0;flex:1;display:grid;gap:2px}
+.position-watch-info strong,.position-watch-account{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.position-watch-row .position-watch-detail[data-side=long]{color:var(--reward)}
+.position-watch-row .position-watch-detail[data-side=short]{color:var(--risk)}
+.position-watch-pnl{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
+.position-watch-pnl[data-direction=profit]{color:var(--reward)}
+.position-watch-pnl[data-direction=loss]{color:var(--risk)}
+.position-watch-status{font-size:11px;color:var(--muted);padding:10px;margin:0}
 .watchRow>button:last-child{opacity:.4}
+.watchRow>button.position-watch-symbol:last-child{opacity:1}
 .watchRow:hover>button:last-child,.watchRow:focus-within>button:last-child{opacity:1}
 .info{border-top:1px solid var(--line);padding:12px}
 .info>b{font-size:13px;display:block;margin-bottom:10px}

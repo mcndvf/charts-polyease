@@ -31,9 +31,9 @@
   <meta name="apple-mobile-web-app-title" content="Charts 图表">
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
-  <link rel="stylesheet" href="/style.css?v=watch-tick-1">
+  <link rel="stylesheet" href="/style.css?v=position-watch-1">
   <script src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=f6f8e9e7e154a5659793"></script>
+  <script type="module" src="/workspace.bundle.js?v=e41dc6f7c0d82144959b"></script>
 </head>
 <body>
   <header>
@@ -83,6 +83,12 @@
       <section id="charts" aria-label="蜡烛图"></section>
       <div id="chart-context" role="menu" aria-label="图表右键菜单" hidden></div><div id="chart-welcome" class="chart-welcome"><div><span class="welcome-kicker">POLYEASE CHARTS</span><h2>从一张图开始</h2><p>连接真实行情，选择市场和周期，即可添加指标或在图上绘制趋势线。</p><button id="welcome-connect" class="primary" disabled>查看实时行情</button><button id="welcome-tools" disabled>浏览图表工具</button><small>浏览器直接连接交易所，无需账户或钱包。</small><button type="button" class="ios-install-entry ios-install-welcome" id="ios-install-welcome" hidden><img src="/apple-touch-icon.png?release=4f1a8e4" alt="" width="38" height="38"><span><b id="ios-install-welcome-label">添加到主屏幕</b><small id="ios-install-benefit">像 App 一样打开，无需输入网址</small></span><span aria-hidden="true">＋</span></button></div></div>
       <aside class="watch">
+        <section id="position-watch" aria-labelledby="position-watch-title" hidden>
+          <div class="watchHead"><b id="position-watch-title">当前持仓</b><span id="position-watch-count"></span></div>
+          <div class="tableHead"><span>标的 / 场所</span><span>未实现盈亏</span></div>
+          <div id="position-watch-list"></div>
+          <p id="position-watch-status" class="position-watch-status" hidden></p>
+        </section>
         <div class="watchHead">
           <b>自选列表</b><button id="add" aria-label="添加自选标的" title="添加自选标的">＋</button><button id="import">导入</button>
           <input type="file" id="file" accept=".csv,.txt" hidden>

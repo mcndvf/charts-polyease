@@ -192,7 +192,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove()}scheduleWalletMarkers(m)}if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -461,6 +461,48 @@ function sendSharedWatch(){
  const coins=[...new Set(state.watch)].sort(),key=JSON.stringify(coins)
  if(key!==sharedWatchKey){const message=JSON.stringify({method:'watch',coins});socket.send(coins.length<=500&&new TextEncoder().encode(message).length<=4096?message:JSON.stringify({method:'watch',coins:null}));sharedWatchKey=key}
 }
+// The sidebar shows the signed-in wallet's positions only, never a preview wallet.
+function renderPositionWatch(){
+ const panel=$('position-watch'),list=$('position-watch-list'),status=$('position-watch-status')
+ if(!sessionAddress||previewAddr||!accountFeed.active||accountFeed.master!==sessionAddress.toLowerCase()){
+  panel.hidden=true;list.replaceChildren();$('position-watch-count').textContent='';return
+ }
+ panel.hidden=false
+ const positions=accountFeed.positions(),snapshot=accountFeed.status()
+ setText($('position-watch-count'),String(positions.length))
+ const prior=new Map([...list.children].map(row=>[row.dataset.positionKey,row])),next=[]
+ for(const p of positions){
+  const key=JSON.stringify([p.account,p.dex,p.coin]),row=prior.get(key)??document.createElement('div')
+  if(!prior.has(key)){
+   row.className='watchRow position-watch-row';row.dataset.positionKey=key;row.dataset.coin=p.coin
+   const button=document.createElement('button');button.type='button';button.className='watch-symbol position-watch-symbol'
+   const info=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small'),account=document.createElement('small')
+   info.className='position-watch-info';detail.className='position-watch-detail';account.className='position-watch-account'
+   info.append(name,detail,account)
+   const pnl=document.createElement('span');pnl.className='position-watch-pnl';pnl.title=uiText('未实现盈亏')
+   button.append(info,pnl);row.append(button)
+   button.onclick=()=>{
+    if(!sessionAddress||previewAddr||!accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex))return
+    known.add(p.coin);recordMarket(p.coin)
+    // Position shortcuts deliberately target only the selected pane, even if
+    // watchlist symbol synchronization is enabled for the surrounding group.
+    if(state.panes[active].coin!==p.coin){state.panes[active].coin=p.coin;render()}
+    if(!connected)void ensureMarketConnection()
+   }
+  }
+  const button=row.firstChild,[info,pnl]=button.children,[name,detail,account]=info.children
+  const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
+  setText(name,marketDisplay(p.coin));setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size)));detail.dataset.side=side
+  setText(account,accountName);account.title=accountName
+  setText(pnl,Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
+  pnl.dataset.direction=p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
+  const selected=state.panes[active]?.coin===p.coin;row.classList.toggle('selected-watch',selected);button.setAttribute('aria-current',String(selected))
+  next.push(row)
+ }
+ if(next.length!==list.children.length||next.some((row,i)=>row!==list.children[i]))list.replaceChildren(...next)
+ const message=snapshot.errors||snapshot.catalogError?uiText('部分账户读取失败，稍后重试'):snapshot.discoveryPending||snapshot.ready<snapshot.accounts?uiText('同步中…'):positions.length?'':uiText('当前无持仓')
+ setText(status,message);status.hidden=!message
+}
 function watchRender() {
   sendSharedWatch()
   subscriptions()
@@ -492,7 +534,7 @@ function watchRender() {
     row.onclick = () => changeCoin(coin)
     watch.append(row)
   }
-  refreshWatchQuotes();workspaceUX?.update()
+  refreshWatchQuotes();renderPositionWatch();workspaceUX?.update()
 }
 
 function clearMobileReadout(m){if(!m)return;m.mobileReading=false;if(m.readout)m.readout.hidden=true}
@@ -3011,7 +3053,7 @@ const accountHub=mountAccountHub({
  api:body=>api(body),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
- previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);accountHubUpdate()},
+ previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);renderPositionWatch();accountHubUpdate()},
  previewState:()=>previewAddr,
  archive:{enabled:()=>archiveEnabled(),set:on=>setArchiveEnabled(on),clear:()=>fillArchive.clear()},
  track:name=>{try{recordGrowth?.(name)}catch{}}
