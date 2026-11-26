@@ -465,3 +465,13 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 独立 MIT 执行器新增 line/box/label 对象构造、相邻有限 setter/delete 操作与数量上限，保留实际输入 bar_index 锚点；支持同类 plot/hline 句柄间静态颜色 fill，以及持久 table 在 barstate.islast 单块内设置字面量文本、颜色和合并单元格（最多4表，每表8×8）。工作区实际 Canvas 绘制并保留原数值曲线；新增 renderer 模块加入本地静态文件白名单，重新构建主图、Pine 页面与隔离 Worker。支持高级单仓策略的 strategy.cancel(id)/cancel_all() 对未成交 entry/exit 挂单取消，不回溯已发生的成交，不改原成交时间与价格模型。仍非完整绘图生命周期、动态文本/坐标类型/任意引用或多仓条件订单撮合；不声明 TradingView 外部逐值等价，不发送真实订单。
 
 复验：Mac 全量392/392、MIT专项38/38；v5/v6 绘图记录、数量上限、表格合并、挂单取消及原功能通过。实际 Chromium 本地工作区使用模拟OHLCV和公网同构MIT Worker，五类绘图进入真实 Canvas 调用（label=3、table=1、line=3、box=3、fill=138），无页面JS异常；未登录账户请求401及另一个404控制台记录不计为全部页面资源验收。首次测试发现新 renderer 模块未在本地静态文件白名单，已修复并重新验证。证据 /tmp/charts-pine-draw-all.log、/tmp/charts-mit-draw-workspace.log。未部署；不关闭完整Pine验收门。原用户V2文档工作树修改保留。
+
+### 2026-11-25 — Pine 剩余领域集中实施（本地候选，PARTIAL PASS）
+
+同一批次覆盖原剩余领域：连续声明的联合数值状态及块级局部绑定、复合赋值、已结束bar的varip历史语义；float/int/bool/string数组及矩阵/Map受限标量类型、连续数组/对象别名与只读函数引用、动态int/string Map键；可变持久自定义记录与连续字段更新；条件创建/更新绘图、动态文字、动态颜色、hex、已观察时间坐标、延长线、柱图/圆点、已有五类图形；版本固定用户提供Pine源码库（纯函数、显式导出、标量参数、传递依赖、循环/缺失拒绝，不抓取私有库）；高级策略增加多仓位条件入场、stop-limit两阶段、独立bracket、取消、入场后数值绘图及库/外部数值信号，保留原单仓与市价模拟路径；支持脚本前置许可注释、标准位置声明及条件runtime.error。没有改真实交易、钱包、提醒或行情授权。全部 Worker 保留16,384字符主脚本、2,000根/组、512KiB总数据、5秒限制，无网络与生成JS执行；库源码最多8个、总32KiB。
+
+主图由用户浏览器原有getHistory/本地缓存及WebSocket订阅获取已知Hyperliquid原生标的明确依赖（最多4组/脚本，现有支持周期、同级/更高周期），动态选择只限静态可枚举来源；闭合外部bar变化触发重算，形成中外部bar不进入计算。不增加服务器行情再分发。Pine库源码包通过现有工作区schema保存、用户提供的明确版本，不自动下载。更新现有三语Pine能力说明，共享翻译生成包更新属于构建产物，无其他页面业务改动。
+
+复验：Mac npm test 401/401，MIT专项46/46（均0失败/0跳过）；Chromium实际工作区脚本 tools/acceptance/pine-workspace-compat-browser.cjs 在受控BTC/ETH数据及公网同构MIT Worker下验证外部snapshot、独立订阅、单独ETH已收盘推送触发数值2400、形成中数据不污染、库调用、五类Canvas绘制与动态柱图及颜色模型。无页面JS异常；未登录401与另一404控制台日志不作为全站资源验收。固定依赖自带原始12个Pine样例直接执行10个；2个明确拒绝：ict-killzones.pine（36,788字节，超过原16,384字符输入界限），library-import-unused.pine（缺少明确版本user/lib/1源码）。原始样例执行通过不是独立TradingView逐值等价，未声称覆盖社区全量。证据 /tmp/charts-pine-final-all.log、/tmp/charts-pine-final-browser.log、/tmp/charts-pine-final-corpus.log。
+
+完整兼容尚未关闭：任意嵌套引用/集合、完整对象与库类型/方法/生命周期、varip真实tick回滚、全部绘图样式和时间锚点、全市场/低周期/动态请求、并发订单/OCA/风险/强平/任意intrabar撮合、任意大/复杂社区脚本及合法外部逐值验收。上述边界仍是原Pine范围未完成部分，而非新增验收标准。未部署、未宣布完整实现；保留用户原V2文档未提交改动。

@@ -1,0 +1,71 @@
+const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),{pathToFileURL}=require('node:url')
+;(async()=>{
+ const root=require('node:path').resolve(__dirname,'../..')
+ const {startAccounts}=await import(pathToFileURL(root+'/services/accounts/server.mjs'))
+ const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
+ const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
+ try{
+  const p=await b.newPage({viewport:{width:1440,height:900}}),errors=[],snapshotCoins=[],subscriptions=[];let stream,latestEth
+  p.on('pageerror',e=>{errors.push(e.message);console.error('PAGEERROR',e.stack)});p.on('console',m=>{if(m.type()==='error')console.error('CONSOLE',m.text())});p.on('requestfailed',r=>console.error('FAILED',r.url(),r.failure()))
+  await p.addInitScript(()=>{
+   window.__paint={label:0,table:0,line:0,box:0,fill:0}
+   for(const method of ['fillText','stroke','strokeRect','fill']){
+    const old=CanvasRenderingContext2D.prototype[method]
+    CanvasRenderingContext2D.prototype[method]=function(...args){
+     if(method==='fillText'&&args[0]==='PINE_LABEL_TEST')window.__paint.label++
+     if(method==='fillText'&&args[0]==='PINE_TABLE_TEST')window.__paint.table++
+     if(method==='stroke'&&this.strokeStyle.toLowerCase()==='#ff9800')window.__paint.line++
+     if(method==='strokeRect'&&this.strokeStyle.toLowerCase()==='#9c27b0')window.__paint.box++
+     if(method==='fill'&&this.fillStyle.includes('33, 150, 243'))window.__paint.fill++
+     return old.apply(this,args)
+    }
+   }
+  })
+  await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'}]}});if(!q.req)return r.fulfill({json:[]});snapshotCoins.push(q.req.coin);const ms=q.req.interval==='1m'?60000:3600000,start=Math.floor(Date.now()/ms)*ms-499*ms;const k=q.req.coin==='ETH'?2:1,rows=Array.from({length:500},(_,i)=>({s:q.req.coin,i:q.req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String((100+i)*k),h:String((104+i)*k),l:String((98+i)*k),c:String((102+i)*k),v:'10'}));if(q.req.coin==='ETH'){latestEth=rows.at(-2);return r.fulfill({json:rows.slice(0,-2)})}return r.fulfill({json:rows})})
+  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>{stream=ws;ws.onMessage(m=>{const q=JSON.parse(m);if(q.method==='subscribe')subscriptions.push(q.subscription)})})
+  // Force the public isolated MIT worker even on loopback.
+  await p.route('**/pine/runner.js',async r=>{const response=await r.fetch({url:origin+'/account/pine-mit-runner.js'});await r.fulfill({response})})
+  await p.route('**/vendor/klinecharts.min.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
+  await p.goto(origin);await p.locator('#welcome-connect').click({timeout:6000});await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('500 根'))
+  const script='//@version=6\nindicator("Drawing",overlay=true,max_lines_count=3,max_boxes_count=3,max_labels_count=3)\nln=line.new(bar_index-1,high,bar_index,low,color=color.orange)\nbox.new(bar_index-1,high,bar_index,low,border_color=color.purple)\nlabel.new(bar_index,high,"PINE_LABEL_TEST",color=color.red)\np=plot(close)\nq=plot(open)\nfill(p,q,color.new(color.blue,80))\nvar t=table.new(position.top_right,2,1)\nif barstate.islast\n    table.cell(t,0,0,"PINE_TABLE_TEST")\n    table.merge_cells(t,0,0,1,0)'
+  await p.locator('#pine-workspace').evaluate(e=>e.click());await p.locator('.pine-source-editor').fill(script);await p.locator('#confirm').click()
+  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));return [...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].some(v=>v.name.startsWith('PE_PINE_')&&v.extendData?.drawings?.length===10)},{},{timeout:15000})
+  await p.waitForFunction(()=>Object.values(window.__paint).every(v=>v>0),{},{timeout:10000})
+  assert.deepEqual(errors,[])
+  const script2='//@version=6\nindicator("External and library")\nimport owner/Math/1 as m\nplot(m.twice(request.security("ETH","60",close)),title="External")'
+  const libraries=[{id:'owner/Math/1',source:'//@version=6\nlibrary("Math")\nexport twice(float x) => x*2'}]
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('.pine-source-editor').fill(script2)
+  await p.getByRole('textbox',{name:'Pine library source pack (JSON)'}).fill(JSON.stringify(libraries))
+  await p.locator('#dialogBody input[type=checkbox]').check()
+  await p.locator('#confirm').click()
+  const value=()=>p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const v=[...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.name.startsWith('PE_PINE_')&&v.extendData?.plots?.[0]?.title==='External');return v?.extendData?.plots?.[0]?.points?.at(-1)?.value})
+  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const v=[...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.name.startsWith('PE_PINE_')&&v.extendData?.plots?.[0]?.title==='External');return v?.extendData?.plots?.[0]?.points?.some(p=>Number.isFinite(p.value))},{},{timeout:15000})
+  assert.ok(snapshotCoins.includes('ETH'),JSON.stringify(snapshotCoins))
+  assert.ok(subscriptions.some(x=>x.type==='candle'&&x.coin==='ETH'),JSON.stringify(subscriptions))
+  const expected=Number(latestEth.c)*2
+  assert.equal(await value(),null)
+  stream.send(JSON.stringify({channel:'candle',data:latestEth}))
+  for(let i=0;i<30&&await value()!==expected;i++)await p.waitForTimeout(200)
+  assert.equal(await value(),expected,'new elapsed ETH candle must refresh Pine without BTC tick')
+  const current={...latestEth,c:String(Number(latestEth.c)+1),h:String(Number(latestEth.h)+1)}
+  // Send an observed update to the already elapsed external candle, followed
+  // by a current bar. The application must not use a forming external value.
+  // Existing feed ignores older bars, so instead verify closed-history value
+  // remains unchanged when the forming bar updates.
+  const forming={...current,t:current.t+3600000,T:current.T+3600000,c:'5000',h:'5001'}
+  stream.send(JSON.stringify({channel:'candle',data:forming}))
+  await p.waitForTimeout(1300)
+  assert.equal(await value(),expected)
+  assert.deepEqual(errors,[])
+  const externalValue=await value()
+  const script3='//@version=6\nindicator("Dynamic visuals")\nplot(close-open,color=close>open?#00FF00:#FF0000,style=plot.style_histogram,title="Histogram")\nif close>open\n    label.new(bar_index,high,"PINE_DYNAMIC_"+str.tostring(close))'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('.pine-source-editor').fill(script3)
+  await p.getByRole('textbox',{name:'Pine library source pack (JSON)'}).fill('')
+  await p.locator('#confirm').click()
+  await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const v=[...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Histogram');return v?.figures?.[0]?.type==='bar'&&v?.result?.some(p=>p.pc0==='#00FF00')&&v?.extendData?.drawings?.some(d=>d.text.startsWith('PINE_DYNAMIC_'))},{},{timeout:15000})
+  assert.deepEqual(errors,[])
+  console.log('CHROMIUM_PINE_CONTEXT_LIBRARY_PASS',JSON.stringify({snapshotCoins,subscriptions:subscriptions.filter(x=>x.type==='candle'),value:externalValue,paint:await p.evaluate(()=>window.__paint)}))
+ }finally{await b.close();await new Promise(r=>server.close(r))}
+})().catch(e=>{console.error(e);process.exitCode=1})

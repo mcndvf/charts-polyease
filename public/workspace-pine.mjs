@@ -1,15 +1,17 @@
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {runInWorker} from './pine/client.mjs'
 import {drawPineVisuals} from './pine/drawings.mjs'
+import {validPineLibraries} from './pine/libraries.mjs'
 export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay']
 export function validPineSetting(s){
- return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto'].includes(k))&&
+ return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','libraries'].includes(k))&&
  typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=16384&&
+ (s.libraries===undefined||['indicator','advanced-strategy'].includes(s.mode)&&validPineLibraries(s.libraries))&&
  (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D'}
-export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false}){
+export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],libraries=[]}){
  const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
  const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-2000)
  if(!complete.length)throw Error(uiText('尚无已结束蜡烛'))
@@ -17,21 +19,23 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  let start=0
  for(let i=1;i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
  const suffix=complete.slice(start)
- const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume}))})
+ const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw'}).dataset))
+ const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
+ if(new TextEncoder().encode(dataset).length>524288)throw Error('Pine combined dataset exceeds 512 KiB')
  return {dataset,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:suffix.at(-1).timestamp+interval>now||!!suffix.at(-1).provisional}
 }
 export function alignPinePlots(rows,plots){
- const maps=plots.map(p=>new Map(p.points.filter(x=>Number.isSafeInteger(x.timestamp)&&Number.isFinite(x.value)).map(x=>[x.timestamp,x.value])))
- return rows.map(r=>Object.fromEntries(maps.flatMap((m,i)=>m.has(r.timestamp)?[['p'+i,m.get(r.timestamp)]]:[])))
+ const maps=plots.map(p=>new Map(p.points.filter(x=>Number.isSafeInteger(x.timestamp)&&Number.isFinite(x.value)).map(x=>[x.timestamp,x])))
+ return rows.map(r=>Object.fromEntries(maps.flatMap((m,i)=>{const p=m.get(r.timestamp);return p?[['p'+i,p.value],...(Object.hasOwn(p,'color')?[['pc'+i,p.color]]:[])]:[]})))
 }
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
- const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,includeForming:setting.mode==='indicator'&&!!setting.auto})
+ const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],includeForming:setting.mode==='indicator'&&!!setting.auto})
  const result=await run({source:setting.source,dataset:input.dataset,mode:setting.mode})
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots){
- k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:'line',styles:(_data,indicator)=>(indicator?.extendData?.plots??indicator?.extendData??plots)[i]?.visual??{}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData?.plots??indicator?.extendData??plots),draw:drawPineVisuals})
+ k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:p.visual?.figure??'line',...(p.visual?.figure==='bar'?{baseValue:0}:{}),styles:(data,indicator)=>{const visual=(indicator?.extendData?.plots??indicator?.extendData??plots)[i]?.visual??{},color=data?.current?.indicatorData?.['pc'+i],v={...visual};delete v.figure;return color!==undefined?{...v,color:color??'transparent'}:v}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData?.plots??indicator?.extendData??plots),draw:drawPineVisuals})
 }
 
 // Two isolated Workers at most; replace queued work by key instead of piling

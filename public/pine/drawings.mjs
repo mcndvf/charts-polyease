@@ -41,20 +41,23 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
     continue
    }
    const base=indices.get(d.anchor)
-   if(base===undefined)continue
-   const p=point(base+d.coords[0],d.coords[1])
+   if(base===undefined&&d.xloc!=='bar_time')continue
+   const xIndex=x=>d.xloc==='bar_time'?indices.get(x):base+x
+   const first=xIndex(d.coords[0]);if(first===undefined)continue
+   const p=point(first,d.coords[1])
    if(!valid(p))continue
-   ctx.strokeStyle=d.color;ctx.fillStyle=d.color;ctx.lineWidth=d.width;ctx.setLineDash(d.dash??[])
+   ctx.strokeStyle=d.color??'transparent';ctx.fillStyle=d.color??'transparent';ctx.lineWidth=d.width;ctx.setLineDash(d.dash??[])
    if(d.kind==='label'){
     ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
     const w=Math.min(200,ctx.measureText(d.text).width+12),h=20
     ctx.fillRect(p.x-w/2,p.y-h-5,w,h)
     ctx.beginPath();ctx.moveTo(p.x-4,p.y-5);ctx.lineTo(p.x+4,p.y-5);ctx.lineTo(p.x,p.y);ctx.closePath();ctx.fill()
-    ctx.fillStyle=d.textColor;ctx.fillText(d.text,p.x,p.y-h/2-5,Math.max(1,w-8));continue
+    ctx.fillStyle=d.textColor??'transparent';ctx.fillText(d.text,p.x,p.y-h/2-5,Math.max(1,w-8));continue
    }
-   const q=point(base+d.coords[2],d.coords[3]);if(!valid(q))continue
-   if(d.kind==='line'){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke()}
-   else if(d.kind==='box'){const x=Math.min(p.x,q.x),y=Math.min(p.y,q.y),w=Math.abs(p.x-q.x),h=Math.abs(p.y-q.y);ctx.fillStyle=d.background;ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h)}
+   const second=xIndex(d.coords[2]);if(second===undefined)continue
+   const q=point(second,d.coords[3]);if(!valid(q))continue
+   if(d.kind==='line'){const [l,r]=p.x<=q.x?[p,q]:[q,p],slope=(r.y-l.y)/(r.x-l.x);const a=['left','both'].includes(d.extend)&&Number.isFinite(slope)?{x:0,y:l.y-l.x*slope}:l,b=['right','both'].includes(d.extend)&&Number.isFinite(slope)?{x:bounding.width,y:r.y+(bounding.width-r.x)*slope}:r;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+   else if(d.kind==='box'){const x=Math.min(p.x,q.x),y=Math.min(p.y,q.y),w=Math.abs(p.x-q.x),h=Math.abs(p.y-q.y);ctx.fillStyle=d.background??'transparent';ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h)}
   }
  }finally{ctx.restore()}
  return false // keep native numeric lines visible

@@ -10,7 +10,7 @@ const output = byId('output')
 const download = byId('download')
 let lastReport
 if(!localPineOrigin()){
-  byId('pine-mode-note').textContent=uiText('公网支持 Pine v5/v6 数值指标、有限同标的高周期数据、持久数值变量、固定数量策略及历史提醒回放。高级策略子集支持限价、止损、分批平仓和组合退出；拒绝歧义成交。不支持任意复杂脚本或外部数据。最多2000根蜡烛、5秒截止，不发送订单或通知。')
+  byId('pine-mode-note').textContent=uiText('公网支持 Pine v5/v6 的有界指标、绘图、策略模拟及历史提醒回放。支持本平台已知市场的有限跨市场行情、用户提供的库源码包及高级订单子集。并非完整 TradingView 兼容；每组最多2000根蜡烛、总输入512 KiB、5秒截止，不发送订单或通知。')
   byId('pine-engine-note').textContent=uiText('公网使用 MIT 许可解析器与独立数值运行时，尚非完整 TradingView Pine 兼容。')
   for(const opt of byId('mode').options)if(opt.value==='advanced-strategy')opt.textContent=uiText('高级订单子集（模拟，外部等价未验证）')
 }

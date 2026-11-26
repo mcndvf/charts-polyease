@@ -290,7 +290,7 @@ test('bounded float arrays execute mutations in bar order and preserve persisten
  }
 })
 test('bounded arrays reject aliasing, out of range, unsupported mutating calls, overflow and post-read writes',()=>{
- for(const code of ['var a=array.new_float(0)\narray.pop(a)\nplot(array.size(a))','a=array.new_float(513)\nplot(array.size(a))','a=array.new_float(512,0)\narray.push(a,1)\nplot(array.size(a))','a=array.new_float(1,0)\nplot(array.get(a,1))','a=array.new_float(1,0)\nb=a\nplot(array.size(b))','a=array.new_float(1,0)\nx=array.avg(a)\narray.push(a,1)\nplot(x)','a=array.new_float(1,0)\narray.sort(a)\nplot(array.size(a))','a=array.new_float(1,0)\na=1\nplot(a)'])assert.throws(()=>vals(code),undefined,code)
+ for(const code of ['var a=array.new_float(0)\narray.pop(a)\nplot(array.size(a))','a=array.new_float(513)\nplot(array.size(a))','a=array.new_float(512,0)\narray.push(a,1)\nplot(array.size(a))','a=array.new_float(1,0)\nplot(array.get(a,1))','a=array.new_float(1,0)\nx=array.avg(a)\narray.push(a,1)\nplot(x)','a=array.new_float(1,0)\narray.sort(a)\nplot(array.size(a))','a=array.new_float(1,0)\na=1\nplot(a)'])assert.throws(()=>vals(code),undefined,code)
 })
 
 test('generic float arrays support conditional rolling window maintenance',()=>{
@@ -317,7 +317,7 @@ test('map and matrix operations enforce shape, types, missing keys and snapshot 
   const p=vals(code,rows,v)
   near(p[0],rows.map(()=>null));near(p[1],rows.map(r=>r.open));near(p[2],rows.map(()=>1));near(p[3],rows.map(()=>1));near(p[4],rows.map(r=>(3*r.close+r.open)/4));near(p[5],rows.map(r=>r.open))
  }
- for(const code of ['m=map.new<int,float>()\nplot(map.size(m))','m=map.new<string,float>()\nmap.put(m,close,1)\nplot(map.size(m))','mx=matrix.new<float>(32,32,0)\nplot(matrix.rows(mx))','mx=matrix.new<float>(2,2,0)\nmatrix.set(mx,2,0,1)\nplot(matrix.rows(mx))','mx=matrix.new<float>(2,2,0)\nplot(matrix.get(mx,0,2))','m=map.new<string,float>()\nx=m\nplot(map.size(x))'])assert.throws(()=>vals(code),undefined,code)
+ for(const code of ['m=map.new<float,float>()\nplot(map.size(m))','m=map.new<string,float>()\nmap.put(m,close,1)\nplot(map.size(m))','mx=matrix.new<float>(32,32,0)\nplot(matrix.rows(mx))','mx=matrix.new<float>(2,2,0)\nmatrix.set(mx,2,0,1)\nplot(matrix.rows(mx))','mx=matrix.new<float>(2,2,0)\nplot(matrix.get(mx,0,2))','m=map.new<string,float>()\nx=m\nplot(map.size(x))'])assert.throws(()=>vals(code),undefined,code)
 })
 
 test('advanced strategies freeze dynamic quantity and limit values at signal time',async()=>{
@@ -352,7 +352,7 @@ test('immutable float user types and pure receiver methods execute pinned featur
   near(r.plots[0].points.map(p=>p.value),rows.map(()=>5))
   for(let n=1;n<=rows.length;n++)assert.deepEqual(vals(code,rows.slice(0,n),v),p.map(a=>a.slice(0,n)))
  }
- for(const body of ['type t\n    int x\np=t.new(1)\nplot(p.x)','type t\n    float x\nvar p=t.new(1)\nplot(p.x)','type t\n    float x\np=t.new(1)\np.x:=2\nplot(p.x)','type t\n    float x\np=t.new(true)\nplot(p.x)'])assert.throws(()=>vals(body),undefined,body)
+ for(const body of ['type t\n    int x\np=t.new(1.5)\nplot(p.x)','type t\n    float x\nvar p=t.new(true)\nplot(p.x)','type t\n    float x\np=t.new(1)\np.x:=true\nplot(p.x)','type t\n    float x\np=t.new(true)\nplot(p.x)'])assert.throws(()=>vals(body),undefined,body)
 })
 
 test('explicit offline external market context maps only completed bars without inventing missing data',async()=>{
@@ -395,7 +395,7 @@ test('static plot colors, line width and horizontal lines retain actual render m
   assert.deepEqual(r.plots[1].visual,{color:'#2196F3',style:'dashed',dashedValue:[4,4]})
   near(r.plots[1].points.map(x=>x.value),rows.map(()=>12))
  }
- for(const code of ['plot(close,linewidth=0)','plot(close,color=color.new(color.red,101))','plot(close,style=plot.style_histogram)','hline(close)','plot(close,title="a",title="b")'])assert.throws(()=>vals(code),undefined,code)
+ for(const code of ['plot(close,linewidth=0)','plot(close,color=color.new(color.red,101))','plot(close,style=plot.style_invalid)','hline(close)','plot(close,title="a",title="b")'])assert.throws(()=>vals(code),undefined,code)
 })
 
 test('multi-statement functions, user tuples, ignored tuple slots and switch expressions are causal',()=>{
@@ -429,7 +429,7 @@ test('advanced market pyramiding, FIFO partial closes, reversal and close_all re
   const pnl=expected.reduce((n,[a,b,q])=>n+(b-a)*q-(a+b)*Math.abs(q)*.001,0)
   assert.ok(Math.abs(r.strategy.netProfit-pnl)<1e-10);assert.equal(r.strategy.positionSize,0)
   assert.equal((await run(source.replace('pyramiding=2','pyramiding=11'))).execution,'not run')
-  assert.equal((await run(source.replace('qty=2)','qty=2,limit=99)'))).execution,'not run')
+  assert.equal((await run(source.replace('qty=2)','qty=2,limit=0)'))).execution,'not run')
   assert.equal((await runMitIndicator({source,dataset:JSON.stringify(d),mode:'strategy'})).execution,'not run')
  }
 })
@@ -463,4 +463,100 @@ test('advanced pending entry and bracket cancellation takes effect after the sig
  const source='//@version=6\nstrategy("Bracket cancel")\nif bar_index == 0\n    strategy.entry("L",strategy.long)\nif bar_index == 1\n    strategy.exit("X",from_entry="L",limit=120,stop=80)\nif bar_index == 2\n    strategy.cancel("X")\nif bar_index == 3\n    strategy.close("L")'
  const r=await runMitIndicator({source,dataset:JSON.stringify(d),mode:'advanced-strategy'})
  assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].exit_time,240000)
+})
+
+test('joint persistent state updates multiple numeric variables in exact source order',()=>{
+ const code='var float x=0\nvar int n=0\nif close>12\n    x := x+close\n    n := n+1\nelse\n    x := x+1\nx := x+n\nplot(x)\nplot(n)'
+ for(const v of [5,6]){
+  const r=vals(code,rows,v),expected=[];let x=0,n=0
+  for(const b of rows){if(b.close>12){x+=b.close;n++}else x++;x+=n;expected.push(x)}
+  near(r[0],expected);near(r[1],[0,0,0,1,2,3])
+  for(let i=1;i<=rows.length;i++)assert.deepEqual(vals(code,rows.slice(0,i),v),r.map(a=>a.slice(0,i)))
+ }
+ assert.throws(()=>vals('var int n=0\nn := n+0.5\nplot(n)'))
+})
+
+test('typed collections, contiguous reference aliases, read-only function references, mutable records and dynamic text',()=>{
+ const code='var array<int> a=array.new<int>(0)\nb=a\narray.push(b,bar_index)\nf(x) => array.get(x,0)\nplot(f(a))\nplot(array.size(b))\nz=array.new_bool(1,true)\nplot(array.get(z,0)?1:0)\ns=array.new_string(1,"ABC")\nplot(str.length(array.get(s,0)))\nm=map.new<int,float>()\nmap.put(m,bar_index,close)\nplot(map.get(m,bar_index))\ntype counter\n    int count\n    float value\nvar counter c=counter.new(0,0)\nalias=c\nalias.count:=c.count+1\nc.value:=c.value+close\nplot(c.count)\nplot(alias.value)\nlabel.new(bar_index,high,"Close "+str.tostring(close))'
+ for(const v of [5,6]){
+  const result=evaluateMitIndicator('//@version='+v+'\nindicator("Typed")\n'+code,rows)
+  const p=result.plots.map(x=>x.points.map(p=>p.value))
+  near(p[0],rows.map(()=>0));near(p[1],[1,2,3,4,5,6]);near(p[2],rows.map(()=>1));near(p[3],rows.map(()=>3));near(p[4],rows.map(x=>x.close));near(p[5],[1,2,3,4,5,6]);near(p[6],[10,22,33,48,62,82])
+  assert.equal(result.drawings.at(-1).text,'Close 20')
+  near(vals('var float n=0\nif close>open\n    b=close*2\n    n:=n+b\nplot(n)',rows,v)[0],[20,44,66,96,124,164])
+ }
+ for(const code of ['a=array.new_int(1,1.5)\nplot(array.size(a))','a=array.new_bool(1,true)\nplot(array.sum(a))','m=map.new<int,float>()\nmap.put(m,"x",1)\nplot(map.size(m))','type t\n    int n\np=t.new(0)\np.n:=0.5\nplot(p.n)'])assert.throws(()=>vals(code),undefined,code)
+})
+
+test('advanced multi-entry conditional orders, stop-limit activation and independent bracket fills',async()=>{
+ const values=[[100,102,99,100],[100,101,94,96],[96,101,95,100],[100,107,99,105],[105,109,104,108],[108,109,106,107],[107,115,106,114],[114,116,113,115]]
+ const d={datasetId:'multi-conditional',source:'controlled',symbol:'BTC',timeframe:'1',rows:values.map(([open,high,low,close],i)=>({timestamp:i*60000,open,high,low,close,volume:1}))}
+ const run=(source)=>runMitIndicator({source,dataset:JSON.stringify(d),mode:'advanced-strategy'})
+ for(const v of [5,6]){
+  const source='//@version='+v+'\nstrategy("Conditional multi",pyramiding=2)\nif bar_index == 0\n    strategy.entry("A",strategy.long,limit=95)\nif bar_index == 1\n    strategy.entry("B",strategy.long,stop=103,limit=104)\nif bar_index == 3\n    strategy.exit("X",from_entry="A",limit=108,stop=90)\nif bar_index == 4\n    strategy.exit("Y",from_entry="B",limit=114,stop=100)'
+  const r=await run(source);assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.strategy.trades.map(t=>[t.entry_id,t.entry_price,t.exit_price,t.size]),[['A',95,108,1],['B',103,114,1]])
+  assert.equal(r.strategy.netProfit,24);assert.equal(r.strategy.positionSize,0)
+  const bad=await run(source.replace('limit=104','limit=99'));assert.equal(bad.execution,'not run')
+ }
+})
+
+test('explicit version-pinned library packs resolve typed pure exports and transitive dependencies without network',async()=>{
+ const dataset=JSON.parse(await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'))
+ const libraries=[
+  {id:'owner/Math/1',source:'//@version=6\nlibrary("Math")\nexport twice(float x) => x*2'},
+  {id:'owner/Composite/2',source:'//@version=6\nlibrary("Composite")\nimport owner/Math/1 as m\nhelper(float x) => m.twice(x)\nexport scaled(float x,int n) =>\n    y=helper(x)*n\n    [y,x+1]'}
+ ]
+ for(const v of [5,6]){
+  const source='//@version='+v+'\nindicator("Import")\nimport owner/Composite/2 as c\n[a,b]=c.scaled(close,3)\nplot(a)\nplot(b)'
+  const run=(s=source,packs=libraries)=>runMitIndicator({source:s,dataset:JSON.stringify({...dataset,libraries:packs}),mode:'indicator'})
+  const r=await run();assert.equal(r.execution,'passed',r.error);near(r.plots[0].points.map(p=>p.value),dataset.rows.map(r=>r.close*6))
+  assert.equal((await run(source.replace('close,3','close,3.5'))).execution,'not run')
+  assert.equal((await run(source.replace('c.scaled(close,3)','c.helper(close)'))).execution,'not run')
+  assert.equal((await run(source,[])).execution,'not run')
+  assert.equal((await run(source,[...libraries,{...libraries[0]}])).execution,'not run')
+  assert.equal((await run(source,[libraries[0],{...libraries[1],source:libraries[1].source.replace('owner/Math/1','owner/Composite/2')}])).execution,'not run')
+ }
+})
+
+test('conditional drawings, time coordinates, extending lines and dynamic plot styles produce concrete records',()=>{
+ const code='var l=line.new(time,low,time,high,xloc=xloc.bar_time,extend=extend.right)\nif bar_index>1\n    line.set_xy2(l,time,high)\nif close>12\n    label.new(bar_index,high,str.tostring(close),color=close>15?color.green:color.red)\nplot(close,color=close>12?#00FF00:#FF0000,style=plot.style_histogram)'
+ for(const v of [5,6]){
+  const r=evaluateMitIndicator('//@version='+v+'\nindicator("Visuals")\n'+code,rows)
+  const l=r.drawings.find(x=>x.kind==='line');assert.deepEqual(l.coords,[0,8,300000,21]);assert.equal(l.xloc,'bar_time');assert.equal(l.extend,'right')
+  assert.deepEqual(r.drawings.filter(x=>x.kind==='label').map(x=>x.text),['15','14','20'])
+  assert.equal(r.plots[0].visual.figure,'bar')
+  assert.deepEqual(r.plots[0].points.map(p=>p.color),rows.map(x=>x.close>12?'#00FF00':'#FF0000'))
+ }
+})
+
+test('advanced strategy signals can use explicit source libraries and native external contexts without real orders',async()=>{
+ const d=JSON.parse(await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'))
+ const libraries=[{id:'owner/Math/1',source:'//@version=6\nlibrary("Math")\nexport double(float x) => x*2'}]
+ const source='//@version=6\nimport owner/Math/1 as m\nstrategy("Library strategy",overlay=true)\nq=m.double(volume)\nif bar_index==1\n    strategy.entry("L",strategy.long,qty=q)\nif bar_index==4\n    strategy.close("L")'
+ const r=await runMitIndicator({source,dataset:JSON.stringify({...d,libraries}),mode:'advanced-strategy'})
+ assert.equal(r.execution,'passed',r.error);assert.equal(r.strategy.trades[0].size,d.rows[1].volume*2)
+ const ext={...d,datasetId:'ETH',symbol:'ETH',rows:d.rows.map(r=>({...r,open:r.open*2,high:r.high*2,low:r.low*2,close:r.close*2}))}
+ const q=source.replace('q=m.double(volume)','q=request.security("ETH","1",close)')
+ const e=await runMitIndicator({source:q,dataset:JSON.stringify({...d,libraries,contexts:[ext]}),mode:'advanced-strategy'})
+ assert.equal(e.execution,'passed',e.error);assert.equal(e.strategy.trades[0].size,ext.rows[1].close)
+})
+test('standard community-script header comments and positional shorttitle overlay are accepted',()=>{
+ const result=evaluateMitIndicator('// Example license comment\n// Attribution\n\n//@version=6\nindicator("Example","Ex",true)\nplot(close)',rows)
+ near(result.plots[0].points.map(p=>p.value),rows.map(r=>r.close))
+})
+
+test('third-party historical varip, guarded runtime.error and advanced entry-only strategy plots are supported within their execution boundaries',async()=>{
+ const dir=new URL('../node_modules/@opus-aether-ai/pine-transpiler/fixtures/feature-matrix/',import.meta.url)
+ const dataset=await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'),d=JSON.parse(dataset)
+ for(const file of ['varip-basic.pine','runtime-error-guarded.pine','strategy-basic.pine']){
+  const source=await readFile(new URL(file,dir),'utf8')
+  const r=await runMitIndicator({source,dataset,mode:file==='strategy-basic.pine'?'advanced-strategy':'indicator'})
+  assert.equal(r.execution,'passed',file+': '+r.error)
+  if(file==='varip-basic.pine')near(r.plots[0].points.map(p=>p.value),d.rows.map((_,i)=>i+1))
+  else near(r.plots[0].points.map(p=>p.value),d.rows.map(x=>x.close))
+  if(file==='strategy-basic.pine')assert.ok(r.strategy.openTrades.length>0||r.strategy.pending.length>0)
+ }
+ assert.throws(()=>evaluateMitIndicator('//@version=6\nindicator("Varip")\nvarip int n=0\nn += 1\nplot(n)',rows,{interval:60000,now:rows.at(-1).openTime}),/elapsed historical bars/)
+ assert.throws(()=>vals('if bar_index>=0\n    runtime.error("guard fired")\nplot(close)'),/guard fired/)
 })

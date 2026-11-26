@@ -163,3 +163,16 @@ test('Pine workspace uses current result visual metadata for chart line styling'
  assert.deepEqual(def.figures[0].styles(null,{extendData:[{visual:{color:'#2196F3',size:3}}]}),{color:'#2196F3',size:3})
  assert.deepEqual(def.figures[0].styles(null,{extendData:[{}]}),{})
 })
+
+test('Pine workspace discovers bounded external native-market contexts and serializes only elapsed candles',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const source='//@version=6\nindicator("External")\na=input.symbol("ETH")\nb=input.symbol("SOL")\nplot(request.security(close>open?a:b,"5",close))'
+ const specs=pineContextSpecs(source,new Set(['BTC','ETH','SOL']),'BTC',60000)
+ assert.deepEqual(specs.map(x=>[x.coin,x.period]),[['ETH','5m'],['SOL','5m']])
+ assert.throws(()=>pineContextSpecs(source,new Set(['BTC','ETH']),'BTC',60000))
+ const rows=[0,1,2,3,4,5].map(i=>({timestamp:i*60000,open:10,high:12,low:9,close:11,volume:1}))
+ const ext=[0,1].map(i=>({timestamp:i*300000,open:20,high:22,low:19,close:21,volume:1}))
+ const result=pineDataset(rows,{symbol:'BTC',interval:60000,now:360000,contexts:specs.map(x=>({...x,rows:ext}))})
+ assert.equal(JSON.parse(result.dataset).contexts.length,2)
+ assert.deepEqual(JSON.parse(result.dataset).contexts.map(x=>x.rows.length),[1,1])
+})

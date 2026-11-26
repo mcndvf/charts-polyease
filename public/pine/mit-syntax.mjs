@@ -5,7 +5,7 @@ const fail=()=>{throw Error('Unsupported or invalid Pine subset syntax')}
 const binary=new Map([['or',1],['and',2],['==',3],['!=',3],['>',4],['<',4],['>=',4],['<=',4],['+',5],['-',5],['*',6],['/',6],['%',6]])
 const id=name=>({type:'Identifier',name})
 const lit=(value,kind)=>({type:'Literal',value,kind})
-const token=/[ \t]+|\/\/[^\n]*|\n|[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\\n]|\\["\\])*"|'(?:[^'\\\n]|\\['\\])*'|=>|:=|==|!=|>=|<=|[()+*/%.,?=:<>\[\]-]/gy
+const token=/[ \t]+|\/\/[^\n]*|\n|[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\\n]|\\["\\])*"|'(?:[^'\\\n]|\\['\\])*'|#[0-9a-fA-F]{8}(?![0-9a-fA-F])|#[0-9a-fA-F]{6}(?![0-9a-fA-F])|=>|:=|\+=|-=|\*=|\/=|%=|==|!=|>=|<=|[()+*/%.,?=:<>\[\]-]/gy
 function tokenize(source){
  let pos=0,lineStart=true,indent=0;const out=[]
  while(pos<source.length){
@@ -22,6 +22,7 @@ function tokenize(source){
 export function strictSubset(source){
  const tokens=tokenize(source),body=[];let i=0,depth=0
  const peek=()=>tokens[i],get=()=>tokens[i++],eat=s=>peek()===s&&(++i,true),need=s=>{if(!eat(s))fail()}
+ const assignments=[':=','+=','-=','*=','/=','%=']
  const identifier=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(s)&&!['if','for','while','switch','var','varip','let','const','import','export','type','method','return','and','or','not','true','false','na'].includes(s)
  function atom(){
   const t=get()
@@ -42,6 +43,7 @@ export function strictSubset(source){
    return {type:'SwitchExpression',...(discriminant?{discriminant}:{}),cases}
   }
   if(['not','+','-'].includes(t))return {type:'UnaryExpression',operator:t,argument:expression(7),prefix:true}
+  if(typeof t==='string'&&/^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/.test(t))return lit(t,'color')
   if(t==='true'||t==='false')return lit(t==='true','boolean')
   if(t==='na'&&peek()!=='(')return lit(null,'na')
   if(t==='na'&&peek()==='(')return id(t)
@@ -58,8 +60,8 @@ export function strictSubset(source){
    if(eat('[')){const p=expression();need(']');x={type:'MemberExpression',object:x,property:p,computed:true};continue}
    let typeArguments
    if(x.type==='MemberExpression'&&!x.computed&&['array','matrix','map'].includes(x.object.name)&&x.property.name==='new'&&peek()==='<'){
-    get();const types=x.object.name==='map'?['string','float']:['float']
-    for(let k=0;k<types.length;k++){if(k)need(',');need(types[k])}
+    get();const types=[],count=x.object.name==='map'?2:1
+    for(let k=0;k<count;k++){if(k)need(',');const t=get();if(!['float','int','bool','string'].includes(t))fail();types.push(t)}
     need('>');if(peek()!=='(')fail()
     typeArguments=types.map(name=>({type:'TypeAnnotation',name}))
    }
@@ -107,13 +109,13 @@ export function strictSubset(source){
    get();get()
    let stmt
    if(['if','for','while'].includes(peek())&&!fn)stmt=controlStatement(level)
-   else if(identifier(peek())&&tokens[i+1]===':='){
-    const n=get();need(':=');stmt={type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}}
-   }else if(fn&&identifier(peek())&&tokens[i+1]==='='){
+   else if(identifier(peek())&&assignments.includes(tokens[i+1])){
+    const n=get(),operator=get();stmt={type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator,left:id(n),right:expression()}}
+   }else if(identifier(peek())&&tokens[i+1]==='='){
     const n=get();need('=');stmt={type:'VariableDeclaration',id:id(n),init:expression(),kind:'let'}
    }else{
     const e=expression()
-    if(!fn&&(e.type!=='CallExpression'||!['array','table'].includes(e.callee?.object?.name)))fail()
+    if(!fn&&(e.type!=='CallExpression'||!['array','table','line','box','label','strategy','runtime'].includes(e.callee?.object?.name)))fail()
     stmt={type:'ExpressionStatement',expression:e}
    }
    statements.push(stmt);if(statements.length>16)fail()
@@ -127,9 +129,9 @@ export function strictSubset(source){
    const n=get();if(!identifier(n))fail()
    const fields=[]
    while(peek()==='\n'&&tokens[i+1]==='INDENT:4'){
-    get();get();need('float');const f=get();if(!identifier(f))fail()
+    get();get();const typ=get();if(!['float','int','bool','string'].includes(typ))fail();const f=get();if(!identifier(f))fail()
     const init=eat('=')?expression():null
-    fields.push({type:'VariableDeclaration',id:id(f),init,kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'float'}})
+    fields.push({type:'VariableDeclaration',id:id(f),init,kind:'let',typeAnnotation:{type:'TypeAnnotation',name:typ}})
     if(fields.length>8)fail()
    }
    if(!fields.length)fail()
@@ -145,25 +147,47 @@ export function strictSubset(source){
    const names=[]
    do{const n=get();if(!identifier(n))fail();names.push(id(n));if(names.length>8)fail()}while(eat(','))
    need(']');need('=');body.push({type:'VariableDeclaration',id:names,init:expression(),kind:'let'})
-  }else if(peek()==='float'&&identifier(tokens[i+1])&&tokens[i+2]==='='){
-   get();const n=get();need('=');body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'float'}})
+  }else if(identifier(peek())&&identifier(tokens[i+1])&&tokens[i+2]==='='){
+   const typ=get(),n=get();need('=');body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:typ}})
   }else if(peek()==='array'&&tokens[i+1]==='<'){
-   get();need('<');need('float');need('>');const n=get();if(!identifier(n))fail();need('=')
-   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'array',arguments:[{type:'TypeAnnotation',name:'float'}]}})
-  }else if(eat('var')){
-   let annotation
-   if(['float','int'].includes(peek()))annotation={type:'TypeAnnotation',name:get()}
-   else if(eat('array')){need('<');need('float');need('>');annotation={type:'TypeAnnotation',name:'array',arguments:[{type:'TypeAnnotation',name:'float'}]}}
+   get();need('<');const typ=get();if(!['float','int','bool','string'].includes(typ))fail();need('>');const n=get();if(!identifier(n))fail();need('=')
+   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'let',typeAnnotation:{type:'TypeAnnotation',name:'array',arguments:[{type:'TypeAnnotation',name:typ}]}})
+  }else if(['var','varip'].includes(peek())){
+   const kind=get();let annotation
+   if(eat('array')){need('<');const typ=get();if(!['float','int','bool','string'].includes(typ))fail();need('>');annotation={type:'TypeAnnotation',name:'array',arguments:[{type:'TypeAnnotation',name:typ}]}}
+   else if(identifier(peek())&&identifier(tokens[i+1]))annotation={type:'TypeAnnotation',name:get()}
    const n=get();if(!identifier(n))fail();need('=')
-   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind:'var',...(annotation?{typeAnnotation:annotation}:{})})
-  }else if(identifier(peek())&&tokens[i+1]===':='){const n=get();need(':=');body.push({type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:id(n),right:expression()}})}
+   body.push({type:'VariableDeclaration',id:id(n),init:expression(),kind,...(annotation?{typeAnnotation:annotation}:{})})
+  }else if(identifier(peek())&&assignments.includes(tokens[i+1])){const n=get(),operator=get();body.push({type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator,left:id(n),right:expression()}})}
   else if(identifier(peek())&&tokens[i+1]==='='){const name=get();need('=');body.push({type:'VariableDeclaration',id:id(name),init:expression(),kind:'let'})}
   else {
+   const saved=i,params=[]
+   let header=null
+   if(identifier(peek())&&tokens[i+1]==='('){
+    const n=get();get();let ok=true
+    if(!eat(')')){
+     while(true){
+      if(!identifier(peek())){ok=false;break}
+      const first=get()
+      if(identifier(peek())){if(!['float','int','bool','string'].includes(first)){ok=false;break}params.push({...id(get()),typeAnnotation:{type:'TypeAnnotation',name:first}})}
+      else params.push(id(first))
+      if(params.length>8){ok=false;break}
+      if(eat(')'))break
+      if(!eat(',')){ok=false;break}
+     }
+    }
+    if(ok&&eat('=>'))header={type:'FunctionDeclaration',id:id(n),params,body:peek()==='\n'?block(4,true):expression()}
+   }
+   if(header)body.push(header)
+   else{
+   i=saved
    const e=expression()
-   if(eat('=>')){
+   if(eat(':=')){if(e.type!=='MemberExpression'||e.computed)fail();body.push({type:'ExpressionStatement',expression:{type:'AssignmentExpression',operator:':=',left:e,right:expression()}})}
+   else if(eat('=>')){
     if(e.type!=='CallExpression'||e.callee.type!=='Identifier'||e.arguments.some(a=>a.type!=='Identifier')||e.arguments.length>8)fail()
     body.push({type:'FunctionDeclaration',id:e.callee,params:e.arguments,body:peek()==='\n'?block(4,true):expression()})
    }else body.push({type:'ExpressionStatement',expression:e})
+   }
   }
   if(i<tokens.length)need('\n')
   if(body.length>128)fail()
