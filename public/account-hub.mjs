@@ -228,11 +228,18 @@ export function mountAccountHub(deps){
      track(res.ok?'exec_ok':'exec_fail')
      if(res.ok){d.close();accountFeed.refresh();say(t('订单已提交，请以账户总览中的实际持仓/挂单为准'))}
      else{status.textContent=res.errors.join('; ');go.disabled=false}
-    }catch(e){status.textContent=errorText(t,e);go.disabled=false;track('exec_fail')}
+    }catch(e){status.textContent=errorText(t,e)+causeText(e,signer);go.disabled=false;track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')}
    }
    d.onclose=()=>{d.remove();resolve()}
    document.body.append(d);d.showModal();track('exec_confirm_open')
   })
+ }
+ // Wallet errors arrive wrapped; show the innermost reason, its code and which wallet answered so failures can be diagnosed.
+ function causeText(e,signer){
+  const parts=[];let c=e?.cause,n=0
+  while(c&&n++<4){const m=c.shortMessage||c.details||c.message;if(m&&!parts.includes(String(m)))parts.push(String(m).slice(0,160));if(c.code!==undefined)parts.push('code '+c.code);c=c.cause}
+  const p=signer?.provider,w=p?.session?.peer?.metadata?.name??(p?.isRabby?'Rabby':p?.isOkxWallet||p?.isOKExWallet?'OKX':p?.isCoinbaseWallet?'Coinbase':p?.isTrust?'Trust':p?.isMetaMask?'MetaMask':null)
+  return (parts.length?' · '+parts.join(' · '):'')+(w?' · '+w:'')
  }
  const errorText=(t,e)=>({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('HIP-3 市场暂只读'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向')})[e?.message]??(String(e?.message??e).slice(0,160))
 
