@@ -26,6 +26,7 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
    }
   }
   for(const d of drawings){
+   if(d.kind==='marker'){const i=indices.get(d.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i);if(!Number.isFinite(x))continue;ctx.font=(d.fontSize??12)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline=d.location==='top'?'top':'bottom';ctx.fillStyle=d.textColor;ctx.fillText(d.text,x,d.location==='top'?4:bounding.height-4);continue}
    if(d.kind==='table'){
     const width=Math.min(100,Math.floor(bounding.width/d.cols)),height=23,w=width*d.cols,h=height*d.rows
     const x=d.position.endsWith('left')?4:d.position.endsWith('right')?bounding.width-w-4:(bounding.width-w)/2
@@ -48,16 +49,20 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
    if(!valid(p))continue
    ctx.strokeStyle=d.color??'transparent';ctx.fillStyle=d.color??'transparent';ctx.lineWidth=d.width;ctx.setLineDash(d.dash??[])
    if(d.kind==='label'){
-    ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
-    const w=Math.min(200,ctx.measureText(d.text).width+12),h=20
-    ctx.fillRect(p.x-w/2,p.y-h-5,w,h)
-    ctx.beginPath();ctx.moveTo(p.x-4,p.y-5);ctx.lineTo(p.x+4,p.y-5);ctx.lineTo(p.x,p.y);ctx.closePath();ctx.fill()
-    ctx.fillStyle=d.textColor??'transparent';ctx.fillText(d.text,p.x,p.y-h/2-5,Math.max(1,w-8));continue
+    const font=d.fontSize??12;ctx.font=font+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+    const w=Math.min(200,ctx.measureText(d.text).width+12),h=font+8,style=d.labelStyle??'label_down'
+    const x=style==='label_left'?p.x+5:style==='label_right'?p.x-w-5:p.x-w/2,y=style==='label_up'?p.y+5:style==='label_down'?p.y-h-5:p.y-h/2
+    if(style!=='none'){
+     ctx.fillRect(x,y,w,h)
+     const tip=style==='label_left'?[[x,p.y-4],[x,p.y+4]]:style==='label_right'?[[x+w,p.y-4],[x+w,p.y+4]]:style==='label_up'?[[p.x-4,y],[p.x+4,y]]:[[p.x-4,y+h],[p.x+4,y+h]]
+     ctx.beginPath();ctx.moveTo(...tip[0]);ctx.lineTo(...tip[1]);ctx.lineTo(p.x,p.y);ctx.closePath();ctx.fill()
+    }
+    ctx.fillStyle=d.textColor??'transparent';ctx.fillText(d.text,x+w/2,y+h/2,Math.max(1,w-8));continue
    }
    const second=xIndex(d.coords[2]);if(second===undefined)continue
    const q=point(second,d.coords[3]);if(!valid(q))continue
    if(d.kind==='line'){const [l,r]=p.x<=q.x?[p,q]:[q,p],slope=(r.y-l.y)/(r.x-l.x);const a=['left','both'].includes(d.extend)&&Number.isFinite(slope)?{x:0,y:l.y-l.x*slope}:l,b=['right','both'].includes(d.extend)&&Number.isFinite(slope)?{x:bounding.width,y:r.y+(bounding.width-r.x)*slope}:r;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
-   else if(d.kind==='box'){const x=Math.min(p.x,q.x),y=Math.min(p.y,q.y),w=Math.abs(p.x-q.x),h=Math.abs(p.y-q.y);ctx.fillStyle=d.background??'transparent';ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h)}
+   else if(d.kind==='box'){const x=Math.min(p.x,q.x),y=Math.min(p.y,q.y),w=Math.abs(p.x-q.x),h=Math.abs(p.y-q.y);ctx.fillStyle=d.background??'transparent';ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h);if(d.text&&w>4&&h>4){ctx.font=(d.fontSize??12)+'px sans-serif';ctx.fillStyle=d.textColor??'#000000';ctx.textAlign=d.textHAlign??'center';ctx.textBaseline=d.textVAlign==='top'?'top':d.textVAlign==='bottom'?'bottom':'middle';ctx.fillText(d.text,d.textHAlign==='left'?x+2:d.textHAlign==='right'?x+w-2:x+w/2,d.textVAlign==='top'?y+2:d.textVAlign==='bottom'?y+h-2:y+h/2,w-4)}}
   }
  }finally{ctx.restore()}
  return false // keep native numeric lines visible

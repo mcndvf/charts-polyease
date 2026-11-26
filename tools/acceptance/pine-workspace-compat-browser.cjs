@@ -99,6 +99,14 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   assert.equal(historical.plots[0].points.at(-1).value,600)
   assert.equal(historical.drawings.length,1)
   assert.deepEqual(errors,[])
+  await p.evaluate(()=>{window.__resinText=[];const old=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(...a){if(typeof a[0]==='string'){const key=['PE_BOX_TEXT','PE_LEFT','PE_UP','PE_MARK'].find(x=>a[0].includes(x));if(key)window.__resinText.push(key);}return old.apply(this,a)}})
+  const visual='//@version=6\nindicator("Resin drawing",overlay=true)\nplot(close,title="Resin drawing")\nif barstate.islast\n    box.new(bar_index-8,high+2,bar_index,low-2,text="PE_BOX_TEXT")\n    label.new(bar_index-3,close,"PE_LEFT",style=label.style_label_left)\n    label.new(bar_index-4,close,"PE_UP",style=label.style_label_up)\nplotchar(bar_index>490,char="",text="PE_MARK",location=location.top)'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
+  await p.locator('.pine-source-editor').fill(visual)
+  await p.locator('#confirm').click()
+  try{await p.waitForFunction(()=>['PE_BOX_TEXT','PE_LEFT','PE_UP','PE_MARK'].every(x=>window.__resinText.includes(x)),{},{timeout:15000})}catch(e){console.log('TEXT_DEBUG',await p.evaluate(()=>({text:window.__resinText,indicators:[...((window.__charts.get(document.querySelector('#charts .pane.selected .canvas')))?.getIndicatorByPaneId('candle_pane')?.values()??[])].map(i=>({titles:i.extendData?.plots?.map(p=>p.title),drawings:i.extendData?.drawings?.slice(-12)})),body:document.body.innerText.slice(-700)})));throw e}
+  console.log('CHROMIUM_RESIN_TEXT_DRAWINGS_PASS',JSON.stringify([...new Set(await p.evaluate(()=>window.__resinText))]))
   console.log('CHROMIUM_RESIN_WORKSPACE_PASS',JSON.stringify({rows:historical.plots[0].points.length,last:historical.plots[0].points.at(-1).value,drawings:historical.drawings.length}))
   console.log('CHROMIUM_PINE_CONTEXT_LIBRARY_PASS',JSON.stringify({snapshotCoins,subscriptions:subscriptions.filter(x=>x.type==='candle'),value:externalValue,paint:await p.evaluate(()=>window.__paint)}))
  }finally{await b.close();await new Promise(r=>server.close(r))}

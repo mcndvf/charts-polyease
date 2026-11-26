@@ -5,7 +5,9 @@ const color=x=>typeof x==='string'&&/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(x)?x:
 export function resinChartResult(result){
  if(result.execution!=='passed'||result.compatibility!=='resin_historical_execution_only')return result
  const viz=result.visuals??{},plots=[],drawings=[],fills=[],warnings=new Set(),index=new Map()
- const times=result.plots?.[0]?.points?.map(p=>p.timestamp)??[]
+ const interval={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000}[result.data?.timeframe]
+ const times=result.plots?.[0]?.points?.map(p=>p.timestamp)??(Number.isSafeInteger(result.data?.firstOpen)&&Number.isInteger(result.data?.rows)&&interval?Array.from({length:result.data.rows},(_,i)=>result.data.firstOpen+i*interval):[])
+ const sizes={tiny:9,small:10,normal:12,large:15,huge:18,auto:12}
  for(const [i,p] of (viz.plots??[]).entries()){
   if(p.display==='none')continue
   if(!['line','histogram','columns','circles'].includes(p.style)||p.offset!==0||p.histbase!==0||p.trackprice||p.forceOverlay||!Number.isInteger(p.linewidth)||p.linewidth<1||p.linewidth>4||p.color!==null&&!color(p.color)||p.colors&&p.colors.some(c=>c!==null&&!color(c))){
@@ -37,18 +39,27 @@ export function resinChartResult(result){
    if(!['solid','dashed','dotted'].includes(s.style??'solid')||!['none','left','right','both'].includes(s.extend??'none')){warnings.add('Unsupported line style');continue}
    extra={color:color(s.color)??'#2196F3',width:s.width??1,extend:s.extend??'none',dash:s.style==='dashed'?[4,4]:s.style==='dotted'?[1,3]:[]}
   }else if(kind==='box'){
-   allowed=['left','top','right','bottom','xloc','border_color','border_width','bgcolor']
+   allowed=['left','top','right','bottom','xloc','border_color','border_width','bgcolor','text','text_color','text_size','text_halign','text_valign']
    coords=[s.left,s.top,s.right,s.bottom]
-   extra={color:color(s.border_color)??'#2196F3',width:s.border_width??1,background:color(s.bgcolor)??'#2196F333'}
+   if(s.text!==undefined&&(typeof s.text!=='string'||s.text.length>120)||s.text_size!==undefined&&!Object.hasOwn(sizes,s.text_size)||s.text_halign!==undefined&&!['left','center','right'].includes(s.text_halign)||s.text_valign!==undefined&&!['top','center','bottom'].includes(s.text_valign)){warnings.add('Unsupported box text');continue}
+   extra={color:color(s.border_color)??'#2196F3',width:s.border_width??1,background:color(s.bgcolor)??'#2196F333',...(s.text!==undefined?{text:s.text,textColor:color(s.text_color)??'#000000',fontSize:sizes[s.text_size??'normal'],textHAlign:s.text_halign??'center',textVAlign:s.text_valign??'center'}:{})}
   }else if(kind==='label'){
-   allowed=['x','y','xloc','text','color','textcolor','style']
+   allowed=['x','y','xloc','text','color','textcolor','style','size']
    coords=[s.x,s.y]
-   if(s.style!==undefined&&s.style!=='label_down'||typeof s.text!=='string'||s.text.length>120){warnings.add('Unsupported label visual');continue}
-   extra={color:color(s.color)??'#2196F3',width:1,text:s.text,textColor:color(s.textcolor)??'#FFFFFF'}
+   if(s.style!==undefined&&!['label_down','label_up','label_left','label_right','none'].includes(s.style)||s.size!==undefined&&!Object.hasOwn(sizes,s.size)||typeof s.text!=='string'||s.text.length>120){warnings.add('Unsupported label visual');continue}
+   extra={color:color(s.color)??'#2196F3',width:1,text:s.text,textColor:color(s.textcolor)??'#FFFFFF',labelStyle:s.style??'label_down',fontSize:sizes[s.size??'normal']}
   }else{warnings.add('Raw drawing not rendered: '+kind);continue}
   if(Object.keys(s).some(k=>!allowed.includes(k))||!coords.every(finite)||coords.some((v,i)=>i%2===0&&!Number.isSafeInteger(v))||!Number.isInteger(extra.width)||extra.width<1||extra.width>4){warnings.add('Unsupported drawing state: '+kind);continue}
   drawings.push({kind,anchor,xloc,coords,...extra})
  }
- for(const key of ['bgcolors','barcolors','shapes','chars','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
+ for(const c of viz.chars??[]){
+  if(!['top','bottom'].includes(c.location)||c.offset!==0||c.forceOverlay||!Array.isArray(c.condition)||c.condition.length!==times.length||typeof c.char!=='string'||c.char.length>8||c.text!==null&&(typeof c.text!=='string'||c.text.length>120)){warnings.add('Raw char visual not rendered');continue}
+  const fontSize=sizes[c.size??'normal']??12
+  for(let i=0;i<times.length;i++)if(c.condition[i]){
+   const t=(c.char+(c.text?' '+c.text:'')).trim()
+   if(t)drawings.push({kind:'marker',timestamp:times[i],location:c.location,text:t,textColor:color(c.textcolor)??color(c.colors?.[i])??color(c.color)??'#787B86',fontSize})
+  }
+ }
+ for(const key of ['bgcolors','barcolors','shapes','arrows','candles','plotbars'])if(viz[key]?.length)warnings.add('Raw visual not rendered: '+key)
  return {...result,plots,drawings,fills,chartWarnings:[...warnings],rawPlots:result.plots}
 }

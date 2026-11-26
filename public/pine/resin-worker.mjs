@@ -28,6 +28,13 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
   const out=JSON.parse(raw)
   if(!Array.isArray(out.plots)||out.plots.length>64||out.plots.some(p=>typeof p.title!=='string'||!Array.isArray(p.points)||p.points.length!==input.candles.length||p.points.some((v,i)=>v.timestamp!==input.candles[i].openTime||v.value!==null&&!Number.isFinite(v.value))))throw Error('Invalid Resin plot output')
   if(out.compatibility!=='resin_historical_execution_only'||out.externalParity!=='unverified')throw Error('Invalid Resin result identity')
+  if(out.alertReplay){
+   const replay=out.alertReplay,events=replay.events
+   if(replay.mode!=='historical_close_only'||replay.delivered!==false||!Array.isArray(events)||events.length>4096||events.some((e,i)=>!['alert','alertcondition'].includes(e.kind)||!Number.isInteger(e.bar)||e.bar<0||e.bar>=input.candles.length||i&&e.bar<events[i-1].bar||e.timestamp!==input.candles[e.bar].openTime||typeof e.message!=='string'||e.message.length>4096||!Number.isInteger(e.line)||e.line<1||!Number.isInteger(e.column)||e.column<0||e.kind==='alert'&&(!['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(e.frequency)||e.title!==null)||e.kind==='alertcondition'&&(e.frequency!==null||typeof e.title!=='string'||e.title.length>120)))throw Error('Invalid historical alert replay')
+   // Distinguish the bar's open timestamp from when its historical close
+   // became observable. Never claim an intrabar delivery timestamp.
+   for(const e of events)e.observedAt=e.timestamp+interval
+  }
   parsed()
   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))),b=>b.toString(16).padStart(2,'0')).join('')
   return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256,rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}

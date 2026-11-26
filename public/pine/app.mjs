@@ -57,7 +57,7 @@ async function run(fixture) {
     } else if (!fixture) {
       byId('numerical').textContent = uiText('Unverified for this script')
     }
-    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?'historical replay only':'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
+    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?'historical replay only; no delivery':'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
     if (result.execution === 'passed') {
       const lines = [
         uiFormat`Dataset: ${result.data.datasetId} · ${result.data.source}`,

@@ -38,9 +38,9 @@ test('historical Resin independently reconciles next-open fills and signed posit
   assert.equal(r.strategy.positionSize,0)
  }
 })
-test('Resin rejects unsupported alerts, implicit external data, timezone fallback and unbounded loops',async()=>{
+test('Resin rejects invalid alerts, implicit external data, timezone fallback and unbounded loops',async()=>{
  const prefix='//@version=6\nindicator("Reject")\n'
- for(const code of ['alert("hi")\nplot(close)','plot(request.security("ETH","5",close))','plot(hour(time,"America/New_York"))','zone="Mars"+"/Phobos"\nplot(hour(time,zone))','var int n=0\nwhile true\n    n+=1\nplot(n)','a=array.new_float(100000000)\nplot(array.size(a))','plot(fetch("https://example.com"))']){
+ for(const code of ['alert("hi", "bad")\nplot(close)','plot(request.security("ETH","5",close))','zone="Mars"+"/Phobos"\nplot(hour(time,zone))','var int n=0\nwhile true\n    n+=1\nplot(n)','a=array.new_float(100000000)\nplot(array.size(a))','plot(fetch("https://example.com"))']){
   const r=await run(prefix+code);assert.equal(r.execution,'not run',code+': '+JSON.stringify(r).slice(0,300))
  }
  const d=JSON.parse(fixture),t=Math.floor(Date.now()/60000)*60000
@@ -67,4 +67,35 @@ test('Resin OCA cancel removes the sibling stop order before later price crosses
  assert.deepEqual(r.strategy.trades.map(t=>[t.entry_id,t.entry_price,t.exit_price,t.size,t.profit]),[['Buy',12,11,1,-1]])
  assert.equal(r.strategy.netProfit,-1);assert.equal(r.strategy.positionSize,0)
  assert.deepEqual(r.strategy.pendingCounts,{entries:0,closes:0,exits:0,netOrder:false})
+})
+
+test('pinned IANA timezone data resolves both DST transitions and fails closed on invalid zones',async()=>{
+ const src='//@version=6\nindicator("Timezone")\nplot(hour(time,"America/New_York"))\nplot(minute(time,"America/New_York"))'
+ for(const [start,hours] of [[Date.UTC(2024,2,10,6,59),[1,3]],[Date.UTC(2024,10,3,5,59),[1,1]]]){
+  const d={...JSON.parse(fixture),rows:rows.slice(0,2).map((r,i)=>({...r,timestamp:start+i*60000}))}
+  const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error);assert.deepEqual(values(r),hours);assert.deepEqual(r.plots[1].points.map(p=>p.value),[59,0])
+ }
+})
+test('historical alert calls retain actual conditional/method execution order without sending alerts',async()=>{
+ const source='//@version=6\nindicator("Replay")\nf() =>\n    alert("first",alert.freq_once_per_bar)\n    alert("second",alert.freq_once_per_bar)\n    alert("all "+str.tostring(close),alert.freq_all)\n    alert("close",alert.freq_once_per_bar_close)\nif close>open\n    f()\nalertcondition(close>open,"Up","{{close}}")\nplot(close)'
+ const r=await run(source);assert.equal(r.execution,'passed',r.error);assert.equal(r.alertReplay.delivered,false)
+ const expected=rows.flatMap((b,i)=>b.close>b.open?['first','all '+b.close,'close','{{close}}'].map(message=>[i,message]):[])
+ assert.deepEqual(r.alertReplay.events.map(e=>[e.bar,e.message]),expected)
+ assert.equal(r.alertReplay.events.filter(e=>e.kind==='alertcondition').length,4)
+})
+test('unchanged ICT Killzones source executes across actual New York DST on 1500 synthetic bars',async()=>{
+ const source=await readFile(new URL('../node_modules/@opus-aether-ai/pine-transpiler/fixtures/ict-killzones.pine',import.meta.url),'utf8')
+ const start=Date.UTC(2024,2,9),rows=Array.from({length:1500},(_,i)=>{const o=100+i*.02+Math.sin(i/14)*3,c=o+.3*Math.sin(i);return {timestamp:start+i*300000,open:o,high:Math.max(o,c)+.5,low:Math.min(o,c)-.5,close:c,volume:100}})
+ const d={datasetId:'ICT-test',source:'synthetic',symbol:'BTC',timeframe:'5',rows}
+ const r=await run(source,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.equal(r.alertReplay.events.length,34);assert.equal(r.alertReplay.delivered,false)
+ assert.deepEqual(r.visuals.drawings.reduce((a,d)=>(a[d.kind]=(a[d.kind]??0)+1,a),{}),{box:15,line:30,label:30})
+ assert.ok(r.alertReplay.events.every(e=>e.timestamp===rows[e.bar].timestamp&&e.observedAt===e.timestamp+300000))
+ const {resinChartResult}=await import('../public/pine/resin-visuals.mjs')
+ const chart=resinChartResult(r)
+ assert.equal(chart.drawings.filter(d=>d.kind==='box').length,15)
+ assert.equal(chart.drawings.filter(d=>d.kind==='line').length,30)
+ assert.equal(chart.drawings.filter(d=>d.kind==='label').length,30)
+ assert.ok(chart.drawings.some(d=>d.kind==='box'&&d.text==='NY AM'))
+ assert.ok(r.visuals.chars.every(c=>c.char===''))
 })

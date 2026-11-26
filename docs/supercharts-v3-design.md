@@ -489,3 +489,11 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 实际验收：npm test 412/412、Resin专项6/6（0失败0跳过）。两引擎在项目自有8根合成OHLCV上与Apache-2.0 PyneCore pinned 1942633baaab390ebbbb9625854c2e3b77e61189 本地独立参考执行比较SMA/EMA/RSI/WMA，MIT 32/32、Resin 32/32，容差1e-8，NA及时间戳匹配；非TradingView独立官方导出，不扩大为完整等价。PyneCore固定手写参考脚本由本地checkout执行，无需PyneComp/API key，不下载/再分发第三方行情或社区语料。第三方原始12样例跨引擎人工选路覆盖11/12（原MIT10/12，未使用的库导入样例Resin原文通过，真正调用缺失库仍明确失败）。ICT原文由原生Resin CLI可运行但alert no-op警告、无数值plots；WASM guest明确拒绝IANA时区，不算完成。另用大于ICT长度的项目自写脚本验证较大源码与嵌套对象数组方法可执行，非完整ICT迁移。策略手算验证多空费用/时间/价格/盈亏及OCA cancel兄弟单消除（Buy12、Exit11、PnL-1）；尚非完整撮合认证。
 
 Chromium本地独立同构Worker测试两端SMA相同、原MIT CSP保持、Resin新CSP和显式页面模式，0外部请求；主图受控行情499根已收盘、末值600、线条1个，原MIT低周期、外部订阅、库和五类绘图复验。主图未登录401和另一404控制台记录仍存在，无页面JS异常。证据 /tmp/pe-resin-all-final.log、/tmp/pe-resin-browser.log、/tmp/pe-resin-workspace.log、/tmp/pe-dual-corpus.log、/tmp/pe-pynecore-compare.log。复现脚本 tools/acceptance/pine-resin-browser.cjs、pine-workspace-compat-browser.cjs、pine-dual-corpus.mjs、pine-resin-reference.mjs。仍待完整IANA+ICT提醒语义、真实逐Tick rollback/varip、任意复杂绘图和外部上下文、完整撮合及独立逐值全覆盖；不宣告完整Pine关闭。未部署。保留用户原V2文档工作树修改。
+
+### 2026-11-25 — Resin IANA时区、原始ICT迁移及历史提醒回放（本地候选）
+
+在aa48526双引擎历史模式上补齐固定IANA tzdata 2026f（moment-timezone 0.6.6，MIT及依赖许可证纳入构建），时区转换完全在QuickJS guest内执行，不引入宿主回调/网络；保留未知时区fail-closed补丁。纽约2024春季和秋季DST跨边界逐值通过。对固定Resin源码构建补丁，将原no-op的alert/alertcondition在AST对应实际调用位置发射历史记录；支持条件及UDF/方法调用、动态message、freq_all/once_per_bar/once_per_bar_close的历史收盘执行候选；alertcondition保留标题和原始模板。记录bar open与observedAt收盘时间，事件最多4096，消息最多4096字符，明确delivered=false。不回放虚构tick，不接入通知发送/实时策略提醒，不承诺完整TradingView频率/占位符替换语义，策略提醒仍拒绝。原MIT执行路径、实时提醒服务、真实交易及CSP未变。
+
+扩展已有Resin图形适配：区间框文字及对齐、支持的label方向/大小、顶部/底部plotchar文字、仅绘图脚本的时间索引；修复固定上游将显式空char误替换成星号；不支持的样式仍保留原始元数据和警告。复验发现同名脚本更换输出结构时会复用旧注册标识，改为仅在兼容布局时复用，变更结构则创建新标识。未重构其他图表模块。
+
+原始ICT 36,787字符源码无修改，在5分钟合成1500根行情（跨2024-03-10纽约DST）直接运行：15个box、30条line、30个label、34条历史提醒候选；绘图适配均保留这75个对象，另含有界星期字符。独立Chromium Pine页面实测原文及该数据集，无真实提醒发送；主图实际Canvas验证区间框文字、label_left、label_up、顶部plotchar及同名脚本替换；原MIT低周期、外部行情、库及五类绘图回归通过。未登录401及另一个404仍出现，无新增页面JS错误。原固定12样例人工双引擎选路12/12可执行；仅是该样本执行覆盖，不是全量社区脚本或官方逐值等价。全量415/415、Resin专项9/9；原PyneCore两引擎数值64/64无差异。证据 /tmp/pe-ict-final-all.log、/tmp/pe-ict-final-workspace.log、/tmp/pe-ict-final-browser.log、/tmp/pe-ict-corpus.log、/tmp/pe-ict-reference.log。仍待真实tick rollback/varip、Resin跨市场上下文、策略复杂撮合、任意复杂视觉语义、真实提醒及更广外部数值/成交等价。无授权库成员不能凭空获取。未部署，保留用户原V2设计文档改动。
