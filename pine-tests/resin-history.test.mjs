@@ -320,7 +320,7 @@ test('existing varip UDT binding does not exempt ordinary fields from rollback',
  const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
  assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2],[2,3],[2,4],[3,5],[3,6]])
  const reassign=source.replace('s.bars+=1','if barstate.isrealtime\n    s:=State.new()\ns.bars+=1')
- const bad=await runObserved(reassign);assert.equal(bad.execution,'not run');assert.match(bad.error,/binding must exist/)
+ const replaced=await runObserved(reassign);assert.equal(replaced.execution,'passed',replaced.error);assert.deepEqual(replaced.observedReplay.trace.map(t=>t.values[0]),[1,1,1,1,1])
 })
 
 test('magnifier and fill recalculation place bracket immediately after market entry without seeing later subbars',async()=>{
@@ -358,4 +358,26 @@ test('chart.point field mutation respects varip reference, ordinary state and sh
  const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
  assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2],[3,2],[4,2],[5,3],[6,3]])
  const bad=await runObserved(source.replace('a.price+=1','a.index:=1.5'));assert.equal(bad.execution,'not run')
+})
+
+test('new varip UDT binding persists its identity and resets ordinary fields to constructor values',async()=>{
+ const source='//@version=6\nindicator("New binding")\ntype State\n    int ordinary=10\n    varip int ticks=0\nvarip State s=na\nif na(s)\n    s:=State.new()\nif barstate.isnew and barstate.isrealtime\n    s:=State.new(20,0)\ns.ordinary+=1\ns.ticks+=1\nplot(s.ordinary)\nplot(s.ticks)'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[21,1],[21,2],[21,3],[21,1],[21,2]])
+})
+
+test('explicit nested higher contexts compute on the outer clock and preserve confirmed prefix',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array.from({length:45},(_,i)=>100+i)),outer=make('ETH',300000,Array.from({length:9},(_,i)=>10+i)),inner=make('BTC',900000,[100,200,300])
+ const src='//@version=6\nindicator("Nested")\nplot(request.security("ETH","5",request.security("BTC","15",close)+close))'
+ const d={...base,contexts:[outer,inner]},r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ const expected=base.rows.map((_,i)=>{const o=Math.floor((i+1)/5)-1,n=Math.floor((o+1)/3)-1;return n<0?null:inner.rows[n].close+outer.rows[o].close})
+ assert.deepEqual(values(r),expected)
+ const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[outer]}))).execution,'not run')
+ for(const code of [src.replace('"BTC","15"','syminfo.tickerid,"15"'),src.replace('version=6','version=5'),src.replace('indicator("Nested")','indicator("Nested",dynamic_requests=false)'),src.replace('"BTC","15"','"BTC","1"')])assert.equal((await run(code,JSON.stringify(d))).execution,'not run')
+ const gaps=await run(src.replace('"BTC","15",close','"BTC","15",close,gaps=barmerge.gaps_on'),JSON.stringify(d))
+ assert.equal(gaps.execution,'passed',gaps.error)
+ assert.deepEqual(values(gaps),base.rows.map((_,i)=>{const o=Math.floor((i+1)/5)-1,n=Math.floor((o+1)/3)-1;return n<0||(o+1)%3!==0?null:inner.rows[n].close+outer.rows[o].close}))
+
 })

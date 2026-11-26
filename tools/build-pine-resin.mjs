@@ -170,19 +170,39 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   source=source.replace(slotA,'skipVars.has(i) && !(globalThis as any).__peIntrabarFields?.has(v) ? undefined : save(v, seen)').replace(slotB,'skipFnVars.has(i) && !(globalThis as any).__peIntrabarFields?.has(v) ? undefined : save(v, seen)')
   const validate='  // Puts the saved state back; the drawings'
   if(source.split(validate).length!==2)throw Error('Pinned UDT binding validation mismatch')
-  source=source.replace(validate,`  peCheckUdtBindings():void{
-    const check=(slots:ReadonlySet<number>,current:unknown[],saved:unknown[])=>{
-      for(const i of slots){
-        const prior=saved[i],v=current[i];
-        if(prior instanceof Saved&&((globalThis as any).__peIntrabarFields?.has(prior.obj))&&v!==prior.obj||
-           (globalThis as any).__peIntrabarFields?.has(v)&&(!(prior instanceof Saved)||prior.obj!==v))throw Error("Observed varip UDT binding must exist at bar start and remain unchanged");
-      }
+  source=source.replace(validate,`  private peNewUdtSnapshots=new Map<object,Saved>();
+  peCheckUdtBindings():void{
+    const seen=new Map<object,Saved>();
+    // Existing objects use their original bar-start snapshots, even when
+    // a persistent binding is replaced. New objects use constructor state.
+    const visit=(v:unknown)=>{
+      if(!(v instanceof Saved)||seen.has(v.obj))return;
+      seen.set(v.obj,v);for(const c of v.content)visit(c);
     };
-    check(this.ctx.intrabarVarSlots,this.ctx.vars,this.vars);
-    check(this.ctx.intrabarFnVarSlots,this.ctx.fnVars,this.fnVars);
+    [...this.vars,...this.fnVars,...this.taSlots,...this.peNewUdtSnapshots.values()].forEach(visit);
+    for(const [slots,current] of [[this.ctx.intrabarVarSlots,this.ctx.vars],[this.ctx.intrabarFnVarSlots,this.ctx.fnVars]] as const){
+      for(const i of slots){
+        const v=current[i];
+        if(!(globalThis as any).__peIntrabarFields?.has(v)||seen.has(v as object))continue;
+        const birth=(globalThis as any).__peUdtBirth?.get(v);
+        if(!birth)throw Error("Missing UDT constructor snapshot");
+        // Only primitive fields for this path: arbitrary nested births would
+        // need per-reference construction snapshots, not shallow copies.
+        const node=new Saved(v as object,OBJECT,[]);
+        for(const [k,x] of Object.entries(birth)){
+          if((globalThis as any).__peIntrabarFields.get(v).has(k))continue;
+          if(x!==null&&typeof x==="object")throw Error("New observed UDT binding requires primitive ordinary fields");
+          node.content.push(k,x);
+        }
+        this.peNewUdtSnapshots.set(v as object,node);seen.set(v as object,node);
+      }
+    }
   }
 `+validate)
   source=source.replace('if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number];','if (!skipVars.has(i)) ctx.vars[i] = restore(this.vars[i], done) as Context["vars"][number]; else if(this.vars[i] instanceof Saved)restore(this.vars[i],done);').replace('if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number];','if (!skipFnVars.has(i)) ctx.fnVars[i] = restore(this.fnVars[i], done) as Context["fnVars"][number]; else if(this.fnVars[i] instanceof Saved)restore(this.fnVars[i],done);')
+  const ta='    for (const s of this.taSlots) restore(s, done);'
+  if(source.split(ta).length!==2)throw Error('Pinned UDT birth rollback mismatch')
+  source=source.replace(ta,ta+'\n    for(const s of this.peNewUdtSnapshots.values())restore(s,done);')
   return {contents:source,loader:'ts'}
  })
 }}

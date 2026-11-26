@@ -557,3 +557,11 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 新增曲线polyline（本地Catmull-Rom插值，经过全部定义点，非官方像素认证），交叉linefill按屏幕几何交点拆分，左右延长按可见共同域裁剪；不同跨度使用共同水平域并保留未认证提示，垂直线、混合坐标及未知样式仍明确拒绝。参考TradingView官方Lines and boxes文档（https://www.tradingview.com/pine-script-docs/visuals/lines-and-boxes/），其曲线插值具体算法未确认。Chromium实际Canvas polyline=1、linefill=2、table=1、curve=2。
 
 最终全量447/447，零失败/跳过；Resin专项35/35；第三方原脚本12/12；独立指标数值128/128、原策略24/24及新增联合16/16成交字段。最终Chromium主图/独立隔离回归通过；原401/404仍出现，无页面JS异常；guest外部请求0。证据 /tmp/pe-resin-coof-final-all.log、/tmp/pe-resin-coof-final-workspace.log、/tmp/pe-resin-coof-final-browser.log、/tmp/pe-resin-coof-final-corpus.log、/tmp/pe-resin-coof-final-reference.log、/tmp/pe-resin-coof-final-strategy.log、/tmp/pe-resin-coof-final-magnified.log。未部署，保留用户原V2文档改动。长期/断线Tick、任意复杂引用与动态嵌套请求、未覆盖的高级撮合及绘图、真实Telegram送达及TradingView完整独立等价仍未关闭，完整总验收PARTIAL PASS。
+
+### 2026-11-26 — 新建/替换 varip UDT 绑定及显式嵌套高周期验证（本地候选）
+
+基于 c700d60，在已存在 UDT 绑定回滚的基础上，新增观测bar中新建或替换 varip UDT 的有界支持。guest 内 WeakMap 保存构造时字段，BarState 复用原对象的 bar-start 快照、为新对象建立构造时普通字段快照；引用及 varip 字段跨更新保留，普通字段恢复。当前只认证新对象的普通标量字段，仍拒绝新绑定的复杂普通引用字段、混合持久集合别名和任意深度引用。专项逐值验证新bar首次替换后普通字段21/21/21/21/21，持久字段1/2/3/1/2；原已有共享引用回滚、集合与chart.point回归保持。
+
+嵌套 request.security 的显式高周期路径使用固定上游 pairNested/readNested，新增真实AST层校验：动态请求开启（v6默认或v5明确开启）、显式literal symbol/timeframe、对齐且非递减周期，最多四层边界；本轮只认证实际测试的两层，不承诺所有四层组合。禁止继承symbol、动态选择器嵌套、关闭dynamic_requests及下降周期嵌套，避免将内层上下文错误解释为主图。测试1m图表、ETH 5m外层、BTC 15m内层，按外层收盘读取内层确认数据，45点逐值、截断前缀、gaps_on及缺失feed拒绝通过。独立Chromium Worker实际30点逐值、末值215，外部网络0。该路径原上游具备基础嵌套能力，本轮重点为语义约束及验收，不宣称任意嵌套请求实现。
+
+最终全量449/449，Resin专项37/37，原12脚本12/12，独立PyneCore指标128/128及成交40/40保持；Chromium独立页和完整主图回归通过，原401/404仍见，无页面JS异常。证据 /tmp/pe-resin-nested-all.log、/tmp/pe-resin-nested-browser.log、/tmp/pe-resin-nested-workspace.log、/tmp/pe-resin-nested-corpus.log、/tmp/pe-resin-nested-reference.log、/tmp/pe-resin-nested-strategy.log、/tmp/pe-resin-nested-magnified.log。未部署，原V2文档未提交的用户改动保留。复杂引用、任意嵌套/动态请求、高级策略及图形未验证组合、长期/重连Tick、正式Telegram送达及官方完整等价仍未关闭，完整总验收PARTIAL PASS。

@@ -17,7 +17,9 @@ Context.prototype.peAssignPoint=function(p,key,value){
 }
 const intrabarFields=new WeakMap()
 Object.defineProperty(globalThis,'__peIntrabarFields',{value:intrabarFields})
-Context.prototype.peTypeObject=function(object,fields){intrabarFields.set(object,new Set(fields));return object}
+const udtBirth=new WeakMap()
+Object.defineProperty(globalThis,'__peUdtBirth',{value:udtBirth})
+Context.prototype.peTypeObject=function(object,fields){intrabarFields.set(object,new Set(fields));udtBirth.set(object,{...object});return object}
 
 Context.prototype.peBarState=function(key,i){
  const replay=this.peReplay,u=this.peUpdate,group=replay?.groups.get(i),real=!!group
@@ -143,6 +145,29 @@ function execute(input){
   for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
  }
  asts.forEach((a,i)=>{scanningMain=i===0;walk(a)})
+ // Nested requests have a different clock and symbol identity from the chart.
+ // Certify explicit, monotonically higher requests only; do not silently
+ // resolve inherited syminfo or dynamic selectors against the chart.
+ const nestedRequest=n=>n?.kind==='CallExpr'&&['request.security','request.security_lower_tf'].includes(member(n.callee))
+ function checkNested(n,parents=[]){
+  if(!n||typeof n!=='object')return
+  if(nestedRequest(n)){
+   if(parents.length){
+    const chain=[...parents,n]
+    if(chain.length>4||chain.some(r=>member(r.callee)!=='request.security'||r.args[0]?.kind!=='StringLiteral'||r.args[1]?.kind!=='StringLiteral'))stop('Nested context requires explicit literal security selectors')
+    const version=Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6)
+    const dynamic=declaration?.kwargs?.find(k=>k.name==='dynamic_requests')?.value
+    if(dynamic?.value===false||version===5&&dynamic?.value!==true)stop('Nested context requires dynamic requests')
+    let interval=baseInterval
+    for(const r of chain){const target=frames[r.args[1].value];if(!target||target<interval||target%interval)stop('Nested context requires aligned nondecreasing timeframes');interval=target}
+   }
+   n.args.forEach((v,i)=>checkNested(v,i===2?[...parents,n]:parents))
+   return
+  }
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>checkNested(x,parents));else if(v&&typeof v==='object')checkNested(v,parents)
+ }
+ asts.forEach(a=>checkNested(a))
+
  const lines=source.replace(/\r\n?/g,'\n').split('\n')
  // Fold only validated immutable input references at the parsed call sites.
  for(const r of selectorReplacements.sort((a,b)=>b.line-a.line||b.col-a.col)){const i=r.line-1,j=r.col-1,l=lines[i];if(l?.slice(j,j+r.name.length)!==r.name)stop('Static selector location mismatch');lines[i]=l.slice(0,j)+JSON.stringify(r.value)+l.slice(j+r.name.length)}

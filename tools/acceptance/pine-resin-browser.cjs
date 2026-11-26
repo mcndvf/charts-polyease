@@ -55,6 +55,15 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   assert.deepEqual(trace.trace.map(x=>x.values),[[2,2],[2,3],[2,4]])
   assert.equal(trace.delivered,false)
   console.log('CHROMIUM_RESIN_OBSERVED_REPLAY_PASS',JSON.stringify({trace:trace.trace.map(x=>x.values),delivered:false}))
+  const nested=await page.evaluate(async t=>{
+   const make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+   const d={...make('BTC',60000,Array(30).fill(100)),contexts:[make('ETH',300000,[10,11,12,13,14,15]),make('BTC',900000,[100,200])]}
+   const source='//@version=6\nindicator("Nested")\nplot(request.security("ETH","5",request.security("BTC","15",close)+close))'
+   return await new Promise((resolve,reject)=>{const w=new Worker('/account/pine-resin-runner.js',{type:'module'}),ch=new MessageChannel(),timer=setTimeout(()=>{w.terminate();reject(Error('timeout'))},5000);w.onerror=e=>{clearTimeout(timer);w.terminate();reject(Error(e.message))};ch.port1.onmessage=({data})=>{if(data.type==='result'){clearTimeout(timer);w.terminate();ch.port1.close();resolve(data.result)}};w.postMessage({source,dataset:JSON.stringify(d),mode:'resin-history'},[ch.port2])})
+  },t)
+  assert.equal(nested.execution,'passed',nested.error)
+  assert.deepEqual(nested.plots[0].points.map(p=>p.value),[...Array(14).fill(null),...Array(5).fill(112),...Array(5).fill(113),...Array(5).fill(114),215])
+  console.log('CHROMIUM_RESIN_NESTED_CONTEXT_PASS',JSON.stringify({points:30,last:215}))
   assert.deepEqual(errors,[])
   assert.ok(requests.every(x=>x.startsWith(origin)||x.startsWith('data:')),JSON.stringify(requests))
   console.log('CHROMIUM_RESIN_GUEST_PASS',JSON.stringify({csp,points:result.resin.plots[0].points.length,externalRequests:0}))
