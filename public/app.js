@@ -10,6 +10,7 @@ import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed} from './hl-account.mjs'
 import {parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
+import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
@@ -179,7 +180,7 @@ let dialogAction
 let aligningRange = false
 let rendering=false,drawingSyncing=false
 let cursor
-let workspaceUX
+let workspaceUX,quickTrade
 let lastObjectContext=null
 let touchObjectProbe=null
 let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null
@@ -192,7 +193,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -274,6 +275,9 @@ function paintPositionBadge(m){
  if(!tag){
   tag=document.createElement('div');tag.className='position-tag';tag.setAttribute('role','status');tag.setAttribute('aria-live','off')
   tag.innerHTML='<div class="pt-top"><b class="pt-side"></b><span class="pt-size"></span><span class="pt-value"></span></div><div class="pt-pnl"><b></b><small></small></div>'
+  const manage=document.createElement('button');manage.type='button';manage.className='pt-manage';manage.textContent=uiText('管理持仓')
+  manage.onclick=e=>{e.stopPropagation();const i=charts.indexOf(m);if(i<0)return;selectPane(i);m.el.querySelector('.quick-account')?.focus()}
+  tag.append(manage)
   m.positionBadge=tag
  }
  const money=n=>(usd?'$':'')+positionMoney.format(n)+(usd?'':' '+quote),signed=n=>(n<0?'−':n>0?'+':'')+money(Math.abs(n))
@@ -282,6 +286,7 @@ function paintPositionBadge(m){
  set(side,spot?uiText('持仓'):long?uiText('多'):uiText('空'));side.style.color=sideColor;tag.style.setProperty('--pt-side',sideColor)
  set(tag.querySelector('.pt-size'),positionAmount.format(spot?net:Math.abs(net)||gross)+' '+entry.ticker)
  set(tag.querySelector('.pt-value'),money(gross*price))
+ tag.querySelector('.pt-manage').hidden=!!previewAddr||!sessionAddress||marketSource(pane.coin)!==''
  const pnlEl=tag.querySelector('.pt-pnl b'),pctEl=tag.querySelector('.pt-pnl small')
  set(pnlEl,pnl===null?'—':signed(pnl));set(pctEl,pct===null?'':(pct<0?'−':pct>0?'+':'')+Math.abs(pct).toFixed(2)+'%')
  const tone=pnl===null||Math.abs(pnl)<1e-9?colors.muted:pnl>0?colors.reward:colors.risk
@@ -452,6 +457,7 @@ function refreshWatchQuotes(){
       if(value.title!==title)value.title=title
     }else if(value.title)value.removeAttribute('title')
   }
+  quickTrade?.updatePrice()
   setText($('quoteKind'),socket?.readyState===1?uiText('中间价 · 最新接收'):uiText('中间价 · 离线'))
 }
 const watchValues=new Map()
@@ -772,7 +778,7 @@ function selectPane(i) {
   updateToolbar()
   workspaceUX?.update()
   if(layoutViewMode==='tabs'&&focusedPane===null)applyGrid()
-  describe(i)
+  describe(i);quickTrade?.refresh()
 }
 
 function addIndicator(mounted, setting,slot) {
@@ -1306,6 +1312,7 @@ $('layout-designer').onclick=()=>{
 }
 function render() {
   rendering=true
+  quickTrade?.clear()
   workspaceUX?.closeContext();$('workspace-hint').textContent=''
   const root = $('charts')
   for (const mounted of charts) {
@@ -1403,6 +1410,7 @@ function render() {
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     charts.push(mounted)
+    mountQuickTrade(mounted,i)
     if(!observed){
      const tip=document.createElement('div');tip.className='pine-table-tooltip';tip.hidden=true;tip.setAttribute('role','tooltip')
      Object.assign(tip.style,{position:'absolute',zIndex:'20',pointerEvents:'none',maxWidth:'240px',whiteSpace:'pre-wrap',overflowWrap:'anywhere',background:'#202938',color:'#fff',borderRadius:'5px',padding:'6px 9px',fontSize:'12px',boxShadow:'0 2px 8px #0004'})
@@ -3041,7 +3049,7 @@ const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1]
 const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 const accountHub=mountAccountHub({
- t:uiText,accountFeed,fillFeed:walletFillFeed,
+ t:uiText,accountFeed,fillFeed:walletFillFeed,quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},
  validDrawings:validFrozenDrawingList,
@@ -3050,15 +3058,24 @@ const accountHub=mountAccountHub({
  reviewTrade:({coin,period,t,id})=>{const lead=(intervals[period]??3600000)*30;applyDeepLink({coin,period,t:Math.max(1e11,t-lead),ref:'trade',id,view:'trigger'})},
  openCoin:coin=>{if(known.has(coin)){state.panes[active].coin=coin;render()}},
  getSigner:()=>personalConnection?.signer?.()??null,
- api:body=>api(body),
+ api:(body,bypass)=>api(body,bypass),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
- previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);renderPositionWatch();accountHubUpdate()},
+ previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()},
  previewState:()=>previewAddr,
  archive:{enabled:()=>archiveEnabled(),set:on=>setArchiveEnabled(on),clear:()=>fillArchive.clear()},
  track:name=>{try{recordGrowth?.(name)}catch{}}
 })
 function accountHubUpdate(){accountHub.update()}
+function mountQuickTrade(m,i){
+ if(!quickTrade)return
+ const host=document.createElement('div');host.className='quick-trade-host';m.el.insertBefore(host,m.comparisonLegend)
+ quickTrade.mount(host,state.panes[i].coin,i)
+}
+quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
+ marketSupported:coin=>marketSource(coin)==='',price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
+ capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
+charts.forEach(mountQuickTrade)
 mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open())

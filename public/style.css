@@ -987,3 +987,55 @@ body.mobile-workspace #account-hub-open{display:none}
  .position-price-badge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px;padding:4px 9px 6px}
  .position-price-badge span{justify-content:space-between}
 }
+
+/* Compact order controls reuse the existing account-hub execution pipeline. */
+.quick-trade-host{flex:none;min-width:0}
+.quick-trade{padding:4px 8px;display:grid;gap:3px;border-bottom:1px solid var(--line);font-size:11px;font-variant-numeric:tabular-nums}
+.quick-trade-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(50px,.65fr) minmax(0,1fr) 28px;gap:4px;align-items:stretch}
+.quick-trade-line button{padding:4px 3px;min-width:0;border-radius:5px}
+.quick-trade-line button b,.quick-trade-line button small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-trade-line button small{font-size:10px;font-weight:500}
+.quick-trade-line .quick-buy{background:#087e5b;color:#fff;border-color:transparent}
+.quick-trade-line .quick-sell{background:#c83249;color:#fff;border-color:transparent}
+.quick-trade button:disabled,.quick-trade select:disabled{opacity:.5;cursor:not-allowed}
+.quick-trade-sub,.quick-position{display:flex;align-items:center;gap:4px;min-width:0}
+.quick-trade select{min-width:0;padding:3px 4px;font-size:11px}
+.quick-account{max-width:100%;flex:1;text-overflow:ellipsis}
+.quick-mode{color:var(--risk);white-space:nowrap}
+.quick-capacity{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-position-text{margin-inline-end:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-position-text[data-side=long]{color:var(--reward)}
+.quick-position-text[data-side=short]{color:var(--risk)}
+.quick-position button{padding:3px 5px;font-size:11px;white-space:nowrap}
+.quick-close{color:var(--risk)}
+.quick-settings form{display:grid;gap:8px;max-height:75vh;overflow:auto}
+.quick-settings label{display:grid;gap:3px}
+.quick-settings .quick-arm{display:flex;align-items:center}
+.quick-settings .quick-arm input{width:auto}
+body.mobile-workspace .pane:not(.selected) .quick-trade-host{display:none}
+body.mobile-workspace .quick-trade-host{order:10}
+body.mobile-workspace .quick-trade-line button,body.mobile-workspace .quick-trade-line select{min-height:44px}
+body.mobile-workspace .quick-position button,body.mobile-workspace .quick-position select{min-height:36px}
+
+.position-tag .pt-manage{pointer-events:auto;font-size:10px;padding:2px 5px;margin-top:2px;background:var(--panel);color:var(--text)}
+@media(max-width:760px){.position-tag .pt-manage{min-height:28px}}
+
+.quick-presets{display:flex;gap:3px}
+.quick-preset{flex:1;min-width:0;padding:2px 3px;font-size:10px}
+.quick-preset[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.pane:not(.selected) .quick-presets{display:none}
+@media(max-width:760px){.quick-preset{min-height:32px}}
+/* Fit-mode multi charts retain their plot area: one compact, scrollable trade row. */
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade{display:flex;align-items:center;gap:4px;padding:2px 5px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;font-size:10px}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade::-webkit-scrollbar{display:none}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade-line,
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade-sub,
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-position:not([hidden]){display:contents}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade button,
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade select{flex:none;padding:2px 4px;font-size:10px;min-height:22px}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade-line button small,
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-presets,
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-position-text{display:none}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-account{max-width:106px;order:-1}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-capacity{flex:0 0 auto;max-width:none;order:5}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-mode{order:-2}

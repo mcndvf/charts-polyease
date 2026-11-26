@@ -87,3 +87,19 @@ test('builder is attached only when funded; approval detected from on-chain max'
   assert.deepEqual(builderUsable({builder:b,builderEquity:150,approvedMax:0}),{use:true,needsApproval:true})
   assert.deepEqual(builderUsable({builder:b,builderEquity:150,approvedMax:10}),{use:true,needsApproval:false})
 })
+
+import {tradeCapacity,checkOpenCapacity} from '../public/hl-exchange.mjs'
+test('trade capacity uses side-specific exchange margin and size, rejects invalid and mismatched snapshots',()=>{
+ const account=long.account,coin='BTC',raw={user:account,coin,leverage:{type:'cross',value:5},markPx:'100',maxTradeSzs:['2','0.4'],availableToTrade:['30','50']}
+ const cap=tradeCapacity(raw,{account,coin,slippage:.01})
+ assert.deepEqual(cap.max,[148.22,39.52])
+ assert.equal(checkOpenCapacity(cap,'long',100),148.22)
+ assert.throws(()=>checkOpenCapacity(cap,'short',50),/insufficient_balance/)
+ assert.throws(()=>tradeCapacity({...raw,user:'0x'+'b'.repeat(40)},{account,coin}),/capacity_unavailable/)
+ assert.throws(()=>tradeCapacity({...raw,maxTradeSzs:['','2']},{account,coin}),/capacity_unavailable/)
+ const zero=tradeCapacity({...raw,availableToTrade:['0','0']},{account,coin})
+ assert.deepEqual(zero.max,[0,0]);assert.throws(()=>checkOpenCapacity(zero,'long',10),/insufficient_balance/)
+ const intent=planOpen({account:{address:account,name:null},asset:btc,coin,side:'long',notional:100,mark:cap.mark})
+ assert.equal(checkOpenCapacity(cap,'long',100,intent),148.22)
+ assert.throws(()=>checkOpenCapacity({...cap,sizes:[.5,.5]},'long',100,intent),/insufficient_balance/)
+})

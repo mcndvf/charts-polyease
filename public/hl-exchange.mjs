@@ -158,3 +158,22 @@ export function builderUsable({builderEquity,approvedMax,builder}){
  if(!(builderEquity>=BUILDER_MIN_EQUITY))return {use:false,reason:'builder_unfunded'}
  return {use:true,needsApproval:!(Number(approvedMax)>=builder.f)}
 }
+
+// The exchange's side-specific maximum size already incorporates the selected
+// account's current margin and leverage. Never use total equity as buying power.
+export function tradeCapacity(raw,{account,coin,slippage=0.01}){
+ const number=x=>(typeof x==='number'||typeof x==='string'&&x.trim()!=='')?Number(x):NaN
+ if(!raw||typeof raw.user!=='string'||raw.user.toLowerCase()!==account?.toLowerCase()||raw.coin!==coin||!Array.isArray(raw.maxTradeSzs)||raw.maxTradeSzs.length!==2||!Array.isArray(raw.availableToTrade)||raw.availableToTrade.length!==2)throw Error('capacity_unavailable')
+ const mark=number(raw.markPx),lev=number(raw.leverage?.value),sizes=raw.maxTradeSzs.map(number),available=raw.availableToTrade.map(number)
+ if(!(mark>0&&Number.isFinite(mark)&&lev>0&&Number.isFinite(lev)&&slippage>=.001&&slippage<=.1)||!['cross','isolated'].includes(raw.leverage?.type)||![...sizes,...available].every(n=>Number.isFinite(n)&&n>=0))throw Error('capacity_unavailable')
+ // Reserve price movement up to the configured slippage and 0.2% for fees.
+ // Round down the UI ceiling; check the planned size again before sending.
+ const max=sizes.map((sz,i)=>Math.floor(Math.min(sz*mark,available[i]*lev)/(1+slippage+.002)*100)/100)
+ return {account,coin,mark,leverage:lev,leverageType:raw.leverage.type,sizes,available,max}
+}
+export function checkOpenCapacity(cap,side,notional,intent=null){
+ const i=side==='long'?0:side==='short'?1:-1
+ if(i<0||!cap||!Number.isFinite(notional)||notional<MIN_NOTIONAL||!Number.isFinite(cap.max[i]))throw Error('capacity_unavailable')
+ if(notional>cap.max[i]||intent&&(Number(intent.summary.size)>cap.sizes[i]||Number(intent.summary.size)*Math.max(cap.mark,Number(intent.summary.limitPrice))>cap.max[i]*(1+intent.summary.slippage+.002)+1e-8))throw Error('insufficient_balance')
+ return cap.max[i]
+}

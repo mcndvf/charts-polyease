@@ -1,5 +1,22 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "参考价（非成交报价）":["Reference price (not executable quote)","參考價（非成交報價）"],
+ "管理持仓":["Manage position","管理持倉"],
+ "极速交易设置":["Quick trade settings","極速交易設定"],
+ "快捷金额":["Preset amount","快捷金額"],
+ "自定义金额":["Custom amount","自訂金額"],
+ "最大金额":["Max amount","最大金額"],
+ "可交易上限":["Max tradable notional","可交易上限"],
+ "正在检查余额…":["Checking balance…","正在檢查餘額…"],
+ "无法确认可交易金额":["Unable to verify trading capacity","無法確認可交易金額"],
+ "金额超过可交易上限":["Amount exceeds trading capacity","金額超過可交易上限"],
+ "一键交易":["One-click trading","一鍵交易"],
+ "一键交易（跳过确认）":["One-click trading (skip confirmation)","一鍵交易（略過確認）"],
+ "开启后，本标签页内已授权的交易可直接发送真实订单；余额仍会重新检查。":["When enabled, authorized orders in this tab can be sent directly; capacity is still rechecked.","啟用後，本分頁內已授權的交易可直接送出真實訂單；餘額仍會重新檢查。"],
+ "确认开启一键交易？点击买卖按钮将直接提交真实订单。":["Enable one-click trading? Buy and sell buttons will submit real orders directly.","確認啟用一鍵交易？點擊買賣按鈕將直接送出真實訂單。"],
+ "加仓":["Add","加倉"],
+ "减仓":["Reduce","減倉"],
+
  "开仓":["Open","開倉"],
  "已成交":["Filled","已成交"],
  "正在同步账户…":["syncing account…","正在同步帳戶…"],
