@@ -29,7 +29,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['trade-handoff','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['google-start','GET'], ['google-callback','GET'],
-  ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'account-page.bundle.js', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
@@ -289,8 +289,26 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       store.endSession(hash(token))
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
+    if(route==='telegram'){
+      const tg=store.v3Alerts.telegram;
+      if(req.method==='GET')return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})
+      const body=await readJSON(req,1024)
+      if(!keys(body,['action']))return failure(res,400,'invalid_action')
+      if(!v3BridgeAvailable&&body.action!=='unlink')return failure(res,409,'notification_bridge_disabled')
+      if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+      try{
+       if(!authLimit('telegram:'+account.id,20,now()))return failure(res,429,'rate_limited')
+       if(body.action==='link')return respond(res,200,tg.start(account.id,now()))
+       if(body.action==='unlink')tg.unlink(account.id)
+       else if(body.action==='test')tg.test(account.id,now())
+       else if(body.action==='reuse')tg.requestReuse(account.id,account.address,now())
+       else if(body.action==='confirm-reuse')tg.confirmReuse(account.id,now())
+       else return failure(res,400,'invalid_action')
+       return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})
+      }catch(e){return failure(res,409,e.message)}
+    }
     if (route.startsWith('v3-')) {
-      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled,realtimeAvailable,pineAlertsAvailable:realtimeAvailable,externalAvailable:v3BridgeAvailable,walletLinked:!!account.address})
+      if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled,realtimeAvailable,pineAlertsAvailable:realtimeAvailable,externalAvailable:v3BridgeAvailable,walletLinked:!!account.address,telegram:store.v3Alerts.telegram.status(account.id,now())})
       const body=await readJSON(req,32768)
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{
@@ -299,7 +317,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         if(route==='v3-rules')return respond(res,201,store.v3Alerts.add(account.id,body,now()))
         if(route==='v3-external'){
           if(body.enabled&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
-          return respond(res,200,{updated:store.v3Alerts.externalConsent(account.id,body.id,body.enabled,account.address)})
+          if(typeof body.enabled!=='boolean')return failure(res,400,'invalid_consent');
+          return respond(res,200,{updated:store.v3Alerts.telegram.consent(account.id,body.id,body.enabled)})
         }
         if(route==='v3-enable'){
           if(body.enabled&&!v3Enabled)return failure(res,409,'crypto_monitoring_disabled')

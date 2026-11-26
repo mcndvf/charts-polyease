@@ -5129,6 +5129,7 @@ export default {
   "Financial item",
   "財務科目"
  ],
+ "通知设置": ["Notification settings","通知設定"],
  "账户与同步": [
   "Account and sync",
   "帳戶與同步"

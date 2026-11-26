@@ -103,6 +103,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   }
   if(session){
    action('connection-sync','账户与同步',()=>{flush();location.href='/account/'},true)
+   action('connection-notifications','通知设置',()=>{flush();location.href='/account/#notifications'})
    action('connection-logout','退出',logout)
   }else{
    const choices=wallets?.walletChoices()??[]

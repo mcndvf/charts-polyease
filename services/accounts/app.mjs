@@ -1,3 +1,4 @@
+import {mountTelegramSettings} from './telegram-ui.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet} from './wallet.mjs'
 
@@ -12,6 +13,7 @@ let conflict
 let busy = false
 let walletConfig=null,providerCleanup=null
 let walletChanged=false
+const telegramSettings=mountTelegramSettings($('notifications'),request,()=>session)
 
 const messages = {
   invalid_credentials: uiText('用户名或密码无效。'),
@@ -47,6 +49,7 @@ function setSession(next) {
   $('legacy-login').open=!!walletConfig?.legacyRegistration
   workspace.hidden = !session
   $('reference-panel').hidden=true
+  telegramSettings.reset()
   if(session) void refreshReference(session)
   $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
 }

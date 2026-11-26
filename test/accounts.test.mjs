@@ -24,7 +24,7 @@ const workspace = {
 function fixture(t, { secure = false, ...options } = {}) {
   const host = '127.0.0.1:8789'
   const origin = (secure ? 'https://' : 'http://') + host
-  const { listener, close } = createAccountsHandler({ origin, database: ':memory:', ...options })
+  const { listener, close, v3Alerts } = createAccountsHandler({ origin, database: ':memory:', ...options })
   t.after(close)
 
   async function request(path, { method = 'GET', body, chunks, auth, headers = {} } = {}) {
@@ -66,7 +66,7 @@ function fixture(t, { secure = false, ...options } = {}) {
     return { cookie: cookie.split(';')[0], binding: result.data.binding, username: result.data.username }
   }
 
-  return { request, signIn, origin }
+  return { request, signIn, origin, v3Alerts }
 }
 
 test('local registration, password auth, session rotation, logout and expiry', async t => {
@@ -349,4 +349,26 @@ test('Resin historical worker uses only WASM initialization and leaves the MIT p
  assert.equal(result.headers['Content-Security-Policy'],"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'")
  assert.match(result.data,/Apache License/)
  assert.doesNotMatch(result.data,/GNU AFFERO GENERAL PUBLIC LICENSE|sourceMappingURL=/)
+})
+
+test('wallet-free account binds Telegram by one-time bot credential and can revoke only its own channel',async t=>{
+ const {request,signIn,v3Alerts}=fixture(t,{v3BridgeAvailable:true}),tg=v3Alerts.telegram
+ tg.heartbeat('fixture_bot')
+ const a=await signIn('telegram-alice'),b=await signIn('telegram-bob')
+ const status=await request('telegram',{auth:a});assert.equal(status.data.configured,true);assert.equal(status.data.canReuse,false)
+ const link=await request('telegram',{method:'POST',auth:a,body:{action:'link'}})
+ assert.equal(link.status,200);const token=new URL(link.data.url).searchParams.get('start')
+ assert.equal(tg.complete(token,'123456789','alice_test'),true)
+ assert.equal(tg.complete(token,'123456789','alice_test'),false)
+ assert.equal((await request('telegram',{auth:a})).data.username,'alice_test')
+ assert.equal((await request('telegram',{auth:b})).data.linked,false)
+ assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'test',chat:'999'}})).status,400)
+ assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'test'}})).status,200)
+ assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'test'}})).status,409)
+ const [job]=tg.claim();assert.equal(job.chat,'123456789');assert.equal(job.test,true);assert.deepEqual(tg.claim(),[])
+ assert.equal(tg.ack(job.id,'SENT'),true);assert.equal(tg.ack(job.id,'SENT'),false)
+ assert.equal((await request('telegram',{auth:a})).data.test.status,'SENT')
+ assert.equal((await request('telegram',{method:'POST',auth:b,body:{action:'unlink'}})).status,200)
+ assert.equal((await request('telegram',{auth:a})).data.linked,true)
+ assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'unlink'}})).data.linked,false)
 })

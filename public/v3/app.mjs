@@ -126,6 +126,9 @@ function renderMonitor(){
  const c=monitorCopy[lang],d=monitorData;
  $('monitorStatus').textContent=d.monitoringAvailable?c[7]:c[6];
  $('pineAlertTemplate').hidden=!d.pineAlertsAvailable;
+ $('telegramSetup').textContent=d.telegram?.linked?(lang==='en'?'Telegram settings':lang==='zh-Hant'?'Telegram 設定':'Telegram 设置'):(lang==='en'?'Connect Telegram':lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram');
+ $('telegramOnSave').disabled=!d.telegram?.linked||!d.externalAvailable;if($('telegramOnSave').disabled)$('telegramOnSave').checked=false;
+ $('telegramOnSaveLabel').textContent=lang==='en'?'Send this rule to Telegram':lang==='zh-Hant'?'透過 Telegram 接收此規則提醒':'通过 Telegram 接收此规则提醒';
  $('savedRules').replaceChildren();$('inbox').replaceChildren();
  for(const r of d.rules){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
@@ -141,8 +144,9 @@ function renderMonitor(){
  revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?'Disable Telegram':lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?'Enable Telegram':lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
- external.disabled=!r.external_enabled&&(!d.externalAvailable||!d.walletLinked);
- external.onclick=async()=>{if(!r.external_enabled&&!confirm(lang==='en'?'Send this rule’s trigger market, time and event link to Telegram linked to the same verified wallet on PolyEase? Telegram must be enabled in PolyEase.':lang==='zh-Hant'?'授權將本規則觸發的標的、時間及事件連結傳送至同一已驗證錢包在 PolyEase 綁定的 Telegram？須先在 PolyEase 啟用 Telegram。':'授权将本规则触发的标的、时间及事件链接发送至同一已验证钱包在 PolyEase 绑定的 Telegram？须先在 PolyEase 启用 Telegram。'))return;try{await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ external.disabled=!r.external_enabled&&!d.externalAvailable;
+ if(!r.external_enabled&&!d.telegram?.linked)external.textContent=lang==='en'?'Connect Telegram':lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram';
+ external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!confirm(lang==='en'?'Send this rule’s alerts to your connected Telegram?':lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
  a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
@@ -159,7 +163,7 @@ $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?'Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.':lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
- const view=freezeChartView(chartView,coins);await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});await refreshMonitor();
+ const view=freezeChartView(chartView,coins);const saved=await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked)await api('v3-external',{id:saved.id,enabled:true});await refreshMonitor();
  }catch(e){$('monitorStatus').textContent=e.message}
 };
 $('refreshRules').onclick=refreshMonitor;

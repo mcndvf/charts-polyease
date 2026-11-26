@@ -19,6 +19,7 @@
     "@opus-aether-ai/pine-transpiler": "0.4.11",
     "klinecharts": "9.8.12",
     "pinets": "0.13.1",
+    "qrcode": "1.5.3",
     "viem": "2.57.13",
     "ws": "8.21.0"
   },

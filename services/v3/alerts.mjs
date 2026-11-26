@@ -1,3 +1,4 @@
+import {attachChartsTelegram} from './telegram.mjs'
 import {randomUUID,createHash} from 'node:crypto';
 import {stabilityFields} from '../../public/v3/stability.mjs';
 import {candleOnly,evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
@@ -39,12 +40,14 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  CREATE TABLE IF NOT EXISTS v3_monitor_checkpoint(rule_id TEXT NOT NULL,coin TEXT NOT NULL,hit INTEGER NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
  CREATE INDEX IF NOT EXISTS v3_events_owner ON v3_events(owner,created);
  `);
+ const telegram=attachChartsTelegram(db);
  const control=id=>{const row=db.prepare('SELECT generation,policy FROM v3_monitor_control WHERE rule_id=?').get(id);return row?{generation:row.generation,policy:JSON.parse(row.policy)}:{generation:0,policy:{...defaultPolicy}}};
  const parse=r=>({...r,spec:JSON.parse(r.spec),coins:JSON.parse(r.coins),...control(r.id)});
  const bump=(id,p)=>db.prepare('INSERT INTO v3_monitor_control VALUES(?,1,?) ON CONFLICT(rule_id) DO UPDATE SET generation=generation+1,policy=excluded.policy').run(id,JSON.stringify(p));
  const health=(id,coin,t,state,reason)=>db.prepare('INSERT INTO v3_monitor_health VALUES(?,?,?,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET checked=excluded.checked,state=excluded.state,reason=excluded.reason').run(id,coin,t,state,reason);
 
  return {
+ telegram,
  saveList(owner,body,now=Date.now()){
   const {id,revision,name,expression,universe}=body??{};
   if(typeof name!=='string'||!name.trim()||Buffer.byteLength(name)>240||!Number.isSafeInteger(revision)||revision<0||!universe||!['native-all','explicit'].includes(universe.mode))throw Error('invalid_list');
@@ -109,7 +112,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
    db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=?').run(id);
    db.prepare('DELETE FROM v3_monitor_delivery WHERE rule_id=?').run(id);
    db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);bump(id,policy);
-   db.prepare('DELETE FROM v3_external_rules WHERE rule_id=?').run(id);
+   db.prepare('DELETE FROM v3_external_rules WHERE rule_id=?').run(id);telegram.cancelRule(id,true);
    db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id);
    db.exec('COMMIT');return next;
   }catch(e){db.exec('ROLLBACK');throw e}
@@ -128,14 +131,14 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
   const policy=control(id).policy;
   if(enabled&&policy.expiresAt!==null&&now>=policy.expiresAt)throw Error('rule_expired');
   const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
-  if(result){bump(id,policy);db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=?').run(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
- list(owner){return {rules:db.prepare('SELECT r.*, EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(r=>({...parse(r),health:db.prepare('SELECT coin,checked,state,reason FROM v3_monitor_health WHERE rule_id=? ORDER BY coin').all(r.id)})),events:db.prepare("SELECT e.id,e.rule_id,e.coin,e.created,e.digest,q.status AS external_status,json_extract(e.evidence,'$.recovery.kind') AS recovery_kind,json_extract(e.evidence,'$.evaluation.time') AS market_time FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100").all(owner)}},
+  if(result){bump(id,policy);db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=?').run(id);if(!enabled)telegram.cancelRule(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
+ list(owner){return {rules:db.prepare('SELECT r.*, (EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) OR EXISTS(SELECT 1 FROM charts_tg_rules x WHERE x.rule_id=r.id AND x.owner=r.owner)) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(r=>({...parse(r),health:db.prepare('SELECT coin,checked,state,reason FROM v3_monitor_health WHERE rule_id=? ORDER BY coin').all(r.id)})),events:db.prepare("SELECT e.id,e.rule_id,e.coin,e.created,e.digest,coalesce(tg.status,q.status) AS external_status,json_extract(e.evidence,'$.recovery.kind') AS recovery_kind,json_extract(e.evidence,'$.evaluation.time') AS market_time FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id LEFT JOIN charts_tg_queue tg ON tg.id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100").all(owner)}},
  event(owner,id){const r=db.prepare('SELECT * FROM v3_events WHERE owner=? AND id=?').get(owner,id);return r?{...r,evidence:JSON.parse(r.evidence),note:db.prepare('SELECT revision,note,updated FROM v3_notes WHERE owner=? AND event_id=?').get(owner,id)??{revision:0,note:''}}:null},
  active(now=Date.now()){
   const rows=db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse);
   for(const r of rows)if(r.policy.expiresAt!==null&&now>=r.policy.expiresAt){
    db.prepare('UPDATE v3_rules SET enabled=0 WHERE id=?').run(r.id);bump(r.id,r.policy);
-   db.prepare("UPDATE v3_external_queue SET status='EXPIRED' WHERE rule_id=? AND status='PENDING'").run(r.id);
+   db.prepare("UPDATE v3_external_queue SET status='EXPIRED' WHERE rule_id=? AND status='PENDING'").run(r.id);telegram.cancelRule(r.id);
    for(const coin of r.coins)health(r.id,coin,now,'expired','expired');
   }
   return rows.filter(r=>(allowPine||!isPineAlert(r.spec.expression))&&(allowProvisional||r.spec.evaluationMode==='confirmed')&&(r.policy.expiresAt===null||now<r.policy.expiresAt));
@@ -163,6 +166,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
     db.prepare('INSERT INTO v3_monitor_delivery VALUES(?,?,1,?,?) ON CONFLICT(rule_id,coin) DO UPDATE SET fired=fired+1,last_event=excluded.last_event,last_bar=excluded.last_bar').run(rule.id,coin,t,decision.barTime??null);
     last=db.prepare('SELECT * FROM v3_monitor_delivery WHERE rule_id=? AND coin=?').get(rule.id,coin);
     const consent=db.prepare('SELECT wallet FROM v3_external_rules WHERE rule_id=? AND owner=?').get(rule.id,rule.owner);
+    if(!late)telegram.enqueueRule(id,rule.owner,rule.id,coin,t);
     if(consent&&!late)db.prepare("INSERT INTO v3_external_queue VALUES(?,?,?,?,?,?,'PENDING',NULL,?)").run(id,rule.owner,rule.id,consent.wallet,coin,t,t);
    }
    let recovered=0;

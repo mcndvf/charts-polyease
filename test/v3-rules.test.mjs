@@ -578,3 +578,41 @@ test('rolling strategy validation uses independent windows and predeclared varia
  const a=await researchReport(raw,entry,options),b=await researchReport(raw,entry,options);
  assert.deepEqual(a,b);assert.equal(a.validation.variants.length,2);
 });
+
+test('independent Telegram rule consent queues exactly one event without any wallet, rejects late retry and revokes pending delivery',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1),(2);CREATE TABLE wallet_identities(address TEXT PRIMARY KEY,account_id INTEGER);')
+ const s=attachV3Alerts(db),tg=s.telegram,clock=Date.now();tg.heartbeat('fixture_bot',clock)
+ const token=new URL(tg.start(1,clock).url).searchParams.get('start')
+ assert.equal(tg.complete(token,'10000001','alice',clock),true)
+ const d=s.add(1,{rule:rule({op:'gt',left:close,right:constant(40)}),coins:['BTC']})
+ assert.equal(tg.consent(2,d.id,true),false);assert.equal(tg.consent(1,d.id,true),true);s.setEnabled(1,d.id,true)
+ const r=s.active()[0],t=Math.floor(clock/H)*H
+ s.record(r,'BTC',{bars:{'1h':[bar(t-H,30)]}},t)
+ const e=s.record(r,'BTC',{bars:{'1h':[bar(t,45)]}},t+H)
+ assert.ok(e);assert.equal(s.record(r,'BTC',{bars:{'1h':[bar(t,45)]}},t+H),null)
+ assert.deepEqual(s.pendingExternal(),[]);assert.equal(s.list(1).events[0].external_status,'PENDING')
+ const [job]=tg.claim(t+H);assert.equal(job.id,e.id);assert.equal(job.chat,'10000001')
+ assert.deepEqual(tg.claim(t+H),[]);assert.equal(tg.ack(job.id,'SENT',t+H),true)
+ assert.equal(s.list(1).events[0].external_status,'SENT')
+ tg.test(1,clock);tg.unlink(1);assert.deepEqual(tg.claim(clock),[]);assert.equal(s.list(1).rules[0].external_enabled,0)
+ db.close()
+})
+
+test('existing PolyEase connection requires verified wallet lookup and explicit Chats confirmation',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1),(2);CREATE TABLE wallet_identities(address TEXT PRIMARY KEY,account_id INTEGER);')
+ const tg=attachV3Alerts(db).telegram,clock=Date.now(),wallet='0x'+'b'.repeat(40)
+ db.prepare('INSERT INTO wallet_identities VALUES(?,1)').run(wallet)
+ tg.heartbeat('fixture_bot',clock)
+ assert.throws(()=>tg.requestReuse(2,wallet,clock),/verified_wallet_required/)
+ tg.requestReuse(1,wallet,clock)
+ const [r]=tg.reuseRequests(clock);assert.equal(r.wallet,wallet)
+ assert.equal(tg.reuseResult(r.id,'123456789',clock),true)
+ assert.equal(tg.status(1,clock).reuse,'AVAILABLE');assert.equal(tg.status(1,clock).linked,false)
+ assert.throws(()=>tg.confirmReuse(2,clock),/reuse_unavailable/)
+ assert.equal(tg.confirmReuse(1,clock),true);assert.equal(tg.status(1,clock).linked,true)
+ assert.equal(tg.status(2,clock).linked,false)
+ const token=new URL(tg.start(2,clock).url).searchParams.get('start')
+ assert.equal(tg.complete(token,'123456789','fixture_user',clock),false)
+ assert.equal(tg.status(1,clock).linked,true)
+ db.close()
+})

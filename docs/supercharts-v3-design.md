@@ -695,3 +695,13 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 生产 VPS 使用既有 PolyEase Bot 与已启用的收件渠道，先通过 Telegram getChat 核实为指定用户名的私聊，再单次调用 sendMessage。Telegram API 返回 ok=true、message_id=27、2026-11-26T07:12:34Z，收件 chat 与已核实身份一致。发送内容明确为单次传输测试，不是交易指令。此为真实 Bot 传输确认，不证明终端已读、Charts 规则触发或队列去重。只读匹配收件用户的现有已验证 signer/account 两种钱包地址，均无相应 Charts 钱包身份；生产 crypto monitor 开关仍未启用，规则/事件/外部队列为0。未代为绑定钱包、未伪造事件、未改变监控或行情授权配置、未部署、未向其他渠道发送。本轮通知状态 PARTIAL，剩余真实已授权 Charts 后台规则触发和送达去重；官方等价状态 NOT_VERIFIED / NONBLOCKING。原撮合反例等其他必要门槛未改变。原V2用户修改保留。
 
 本轮全量回归484/484，零失败/跳过，证据 /tmp/pe-pine-telegram-waiver-regression.log；完整统一参考/浏览器批次未重复执行。
+
+### Chats 独立 Telegram 账户绑定（用户明确授权的体验改造）
+
+Chats 的账户菜单及账户页提供通知设置，任意已登录账户（Google/钱包/原账户）可直接发起 Telegram 一次性深链接授权；点击打开 Bot，弹窗不可用时仍有可点击链接及本地生成二维码，无需填写用户名或 chat ID。Bot 的已认证私聊 /start 回调以 charts_ 前缀区分两站授权，凭据仅保存摘要，10分钟有效、单次使用，关联主体由当前 Charts 登录会话确定。页面自动查询绑定状态，显示测试结果；有已验证钱包时自动查询 PolyEase 活跃绑定是否可复用，只有明确确认才绑定。设置中解绑仅撤销 Charts 的渠道和规则授权，未改变 PolyEase 的渠道或交易配置。绑定到不同收件地址时须重新确认原规则授权；防止旧目的地继续发送。已绑定用户可在保存规则时选择 Telegram，也可逐条启停；未绑定规则直接进入站内通知设置。
+
+共享原 PolyEase Bot、已有 webhook、后台 worker 和 Telegram sender。由于 PolyEase 原通知记录以其用户及已验证交易账户为外键，独立 Chats 用户不应创建虚拟交易账户；因此使用独立账户级持久队列，由同一 worker 通过原认证 loopback bridge 拉取与回执。每个事件只对应一个队列身份，领取以事务持久化，重复领取不发送。Telegram 无通用发送幂等键；发送结果不明或进程在领取后中断时标记 UNKNOWN，不自动重发。解绑取消尚未领取的待发送通知；已在途的外部请求无法撤回。原钱包桥接路径保留供已存在旧授权使用，切换至独立渠道时取消该规则旧路径，不双发。
+
+本地部署前置条件：Charts 和 PolyEase Web/Worker 必须协调发布。生产已有 /etc/charts-notification-bridge.env 用于 Charts 与 PolyEase worker，需让处理 Telegram webhook 的 PolyEase Web 主服务及全部 Web 副本同样加载此共享环境文件（仅现有 bridge secret/port，不输出秘密，不向浏览器公开），保持127.0.0.1 bridge。现有 Bot webhook URL不变；不新增 Bot，不改变真实行情监控开关或行情权限。若 worker 心跳缺失，UI 明确显示服务暂不可用。此次仅本地实施；不将模拟 webhook/回执计为真实生产触发送达，不改前述 Pine 验收合同或结论。
+
+验收：Charts 全量487/487、PolyEase TypeScript检查及通知相关52/52，真实Chromium 390px视口的本地账户（无钱包）登录、二维码、受控已认证回调、状态轮询、测试消息唯一领取及回执、页面重载、保存规则时启用Telegram、解绑均通过。证据 /tmp/charts-tg-final-tests.log、/tmp/charts-tg-browser-final.log、/tmp/pe-charts-tg-final-tests.log、/tmp/pe-charts-tg-final-typecheck.log。PolyEase配套提交6b4f3928。真实Bot新流程及生产规则送达未在部署后验证；原Pine七项（其中一项非阻塞）验收状态保持。用户原V2设计文档与PolyEase其他未提交工作保持。
