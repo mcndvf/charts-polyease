@@ -4,6 +4,7 @@ export const localeKey='charts.locale.v1'
 export function resolveLocale(value){return LOCALES.includes(value)?value:'zh-Hans'}
 let stored
 try{if(typeof window!=='undefined')stored=window.localStorage.getItem(localeKey)}catch{}
+if(!LOCALES.includes(stored)&&typeof window!=='undefined'&&window.location?.pathname==='/')stored=new URLSearchParams(window.location.search).get('app-lang')
 export const locale=resolveLocale(stored)
 export const chartLocale=locale==='en'?'en-US':locale==='zh-Hant'?'zh-TW':'zh-CN'
 export function translate(source,language=locale){

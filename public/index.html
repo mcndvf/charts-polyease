@@ -25,9 +25,14 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://chats.polyease.app/#website", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}, {"@type": "WebApplication", "name": "PolyEase Charts", "url": "https://chats.polyease.app/", "applicationCategory": "FinanceApplication", "operatingSystem": "Web browser", "description": "浏览 BTC、ETH、SOL 等 Hyperliquid 现货与永续行情，使用多图布局、技术指标、绘图、钱包成交标记和历史回放。无需钱包即可查看行情。", "inLanguage": ["en", "zh-Hans", "zh-Hant"]}]}</script><link rel="icon" type="image/x-icon" href="/favicon.ico?release=4f1a8e4">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?release=4f1a8e4">
-  <link rel="stylesheet" href="/style.css?v=mobile-welcome-1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Charts 图表">
+  <script src="/install-meta.js?v=1"></script>
+  <link rel="stylesheet" href="/style.css?v=ios-install-1">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=6d34d62065c8e6a21339"></script>
+  <script type="module" src="/workspace.bundle.js?v=3c19157b8f02de04709a"></script>
 </head>
 <body>
   <header>
@@ -72,7 +77,7 @@
         <button id="resetView" title="回到最新" aria-label="回到最新">↦</button>
       </aside>
       <section id="charts" aria-label="蜡烛图"></section>
-      <div id="chart-context" role="menu" aria-label="图表右键菜单" hidden></div><div id="chart-welcome" class="chart-welcome"><div><span class="welcome-kicker">POLYEASE CHARTS</span><h2>从一张图开始</h2><p>连接真实行情，选择市场和周期，即可添加指标或在图上绘制趋势线。</p><button id="welcome-connect" class="primary" disabled>查看实时行情</button><button id="welcome-tools" disabled>浏览图表工具</button><small>浏览器直接连接交易所，无需账户或钱包。</small></div></div>
+      <div id="chart-context" role="menu" aria-label="图表右键菜单" hidden></div><div id="chart-welcome" class="chart-welcome"><div><span class="welcome-kicker">POLYEASE CHARTS</span><h2>从一张图开始</h2><p>连接真实行情，选择市场和周期，即可添加指标或在图上绘制趋势线。</p><button id="welcome-connect" class="primary" disabled>查看实时行情</button><button id="welcome-tools" disabled>浏览图表工具</button><small>浏览器直接连接交易所，无需账户或钱包。</small><button type="button" class="ios-install-entry ios-install-welcome" id="ios-install-welcome" hidden><img src="/apple-touch-icon.png?release=4f1a8e4" alt="" width="38" height="38"><span><b id="ios-install-welcome-label">添加到主屏幕</b><small id="ios-install-benefit">像 App 一样打开，无需输入网址</small></span><span aria-hidden="true">＋</span></button></div></div>
       <aside class="watch">
         <div class="watchHead">
           <b>自选列表</b><button id="add" aria-label="添加自选标的" title="添加自选标的">＋</button><button id="import">导入</button>
@@ -95,7 +100,7 @@
       <button id="mobile-more" aria-expanded="false"><span aria-hidden="true">⋯</span>更多</button>
     </div>
     <div id="mobile-tools-scrim" hidden></div>
-    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭" title="关闭">×</button></div><div id="mobile-tools-body"></div></section>
+    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭" title="关闭">×</button></div><div id="mobile-tools-body"><button type="button" class="ios-install-entry ios-install-menu" id="ios-install-menu" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/></svg><span id="ios-install-menu-label">添加到主屏幕</span></button></div></section>
   </div>
   <section id="view-research" class="analysis-panel" role="tabpanel" aria-labelledby="tab-research" hidden>
     <h1>历史研究</h1>
@@ -175,6 +180,19 @@
       <div id="dialogBody"></div>
       <div class="dialogActions"><button value="cancel">取消</button><button id="confirm" value="default" class="primary">确认</button></div>
     </form>
+  </dialog>
+  <dialog id="ios-install-dialog" aria-labelledby="ios-install-title">
+    <div class="ios-install-head"><h3 id="ios-install-title">安装到 iPhone</h3><button type="button" id="ios-install-close" aria-label="关闭">×</button></div>
+    <div class="ios-install-preview"><div><img src="/apple-touch-icon.png?release=4f1a8e4" width="64" height="64" alt=""><span id="ios-install-name">Charts 图表</span></div><p id="ios-install-intro">添加后，直接点击主屏幕图标进入 Charts。</p></div>
+    <p id="ios-install-browser-tip" class="ios-install-browser-tip" hidden></p>
+    <ol class="ios-install-steps">
+      <li><span class="ios-step-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2"/></svg></span><div><b id="ios-install-step1">点击浏览器的分享按钮</b><small id="ios-install-step1-note">如果没有显示，先点浏览器的「…」菜单。</small></div></li>
+      <li><span class="ios-step-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/></svg></span><div><b id="ios-install-step2">选择「添加到主屏幕」</b><small id="ios-install-step2-note">找不到时，向下滚动或展开更多选项。</small></div></li>
+      <li><span class="ios-step-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span><div><b id="ios-install-step3">点击「添加」</b><small id="ios-install-step3-note">如显示「作为网页 App 打开」，保持开启。</small></div></li>
+    </ol>
+    <button type="button" id="ios-install-copy" hidden>复制网址</button><p id="ios-install-copy-status" role="status" hidden></p>
+    <button type="button" id="ios-install-done" class="primary">知道了，去添加</button>
+    <small id="ios-install-footer">不会占用 App Store 下载空间，无需注册。</small>
   </dialog>
   <dialog id="chart-share-dialog" aria-labelledby="chart-share-title">
     <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭" title="关闭">×</button></form>

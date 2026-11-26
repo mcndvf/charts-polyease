@@ -1,3 +1,4 @@
+import {mountIOSInstall} from './ios-install.mjs'
 import {pineTableTooltipAt} from './pine/drawings.mjs'
 import {chartSample} from './chart-style-preview.mjs'
 import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs'
@@ -2753,6 +2754,7 @@ function initMobileWorkspace(){
  new MutationObserver(updateMobileDraft).observe($('workspace-hint'),{childList:true,characterData:true,subtree:true})
 }
 initMobileWorkspace()
+mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()

@@ -808,3 +808,34 @@ dialog#dialog.indicator-center-dialog>form{display:flex;flex-direction:column;mi
 }
 
 .shared-market-picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%;margin:4px 0}.shared-market-picker input,.shared-market-picker select{min-width:0;max-width:100%}.shared-market-picker small{flex-basis:100%}.shared-market-picker small:empty{display:none}
+
+/* iOS Home Screen onboarding: no automatic dialog or fake native installation. */
+.ios-install-entry[hidden],#ios-install-dialog [hidden]{display:none!important}
+.ios-install-welcome{width:100%;display:flex!important;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin-top:12px;background:var(--panel);color:var(--text)}
+.ios-install-welcome img{border-radius:9px;flex:none}
+.ios-install-welcome>span:nth-child(2){flex:1;min-width:0;display:grid;gap:3px}
+.chart-welcome .ios-install-welcome small{margin:0;color:var(--muted);font-size:12px;line-height:1.4}
+.ios-install-welcome>span:last-child{font-size:22px;color:var(--muted)}
+.ios-install-menu{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;text-align:left}
+#ios-install-dialog{width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border-radius:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 20px 70px #0005}
+#ios-install-dialog::backdrop{background:#0008}
+.ios-install-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ios-install-head h3{margin:0;font-size:18px}
+.ios-install-head button{min-width:44px;min-height:44px;font-size:24px}
+.ios-install-preview{display:flex;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.ios-install-preview>div{flex:none;display:grid;justify-items:center;gap:6px;width:104px}
+.ios-install-preview img{border-radius:14px;box-shadow:0 4px 14px #0002}
+#ios-install-name{font-size:12px;white-space:nowrap;font-weight:600}
+.ios-install-preview p{font-size:14px;line-height:1.5;margin:0}
+.ios-install-steps{list-style:none;counter-reset:ios-step;display:grid;gap:12px;margin:14px 0;padding:0}
+.ios-install-steps li{display:flex;gap:12px;align-items:center;counter-increment:ios-step}
+.ios-install-steps li:before{content:counter(ios-step);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ios-step-icon{width:44px;height:44px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:10px}
+.ios-install-steps li div{display:grid;gap:4px;min-width:0}
+.ios-install-steps b{font-size:14px}
+.ios-install-steps small,#ios-install-footer{font-size:12px;line-height:1.5;color:var(--muted)}
+.ios-install-browser-tip{border-left:3px solid var(--line);padding-left:10px;font-size:13px;line-height:1.5}
+#ios-install-copy,#ios-install-done{width:100%;min-height:44px;margin:4px 0}
+#ios-install-footer{display:block;text-align:center;margin-top:8px}
+body.mobile-workspace #ios-install-dialog{width:100%;max-width:100%;max-height:90dvh;margin:auto 0 0;border-radius:20px 20px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+@media(max-height:500px) and (pointer:coarse){body.mobile-workspace #ios-install-dialog{max-height:96dvh}}
