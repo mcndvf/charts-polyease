@@ -14,7 +14,8 @@ export function usageError(error,execution){
  const raw=String(error?.message??error??'')
  if(execution==='timed out'||/timeout|deadline|timed out|time limit/i.test(raw))return 'timeout'
  if(execution==='unavailable'||/worker.*(?:unavailable|failed|terminated)|transport lost/i.test(raw))return 'worker'
- if(/unsupported|not supported|not implemented|incompatib|unknown (?:function|method)|不支持/i.test(raw))return 'unsupported'
+ if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return 'data'
+ if(/unsupported|not supported|not implemented|not enabled|incompatib|unknown (?:function|method)|不支持/i.test(raw))return 'unsupported'
  if(/syntax|parse|unexpected token|compile|invalid (?:script|source)/i.test(raw))return 'syntax'
  if(/dataset|OHLCV|history|context|timeframe|candle|feed|market data|行情|蜡烛|周期/i.test(raw))return 'data'
  return 'runtime'

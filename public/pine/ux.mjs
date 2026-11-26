@@ -33,6 +33,7 @@ export function pineExamples(workspace=false){
 }
 export function pineErrorHelp(error){
  const raw=String(error??'')
+ if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return t('此脚本需要明确的最小报价单位。请在高级设置中填写适用于该数据的 tickSize（倒数必须为正整数，例如 0.01）。系统不会猜测报价单位。','此程式需要明確的最小報價單位。請在進階設定中填寫適用於該資料的 tickSize（倒數必須為正整數，例如 0.01）。系統不會猜測報價單位。','This script needs an explicit price increment. Set a tickSize appropriate for the data in advanced settings (its reciprocal must be a positive integer, e.g. 0.01). The system will not guess it.')
  if(/(?:time.?out|deadline|five.second|limit exceeded)/i.test(raw))return t('本次计算未能在时限内完成。可缩短历史数据或简化脚本。','本次計算未能在時限內完成。可縮短歷史資料或簡化腳本。','Calculation did not complete within its limits. Try fewer bars or a simpler script.')
  if(/(?:context|feed|dataset|OHLCV|history|bar|timeframe|tick.?size|数据|行情|蜡烛|周期)/i.test(raw))return t('请检查行情是否已连接、周期及所需历史数据是否齐全；独立实验页可先试用示例数据。','請檢查行情是否已連接、週期及所需歷史資料是否齊全；獨立實驗頁可先試用範例資料。','Check the connected market, timeframe and required data. In the lab you can try the sample data first.')
  return t('请检查脚本是否复制完整、运行方式是否匹配。复杂脚本可尝试 Resin 历史模式；部分 Pine 语法仍不支持。','請檢查腳本是否複製完整、運行方式是否匹配。複雜腳本可嘗試 Resin 歷史模式；部分 Pine 語法仍不支援。','Check that the whole script was copied and that the run mode matches it. Try Resin historical mode for complex scripts; some Pine syntax is not supported.')

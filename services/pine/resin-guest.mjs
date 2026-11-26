@@ -67,7 +67,13 @@ function execute(input){
  if(typeof source!=='string'||source.length>65536||!Array.isArray(rows)||!rows.length||rows.length>MAX_ROWS)stop('Invalid historical source or data size')
  const sources=[source,...libraries.map(p=>p.source)]
  // No implicit vendor feed or timezone fallback. IANA data is pinned in the guest.
- if(sources.some(s=>/\bsyminfo\s*\.\s*(?:mintick|pricescale|minmove|mincontract|pointvalue)\b/.test(s)))stop('Resin candidate: symbol grid builtins are not enabled')
+ // A caller-declared, validated base-symbol price grid can supply these three
+ // properties. Never guess a grid, lot size, point value, or external context grid.
+ if(sources.some(s=>/\bsyminfo\s*\.\s*(?:mincontract|pointvalue)\b/.test(s)))stop('Unsupported Resin lot or point-value builtins')
+ if(sources.some(s=>/\bsyminfo\s*\.\s*(?:mintick|pricescale|minmove)\b/.test(s))){
+  if(updates!==undefined||contexts.length)stop('Unsupported Resin price grid in observed or external contexts')
+  if(tickSize===undefined)stop('Explicit tickSize required for Resin symbol price grid')
+ }
  const canonical=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(symbol),parts=(canonical?canonical[1]:symbol).split(':')
  // The upstream identity options accept at most two colon-separated parts.
  // Preserve a native namespace (xyz:SP500), and keep the full dataset identity

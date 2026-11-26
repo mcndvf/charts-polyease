@@ -692,3 +692,21 @@ test('required request parameters accept named order and resolve direct chart de
  const lower=await run(head+'a=request.security_lower_tf(expression=close,timeframe="1",symbol="")\nplot(a.sum())',JSON.stringify({...coarse,contexts:[fine]}))
  assert.equal(lower.execution,'passed',lower.error);assert.deepEqual(values(lower),[510,535,560])
 })
+
+test('explicit historical price grid is usable without inferring unverified symbol metadata',async()=>{
+ const src='//@version=6\nindicator("Explicit grid")\nplot(syminfo.mintick)\nplot(syminfo.minmove)\nplot(syminfo.pricescale)'
+ const base=JSON.parse(fixture)
+ for(let i=0;i<2;i++){
+  const missing=await run(src);assert.equal(missing.execution,'not run');assert.match(missing.error,/Explicit tickSize required/)
+  const r=await run(src,JSON.stringify({...base,tickSize:.01}))
+  assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.plots.map(p=>p.points.map(v=>v.value)),[rows.map(()=>.01),rows.map(()=>1),rows.map(()=>100)])
+ }
+ const invalid=await run(src,JSON.stringify({...base,tickSize:.03}));assert.equal(invalid.execution,'not run');assert.match(invalid.error,/reciprocal-integer tick grid/)
+ for(const property of ['mincontract','pointvalue']){
+  const r=await run('//@version=6\nindicator("Unknown metadata")\nplot(syminfo.'+property+')',JSON.stringify({...base,tickSize:.01}))
+  assert.equal(r.execution,'not run');assert.match(r.error,/Unsupported Resin lot or point-value/)
+ }
+ const context={...base,symbol:'ETH',datasetId:'ETH-context'}
+ const external=await run(src,JSON.stringify({...base,tickSize:.01,contexts:[context]}));assert.equal(external.execution,'not run');assert.match(external.error,/Unsupported Resin price grid/)
+})
