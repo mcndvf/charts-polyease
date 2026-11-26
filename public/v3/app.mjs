@@ -1,3 +1,4 @@
+import {eventPresentation,eventText} from './event-view.mjs';
 import {saveNotificationLocale} from '../i18n/runtime.mjs';
 import {isPineAlert,validatePineAlert} from './pine-alert-expression.mjs';
 import {textBox,paintAnnotation} from '../text-annotation.mjs';
@@ -121,7 +122,7 @@ function policyVisibility(){$('triggerPeriodRow').hidden=$('triggerMode').value!
 function loadPolicy(p){$('triggerMode').value=p?.mode??'edge';$('triggerPeriod').value=p?.period??'1h';$('repeatMinutes').value=(p?.intervalMs||3600000)/60000;$('cooldownMinutes').value=(p?.cooldownMs??0)/60000;$('ruleExpires').value=p?.expiresAt?new Date(p.expiresAt).toISOString().slice(0,16):'';policyVisibility()}
 $('triggerMode').onchange=policyVisibility;
 function monitorText(){
- const c=monitorCopy[lang];['monitorTitle','saveRule','refreshRules','inboxTitle','snapshotTitle'].forEach((id,i)=>$(id).textContent=c[i]);
+ const c=monitorCopy[lang];['monitorTitle','saveRule','refreshRules','inboxTitle','snapshotTitle'].forEach((id,i)=>{if(id!=='snapshotTitle'||!document.body.classList.contains('event-page'))$(id).textContent=c[i]});
  const en=lang==='en',tw=lang==='zh-Hant';
  const labels=en?['Trigger mode','Trigger period','Repeat interval (min)','Cooldown (min)','Expires (UTC, optional)','Edge: new entry after a known false; once: first match per market and revision; once per bar: first match for each selected confirmed bar; repeat: while matched.']:tw?['觸發方式','觸發週期','重複間隔（分鐘）','冷卻（分鐘）','到期時間（UTC，選填）','進入：已知不符合後首次符合；一次：每標的每版本首次符合；每根K線：指定已確認K線首次符合；重複：持續符合時按間隔。']:['触发方式','触发周期','重复间隔（分钟）','冷却（分钟）','到期时间（UTC，可选）','进入：已知不符合后首次符合；一次：每标的每版本首次符合；每根K线：指定已确认K线首次符合；重复：持续符合时按间隔。'];
  ['triggerModeLabel','triggerPeriodLabel','repeatLabel','cooldownLabel','expiresLabel','triggerNotice'].forEach((id,i)=>$(id).textContent=labels[i]);
@@ -158,7 +159,7 @@ function renderMonitor(){
  for(const e of d.events){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
  s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+(lang==='en'?'Late reconstruction':lang==='zh-Hant'?'遲到補算':'迟到补算'):'')+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
- b.onclick=()=>openEvent(e.id);a.append(s,b);$('inbox').append(a);
+ b.onclick=()=>{location.href='/v3/?event='+encodeURIComponent(e.id)};a.append(s,b);$('inbox').append(a);
  }
  if(!d.events.length)$('inbox').textContent=c[11];
 }
@@ -196,22 +197,40 @@ pineTemplate.onclick=()=>{
  $('monitorStatus').textContent=lang==='en'?'Private closed bars only; recomputes on the fixed rolling lookback. Choose the exact alertcondition title and matching trigger period. No historical backfill.':lang==='zh-Hant'?'僅限私有已收盤K線；固定滾動視窗重算。請設定完全相符的 alertcondition 標題及觸發週期，不補發歷史。':'仅限私有已收盘K线；固定滚动窗口重算。请设置完全匹配的 alertcondition 标题及触发周期，不补发历史。';
 };
 
+const eventL=(...args)=>eventText(lang,...args);
+let activeEvent=null,eventError=null;
+function eventMode(){document.body.classList.add('event-page');try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{};$('eventBack').hidden=false;eventLabels()}
+function eventLabels(){
+ const labels={eventBack:eventL('Back to scanner','返回掃描工作台','返回扫描工作台'),snapshotTitle:eventL('Alert details','提醒詳情','提醒详情'),eventKicker:eventL('Market alerts / History','行情提醒 / 歷史記錄','行情提醒 / 历史记录'),eventDescription:eventL('See why this alert was generated using the market data recorded at that time, not live prices.','查看當時的行情與提醒原因，而非目前即時價格。','查看当时的行情与提醒原因，而非当前实时价格。'),eventWhy:eventL('Why did I receive this alert?','為什麼收到這條提醒？','为什么收到这条提醒？'),eventChartTitle:eventL('Market chart at the time','觸發時的行情圖','触发时的行情图'),eventChartDescription:eventL('Historical candles from the saved record. Times on the chart are UTC.','使用已保存的歷史 K 線，圖表時間為 UTC。','使用已保存的历史 K 线，图表时间为 UTC。'),eventPeriodLabel:eventL('Timeframe','週期','周期'),eventNoteTitle:eventL('My review notes','我的復盤筆記','我的复盘笔记'),eventNoteHelp:eventL('Record what you noticed or decided. This does not change the alert rule.','記錄你的觀察或判斷，不會修改提醒規則。','记录你的观察或判断，不会修改提醒规则。'),eventRawTitle:eventL('Original record (advanced)','原始記錄（進階）','原始记录（进阶）'),eventRawHelp:eventL('Technical data saved when the alert was generated, for verification.','提醒產生時保存的技術資料，供核對。','提醒产生时保存的技术数据，供核对。'),eventSignIn:eventL('Sign in to Charts','登入 Charts','登录 Charts'),eventRetry:eventL('Try again','重試','重试')};
+ for(const [id,label] of Object.entries(labels))$(id).textContent=label;document.title=labels.snapshotTitle+' | PolyEase Charts';
+ if(!frozen)renderEventStatus(eventError);
+}
+function renderEventStatus(error){$('eventLoadingTitle').textContent=error?eventL('Unable to open this alert','無法開啟這條提醒','无法打开这条提醒'):eventL('Loading alert…','正在載入提醒…','正在加载提醒…');$('eventLoadingMessage').textContent=error?error===monitorCopy[lang][5]?error:eventL('The alert could not be loaded or verified. Check that you are signed in to the original account, then retry.','無法載入或驗證提醒，請確認登入原帳戶後重試。','无法加载或验证提醒，请确认登录原账户后重试。'):eventL('Retrieving the original alert record.','正在取得原始提醒記錄。','正在获取原始提醒记录。');$('eventSignIn').hidden=$('eventRetry').hidden=!error}
+function renderEvent(){
+ eventLabels();const view=eventPresentation(frozen,lang),date=v=>Number.isFinite(v)?new Date(v).toLocaleString(lang):'—';
+ $('snapshotMeta').replaceChildren();
+ const metrics=[[eventL('Market','交易標的','交易标的'),frozen.coin+' · '+(isSpotMarket(frozen.coin)?eventL('Spot','現貨','现货'):eventL('Perpetual','永續合約','永续合约'))],[eventL('Condition status','條件結果','条件结果'),view.state],[eventL('Alert recorded at (local time)','提醒記錄時間（本地）','提醒记录时间（本地）'),date(frozen.detectedAt)],[eventL('Market evaluated at (local time)','行情判斷時間（本地）','行情判断时间（本地）'),date(frozen.evaluation?.time)],[eventL('Data type','行情類型','行情类型'),view.provisional?eventL('Candle still forming','K 線尚未收盤','K 线尚未收盘'):view.confirmed?eventL('Closed candles','已收盤 K 線','已收盘 K 线'):'—']];
+ for(const [label,value] of metrics){const box=document.createElement('div'),name=document.createElement('span'),v=document.createElement('strong');box.className='event-metric';name.textContent=label;v.textContent=value;box.append(name,v);$('snapshotMeta').append(box)}
+ $('eventTriggerMode').textContent=view.mode+(view.late?' · '+eventL('Recovered after the market event; this was not a real-time alert.','事後補算，並非即時提醒。','事后补算，并非即时提醒。'):'')+(view.provisional?' · '+eventL('The condition may change before the candle closes.','收盤前條件可能改變。','收盘前条件可能改变。'):'');
+ function condition(n){const el=document.createElement('div'),row=document.createElement('div'),title=document.createElement('strong'),status=document.createElement('span');el.className='event-condition';row.className='event-condition-row';status.className='event-state';status.dataset.hit=n.hit===true?'true':n.hit===false?'false':'unknown';title.textContent=n.title;status.textContent=n.state;row.append(title,status);el.append(row);if(n.detail){const p=document.createElement('p');p.textContent=n.detail;el.append(p)}if(n.children.length){const group=document.createElement('div');group.className='event-condition-children';group.append(...n.children.map(condition));el.append(group)}return el}
+ $('eventConditions').replaceChildren(condition(view.condition));
+}
 async function openEvent(id){
+ activeEvent=id;eventError=null;eventMode();$('eventLoading').hidden=false;$('snapshotSection').hidden=true;renderEventStatus(null);
  try{
  const data=await api('v3-event',{id});
  const raw=JSON.stringify(data.evidence),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))).map(x=>x.toString(16).padStart(2,'0')).join('');
  if(hash!==data.digest)throw Error('Snapshot digest mismatch');
- openedEvent=id;noteRevision=data.note?.revision??0;$('eventNote').value=data.note?.note??'';$('noteStatus').textContent='';frozen=data.evidence;$('snapshotSection').hidden=false;
- $('snapshotMeta').textContent=frozen.coin+' · '+typeLabel(frozen.coin)+' · '+new Date(frozen.detectedAt).toLocaleString()+' · '+monitorCopy[lang][13];
- if(frozen.rule.evaluationMode==='provisional')$('snapshotMeta').textContent+=' · '+(lang==='en'?'Unconfirmed observation':lang==='zh-Hant'?'未收盤觀測':'未收盘观测');
- if(frozen.recovery)$('snapshotMeta').textContent+=' · '+(lang==='en'?'Late reconstruction; market time: ':lang==='zh-Hant'?'遲到補算；行情時間：':'迟到补算；行情时间：')+new Date(frozen.evaluation.time).toISOString();
+ openedEvent=id;noteRevision=data.note?.revision??0;$('eventNote').value=data.note?.note??'';$('noteStatus').textContent='';frozen=data.evidence;$('snapshotSection').hidden=false;$('eventLoading').hidden=true;
  $('snapshotPeriod').replaceChildren();
  for(const p of Object.keys(frozen.inputs.bars??{})){const o=document.createElement('option');o.value=p;o.textContent=p;$('snapshotPeriod').append(o)}
  for(const p of Object.keys(frozen.inputs.references?.BTC?.bars??{})){const o=document.createElement('option');o.value='BTC:'+p;o.textContent='BTC · '+p;$('snapshotPeriod').append(o)}
  $('snapshotEvidence').textContent=JSON.stringify({rule:frozen.rule,evaluation:frozen.evaluation,coverage:frozen.inputs.coverage,trigger:frozen.trigger,recovery:frozen.recovery},null,2);
- drawSnapshot();$('snapshotSection').scrollIntoView({block:'start'});
- }catch(e){$('monitorStatus').textContent=e.message}
+ renderEvent();drawSnapshot();
+ }catch(e){eventError=e.message;$('eventLoading').hidden=false;$('snapshotSection').hidden=true;renderEventStatus(eventError)}
 }
+$('eventRetry').onclick=()=>{if(activeEvent)openEvent(activeEvent)};
+$('language').addEventListener('change',()=>{if(activeEvent){if(frozen){renderEvent();drawSnapshot()}else eventLabels()}});
 let nativeSnapshot=null;
 function drawSnapshot(){
  nativeSnapshot?.dispose();nativeSnapshot=null;const nativeHost=$('snapshotNativeChart');nativeHost.hidden=true;$('snapshotChart').hidden=false;
@@ -226,12 +245,12 @@ function drawSnapshot(){
   try{
    nativeHost.hidden=false;
    const renderRule=ref?{expression:{op:'gt',left:{kind:'constant',value:1},right:{kind:'constant',value:0}}}:frozen.rule;
-   const mounted=mountNativeSnapshot(nativeHost,{rule:renderRule,coin:ref?'BTC':frozen.coin,period,rows:allRows});nativeSnapshot=mounted;$('snapshotChart').hidden=true;
+   const mounted=mountNativeSnapshot(nativeHost,{rule:renderRule,coin:ref?'BTC':frozen.coin,period,rows:allRows,theme:document.body.classList.contains('light')?'light':'dark'});nativeSnapshot=mounted;$('snapshotChart').hidden=true;
    const update=()=>{if(nativeSnapshot!==mounted)return;const rendered=mounted.rendered();nativeHost.dataset.rendered=rendered.join(',');const failed=mounted.records.filter(r=>!rendered.includes(r.id)).map(r=>r.name);$('snapshotOverlayInfo').textContent=(lang==='en'?'Frozen drawings: ':lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+mounted.captured+' · '+rendered.length+(mounted.unavailable.length||failed.length?' · '+(lang==='en'?'Unavailable: ':'未能復原：')+[...mounted.unavailable,...failed].join(', '):'')};
    requestAnimationFrame(()=>requestAnimationFrame(update));return;
   }catch(e){nativeSnapshot?.dispose();nativeSnapshot=null;nativeHost.hidden=true;$('snapshotChart').hidden=false}
  }
- if(!rows.length){$('snapshotOverlayInfo').textContent='';ctx.fillStyle='#888';ctx.fillText('No candle data',12,24);return}
+ if(!rows.length){$('snapshotOverlayInfo').textContent='';ctx.fillStyle='#888';ctx.fillText(eventL('No candle data in this record','此記錄沒有 K 線資料','此记录没有 K 线数据'),12,24);return}
  const overlays=ref?{lines:[],annotations:[],unsupported:[],captured:0}:snapshotOverlays(frozen.rule,frozen.coin,period),lines=overlays.lines;
  $('snapshotOverlayInfo').textContent=overlays.captured?(lang==='en'?'Frozen drawings: ':lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+overlays.captured+(overlays.unsupported.length?' · '+(lang==='en'?'Not rendered; original records retained: ':lang==='zh-Hant'?'未繪製，保留原始記錄：':'未绘制，保留原始记录：')+overlays.unsupported.join(', '):''):'';
  const lineValues=overlayValues(overlays,rows,period);
@@ -244,9 +263,13 @@ function drawSnapshot(){
 }
 $('snapshotPeriod').onchange=drawSnapshot;
 window.addEventListener('resize',()=>{if(frozen&&!nativeSnapshot)drawSnapshot()});
+// The shared research shell owns the theme, including changes from other tabs.
+let snapshotLight=document.body.classList.contains('light');
+new MutationObserver(()=>{const light=document.body.classList.contains('light');if(light!==snapshotLight){snapshotLight=light;if(frozen&&activeEvent)drawSnapshot()}}).observe(document.body,{attributes:true,attributeFilter:['class']});
+
 $('language').addEventListener('change',monitorText);
-monitorText();refreshMonitor();
-const requestedEvent=new URL(location.href).searchParams.get('event');if(requestedEvent&&/^[a-f0-9-]{36}$/.test(requestedEvent))openEvent(requestedEvent);
+monitorText();
+const requestedEvent=new URL(location.href).searchParams.get('event');if(requestedEvent&&/^[a-f0-9-]{36}$/.test(requestedEvent))openEvent(requestedEvent);else refreshMonitor();
 
 let visualEditor=null,visualSource=null;
 function loadVisual(expression){
@@ -345,7 +368,7 @@ function researchText(){
 }
 $('language').addEventListener('change',researchText);researchText();
 
-$('saveNote').onclick=async()=>{if(!openedEvent)return;try{const n=await api('v3-note',{id:openedEvent,revision:noteRevision,note:$('eventNote').value});noteRevision=n.revision;$('noteStatus').textContent='Saved · v'+n.revision}catch(e){$('noteStatus').textContent=e.message}};
+$('saveNote').onclick=async()=>{if(!openedEvent)return;try{const n=await api('v3-note',{id:openedEvent,revision:noteRevision,note:$('eventNote').value});noteRevision=n.revision;$('noteStatus').textContent=eventL('Note saved','筆記已儲存','笔记已保存')}catch(e){$('noteStatus').textContent=eventL('Could not save the note. Please retry.','未能儲存筆記，請重試。','未能保存笔记，请重试。')}};
 let replayData,replayRule,replayTimer,replayRaw,paper=null,paperStartIndex=0;
 function initReplay(data,rule,raw){
  clearInterval(replayTimer);replayTimer=null;replayData=data;replayRule=rule;replayRaw=raw;paper=null;paperStartIndex=0;

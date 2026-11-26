@@ -38,8 +38,8 @@ const publicFiles = [
   'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
-  'research/engine.mjs', 'research/style.css',
-  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs', 'v3/paper-replay.mjs', 'v3/native-snapshot.mjs', 'v3/workspace-panel.mjs', 'v3/rule-editor.mjs', 'v3/live-scan.mjs', 'v3/migration.mjs',
+  'research/engine.mjs', 'research/style.css', 'research/page-ui.css', 'research/page-ui.mjs',
+  'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/event.css', 'v3/event-view.mjs', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs', 'v3/paper-replay.mjs', 'v3/native-snapshot.mjs', 'v3/workspace-panel.mjs', 'v3/rule-editor.mjs', 'v3/live-scan.mjs', 'v3/migration.mjs',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
   'pine/index.html', 'pine/app.bundle.js', 'pine/style.css', 'pine/fixture.json',
 ]

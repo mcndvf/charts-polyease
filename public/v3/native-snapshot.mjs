@@ -25,11 +25,11 @@ export function nativeSnapshotRecords(rule,coin,period,rows){
  visit(rule.expression);return {records,unavailable,captured:v?.drawings.length??0};
 }
 let registered=false;
-export function mountNativeSnapshot(host,{rule,coin,period,rows,k=globalThis.klinecharts}){
+export function mountNativeSnapshot(host,{rule,coin,period,rows,theme,k=globalThis.klinecharts}){
  if(!k||!rows.length)throw Error('Native chart unavailable');
  if(!registered){registerExtraDrawings(k);registerTextAnnotation(k,()=>chartPalette());registered=true}
  const {records,unavailable,captured}=nativeSnapshotRecords(rule,coin,period,rows);
- const chart=k.init(host,{timezone:'UTC',styles:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'});
+ const chart=k.init(host,{timezone:'UTC',styles:theme??(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')});
  if(!chart)throw Error('Native chart unavailable');
  let manager;
  try{
