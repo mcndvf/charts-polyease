@@ -8,6 +8,7 @@ import {isObserved,validEventSettings} from './observed-view.mjs'
 import {MAX_COMPARISONS} from './chart-compare.mjs'
 import {validChartSpec} from './chart-types.mjs'
 import { intervals, market } from './market.mjs'
+import {extensionDefinitions,validExtensionParams} from './indicator-extension.mjs'
 
 export const workspaceKey = 'charts-v1'
 export const workspaceLimit = 256 * 1024
@@ -16,6 +17,7 @@ const indicators = new Set([
   'HMA', 'SUPERTREND', 'ICHIMOKU', 'KELTNER', 'MFI', 'ADX', 'AO', 'ATR', 'AVP', 'BBI', 'BIAS', 'BOLL', 'BRAR', 'CCI', 'CR', 'DMA', 'DMI',
   'EMA', 'EMV', 'KDJ', 'KLINE_SMA', 'MA', 'MACD', 'MTM', 'OBV', 'PSY', 'PVT',
   'WMA', 'DONCHIAN', 'STOCH', 'VWAP', 'ROC', 'RSI', 'SAR', 'SMA', 'TRIX', 'VOL', 'VR', 'WR',
+  ...Object.keys(extensionDefinitions),
 ])
 export const DRAWING_TOOLS=Object.freeze({
  segment:uiText('趋势线'),straightLine:uiText('直线'),rayLine:uiText('射线'),horizontalStraightLine:uiText('水平线'),
@@ -101,8 +103,8 @@ function validCore(value) {
 }
 
 export function validIndicatorTemplate(items){
- return list(items,indicators.size,i=>fields(i,['name','calcParams','visible','color','source','placement'])&&indicators.has(i.name)&&
- (!Object.hasOwn(i,'calcParams')||list(i.calcParams,32,v=>Number.isFinite(v)&&v>0&&v<=10000))&&
+ return list(items,39,i=>fields(i,['name','calcParams','visible','color','source','placement'])&&indicators.has(i.name)&&
+ (!Object.hasOwn(i,'calcParams')||(Object.hasOwn(extensionDefinitions,i.name)?validExtensionParams(extensionDefinitions[i.name],i.calcParams):list(i.calcParams,32,v=>Number.isFinite(v)&&v>0&&v<=10000)))&&
  (!Object.hasOwn(i,'visible')||typeof i.visible==='boolean')&&(!Object.hasOwn(i,'color')||/^#[0-9a-f]{6}$/i.test(i.color))&&
  (!Object.hasOwn(i,'source')||['raw','displayed'].includes(i.source))&&(!Object.hasOwn(i,'placement')||['auto','main','separate'].includes(i.placement)))
 }

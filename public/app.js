@@ -583,7 +583,7 @@ function addIndicator(mounted, setting,slot) {
  registerSharedInstance(klinecharts,setting.name,alias,{interval:mounted.interval,source})
  const cfg=indicatorDefinitions[setting.name];let params=cfg?chartIndicator(setting).calcParams:setting.calcParams??[12,2]
  if(setting.name==='KLINE_SMA'){try{instanceIndicatorRows([],setting.name,params,1)}catch{params=[12,2]}}
- const auto=['MA','EMA','SMA','BOLL','SAR','BBI','KLINE_SMA','WMA','DONCHIAN','VWAP','AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
+ const auto=cfg?.main===true||['MA','EMA','SMA','BOLL','SAR','BBI','KLINE_SMA','WMA','DONCHIAN','VWAP','AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
  const main=setting.placement==='main'||(setting.placement!=='separate'&&auto)
  const spec={name:alias,calcParams:[...params],visible:setting.visible??true}
  const base=mounted.chart.getStyles().indicator,lines=base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})}))
@@ -1972,7 +1972,7 @@ registerTextAnnotation(klinecharts,palette)
 const indicatorCatalog=new Map()
 for (const name of new Set([...klinecharts.getSupportedIndicators().filter(name => name !== 'SMA' && !name.startsWith('PE_')), ...Object.keys(indicatorDefinitions).filter(name=>name!=='SMA')])) {
   if(!validIndicatorTemplate([{name}]))continue
-  const label = name === 'MA' ? 'SMA' : ['AVP','PVT','CR','EMV'].includes(name) ? indicatorDefinitions[name].title : name === 'VOL' ? 'Volume' : name
+  const label = name === 'MA' ? 'SMA' : ['AVP','PVT','CR','EMV'].includes(name) ? indicatorDefinitions[name].title : name === 'VOL' ? 'Volume' : indicatorDefinitions[name]?.category ? name+' · '+indicatorDefinitions[name].title : name
   indicatorCatalog.set(name,label)
 }
 function renderIndicatorMenu(){
@@ -1985,7 +1985,7 @@ $('indicator-catalog').onclick=()=>{
  const wrap=document.createElement('div'),query=document.createElement('input'),list=document.createElement('div')
  query.type='search';query.placeholder=uiText('搜索指标名称')
  const selected=new Set(state.indicatorFavorites??[])
- function paint(){list.replaceChildren();for(const [name,label] of indicatorCatalog){if(!((name+' '+label).toLowerCase().includes(query.value.toLowerCase())))continue
+ function paint(){list.replaceChildren();for(const [name,label] of indicatorCatalog){if(!((name+' '+label+' '+(indicatorDefinitions[name]?.category??'')).toLowerCase().includes(query.value.toLowerCase())))continue
   const row=document.createElement('label'),star=document.createElement('input');star.type='checkbox';star.checked=selected.has(name);star.onchange=()=>star.checked?selected.add(name):selected.delete(name)
   row.append(star,' ★ '+label+' ')
   const add=document.createElement('button');add.type='button';add.textContent=uiText('添加到当前图');add.onclick=()=>{state.indicatorFavorites=[...selected];persist();renderIndicatorMenu();$('dialog').close();$('indicator').value=name;$('indicator').dispatchEvent(new Event('change'))};row.append(add);list.append(row)

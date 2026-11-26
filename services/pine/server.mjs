@@ -28,6 +28,12 @@ export async function createPineServer() {
     ['/i18n/runtime.mjs', 'public/i18n/runtime.mjs', 'application/javascript'],
     ['/i18n/catalog.mjs', 'public/i18n/catalog.mjs', 'application/javascript'],
     ['/indicators.mjs', 'public/indicators.mjs', 'application/javascript'],
+    ['/indicator-extension.mjs', 'public/indicator-extension.mjs', 'application/javascript'],
+    ['/indicator-math.mjs', 'public/indicator-math.mjs', 'application/javascript'],
+    ['/vendor/QuanTAlib-LICENSE', 'public/vendor/QuanTAlib-LICENSE', 'text/plain'],
+    ['/vendor/pandas-ta-classic-LICENSE', 'public/vendor/pandas-ta-classic-LICENSE', 'text/plain'],
+    ['/vendor/ixjb94-indicators.mjs', 'public/vendor/ixjb94-indicators.mjs', 'application/javascript'],
+    ['/vendor/ta-lib-6435b2ad.mjs', 'public/vendor/ta-lib-6435b2ad.mjs', 'application/javascript'],
     ['/pine/PineTS-LICENSE', 'node_modules/pinets/LICENSE', 'text/plain'],
     ['/pine/PineTS.min.browser.js.map', browserBundle + '.map', 'application/json'],
   ]

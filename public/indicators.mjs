@@ -1,5 +1,6 @@
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
-export const INDICATOR_VERSION = '1.6.0'
+import {extensionDefinitions,extensionForKind,validExtensionParams,extensionFigures,calculateExtension} from './indicator-extension.mjs'
+export const INDICATOR_VERSION = '1.8.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -44,6 +45,7 @@ export const indicatorDefinitions = Object.freeze({
   MFI: definition('mfi', 'Money Flow Index (HLC3 × base volume)', [14], 1),
   ADX: definition('adx', 'ADX (independent DI / ADX periods)', [14,14], 2, 2),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
+  ...extensionDefinitions,
 })
 
 const amount = value => Number.isInteger(value) && value >= 1 && value <= 10_000
@@ -53,6 +55,10 @@ export function indicatorParams(name, params) {
   const config = configFor(name)
   if (!config) throw new Error(uiFormat`未知共享指标 ${name}`)
   const values = params ?? config.params
+  if (extensionForKind(config.kind)) {
+    if (!validExtensionParams(config, values)) throw new Error(uiFormat`${config.title} 参数无效`)
+    return values
+  }
   if (!Array.isArray(values) || values.length < config.min || values.length > config.max ||
       !values.every(amount) || (config.kind === 'macd' && values[0] >= values[1]) ||
       (config.kind === 'sar' && (values[0] > values[2] || values[1] > values[2] || values[2] > 100))) {
@@ -117,6 +123,8 @@ function midpointRange(rows,n){
  })
 }
 function calculateSegment(rows, kind, params) {
+  const extension=extensionForKind(kind)
+  if(extension)return calculateExtension(rows,extension,params)
   const result = rows.map(() => ({}))
   const closes = rows.map(row => row.close)
   const volumes = rows.map(row => row.volume)
@@ -401,6 +409,8 @@ export function calculateIndicator(rows, name, params, interval) {
 }
 
 function figures(kind, params) {
+  const extension=extensionForKind(kind)
+  if(extension)return extensionFigures(extension)
   if (['avp','pvt','cr','emv'].includes(kind)) return ({avp:['avp'],pvt:['pvt'],cr:['cr','ma1','ma2','ma3','ma4'],emv:['emv','maEmv']})[kind].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'supertrend') return [{key:'supertrend',title:'ST: ',type:'line'},{key:'direction',title:'Direction: ',type:'none'}]
   if (kind === 'ichimoku') return ['conversion','base','cloudA','cloudB'].map(key=>({key,title:key+': ',type:'line'}))

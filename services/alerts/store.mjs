@@ -12,7 +12,7 @@ export function openStore(path){
 export function validateRule(c){
  const periods=["1m","5m","15m","1h","4h","1d","1w"];
  if(!c||!(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,40}$/).test(c.coin)||!periods.includes(c.period)||!(c.indicator==="close"||Object.hasOwn(indicatorDefinitions,c.indicator))||!["gte","lte","crossUp","crossDown"].includes(c.op)||!Number.isFinite(c.threshold))throw Error("Invalid rule");
- if(c.indicator!=="close"&&(!Array.isArray(c.params)||c.params.length>8||!c.params.every(x=>Number.isInteger(x)&&x>0&&x<=500)))throw Error("Invalid indicator parameters");
+ if(c.indicator!=="close"&&(!Array.isArray(c.params)||c.params.length>8||!c.params.every(x=>Number.isFinite(x)&&x>=0&&x<=500)))throw Error("Invalid indicator parameters");
  const field=c.indicator==="close"?"close":c.field;
  if(c.indicator!=="close")indicatorParams(c.indicator,c.params);
  if(!indicatorFields(c.indicator,c.params).includes(field))throw Error("Invalid field for selected indicator");
