@@ -15,7 +15,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=localized-closure-1'
  const data=(await import(url)).default
  localized.set(language,data)
 }
@@ -60,7 +60,7 @@ export async function saveNotificationLocale(value,binding){
   if(!session.ok)throw Error('notification_language_unavailable')
   binding=(await session.json()).binding
  }
- const res=await fetch('/account/api/telegram',{method:'POST',headers:{'X-Charts-Session':binding,'Content-Type':'application/json'},body:JSON.stringify({action:'locale',locale:baseLocale(value)}),cache:'no-store',signal:AbortSignal.timeout(5000)})
+ const res=await fetch('/account/api/telegram',{method:'POST',headers:{'X-Charts-Session':binding,'Content-Type':'application/json'},body:JSON.stringify({action:'locale',locale:value}),cache:'no-store',signal:AbortSignal.timeout(5000)})
  if(!res.ok)throw Error('notification_language_unavailable')
  return true
 }

@@ -3,10 +3,11 @@ const hash=s=>createHash('sha256').update(s).digest('hex')
 const validChat=s=>typeof s==='string'&&/^[1-9][0-9]{0,18}$/.test(s)
 const userName=s=>typeof s==='string'&&/^[A-Za-z0-9_]{1,32}$/.test(s)?s:null
 const ttl=600000
-const locales=new Set(["zh-Hans","zh-Hant","en"])
+import {LOCALES,isLocale} from '../../public/i18n/locales.mjs'
+const localeList=LOCALES.map(l=>"'"+l+"'").join(',')
+const localeTable=name=>`CREATE TABLE ${name}(owner INTEGER PRIMARY KEY REFERENCES accounts(id),locale TEXT NOT NULL CHECK(locale IN (${localeList}))) STRICT`
 export function attachChartsTelegram(db){
  db.exec(`
- CREATE TABLE IF NOT EXISTS charts_tg_locale(owner INTEGER PRIMARY KEY REFERENCES accounts(id),locale TEXT NOT NULL CHECK(locale IN ('zh-Hans','zh-Hant','en'))) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_links(owner INTEGER PRIMARY KEY REFERENCES accounts(id),chat TEXT NOT NULL UNIQUE,username TEXT,linked INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_tokens(owner INTEGER PRIMARY KEY REFERENCES accounts(id),digest TEXT NOT NULL UNIQUE,expires INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_reuse(owner INTEGER PRIMARY KEY REFERENCES accounts(id),id TEXT NOT NULL UNIQUE,wallet TEXT NOT NULL,expires INTEGER NOT NULL,chat TEXT,status TEXT NOT NULL) STRICT;
@@ -14,6 +15,17 @@ export function attachChartsTelegram(db){
  CREATE TABLE IF NOT EXISTS charts_tg_queue(id TEXT PRIMARY KEY,owner INTEGER NOT NULL,rule_id TEXT,coin TEXT,created INTEGER NOT NULL,status TEXT NOT NULL,updated INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_worker(id INTEGER PRIMARY KEY CHECK(id=1),bot TEXT NOT NULL,seen INTEGER NOT NULL) STRICT;
  `)
+ // Upgrade the old three-language CHECK constraint transactionally without changing other Telegram records.
+ const old=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='charts_tg_locale'").get()
+ if(!old)db.exec(localeTable('charts_tg_locale'))
+ else if(!LOCALES.every(l=>old.sql.includes("'"+l+"'"))){
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   db.exec(localeTable('charts_tg_locale_next'))
+   db.exec('INSERT INTO charts_tg_locale_next SELECT owner,locale FROM charts_tg_locale; DROP TABLE charts_tg_locale; ALTER TABLE charts_tg_locale_next RENAME TO charts_tg_locale')
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
  const locale=owner=>db.prepare('SELECT locale FROM charts_tg_locale WHERE owner=?').get(owner)?.locale??'zh-Hans'
  const link=owner=>db.prepare('SELECT * FROM charts_tg_links WHERE owner=?').get(owner)
  const pending=owner=>db.prepare('SELECT status,expires FROM charts_tg_reuse WHERE owner=?').get(owner)
@@ -48,7 +60,7 @@ export function attachChartsTelegram(db){
  return {
   locale,
   setLocale(owner,value){
-   if(!locales.has(value))throw Error('invalid_locale')
+   if(!isLocale(value))throw Error('invalid_locale')
    db.prepare('INSERT INTO charts_tg_locale VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET locale=excluded.locale').run(owner,value)
   },
   status(owner,now=Date.now()){

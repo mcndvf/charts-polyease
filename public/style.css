@@ -874,3 +874,10 @@ html[dir=rtl] canvas{direction:ltr}
 
 /* Official one-click onboarding link, with no intermediate Charts dialog. */
 .wallet-benefit-card a.hl-referral-onboarding,#hl-referral-dialog a.hl-referral-onboarding{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:10px 12px;border:1px solid var(--ux-accent,#179a80);border-radius:8px;background:var(--ux-accent,#179a80);color:white;text-decoration:none;font-weight:600}
+
+.connection-trade-markets{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);padding:10px;border-radius:10px}
+.connection-trade-markets[hidden]{display:none}
+.connection-trade-list{display:flex;flex-direction:column;gap:5px;max-height:30dvh;overflow:auto;overscroll-behavior:contain}
+#connection-body .connection-trade-market{display:flex;justify-content:space-between;align-items:center;text-align:start;gap:10px;padding:8px 10px}
+.connection-trade-market span:last-child{font-variant-numeric:tabular-nums;color:var(--muted)}
+#connection-dialog{overflow:auto}

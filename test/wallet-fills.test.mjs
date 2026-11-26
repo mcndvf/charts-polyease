@@ -27,11 +27,11 @@ test('account feed discovers subaccounts, deduplicates incremental fills, clears
  }})
  try{
   feed.setWallet(master);await until(()=>feed.status().ready===2)
-  assert.equal(feed.fills('BTC').length,2)
+  assert.equal(feed.fills('BTC').length,2);assert.deepEqual(feed.markets().map(({coin,count})=>({coin,count})),[{coin:'BTC',count:2}])
   await until(()=>feed.fills('BTC').length===3)
   assert.ok(calls.some(q=>q.type==='userFillsByTime'&&q.user===sub))
   assert.ok(calls.every(q=>q.user===master||q.user===sub))
-  feed.close();assert.equal(feed.fills('BTC').length,0);assert.equal(feed.active,false)
+  feed.close();assert.deepEqual(feed.markets(),[]);assert.equal(feed.fills('BTC').length,0);assert.equal(feed.active,false)
  }finally{feed.close()}
 })
 test('in-flight fills cannot reappear after wallet session changes',async()=>{

@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import {baseLocale,translateEnglish} from '/i18n/runtime.mjs'
+import {baseLocale,translateEnglish,LOCALE_NAMES} from '/i18n/runtime.mjs'
 export function mountTelegramSettings(panel,request,getSession){
  const zh=()=>baseLocale(document.documentElement.lang)!=='en',tw=()=>document.documentElement.lang==='zh-Hant',copy=(cn,en,traditional=cn)=>zh()?tw()?traditional:cn:translateEnglish(en)
  let epoch=0,timer=null,busy=false,link=null,state=null,reuseChecked=false,localeSynced=false
@@ -43,11 +43,11 @@ export function mountTelegramSettings(panel,request,getSession){
     qr.append(el('p',copy('手机可直接打开链接；电脑可扫码。完成后自动更新。','Open on mobile or scan the QR code. Status updates automatically.','手機可直接開啟連結；電腦可掃碼。完成後自動更新。')))
    }
   }
-  const language=el('p',copy('通知语言：','Notification language: ','通知語言：')+({'zh-Hans':'简体中文','zh-Hant':'繁體中文',en:'English'}[state.locale]??'简体中文'));language.className='telegram-language';panel.append(language)
+  const language=el('p',copy('通知语言：','Notification language: ','通知語言：')+(LOCALE_NAMES[state.locale]??'简体中文'));language.className='telegram-language';panel.append(language)
  }
  async function refresh(expected=epoch){
   clear();const session=getSession();if(!session||expected!==epoch)return
-  try{const next=await request('telegram');if(expected!==epoch||session!==getSession())return;state=next;if(!localeSynced){const language=baseLocale(document.documentElement.lang);if(next.locale!==language){state=await request('telegram','POST',{action:'locale',locale:language});if(expected!==epoch||session!==getSession())return}localeSynced=true}if(state.linked)link=null;paint()
+  try{const next=await request('telegram');if(expected!==epoch||session!==getSession())return;state=next;if(!localeSynced){const language=document.documentElement.lang;if(next.locale!==language){state=await request('telegram','POST',{action:'locale',locale:language});if(expected!==epoch||session!==getSession())return}localeSynced=true}if(state.linked)link=null;paint()
    if(state.configured&&state.canReuse&&!state.linked&&!state.pending&&!state.reuse&&!reuseChecked){reuseChecked=true;void mutate('reuse');return}
    if(state.pending||state.reuse==='PENDING'||['PENDING','SENDING'].includes(state.test?.status))timer=setTimeout(()=>void refresh(expected),3000)
   }catch(e){if(expected===epoch){state=null;paint(copy('无法读取通知设置，请刷新页面。','Could not load notification settings. Refresh the page.','無法讀取通知設定，請重新整理。'))}}
@@ -55,7 +55,7 @@ export function mountTelegramSettings(panel,request,getSession){
  async function mutate(action,popup=null){
   if(busy||!getSession()){popup?.close();return}busy=true;clear();const expected=epoch,session=getSession()
   try{
-   const r=await request('telegram','POST',{action,locale:baseLocale(document.documentElement.lang)})
+   const r=await request('telegram','POST',{action,locale:document.documentElement.lang})
    if(expected!==epoch||session!==getSession()){popup?.close();return}
    if(action==='link'){if(!/^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=charts_[A-Za-z0-9_-]{32}$/.test(r.url))throw Error('invalid_link');link=r;if(popup&&!popup.closed)try{popup.location.replace(r.url)}catch{popup.close()}}
    else {state=r;if(action==='unlink'){link=null;reuseChecked=true}}

@@ -39,5 +39,6 @@ test('browser-served wallet module resolves every public locale dependency',asyn
  for(const url of [runtimeURL,new URL('./catalog.mjs',runtimeURL),new URL('./locales.mjs',runtimeURL),...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>new URL('./locales/'+l+'.mjs',runtimeURL))]){
   const response=await fetch(url);assert.equal(response.status,200,url.href);assert.match(response.headers.get('content-type'),/javascript/)
  }
+ for(const l of LOCALES)assert.equal((await fetch(origin+'/?app-lang='+l)).status,200,l)
  assert.equal((await fetch(origin+'/public/i18n/runtime.mjs')).status,404)
 })

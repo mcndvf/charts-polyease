@@ -32,14 +32,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await tap(sell);assert.ok((await p.locator('.wallet-fill-details').innerText()).includes('Swing desk'));assert.ok((await p.locator('.wallet-fill-details').innerText()).includes('103'))
    await tap(p.locator('#confirm'))
    await p.waitForFunction(()=>document.querySelector('#symbol option[value="xyz:NVDA"]'))
-   await tap(p.locator('#symbol-search'));await p.getByRole('searchbox',{name:'搜索市场',exact:true}).fill('NVDA');await tap(p.locator('[data-market-coin="xyz:NVDA"]'))
+   await tap(p.locator('#connect'));await p.locator('#connection-trade-markets').waitFor();
+   assert.equal(await p.locator('.connection-trade-market').count(),2);assert.equal(await p.locator('.connection-trade-market[data-coin="BTC"] span').last().innerText(),'3');assert.equal(await p.locator('.connection-trade-market[data-coin="xyz:NVDA"] span').last().innerText(),'1');
+   await tap(p.locator('.connection-trade-market[data-coin="xyz:NVDA"]'));await p.locator('#connection-dialog').waitFor({state:'hidden'})
    await p.waitForFunction(()=>document.querySelectorAll('.wallet-fill-marker').length===1&&document.querySelector('.wallet-fill-marker').dataset.side==='B')
    assert.ok((await p.locator('.wallet-fill-marker').getAttribute('title')).includes('Swing desk'))
    assert.equal(calls.filter(q=>q.type==='userFills').length,2);assert.equal(calls.filter(q=>q.type==='subAccounts').length,1);assert.ok(!calls.some(q=>q.user===other))
    assert.ok(!(await p.evaluate(()=>localStorage.getItem('charts-v1'))).includes(sub))
    await tap(p.locator('#connect'));await tap(p.locator('#connection-logout'))
    await p.waitForFunction(()=>document.querySelector('#connect').dataset.authenticated==='false'&&!document.querySelector('.wallet-fill-marker'))
-   assert.deepEqual(errors,[]);console.log('PASS',mobile?'mobile':'desktop','actual test SIWE, master buy, subaccount sell cluster, named source & real price, XYZ subaccount buy, no duplicate account requests, no private workspace data, logout clears')
+   assert.deepEqual(errors,[]);console.log('PASS',mobile?'mobile':'desktop','actual test SIWE, master buy, subaccount sell cluster, named source & real price, traded-market list counts and click to XYZ subaccount buy, no duplicate account requests, no private workspace data, logout clears')
    await p.close()
   }
  }finally{await b.close();await new Promise(r=>server.close(r))}

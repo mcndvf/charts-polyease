@@ -1,4 +1,4 @@
-import {LOCALES,LEGACY_LOCALES} from '../../public/i18n/locales.mjs'
+import {LOCALES,LEGACY_LOCALES,isLocale} from '../../public/i18n/locales.mjs'
 import {growthContext,browserEvents,accountEvents} from './growth.mjs'
 import {polyEaseWalletConnectProjectId} from './walletconnect-config.mjs'
 import {getAddress,isAddress,recoverMessageAddress} from 'viem'
@@ -211,7 +211,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!methods) {
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
-      const staticPath = path==='/apple-touch-icon.png?release=4f1a8e4'?'/apple-touch-icon.png': /^\/\?app-lang=(en|zh-Hans|zh-Hant)$/.test(path)?'/': /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      const staticPath = path==='/apple-touch-icon.png?release=4f1a8e4'?'/apple-touch-icon.png': path.startsWith('/?app-lang=')&&isLocale(path.slice('/?app-lang='.length))?'/': /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
       if(req.method==='GET'&&staticPath==='/account/pine-resin-runner.js'){
         const body=await readFile(new URL('../pine/resin-runner.bundle.mjs',import.meta.url))
         res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'"})
@@ -306,7 +306,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if(req.method==='GET')return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})
       const body=await readJSON(req,1024)
       if(!keys(body,['action'])&&!keys(body,['action','locale']))return failure(res,400,'invalid_action')
-      if(Object.hasOwn(body,'locale')&&!['zh-Hans','zh-Hant','en'].includes(body.locale)||body.action==='locale'&&!Object.hasOwn(body,'locale'))return failure(res,400,'invalid_locale')
+      if(Object.hasOwn(body,'locale')&&!isLocale(body.locale)||body.action==='locale'&&!Object.hasOwn(body,'locale'))return failure(res,400,'invalid_locale')
       if(!v3BridgeAvailable&&!['unlink','locale'].includes(body.action))return failure(res,409,'notification_bridge_disabled')
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{

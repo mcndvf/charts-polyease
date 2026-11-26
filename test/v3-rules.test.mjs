@@ -1,3 +1,4 @@
+import {LOCALES} from '../public/i18n/locales.mjs'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {evaluateRule,transition,combine} from '../public/v3/rules.mjs';
@@ -615,4 +616,18 @@ test('existing PolyEase connection requires verified wallet lookup and explicit 
  assert.equal(tg.complete(token,'123456789','fixture_user',clock),false)
  assert.equal(tg.status(1,clock).linked,true)
  db.close()
+})
+
+test('existing three-locale Telegram table upgrades atomically, preserving preference and queue locale',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec("CREATE TABLE accounts(id INTEGER PRIMARY KEY); INSERT INTO accounts VALUES(1),(2); CREATE TABLE wallet_identities(address TEXT PRIMARY KEY,account_id INTEGER); CREATE TABLE charts_tg_locale(owner INTEGER PRIMARY KEY REFERENCES accounts(id),locale TEXT NOT NULL CHECK(locale IN ('zh-Hans','zh-Hant','en'))) STRICT; INSERT INTO charts_tg_locale VALUES(1,'zh-Hant')")
+ const tg=attachV3Alerts(db).telegram,now=Date.now();assert.equal(tg.locale(1),'zh-Hant');assert.equal(tg.locale(2),'zh-Hans')
+ tg.heartbeat('fixture_bot',now)
+ const token=new URL(tg.start(1,now).url).searchParams.get('start')
+ tg.setLocale(1,'ar');assert.deepEqual(tg.completeWithLocale(token,'123456789','fixture',now),{linked:true,locale:'ar'})
+ for(const l of LOCALES){tg.setLocale(1,l);assert.equal(tg.locale(1),l);assert.equal(tg.locale(2),'zh-Hans')}
+ tg.setLocale(1,'ko');tg.test(1,now);assert.equal(tg.claim(now)[0].locale,'ko')
+ assert.throws(()=>tg.setLocale(1,'unknown'),/invalid_locale/)
+ assert.throws(()=>db.prepare('UPDATE charts_tg_locale SET locale=? WHERE owner=1').run('unknown'),/CHECK/)
+ assert.equal(attachV3Alerts(db).telegram.locale(1),'ko');db.close()
 })

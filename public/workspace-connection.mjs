@@ -3,7 +3,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},getTradeState=()=>({}),focusTrades=()=>{}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null
  const request=async(path,method='GET',data,expected=session)=>{
@@ -13,7 +13,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  }
  const referral=createReferralPanel({session:()=>session,getProvider:async expected=>{await loadWallets();return wallets?.referralProvider(expected.address,{locale})},onUpdate:()=>{if(dialog.open&&!busy)paint()}})
  const tip=document.getElementById('personal-trades-status'),tipText=document.getElementById('personal-trades-text'),tipClose=document.getElementById('personal-trades-dismiss');let dismissed=false;try{dismissed=localStorage.getItem('charts.trades.tip.dismissed')==='1'}catch{}
- const updateTrade=()=>{const info=getTradeState();if(tip){tip.hidden=!!dismissed;const text=tradeSummary(info);if(tipText.textContent!==text)tipText.textContent=text;if(!tipClose.title){tipClose.title=gt('关闭引导');tipClose.setAttribute('aria-label',gt('关闭引导'))}}if(session?.address&&info.status?.ready===info.status?.accounts&&info.status?.ready>0&&!info.status?.discoveryPending&&!info.status?.catalogError&&!info.status?.errors)recordGrowth('activated',session);const line=body.querySelector('#connection-trade-status');if(line)line.textContent=tradeSummary(info)}
+ const updateTrade=()=>{const info=getTradeState();if(tip){tip.hidden=!!dismissed;const text=tradeSummary(info);if(tipText.textContent!==text)tipText.textContent=text;if(!tipClose.title){tipClose.title=gt('关闭引导');tipClose.setAttribute('aria-label',gt('关闭引导'))}}if(session?.address&&info.status?.ready===info.status?.accounts&&info.status?.ready>0&&!info.status?.discoveryPending&&!info.status?.catalogError&&!info.status?.errors)recordGrowth('activated',session);const line=body.querySelector('#connection-trade-status');if(line){line.textContent=tradeSummary(info);renderTradeMarkets(info)}}
  if(tipClose)tipClose.onclick=()=>{dismissed=true;try{localStorage.setItem('charts.trades.tip.dismissed','1')}catch{};updateTrade()};if(tipText)tipText.onclick=()=>{if(session?.address)focusTrades();else button.click()}
  recordGrowth('visit');recordGrowth('exposure');
  const setSession=(next,{deferWallet=false}={})=>{
@@ -102,6 +102,17 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   catch(e){notice(t('操作失败，请重试。'),true)}
   finally{busy=false;if(dialog.open)paint()}
  }
+ function renderTradeMarkets(info=getTradeState()){
+  const root=body.querySelector('#connection-trade-markets');if(!root)return
+  const items=info.markets??[],key=JSON.stringify(items.map(m=>[m.coin,m.count,tradeMarketLabel(m.coin)]))
+  if(root.dataset.key===key)return;root.dataset.key=key;root.replaceChildren();root.hidden=!items.length
+  if(!items.length)return
+  const title=document.createElement('strong');title.textContent=gt('成交品种')+' · '+items.length+' · '+gt('近期成交总数')+' '+info.total;root.append(title)
+  const help=document.createElement('p');help.textContent=gt('选择品种查看真实买卖点（含主账户及子账户）');root.append(help)
+  const list=document.createElement('div');list.className='connection-trade-list'
+  for(const m of items){const b=document.createElement('button');b.type='button';b.className='connection-trade-market';b.dataset.coin=m.coin;const label=document.createElement('span');label.textContent=tradeMarketLabel(m.coin);const count=document.createElement('span');count.textContent=String(m.count);b.append(label,count);b.onclick=async()=>{b.disabled=true;try{if(await openTradeMarket(m.coin)){dialog.close();focusTrades()}}finally{b.disabled=false}};list.append(b)}
+  root.append(list)
+ }
  function paint(){
   const feedback=body.querySelector('.connection-feedback')?.textContent??''
   const status=document.createElement('p');status.className='connection-feedback';status.setAttribute('role','status');status.textContent=feedback
@@ -121,7 +132,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    if(!session){action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled);const p=document.createElement('p');p.className='muted';p.textContent=gt('Google 登录也可保存工作区和提醒。');body.append(p);action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})}
   }
   if(session){
-   if(session.address){const p=document.createElement('p');p.id='connection-trade-status';p.textContent=tradeSummary(getTradeState());body.append(p);action('connection-trades','查看交易图表',()=>{dialog.close();focusTrades()},true);referral.render(body)}
+   if(session.address){const p=document.createElement('p');p.id='connection-trade-status';p.textContent=tradeSummary(getTradeState());body.append(p);const markets=document.createElement('section');markets.id='connection-trade-markets';markets.className='connection-trade-markets';body.append(markets);renderTradeMarkets();action('connection-trades','查看交易图表',()=>{dialog.close();focusTrades()},true);referral.render(body)}
    action('connection-sync','账户与同步',()=>{flush();location.href='/account/'},!session.address&&!linking)
    action('connection-notifications','通知设置',()=>{flush();location.href='/account/#notifications'})
    action('connection-logout','退出',logout)

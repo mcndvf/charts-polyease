@@ -1,3 +1,4 @@
+import {LOCALES} from '../public/i18n/locales.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
@@ -388,4 +389,10 @@ test('wallet-free account binds Telegram by one-time bot credential and can revo
  assert.equal((await request('telegram',{method:'POST',auth:b,body:{action:'unlink'}})).status,200)
  assert.equal((await request('telegram',{auth:a})).data.linked,true)
  assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'unlink'}})).data.linked,false)
+})
+
+test('Telegram account API accepts every supported locale without changing other accounts',async t=>{
+ const {request,signIn}=fixture(t,{v3BridgeAvailable:true});const a=await signIn('locale-alice'),b=await signIn('locale-bob');
+ for(const locale of LOCALES){const res=await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale}});assert.equal(res.status,200);assert.equal(res.data.locale,locale);assert.equal((await request('telegram',{auth:b})).data.locale,'zh-Hans')}
+ assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'invalid'}})).status,400);
 })

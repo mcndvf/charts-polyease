@@ -19,6 +19,7 @@ import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 import {observedHeatmap,paintHeatmap} from './heatmap.mjs';
 import {replayObservedRule,eventStudy,simulateSignals,replayFrame,compareObservedWindows,researchReport} from './research.mjs';
 const $=id=>document.getElementById(id);
+const displayText=value=>translateEnglish(value,$('language').value);
 const scanPicker=mountMarketPicker($('coins'),{multiple:true});
 const scanType=document.createElement('select');scanType.id='scanMarketType';$('allMarkets').closest('label').after(scanType);for(const v of ['native','spot','perp','all'])scanType.add(new Option(v,v));scanType.value='native';
 const copy={
@@ -31,7 +32,7 @@ let lang=baseLocale(selectedLocale),controller,previous={},previousRule='',lastR
 for(const [value,name] of Object.entries(LOCALE_NAMES))if(!Array.from($('language').options).some(o=>o.value===value))$('language').add(new Option(name,value));$('language').value=selectedLocale;
 if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))initLocaleUI({showMenu:false});
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
-function translate(){lang=baseLocale($('language').value);$('regimeNotice').textContent=lang==='en'?'Default market filter: BTC daily close > EMA(200), shared across markets.':lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=$('language').value;document.documentElement.dir=$('language').value==='ar'?'rtl':'ltr';try{localStorage.setItem('charts.locale.v1',$('language').value)}catch{};ids.forEach((id,i)=>$(id).textContent=translateEnglish(copy[lang][i],$('language').value));render()}
+function translate(){lang=baseLocale($('language').value);$('regimeNotice').textContent=lang==='en'?translateEnglish('Default market filter: BTC daily close > EMA(200), shared across markets.', $('language').value):lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=$('language').value;document.documentElement.dir=$('language').value==='ar'?'rtl':'ltr';try{localStorage.setItem('charts.locale.v1',$('language').value)}catch{};ids.forEach((id,i)=>$(id).textContent=translateEnglish(copy[lang][i],$('language').value));render()}
 $('language').onchange=()=>{const value=$('language').value,old=document.documentElement.lang,legacy=['en','zh-Hans','zh-Hant'];if(legacy.includes(value)&&legacy.includes(old)){translate();if(binding)void syncTelegramLocale().catch(showLocaleSyncError);return}if(!confirm(uiTranslate('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？',old))){$('language').value=old;return}try{localStorage.setItem('charts.locale.v1',value)}catch{};location.reload()};
 const constant=value=>({kind:'constant',value});
 function spec(forMonitor=false){
@@ -47,10 +48,10 @@ function render(){
  for(const row of lastRows){
  if($('matchedOnly').checked&&row.hit!==true)continue;
  const a=document.createElement('article'),s=document.createElement('strong'),v=document.createElement('span'),b=document.createElement('button');
- s.textContent=(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin);v.textContent=translateEnglish(copy[lang][row.hit===true?12:row.hit===false?13:14],$('language').value)+' · '+row.state+(row.evaluationMode==='provisional'?' · '+(lang==='en'?'Provisional':lang==='zh-Hant'?'未確認':'未确认'):'');b.textContent=translateEnglish(copy[lang][15],$('language').value);
- b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');for(const error of row.errors??[]){const msg=document.createElement('p');msg.textContent=error.error??String(error);items.append(msg)}function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.left.market?n.left.market+' · ':'')+(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+(n.op==='between'?' — '+String(n.upper.value??'—'):'')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
+ s.textContent=(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin);v.textContent=translateEnglish(copy[lang][row.hit===true?12:row.hit===false?13:14],$('language').value)+' · '+row.state+(row.evaluationMode==='provisional'?' · '+(lang==='en'?translateEnglish('Provisional', $('language').value):lang==='zh-Hant'?'未確認':'未确认'):'');b.textContent=translateEnglish(copy[lang][15],$('language').value);
+ b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');for(const error of row.errors??[]){const msg=document.createElement('p');msg.textContent=displayText(error.error??String(error));items.append(msg)}function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.left.market?n.left.market+' · ':'')+(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+(n.op==='between'?' — '+String(n.upper.value??'—'):'')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
  p.textContent=JSON.stringify({market:row.market,time:row.time,ruleId:row.ruleId,revision:row.revision,engineVersion:row.engineVersion,evaluationMode:row.evaluationMode,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2);$('evidence').replaceChildren(items,p);$('evidence').scrollIntoView({block:'nearest'})};
- const chart=document.createElement('a');chart.textContent=lang==='en'?'Open live chart':lang==='zh-Hant'?'開啟即時圖表':'打开实时图表';
+ const chart=document.createElement('a');chart.textContent=lang==='en'?translateEnglish('Open live chart', $('language').value):lang==='zh-Hant'?'開啟即時圖表':'打开实时图表';
  const q=new URLSearchParams({v3Market:row.market.coin});chart.href='/#'+q.toString();chart.target='_blank';chart.rel='noopener';
  a.append(s,v,b,chart);$('results').append(a);
  }
@@ -58,7 +59,7 @@ function render(){
 let tracking=null,trackTimer=null,liveScan=null,scanRunning=false,renderQueued=false;
 function stopScan(){
  tracking=null;clearTimeout(trackTimer);trackTimer=null;controller?.abort();liveScan?.close();liveScan=null;
- $('stop').disabled=true;if(!scanRunning)$('run').disabled=false;$('trackStatus').textContent=lang==='en'?'Tracking stopped':'持续跟踪已停止';
+ $('stop').disabled=true;if(!scanRunning)$('run').disabled=false;$('trackStatus').textContent=lang==='en'?translateEnglish('Tracking stopped', $('language').value):'持续跟踪已停止';
 }
 function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render()})}
 async function runScan(config=null){
@@ -67,7 +68,7 @@ async function runScan(config=null){
   const cfg=config??{rule:{...spec(),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed'},full:$('allMarkets').checked,coins:[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))],track:$('trackScan').checked,marketType:scanType.value};
   const {rule,full,coins}=cfg,key=JSON.stringify([rule,full,coins,cfg.marketType]);if(key!==previousRule){previous={};previousRule=key}
   if(!full&&(!coins.length||coins.length>16))throw Error('Select 1–16 contracts');
-  if(cfg.track&&!config){tracking=cfg;$('trackStatus').textContent=lang==='en'?'Tracking uses this frozen rule and scope while this page remains open.':'仅当前页面持续跟踪，使用本次冻结的规则和范围。'}
+  if(cfg.track&&!config){tracking=cfg;$('trackStatus').textContent=lang==='en'?translateEnglish('Tracking uses this frozen rule and scope while this page remains open.', $('language').value):'仅当前页面持续跟踪，使用本次冻结的规则和范围。'}
   const all=await dataSession.markets(true,active.signal),entries=full?all.filter(e=>cfg.marketType==='spot'?isSpotMarket(e.market.coin):cfg.marketType==='perp'?!isSpotMarket(e.market.coin):cfg.marketType==='all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
   if(full&&all.failedSources?.some(s=>cfg.marketType==='all'||cfg.marketType==='spot'&&s==='spot'||cfg.marketType==='perp'&&s==='xyz'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
   const result=await scan(entries,rule,{loader:async(entry,r)=>{if(isSpotMarket(entry.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(entry.unavailable)throw Error('market_unavailable');return {...await dataSession.load(entry,r,{signal:active.signal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}},previous,concurrency:full?4:1,signal:active.signal,onRow:row=>{lastRows.push(row);queueRender();$('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+lastRows.length+'/'+entries.length}});
@@ -75,10 +76,10 @@ async function runScan(config=null){
   for(const row of result.rows)previous[row.market.id]={hit:row.hit};render();
   $('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+result.processed+'/'+result.declared+' · '+translateEnglish(copy[lang][12],$('language').value)+' '+result.matched+' · '+translateEnglish(copy[lang][14],$('language').value)+' '+result.unknown+' · cache hits '+dataSession.stats.cacheHits;
   if(tracking===cfg&&!liveScan){
-   try{liveScan=startLiveScan(dataSession,entries.filter(e=>!e.unavailable),rule,{onState:state=>{$('trackStatus').textContent='Browser tracking · '+state+' · elapsed WS '+dataSession.stats.streamElapsed}})}
-   catch(e){$('trackStatus').textContent=e.message+' · HTTP fallback'}
+   try{liveScan=startLiveScan(dataSession,entries.filter(e=>!e.unavailable),rule,{onState:state=>{$('trackStatus').textContent=displayText('Browser tracking')+' · '+state+' · '+displayText('elapsed WS')+' '+dataSession.stats.streamElapsed}})}
+   catch(e){$('trackStatus').textContent=displayText(e.message)+' · HTTP fallback'}
   }
- }catch(e){if(!active.signal.aborted)$('status').textContent=e.message}
+ }catch(e){if(!active.signal.aborted)$('status').textContent=displayText(e.message)}
  finally{
   scanRunning=false;if(tracking&&!active.signal.aborted){const cfg=tracking;trackTimer=setTimeout(()=>{if(tracking===cfg)void runScan(cfg)},30000)}
   else{$('run').disabled=false;$('stop').disabled=true}
@@ -111,9 +112,9 @@ async function api(route,body){
 function showChartView(){
  $('viewNotice').hidden=$('clearView').hidden=!chartView;
  if(!chartView)return;
- const label=lang==='en'?'Frozen chart context (saved with rule)':lang==='zh-Hant'?'凍結圖表資料（隨規則儲存）':'冻结图表资料（随规则保存）';
+ const label=lang==='en'?translateEnglish('Frozen chart context (saved with rule)', $('language').value):lang==='zh-Hant'?'凍結圖表資料（隨規則儲存）':'冻结图表资料（随规则保存）';
  $('viewNotice').textContent=label+' · '+chartView.coin+' · '+chartView.period+' · '+chartView.drawings.length;
- $('clearView').textContent=lang==='en'?'Remove attached drawings':lang==='zh-Hant'?'移除附帶繪圖':'移除附带绘图';
+ $('clearView').textContent=lang==='en'?translateEnglish('Remove attached drawings', $('language').value):lang==='zh-Hant'?'移除附帶繪圖':'移除附带绘图';
 }
 $('clearView').onclick=()=>{chartView=null;showChartView()};
 function monitorPolicy(){
@@ -126,49 +127,49 @@ $('triggerMode').onchange=policyVisibility;
 function monitorText(){
  const c=monitorCopy[lang];['monitorTitle','saveRule','refreshRules','inboxTitle','snapshotTitle'].forEach((id,i)=>{if(id!=='snapshotTitle'||!document.body.classList.contains('event-page'))$(id).textContent=c[i]});
  const en=lang==='en',tw=lang==='zh-Hant';
- const labels=en?['Trigger mode','Trigger period','Repeat interval (min)','Cooldown (min)','Expires (UTC, optional)','Edge: new entry after a known false; once: first match per market and revision; once per bar: first match for each selected confirmed bar; repeat: while matched.']:tw?['觸發方式','觸發週期','重複間隔（分鐘）','冷卻（分鐘）','到期時間（UTC，選填）','進入：已知不符合後首次符合；一次：每標的每版本首次符合；每根K線：指定已確認K線首次符合；重複：持續符合時按間隔。']:['触发方式','触发周期','重复间隔（分钟）','冷却（分钟）','到期时间（UTC，可选）','进入：已知不符合后首次符合；一次：每标的每版本首次符合；每根K线：指定已确认K线首次符合；重复：持续符合时按间隔。'];
+ const labels=en?[translateEnglish('Trigger mode', $('language').value),translateEnglish('Trigger period', $('language').value),translateEnglish('Repeat interval (min)', $('language').value),translateEnglish('Cooldown (min)', $('language').value),translateEnglish('Expires (UTC, optional)', $('language').value),translateEnglish('Edge: new entry after a known false; once: first match per market and revision; once per bar: first match for each selected confirmed bar; repeat: while matched.', $('language').value)]:tw?['觸發方式','觸發週期','重複間隔（分鐘）','冷卻（分鐘）','到期時間（UTC，選填）','進入：已知不符合後首次符合；一次：每標的每版本首次符合；每根K線：指定已確認K線首次符合；重複：持續符合時按間隔。']:['触发方式','触发周期','重复间隔（分钟）','冷却（分钟）','到期时间（UTC，可选）','进入：已知不符合后首次符合；一次：每标的每版本首次符合；每根K线：指定已确认K线首次符合；重复：持续符合时按间隔。'];
  ['triggerModeLabel','triggerPeriodLabel','repeatLabel','cooldownLabel','expiresLabel','triggerNotice'].forEach((id,i)=>$(id).textContent=labels[i]);
- const modes=en?['New entry','Once','Once per bar','Repeat']:tw?['新進入','一次','每根K線','重複']:['新进入','一次','每根K线','重复'];[...$('triggerMode').options].forEach((o,i)=>o.textContent=modes[i]);policyVisibility();
+ const modes=en?[translateEnglish('New entry', $('language').value),translateEnglish('Once', $('language').value),translateEnglish('Once per bar', $('language').value),translateEnglish('Repeat', $('language').value)]:tw?['新進入','一次','每根K線','重複']:['新进入','一次','每根K线','重复'];[...$('triggerMode').options].forEach((o,i)=>o.textContent=modes[i]);policyVisibility();
  showChartView();if(monitorData)renderMonitor();
 }
 function renderMonitor(){
  const c=monitorCopy[lang],d=monitorData;
  $('monitorStatus').textContent=d.monitoringAvailable?c[7]:c[6];
  $('pineAlertTemplate').hidden=!d.pineAlertsAvailable;
- $('telegramSetup').textContent=d.telegram?.linked?(lang==='en'?'Telegram settings':lang==='zh-Hant'?'Telegram 設定':'Telegram 设置'):(lang==='en'?'Connect Telegram':lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram');
+ $('telegramSetup').textContent=d.telegram?.linked?(lang==='en'?translateEnglish('Telegram settings', $('language').value):lang==='zh-Hant'?'Telegram 設定':'Telegram 设置'):(lang==='en'?translateEnglish('Connect Telegram', $('language').value):lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram');
  $('telegramOnSave').disabled=!d.telegram?.linked||!d.externalAvailable;if($('telegramOnSave').disabled)$('telegramOnSave').checked=false;
- $('telegramOnSaveLabel').textContent=lang==='en'?'Send this rule to Telegram':lang==='zh-Hant'?'透過 Telegram 接收此規則提醒':'通过 Telegram 接收此规则提醒';
+ $('telegramOnSaveLabel').textContent=lang==='en'?translateEnglish('Send this rule to Telegram', $('language').value):lang==='zh-Hant'?'透過 Telegram 接收此規則提醒':'通过 Telegram 接收此规则提醒';
  $('savedRules').replaceChildren();$('inbox').replaceChildren();
  for(const r of d.rules){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=(isPineAlert(r.spec.expression)?'Pine · '+r.spec.expression.title+' · ':'')+r.coins.map(c=>c+' · '+typeLabel(c)).join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge')+(r.spec.evaluationMode==='provisional'?' · '+(lang==='en'?'Forming candle':lang==='zh-Hant'?'未收盤':'未收盘'):'');
+ s.textContent=(isPineAlert(r.spec.expression)?'Pine · '+r.spec.expression.title+' · ':'')+r.coins.map(c=>c+' · '+typeLabel(c)).join(', ')+' · v'+r.revision+' · '+(r.enabled?c[7]:c[9])+' · '+(r.policy?.mode??'edge')+(r.spec.evaluationMode==='provisional'?' · '+(lang==='en'?translateEnglish('Forming candle', $('language').value):lang==='zh-Hant'?'未收盤':'未收盘'):'');
  if(r.policy?.expiresAt)s.textContent+=' · UTC '+new Date(r.policy.expiresAt).toISOString();
  if(r.health?.length)s.textContent+=' · '+r.health.map(h=>h.coin+': '+h.state+' ('+h.reason+') '+new Date(h.checked).toISOString()).join(' / ');
  b.textContent=r.enabled?c[9]:c[8];b.disabled=!r.enabled&&(!d.monitoringAvailable||isPineAlert(r.spec.expression)&&!d.pineAlertsAvailable);
- b.onclick=async()=>{try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ b.onclick=async()=>{try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
  const load=document.createElement('button'),revise=document.createElement('button');
- load.textContent=lang==='en'?'Load rule':lang==='zh-Hant'?'載入規則':'载入规则';
- revise.textContent=lang==='en'?'Save as new revision':lang==='zh-Hant'?'儲存新版本':'保存新版本';
+ load.textContent=lang==='en'?translateEnglish('Load rule', $('language').value):lang==='zh-Hant'?'載入規則':'载入规则';
+ revise.textContent=lang==='en'?translateEnglish('Save as new revision', $('language').value):lang==='zh-Hant'?'儲存新版本':'保存新版本';
  load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('provisionalMode').checked=r.spec.evaluationMode==='provisional';$('provisionalMode').onchange();$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
- revise.onclick=async()=>{if(!confirm(lang==='en'?'Save current expression as new paused revision?':'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ revise.onclick=async()=>{if(!confirm(lang==='en'?translateEnglish('Save current expression as new paused revision?', $('language').value):'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
  const external=document.createElement('button');
- external.textContent=r.external_enabled?(lang==='en'?'Disable Telegram':lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?'Enable Telegram':lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
+ external.textContent=r.external_enabled?(lang==='en'?translateEnglish('Disable Telegram', $('language').value):lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?translateEnglish('Enable Telegram', $('language').value):lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
  external.disabled=!r.external_enabled&&!d.externalAvailable;
- if(!r.external_enabled&&!d.telegram?.linked)external.textContent=lang==='en'?'Connect Telegram':lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram';
- external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!confirm(lang==='en'?'Send this rule’s alerts to your connected Telegram?':lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{if(!r.external_enabled)await syncTelegramLocale();await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=e.message}};
+ if(!r.external_enabled&&!d.telegram?.linked)external.textContent=lang==='en'?translateEnglish('Connect Telegram', $('language').value):lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram';
+ external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!confirm(lang==='en'?translateEnglish('Send this rule’s alerts to your connected Telegram?', $('language').value):lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{if(!r.external_enabled)await syncTelegramLocale();await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
  a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+(lang==='en'?'Late reconstruction':lang==='zh-Hant'?'遲到補算':'迟到补算'):'')+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
+ s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+(lang==='en'?translateEnglish('Late reconstruction', $('language').value):lang==='zh-Hant'?'遲到補算':'迟到补算'):'')+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
  b.onclick=()=>{location.href='/v3/?event='+encodeURIComponent(e.id)};a.append(s,b);$('inbox').append(a);
  }
  if(!d.events.length)$('inbox').textContent=c[11];
 }
 let syncedTelegramLocale=null,localeWrite=Promise.resolve();
-function showLocaleSyncError(){$('monitorStatus').textContent=lang==='en'?'Could not sync notification language. Refresh to retry.':lang==='zh-Hant'?'無法同步通知語言，請重新整理。':'无法同步通知语言，请刷新重试。'}
+function showLocaleSyncError(){$('monitorStatus').textContent=lang==='en'?translateEnglish('Could not sync notification language. Refresh to retry.', $('language').value):lang==='zh-Hant'?'無法同步通知語言，請重新整理。':'无法同步通知语言，请刷新重试。'}
 function syncTelegramLocale(){
- const wanted=lang,session=binding;
+ const wanted=$('language').value,session=binding;
  const operation=localeWrite.catch(()=>{}).then(async()=>{
   if(!session||session!==binding)return;
   if(syncedTelegramLocale===wanted)return;
@@ -177,27 +178,27 @@ function syncTelegramLocale(){
  });
  localeWrite=operation;return operation;
 }
-function monitorError(e){const box=$('monitorStatus');box.textContent=e.message;if(e.message===monitorCopy[lang][5]){const a=document.createElement('a');a.href='/account/#notifications';a.textContent=lang==='en'?'Sign in to save alerts':lang==='zh-Hant'?'登入以儲存提醒':'登录以保存提醒';box.append(' · ',a)}}
+function monitorError(e){const box=$('monitorStatus');box.textContent=displayText(e.message);if(e.message===monitorCopy[lang][5]){const a=document.createElement('a');a.href='/account/#notifications';a.textContent=lang==='en'?translateEnglish('Sign in to save alerts', $('language').value):lang==='zh-Hant'?'登入以儲存提醒':'登录以保存提醒';box.append(' · ',a)}}
 async function refreshMonitor(){
- try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==lang){try{if(monitorData.telegram?.locale===lang)syncedTelegramLocale=lang;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;monitorError(e);$('savedRules').replaceChildren();$('inbox').replaceChildren()}
+ try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==$('language').value){try{if(monitorData.telegram?.locale===$('language').value)syncedTelegramLocale=$('language').value;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;monitorError(e);$('savedRules').replaceChildren();$('inbox').replaceChildren()}
 }
 $('saveRule').onclick=async()=>{
  try{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if(coins.some(isSpotMarket)&&requiresPerpetual(spec(true).expression))throw Error('Derivatives conditions are not applicable to spot');
- if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?'Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.':lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
+ if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?translateEnglish('Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.', $('language').value):lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
  const view=freezeChartView(chartView,coins);const saved=await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();
  }catch(e){monitorError(e)}
 };
 $('refreshRules').onclick=refreshMonitor;
 const pineTemplate=document.createElement('button');pineTemplate.id='pineAlertTemplate';pineTemplate.type='button';pineTemplate.hidden=true;
-function pineTemplateLabel(){pineTemplate.textContent=lang==='en'?'Private Pine alert template':lang==='zh-Hant'?'私有 Pine 提醒範本':'私有 Pine 提醒模板';}
+function pineTemplateLabel(){pineTemplate.textContent=lang==='en'?translateEnglish('Private Pine alert template', $('language').value):lang==='zh-Hant'?'私有 Pine 提醒範本':'私有 Pine 提醒模板';}
 pineTemplateLabel();$('saveRule').after(pineTemplate);$('language').addEventListener('change',pineTemplateLabel);
 pineTemplate.onclick=()=>{
  const example={op:'pineAlert',period:'1m',lookback:100,title:'Up candle',source:'//@version=6\nindicator("Alert")\nalertcondition(close>open,"Up candle","Up candle")'};
  $('customEnabled').checked=true;$('customRule').value=JSON.stringify(example,null,2);$('customTitle').parentElement.open=true;
  $('provisionalMode').checked=false;$('provisionalMode').onchange();loadPolicy({mode:'once-per-bar',period:example.period});
- $('monitorStatus').textContent=lang==='en'?'Private closed bars only; recomputes on the fixed rolling lookback. Choose the exact alertcondition title and matching trigger period. No historical backfill.':lang==='zh-Hant'?'僅限私有已收盤K線；固定滾動視窗重算。請設定完全相符的 alertcondition 標題及觸發週期，不補發歷史。':'仅限私有已收盘K线；固定滚动窗口重算。请设置完全匹配的 alertcondition 标题及触发周期，不补发历史。';
+ $('monitorStatus').textContent=lang==='en'?translateEnglish('Private closed bars only; recomputes on the fixed rolling lookback. Choose the exact alertcondition title and matching trigger period. No historical backfill.', $('language').value):lang==='zh-Hant'?'僅限私有已收盤K線；固定滾動視窗重算。請設定完全相符的 alertcondition 標題及觸發週期，不補發歷史。':'仅限私有已收盘K线；固定滚动窗口重算。请设置完全匹配的 alertcondition 标题及触发周期，不补发历史。';
 };
 
 const eventL=(...args)=>eventText($('language').value,...args);
@@ -249,13 +250,13 @@ function drawSnapshot(){
    nativeHost.hidden=false;
    const renderRule=ref?{expression:{op:'gt',left:{kind:'constant',value:1},right:{kind:'constant',value:0}}}:frozen.rule;
    const mounted=mountNativeSnapshot(nativeHost,{rule:renderRule,coin:ref?'BTC':frozen.coin,period,rows:allRows,theme:document.body.classList.contains('light')?'light':'dark'});nativeSnapshot=mounted;$('snapshotChart').hidden=true;
-   const update=()=>{if(nativeSnapshot!==mounted)return;const rendered=mounted.rendered();nativeHost.dataset.rendered=rendered.join(',');const failed=mounted.records.filter(r=>!rendered.includes(r.id)).map(r=>r.name);$('snapshotOverlayInfo').textContent=(lang==='en'?'Frozen drawings: ':lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+mounted.captured+' · '+rendered.length+(mounted.unavailable.length||failed.length?' · '+(lang==='en'?'Unavailable: ':'未能復原：')+[...mounted.unavailable,...failed].join(', '):'')};
+   const update=()=>{if(nativeSnapshot!==mounted)return;const rendered=mounted.rendered();nativeHost.dataset.rendered=rendered.join(',');const failed=mounted.records.filter(r=>!rendered.includes(r.id)).map(r=>r.name);$('snapshotOverlayInfo').textContent=(lang==='en'?translateEnglish('Frozen drawings: ', $('language').value):lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+mounted.captured+' · '+rendered.length+(mounted.unavailable.length||failed.length?' · '+(lang==='en'?translateEnglish('Unavailable: ', $('language').value):'未能復原：')+[...mounted.unavailable,...failed].join(', '):'')};
    requestAnimationFrame(()=>requestAnimationFrame(update));return;
   }catch(e){nativeSnapshot?.dispose();nativeSnapshot=null;nativeHost.hidden=true;$('snapshotChart').hidden=false}
  }
  if(!rows.length){$('snapshotOverlayInfo').textContent='';ctx.fillStyle='#888';ctx.fillText(eventL('No candle data in this record','此記錄沒有 K 線資料','此记录没有 K 线数据'),12,24);return}
  const overlays=ref?{lines:[],annotations:[],unsupported:[],captured:0}:snapshotOverlays(frozen.rule,frozen.coin,period),lines=overlays.lines;
- $('snapshotOverlayInfo').textContent=overlays.captured?(lang==='en'?'Frozen drawings: ':lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+overlays.captured+(overlays.unsupported.length?' · '+(lang==='en'?'Not rendered; original records retained: ':lang==='zh-Hant'?'未繪製，保留原始記錄：':'未绘制，保留原始记录：')+overlays.unsupported.join(', '):''):'';
+ $('snapshotOverlayInfo').textContent=overlays.captured?(lang==='en'?translateEnglish('Frozen drawings: ', $('language').value):lang==='zh-Hant'?'凍結繪圖：':'冻结绘图：')+overlays.captured+(overlays.unsupported.length?' · '+(lang==='en'?translateEnglish('Not rendered; original records retained: ', $('language').value):lang==='zh-Hant'?'未繪製，保留原始記錄：':'未绘制，保留原始记录：')+overlays.unsupported.join(', '):''):'';
  const lineValues=overlayValues(overlays,rows,period);
  const lo=Math.min(...rows.map(r=>r.low),...lineValues),hi=Math.max(...rows.map(r=>r.high),...lineValues),span=hi-lo||1,step=(w-24)/rows.length,y=v=>12+(hi-v)/span*(h-42);
  rows.forEach((r,i)=>{const x=12+(i+.5)*step;ctx.strokeStyle=ctx.fillStyle=r.close>=r.open?'#169c83':'#d74c5c';ctx.beginPath();ctx.moveTo(x,y(r.high));ctx.lineTo(x,y(r.low));ctx.stroke();ctx.fillRect(x-step*.3,Math.min(y(r.open),y(r.close)),Math.max(1,step*.6),Math.max(1,Math.abs(y(r.open)-y(r.close))))});
@@ -282,13 +283,13 @@ function loadVisual(expression){
 }
 const defaultVisual={op:'and',children:[{op:'gt',left:{kind:'close',period:'1h'},right:constant(0)}]};
 loadVisual(defaultVisual);
-$('loadVisualRule').onclick=()=>{try{loadVisual(JSON.parse($('customRule').value));$('visualStatus').textContent=lang==='en'?'Loaded without discarding conditions':'已载入完整表达式'}catch(e){$('visualStatus').textContent=e.message}};
-$('addCondition').onclick=()=>{try{const old=visualSource;loadVisual(visualEditor.add());visualSource=old}catch(e){$('visualStatus').textContent=e.message}};
+$('loadVisualRule').onclick=()=>{try{loadVisual(JSON.parse($('customRule').value));$('visualStatus').textContent=lang==='en'?translateEnglish('Loaded without discarding conditions', $('language').value):'已载入完整表达式'}catch(e){$('visualStatus').textContent=displayText(e.message)}};
+$('addCondition').onclick=()=>{try{const old=visualSource;loadVisual(visualEditor.add());visualSource=old}catch(e){$('visualStatus').textContent=displayText(e.message)}};
 $('buildRule').onclick=()=>{try{
  const expr=visualEditor.read(),raw=$('customRule').value.trim();
- if(raw&&JSON.stringify(JSON.parse(raw))!==visualSource&&JSON.stringify(JSON.parse(raw))!==JSON.stringify(expr))throw Error(lang==='en'?'JSON differs; load it into the editor first.':'JSON 已变化，请先载入编辑器，避免覆盖规则。');
+ if(raw&&JSON.stringify(JSON.parse(raw))!==visualSource&&JSON.stringify(JSON.parse(raw))!==JSON.stringify(expr))throw Error(lang==='en'?translateEnglish('JSON differs; load it into the editor first.', $('language').value):'JSON 已变化，请先载入编辑器，避免覆盖规则。');
  $('customRule').value=JSON.stringify(expr,null,2);visualSource=JSON.stringify(expr);$('customEnabled').checked=true;$('visualStatus').textContent='';
-}catch(e){$('visualStatus').textContent=e.message}};
+}catch(e){$('visualStatus').textContent=displayText(e.message)}};
 try{
  const fragment=new URLSearchParams(location.hash.slice(1)),draft=fragment.get('drawing');
  const market=fragment.get('market');if(market&&(/^[A-Za-z0-9._:-]{1,30}$/.test(market)||isSpotMarket(market)))$('coins').value=market;
@@ -298,7 +299,7 @@ try{
  $('coins').value=x.coin;$('customEnabled').checked=true;
  $('customRule').value=JSON.stringify({op:'crossUp',left:{kind:'close',period:x.period},right},null,2);
  }
-}catch(e){$('status').textContent=e.message}
+}catch(e){$('status').textContent=displayText(e.message)}
 let lastResearchReport=null,lastSimulationReport=null;
 function downloadReport(report,name){
  if(!report)return;const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -310,27 +311,27 @@ $('runResearch').onclick=async()=>{
  try{
  const file=$('researchFile').files[0];if(!file||file.size>16000000)throw Error('Select JSON ≤16 MB');
  const raw=await file.text(),input=JSON.parse(raw),r=spec();
- if(paper?.state().actions.length&&!confirm(lang==='en'?'Discard the current practice session? Export it first to retain it.':'替换当前模拟训练记录？如需保留，请先导出。'))return;
+ if(paper?.state().actions.length&&!confirm(lang==='en'?translateEnglish('Discard the current practice session? Export it first to retain it.', $('language').value):'替换当前模拟训练记录？如需保留，请先导出。'))return;
  initReplay(input,r,raw);
  const cutoff=$('studyCutoff').value?Date.parse($('studyCutoff').value+'Z'):null;
  const report=await researchReport(raw,r,{cutoff});
  lastResearchReport=report;$('exportResearch').disabled=false;$('researchResult').textContent=JSON.stringify(report,null,2);
- }catch(e){$('researchResult').textContent=e.message}
+ }catch(e){$('researchResult').textContent=displayText(e.message)}
 };
 function extraText(){
  const en=lang==='en',tw=lang==='zh-Hant';
- const labels=en?['Custom rule','Use custom rule','Add condition','Combination','Generate JSON','Historical signal study','Import frozen data with actual availability timestamps; downloaded history is not assumed to have been available at the time.','Study']:tw?['自訂規則','使用自訂規則','新增條件','組合','產生 JSON','歷史訊號驗證','匯入含實際採集時間的凍結資料；不把目前下載的歷史行情當作當時已知資料。','驗證']:['自定义规则','使用自定义规则','添加条件','组合','生成 JSON','历史信号验证','导入含实际采集时间的冻结数据；不把当前下载的历史行情当作当时已知数据。','验证'];
- ['customTitle','customLabel','addCondition','loadVisualRule','buildRule','researchTitle','researchNotice','runResearch'].forEach((id,i)=>$(id).textContent=i===3?(en?'Load JSON into editor':tw?'將 JSON 載入編輯器':'将 JSON 载入编辑器'):labels[i]);
- $('studyCutoffLabel').textContent=en?'Chronological split (UTC, optional)':tw?'時間切分（UTC，選填）':'时间切分（UTC，可选）';
- $('aiTitle').textContent=en?'AI rule draft':tw?'AI 規則草稿':'AI 规则草稿';
- $('aiNotice').textContent=en?'Specify periods, indicator lengths, thresholds and units. Review all generated conditions; nothing is activated automatically. Do not include private information.':tw?'明確指定週期、指標長度、閾值與單位；生成後請核對，不會自動啟用。請勿輸入私人資訊。':'明确指定周期、指标长度、阈值与单位；生成后请核对，不会自动启用。请勿输入私人信息。';
- $('aiDraft').textContent=en?'Generate draft':tw?'產生草稿':'生成草稿';
- $('trackLabel').textContent=en?'Keep tracking while this page is open':tw?'此頁面保持開啟時持續追蹤':'当前页面保持打开时持续跟踪';
- $('provisionalLabel').textContent=en?'Preview forming candles (provisional)':tw?'預覽形成中K線（未確認）':'预览形成中K线（未确认）';
- $('provisionalNotice').textContent=en?'Values may change until close. Background realtime rules require an enabled realtime source; historical research uses confirmed candles.':tw?'數值在收盤前可能變動。即時背景規則需啟用即時來源；歷史研究仍採用收盤確認。':'数值在收盘前可能变化。实时后台规则需启用实时来源；历史研究仍使用收盘确认。';
- $('allMarketsLabel').textContent=en?'Scan all in selected scope (may take several minutes)':tw?'掃描所選範圍全部市場（可能需數分鐘）':'扫描所选范围全部市场（可能需数分钟）';
- const labelsScope=en?['Native perpetuals','Spot','All perpetuals','All markets']:tw?['原生永續','現貨','全部永續','全部市場']:['原生永续','现货','全部永续','全部市场'];[...scanType.options].forEach((o,i)=>o.textContent=labelsScope[i]);scanType.setAttribute('aria-label',en?'Market scope':tw?'市場範圍':'市场范围');
- $('matchedOnlyLabel').textContent=en?'Matched only':tw?'只顯示符合':'只显示符合';
+ const labels=en?[translateEnglish('Custom rule', $('language').value),translateEnglish('Use custom rule', $('language').value),translateEnglish('Add condition', $('language').value),translateEnglish('Combination', $('language').value),translateEnglish('Generate JSON', $('language').value),translateEnglish('Historical signal study', $('language').value),translateEnglish('Import frozen data with actual availability timestamps; downloaded history is not assumed to have been available at the time.', $('language').value),translateEnglish('Study', $('language').value)]:tw?['自訂規則','使用自訂規則','新增條件','組合','產生 JSON','歷史訊號驗證','匯入含實際採集時間的凍結資料；不把目前下載的歷史行情當作當時已知資料。','驗證']:['自定义规则','使用自定义规则','添加条件','组合','生成 JSON','历史信号验证','导入含实际采集时间的冻结数据；不把当前下载的历史行情当作当时已知数据。','验证'];
+ ['customTitle','customLabel','addCondition','loadVisualRule','buildRule','researchTitle','researchNotice','runResearch'].forEach((id,i)=>$(id).textContent=i===3?(en?translateEnglish('Load JSON into editor', $('language').value):tw?'將 JSON 載入編輯器':'将 JSON 载入编辑器'):labels[i]);
+ $('studyCutoffLabel').textContent=en?translateEnglish('Chronological split (UTC, optional)', $('language').value):tw?'時間切分（UTC，選填）':'时间切分（UTC，可选）';
+ $('aiTitle').textContent=en?translateEnglish('AI rule draft', $('language').value):tw?'AI 規則草稿':'AI 规则草稿';
+ $('aiNotice').textContent=en?translateEnglish('Specify periods, indicator lengths, thresholds and units. Review all generated conditions; nothing is activated automatically. Do not include private information.', $('language').value):tw?'明確指定週期、指標長度、閾值與單位；生成後請核對，不會自動啟用。請勿輸入私人資訊。':'明确指定周期、指标长度、阈值与单位；生成后请核对，不会自动启用。请勿输入私人信息。';
+ $('aiDraft').textContent=en?translateEnglish('Generate draft', $('language').value):tw?'產生草稿':'生成草稿';
+ $('trackLabel').textContent=en?translateEnglish('Keep tracking while this page is open', $('language').value):tw?'此頁面保持開啟時持續追蹤':'当前页面保持打开时持续跟踪';
+ $('provisionalLabel').textContent=en?translateEnglish('Preview forming candles (provisional)', $('language').value):tw?'預覽形成中K線（未確認）':'预览形成中K线（未确认）';
+ $('provisionalNotice').textContent=en?translateEnglish('Values may change until close. Background realtime rules require an enabled realtime source; historical research uses confirmed candles.', $('language').value):tw?'數值在收盤前可能變動。即時背景規則需啟用即時來源；歷史研究仍採用收盤確認。':'数值在收盘前可能变化。实时后台规则需启用实时来源；历史研究仍使用收盘确认。';
+ $('allMarketsLabel').textContent=en?translateEnglish('Scan all in selected scope (may take several minutes)', $('language').value):tw?'掃描所選範圍全部市場（可能需數分鐘）':'扫描所选范围全部市场（可能需数分钟）';
+ const labelsScope=en?[translateEnglish('Native perpetuals', $('language').value),translateEnglish('Spot', $('language').value),translateEnglish('All perpetuals', $('language').value),translateEnglish('All markets', $('language').value)]:tw?['原生永續','現貨','全部永續','全部市場']:['原生永续','现货','全部永续','全部市场'];[...scanType.options].forEach((o,i)=>o.textContent=labelsScope[i]);scanType.setAttribute('aria-label',en?translateEnglish('Market scope', $('language').value):tw?'市場範圍':'市场范围');
+ $('matchedOnlyLabel').textContent=en?translateEnglish('Matched only', $('language').value):tw?'只顯示符合':'只显示符合';
 }
 $('language').addEventListener('change',extraText);extraText();
 
@@ -343,16 +344,16 @@ $('aiDraft').onclick=async()=>{
  try{
  const r=await fetch('/gateway/ai/v3-rule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('aiQuestion').value}),signal:AbortSignal.timeout(15000)});
  const d=await r.json();if(!r.ok)throw Error(d.error??String(r.status));
- if(d.status!=='draft')throw Error(lang==='en'?'Unsupported or ambiguous rule':lang==='zh-Hant'?'條件未支援或有歧義':'条件不支持或有歧义');
+ if(d.status!=='draft')throw Error(lang==='en'?translateEnglish('Unsupported or ambiguous rule', $('language').value):lang==='zh-Hant'?'條件未支援或有歧義':'条件不支持或有歧义');
  $('customRule').value=JSON.stringify(d.rule.expression,null,2);$('customTitle').parentElement.open=true;
  $('customEnabled').checked=false;
- $('aiStatus').textContent=(d.planner==='explicit-rule-parser'?(lang==='en'?'Explicit rule parser':lang==='zh-Hant'?'明確規則解析':'明确规则解析'):d.model)+' · '+(lang==='en'?'Review JSON and explicitly select Use custom rule':lang==='zh-Hant'?'核對 JSON 後自行勾選使用自訂規則':'核对 JSON 后自行勾选使用自定义规则');
- }catch(e){$('aiStatus').textContent=e.message}finally{$('aiDraft').disabled=false}
+ $('aiStatus').textContent=(d.planner==='explicit-rule-parser'?(lang==='en'?translateEnglish('Explicit rule parser', $('language').value):lang==='zh-Hant'?'明確規則解析':'明确规则解析'):d.model)+' · '+(lang==='en'?translateEnglish('Review JSON and explicitly select Use custom rule', $('language').value):lang==='zh-Hant'?'核對 JSON 後自行勾選使用自訂規則':'核对 JSON 后自行勾选使用自定义规则');
+ }catch(e){$('aiStatus').textContent=displayText(e.message)}finally{$('aiDraft').disabled=false}
 };
 
 let heatModel;
 $('heatLoad').onclick=async()=>{
- try{const f=$('heatFile').files[0];if(!f||f.size>42000000)throw Error('Select an archive ≤42 MB');heatModel=await observedHeatmap(JSON.parse(await f.text()));paintHeatmap($('heatCanvas'),heatModel);$('heatStatus').textContent=heatModel.coin+' · '+heatModel.frames.length+' snapshots · '+new Date(heatModel.start).toISOString()+' — '+new Date(heatModel.end).toISOString()+' · SHA-256 '+heatModel.hash}catch(e){$('heatStatus').textContent=e.message}
+ try{const f=$('heatFile').files[0];if(!f||f.size>42000000)throw Error('Select an archive ≤42 MB');heatModel=await observedHeatmap(JSON.parse(await f.text()));paintHeatmap($('heatCanvas'),heatModel);$('heatStatus').textContent=heatModel.coin+' · '+heatModel.frames.length+' snapshots · '+new Date(heatModel.start).toISOString()+' — '+new Date(heatModel.end).toISOString()+' · SHA-256 '+heatModel.hash}catch(e){$('heatStatus').textContent=displayText(e.message)}
 };
 window.addEventListener('resize',()=>{if(heatModel)paintHeatmap($('heatCanvas'),heatModel)});
 $('customExit').onchange=()=>{$('exitSettings').hidden=!$('customExit').checked};
@@ -360,14 +361,14 @@ $('simulate').onclick=async()=>{
  lastSimulationReport=null;$('exportSimulation').disabled=true;
  try{const f=$('researchFile').files[0];if(!f||f.size>16000000)throw Error('Select JSON ≤16 MB');const raw=await f.text();
  const simulation={holdBars:Number($('holdBars').value),notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value),side:$('simSide').value};if($('customExit').checked){const exitExpression=JSON.parse($('exitRule').value);validateExpression(exitExpression);Object.assign(simulation,{exitExpression,initialEquity:Number($('initialEquity').value),sizeMode:$('sizeMode').value,equityPct:Number($('equityPct').value)})}const validation=$('customExit').checked&&$('validateMode').checked?{windowCount:Number($('validationWindows').value),holdVariants:$('holdVariants').value.trim()?$('holdVariants').value.split(',').map(x=>Number(x.trim())):[]}:null;const report=await researchReport(raw,spec(),{simulation,validation});lastSimulationReport=report;$('exportSimulation').disabled=false;$('simulationResult').textContent=JSON.stringify(report,null,2)
- }catch(e){$('simulationResult').textContent=e.message}
+ }catch(e){$('simulationResult').textContent=displayText(e.message)}
 };
 function researchText(){
- const labels=lang==='en'?['Fixed-hold simulation','Holding bars','Trade notional','Fee per side (bps)','Slippage per side (bps)','Side','Simulate','Historical order-book heatmap','Observed snapshots only; unseen levels are not zero.','Load archive']:lang==='zh-Hant'?['固定持有期策略模擬','持有K線數','單次名義金額','單邊手續費 bps','單邊滑點 bps','方向','模擬','歷史盤口熱力圖','僅顯示實際採集的訂單簿快照，未觀察檔位不代表零。','載入歸檔']:['固定持有期策略模拟','持有K线数','单次名义金额','单边手续费 bps','单边滑点 bps','方向','模拟','历史盘口热力图','仅展示实际采集的订单簿快照，未观察档位不代表零。','加载归档'];
+ const labels=lang==='en'?[translateEnglish('Fixed-hold simulation', $('language').value),translateEnglish('Holding bars', $('language').value),translateEnglish('Trade notional', $('language').value),translateEnglish('Fee per side (bps)', $('language').value),translateEnglish('Slippage per side (bps)', $('language').value),translateEnglish('Side', $('language').value),translateEnglish('Simulate', $('language').value),translateEnglish('Historical order-book heatmap', $('language').value),translateEnglish('Observed snapshots only; unseen levels are not zero.', $('language').value),translateEnglish('Load archive', $('language').value)]:lang==='zh-Hant'?['固定持有期策略模擬','持有K線數','單次名義金額','單邊手續費 bps','單邊滑點 bps','方向','模擬','歷史盤口熱力圖','僅顯示實際採集的訂單簿快照，未觀察檔位不代表零。','載入歸檔']:['固定持有期策略模拟','持有K线数','单次名义金额','单边手续费 bps','单边滑点 bps','方向','模拟','历史盘口热力图','仅展示实际采集的订单簿快照，未观察档位不代表零。','加载归档'];
  ['simulationTitle','holdLabel','notionalLabel','feeLabel','slipLabel','sideLabel','simulate','heatTitle','heatNotice','heatLoad'].forEach((id,i)=>$(id).textContent=labels[i]);
- const en=lang==='en',tw=lang==='zh-Hant',extra=en?['Use independent exit rule','Exit expression JSON','Initial equity','Position sizing','Equity percentage','Holding bars becomes the maximum-hold decision threshold; next observed open fills, no funding or forced end liquidation.']:tw?['使用獨立離場條件','離場條件 JSON','初始權益','倉位方式','權益百分比','持有K線數為最長持有決策閾值；下一根開盤模擬成交，未扣資金費率，不強制期末平倉。']:['使用独立离场条件','离场条件 JSON','初始权益','仓位方式','权益百分比','持有K线数为最长持有决策阈值；下一根开盘模拟成交，未扣资金费率，不强制期末平仓。'];
- ['exitModeLabel','exitRuleLabel','equityLabel','sizeModeLabel','equityPctLabel','exitNotice'].forEach((id,i)=>$(id).textContent=extra[i]);$('sizeMode').options[0].textContent=en?'Fixed notional':tw?'固定名義金額':'固定名义金额';$('sizeMode').options[1].textContent=en?'Equity %':tw?'權益比例':'权益比例';
- const validationLabels=en?['Rolling retrospective validation','Number of windows','Other maximum holding periods (comma separated)','Export report']:tw?['滾動回顧性驗證','分段數','其他最長持有期（逗號分隔）','匯出報告']:['滚动回顾性验证','分段数','其他最长持有期（逗号分隔）','导出报告'];['validateModeLabel','windowsLabel','variantsLabel','exportSimulation','exportResearch'].forEach((id,i)=>$(id).textContent=validationLabels[Math.min(i,3)])
+ const en=lang==='en',tw=lang==='zh-Hant',extra=en?[translateEnglish('Use independent exit rule', $('language').value),translateEnglish('Exit expression JSON', $('language').value),translateEnglish('Initial equity', $('language').value),translateEnglish('Position sizing', $('language').value),translateEnglish('Equity percentage', $('language').value),translateEnglish('Holding bars becomes the maximum-hold decision threshold; next observed open fills, no funding or forced end liquidation.', $('language').value)]:tw?['使用獨立離場條件','離場條件 JSON','初始權益','倉位方式','權益百分比','持有K線數為最長持有決策閾值；下一根開盤模擬成交，未扣資金費率，不強制期末平倉。']:['使用独立离场条件','离场条件 JSON','初始权益','仓位方式','权益百分比','持有K线数为最长持有决策阈值；下一根开盘模拟成交，未扣资金费率，不强制期末平仓。'];
+ ['exitModeLabel','exitRuleLabel','equityLabel','sizeModeLabel','equityPctLabel','exitNotice'].forEach((id,i)=>$(id).textContent=extra[i]);$('sizeMode').options[0].textContent=en?translateEnglish('Fixed notional', $('language').value):tw?'固定名義金額':'固定名义金额';$('sizeMode').options[1].textContent=en?translateEnglish('Equity %', $('language').value):tw?'權益比例':'权益比例';
+ const validationLabels=en?[translateEnglish('Rolling retrospective validation', $('language').value),translateEnglish('Number of windows', $('language').value),translateEnglish('Other maximum holding periods (comma separated)', $('language').value),translateEnglish('Export report', $('language').value)]:tw?['滾動回顧性驗證','分段數','其他最長持有期（逗號分隔）','匯出報告']:['滚动回顾性验证','分段数','其他最长持有期（逗号分隔）','导出报告'];['validateModeLabel','windowsLabel','variantsLabel','exportSimulation','exportResearch'].forEach((id,i)=>$(id).textContent=validationLabels[Math.min(i,3)])
 }
 $('language').addEventListener('change',researchText);researchText();
 
@@ -380,10 +381,10 @@ function initReplay(data,rule,raw){
 function renderReplay(){
  if(!replayData?.evaluationTimes.length)return;
  const slider=$('replayPosition'),t=replayData.evaluationTimes[Number(slider.value)];
- if(paper&&paper.state().actions.length&&t<paper.state().time){slider.value=String(replayData.evaluationTimes.indexOf(paper.state().time));$('paperStatus').textContent=lang==='en'?'Reset simulation before rewinding.':'请先重置模拟，再向前回放。'}
+ if(paper&&paper.state().actions.length&&t<paper.state().time){slider.value=String(replayData.evaluationTimes.indexOf(paper.state().time));$('paperStatus').textContent=lang==='en'?translateEnglish('Reset simulation before rewinding.', $('language').value):'请先重置模拟，再向前回放。'}
  else if(paper){if(t<paper.state().time)paper=null;else for(const at of replayData.evaluationTimes.slice(replayData.evaluationTimes.indexOf(paper.state().time)+1,Number(slider.value)+1))paper.advance(at)}
  const frame=replayFrame(replayRule,replayData.inputs,replayData.evaluationTimes[Number($('replayPosition').value)]);
- if(!paper)try{paper=createPaperReplay({asset:replayData.asset??replayData.inputs.asset??null,period:replayData.outcomePeriod,rows:replayData.inputs.bars?.[replayData.outcomePeriod]??[],initialTime:frame.time});paperStartIndex=Number(slider.value)}catch(e){$('paperStatus').textContent=e.message}
+ if(!paper)try{paper=createPaperReplay({asset:replayData.asset??replayData.inputs.asset??null,period:replayData.outcomePeriod,rows:replayData.inputs.bars?.[replayData.outcomePeriod]??[],initialTime:frame.time});paperStartIndex=Number(slider.value)}catch(e){$('paperStatus').textContent=displayText(e.message)}
  renderPaper();
  $('replayTime').textContent=new Date(frame.time).toISOString();$('replayEvidence').textContent=JSON.stringify(frame.evaluation,null,2);$('replayCharts').replaceChildren();
  for(const [period,rows] of Object.entries(frame.bars)){
@@ -406,17 +407,17 @@ function renderPaper(){
  $('paperCancel').disabled=!p?.pending;$('paperExport').disabled=!p?.actions.length;
  $('replayPrev').disabled=!!p?.actions.length;
 }
-function paperAction(side){try{if(!paper)throw Error('No valid replay dataset');paper.submit(side,{notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value)});$('paperStatus').textContent='';renderPaper()}catch(e){$('paperStatus').textContent=e.message}}
+function paperAction(side){try{if(!paper)throw Error('No valid replay dataset');paper.submit(side,{notional:Number($('notional').value),feeBps:Number($('feeBps').value),slippageBps:Number($('slipBps').value)});$('paperStatus').textContent='';renderPaper()}catch(e){$('paperStatus').textContent=displayText(e.message)}}
 $('paperLong').onclick=()=>paperAction('long');$('paperShort').onclick=()=>paperAction('short');$('paperExit').onclick=()=>paperAction('exit');
 $('paperCancel').onclick=()=>{paper?.cancel();renderPaper()};
-$('paperReset').onclick=()=>{if(paper?.state().actions.length&&!confirm(lang==='en'?'Discard this simulation and restart?':'清除本次模拟记录并重新开始？'))return;paper=null;$('paperStatus').textContent='';renderReplay()};
+$('paperReset').onclick=()=>{if(paper?.state().actions.length&&!confirm(lang==='en'?translateEnglish('Discard this simulation and restart?', $('language').value):'清除本次模拟记录并重新开始？'))return;paper=null;$('paperStatus').textContent='';renderReplay()};
 $('paperExport').onclick=async()=>{if(!paper)return;const report={schema:'charts.v3.paper-replay.v1',rule:replayRule,startIndex:paperStartIndex,...paper.state()},source=replayRaw??'';report.inputSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source)))).map(x=>x.toString(16).padStart(2,'0')).join('');const raw=JSON.stringify(report,null,2),url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='polyease-paper-replay.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 function paperText(){
- const en=lang==='en',tw=lang==='zh-Hant',labels=en?['Paper trading practice','Local simulation only. Uses the notional and costs above. Orders are evaluated at the next strictly later bar open, reported only after that candle closes and becomes available. Funding excluded; no real orders.','Paper long','Paper short','Paper exit','Cancel pending','Reset simulation','Export journal']:tw?['模擬交易訓練','僅本機模擬，使用上方金額及成本；下一根嚴格晚於指令的K線開盤價，收盤且可用後才記錄成交。未扣資金費率，不送真單。','模擬做多','模擬做空','模擬平倉','取消待成交','重設模擬','匯出記錄']:['模拟交易训练','仅本机模拟，使用上方金额及成本；下一根严格晚于指令的K线开盘价，收盘且可用后才记录成交。未扣资金费率，不送真单。','模拟做多','模拟做空','模拟平仓','取消待成交','重置模拟','导出记录'];
+ const en=lang==='en',tw=lang==='zh-Hant',labels=en?[translateEnglish('Paper trading practice', $('language').value),translateEnglish('Local simulation only. Uses the notional and costs above. Orders are evaluated at the next strictly later bar open, reported only after that candle closes and becomes available. Funding excluded; no real orders.', $('language').value),translateEnglish('Paper long', $('language').value),translateEnglish('Paper short', $('language').value),translateEnglish('Paper exit', $('language').value),translateEnglish('Cancel pending', $('language').value),translateEnglish('Reset simulation', $('language').value),translateEnglish('Export journal', $('language').value)]:tw?['模擬交易訓練','僅本機模擬，使用上方金額及成本；下一根嚴格晚於指令的K線開盤價，收盤且可用後才記錄成交。未扣資金費率，不送真單。','模擬做多','模擬做空','模擬平倉','取消待成交','重設模擬','匯出記錄']:['模拟交易训练','仅本机模拟，使用上方金额及成本；下一根严格晚于指令的K线开盘价，收盘且可用后才记录成交。未扣资金费率，不送真单。','模拟做多','模拟做空','模拟平仓','取消待成交','重置模拟','导出记录'];
  ['paperTitle','paperNotice','paperLong','paperShort','paperExit','paperCancel','paperReset','paperExport'].forEach((id,i)=>$(id).textContent=labels[i])
 }
 $('language').addEventListener('change',paperText);paperText();
-function journalText(){const en=lang==='en',tw=lang==='zh-Hant';$('noteLabel').textContent=en?'Review note':tw?'復盤筆記':'复盘笔记';$('saveNote').textContent=en?'Save note':tw?'儲存筆記':'保存笔记';$('replayTitle').textContent=en?'Synchronized multi-timeframe replay':tw?'多週期同步回放':'多周期同步回放';$('replayPlay').textContent=en?'Play / Pause':tw?'播放 / 暫停':'播放 / 暂停'}
+function journalText(){const en=lang==='en',tw=lang==='zh-Hant';$('noteLabel').textContent=en?translateEnglish('Review note', $('language').value):tw?'復盤筆記':'复盘笔记';$('saveNote').textContent=en?translateEnglish('Save note', $('language').value):tw?'儲存筆記':'保存笔记';$('replayTitle').textContent=en?translateEnglish('Synchronized multi-timeframe replay', $('language').value):tw?'多週期同步回放':'多周期同步回放';$('replayPlay').textContent=en?translateEnglish('Play / Pause', $('language').value):tw?'播放 / 暫停':'播放 / 暂停'}
 $('language').addEventListener('change',journalText);journalText();
 
 $('stabilityFile').onchange=async()=>{
@@ -424,23 +425,23 @@ $('stabilityFile').onchange=async()=>{
   const files=[...$('stabilityFile').files];if(files.length>100)throw Error('Too many snapshots');
   const items=[];for(const f of files){if(f.size>120000)throw Error('Snapshot too large');items.push(await decodeStability(JSON.parse(await f.text())))}
   stabilitySnapshots=items;$('stabilityStatus').textContent=items.map(x=>x.payload.asset+' · '+new Date(x.payload.source_generated_ms).toISOString()).join(' | ');
- }catch(e){stabilitySnapshots=[];$('stabilityStatus').textContent=e.message}
+ }catch(e){stabilitySnapshots=[];$('stabilityStatus').textContent=displayText(e.message)}
 };
 function stabilityText(){
  const en=lang==='en',tw=lang==='zh-Hant';
- $('stabilityTitle').textContent=en?'Stability Engine context (local only)':tw?'Stability Engine 資料（僅本機）':'Stability Engine 数据（仅本机）';
- $('stabilityNotice').textContent=en?'Import verified BTC/ETH/SOL snapshots. Binance and market-wide fields are distinct from Hyperliquid. No data upload; local scan only. Snapshot age limit: 1 hour.':tw?'匯入 BTC/ETH/SOL 驗證快照，Binance 與全市場欄位不替代 Hyperliquid；僅本機掃描，不上傳。快照時效上限 1 小時。':'导入 BTC/ETH/SOL 验证快照，Binance 与全市场字段不替代 Hyperliquid；仅本机扫描，不上传。快照时效上限 1 小时。';
+ $('stabilityTitle').textContent=en?translateEnglish('Stability Engine context (local only)', $('language').value):tw?'Stability Engine 資料（僅本機）':'Stability Engine 数据（仅本机）';
+ $('stabilityNotice').textContent=en?translateEnglish('Import verified BTC/ETH/SOL snapshots. Binance and market-wide fields are distinct from Hyperliquid. No data upload; local scan only. Snapshot age limit: 1 hour.', $('language').value):tw?'匯入 BTC/ETH/SOL 驗證快照，Binance 與全市場欄位不替代 Hyperliquid；僅本機掃描，不上傳。快照時效上限 1 小時。':'导入 BTC/ETH/SOL 验证快照，Binance 与全市场字段不替代 Hyperliquid；仅本机扫描，不上传。快照时效上限 1 小时。';
 }
 $('language').addEventListener('change',stabilityText);stabilityText();
 
 let currentList=null,requestedList=new URLSearchParams(location.hash.slice(1)).get('list');
-function listLabels(){return lang==='en'?['Dynamic scan lists','List name','Save list','New','Refresh','Load','Delete','Saved','All native perpetuals']:lang==='zh-Hant'?['動態掃描清單','清單名稱','儲存清單','新增','重新整理','載入','刪除','已儲存','全部原生永續合約']:['动态扫描列表','列表名称','保存列表','新建','刷新','载入','删除','已保存','全部原生永续合约']}
+function listLabels(){return lang==='en'?[translateEnglish('Dynamic scan lists', $('language').value),translateEnglish('List name', $('language').value),translateEnglish('Save list', $('language').value),translateEnglish('New', $('language').value),translateEnglish('Refresh', $('language').value),translateEnglish('Load', $('language').value),translateEnglish('Delete', $('language').value),translateEnglish('Saved', $('language').value),translateEnglish('All native perpetuals', $('language').value)]:lang==='zh-Hant'?['動態掃描清單','清單名稱','儲存清單','新增','重新整理','載入','刪除','已儲存','全部原生永續合約']:['动态扫描列表','列表名称','保存列表','新建','刷新','载入','删除','已保存','全部原生永续合约']}
 function listText(){['listsTitle','listNameLabel','saveList','newList','refreshLists'].forEach((id,i)=>$(id).textContent=listLabels()[i]);
- const en=lang==='en',tw=lang==='zh-Hant';const labels=en?['Import watchlist','Local one-column CSV or comma/newline-separated tickers; only verified Hyperliquid market identifiers. Unsupported entries are reported; no existing list is overwritten.','Preview mapping','Apply to new draft']:tw?['匯入自選','本機單欄 CSV 或逗號／換行標的清單；僅映射已驗證 Hyperliquid 市場識別碼。列出不支援項，不覆寫現有清單。','預覽映射','套用至新草稿']:['导入自选','本机单列 CSV 或逗号／换行标的列表；仅映射已验证 Hyperliquid 市场标识。列出不支持项，不覆盖现有列表。','预览映射','应用到新草稿'];['migrationTitle','migrationNotice','previewWatchlist','applyWatchlist'].forEach((id,i)=>$(id).textContent=labels[i])}
+ const en=lang==='en',tw=lang==='zh-Hant';const labels=en?[translateEnglish('Import watchlist', $('language').value),translateEnglish('Local one-column CSV or comma/newline-separated tickers; only verified Hyperliquid market identifiers. Unsupported entries are reported; no existing list is overwritten.', $('language').value),translateEnglish('Preview mapping', $('language').value),translateEnglish('Apply to new draft', $('language').value)]:tw?['匯入自選','本機單欄 CSV 或逗號／換行標的清單；僅映射已驗證 Hyperliquid 市場識別碼。列出不支援項，不覆寫現有清單。','預覽映射','套用至新草稿']:['导入自选','本机单列 CSV 或逗号／换行标的列表；仅映射已验证 Hyperliquid 市场标识。列出不支持项，不覆盖现有列表。','预览映射','应用到新草稿'];['migrationTitle','migrationNotice','previewWatchlist','applyWatchlist'].forEach((id,i)=>$(id).textContent=labels[i])}
 let migrationPreview=null;
 $('watchlistFile').onchange=()=>{migrationPreview=null;$('applyWatchlist').disabled=true;$('migrationResult').textContent=''};
-$('previewWatchlist').onclick=async()=>{migrationPreview=null;$('applyWatchlist').disabled=true;$('previewWatchlist').disabled=true;try{const f=$('watchlistFile').files[0];if(!f||f.size>65536)throw Error('Select CSV/TXT ≤64 KB');const raw=await f.text(),markets=await dataSession.markets(true);if($('watchlistFile').files[0]!==f)return;migrationPreview=previewWatchlist(raw,markets.map(x=>x.market.coin),markets.map(x=>x.market));$('migrationResult').textContent=JSON.stringify(migrationPreview,null,2);$('applyWatchlist').disabled=!migrationPreview.canApply}catch(e){$('migrationResult').textContent=e.message}finally{$('previewWatchlist').disabled=false}};
-$('applyWatchlist').onclick=()=>{if(!migrationPreview?.canApply)return;if(!confirm(lang==='en'?'Apply verified markets to a new unsaved draft? Existing saved lists are unchanged.':'将已验证标的应用到新建未保存草稿？现有已保存列表不变。'))return;currentList=null;$('listName').value='';$('allMarkets').checked=false;$('coins').value=migrationPreview.mapped.map(x=>x.coin).join(',');$('allMarkets').onchange();chartView=null;showChartView();$('listStatus').textContent=lang==='en'?'New draft, not saved':'新草稿，尚未保存'};
+$('previewWatchlist').onclick=async()=>{migrationPreview=null;$('applyWatchlist').disabled=true;$('previewWatchlist').disabled=true;try{const f=$('watchlistFile').files[0];if(!f||f.size>65536)throw Error('Select CSV/TXT ≤64 KB');const raw=await f.text(),markets=await dataSession.markets(true);if($('watchlistFile').files[0]!==f)return;migrationPreview=previewWatchlist(raw,markets.map(x=>x.market.coin),markets.map(x=>x.market));$('migrationResult').textContent=JSON.stringify(migrationPreview,null,2);$('applyWatchlist').disabled=!migrationPreview.canApply}catch(e){$('migrationResult').textContent=displayText(e.message)}finally{$('previewWatchlist').disabled=false}};
+$('applyWatchlist').onclick=()=>{if(!migrationPreview?.canApply)return;if(!confirm(lang==='en'?translateEnglish('Apply verified markets to a new unsaved draft? Existing saved lists are unchanged.', $('language').value):'将已验证标的应用到新建未保存草稿？现有已保存列表不变。'))return;currentList=null;$('listName').value='';$('allMarkets').checked=false;$('coins').value=migrationPreview.mapped.map(x=>x.coin).join(',');$('allMarkets').onchange();chartView=null;showChartView();$('listStatus').textContent=lang==='en'?translateEnglish('New draft, not saved', $('language').value):'新草稿，尚未保存'};
 
 async function refreshLists(){
  try{
@@ -451,16 +452,16 @@ async function refreshLists(){
    name.textContent=list.name+' · v'+list.revision+' · '+(list.universe.mode==='explicit'?list.universe.coins.join(', '):list.universe.mode==='native-all'?labels[8]:scanType.options[({'spot-all':1,'perp-all':2,'market-all':3})[list.universe.mode]]?.textContent??list.universe.mode);
    load.textContent=labels[5];remove.textContent=labels[6];
    load.onclick=()=>{chartView=null;showChartView();currentList={id:list.id,revision:list.revision};$('listName').value=list.name;$('allMarkets').checked=list.universe.mode!=='explicit';scanType.value=({'native-all':'native','spot-all':'spot','perp-all':'perp','market-all':'all'})[list.universe.mode]??'native';$('coins').value=list.universe.coins?.join(',')??'';$('allMarkets').onchange();$('customRule').value=JSON.stringify(list.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true;};
-   remove.onclick=async()=>{if(!confirm(labels[6]+' '+list.name+'?'))return;try{await api('v3-list-delete',{id:list.id,revision:list.revision});if(currentList?.id===list.id){currentList=null;$('listName').value=''}await refreshLists()}catch(e){$('listStatus').textContent=e.message}};
+   remove.onclick=async()=>{if(!confirm(labels[6]+' '+list.name+'?'))return;try{await api('v3-list-delete',{id:list.id,revision:list.revision});if(currentList?.id===list.id){currentList=null;$('listName').value=''}await refreshLists()}catch(e){$('listStatus').textContent=displayText(e.message)}};
    row.append(name,load,remove);$('lists').append(row);if(requestedList===list.id){requestedList=null;load.onclick()}
   }
- }catch(e){$('lists').replaceChildren();$('listStatus').textContent=e.message}
+ }catch(e){$('lists').replaceChildren();$('listStatus').textContent=displayText(e.message)}
 }
 $('saveList').onclick=async()=>{try{
  const universe=$('allMarkets').checked?{mode:({native:'native-all',spot:'spot-all',perp:'perp-all',all:'market-all'})[scanType.value]}:{mode:'explicit',coins:[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))]};
  currentList=await api('v3-lists',{...(currentList??{revision:0}),name:$('listName').value,expression:spec().expression,universe});
  $('listStatus').textContent=listLabels()[7]+' · v'+currentList.revision;await refreshLists()
-}catch(e){$('listStatus').textContent=e.message}};
+}catch(e){$('listStatus').textContent=displayText(e.message)}};
 $('newList').onclick=()=>{currentList=null;$('listName').value='';$('listStatus').textContent=''};
 $('refreshLists').onclick=refreshLists;
 $('language').addEventListener('change',()=>{listText();refreshLists()});listText();refreshLists();
