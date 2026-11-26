@@ -438,7 +438,15 @@ function setDetailLines(lines){
 function refreshWatchQuotes(){
   for(const [coin,value] of watchValues){
     const quote=quotes.get(coin)
-    setText(value,quote?quote.value.toLocaleString(undefined,{maximumFractionDigits:12}):'—')
+    const text=quote?quote.value.toLocaleString(undefined,{maximumFractionDigits:12}):'—'
+    const direction=socket?.readyState===1&&quote?.stream===socket?quote.direction:'flat'
+    const changed=value.textContent!==''&&value.textContent!==text
+    setText(value,text)
+    if(value.dataset.direction!==direction)value.dataset.direction=direction
+    if(changed&&direction!=='flat'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      value.getAnimations().forEach(a=>a.cancel())
+      value.animate([{backgroundColor:'color-mix(in srgb,currentColor 20%,transparent)'},{backgroundColor:'transparent'}],{duration:450,easing:'ease-out'})
+    }
     if(quote){
       const title=uiFormat`接收时间（浏览器 UTC） ${utc(quote.receivedAt)}`
       if(value.title!==title)value.title=title
@@ -469,6 +477,7 @@ function watchRender() {
     venue.textContent = marketVenue(coin)
     label.append(venue)
     const value = document.createElement('span')
+    value.className='watch-quote'
     watchValues.set(coin,value)
     const remove = document.createElement('button')
     remove.textContent = '×'
@@ -1725,7 +1734,13 @@ function openSocket() {
       const receivedAt = Date.now()
       for (const [coin, raw] of Object.entries(message.data?.mids ?? {})) {
         const value = Number(raw)
-        if (known.has(coin) && Number.isFinite(value) && value > 0) quotes.set(coin, { value, receivedAt })
+        if (known.has(coin) && Number.isFinite(value) && value > 0) {
+          const previous=quotes.get(coin)
+          // Compare successive quotes within this live stream only; snapshots
+          // after reconnect establish a new neutral baseline.
+          const direction=previous?.stream!==stream?'flat':value>previous.value?'up':value<previous.value?'down':previous.direction
+          quotes.set(coin,{value,receivedAt,direction,stream})
+        }
       }
       refreshWatchQuotes()
     }
