@@ -36,7 +36,7 @@ EIP-4361 login message, then press save or load. The same verified EOA signer
 address is the identity used by PolyEase; Charts issues its own domain-bound
 session and stores workspaces separately. Polygon (137) is the default SIWE
 chain. Existing password accounts remain accessible; production password
-registration is disabled. WalletConnect pairing is not part of this increment. The public deployment uses an explicit HTTPS reverse proxy mode. A static-only installation requires the separate account service for sync.
+registration is disabled. Mobile visitors without an injected provider can open Charts inside MetaMask, Coinbase Wallet or Trust Wallet. WalletConnect pairing reuses the PolyEase 2.26.0 transport and is loaded only on demand. It requests identity signing, with optional typed-data signing for an explicitly confirmed Hyperliquid referral; it does not request transaction permissions. The reused public Project ID is authorized for `https://chats.polyease.app` (live relay pairing verified 2026-11-26). WalletConnect is enabled by default for that production origin; set `CHARTS_WALLETCONNECT_ENABLED=0` to disable the default, or configure an independently authorized public ID using `CHARTS_WALLETCONNECT_PROJECT_ID`. Without an enabled ID, the pairing entry is hidden and the mobile wallet app links remain available. The public deployment uses an explicit HTTPS reverse proxy mode. A static-only installation requires the separate account service for sync.
 
 Each account has one workspace. Sync handles only the browser's `charts-v1`
 chart workspace (up to 256 KiB), including layouts, watchlists, themes, indicators,

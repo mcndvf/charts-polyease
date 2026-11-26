@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tools/build-referral-signing.mjs --check && node tools/build-indicator-vendor.mjs --check && node tools/build-talib-vendor.mjs --check && node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-pine-mit.mjs --check && node tools/build-pine-resin.mjs --check && node --test",
+    "test": "node tools/build-walletconnect.mjs --check && node tools/build-referral-signing.mjs --check && node tools/build-indicator-vendor.mjs --check && node tools/build-talib-vendor.mjs --check && node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-pine-mit.mjs --check && node tools/build-pine-resin.mjs --check && node --test",
     "build:workspace": "node tools/build-workspace.mjs",
     "build:pages": "node tools/build-pages.mjs",
     "build:pine-mit": "node tools/build-pine-mit.mjs",
@@ -18,6 +18,7 @@
     "@ixjb94/indicators": "1.2.6",
     "@nktkas/hyperliquid": "0.33.3",
     "@opus-aether-ai/pine-transpiler": "0.4.11",
+    "@walletconnect/ethereum-provider": "2.26.0",
     "klinecharts": "9.8.12",
     "pinets": "0.13.1",
     "qrcode": "1.5.3",

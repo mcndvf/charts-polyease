@@ -1,3 +1,4 @@
+import {polyEaseWalletConnectProjectId} from './walletconnect-config.mjs'
 import {getAddress,isAddress,recoverMessageAddress} from 'viem'
 import {createSiweMessage,parseSiweMessage,generateSiweNonce} from 'viem/siwe'
 import {pineWorkerAsset} from '../pine/server.mjs'
@@ -34,7 +35,7 @@ const routes = new Map([
 ])
 const publicFiles = [
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
-  'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
+  'app.js', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
@@ -106,7 +107,7 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, localCacheDatabase=null, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], googleConfig={}, growthSecret="" }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, localCacheDatabase=null, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], walletConnectProjectId='', googleConfig={}, growthSecret="" }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   if(localCacheDatabase&&(!localPine||marketFetcher))throw Error('Private local cache is loopback-only and cannot fall back to a market API')
@@ -233,7 +234,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       // original modules; public static hosting uses the generated bundle.
       if(staticPath==='/'&&!trustedProxy)content=content.toString().replace(/src="\/workspace\.bundle\.js\?v=[a-f0-9]+"/,'src="/app.js?v=workspace-source"')
       if (path.startsWith('/account/')) {
-        res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        const wc=walletConnectProjectId?" https://*.walletconnect.com https://*.walletconnect.org https://*.reown.com https://*.web3modal.org wss://*.walletconnect.com wss://*.walletconnect.org wss://*.reown.com; img-src 'self' data:; frame-src https://verify.walletconnect.com https://verify.walletconnect.org; worker-src 'self' blob:":''
+        res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz"+wc+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       }
       res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
       return res.end(content)
@@ -250,7 +252,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       ip = supplied
     }
     if (!apiLimit('ip:' + ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
-    if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration,googleEnabled:google.enabled})
+    if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration,googleEnabled:google.enabled,walletConnectProjectId:/^[a-f0-9]{32}$/i.test(walletConnectProjectId)?walletConnectProjectId:null})
     if(route==='google-start'||route==='google-callback'){
       res.setHeader('Referrer-Policy','no-referrer')
       if(!google.enabled)return failure(res,503,'google_unavailable')
@@ -382,7 +384,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
 }
 
 export async function startAccounts({
-  port = 8789, database = 'charts-accounts.sqlite', tls, publicOrigin, production = process.env.NODE_ENV === 'production', walletChainIds = [137],
+  port = 8789, database = 'charts-accounts.sqlite', tls, publicOrigin, production = process.env.NODE_ENV === 'production', walletChainIds = [137], walletConnectProjectId=process.env.CHARTS_WALLETCONNECT_PROJECT_ID??(publicOrigin==='https://chats.polyease.app'&&process.env.CHARTS_WALLETCONNECT_ENABLED!=='0'?polyEaseWalletConnectProjectId:''),
 } = {}) {
   if (publicOrigin && (!production || tls || new URL(publicOrigin).origin !== publicOrigin || !publicOrigin.startsWith('https://'))) throw new Error('Reverse proxy requires explicit production HTTPS origin.')
   if (production && !tls && !publicOrigin) throw new Error('Production account service requires HTTPS.')
@@ -396,7 +398,7 @@ export async function startAccounts({
   const origin = publicOrigin || new URL(`${tls ? 'https' : 'http'}://${bind}:${server.address().port}`).origin
   try {
     const secret=process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET
-    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,growthSecret:process.env.CHARTS_GROWTH_SECRET,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, localCacheDatabase:process.env.CHARTS_V3_LOCAL_CACHE_DB||null, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
+    const { listener, close, v3Alerts } = createAccountsHandler({ origin, database, trustedProxy: Boolean(publicOrigin), legacyRegistration:!production, walletChainIds,walletConnectProjectId,growthSecret:process.env.CHARTS_GROWTH_SECRET,googleConfig:{clientId:process.env.CHARTS_GOOGLE_CLIENT_ID,clientSecret:process.env.CHARTS_GOOGLE_CLIENT_SECRET}, v3BridgeAvailable:!!secret, localCacheDatabase:process.env.CHARTS_V3_LOCAL_CACHE_DB||null, v3Enabled:process.env.CHARTS_V3_CRYPTO_MONITORING_ENABLED==='1', referenceEnabled: process.env.CHARTS_REFERENCE_ALERTS_ENABLED==='1' })
     server.on('request', listener)
     let bridge
     try{if(secret)bridge=await startNotificationBridge(v3Alerts,{secret,port:Number(process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT||8798)})}catch(e){close();throw e}

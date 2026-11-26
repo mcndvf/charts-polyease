@@ -38,7 +38,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(wallets&&config)return
   loadingWallets=(async()=>{
    const moduleURL='/account/wallet.mjs'
-   await Promise.allSettled([request('wallet-config').then(value=>{config=value}),!wallets?import(moduleURL).then(value=>{wallets=value;wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}):Promise.resolve()])
+   await Promise.allSettled([request('wallet-config').then(value=>{config=value}),!wallets?import(moduleURL).then(value=>{wallets=value;wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}):Promise.resolve()]);wallets?.configureWalletConnect(config)
   })().catch(()=>{}).finally(()=>{loadingWallets=null;if(dialog.open)paint()})
   return loadingWallets
  }
@@ -64,10 +64,11 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
      let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
      const chosen=wallets?.walletChoices().find(w=>w.id===remembered)
      if(chosen){
-      const accounts=await chosen.provider.request({method:'eth_accounts'}).catch(()=>null)
+      const provider=await wallets.resolveWallet(chosen,{locale,restore:true}).catch(()=>null)
+      const accounts=provider?await provider.request({method:'eth_accounts'}).catch(()=>null):null
       if(generation!==epoch||session!==expected)return
       if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==next.address){++epoch;setSession(null);await request('logout','POST',undefined,next).catch(()=>{});notice(t('钱包账户已切换，请重新登录。'),true);paint();return}
-      observe(chosen.provider,expected)
+      if(provider)observe(provider,expected)
      }
    }
    if(generation===epoch&&session===expected){onSession(expected?.address??null);if(previous?.binding!==next.binding&&!isConnected())void connectMarket()}
@@ -79,12 +80,13 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(busy||!wallets||!config)return
   const generation=++epoch;busy=true;paint()
   try{
-   const next=await wallets.signInWallet(chosen.provider,config.chainIds,request)
+   const provider=await wallets.resolveWallet(chosen,{locale});if(!provider)throw Error('wallet_unavailable')
+   const next=await wallets.signInWallet(provider,config.chainIds,request)
    if(generation!==epoch)return
    setSession(next);checked=true
    try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{}
-   observe(chosen.provider,next);onSession(next.address);dialog.close()
-   void offerReferral({provider:chosen.provider,address:next.address,active:()=>session===next,locale}).catch(()=>{})
+   observe(provider,next);onSession(next.address);dialog.close()
+   void offerReferral({provider,address:next.address,active:()=>session===next,locale}).catch(()=>{})
    if(!isConnected())void connectMarket()
   }catch(e){notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
   finally{busy=false;if(dialog.open)paint()}
@@ -92,7 +94,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  async function logout(){
   if(busy||!session)return
   const expected=session;++epoch;busy=true
-  try{await request('logout','POST',undefined,expected);setSession(null);dialog.close();notice(t('已退出。'))}
+  try{await request('logout','POST',undefined,expected);setSession(null);try{if(sessionStorage.getItem('charts.wallet.provider')===wallets?.WALLETCONNECT_ID){sessionStorage.removeItem('charts.wallet.provider');void wallets.disconnectPhoneWallet()}}catch{};dialog.close();notice(t('已退出。'))}
   catch(e){notice(t('操作失败，请重试。'),true)}
   finally{busy=false;if(dialog.open)paint()}
  }
@@ -111,7 +113,8 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   }else{
    const choices=wallets?.walletChoices()??[]
    if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),true,!config)}
-   else action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
+   else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
+   if(wallets&&config&&!choices.some(w=>w.provider))wallets.mountMobileWalletHelp(body,locale)
    action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled)
    if(config&&!config.googleEnabled){const hint=document.createElement('small');hint.className='muted';hint.textContent=t('Google 登录暂未启用。');body.append(hint)}
    action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})

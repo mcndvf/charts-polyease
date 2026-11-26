@@ -1,7 +1,7 @@
 import {offerReferral} from '../../public/hl-referral.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale} from "/i18n/runtime.mjs"
-import {walletChoices,subscribeWallets,signInWallet} from './wallet.mjs'
+import {walletChoices,subscribeWallets,signInWallet,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID} from './wallet.mjs'
 
 
 try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{}
@@ -111,6 +111,7 @@ form.addEventListener('submit', event => {
 $('logout').onclick = () => run(async () => {
   await request('logout', 'POST')
   setSession(null)
+  try{if(sessionStorage.getItem('charts.wallet.provider')===WALLETCONNECT_ID){sessionStorage.removeItem('charts.wallet.provider');void disconnectPhoneWallet()}}catch{}
   status(uiText('已退出。'))
 })
 
@@ -149,7 +150,8 @@ function refreshWalletChoices(){
  select.replaceChildren(...choices.map(w=>new Option(w.id==='injected'?uiText('浏览器钱包'):w.name,w.id)))
  if(choices.some(w=>w.id===old))select.value=old
  $('wallet-sign-in').disabled=busy||!walletConfig||!choices.length
- $('wallet-unavailable').hidden=!!choices.length
+ $('wallet-unavailable').hidden=!!walletConfig||choices.some(w=>w.provider)
+ const help=$('wallet-mobile-help');if(help){help.replaceChildren();help.hidden=!walletConfig||choices.some(w=>w.provider);if(!help.hidden)mountMobileWalletHelp(help,locale)}
  $('google-sign-in').disabled=busy||!walletConfig?.googleEnabled
  $('google-unavailable').hidden=!walletConfig||!!walletConfig.googleEnabled
 }
@@ -170,15 +172,16 @@ $('wallet-sign-in').onclick=()=>run(async()=>{
  const chosen=walletChoices().find(w=>w.id===$('wallet-choice').value)
  if(!chosen||!walletConfig)throw Error('wallet_unavailable')
  try{
-  const next=await signInWallet(chosen.provider,walletConfig.chainIds,request)
-  setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(chosen.provider,next.address);status(uiText('已登录。'))
-  void offerReferral({provider:chosen.provider,address:next.address,active:()=>session===next&&!walletChanged,locale}).catch(()=>{})
+  const provider=await resolveWallet(chosen,{locale});if(!provider)throw Error('wallet_unavailable')
+  const next=await signInWallet(provider,walletConfig.chainIds,request)
+  setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(provider,next.address);status(uiText('已登录。'))
+  void offerReferral({provider,address:next.address,active:()=>session===next&&!walletChanged,locale}).catch(()=>{})
  }catch(e){if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
 })
 $('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}
 subscribeWallets(refreshWalletChoices)
 run(async () => {
-  walletConfig=await request('wallet-config')
+  walletConfig=await request('wallet-config');configureWalletConnect(walletConfig)
   refreshWalletChoices()
   try{
     setSession(await request('session'));status(uiText('已登录。'))
@@ -186,10 +189,11 @@ run(async () => {
       let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
       const chosen=walletChoices().find(w=>w.id===remembered),expected=session
       if(chosen){
-        const accounts=await chosen.provider.request({method:'eth_accounts'}).catch(()=>null)
+        const provider=await resolveWallet(chosen,{locale,restore:true}).catch(()=>null)
+        const accounts=provider?await provider.request({method:'eth_accounts'}).catch(()=>null):null
         if(session===expected&&Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==expected.address){
           await request('logout','POST');setSession(null);status(uiText('钱包账户已切换，请重新登录。'))
-        }else if(session===expected)observeWallet(chosen.provider,expected.address)
+        }else if(session===expected&&provider)observeWallet(provider,expected.address)
       }
     }
   }
