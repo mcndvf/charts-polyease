@@ -871,3 +871,6 @@ body.mobile-workspace .pine-beginner .pine-source-editor{min-height:25dvh;font-s
 
 .locale-menu{max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}.locale-menu button{text-align:start;flex-shrink:0}
 html[dir=rtl] canvas{direction:ltr}
+
+/* Official one-click onboarding link, with no intermediate Charts dialog. */
+.wallet-benefit-card a.hl-referral-onboarding,#hl-referral-dialog a.hl-referral-onboarding{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:10px 12px;border:1px solid var(--ux-accent,#179a80);border-radius:8px;background:var(--ux-accent,#179a80);color:white;text-decoration:none;font-weight:600}

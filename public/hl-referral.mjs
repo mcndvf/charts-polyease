@@ -1,6 +1,30 @@
 import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 export const REFERRAL_CODE='CHATS'
 export const REFERRAL_URL='https://app.hyperliquid.xyz/join/CHATS'
+// First-time users enter the official CHATS onboarding flow in one click.
+const onboardingCopy={
+ 'zh-Hans':['首次开通 Hyperliquid，可在官方邀请流程中使用 CHATS 领取优惠，无需返回 Charts 绑定。','领取优惠并开通 Hyperliquid'],
+ 'zh-Hant':['首次開通 Hyperliquid，可在官方邀請流程中使用 CHATS 領取優惠，無需返回 Charts 綁定。','領取優惠並開通 Hyperliquid'],
+ en:['Use CHATS in the official Hyperliquid onboarding flow. No need to return to Charts to link the referral.','Get discount and open Hyperliquid'],
+ es:['Usa CHATS al abrir tu cuenta en Hyperliquid. No necesitas volver a Charts para vincular la invitación.','Obtener descuento y abrir Hyperliquid'],
+ ko:['Hyperliquid 공식 가입 과정에서 CHATS를 사용하세요. 추천 코드 연결을 위해 Charts로 돌아올 필요가 없습니다.','할인 받고 Hyperliquid 시작하기'],
+ 'pt-BR':['Use CHATS no cadastro oficial da Hyperliquid. Não é necessário voltar ao Charts para vincular a indicação.','Receber desconto e abrir Hyperliquid'],
+ tr:['Hyperliquid resmi kayıt sürecinde CHATS kodunu kullanın. Davet bağlantısı için Charts’a dönmeniz gerekmez.','İndirim al ve Hyperliquid’i aç'],
+ de:['Nutze CHATS bei der offiziellen Hyperliquid-Anmeldung. Für die Zuordnung musst du nicht zu Charts zurückkehren.','Rabatt erhalten und Hyperliquid öffnen'],
+ ja:['Hyperliquid の公式登録手続きで CHATS を使用してください。紹介コードの紐付けのために Charts に戻る必要はありません。','割引を受けて Hyperliquid を開く'],
+ fr:['Utilisez CHATS lors de votre inscription officielle sur Hyperliquid. Inutile de revenir sur Charts pour associer le parrainage.','Obtenir la réduction et ouvrir Hyperliquid'],
+ vi:['Sử dụng CHATS trong quy trình mở tài khoản chính thức của Hyperliquid. Không cần quay lại Charts để liên kết mã giới thiệu.','Nhận ưu đãi và mở Hyperliquid'],
+ id:['Gunakan CHATS saat mendaftar di Hyperliquid resmi. Tidak perlu kembali ke Charts untuk menautkan rujukan.','Dapatkan diskon dan buka Hyperliquid'],
+ ru:['Используйте CHATS при регистрации на Hyperliquid. Возвращаться в Charts для привязки приглашения не нужно.','Получить скидку и открыть Hyperliquid'],
+ th:['ใช้ CHATS ในขั้นตอนเปิดบัญชีทางการของ Hyperliquid โดยไม่ต้องกลับมายัง Charts เพื่อผูกรหัสแนะนำ','รับส่วนลดและเปิด Hyperliquid'],
+ hi:['Hyperliquid की आधिकारिक खाता खोलने की प्रक्रिया में CHATS का उपयोग करें। रेफ़रल जोड़ने के लिए Charts पर लौटना आवश्यक नहीं है।','छूट पाएं और Hyperliquid खोलें'],
+ ar:['استخدم CHATS عند فتح حسابك عبر Hyperliquid الرسمي. لا حاجة للعودة إلى Charts لربط الإحالة.','احصل على الخصم وافتح Hyperliquid'],
+ uk:['Використайте CHATS під час офіційної реєстрації на Hyperliquid. Повертатися до Charts для прив’язки запрошення не потрібно.','Отримати знижку та відкрити Hyperliquid']
+}
+export const onboardingText=locale=>onboardingCopy[locale]??onboardingCopy.en
+export function onboardingLink(locale){
+ const a=document.createElement('a');a.id='hl-referral-onboarding';a.className='hl-referral-onboarding primary';a.href=REFERRAL_URL;a.target='_blank';a.rel='noopener noreferrer';a.textContent=onboardingText(locale)[1];return a
+}
 const addressPattern=/^0x[0-9a-f]{40}$/i
 const sameAddress=(a,b)=>typeof a==='string'&&a.toLowerCase()===b.toLowerCase()
 const endpoint='https://api.hyperliquid.xyz'
@@ -119,7 +143,7 @@ export async function offerReferral({provider,getProvider,address,active,locale,
  const accept=document.createElement('button');accept.type='button';accept.className='primary';accept.textContent=t('确认并领取优惠');accept.hidden=state!=='eligible'
  const close=document.createElement('button');close.type='button';close.textContent=t('暂不领取，继续使用');close.onclick=()=>dialog.close()
  const link=document.createElement('a');link.href=REFERRAL_URL;link.target='_blank';link.rel='noopener noreferrer';link.textContent=t('前往 Hyperliquid 官方邀请页')
- if(state==='inactive')status.textContent=t('您的 Hyperliquid 账户尚未激活，可通过官方邀请页完成注册。')
+ if(state==='inactive'){status.textContent=onboardingText(locale)[0];link.textContent=onboardingText(locale)[1];link.className='hl-referral-onboarding primary'}
  actions.append(accept,close);dialog.append(title,text,disclosure,status,actions,link);document.body.append(dialog)
  dialog.addEventListener('close',()=>{dialog.remove();onComplete()},{once:true})
  accept.onclick=async()=>{
