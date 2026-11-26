@@ -119,11 +119,13 @@ function execute(input){
  }
  const asts=sources.map(s=>parse(s))
  const typeDecls=asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'))
- const supportedUDTs=new Set()
- // Resolve finite ordinary reference graphs. A persistent field still
- // requires the validated primitive/chart.point collection subset.
- for(let depth=0;depth<8;depth++){
-  for(const n of typeDecls)if(n.fields.every(f=>intrabarType.test(f.typeHint)||!f.intrabar&&supportedUDTs.has(f.typeHint)))supportedUDTs.add(n.name)
+ const supportedUDTs=new Set(typeDecls.map(n=>n.name))
+ // Greatest fixed point: ordinary recursive fields may form cycles, but
+ // every reachable declared type must remain in the supported subset.
+ for(let pass=0;pass<=typeDecls.length;pass++){
+  let changed=false
+  for(const n of typeDecls)if(supportedUDTs.has(n.name)&&!n.fields.every(f=>intrabarType.test(f.typeHint)||!f.intrabar&&supportedUDTs.has(f.typeHint))){supportedUDTs.delete(n.name);changed=true}
+  if(!changed)break
  }
 
  Object.assign(drawingLimits,{line:50,box:50,label:50,polyline:50})
@@ -172,7 +174,17 @@ function execute(input){
     else if(node.kind==='CallExpr')stop('Declare request input defaults as named variables')
     return [value]
    }
-   if(!isLower&&[s,t].some(x=>x.kind==='TernaryOp'))lowerExpression(n.args[2])
+   if(!isLower&&[s,t].some(x=>x.kind==='TernaryOp')){
+    // Validate pure numeric expressions, treating separately validated
+    // nested security calls as scalar leaves of the outer expression.
+    const pure=n=>{
+     if(!n||typeof n!=='object')return n
+     if(n.kind==='CallExpr'&&member(n.callee)==='request.security'){lowerExpression(pure(n.args[2]));return {kind:'NumberLiteral',value:0}}
+     if(Array.isArray(n))return n.map(pure)
+     return Object.fromEntries(Object.entries(n).map(([k,v])=>[k,pure(v)]))
+    }
+    lowerExpression(pure(n.args[2]))
+   }
    const fields=isLower?(n.args[2].kind==='TupleExpr'?n.args[2].elements:[n.args[2]]):[]
    if(isLower&&(n.kwargs.length||fields.length>8))stop('Unsupported lower request options')
    const expressions=fields.map(lowerExpression)
@@ -187,20 +199,37 @@ function execute(input){
  }
  asts.forEach((a,i)=>{scanningMain=i===0;walk(a)})
  // Nested requests have a different clock and symbol identity from the chart.
- // Certify explicit, monotonically higher requests only; do not silently
- // resolve inherited syminfo or dynamic selectors against the chart.
+ // Certify explicit finite nested requests on their actual consumer clock.
+ // Inherited selectors were resolved earlier; dynamic inner selectors remain rejected.
+ const descendingPairs=[]
  const nestedRequest=n=>n?.kind==='CallExpr'&&['request.security','request.security_lower_tf'].includes(member(n.callee))
  function checkNested(n,parents=[]){
   if(!n||typeof n!=='object')return
   if(nestedRequest(n)){
    if(parents.length){
     const chain=[...parents,n]
-    if(chain.length>4||chain.some(r=>member(r.callee)!=='request.security'||r.args[0]?.kind!=='StringLiteral'||r.args[1]?.kind!=='StringLiteral'))stop('Nested context requires explicit literal security selectors')
+    if(chain.length>4||chain.some(r=>member(r.callee)!=='request.security'))stop('Nested context requires security selectors')
+    if(chain.slice(1).some(r=>r.args.slice(0,2).some(n=>n.kind==='TernaryOp')))stop('Nested dynamic inner selectors not certified')
+    const leaves=(n,depth=0)=>{
+     if(depth>6)stop('Nested selector complexity limit')
+     if(n.kind==='StringLiteral'&&n.value)return [n.value]
+     if(n.kind==='TernaryOp'){lowerExpression(n.condition);return [...new Set([...leaves(n.trueExpr,depth+1),...leaves(n.falseExpr,depth+1)])]}
+     stop('Nested context requires finite explicit security selectors')
+    }
     const version=Number(/\/\/@version\s*=\s*([56])/.exec(source)?.[1]??6)
     const dynamic=declaration?.kwargs?.find(k=>k.name==='dynamic_requests')?.value
     if(dynamic?.value===false||version===5&&dynamic?.value!==true)stop('Nested context requires dynamic requests')
-    let interval=baseInterval
-    for(const r of chain){const target=frames[r.args[1].value];if(!target||target<interval||target%interval)stop('Nested context requires aligned nondecreasing timeframes');interval=target}
+    let prior=[[chartKey,timeframe]]
+    for(const [i,r] of chain.entries()){
+     const next=leaves(r.args[0]).flatMap(sym=>leaves(r.args[1]).map(tf=>[sym,tf]))
+     if(next.length>4)stop('Nested context limit')
+     for(const outer of prior)for(const inner of next){
+      const interval=frames[outer[1]],target=frames[inner[1]]
+      if(!target||Math.max(target,interval)%Math.min(target,interval))stop('Nested context requires aligned timeframes')
+      if(i&&target<interval)descendingPairs.push({outer,inner})
+     }
+     prior=next
+    }
    }
    n.args.forEach((v,i)=>checkNested(v,i===2?[...parents,n]:parents))
    return
@@ -235,6 +264,19 @@ function execute(input){
   }
   if(feedRows.some(r=>r.openTime%target))stop('Unaligned context bars')
   security[sym+':'+tf]={...dataOf(feedRows),timeframe:feedTimeframe,syminfo:{timezone:'UTC+0',type:'crypto'}}
+ }
+ // For descending nested requests, only certify complete intrabar
+ // coverage. Otherwise the upstream last-confirmed lookup can carry an
+ // earlier outer bar's value into an empty period.
+ const feedFor=([sym,tf])=>{
+  const actual=sym===chartKey||canonical&&sym===canonical[1]?symbol:sym
+  return actual===symbol&&frames[tf]===baseInterval?rows:contexts.find(c=>c.symbol===actual&&c.interval===frames[tf])?.candles
+ }
+ for(const p of descendingPairs){
+  const outer=feedFor(p.outer),inner=feedFor(p.inner),step=frames[p.inner[1]],duration=frames[p.outer[1]]
+  if(!outer||!inner)stop('Missing descending nested context')
+  const available=new Set(inner.map(r=>r.openTime))
+  for(const r of outer)for(let t=r.openTime;t<r.openTime+duration;t+=step)if(!available.has(t))stop('Descending nested context requires complete intrabar coverage')
  }
  if(lowerRequested.size&&rows.some(r=>r.openTime%baseInterval))stop('Unaligned lower request base bars')
  const lowerFeeds=Object.create(null)

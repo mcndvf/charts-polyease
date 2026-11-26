@@ -573,3 +573,11 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 对明确外层request.security支持内层空symbol/空timeframe、syminfo.tickerid/timeframe.period继承外层上下文；从实际AST定位并仅折叠对应选择器，主图行情依赖发现同时使用外层标的和周期，避免错误地请求主图BTC而不是外层ETH。受控1m BTC主图值999、外层ETH 5m/内层ETH 15m验证30点逐值、末值215，同周期继承也通过；保留动态父选择器、下降周期、非明确嵌套等拒绝。原MIT路径及安全隔离不变。
 
 全量453/453，Resin专项40/40（本轮新增3项，工作区新增1项），原固定脚本12/12，独立PyneCore指标128/128、成交40/40，Chromium独立Worker继承30点通过、外部请求0；完整主图原跨市场、低周期、绘图、实时观测/受控Tick回归通过，原401/404仍见，无页面JS异常。证据 /tmp/pe-resin-inherit-all.log、/tmp/pe-resin-inherit-browser.log、/tmp/pe-resin-inherit-workspace.log、/tmp/pe-resin-inherit-corpus.log、/tmp/pe-resin-inherit-reference.log、/tmp/pe-resin-inherit-strategy.log、/tmp/pe-resin-inherit-magnified.log。未部署；保留用户V2未提交修改。长期/重连Tick、混合持久别名、任意嵌套动态/下降周期请求、复杂订单组合、剩余高级绘图、正式Telegram送达、官方完整等价未关闭，完整总验收PARTIAL PASS。
+
+### 2026-11-26 — 下降周期嵌套、有限动态外层及递归引用（本地候选）
+
+基于 24ff75e。显式嵌套 request.security 允许下降周期，仍要求相邻周期整除对齐，所有下降边均要求完整低周期数据覆盖外层bar，避免上游last-confirmed配对跨空bar携带过期数据。使用实际消费者周期的最后子bar及该子周期独立TA，验证15m ETH内嵌5m ETH，1m主图逐值、SMA、缺失覆盖拒绝及prefix不变。对应TradingView文档 https://www.tradingview.com/pine-script-docs/faq/other-data-and-timeframes/ 的lookahead_off最后intrabar语义；不宣告缺失子bar的全部gaps行为或实时等价。有限动态外层允许明确的字面市场分支，嵌套内层仍需显式静态选择器，表达式验证纯数值子集；所有候选feed均需提供，前缀验证及缺失分支拒绝通过。动态外层继承、动态内层及任意嵌套组合未认证。
+
+普通递归UDT字段类型按有限声明集合的最大不动点验证，复用原有对象图save/restore及身份映射，新增自引用循环对象专项，普通字段回滚、varip字段持久化。混合普通/持久集合别名仍拒绝，任意递归图与复杂集合未认证。原MIT及QuickJS隔离保持。
+
+全量456/456、Resin专项43/43、固定原始脚本12/12、独立PyneCore指标128/128及成交40/40；Chromium下降嵌套30点末值26，独立Worker外部请求0，完整主图回归通过；原401/404仍见，无页面JS异常。日志 /tmp/pe-resin-descend-all.log、/tmp/pe-resin-descend-browser.log、/tmp/pe-resin-descend-workspace.log、/tmp/pe-resin-descend-corpus.log、/tmp/pe-resin-descend-reference.log、/tmp/pe-resin-descend-strategy.log、/tmp/pe-resin-descend-magnified.log。未部署，原V2文档用户修改保留。长期/断线Tick、混合持久别名、动态内层及动态父继承等未验证请求、复杂撮合/绘图、正式Telegram送达及官方完整等价仍未关闭，总验收PARTIAL PASS。

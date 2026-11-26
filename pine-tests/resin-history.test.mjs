@@ -375,7 +375,7 @@ test('explicit nested higher contexts compute on the outer clock and preserve co
  assert.deepEqual(values(r),expected)
  const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
  assert.equal((await run(src,JSON.stringify({...d,contexts:[outer]}))).execution,'not run')
- for(const code of [src.replace('version=6','version=5'),src.replace('indicator("Nested")','indicator("Nested",dynamic_requests=false)'),src.replace('"BTC","15"','"BTC","1"')])assert.equal((await run(code,JSON.stringify(d))).execution,'not run')
+ for(const code of [src.replace('version=6','version=5'),src.replace('indicator("Nested")','indicator("Nested",dynamic_requests=false)')])assert.equal((await run(code,JSON.stringify(d))).execution,'not run')
  const gaps=await run(src.replace('"BTC","15",close','"BTC","15",close,gaps=barmerge.gaps_on'),JSON.stringify(d))
  assert.equal(gaps.execution,'passed',gaps.error)
  assert.deepEqual(values(gaps),base.rows.map((_,i)=>{const o=Math.floor((i+1)/5)-1,n=Math.floor((o+1)/3)-1;return n<0||(o+1)%3!==0?null:inner.rows[n].close+outer.rows[o].close}))
@@ -410,4 +410,32 @@ test('new varip parent object restores nested ordinary UDT graph and preserves m
  const source='//@version=6\nindicator("Nested state")\ntype Child\n    float value=10\n    varip int ticks=0\ntype Parent\n    Child child\nvarip Parent p=na\nif na(p) or (barstate.isnew and barstate.isrealtime)\n    p:=Parent.new(Child.new())\np.child.value+=close\np.child.ticks+=1\nplot(p.child.value)\nplot(p.child.ticks)'
  const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
  assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[21,1],[22,2],[23,3],[24,1],[25,2]])
+})
+
+test('descending nested security takes last intrabar in each outer period and rejects incomplete coverage',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array.from({length:30},(_,i)=>100+i)),outer=make('ETH',900000,[10,20]),inner=make('ETH',300000,[1,2,3,4,5,6])
+ const d={...base,contexts:[outer,inner]},src='//@version=6\nindicator("Descending")\nplot(request.security("ETH","15",request.security("ETH","5",close)+close))'
+ const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),[...Array(14).fill(null),...Array(15).fill(13),26])
+ const q=await run(src.replace('"ETH","5",close','"ETH","5",ta.sma(close,2)'),JSON.stringify(d));assert.equal(q.execution,'passed',q.error);assert.deepEqual(values(q),[...Array(14).fill(null),...Array(15).fill(12.5),25.5])
+ const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,20)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),values(r).slice(0,20))
+ const bad=await run(src,JSON.stringify({...d,contexts:[outer,{...inner,rows:inner.rows.slice(1)}]}));assert.equal(bad.execution,'not run')
+})
+
+test('recursive ordinary UDT link shares identity through a persistent parent and rolls back cyclic state',async()=>{
+ const source='//@version=6\nindicator("Recursive state")\ntype Node\n    float value=10\n    varip int ticks=0\n    Node next=na\nvarip Node p=Node.new()\nif barstate.isfirst\n    p.next:=p\np.value+=close\np.next.ticks+=1\nplot(p.next.value)\nplot(p.ticks)'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[31,2],[32,3],[33,4],[47,5],[48,6]])
+})
+
+test('finite dynamic outer nested request chooses explicit independent target and inner feed',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array.from({length:30},(_,i)=>100+i)),eth=make('ETH',300000,[10,11,12,13,14,15]),sol=make('SOL',300000,[20,21,22,23,24,25]),inner=make('BTC',900000,[100,200])
+ const src='//@version=6\nindicator("Dynamic outer")\nplot(request.security(bar_index%2==0?"ETH":"SOL","5",request.security("BTC","15",close)+close))'
+ const d={...base,contexts:[eth,sol,inner]},r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ const expected=base.rows.map((_,i)=>{const j=Math.floor((i+1)/5)-1,k=Math.floor((i+1)/15)-1;return k<0?null:(i%2===0?eth:sol).rows[j].close+inner.rows[k].close})
+ assert.deepEqual(values(r),expected)
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[eth,inner]}))).execution,'not run')
+ const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
 })
