@@ -344,3 +344,37 @@ test('advanced market close timing matches independent fill timestamps, prices a
  const bad='//@version=6\nstrategy("Mixed", process_orders_on_close=true)\nstrategy.entry("L", strategy.long,limit=10)';
  assert.equal((await runAdvancedStrategy(engine,{source:bad,dataset})).parse,'failed');
 });
+
+test('offline higher-timeframe OHLCV has causal values on every prefix in v5 and v6', async () => {
+  const t=1704067200000, rows=Array.from({length:16},(_,i)=>({timestamp:t+i*60000,open:i+1,high:i+2,low:i,close:i+1,volume:i+1}))
+  for(const version of [5,6])for(let n=1;n<=rows.length;n++){
+    const data=JSON.stringify({datasetId:'offline-htf',source:'synthetic',symbol:'BTC',timeframe:'1',rows:rows.slice(0,n)})
+    const fields=['open','high','low','close','volume']
+    const source='//@version='+version+'\nindicator("MTF")\n'+fields.map(f=>'plot(request.security(syminfo.tickerid, "5", '+f+'), title="'+f+'")').join('\n')
+    const r=await runIndicator(engine,{source,dataset:data})
+    assert.equal(r.execution,'passed',r.error)
+    assert.equal(r.compatibility,'local_higher_timeframe_ohlcv')
+    // PineTS omits plots that consist entirely of unavailable values.
+    if(n<5){assert.ok(r.plots.every(p=>p.points.every(x=>x.value===null)));continue}
+    for(const f of fields){
+      const plot=r.plots.find(p=>p.title===f);assert.ok(plot,f)
+      assert.deepEqual(plot.points.map(p=>p.value),rows.slice(0,n).map((_,i)=>{
+        const end=Math.floor((i+1)/5)*5;if(!end)return null
+        const block=rows.slice(end-5,end)
+        return f==='open'?block[0].open:f==='high'?Math.max(...block.map(x=>x.high)):f==='low'?Math.min(...block.map(x=>x.low)):f==='close'?block.at(-1).close:block.reduce((a,x)=>a+x.volume,0)
+      }),version+' '+n+' '+f)
+    }
+  }
+})
+test('offline higher-timeframe gate excludes arbitrary requests and invalid base data',async()=>{
+ const header='//@version=6\nindicator("Test")\n'
+ for(const expr of ['request.security("ETH", "5", close)','request.security(syminfo.tickerid, "5", close, lookahead=barmerge.lookahead_on)','request.security(syminfo.tickerid, "5", ta.sma(close, 2))','request.security(syminfo.tickerid, "2", close)']){
+  const result=await runIndicator(engine,{source:header+'plot('+expr+')',dataset})
+  assert.equal(result.execution,'not run',expr)
+ }
+ const same=await runIndicator(engine,{source:header+'plot(request.security(syminfo.tickerid, "1", close))',dataset})
+ assert.equal(same.execution,'failed')
+ const gap=JSON.parse(dataset);gap.rows.splice(2,1)
+ const result=await runIndicator(engine,{source:header+'plot(request.security(syminfo.tickerid, "5", close))',dataset:JSON.stringify(gap)})
+ assert.equal(result.execution,'failed')
+})

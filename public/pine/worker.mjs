@@ -48,14 +48,56 @@ export function nativeIndicator(source, {alertReplay=false}={}) {
   // Ignore text inside Pine strings and line comments when checking scope.
   const body = code.slice(version[0].length)
     .replace(/"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\/\/[^\n]*/g,
-      token => token.startsWith('//') ? '' : '""')
+      token => token.startsWith('//') ? '' : /^["'](?:1|5|15|30|60|240|D|1D)["']$/.test(token) ? token : '""')
   if (!/^\s*indicator\s*\(/.test(body)) {
     throw new Error('An indicator() declaration must be the first Pine statement.')
   }
-  if (/\b(?:import\s|(?:request|strategy|library)\s*\.|(?:strategy|library)\s*\(|timeframe(?:_gaps)?\s*=)/.test(body) || (!alertReplay && /\b(?:alert|alertcondition)\s*\(/.test(body))) {
+  // Narrow same-symbol, literal higher-timeframe OHLCV only. Default lookahead_off.
+  // No arbitrary request expressions, explicit lookahead, or external symbols.
+  const requestPattern = /\brequest\s*\.\s*security\s*\(\s*syminfo\s*\.\s*tickerid\s*,\s*["'](1|5|15|30|60|240|D|1D)["']\s*,\s*(?:open|high|low|close|volume)\s*\)/g
+  const requestFree = alertReplay ? body : body.replace(requestPattern, '')
+  const localRequests = alertReplay ? [] : [...body.matchAll(requestPattern)].map(m=>m[1]==='D'?'1D':m[1])
+  if (/\b(?:import\s|(?:request|strategy|library)\s*\.|(?:strategy|library)\s*\(|timeframe(?:_gaps)?\s*=)/.test(requestFree) || (!alertReplay && /\b(?:alert|alertcondition)\s*\(/.test(body))) {
     throw new Error('Imports, requests, timeframe overrides, alerts, and strategies are outside the local indicator scope.')
   }
-  return { code, version: Number(version[1]) }
+  return { code, version: Number(version[1]), localRequests }
+}
+
+// Only the user's elapsed base candles are read. The trailing partial bucket
+// supplies alignment metadata to PineTS; lookahead_off never exposes its value
+// before its close. Drop the leading incomplete bucket; reject interior gaps.
+function localHigherProvider(identity,candles) {
+  const base=minutes[identity.timeframe]*60000
+  if(candles.some((r,i)=>r.openTime%base!==0||r.closeTime>Date.now()||(i&&r.openTime!==candles[i-1].closeTime)))throw Error('Higher timeframe requests require aligned, elapsed, continuous base candles')
+  const cache=new Map();let invalid=null
+  const reject=msg=>{invalid=msg;throw Error(msg)}
+  return {
+    get invalid(){return invalid},
+    async getMarketData(symbol,timeframe){
+      if(symbol!==identity.symbol)return reject('External symbol is not supported')
+      if(timeframe==='D')timeframe='1D'
+      if(timeframe===identity.timeframe)return candles.map(r=>({...r}))
+      const target=minutes[timeframe]*60000
+      if(!Number.isFinite(target)||target<=base||target%base!==0)return reject('Only supported literal higher timeframes are available')
+      if(!cache.has(timeframe)){
+        const buckets=new Map()
+        for(const r of candles){
+          const start=Math.floor(r.openTime/target)*target
+          let b=buckets.get(start)
+          if(!b){b={openTime:start,closeTime:start+target,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume,first:r.openTime};buckets.set(start,b)}
+          else {b.high=Math.max(b.high,r.high);b.low=Math.min(b.low,r.low);b.close=r.close;b.volume+=r.volume}
+        }
+        cache.set(timeframe,[...buckets.values()].filter(b=>b.first===b.openTime).map(({first,...b})=>b))
+      }
+      return cache.get(timeframe).map(r=>({...r}))
+    },
+    async getSymbolInfo(symbol){
+      if(symbol!==identity.symbol)return reject('External symbol is not supported')
+      const tick=identity.tickSize??0.01
+      return {ticker:symbol,tickerid:symbol,main_tickerid:symbol,mintick:tick,minmove:1,pricescale:1/tick,pointvalue:1,mincontract:1,timezone:'UTC',currency:'USD',type:'crypto',session:'24x7'}
+    },
+    configure(){}
+  }
 }
 
 function numericPlots(plots, barCount) {
@@ -86,10 +128,10 @@ export async function runIndicator(engine, { source, dataset, mode }, reportPars
   }
 
   let indicator
-  let version
+  let version,localRequests
   try {
     const native = nativeIndicator(source,{alertReplay})
-    version = native.version
+    version = native.version;localRequests=native.localRequests
     indicator = new engine.Indicator(native.code)
     await indicator.resolveImports(null)
     // The native transpiler's closed-world verifier is enabled by default.
@@ -104,13 +146,16 @@ export async function runIndicator(engine, { source, dataset, mode }, reportPars
   reportParse()
   try {
     const { identity, candles } = inputs
-    const pine = new engine.PineTS(candles, identity.symbol, identity.timeframe)
+    if(localRequests.some(t=>minutes[t]<=minutes[identity.timeframe]||minutes[t]%minutes[identity.timeframe]!==0))throw Error('Only supported literal higher timeframes are available')
+    const provider=localRequests.length?localHigherProvider(identity,candles):null
+    const pine = new engine.PineTS(provider??candles, identity.symbol, identity.timeframe,...(provider?[candles.length]:[]))
     pine.setMaxLoops(1_000)
     if(alertReplay){
       if(candles.some((r,i)=>r.closeTime>Date.now()||(i&&r.openTime!==candles[i-1].closeTime)))throw Error('Alert replay requires elapsed, continuous input bars')
       pine.setAlertMode('all')
     }
     const { plots,alerts } = await pine.run(indicator)
+    if(provider?.invalid)throw Error(provider.invalid)
     let replay
     if(alertReplay){
       if(!Array.isArray(alerts)||alerts.length>10000)throw Error('Invalid or excessive alert output')
@@ -131,6 +176,7 @@ export async function runIndicator(engine, { source, dataset, mode }, reportPars
         lastOpen: candles.at(-1).openTime,
       },
       plots: numericPlots(plots, candles.length),
+      ...(localRequests.length?{compatibility:'local_higher_timeframe_ohlcv',externalParity:'unverified'}:{}),
       ...(alertReplay?{alertReplay:replay}:{}),
     }
   } catch (error) {
