@@ -192,7 +192,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({onChange:()=>{if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active)m.positionBadge?.remove();scheduleWalletMarkers(m)}if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -206,7 +206,45 @@ function openWalletFillDetails(m,group){
 }
 function scheduleWalletMarkers(m){
  if(!m||m.chart.observed||!walletFillFeed.active||m.walletFrame)return
- m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintWalletMarkers(m)})
+ m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintPositionBadge(m);paintWalletMarkers(m)})
+}
+const positionAmount=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8})
+const positionMoney=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})
+function paintPositionBadge(m){
+ const pane=state.panes[charts.indexOf(m)],price=pane&&getFeed(pane)?.rows.at(-1)?.close
+ const hide=()=>m.positionBadge?.remove()
+ if(!pane||!accountFeed.active||!(price>0))return hide()
+ const entry=marketEntry(pane.coin),spot=entry.source==='spot',quote=spot?entry.pair.split('/')[1]:'USD'
+ const positions=spot?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,pnl:quote==='USDC'&&Number.isFinite(b.entryNtl)?price*b.total-b.entryNtl:null}))):
+  accountFeed.positions(pane.coin).map(p=>({size:p.size,pnl:p.entryPx>0?(price-p.entryPx)*p.size:null}))
+ if(!positions.length)return hide()
+ const plot=m.chart.getDom('candle_pane','main')
+ if(!plot)return hide()
+ const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
+ const point=m.chart.convertToPixel({value:price},{paneId:'candle_pane'})
+ if(!Number.isFinite(point?.y)||point.y<0||point.y>bounds.height)return hide()
+ const longs=positions.reduce((sum,p)=>sum+Math.max(0,p.size),0),shorts=positions.reduce((sum,p)=>sum+Math.max(0,-p.size),0)
+ const pnl=positions.every(p=>Number.isFinite(p.pnl))?positions.reduce((sum,p)=>sum+p.pnl,0):null
+ const quantity=[longs&&((spot?'':uiText('多')+' ')+positionAmount.format(longs)),shorts&&(uiText('空')+' '+positionAmount.format(shorts))].filter(Boolean).join(' / ')
+ let badge=m.positionBadge
+ if(!badge){
+  badge=document.createElement('div');badge.className='position-price-badge'
+  for(const label of [uiText('价格'),uiText('当前持仓'),uiText('持仓名义'),uiText('未实现盈亏')]){
+   const cell=document.createElement('span');cell.title=label;badge.append(cell)
+  }
+  const amount=document.createElement('b');badge.lastChild.append('PnL ',amount)
+  m.positionBadge=badge
+ }
+ const money=n=>(quote==='USD'||quote==='USDC'?'$':'')+positionMoney.format(n)+(quote==='USD'||quote==='USDC'?'':' '+quote)
+ const values=[positionAmount.format(price),quantity+' '+entry.ticker,money((longs+shorts)*price)]
+ values.forEach((value,i)=>{const cell=badge.children[i];if(cell.textContent!==value)cell.textContent=value})
+ const colors=palette(pane.chart),amount=badge.lastChild.lastChild
+ const formatted=pnl===null?'—':(pnl<0?'−':pnl>0?'+':'')+money(Math.abs(pnl))
+ if(amount.textContent!==formatted)amount.textContent=formatted
+ amount.style.color=pnl===null||pnl===0?colors.muted:pnl>0?colors.reward:colors.risk
+ if(!badge.isConnected)m.canvas.append(badge)
+ const height=badge.offsetHeight
+ badge.style.top=(bounds.top-outer.top+Math.max(0,Math.min(bounds.height-height,point.y-height/2)))+'px'
 }
 function paintWalletMarkers(m){
  const at=charts.indexOf(m),p=state.panes[at],ch=m.chart

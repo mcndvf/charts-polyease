@@ -22,7 +22,7 @@ export function normalizePerpState(account,raw,dex=''){
 }
 export function normalizeSpotBalances(raw){
  if(!raw||typeof raw!=='object'||!Array.isArray(raw.balances))throw Error('invalid_spot_state')
- return raw.balances.map(b=>({coin:typeof b?.coin==='string'?b.coin.slice(0,40):'',total:num(b?.total),hold:num(b?.hold)||0})).filter(b=>b.coin&&Number.isFinite(b.total)&&b.total!==0)
+ return raw.balances.map(b=>({coin:typeof b?.coin==='string'?b.coin.slice(0,40):'',total:num(b?.total),hold:num(b?.hold)||0,...(Number.isFinite(num(b?.entryNtl))?{entryNtl:num(b.entryNtl)}:{})})).filter(b=>b.coin&&Number.isFinite(b.total)&&b.total!==0)
 }
 export function normalizeOrders(account,raw,dex=''){
  if(!Array.isArray(raw))throw Error('invalid_orders')

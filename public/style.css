@@ -943,3 +943,9 @@ body.mobile-workspace #account-hub-open{display:none}
 .hub-confirm .hub-breakdown{grid-template-columns:max-content minmax(0,1fr)}
 .hub-confirm dd,.hub-confirm p{overflow-wrap:anywhere;min-width:0}
 .hub-confirm .hub-actions button{flex:1 1 0}
+
+.position-price-badge{position:absolute;right:0;z-index:6;pointer-events:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;max-width:100%;overflow:hidden;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--text);box-shadow:0 1px 4px #0003;font:600 11px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.position-price-badge span{padding:1px 5px;white-space:nowrap}
+.position-price-badge span:first-child{background:var(--text);color:var(--bg)}
+.position-price-badge span:nth-child(3){color:var(--muted)}
+.position-price-badge span:last-child{border-inline-start:1px solid var(--line)}
