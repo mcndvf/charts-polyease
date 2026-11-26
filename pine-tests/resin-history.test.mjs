@@ -639,8 +639,17 @@ test('magnified limit entry supports next-subbar opening fills and rejects ambig
  }
  const accepted=await run(source,make([[9,9,9,9],[9,11,9,11],[11,11,8,9],[9,10,9,10],[10,10,10,10]]))
  assert.equal(accepted.execution,'passed',accepted.error);assert.deepEqual(accepted.strategy.trades.map(x=>[x.entry_price,x.exit_price,x.profit]),[[9,11,2]])
- const rejected=await run(source,make([[10,10,8,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]]))
- assert.equal(rejected.execution,'not run');assert.match(rejected.error,/intrabar limit trigger unverified/)
+ // Keep the two discriminating counterexamples as well as the original.
+ // Removing the guard makes the original match PyneCore but produces a
+ // retroactive/within-subbar execution disagreement on the deeper paths.
+ for(const path of [
+  [[10,10,8,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]],
+  [[10,10,6,9],[9,12,9,11],[11,11,8,9],[9,10,9,10],[10,10,10,10]],
+  [[10,10,6,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]]
+ ]){
+  const rejected=await run(source,make(path))
+  assert.equal(rejected.execution,'not run');assert.match(rejected.error,/intrabar limit trigger unverified/)
+ }
  const noFill=await run(source,make(Array.from({length:5},()=>[10,10,10,10])))
  assert.equal(noFill.execution,'passed',noFill.error);assert.equal(noFill.strategy.trades.length,0)
 })
