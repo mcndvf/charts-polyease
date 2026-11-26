@@ -2883,6 +2883,7 @@ const accountHub=mountAccountHub({
 })
 function accountHubUpdate(){accountHub.update()}
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open())
+$('mobile-hub')?.addEventListener('click',()=>accountHub.open())
 // Mobile visitors can view public live charts without signing in.
 if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})

@@ -31,15 +31,16 @@
   <meta name="apple-mobile-web-app-title" content="Charts 图表">
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="">
-  <link rel="stylesheet" href="/style.css?v=account-hub-1">
+  <link rel="stylesheet" href="/style.css?v=account-hub-2">
   <script src="/vendor/klinecharts.min.js?v=touch-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=2df4aa0d308acfb0d379"></script>
+  <script type="module" src="/workspace.bundle.js?v=826c03baadc26d5d591d"></script>
 </head>
 <body>
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
     <span class="muted brand-tag">POLYEASE · 专业分析终端</span><button id="quick-search" aria-label="查找功能" class="quick-search" title="Ctrl / ⌘ + K"><span aria-hidden="true">⌕</span> <span>查找功能</span><kbd>⌘ K</kbd></button>
     <button id="connect" class="primary" aria-haspopup="dialog">我的交易</button>
+    <button type="button" id="account-hub-open" class="hub-open" aria-haspopup="dialog">账户与交易</button>
     <span id="status" role="status">未连接 · 本地工作区</span>
     <button id="theme" aria-label="切换主题" title="切换主题">☀</button><select id="color-tone" aria-label="界面色调" title="界面色调：清晰更锐利，柔和更低饱和"><option value="clear">清晰</option><option value="soft">柔和</option></select><select id="color-palette" aria-label="涨跌配色" title="涨跌配色"><option value="standard">青涨红跌</option><option value="blue-orange">蓝涨橙跌</option><option value="reversed">A股习惯 · 红涨绿跌</option><option value="violet-gold">紫涨金跌</option><option value="cyan-magenta">蓝绿涨玫红跌</option></select>
   </header>
@@ -61,7 +62,6 @@
     <div class="toolbar chart-secondary" aria-label="分析工具">
       <div class="tool-group"><button id="pine-workspace">Pine</button><label>绘图 <select id="draw-tool"><option value="">选择绘图工具</option></select></label><button id="draw-manager">绘图管理</button></div>
       <details class="ux-menu" id="sync-menu"><summary>多图联动 <span aria-hidden="true">⌄</span></summary><div class="menu-content menu-settings"><label title="只对当前图设置；联动仅在同组内发生">当前图联动组 <select id="sync-group"><option>A</option><option>B</option><option>C</option><option>D</option><option value="none">独立</option></select></label><label><input type="checkbox" id="syncSymbol">标的联动</label><label><input type="checkbox" id="syncPeriod">周期联动</label><label title="按蜡烛时间对齐"> <input type="checkbox" id="syncCursor">光标联动</label><label title="对齐可用时间范围"> <input type="checkbox" id="syncRange">范围联动</label><label><input type="checkbox" id="syncDrawings">绘图联动</label></div></details>
-      <button type="button" id="account-hub-open" class="hub-open">账户与交易</button>
       <details class="ux-menu" id="history-menu"><summary>历史与定位 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="older-history">补载更早历史</button><button id="jump-time">跳转时间 UTC</button></div></details>
       <details class="ux-menu" id="template-menu"><summary>布局与模板 <span aria-hidden="true">⌄</span></summary><div class="menu-content"><button id="named-layouts">具名布局</button><button id="chart-templates">图表模板</button><button id="indicator-templates">指标模板</button></div></details>
       <label id="layout-view-control">显示方式 <select id="layout-view"><option value="auto">自动适应</option><option value="fit">同屏概览</option><option value="scroll">滚动大图</option><option value="tabs">标签切换</option></select></label><button id="watch-toggle" title="显示或隐藏自选栏" aria-label="显示或隐藏自选栏">⇥</button><button id="latest-all">全部回到最新</button><button id="focus-restore" disabled>恢复多图</button><span class="workspace-hint" id="workspace-hint" role="status"></span>
@@ -100,6 +100,7 @@
       <button id="mobile-chart-picker"><span aria-hidden="true">▥</span>图表类型</button>
       <button id="mobile-drawing-picker"><span aria-hidden="true">╱</span>绘图</button>
       <button id="mobile-indicator-picker"><span aria-hidden="true">ƒ</span>指标</button>
+      <button id="mobile-hub" type="button"><span aria-hidden="true">◈</span>账户</button>
       <button id="mobile-more" aria-expanded="false"><span aria-hidden="true">⋯</span>更多</button>
     </div>
     <div id="mobile-tools-scrim" hidden></div>
