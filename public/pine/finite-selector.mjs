@@ -95,3 +95,36 @@ export function expandNamedFiniteSelectors(ast,normalize=normalizeFiniteSelector
  }
  return ast
 }
+
+// Canonicalize the three required arguments of both request APIs. This
+// makes the browser and guest validate identical call shapes. Unknown
+// options stay present and are rejected by their existing option gates.
+export function normalizeRequestArguments(ast){
+ const resin=!Array.isArray(ast),names=['symbol','timeframe','expression']
+ let visits=0
+ function walk(n){
+  if(!n||typeof n!=='object')return
+  if(++visits>32768)throw Error('Request argument complexity limit')
+  const c=n.callee,fn=resin?c?.kind==='DotAccess'&&c.obj?.name==='request'&&c.attr:c?.type==='MemberExpression'&&!c.computed&&c.object?.name==='request'&&c.property?.name
+  if((resin?n.kind==='CallExpr':n.type==='CallExpression')&&['security','security_lower_tf'].includes(fn)){
+   const positional=resin?n.args:n.arguments.filter(a=>a.type!=='AssignmentExpression')
+   const named=resin?n.kwargs:n.arguments.filter(a=>a.type==='AssignmentExpression').map(a=>{if(a.operator!=='='||a.left?.type!=='Identifier')throw Error('Invalid request keyword');return {name:a.left.name,value:a.right,original:a}})
+   if(positional.length>3)throw Error('Unsupported positional request options')
+   const slots=[...positional],extra=[],seen=new Set()
+   for(const k of named){
+    if(seen.has(k.name))throw Error('Duplicate request keyword: '+k.name)
+    seen.add(k.name)
+    const i=names.indexOf(k.name)
+    if(i<0){extra.push(k);continue}
+    if(slots[i]!==undefined)throw Error('Duplicate request argument: '+k.name)
+    slots[i]=k.value
+   }
+   if(names.some((_,i)=>!slots[i]))throw Error('Missing required request argument')
+   if(resin){n.args=slots;n.kwargs=extra}
+   else n.arguments=[...slots,...extra.map(k=>k.original)]
+  }
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)
+ }
+ walk(ast)
+ return ast
+}

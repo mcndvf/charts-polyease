@@ -298,3 +298,12 @@ test('named finite domains produce the same exact feed discovery and reject muta
  assert.deepEqual(pineContextSpecs(source,known,'BTC',60000,{resin:true}).map(x=>x.coin+':'+x.period).sort(),['ETH:5m','SOL:5m'])
  assert.throws(()=>pineContextSpecs(source.replace('string alias=chosen','string alias=chosen\nalias:="OTHER"'),known,'BTC',60000,{resin:true}),/selector/)
 })
+
+test('workspace discovers named request arguments and native chart defaults consistently',async()=>{
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const known=new Set(['BTC','ETH']),head='//@version=6\nindicator("Named default")\n'
+ const code=head+'plot(request.security(expression=close,timeframe="5",symbol="ETH"))\nplot(request.security(symbol="",timeframe="",expression=close))'
+ assert.deepEqual(pineContextSpecs(code,known,'BTC',60000,{resin:true}).map(x=>x.coin+':'+x.period),['ETH:5m'])
+ assert.deepEqual(pineContextSpecs(head+'a=request.security_lower_tf(expression=close,timeframe="1",symbol="")\nplot(a.sum())',known,'BTC',300000,{resin:true}).map(x=>x.coin+':'+x.period),['BTC:1m'])
+ assert.throws(()=>pineContextSpecs(head+'plot(request.security("BTC",symbol="ETH",timeframe="1",expression=close))',known,'BTC',60000,{resin:true}),/Duplicate/)
+})

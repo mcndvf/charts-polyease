@@ -1,4 +1,4 @@
-import {normalizeFiniteSelector,expandNamedFiniteSelectors} from './finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
 import {market,intervals} from '../market.mjs'
@@ -8,11 +8,13 @@ const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.p
 // choose only from their statically known literal leaves or input defaults.
 export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
  let visits=0
- const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(parsed):parsed,inputs=new Map(),specs=new Map()
+ const baseFrame=Object.keys(frames).find(tf=>intervals[frames[tf]]===baseInterval)
+ const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(normalizeRequestArguments(parsed)):parsed,inputs=new Map(),specs=new Map()
  const read=(n,kind,depth=0)=>{
   if(!n||depth>12)throw Error('Unsupported Pine context selector')
   if(kind==='symbol'&&member(n)==='syminfo.tickerid')return [null]
-  if(n.type==='Literal'&&typeof n.value==='string')return [n.value]
+  if(resin&&kind==='timeframe'&&member(n)==='timeframe.period')return [baseFrame]
+  if(n.type==='Literal'&&typeof n.value==='string')return [resin&&n.value===''?(kind==='symbol'?null:baseFrame):n.value]
   if(n.type==='Identifier'&&inputs.get(n.name)?.kind===kind)return [inputs.get(n.name).value]
   if(n.type==='ConditionalExpression')return [...new Set([...read(n.consequent,kind,depth+1),...read(n.alternate,kind,depth+1)])]
   throw Error('Unsupported Pine context selector')
@@ -29,7 +31,7 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
     }
     return read(node,kind)
    }
-   const symbolNode=resin&&member(n.callee)==='request.security'?normalizeFiniteSelector(n.arguments[0]):n.arguments[0],frameNode=resin&&member(n.callee)==='request.security'?normalizeFiniteSelector(n.arguments[1]):n.arguments[1]
+   const symbolNode=resin?normalizeFiniteSelector(n.arguments[0]):n.arguments[0],frameNode=resin?normalizeFiniteSelector(n.arguments[1]):n.arguments[1]
    const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
@@ -44,8 +46,8 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
     // Enumerate finite branches of an explicit outer selector; inherit
     // the individual branch identity rather than the chart identity.
     const explicit=(node,kind)=>node.type==='Literal'&&typeof node.value==='string'&&node.value!==''||node.type==='ConditionalExpression'&&explicit(node.consequent,kind)&&explicit(node.alternate,kind)||parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))
-    const exactSymbol=explicit(symbolNode,'symbol'),exactFrame=explicit(frameNode,'timeframe')
-    for(const symbol of symbols)for(const timeframe of periods)walk(n.arguments[2],{symbol:exactSymbol?symbol:null,timeframe:exactFrame?timeframe:null})
+    const exactSymbol=explicit(symbolNode,'symbol')||!parent&&(symbolNode.type==='Literal'&&symbolNode.value===''||member(symbolNode)==='syminfo.tickerid'),exactFrame=explicit(frameNode,'timeframe')||!parent&&(frameNode.type==='Literal'&&frameNode.value===''||member(frameNode)==='timeframe.period')
+    for(const symbol of symbols)for(const timeframe of periods)walk(n.arguments[2],{symbol:exactSymbol?(symbol??market(baseCoin).id):null,timeframe:exactFrame?timeframe:null})
     return
    }
   }

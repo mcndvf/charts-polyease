@@ -644,3 +644,21 @@ test('magnified limit entry supports next-subbar opening fills and rejects ambig
  const noFill=await run(source,make(Array.from({length:5},()=>[10,10,10,10])))
  assert.equal(noFill.execution,'passed',noFill.error);assert.equal(noFill.strategy.trades.length,0)
 })
+
+test('required request parameters accept named order and resolve direct chart defaults without inventing a feed',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array.from({length:15},(_,i)=>100+i)),eth=make('ETH',300000,[10,11,12]),d={...base,contexts:[eth]}
+ const head='//@version=6\nindicator("Required named arguments")\n'
+ const r=await run(head+'plot(request.security(expression=close,timeframe="5",symbol="ETH"))\nplot(request.security(symbol="",timeframe="",expression=close))\nplot(request.security("ETH","5",close,gaps=barmerge.gaps_on))\nplot(request.security(syminfo.tickerid,timeframe.period,close))',JSON.stringify(d))
+ assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(values(r),base.rows.map((_,i)=>eth.rows[Math.floor((i+1)/5)-1]?.close??null))
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),base.rows.map(r=>r.close))
+ assert.deepEqual(r.plots[2].points.map(p=>p.value),base.rows.map((_,i)=>(i+1)%5===0?eth.rows[(i+1)/5-1].close:null))
+ assert.deepEqual(r.plots[3].points.map(p=>p.value),base.rows.map(r=>r.close))
+ const missing=await run(head+'plot(request.security(symbol="ETH",timeframe="5",expression=close))',JSON.stringify(base))
+ assert.equal(missing.execution,'not run')
+ for(const call of ['request.security("BTC",symbol="ETH",timeframe="1",expression=close)','request.security(symbol="BTC",timeframe="1")','request.security(symbol="BTC",timeframe="1",expression=close,lookahead=barmerge.lookahead_on)'])assert.equal((await run(head+'plot('+call+')',JSON.stringify(base))).execution,'not run',call)
+ const coarse=make('BTC',300000,[10,20,30]),fine=make('BTC',60000,Array.from({length:15},(_,i)=>100+i))
+ const lower=await run(head+'a=request.security_lower_tf(expression=close,timeframe="1",symbol="")\nplot(a.sum())',JSON.stringify({...coarse,contexts:[fine]}))
+ assert.equal(lower.execution,'passed',lower.error);assert.deepEqual(values(lower),[510,535,560])
+})

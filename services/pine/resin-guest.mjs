@@ -1,4 +1,5 @@
 import {RETAINED_BAR_CAPACITY} from '../../public/pine/runtime-limits.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from '../../public/pine/finite-selector.mjs'
 import {expandDynamicInheritance} from './resin-dynamic-inherit.mjs'
 // Executed only inside a fresh QuickJS guest, never in the host browser.
 import {transpile,run,Context,compile,VERSION,parse} from '@nullarch/resin'
@@ -98,7 +99,7 @@ function execute(input){
    return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,pure(v)]))
   }
   lowerExpression(pure(n.args[2]))
- }))
+ },normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,[chartKey,timeframe]))
  const typeDecls=asts.flatMap(a=>a.body.filter(n=>n.kind==='TypeDecl'))
  const supportedUDTs=new Set(typeDecls.map(n=>n.name))
  // Greatest fixed point: ordinary recursive fields may form cycles, but
