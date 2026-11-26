@@ -145,7 +145,7 @@ export function mountAccountHub(deps){
  async function resolveBuilder(user){
   if(!builderConfig)return {builder:null,needsApproval:false}
   try{
-   if(builderEquity===null){const [st,spot]=await Promise.all([api({type:'clearinghouseState',user:builderConfig.b}),api({type:'spotClearinghouseState',user:builderConfig.b}).catch(()=>null)]);const usdc=Number(spot?.balances?.find(b=>b.coin==='USDC')?.total)||0;builderEquity=Math.max(Number(st?.marginSummary?.accountValue)||0,usdc)}
+   if(builderEquity===null){const st=await api({type:'clearinghouseState',user:builderConfig.b});builderEquity=Number(st?.marginSummary?.accountValue)||0}
    const approvedMax=await api({type:'maxBuilderFee',user,builder:builderConfig.b})
    const u=builderUsable({builder:builderConfig,builderEquity,approvedMax})
    if(!u.use){track('builder_skipped');return {builder:null,needsApproval:false}}
@@ -220,7 +220,10 @@ export function mountAccountHub(deps){
     try{
      const session=await deps.exchangeSession(signer)
      if(!session.ready){status.textContent=t('请在钱包中批准一个临时代理密钥（仅用于本次交易，不转移资金）…');await session.approveAgent()}
-     if(intent.summary.builder&&intent.needsBuilderApproval){status.textContent=t('请在钱包中批准构建者费用上限…');await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});track('builder_approved')}
+     if(intent.summary.builder&&intent.needsBuilderApproval){status.textContent=t('请在钱包中批准构建者费用上限…')
+      // Hyperliquid answers {status:'err'} without throwing; any refusal means: send this order without the builder.
+      let ok=false;try{const r=await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});ok=!r||r.status==='ok'}catch(err){if(err?.code===4001||/reject|denied/i.test(String(err?.message)))throw err}
+      if(ok)track('builder_approved');else{track('builder_rejected');builderEquity=0;const {builder:_x,...rest}=intent.action;intent={...intent,action:rest,summary:{...intent.summary,builder:null}};status.textContent=t('构建者费用暂不可用，本单不收取界面费用。')}}
      status.textContent=t('正在发送…')
      let res=await executeIntent(intent,await session.client(),{confirmed:true})
      // A builder-related rejection means nothing was placed; resend once without the builder so the trade still goes through.

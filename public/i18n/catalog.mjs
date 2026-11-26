@@ -1,5 +1,6 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "构建者费用暂不可用，本单不收取界面费用。":["Builder fee is unavailable; this order is sent without the interface fee.","建構者費用暫不可用，本單不收取介面費用。"],
  "成交方式":["Execution","成交方式"],
  "IOC 限价":["IOC limit","IOC 限價"],
  "最大滑点":["Max slippage","最大滑點"],
