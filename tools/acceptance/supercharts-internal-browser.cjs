@@ -8,7 +8,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.goto(origin);await p.locator('#welcome-connect').click();await p.waitForFunction(()=>document.querySelector('#detail').textContent.includes('500 根'))
  const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
  await p.locator('#indicator-catalog').click();await p.locator('#dialogBody input[type=search]').fill('RSI')
- await p.locator('#dialogBody input[type=checkbox]').check();await p.locator('#confirm').click()
+ await p.locator('[data-indicator-star=RSI]').click();await p.locator('#confirm').click()
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('charts-v1')).indicatorFavorites?.includes('RSI'));assert.deepEqual((await state()).indicatorFavorites,['RSI']);assert.match(await p.locator('#indicator option').nth(1).textContent(),/RSI/)
  const response=await p.request.get(origin+'/pine/runner.js');assert.equal(response.status(),200);assert.match(response.headers()['content-security-policy'],/connect-src 'none'/);assert.match(response.headers()['content-security-policy'],/worker-src 'none'/)
  await p.locator('#pine-workspace').click();await p.locator('#dialogBody textarea').fill('//@version=6\nindicator("Fixture SMA")\nplot(ta.sma(close, 3))')

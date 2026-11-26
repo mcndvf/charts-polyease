@@ -15,7 +15,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const closeMore=async()=>{if(await p.locator('#mobile-tools-sheet').isVisible())await p.locator('#mobile-tools-close').tap()}
  const noOverflow=()=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)
  await p.goto(origin);await p.locator('#welcome-connect').tap();await nativeReady()
- await p.locator('#mobile-indicator-picker').tap();await p.locator('#ux-search').fill('RSI');await p.locator('[data-ux-key="indicator:RSI"]').tap();await nativeReady()
+ await p.locator('#mobile-indicator-picker').tap();await p.locator('#indicator-center-search').fill('RSI');await p.locator('[data-indicator-add=RSI]').tap();await nativeReady()
  assert.ok((await saved()).panes[0].indicators.some(i=>i.name==='RSI'))
  await p.locator('#mobile-drawing-picker').tap();await p.locator('#ux-search').fill('支撑');await p.locator('[data-ux-key="drawing:horizontalStraightLine"]').tap()
  const center=await p.evaluate(()=>{const ch=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),r=ch.getDom('candle_pane','main').getBoundingClientRect();return {x:r.x+r.width*.5,y:r.y+r.height*.5}})

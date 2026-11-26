@@ -1,6 +1,6 @@
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {extensionDefinitions,extensionForKind,validExtensionParams,extensionFigures,calculateExtension} from './indicator-extension.mjs'
-export const INDICATOR_VERSION = '1.8.0'
+export const INDICATOR_VERSION = '1.9.0'
 
 const definition = (kind, title, params, max, min = 1) =>
   Object.freeze({ kind, title, params: Object.freeze(params), min, max })
@@ -465,8 +465,8 @@ export function registerSharedIndicators(klinecharts) {
       calcParams: [...params],
       precision: kind === 'volume' ? 2 : 6,
       shouldFormatBigNumber: kind === 'volume',
-      figures: figures(kind, params),
-      regenerateFigures: settings => figures(kind, settings),
+      figures: figures(kind, params).filter(f=>f.type!=='none'),
+      regenerateFigures: settings => figures(kind, settings).filter(f=>f.type!=='none'),
       calc: (rows, indicator) => calculateIndicator(rows, name, indicator.calcParams, indicator.extendData),
     })
   }
@@ -488,7 +488,7 @@ export function registerSharedInstance(k,name,alias,{interval,source='displayed'
  const kind=config?.kind,params=config?.params??[12,2]
  k.registerIndicator({name:alias,shortName:(config?.title??'KLine SMA')+' · '+(source==='raw'?uiText('原始'):uiText('显示')),calcParams:[...params],
   precision:kind==='volume'?2:6,shouldFormatBigNumber:kind==='volume',
-  figures:kind?figures(kind,params):[{key:'sma',title:'SMA: ',type:'line'}],
-  ...(kind?{regenerateFigures:p=>figures(kind,p)}:{}),
+  figures:kind?figures(kind,params).filter(f=>f.type!=='none'):[{key:'sma',title:'SMA: ',type:'line'}],
+  ...(kind?{regenerateFigures:p=>figures(kind,p).filter(f=>f.type!=='none')}:{}),
   calc:(rows,indicator)=>instanceIndicatorRows(rows,name,indicator.calcParams,interval,source)})
 }

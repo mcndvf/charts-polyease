@@ -1,4 +1,5 @@
 import {chartSample} from './chart-style-preview.mjs'
+import {guideFor} from './indicator-guide.mjs'
 import {t,tr,translate} from './i18n/runtime.mjs'
 import {DRAWING_TOOLS} from './workspace.mjs'
 import {CHART_TYPES} from './chart-types.mjs'
@@ -179,7 +180,7 @@ export function installTabReorder(button,strip,onSwap){
  button.addEventListener('pointercancel',clear);button.addEventListener('lostpointercapture',clear)
 }
 
-export function initWorkspaceUX({connectMarket,getMarkets,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
+export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
  const dialog=$('ux-picker'),query=$('ux-search'),results=$('ux-results'),tabs=$('ux-tabs'),prefs=prefsRead(),menu=$('chart-context')
  let category='all',opener,contextOpener
  $('view-chart').append(dialog)
@@ -191,7 +192,7 @@ export function initWorkspaceUX({connectMarket,getMarkets,getActiveCoin,hasData,
   const add=(kind,value,label,detail,group,run,disabled=false)=>out.push({key:kind+':'+value,kind,value,label,detail,group,run,disabled})
   for(const [v,label] of Object.entries(DRAWING_TOOLS))add('drawing',v,label,(descriptions[v]?t(descriptions[v])+' ':'')+drawingHint(v),t(groupNames[drawingGroup(v)]??'绘图'),()=>select('draw-tool',v),[...$('draw-tool').options].find(o=>o.value===v)?.disabled)
   for(const [v,label] of Object.entries(CHART_TYPES))add('chart',v,label,t(descriptions[v]??''),t(['tick','renko','range','kagi','pnf','linebreak'].includes(v)?'非时间事件图':['footprint','tpo','svp'].includes(v)?'专业成交量图':'价格图表'),()=>select('chart-type',v))
-  for(const o of $('indicator').options)if(o.value)add('indicator',o.value,o.textContent,t(descriptions[o.value]??''),t('指标'),()=>select('indicator',o.value),$('indicator').disabled)
+  for(const o of $('indicator').options)if(o.value){const g=guideFor(o.value);add('indicator',o.value,o.textContent,g?.detail??t(descriptions[o.value]??''),t('指标'),()=>select('indicator',o.value),$('indicator').disabled)}
   for(const coin of getMarkets())add('market',coin,coin+' · Hyperliquid PERP','',t('市场'),()=>select('symbol',coin))
   for(const id of actions){const c=$(id);if(!c||(c.closest('[hidden]')&&!c.closest('#mobile-tools-sheet'))||id==='mobile-watch'&&getComputedStyle(c).display==='none')continue;const label=(c.getAttribute('aria-label')||c.title&&['undo-draw','redo-draw','resetView','clearDraw'].includes(id)&&c.title|| (c.tagName==='DETAILS'?c.querySelector('summary'):c).textContent).trim();add('action',id,label,'',t('操作'),()=>{if(c.tagName==='DETAILS'){if(c.closest('#mobile-tools-sheet')&&$('mobile-tools-sheet').hidden)$('mobile-more').click();c.open=true;c.querySelector('summary').focus()}else c.click()},c.disabled)}
   return out
@@ -199,7 +200,7 @@ export function initWorkspaceUX({connectMarket,getMarkets,getActiveCoin,hasData,
  function paint(focusKey){
   for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.uxTab===category))
   const q=query.value.trim().toLowerCase(),rank=x=>prefs.favorites.includes(x.key)?0:prefs.recent.includes(x.key)?1:common.includes(x.value)?2:3
-  const rows=items().filter(x=>(category==='all'||x.kind===category)&&(q?q.split(/\s+/).every(w=>[x.label,x.value,x.detail,x.group,keywords[x.value],translate(x.label,'en')].filter(Boolean).join(' ').toLowerCase().includes(w)):category!=='all'||rank(x)<=2)).sort((a,b)=>rank(a)-rank(b))
+  const rows=items().filter(x=>(category==='all'||x.kind===category)&&(q?q.split(/\s+/).every(w=>[x.label,x.value,x.detail,x.group,keywords[x.value],x.kind==='indicator'?guideFor(x.value)?.keywords:'',translate(x.label,'en')].filter(Boolean).join(' ').toLowerCase().includes(w)):category!=='all'||rank(x)<=2)).sort((a,b)=>rank(a)-rank(b))
   if(category==='drawing'&&!q)rows.sort((a,b)=>Number(b.value==='simpleAnnotation')-Number(a.value==='simpleAnnotation'))
   const grouped=new Map()
   for(const x of rows){const g=rank(x)===0?t('收藏'):rank(x)===1?t('最近使用'):category==='all'?t(names[x.kind]):x.group;if(!grouped.has(g))grouped.set(g,[]);grouped.get(g).push(x)}
@@ -216,9 +217,9 @@ export function initWorkspaceUX({connectMarket,getMarkets,getActiveCoin,hasData,
   if(focusKey)[...results.querySelectorAll('.ux-star')].find(b=>b.dataset.star===focusKey)?.focus()
  }
  function closeContext(restore=false){menu.hidden=true;if(restore&&contextOpener?.isConnected)contextOpener.focus()}
- function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();opener=document.activeElement;category=tab;query.value='';paint();dialog.showModal();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
+ function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();if(tab==='indicator'&&openIndicators){openIndicators();return;}opener=document.activeElement;category=tab;query.value='';paint();dialog.showModal();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
  $('quick-search').onclick=()=>open();$('drawing-picker').onclick=()=>open('drawing');$('chart-visual-picker').onclick=()=>open('chart');$('welcome-tools').onclick=()=>open('chart');$('welcome-connect').onclick=()=>void connectMarket();$('ux-close').onclick=()=>dialog.close()
- query.oninput=()=>paint();tabs.onclick=e=>{const b=e.target.closest('[data-ux-tab]');if(b){category=b.dataset.uxTab;paint();query.focus()}}
+ query.oninput=()=>paint();tabs.onclick=e=>{const b=e.target.closest('[data-ux-tab]');if(b){if(b.dataset.uxTab==='indicator'&&openIndicators){dialog.close();openIndicators();return}category=b.dataset.uxTab;paint();query.focus()}}
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}const list=[...results.querySelectorAll('.ux-action:not(:disabled)')],i=list.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(list.length)list[i<0?(e.key==='ArrowDown'?0:list.length-1):(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}else if(e.key==='Enter'&&document.activeElement===query){e.preventDefault();list[0]?.click()}})
  dialog.addEventListener('close',()=>{if(!$('dialog').open&&opener?.isConnected)opener.focus()})
  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('view-chart').hidden){e.preventDefault();if(dialog.open)dialog.close();else open()}if(e.key==='Escape'&&!menu.hidden){e.preventDefault();closeContext(true)}})

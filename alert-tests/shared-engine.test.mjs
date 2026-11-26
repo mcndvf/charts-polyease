@@ -16,7 +16,10 @@ test("closed-bar alert evidence equals chart shared RSI at every triggered prefi
 test("every shared indicator and valid output can produce the same closed-bar evidence as the chart",async()=>{
  const {indicatorDefinitions,indicatorFields}=await import("../public/indicators.mjs");
  const interval=60000;
- const rows=Array.from({length:160},(_,i)=>{const c=100+i+Math.sin(i/4)*5;return{timestamp:i*interval,closeTime:(i+1)*interval-1,open:c,high:c+1,low:c-1,close:c,volume:i+1,turnover:c*(i+1)}});
+ // Deterministic, diverse OHLCV fixture: both up/down candles, gaps, variable
+ // volume, and confirmed swings. Zero-denominator output must remain missing.
+ let seed=87482,rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),close=100;
+ const rows=Array.from({length:160},(_,i)=>{const open=close+(rand()-.5)*6;close=Math.max(15,open+(rand()-.5)*10);const volume=1+Math.floor(rand()*1000);return {timestamp:i*interval,closeTime:(i+1)*interval-1,open,high:Math.max(open,close)+rand()*3,low:Math.min(open,close)-rand()*3,close,volume,turnover:close*volume}});
  const db=openStore(":memory:");
  try{
   for(const [indicator,config] of Object.entries(indicatorDefinitions)){

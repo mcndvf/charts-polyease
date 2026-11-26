@@ -27,7 +27,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
  const current=()=>p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getDataList().length)
  const ready=()=>p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
- const picker=async(kind,key)=>{if(desktop){await p.locator(kind==='chart'?'#chart-type':'#indicator').selectOption(key);return}await p.locator('#mobile-'+kind+'-picker')[desktop?'click':'tap']();await p.locator('#ux-search').fill(key);await p.locator('[data-ux-key="'+kind+':'+key+'"]')[desktop?'click':'tap']()}
+ const picker=async(kind,key)=>{if(desktop){await p.locator(kind==='chart'?'#chart-type':'#indicator').selectOption(key);return}await p.locator('#mobile-'+kind+'-picker')[desktop?'click':'tap']();if(kind==='indicator'){await p.locator('#indicator-center-search').fill(key);await p.locator('[data-indicator-add="'+key+'"]')[desktop?'click':'tap']()}else{await p.locator('#ux-search').fill(key);await p.locator('[data-ux-key="'+kind+':'+key+'"]')[desktop?'click':'tap']()}}
  const layers=()=>p.locator('#charts .pane.selected .chart-layer')
  const activate=async(row,selector)=>{
   const group=row.locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," chart-layer-group ")]')

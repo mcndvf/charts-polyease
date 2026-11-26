@@ -27,7 +27,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
  const current=()=>p.evaluate(()=>window.__charts.get(document.querySelector('#charts .pane.selected .canvas')).getDataList().length)
  const ready=()=>p.waitForFunction(()=>window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList().length===500)
- const picker=async(kind,key)=>{if(desktop){await p.locator(kind==='chart'?'#chart-type':'#indicator').selectOption(key);return}await p.locator('#mobile-'+kind+'-picker')[desktop?'click':'tap']();await p.locator('#ux-search').fill(key);await p.locator('[data-ux-key="'+kind+':'+key+'"]')[desktop?'click':'tap']()}
+ const picker=async(kind,key)=>{if(desktop){await p.locator(kind==='chart'?'#chart-type':'#indicator').selectOption(key);return}await p.locator('#mobile-'+kind+'-picker')[desktop?'click':'tap']();if(kind==='indicator'){await p.locator('#indicator-center-search').fill(key);await p.locator('[data-indicator-add="'+key+'"]')[desktop?'click':'tap']()}else{await p.locator('#ux-search').fill(key);await p.locator('[data-ux-key="'+kind+':'+key+'"]')[desktop?'click':'tap']()}}
  const layers=()=>p.locator('#charts .pane.selected .chart-layer')
  const activate=async(row,selector)=>{
   const group=row.locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," chart-layer-group ")]')
@@ -62,7 +62,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.evaluate(()=>window.__originalChart=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')))
  const {indicatorDefinitions}=await import('file://'+path.resolve('public/indicators.mjs'))
  assert.deepEqual([...names].sort(),Object.keys(indicatorDefinitions).filter(n=>n!=='SMA').sort()); console.log('CATALOG COUNT',names.length)
- const {mathDefinitions}=await import('file://'+path.resolve('public/indicator-math.mjs')); const cases=desktop?mathDefinitions.map(d=>d.name):['PWMA','HWMA','RVGI','PVO','TD_SEQ','GKV','ABERR','PVR','ZSCORE'];
+ const {thirdBatchDefinitions,fourthBatchDefinitions}=await import('file://'+path.resolve('public/indicator-math.mjs')); const batch=[...thirdBatchDefinitions,...fourthBatchDefinitions].map(d=>d.name);const part=Number(process.env.PART??0),parts=Number(process.env.PARTS??1);const cases=process.env.NAMES?process.env.NAMES.split(","):desktop?batch.filter((_,i)=>i%parts===part):['JMA','KALMAN','REGCHANNEL','FRACTAL_CONFIRMED','FVG_CONFIRMED','RETURN_VAR','FORECAST_RMSE','CORWIN_SCHULTZ','ALLIGATOR','PIVOT_CLASSIC','VFI','SAMPLE_ENTROPY'];
  for(const name of cases){
   await picker('indicator',name);
   // The existing mobile header deliberately scrolls horizontally. Verify

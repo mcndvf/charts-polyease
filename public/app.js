@@ -1,4 +1,6 @@
 import {chartSample} from './chart-style-preview.mjs'
+import {createIndicatorCenter} from './indicator-center.mjs'
+import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {marketDex,describeMarket,readCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
@@ -650,6 +652,9 @@ function updateLayerBar(m){
   const title=document.createElement('button');title.type='button';title.className='chart-layer-title';title.textContent=label
   title.title=uiText('编辑')+' '+label;title.setAttribute('aria-label',title.title);title.disabled=kind==='compare'&&disabledDisplay;title.onclick=()=>{selectPane(i);if(kind==='indicator')editIndicators(setting);else editComparison(i,setting)}
   row.append(title)
+  if(kind==='indicator'&&guideFor(setting.name)){
+   const help=document.createElement('button');help.type='button';help.className='chart-layer-info';help.textContent='ⓘ';help.title=guideText('learn')+' · '+guideFor(setting.name).label;help.setAttribute('aria-label',help.title);help.disabled=disabledDisplay;help.onclick=()=>{selectPane(i);openIndicatorCenter(setting.name,setting)};row.append(help)
+  }
   if(kind==='indicator'||kind==='compare'){
    const toggle=document.createElement('button');toggle.type='button';toggle.className='chart-layer-visibility'
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'+(setting.visible===false?' M3 3l18 18':''));svg.append(path);toggle.append(svg)
@@ -1610,6 +1615,7 @@ async function connect() {
 
 function showDialog(title, body, onConfirm) {
   $('confirm').textContent=uiText('确认')
+  $('dialog').classList.toggle('indicator-center-dialog',body.classList?.contains('indicator-center')??false)
   $('dialog').classList.toggle('market-picker-dialog',body.classList?.contains('market-picker')??false)
   $('dialog').classList.toggle('comparison-sheet',body.classList?.contains('comparison-picker')??false)
   $('dialog').classList.toggle('pine-editor-dialog',!!body.querySelector?.('.pine-source-editor'))
@@ -1972,7 +1978,7 @@ registerTextAnnotation(klinecharts,palette)
 const indicatorCatalog=new Map()
 for (const name of new Set([...klinecharts.getSupportedIndicators().filter(name => name !== 'SMA' && !name.startsWith('PE_')), ...Object.keys(indicatorDefinitions).filter(name=>name!=='SMA')])) {
   if(!validIndicatorTemplate([{name}]))continue
-  const label = name === 'MA' ? 'SMA' : ['AVP','PVT','CR','EMV'].includes(name) ? indicatorDefinitions[name].title : name === 'VOL' ? 'Volume' : indicatorDefinitions[name]?.category ? name+' · '+indicatorDefinitions[name].title : name
+  const g=guideFor(name),label=g?g.code+' · '+g.label:name
   indicatorCatalog.set(name,label)
 }
 function renderIndicatorMenu(){
@@ -1981,18 +1987,37 @@ function renderIndicatorMenu(){
  for(const [name,label] of [...indicatorCatalog].sort((a,b)=>Number(fav.has(b[0]))-Number(fav.has(a[0]))))$('indicator').add(new Option((fav.has(name)?'★ ':'')+label,name))
 }
 renderIndicatorMenu()
-$('indicator-catalog').onclick=()=>{
- const wrap=document.createElement('div'),query=document.createElement('input'),list=document.createElement('div')
- query.type='search';query.placeholder=uiText('搜索指标名称')
- const selected=new Set(state.indicatorFavorites??[])
- function paint(){list.replaceChildren();for(const [name,label] of indicatorCatalog){if(!((name+' '+label+' '+(indicatorDefinitions[name]?.category??'')).toLowerCase().includes(query.value.toLowerCase())))continue
-  const row=document.createElement('label'),star=document.createElement('input');star.type='checkbox';star.checked=selected.has(name);star.onchange=()=>star.checked?selected.add(name):selected.delete(name)
-  row.append(star,' ★ '+label+' ')
-  const add=document.createElement('button');add.type='button';add.textContent=uiText('添加到当前图');add.onclick=()=>{state.indicatorFavorites=[...selected];persist();renderIndicatorMenu();$('dialog').close();$('indicator').value=name;$('indicator').dispatchEvent(new Event('change'))};row.append(add);list.append(row)
- }}
- query.oninput=paint;paint();wrap.append(query,list)
- showDialog(uiText('搜索及收藏指标'),wrap,()=>{state.indicatorFavorites=[...selected];persist();renderIndicatorMenu()})
+const indicatorRecentKey='charts.indicators.recent.v1'
+function readRecentIndicators(){try{const a=JSON.parse(localStorage.getItem(indicatorRecentKey)??'[]');return Array.isArray(a)?a.filter(n=>indicatorCatalog.has(n)).slice(0,20):[]}catch{return []}}
+function recordIndicatorUse(names){try{localStorage.setItem(indicatorRecentKey,JSON.stringify([...new Set([...names,...readRecentIndicators()])].slice(0,20)))}catch{}}
+function saveIndicatorFavorites(names){state.indicatorFavorites=names;persist();renderIndicatorMenu()}
+function openIndicatorCenter(focusName=null,focusSetting=null){
+ if($('dialog').open||$('ux-picker').open||$('indicator').disabled)return
+ const pane=state.panes[active],mounted=charts[active],index=active
+ if(!mounted||!pane)return
+ const getCurrent=name=>{
+  try{
+   const setting=focusSetting?.name===name?focusSetting:pane.indicators.find(s=>s.name===name)
+   const v=setting&&mounted.indicatorVisuals?.find(x=>x.setting===setting)
+   const inst=v&&mounted.chart.getIndicatorByPaneId(v.id,v.alias)
+   if(inst?.result?.length)return {value:inst.result.at(-1),params:setting.calcParams??indicatorDefinitions[name].params}
+   return null
+  }catch{return null}
+ }
+ const center=createIndicatorCenter({favorites:state.indicatorFavorites??[],recent:readRecentIndicators(),present:pane.indicators.map(s=>s.name),focusName,coin:pane.coin,period:periodLabel(pane),getCurrent,saveFavorites:saveIndicatorFavorites,add:(names,isSet)=>{
+  if(index!==active||state.panes[index]!==pane||$('indicator').disabled)return
+  const settings=names.filter(n=>indicatorCatalog.has(n)&&(!isSet||!pane.indicators.some(s=>s.name===n))).map(name=>({name}))
+  if(!settings.length){notice(guideText('allPresent'));$('dialog').close('cancel');return}
+  if(!validIndicatorTemplate([...pane.indicators,...settings])){notice(guideText('limit'),true);return}
+  for(const setting of settings){pane.indicators.push(setting);addIndicator(mounted,setting,pane.indicators.length-1)}
+  recordIndicatorUse(settings.map(s=>s.name));persist();updateLayerBar(mounted);describe(index);$('dialog').close('cancel')
+ }})
+ showDialog(guideText('center'),center.root,center.saveFavorites)
+ $('confirm').textContent=guideText('close')
+ if(!matchMedia('(pointer: coarse)').matches)$('indicator-center-search').focus()
 }
+$('indicator-catalog').textContent=guideText('center');$('indicator-quick-label').textContent=guideText('quick')
+$('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
  if(!charts.includes(m)||m.pineJobs?.get(key)!==signature)return
@@ -2068,7 +2093,7 @@ $('indicator').onchange = event => {
   const pane = state.panes[active]
   const setting={name}
   if(validIndicatorTemplate([...pane.indicators,setting])){
-    pane.indicators.push(setting);addIndicator(charts[active],setting,pane.indicators.length-1);persist();updateLayerBar(charts[active])
+    pane.indicators.push(setting);addIndicator(charts[active],setting,pane.indicators.length-1);recordIndicatorUse([name]);persist();updateLayerBar(charts[active])
   }else notice(uiText('指标实例达到上限'),true)
   event.target.value = ''
 }
@@ -2451,7 +2476,7 @@ addEventListener('pageshow', event => {
 })
 
 
-workspaceUX=initWorkspaceUX({connectMarket:ensureMarketConnection,getMarkets:()=>[...known].sort(),getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open)=>{
+workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:ensureMarketConnection,getMarkets:()=>[...known].sort(),getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open)=>{
  const m=charts[i],d=id&&m?.drawings.list().find(x=>x.id===id)
  const action=(label,run,disabled=false,danger=false)=>({label:uiText(label),run,disabled,danger})
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)
@@ -2462,7 +2487,7 @@ workspaceUX=initWorkspaceUX({connectMarket:ensureMarketConnection,getMarkets:()=
    for(const p of periods)field.add(new Option(p,p))
    field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
    showDialog(uiText('周期'),field,()=>{if(field.value==='custom')$('custom-period').click();else changePeriod(field.value)})
- }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>open('indicator'),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')
@@ -2479,7 +2504,7 @@ function initMobileWorkspace(){
  $('mobile-tools-close').onclick=close;scrim.onclick=close
  $('mobile-chart-picker').onclick=()=>workspaceUX.open('chart')
  $('mobile-drawing-picker').onclick=()=>workspaceUX.open('drawing')
- $('mobile-indicator-picker').onclick=()=>workspaceUX.open('indicator')
+ $('mobile-indicator-picker').onclick=()=>openIndicatorCenter()
  body.addEventListener('click',e=>{if(e.target.closest('button,a'))close()})
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
  const watch=document.querySelector('.watch')

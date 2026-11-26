@@ -105,3 +105,17 @@ test('second batch matches independent pandas-ta-classic and NumPy fixtures on 5
   }
  }
 });
+
+test('third and fourth batch independent numerical references on 500 bars',async()=>{
+ const {readFileSync}=await import('node:fs'),{gunzipSync}=await import('node:zlib');
+ const fixture=JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/final-indicator-reference.json.gz',import.meta.url))));
+ assert.equal(Object.keys(fixture.expected).length,95);
+ for(const [name,expected] of Object.entries(fixture.expected)){
+  const actual=calculateIndicator(fixture.rows,name,undefined,ms);
+  assert.equal(actual.length,expected.length,name);
+  for(let i=0;i<actual.length;i++){
+   assert.deepEqual(Object.keys(actual[i]).sort(),Object.keys(expected[i]).sort(),name+' warmup '+i);
+   for(const key of Object.keys(expected[i]))assert.ok(Math.abs(actual[i][key]-expected[i][key])<=1e-8+1e-7*Math.abs(expected[i][key]),name+' '+key+' '+i);
+  }
+ }
+});
