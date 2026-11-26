@@ -33,6 +33,7 @@ for(const [name,body] of Object.entries({
  point:'varip chart.point a=chart.point.now(0)\nvar chart.point b=a\na.price+=1\nplot(a.price)\nplot(b.price)',
  point_array:'var chart.point b=chart.point.now(0)\nvarip array<chart.point> a=array.from(b)\nb.price+=1\nplot(a.get(0).price)\nplot(b.price)',
  point_map:'var chart.point b=chart.point.now(0)\nvarip map<string,chart.point> a=map.new<string,chart.point>()\nif barstate.isfirst\n    a.put("p",b)\nb.price+=1\nplot(a.get("p").price)\nplot(b.price)',
+ recursive_udt:'type State\n    int value=0\n    State next=na\nvarip State a=State.new()\nvar State b=a\nif barstate.isfirst\n    a.next:=a\na.value+=1\nplot(a.next.value)\nplot(b.value)',
  nested_matrix_point:'var chart.point b=chart.point.now(0)\nvarip matrix<chart.point> a=matrix.new<chart.point>(1,1,b)\nb.price+=1\nplot(a.get(0,0).price)\nplot(b.price)'
 })){
  const actual=await runResinHistory({source:'//@version=6\nindicator("Graph alias")\n'+body,dataset:JSON.stringify({datasetId:name,source:'synthetic',symbol:'BTC',timeframe:'1',rows,updates}),mode:'resin-observed'})

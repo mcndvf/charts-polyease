@@ -67,6 +67,26 @@ export function drawPineVisuals({ctx,kLineDataList,indicator,visibleRange,boundi
    }
   }
   for(const d of drawings){
+   if(d.kind==='plot-series'){
+    const last=d.points.findLast(p=>Number.isFinite(p.value)),fg=p=>d.dynamic?p.color:d.color
+    const visible=d.points.flatMap(p=>{const i=indices.get(p.timestamp);return i!==undefined&&i>=visibleRange.from-1&&i<=visibleRange.to+1?[{...p,i}]:[]})
+    let previous=null
+    for(const p of visible){
+     const c=fg(p),q=point(p.i,p.value)
+     if(!Number.isFinite(p.value)||!valid(q)||!c){if(['steplinebr','areabr'].includes(d.style)||!c)previous=null;continue}
+     ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=d.width;ctx.setLineDash([])
+     if(d.style==='cross'){const r=Math.max(2,d.width*1.5);ctx.beginPath();ctx.moveTo(q.x-r,q.y);ctx.lineTo(q.x+r,q.y);ctx.moveTo(q.x,q.y-r);ctx.lineTo(q.x,q.y+r);ctx.stroke()}
+     if(d.style==='stepline_diamond'){const r=Math.max(2,d.width);ctx.beginPath();ctx.moveTo(q.x,q.y-r);ctx.lineTo(q.x+r,q.y);ctx.lineTo(q.x,q.y+r);ctx.lineTo(q.x-r,q.y);ctx.closePath();ctx.fill()}
+     if(previous){
+      const a=previous
+      if(['stepline','steplinebr','stepline_diamond'].includes(d.style)){const x=(a.x+q.x)/2;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(x,a.y);ctx.lineTo(x,q.y);ctx.lineTo(q.x,q.y);ctx.stroke()}
+      if(['area','areabr'].includes(d.style)){const y=yAxis.convertToPixel(d.base);if(Number.isFinite(y)){ctx.beginPath();ctx.moveTo(a.x,y);ctx.lineTo(a.x,a.y);ctx.lineTo(q.x,q.y);ctx.lineTo(q.x,y);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(q.x,q.y);ctx.stroke()}}
+     }
+     previous=q
+    }
+    if(d.track&&last&&fg(last)){const y=yAxis.convertToPixel(last.value);if(Number.isFinite(y)){ctx.strokeStyle=fg(last);ctx.lineWidth=d.width;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(bounding.width,y);ctx.stroke();ctx.setLineDash([])}}
+    continue
+   }
    if(d.kind==='background'){for(const shade of d.shades){const i=indices.get(shade.timestamp);if(i===undefined||i<visibleRange.from||i>visibleRange.to)continue;const x=xAxis.convertToPixel(i),a=xAxis.convertToPixel(i-1),b=xAxis.convertToPixel(i+1);if(![x,a,b].every(Number.isFinite))continue;ctx.fillStyle=shade.color;ctx.fillRect((a+x)/2,0,(b-a)/2,bounding.height)}continue}
    if(d.kind==='price-series'){
     for(const r of d.bars){

@@ -1,0 +1,21 @@
+{
+  "contract": 2,
+  "recordedAt": "2026-11-26",
+  "authorization": "User explicitly accepted a real production server rule trigger followed by SENT as the notification closure standard; no additional manual receipt check.",
+  "source": "Read-only production SQLite recheck, docs/supercharts-v3-design.md section 25",
+  "ruleId": "06e724b9-545c-4383-b327-0f8dda667505",
+  "eventId": "c08d236f-6f02-4abc-b84f-b61d00f608d8",
+  "queueId": "c08d236f-6f02-4abc-b84f-b61d00f608d8",
+  "eventAt": 1795681461731,
+  "sentAt": 1795681474351,
+  "status": "SENT",
+  "eventCount": 1,
+  "queueCount": 1,
+  "ruleEnabled": 0,
+  "confirmedClose": 60680,
+  "barTimestamp": 1795681380000,
+  "marketSource": "Hyperliquid candleSnapshot",
+  "trigger": "first-match",
+  "evidenceSha256": "5cee08011d0a08e860239e4d7eb859ef731ffd3b4f8496dff6c2334bd1ea1299",
+  "limitations": "Historical production evidence, not a new send; original API message_id not retained; no long-duration performance claim."
+}

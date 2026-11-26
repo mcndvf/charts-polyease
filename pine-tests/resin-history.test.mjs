@@ -53,11 +53,12 @@ test('Resin chart adapter maps supported visual records and explicitly preserves
  const r=await run('//@version=6\nindicator("Chart",overlay=true)\nplot(close,color=close>open?color.green:color.red)\nplot(open,display=display.none)\nplot(high,offset=1)\nline.new(bar_index,high,bar_index+1,low,color=color.orange)')
  assert.equal(r.execution,'passed',r.error)
  const chart=resinChartResult(r)
- assert.equal(chart.plots.length,1)
+ assert.equal(chart.plots.length,2)
  assert.equal(chart.rawPlots.length,3)
+ assert.deepEqual(chart.plots[1].points.map(p=>[p.timestamp,p.value]),rows.slice(1).map((r,i)=>[r.timestamp,rows[i].high]))
  assert.equal(chart.drawings.length,rows.length)
  assert.equal(chart.plots[0].points[0].color,'#FF5252')
- assert.ok(chart.chartWarnings.some(x=>x.startsWith('Unsupported plot visual')))
+ assert.ok(chart.chartWarnings.some(x=>x.startsWith('Plot offset clipped')))
 })
 
 test('Resin OCA cancel removes the sibling stop order before later price crosses it',async()=>{
@@ -465,6 +466,19 @@ test('finite dynamic parent resolves inherited child market per selected branch'
  const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
 })
 
+test('named finite outer selector inherits child identity at the actual chart-clock binding',async()=>{
+ const t=1704067200000,make=(symbol,step,values)=>({datasetId:symbol+step,source:'synthetic',symbol,timeframe:String(step/60000),rows:values.map((c,i)=>({timestamp:t+i*step,open:c,high:c,low:c,close:c,volume:1}))})
+ const base=make('BTC',60000,Array(30).fill(999)),eth=make('ETH',300000,[10,11,12,13,14,15]),sol=make('SOL',300000,[20,21,22,23,24,25]),eth15=make('ETH',900000,[100,200]),sol15=make('SOL',900000,[1000,2000])
+ const src='//@version=6\nindicator("Named dynamic inherited")\nstring selected=bar_index%2==0?"ETH":"SOL"\nstring frame="5"\nplot(request.security(selected,frame,request.security(syminfo.tickerid,"15",close)+close))'
+ const d={...base,contexts:[eth,sol,eth15,sol15]},r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error)
+ const expected=base.rows.map((_,i)=>{const j=Math.floor((i+1)/5)-1,k=Math.floor((i+1)/15)-1;return k<0?null:(i%2===0?eth:sol).rows[j].close+(i%2===0?eth15:sol15).rows[k].close})
+ assert.deepEqual(values(r),expected)
+ const prefix=await run(src,JSON.stringify({...d,rows:base.rows.slice(0,23)}));assert.equal(prefix.execution,'passed',prefix.error);assert.deepEqual(values(prefix),expected.slice(0,23))
+ assert.equal((await run(src,JSON.stringify({...d,contexts:[eth,sol,eth15]}))).execution,'not run')
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ assert.deepEqual(pineContextSpecs(src,new Set(['BTC','ETH','SOL']),'BTC',60000,{resin:true}).map(x=>x.coin+':'+x.period).sort(),['ETH:15m','ETH:5m','SOL:15m','SOL:5m'])
+})
+
 test('magnified stop entry can re-evaluate a bracket in the next subbar',async()=>{
  const t=1704067200000
  const sub=Array.from({length:5},()=>[10,10,10,10]).concat([[10,11,10,11],[11,13,11,13],[13,13,8,10],[10,10,10,10],[10,10,10,10]],Array.from({length:5},()=>[10,10,10,10]))
@@ -473,7 +487,12 @@ test('magnified stop entry can re-evaluate a bracket in the next subbar',async()
  const d={datasetId:'stop-coof',source:'synthetic',symbol:'BTC',timeframe:'5',tickSize:.01,rows:base,contexts:[{datasetId:'sub',source:'synthetic',symbol:'BTC',timeframe:'1',rows}]}
  const src='//@version=6\nstrategy("Stop entry",use_bar_magnifier=true,calc_on_order_fills=true)\nif bar_index==0\n    strategy.entry("L",strategy.long,qty=1,stop=11)\nif strategy.position_size>0\n    strategy.exit("X","L",stop=strategy.position_avg_price-2,limit=strategy.position_avg_price+2)'
  const r=await run(src,JSON.stringify(d));assert.equal(r.execution,'passed',r.error);assert.deepEqual(r.strategy.trades.map(t=>[t.entry_price,t.exit_price,t.profit]),[[11,13,2]])
- assert.equal((await run(src.replace('qty=1,stop=11','qty=1,limit=9'),JSON.stringify(d))).execution,'not run')
+ // The limit is reached only after the earlier 13 high; the new
+ // bracket must not use that already traversed high as its target fill.
+ const limit=await run(src.replace('qty=1,stop=11','qty=1,limit=9'),JSON.stringify(d))
+ assert.equal(limit.execution,'passed',limit.error)
+ assert.deepEqual(limit.strategy.trades,[])
+ assert.deepEqual(limit.strategy.openTrades.map(t=>[t.entry_price,t.size]),[[9,1]])
 })
 
 test('Resin renders custom OHLC series and bounded arrows with real coordinates',async()=>{
@@ -629,7 +648,7 @@ test('finite named selector domains use the actual binding value for higher and 
  assert.equal(l.execution,'passed',l.error);assert.deepEqual(values(l),[60,135,110])
 })
 
-test('magnified limit entry supports next-subbar opening fills and rejects ambiguous intrabar triggers',async()=>{
+test('magnified resting limit entry uses the causal end-of-leg model for opening and intrabar fills',async()=>{
  const t=1704067200000
  const source='//@version=6\nstrategy("Limit open only",use_bar_magnifier=true,calc_on_order_fills=true)\nif bar_index==0\n    strategy.entry("L",strategy.long,qty=1,limit=9)\nif strategy.position_size>0\n    strategy.exit("X","L",stop=strategy.position_avg_price-2,limit=strategy.position_avg_price+2)'
  const make=path=>{
@@ -639,17 +658,19 @@ test('magnified limit entry supports next-subbar opening fills and rejects ambig
  }
  const accepted=await run(source,make([[9,9,9,9],[9,11,9,11],[11,11,8,9],[9,10,9,10],[10,10,10,10]]))
  assert.equal(accepted.execution,'passed',accepted.error);assert.deepEqual(accepted.strategy.trades.map(x=>[x.entry_price,x.exit_price,x.profit]),[[9,11,2]])
- // Keep the two discriminating counterexamples as well as the original.
- // Removing the guard makes the original match PyneCore but produces a
- // retroactive/within-subbar execution disagreement on the deeper paths.
- for(const path of [
-  [[10,10,8,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]],
-  [[10,10,6,9],[9,12,9,11],[11,11,8,9],[9,10,9,10],[10,10,10,10]],
-  [[10,10,6,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]]
+ // Retain the original three discriminating paths. The pinned reference
+ // used a path leg as its resume subbar index; our causal oracle covers
+ // all nine fields separately, including mirrored and shifted paths.
+ for(const [path,exit] of [
+  [[[10,10,8,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]],7],
+  [[[10,10,6,9],[9,12,9,11],[11,11,8,9],[9,10,9,10],[10,10,10,10]],6],
+  [[[10,10,6,9],[9,9,7,7],[7,11,7,10],[10,10,10,10],[10,10,10,10]],6]
  ]){
-  const rejected=await run(source,make(path))
-  assert.equal(rejected.execution,'not run');assert.match(rejected.error,/intrabar limit trigger unverified/)
+  const r=await run(source,make(path))
+  assert.equal(r.execution,'passed',r.error);assert.deepEqual(r.strategy.trades.map(x=>[x.entry_price,x.exit_price,x.profit]),[[9,exit,exit-9]])
  }
+ const combined=await run(source.replace('qty=1,limit=9','qty=1,limit=9,stop=11'),make(Array.from({length:5},()=>[10,10,10,10])))
+ assert.equal(combined.execution,'not run');assert.match(combined.error,/stop-limit entry unverified/)
  const noFill=await run(source,make(Array.from({length:5},()=>[10,10,10,10])))
  assert.equal(noFill.execution,'passed',noFill.error);assert.equal(noFill.strategy.trades.length,0)
 })

@@ -10,14 +10,19 @@ export function resinChartResult(result){
  const sizes={tiny:9,small:10,normal:12,large:15,huge:18,auto:12}
  for(const [i,p] of (viz.plots??[]).entries()){
   if(p.display==='none')continue
-  if(!['line','histogram','columns','circles'].includes(p.style)||p.offset!==0||p.histbase!==0||p.trackprice||p.forceOverlay||!Number.isInteger(p.linewidth)||p.linewidth<1||p.linewidth>4||p.color!==null&&!color(p.color)||p.colors&&p.colors.some(c=>c!==null&&!color(c))){
+  const native=['line','linebr','histogram','columns','circles'],custom=['stepline','steplinebr','stepline_diamond','area','areabr','cross']
+  if(![...native,...custom].includes(p.style)||!Number.isInteger(p.offset)||Math.abs(p.offset)>2000||!finite(p.histbase)||p.forceOverlay||!Number.isInteger(p.linewidth)||p.linewidth<1||p.linewidth>4||p.color!==null&&!color(p.color)||p.colors&&(!Array.isArray(p.colors)||p.colors.length!==times.length||p.colors.some(c=>c!==null&&!color(c)))){
    warnings.add('Unsupported plot visual: '+p.title);continue
   }
   const src=result.plots[i]
   if(!src||src.points.length!==times.length){warnings.add('Missing plot values');continue}
-  const visual={size:p.linewidth,...(color(p.color)?{color:p.color}:{}),...(p.style==='line'?{}:{figure:p.style==='circles'?'circle':'bar'})}
+  const points=src.points.flatMap((v,j)=>{const k=j+p.offset;return k>=0&&k<times.length?[{...v,timestamp:times[k],...(p.colors?{color:p.colors[j]??null}:{})}]:[]})
+  if(p.offset!==0)warnings.add('Plot offset clipped to observed chart timestamps: '+p.title)
+  const useCustom=custom.includes(p.style),bar=['histogram','columns'].includes(p.style)
+  const visual={size:p.linewidth,...(useCustom?{color:'transparent'}:color(p.color)?{color:p.color}:{}),...(bar?{figure:'bar',baseValue:p.histbase}:p.style==='circles'?{figure:'circle'}:{})}
   index.set('plot:'+i,plots.length)
-  plots.push({title:src.title,visual,points:src.points.map((v,j)=>({...v,...(p.colors?{color:p.colors[j]??null}:{})}))})
+  plots.push({title:src.title,visual,points:useCustom?points.map(({color:_,...v})=>v):points})
+  if(useCustom||p.trackprice)drawings.push({kind:'plot-series',style:useCustom?p.style:null,points,base:p.histbase,width:p.linewidth,color:color(p.color)??'#2196F3',dynamic:!!p.colors,track:!!p.trackprice})
  }
  for(const [i,p] of (viz.hlines??[]).entries()){
   if(!times.length||!finite(p.price)||!['solid','dashed','dotted'].includes(p.linestyle)||p.color!==null&&!color(p.color)||!Number.isInteger(p.linewidth)||p.linewidth<1||p.linewidth>4){warnings.add('Unsupported hline visual');continue}

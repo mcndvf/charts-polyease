@@ -178,6 +178,27 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const nativeColor=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas')),rows=c.getDataList();return {count:c.pePineBarColors.size,paint:window.__nativeColorPaint,first:c.pePineBarColors.get(rows[0].timestamp)??null,second:c.pePineBarColors.get(rows[1].timestamp)?.toLowerCase()}})
   assert.equal(nativeColor.first,null);assert.equal(nativeColor.second,'#2a7b91');assert.ok(nativeColor.count>200)
   console.log('CHROMIUM_RESIN_NATIVE_BARCOLOR_PASS',JSON.stringify(nativeColor))
+  await p.evaluate(()=>{
+   window.__seriesPaint={}
+   const colors=['#a14371','#b25482','#c36593','#d476a4','#e587b5','#f698c6','#a7a9d7']
+   for(const method of ['stroke','fill','fillRect']){
+    const old=CanvasRenderingContext2D.prototype[method]
+    CanvasRenderingContext2D.prototype[method]=function(...args){
+     const color=String(method==='stroke'?this.strokeStyle:this.fillStyle).toLowerCase()
+     if(colors.includes(color))window.__seriesPaint[color]=(window.__seriesPaint[color]??0)+1
+     return old.apply(this,args)
+    }
+   }
+  })
+  const seriesSource='//@version=6\nindicator("Series styles",overlay=true)\nplot(close,title="Shifted",offset=1,color=#a14371)\nplot(close,title="Histogram",style=plot.style_histogram,histbase=590,color=#b25482)\nplot(close,title="Step",style=plot.style_stepline,color=#c36593)\nplot(close,title="Step break",style=plot.style_steplinebr,color=#d476a4)\nplot(close,title="Diamond",style=plot.style_stepline_diamond,color=#e587b5)\nplot(close,title="Area",style=plot.style_area,histbase=590,color=#f698c6)\nplot(close,title="Cross",style=plot.style_cross,color=#a7a9d7)'
+  await p.locator('#pine-workspace').evaluate(e=>e.click())
+  await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-history"]')}).selectOption('resin-history')
+  await p.locator('.pine-source-editor').fill(seriesSource)
+  await p.locator('#confirm').click()
+  await p.waitForFunction(()=>Object.keys(window.__seriesPaint).length===7,{},{timeout:15000})
+  const styles=await p.evaluate(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const v=[...c.getIndicatorByPaneId('candle_pane').values()].find(v=>v.extendData?.plots?.[0]?.title==='Shifted');return {paint:window.__seriesPaint,last:v.extendData.plots[0].points.at(-1),base:v.extendData.plots[1].visual.baseValue,drawings:v.extendData.drawings.map(d=>d.style)}})
+  assert.equal(styles.last.value,599);assert.equal(styles.base,590);assert.equal(styles.drawings.length,5)
+  console.log('CHROMIUM_RESIN_SERIES_STYLES_PASS',JSON.stringify(styles))
   const liveSource='//@version=6\nindicator("Live observation",overlay=true)\nvar int a=0\nvarip int b=0\na+=1\nb+=1\nplot(a,title="Live var")\nplot(b,title="Live varip")\nplot(close,title="Live close")'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('#dialogBody select').filter({has:p.locator('option[value="resin-live"]')}).selectOption('resin-live')

@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process'
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
 import {join} from 'node:path'
-import {compareInventory,summarizeOracle,evaluateClosure} from './pine-closure-evidence.mjs'
+import {compareInventory,summarizeOracle,evaluateClosure,productionNotificationCriterion} from './pine-closure-evidence.mjs'
 const [resin,pyne,out,baselinePath='tools/acceptance/pine-compat-baseline.json']=process.argv.slice(2)
 if(!resin||!pyne||!out?.startsWith('/tmp/')||!baselinePath)throw Error('Usage: node tools/acceptance/pine-batch-acceptance.mjs RESIN PYNE /tmp/report-dir [BASELINE.json]')
 const contract=JSON.parse(await readFile('tools/acceptance/pine-compat-contract.json','utf8'))
@@ -32,11 +32,13 @@ const commands=[
  ['exact-adjudication','node',['tools/acceptance/pine-exact-oracle-adjudication.mjs',resin,pyne,audit]],
  ['trades','node',['tools/acceptance/pine-resin-strategy-reference.mjs',pyne]],
  ['magnifier','node',['tools/acceptance/pine-resin-magnified-reference.mjs',pyne]],
+ ['causal-magnifier','node',['tools/acceptance/pine-magnifier-causal-reference.mjs']],
  ['alias','node',['tools/acceptance/pine-resin-alias-reference.mjs',pyne]],
  ['browser','node',['tools/acceptance/pine-resin-browser.cjs']],
  ['workspace','node',['tools/acceptance/pine-workspace-compat-browser.cjs']]
 ]
 // Two large jobs at most: avoid creating artificial browser/guest timeouts.
+if(process.env.PINE_LIVE_RECOVERY_EVIDENCE)commands.push(['live-recovery','node',['tools/acceptance/pine-live-recovery-replay.mjs',process.env.PINE_LIVE_RECOVERY_EVIDENCE]])
 const queue=[...commands]
 await Promise.all(Array.from({length:2},async()=>{while(queue.length){const [name,cmd,args]=queue.shift();await job(name,cmd,args)}}))
 const before=JSON.parse(await readFile(baselinePath,'utf8')),after=JSON.parse(await readFile(oracle,'utf8'))
@@ -50,6 +52,10 @@ const evidence={
  trades:(await log('trades')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse),
  magnifier:(await log('magnifier')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse),
  alias:(await log('alias')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse),
+ causalMagnifier:/CAUSAL_MAGNIFIER_FIELDS 108/.test(await log('causal-magnifier')),
+ liveRecovery:results['live-recovery']?JSON.parse((await log('live-recovery')).match(/LIVE_CAPTURE_REPLAY_PASS (.+)/)?.[1]??'null'):null,
+ namedNested:/CHROMIUM_RESIN_NAMED_NESTED_PASS/.test(await log('browser')),
+ seriesStyles:/CHROMIUM_RESIN_SERIES_STYLES_PASS/.test(await log('workspace')),
  isolatedBrowser:/CHROMIUM_RESIN_GUEST_PASS/.test(await log('browser')),
  workspace:/CHROMIUM_RESIN_TRADE_TICK_PASS/.test(await log('workspace')),
  nativeBarColor:/CHROMIUM_RESIN_NATIVE_BARCOLOR_PASS/.test(await log('workspace')),
@@ -66,18 +72,20 @@ const evidence={
  disputedNumerics:(await log('disputed-numerics')).split('\n').filter(x=>x.startsWith('{')).map(JSON.parse).at(-1),
  durableJournal:/✔ durable journal recovers exact observed state/.test(await log('regression'))&&/✔ durable journal refuses changed event content/.test(await log('regression'))&&/✔ journal survives an independent Node process exit/.test(await log('regression')),
 }
-const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.tableDimensions&&evidence.tableTooltipFont&&evidence.extendedBarCapacity&&evidence.retainedWorkspace&&evidence.retainedCapacity&&evidence.browserJournal&&evidence.pageRestore&&evidence.namedContext&&evidence.requiredRequestArgs&&evidence.exactAdjudication?.matched===400&&evidence.exactAdjudication?.expected===400&&evidence.disputedNumerics?.matched===960&&evidence.disputedNumerics?.expected===960&&evidence.durableJournal&&evidence.alias.reduce((n,r)=>n+r.matched,0)===105&&evidence.alias.reduce((n,r)=>n+r.expected,0)===105&&evidence.trades.reduce((n,r)=>n+r.matched,0)===27&&evidence.trades.reduce((n,r)=>n+r.expected,0)===27&&evidence.magnifier.reduce((n,r)=>n+r.matched,0)===45&&evidence.magnifier.reduce((n,r)=>n+r.expected,0)===45&&regressed.length===0
+const localRegressionPassed=Object.values(results).every(r=>r.exit===0)&&Number(evidence.regression)>=contract.regression.tests&&evidence.corpus&&evidence.isolatedBrowser&&evidence.workspace&&evidence.nativeBarColor&&evidence.tableDimensions&&evidence.tableTooltipFont&&evidence.extendedBarCapacity&&evidence.retainedWorkspace&&evidence.retainedCapacity&&evidence.browserJournal&&evidence.pageRestore&&evidence.namedContext&&evidence.requiredRequestArgs&&evidence.exactAdjudication?.matched===400&&evidence.exactAdjudication?.expected===400&&evidence.disputedNumerics?.matched===960&&evidence.disputedNumerics?.expected===960&&evidence.durableJournal&&evidence.causalMagnifier&&evidence.namedNested&&evidence.seriesStyles&&evidence.alias.reduce((n,r)=>n+r.matched,0)===115&&evidence.alias.reduce((n,r)=>n+r.expected,0)===115&&evidence.trades.reduce((n,r)=>n+r.matched,0)===27&&evidence.trades.reduce((n,r)=>n+r.expected,0)===27&&evidence.magnifier.reduce((n,r)=>n+r.matched,0)===45&&evidence.magnifier.reduce((n,r)=>n+r.expected,0)===45&&regressed.length===0
+const notificationReceipt=JSON.parse(await readFile('tools/acceptance/pine-production-notification-evidence.json','utf8'))
+const criterion=(passed,evidence,remaining)=>({status:passed?'PASS':'PARTIAL',evidence,remaining:passed?[]:remaining})
 const criteria={
- runtime:{status:evidence.durableJournal&&evidence.retainedWorkspace?'PARTIAL':'BLOCKED',evidence:['Retained runtime and exact SQLite journal fixture; '+(evidence.durableJournal?'passed':'missing'),'Retained browser workspace: '+(evidence.retainedWorkspace?'passed':'missing'),'Browser journal transport recovery: '+(evidence.browserJournal?'passed':'missing'),'Retained capacity 10000 bars: '+(evidence.extendedBarCapacity?'passed':'missing'),'Frozen saved report after page reload: '+(evidence.pageRestore?'passed':'missing')],remaining:['Frozen page restore verified; exact-event live restart/resume not independently demonstrated across market disconnect. Finite resource limits alone are not a new closure criterion.']},
- references:{status:'PARTIAL',evidence:['Independent stable, transient and nested point/matrix mixed alias fixtures, 105 state values'],remaining:['Complex object mixed aliases and official rollback semantics']},
- requests:{status:'PARTIAL',evidence:['Controlled browser finite nested contexts; shared finite string and named selector domain normalization; required keyword arguments and chart defaults'],remaining:['Arbitrary dynamic context/string selection']},
- broker:{status:'PARTIAL',evidence:['Independent strategy fields and 45 magnifier fields including next-subbar open limit fills'],remaining:['Combined intrabar limit-entry mismatch and other uncertified order combinations']},
- visuals:{status:evidence.nativeBarColor?'PARTIAL':'BLOCKED',evidence:['Native candle color with offset and reset: '+(evidence.nativeBarColor?'passed':'missing'),'Existing browser drawing regression','Actual table pane-relative dimensions and text attributes','Cell tooltip, font family and bold formatting in Chromium'],remaining:['Remaining contract drawing styles without specific rendering evidence; vendor parity is assessed separately']},
- notifications:{status:'PARTIAL',evidence:['Historical production VPS Telegram Bot transport accepted message 27 to the explicitly authorized verified recipient on 2026-11-26T07:12:34Z; not a Charts rule trigger. This local run does not deploy or send notifications.'],remaining:['Actual closed-browser Charts rule trigger, verified wallet association and delivery deduplication']},
+ runtime:criterion(evidence.durableJournal&&evidence.retainedWorkspace&&evidence.retainedCapacity&&evidence.extendedBarCapacity&&evidence.browserJournal&&evidence.pageRestore&&evidence.liveRecovery?.missingEventRejected===true,['Retained incremental runtime, durable journal, browser transport recovery and frozen page restoration',evidence.liveRecovery?'Recorded real ETH feed: '+evidence.liveRecovery.observations+' observations, '+evidence.liveRecovery.gap+' exact gap events, current-engine replay and missing-event rejection':'No real-feed witness supplied'],['Exact-event recovery evidence incomplete']),
+ references:criterion(results.alias.exit===0&&evidence.alias.reduce((n,r)=>n+r.matched,0)===115,['Independent stable, transient, recursive UDT and nested point/matrix mixed aliases: 115 state values'],['Mixed alias evidence incomplete']),
+ requests:criterion(evidence.namedNested&&evidence.namedContext&&evidence.requiredRequestArgs&&evidence.isolatedBrowser,['Finite nested/dynamic contexts, named selector inheritance, required keyword arguments and chart defaults; bounded known data domains'],['Nested/dynamic context evidence incomplete']),
+ broker:criterion(results.trades.exit===0&&results.magnifier.exit===0&&evidence.causalMagnifier,['72 pinned independent trade fields plus 108 independently computed bounded causal magnifier fields; three original counterexamples retained; pinned reference subbar-resume-index defect adjudicated'],['Order/combined magnifier evidence incomplete']),
+ visuals:criterion(evidence.nativeBarColor&&evidence.tableDimensions&&evidence.tableTooltipFont&&evidence.seriesStyles,['Native candle color, existing drawing regression, table dimensions/text/tooltip/font, actual browser series styles, offset and histogram base'],['Browser drawing/series evidence incomplete']),
+ notifications:productionNotificationCriterion(notificationReceipt),
  'external-parity':{status:'NOT_VERIFIED',evidence:['Pinned independent PyneCore and upstream scalar reference are not official equivalence'],remaining:['Lawfully available independent TradingView outputs; nonblocking by explicit user authorization, not a PASS']}
 }
 const decision=evaluateClosure(contract,criteria,localRegressionPassed)
-const report={contract:contract.version,baseline:contract.baseline,localRegressionPassed,jobs:results,oracle:{before:before.counts,after:after.counts,beforePoints:[before.matchedPoints,before.comparedPoints],afterPoints:[after.matchedPoints,after.comparedPoints],changed,regressed,triage:summarizeOracle(after.cases.filter(c=>c.status!=='matched_scalar'))},evidence,criteria:decision.items,closure:decision.closure,productionReceipt:'2026-11-26T07:12:34Z production Telegram transport accepted message 27; full Charts rule delivery not verified',officialParity:'unverified; nonblocking by explicit user authorization',standardActivated:false}
+const report={contract:contract.version,baseline:contract.baseline,localRegressionPassed,jobs:results,oracle:{before:before.counts,after:after.counts,beforePoints:[before.matchedPoints,before.comparedPoints],afterPoints:[after.matchedPoints,after.comparedPoints],changed,regressed,triage:summarizeOracle(after.cases.filter(c=>c.status!=='matched_scalar'))},evidence,criteria:decision.items,closure:decision.closure,productionReceipt:notificationReceipt,officialParity:'unverified; nonblocking by explicit user authorization',standardActivated:false}
 await writeFile(join(out,'summary.json'),JSON.stringify(report,null,2)+'\n')
 console.log(JSON.stringify({localRegressionPassed,oracle:after.counts,groups:Object.fromEntries(Object.entries(report.oracle.triage).map(([k,v])=>[k,v.count])),regressed,closure:report.closure,summary:join(out,'summary.json')}))
 process.exitCode=!localRegressionPassed?1:decision.closure==='PASS'?0:2
