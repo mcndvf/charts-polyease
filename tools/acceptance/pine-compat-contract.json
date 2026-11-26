@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "baseline": "bf51e45",
   "scope": [
     {"id":"runtime","criterion":"Continuous incremental state; checkpoint and exact-event recovery; explicit failure on unavailable events"},
@@ -8,10 +8,10 @@
     {"id":"broker","criterion":"Order types and combinations, including magnifier plus fill recalculation; compare all closed-trade fields"},
     {"id":"visuals","criterion":"Drawing and series styles in actual browser, including native barcolor"},
     {"id":"notifications","criterion":"Production server triggers and real Telegram receipt with browser closed and deduplication"},
-    {"id":"external-parity","criterion":"Lawfully available independent TradingView numeric and trade reference evidence; no claim of universal equivalence from a finite corpus"}
+    {"id":"external-parity","criterion":"Lawfully available independent TradingView numeric and trade reference evidence; no claim of universal equivalence from a finite corpus","blocking":false,"authorization":"User explicitly removed independent TradingView comparison as a blocker on 2026-11-26 UTC. Still report unverified; never count as PASS."}
   ],
   "regression": {"tests":461,"thirdPartyScripts":12,"independentIndicatorValues":128,"independentTradeFields":48,"independentAliasValues":10},
   "resinOracle": {"commit":"62268ab46629aefa6e71334b54d7446cf5803a54","cases":263,"reference":"pine2py or hand-edited, not TradingView ground truth","absoluteTolerance":0.000001,"relativeTolerance":0.00000001},
   "pynecoreCommit":"1942633baaab390ebbbb9625854c2e3b77e61189",
-  "closure":"All seven criteria must have evidence; unsupported, mismatched and unscored entries must not be counted as passing. No change of scope or promotion to standard repair protocol without complete closure."
+  "closure":"All six blocking criteria must have evidence; external-parity remains visible as nonblocking and unverified unless independently certified. Unsupported, mismatched and unscored entries must not be counted as passing. No further change of scope or promotion to standard repair protocol without complete closure."
 }

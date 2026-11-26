@@ -41,10 +41,12 @@ export function compareInventory(before,after,expectedCount){
 export function evaluateClosure(contract,criteria,localRegressionPassed){
  const ids=contract.scope.map(x=>x.id)
  if(new Set(ids).size!==ids.length||Object.keys(criteria).some(k=>!ids.includes(k)))throw Error('Unexpected closure criterion')
+ const waived=new Set(contract.scope.filter(c=>c.id==='external-parity'&&c.blocking===false&&typeof c.authorization==='string'&&c.authorization.trim()).map(c=>c.id))
+ if(contract.scope.some(c=>c.blocking===false&&!waived.has(c.id)))throw Error('Unapproved nonblocking criterion')
  const items=ids.map(id=>{
-  const c=criteria[id]
-  if(!c||!['PASS','PARTIAL','BLOCKED','NOT_VERIFIED'].includes(c.status)||!Array.isArray(c.evidence)||!c.evidence.length||c.status==='PASS'&&(!c.evidence.every(x=>typeof x==='string'&&x.trim())||c.remaining?.length))return {id,status:'NOT_VERIFIED',evidence:['No complete criterion evidence']}
-  return {id,...c}
+  const c=criteria[id],blocking=!waived.has(id)
+  if(!c||!['PASS','PARTIAL','BLOCKED','NOT_VERIFIED'].includes(c.status)||!Array.isArray(c.evidence)||!c.evidence.length||c.status==='PASS'&&(!c.evidence.every(x=>typeof x==='string'&&x.trim())||c.remaining?.length))return {id,blocking,status:'NOT_VERIFIED',evidence:['No complete criterion evidence']}
+  return {id,...c,blocking}
  })
- return {items,closure:localRegressionPassed&&items.every(x=>x.status==='PASS')?'PASS':'PARTIAL_OR_BLOCKED'}
+ return {items,closure:localRegressionPassed&&items.every(x=>!x.blocking||x.status==='PASS')?'PASS':'PARTIAL_OR_BLOCKED'}
 }

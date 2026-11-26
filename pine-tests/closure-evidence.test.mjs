@@ -17,3 +17,16 @@ test('local regressions cannot bypass the frozen complete-closure gate',()=>{
  assert.equal(evaluateClosure(contract,{runtime:passed,notifications:passed},false).closure,'PARTIAL_OR_BLOCKED')
  assert.equal(evaluateClosure(contract,{runtime:passed,notifications:passed},true).closure,'PASS')
 })
+
+test('explicit user-authorized external parity waiver remains unverified and cannot waive other blockers',()=>{
+ const passed={status:'PASS',evidence:['verified'],remaining:[]}
+ const contract={scope:[{id:'notifications'},{id:'external-parity',blocking:false,authorization:'User explicitly waived independent TradingView comparison as a blocker'}]}
+ const criteria={notifications:passed,'external-parity':{status:'NOT_VERIFIED',evidence:['No official independent outputs']}}
+ const result=evaluateClosure(contract,criteria,true)
+ assert.equal(result.closure,'PASS')
+ assert.equal(result.items[1].status,'NOT_VERIFIED')
+ assert.equal(result.items[1].blocking,false)
+ assert.equal(evaluateClosure(contract,{'external-parity':criteria['external-parity']},true).closure,'PARTIAL_OR_BLOCKED')
+ assert.equal(evaluateClosure(contract,criteria,false).closure,'PARTIAL_OR_BLOCKED')
+ assert.throws(()=>evaluateClosure({scope:[{id:'notifications',blocking:false,authorization:'not waived'}]}, {},true),/Unapproved/)
+})

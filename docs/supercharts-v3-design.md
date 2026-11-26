@@ -687,3 +687,11 @@ chart.point 对象以guest内WeakSet登记真实构造/复制实例，新增time
 基线b8388b8。仅在/tmp构建不发布的隔离候选，临时移除盘中限价保护以复现差异；构建后源文件恢复，正式Worker及撮合逻辑未变。固定原争议路径的独立PyneCore及候选结果均9入/7出/-2；新增两条区分路径（首子bar O/H/L/C=10/10/6/9，随后反弹或继续下跌），独立参考分别9入/11出/+2、9入/7出/-2，候选均9入/6出/-3。说明简单解除保护不能关闭原冲突，不依据单个匹配样本或收益选择语义。将两条反例纳入原拒绝测试，保留原开盘限价通过与未触价无成交断言。公开官方策略文档说明盘中限价及成交后重算，但没有这些具体合成路径的官方独立输出。TradingView现行条款限制用其服务开发竞争产品，未执行未经授权的平台测试、提取或数据收集。生产只读HEAD 6f46106、charts-accounts active，v3_rules/events/external_rules/external_queue/monitor_health均0，仍无真实送达证据。未部署、未发送消息。
 
 专项通过，npm test 483/483，零失败/跳过，日志/tmp/pe-pine-essential-conflict-regression.log。本轮只有测试及文档变更，无运行时代码变更；完整统一浏览器/参考库存验收未重复执行，上轮b8388b8的证据保留，不冒称本轮重新取得。完整状态PARTIAL / BLOCKED，原冻结合同不变；未启用通用规范，原V2用户修改保留。
+
+### 2026-11-26 UTC — 授权 Telegram 传输实测及独立对照非阻塞化
+
+基线 d0b3a61。用户明确授权向 @DegenCaesar 发送测试 Telegram，并取消 TradingView 独立对照的阻塞地位。验收合同版本2只将 external-parity 标为 nonblocking，保留 NOT_VERIFIED，不计为 PASS；其余六项验收门槛及263组参考库存保持不变。关闭判定专项验证了外部对照豁免不影响通知和其他门槛。
+
+生产 VPS 使用既有 PolyEase Bot 与已启用的收件渠道，先通过 Telegram getChat 核实为指定用户名的私聊，再单次调用 sendMessage。Telegram API 返回 ok=true、message_id=27、2026-11-26T07:12:34Z，收件 chat 与已核实身份一致。发送内容明确为单次传输测试，不是交易指令。此为真实 Bot 传输确认，不证明终端已读、Charts 规则触发或队列去重。只读匹配收件用户的现有已验证 signer/account 两种钱包地址，均无相应 Charts 钱包身份；生产 crypto monitor 开关仍未启用，规则/事件/外部队列为0。未代为绑定钱包、未伪造事件、未改变监控或行情授权配置、未部署、未向其他渠道发送。本轮通知状态 PARTIAL，剩余真实已授权 Charts 后台规则触发和送达去重；官方等价状态 NOT_VERIFIED / NONBLOCKING。原撮合反例等其他必要门槛未改变。原V2用户修改保留。
+
+本轮全量回归484/484，零失败/跳过，证据 /tmp/pe-pine-telegram-waiver-regression.log；完整统一参考/浏览器批次未重复执行。
