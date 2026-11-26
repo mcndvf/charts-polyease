@@ -127,3 +127,50 @@ test('Resin canonical native symbol preserves self-context identity for a namesp
  const r=await run('//@version=6\nindicator("Self")\nplot(request.security(syminfo.tickerid,"1",close))',JSON.stringify(d))
  assert.equal(r.execution,'passed',r.error);assert.deepEqual(values(r),rows.map(r=>r.close))
 })
+
+const observationFixture=()=>{
+ const start=1704067200000
+ const rows=[{timestamp:start,open:10,high:10,low:10,close:10,volume:1},{timestamp:start+60000,open:11,high:13,low:11,close:13,volume:3},{timestamp:start+120000,open:14,high:15,low:14,close:15,volume:2}]
+ const updates=[[1,0,11,11,1,false],[1,1000,12,12,2,false],[1,60000,13,13,3,true],[2,1000,14,14,1,false],[2,60000,15,15,2,true]].map(([i,offset,high,close,volume,confirmed])=>({timestamp:rows[i].timestamp,observedAt:rows[i].timestamp+offset,confirmed,open:rows[i].open,high,low:rows[i].open,close,volume}))
+ return {datasetId:'observed-fixture',source:'synthetic controlled revisions',symbol:'BTC',timeframe:'1',rows,updates}
+}
+const runObserved=(source,d=observationFixture())=>runResinHistory({source,dataset:JSON.stringify(d),mode:'resin-observed'})
+
+test('observed rollback preserves scalar varip, rolls ordinary state/TA/history back and commits only final revision',async()=>{
+ const source='//@version=6\nindicator("Rollback")\nvar int a=0\nvarip int b=0\nvarip int perbar=0\nif barstate.isnew\n    perbar:=0\na+=1\nb+=1\nperbar+=1\nplot(a)\nplot(b)\nplot(perbar)\nplot(barstate.isconfirmed?1:0)\nplot(barstate.isnew?1:0)\nplot(barstate.isrealtime?1:0)\nplot(ta.sma(close,2))\nplot(ta.ema(close,2))\nplot(nz(a[1]))'
+ const d=observationFixture(),r=await runObserved(source,d);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values.slice(0,7)),[[2,2,1,0,1,1,10.5],[2,3,2,0,0,1,11],[2,4,3,1,0,1,11.5],[3,5,1,0,1,1,13.5],[3,6,2,1,0,1,14]])
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' != '+b)
+ const ema=[10.5,11,11.5,11.5+2/3*2.5,11.5+2/3*3.5]
+ r.observedReplay.trace.forEach((t,i)=>{near(t.values[7],ema[i]);assert.equal(t.values[8],i<3?1:2)})
+ assert.equal(r.observedReplay.delivered,false)
+ const prefix={...d,rows:d.rows.slice(0,2),updates:d.updates.slice(0,2)}
+ prefix.rows[1]={...prefix.rows[1],high:12,close:12,volume:2}
+ const p=await runObserved(source,prefix);assert.equal(p.execution,'passed',p.error);assert.deepEqual(p.observedReplay.trace,r.observedReplay.trace.slice(0,2))
+})
+test('observed rollback restores ordinary array/object state, conditional drawings, and alert candidates',async()=>{
+ const source='//@version=6\nindicator("Objects",overlay=true)\ntype State\n    array<float> values\nvar State s=State.new(array.new_float())\ns.values.push(close)\nvar l=line.new(bar_index,low,bar_index,high)\nl.set_xy2(bar_index,close)\nif close!=12\n    label.new(bar_index,close,str.tostring(close))\nalert("once",alert.freq_once_per_bar)\nalert("all "+str.tostring(close),alert.freq_all)\nalert("close",alert.freq_once_per_bar_close)\nalertcondition(close>open,"Up","{{close}}")\nplot(s.values.size())'
+ const r=await runObserved(source);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.observedReplay.trace.map(t=>t.values[0]),[2,2,2,3,3])
+ assert.deepEqual(r.visuals.drawings.filter(d=>d.kind==='label').map(d=>d.state.text),['10','13','15'])
+ assert.equal(r.visuals.drawings.find(d=>d.kind==='line').state.y2,15)
+ assert.deepEqual(r.alertReplay.events.map(e=>[e.bar,e.message]),[[1,'once'],[1,'all 11'],[1,'all 12'],[1,'all 13'],[1,'close'],[1,'{{close}}'],[2,'once'],[2,'all 14'],[2,'all 15'],[2,'close'],[2,'{{close}}']])
+ assert.equal(r.alertReplay.mode,'observed_updates');assert.equal(r.alertReplay.delivered,false)
+})
+test('observed replay rejects missing confirmation, corrections, mismatched final bars and unsupported live strategy/context',async()=>{
+ const d=observationFixture(),source='//@version=6\nindicator("Observed")\nplot(close)'
+ for(const updates of [d.updates.slice(0,-2),d.updates.filter((u,i)=>i!==2),d.updates.map((u,i)=>i===1?{...u,volume:0}:u),d.updates.map((u,i)=>i===4?{...u,close:14}:u),d.updates.map((u,i)=>i===0?{...u,observedAt:Date.now()+60000}:u)]){
+  assert.equal((await runObserved(source,{...d,updates})).execution,'not run')
+ }
+ assert.equal((await run(source,JSON.stringify(d))).execution,'not run')
+ for(const code of ['//@version=6\nstrategy("No")\nplot(close)','//@version=6\nindicator("No")\nvarip array<float> a=array.new_float()\nplot(a.size())','//@version=6\nindicator("No")\nplot(request.security("BTC","1",close))'])assert.equal((await runObserved(code)).execution,'not run')
+})
+
+test('observed v5/v6 function-local varip and historical/realtime bar states remain distinct',async()=>{
+ for(const version of [5,6]){
+  const source='//@version='+version+'\nindicator("States")\nf() =>\n    var int normal=0\n    varip int intrabar=0\n    normal+=1\n    intrabar+=1\n    [normal,intrabar]\n[a,b]=f()\nplot(a)\nplot(b)\nplot(barstate.ishistory?1:0)\nplot(barstate.islast?1:0)\nplot(barstate.islastconfirmedhistory?1:0)\nplot(barstate.isfirst?1:0)'
+  const d=observationFixture(),r=await runObserved(source,d);assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.observedReplay.trace.map(t=>t.values),[[2,2,0,1,0,0],[2,3,0,1,0,0],[2,4,0,1,0,0],[3,5,0,1,0,0],[3,6,0,1,0,0]])
+  assert.deepEqual(r.plots.map(p=>p.points[0].value),[1,1,1,0,1,1])
+ }
+})

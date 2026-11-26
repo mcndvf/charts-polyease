@@ -24,7 +24,7 @@
 <meta name="twitter:image:alt" content="PolyEase Charts">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Pine v5/v6 Local Indicator & Strategy Research | PolyEase Charts", "description": "Run supported PineTS indicators and bounded strategies on local OHLCV files. Not full TradingView Pine compatibility.", "url": "https://chats.polyease.app/pine/", "inLanguage": "en", "isPartOf": {"@type": "WebSite", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}}</script><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/pine/style.css">
-  <script type="module" src="/pine/app.bundle.js?v=2b6dd1c0ac6b8d5354f9"></script>
+  <script type="module" src="/pine/app.bundle.js?v=d2778c2434b0d5dc74bd"></script>
 </head>
 <body>
   <main>
@@ -35,7 +35,7 @@
       <label for="dataset">Local OHLCV JSON</label>
       <input id="dataset" type="file" accept=".json,application/json" required>
       <p class="hint">Up to 2,000 bars and 512 KiB. Use the <a href="/pine/fixture.json" download>fixture file</a> as a template.</p>
-      <label for="mode">Mode</label><select id="mode"><option value="indicator">Indicator</option><option value="alert-replay">Historical Pine alert replay (offline)</option><option value="strategy">Strategy (strict verified subset)</option><option value="resin-history">Resin historical (candidate)</option><option value="advanced-strategy">Advanced native strategy (execution only, unverified)</option></select><label for="source">Pine source</label>
+      <label for="mode">Mode</label><select id="mode"><option value="indicator">Indicator</option><option value="alert-replay">Historical Pine alert replay (offline)</option><option value="strategy">Strategy (strict verified subset)</option><option value="resin-history">Resin historical (candidate)</option><option value="resin-observed">Resin recorded updates / rollback (candidate)</option><option value="advanced-strategy">Advanced native strategy (execution only, unverified)</option></select><label for="source">Pine source</label>
       <textarea id="source" rows="9" maxlength="16384" spellcheck="false" required></textarea>
       <div class="actions">
         <button id="submit" type="submit">Run script</button>

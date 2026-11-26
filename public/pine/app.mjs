@@ -17,7 +17,7 @@ if(!localPineOrigin()){
 editor.value = fixtureScript
 const sampleStrategy='//@version=6\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
 const sampleAlert='//@version=6\nindicator("Alert fixture")\nalertcondition(close > open, "Up", "Up candle")\nplot(close)'
-byId('mode').onchange=()=>{editor.maxLength=byId('mode').value==='resin-history'?65536:16384;editor.value=['strategy','advanced-strategy'].includes(byId('mode').value)?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
+byId('mode').onchange=()=>{editor.maxLength=['resin-history','resin-observed'].includes(byId('mode').value)?65536:16384;editor.value=['strategy','advanced-strategy'].includes(byId('mode').value)?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
 
 async function run(fixture) {
   byId('submit').disabled = true
@@ -57,14 +57,15 @@ async function run(fixture) {
     } else if (!fixture) {
       byId('numerical').textContent = uiText('Unverified for this script')
     }
-    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?'historical replay only; no delivery':'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
+    lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?(result.observedReplay?'recorded updates only; no delivery':'historical replay only; no delivery'):'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
     if (result.execution === 'passed') {
       const lines = [
         uiFormat`Dataset: ${result.data.datasetId} · ${result.data.source}`,
         uiFormat`Symbol: ${result.data.symbol} · Pine timeframe: ${result.data.timeframe} · ${result.data.rows} bars`,
         `SHA-256: ${result.data.sha256}`,
       ]
-      if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+uiText(' historical events; no delivery');lines.push('',JSON.stringify(result.alertReplay,null,2))}
+      if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+(result.observedReplay?' recorded update events; no delivery':uiText(' historical events; no delivery'));lines.push('',JSON.stringify(result.alertReplay,null,2))}
+      if(result.observedReplay)lines.push('', 'Recorded update trace (not live delivery):', JSON.stringify(result.observedReplay,null,2))
       if(result.engine)lines.push('Engine: '+result.engine, ...((result.limitations??[]).map(x=>'• '+x)))
       if(result.visuals)lines.push('', 'Raw visual metadata (not rendered):',JSON.stringify(result.visuals,null,2))
       if(result.strategy){byId('fills').textContent=result.compatibility==='resin_historical_execution_only'?uiText('Unverified'):result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText(localPineOrigin()?'PineTS simulated fills; external parity unverified':'独立市价策略模拟成交；外部等价未验证');lines.push('',JSON.stringify(result.strategy,null,2));}

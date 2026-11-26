@@ -2,15 +2,19 @@
 // The only interface to the guest is a JSON input string and JSON output string.
 import {newQuickJSWASMModuleFromVariant} from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-browser-release-sync'
+import {observedUpdates} from './observed-updates.mjs'
 import {parseMitDataset} from './mit-dataset.mjs'
 const MAX_OUTPUT=4*1024*1024
 const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000}
 export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestSource=typeof __RESIN_GUEST__==='string'?__RESIN_GUEST__:null){
  let rt,ctx
  try{
-  if(mode!=='resin-history'||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
-  const input=parseMitDataset(dataset,{allowSameSymbolContexts:true}),interval=frames[input.identity.timeframe]
-  if(input.candles.some(r=>r.openTime+interval>Date.now())||input.contexts.some(c=>c.candles.some(r=>r.openTime+c.interval>Date.now())))throw Error('Resin history requires elapsed base candles only')
+  if(!['resin-history','resin-observed'].includes(mode)||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
+  const input=parseMitDataset(dataset,{allowSameSymbolContexts:true,allowObservedUpdates:mode==='resin-observed'}),interval=frames[input.identity.timeframe],now=Date.now(),updates=JSON.parse(dataset).updates
+  const replay=mode==='resin-observed'
+  if(replay)observedUpdates(updates,input.candles,interval,now)
+  else if(updates!==undefined||input.candles.some(r=>r.openTime+interval>now))throw Error('Resin history requires elapsed base candles only')
+  if(input.contexts.some(c=>c.candles.some(r=>r.openTime+c.interval>now)))throw Error('Resin context requires elapsed candles')
   const q=await newQuickJSWASMModuleFromVariant(variant)
   rt=q.newRuntime();rt.setMemoryLimit(96*1024*1024);rt.setMaxStackSize(1024*1024)
   const deadline=Date.now()+4000;rt.setInterruptHandler(()=>Date.now()>deadline)
@@ -21,7 +25,7 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
    const value=ctx.dump(r.value);r.value.dispose();return value
   }
   run(guestSource)
-  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:input.libraries,contexts:input.contexts}
+  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:input.libraries,contexts:input.contexts,...(replay?{updates,now}:{})}
   // Input is quoted as data, never concatenated as executable source.
   const raw=run('globalThis.__peResinRun(JSON.parse('+JSON.stringify(JSON.stringify(request))+'))')
   if(typeof raw!=='string'||raw.length>MAX_OUTPUT)throw Error('Resin output limit')
@@ -30,11 +34,15 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
   if(out.compatibility!=='resin_historical_execution_only'||out.externalParity!=='unverified')throw Error('Invalid Resin result identity')
   if(out.alertReplay){
    const replay=out.alertReplay,events=replay.events
-   if(replay.mode!=='historical_close_only'||replay.delivered!==false||!Array.isArray(events)||events.length>4096||events.some((e,i)=>!['alert','alertcondition'].includes(e.kind)||!Number.isInteger(e.bar)||e.bar<0||e.bar>=input.candles.length||i&&e.bar<events[i-1].bar||e.timestamp!==input.candles[e.bar].openTime||typeof e.message!=='string'||e.message.length>4096||!Number.isInteger(e.line)||e.line<1||!Number.isInteger(e.column)||e.column<0||e.kind==='alert'&&(!['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(e.frequency)||e.title!==null)||e.kind==='alertcondition'&&(e.frequency!==null||typeof e.title!=='string'||e.title.length>120)))throw Error('Invalid historical alert replay')
+   if(!['historical_close_only','observed_updates'].includes(replay.mode)||replay.delivered!==false||!Array.isArray(events)||events.length>4096||events.some((e,i)=>!['alert','alertcondition'].includes(e.kind)||!Number.isInteger(e.bar)||e.bar<0||e.bar>=input.candles.length||i&&e.bar<events[i-1].bar||e.timestamp!==input.candles[e.bar].openTime||typeof e.message!=='string'||e.message.length>4096||!Number.isInteger(e.line)||e.line<1||!Number.isInteger(e.column)||e.column<0||e.kind==='alert'&&(!['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(e.frequency)||e.title!==null)||e.kind==='alertcondition'&&(e.frequency!==null||typeof e.title!=='string'||e.title.length>120)))throw Error('Invalid historical alert replay')
    // Distinguish the bar's open timestamp from when its historical close
    // became observable. Never claim an intrabar delivery timestamp.
-   for(const e of events)e.observedAt=e.timestamp+interval
+   for(const e of events){if(replay.mode==='historical_close_only')e.observedAt=e.timestamp+interval;else if(!updates?.some(u=>u.timestamp===e.timestamp&&u.observedAt===e.observedAt))throw Error('Unknown alert observation')}
   }
+  if(replay){
+   const trace=out.observedReplay?.trace
+   if(out.observedReplay?.mode!=='recorded_updates'||out.observedReplay.delivered!==false||!Array.isArray(trace)||trace.length!==updates.length||trace.some((v,i)=>v.observedAt!==updates[i].observedAt||v.confirmed!==updates[i].confirmed||input.candles[v.bar]?.openTime!==updates[i].timestamp||!Array.isArray(v.values)||v.values.length!==out.plots.length||v.values.some(n=>n!==null&&!Number.isFinite(n))))throw Error('Invalid observed replay trace')
+  }else if(out.observedReplay)throw Error('Unexpected observed replay')
   parsed()
   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))),b=>b.toString(16).padStart(2,'0')).join('')
   return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256,rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}

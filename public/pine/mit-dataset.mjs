@@ -1,8 +1,9 @@
 import {validPineLibraries} from './libraries.mjs'
 const frames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
-export function parseMitDataset(text,{allowSameSymbolContexts=false}={}){
+export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false}={}){
  if(typeof text!=='string'||text.length>524288||new TextEncoder().encode(text).length>524288)throw Error('OHLCV file exceeds 512 KiB')
- const d=JSON.parse(text),{datasetId,source,symbol,timeframe,rows,tickSize,contexts,libraries=[]}=d??{}
+ const d=JSON.parse(text);if(d?.updates!==undefined&&!allowObservedUpdates)throw Error('Recorded updates require observed replay mode')
+ const {datasetId,source,symbol,timeframe,rows,tickSize,contexts,libraries=[]}=d??{}
  if(!validPineLibraries(libraries))throw Error('Invalid Pine library source pack')
  for(const v of [datasetId,source,symbol])if(typeof v!=='string'||v.length>120||!v.trim()||/[\u0000-\u001f\u007f]/.test(v))throw Error('Invalid dataset identity')
  if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>2000)throw Error('Invalid timeframe or row count')

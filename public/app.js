@@ -2030,7 +2030,7 @@ $('indicator-catalog').textContent=guideText('center');$('indicator-quick-label'
 $('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
- if(!charts.includes(m)||m.pineJobs?.get(key)!==signature)return
+ if(!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  try{await runPanePine(m,pane,setting,false)}catch(e){if(charts.includes(m)){m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
 })
 const pineContextCache=new WeakMap()
@@ -2113,6 +2113,12 @@ $('pine-workspace').onclick=()=>{
   const next=[...(pane.pine??[]).filter(p=>p.name!==setting.name&&p.name!==saved.value),setting]
   if(next.length>8){notice(uiText('每图最多8个脚本'),true);return}
   try{workspaceJSON({...state,panes:state.panes.map(p=>p===pane?{...p,pine:next}:p)})}catch(e){notice(e.message,true);return}
+  // A queued run of the previous definition must not supersede a newly saved script.
+  for(const replaced of new Set([setting.name,saved.value].filter(Boolean))){
+   const key=m.pineKey?m.pineKey+':'+replaced:null
+   if(key){m.pineJobs?.delete(key);pineQueue.cancel(key)}
+   m.pineRuns?.delete(replaced)
+  }
   pane.pine=next;persist();if(connected&&setting.auto){try{for(const spec of pineSpecs(pane,setting))void getHistory(spec).then(()=>queuePine(m,pane)).catch(()=>{});subscriptions()}catch(e){notice(e.message,true)}}
   if(action.value==='save'){if(setting.auto)queuePine(m,pane);notice(uiText('Pine 已保存'));return}
   $('pine-workspace').disabled=true;notice(uiText('Pine 隔离执行中'))
