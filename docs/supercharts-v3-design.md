@@ -435,3 +435,7 @@ Mac mini 实际采集日志48个有效收盘采集样本，含首次启动 p95=3
 只读核查166个首次收盘后10秒内采集样本，2个后来有修订（BTC/HYPE，首次781/677ms）；这表明极早采集存在修订风险，不能证明所有修订均由采集时机造成。bcf64f5 增加可配置的0–5秒收盘稳定等待，Mac私有采集CLI使用3秒，保留原请求配额、2秒轮询、实际可用时间与不可变归档。不声称交易所最终确认。Mac及VPS独立候选均359/359通过，专项9/9；Mac私有采集器已实际加载（runs=3），WebSocket重新连接。真实只读探针在收盘后约1.25/3.12/5.12/8.15秒获取4资产共16次，OHLCV及成交笔数一致；第一轮新采集4.826–4.832秒，随后下一分钟重叠获取约64.826–64.859秒，四资产OHLCV均一致。仅一个收盘批次，尚不能证明修订率改善或最终数据无修订。
 
 第二轮真实私有后台Pine规则使用独立临时SQLite、3根连续已收盘无冲突窗口、受控close>0条件、一次/根。4资产均在6.517–6.601秒完成事件提交，p95=6.601秒；采集可用至提交1.677–1.775秒，重复0、外部队列0、缺失0。稳定等待期间仍正确拒绝过期数据。原100/500根窗口中已有历史冲突不删除、不回填；长期持续性、公网容量/权限、任意复杂Pine完整等价、真实Telegram和正式发布未关闭。生产仍51865a6、相关服务active。证据 /tmp/charts-close-stability-observation.log、/tmp/charts-settled-pine-acceptance.log、/tmp/charts-close-settle-regression.log、VPS /tmp/charts-settle-candidate-test.log。PARTIAL PASS，原阈值不变。
+
+### 2026-11-25 — 正式发布与外部送达状态
+
+用户明确要求完成发布及真实送达验收。本轮 VPS 正常 fast-forward 从51865a6切换至已经在Mac/VPS独立环境各359/359通过的bcf64f5（bcf64f50c8bafeb09008fa3e58f79fca878a6d34），charts-accounts.service重启成功、active。Mac公网请求首页、/pine/、/v3/均HTTP200，公网/account/pine-mit-runner.js SHA256=75dc5e6de16b3cedd2f3fb88793418999bdd9ef1effefa0f6e6f8a37026f57bd，与发布包一致。一次组合验证调用被执行工具拦截；公开页面及发布包内容经独立公开HTTP读取核实。未改变公网行情开关或数据权利门。真实Charts→Telegram送达未完成：此前用户确认收到过PolyEase普通测试消息，但没有可核对的当前测试收件钱包及独立Charts规则授权，当前已登录浏览器上下文也不可用；不冒用已有渠道、不写入虚假通知记录。正式发布通过；真实送达未验收，保持原标准。
