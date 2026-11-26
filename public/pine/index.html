@@ -23,41 +23,49 @@
 <meta name="twitter:image" content="https://chats.polyease.app/seo/social.png">
 <meta name="twitter:image:alt" content="PolyEase Charts">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Pine v5/v6 Local Indicator & Strategy Research | PolyEase Charts", "description": "Run supported PineTS indicators and bounded strategies on local OHLCV files. Not full TradingView Pine compatibility.", "url": "https://chats.polyease.app/pine/", "inLanguage": "en", "isPartOf": {"@type": "WebSite", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}}</script><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/pine/style.css">
-  <script type="module" src="/pine/app.bundle.js?v=ed7b3a2ac86743532cae"></script>
+  <link rel="stylesheet" href="/research/page-ui.css?v=1">
+  <link rel="stylesheet" href="/pine/style.css?v=beginner-1">
+  <script type="module" src="/pine/app.bundle.js?v=3ebf9b10ef6ca3fe7b1a"></script>
 </head>
-<body>
+<body data-research="pine">
+  <header><a class="research-brand" href="/"><img src="/icon.svg" alt="">PolyEase Charts</a><a class="research-back" href="/" data-copy="back">返回图表</a><button type="button" id="pine-theme">☀</button></header>
   <main>
-    <h1>Pine Indicator / Strategy Migration</h1>
-    <p id="pine-mode-note">Run a Pine v5 or v6 indicator or bounded long/short strategy with PineTS 0.13.1 on a local OHLCV file. The Worker runs offline and terminates after five seconds.</p>
-
+    <div class="pine-intro"><span class="pine-eyebrow" data-copy="eyebrow">自定义指标与策略</span><h1 data-copy="title">Pine 脚本实验室</h1>
+    <p id="pine-mode-note" data-copy="intro">Pine 是一种编写图表指标、交易条件和策略的语言。无需编程经验，先运行一个示例，再尝试自己的脚本。</p>
+    <div class="pine-steps"><div><b>1</b><span data-copy="step1">选一个示例或粘贴脚本</span></div><div><b>2</b><span data-copy="step2">使用示例行情，点击运行</span></div><div><b>3</b><span data-copy="step3">查看数值、模拟成交或提醒结果</span></div></div>
+    <p class="pine-help" data-copy="chartTip">想把指标直接放到 BTC 等实时图表上？返回主图表，连接行情后点击 Pine，不需要上传行情文件。</p><a href="/" class="research-primary" data-copy="openChart">前往主图表</a></div>
     <form id="run">
-      <label for="dataset">Local OHLCV JSON</label>
-      <input id="dataset" type="file" accept=".json,application/json" required>
-      <p class="hint">Up to 2,000 bars and 512 KiB. Use the <a href="/pine/fixture.json" download>fixture file</a> as a template.</p>
-      <label for="mode">Mode</label><select id="mode"><option value="indicator">Indicator</option><option value="alert-replay">Historical Pine alert replay (offline)</option><option value="strategy">Strategy (strict verified subset)</option><option value="resin-history">Resin historical (candidate)</option><option value="resin-observed">Resin recorded updates / rollback (candidate)</option><option value="advanced-strategy">Advanced native strategy (execution only, unverified)</option></select><label for="source">Pine source</label>
-      <textarea id="source" rows="9" maxlength="16384" spellcheck="false" required></textarea>
-      <div class="actions">
-        <button id="submit" type="submit">Run script</button>
-        <button id="verify" type="button">Verify SMA/RSI fixture</button>
-        <button id="verify-extended" type="button">Verify 10 indicator series</button>
-      </div>
-      <p id="status" role="status"></p>
+      <h2 data-copy="choose">1 · 选择脚本</h2>
+      <p class="pine-help" data-copy="chooseHelp">点击示例会填入可以运行的代码。已有 TradingView 脚本？复制有使用权的完整 Pine 源码，粘贴到下方。</p>
+      <div class="pine-example-grid" id="pine-examples"></div>
+      <label for="source" data-copy="source">脚本代码（可编辑）</label>
+      <textarea id="source" rows="8" maxlength="16384" spellcheck="false" autocapitalize="off" required></textarea>
+      <label for="mode" data-copy="mode">你想做什么？</label>
+      <select id="mode"><option value="indicator">普通指标</option><option value="strategy">策略回测（基础）</option><option value="alert-replay">历史提醒回放</option><option value="resin-history">复杂脚本与绘图（Resin）</option><option value="advanced-strategy">策略回测（高级订单）</option><option value="resin-observed">已记录行情逐次回放（Resin）</option></select><p id="pine-mode-help" class="pine-help"></p>
+      <h2 data-copy="data">2 · 行情与运行</h2>
+      <div class="pine-data-choice"><label><input type="radio" name="pine-data" value="sample" checked><span data-copy="sampleData">使用示例行情（推荐首次试用）</span></label><label><input type="radio" name="pine-data" value="file"><span data-copy="ownData">导入自己的历史行情</span></label></div>
+      <p id="pine-data-hint" class="pine-help" data-copy="synthetic">示例是 8 根虚构 K 线，仅用于学习，并非真实市场。</p>
+      <div id="pine-upload" hidden><label for="dataset" data-copy="upload">选择历史行情 JSON 文件</label><input id="dataset" type="file" accept=".json,application/json"><p class="pine-help"><span data-copy="format">文件最多 512 KiB，需包含价格和时间；可参考：</span> <a href="/pine/fixture.json" download data-copy="template">下载数据格式示例</a></p></div>
+      <div class="actions"><button id="submit" class="primary" type="submit" data-copy="run">运行脚本</button></div>
+      <p id="status" role="status" aria-live="polite"></p>
     </form>
-
     <section aria-labelledby="results">
-      <h2 id="results">Results</h2>
-      <dl>
-        <dt>Parse</dt><dd id="parse">Not run</dd>
-        <dt>Execution</dt><dd id="execution">Not run</dd>
-        <dt>Indicator numerical verification</dt><dd id="numerical">Not run</dd>
-        <dt>Alerts</dt><dd id="alerts">Unverified</dd>
-        <dt>Strategy fills</dt><dd id="fills">Unverified</dd>
-      </dl>
-      <pre id="output" hidden></pre>
-      <button id="download" type="button" hidden>Download results JSON</button>
+      <h2 id="results" data-copy="results">3 · 查看结果</h2>
+      <div id="pine-result-overview"><p class="pine-help" data-copy="empty">运行之后，这里会显示实际计算结果。你可以修改脚本，再运行一次。</p></div>
+      <details id="pine-error" hidden><summary data-copy="error">查看原始错误</summary><pre id="pine-error-text"></pre></details>
+      <details id="pine-technical"><summary data-copy="technical">高级：计算证据与兼容性详情</summary>
+        <dl><dt data-copy="parse">脚本解析</dt><dd id="parse">Not run</dd><dt data-copy="execution">脚本执行</dt><dd id="execution">Not run</dd><dt data-copy="numerical">数值验证</dt><dd id="numerical">Not run</dd><dt data-copy="alerts">提醒事件</dt><dd id="alerts">Unverified</dd><dt data-copy="fills">策略成交</dt><dd id="fills">Unverified</dd></dl><pre id="output" hidden></pre>
+        <div class="actions"><button id="verify" type="button" data-copy="verify">验证 SMA / RSI 示例</button><button id="verify-extended" type="button" data-copy="verifyExtended">验证 10 种指标</button></div><p class="pine-help" data-copy="verifyHelp">使用固定示例验证数值，不会修改编辑器，也不表示你的任意脚本已通过验证。</p>
+      </details>
+      <button id="download" type="button" hidden data-copy="download">下载完整结果 JSON</button>
     </section>
-    <footer id="pine-engine-note">PineTS is licensed under <a href="/pine/PineTS-LICENSE">AGPL-3.0-only</a>. Strategy results use PineTS bounded broker emulator, not verified TradingView parity. Supports long/short, literal fixed quantity, initial capital and percentage commission. Single literal limit or stop entry or exit supported for one trade. Market-only slippage supports integer ticks when the local dataset declares tickSize and prices align to its grid. Single market-entry bracket with explicit bar_index activation and literal stop/limit is supported only if OHLC determines the exit unambiguously. A single explicit stop-limit entry with later market close is supported when its OHLC sequence is unambiguous. Explicit single-entry market strategies support successive partial closes by literal quantity or percentage of remaining position, with final full close and independently verified fills and fees. Read-only strategy.position_size can be used in dynamic conditions. Repeated SMA crossover market trades have been verified on a deterministic multi-cycle fixture. Strategy candles must have elapsed. Conditional-order slippage, custom timing and real orders are excluded. Historical alert replay supports native alertcondition() and alert() with PineTS all-bar mode on elapsed continuous local bars. It does not send messages or establish realtime TradingView parity. Advanced native strategy mode accepts broader dynamic scripts, including pyramiding, dynamic quantities, order/cancel/close_all and reversal. Execution and accounting reconciliation are not TradingView parity. Literal market-only process_orders_on_close and immediately are supported in advanced execution mode; mixed conditional orders, OCA, FX, risk rules, custom intrabar recalculation and external data remain unsupported. Pine compatibility is partial.</footer>
+    <section class="pine-faq"><h2 data-copy="faq">常见问题</h2>
+      <details><summary data-copy="faq1">我不会写代码，可以用吗？</summary><p data-copy="answer1">可以。先选均线或 RSI 示例运行；代码里的数字是计算周期，可以试着改变数字，比较结果。主图表还有无需代码的内置指标库。</p></details>
+      <details><summary data-copy="faq2">如何导入已有 TradingView 脚本？</summary><p data-copy="answer2">在有权查看源码的 Pine 编辑器中复制完整代码（含版本声明），粘贴到这里并选择对应运行方式。若要叠加在行情图上，请在主图表 Pine 编辑器中使用。不是所有脚本都兼容。</p></details>
+      <details><summary data-copy="faq3">策略和提醒会自动下单或发 Telegram 吗？</summary><p data-copy="answer3">不会。本页只计算历史数据和模拟结果；历史提醒不会发消息。实际后台提醒需要在智能扫描中创建并启用支持的规则，绑定 Telegram。</p><a href="/v3/#monitorTitle" data-copy="monitor">前往后台提醒</a></details>
+      <details><summary data-copy="faq4">为什么有些脚本运行失败？</summary><p data-copy="answer4">可能是代码不完整、运行方式错误、缺少所需行情或语法尚未支持。查看错误详情，按提示修正。复杂脚本可尝试 Resin 历史模式，但不能保证兼容。</p></details>
+      <details><summary data-copy="limits">技术范围和限制</summary><p id="pine-engine-note" data-copy="limitText">支持有界 Pine v5/v6 脚本、策略模拟和历史提醒。单组最多 2,000 根 K 线，总输入 512 KiB，隔离计算 5 秒截止。不同模式支持范围不同，不宣称与 TradingView 完全一致。历史数据文件和源码在浏览器内计算。</p></details>
+    </section>
   </main>
 </body>
 </html>

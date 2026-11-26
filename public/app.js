@@ -1,3 +1,4 @@
+import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
 import {pineTableTooltipAt} from './pine/drawings.mjs'
 import {chartSample} from './chart-style-preview.mjs'
@@ -2251,21 +2252,49 @@ async function runPanePine(m,pane,setting,manual){
  m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
  if(manual)notice(uiText('Pine 执行通过 · ')+execution.input.count+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
 }
+$('pine-workspace').textContent=pineText('Pine 自定义指标','Pine 自訂指標','Pine scripts')
+$('pine-workspace').title=pineText('自定义指标、策略与历史提醒脚本','自訂指標、策略與歷史提醒腳本','Custom indicators, strategies and historical alerts')
 const pineSample='//@version=6\nindicator("Workspace SMA")\nplot(ta.sma(close, 20))'
 $('pine-workspace').onclick=()=>{
  const m=charts[active],pane=state.panes[active];if(m.chart.observed)return
  const wrap=document.createElement('div'),saved=document.createElement('select'),name=document.createElement('input'),source=document.createElement('textarea'),mode=document.createElement('select'),placement=document.createElement('select'),input=document.createElement('select'),tick=document.createElement('input'),action=document.createElement('select'),auto=document.createElement('input'),libraries=document.createElement('textarea')
  libraries.rows=3;libraries.maxLength=40000;libraries.placeholder='Pine library source pack JSON';libraries.setAttribute('aria-label','Pine library source pack (JSON)')
  saved.add(new Option(uiText('新脚本'),''));for(const p of pane.pine??[])saved.add(new Option(p.name,p.name))
- for(const v of PINE_MODES){const option=new Option(v==='resin-live'?'Resin · 实时观测（非完整 Tick / 无通知）':v==='resin-tick'?'Resin · 实时成交 Tick（有界记录 / 无通知）':v,v);mode.add(option)}
+ for(const v of PINE_MODES)mode.add(new Option(pineModeLabel(v),v))
  for(const [v,t] of [['main',uiText('主图')],['separate',uiText('独立子面板')]])placement.add(new Option(t,v))
  for(const [v,t] of [['raw',uiText('原始 OHLCV')],['displayed',uiText('显示 OHLCV')]])input.add(new Option(t,v))
  for(const [v,t] of [['run',uiText('保存并运行')],['save',uiText('仅保存')],['remove',uiText('移除已保存脚本')],['report',uiText('查看最近执行报告')]])action.add(new Option(t,v))
- auto.type='checkbox';mode.onchange=()=>{source.maxLength=['resin-history','resin-live','resin-tick'].includes(mode.value)?65536:16384;auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false};name.maxLength=64;source.maxLength=16384;source.rows=9;source.classList.add('pine-source-editor');source.spellcheck=false;source.autocapitalize='off';source.style.width='100%';tick.type='number';tick.step='any'
- function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);name.value=p?.name??'Workspace SMA';source.value=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
- saved.onchange=load;load()
- for(const [label,node] of [[uiText('已保存脚本'),saved],[uiText('操作'),action],[uiText('名称'),name],[uiText('执行模式'),mode],[uiText('绘图位置'),placement],[uiText('输入数据'),input],[uiText('显式 tickSize（可空）'),tick],[uiText('指标实时自动运行（包含形成中蜡烛）'),auto],[uiText('Pine v5/v6 源码'),source],[uiText('Pine 库源码包（JSON，可空）'),libraries]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
- const note=document.createElement('p');note.textContent=localPineOrigin()?uiText('仅限本机服务，沿用隔离 Worker、5秒截止、最多2000根连续蜡烛；自动指标可使用形成中蜡烛，手动执行和策略使用已结束蜡烛；策略仅本地模拟，结果冻结且不自动交易。仅支持现有执行器范围。'):uiText('公网支持 Pine v5/v6 的有界指标、绘图、策略模拟及历史提醒回放。支持本平台已知市场的有限跨市场行情、用户提供的库源码包及高级订单子集。并非完整 TradingView 兼容；每组最多2000根蜡烛、总输入512 KiB、5秒截止，不发送订单或通知。');wrap.append(note)
+ const t=pineText,modeHelp=document.createElement('p');modeHelp.className='pine-help'
+ wrap.className='pine-beginner'
+ auto.type='checkbox';mode.onchange=()=>{source.maxLength=['resin-history','resin-live','resin-tick'].includes(mode.value)?65536:16384;auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false;modeHelp.textContent=pineModeHelp(mode.value)};name.maxLength=64;source.maxLength=16384;source.rows=9;source.classList.add('pine-source-editor');source.spellcheck=false;source.autocapitalize='off';source.style.width='100%';tick.type='number';tick.step='any'
+ let loadedSource=''
+ function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
+ saved.onchange=()=>{if(source.value!==loadedSource&&!confirm(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))){saved.value=previousSaved;return}load();previousSaved=saved.value};let previousSaved=saved.value;load()
+ const help=(value)=>{const p=document.createElement('p');p.className='pine-help';p.textContent=value;return p}
+ const field=(label,node,parent=wrap)=>{const l=document.createElement('label');l.append(label+' ',node);parent.append(l);return l}
+ const heading=(value)=>{const h=document.createElement('h3');h.textContent=value;wrap.append(h)}
+ wrap.append(help(t('Pine 用代码计算自己的图表指标。先试一个示例，或粘贴已有脚本；直接使用当前图表行情，无需导入文件。','Pine 用程式碼計算自己的圖表指標。先試一個範例，或貼上已有腳本；直接使用目前圖表行情，無需匯入檔案。','Pine lets you calculate custom chart indicators. Try an example or paste your own code. Uses the current chart’s prices; no file upload.')))
+ field(t('已保存脚本','已儲存腳本','Saved scripts'),saved)
+ field(t('操作','操作','Action'),action)
+ heading(t('1 · 选一个示例，或粘贴代码','1 · 選一個範例，或貼上程式碼','1 · Choose an example or paste code'))
+ const examples=document.createElement('div');examples.className='pine-example-grid'
+ for(const e of pineExamples(true)){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=()=>{if(source.value!==loadedSource&&!confirm(t('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your edited script?')))return;if(saved.value){saved.value='';previousSaved='';load()}name.value=e.name;source.value=loadedSource=e.source;mode.value=e.mode;placement.value=e.placement;mode.onchange()};examples.append(b)}
+ wrap.append(examples)
+ field(t('名称（方便下次找到）','名稱（方便下次找到）','Name (find it later)'),name)
+ field(t('你想做什么？','你想做什麼？','What do you want to do?'),mode);wrap.append(modeHelp)
+ field(t('Pine v5/v6 代码（可编辑）','Pine v5/v6 程式碼（可編輯）','Pine v5/v6 code (editable)'),source)
+ heading(t('2 · 决定显示位置','2 · 決定顯示位置','2 · Choose where to display it'))
+ field(t('绘图位置','繪圖位置','Display location'),placement)
+ wrap.append(help(t('均线通常叠加在主图；RSI 等独立数值适合放在下方子面板。','均線通常疊加在主圖；RSI 等獨立數值適合放在下方子面板。','Moving averages usually go on the price chart; RSI is easier to read in a separate panel.')))
+ field(t('随行情变化自动更新普通指标','隨行情變化自動更新一般指標','Update standard indicators as prices change'),auto)
+ const advanced=document.createElement('details'),advancedTitle=document.createElement('summary');advancedTitle.textContent=t('高级设置（通常无需修改）','進階設定（通常無需修改）','Advanced settings (usually leave unchanged)');advanced.append(advancedTitle)
+ field(t('输入数据','輸入資料','Price input'),input,advanced);advanced.append(help(t('原始 OHLCV 是原始开、高、低、收和成交量；显示数据可能经过图表变换。','原始 OHLCV 是原始開、高、低、收與成交量；顯示資料可能經過圖表變換。','Raw OHLCV is original open, high, low, close and volume. Displayed data may be transformed by the chart.')))
+ field(t('最小报价单位 tickSize（可空）','最小報價單位 tickSize（可空）','Minimum price increment tickSize (optional)'),tick,advanced)
+ field(t('Pine 库源码包（JSON，可空）','Pine 函式庫源碼包（JSON，可空）','Pine library source pack (JSON, optional)'),libraries,advanced)
+ advanced.append(help(t('运行受支持的 Pine v5/v6 子集；每组最多 2000 根 K 线、总输入 512 KiB、隔离计算 5 秒截止。不保证任意脚本与 TradingView 等价。','運行受支援的 Pine v5/v6 子集；每組最多 2000 根 K 線、總輸入 512 KiB、隔離計算 5 秒截止。不保證任意腳本與 TradingView 等價。','Runs supported Pine v5/v6 subsets, up to 2,000 candles per dataset, 512 KiB total input and a five-second execution deadline. Full TradingView equivalence is not guaranteed.')))
+ wrap.append(advanced)
+ const learn=document.createElement('a');learn.href='/pine/';learn.target='_blank';learn.rel='noopener';learn.textContent=t('不会写代码？打开 Pine 实验室和使用说明','不會寫程式？開啟 Pine 實驗室和使用說明','New to coding? Open the Pine lab and guide');wrap.append(learn,help(t('3 · 点击保存并运行，在当前图表查看结果。选择“查看最近执行报告”可查看具体数值。策略仅模拟；Pine 回放不会发送提醒或订单。','3 · 點擊儲存並運行，在目前圖表查看結果。選擇「查看最近執行報告」可查看具體數值。策略僅模擬；Pine 回放不會發送提醒或訂單。','3 · Save and run to see results on your chart. Choose “View latest report” to inspect values. Strategies are simulations; Pine replay sends no alerts or orders.')))
+
  showDialog(uiText('主工作区 Pine'),wrap,async()=>{
   if(charts[active]!==m)return
   if(action.value==='report'){
@@ -2280,8 +2309,8 @@ $('pine-workspace').onclick=()=>{
     if(charts[active]!==m)return
    }
    if(!result){notice(uiText('没有本页执行报告'));return}
-   const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(result,null,2)
-   showDialog(result.localJournal?.restored?'Pine · 已恢复的本地历史报告（未续接实时行情）':uiText('Pine 执行报告（非真实订单）'),pre,()=>{});return
+   const report=document.createElement('div'),details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');report.className='pine-beginner';summary.textContent=t('原始计算报告（高级）','原始計算報告（進階）','Raw calculation report (advanced)');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(result,null,2);details.append(summary,pre);report.append(pineReportSummary(result),details)
+   showDialog(result.localJournal?.restored?'Pine · 已恢复的本地历史报告（未续接实时行情）':uiText('Pine 执行报告（非真实订单）'),report,()=>{});return
   }
   if(action.value==='remove'){if(!saved.value)return;pane.pine=(pane.pine??[]).filter(p=>p.name!==saved.value);render();return}
   const setting={name:name.value.trim(),source:source.value,mode:mode.value,placement:placement.value,input:input.value,...(auto.checked?{auto:true}:{}),...(tick.value?{tickSize:Number(tick.value)}:{})}
@@ -2300,10 +2329,12 @@ $('pine-workspace').onclick=()=>{
   if(action.value==='save'){if(setting.auto)queuePine(m,pane);notice(uiText('Pine 已保存'));return}
   $('pine-workspace').disabled=true;notice(uiText('Pine 隔离执行中'))
   try{await runPanePine(m,pane,setting,true);if(setting.auto)queuePine(m,pane)}
-  catch(e){notice('Pine: '+e.message,true)}
+  catch(e){notice(pineErrorHelp(e.message)+' · '+e.message,true)}
   finally{if(charts[active]===m)$('pine-workspace').disabled=false}
 
  })
+ const actionLabel=()=>{$('confirm').textContent=action.options[action.selectedIndex].textContent}
+ action.onchange=actionLabel;actionLabel()
 }
 $('indicator').onchange = event => {
   const name = event.target.value

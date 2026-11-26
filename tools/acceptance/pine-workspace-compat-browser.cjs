@@ -40,6 +40,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const libraries=[{id:'owner/Math/1',source:'//@version=6\nlibrary("Math")\nexport twice(float x) => x*2'}]
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('.pine-source-editor').fill(script2)
+  await p.locator('#dialogBody details summary').click();
   await p.getByRole('textbox',{name:'Pine library source pack (JSON)'}).fill(JSON.stringify(libraries))
   await p.locator('#dialogBody input[type=checkbox]').check()
   await p.locator('#confirm').click()
@@ -66,6 +67,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const script3='//@version=6\nindicator("Dynamic visuals")\nplot(close-open,color=close>open?#00FF00:#FF0000,style=plot.style_histogram,title="Histogram")\nif close>open\n    label.new(bar_index,high,"PINE_DYNAMIC_"+str.tostring(close))'
   await p.locator('#pine-workspace').evaluate(e=>e.click())
   await p.locator('.pine-source-editor').fill(script3)
+  await p.locator('#dialogBody details summary').click();
   await p.getByRole('textbox',{name:'Pine library source pack (JSON)'}).fill('')
   await p.locator('#confirm').click()
   await p.waitForFunction(()=>{const c=window.__charts.get(document.querySelector('#charts .pane.selected .canvas'));const v=[...(c?.getIndicatorByPaneId('candle_pane')?.values()??[])].find(v=>v.extendData?.plots?.[0]?.title==='Histogram');return v?.figures?.[0]?.type==='bar'&&v?.result?.some(p=>p.pc0==='#00FF00')&&v?.extendData?.drawings?.some(d=>d.text.startsWith('PINE_DYNAMIC_'))},{},{timeout:15000})
@@ -281,6 +283,8 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   const scriptSelect=p.locator('#dialogBody select').filter({has:p.locator('option[value="Workspace SMA"]')})
   await scriptSelect.selectOption('Workspace SMA')
   await p.locator('#confirm').click()
+  await p.locator('#dialogBody details summary').waitFor({state:'visible',timeout:30000})
+  await p.locator('#dialogBody details summary').click()
   await p.locator('#dialogBody pre').waitFor({state:'visible',timeout:30000})
   const restored=JSON.parse(await p.locator('#dialogBody pre').textContent())
   assert.equal(restored.localJournal.id,savedTick.journal)

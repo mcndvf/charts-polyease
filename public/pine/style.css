@@ -1,18 +1,31 @@
-:root { color-scheme: dark; font: 1rem/1.55 system-ui, sans-serif; background: #101722; color: #ebf1fb; }
-body { margin: 0; }
-main { max-width: 48rem; margin: auto; padding: 2rem 1rem; }
-h1, h2 { line-height: 1.2; }
-form, section { background: #172131; border: 1px solid #33445d; border-radius: .6rem; padding: 1.25rem; margin: 1rem 0; }
-label { display: block; font-weight: 650; margin-bottom: .3rem; }
-textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: .65rem; background: #101722; color: inherit; border: 1px solid #778ba6; border-radius: .3rem; }
-button { padding: .45rem .8rem; border-radius: .3rem; border: 1px solid #8aafd8; background: #233a56; color: inherit; font: inherit; cursor: pointer; }
-button:disabled { opacity: .65; cursor: wait; }
-a { color: #a9d0ff; }
-dt { font-weight: 650; }
-dd { margin: 0 0 .5rem; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
-.hint, footer { color: #bcc9da; }
-#status:empty { display: none; }
-pre { overflow: auto; background: #101722; padding: .8rem; }
-
-.locale-selector{display:inline-flex;align-items:center;margin:8px;max-width:100%}.locale-selector select{font:inherit;max-width:100%}
+body[data-research=pine]>main{max-width:920px}
+body[data-research=pine] .pine-intro{padding:6px 0 14px}
+.pine-eyebrow{font-size:12px;color:var(--accent);font-weight:650}
+.pine-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.pine-steps>div{border:1px solid var(--line);border-radius:9px;padding:12px;display:flex;align-items:flex-start;gap:9px;background:var(--panel)}
+.pine-steps b{background:var(--input);border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;width:26px;height:26px;flex:none;color:var(--accent)}
+.pine-help{font-size:13px;color:var(--muted);margin:6px 0 12px}
+.pine-example-grid,.pine-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 16px}
+body[data-research=pine] .pine-example{display:flex;flex-direction:column;text-align:left;gap:4px;padding:12px;min-width:0}
+.pine-example strong{font-size:14px}.pine-example span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+body[data-research=pine] .pine-example[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+body[data-research=pine] form{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin:14px 0}
+body[data-research=pine] label{display:block;font-weight:600;margin:12px 0 6px}
+body[data-research=pine] textarea{width:100%;font:14px/1.5 ui-monospace,monospace;resize:vertical;tab-size:4;min-height:132px}
+body[data-research=pine] #mode{width:100%;max-width:480px}
+.pine-data-choice{display:flex;gap:12px;flex-wrap:wrap}
+body[data-research=pine] .pine-data-choice label{display:flex;align-items:center;gap:8px;font-weight:500;margin:0}
+.pine-result-metric{min-width:0;border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--input);overflow-wrap:anywhere}
+.pine-result-metric span{display:block;color:var(--muted);font-size:12px}
+.pine-result-metric strong{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.pine-preview-line{display:block;width:100%;height:44px;color:var(--accent)}
+.pine-result-summary h3{margin-top:0}
+body[data-research=pine] #status{margin:10px 0 0;overflow-wrap:anywhere}
+body[data-research=pine] #status:empty{display:none}
+body[data-research=pine] pre{max-height:380px;overflow:auto}
+body[data-research=pine] dt{font-weight:600}body[data-research=pine] dd{margin:0 0 8px}
+body[data-research=pine] .actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+body[data-research=pine] #submit{min-width:140px;background:#2466cc;color:#fff;border-color:#2466cc}
+body[data-research=pine] #pine-theme{min-width:38px;padding:4px 10px;font-size:18px}
+body[data-research=pine] .locale-selector{margin:0;display:flex}
+@media(max-width:600px){.pine-steps{grid-template-columns:1fr}.pine-steps>div{padding:9px}.pine-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-research=pine] form{padding:14px}body[data-research=pine] textarea{font-size:16px}body[data-research=pine] #submit{width:100%}.pine-data-choice{flex-direction:column;gap:10px}}

@@ -1,5 +1,6 @@
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
+import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary} from './ux.mjs';
 import { runInWorker, fileBytes, localPineOrigin } from './client.mjs'
 import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
 
@@ -9,22 +10,52 @@ const status = byId('status')
 const output = byId('output')
 const download = byId('download')
 let lastReport
-if(!localPineOrigin()){
-  byId('pine-mode-note').textContent=uiText('公网支持 Pine v5/v6 的有界指标、绘图、策略模拟及历史提醒回放。支持本平台已知市场的有限跨市场行情、用户提供的库源码包及高级订单子集。并非完整 TradingView 兼容；每组最多2000根蜡烛、总输入512 KiB、5秒截止，不发送订单或通知。')
-  byId('pine-engine-note').textContent=uiText('公网使用 MIT 许可解析器与独立数值运行时，尚非完整 TradingView Pine 兼容。')
-  for(const opt of byId('mode').options)if(opt.value==='advanced-strategy')opt.textContent=uiText('高级订单子集（模拟，外部等价未验证）')
+const copy={
+ back:['返回圖表','Back to charts'],eyebrow:['自訂指標與策略','Custom indicators & strategies'],title:['Pine 腳本實驗室','Pine script lab'],
+ intro:['Pine 是一種編寫圖表指標、交易條件和策略的語言。無需程式設計經驗，先運行一個範例，再嘗試自己的腳本。','Pine is a language for chart indicators, trading conditions and strategies. No coding experience needed: try an example first, then your own script.'],
+ step1:['選一個範例或貼上腳本','Choose an example or paste a script'],step2:['使用範例行情，點擊運行','Use sample prices and run'],step3:['查看數值、模擬成交或提醒結果','Read values, simulated trades or alert results'],
+ chartTip:['想把指標直接放到 BTC 等即時圖表上？返回主圖表，連接行情後點擊 Pine，不需要上傳行情檔案。','Want an indicator on your live BTC or other chart? Return to charts, connect market data and open Pine. No file upload needed.'],openChart:['前往主圖表','Open charts'],
+ choose:['1 · 選擇腳本','1 · Choose a script'],chooseHelp:['點擊範例會填入可以運行的程式碼。已有 TradingView 腳本？複製有使用權的完整 Pine 源碼，貼到下方。','Choose an example to load runnable code. Already have a TradingView script? Paste the complete Pine source you have permission to use.'],
+ source:['腳本程式碼（可編輯）','Script code (editable)'],mode:['你想做什麼？','What do you want to do?'],data:['2 · 行情與運行','2 · Data and run'],sampleData:['使用範例行情（推薦首次試用）','Use sample prices (recommended for your first run)'],ownData:['匯入自己的歷史行情','Import your own historical prices'],
+ synthetic:['範例是 8 根虛構 K 線，僅用於學習，並非真實市場。','The example contains eight synthetic candles for learning, not real market prices.'],upload:['選擇歷史行情 JSON 檔案','Choose a historical price JSON file'],format:['檔案最多 512 KiB，需包含價格和時間；可參考：','File limit: 512 KiB, with prices and timestamps. See:'],template:['下載資料格式範例','Download a data-format example'],run:['運行腳本','Run script'],
+ results:['3 · 查看結果','3 · Read the results'],empty:['運行之後，這裡會顯示實際計算結果。你可以修改腳本，再運行一次。','Your calculated results appear here. Edit the code and run again to experiment.'],error:['查看原始錯誤','View original error'],technical:['進階：計算證據與相容性詳情','Advanced: calculation evidence and compatibility'],parse:['腳本解析','Script parsing'],execution:['腳本執行','Script execution'],numerical:['數值驗證','Numerical verification'],alerts:['提醒事件','Alert events'],fills:['策略成交','Strategy fills'],verify:['驗證 SMA / RSI 範例','Verify SMA / RSI example'],verifyExtended:['驗證 10 種指標','Verify 10 indicators'],verifyHelp:['使用固定範例驗證數值，不會修改編輯器，也不表示你的任意腳本已通過驗證。','Verify values on fixed examples without changing your editor. This does not verify arbitrary scripts.'],download:['下載完整結果 JSON','Download full results JSON'],
+ faq:['常見問題','Frequently asked questions'],faq1:['我不會寫程式，可以用嗎？','Can I use this without coding?'],answer1:['可以。先選均線或 RSI 範例運行；程式碼裡的數字是計算週期，可以試著改變數字，比較結果。主圖表還有無需程式碼的內建指標庫。','Yes. Run a moving average or RSI example. Change the number in the code to experiment with its lookback. The main chart also has built-in indicators that require no code.'],
+ faq2:['如何匯入已有 TradingView 腳本？','How do I import a TradingView script?'],answer2:['在有權查看源碼的 Pine 編輯器中複製完整程式碼（含版本宣告），貼到這裡並選擇對應運行方式。若要疊加在行情圖上，請在主圖表 Pine 編輯器中使用。不是所有腳本都相容。','Copy the full source, including its version declaration, from a Pine editor where you have permission to access it. Paste it here and choose the matching mode. To overlay it on prices, use Pine in the main chart. Not every script is compatible.'],
+ faq3:['策略和提醒會自動下單或發 Telegram 嗎？','Will strategies place orders or alerts send Telegram messages?'],answer3:['不會。本頁只計算歷史資料和模擬結果；歷史提醒不會發訊息。實際背景提醒需要在智慧掃描中建立並啟用支援的規則，綁定 Telegram。','No. This page calculates historical and simulated results only; historical alerts send no messages. For background alerts, create and enable a supported rule in Smart scanner and link Telegram.'],monitor:['前往背景提醒','Open background alerts'],
+ faq4:['為什麼有些腳本運行失敗？','Why do some scripts fail?'],answer4:['可能是程式碼不完整、運行方式錯誤、缺少所需行情或語法尚未支援。查看錯誤詳情，按提示修正。複雜腳本可嘗試 Resin 歷史模式，但不能保證相容。','The source may be incomplete, the mode may be wrong, required data may be missing or syntax may be unsupported. Check the error details. Try Resin historical mode for complex scripts, without a guarantee of compatibility.'],
+ limits:['技術範圍和限制','Technical scope and limits'],limitText:['支援有界 Pine v5/v6 腳本、策略模擬和歷史提醒。單組最多 2,000 根 K 線，總輸入 512 KiB，隔離計算 5 秒截止。不同模式支援範圍不同，不宣稱與 TradingView 完全一致。歷史資料檔案和源碼在瀏覽器內計算。','Bounded Pine v5/v6 scripts, strategy simulation and historical alerts. Up to 2,000 candles per dataset, 512 KiB total input and a five-second isolated execution deadline. Mode-specific limits apply; full TradingView compatibility is not claimed. Files and code are calculated in the browser.']
 }
-editor.value = fixtureScript
-const sampleStrategy='//@version=6\nstrategy("Fixture")\nif bar_index == 1\n    strategy.entry("L", strategy.long)\nif bar_index == 4\n    strategy.close("L")'
-const sampleAlert='//@version=6\nindicator("Alert fixture")\nalertcondition(close > open, "Up", "Up candle")\nplot(close)'
-byId('mode').onchange=()=>{editor.maxLength=['resin-history','resin-observed'].includes(byId('mode').value)?65536:16384;editor.value=['strategy','advanced-strategy'].includes(byId('mode').value)?sampleStrategy:byId('mode').value==='alert-replay'?sampleAlert:fixtureScript}
+for(const n of document.querySelectorAll('[data-copy]')){const v=copy[n.dataset.copy];if(v)n.textContent=text(n.textContent,...v)}
+const themeButton=byId('pine-theme')
+function theme(){let light=false;try{light=JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light'}catch{};document.body.classList.toggle('light',light);document.documentElement.dataset.researchTheme=light?'light':'dark';themeButton.textContent=light?'☾':'☀';themeButton.title=light?text('切换至深色模式','切換至深色模式','Switch to dark mode'):text('切换至浅色模式','切換至淺色模式','Switch to light mode');themeButton.setAttribute('aria-label',themeButton.title)}
+themeButton.onclick=()=>{try{const v=JSON.parse(localStorage.getItem('charts-v1')??'null')??{};v.theme=document.body.classList.contains('light')?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(v));theme()}catch{}}
+theme();window.addEventListener('storage',e=>{if(e.key==='charts-v1')theme()})
+if(localPineOrigin()){const p=document.createElement('p'),a=document.createElement('a');p.className='pine-help';a.href='/pine/PineTS-LICENSE';a.textContent='AGPL-3.0-only';p.append('PineTS · ',a);byId('pine-engine-note').after(p)}
+
+const mode=byId('mode'),examples=pineExamples(),sampleButtons=[]
+const overview=byId('pine-result-overview'),errorDetails=byId('pine-error'),errorText=byId('pine-error-text')
+let loadedSource='',running=false
+function applyMode(){editor.maxLength=['resin-history','resin-observed'].includes(mode.value)?65536:16384;byId('pine-mode-help').textContent=pineModeHelp(mode.value)}
+for(const opt of mode.options)opt.textContent=pineModeLabel(opt.value)
+mode.onchange=applyMode
+function loadExample(e){if(editor.value!==loadedSource&&editor.value.trim()&&!confirm(text('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your current edited script?')))return;editor.value=loadedSource=e.source;mode.value=e.mode;applyMode();for(const b of sampleButtons)b.setAttribute('aria-pressed',String(b.dataset.example===e.id))}
+for(const e of examples){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=()=>loadExample(e);sampleButtons.push(b);byId('pine-examples').append(b)}
+loadExample(examples[0]);editor.addEventListener('input',()=>{for(const b of sampleButtons)b.setAttribute('aria-pressed','false')})
+function selectedData(){return document.querySelector('input[name=pine-data]:checked').value}
+function updateData(){const file=selectedData()==='file';byId('pine-upload').hidden=!file;byId('dataset').required=file;byId('pine-data-hint').hidden=file}
+for(const radio of document.querySelectorAll('input[name=pine-data]'))radio.onchange=updateData
+updateData()
 
 async function run(fixture) {
+  if(running)return
+  running=true
+  const useSample=!!fixture||selectedData()==='sample',source=fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value,runMode=fixture?'indicator':mode.value
   byId('submit').disabled = true
   byId('verify').disabled = true
   byId('verify-extended').disabled = true
   status.textContent = uiText('Running…')
   output.hidden = true
+  errorDetails.hidden=true;errorDetails.open=false;overview.replaceChildren();lastReport=null
   download.hidden = true
   byId('parse').textContent = uiText('Not run')
   byId('execution').textContent = uiText('Not run')
@@ -33,7 +64,7 @@ async function run(fixture) {
   byId('alerts').textContent=uiText('Unverified')
   try {
     let dataset
-    if (fixture) {
+    if (useSample) {
       const response = await fetch('/pine/fixture.json')
       if (!response.ok) throw new Error(uiText('Could not load the local fixture.'))
       dataset = await response.text()
@@ -47,7 +78,7 @@ async function run(fixture) {
       }
     }
 
-    const result = await runInWorker({ source: fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value, dataset, mode: fixture ? "indicator":byId("mode").value })
+    const result = await runInWorker({ source, dataset, mode: runMode })
     byId('parse').textContent = uiText(result.parse)
     byId('execution').textContent = uiText(result.execution)
     const checks = fixture && result.execution === 'passed' ? (fixture==='extended'?verifyExtended:verifyFixture)(dataset, result.plots) : []
@@ -83,10 +114,16 @@ async function run(fixture) {
       output.hidden = false
       download.hidden = false
     }
-    status.textContent = uiText(result.error ?? '')
+    overview.replaceChildren(pineReportSummary(result))
+    if(result.execution==='passed'){
+      const sourceLabel=document.createElement('p');sourceLabel.className='pine-help';sourceLabel.textContent=useSample?text('本次使用虚构示例行情，不代表真实市场。','本次使用虛構範例行情，不代表真實市場。','This run used synthetic sample prices, not real market data.'):text('本次使用你导入的历史行情文件。','本次使用你匯入的歷史行情檔案。','This run used your imported historical price file.');overview.prepend(sourceLabel)
+      status.textContent=text('运行完成，请查看下方结果。','運行完成，請查看下方結果。','Run complete. See the results below.')
+    }else{status.textContent=pineErrorHelp(result.error);errorText.textContent=result.error??result.execution;errorDetails.hidden=false}
+    if(!fixture)byId('results').scrollIntoView({block:'start',behavior:'smooth'})
   } catch (error) {
-    status.textContent = error.message
+    status.textContent=pineErrorHelp(error.message);errorText.textContent=error.message;errorDetails.hidden=false;overview.replaceChildren(pineReportSummary({execution:'not run',error:error.message}))
   } finally {
+    running=false
     byId('submit').disabled = false
     byId('verify').disabled = false
     byId('verify-extended').disabled = false
