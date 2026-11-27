@@ -220,7 +220,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!methods) {
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
-      const staticPath = path==='/apple-touch-icon.png?release=4f1a8e4'?'/apple-touch-icon.png': path.startsWith('/?app-lang=')&&isLocale(path.slice('/?app-lang='.length))?'/': /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      const staticPath = path==='/apple-touch-icon.png?release=4f1a8e4'?'/apple-touch-icon.png': path.startsWith('/?app-lang=')&&isLocale(path.slice('/?app-lang='.length))?'/': /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css|svg)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
       if(req.method==='GET'&&staticPath==='/account/pine-resin-runner.js'){
         const body=await readFile(new URL('../pine/resin-runner.bundle.mjs',import.meta.url))
         res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'"})
