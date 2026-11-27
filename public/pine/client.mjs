@@ -82,22 +82,30 @@ export function createResinStreamClient(createWorker=()=>new Worker('/account/pi
  },push(updates){return request(()=>channel.port1.postMessage({type:'push',updates}),'stream-result')}}
 }
 
-// Edit-time compatibility probe. Runs the pasted indicator on a fixed
-// synthetic series in the standard engine and, only if that engine rejects
-// the syntax, in Resin. The result only recommends a run mode in the editor;
+// Edit-time compatibility probe. Runs the pasted indicator or strategy on a
+// fixed synthetic series in the standard engine and, when that engine cannot
+// run it, in Resin. The result only recommends a run mode in the editor;
 // execution itself never falls back between engines. Values are discarded.
 let probeDataset
 function syntheticDataset(){
  if(probeDataset)return probeDataset
  const start=Date.UTC(2024,0,1),rows=Array.from({length:300},(_,i)=>{const c=100+10*Math.sin(i/17)+i*.05,o=c-Math.cos(i/5);return {timestamp:start+i*60000,open:o,high:Math.max(o,c)+1,low:Math.min(o,c)-1,close:c,volume:10+(i%7)}})
- return probeDataset=JSON.stringify({datasetId:'compatibility-probe',source:'synthetic compatibility probe',symbol:'PROBE',timeframe:'1',rows})
+ // Resin strategies need an explicit price grid; the probe declares its own.
+ return probeDataset=JSON.stringify({datasetId:'compatibility-probe',source:'synthetic compatibility probe',symbol:'PROBE',timeframe:'1',tickSize:.01,rows})
 }
+const STANDARD_SOURCE_LIMIT=16384
 export async function probePineCompatibility(source,{run=runInWorker}={}){
- if(pineDeclaration(source)!=='indicator')return {recommended:null}
- const dataset=syntheticDataset(),mit=await run({source,dataset,mode:'indicator'})
- if(mit.execution==='passed')return {recommended:'indicator',mit}
+ const declaration=pineDeclaration(source)
+ if(!['indicator','strategy'].includes(declaration))return {recommended:null}
+ const dataset=syntheticDataset(),standard=declaration==='strategy'?'strategy':'indicator'
+ // The standard engines accept 16 KiB of source; Resin accepts 64 KiB.
+ const mit=source.length>STANDARD_SOURCE_LIMIT?{parse:'not run',execution:'not run',error:'Invalid input size'}:await run({source,dataset,mode:standard})
+ if(mit.execution==='passed')return {recommended:standard,mit}
  const kind=pineErrorKind(mit.error,mit.execution,mit.stage)
- if(!['unsupported','syntax','no_output','version'].includes(kind))return {recommended:null,mit,kind}
+ if(['worker','timeout_load'].includes(kind))return {recommended:null,mit,kind}
  const resin=await run({source,dataset,mode:'resin-history'})
- return {recommended:resin.execution==='passed'?'resin-history':null,mit,resin,kind}
+ // The probe has no request.security contexts; the chart supplies them at run
+ // time, so a failure that only lacks them still recommends Resin.
+ const needsContext=resin.execution!=='passed'&&/\brequest\.security(?:_lower_tf)?\s*\(/.test(source)&&/Missing exact observed context|Unaligned context bars|Duplicate or non-lower same-symbol external context/.test(resin.error??'')
+ return {recommended:resin.execution==='passed'||needsContext?'resin-history':null,mit,resin,kind}
 }

@@ -35,13 +35,18 @@ export function pineExamples(workspace=false){
 export const MIT_PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay']
 // First top-level declaration. Declarations are never indented and comment
 // lines start with "//", so a line-anchored match is sufficient.
-export function pineDeclaration(source){return /^(indicator|strategy|library)[ \t]*\(/m.exec(String(source??'').replace(/\r\n?/g,'\n'))?.[1]??null}
+export function pineDeclaration(source){return /^(indicator|strategy|library)[ \t]*\(/m.exec(String(source??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n'))?.[1]??null}
 // Default run mode from the script itself: the declaration decides between
 // indicator and strategy. Compatibility probing may then recommend Resin.
 export function suggestPineMode(source){return pineDeclaration(source)==='strategy'?'strategy':'indicator'}
 // Problems that make a run certain to fail, found before any execution.
 export function pineSourceProblem(source,mode){
  const declaration=pineDeclaration(source),version=pineVersionOf(source)
+ // Copying a collapsed script on TradingView's page yields part of the code
+ // followed by the "Expand (N lines)" button text.
+ const folded=/^[ \t]*Expand \(\d+ lines?\)[ \t]*$/m.exec(String(source??''))?.[0].trim()
+ if(folded)return {kind:'syntax',message:t('代码只复制了一部分：里面有 TradingView 页面上的“'+folded+'”按钮文字，说明复制时代码是折叠状态。请在 TradingView 先点“Expand”展开全部代码，或用代码框右上角的复制按钮，然后重新粘贴。','程式碼只複製了一部分：裡面有 TradingView 頁面上的「'+folded+'」按鈕文字，代表複製時程式碼是摺疊狀態。請在 TradingView 先點「Expand」展開全部程式碼，或用程式碼框右上角的複製按鈕，然後重新貼上。','Only part of the code was copied: it contains TradingView’s “'+folded+'” button text, so the code was collapsed. Click Expand on TradingView, or use the copy button on the code box, then paste again.')}
+ if(!declaration&&/^[ \t]*study[ \t]*\(/m.test(String(source??'')))return {kind:'version',message:t('这是旧版 Pine 脚本（study），本站只运行 v5/v6。自动转换没有成功，请在 TradingView 编辑器中转换为 v5 后再粘贴。','這是舊版 Pine 腳本（study），本站只運行 v5/v6。自動轉換沒有成功，請在 TradingView 編輯器中轉換為 v5 後再貼上。','This is a legacy Pine script (study). Only v5/v6 run here and the automatic conversion did not succeed; convert it to v5 in the TradingView editor first.')}
  if(!declaration)return {kind:'syntax',message:t('没有找到 indicator(...) 或 strategy(...) 声明。脚本可能没有复制完整，请从 TradingView 复制全部代码。','沒有找到 indicator(...) 或 strategy(...) 宣告。腳本可能沒有複製完整，請從 TradingView 複製全部程式碼。','No indicator(...) or strategy(...) declaration was found. The script may be incomplete; copy the whole script from TradingView.')}
  if(declaration==='library')return {kind:'mode',message:t('这是 Pine 库（library），不能单独运行。请运行引用它的指标或策略，并把库源码放入高级设置中的“Pine 库源码包”。','這是 Pine 函式庫（library），不能單獨運行。請運行引用它的指標或策略，並把函式庫源碼放入進階設定中的「Pine 函式庫源碼包」。','This is a Pine library, which cannot run on its own. Run the indicator or strategy that imports it and add the library source in advanced settings.')}
  if(/^[1-4]$/.test(version))return {kind:'version',message:t('当前脚本是 Pine v'+version+'，本站只支持 v5/v6。请先在 TradingView 编辑器中转换为 v5 或 v6。','目前腳本是 Pine v'+version+'，本站只支援 v5/v6。請先在 TradingView 編輯器中轉換為 v5 或 v6。','This script is Pine v'+version+'. Only v5 and v6 are supported; convert it in the TradingView editor first.')}
@@ -60,6 +65,9 @@ export function pineErrorKind(error,execution,stage){
  if(/Pine v5(?: or |\/)v6 required|single \/\/@version|@version/i.test(raw))return 'version'
  if(/Only indicator declarations are supported|Unsupported strategy declaration|Unsupported Pine execution mode|Only native bounded strategies|library.*cannot run/i.test(raw))return 'mode'
  if(/No supported plots/i.test(raw))return 'no_output'
+ // Capability limits of the standard engines (source size, plot kinds, sizing
+ // and order shapes) are unsupported syntax, not runtime errors.
+ if(/^Only |Invalid input size|Invalid plot option|Invalid numeric accumulator|Context input requires|requires advanced|Length must be an integer|Unsupported or duplicate strategy configuration|Unsupported order statement|Pyramiding requires/.test(raw))return 'unsupported'
  if(/unsupported|not supported|not implemented|not enabled|incompatib|unknown (?:function|method)|不支持/i.test(raw))return 'unsupported'
  if(/syntax|parse|unexpected token|compile|invalid (?:script|source|program)|literal (?:argument )?required|unknown identifier|undefined argument|argument name not found/i.test(raw))return 'syntax'
  if(/dataset|OHLCV|history|context|timeframe|candle|feed|market data|行情|蜡烛|周期/i.test(raw))return 'data'

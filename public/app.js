@@ -28,6 +28,7 @@ import {createBinanceClient,isBinance} from './binance-market.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
 import {runInWorker,probePineCompatibility} from './pine/client.mjs'
+import {convertLegacyPine} from './pine/legacy-convert.mjs'
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs} from './pine/contexts.mjs'
@@ -2791,17 +2792,23 @@ $('pine-workspace').onclick=()=>{
  function analyze(now=false){
   clearTimeout(analyzeTimer)
   analyzeTimer=setTimeout(async()=>{
-   const code=source.value;if(!code.trim()||code===loadedSource&&!modeChosen){hint();return}
+   let code=source.value,note='';if(!code.trim()||code===loadedSource&&!modeChosen){hint();return}
+   // TradingView v1-v4 scripts are rewritten to v5 in place; the user sees and can edit the result.
+   const legacy=convertLegacyPine(code)
+   if(legacy){source.value=code=legacy.source;note=t('已自动把 Pine v'+legacy.from+' 转换为 v5，请核对后再运行。','已自動把 Pine v'+legacy.from+' 轉換為 v5，請核對後再運行。','Converted from Pine v'+legacy.from+' to v5 automatically; review it before running.')}
    if(!modeChosen&&MIT_PINE_MODES.includes(mode.value)){const s=suggestPineMode(code);if(s!==mode.value){mode.value=s;mode.onchange()}}
    const problem=pineSourceProblem(code,mode.value)
    if(problem){hint(problem.message);return}
-   hint()
-   if(mode.value!=='indicator'||analyzed===code)return
+   hint(note)
+   const standard=['indicator','strategy']
+   if(!standard.includes(mode.value)||analyzed===code)return
    analyzed=code
    const probe=await probePineCompatibility(code).catch(()=>null)
-   if(source.value!==code||!probe||probe.recommended!=='resin-history'||mode.value!=='indicator')return
-   if(!modeChosen){mode.value='resin-history';mode.onchange();hint(t('已根据脚本内容改用“复杂脚本与绘图（Resin）”：普通指标模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：一般指標模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: standard indicator mode does not support some of this syntax.'))}
-   else hint(t('“普通指标”模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','「一般指標」模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','Standard indicator mode does not support some of this syntax; the complex script (Resin) mode is recommended.'))
+   if(source.value!==code||!probe||probe.recommended!=='resin-history'||!standard.includes(mode.value))return
+   const tickNote=mode.value==='strategy'&&!tick.value?t('Resin 回测需要在高级设置中填写 tickSize（最小报价单位，例如 0.01）。','Resin 回測需要在進階設定中填寫 tickSize（最小報價單位，例如 0.01）。','Resin backtests need a tickSize in advanced settings (the price increment, e.g. 0.01).'):''
+   const join=(...x)=>x.filter(Boolean).join(' ')
+   if(!modeChosen){mode.value='resin-history';mode.onchange();hint(join(note,t('已根据脚本内容改用“复杂脚本与绘图（Resin）”：标准模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：標準模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: the standard mode does not support some of this syntax.'),tickNote))}
+   else hint(join(note,t('标准模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','標準模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','The standard mode does not support some of this syntax; the complex script (Resin) mode is recommended.'),tickNote))
   },now?0:700)
  }
  source.addEventListener('input',()=>analyze())

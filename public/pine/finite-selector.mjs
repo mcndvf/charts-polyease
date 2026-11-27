@@ -110,9 +110,12 @@ export function normalizeRequestArguments(ast){
   if((resin?n.kind==='CallExpr':n.type==='CallExpression')&&['security','security_lower_tf'].includes(fn)){
    const positional=resin?n.args:n.arguments.filter(a=>a.type!=='AssignmentExpression')
    const named=resin?n.kwargs:n.arguments.filter(a=>a.type==='AssignmentExpression').map(a=>{if(a.operator!=='='||a.left?.type!=='Identifier')throw Error('Invalid request keyword');return {name:a.left.name,value:a.right,original:a}})
-   if(positional.length>3)throw Error('Unsupported positional request options')
-   const slots=[...positional],extra=[],seen=new Set()
-   for(const k of named){
+   // Options after the three required arguments follow TradingView's signature order.
+   const optionNames=fn==='security_lower_tf'?['ignore_invalid_symbol','currency','ignore_invalid_timeframe','calc_bars_count']:['gaps','lookahead','ignore_invalid_symbol','currency','calc_bars_count']
+   if(positional.length>3+optionNames.length)throw Error('Unsupported positional request options')
+   const options=positional.slice(3).map((value,i)=>({name:optionNames[i],value,original:resin?undefined:{type:'AssignmentExpression',operator:'=',left:{type:'Identifier',name:optionNames[i]},right:value}}))
+   const slots=positional.slice(0,3),extra=[],seen=new Set()
+   for(const k of [...named,...options]){
     if(seen.has(k.name))throw Error('Duplicate request keyword: '+k.name)
     seen.add(k.name)
     const i=names.indexOf(k.name)

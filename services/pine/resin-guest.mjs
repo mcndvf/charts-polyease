@@ -96,7 +96,9 @@ function execute(input){
  let wantsMagnifier=false,orderFillRecalc=false,netOrder=false
  const selectorReplacements=[];let scanningMain=true
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
- const staticString=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
+ // "" is TradingView's "chart symbol/timeframe"; timeframe.period is the chart timeframe.
+ const staticString=(n,kind)=>{const v=staticValue(n);return v===''?(kind==='timeframe'?timeframe:chartKey):v}
+ const staticValue=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:member(n)==='timeframe.period'?timeframe:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
  const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
  // Use the same AST transformation in validation and compilation. Preserve
  // dynamic-request and pure-condition gates before expanding branch selectors.
@@ -132,7 +134,12 @@ function execute(input){
  }
 
 
- for(const stmt of asts[0].body){const v=inputDefault(stmt.value);if(['Assignment','VarDecl'].includes(stmt.kind)&&v?.kind==='StringLiteral')defaults.set(stmt.name,{value:v.value,line:stmt.line})}
+ for(const stmt of asts[0].body){
+  if(!['Assignment','VarDecl'].includes(stmt.kind))continue
+  const v=inputDefault(stmt.value),chart=member(stmt.value)
+  if(v?.kind==='StringLiteral')defaults.set(stmt.name,{value:v.value,line:stmt.line})
+  else if(chart==='timeframe.period'||chart==='syminfo.tickerid')defaults.set(stmt.name,{value:chart==='timeframe.period'?timeframe:chartKey,line:stmt.line})
+ }
  function mutations(n){if(!n||typeof n!=='object')return;if(n.kind==='Assignment'&&n.operator===':='||['VarDecl','Assignment'].includes(n.kind)&&defaults.has(n.name)&&!asts[0].body.includes(n)||['FuncDecl','MethodDecl'].includes(n.kind)) {if(n.name)reassigned.add(n.name);if(['FuncDecl','MethodDecl'].includes(n.kind))for(const key of defaults.keys())reassigned.add(key)};for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mutations);else if(v&&typeof v==='object')mutations(v)}
  asts.forEach(mutations)
  for(const key of defaults.keys())if(asts[0].body.filter(n=>['VarDecl','Assignment'].includes(n.kind)&&n.name===key).length!==1)reassigned.add(key)
@@ -157,13 +164,13 @@ function execute(input){
   if(n.kind==='CallExpr'&&fn?.startsWith('request.')){
    if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_off'))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
    const [s,t]=n.args,isLower=fn==='request.security_lower_tf'
-   const choices=(node,depth=0)=>{
+   const choices=(node,kind,depth=0)=>{
     if(depth>6)stop('Request selector complexity limit')
     if(node.kind==='TernaryOp'){
      if(!/^\s*\/\/@version\s*=\s*6\b/m.test(source)||/dynamic_requests\s*=\s*false/.test(source))stop('Dynamic selectors require v6 dynamic requests')
-     return [...new Set([...choices(node.trueExpr,depth+1),...choices(node.falseExpr,depth+1)])]
+     return [...new Set([...choices(node.trueExpr,kind,depth+1),...choices(node.falseExpr,kind,depth+1)])]
     }
-    const value=staticString(node)
+    const value=staticString(node,kind)
     if(!value)stop('Resin context requires explicit static symbol and aligned timeframe')
     if(node.kind==='Identifier'){if(!scanningMain)stop('Library selectors must be literal');selectorReplacements.push({line:node.line,col:node.col,name:node.name,value})}
     else if(node.kind==='CallExpr')stop('Declare request input defaults as named variables')
@@ -183,7 +190,7 @@ function execute(input){
    const fields=isLower?(n.args[2].kind==='TupleExpr'?n.args[2].elements:[n.args[2]]):[]
    if(isLower&&(n.kwargs.length||fields.length>8))stop('Unsupported lower request options')
    const expressions=fields.map(lowerExpression)
-   for(const sym of choices(s))for(const tf of choices(t)){
+   for(const sym of choices(s,'symbol'))for(const tf of choices(t,'timeframe')){
     if(!Object.hasOwn(frames,tf)||Math.max(baseInterval,frames[tf])%Math.min(baseInterval,frames[tf])||isLower&&frames[tf]>=baseInterval)stop('Unaligned request timeframe')
     const key=JSON.stringify([sym,normalize(tf)])
     if(isLower){const values=lowerRequested.get(key)??new Set();expressions.forEach(x=>values.add(x));lowerRequested.set(key,values);if(lowerRequested.size>4)stop('Lower context limit')}

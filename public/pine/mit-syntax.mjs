@@ -211,6 +211,6 @@ export function assertExactAst(source,ast){
 const versionDirective=/^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\d+)[ \t]*$/gm
 export function canonicalPineVersion(source){return String(source??'').replace(/\r\n?/g,'\n').replace(versionDirective,'//@version=$1')}
 export function pineVersionOf(source){
- const m=/^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\d+)[ \t]*$/m.exec(String(source??'').replace(/\r\n?/g,'\n'))
+ const m=/^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\d+)[ \t]*$/m.exec(String(source??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n'))
  return m&&/^[1-6]$/.test(m[1])?m[1]:'unknown'
 }
