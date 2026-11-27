@@ -141,8 +141,23 @@ test('SKHX actual price/size precision exposes executable minimum without silent
  assert.equal(minimumOpenNotional(60000,5),10.2)
  assert.equal(minimumOpenNotional(100,2),10)
  assert.throws(()=>minimumOpenNotional(0,3),/invalid_size/)
- assert.equal(defaultOpenNotional({minimum:min,max:[21.55,20]}),21.55)
- assert.equal(defaultOpenNotional({minimum:min,max:[9,8]}),null)
- assert.equal(defaultOpenNotional({minimum:min,max:[212,210]}),50)
+ assert.equal(defaultOpenNotional({minimum:min,max:[21.55,20],available:[21.55,20]}),21.55)
+ assert.equal(defaultOpenNotional({minimum:min,max:[9,8],available:[9,8]}),null)
+ assert.equal(defaultOpenNotional({minimum:min,max:[212,210],available:[100,100]}),50)
  assert.equal(defaultOpenNotional(null),null)
+})
+
+
+test('default order amount is capped by unleveraged available collateral for each market, rounded down',()=>{
+ const user=long.account
+ for(const [coin,leverage,mark,size,precision] of [['INIT',3,0.13837,467,0],['xyz:SKHX',10,777.47,.277,3],['xyz:SOXS',10,59.473,3.6,1],['BTC',20,60548.7,.00711,5]]){
+  const cap=tradeCapacity({user,coin,markPx:String(mark),leverage:{type:'cross',value:leverage},maxTradeSzs:[String(size),String(size)],availableToTrade:['21.549623','21.549623']},{account:user,coin})
+  cap.minimum=minimumOpenNotional(mark,precision)
+  assert.ok(cap.max[0]>50)
+  assert.equal(defaultOpenNotional(cap),21.54)
+  assert.doesNotThrow(()=>checkOpenCapacity(cap,'long',50))
+ }
+ assert.equal(defaultOpenNotional({minimum:10.13,max:[100,100],available:[9,9]}),null)
+ assert.equal(defaultOpenNotional({minimum:10.13,max:[100,12],available:[20,5]}),20)
+ assert.equal(defaultOpenNotional({minimum:10.13,max:[100,100]}),null)
 })

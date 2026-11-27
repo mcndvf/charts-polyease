@@ -80,9 +80,11 @@ export function minimumOpenNotional(mark,szDecimals){
 
  // Default only: never increase a manually entered amount or bypass the side-specific ceiling.
 export function defaultOpenNotional(cap,preferred=50){
- if(!cap||!Number.isFinite(cap.minimum)||!Array.isArray(cap.max))return null
- const max=Math.max(...cap.max)
- const amount=Math.min(preferred,max)
+ if(!cap||!Number.isFinite(cap.minimum)||!Array.isArray(cap.max)||cap.max.length!==2||!Array.isArray(cap.available)||cap.available.length!==2||![...cap.max,...cap.available,preferred].every(n=>Number.isFinite(n)&&n>=0))return null
+ // Defaults are conservative: never multiply the available collateral by
+ // leverage. Explicitly selected notionals still use the execution ceiling.
+ const max=Math.max(...cap.max.map((n,i)=>Math.min(n,cap.available[i])))
+ const amount=Math.floor(Math.min(preferred,max)*100)/100
  return amount>=cap.minimum?amount:null
 }
 
