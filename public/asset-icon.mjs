@@ -1,15 +1,13 @@
 // Only exchange identity may select an image. Ticker text is never an image lookup key.
 const preferenceKey='charts.asset-icons.enabled'
-const assets=Object.freeze({BTC:'btc',ETH:'eth',SOL:'sol',DOGE:'doge',USDC:'usdc'})
-const native=new Set(['BTC','ETH','SOL','DOGE'])
-// Verified HyperCore token IDs from spotMeta, not mutable names or ticker aliases.
-const spotTokens=Object.freeze({'0x8f254b963e8468305d409b33aa137c67':'btc','0xe1edd30daaf5caac3fe63569e24748da':'eth','0x49b67c39f5566535de22b29b0e51e685':'sol','0x6d1e7cde53ba9467b783cb7c530ce054':'usdc'})
-
+import {nativeIcons,dexIcons,spotIcons,spotMarketTokens} from './asset-icon-registry.mjs'
+const own=(map,key)=>typeof key==='string'&&Object.hasOwn(map,key)?map[key]:null
 export function iconAsset(identity){
  if(!identity||identity.venue!=='hyperliquid'||(identity.network&&identity.network!=='mainnet'))return null
  const {coin,source,dex,ticker,tokenId}=identity
- if(source==='perp'&&dex===''&&coin===ticker&&native.has(coin))return assets[coin]
- if(source==='spot'&&/^@\d+$/.test(coin))return spotTokens[tokenId]??null
+ if(source==='perp'&&dex===''&&coin===ticker)return own(nativeIcons,coin)
+ if(source==='perp'&&dex==='xyz'&&coin==='xyz:'+ticker)return own(dexIcons,coin)
+ if(source==='spot'&&/^@\d+$/.test(coin)){const known=own(spotMarketTokens,coin);if(known&&tokenId&&known!==tokenId)return null;return own(spotIcons,tokenId||known)}
  return null
 }
 export function iconIdentity(entry){

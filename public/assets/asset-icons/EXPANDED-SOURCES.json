@@ -1,0 +1,527 @@
+{
+  "atom": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Cosmos Hub / cosmos",
+    "bytes": 3705
+  },
+  "dydx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "dYdX / dydx-chain",
+    "bytes": 850
+  },
+  "avax": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Avalanche / avalanche-2",
+    "bytes": 795
+  },
+  "bnb": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "BNB / binancecoin",
+    "bytes": 745
+  },
+  "op": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Optimism / optimism",
+    "bytes": 989
+  },
+  "ltc": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Litecoin / litecoin",
+    "bytes": 264
+  },
+  "inj": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Injective / injective-protocol",
+    "bytes": 1602
+  },
+  "sui": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Sui / sui",
+    "bytes": 792
+  },
+  "crv": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Curve DAO / curve-dao-token",
+    "bytes": 8277
+  },
+  "ldo": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Lido DAO / lido-dao",
+    "bytes": 1442
+  },
+  "link": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Chainlink / chainlink",
+    "bytes": 255
+  },
+  "stx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Stacks / blockstack",
+    "bytes": 547
+  },
+  "cfx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Conflux / conflux-token",
+    "bytes": 564
+  },
+  "gmx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "GMX / gmx",
+    "bytes": 506
+  },
+  "snx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Synthetix Network / havven",
+    "bytes": 849
+  },
+  "bch": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Bitcoin Cash / bitcoin-cash",
+    "bytes": 807
+  },
+  "apt": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Aptos / aptos",
+    "bytes": 1003
+  },
+  "aave": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Aave / aave",
+    "bytes": 490
+  },
+  "comp": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Compound / compound-governance-token",
+    "bytes": 688
+  },
+  "ygg": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Yield Guild Games / yield-guild-games",
+    "bytes": 2638
+  },
+  "trx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "TRON / tron",
+    "bytes": 485
+  },
+  "uni": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Uniswap / uniswap",
+    "bytes": 5027
+  },
+  "sei": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Sei / sei-network",
+    "bytes": 2101
+  },
+  "rune": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "THORChain / thorchain",
+    "bytes": 449
+  },
+  "dot": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Polkadot / polkadot",
+    "bytes": 901
+  },
+  "banana": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Banana Gun / banana-gun",
+    "bytes": 1622
+  },
+  "trb": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Tellor Tributes / tellor",
+    "bytes": 276
+  },
+  "kas": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Kaspa / kaspa",
+    "bytes": 775
+  },
+  "blur": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Blur / blur",
+    "bytes": 745
+  },
+  "tia": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Celestia / celestia",
+    "bytes": 3491
+  },
+  "bsv": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Bitcoin SV / bitcoin-cash-sv",
+    "bytes": 495
+  },
+  "ada": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Cardano / cardano",
+    "bytes": 3284
+  },
+  "mina": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Mina Protocol / mina-protocol",
+    "bytes": 1781
+  },
+  "polyx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Polymesh / polymesh",
+    "bytes": 981
+  },
+  "gas": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Gas / gas",
+    "bytes": 507
+  },
+  "pendle": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Pendle / pendle",
+    "bytes": 334
+  },
+  "fet": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Fetch.ai / fetch-ai",
+    "bytes": 743
+  },
+  "near": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "NEAR Protocol / near",
+    "bytes": 560
+  },
+  "meme": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Memecoin / memecoin-2",
+    "bytes": 3071
+  },
+  "ordi": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "ORDI / ordinals",
+    "bytes": 572
+  },
+  "neo": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "NEO / neo",
+    "bytes": 269
+  },
+  "zen": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Horizen / zencash",
+    "bytes": 1534
+  },
+  "fil": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Filecoin / filecoin",
+    "bytes": 910
+  },
+  "pyth": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Pyth Network / pyth-network",
+    "bytes": 469
+  },
+  "sushi": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Sushi / sushi",
+    "bytes": 3666
+  },
+  "gala": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "GALA / gala",
+    "bytes": 432
+  },
+  "cake": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "PancakeSwap / pancakeswap-token",
+    "bytes": 1574
+  },
+  "people": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "ConstitutionDAO / constitutiondao",
+    "bytes": 11133
+  },
+  "ens": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Ethereum Name Service / ethereum-name-service",
+    "bytes": 973
+  },
+  "etc": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Ethereum Classic / ethereum-classic",
+    "bytes": 288
+  },
+  "uma": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "UMA / uma",
+    "bytes": 1307
+  },
+  "strk": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Starknet / starknet",
+    "bytes": 179
+  },
+  "tao": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Bittensor / bittensor",
+    "bytes": 7508
+  },
+  "ar": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Arweave / arweave",
+    "bytes": 958
+  },
+  "mnt": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Mantle / mantle",
+    "bytes": 2079
+  },
+  "pol": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Polygon Ecosystem Token / polygon-ecosystem-token",
+    "bytes": 304
+  },
+  "celo": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Celo / celo",
+    "bytes": 190
+  },
+  "sand": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "The Sandbox / the-sandbox",
+    "bytes": 294
+  },
+  "spx": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "SPX6900 / spx6900",
+    "bytes": 1352
+  },
+  "paxg": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "PAX Gold / pax-gold",
+    "bytes": 1572
+  },
+  "apex": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "ApeX / apex-token-2",
+    "bytes": 1275
+  },
+  "zec": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Zcash / zcash",
+    "bytes": 252
+  },
+  "icp": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Internet Computer / internet-computer",
+    "bytes": 1571
+  },
+  "aero": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Aerodrome Finance / aerodrome-finance",
+    "bytes": 1249
+  },
+  "xmr": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Monero / monero",
+    "bytes": 384
+  },
+  "axs": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Axie Infinity / axie-infinity",
+    "bytes": 1921
+  },
+  "dash": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Dash / dash",
+    "bytes": 757
+  },
+  "pepe": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Pepe",
+    "bytes": 11282
+  },
+  "shib": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Shiba Inu",
+    "bytes": 3419
+  },
+  "bonk": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Bonk",
+    "bytes": 6594
+  },
+  "lunc": {
+    "source": "@token-icons/core@2.14.0",
+    "identity": "Terra Luna Classic",
+    "bytes": 500
+  },
+  "xrp": {
+    "source": "cryptocurrency-icons@0.18.1",
+    "identity": "XRP",
+    "bytes": 399
+  },
+  "xlm": {
+    "source": "cryptocurrency-icons@0.18.1",
+    "identity": "Stellar",
+    "bytes": 618
+  },
+  "algo": {
+    "source": "cryptocurrency-icons@0.18.1",
+    "identity": "Algorand",
+    "bytes": 488
+  },
+  "gmt": {
+    "source": "cryptocurrency-icons@0.18.1",
+    "identity": "STEPN",
+    "bytes": 983
+  },
+  "arb": {
+    "source": "@web3icons/core@4.0.61",
+    "identity": "Arbitrum",
+    "bytes": 2031
+  },
+  "stock-tesla": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Tesla",
+    "bytes": 608
+  },
+  "stock-nvidia": {
+    "source": "simple-icons@16.38.1",
+    "identity": "NVIDIA",
+    "bytes": 948
+  },
+  "stock-robinhood": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Robinhood",
+    "bytes": 830
+  },
+  "stock-intel": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Intel",
+    "bytes": 1884
+  },
+  "stock-palantir": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Palantir",
+    "bytes": 354
+  },
+  "stock-coinbase": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Coinbase",
+    "bytes": 2191
+  },
+  "stock-meta": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Meta",
+    "bytes": 1391
+  },
+  "stock-apple": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Apple",
+    "bytes": 717
+  },
+  "stock-google": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Google",
+    "bytes": 524
+  },
+  "stock-amd": {
+    "source": "simple-icons@16.38.1",
+    "identity": "AMD",
+    "bytes": 634
+  },
+  "stock-netflix": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Netflix",
+    "bytes": 343
+  },
+  "stock-samsung": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Samsung",
+    "bytes": 2354
+  },
+  "stock-hyundai": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Hyundai",
+    "bytes": 1708
+  },
+  "stock-arm": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Arm",
+    "bytes": 1095
+  },
+  "stock-qualcomm": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Qualcomm",
+    "bytes": 827
+  },
+  "stock-dell": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Dell",
+    "bytes": 1517
+  },
+  "stock-cloudflare": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Cloudflare",
+    "bytes": 1245
+  },
+  "stock-reddit": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Reddit",
+    "bytes": 1300
+  },
+  "stock-spacex": {
+    "source": "simple-icons@16.38.1",
+    "identity": "SpaceX",
+    "bytes": 390
+  },
+  "stock-paloaltonetworks": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Palo Alto Networks",
+    "bytes": 413
+  },
+  "stock-ebay": {
+    "source": "simple-icons@16.38.1",
+    "identity": "eBay",
+    "bytes": 1335
+  },
+  "stock-circle": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Circle",
+    "bytes": 1856
+  },
+  "stock-anthropic": {
+    "source": "simple-icons@16.38.1",
+    "identity": "Anthropic",
+    "bytes": 348
+  },
+  "imx": {
+    "source": "@web3icons/core@4.0.61",
+    "identity": "Immutable",
+    "bytes": 2031
+  },
+  "rsr": {
+    "source": "@web3icons/core@4.0.61",
+    "identity": "Reserve Rights",
+    "bytes": 1375
+  },
+  "hbar": {
+    "source": "@web3icons/core@4.0.61",
+    "identity": "Hedera",
+    "bytes": 252
+  },
+  "iota": {
+    "source": "@web3icons/core@4.0.61",
+    "identity": "IOTA",
+    "bytes": 8676
+  },
+  "fogo": {
+    "source": "@web3icons/core@4.0.61",
+    "identity": "Fogo",
+    "bytes": 417
+  },
+  "kntq": {
+    "source": "SmolDapp/tokenAssets@9fd749a",
+    "identity": "Kinetiq / HyperEVM 0x000000000000780555bd0bca3791f89f9542c2d6",
+    "bytes": 7172
+  }
+}
