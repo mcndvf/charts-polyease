@@ -2266,6 +2266,7 @@ export default {
   "Historical order flow replay",
   "歷史訂單流回放"
  ],
+ "历史行情等待重试 · ⟦0⟧ 秒":["History retry in ⟦0⟧s","歷史行情等待重試 · ⟦0⟧ 秒"],
  "历史请求失败 · ⟦0⟧": [
   "History request failed · ⟦0⟧",
   "歷史請求失敗 · ⟦0⟧"

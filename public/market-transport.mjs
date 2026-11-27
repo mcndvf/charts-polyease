@@ -55,6 +55,16 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
   cooldown(until){return access(s=>{s.until=Math.max(s.until,until)})}
  }
 }
+// History reads retry independently of the live socket. Honor the transport's
+// Retry-After (including the browser's shared budget) without shortening it.
+export function historyRetryDelay(error,attempt=1,now=Date.now()){
+ const status=error?.status
+ if(status&&status!==408&&status!==429&&status<500)return null
+ const raw=error?.retryAfter,seconds=raw==null||raw===''?NaN:Number(raw)
+ const retry=Number.isFinite(seconds)?Math.max(0,seconds*1000):raw?Math.max(0,Date.parse(raw)-now):NaN
+ const base=status===429?(Number.isFinite(retry)?1000:60000):2000
+ return Math.max(Number.isFinite(retry)?retry:0,Math.min(300000,base*2**Math.min(8,Math.max(0,attempt-1))))
+}
 export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100,budget=createInfoBudget({now,backgroundLimit,tradeLimit})}={}){
  const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0
  const limitedResponse=(until)=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000)))}})

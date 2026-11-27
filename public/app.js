@@ -19,7 +19,7 @@ import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
-import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
+import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
@@ -585,7 +585,7 @@ function renderPositionWatch(){
     if(!available())return
     quickTrade?.selectAccount(p.coin,p.account);known.add(p.coin);recordMarket(p.coin)
     // Keep the other panes unchanged, even when symbol linking is enabled.
-    if(state.panes[active].coin!==p.coin){state.panes[active].coin=p.coin;render()}
+    if(state.panes[active].coin!==p.coin){state.panes[active].coin=p.coin;render([active])}
     else renderPositionWatch()
     if(!connected)void ensureMarketConnection()
    }
@@ -719,7 +719,8 @@ function describe(i) {
   const rows = feed?.rows ?? []
   const last = rows.at(-1)
   const gaps = feed?.gaps ?? []
-  const status = mounted.error ? uiFormat`历史请求失败 · ${mounted.error}` :
+  const retrying=connected&&mounted.error&&mounted.historyRetryAt&&feed?.historyError
+  const status = retrying ? uiFormat`历史行情等待重试 · ${Math.max(0,Math.ceil((mounted.historyRetryAt-Date.now())/1000))} 秒` : mounted.error ? uiFormat`历史请求失败 · ${mounted.error}` :
     mounted.loading ? uiText('加载历史') :
     !connected ? uiText('未连接') :
     socket?.readyState !== 1 ? uiText('行情推送离线') :
@@ -1257,9 +1258,10 @@ function reconfigureComparisons(i){
  if(range)alignTimeRange(m.chart,m.interval,range)
  updateLayerBar(m);refreshComparisons(m,p);persist();describe(i);if(connected)refresh()
 }
-function comparisonSpecs(){
+function comparisonSpecs(targets=null){
  const result=new Map()
  for(const [i,m] of charts.entries())for(const c of m.comparisons??[]){
+  if(targets&&!targets.includes(i))continue
   if(c.setting.localId)continue
   const spec={coin:c.setting.coin,period:state.panes[i].period,customMinutes:state.panes[i].customMinutes}
   result.set(seriesKey(spec),spec)
@@ -1421,12 +1423,13 @@ $('layout-designer').onclick=()=>{
   const sameCount=n===state.layout,priorOrder=state.layoutGeometry?.order,priorView=state.layoutGeometry?.view,priorSizes=state.layoutGeometry?.sizes;state.layout=n;state.layoutGeometry={...defaultGeometry(n,shape.value),...(priorView?{view:priorView}:{}),...(v==='current'&&sameCount&&priorSizes?{sizes:priorSizes}:{}),...(v==='current'&&sameCount&&priorOrder?{order:priorOrder}:{})};focusedPane=null;active=Math.min(active,n-1);if(v==='current'&&sameCount){applyGrid();persist()}else render()
  })
 }
-function render() {
+function render(historyTargets=null) {
   rendering=true
   quickTrade?.clear()
   workspaceUX?.closeContext();$('workspace-hint').textContent=''
   const root = $('charts')
   for (const mounted of charts) {
+    clearTimeout(mounted.historyRetryTimer)
     stopReplay(mounted)
     for(const session of mounted.pineLive?.values()??[])session.stop('Workspace changed')
     if(mounted.walletFrame)cancelAnimationFrame(mounted.walletFrame)
@@ -1607,7 +1610,7 @@ function render() {
   rendering=false
   applyGrid();selectPane(active)
   persist()
-  if (connected) refresh()
+  if (connected) refresh(false,historyTargets)
 }
 
 function projectionKey(pane){return JSON.stringify([market(pane.coin).id,paneInterval(pane)])}
@@ -1647,14 +1650,14 @@ async function getHistory(spec, force = false, repair = false) {
   if (feed.request) return feed.request
   const now = Date.now()
   const requestCount=spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500
-  if (!force && feed.rows.length && (!spec.customMinutes||feed.expanded) && now - feed.snapshotAt < 15_000) return feed
+  if (feed.historyError&&feed.historyRetryAt>now) throw feed.historyError
+  if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && now - feed.snapshotAt < 15_000) return feed
   if(spec.customMinutes)feed.expanded=true
   const session = connection
-  feed.pending.clear()
   feed.request = api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: now - requestCount * intervals[spec.period], endTime: now },
-  },repair||(force&&feed.rows.length>0),false,true).then(raw => {
+  },repair,false,true).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
@@ -1663,10 +1666,18 @@ async function getHistory(spec, force = false, repair = false) {
     feed.rejected = rejected
     feed.duplicates = duplicates
     feed.gaps = summarizeBars(feed.rows, intervals[spec.period])
+    feed.historyError=null;feed.historyRetryAt=0;feed.historyFailures=0
+    feed.pending.clear()
     return feed
+  }).catch(error=>{
+    if(connected&&session===connection&&feeds.get(key)===feed){
+      const delay=historyRetryDelay(error,feed.historyFailures=(feed.historyFailures??0)+1)
+      feed.historyError=error;feed.historyRetryAt=delay===null?0:Date.now()+delay
+    }
+    throw error
   }).finally(() => {
     feed.request = null
-    feed.pending.clear()
+    if(!feed.historyError||feed.rows.length)feed.pending.clear()
   })
   return feed.request
 }
@@ -1724,15 +1735,29 @@ async function repairGap(spec,feed){
   finally{if(session===connection)update()}
 }
 
+// A healthy shared WebSocket is not proof that each pane has history.
+// Re-arm the timer on a recreated pane, and share the actual read by feed key.
+function schedulePaneHistoryRetry(mounted,i,feed,session){
+  clearTimeout(mounted.historyRetryTimer)
+  if(!connected||session!==connection||charts[i]!==mounted||!feed?.historyRetryAt)return
+  mounted.historyRetryAt=feed.historyRetryAt
+  mounted.historyRetryTimer=setTimeout(()=>{
+    mounted.historyRetryTimer=null
+    if(connected&&session===connection&&charts[i]===mounted)void loadPane(i,false)
+  },Math.min(2147483647,Math.max(0,feed.historyRetryAt-Date.now())+i*150))
+}
+
 async function loadPane(i, force) {
   const mounted = charts[i]
-  const { coin, period,customMinutes } = state.panes[i]
+  if(!connected||!mounted||mounted.loading)return
+  const { coin, period,customMinutes } = state.panes[i],spec={coin,period,customMinutes}
   const session = connection
+  clearTimeout(mounted.historyRetryTimer);mounted.historyRetryAt=0
   mounted.loading = true
   mounted.error = null
   describe(i)
   try {
-    const feed = await getHistory({ coin, period,customMinutes }, force)
+    const feed = await getHistory(spec, force)
     if (!feed || session !== connection || charts[i] !== mounted) return
     if(mounted.chart.observed){if(candleProjection(mounted.spec))showHistory(mounted,feed.rows);return}
     const current = mounted.chart.getDataList()
@@ -1741,7 +1766,10 @@ async function loadPane(i, force) {
       if (syncEnabled(state,state.panes[active],'syncRange') && active !== i) syncRange(active)
     }
   } catch (error) {
-    if (session === connection) mounted.error = error.message
+    if (session === connection&&charts[i]===mounted){
+      mounted.error = error.message
+      schedulePaneHistoryRetry(mounted,i,getFeed(spec),session)
+    }
   } finally {
     if (session === connection && charts[i] === mounted) {
       mounted.loading = false
@@ -1750,20 +1778,25 @@ async function loadPane(i, force) {
   }
 }
 
-function refresh(force = false) {
-  charts.forEach((_, i) => loadPane(i, force))
-  for(const spec of comparisonSpecs().values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
-  for(const spec of pineFeedSpecs().values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>queuePine(m,state.panes[i]))}).catch(()=>{})
+function refresh(force = false,targets=null) {
+  // Rebuilding the layout for one changed symbol must not refresh healthy
+  // unrelated histories. Reattach pending/failed panes so they can recover.
+  charts.forEach((_, i) => {const feed=getFeed(state.panes[i]);if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length)void loadPane(i,force)})
+  for(const spec of comparisonSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
+  for(const spec of pineFeedSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>queuePine(m,state.panes[i]))}).catch(()=>{})
   subscriptions()
 }
 
 function changeCoin(coin) {
   if (!known.has(coin)) return
   recordMarket(coin)
+  const targets=[]
   charts.forEach((_, i) => {
-    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))) state.panes[i].coin = coin
+    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin}
   })
-  render()
+  if(targets.length)render(targets)
+  else if(connected&&getFeed(state.panes[active])?.historyError)void loadPane(active,false)
+
 }
 
 function changePeriod(period) {
@@ -1821,7 +1854,7 @@ function receiveCandle(raw) {
   const row = normalizeCandle(raw, spec)
   if (!row) return
   observeLivePine(spec,row,Date.now(),raw.confirmed===true)
-  if (feed.request) feed.pending.set(row.timestamp, row)
+  if (feed.request||!feed.rows.length){feed.pending.set(row.timestamp,row);while(feed.pending.size>600)feed.pending.delete(feed.pending.keys().next().value)}
   const last = feed.rows.at(-1)
   if (!last || row.timestamp < last.timestamp) return
   if(sameCandle(last,row)){
@@ -1945,6 +1978,7 @@ async function connect() {
     for (const [key, feed] of feeds) feeds.set(key, { ...feed, request: null, pending: new Map() })
     notice(uiText('已断开 · 保留最近收到的数据'), true)
     charts.forEach((mounted, i) => {
+      clearTimeout(mounted.historyRetryTimer);mounted.historyRetryAt=0
       mounted.loading = false
       mounted.error = null
       describe(i)
@@ -2395,9 +2429,10 @@ function pineSpecs(pane,setting){
  const specs=pineContextSpecs(setting.source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history'})
  pineContextCache.set(setting,{key,specs});return specs
 }
-function pineFeedSpecs(){
+function pineFeedSpecs(targets=null){
  const out=new Map()
- for(const pane of state.panes)for(const setting of pane.pine??[])if(setting.auto){
+ for(const [i,pane] of state.panes.entries())for(const setting of pane.pine??[])if(setting.auto){
+  if(targets&&!targets.includes(i))continue
   try{for(const spec of pineSpecs(pane,setting))out.set(seriesKey(spec),spec)}catch{/* script reports its own error */}
  }
  return out

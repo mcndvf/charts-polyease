@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createInfoRotator,createInfoBudget,estimatedInfoWeight,DIRECT_INFO,BACKUP_INFO} from '../public/market-transport.mjs'
+import {createInfoRotator,createInfoBudget,estimatedInfoWeight,historyRetryDelay,DIRECT_INFO,BACKUP_INFO} from '../public/market-transport.mjs'
 const opts={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allMids'})}
 test('read-only endpoint failover, sticky backup, cooldown and primary recovery',async()=>{
  let now=1000,down=true;const seen=[]
@@ -83,4 +83,16 @@ test('large response weights are reserved before network concurrency',async()=>{
  await new Promise(resolve=>setTimeout(resolve,0))
  assert.equal((await r.request(DIRECT_INFO,q)).status,429);assert.equal(calls,1)
  done(Response.json([]));assert.equal((await first).status,200)
+})
+
+test('history retry honors shared budget and upstream Retry-After, including HTTP dates',()=>{
+ const now=1800000000000
+ assert.equal(historyRetryDelay({status:429,retryAfter:'90'},1,now),90000)
+ assert.equal(historyRetryDelay({status:429,retryAfter:'1'},1,now),1000)
+ assert.equal(historyRetryDelay({status:429,retryAfter:new Date(now+120000).toUTCString()},1,now),120000)
+ assert.equal(historyRetryDelay({status:429},1,now),60000)
+ assert.equal(historyRetryDelay({status:429},9,now),300000)
+ assert.equal(historyRetryDelay({status:503},2,now),4000)
+ assert.equal(historyRetryDelay({status:404},1,now),null)
+ assert.equal(historyRetryDelay({status:400},1,now),null)
 })
