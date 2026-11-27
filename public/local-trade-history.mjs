@@ -25,15 +25,18 @@ export async function verifiedTradeSegment(raw,coin){
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<start)throw Error(uiText('归档覆盖范围无效'))
  return {id:snapshot.sha256,coin,start,end,count:snapshot.trades.length,snapshot}
 }
+export const isAggregateTradeCoverage=coverage=>coverage?.aggregate===true||/aggTrade/i.test(coverage?.source??'')
 export function combineObservedProfiles(segments){
  if(!segments.length)throw Error(uiText('请选择历史观察段'))
  const items=[...new Map(segments.map(s=>[s.id,s])).values()].sort((a,b)=>a.start-b.start)
  if(items.some(x=>x.coin!==items[0].coin))throw Error(uiText('不同市场不可合并轮廓'))
+ const kinds=new Set(items.map(s=>isAggregateTradeCoverage(s.snapshot.coverage)))
+ if(kinds.size>1)throw Error('Cannot combine aggregate and raw trade ID namespaces')
  const input=items.flatMap(s=>s.snapshot.trades),trades=canonicalTrades(input)
  if(trades.length>25000)throw Error(uiText('选定观察段超过25000笔；请选择较短区间'))
  let gapMs=0,overlaps=0,end=items[0].end
  for(const s of items.slice(1)){if(s.start>end)gapMs+=s.start-end;else if(s.start<end)overlaps++;end=Math.max(end,s.end)}
- return {trades,coverage:{source:'verified local segments, observed only',segmentId:'profile:'+items.map(s=>s.id).join(':').slice(0,300),start:items[0].start,end,segmentCount:items.length,gapMs,overlaps,duplicateCount:input.length-trades.length,archiveHashes:items.map(s=>s.id),disconnect:true}}
+ return {trades,coverage:{source:kinds.has(true)?'verified local aggTrade segments, observed only':'verified local segments, observed only',...(kinds.has(true)?{aggregate:true}:{}),segmentId:'profile:'+items.map(s=>s.id).join(':').slice(0,300),start:items[0].start,end,segmentCount:items.length,gapMs,overlaps,duplicateCount:input.length-trades.length,archiveHashes:items.map(s=>s.id),disconnect:true}}
 }
 function open(){return new Promise((resolve,reject)=>{
  const r=indexedDB.open('charts-local-trades-v1',1)

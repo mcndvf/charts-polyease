@@ -39,7 +39,7 @@ import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
 import {installTouchContext,installTabReorder,installPaneReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "./i18n/runtime.mjs"
-import {verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
+import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
 import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
@@ -535,7 +535,7 @@ function setSelect() {
 
 function updateToolbar() {
   setSelect()
-  for(const option of $('chart-type').options)option.disabled=isBinance(state.panes[active].coin)&&isObserved({type:option.value})&&option.value==='tick'&&state.panes[active].coin.startsWith('BINANCE:USDM:')
+  for(const option of $('chart-type').options)option.disabled=false
   $('layout').value = state.layout
   $('sync-group').value=state.panes[active].syncGroup??'A'
   $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
@@ -832,7 +832,7 @@ function describeObserved(i){
   return
  }
  const label=m.replay?uiText('冻结回放'):m.imported?uiText('冻结快照'):!connected?uiText('离线观察'):(!isBinance(state.panes[i].coin)&&socket?.readyState!==1)?uiText('推送未连接'):coverage.loading?uiText('获取最近逐笔'):uiText('实时观察段')
- setText(m.status,label+' · '+v.trades.length+(state.panes[i].coin.startsWith('BINANCE:USDM:')||coverage.aggregate?' aggTrade / ':uiText(' 笔 / '))+rows.length+uiText(' 图形')+(v.error?' · '+v.error:''))
+ setText(m.status,label+' · '+v.trades.length+(isAggregateTradeCoverage(coverage)?' aggTrade / ':uiText(' 笔 / '))+rows.length+uiText(' 图形')+(v.error?' · '+v.error:''))
  if(i!==active)return
  const hovered=v.hovered(),bin=hovered?.hoverBin,refs=bin?.sourceRefs??hovered?.sourceRefs??hovered?.levels?.flatMap(x=>x.sourceRefs)??[]
  const lines=[
@@ -861,13 +861,13 @@ function describeObserved(i){
    const end=hovered.end??hovered.timestamp+Math.min(m.interval,86400000)
    lines.push(v.trades.at(-1)?.time>=end?uiText('历史观察区间（不保证完整）'):uiText('观察尚未覆盖区间结束'))
   }
-  lines.push(uiText('来源引用 ')+refs.length+(state.panes[i].coin.startsWith('BINANCE:USDM:')||coverage.aggregate?' aggTrade；可导出快照复算':uiText(' 笔；可用逐笔证据或导出快照复算')))
+  lines.push(uiText('来源引用 ')+refs.length+(isAggregateTradeCoverage(coverage)?' aggTrade；可导出快照复算':uiText(' 笔；可用逐笔证据或导出快照复算')))
  }
  setDetailLines(lines)
 }
 function updateReplayControls(){
  const m=charts[active],r=m?.replay
- $('observed-step').textContent=candleProjection(m?.spec??{})?uiText('下一根'):state.panes[active]?.coin.startsWith('BINANCE:USDM:')?'aggTrade +1':uiText('下一笔')
+ $('observed-step').textContent=candleProjection(m?.spec??{})?uiText('下一根'):isAggregateTradeCoverage(m?.chart.coverage)?'aggTrade +1':uiText('下一笔')
  $('observed-replay').textContent=r?uiText('结束回放'):uiText('开始回放')
  $('observed-import').textContent=m?.imported?uiText('退出快照'):uiText('载入快照')
  $('observed-step').disabled=!r||r.index>=r.trades.length
@@ -875,7 +875,7 @@ function updateReplayControls(){
  $('observed-play').textContent=r?.timer?uiText('暂停'):uiText('播放')
 }
 function coverageOf(f){
- return {segmentId:f.segmentId,revision:f.revision,loading:!f.ready,late:f.late,conflicts:f.conflicts,overflow:f.overflow,seedError:f.seedError??null,disconnect:f.disconnect??false,rollover:f.rollover??false,source:isBinance(f.trades[0]?.coin??f.coin)?(f.coin.includes(':USDM:')?'Binance USD-M aggTrade + aggTrades REST; same-price same-side aggregates; limited observed coverage, not individual trade counts':'Binance Spot individual trade stream + recent trades; limited observed coverage'):'Hyperliquid WS trades + recentTrades; observed only'}
+ return {segmentId:f.segmentId,revision:f.revision,loading:!f.ready,late:f.late,conflicts:f.conflicts,overflow:f.overflow,seedError:f.seedError??null,disconnect:f.disconnect??false,rollover:f.rollover??false,source:isBinance(f.trades[0]?.coin??f.coin)?(f.coin.includes(':USDM:')?'Binance USD-M individual @trade public WebSocket + recent trades REST; limited observed coverage':'Binance Spot individual trade stream + recent trades; limited observed coverage'):'Hyperliquid WS trades + recentTrades; observed only'}
 }
 function paintTradeFeed(coin){
  const f=tradeFeeds.get(coin)
@@ -1875,7 +1875,7 @@ function changeCoin(coin) {
   recordMarket(coin)
   const targets=[]
   charts.forEach((_, i) => {
-    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin;if(coin.startsWith('BINANCE:USDM:')&&state.panes[i].chart.type==='tick')state.panes[i].chart=chartSpec({...state.panes[i].chart,type:'candles'})}
+    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin}
   })
   if(targets.length)render(targets)
   else if(connected&&getFeed(state.panes[active])?.historyError)void loadPane(active,false)
@@ -1901,7 +1901,7 @@ $('custom-period').onclick=()=>{
 }
 let binanceTradeWanted=new Set()
 function subscriptions() {
-  if(connected){const tradeCoins=[...new Set(charts.flatMap((m,i)=>m.chart.observed&&!candleProjection(m.spec)&&isBinance(state.panes[i].coin)||m.drawings.hasProfiles()&&isBinance(state.panes[i].coin)||[...(m.pineLive?.values()??[])].some(x=>!x.stopped)&&isBinance(state.panes[i].coin)?[state.panes[i].coin]:[]))];const next=new Set(tradeCoins);for(const coin of binanceTradeWanted)if(!next.has(coin)){const f=tradeFeeds.get(coin);if(f){f.disconnect=true;f.revision++;paintTradeFeed(coin)}}binanceTradeWanted=next;binance.sync([...charts.map((_,i)=>state.panes[i]),...comparisonSpecs().values(),...pineFeedSpecs().values(),...state.watch.filter(isBinance).map(coin=>({coin,period:'1m'}))],receiveCandle,tradeCoins,trade=>{const f=tradeFeeds.get(trade.coin);if(!f||f.disconnect||!binanceTradeWanted.has(trade.coin))return;const batch=normalizeTrades([trade],trade.coin).map(t=>({...t,receivedAt:Date.now()}));observePineTrades(trade.coin,batch);const capacity=Math.max(0,25000-f.pending.length);f.pending.push(...batch.slice(0,capacity));f.overflow+=Math.max(0,batch.length-capacity);if(tradeRenderTimer===null)tradeRenderTimer=setTimeout(flushTradeFeeds,250)},kind=>{for(const [coin,f] of tradeFeeds)if(binanceTradeWanted.has(coin)&&coin.includes(':'+kind+':')){f.disconnect=true;f.revision++;paintTradeFeed(coin)}},kind=>{for(const coin of tradeCoins)if(coin.includes(':'+kind+':')&&tradeFeeds.get(coin)?.disconnect)void seedTradeFeed(coin)});for(const coin of tradeCoins)if(!tradeFeeds.has(coin)||tradeFeeds.get(coin).disconnect)void seedTradeFeed(coin)}
+  if(connected){const tradeCoins=[...new Set(charts.flatMap((m,i)=>m.chart.observed&&!candleProjection(m.spec)&&isBinance(state.panes[i].coin)||m.drawings.hasProfiles()&&isBinance(state.panes[i].coin)||[...(m.pineLive?.values()??[])].some(x=>!x.stopped)&&isBinance(state.panes[i].coin)?[state.panes[i].coin]:[]))];const next=new Set(tradeCoins);for(const coin of binanceTradeWanted)if(!next.has(coin)){const f=tradeFeeds.get(coin);if(f){f.disconnect=true;f.revision++;paintTradeFeed(coin)}}binanceTradeWanted=next;binance.sync([...charts.map((_,i)=>state.panes[i]),...comparisonSpecs().values(),...pineFeedSpecs().values(),...state.watch.filter(isBinance).map(coin=>({coin,period:'1m'}))],receiveCandle,tradeCoins,trade=>{const f=tradeFeeds.get(trade.coin);if(!f||f.disconnect||!binanceTradeWanted.has(trade.coin))return;const batch=normalizeTrades([trade],trade.coin).map(t=>({...t,receivedAt:Date.now()}));observePineTrades(trade.coin,batch);const capacity=Math.max(0,25000-f.pending.length);f.pending.push(...batch.slice(0,capacity));f.overflow+=Math.max(0,batch.length-capacity);if(tradeRenderTimer===null)tradeRenderTimer=setTimeout(flushTradeFeeds,250)},kind=>{const venue=kind==='USDM-RAW'?'USDM':kind,raw=kind!=='USDM';if(raw)for(const [coin,f] of tradeFeeds)if(binanceTradeWanted.has(coin)&&coin.includes(':'+venue+':')){f.disconnect=true;f.revision++;paintTradeFeed(coin)}for(const [i,m] of charts.entries())if(state.panes[i].coin.startsWith('BINANCE:'+venue+':'))for(const setting of state.panes[i].pine??[])if((kind==='SPOT'||(raw?setting.mode==='resin-tick':setting.mode==='resin-live'))&&m.pineLive?.has(setting.name)){const reason='Binance WebSocket disconnected; observed session stopped';m.pineLive.get(setting.name).stop(reason);m.pineErrors??=new Map();m.pineErrors.set(setting.name,reason);m.pineRuns?.delete(setting.name);describe(i)}},kind=>{if(kind==='USDM')return;for(const coin of tradeCoins)if(coin.includes(':'+(kind==='USDM-RAW'?'USDM':kind)+':')&&tradeFeeds.get(coin)?.disconnect)void seedTradeFeed(coin)});for(const coin of tradeCoins)if(!tradeFeeds.has(coin)||tradeFeeds.get(coin).disconnect)void seedTradeFeed(coin)}
   if (socket?.readyState !== 1) return
   const wanted = new Map(charts.map((_, i) => {
     const pane = state.panes[i]
@@ -2129,7 +2129,7 @@ for(const [type,label] of Object.entries(CHART_TYPES)){
  $('chart-type').add(option)
 }
 $('chart-type').onchange=e=>{
- const pane=state.panes[active];if(pane.coin.startsWith('BINANCE:USDM:')&&e.target.value==='tick'){notice('Binance USD-M aggTrade combines executions; individual trade-count tick charts are unsupported',true);return};pane.chart={...pane.chart,type:e.target.value};render()
+ const pane=state.panes[active];pane.chart={...pane.chart,type:e.target.value};render()
 }
 $('chart-settings').onclick=()=>{
  const pane=state.panes[active],spec=pane.chart,wrap=document.createElement('div');
@@ -2158,7 +2158,7 @@ $('chart-settings').onclick=()=>{
   const params=eventSettings(spec),add=(key,title)=>{const l=document.createElement('label'),n=document.createElement('input');n.type='number';n.dataset.eventKey=key;n.step='any';n.value=params[key];l.append(title+' ',n);wrap.append(l);eventFields[key]=n}
   if(['renko','range','kagi','pnf','linebreak'].includes(spec.type)){
    const l=document.createElement('label'),n=document.createElement('select')
-   for(const [v,t] of [['trades',spec.type==='tick'||!state.panes[active].coin.startsWith('BINANCE:USDM:')?uiText('真实逐笔'):uiText('Binance USD-M aggTrade 聚合事件')],['close',uiText('已结束蜡烛收盘')],['ohlc-hl',uiText('OHLC 开→高→低→收（假设）')],['ohlc-lh',uiText('OHLC 开→低→高→收（假设）')]])n.add(new Option(t,v))
+   for(const [v,t] of [['trades',uiText('真实逐笔')],['close',uiText('已结束蜡烛收盘')],['ohlc-hl',uiText('OHLC 开→高→低→收（假设）')],['ohlc-lh',uiText('OHLC 开→低→高→收（假设）')]])n.add(new Option(t,v))
    n.value=params.sourceMode;l.append(uiText('价格输入来源 '),n);wrap.append(l);eventSelects.sourceMode=n
   }
   if(spec.type==='tick')add('count',uiText('每根成交笔数'))
@@ -2625,10 +2625,9 @@ async function runPanePine(m,pane,setting,manual){
  let execution
  if(['resin-live','resin-tick'].includes(setting.mode)){
   if(manual){
-   if(setting.mode==='resin-tick'&&pane.coin.startsWith('BINANCE:USDM:'))throw Error('Binance USD-M aggTrade is aggregated; raw individual trades required by Pine tick mode are unavailable')
    if(!connected||(!isBinance(pane.coin)&&socket?.readyState!==1)||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
    const rows=getFeed(pane)?.rows??[],interval=m.interval,frame=String(interval/60000)
-   const options={symbol:market(pane.coin).id,timeframe:frame==='1440'?'1D':frame,interval,libraries:setting.libraries??[],tickSize:setting.tickSize},session=setting.mode==='resin-tick'?createTradeTickSession(rows,{...options,closeSnapshot:t=>liveCloseSnapshot(pane,t)}):createLiveObservationSession(rows,options)
+   const options={symbol:market(pane.coin).id,timeframe:frame==='1440'?'1D':frame,interval,libraries:setting.libraries??[],tickSize:setting.tickSize},session=setting.mode==='resin-tick'?createTradeTickSession(rows,{...options,...(isBinance(pane.coin)?{source:'Binance '+(pane.coin.startsWith('BINANCE:SPOT:')?'Spot':'USD-M')+' individual trades; elapsed direct snapshot reconciliation'}:{}),closeSnapshot:t=>liveCloseSnapshot(pane,t)}):createLiveObservationSession(rows,options)
    // Closing or replacing a chart also destroys its retained isolated worker.
    const stop=session.stop.bind(session)
    session.stop=reason=>{session.retained?.close(reason);return stop(reason)}
@@ -2681,7 +2680,7 @@ async function runPanePine(m,pane,setting,manual){
   }catch(e){if(session.stopped||m.pineLive?.get(setting.name)!==session)return;throw e}
   const result=resinChartResult(raw)
   if(session.stopped||m.pineLive?.get(setting.name)!==session)return
-  result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?'individual WebSocket trades (Binance Spot raw trade when selected)':'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
+  result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?(isBinance(pane.coin)?'Binance '+(pane.coin.startsWith('BINANCE:SPOT:')?'Spot':'USD-M')+' individual WebSocket trades':'Hyperliquid individual WebSocket trades'):'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
   execution={result,input,...(session.replayOnly?{dataset:d}:{})}
  }else{
  const {rows,context}=pineInput(m,pane,setting)
@@ -3110,7 +3109,7 @@ $('observed-segments').onclick=()=>{
  const wrap=document.createElement('div'),p=document.createElement('p');p.textContent=uiText('观察分段及修订独立计算，不把断流或容量滚动后的结构冒充连续历史。最多保留最近8段，本页刷新后需导入快照。');wrap.append(p,select)
  showDialog(uiText('历史观察段'),wrap,()=>{
   if(charts[active]!==m)return
-  const a=items[Number(select.value)];if(!a)return
+  const a=items[Number(select.value)];if(!a)return;if(m.spec.type==='tick'&&isAggregateTradeCoverage(a.coverage)){notice('Aggregate history cannot provide individual trade-count tick bars',true);return}
   stopReplay(m);m.replay=null;m.imported=a;if(projection)m.chart.setCandles(a.rows,a.coverage);else m.chart.setTrades(a.trades,a.coverage);updateReplayControls();notice(uiText('已恢复独立历史观察段'))
  })
 }
@@ -3122,7 +3121,7 @@ $('binance-aggregate-history').onclick=()=>{
  start.type=end.type='datetime-local';start.step=end.step='1'
  const initial=Date.now()-600000,fmt=t=>new Date(t).toISOString().slice(0,19)
  start.value=fmt(initial);end.value=fmt(initial+60000)
- note.textContent='UTC; at most one hour and 25,000 aggregate events. Spot historical aggTrade IDs are separate from live raw trade IDs. This freezes a separate observed segment; it does not prove complete tick history or individual trade counts.'
+ note.textContent='UTC; at most one hour and 25,000 aggregate events. Historical aggTrade IDs are separate from live raw trade IDs. This freezes a separate observed segment; it does not prove complete tick history or individual trade counts.'
  wrap.append(note,'UTC start ',start,' UTC end ',end)
  showDialog('Binance public aggregate history',wrap,async()=>{
   try{
@@ -3165,6 +3164,8 @@ $('observed-history').onclick=async()=>{
     const selected=await Promise.all([...select.selectedOptions].map(o=>readTradeHistory(o.value)))
     if(charts[active]!==m||!selected.length)return
     const snapshot=selected[0].snapshot
+    if(m.spec.type==='tick'&&isAggregateTradeCoverage(snapshot.coverage))throw Error('Aggregate history cannot provide individual trade-count tick bars')
+    if(new Set(selected.map(x=>isAggregateTradeCoverage(x.snapshot.coverage))).size>1)throw Error('Cannot combine aggregate and raw trade ID namespaces')
     const a=selected.length===1?{...snapshot,coverage:{...snapshot.coverage,profileVersion:snapshot.profileVersion}}:combineObservedProfiles(selected)
     stopReplay(m);m.replay=null;m.imported=a;m.chart.setTrades(a.trades,a.coverage);updateReplayControls();notice(uiText('已载入 ')+selected.length+uiText(' 个已验证观察段'))
    }catch(e){notice(e.message,true)}
@@ -3194,6 +3195,7 @@ $('observed-file').onchange=async event=>{
   if(raw.schema==='charts.candle_projection.v1')throw Error(uiText('请先切换到对应蜡烛投影配置'))
   if(raw.payload_json){const a=await loadArchive(raw);if(a.payload.coin!==coin)throw Error(uiText('归档市场不匹配'));snapshot=await tradeSnapshot(a.payload.records.filter(r=>r.kind==='trade').map(r=>({...r.data,receivedAt:r.received})),{source:'validated local observed archive',archiveHash:a.hash,segmentId:a.hash,start:a.payload.start_ms,end:a.payload.end_ms})}
   else {snapshot=await tradeSnapshot(raw.trades,raw.coverage,raw.profileVersion);if(raw.schema!==snapshot.schema||raw.sha256!==snapshot.sha256)throw Error(uiText('快照哈希不匹配'));if(await verifySnapshotEvidence(raw,snapshot)){if(!validChartSpec(raw.spec)||!isObserved(raw.spec))throw Error(uiText('快照图表配置无效'));verifyObservedSelection(snapshot.trades,raw.spec,raw.interval,raw.selected)}}
+  if(m.spec.type==='tick'&&isAggregateTradeCoverage(snapshot.coverage))throw Error('Aggregate history cannot provide individual trade-count tick bars')
   if(snapshot.trades.length>25000||snapshot.trades.some(t=>t.coin!==coin))throw Error(uiText('快照市场或数量不匹配'))
   if(charts[active]!==m)return
   stopReplay(m);m.replay=null;m.imported={...snapshot,coverage:{...snapshot.coverage,profileVersion:snapshot.profileVersion,sha256:snapshot.sha256}};m.chart.setTrades(snapshot.trades,m.imported.coverage);$('observed-import').textContent=uiText('退出快照');updateReplayControls();notice(uiText('已载入验证快照 ')+snapshot.sha256)

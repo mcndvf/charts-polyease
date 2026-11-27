@@ -166,8 +166,8 @@ export function binanceCandle(k,coin,period){
  const row=Array.isArray(k)?{t:k[0],o:k[1],h:k[2],l:k[3],c:k[4],v:k[5],T:k[6]}:{t:k.t,o:k.o,h:k.h,l:k.l,c:k.c,v:k.v,T:k.T}
  return {...row,s:coin,i:period,confirmed:Array.isArray(k)?undefined:k.x===true}
 }
-export function binanceTrade(raw,coin){
- const {kind}=parts(coin),tid=Number(kind==='SPOT'?raw?.id??raw?.t:raw?.a),time=Number(kind==='SPOT'?raw?.time??raw?.T:raw?.T),px=raw?.price??raw?.p,sz=raw?.qty??raw?.q,maker=raw?.m??(kind==='SPOT'?raw?.isBuyerMaker:undefined)
+export function binanceTrade(raw,coin,{aggregate=false}={}){
+ parts(coin);const tid=Number(aggregate?raw?.a:raw?.id??raw?.t),time=Number(raw?.time??raw?.T),px=raw?.price??raw?.p,sz=raw?.qty??raw?.q,maker=raw?.m??raw?.isBuyerMaker
  if(!Number.isSafeInteger(tid)||tid<0||!Number.isSafeInteger(time)||time<=0||!Number.isFinite(Number(px))||Number(px)<=0||!Number.isFinite(Number(sz))||Number(sz)<=0||typeof maker!=='boolean')return null
  return {coin,time,tid,px:String(px),sz:String(sz),side:maker?'A':'B'}
 }
@@ -235,15 +235,15 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  }
  function open(kind,item){
   if(!active||sockets.get(kind)!==item||!item.wanted.size)return
-  const socket=new Socket(routes[kind].ws);item.socket=socket;item.sent=new Set()
+  const socket=new Socket(kind==='USDM-RAW'?'wss://fstream.binance.com/public/ws':routes[kind].ws);item.socket=socket;item.sent=new Set()
   socket.onopen=()=>{if(sockets.get(kind)===item&&item.socket===socket){item.lastData=now();item.onReady?.(kind);clearInterval(item.idleTimer);item.idleTimer=setInterval(()=>{if(item.socket===socket&&now()-item.lastData>90000)socket.close()},30000);flush(item)}}
   socket.onmessage=e=>{if(sockets.get(kind)!==item||item.socket!==socket)return;try{
    const msg=JSON.parse(e.data),payload=msg.data??msg,k=payload.k
    if(msg.code!==undefined){socket.close();return}
    const stream=k?.s?.toLowerCase()+'@kline_'+k?.i,spec=item.wanted.get(stream)
    if(spec&&k.s===spec.symbol&&k.i===spec.period){item.attempt=0;item.lastData=now();item.onCandle(binanceCandle(k,spec.coin,spec.period))}
-   const tradeSpec=item.wanted.get(payload.s?.toLowerCase()+'@'+(kind==='SPOT'?'trade':'aggTrade'))
-   if(tradeSpec&&payload.s===tradeSpec.symbol&&payload.e===(kind==='SPOT'?'trade':'aggTrade')){const trade=binanceTrade(payload,tradeSpec.coin);if(trade){item.attempt=0;item.lastData=now();item.onTrade?.(trade)}}
+   const tradeSpec=item.wanted.get(payload.s?.toLowerCase()+'@trade')
+   if(tradeSpec&&payload.s===tradeSpec.symbol&&payload.e==='trade'){const trade=binanceTrade(payload,tradeSpec.coin);if(trade){item.attempt=0;item.lastData=now();item.onTrade?.(trade)}}
   }catch{}}
   socket.onclose=()=>{if(sockets.get(kind)!==item||item.socket!==socket)return
    clearTimeout(item.flushTimer);clearInterval(item.idleTimer);item.idleTimer=null;item.flushTimer=null;item.socket=null;item.onDisconnect?.(kind)
@@ -258,7 +258,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    const {kind,symbol}=parts(spec.coin),group=groups.get(kind)??new Map();groups.set(kind,group)
    if(group.size<1024)group.set(symbol.toLowerCase()+'@kline_'+spec.period,{...spec,symbol})
   }
-  for(const coin of tradeCoins){if(!isBinance(coin))continue;const {kind,symbol}=parts(coin),group=groups.get(kind)??new Map();groups.set(kind,group);if(group.size<1024)group.set(symbol.toLowerCase()+'@'+(kind==='SPOT'?'trade':'aggTrade'),{coin,symbol})}
+  for(const coin of tradeCoins){if(!isBinance(coin))continue;const {kind,symbol}=parts(coin),route=kind==='USDM'?'USDM-RAW':kind,group=groups.get(route)??new Map();groups.set(route,group);if(group.size<1024)group.set(symbol.toLowerCase()+'@trade',{coin,symbol})}
   for(const kind of sockets.keys())if(!groups.has(kind))drop(kind)
   for(const [kind,wanted] of groups){
    let item=sockets.get(kind)
@@ -266,7 +266,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    else {item.wanted=wanted;item.onCandle=onCandle;item.onTrade=onTrade;item.onDisconnect=onDisconnect;item.onReady=onReady;flush(item)}
   }
  }
- async function recentTrades(coin){const {kind,symbol,rest}=parts(coin),path=kind==='SPOT'?'trades':'aggTrades';const params=new URLSearchParams({symbol,limit:'1000'});const raw=await queued(kind,`${rest}/${path}?${params}`);if(!Array.isArray(raw))throw Error('invalid_binance_trades');return raw.map(row=>binanceTrade(row,coin)).filter(Boolean)}
+ async function recentTrades(coin){const {kind,symbol,rest}=parts(coin),path='trades';const params=new URLSearchParams({symbol,limit:'1000'});const raw=await queued(kind,`${rest}/${path}?${params}`);if(!Array.isArray(raw))throw Error('invalid_binance_trades');return raw.map(row=>binanceTrade(row,coin)).filter(Boolean)}
  async function historicalAggregateTrades(coin,startTime,endTime){
   const {kind,symbol,rest}=parts(coin)
   if(!Number.isSafeInteger(startTime)||!Number.isSafeInteger(endTime)||startTime<0||endTime<=startTime||endTime-startTime>3600000)throw Error('Choose a UTC interval of at most one hour')
@@ -278,7 +278,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    else params.set('fromId',String(fromId))
    const raw=await queued(kind,`${rest}/aggTrades?${params}`)
    if(!Array.isArray(raw))throw Error('invalid_binance_aggregate_trades')
-   const rows=raw.map(x=>binanceTrade(x,`BINANCE:USDM:${symbol}`))
+   const rows=raw.map(x=>binanceTrade(x,coin,{aggregate:true}))
    // Spot and USD-M aggregate responses share a, T, p, q and m fields.
    if(rows.some(x=>!x)||raw.some(x=>!Number.isSafeInteger(Number(x.a))))throw Error('invalid_binance_aggregate_trades')
    for(const row of rows)if(row.time>=startTime&&row.time<=endTime)result.push({...row,coin})
@@ -287,7 +287,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    if(!Number.isSafeInteger(fromId))throw Error('invalid_binance_aggregate_id')
    if(page===24)throw Error('Aggregate interval exceeds the 25,000 event limit; choose a shorter interval')
   }
-  return {trades:result,source:kind==='SPOT'?'Binance Spot public aggTrades (aggregated; separate from raw trade IDs)':'Binance USD-M public aggTrades (aggregated)',startTime,endTime}
+  return {trades:result,source:kind==='SPOT'?'Binance Spot public aggTrades (aggregated; separate from raw trade IDs)':'Binance USD-M public aggTrades (aggregated; separate from raw trade IDs)',startTime,endTime}
  }
  function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear()}
  function resume(){active=true}

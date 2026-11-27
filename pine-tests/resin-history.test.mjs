@@ -710,3 +710,21 @@ test('explicit historical price grid is usable without inferring unverified symb
  const context={...base,symbol:'ETH',datasetId:'ETH-context'}
  const external=await run(src,JSON.stringify({...base,tickSize:.01,contexts:[context]}));assert.equal(external.execution,'not run');assert.match(external.error,/Unsupported Resin price grid/)
 })
+
+test('Binance canonical spot and perpetual Resin identity, self and lower contexts never alias',async()=>{
+ const t=1704067200000,step=60000
+ const src='//@version=6\nindicator("Binance contexts")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.size())\nplot(a.sum())\nplot(request.security(syminfo.tickerid,"5",close))'
+ for(const kind of ['SPOT','PERP']){
+  const symbol='BINANCE:'+kind+':BTCUSDT:TRADE'
+  const lower=Array.from({length:15},(_,i)=>({timestamp:t+i*step,open:10+i,high:12+i,low:9+i,close:11+i,volume:1}))
+  const d={datasetId:'bn-'+kind,source:'controlled identity fixture',symbol,timeframe:'5',rows:[0,1,2].map(i=>({timestamp:t+i*5*step,open:10+i*5,high:16+i*5,low:9+i*5,close:15+i*5,volume:5})),contexts:[{datasetId:'bn-lower-'+kind,source:'controlled identity fixture',symbol,timeframe:'1',rows:lower}]}
+  const r=await run(src,JSON.stringify(d))
+  assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.plots[0].points.map(p=>p.value),[5,5,5])
+  assert.deepEqual(r.plots[1].points.map(p=>p.value),[65,90,115])
+  assert.deepEqual(r.plots[2].points.map(p=>p.value),[15,20,25])
+  const other=kind==='SPOT'?'PERP':'SPOT'
+  const bad=await run(src,JSON.stringify({...d,contexts:[{...d.contexts[0],symbol:'BINANCE:'+other+':BTCUSDT:TRADE'}]}))
+  assert.notEqual(bad.execution,'passed')
+ }
+})

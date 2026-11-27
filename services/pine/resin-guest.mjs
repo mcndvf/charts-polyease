@@ -74,12 +74,18 @@ function execute(input){
   if(updates!==undefined||contexts.length)stop('Unsupported Resin price grid in observed or external contexts')
   if(tickSize===undefined)stop('Explicit tickSize required for Resin symbol price grid')
  }
- const canonical=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(symbol),parts=(canonical?canonical[1]:symbol).split(':')
- // The upstream identity options accept at most two colon-separated parts.
- // Preserve a native namespace (xyz:SP500), and keep the full dataset identity
- // independently for the actual feed binding.
- if(parts.length>2)stop('Unsupported Resin symbol identity')
- const opts={chartTf:timeframe,strict:true,libraries:Object.fromEntries(libraries.map(p=>[p.id,p.source])),syminfo:{timezone:'UTC+0',type:'crypto',prefix:parts.length>1?parts[0]:canonical?'HYPERLIQUID':'',ticker:parts.at(-1)}}
+ const canonical=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(symbol)
+ // Keep Binance spot/perpetual namespaces distinct; never resolve one to the
+ // other or to a Hyperliquid ticker. The full canonical dataset ID is retained
+ // for feed binding, while Resin exposes the venue/type prefix and real ticker.
+ const symbolInfo=id=>{
+  const bn=/^BINANCE:(SPOT|PERP):([\p{L}\p{N}]{2,30}):TRADE$/u.exec(id)
+  if(bn)return {prefix:'BINANCE_'+bn[1],ticker:bn[2]}
+  const hl=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(id),parts=(hl?hl[1]:id).split(':')
+  if(parts.length>2)stop('Unsupported Resin symbol identity')
+  return {prefix:parts.length>1?parts[0]:hl?'HYPERLIQUID':'',ticker:parts.at(-1)}
+ }
+ const opts={chartTf:timeframe,strict:true,libraries:Object.fromEntries(libraries.map(p=>[p.id,p.source])),syminfo:{timezone:'UTC+0',type:'crypto',...symbolInfo(symbol)}}
  // Do not invent a tradable tick grid for a script using price-sensitive broker options.
  if(tickSize!==undefined){const scale=1/tickSize;if(!Number.isSafeInteger(scale)||scale<1)stop('Resin candidate requires a reciprocal-integer tick grid');opts.syminfo.mintick=tickSize;opts.syminfo.minmove=1;opts.syminfo.pricescale=scale}
  const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'D':86400000,'1D':86400000},baseInterval=frames[timeframe],chartKey=opts.syminfo.prefix?opts.syminfo.prefix+':'+opts.syminfo.ticker:opts.syminfo.ticker
@@ -272,10 +278,9 @@ function execute(input){
   const [sym,tf]=JSON.parse(key),actual=sym===chartKey||canonical&&sym===canonical[1]?symbol:sym,c=contexts.find(c=>c.symbol===actual&&c.interval===frames[tf])
   if(!c||c.candles.some(r=>r.openTime%c.interval))stop('Missing exact lower context: '+actual+' '+tf)
   if(expressions.size>16)stop('Lower expression limit')
-  const fields=[...expressions],targetParts=sym.split(':')
-  if(targetParts.length>2)stop('Unsupported lower symbol identity')
+  const fields=[...expressions],targetInfo=symbolInfo(actual)
   const subSource='//@version=6\nindicator("Lower context")\n'+fields.map(f=>'plot('+f+')').join('\n')
-  const sub=transpile(subSource,{chartTf:tf,strict:true,syminfo:{timezone:'UTC+0',type:'crypto',prefix:targetParts.length===2?targetParts[0]:'',ticker:targetParts.at(-1)}})
+  const sub=transpile(subSource,{chartTf:tf,strict:true,syminfo:{timezone:'UTC+0',type:'crypto',...targetInfo}})
   if(!sub.ok||sub.warnings.length)stop('Unsupported lower expression compilation')
   const values=run(sub,dataOf(c.candles),{limits:{maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3000}})
   if(values.warnings.length||values.plots.length!==fields.length)stop('Unsupported lower expression result: '+values.warnings.join('; ')+' plots '+values.plots.length+'/'+fields.length)

@@ -8,7 +8,7 @@ function units(value){
  if(Number(fixed)!==value||value<=0)throw Error('Unsupported trade size precision')
  return BigInt(fixed.replace('.',''))
 }
-export function createTradeTickSession(rows,{symbol,timeframe,interval,now=Date.now,closeSnapshot,libraries=[],tickSize}){
+export function createTradeTickSession(rows,{symbol,timeframe,interval,now=Date.now,closeSnapshot,libraries=[],tickSize,source='Hyperliquid WebSocket individual trades; elapsed direct snapshot reconciliation'}){
  const created=now(),start=Math.floor(created/interval)*interval+interval
  const warm=rows.filter(r=>r.timestamp<start-interval&&!r.provisional).slice(-1998)
  if(!warm.length||warm.at(-1).timestamp!==start-2*interval||warm.some((r,i)=>i&&r.timestamp!==warm[i-1].timestamp+interval))throw Error('Continuous warmup required before next full trade bar')
@@ -39,7 +39,7 @@ export function createTradeTickSession(rows,{symbol,timeframe,interval,now=Date.
       if(this.stopped)break
       if(snapshot.row.timestamp!==start-interval||snapshot.observedAt<start)throw Error('Initial elapsed snapshot unavailable')
       const first={timestamp:ts,open:t.price,high:t.price,low:t.price,close:t.price,volume:t.size}
-      recorder=createLiveObservationSession([...warm,snapshot.row,first],{symbol,timeframe,interval,now:now(),libraries,tickSize,source:'Hyperliquid WebSocket individual trades; elapsed direct snapshot reconciliation'})
+      recorder=createLiveObservationSession([...warm,snapshot.row,first],{symbol,timeframe,interval,now:now(),libraries,tickSize,source})
      }
      if(current&&ts!==current.timestamp){
       if(ts!==current.timestamp+interval)throw Error('Trade bar gap')
