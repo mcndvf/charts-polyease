@@ -279,7 +279,13 @@ function paintPositionBadge(m){
   tag=document.createElement('div');tag.className='position-tag';tag.setAttribute('role','status');tag.setAttribute('aria-live','off')
   tag.innerHTML='<div class="pt-top"><b class="pt-side"></b><span class="pt-size"></span><span class="pt-value"></span></div><div class="pt-pnl"><b></b><small></small></div>'
   const manage=document.createElement('button');manage.type='button';manage.className='pt-manage';manage.textContent=uiText('管理持仓')
-  manage.onclick=e=>{e.stopPropagation();const i=charts.indexOf(m);if(i<0)return;selectPane(i);m.el.querySelector('.quick-account')?.focus()}
+  manage.addEventListener('pointerdown',e=>e.stopPropagation())
+  manage.onclick=e=>{
+   e.stopPropagation()
+   const i=charts.indexOf(m),coin=state.panes[i]?.coin
+   if(i<0||previewAddr||!sessionAddress||accountFeed.master!==sessionAddress.toLowerCase()||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).length)return
+   selectPane(i);accountHub.openPosition(coin)
+  }
   tag.append(manage)
   m.positionBadge=tag
  }
