@@ -1211,3 +1211,6 @@ body.mobile-workspace #charts[data-count="1"] .quick-account,body.mobile-workspa
 .hub-protection-card .hub-protection-order strong{font-size:16px}
 .hub-protection-card .hub-protection-order small{font-size:11px}
 .hub-protection-card>.hub-protection>small{grid-column:1/-1}
+
+.hub-position-input:has(input[readonly]){background:color-mix(in srgb,var(--bg) 70%,var(--panel))}
+.hub-existing-trigger{line-height:1.5}

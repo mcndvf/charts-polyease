@@ -392,7 +392,11 @@ export function mountAccountHub(deps){
      const p=accountFeed.positions(subject.coin).find(x=>sameAddress(x.account,address)&&x.dex===subject.dex)
      if(!p||p.size*subject.size<=0)throw Error('no_position')
      intent=fraction===null?await askClose(p,mark,fee.builder,asset):planClose({position:p,asset,mark,fraction,slippage:subject.slippage??.03,builder:fee.builder})
-    }else if(kind==='tpsl')intent=await askTpsl(subject,mark,fee.builder,asset)
+    }else if(kind==='tpsl'){
+     const p=accountFeed.positions(subject.coin).find(x=>sameAddress(x.account,address)&&x.dex===subject.dex)
+     if(!p||p.size*subject.size<=0)throw Error('no_position')
+     intent=await askTpsl(p,mark,fee.builder,asset)
+    }
     else intent=planCancel({orders:[subject],assets:{[subject.coin]:asset}})
    }
    if(!intent)return false
@@ -444,28 +448,45 @@ export function mountAccountHub(deps){
     qty.textContent=s?s.size+' '+p.coin:'—';remaining.textContent=s?n(Math.max(0,Math.abs(p.size)-Number(s.size)),6)+' '+p.coin:'—'
     notional.textContent=s?'≈ $'+n(Number(s.size)*mark,2):'—';limit.textContent=s?s.limitPrice:'—'})
  }
+ const protectionKey=r=>JSON.stringify(['tp','sl'].map(k=>r[k].filter(o=>o.positionTpsl).map(o=>[o.oid,o.triggerPx,o.orderType]).sort((a,b)=>a[0]-b[0])))
  async function askTpsl(p,mark,builder,asset){
-  const long=p.size>0
+  const long=p.size>0,risk=positionProtection(currentAccount(p.account),p)
+  const existing={tp:risk.tp.filter(o=>o.positionTpsl),sl:risk.sl.filter(o=>o.positionTpsl)}
+  const originalKey=protectionKey(risk)
   const field=(kind,above)=>{
    const label=t(kind==='tp'?'止盈触发价':'止损触发价'),hint=t(above?'必须高于当前价':'必须低于当前价')
-   const input=h('input',{type:'number',inputmode:'decimal',step:'any',min:'0',placeholder:t('留空则不设置'),'aria-label':label})
+   const active=existing[kind],single=active.length===1?active[0]:null,locked=active.length>0
+   const input=h('input',{type:'number',inputmode:'decimal',step:'any',min:'0',value:single?String(single.triggerPx):'',readonly:locked,placeholder:locked?t('已有多笔整仓挂单'):t('留空则不设置'),'aria-label':label})
+   const partial=risk[kind].filter(o=>!o.positionTpsl)
+   const existingNote=locked?h('p',{class:'hub-note hub-existing-trigger'},t('已设置')+' · '+active.map(o=>n(o.triggerPx,6)).join(' / ')+' · '+t('如需修改，请先撤销对应挂单。')):null
+   const partialNote=partial.length?h('p',{class:'hub-note'},t('部分仓位')+' · '+partial.map(o=>n(o.triggerPx,6)).join(' / ')):null
    const distance=h('small',{class:'hub-position-distance'}),pnl=h('strong',{class:'hub-position-estimated-pnl','aria-live':'polite'},'—')
-   const refresh=()=>{const v=Number(input.value),valid=!input.validity.badInput&&(input.value===''||Number.isFinite(v)&&v>0&&(above?v>mark:v<mark))
+   const refresh=()=>{const v=Number(input.value),valid=locked||!input.validity.badInput&&(input.value===''||Number.isFinite(v)&&v>0&&(above?v>mark:v<mark))
     input.setAttribute('aria-invalid',String(!valid));distance.textContent=valid&&input.value!==''&&mark>0?t('较当前价')+' '+signed((v/mark-1)*100,2)+'%':''
     let estimate=null
-    if(valid&&input.value!==''){
+    if(single)estimate=estimatePositionPnl(p,single.triggerPx)
+    else if(!locked&&valid&&input.value!==''){
      try{const summary=planTpsl({position:p,asset,mark,[kind]:v}).summary;estimate=estimatePositionPnl(p,Number(summary[kind]))}catch{}
     }
     pnl.classList.toggle('hub-position-profit',estimate!==null&&estimate>0);pnl.classList.toggle('hub-position-loss',estimate!==null&&estimate<0)
     pnl.textContent=estimate===null?'—':(estimate>0?'+':estimate<0?'−':'')+(estimate!==0&&Math.abs(estimate)<0.000001?'<0.000001':Math.abs(estimate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:6}))+' USD'
    }
-   const content=h('div',{class:'hub-position-trigger hub-position-'+kind},h('label',{class:'hub-position-field'},h('span',{},label),h('div',{class:'hub-position-input'},input,h('span',{},'USD'))),h('div',{class:'hub-position-hint'},h('small',{},hint),distance),h('div',{class:'hub-position-pnl-preview'},h('span',{},t('预计平仓盈亏')),pnl))
-   return {input,content,refresh}
+   const content=h('div',{class:'hub-position-trigger hub-position-'+kind},h('label',{class:'hub-position-field'},h('span',{},label),h('div',{class:'hub-position-input'},input,h('span',{},'USD'))),h('div',{class:'hub-position-hint'},h('small',{},locked?t('现有整仓挂单'):hint),distance),existingNote,partialNote,h('div',{class:'hub-position-pnl-preview'},h('span',{},t('预计平仓盈亏')),pnl))
+   return {input,content,refresh,locked}
   }
   const tp=field('tp',long),sl=field('sl',!long)
-  const price=f=>{if(f.input.validity.badInput)throw Error('invalid_trigger');return f.input.value===''?null:Number(f.input.value)}
+  const price=f=>{if(f.locked)return null;if(f.input.validity.badInput)throw Error('invalid_trigger');return f.input.value===''?null:Number(f.input.value)}
   return positionEditor(t('止盈止损')+' · '+p.coin,p,mark,[tp.content,sl.content,h('p',{class:'hub-position-note'},t('对整个仓位生效，触发后按市价成交')+'。 '+t('可单独设置止盈或止损。')+' '+t('预计盈亏按开仓价与触发价计算，不含手续费、资金费及实际成交滑点。'))],
-   ()=>planTpsl({position:p,asset,mark,tp:price(tp),sl:price(sl),builder}),()=>{tp.refresh();sl.refresh()})
+   ()=>{const latest=positionProtection(currentAccount(p.account),p)
+    if(latest.status!=='ready'||protectionKey(latest)!==originalKey||risk.status!=='ready')throw Error('protection_unconfirmed')
+    const tpx=price(tp),slx=price(sl)
+    if(tpx===null&&slx===null&&(tp.locked||sl.locked))throw Error('no_new_trigger')
+    const intent=planTpsl({position:p,asset,mark,tp:tpx,sl:slx,builder})
+    intent.protectionKey=originalKey
+    intent.summary.retainedTp=existing.tp.map(o=>o.triggerPx)
+    intent.summary.retainedSl=existing.sl.map(o=>o.triggerPx)
+    return intent
+   },()=>{tp.refresh();sl.refresh()})
  }
  // Confirmation lines in the interface language; numbers come straight from the planned action.
  function localLines(intent){
@@ -481,7 +502,7 @@ export function mountAccountHub(deps){
   }else if(s.kind==='close'){
    out.push([t('市场'),s.coin],[t('持仓'),sideText(s.side)+' '+s.positionSize],[t('操作'),t('只减仓平仓')+' '+s.size],[t('成交方式'),t('IOC 限价')+' '+s.limitPrice+' · '+t('当前价')+' '+s.mark+' · '+t('最大滑点')+' '+pct(s.slippage)])
   }else if(s.kind==='tpsl'){
-   out.push([t('市场'),s.coin],[t('持仓'),sideText(s.side)+' '+s.positionSize],[t('止盈'),s.tp??'–'],[t('止损'),s.sl??'–'],[t('说明'),t('对整个仓位生效，触发后按市价成交')])
+   out.push([t('市场'),s.coin],[t('持仓'),sideText(s.side)+' '+s.positionSize],[t('止盈'),s.tp??(s.retainedTp?.length?t('保留现有设置')+' · '+s.retainedTp.join(' / '):'–')],[t('止损'),s.sl??(s.retainedSl?.length?t('保留现有设置')+' · '+s.retainedSl.join(' / '):'–')],[t('说明'),t('对整个仓位生效，触发后按市价成交')])
   }else if(s.kind==='cancel'){
    out.push([t('操作'),t('撤销挂单')+' '+s.count+' · '+s.coins.join(', ')])
   }
@@ -544,6 +565,11 @@ export function mountAccountHub(deps){
     const size=Number(fresh?.assetPositions?.find(x=>x.position?.coin===intent.summary.coin)?.position?.szi)
     if(!Number.isFinite(size)||size===0||(size>0?'long':'short')!==intent.summary.side||intent.summary.kind==='close'&&Math.abs(size)<Number(intent.summary.size))throw Error('no_position')
     if(intent.summary.kind==='close')positionBefore=size
+    if(intent.protectionKey!==undefined){
+     const p=accountFeed.positions(intent.summary.coin).find(x=>sameAddress(x.account,address)&&x.dex===dex)
+     const r=p&&positionProtection(currentAccount(address),p)
+     if(!r||r.status!=='ready'||protectionKey(r)!==intent.protectionKey)throw Error('protection_unconfirmed')
+    }
    }
    assertSession(signer,address)
   }
@@ -604,7 +630,7 @@ export function mountAccountHub(deps){
   const p=signer?.provider,w=p?.session?.peer?.metadata?.name??(p?.isRabby?'Rabby':p?.isOkxWallet||p?.isOKExWallet?'OKX':p?.isCoinbaseWallet?'Coinbase':p?.isTrust?'Trust':p?.isMetaMask?'MetaMask':null)
   return (parts.length?' · '+parts.join(' · '):'')+(w?' · '+w:'')
  }
- const errorText=(t,e)=>e?.message==='notional_too_small'&&Number.isFinite(e.minimum)?t('按当前价格及数量精度，最低下单金额')+' $'+e.minimum.toFixed(2):({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('该市场暂不支持在图上执行'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),invalid_trigger:t('请输入有效的正数价格'),invalid_price:t('请输入有效的正数价格'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),capacity_unavailable:t('无法确认可交易金额'),insufficient_balance:t('金额超过可交易上限'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向'),invalid_leverage:t('杠杆倍数超出市场允许范围'),invalid_margin_mode:t('该市场不支持所选保证金模式'),leverage_changed:t('杠杆已变化，请取消并重新下单'),leverage_update_failed:t('杠杆修改失败')})[e?.message]??(String(e?.message??e).slice(0,160))
+ const errorText=(t,e)=>e?.message==='notional_too_small'&&Number.isFinite(e.minimum)?t('按当前价格及数量精度，最低下单金额')+' $'+e.minimum.toFixed(2):({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('该市场暂不支持在图上执行'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),no_new_trigger:t('没有新增设置，现有挂单保持不变。'),protection_unconfirmed:t('挂单状态未确认或已变化，请关闭窗口后重新打开。'),invalid_trigger:t('请输入有效的正数价格'),invalid_price:t('请输入有效的正数价格'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),capacity_unavailable:t('无法确认可交易金额'),insufficient_balance:t('金额超过可交易上限'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向'),invalid_leverage:t('杠杆倍数超出市场允许范围'),invalid_margin_mode:t('该市场不支持所选保证金模式'),leverage_changed:t('杠杆已变化，请取消并重新下单'),leverage_update_failed:t('杠杆修改失败')})[e?.message]??(String(e?.message??e).slice(0,160))
 
  function render(){
   if(tab!=='order'||previewState()||!accountFeed.active)orderView=null
