@@ -62,7 +62,7 @@ export function mountAccountHub(deps){
  const percent=(x,s=false)=>Number.isFinite(x)?(s?signed(x,2):n(x,2))+'%':'–'
  function positionRow(a,p){
   const m=positionOverviewMetrics(p),canAct=!previewState()&&isPerpTradeCoin(p.coin)
-  const cell=(key,label,value,sub=null,color='')=>h('td',{class:'hub-position-field hub-position-'+key,'data-field':key},
+  const cell=(key,label,value,sub=null,color='')=>h('td',{class:'hub-overview-field hub-position-'+key,'data-field':key},
    h('span',{class:'hub-mobile-field-label'},t(label)),h('span',{class:'hub-position-number '+color},value),sub)
   const secondary=(label,value,color='')=>h('small',{class:'hub-position-secondary '+color},h('span',{},t(label)+' '),value)
   const market=h('div',{class:'hub-position-market'},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},marketIcon(p.coin)),
@@ -122,7 +122,7 @@ export function mountAccountHub(deps){
   const isolatedEquity=scopeReady&&separate.length&&separate.every(a=>Number.isFinite(a.summary?.accountValue))?separate.reduce((v,a)=>v+a.summary.accountValue,0):null
   const modeLabel=a=>t(({unifiedAccount:'统一账户',portfolioMargin:'组合保证金账户',disabled:'独立账户',default:'默认账户模式',dexAbstraction:'DEX 抽象账户'})[a.mode]??'账户模式待确认')
   out.push(h('div',{class:'hub-summary'},h('span',{class:'hub-cash-balance'},h('strong',{},cashLabel+' '+balanceNumber(balances.total))),h('span',{class:'hub-available-balance'},availableLabel+' '+balanceNumber(balances.available)),h('span',{class:'hub-hold-balance'},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{class:cls(sum.unrealizedPnl)},t('未实现盈亏')+' '+signed(sum.unrealizedPnl)),h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
-  out.push(h('div',{class:'hub-position-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
+  out.push(h('div',{class:'hub-overview-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
   out.push(h('p',{class:'hub-note hub-balance-time'},balanceTime(balances.at)+balanceStale(balances.at)))
   for(const a of list){
    const balance=accountBalance(a),label=t(separateCollateral(a)?'现货 USDC 余额':'USDC 总余额')

@@ -63,13 +63,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.equal(await val(soxs,'liq'),'125.23')
    assert.ok(await soxs.locator('[data-field=funding] .pos').isVisible())
    assert.ok(await init.locator('[data-field=funding] .neg').isVisible())
-   assert.match(await page.locator('.hub-position-summary').innerText(),/Open-position funding –/)
-   assert.match(await page.locator('.hub-position-summary').innerText(),/Total position margin/)
+   assert.match(await page.locator('.hub-overview-summary').innerText(),/Open-position funding –/)
+   assert.match(await page.locator('.hub-overview-summary').innerText(),/Total position margin/)
    assert.ok(await soxs.getByRole('button',{name:'Close',exact:true}).isVisible())
    assert.ok(await soxs.getByRole('button',{name:'TP/SL',exact:true}).isVisible())
    assert.ok(await soxs.locator('.hub-protection').isVisible())
    if(mobile){assert.equal(await soxs.evaluate(e=>getComputedStyle(e).display),'grid');assert.ok(await soxs.locator('[data-field=funding] .hub-mobile-field-label').isVisible())}
    else{assert.equal(await soxs.evaluate(e=>getComputedStyle(e).display),'table-row');assert.equal(await soxs.locator('[data-field=funding] .hub-mobile-field-label').isVisible(),false)}
+   const cells=await soxs.evaluate(row=>{
+    const rect=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,display:getComputedStyle(e).display}}
+    return {fields:[...row.querySelectorAll('td[data-field]')].map(rect),headers:[...row.closest('table').querySelectorAll('th')].slice(1,7).map(rect),row:rect(row)}
+   })
+   if(mobile){
+    for(let i=0;i<6;i++){const f=cells.fields[i];assert.ok(f.w>0&&f.h>0);if(i%3)assert.ok(f.x>cells.fields[i-1].x&&Math.abs(f.y-cells.fields[i-1].y)<1)}
+    assert.ok(cells.fields[3].y>cells.fields[0].y)
+   }else{
+    for(let i=0;i<6;i++){const f=cells.fields[i],h=cells.headers[i];assert.equal(f.display,'table-cell');assert.ok(Math.abs(f.x-h.x)<1&&Math.abs(f.w-h.w)<1&&Math.abs(f.y-cells.row.y)<1,JSON.stringify({i,f,h,row:cells.row}));if(i)assert.ok(f.x>cells.fields[i-1].x)}
+   }
    const geom=await card.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert.ok(geom.scroll<=geom.client+1,JSON.stringify(geom))
    await page.screenshot({path:'/tmp/chats-position-overview-'+(mobile?'mobile':'desktop')+'.png'})
    assert.ok(spotSocket)
