@@ -1136,3 +1136,44 @@ body.mobile-workspace .quick-leverage{min-height:36px}
 }
 body.mobile-workspace #charts[data-count="1"] .quick-trade-line button,body.mobile-workspace #charts[data-count="1"] .quick-amount{min-height:44px}
 body.mobile-workspace #charts[data-count="1"] .quick-account,body.mobile-workspace #charts[data-count="1"] .quick-leverage{min-height:36px}
+
+/* Account overview: position action editors, aligned with leverage dialog. */
+.hub-position-editor{width:min(460px,calc(100vw - 24px));padding:20px;border-radius:14px;max-height:calc(100dvh - 24px);overflow:auto}
+.hub-position-editor form{display:grid;gap:15px;margin:0;min-width:0}
+.hub-position-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.hub-position-heading h3{font-size:19px;line-height:1.35;margin:0 0 5px}
+.hub-position-heading p{overflow-wrap:anywhere}
+.hub-position-dismiss{font-size:21px;line-height:1;border:0;background:transparent;color:var(--muted);min-width:36px;min-height:36px}
+.hub-position-context,.hub-position-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:13px;background:color-mix(in srgb,var(--bg) 70%,var(--panel));border:1px solid var(--line);border-radius:9px}
+.hub-position-context>div,.hub-position-summary>div{display:grid;gap:5px;min-width:0}
+.hub-position-context span,.hub-position-summary span{font-size:12px;color:var(--muted);line-height:1.4}
+.hub-position-context strong,.hub-position-summary strong{font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hub-position-long,.hub-position-profit,.hub-position-tp .hub-position-field>span{color:var(--market-up)}
+.hub-position-short,.hub-position-loss,.hub-position-sl .hub-position-field>span{color:var(--market-down)}
+.hub-position-fractions{border:0;padding:0;margin:0;min-width:0}
+.hub-position-fractions legend,.hub-position-field>span{font-size:13px;font-weight:600}
+.hub-position-fractions legend{margin-bottom:8px}
+.hub-position-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.hub-position-options label{position:relative;cursor:pointer}
+.hub-position-options input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.hub-position-options label span{display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:44px;font-size:14px;font-weight:600}
+.hub-position-options input:checked+span{border-color:var(--blue);background:var(--ux-hover);color:var(--blue)}
+.hub-position-options input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+.hub-position-field,.hub-position-trigger{display:grid;gap:8px;min-width:0}
+.hub-position-input{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px}
+.hub-position-input input{font-size:16px;font-variant-numeric:tabular-nums;border:0;background:transparent;padding:12px 0;appearance:textfield;outline:none;flex:1}
+.hub-position-input input::-webkit-inner-spin-button,.hub-position-input input::-webkit-outer-spin-button{appearance:none;margin:0}
+.hub-position-input:focus-within{outline:2px solid var(--blue);outline-offset:1px}
+.hub-position-input:has(input[aria-invalid=true]){border-color:var(--risk)}
+.hub-position-input>span,.hub-position-hint{font-size:12px;color:var(--muted)}
+.hub-position-hint{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hub-position-hint small{font-size:12px}
+.hub-position-error,.hub-position-note{font-size:12px;line-height:1.5;margin:0}
+.hub-position-error{color:var(--risk)}
+.hub-position-error:empty{display:none}
+.hub-position-note{color:var(--muted);background:color-mix(in srgb,var(--bg) 70%,var(--panel));border-radius:8px;padding:10px 12px}
+.hub-position-editor .hub-actions{gap:8px}
+.hub-position-editor .hub-actions button{flex:1 1 0;min-height:44px;font-weight:600}
+.hub-position-editor .hub-position-next{background:#2466cc;border-color:#2466cc;color:white}
+.hub-position-editor .hub-position-next:disabled{background:var(--line);border-color:var(--line);color:var(--muted);cursor:not-allowed}
+@media(max-width:760px){.hub-position-editor{padding:16px}.hub-position-editor form{gap:13px}}
