@@ -98,7 +98,19 @@ function execute(input){
  const inputDefault=n=>n?.kind==='CallExpr'&&['input.symbol','input.timeframe'].includes(member(n.callee))?(n.args[0]??n.kwargs.find(k=>k.name==='defval')?.value):null
  // "" is TradingView's "chart symbol/timeframe"; timeframe.period is the chart timeframe.
  const staticString=(n,kind)=>{const v=staticValue(n);return v===''?(kind==='timeframe'?timeframe:chartKey):v}
- const staticValue=n=>n?.kind==='StringLiteral'?n.value:member(n)==='syminfo.tickerid'?chartKey:member(n)==='timeframe.period'?timeframe:n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
+ // Expressions that name the chart's own symbol or timeframe.
+ const kwArg=(call,i,name)=>call.kwargs.find(k=>k.name===name)?.value??call.args[i]
+ const chartValue=n=>{
+  const m=member(n)
+  if(m==='syminfo.tickerid')return chartKey
+  if(m==='timeframe.period')return timeframe
+  if(n?.kind==='CallExpr'){
+   const f=member(n.callee)
+   if(f==='ticker.standard'&&n.args.length+n.kwargs.length===1&&chartValue(kwArg(n,0,'symbol'))===chartKey)return chartKey
+   if(f==='ticker.new'&&n.args.length+n.kwargs.length===2&&member(kwArg(n,0,'prefix'))==='syminfo.prefix'&&member(kwArg(n,1,'ticker'))==='syminfo.ticker')return chartKey
+  }
+ }
+ const staticValue=n=>n?.kind==='StringLiteral'?n.value:chartValue(n)!==undefined?chartValue(n):n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
  const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
  // Use the same AST transformation in validation and compilation. Preserve
  // dynamic-request and pure-condition gates before expanding branch selectors.
@@ -136,17 +148,70 @@ function execute(input){
 
  for(const stmt of asts[0].body){
   if(!['Assignment','VarDecl'].includes(stmt.kind))continue
-  const v=inputDefault(stmt.value),chart=member(stmt.value)
+  const v=inputDefault(stmt.value),chart=chartValue(stmt.value)
   if(v?.kind==='StringLiteral')defaults.set(stmt.name,{value:v.value,line:stmt.line})
-  else if(chart==='timeframe.period'||chart==='syminfo.tickerid')defaults.set(stmt.name,{value:chart==='timeframe.period'?timeframe:chartKey,line:stmt.line})
+  else if(chart!==undefined)defaults.set(stmt.name,{value:chart,line:stmt.line})
  }
- function mutations(n){if(!n||typeof n!=='object')return;if(n.kind==='Assignment'&&n.operator===':='||['VarDecl','Assignment'].includes(n.kind)&&defaults.has(n.name)&&!asts[0].body.includes(n)||['FuncDecl','MethodDecl'].includes(n.kind)) {if(n.name)reassigned.add(n.name);if(['FuncDecl','MethodDecl'].includes(n.kind))for(const key of defaults.keys())reassigned.add(key)};for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mutations);else if(v&&typeof v==='object')mutations(v)}
+ function mutations(n){if(!n||typeof n!=='object')return;if(n.kind==='Assignment'&&n.operator===':='||['VarDecl','Assignment'].includes(n.kind)&&defaults.has(n.name)&&!asts[0].body.includes(n)||['FuncDecl','MethodDecl'].includes(n.kind)) {if(n.name)reassigned.add(n.name);if(['FuncDecl','MethodDecl'].includes(n.kind))for(const p of n.params??[])if(defaults.has(p.name))reassigned.add(p.name)};for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mutations);else if(v&&typeof v==='object')mutations(v)}
  asts.forEach(mutations)
  for(const key of defaults.keys())if(asts[0].body.filter(n=>['VarDecl','Assignment'].includes(n.kind)&&n.name===key).length!==1)reassigned.add(key)
  // Inspect real Pine ASTs, not substrings. Refuse selectors whose exact
  // dataset cannot be established; upstream otherwise silently reads the chart.
+ // Call sites of main-script functions, each with its enclosing function, so a
+ // selector passed in as a parameter resolves when every call passes the same
+ // static value. A function that is never called reads the chart.
+ const functions=new Map(asts[0].body.filter(x=>x.kind==='FuncDecl').map(f=>[f.name,f])),callSites=new Map()
+ ;(function index(n,owner=null){if(!n||typeof n!=='object')return;if(n.kind==='FuncDecl')owner=n;if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&functions.has(n.callee.name)){const list=callSites.get(n.callee.name)??[];list.push({call:n,owner});callSites.set(n.callee.name,list)}for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>index(x,owner));else if(v&&typeof v==='object')index(v,owner)})(asts[0])
+ const ownerStack=[]
+ // Booleans fixed by literals or input defaults (selectors already use input
+ // defaults), so a ternary selector with such a condition is not dynamic.
+ const boolLiteral=n=>['BoolLiteral','BooleanLiteral'].includes(n?.kind)?n.value:undefined
+ const boolInput=n=>n?.kind==='CallExpr'&&(member(n.callee)==='input.bool'||n.callee?.kind==='Identifier'&&n.callee.name==='input')?boolLiteral(n.kwargs.find(k=>k.name==='defval')?.value??n.args[0]):undefined
+ const boolDefaults=new Map()
+ for(const stmt of asts[0].body)if(['Assignment','VarDecl'].includes(stmt.kind)){const v=boolLiteral(stmt.value)??boolInput(stmt.value);if(v!==undefined&&asts[0].body.filter(x=>['VarDecl','Assignment'].includes(x.kind)&&x.name===stmt.name).length===1)boolDefaults.set(stmt.name,v)}
+ const staticBool=(n,owner,depth=0)=>{
+  if(depth>4||!n)return
+  const lit=boolLiteral(n);if(lit!==undefined)return lit
+  if(n.kind==='UnaryOp'&&n.op==='not'){const v=staticBool(n.operand,owner,depth+1);return v===undefined?undefined:!v}
+  if(n.kind!=='Identifier')return
+  const fn=owner?.params.some(p=>p.name===n.name)?owner:null
+  if(!fn)return reassigned.has(n.name)?undefined:boolDefaults.get(n.name)
+  const i=fn.params.findIndex(p=>p.name===n.name),sites=callSites.get(fn.name)??[],values=new Set()
+  for(const {call,owner:o} of sites){const v=staticBool(call.kwargs.find(k=>k.name===n.name)?.value??call.args[i]??fn.params[i].default,o,depth+1);if(v===undefined)return;values.add(v)}
+  return values.size===1?[...values][0]:undefined
+ }
+ // Source text of one call argument starting at a node (ends at the next
+ // top-level comma or closing bracket on that line).
+ const srcLines=source.replace(/\r\n?/g,'\n').split('\n')
+ const argText=n=>{const l=srcLines[n.line-1]??'';let d=0,q=null;for(let i=n.col-1;i<l.length;i++){const c=l[i];if(q){if(c==='\\')i++;else if(c===q)q=null;continue}if(c==='"'||c==="'")q=c;else if('([{'.includes(c))d++;else if(')]}'.includes(c)){if(!d)return l.slice(n.col-1,i).trimEnd();d--}else if(c===','&&!d)return l.slice(n.col-1,i).trimEnd()}}
+ const resolveSelector=(node,kind)=>{const owner=ownerStack.at(-1);return node.kind==='Identifier'&&scanningMain&&owner?.params.some(p=>p.name===node.name)?paramValue(owner,node.name,kind):staticString(node,kind)}
+ const foldSelector=(node,kind)=>{
+  if(node?.kind!=='TernaryOp'||!scanningMain)return node
+  const c=staticBool(node.condition,ownerStack.at(-1));if(c===undefined)return node
+  const branch=c?node.trueExpr:node.falseExpr,value=resolveSelector(branch,kind),text=argText(node.condition)
+  if(!value||!text||!/\?[^:]*:/.test(text))return node
+  selectorReplacements.push({line:node.condition.line,col:node.condition.col,name:text,value})
+  return {kind:'StringLiteral',value,line:node.condition.line,col:node.condition.col}
+ }
+ const paramValue=(fn,name,kind,depth=0)=>{
+  if(depth>4)return
+  const params=fn.params,i=params.findIndex(p=>p.name===name),sites=callSites.get(fn.name)??[]
+  if(i<0)return
+  if(!sites.length)return kind==='timeframe'?timeframe:chartKey
+  const values=new Set()
+  for(const {call,owner} of sites){
+   const arg=call.kwargs.find(k=>k.name===name)?.value??call.args[i]??params[i].default
+   let v
+   if(arg?.kind==='Identifier'&&owner?.params.some(p=>p.name===arg.name))v=paramValue(owner,arg.name,kind,depth+1)
+   else if(arg)v=staticString(arg,kind)
+   if(!v)return
+   values.add(v)
+  }
+  return values.size===1?[...values][0]:undefined
+ }
  function walk(n){
   if(!n||typeof n!=='object')return
+  if(n.kind==='FuncDecl'&&functions.get(n.name)===n){ownerStack.push(n);try{for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)}finally{ownerStack.pop()}return}
   if(replay&&n.kind==='TypeField'&&n.intrabar&&!intrabarType.test(n.typeHint))stop('Observed replay supports primitive or primitive-collection varip UDT fields only')
   if(replay&&n.kind==='VarDecl'&&n.intrabar&&n.typeHint&&!intrabarType.test(n.typeHint)&&!supportedUDTs.has(n.typeHint))stop('Observed replay supports scalar, primitive collection or known primitive-field UDT varip only')
   const fn=member(n.callee)
@@ -163,6 +228,7 @@ function execute(input){
   if(n.kind==='CallExpr'&&fn==='strategy.order')netOrder=true
   if(n.kind==='CallExpr'&&fn?.startsWith('request.')){
    if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_off'))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
+   n.args[0]=foldSelector(n.args[0],'symbol');n.args[1]=foldSelector(n.args[1],'timeframe')
    const [s,t]=n.args,isLower=fn==='request.security_lower_tf'
    const choices=(node,kind,depth=0)=>{
     if(depth>6)stop('Request selector complexity limit')
@@ -170,7 +236,7 @@ function execute(input){
      if(!/^\s*\/\/@version\s*=\s*6\b/m.test(source)||/dynamic_requests\s*=\s*false/.test(source))stop('Dynamic selectors require v6 dynamic requests')
      return [...new Set([...choices(node.trueExpr,kind,depth+1),...choices(node.falseExpr,kind,depth+1)])]
     }
-    const value=staticString(node,kind)
+    const value=resolveSelector(node,kind)
     if(!value)stop('Resin context requires explicit static symbol and aligned timeframe')
     if(node.kind==='Identifier'){if(!scanningMain)stop('Library selectors must be literal');selectorReplacements.push({line:node.line,col:node.col,name:node.name,value})}
     else if(node.kind==='CallExpr')stop('Declare request input defaults as named variables')

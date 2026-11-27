@@ -62,6 +62,8 @@ export function pineErrorKind(error,execution,stage){
  if(execution==='timed out'||/timeout|deadline|timed out|time limit/i.test(raw))return stage==='load'?'timeout_load':'timeout'
  if(execution==='unavailable'||/worker.*(?:unavailable|failed|terminated)|transport lost|could not complete/i.test(raw))return 'worker'
  if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return 'data'
+ // An imported library whose source the user has not supplied yet.
+ if(/library '[^']+'.*has no source/i.test(raw))return 'data'
  if(/Pine v5(?: or |\/)v6 required|single \/\/@version|@version/i.test(raw))return 'version'
  if(/Only indicator declarations are supported|Unsupported strategy declaration|Unsupported Pine execution mode|Only native bounded strategies|library.*cannot run/i.test(raw))return 'mode'
  if(/No supported plots/i.test(raw))return 'no_output'
@@ -73,8 +75,17 @@ export function pineErrorKind(error,execution,stage){
  if(/dataset|OHLCV|history|context|timeframe|candle|feed|market data|行情|蜡烛|周期/i.test(raw))return 'data'
  return 'runtime'
 }
+// TradingView libraries a script imports (owner/name/version), as named by
+// Resin when their source is missing.
+export function missingPineLibraries(error){return [...new Set([...String(error??'').matchAll(/library '([^']+\/[^']+\/\d+)'[^;]*has no source/g)].map(m=>m[1]))]}
+export function pineLibraryHelp(ids){
+ const list=ids.join('、')
+ return t('此脚本引用了 TradingView 公开库 '+list+'，需要提供库的源码才能运行。请在 TradingView 打开该库页面复制源码，填入高级设置的“Pine 库源码包”：[{"id":"'+ids[0]+'","source":"库源码"}]。','此腳本引用了 TradingView 公開函式庫 '+list+'，需要提供函式庫的源碼才能運行。請在 TradingView 打開該函式庫頁面複製源碼，填入進階設定的「Pine 函式庫源碼包」：[{"id":"'+ids[0]+'","source":"函式庫源碼"}]。','This script imports the TradingView library '+ids.join(', ')+'; its source is needed to run. Copy it from the library page on TradingView into the Pine library source pack in advanced settings: [{"id":"'+ids[0]+'","source":"library source"}].')
+}
 export function pineErrorHelp(error,execution,stage){
  const raw=String(error??''),kind=pineErrorKind(raw,execution,stage)
+ const libraries=missingPineLibraries(raw)
+ if(libraries.length)return pineLibraryHelp(libraries)
  if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return t('此脚本需要明确的最小报价单位。请在高级设置中填写适用于该数据的 tickSize（倒数必须为正整数，例如 0.01）。系统不会猜测报价单位。','此程式需要明確的最小報價單位。請在進階設定中填寫適用於該資料的 tickSize（倒數必須為正整數，例如 0.01）。系統不會猜測報價單位。','This script needs an explicit price increment. Set a tickSize appropriate for the data in advanced settings (its reciprocal must be a positive integer, e.g. 0.01). The price increment is never guessed.')
  if(kind==='timeout_load')return t('计算模块未能在时限内载入，脚本尚未开始计算。请检查网络后重试；手机上可关闭其他页面再试。','計算模組未能在時限內載入，腳本尚未開始計算。請檢查網路後重試；手機上可關閉其他頁面再試。','The calculation module did not load in time, so the script never started. Check your connection and retry; on a phone, close other tabs first.')
  if(kind==='timeout'||/limit exceeded/i.test(raw))return t('本次计算未能在时限内完成。可缩短历史数据或简化脚本。','本次計算未能在時限內完成。可縮短歷史資料或簡化腳本。','Calculation did not complete within its limits. Try fewer bars or a simpler script.')

@@ -1,4 +1,4 @@
-import { pineErrorKind, pineDeclaration } from './ux.mjs'
+import { pineErrorKind, pineDeclaration, missingPineLibraries } from './ux.mjs'
 
 const timeoutMs = 5_000
 export const fileBytes = 512 * 1024
@@ -107,5 +107,8 @@ export async function probePineCompatibility(source,{run=runInWorker}={}){
  // The probe has no request.security contexts; the chart supplies them at run
  // time, so a failure that only lacks them still recommends Resin.
  const needsContext=resin.execution!=='passed'&&/\brequest\.security(?:_lower_tf)?\s*\(/.test(source)&&/Missing exact observed context|Unaligned context bars|Duplicate or non-lower same-symbol external context/.test(resin.error??'')
- return {recommended:resin.execution==='passed'||needsContext?'resin-history':null,mit,resin,kind}
+ // Imported libraries the user has not supplied yet: Resin is still the mode
+ // that can run the script once they are added.
+ const libraries=resin.execution==='passed'?[]:missingPineLibraries(resin.error)
+ return {recommended:resin.execution==='passed'||needsContext||libraries.length?'resin-history':null,mit,resin,kind,...(libraries.length?{libraries}:{})}
 }

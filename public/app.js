@@ -1,7 +1,7 @@
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
 import {mountIdleSession,pageSleeping} from './idle-session.mjs'
 import {builtinUsage,pineUsage,usageError} from './indicator-usage.mjs'
-import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES} from './pine/ux.mjs'
+import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES,pineLibraryHelp} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
 import {pineTableTooltipAt} from './pine/drawings.mjs'
 import {chartSample} from './chart-style-preview.mjs'
@@ -2765,7 +2765,7 @@ $('pine-workspace').onclick=()=>{
  for(const [v,t] of [['run',uiText('保存并运行')],['save',uiText('仅保存')],['remove',uiText('移除已保存脚本')],['report',uiText('查看最近执行报告')]])action.add(new Option(t,v))
  const t=pineText,modeHelp=document.createElement('p');modeHelp.className='pine-help'
  wrap.className='pine-beginner'
- auto.type='checkbox';mode.onchange=()=>{source.maxLength=['resin-history','resin-live','resin-tick'].includes(mode.value)?65536:16384;auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false;modeHelp.textContent=pineModeHelp(mode.value)};name.maxLength=64;source.maxLength=16384;source.rows=9;source.classList.add('pine-source-editor');source.spellcheck=false;source.autocapitalize='off';source.style.width='100%';tick.type='number';tick.step='any'
+ auto.type='checkbox';mode.onchange=()=>{source.maxLength=65536;auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false;modeHelp.textContent=pineModeHelp(mode.value)};name.maxLength=64;source.maxLength=16384;source.rows=9;source.classList.add('pine-source-editor');source.spellcheck=false;source.autocapitalize='off';source.style.width='100%';tick.type='number';tick.step='any'
  let loadedSource='',modeChosen=false
  const sourceHint=document.createElement('p');sourceHint.className='pine-help';sourceHint.setAttribute('role','status');sourceHint.hidden=true
  function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);modeChosen=!!p;sourceHint.hidden=true;name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
@@ -2805,10 +2805,11 @@ $('pine-workspace').onclick=()=>{
    analyzed=code
    const probe=await probePineCompatibility(code).catch(()=>null)
    if(source.value!==code||!probe||probe.recommended!=='resin-history'||!standard.includes(mode.value))return
+   const libraryNote=probe.libraries?.length&&!libraries.value.trim()?pineLibraryHelp(probe.libraries):''
    const tickNote=mode.value==='strategy'&&!tick.value?t('Resin 回测需要在高级设置中填写 tickSize（最小报价单位，例如 0.01）。','Resin 回測需要在進階設定中填寫 tickSize（最小報價單位，例如 0.01）。','Resin backtests need a tickSize in advanced settings (the price increment, e.g. 0.01).'):''
    const join=(...x)=>x.filter(Boolean).join(' ')
-   if(!modeChosen){mode.value='resin-history';mode.onchange();hint(join(note,t('已根据脚本内容改用“复杂脚本与绘图（Resin）”：标准模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：標準模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: the standard mode does not support some of this syntax.'),tickNote))}
-   else hint(join(note,t('标准模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','標準模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','The standard mode does not support some of this syntax; the complex script (Resin) mode is recommended.'),tickNote))
+   if(!modeChosen){mode.value='resin-history';mode.onchange();hint(join(note,t('已根据脚本内容改用“复杂脚本与绘图（Resin）”：标准模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：標準模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: the standard mode does not support some of this syntax.'),tickNote,libraryNote))}
+   else hint(join(note,t('标准模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','標準模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','The standard mode does not support some of this syntax; the complex script (Resin) mode is recommended.'),tickNote,libraryNote))
   },now?0:700)
  }
  source.addEventListener('input',()=>analyze())

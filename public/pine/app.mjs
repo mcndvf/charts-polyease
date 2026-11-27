@@ -37,7 +37,7 @@ if(localPineOrigin()){const p=document.createElement('p'),a=document.createEleme
 const mode=byId('mode'),examples=pineExamples(),sampleButtons=[]
 const overview=byId('pine-result-overview'),errorDetails=byId('pine-error'),errorText=byId('pine-error-text')
 let loadedSource='',running=false
-function applyMode(){editor.maxLength=['resin-history','resin-observed'].includes(mode.value)?65536:16384;byId('pine-mode-help').textContent=pineModeHelp(mode.value)}
+function applyMode(){editor.maxLength=65536;byId('pine-mode-help').textContent=pineModeHelp(mode.value)}
 for(const opt of mode.options)opt.textContent=pineModeLabel(opt.value)
 let modeChosen=false,analyzeTimer=0,analyzed=''
 mode.onchange=()=>{modeChosen=true;applyMode();analyze(true)}

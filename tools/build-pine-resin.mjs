@@ -27,7 +27,8 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
     if(expr.args.length>keys.length || expr.kwargs.some((kw,i)=>!keys.includes(kw.name)||keys.indexOf(kw.name)<expr.args.length||expr.kwargs.slice(0,i).some(k=>k.name===kw.name)))throw new Error("Invalid historical alert arguments");
     const values=keys.map((key,i)=>expr.args[i]??expr.kwargs.find(kw=>kw.name===key)?.value);
     if(!values[0])throw new Error("Missing historical alert argument");
-    if(name==="alertcondition"&&values.slice(1).some(v=>v&&v.kind!=="StringLiteral"))throw new Error("alertcondition title/message must be constant literal in historical mode");
+    const constText=v=>v.kind==="StringLiteral"||v.kind==="Identifier"||v.kind==="BinOp"&&v.op==="+"&&constText(v.left)&&constText(v.right);
+    if(name==="alertcondition"&&values.slice(1).some(v=>v&&!constText(v)))throw new Error("alertcondition title/message must be a constant string in historical mode");
     const args=values.map((v,i)=>v?genExpr(v,program,funcCtx):name==="alert"&&i===1?JSON.stringify("freq_once_per_bar"):JSON.stringify(""));
     return \`$.peHistoricalAlert(\${JSON.stringify(name)},\${expr.line},\${expr.col},\${args.join(",")})\`;
   }

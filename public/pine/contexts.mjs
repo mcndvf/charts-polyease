@@ -6,7 +6,35 @@ const frames={'1':'1m','5':'5m','15':'15m','60':'1h','240':'4h','D':'1d','1D':'1
 const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.property?.name:null
 // Static dependency discovery does not execute source. Dynamic selectors can
 // choose only from their statically known literal leaves or input defaults.
-export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
+export function pineContextSpecs(source,known,baseCoin,baseInterval,options={}){
+ try{return exactContextSpecs(source,known,baseCoin,baseInterval,options)}
+ catch(e){
+  // Resin parses far more Pine than the standard-engine subset used above.
+  // When exact discovery cannot read a Resin script, supply the chart
+  // symbol's higher periods the source names; the Resin guest still checks
+  // every request against exactly what it needs and ignores the rest.
+  // Only a script the subset parser cannot read falls back; every selector,
+  // option and availability rejection of a parsed script still stands.
+  if(!options.resin||!/Unsupported or invalid Pine subset syntax|Invalid Pine source size/.test(e.message))throw e
+  return candidateContextSpecs(source,baseCoin,baseInterval)
+ }
+}
+const tfLiteral=/^(?:1|5|15|30|60|240|D|1D)$/
+export function candidateContextSpecs(source,baseCoin,baseInterval){
+ const code=String(source??'').replace(/\/\/[^\n]*/g,''),seen=new Set(),out=[]
+ // Prefer periods written inside request.security(...) and input.timeframe defaults.
+ const strings=[...code.matchAll(/request\s*\.\s*security\s*\(([^\n]*)|input\s*\.\s*timeframe\s*\(\s*(?:defval\s*=\s*)?(["'][^"']*["'])|["']([^"'\n]{1,3})["']/g)]
+  .flatMap(m=>m[1]!==undefined?[...m[1].matchAll(/["']([^"'\n]{1,3})["']/g)].map(x=>x[1]):m[2]!==undefined?[m[2].slice(1,-1)]:[m[3]])
+ for(const tf of strings){
+  if(!tfLiteral.test(tf))continue
+  const frame=tf==='D'?'1D':tf,period=frames[frame],interval=intervals[period]
+  if(!interval||interval<=baseInterval||interval%baseInterval||seen.has(period))continue
+  seen.add(period);out.push({symbol:market(baseCoin).id,coin:baseCoin,period,interval})
+  if(out.length===4)break
+ }
+ return out
+}
+function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
  let visits=0
  const baseFrame=baseInterval===1800000?'30':Object.keys(frames).find(tf=>intervals[frames[tf]]===baseInterval)
  const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(normalizeRequestArguments(parsed)):parsed,inputs=new Map(),specs=new Map()
@@ -58,7 +86,7 @@ export function pineContextSpecs(source,known,baseCoin,baseInterval,{resin=false
  }
  for(const stmt of body){
   const fn=member(stmt.init?.callee)
-  if(stmt.type==='VariableDeclaration'&&['input.symbol','input.timeframe'].includes(fn)&&typeof stmt.init.arguments[0]?.value==='string')inputs.set(stmt.id.name,{kind:fn.slice(6),value:stmt.init.arguments[0].value})
+  if(stmt.type==='VariableDeclaration'&&['input.symbol','input.timeframe'].includes(fn)&&typeof stmt.init.arguments[0]?.value==='string'){const v=stmt.init.arguments[0].value;inputs.set(stmt.id.name,{kind:fn.slice(6),value:resin&&v===''?(fn==='input.symbol'?null:baseFrame):v})}
   walk(stmt)
  }
  return [...specs.values()]

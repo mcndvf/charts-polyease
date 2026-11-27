@@ -25,7 +25,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Pine v5/v6 Local Indicator & Strategy Research | PolyEase Charts", "description": "Run supported PineTS indicators and bounded strategies on local OHLCV files. Not full TradingView Pine compatibility.", "url": "https://chats.polyease.app/pine/", "inLanguage": "en", "isPartOf": {"@type": "WebSite", "name": "PolyEase Charts", "url": "https://chats.polyease.app/"}}</script><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/research/page-ui.css?v=1">
   <link rel="stylesheet" href="/pine/style.css?v=beginner-1">
-  <script type="module" src="/pine/app.bundle.js?v=34ca45e152df66927daa"></script>
+  <script type="module" src="/pine/app.bundle.js?v=577fc4271e50926c07fe"></script>
 <link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script></head>
 <body data-research="pine">
   <header><a class="research-brand" href="/"><img src="/icon.svg" alt="">PolyEase Charts</a><a class="help-entry-link help-context-link" href="/zh-Hans/help/#q5" target="_blank" rel="noopener" aria-label="帮助中心" title="帮助中心"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg><span data-help-label>帮助中心</span></a><a class="research-back" href="/" data-copy="back">返回图表</a><button type="button" id="pine-theme">☀</button></header>
@@ -39,7 +39,7 @@
       <p class="pine-help" data-copy="chooseHelp">点击示例会填入可以运行的代码。已有 TradingView 脚本？复制有使用权的完整 Pine 源码，粘贴到下方。</p>
       <div class="pine-example-grid" id="pine-examples"></div>
       <label for="source" data-copy="source">脚本代码（可编辑）</label>
-      <textarea id="source" rows="8" maxlength="16384" spellcheck="false" autocapitalize="off" required></textarea>
+      <textarea id="source" rows="8" maxlength="65536" spellcheck="false" autocapitalize="off" required></textarea>
       <label for="mode" data-copy="mode">你想做什么？</label>
       <select id="mode"><option value="indicator">普通指标</option><option value="strategy">策略回测（基础）</option><option value="alert-replay">历史提醒回放</option><option value="resin-history">复杂脚本与绘图（Resin）</option><option value="advanced-strategy">策略回测（高级订单）</option><option value="resin-observed">已记录行情逐次回放（Resin）</option></select><p id="pine-mode-help" class="pine-help"></p>
       <h2 data-copy="data">2 · 行情与运行</h2>
