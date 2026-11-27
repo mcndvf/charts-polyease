@@ -1,3 +1,4 @@
+import {mountStandaloneIdle,pageSleeping} from '../idle-session.mjs'
 import {mountMarketPicker,typeLabel,entryLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
 import {marketTransport} from '../market-transport.mjs';
@@ -82,10 +83,10 @@ function send(session, message) {
 
 let resolvingTransport=false;
 async function connect() {
-  if(resolvingTransport||!market.value)return;resolvingTransport=true;
+  if(pageSleeping()||resolvingTransport||!market.value)return;resolvingTransport=true;
   let socket;
   try {
-    const transport=await marketTransport();socket = openPublicMarketSocket(transport.ws);
+    const transport=await marketTransport();if(pageSleeping())return;socket = openPublicMarketSocket(transport.ws);
   } catch {
     connectionError = true;
     connectionNote = uiText('The browser could not open the market socket.');
@@ -414,3 +415,6 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(tick, 1_000);
 render();
+
+let resumePro=false
+mountStandaloneIdle({t:uiText,onPause(){resumePro=!!connection||resolvingTransport;if(connection)close(connection,uiText('工作区已休眠'));clearTimeout(renderTimer);renderTimer=null},onResume(){if(resumePro&&!connection)void connect()}})

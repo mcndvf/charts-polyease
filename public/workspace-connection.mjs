@@ -3,7 +3,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -63,7 +63,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   return loadingWallets
  }
  function restore({force=false}={}){
-  if(busy)return
+  if(busy||isSleeping())return
   if(!force&&!session&&checked&&Date.now()-lastGuestCheck<5000)return restoreJob
   if(!restoreJob)restoreJob=restoreSession().finally(()=>{restoreJob=null})
   return restoreJob
@@ -177,5 +177,5 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  addEventListener('pageshow',e=>{if(e.persisted)void restore({force:true})})
  addEventListener('focus',()=>{void restore()})
  async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider&&session===s?{provider,address:s.address}:null}
- return {update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
+ return {get busy(){return busy},restore:()=>restore({force:true}),update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
 }

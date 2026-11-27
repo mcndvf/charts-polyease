@@ -72,7 +72,7 @@ export function summarizeAccounts(list){
  return {equity:known?equity:null,unrealizedPnl:pnl,notional,positions}
 }
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
- let master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0,version=0
+ let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0,version=0
  let funding=new Map(),fundingFrom={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map()
  const venueTimes=new Map(),orderSignatures=new Map()
@@ -81,8 +81,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const venueVersion=key=>venueVersions.get(key)??0
  const bump=key=>venueVersions.set(key,venueVersion(key)+1)
  const publish=()=>{version++;onChange()}
- const schedule=ms=>{clearTimeout(timer);if(master)timer=setTimeout(()=>void run(),Math.max(0,ms))}
+ const schedule=ms=>{clearTimeout(timer);if(master&&!paused)timer=setTimeout(()=>void run(),Math.max(0,ms))}
  async function query(body,weight,signal,priority=false){
+  if(paused||signal?.aborted)throw new DOMException("Workspace sleeping","AbortError")
   const t=now();spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil||!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
   const debit={at:t,weight};spent.push(debit)
@@ -216,7 +217,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   fundingAt.set(a.address,now())
  }
  async function run(){
-  if(!master||running)return
+  if(!master||running||paused)return
   const gen=epoch,signal=controller.signal;running=true
   try{
    if(!catalogAt||now()-catalogAt>=discoveryMs){
@@ -247,10 +248,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   next=address(next);if(next===master)return
   ++epoch;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
   if(master)accounts.set(master,fresh({address:master,name:null}))
-  events?.setAddresses(master?[master]:[]);publish();if(master){controller=new AbortController();schedule(0)}
+  events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
- return {setWallet,refreshPosition,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.lastRest=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,catalogError,discoveryPending:!!master&&!catalogAt,

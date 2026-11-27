@@ -1,3 +1,4 @@
+import {mountIdleSession,pageSleeping} from './idle-session.mjs'
 import {builtinUsage,pineUsage,usageError} from './indicator-usage.mjs'
 import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
@@ -184,7 +185,7 @@ let dialogAction
 let aligningRange = false
 let rendering=false,drawingSyncing=false
 let cursor
-let workspaceUX,quickTrade
+let workspaceUX,quickTrade,idleClock=null,restoringAccount=false,resumeMarket=false
 let lastObjectContext=null
 let touchObjectProbe=null
 let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null
@@ -197,7 +198,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({onChange:()=>{if(restoringAccount&&accountFeed.status().ready>0&&accountFeed.status().ready===accountFeed.status().accounts&&!accountFeed.status().discoveryPending&&!accountFeed.status().catalogError&&accountFeed.accounts().every(a=>a.ordersAt&&!a.ordersError&&!a.ordersIncomplete?.length)){restoringAccount=false;notice(uiText("账户已恢复同步"))}for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -466,6 +467,7 @@ function notice(message, error = false) {
 }
 
 async function api(body, bypass=false,priority=false,chartHistory=false) {
+  if(pageSleeping())throw new DOMException("Workspace sleeping","AbortError")
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
@@ -1650,13 +1652,15 @@ async function getHistory(spec, force = false, repair = false) {
   if (feed.request) return feed.request
   const now = Date.now()
   const requestCount=spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500
+  const resumeStart=feed.resumeFrom;const incremental=Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]
+  if(incremental)repair=true
   if (feed.historyError&&feed.historyRetryAt>now) throw feed.historyError
   if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && now - feed.snapshotAt < 15_000) return feed
   if(spec.customMinutes)feed.expanded=true
   const session = connection
   feed.request = api({
     type: 'candleSnapshot',
-    req: { coin: spec.coin, interval: spec.period, startTime: now - requestCount * intervals[spec.period], endTime: now },
+    req: { coin: spec.coin, interval: spec.period, startTime: incremental?Math.max(0,resumeStart-intervals[spec.period]):now - requestCount * intervals[spec.period], endTime: now },
   },repair,false,true).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
@@ -1666,7 +1670,7 @@ async function getHistory(spec, force = false, repair = false) {
     feed.rejected = rejected
     feed.duplicates = duplicates
     feed.gaps = summarizeBars(feed.rows, intervals[spec.period])
-    feed.historyError=null;feed.historyRetryAt=0;feed.historyFailures=0
+    feed.historyError=null;feed.historyRetryAt=0;feed.historyFailures=0;delete feed.resumeFrom
     feed.pending.clear()
     return feed
   }).catch(error=>{
@@ -1779,6 +1783,7 @@ async function loadPane(i, force) {
 }
 
 function refresh(force = false,targets=null) {
+  if(pageSleeping())return
   // Rebuilding the layout for one changed symbol must not refresh healthy
   // unrelated histories. Reattach pending/failed panes so they can recover.
   charts.forEach((_, i) => {const feed=getFeed(state.panes[i]);if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length)void loadPane(i,force)})
@@ -1901,6 +1906,7 @@ function receiveCandle(raw) {
 
 let sharedReconnectAttempts=0
 function openSocket() {
+  if(pageSleeping()||!connected)return
   const stream = openPublicMarketSocket(WS)
   socket = stream;wsLastMessage=wsOpenedAt=wsLastData=0
   clearTimeout(wsConnectTimer);wsConnectTimer=setTimeout(()=>{if(socket===stream&&stream.readyState!==1)stream.close()},6000)
@@ -1965,6 +1971,7 @@ function openSocket() {
 }
 
 async function connect() {
+  if(pageSleeping()&&!connected)return
   const session = ++connection
   if (connected) {
     connected = false
@@ -1988,7 +1995,7 @@ async function connect() {
   }
   notice(uiText('正在连接交易所…'))
   const transport=await marketTransport()
-  if(session!==connection)return
+  if(session!==connection||pageSleeping())return
   API=transport.info;WS=transport.ws
   connected = true
   openSocket()
@@ -2028,7 +2035,7 @@ $('dialog').addEventListener('close', () => {
   else if($('workspace-hint').textContent){$('workspace-hint').textContent='';updateMobileDraft()}
 })
 let marketConnectJob=null
-function ensureMarketConnection(){if(connected)return Promise.resolve();if(!marketConnectJob)marketConnectJob=connect().finally(()=>{marketConnectJob=null});return marketConnectJob}
+function ensureMarketConnection(){if(pageSleeping())return Promise.resolve();if(connected)return Promise.resolve();if(!marketConnectJob)marketConnectJob=connect().finally(()=>{marketConnectJob=null});return marketConnectJob}
 function stopMarketConnection(){return connected?connect():Promise.resolve()}
 $('symbol').onchange = event => changeCoin(event.target.value)
 for(const [type,label] of Object.entries(CHART_TYPES)){
@@ -2418,7 +2425,7 @@ $('indicator-catalog').textContent=guideText('center');$('indicator-quick-label'
 $('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
- if(!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
+ if(pageSleeping()||!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  try{await runPanePine(m,pane,setting,false)}catch(e){pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution)});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
 })
 const pineContextCache=new WeakMap()
@@ -2498,7 +2505,7 @@ function observeLivePine(spec,row,receivedAt,confirmed){
  }
 }
 function queuePine(m,pane){
- if(m.chart.observed)return
+ if(pageSleeping()||m.chart.observed)return
  for(const setting of pane.pine??[]){
   if(!setting.auto||setting.mode!=='indicator')continue
   try{
@@ -3092,6 +3099,7 @@ $('file').onchange = async event => {
   })
 }
 setInterval(() => {
+  if(pageSleeping())return
   $('clock').textContent = utc(Date.now()).slice(11, 19) + ' UTC'
   charts.forEach((_, i) => describe(i))
   if(connected&&socket?.readyState===1&&(Date.now()-wsLastMessage>65000||Date.now()-(wsLastData||wsOpenedAt)>45000))socket.close()
@@ -3170,7 +3178,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,onSession:address=>{sessionAddress=address;if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onSession:address=>{sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null
 function deepLinkBarUpdate(){
@@ -3226,7 +3234,7 @@ const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1]
 const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 const accountHub=mountAccountHub({
- t:uiText,accountFeed,fillFeed:walletFillFeed,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
+ t:uiText,accountFeed,fillFeed:walletFillFeed,tradeAllowed:()=>!pageSleeping()&&!restoringAccount,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},
  validDrawings:validFrozenDrawingList,
@@ -3251,16 +3259,16 @@ function mountQuickTrade(m,i){
 }
 quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:isPerpTradeCoin,price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
- capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:p=>accountHub.prepare('tpsl',p,{quick:true}),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
+ capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:p=>accountHub.prepare('tpsl',p,{quick:true}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)
-mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
+const idleRelated=mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
 $('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
 // Mobile visitors can view public live charts without signing in.
 if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})
-initResearch({
+const idleResearch=initResearch({
   activeSpec: () => ({ coin: state.panes[active].coin, period: state.panes[active].period }),
   getFeed, watch: () => [...state.watch], isConnected: () => connected, getHistory,
   resizeCharts: () => charts.forEach(mounted => mounted.chart.resize()),
@@ -3287,10 +3295,32 @@ async function openScannerMarket(){
 }
 void openScannerMarket()
 
-mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
+const idleScanner=mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})
 
+idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!personalConnection?.busy&&accountHub.canIdle(),
+ onPause(){
+  resumeMarket=connected||!!marketConnectJob
+  flushDrawings();persist()
+  if(connected)void stopMarketConnection();else{++connection;clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)}
+  for(const feed of feeds.values())if(feed.rows.length)feed.resumeFrom=feed.rows.at(-1).timestamp
+  accountFeed.pause();walletFillFeed.pause()
+  quickTrade.reset();document.getElementById("account-hub")?.close();idleRelated.pause();idleScanner.pause();idleResearch.pause()
+  clearTimeout(tradeRenderTimer);tradeRenderTimer=null
+  pineQueue.clear()
+  for(const m of charts){clearTimeout(m.historyRetryTimer);clearTimeout(m.comparisonTimer);m.comparisonTimer=null;stopReplay(m);for(const session of m.pineLive?.values()??[])session.retained?.close('Workspace sleeping');m.pineJobs?.clear();m.pineRuns?.clear()}
+  notice(uiText('工作区已休眠'))
+ },
+ onResume(){
+  restoringAccount=!!(sessionAddress&&!previewAddr)
+  accountFeed.resume();walletFillFeed.resume()
+  quickTrade.reset();idleRelated.resume()
+  if(resumeMarket)void (marketConnectJob??Promise.resolve()).then(()=>ensureMarketConnection())
+  if(restoringAccount)notice(uiText('正在恢复账户同步…'))
+  void personalConnection?.restore()
+ }
+})
 // Explicit ESM entry; locale loading uses top-level await.
 export {}

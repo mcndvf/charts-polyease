@@ -1,3 +1,4 @@
+import {mountStandaloneIdle,pageSleeping} from '../idle-session.mjs'
 import {explicitRuleDraft} from './ai-draft.mjs';
 import {recordSiteLanguage} from '../usage-transport.mjs';
 import {eventPresentation,eventText} from './event-view.mjs';
@@ -65,7 +66,7 @@ function stopScan(){
 }
 function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render()})}
 async function runScan(config=null){
- if(scanRunning)return;scanRunning=true;$('run').disabled=true;$('stop').disabled=false;const active=new AbortController();controller=active;lastRows=[];render();$('evidence').replaceChildren();
+ if(scanRunning||pageSleeping())return;scanRunning=true;$('run').disabled=true;$('stop').disabled=false;const active=new AbortController();controller=active;lastRows=[];render();$('evidence').replaceChildren();
  try{
   const cfg=config??{rule:{...spec(),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed'},full:$('allMarkets').checked,coins:[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))],track:$('trackScan').checked,marketType:scanType.value};
   const {rule,full,coins}=cfg,key=JSON.stringify([rule,full,coins,cfg.marketType]);if(key!==previousRule){previous={};previousRule=key}
@@ -468,3 +469,6 @@ $('saveList').onclick=async()=>{try{
 $('newList').onclick=()=>{currentList=null;$('listName').value='';$('listStatus').textContent=''};
 $('refreshLists').onclick=refreshLists;
 $('language').addEventListener('change',()=>{listText();refreshLists()});listText();refreshLists();
+
+let idleTracking=null
+mountStandaloneIdle({t:uiTranslate,onPause(){idleTracking=tracking;stopScan();if(replayTimer){clearInterval(replayTimer);replayTimer=null}},onResume(){if(idleTracking){const cfg=idleTracking;idleTracking=null;tracking=cfg;void runScan(cfg)}}})

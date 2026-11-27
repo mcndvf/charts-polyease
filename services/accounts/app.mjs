@@ -1,3 +1,4 @@
+import {mountStandaloneIdle} from '../../public/idle-session.mjs'
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale} from "/i18n/runtime.mjs"
@@ -9,7 +10,7 @@ initLocaleUI()
 const $ = id => document.getElementById(id)
 const form = $('credentials')
 const workspace = $('workspace')
-let session
+let session,idleClock
 let revision = 0
 let conflict
 let busy = false
@@ -44,7 +45,7 @@ function status(text) {
 
 function setSession(next) {
   providerCleanup?.();providerCleanup=null;walletChanged=false
-  session = next
+  session = next;idleClock?.setWallet(!!next?.address)
   revision = 0
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')
@@ -241,3 +242,5 @@ async function refreshReference(expected=session) {
 }
 $('reference-form').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(e.target));await request('reference-alerts','POST',{...d,threshold:Number(d.threshold)});await refreshReference()})}
 $('reference-refresh').onclick=()=>run(async()=>refreshReference())
+
+idleClock=mountStandaloneIdle({t:uiText,sessionLookup:false,wallet:!!session?.address,canPause:()=>!busy&&!switching,onResume(){if(session)void refreshReference(session)}})

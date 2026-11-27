@@ -294,4 +294,6 @@ export function initResearch(app) {
       status('backtest-status', error.message, true)
     }
   }
+  return {pause:pauseReplay}
+
 }

@@ -101,5 +101,5 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
  $('v3-panel-matched').onchange=()=>{for(const item of output.children)item.hidden=$('v3-panel-matched').checked&&item.dataset.hit!=='true'};
  $('v3-panel-editor').onclick=e=>{const item=lists.find(x=>x.id===select.value);e.currentTarget.href=item?'/v3/#list='+encodeURIComponent(item.id):'/v3/#market='+encodeURIComponent(activeMarket())};
  host.addEventListener('toggle',e=>{if(e.target!==host)return;if(!host.open)closeEditor();if(host.open&&!loading){loading=true;void refresh().finally(()=>loading=false)}});
- return {refresh};
+ return {refresh,pause(){controller?.abort()}};
 }

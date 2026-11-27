@@ -299,7 +299,7 @@ export function mountAccountHub(deps){
  // Shared leverage editor for the chart and advanced ticket. Always bind
  // the confirmed write to the selected wallet, account and full market ID.
  async function editLeverage(account,coin,slippage,notional){
-  if(executing||previewState())return
+  if(executing||previewState()||deps.tradeAllowed?.()===false)return
   executing=true;deps.quickUpdate?.()
   let attempted=false,signer,d
   try{
@@ -339,11 +339,12 @@ export function mountAccountHub(deps){
    sync()
    await new Promise(resolve=>{
     let sending=false
+    idleDismiss=()=>{if(sending)return false;d.close();return true}
     cancel.onclick=()=>d.close()
     d.oncancel=e=>{if(sending)e.preventDefault()}
-    d.onclose=()=>{d.remove();resolve()}
+    d.onclose=()=>{idleDismiss=null;d.remove();resolve()}
     go.onclick=async()=>{
-     if(sending||go.disabled)return
+     if(sending||go.disabled||deps.tradeAllowed?.()===false)return
      sending=true;go.disabled=cancel.disabled=mode.disabled=slider.disabled=number.disabled=true
      const value=Number(number.value),selectedMode=modeValue()
      try{
@@ -383,7 +384,7 @@ export function mountAccountHub(deps){
   }
  }
  async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null}={}){
-  if(executing)return false
+  if(executing||deps.tradeAllowed?.()===false)return false
   executing=true
   try{
    const signer=await signerAvailable();if(!signer)throw Error(t('请先登录钱包，才能在图上执行'))
@@ -434,6 +435,7 @@ export function mountAccountHub(deps){
  }
  const sameAddress=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
  // Position editors only prepare an intent; the existing confirmation sends it.
+ let idleDismiss=null
  function positionEditor(title,p,mark,content,read,update){
   return new Promise(resolve=>{
    const d=h('dialog',{class:'hub-ask hub-position-editor','aria-label':title})
@@ -453,7 +455,7 @@ export function mountAccountHub(deps){
    }
    form.addEventListener('input',sync);form.addEventListener('change',sync)
    form.onsubmit=e=>{e.preventDefault();const intent=sync();if(intent){result=intent;d.close()}}
-   d.append(form);document.body.append(d);d.onclose=()=>{d.remove();resolve(result)}
+   d.append(form);document.body.append(d);idleDismiss=()=>{d.close();return true};d.onclose=()=>{idleDismiss=null;d.remove();resolve(result)}
    sync();d.showModal()
   })
  }
@@ -651,8 +653,9 @@ export function mountAccountHub(deps){
    d.append(h('h3',{},t('请核对后确认')),h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
     h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),...(intent.replacements?.length?[h('p',{class:'hub-warn'},t('将撤销原挂单并重新创建整仓保护，期间可能暂时无保护；若失败请检查挂单状态。'))]:[]),status,h('div',{class:'hub-actions'},go,cancel))
    let cooldownTimer=null,inFlight=false,completed=false
+   idleDismiss=()=>{if(inFlight)return false;d.close();return true}
    go.onclick=async()=>{
-    if(inFlight||go.disabled)return
+    if(inFlight||go.disabled||deps.tradeAllowed?.()===false)return
     inFlight=true;go.disabled=true;cancel.disabled=true;status.textContent=t('正在处理…')
     try{
      await sendIntent(intent,signer,text=>{status.textContent=text},true)
@@ -670,7 +673,7 @@ export function mountAccountHub(deps){
      track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')
     }finally{inFlight=false}
    }
-   d.oncancel=e=>{if(inFlight)e.preventDefault()};d.onclose=()=>{clearInterval(cooldownTimer);d.remove();resolve(completed)}
+   d.oncancel=e=>{if(inFlight)e.preventDefault()};d.onclose=()=>{idleDismiss=null;clearInterval(cooldownTimer);d.remove();resolve(completed)}
    document.body.append(d);d.showModal();track('exec_confirm_open')
   })
  }
@@ -690,5 +693,5 @@ export function mountAccountHub(deps){
   const content=tab==='order'?orderTab():tab==='orders'?ordersTab():tab==='trades'?tradesTab():tab==='review'?reviewTab():managedPosition?positionOverview(managedPosition.coin,managedPosition):overview()
   body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content.flat().filter(x=>x!==null&&x!==undefined&&x!==false))
  }
- return {prepare,capacity,editLeverage,get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},open(initial){managedPosition=null;orderView=null;message='';tab=initial??'overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
+ return {prepare,capacity,editLeverage,canIdle(){return !executing||!!idleDismiss?.()},get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},open(initial){managedPosition=null;orderView=null;message='';tab=initial??'overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
 }
