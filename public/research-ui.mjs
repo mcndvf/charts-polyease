@@ -2,6 +2,7 @@ import {t as uiText,tr as uiFormat,chartLocale} from "./i18n/runtime.mjs"
 import {extraConditionForm} from './condition-form.mjs'
 import { chartIndicator, INDICATOR_VERSION, indicatorDefinitions, indicatorFields } from './indicators.mjs'
 import { createSnapshot, replaySeries, runBacktest, screenSnapshots, screenByIndicator, screenCombined } from './research.mjs'
+import {iconLabel} from './asset-icon.mjs'
 
 const $ = id => document.getElementById(id)
 const utc = t => new Date(t).toISOString()
@@ -139,7 +140,9 @@ export function initResearch(app) {
         selectTab('replay')
         $('tab-replay').focus()
       }
-      return rowOf(result.market, result.period, utc(result.lastClose), number(result.close),
+      const snapshot=snapshots.get(result.id),coin=snapshot?.metadata.source==='file'?null:snapshot?.metadata.market?.coin
+      const identity=coin?{coin,ticker:coin,dex:coin.includes(':')?coin.split(':')[0]:'',source:coin.startsWith('@')?'spot':'perp'}:null
+      return rowOf(iconLabel(identity,result.market,16), result.period, utc(result.lastClose), number(result.close),
         number(result.sma), number(result.rsi), number(result.volume), result.gapCount, match.value===null?uiText('—（缺失）'):number(match.value), button)
     }))
     if (current) $('snapshot').value = current.id

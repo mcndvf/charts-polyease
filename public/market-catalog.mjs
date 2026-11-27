@@ -42,7 +42,7 @@ export function readSpotCatalog(raw){
   const pair=base.name+'/'+quote.name,full=typeof base.fullName==='string'?base.fullName:'',volume=Number(contexts.get(x.name)?.dayNtlVlm)
   const stock=/xstock/i.test(full),category=/sp500|s&p\s*500|etf/i.test(full)?'etf':stock?'stock':'crypto'
   const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?['S&P 500','标普500','標普500']:[])].filter(Boolean)
-  return [{coin:x.name,dex:'',source:'spot',ticker:base.name,pair,category,names,volume:contexts.get(x.name)?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null}]
+  return [{coin:x.name,dex:'',source:'spot',ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:contexts.get(x.name)?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null}]
  })
 }
 const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')

@@ -11,6 +11,8 @@ import {startLiveScan} from './live-scan.mjs';
 import {createDataSession} from './data-session.mjs';
 import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
+import {describeMarket} from '../market-catalog.mjs';
+import {iconLabel} from '../asset-icon.mjs';
 const dataSession=createDataSession({includeSpot:true,includeXYZ:true});
 import {mountNativeSnapshot} from './native-snapshot.mjs';
 import {createPaperReplay} from './paper-replay.mjs';
@@ -51,9 +53,9 @@ function render(){
  for(const row of lastRows){
  if($('matchedOnly').checked&&row.hit!==true)continue;
  const a=document.createElement('article'),s=document.createElement('strong'),v=document.createElement('span'),b=document.createElement('button');
- s.textContent=(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin);v.textContent=translateEnglish(copy[lang][row.hit===true?12:row.hit===false?13:14],$('language').value)+' · '+row.state+(row.evaluationMode==='provisional'?' · '+(lang==='en'?translateEnglish('Provisional', $('language').value):lang==='zh-Hant'?'未確認':'未确认'):'');b.textContent=translateEnglish(copy[lang][15],$('language').value);
+ s.append(iconLabel(describeMarket(row.market.coin),(row.market.label??row.market.coin)+' · '+typeLabel(row.market.coin),18));v.textContent=translateEnglish(copy[lang][row.hit===true?12:row.hit===false?13:14],$('language').value)+' · '+row.state+(row.evaluationMode==='provisional'?' · '+(lang==='en'?translateEnglish('Provisional', $('language').value):lang==='zh-Hant'?'未確認':'未确认'):'');b.textContent=translateEnglish(copy[lang][15],$('language').value);
  b.onclick=()=>{const p=document.createElement('pre');const items=document.createElement('div');for(const error of row.errors??[]){const msg=document.createElement('p');msg.textContent=displayText(error.error??String(error));items.append(msg)}function detail(n){if(!n)return;if(n.children){n.children.forEach(detail);return}const x=document.createElement('p');x.textContent=(n.left.market?n.left.market+' · ':'')+(n.hit===true?'✓':n.hit===false?'✗':'?')+' '+String(n.left.value??'—')+' '+n.op+' '+String(n.right.value??'—')+(n.op==='between'?' — '+String(n.upper.value??'—'):'')+' · '+(n.left.time?new Date(n.left.time).toLocaleString():'');items.append(x)}detail(row.evidence);
- p.textContent=JSON.stringify({market:row.market,time:row.time,ruleId:row.ruleId,revision:row.revision,engineVersion:row.engineVersion,evaluationMode:row.evaluationMode,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2);$('evidence').replaceChildren(items,p);$('evidence').scrollIntoView({block:'nearest'})};
+ p.textContent=JSON.stringify({market:row.market,time:row.time,ruleId:row.ruleId,revision:row.revision,engineVersion:row.engineVersion,evaluationMode:row.evaluationMode,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2);$('evidence').replaceChildren(iconLabel(describeMarket(row.market.coin),row.market.label??row.market.coin,24),items,p);$('evidence').scrollIntoView({block:'nearest'})};
  const chart=document.createElement('a');chart.textContent=lang==='en'?translateEnglish('Open live chart', $('language').value):lang==='zh-Hant'?'開啟即時圖表':'打开实时图表';
  const q=new URLSearchParams({v3Market:row.market.coin});chart.href='/#'+q.toString();chart.target='_blank';chart.rel='noopener';
  a.append(s,v,b,chart);$('results').append(a);
@@ -160,11 +162,11 @@ function renderMonitor(){
  external.disabled=!r.external_enabled&&!d.externalAvailable;
  if(!r.external_enabled&&!d.telegram?.linked)external.textContent=lang==='en'?translateEnglish('Connect Telegram', $('language').value):lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram';
  external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!confirm(lang==='en'?translateEnglish('Send this rule’s alerts to your connected Telegram?', $('language').value):lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{if(!r.external_enabled)await syncTelegramLocale();await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
- a.append(s,b,load,revise,external);$('savedRules').append(a);
+ s.prepend(iconLabel(describeMarket(r.coins[0]),'',16));a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
- s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+(lang==='en'?translateEnglish('Late reconstruction', $('language').value):lang==='zh-Hant'?'遲到補算':'迟到补算'):'')+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];
+ s.textContent=e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+(lang==='en'?translateEnglish('Late reconstruction', $('language').value):lang==='zh-Hant'?'遲到補算':'迟到补算'):'')+(e.external_status?' · '+e.external_status:'');b.textContent=c[10];s.prepend(iconLabel(describeMarket(e.coin),'',16));
  b.onclick=()=>{location.href='/v3/?event='+encodeURIComponent(e.id)};a.append(s,b);$('inbox').append(a);
  }
  if(!d.events.length)$('inbox').textContent=c[11];
@@ -215,6 +217,7 @@ function eventLabels(){
 function renderEventStatus(error){$('eventLoadingTitle').textContent=error?eventL('Unable to open this alert','無法開啟這條提醒','无法打开这条提醒'):eventL('Loading alert…','正在載入提醒…','正在加载提醒…');$('eventLoadingMessage').textContent=error?error===monitorCopy[lang][5]?error:eventL('The alert could not be loaded or verified. Check that you are signed in to the original account, then retry.','無法載入或驗證提醒，請確認登入原帳戶後重試。','无法加载或验证提醒，请确认登录原账户后重试。'):eventL('Retrieving the original alert record.','正在取得原始提醒記錄。','正在获取原始提醒记录。');$('eventSignIn').hidden=$('eventRetry').hidden=!error}
 function renderEvent(){
  eventLabels();const view=eventPresentation(frozen,$('language').value),date=v=>Number.isFinite(v)?new Date(v).toLocaleString(lang):'—';
+ $('snapshotTitle').prepend(iconLabel(describeMarket(frozen.coin),'',28));
  $('snapshotMeta').replaceChildren();
  const metrics=[[eventL('Market','交易標的','交易标的'),frozen.coin+' · '+(isSpotMarket(frozen.coin)?eventL('Spot','現貨','现货'):eventL('Perpetual','永續合約','永续合约'))],[eventL('Condition status','條件結果','条件结果'),view.state],[eventL('Alert recorded at (local time)','提醒記錄時間（本地）','提醒记录时间（本地）'),date(frozen.detectedAt)],[eventL('Market evaluated at (local time)','行情判斷時間（本地）','行情判断时间（本地）'),date(frozen.evaluation?.time)],[eventL('Data type','行情類型','行情类型'),view.provisional?eventL('Candle still forming','K 線尚未收盤','K 线尚未收盘'):view.confirmed?eventL('Closed candles','已收盤 K 線','已收盘 K 线'):'—']];
  for(const [label,value] of metrics){const box=document.createElement('div'),name=document.createElement('span'),v=document.createElement('strong');box.className='event-metric';name.textContent=label;v.textContent=value;box.append(name,v);$('snapshotMeta').append(box)}

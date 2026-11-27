@@ -1,5 +1,7 @@
 import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
+import {describeMarket} from '../market-catalog.mjs';
+import {iconLabel} from '../asset-icon.mjs';
 import {locale,baseLocale,translateEnglish} from '../i18n/runtime.mjs';
 import {mountRuleEditor} from './rule-editor.mjs';
 import {periods,requiresPerpetual} from './rules.mjs';
@@ -84,7 +86,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
     title.disabled=row.market.id.startsWith('unavailable:');
     const detail=mk('details',''),summary=mk('summary',l('Evidence','證據','证据')),pre=mk('pre',JSON.stringify({state:row.state,time:row.time,evidence:row.evidence,coverage:row.coverage,errors:row.errors},null,2));detail.append(summary,pre);
     const watch=mk('button','＋',()=>addWatch(row.market.coin));watch.title=l('Add to watchlist','加入自選','加入自选')+' '+row.market.coin;watch.setAttribute('aria-label',watch.title);watch.disabled=title.disabled;
-    item.dataset.hit=String(row.hit);item.append(title,state,watch,detail);item.hidden=$('v3-panel-matched').checked&&row.hit!==true;output.append(item);
+    title.prepend(iconLabel(describeMarket(row.market.coin),'',16));item.dataset.hit=String(row.hit);item.append(title,state,watch,detail);item.hidden=$('v3-panel-matched').checked&&row.hit!==true;output.append(item);
     status.textContent=processed+'/'+entries.length+' · '+l('Matched','符合','符合')+' '+matched+' · '+l('Unknown','未知','未知')+' '+unknown;
    }});
    if(!signal.aborted){listStates.set(key,next);while(listStates.size>30)listStates.delete(listStates.keys().next().value)}

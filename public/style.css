@@ -1296,3 +1296,9 @@ body.mobile-workspace .quick-amount,body.mobile-workspace .quick-position button
 .position-watch-row .position-watch-protection{min-height:16px;padding:0;border:0;background:none;text-align:left;font-weight:500;line-height:inherit}
 .position-watch-row .position-watch-name:hover,.position-watch-row .position-watch-protection:hover{background:var(--ux-hover);color:var(--ux-accent)}
 .position-watch-row .position-watch-name:focus-visible,.position-watch-row .position-watch-protection:focus-visible{outline:1px solid var(--blue);outline-offset:2px}
+/* Asset icons occupy existing label space and never alter table row sizing. */
+.market-choose>.asset-icon-label,.compare-chip .asset-icon-label{min-width:0}
+.paneHeader>.pane-asset-icon{flex:none;margin-right:3px}
+.watch-symbol>.asset-icon-label,.position-watch-name>.asset-icon-label{max-width:100%}
+.hub-table .asset-icon,.hub-order-item .asset-icon,.hub-trade .asset-icon{vertical-align:middle}
+.asset-icon-toggle{display:flex!important;align-items:center;gap:4px;white-space:nowrap}.chart-secondary .asset-icon-toggle{font-size:11px}
