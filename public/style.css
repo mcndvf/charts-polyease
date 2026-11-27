@@ -1055,10 +1055,84 @@ body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-feedba
 .quick-leverage{padding:3px 6px;font-size:11px;flex:none}
 .quick-margin{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hub-leverage-button{align-self:flex-start}
-.hub-leverage-dialog .hub-leverage-input{display:flex;align-items:center;gap:8px}
-.hub-leverage-input input[type=range]{flex:1;min-width:0;accent-color:var(--blue)}
-.hub-leverage-input input[type=number]{width:74px}
-.hub-leverage-dialog label{display:grid;gap:6px}
+.hub-leverage-dialog{width:min(460px,calc(100vw - 24px));padding:20px;border-radius:14px;max-height:calc(100dvh - 24px);overflow:auto}
+.hub-leverage-dialog[open]{display:grid;gap:16px}
+.hub-leverage-dialog h3,.hub-leverage-dialog p{margin:0}
+.hub-leverage-header{display:grid;gap:5px}
+.hub-leverage-header h3{font-size:19px;line-height:1.35}
+.hub-leverage-header .hub-note{overflow-wrap:anywhere}
+.hub-leverage-current,.hub-leverage-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;background:color-mix(in srgb,var(--bg) 70%,var(--panel));border:1px solid var(--line);border-radius:9px}
+.hub-leverage-current>div,.hub-leverage-summary>div{display:grid;gap:5px;min-width:0}
+.hub-leverage-current>div+div,.hub-leverage-summary>div+div{border-inline-start:1px solid var(--line);padding-inline-start:12px}
+.hub-leverage-current span,.hub-leverage-summary span{font-size:11px;color:var(--muted);line-height:1.4}
+.hub-leverage-current strong,.hub-leverage-summary strong{font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hub-leverage-estimate-value{color:var(--blue)}
+.hub-leverage-modes{border:0;padding:0;margin:0;min-width:0}
+.hub-leverage-modes legend,.hub-leverage-input>label{font-size:13px;font-weight:600;margin-bottom:8px}
+.hub-leverage-mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hub-leverage-mode-grid label{position:relative;display:block;cursor:pointer}
+.hub-leverage-mode-grid input[type=radio]{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.hub-leverage-mode-grid label>span{display:grid;gap:4px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;min-height:60px}
+.hub-leverage-mode-grid strong{font-size:14px}.hub-leverage-mode-grid small{font-size:11px;line-height:1.35;color:var(--muted)}
+.hub-leverage-mode-grid input:checked+span{border-color:var(--blue);background:var(--ux-hover);color:var(--blue)}
+.hub-leverage-mode-grid input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+.hub-leverage-mode-grid input:disabled+span{opacity:.45;cursor:not-allowed}
+.hub-leverage-restriction{margin-top:-9px!important}
+.hub-leverage-controls{display:grid;gap:9px}
+.hub-leverage-dialog .hub-leverage-input{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hub-leverage-input>label{margin:0}
+.hub-leverage-number{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:3px 10px;color:var(--blue);font-size:22px;font-weight:650}
+.hub-leverage-number input[type=number]{width:64px;border:0;background:transparent;color:inherit;font-size:24px;font-weight:650;text-align:center;padding:4px 0;font-variant-numeric:tabular-nums;appearance:textfield}
+.hub-leverage-number input::-webkit-inner-spin-button,.hub-leverage-number input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.hub-leverage-number:focus-within{border-color:var(--blue)}
+.hub-leverage-number:has(input[aria-invalid=true]){border-color:var(--risk)}
+.hub-leverage-track{padding:0 9px}
+.hub-leverage-track input[type=range]{appearance:none;width:100%;height:6px;margin:12px 0;background:linear-gradient(to right,var(--blue) 0 var(--leverage-progress,0%),var(--line) var(--leverage-progress,0%) 100%);border:0;border-radius:99px;padding:0;cursor:pointer}
+.hub-leverage-track input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;background:var(--blue);border:2px solid var(--panel);box-shadow:0 0 0 1px var(--blue)}
+.hub-leverage-track input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--blue);border:2px solid var(--panel)}
+.hub-leverage-scale{position:relative;height:17px;margin:0 8px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.hub-leverage-scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.hub-leverage-warning{padding:10px 12px;border-inline-start:2px solid var(--risk);border-radius:5px;background:color-mix(in srgb,var(--risk) 6%,transparent);line-height:1.55;font-size:11px}
+.hub-leverage-status:empty{display:none}
+.hub-leverage-dialog .hub-actions{gap:8px}
+.hub-leverage-dialog .hub-actions button{flex:1 1 0;min-height:42px;font-weight:600}
+.hub-leverage-dialog .hub-leverage-submit{background:var(--blue);border-color:var(--blue);color:#08172e}
+.hub-leverage-dialog .hub-leverage-submit:disabled{background:var(--line);border-color:var(--line);color:var(--muted);opacity:.7}
+@media(max-width:760px){.hub-leverage-dialog{padding:16px;gap:13px}.hub-leverage-track input[type=range]{height:8px;margin:16px 0}.hub-leverage-track input::-webkit-slider-thumb{width:24px;height:24px}.hub-leverage-mode-grid label>span{min-height:64px}}
 body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-leverage{order:-1}
 body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-margin{flex:none;order:5}
 body.mobile-workspace .quick-leverage{min-height:36px}
+
+/* Single chart: compact controls, not full-width order buttons. Other
+   layouts keep their existing control arrangement. */
+.quick-trade-info{display:contents}
+#charts[data-count="1"] .quick-trade-host{container:quick-single / inline-size}
+#charts[data-count="1"] .quick-trade:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:7px 10px;padding:7px 10px}
+#charts[data-count="1"] .quick-trade-sub{order:-1;flex:0 1 220px;gap:6px}
+#charts[data-count="1"] .quick-account{flex:1 1 110px;min-width:0;width:110px}
+#charts[data-count="1"] .quick-leverage{flex:none}
+#charts[data-count="1"] .quick-trade-line{flex:0 1 355px;grid-template-columns:minmax(0,1fr) minmax(88px,.9fr) minmax(0,1fr) 32px;gap:5px}
+#charts[data-count="1"] .quick-trade-line button{padding:5px 7px}
+#charts[data-count="1"] .quick-trade-line button b{font-size:12px}
+#charts[data-count="1"] .quick-trade-line button small{font-size:10px;opacity:.9}
+#charts[data-count="1"] .quick-trade select,#charts[data-count="1"] .quick-leverage{min-height:33px}
+#charts[data-count="1"] .quick-amount{font-size:12px;font-weight:600;text-align:center}
+#charts[data-count="1"] .quick-presets{flex:0 1 305px;gap:5px}
+#charts[data-count="1"] .quick-preset{min-height:30px;font-size:11px;padding:4px 6px;white-space:nowrap}
+#charts[data-count="1"] .quick-trade-info{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:baseline;gap:4px 16px;min-width:0;padding-top:5px;border-top:1px solid var(--line)}
+#charts[data-count="1"] .quick-capacity,#charts[data-count="1"] .quick-margin{white-space:normal;overflow-wrap:anywhere;line-height:1.4;font-size:11px}
+#charts[data-count="1"] .quick-margin:empty{display:none}
+#charts[data-count="1"] .quick-position:not([hidden]){flex:1 0 100%;gap:6px;min-width:0}
+#charts[data-count="1"] .quick-feedback:not([hidden]){flex:1 0 100%}
+@container quick-single (max-width:940px){
+ #charts[data-count="1"] .quick-presets{flex:0 1 305px}
+}
+@container quick-single (max-width:650px){
+ #charts[data-count="1"] .quick-trade{gap:5px 8px;padding:6px 8px}
+ #charts[data-count="1"] .quick-trade-sub{flex:1 0 100%;max-width:100%}
+ #charts[data-count="1"] .quick-trade-line{flex:1 0 100%;min-width:0}
+ #charts[data-count="1"] .quick-presets{flex:1 0 100%;min-width:0}
+ #charts[data-count="1"] .quick-trade-info{gap:3px}
+}
+body.mobile-workspace #charts[data-count="1"] .quick-trade-line button,body.mobile-workspace #charts[data-count="1"] .quick-amount{min-height:44px}
+body.mobile-workspace #charts[data-count="1"] .quick-account,body.mobile-workspace #charts[data-count="1"] .quick-leverage{min-height:36px}

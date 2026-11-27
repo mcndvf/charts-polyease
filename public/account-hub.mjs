@@ -280,24 +280,34 @@ export function mountAccountHub(deps){
    const asset=await resolveAsset(coin,false,true),cap=await capacity(account,coin,slippage,true)
    assertSession(signer,account)
    if(!Number.isSafeInteger(asset.maxLeverage)||asset.maxLeverage<1)throw Error('invalid_leverage')
-   const mode=h('select',{'aria-label':t('保证金模式')},h('option',{value:'cross',disabled:asset.isolatedOnly},t('全仓')),h('option',{value:'isolated'},t('逐仓')))
-   mode.value=asset.isolatedOnly?'isolated':cap.leverageType
+   const initialMode=asset.isolatedOnly?'isolated':cap.leverageType
+   const cross=h('input',{type:'radio',name:'leverage-margin-mode',value:'cross',checked:initialMode==='cross',disabled:asset.isolatedOnly})
+   const isolated=h('input',{type:'radio',name:'leverage-margin-mode',value:'isolated',checked:initialMode==='isolated'})
+   const mode=h('fieldset',{class:'hub-leverage-modes'},h('legend',{},t('保证金模式')),
+    h('div',{class:'hub-leverage-mode-grid'},h('label',{},cross,h('span',{},h('strong',{},t('全仓')),h('small',{},t('共享可用保证金')))),
+     h('label',{},isolated,h('span',{},h('strong',{},t('逐仓')),h('small',{},t('保证金独立分配'))))))
+   const modeValue=()=>cross.checked?'cross':'isolated'
    const slider=h('input',{type:'range',min:1,max:asset.maxLeverage,step:1,value:Math.min(cap.leverage,asset.maxLeverage),'aria-label':t('杠杆')})
    const number=h('input',{type:'number',min:1,max:asset.maxLeverage,step:1,value:slider.value,'aria-label':t('杠杆倍数')})
-   const status=h('p',{role:'status',class:'hub-note'}),estimate=h('p',{class:'hub-note'})
-   const go=h('button',{type:'button'},t('确认修改')),cancel=h('button',{type:'button'},t('取消'))
-   const sync=()=>{const value=Number(number.value),m=estimatedMargin(notional,value)
-    go.disabled=!Number.isSafeInteger(value)||value<1||value>asset.maxLeverage||mode.value==='cross'&&asset.isolatedOnly||value===cap.leverage&&mode.value===cap.leverageType
-    estimate.textContent=t('预计初始保证金（不含费用）')+' '+(m===null?'—':m.toFixed(2)+' '+cap.collateral)
+   const status=h('p',{role:'status',class:'hub-note hub-leverage-status'}),estimate=h('strong',{class:'hub-leverage-estimate-value','aria-live':'polite'})
+   const go=h('button',{type:'button',class:'hub-leverage-submit'},t('确认修改')),cancel=h('button',{type:'button'},t('取消'))
+   const ticks=[...new Set([1,...[.25,.5,.75].map(f=>Math.round(asset.maxLeverage*f)).filter(v=>v>1&&v<asset.maxLeverage),asset.maxLeverage])]
+   const scale=h('div',{class:'hub-leverage-scale','aria-hidden':'true'},...ticks.map(v=>h('span',{style:'left:'+(asset.maxLeverage===1?0:(v-1)/(asset.maxLeverage-1)*100)+'%'},v+'x')))
+   const sync=()=>{const value=Number(number.value),m=estimatedMargin(notional,value),valid=Number.isSafeInteger(value)&&value>=1&&value<=asset.maxLeverage
+    go.disabled=!valid||modeValue()==='cross'&&asset.isolatedOnly||value===cap.leverage&&modeValue()===cap.leverageType
+    number.setAttribute('aria-invalid',String(!valid))
+    slider.style.setProperty('--leverage-progress',(asset.maxLeverage===1?0:(Number(slider.value)-1)/(asset.maxLeverage-1)*100)+'%')
+    estimate.textContent=!valid||m===null?'—':m.toFixed(2)+' '+cap.collateral
    }
    slider.oninput=()=>{number.value=slider.value;sync()};number.oninput=()=>{slider.value=number.value;sync()};mode.onchange=sync
-   d=h('dialog',{class:'hub-ask hub-leverage-dialog','aria-label':t('调整杠杆')},h('h3',{},t('调整杠杆')+' · '+coin),
-    h('p',{},acct(t,currentAccount(account))+' · '+short(account)),
-    h('p',{class:'hub-note'},t('当前杠杆')+' '+t(cap.leverageType==='cross'?'全仓':'逐仓')+' '+cap.leverage+'x · '+t('最大杠杆')+' '+asset.maxLeverage+'x'),
-    h('label',{},t('保证金模式'),mode),h('div',{class:'hub-leverage-input'},slider,number,h('span',{},'x')),
-    asset.isolatedOnly?h('p',{class:'hub-note'},t('该市场仅支持逐仓')):null,
-    estimate,h('p',{class:'hub-warn'},t('修改将影响该账户此市场的现有及后续仓位，可能改变保证金和强平风险；不会发送买卖订单。')),
-    status,h('div',{class:'hub-actions'},go,cancel))
+   d=h('dialog',{class:'hub-ask hub-leverage-dialog','aria-label':t('调整杠杆')},
+    h('header',{class:'hub-leverage-header'},h('h3',{},t('调整杠杆')+' · '+coin),h('p',{class:'hub-note'},acct(t,currentAccount(account))+' · '+short(account))),
+    h('div',{class:'hub-leverage-current'},h('div',{},h('span',{},t('当前杠杆')),h('strong',{},t(cap.leverageType==='cross'?'全仓':'逐仓')+' '+cap.leverage+'x')),h('div',{},h('span',{},t('最大杠杆')),h('strong',{},asset.maxLeverage+'x'))),
+    mode,asset.isolatedOnly?h('p',{class:'hub-note hub-leverage-restriction'},t('该市场仅支持逐仓')):null,
+    h('section',{class:'hub-leverage-controls'},h('div',{class:'hub-leverage-input'},h('label',{},t('杠杆倍数')),h('div',{class:'hub-leverage-number'},number,h('span',{},'x'))),h('div',{class:'hub-leverage-track'},slider,scale)),
+    h('div',{class:'hub-leverage-summary'},h('div',{},h('span',{},t('名义价值')),h('strong',{},Number.isFinite(notional)?notional.toFixed(2)+' '+cap.collateral:'—')),h('div',{},h('span',{},t('预计初始保证金（不含费用）')),estimate)),
+    h('p',{class:'hub-warn hub-leverage-warning'},t('修改将影响该账户此市场的现有及后续仓位，可能改变保证金和强平风险；不会发送买卖订单。')),
+    status,h('div',{class:'hub-actions'},cancel,go))
    sync()
    await new Promise(resolve=>{
     let sending=false
@@ -307,7 +317,7 @@ export function mountAccountHub(deps){
     go.onclick=async()=>{
      if(sending||go.disabled)return
      sending=true;go.disabled=cancel.disabled=mode.disabled=slider.disabled=number.disabled=true
-     const value=Number(number.value),selectedMode=mode.value
+     const value=Number(number.value),selectedMode=modeValue()
      try{
       assertSession(signer,account)
       const intent=planLeverage({account:currentAccount(account),coin,asset,leverage:value,mode:selectedMode})

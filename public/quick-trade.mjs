@@ -158,7 +158,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const add=button('quick-add',t('加仓'),()=>{const a=accounts().find(x=>x.address===account.value),pos=a?.positions.find(x=>x.coin===coin);if(pos)void submit(v,'open',pos.side)})
   const reduce=button('quick-reduce',t('减仓'),()=>void submit(v,'close',null,Number(frac.value)/100))
   const close=button('quick-close',t('平仓'),()=>void submit(v,'close',null,1))
-  position.append(posText,add,frac,reduce,close);root.append(line,chips,sub,limit,margin,position,msg)
+  position.append(posText,add,frac,reduce,close);const info=el('div','quick-trade-info');info.append(limit,margin);root.append(line,chips,sub,info,position,msg)
   Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,leverage,margin})
   account.onchange=()=>{feedback(v);triggers.delete(coin);save(coin,{account:account.value});paintAll()}
   amount.onchange=()=>{const value=amount.value,a=selected(coin),p=pref(coin),cap=a&&capFor(a,coin,p);feedback(v)

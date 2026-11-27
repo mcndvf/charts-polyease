@@ -1,5 +1,7 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "共享可用保证金":["Share available margin","共享可用保證金"],
+ "保证金独立分配":["Margin allocated separately","保證金獨立分配"],
  "全仓":["Cross", "全倉"],
  "逐仓":["Isolated", "逐倉"],
  "保证金模式":["Margin mode", "保證金模式"],
