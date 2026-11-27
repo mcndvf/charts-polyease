@@ -123,7 +123,7 @@ export function positionWatchStatus(snapshot,count){
 }
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0,version=0
- let funding=new Map(),fundingFrom={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
+ let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map()
  const venueTimes=new Map(),orderSignatures=new Map()
  const events=eventFactory?.({channels:['allDexsClearinghouseState','spotState','openOrders'],onEvent:observeWallet,onDisconnect:()=>schedule(0)})
@@ -294,16 +294,26 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const from=fundingStart(a.address)
   if(from===null||from===undefined)return
   if(fundingAt.has(a.address)&&now()-fundingAt.get(a.address)<fundingMs&&fundingFrom[a.address]!==undefined&&fundingFrom[a.address]<=from)return
-  let start=fundingCursor.get(a.address)??Math.max(0,from-3600000),pages=0
-  while(pages++<20){
-   const raw=await query({type:'userFunding',user:a.address,startTime:start,endTime:now()},20,signal);if(gen!==epoch)return
-   const rows=normalizeFunding(a,raw)
-   for(const e of rows)funding.set(a.address+':'+e.coin+':'+e.time,e)
-   if(fundingFrom[a.address]===undefined)fundingFrom[a.address]=Math.max(0,from-3600000)
-   if(raw.length<500){fundingCursor.set(a.address,Math.max(start,(rows.at(-1)?.time??start)+1));break}
-   start=Math.max(start+1,(rows.at(-1)?.time??start)+1);fundingCursor.set(a.address,start)
+  const requestedFrom=Math.max(0,from-3600000),coveredFrom=fundingFrom[a.address],coveredTo=fundingTo[a.address]
+  let job=fundingCursor.get(a.address)
+  // If the fills feed backfills an older opening, restart from that boundary.
+  if(!job||requestedFrom<job.from){
+   const start=coveredFrom!==undefined&&coveredFrom<=requestedFrom&&coveredTo!==undefined?Math.max(coveredFrom,coveredTo-3600000):requestedFrom
+   job={from:requestedFrom,start,end:now()};fundingCursor.set(a.address,job)
   }
-  fundingAt.set(a.address,now())
+  for(let pages=0;pages<20;pages++){
+   const raw=await query({type:'userFunding',user:a.address,startTime:job.start,endTime:job.end},20,signal);if(gen!==epoch)return
+   const rows=normalizeFunding(a,raw).sort((x,y)=>x.time-y.time)
+   for(const e of rows)funding.set(a.address+':'+e.coin+':'+e.time,e)
+   if(raw.length<500){
+    fundingFrom[a.address]=Math.min(coveredFrom??job.from,job.from)
+    fundingTo[a.address]=Math.max(coveredTo??job.end,job.end)
+    fundingCursor.delete(a.address);fundingAt.set(a.address,now());return
+   }
+   const last=rows.at(-1)?.time
+   if(!Number.isSafeInteger(last)||last<=job.start)throw Error('funding_page_stalled')
+   job.start=last
+  }
  }
  async function run(){
   if(!master||running||paused)return
@@ -360,14 +370,14 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function setWallet(next){
   next=address(next);if(next===master)return
-  ++epoch;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogRetryAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
+  ++epoch;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogRetryAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map()
   if(master)accounts.set(master,fresh({address:master,name:null}))
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
  return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;for(const a of accounts.values())if(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)a.spotRestAt=0;schedule(0)},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
-  funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
+  funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),fundingTo:()=>({...fundingTo}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,catalogError,discoveryPending:!!master&&!catalogAt,
    syncedAt:synced.length===accounts.size&&synced.length?Math.min(...synced.map(a=>a.at)):null}}}
 }

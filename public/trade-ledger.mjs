@@ -45,7 +45,7 @@ function walk(list,out,now){
  }
  if(t){finish(t,null,now);out.push(t)}
 }
-export function buildTrades(fills,{funding,fundingFrom={},now=Date.now()}={}){
+export function buildTrades(fills,{funding,fundingFrom={},fundingTo,now=Date.now()}={}){
  const groups=new Map();let spotFills=0
  for(const f of fills){
   if(isSpotCoin(f.coin)){spotFills++;continue}
@@ -55,7 +55,7 @@ export function buildTrades(fills,{funding,fundingFrom={},now=Date.now()}={}){
  for(const list of groups.values())walk(list.sort(order),trades,now)
  const byKey=new Map()
  for(const t of trades){const k=t.account+'|'+t.coin;let g=byKey.get(k);if(!g){g=[];byKey.set(k,g)};g.push(t)}
- for(const t of trades){t.fundingKnown=Array.isArray(funding)&&fundingFrom[t.account]!==undefined&&fundingFrom[t.account]<=t.openedAt}
+ for(const t of trades){t.fundingKnown=Array.isArray(funding)&&fundingFrom[t.account]!==undefined&&fundingFrom[t.account]<=t.openedAt&&(!fundingTo||fundingTo[t.account]>=(t.closedAt??now))}
  if(Array.isArray(funding))for(const e of funding){
   for(const t of byKey.get(e.account+'|'+e.coin)??[])if(e.time>=t.openedAt&&(t.closedAt===null||e.time<=t.closedAt)){t.funding+=e.usdc;break}
  }

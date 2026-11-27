@@ -19,7 +19,7 @@ export function normalizeWalletFill(account,x){
  const time=num(x?.time),price=num(x?.px),size=num(x?.sz),tid=x?.tid
  if(!account||typeof x?.coin!=='string'||!x.coin||!['B','A'].includes(x.side)||!Number.isSafeInteger(time)||time<0||!Number.isFinite(price)||price<=0||!Number.isFinite(size)||size<=0||!(Number.isSafeInteger(tid)&&tid>=0||typeof tid==='string'&&/^\d+$/.test(tid)))return null
  const pnl=num(x.closedPnl),fee=num(x.fee),start=num(x.startPosition)
- return {key:account.address+':'+tid,startPosition:Number.isFinite(start)?start:null,account:account.address,name:account.name,coin:x.coin,time,price,size,side:x.side,dir:typeof x.dir==='string'?x.dir.slice(0,80):'',pnl:Number.isFinite(pnl)?pnl:null,fee:Number.isFinite(fee)?fee:null,feeToken:typeof x.feeToken==='string'?x.feeToken.slice(0,30):''}
+ return {key:account.address+':'+tid,startPosition:Number.isFinite(start)?start:null,account:account.address,name:account.name,coin:x.coin,time,price,size,side:x.side,oid:(Number.isSafeInteger(x.oid)&&x.oid>=0||typeof x.oid==='string'&&/^\d+$/.test(x.oid))?String(x.oid):null,dir:typeof x.dir==='string'?x.dir.slice(0,80):'',pnl:Number.isFinite(pnl)?pnl:null,fee:Number.isFinite(fee)?fee:null,feeToken:typeof x.feeToken==='string'?x.feeToken.slice(0,30):''}
 }
 export function groupWalletFills(rows,interval,coin,fills,range={from:0,to:rows.length}){
  const groups=new Map()

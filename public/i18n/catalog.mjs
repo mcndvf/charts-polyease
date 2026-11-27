@@ -1,5 +1,15 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "成交时间":["Time", "成交時間"],
+ "成交金额":["Trade value", "成交金額"],
+ "成交净盈亏":["Closed PNL", "成交淨盈虧"],
+ "导出 CSV":["Export CSV", "匯出 CSV"],
+ "开多":["Open long", "開多"],
+ "平多":["Close long", "平多"],
+ "开空":["Open short", "開空"],
+ "平空":["Close short", "平空"],
+ "多转空":["Long to short", "多轉空"],
+ "空转多":["Short to long", "空轉多"],
  "其他永续市场保证金":["Other perpetual market margin","其他永續市場保證金"],
  "切换账户":["Switch account","切換帳戶"],
  "当前账户在此市场的余额不足":["Insufficient balance in the selected account for this market","目前帳戶在此市場的餘額不足"],

@@ -1,4 +1,5 @@
-import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes} from './trade-ledger.mjs'
+import {displayFills,fillNet,fillMarket,fillDirection,fillsCsv} from './fill-display.mjs'
+import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes,isSpotCoin} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
 import {isAddress,normalizeAddress,accountBalance,aggregateBalances,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus,positionOverviewMetrics,summarizePositionMetrics} from './hl-account.mjs'
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
@@ -30,7 +31,7 @@ export function mountAccountHub(deps){
  let pendingRender=false,previewExpanded=false;const venueExpanded=new Set()
  dialog.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&dialog.open&&!(document.activeElement&&dialog.contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))){pendingRender=false;render()}},0))
 
- function trades(){const f=fillFeed.all?.()??[];return buildTrades(f,{funding:accountFeed.funding(),fundingFrom:accountFeed.fundingFrom()}).trades.sort((a,b)=>(b.closedAt??Infinity)-(a.closedAt??Infinity)||b.openedAt-a.openedAt)}
+ function trades(){const f=fillFeed.all?.()??[];return buildTrades(f,{funding:accountFeed.funding(),fundingFrom:accountFeed.fundingFrom(),fundingTo:accountFeed.fundingTo?.()}).trades.sort((a,b)=>(b.closedAt??Infinity)-(a.closedAt??Infinity)||b.openedAt-a.openedAt)}
 
  // ---- overview (P0)
  function statusLine(){
@@ -148,7 +149,7 @@ export function mountAccountHub(deps){
   const entry=entryFor(journal,tr),open=expanded.has(tr.id),notes=tradeNotes(tr)
   const row=h('li',{class:'hub-trade'},
    h('button',{type:'button',class:'hub-trade-head','aria-expanded':String(open),onclick:()=>{open?expanded.delete(tr.id):expanded.add(tr.id);render()}},
-    h('b',{},marketIcon(tr.coin)),' · '+acct(t,tr)+' · ',h('span',{class:tr.side==='long'?'pos':'neg'},tr.side==='long'?t('多'):t('空')),' · ',stamp(tr.openedAt),tr.status==='open'?' · '+t('持仓中'):'',' · ',h('span',{class:cls(tr.net)},signed(tr.net)),entry?.tags?.length?' · #'+entry.tags.join(' #'):''))
+    h('b',{},marketIcon(tr.coin,fillMarket(tr.coin))),' · '+acct(t,tr)+' · ',h('span',{class:tr.side==='long'?'pos':'neg'},tr.side==='long'?t('多'):t('空')),' · ',stamp(tr.openedAt),tr.status==='open'?' · '+t('持仓中'):'',' · ',h('span',{class:cls(tr.net)},signed(tr.net)),entry?.tags?.length?' · #'+entry.tags.join(' #'):''))
   if(open){
    row.append(h('dl',{class:'hub-breakdown'},
     h('dt',{},t('价格盈亏')),h('dd',{class:cls(tr.pricePnl)},signed(tr.pricePnl)),
@@ -181,13 +182,31 @@ export function mountAccountHub(deps){
  function tradesTab(){
   const journal=getJournal(),all=trades(),shown=all.filter(x=>(!tagFilter||entryFor(journal,x)?.tags.includes(tagFilter))&&(!tradeFilters.coin||x.coin===tradeFilters.coin)&&(!tradeFilters.account||x.account===tradeFilters.account)&&(!tradeFilters.side||x.side===tradeFilters.side)&&(!tradeFilters.state||x.status===tradeFilters.state)&&(!tradeFilters.days||(x.closedAt??x.openedAt)>=Date.now()-Number(tradeFilters.days)*86400000)),s=summarizeTrades(shown)
   const filter=(key,label,options)=>h('label',{},t(label),h('select',{'aria-label':t(label),onchange:e=>{tradeFilters[key]=e.target.value;tradeLimit=200;render()}},h('option',{value:''},t('全部')),...options.map(([v,l])=>h('option',{value:v,selected:tradeFilters[key]===v},l))))
-  const filters=h('div',{class:'hub-trade-filters'},filter('coin','市场',[...new Set(all.map(x=>x.coin))].map(v=>[v,v])),filter('account','账户',[...new Map(all.map(x=>[x.account,acct(t,x)])).entries()]),filter('side','方向',[['long',t('多')],['short',t('空')]]),filter('state','状态',[['open',t('持仓中')],['closed',t('已平仓')]]),filter('days','时间范围',[[1,t('最近24小时')],[7,t('最近7天')],[30,t('最近30天')],[90,t('最近90天')]].map(([v,l])=>[String(v),l])))
+  const filters=h('div',{class:'hub-trade-filters'},filter('coin','市场',[...new Set(all.map(x=>x.coin))].map(v=>[v,fillMarket(v)])),filter('account','账户',[...new Map(all.map(x=>[x.account,acct(t,x)])).entries()]),filter('side','方向',[['long',t('多')],['short',t('空')]]),filter('state','状态',[['open',t('持仓中')],['closed',t('已平仓')]]),filter('days','时间范围',[[1,t('最近24小时')],[7,t('最近7天')],[30,t('最近30天')],[90,t('最近90天')]].map(([v,l])=>[String(v),l])))
   const cov=fillFeed.coverage?.()??[]
   const toggle=h('input',{type:'checkbox',id:'archive-opt',checked:archive.enabled()?true:false,onchange:async e=>{archive.set(e.target.checked);if(!e.target.checked)await archive.clear();say(e.target.checked?t('将在本机保存成交历史'):t('已清除本机成交历史'))}})
   const tagSel=h('select',{'aria-label':t('按标签筛选'),onchange:e=>{tagFilter=e.target.value;render()}},h('option',{value:''},t('全部标签')),...allTags(journal).map(([tag,c])=>h('option',{value:tag,selected:tag===tagFilter},'#'+tag+' ('+c+')')))
-  const recent=(fillFeed.all?.()??[]).filter(f=>(!tradeFilters.coin||f.coin===tradeFilters.coin)&&(!tradeFilters.account||f.account===tradeFilters.account)&&(!tradeFilters.days||f.time>=Date.now()-Number(tradeFilters.days)*86400000)).sort((a,b)=>b.time-a.time)
-  const recentSection=h('section',{class:'hub-account hub-recent-fills'},h('h3',{},t('最近成交')),h('ul',{class:'hub-orders'},...recent.slice(0,recentLimit).map(f=>h('li',{class:'hub-order-item'},h('div',{},h('strong',{},marketIcon(f.coin,f.coin+' · '+acct(t,f))),h('small',{},new Date(f.time).toLocaleString()+' · '+t(f.side==='B'?'买':'卖')+' '+n(f.size,6)+' @ '+n(f.price,6))),h('span',{class:cls(f.pnl)},f.pnl==null?'—':signed(f.pnl,4)+' USD')))),recent.length?null:h('p',{class:'hub-note'},t('暂无成交')),recent.length>recentLimit?h('button',{type:'button',onclick:()=>{recentLimit+=20;render()}},t('加载更多')):null)
-  return [statusLine(),h('div',{class:'hub-summary'},h('span',{},t('交易')+' '+s.count),h('span',{},t('胜')+' '+s.wins+' / '+t('负')+' '+s.losses),h('span',{class:cls(s.net)},t('净盈亏')+' '+signed(s.net)),h('span',{},t('手续费')+' '+n(s.fees)),h('span',{},t('资金费')+' '+signed(s.funding)),s.incomplete?h('span',{class:'hub-note'},s.incomplete+' '+t('笔数据不完整')):null),
+  const recent=displayFills((fillFeed.all?.()??[]).filter(f=>(!tradeFilters.coin||f.coin===tradeFilters.coin)&&(!tradeFilters.account||f.account===tradeFilters.account)&&(!tradeFilters.days||f.time>=Date.now()-Number(tradeFilters.days)*86400000)))
+  const exact=x=>Number.isFinite(x)?x.toLocaleString(undefined,{maximumFractionDigits:15}):'—'
+  const exactSigned=x=>Number.isFinite(x)?(x>0?'+':'')+exact(x):'—'
+  const columns=['成交时间','市场','账户','方向','价格','数量','成交金额','手续费','价格盈亏','成交净盈亏']
+  const cell=(label,content,extra='')=>h('td',{class:extra},h('small',{class:'hub-fill-mobile-label'},t(label)),content)
+  const exportCsv=()=>{const url=URL.createObjectURL(new Blob(['\ufeff',fillsCsv(recent)],{type:'text/csv;charset=utf-8'}));h('a',{href:url,download:'chats-fills.csv'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  const recentSection=h('section',{class:'hub-account hub-recent-fills'},h('div',{class:'hub-fills-heading'},h('h3',{},t('最近成交')),h('button',{type:'button',disabled:!recent.length,onclick:exportCsv},t('导出 CSV'))),
+   h('div',{class:'hub-fills-wrap'},h('table',{class:'hub-table hub-fills-table','aria-label':t('最近成交')},h('thead',{},h('tr',{},...columns.map(x=>h('th',{scope:'col'},t(x))))),
+   h('tbody',{},...recent.slice(0,recentLimit).map(f=>{
+    const net=fillNet(f),displayPrice=f.fillCount>1?Number(f.price.toPrecision(5)):f.price
+    return h('tr',{class:'hub-fill-row','data-coin':f.coin,'data-fill-count':f.fillCount},
+     cell('成交时间',new Date(f.time).toLocaleString()),
+     cell('市场',marketIcon(f.coin,fillMarket(f.coin)),'hub-fill-market'),
+     cell('账户',acct(t,f)),cell('方向',h('span',{class:f.side==='B'?'pos':'neg'},t(fillDirection(f)))),
+     cell('价格',h('span',{title:exact(f.price)},exact(displayPrice))),
+     cell('数量',exact(f.size)),cell('成交金额',exact(f.notional)+(isSpotCoin(f.coin)&&!f.coin.endsWith('/USDC')?'':' USDC')),
+     cell('手续费',Number.isFinite(f.fee)?exact(f.fee)+(f.feeToken?' '+f.feeToken:''):'—'),
+     cell('价格盈亏',h('span',{class:cls(f.pnl)},exactSigned(f.pnl))),
+     cell('成交净盈亏',h('span',{class:cls(net)},exactSigned(net)+(net==null?'':' USDC')),'hub-fill-net'))
+   })))),recent.length?null:h('p',{class:'hub-note'},t('暂无成交')),recent.length>recentLimit?h('button',{type:'button',onclick:()=>{recentLimit+=20;render()}},t('加载更多')):null)
+  return [statusLine(),h('div',{class:'hub-summary'},h('span',{},t('交易')+' '+s.count),h('span',{},t('胜')+' '+s.wins+' / '+t('负')+' '+s.losses),h('span',{class:cls(s.net)},t('净盈亏')+' '+signed(s.net)),h('span',{},t('价格盈亏')+' '+signed(s.pricePnl)),h('span',{},t('手续费')+' '+n(s.fees)),h('span',{},t('资金费')+' '+(shown.some(x=>x.status==='closed'&&!x.fundingKnown)?t('未同步'):signed(s.funding))),s.incomplete?h('span',{class:'hub-note'},s.incomplete+' '+t('笔数据不完整')):null),
    filters,recentSection,tagSel,shown.length?h('ul',{class:'hub-trades'},...shown.slice(0,tradeLimit).map(x=>tradeRow(x,journal))):h('p',{},cov.some(c=>c.loading)?t('正在读取成交历史…'):t('暂无成交')),shown.length>tradeLimit?h('button',{type:'button',onclick:()=>{tradeLimit+=200;render()}},t('加载更多')):null,
    h('p',{class:'hub-note'},h('span',{},toggle),h('label',{for:'archive-opt'},' '+t('在本机保存成交历史（仅存于此浏览器，可随时清除）')))]
  }
@@ -722,6 +741,7 @@ export function mountAccountHub(deps){
  const errorText=(t,e)=>e?.message==='notional_too_small'&&Number.isFinite(e.minimum)?t('按当前价格及数量精度，最低下单金额')+' $'+e.minimum.toFixed(2):({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('该市场暂不支持在图上执行'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),no_new_trigger:t('没有新增设置，现有挂单保持不变。'),ambiguous_protection:t('不能直接修改多个或限价整仓挂单，请单独撤单。'),protection_replace_incomplete:t('替换未完成，请检查真实挂单后再操作。'),position_changed:t('持仓已变化，请重新确认订单。'),partial_order_result:t('部分订单已执行，其他订单失败。请检查持仓及挂单，不要重复提交。'),protection_unconfirmed:t('挂单状态未确认或已变化，请关闭窗口后重新打开。'),invalid_trigger:t('请输入有效的正数价格'),invalid_price:t('请输入有效的正数价格'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),capacity_unavailable:t('无法确认可交易金额'),insufficient_balance:t('金额超过可交易上限'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向'),invalid_leverage:t('杠杆倍数超出市场允许范围'),invalid_margin_mode:t('该市场不支持所选保证金模式'),leverage_changed:t('杠杆已变化，请取消并重新下单'),leverage_update_failed:t('杠杆修改失败')})[e?.message]??(String(e?.message??e).slice(0,160))
 
  function render(){
+  dialog.dataset.tab=tab
   if(tab!=='order'||previewState()||!accountFeed.active)orderView=null
   if(managedPosition&&(managedPosition.owner!==accountFeed.master||previewState()))managedPosition=null
   for(const b of nav.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab))
