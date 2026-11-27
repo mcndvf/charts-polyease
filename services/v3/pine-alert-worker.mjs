@@ -18,7 +18,7 @@ try{
   const condition=matches[0],bar=candles.at(-1).openTime
   const hits=result.alertReplay.events.filter(e=>e.kind==='alertcondition'&&e.line+':'+e.column===condition.id&&e.timestamp===bar)
   if(hits.length>1)throw Error('Ambiguous condition execution')
-  parentPort.postMessage({ok:true,hit:hits.length===1,condition,version:result.version,compatibility:result.compatibility})
+  parentPort.postMessage({ok:true,hit:hits.length===1,condition,version:result.version,compatibility:result.compatibility,...(result.builtinLibraries?{builtinLibraries:result.builtinLibraries}:{})})
  }else{
 
  const result=evaluateMitIndicator(source,candles,{interval,now,alertReplay:true})

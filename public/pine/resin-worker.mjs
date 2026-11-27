@@ -5,6 +5,7 @@ import {newQuickJSWASMModuleFromVariant} from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-browser-release-sync'
 import {observedUpdates} from './observed-updates.mjs'
 import {parseMitDataset} from './mit-dataset.mjs'
+import {resolveBuiltinLibraries} from './builtin-libraries.mjs'
 const MAX_OUTPUT=4*1024*1024
 const GUEST_SOURCE=typeof __RESIN_GUEST__==='string'?__RESIN_GUEST__:null
 const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000}
@@ -14,6 +15,8 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
   if(!['resin-history','resin-observed'].includes(mode)||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
   const input=parseMitDataset(dataset,{allowSameSymbolContexts:true,allowObservedUpdates:mode==='resin-observed'}),interval=frames[input.identity.timeframe],now=Date.now(),updates=JSON.parse(dataset).updates
   const replay=mode==='resin-observed'
+  const {libraries,used}=resolveBuiltinLibraries(source,input.libraries)
+  if(replay&&used.length)throw Error('Observed built-in library replay is not certified')
   if(replay)observedUpdates(updates,input.candles,interval,now)
   else if(updates!==undefined||input.candles.some(r=>r.openTime+interval>now))throw Error('Resin history requires elapsed base candles only')
   if(input.contexts.some(c=>c.candles.some(r=>r.openTime+c.interval>now)))throw Error('Resin context requires elapsed candles')
@@ -27,7 +30,7 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
    const value=ctx.dump(r.value);r.value.dispose();return value
   }
   run(guestSource)
-  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries:input.libraries,contexts:input.contexts,...(replay?{updates,now}:{})}
+  const request={source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries,contexts:input.contexts,...(replay?{updates,now}:{})}
   // Input is quoted as data, never concatenated as executable source.
   const raw=run('globalThis.__peResinRun(JSON.parse('+JSON.stringify(JSON.stringify(request))+'))')
   if(typeof raw!=='string'||raw.length>MAX_OUTPUT)throw Error('Resin output limit')
@@ -48,7 +51,7 @@ export async function runResinHistory({source,dataset,mode},parsed=()=>{},guestS
   }else if(out.observedReplay)throw Error('Unexpected observed replay')
   parsed()
   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataset))),b=>b.toString(16).padStart(2,'0')).join('')
-  return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256,rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}
+  return {...out,...(used.length?{builtinLibraries:used}:{}),parse:'passed',execution:'passed',data:{...input.identity,sha256,rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}
  }catch(e){return {parse:'failed',execution:'not run',error:String(e.message).slice(0,500)}}
  finally{ctx?.dispose();rt?.dispose()}
 }

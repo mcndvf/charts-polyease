@@ -51,7 +51,12 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
   if(!n||typeof n!=='object')return
   if(++visits>32768)throw Error('Pine dependency discovery complexity limit')
   if(n.type==='CallExpression'&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
-   if(n.arguments.length!==3&&(!resin||member(n.callee)!=='request.security'||n.arguments.length<3||n.arguments.slice(3).some(a=>a.type!=='AssignmentExpression'||!(['gaps'].includes(a.left?.name)&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(a.right))||a.left?.name==='lookahead'&&member(a.right)==='barmerge.lookahead_off'))))throw Error('Unsupported Pine request options')
+   if(n.arguments.length!==3&&(!resin||member(n.callee)!=='request.security'||n.arguments.length<3||n.arguments.slice(3).some(a=>a.type!=='AssignmentExpression'||!(['gaps'].includes(a.left?.name)&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(a.right))||a.left?.name==='lookahead'&&['barmerge.lookahead_off','barmerge.lookahead_on'].includes(member(a.right))))))throw Error('Unsupported Pine request options')
+   const confirmedLookahead=resin&&n.arguments.slice(3).some(a=>a.left?.name==='lookahead'&&member(a.right)==='barmerge.lookahead_on')
+   if(confirmedLookahead){
+    const e=n.arguments[2]
+    if(parent||e?.type!=='MemberExpression'||!e.computed||e.object?.type!=='Identifier'||!['open','high','low','close','volume'].includes(e.object.name)||e.property?.type!=='Literal'||!Number.isSafeInteger(e.property.value)||e.property.value<1||e.property.value>2000)throw Error('lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]')
+   }
    const inherited=(node,kind)=>{
     if(resin&&parent&&(node.type==='Literal'&&node.value===''||member(node)===(kind==='symbol'?'syminfo.tickerid':'timeframe.period'))){
      if(!parent[kind])throw Error('Inherited nested selector requires explicit outer context')
@@ -63,6 +68,7 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false}={}){
    const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,period=frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=intervals[period]
+    if(confirmedLookahead&&!(target>baseInterval))throw Error('lookahead_on requires a strictly higher timeframe')
     // A supported synthetic chart period is already supplied by pineDataset.
     // It needs no native feed. Other markets still require a real native feed.
     if(resin&&coin===baseCoin&&frame==='30'&&baseInterval===1800000&&member(n.callee)==='request.security')continue

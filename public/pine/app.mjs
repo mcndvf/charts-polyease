@@ -3,6 +3,7 @@ import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 pineUsage(null,'open');
 import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES} from './ux.mjs';
+import {convertLegacyPine} from './legacy-convert.mjs'
 import { runInWorker, fileBytes, localPineOrigin, probePineCompatibility } from './client.mjs'
 import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
 
@@ -32,6 +33,7 @@ const themeButton=byId('pine-theme')
 function theme(){let light=false;try{light=JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light'}catch{};document.body.classList.toggle('light',light);document.documentElement.dataset.researchTheme=light?'light':'dark';themeButton.textContent=light?'☾':'☀';themeButton.title=light?text('切换至深色模式','切換至深色模式','Switch to dark mode'):text('切换至浅色模式','切換至淺色模式','Switch to light mode');themeButton.setAttribute('aria-label',themeButton.title)}
 themeButton.onclick=()=>{try{const v=JSON.parse(localStorage.getItem('charts-v1')??'null')??{};v.theme=document.body.classList.contains('light')?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(v));theme()}catch{}}
 theme();window.addEventListener('storage',e=>{if(e.key==='charts-v1')theme()})
+const libNotice=document.createElement('a');libNotice.href='/pine/builtin-libraries.json';libNotice.target='_blank';libNotice.rel='noopener';libNotice.textContent=text('内置 Pine 库、源码与许可','內建 Pine 函式庫、源碼與授權','Built-in Pine libraries, source and licenses');byId('pine-engine-note').after(libNotice);
 if(localPineOrigin()){const p=document.createElement('p'),a=document.createElement('a');p.className='pine-help';a.href='/pine/PineTS-LICENSE';a.textContent='AGPL-3.0-only';p.append('PineTS · ',a);byId('pine-engine-note').after(p)}
 
 const mode=byId('mode'),examples=pineExamples(),sampleButtons=[]
@@ -45,14 +47,15 @@ mode.onchange=()=>{modeChosen=true;applyMode();analyze(true)}
 function analyze(now=false){
  clearTimeout(analyzeTimer)
  analyzeTimer=setTimeout(async()=>{
-  const code=editor.value;if(!code.trim()||code===loadedSource)return
+  let code=editor.value;if(!code.trim()||code===loadedSource)return
+  const legacy=convertLegacyPine(code);if(legacy){editor.value=code=legacy.source;status.textContent=text('已自动把 Pine v'+legacy.from+' 转换为 v5，请核对后再运行。','已自動把 Pine v'+legacy.from+' 轉換為 v5，請核對後再運行。','Converted from Pine v'+legacy.from+' to v5 automatically; review before running.')}
   if(!modeChosen&&MIT_PINE_MODES.includes(mode.value)){const s=suggestPineMode(code);if(s!==mode.value){mode.value=s;applyMode()}}
   const problem=pineSourceProblem(code,mode.value)
   if(problem){status.textContent=problem.message;return}
-  if(mode.value!=='indicator'||analyzed===code)return
+  if(!['indicator','strategy'].includes(mode.value)||analyzed===code)return
   analyzed=code
   const probe=await probePineCompatibility(code).catch(()=>null)
-  if(editor.value!==code||probe?.recommended!=='resin-history'||mode.value!=='indicator')return
+  if(editor.value!==code||probe?.recommended!=='resin-history'||!['indicator','strategy'].includes(mode.value))return
   if(!modeChosen){mode.value='resin-history';applyMode();status.textContent=text('已根据脚本内容改用“复杂脚本与绘图（Resin）”：普通指标模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：一般指標模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: standard indicator mode does not support some of this syntax.')}
   else status.textContent=text('“普通指标”模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','「一般指標」模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','Standard indicator mode does not support some of this syntax; the complex script (Resin) mode is recommended.')
  },now?0:700)

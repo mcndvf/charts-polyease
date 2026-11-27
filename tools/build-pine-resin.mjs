@@ -59,6 +59,20 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   const count='args.push("$.barCount", secCtx === null ? "$.idx" : secCtx.loopVar);'
   if(source.split(count).length!==4)throw Error('Pinned dynamic history capacity mismatch')
   source=source.replaceAll(count,'args.push("($.peCapacity ?? $.barCount)", secCtx === null ? "$.idx" : secCtx.loopVar);')
+  const confirmedHtf='  if (securityExprCall !== undefined) {'
+  // Only the guest-approved scalar prior-field calls may take this route.
+  // The second occurrence is genCallExpr, not the chart-history index path.
+  const historyAt=source.indexOf(confirmedHtf)
+  if(historyAt<0||historyAt===source.lastIndexOf(confirmedHtf))throw Error('Pinned confirmed HTF history codegen mismatch')
+  source=source.slice(0,historyAt)+source.slice(historyAt).replace(confirmedHtf,confirmedHtf+'\n      if(securityExprCall.lookahead)throw Error("Unsupported outer history reference to confirmed HTF request");')
+  const confirmedAt=source.lastIndexOf(confirmedHtf)
+  if(confirmedAt<0)throw Error('Pinned confirmed HTF codegen mismatch')
+  source=source.slice(0,confirmedAt)+source.slice(confirmedAt).replace(confirmedHtf,confirmedHtf+`
+    if(securityExprCall.lookahead){
+      const e=expr.args[2];
+      if(e?.kind!=="IndexAccess"||e.obj.kind!=="Identifier"||!["open","high","low","close","volume"].includes(e.obj.name)||e.index.kind!=="NumberLiteral"||!Number.isSafeInteger(e.index.value)||e.index.value<1||e.index.value>2000||secCtx!==null)throw Error("Unsupported confirmed HTF expression");
+      return \`$.peConfirmedHtf(\${securityExprCall.slot},\${JSON.stringify(e.obj.name)},\${e.index.value},\${securityExprCall.gaps})\`;
+    }`)
   const lower='    if (builtinName === "request.security_lower_tf") {'
   const tuple='    const reads = names.map((n, i) => `${n} = [${elemCodes[i]}]`);'
   if(source.split(lower).length!==2||source.split(tuple).length!==2)throw Error('Pinned lower timeframe patch mismatch')

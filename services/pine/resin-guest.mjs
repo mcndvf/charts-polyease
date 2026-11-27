@@ -7,6 +7,18 @@ import {lowerExpression} from './resin-lower-expression.mjs'
 import {observedUpdates} from '../../public/pine/observed-updates.mjs'
 import {installResinTimezones,tzdataVersion} from './resin-timezones.mjs'
 installResinTimezones()
+// Exact prior higher-timeframe bar lookup. A forming HTF candle is not
+// present in the validated feed; derive only its clock boundary, never prices.
+Context.prototype.peConfirmedHtf=function(slot,field,offset,gaps){
+ const cache=this.securityCache[slot],duration=({1:60000,5:300000,15:900000,30:1800000,60:3600000,240:14400000,D:86400000,'1D':86400000})[cache?.timeframe]
+ if(!duration||!Number.isSafeInteger(offset)||offset<1)stop('Invalid confirmed HTF read')
+ const bucket=Math.floor(this.time[this.idx]/duration)*duration
+ if(gaps&&this.time[this.idx]!==bucket)return NaN
+ const wanted=bucket-offset*duration,times=cache.timeOpen
+ let lo=0,hi=times.length
+ while(lo<hi){const m=(lo+hi)>>1;if(times[m]<wanted)lo=m+1;else hi=m}
+ return times[lo]===wanted&&cache.timeClose[lo]<=this.time[this.idx]?cache[field][lo]:NaN
+}
 const MAX_ROWS=2000
 let events=[],onceBar=-1,conditions=new Map()
 // The UDT field metadata is guest-private; generated factories register it.
@@ -162,6 +174,10 @@ function execute(input){
  // static value. A function that is never called reads the chart.
  const functions=new Map(asts[0].body.filter(x=>x.kind==='FuncDecl').map(f=>[f.name,f])),callSites=new Map()
  ;(function index(n,owner=null){if(!n||typeof n!=='object')return;if(n.kind==='FuncDecl')owner=n;if(n.kind==='CallExpr'&&n.callee?.kind==='Identifier'&&functions.has(n.callee.name)){const list=callSites.get(n.callee.name)??[];list.push({call:n,owner});callSites.set(n.callee.name,list)}for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>index(x,owner));else if(v&&typeof v==='object')index(v,owner)})(asts[0])
+ // The certified prior-field read must never reinterpret a shadowed OHLCV
+ // variable as an exchange candle field.
+ const shadowedFields=new Set()
+ ;(function fields(n){if(!n||typeof n!=='object')return;if(['Assignment','VarDecl','FuncDecl','MethodDecl','ForStmt'].includes(n.kind)&&n.name)shadowedFields.add(n.name);if(n.kind==='TupleDestructure')for(const name of n.names??[])shadowedFields.add(name);for(const v of Object.values(n))if(Array.isArray(v))v.forEach(fields);else if(v&&typeof v==='object')fields(v)})(asts[0])
  const ownerStack=[]
  // Booleans fixed by literals or input defaults (selectors already use input
  // defaults), so a ternary selector with such a condition is not dynamic.
@@ -227,7 +243,12 @@ function execute(input){
   }
   if(n.kind==='CallExpr'&&fn==='strategy.order')netOrder=true
   if(n.kind==='CallExpr'&&fn?.startsWith('request.')){
-   if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_off'))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
+   if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&['barmerge.lookahead_off','barmerge.lookahead_on'].includes(member(k.value))))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
+   const confirmedLookahead=n.kwargs.some(k=>k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_on')
+   if(confirmedLookahead){
+    const e=n.args[2]
+    if(fn!=='request.security'||!scanningMain||ownerStack.length||e.kind!=='IndexAccess'||e.obj?.kind!=='Identifier'||!['open','high','low','close','volume'].includes(e.obj.name)||shadowedFields.has(e.obj.name)||e.index?.kind!=='NumberLiteral'||!Number.isSafeInteger(e.index.value)||e.index.value<1||e.index.value>2000)stop('lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]')
+   }
    n.args[0]=foldSelector(n.args[0],'symbol');n.args[1]=foldSelector(n.args[1],'timeframe')
    const [s,t]=n.args,isLower=fn==='request.security_lower_tf'
    const choices=(node,kind,depth=0)=>{
@@ -258,6 +279,7 @@ function execute(input){
    const expressions=fields.map(lowerExpression)
    for(const sym of choices(s,'symbol'))for(const tf of choices(t,'timeframe')){
     if(!Object.hasOwn(frames,tf)||Math.max(baseInterval,frames[tf])%Math.min(baseInterval,frames[tf])||isLower&&frames[tf]>=baseInterval)stop('Unaligned request timeframe')
+    if(confirmedLookahead&&frames[tf]<=baseInterval)stop('lookahead_on requires a strictly higher timeframe')
     const key=JSON.stringify([sym,normalize(tf)])
     if(isLower){const values=lowerRequested.get(key)??new Set();expressions.forEach(x=>values.add(x));lowerRequested.set(key,values);if(lowerRequested.size>4)stop('Lower context limit')}
     else requested.add(key)
@@ -274,6 +296,7 @@ function execute(input){
  function checkNested(n,parents=[]){
   if(!n||typeof n!=='object')return
   if(nestedRequest(n)){
+   if((parents.length||n.args[2]?.kind!=='IndexAccess')&&n.kwargs.some(k=>k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_on'))stop('Nested lookahead_on is unsupported')
    if(parents.length){
     const chain=[...parents,n]
     if(chain.length>4||chain.some(r=>member(r.callee)!=='request.security'))stop('Nested context requires security selectors')
