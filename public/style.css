@@ -1454,6 +1454,19 @@ body.mobile-workspace .position-tag .pt-pnl b{font-size:11px}
 body.mobile-workspace .position-tag .pt-manage{min-height:32px}
 
 body.mobile-workspace .mobile-destinations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+/* Keep market facts attached to each pane while sharing the catalog snapshot. */
+.pane-market-stats{display:flex;gap:10px;align-items:center;min-height:25px;padding:2px 8px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pane-market-stats::-webkit-scrollbar{display:none}
+.pane-market-stats span{flex:none}
+.watch-change{font-size:11px;min-width:48px;text-align:right;font-variant-numeric:tabular-nums}
+.watch-change[data-direction=up]{color:var(--market-up,#29a678)}.watch-change[data-direction=down]{color:var(--market-down,#df6570)}
+#data-primary{font-size:12px;line-height:1.55;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pane-group-badge{display:none;color:var(--ux-accent);font-weight:700}
+#charts[data-count="1"] .pane-header .pane-group,#charts[data-count="1"] .pane-header .pane-period{display:none}
+#charts[data-count="1"] .paneHeader .pane-group,#charts[data-count="1"] .paneHeader .pane-period{display:none}
+#charts:not([data-count="1"]) .pane.selected .pane-group,#charts:not([data-count="1"]) .pane.selected .pane-period{display:none}
+#charts:not([data-count="1"]) .pane.selected .pane-group-badge{display:inline}
+body.mobile-workspace #draw{display:none}
 body.mobile-workspace .mobile-destinations>*{min-height:44px;padding:10px;border:1px solid var(--line);border-radius:6px;color:var(--text);text-decoration:none;text-align:center}
 .mobile-alert-hub{max-width:min(420px,calc(100vw - 24px))}
 .mobile-alert-hub>div{display:grid;gap:8px;margin:14px 0}
@@ -1562,3 +1575,19 @@ body:not(.mobile-workspace) #charts:not([data-count="1"]) .quick-trade>.quick-ca
  .hub-fills-table .hub-fill-row td{display:block;text-align:left;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
  .hub-fill-mobile-label{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
 }
+
+/* P0: compact market information and accessible drawing controls. */
+.pane-market-stats{flex:0 0 auto;gap:10px;min-height:29px;padding:3px 7px;line-height:1.2}
+.pane-market-stats span{display:inline-flex;align-items:baseline;gap:4px}
+.pane-market-stats small{font-size:10px;color:var(--muted);font-weight:400}
+.pane-market-stats b{font-size:11px;color:var(--text);font-weight:650}
+.pane-market-stats [data-stat=price] b{font-size:17px;font-weight:750}
+.pane-market-stats [data-direction=up] b,.watch-change[data-direction=up]{color:var(--market-up,#29a678)}
+.pane-market-stats [data-direction=down] b,.watch-change[data-direction=down]{color:var(--market-down,#df6570)}
+.watch-change-heading{flex:none;min-width:48px;text-align:right}
+.watch .tableHead:has(.watch-change-heading){gap:4px;padding-right:26px}
+.watchRow{gap:4px}
+.watchRow .watch-symbol{overflow:hidden}
+body.mobile-workspace #draw{display:none!important}
+body.mobile-workspace #mobile-draw{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px}
+body.mobile-workspace #mobile-tools-body :is(#undo-draw,#redo-draw,#clearDraw){display:inline-flex;min-width:44px;align-items:center;justify-content:center}

@@ -25,7 +25,11 @@ export function describeMarket(coin,context){
  // Never borrow a stock alias for a same-named native token.
  const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex==='xyz')?aliases[ticker]??[]:[]
  const volume=Number(context?.dayNtlVlm)
- return {coin,dex,ticker,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null}
+ const number=key=>context?.[key]!=null&&Number.isFinite(Number(context[key]))?Number(context[key]):null
+ const mark=number('markPx'),previous=number('prevDayPx')
+ return {coin,dex,ticker,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,
+  change24h:mark!==null&&previous>0?(mark-previous)/previous*100:null,
+  mark, funding:number('funding'),openInterest:number('openInterest')}
 }
 export function readCatalog(raw,dex=''){
  const m=Array.isArray(raw)?raw[0]:raw,ctx=Array.isArray(raw)?raw[1]:null
@@ -49,7 +53,8 @@ export function readSpotCatalog(raw){
   const pair=base.name+'/'+quote.name,full=typeof base.fullName==='string'?base.fullName:'',volume=Number(contexts.get(x.name)?.dayNtlVlm)
   const stock=/xstock/i.test(full),category=/sp500|s&p\s*500|etf/i.test(full)?'etf':stock?'stock':'crypto'
   const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?['S&P 500','标普500','標普500']:[])].filter(Boolean)
-  return [{coin:x.name,dex:'',source:'spot',ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:contexts.get(x.name)?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null}]
+  const context=contexts.get(x.name),last=Number(context?.midPx),previous=Number(context?.prevDayPx)
+  return [{coin:x.name,dex:'',source:'spot',ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,change24h:context?.midPx!=null&&context?.prevDayPx!=null&&Number.isFinite(last)&&previous>0?(last-previous)/previous*100:null}]
  })
 }
 const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')

@@ -160,7 +160,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    action('connection-notifications','通知设置',()=>{flush();location.href='/account/#notifications'})
    action('connection-logout','退出',logout)
   }
-  if(!session)action('connection-market','暂不登录，继续查看行情',()=>{dialog.close();if(!isConnected())void connectMarket()})
+  if(!session)action('connection-market',isConnected()?'断开行情':'暂不登录，继续查看行情',()=>{dialog.close();void(isConnected()?disconnectMarket():connectMarket())})
   else action('connection-market',isConnected()?'断开行情':'仅查看实时行情',()=>{dialog.close();void(isConnected()?disconnectMarket():connectMarket())})
   body.append(status)
  }

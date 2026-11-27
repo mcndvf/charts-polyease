@@ -112,3 +112,14 @@ test('Binance market categories use exact exchange identities and official futur
  assert.equal(searchMarkets(spot,{category:'stock',type:'perp'}).length,0)
  assert.equal(searchMarkets(futures,{category:'index',type:'perp'}).length,2)
 })
+
+test('market header Binance snapshots are source-specific and shared across duplicate requests',async()=>{
+ const calls=[]
+ const fetcher=async url=>{calls.push(url);const u=new URL(url),symbol=u.searchParams.get('symbol'),perp=u.pathname.startsWith('/fapi/');return new Response(JSON.stringify(u.pathname.endsWith('/premiumIndex')?{symbol,markPrice:'105',lastFundingRate:'0.00012',nextFundingTime:2000000}:u.pathname.endsWith('/openInterest')?{symbol,openInterest:'500'}:{symbol,priceChangePercent:perp?'5':'-2',quoteVolume:'100000'}))}
+ const client=createBinanceClient({fetcher,Socket:class{}})
+ const coin='BINANCE:USDM:BTCUSDT',spot='BINANCE:SPOT:BTCUSDT'
+ const [a,b,c]=await Promise.all([client.stats(coin),client.stats(coin),client.stats(spot)])
+ assert.equal(a,b);assert.equal(a.change24h,5);assert.equal(a.mark,105);assert.equal(a.funding,0.00012);assert.equal(a.openInterest,500);assert.equal(a.nextFundingTime,2000000)
+ assert.equal(c.change24h,-2);assert.equal(c.mark,undefined);assert.equal(c.funding,undefined);assert.equal(c.openInterest,undefined)
+ assert.equal(calls.length,4);assert.equal(await client.stats(coin),a);assert.equal(calls.length,4);client.close()
+})

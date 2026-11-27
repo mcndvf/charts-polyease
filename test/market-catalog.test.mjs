@@ -26,6 +26,14 @@ test('shared candidate namespaces are distinct and rejects unsupported dex',()=>
  assert.notEqual(canonicalSub({type:'allMids'}).key,canonicalSub({type:'allMids',dex:'xyz'}).key)
  assert.throws(()=>canonicalInfo({type:'meta',dex:'unverified'},now))
 })
+test('market snapshots keep genuine same-market change and omit unavailable derivative facts',()=>{
+ const native=describeMarket('BTC',{markPx:'105',prevDayPx:'100',dayNtlVlm:'1200',funding:'0.0001',openInterest:'32'})
+ const hip3=describeMarket('xyz:BTC',{markPx:'70',prevDayPx:'100'})
+ assert.equal(native.change24h,5);assert.equal(hip3.change24h,-30);assert.equal(native.volume,1200);assert.equal(native.funding,0.0001);assert.equal(native.openInterest,32)
+ assert.equal(describeMarket('BTC',{markPx:'105'}).change24h,null)
+ const spot=readSpotCatalog([{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'20'}]])[0]
+ assert.equal(spot.change24h,null);assert.equal(spot.mark,undefined);assert.equal(spot.funding,undefined)
+})
 
 test('spot catalog resolves exchange pair identities and preserves native symbols',()=>{
  const raw=[{tokens:[{index:0,name:'USDC'},{index:846,name:'SPYX',fullName:'Wrapped SP500 xStock'},{index:312,name:'USPYX',fullName:'Unit SP500 xStock'},{index:1,name:'PURR'}],universe:[{name:'@703',tokens:[846,0]},{name:'@189',tokens:[312,0]},{name:'PURR/USDC',tokens:[1,0]},{name:'@999',tokens:[999,0]},{name:'@998',tokens:[846,0],isDelisted:true}]},[{coin:'@189',dayNtlVlm:'0'},{coin:'@703',dayNtlVlm:'50'}]]

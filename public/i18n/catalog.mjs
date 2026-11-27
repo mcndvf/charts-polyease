@@ -1,5 +1,17 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "中间价":["Mid price","中間價"],
+ "最新价":["Last price", "最新價"],
+ "24小时涨跌":["24h change", "24小時漲跌"],
+ "24小时成交额":["24h volume", "24小時成交額"],
+ "24小时涨跌幅快照":["24h change snapshot", "24小時漲跌幅快照"],
+ "下次结算":["Next funding", "下次結算"],
+ "持仓量":["Open interest", "持倉量"],
+ "标记价":["Mark price", "標記價"],
+ "技术详情与数据说明":["Data details", "資料詳情與說明"],
+ "市场数据":["Market data", "市場資料"],
+ "行情快照":["Market snapshot", "行情快照"],
+
  "成交时间":["Time", "成交時間"],
  "成交金额":["Trade value", "成交金額"],
  "成交净盈亏":["Closed PNL", "成交淨盈虧"],

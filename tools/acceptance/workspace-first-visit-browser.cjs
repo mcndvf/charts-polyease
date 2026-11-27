@@ -3,7 +3,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwrig
  const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'))
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  try{
-  for(const [engine,options,cases] of [[webkit,{},[['iPhone',devices['iPhone 13']],['short viewport',{...devices['iPhone 13'],viewport:{width:390,height:300}}],['small phone',{...devices['iPhone 13'],viewport:{width:320,height:568}}],['landscape',{...devices['iPhone 13'],viewport:{width:844,height:390}}]]],[chromium,{executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'},[['Android',devices['Pixel 7']],['desktop',{viewport:{width:1440,height:900}}]]]]){
+  for(const [engine,options,cases] of [[webkit,{},[['iPhone',devices['iPhone 13']],['360px',{...devices['iPhone 13'],viewport:{width:360,height:640}}],['375px',{...devices['iPhone 13'],viewport:{width:375,height:812}}],['390px',{...devices['iPhone 13'],viewport:{width:390,height:844}}],['short viewport',{...devices['iPhone 13'],viewport:{width:390,height:300}}],['small phone',{...devices['iPhone 13'],viewport:{width:320,height:568}}],['landscape',{...devices['iPhone 13'],viewport:{width:844,height:390}}]]],[chromium,{executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'},[['Android',devices['Pixel 7']],['desktop',{viewport:{width:1440,height:900}}]]]]){
    const browser=await engine.launch(options)
    try{for(const [name,opts] of cases){
     const page=await browser.newPage({...opts,locale:'zh-CN'}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000)
@@ -16,13 +16,14 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwrig
     const within=()=>card.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})
     if(opts.isMobile)assert.ok(await within(),name+' before initialization')
     release();await page.waitForFunction(()=>!document.querySelector('#welcome-connect').disabled);await page.waitForFunction(()=>document.querySelector('#charts').dataset.count==='1');
-    if(!opts.isMobile){assert.ok(await within(),name+' after initialization');assert.ok(await live.isVisible());assert.ok(await tools.isVisible());await tools.click();await page.locator('#ux-picker').waitFor({state:'visible'});await page.locator('#ux-close').click();await live.click()}
+    if(!opts.isMobile)assert.ok(await page.locator('#charts').isVisible(),name+' after initialization')
     await page.waitForFunction(()=>document.querySelector('#chart-welcome').hidden);
     await page.waitForFunction(()=>window.__firstVisitChart?.getDataList().length>0);
     assert.equal(await page.locator('#connect').getAttribute('data-authenticated'),'false');
-    await page.locator('#connect').click();assert.ok(await page.locator('#connection-market').isVisible());await page.locator('#connection-market').click();
-    await page.locator('#connect').click();assert.ok(await page.locator('#connection-market').isVisible());await page.locator('#connection-market').click();
-    assert.deepEqual(errors,[]);console.log('PASS',engine.name(),name,opts.isMobile?'automatic public chart, wallet remains optional':'manual public chart unchanged');await page.close()
+    await page.locator('#connect').click();assert.equal(await page.locator('#connection-market').textContent(),'断开行情');await page.locator('#connection-market').click();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('charts.market.explicitDisconnect')),'1');await page.reload({waitUntil:'domcontentloaded'});await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>localStorage.getItem('charts.market.explicitDisconnect')),'1');assert.ok(await page.locator('#chart-welcome').isVisible());
+    await page.locator('#welcome-connect').click();await page.waitForFunction(()=>document.querySelector('#chart-welcome').hidden);
+    assert.deepEqual(errors,[]);console.log('PASS',engine.name(),name,'automatic public chart, wallet remains optional');await page.close()
    }}finally{await browser.close()}
   }
  }finally{await new Promise(r=>server.close(r))}

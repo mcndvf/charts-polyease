@@ -220,6 +220,26 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   const task=queued(kind,`${routes[kind].rest}/exchangeInfo`).then(raw=>{const rows=readBinanceCatalog(raw,kind);catalogs.set(kind,{at:now(),rows});return rows}).finally(()=>{if(pending.get(key)===task)pending.delete(key)})
   pending.set(key,task);return task
  }
+ // Only distinct watched/visible symbols are requested, using the existing throttled queue.
+ const statsCache=new Map()
+ async function stats(coin){
+  const {kind,symbol,rest}=parts(coin),old=statsCache.get(coin)
+  if(old&&now()-old.statsAt<300000)return old
+  const key='stats:'+coin;if(pending.has(key))return pending.get(key)
+  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null
+  const task=(async()=>{
+   const ticker=await queued(kind,rest+'/ticker/24hr?symbol='+encodeURIComponent(symbol))
+   if(ticker?.symbol!==symbol)throw Error('invalid_binance_ticker')
+   const result={change24h:number(ticker.priceChangePercent),volume:number(ticker.quoteVolume),volumeUnit:'',statsAt:now()}
+   if(kind==='USDM'){
+    const [premium,oi]=await Promise.allSettled([queued(kind,rest+'/premiumIndex?symbol='+encodeURIComponent(symbol)),queued(kind,rest+'/openInterest?symbol='+encodeURIComponent(symbol))])
+    if(premium.status==='fulfilled'&&premium.value?.symbol===symbol){result.mark=number(premium.value.markPrice);result.funding=number(premium.value.lastFundingRate);result.nextFundingTime=number(premium.value.nextFundingTime)}
+    if(oi.status==='fulfilled'&&oi.value?.symbol===symbol)result.openInterest=number(oi.value.openInterest)
+   }
+   statsCache.set(coin,result);return result
+  })().finally(()=>{if(pending.get(key)===task)pending.delete(key)})
+  pending.set(key,task);return task
+ }
  function drop(kind){
   const item=sockets.get(kind);if(!item)return
   sockets.delete(kind);clearTimeout(item.timer);clearTimeout(item.flushTimer);clearInterval(item.idleTimer);item.socket?.close()
@@ -292,5 +312,5 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear()}
  function resume(){active=true}
  function close(){pause()}
- return {request,catalog,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
+ return {request,catalog,stats,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
 }
