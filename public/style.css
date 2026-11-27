@@ -1050,3 +1050,15 @@ body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-feedba
 .hub-order-feedback{color:var(--risk)}
 .hub-order-feedback:empty{display:none}
 .hub-actions button:disabled{opacity:.5;cursor:not-allowed}
+
+.quick-leverage,.hub-leverage-button{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 65%,var(--line));white-space:nowrap;font-variant-numeric:tabular-nums}
+.quick-leverage{padding:3px 6px;font-size:11px;flex:none}
+.quick-margin{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hub-leverage-button{align-self:flex-start}
+.hub-leverage-dialog .hub-leverage-input{display:flex;align-items:center;gap:8px}
+.hub-leverage-input input[type=range]{flex:1;min-width:0;accent-color:var(--blue)}
+.hub-leverage-input input[type=number]{width:74px}
+.hub-leverage-dialog label{display:grid;gap:6px}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-leverage{order:-1}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-margin{flex:none;order:5}
+body.mobile-workspace .quick-leverage{min-height:36px}

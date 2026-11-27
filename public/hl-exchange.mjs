@@ -157,10 +157,29 @@ export function assetsFromMeta(meta,{dex='',dexIndex=0}={}){
  meta.universe.forEach((u,index)=>{
   if(isPerpTradeCoin(u?.name)&&perpDexOf(u.name)===dex&&Number.isInteger(u.szDecimals)&&u.szDecimals>=0&&u.szDecimals<=6&&!u.isDelisted){
    const id=dex?100000+dexIndex*10000+index:index
-   if(Number.isSafeInteger(id))out[u.name]={index:id,szDecimals:u.szDecimals,maxLeverage:u.maxLeverage??null,...(dex?{coin:u.name,dex}:{})}
+   if(Number.isSafeInteger(id))out[u.name]={index:id,szDecimals:u.szDecimals,maxLeverage:u.maxLeverage??null,...(u.onlyIsolated||['strictIsolated','noCross'].includes(u.marginMode)?{isolatedOnly:true}:{}),...(dex?{coin:u.name,dex}:{})}
   }
  })
  return out
+}
+
+// Leverage is an independent exchange action; no order or builder fee.
+export function planLeverage({account,coin,asset,leverage,mode}){
+ if(!account||!ADDR.test(account.address??''))throw Error('account_unavailable')
+ needAsset(asset,coin)
+ if(!Number.isSafeInteger(asset.maxLeverage)||!Number.isSafeInteger(leverage)||leverage<1||leverage>asset.maxLeverage)throw Error('invalid_leverage')
+ if(!['cross','isolated'].includes(mode)||mode==='cross'&&asset.isolatedOnly)throw Error('invalid_margin_mode')
+ return {action:{type:'updateLeverage',asset:asset.index,isCross:mode==='cross',leverage},vaultAddress:account.name!=null?account.address:undefined}
+}
+export async function executeLeverage(intent,client,{confirmed}={}){
+ if(confirmed!==true)throw Error('confirmation_required')
+ const {asset,isCross,leverage}=intent.action
+ const res=await client.updateLeverage({asset,isCross,leverage},intent.vaultAddress?{vaultAddress:intent.vaultAddress}:{})
+ if(res?.status!=='ok')throw Error(typeof res?.response==='string'?res.response:'leverage_update_failed')
+ return res
+}
+export function estimatedMargin(notional,leverage){
+ return fin(notional)&&notional>=0&&fin(leverage)&&leverage>0?notional/leverage:null
 }
 
 // Human-checkable lines for the confirmation dialog. The caller renders them as text only.

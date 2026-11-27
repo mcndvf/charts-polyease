@@ -3089,7 +3089,7 @@ const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1]
 const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 const accountHub=mountAccountHub({
- t:uiText,accountFeed,fillFeed:walletFillFeed,quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),
+ t:uiText,accountFeed,fillFeed:walletFillFeed,quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},
  validDrawings:validFrozenDrawingList,
@@ -3114,7 +3114,7 @@ function mountQuickTrade(m,i){
 }
 quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:isPerpTradeCoin,price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
- capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
+ capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
 charts.forEach(mountQuickTrade)
 mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))

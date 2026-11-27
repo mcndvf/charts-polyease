@@ -161,3 +161,24 @@ test('default order amount is capped by unleveraged available collateral for eac
  assert.equal(defaultOpenNotional({minimum:10.13,max:[100,12],available:[20,5]}),20)
  assert.equal(defaultOpenNotional({minimum:10.13,max:[100,100]}),null)
 })
+
+import {planLeverage,executeLeverage,estimatedMargin} from '../public/hl-exchange.mjs'
+import {UpdateLeverageRequest} from '@nktkas/hyperliquid/api/exchange'
+test('leverage action enforces market limits, isolated-only metadata and subaccount identity',async()=>{
+ const account={address:long.account,name:null},sub={address:'0x'+'b'.repeat(40),name:'Desk'}
+ const asset=assetsFromMeta({universe:[{name:'BTC',szDecimals:5,maxLeverage:40}]}).BTC
+ const dex=assetsFromMeta({universe:[{name:'xyz:SKHX',szDecimals:3,maxLeverage:10,marginMode:'noCross'}]},{dex:'xyz',dexIndex:1})['xyz:SKHX']
+ const a=planLeverage({account,coin:'BTC',asset,leverage:20,mode:'cross'})
+ const b=planLeverage({account:sub,coin:'xyz:SKHX',asset:dex,leverage:5,mode:'isolated'})
+ assert.deepEqual(a.action,{type:'updateLeverage',asset:0,isCross:true,leverage:20});assert.equal(a.vaultAddress,undefined)
+ assert.deepEqual(b.action,{type:'updateLeverage',asset:110000,isCross:false,leverage:5});assert.equal(b.vaultAddress,sub.address)
+ v.parse(UpdateLeverageRequest,req(a));v.parse(UpdateLeverageRequest,req(b))
+ assert.throws(()=>planLeverage({account:sub,coin:'xyz:SKHX',asset:dex,leverage:5,mode:'cross'}),/invalid_margin_mode/)
+ assert.throws(()=>planLeverage({account,coin:'BTC',asset,leverage:41,mode:'cross'}),/invalid_leverage/)
+ assert.throws(()=>planLeverage({account,coin:'BTC',asset,leverage:1.5,mode:'cross'}),/invalid_leverage/)
+ const calls=[],client={updateLeverage:async(...args)=>{calls.push(args);return {status:'ok',response:{type:'default'}}}}
+ await assert.rejects(()=>executeLeverage(b,client),/confirmation_required/);assert.equal(calls.length,0)
+ await executeLeverage(b,client,{confirmed:true});assert.deepEqual(calls,[[{asset:110000,isCross:false,leverage:5},{vaultAddress:sub.address}]])
+ await assert.rejects(()=>executeLeverage(a,{updateLeverage:async()=>({status:'err',response:'rejected'})},{confirmed:true}),/rejected/)
+ assert.equal(estimatedMargin(21.54,10),2.154);assert.equal(estimatedMargin(null,10),null)
+})

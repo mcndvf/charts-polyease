@@ -1,12 +1,12 @@
 // Chart-local order controls. The account hub remains the only execution path.
-import {MIN_NOTIONAL,perpDexOf,defaultOpenNotional} from './hl-exchange.mjs'
+import {MIN_NOTIONAL,perpDexOf,defaultOpenNotional,estimatedMargin} from './hl-exchange.mjs'
 const PRESETS=[10,25,50,100,250],KEY='charts.quick-trade.v1'
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
 const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
 const qty=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumSignificantDigits:8}):'—'
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function button(cls,text,fn){const e=el('button',cls,text);e.type='button';e.onclick=fn;return e}
-export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,execute,activate,notify,busy,storage=localStorage}){
+export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,execute,editLeverage,activate,notify,busy,storage=localStorage}){
  let wallet=null,preferences={},armed=false,running=false,views=new Map(),caps=new Map(),triggers=new Map(),revision=0
  const validNumber=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
  function load(){
@@ -39,7 +39,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
  function label(a){return a.name==null?t('主账户'):(a.name||t('子账户'))+' · '+a.address.slice(0,6)+'…'+a.address.slice(-4)}
  function feedback(v,text='',error=false){v.feedback.textContent=text;v.feedback.hidden=!text;v.feedback.classList.toggle('error',error)}
  function paint(v,fetch){
-  const {coin,root,account,amount,sell,buy,limit,settings,position,reduce,add,close,frac,mode}=v
+  const {coin,root,account,amount,sell,buy,limit,settings,position,reduce,add,close,frac,mode,leverage,margin}=v
   root.hidden=!wallet||preview()||!marketSupported(coin)
   if(root.hidden)return
   const list=accounts(),a=selected(coin),cap=a&&capFor(a,coin,pref(coin)),p=pref(coin,cap),working=running||busy()
@@ -81,6 +81,12 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   if(!working&&!v.feedback.textContent&&cap&&p.amount===null)feedback(v,t('余额不足，无法达到最低下单金额'),true)
   else if(!working&&!v.feedback.textContent&&cap&&p.amount<min)feedback(v,t('按当前价格及数量精度，最低下单金额')+' '+money(min),true)
   else if(!working&&!v.feedback.textContent&&cap&&p.amount>max)feedback(v,t('金额超过可交易上限')+' '+money(max),true)
+  leverage.disabled=working||!cap||!Number.isSafeInteger(cap.maxLeverage)
+  text(leverage,cap?t(cap.leverageType==='cross'?'全仓':'逐仓')+' '+cap.leverage+'x ▾':t('杠杆')+' —')
+  leverage.title=t('调整杠杆')
+  const estimate=cap?estimatedMargin(p.amount,cap.leverage):null
+  text(margin,cap?t('可用余额')+' '+money(Math.min(...cap.available))+' '+cap.collateral+' · '+t('预计初始保证金（不含费用）')+' '+(estimate===null?'—':money(estimate)+' '+cap.collateral):'')
+  margin.title=margin.textContent
   settings.disabled=working;mode.hidden=!armed
   const pos=a?.positions.find(x=>x.coin===coin)
   position.hidden=!pos
@@ -143,13 +149,17 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   settings.title=t('极速交易设置');settings.setAttribute('aria-label',settings.title)
   line.append(sell,amount,buy,settings)
   const chips=el('div','quick-presets');const sub=el('div','quick-trade-sub'),limit=el('span','quick-capacity'),mode=el('b','quick-mode',t('一键交易'))
-  sub.append(account,mode);const position=el('div','quick-position'),posText=el('span','quick-position-text'),frac=el('select','quick-reduce-fraction')
+  const leverage=button('quick-leverage',t('杠杆')+' —',()=>{
+   const a=accounts().find(x=>x.address===account.value),p=pref(coin)
+   if(a)void editLeverage(a.address,coin,p.slippage,amount.dataset.notional===''?null:Number(amount.dataset.notional))
+  }),margin=el('span','quick-margin')
+  sub.append(account,leverage,mode);const position=el('div','quick-position'),posText=el('span','quick-position-text'),frac=el('select','quick-reduce-fraction')
   for(const n of [25,50,75,100])frac.add(new Option(n+'%',String(n)));frac.value='50';frac.setAttribute('aria-label',t('平仓比例'))
   const add=button('quick-add',t('加仓'),()=>{const a=accounts().find(x=>x.address===account.value),pos=a?.positions.find(x=>x.coin===coin);if(pos)void submit(v,'open',pos.side)})
   const reduce=button('quick-reduce',t('减仓'),()=>void submit(v,'close',null,Number(frac.value)/100))
   const close=button('quick-close',t('平仓'),()=>void submit(v,'close',null,1))
-  position.append(posText,add,frac,reduce,close);root.append(line,chips,sub,limit,position,msg)
-  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close})
+  position.append(posText,add,frac,reduce,close);root.append(line,chips,sub,limit,margin,position,msg)
+  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,leverage,margin})
   account.onchange=()=>{feedback(v);triggers.delete(coin);save(coin,{account:account.value});paintAll()}
   amount.onchange=()=>{const value=amount.value,a=selected(coin),p=pref(coin),cap=a&&capFor(a,coin,p);feedback(v)
    if(value==='custom'){paint(v,false);settingsDialog(v);return}
@@ -159,5 +169,5 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   }
   parent.append(root);views.set(index,v);paintAll()
  }
- return {mount,clear(){views.clear()},refresh:paintAll,updatePrice(){paintAll(false)},reset(){armed=false;caps.clear();paintAll()}}
+ return {mount,invalidateCapacity(account,coin){for(const k of caps.keys()){const [,a,c]=JSON.parse(k);if(same(a,account)&&c===coin)caps.delete(k)}paintAll()},clear(){views.clear()},refresh:paintAll,updatePrice(){paintAll(false)},reset(){armed=false;caps.clear();paintAll()}}
 }
