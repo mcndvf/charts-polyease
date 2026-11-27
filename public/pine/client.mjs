@@ -1,3 +1,5 @@
+import { pineErrorKind, pineDeclaration } from './ux.mjs'
+
 const timeoutMs = 5_000
 export const fileBytes = 512 * 1024
 
@@ -8,6 +10,9 @@ export function runInWorker(input, createWorker = () => new Worker(['resin-histo
     let channel
     let timer
     let parse = 'not confirmed'
+    // 'load' until the Worker module has started and received the input;
+    // distinguishes a slow module load from a slow script on timeout.
+    let stage = 'load'
 
     function finish(result) {
       clearTimeout(timer)
@@ -18,7 +23,7 @@ export function runInWorker(input, createWorker = () => new Worker(['resin-histo
     }
 
     function unavailable() {
-      finish({ parse, execution: 'unavailable', error: 'The isolated Pine Worker could not complete.' })
+      finish({ parse, stage, execution: 'unavailable', error: 'The isolated Pine Worker could not complete.' })
     }
 
     try {
@@ -27,11 +32,12 @@ export function runInWorker(input, createWorker = () => new Worker(['resin-histo
       worker.onerror = unavailable
       channel.port1.onmessageerror = unavailable
       channel.port1.onmessage = ({ data }) => {
+        if (data.type === 'loaded') stage = 'run'
         if (data.type === 'parsed') parse = 'passed'
-        if (data.type === 'result') finish(data.result)
+        if (data.type === 'result') finish({ ...data.result, stage: 'run' })
       }
       timer = setTimeout(() => finish({
-        parse, execution: 'timed out', error: 'The Worker was terminated at the five-second deadline.',
+        parse, stage, execution: 'timed out', error: 'The Worker was terminated at the five-second deadline.',
       }), timeoutMs)
       worker.postMessage(input, [channel.port2])
     } catch {
@@ -74,4 +80,24 @@ export function createResinStreamClient(createWorker=()=>new Worker('/account/pi
    return request(()=>worker.postMessage({...input,mode:'resin-stream-open'},[channel.port2]),'stream-open')
   }catch(e){close(e.message);return Promise.reject(e)}
  },push(updates){return request(()=>channel.port1.postMessage({type:'push',updates}),'stream-result')}}
+}
+
+// Edit-time compatibility probe. Runs the pasted indicator on a fixed
+// synthetic series in the standard engine and, only if that engine rejects
+// the syntax, in Resin. The result only recommends a run mode in the editor;
+// execution itself never falls back between engines. Values are discarded.
+let probeDataset
+function syntheticDataset(){
+ if(probeDataset)return probeDataset
+ const start=Date.UTC(2024,0,1),rows=Array.from({length:300},(_,i)=>{const c=100+10*Math.sin(i/17)+i*.05,o=c-Math.cos(i/5);return {timestamp:start+i*60000,open:o,high:Math.max(o,c)+1,low:Math.min(o,c)-1,close:c,volume:10+(i%7)}})
+ return probeDataset=JSON.stringify({datasetId:'compatibility-probe',source:'synthetic compatibility probe',symbol:'PROBE',timeframe:'1',rows})
+}
+export async function probePineCompatibility(source,{run=runInWorker}={}){
+ if(pineDeclaration(source)!=='indicator')return {recommended:null}
+ const dataset=syntheticDataset(),mit=await run({source,dataset,mode:'indicator'})
+ if(mit.execution==='passed')return {recommended:'indicator',mit}
+ const kind=pineErrorKind(mit.error,mit.execution,mit.stage)
+ if(!['unsupported','syntax','no_output','version'].includes(kind))return {recommended:null,mit,kind}
+ const resin=await run({source,dataset,mode:'resin-history'})
+ return {recommended:resin.execution==='passed'?'resin-history':null,mit,resin,kind}
 }

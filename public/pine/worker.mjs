@@ -475,6 +475,7 @@ if (typeof DedicatedWorkerGlobalScope !== 'undefined' && globalThis instanceof D
   }
   globalThis.addEventListener('message', async ({ data, ports: [port] }) => {
     if (!port) return
+    port.postMessage({ type: 'loaded' })
     const runner=data.mode==='advanced-strategy'?runAdvancedStrategy:data.mode==='strategy'?runNativeStrategy:runIndicator
     const result = await runner(globalThis.PineTSLib, data, () => port.postMessage({ type: 'parsed' }))
     port.postMessage({ type: 'result', result })

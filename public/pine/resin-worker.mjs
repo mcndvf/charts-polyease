@@ -136,6 +136,7 @@ if(typeof DedicatedWorkerGlobalScope!=='undefined'&&globalThis instanceof Dedica
    }catch(e){session?.close();port.postMessage({type:'stream-error',error:String(e.message).slice(0,500)});port.close()}
    return
   }
+  port.postMessage({type:'loaded'})
   try{const result=await runResinHistory(data,()=>port.postMessage({type:'parsed'}));port.postMessage({type:'result',result})}finally{port.close()}
  },{once:true})
 }

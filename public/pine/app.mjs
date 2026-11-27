@@ -2,8 +2,8 @@ import {pineUsage,usageError} from '../indicator-usage.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 pineUsage(null,'open');
-import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary} from './ux.mjs';
-import { runInWorker, fileBytes, localPineOrigin } from './client.mjs'
+import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES} from './ux.mjs';
+import { runInWorker, fileBytes, localPineOrigin, probePineCompatibility } from './client.mjs'
 import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
 
 const byId = id => document.getElementById(id)
@@ -39,10 +39,27 @@ const overview=byId('pine-result-overview'),errorDetails=byId('pine-error'),erro
 let loadedSource='',running=false
 function applyMode(){editor.maxLength=['resin-history','resin-observed'].includes(mode.value)?65536:16384;byId('pine-mode-help').textContent=pineModeHelp(mode.value)}
 for(const opt of mode.options)opt.textContent=pineModeLabel(opt.value)
-mode.onchange=applyMode
-function loadExample(e){if(editor.value!==loadedSource&&editor.value.trim()&&!confirm(text('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your current edited script?')))return;editor.value=loadedSource=e.source;mode.value=e.mode;applyMode();for(const b of sampleButtons)b.setAttribute('aria-pressed',String(b.dataset.example===e.id))}
+let modeChosen=false,analyzeTimer=0,analyzed=''
+mode.onchange=()=>{modeChosen=true;applyMode();analyze(true)}
+// Editor suggestion only; the selected engine never falls back at run time.
+function analyze(now=false){
+ clearTimeout(analyzeTimer)
+ analyzeTimer=setTimeout(async()=>{
+  const code=editor.value;if(!code.trim()||code===loadedSource)return
+  if(!modeChosen&&MIT_PINE_MODES.includes(mode.value)){const s=suggestPineMode(code);if(s!==mode.value){mode.value=s;applyMode()}}
+  const problem=pineSourceProblem(code,mode.value)
+  if(problem){status.textContent=problem.message;return}
+  if(mode.value!=='indicator'||analyzed===code)return
+  analyzed=code
+  const probe=await probePineCompatibility(code).catch(()=>null)
+  if(editor.value!==code||probe?.recommended!=='resin-history'||mode.value!=='indicator')return
+  if(!modeChosen){mode.value='resin-history';applyMode();status.textContent=text('已根据脚本内容改用“复杂脚本与绘图（Resin）”：普通指标模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：一般指標模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: standard indicator mode does not support some of this syntax.')}
+  else status.textContent=text('“普通指标”模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','「一般指標」模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','Standard indicator mode does not support some of this syntax; the complex script (Resin) mode is recommended.')
+ },now?0:700)
+}
+function loadExample(e){if(editor.value!==loadedSource&&editor.value.trim()&&!confirm(text('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your current edited script?')))return;editor.value=loadedSource=e.source;mode.value=e.mode;modeChosen=false;applyMode();for(const b of sampleButtons)b.setAttribute('aria-pressed',String(b.dataset.example===e.id))}
 for(const e of examples){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=()=>loadExample(e);sampleButtons.push(b);byId('pine-examples').append(b)}
-loadExample(examples[0]);editor.addEventListener('input',()=>{for(const b of sampleButtons)b.setAttribute('aria-pressed','false')})
+loadExample(examples[0]);editor.addEventListener('input',()=>{for(const b of sampleButtons)b.setAttribute('aria-pressed','false');analyze()})
 function selectedData(){return document.querySelector('input[name=pine-data]:checked').value}
 function updateData(){const file=selectedData()==='file';byId('pine-upload').hidden=!file;byId('dataset').required=file;byId('pine-data-hint').hidden=file}
 for(const radio of document.querySelectorAll('input[name=pine-data]'))radio.onchange=updateData
@@ -53,6 +70,8 @@ async function run(fixture) {
   running=true
   const useSample=!!fixture||selectedData()==='sample',source=fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value,runMode=fixture?'indicator':mode.value
   const usageSetting={source,mode:runMode};if(!fixture){pineUsage(usageSetting,'import',{once:true});pineUsage(usageSetting,'attempt')}
+  const problem=fixture?null:pineSourceProblem(source,runMode)
+  if(problem){pineUsage(usageSetting,'failure',{error:problem.kind});status.textContent=problem.message;running=false;return}
   byId('submit').disabled = true
   byId('verify').disabled = true
   byId('verify-extended').disabled = true
@@ -92,7 +111,7 @@ async function run(fixture) {
       byId('numerical').textContent = uiText('Unverified for this script')
     }
     lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?(result.observedReplay?'recorded updates only; no delivery':'historical replay only; no delivery'):'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
-    if(!fixture){if(result.execution==='passed'){pineUsage(usageSetting,'success');pineUsage(usageSetting,'use',{once:true})}else pineUsage(usageSetting,'failure',{error:usageError(result.error,result.execution)})}
+    if(!fixture){if(result.execution==='passed'){pineUsage(usageSetting,'success');pineUsage(usageSetting,'use',{once:true})}else pineUsage(usageSetting,'failure',{error:usageError(result.error,result.execution,result.stage)})}
     if (result.execution === 'passed') {
       const declaredType=/^HYPERLIQUID:(SPOT|PERP):/.exec(result.data.symbol)?.[1];
       const lines = [
@@ -122,7 +141,7 @@ async function run(fixture) {
     if(result.execution==='passed'){
       const sourceLabel=document.createElement('p');sourceLabel.className='pine-help';sourceLabel.textContent=useSample?text('本次使用虚构示例行情，不代表真实市场。','本次使用虛構範例行情，不代表真實市場。','This run used synthetic sample prices, not real market data.'):text('本次使用你导入的历史行情文件。','本次使用你匯入的歷史行情檔案。','This run used your imported historical price file.');overview.prepend(sourceLabel)
       status.textContent=text('运行完成，请查看下方结果。','運行完成，請查看下方結果。','Run complete. See the results below.')
-    }else{status.textContent=pineErrorHelp(result.error);errorText.textContent=result.error??result.execution;errorDetails.hidden=false}
+    }else{status.textContent=pineErrorHelp(result.error,result.execution,result.stage);errorText.textContent=result.error??result.execution;errorDetails.hidden=false}
     if(!fixture)byId('results').scrollIntoView({block:'start',behavior:'smooth'})
   } catch (error) {
     if(!fixture)pineUsage(usageSetting,'failure',{error:usageError(error)})

@@ -1,5 +1,6 @@
 // First-party aggregate usage only. No source, title, parameters, market, result or raw errors leave the browser.
-import {pineExamples} from './pine/ux.mjs'
+import {pineExamples,pineErrorKind} from './pine/ux.mjs'
+import {pineVersionOf} from './pine/mit-syntax.mjs'
 import {context,enqueue} from './usage-transport.mjs'
 const secretKey='charts.indicator-usage.salt',ids=new Map()
 export function builtinUsage(id,event,{trigger='manual',once=false,error='none'}={}){
@@ -10,16 +11,9 @@ export function pineKind(source){
  const s=normalized(source)
  return [...pineExamples(),...pineExamples(true),{source:'//@version=6\nindicator("Workspace SMA")\nplot(ta.sma(close, 20))'}].some(e=>normalized(e.source)===s)?'pine_example':'pine_custom'
 }
-export function usageError(error,execution){
- const raw=String(error?.message??error??'')
- if(execution==='timed out'||/timeout|deadline|timed out|time limit/i.test(raw))return 'timeout'
- if(execution==='unavailable'||/worker.*(?:unavailable|failed|terminated)|transport lost/i.test(raw))return 'worker'
- if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return 'data'
- if(/unsupported|not supported|not implemented|not enabled|incompatib|unknown (?:function|method)|不支持/i.test(raw))return 'unsupported'
- if(/syntax|parse|unexpected token|compile|invalid (?:script|source)/i.test(raw))return 'syntax'
- if(/dataset|OHLCV|history|context|timeframe|candle|feed|market data|行情|蜡烛|周期/i.test(raw))return 'data'
- return 'runtime'
-}
+// Categories, not messages: version, mode, syntax, unsupported, no_output,
+// data, timeout, timeout_load, worker and runtime (genuine execution errors).
+export function usageError(error,execution,stage){return pineErrorKind(error,execution,stage)}
 export function pineUsage(setting,event,{trigger='manual',once=false,error='none'}={}){
  // Hash is salted per browser, so identical private scripts cannot be linked between users.
  // Hashing and classification stay on the client. No user script names are transmitted.
@@ -29,7 +23,7 @@ export function pineUsage(setting,event,{trigger='manual',once=false,error='none
   if(!source&&event!=='open')return
   const kind=event==='open'?'pine_editor':setting.libraries?.length?'pine_custom':pineKind(source)
   const mode=event==='open'?'none':setting.mode
-  const version=event==='open'?'none':(/^\s*\/\/@version\s*=\s*([1-6])\b/m.exec(source)?.[1]??'unknown')
+  const version=event==='open'?'none':pineVersionOf(source)
   let id='editor'
   if(kind!=='pine_editor'){
    let salt=localStorage.getItem(secretKey)
