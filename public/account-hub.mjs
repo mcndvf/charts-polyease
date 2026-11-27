@@ -35,6 +35,7 @@ export function mountAccountHub(deps){
 
  // ---- overview (P0)
  function statusLine(){
+  if(!accountFeed.active)return h('p',{class:'hub-status'},t('未连接钱包或只读地址'));
   const s=accountFeed.status(),cov=fillFeed.coverage?.()??[]
   const synced=s.syncedAt?t('已同步到')+' '+new Date(s.syncedAt).toTimeString().slice(0,5):t('同步中…')
   const from=cov.filter(c=>c.from).map(c=>c.from).sort((a,b)=>a-b)[0]
@@ -44,9 +45,9 @@ export function mountAccountHub(deps){
  function previewBox(){
   const p=previewState()
   const input=h('input',{type:'text',placeholder:'0x…',autocomplete:'off','aria-label':t('只读预览钱包地址'),maxlength:'42',value:p??''})
-  const go=h('button',{type:'button',onclick:()=>{const a=normalizeAddress(input.value.trim());if(!a)return say(t('地址格式不正确'),true);previewAddress(a);track('hub_preview');say(t('只读预览已开启，不计入已登录账户'))}},t('只读预览'))
+  const start=()=>{const a=normalizeAddress(input.value.trim());if(!a)return say(t('地址格式不正确'),true);previewAddress(a);track('hub_preview');say(t('只读预览已开启，不计入已登录账户'))};const go=h('button',{type:'button',onclick:start},t('只读预览'));input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();start()}};const paste=h('button',{type:'button',onclick:async()=>{try{const a=normalizeAddress((await navigator.clipboard.readText()).trim());if(!a){input.focus();return}input.value=a;start()}catch{input.focus();say(t('无法读取剪贴板，请手动粘贴地址'));body.querySelector('.hub-preview input')?.focus()}}},t('粘贴地址查看'))
   const off=p?h('button',{type:'button',onclick:()=>{previewAddress(null);say('')}},t('退出预览')):null
-  return h('div',{class:'hub-preview'},input,go,off,p?h('p',{class:'hub-note'},t('正在预览')+' '+short(p)+' · '+t('仅读取公开数据，不能下单，也不计入你的账户')):null)
+  return h('div',{class:'hub-preview'},input,paste,go,off,p?h('p',{class:'hub-note'},t('正在预览')+' '+short(p)+' · '+t('仅读取公开数据，不能下单，也不计入你的账户')):null)
  }
  const signerAvailable=async()=>{try{return await getSigner()}catch{return null}}
  function protectionCell(a,p,manage=false){
@@ -110,7 +111,7 @@ export function mountAccountHub(deps){
  }
  function overview(){
   const sum=accountFeed.summary(),list=accountFeed.accounts()
-  const out=[statusLine(),h('div',{class:'hub-actions'},h('button',{type:'button',onclick:()=>{tab='trades';render()}},t('最近成交')),h('button',{type:'button',onclick:()=>{tab='orders';render()}},t('当前挂单')),h('button',{type:'button',onclick:()=>{tab='order';render()}},t('下单')))]
+  const out=[statusLine()]
   if(!accountFeed.active)return [...out,previewBox(),h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包')))]
   const status=accountFeed.status(),scopeReady=!status.discoveryPending&&!status.catalogError
   const balances=scopeReady?aggregateBalances(list):{total:null,available:null,hold:null,at:null}
@@ -748,5 +749,5 @@ export function mountAccountHub(deps){
   const content=tab==='order'?orderTab():tab==='orders'?ordersTab():tab==='trades'?tradesTab():tab==='review'?reviewTab():managedPosition?positionOverview(managedPosition.coin,managedPosition):overview()
   body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content.flat().filter(x=>x!==null&&x!==undefined&&x!==false))
  }
- return {prepare,capacity,editLeverage,canIdle(){return !executing||!!idleDismiss?.()},get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},open(initial){managedPosition=null;orderView=null;message='';tab=initial??'overview';if(tab==='overview')accountFeed.refreshBalances?.();render();if(!dialog.open)dialog.showModal();track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
+ return {prepare,capacity,editLeverage,canIdle(){return !executing||!!idleDismiss?.()},get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},open(initial,options={}){managedPosition=null;orderView=null;message='';tab=initial??'overview';if(tab==='overview')accountFeed.refreshBalances?.();render();if(!dialog.open)dialog.showModal();if(options.focusPreview){const details=body.querySelector('.hub-preview-details');if(details)details.open=true;body.querySelector('.hub-preview input')?.focus()}track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
 }

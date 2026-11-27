@@ -1591,3 +1591,17 @@ body:not(.mobile-workspace) #charts:not([data-count="1"]) .quick-trade>.quick-ca
 body.mobile-workspace #draw{display:none!important}
 body.mobile-workspace #mobile-draw{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px}
 body.mobile-workspace #mobile-tools-body :is(#undo-draw,#redo-draw,#clearDraw){display:inline-flex;min-width:44px;align-items:center;justify-content:center}
+
+/* P1/P2: direct entry points and touch access, without changing trade behavior. */
+.desktop-alert-entry{flex:none;white-space:nowrap}
+body.mobile-workspace .desktop-alert-entry{display:none}
+.desktop-compact .workspace{position:relative}
+.desktop-compact .workspace>#workspace-hint:not(:empty){position:absolute;inset:auto 10px 34px auto;z-index:12;max-width:min(460px,80%);pointer-events:none;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 12px #0004}
+body.mobile-workspace #mobile-tools-body .chart-secondary label:has(#draw-tool){display:none}
+body.mobile-workspace #mobile-tools-body #pine-workspace{min-height:44px}
+body.mobile-workspace .hub-tabs{flex-wrap:nowrap;overflow-x:auto;min-height:44px}
+body.mobile-workspace .hub-tabs button{min-height:44px;flex:none}
+body.mobile-workspace :is(#mobile-draw,#mobile-watch,#mobile-hub,#mobile-alerts,#mobile-more,#mobile-tools-close,#mobile-chart-picker,#mobile-drawing-picker,#mobile-indicator-picker,.ic-row-add,.ic-star,.ic-tab){min-height:44px}
+body.mobile-workspace :is(#mobile-draw,#mobile-tools-close,.ic-row-add,.ic-star){min-width:44px}
+body.mobile-workspace .hub-preview input{min-width:0;flex:1 1 100%}
+body.mobile-workspace .hub-preview button{min-height:44px}

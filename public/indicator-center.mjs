@@ -119,7 +119,7 @@ export function createIndicatorCenter({favorites=[],recent=[],present=[],focusNa
  }
  function paint(){for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.indicatorGroup===group&&!search.value));questions.hidden=group!=='start'||!!search.value.trim();root.classList.toggle('ic-mobile-detail',mobileDetail);paintList()}
  search.oninput=()=>{limit=40;mobileDetail=false;paint()}
- search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const first=list.querySelector('[data-indicator-name]');if(first)first.click()}}
+ search.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter'&&search.value.trim()){e.preventDefault();const first=list.querySelector('[data-indicator-add]');if(first)first.click()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();persistFav();root.closest('dialog')?.close('cancel')}}
  paint()
  if(focusName){const selectedRow=list.querySelector('[data-indicator-name="'+focusName+'"]');if(!selectedRow){search.value=focusName;paint();showDetail(focusName,true)}}
  return {root,saveFavorites:persistFav}

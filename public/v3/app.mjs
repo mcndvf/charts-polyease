@@ -324,6 +324,9 @@ const templateSummary=key=>{
 $('ruleTemplate').onchange=()=>{const key=$('ruleTemplate').value;renderMobileThreshold(key);$('ruleTemplateSummary').textContent=key?templateSummary(key):templateText[lang]?.[9]||templateText.en[9]};
 $('applyRuleTemplate').onclick=()=>{const key=$('ruleTemplate').value;if(!key)return;if(key==='custom'){$('customTitle').closest('details').open=true;$('visualRules').scrollIntoView({block:'nearest'});return}if(key==='scan'){$('customEnabled').checked=false;$('ruleTemplateSummary').textContent=templateSummary(key);return}const expression=mobileTemplateExpression(key);validateExpression(expression);loadVisual(expression);$('customRule').value=JSON.stringify(expression,null,2);$('customEnabled').checked=true;$('customTitle').closest('details').open=true;$('ruleTemplateSummary').textContent=templateSummary(key);$('visualRules').scrollIntoView({block:'nearest'})};
 if(contextPeriod&&contextMarket&&mobileContext.get('template')==='scan')$('ruleTemplate').value='scan';
+if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&(/^[A-Za-z0-9._:-]{1,30}$/.test(contextMarket)||isSpotMarket(contextMarket))&&!contextMarket.startsWith('BINANCE:')){
+ $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('ruleTemplate').value='price';$('ruleTemplate').onchange();$('applyRuleTemplate').click();
+}
 
 templateCopy();
 if(matchMedia('(max-width:760px)').matches){

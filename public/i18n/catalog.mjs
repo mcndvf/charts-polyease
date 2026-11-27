@@ -1,5 +1,12 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "编辑":["Edit","編輯"],
+ "创建价格提醒":["Create price alert", "建立價格提醒"],
+ "粘贴地址查看":["Paste address to view", "貼上地址查看"],
+ "未连接钱包或只读地址":["Connect a wallet or enter a public address", "尚未連接錢包或唯讀地址"],
+ "无法读取剪贴板，请手动粘贴地址":["Clipboard unavailable. Paste the address manually.", "無法讀取剪貼簿，請手動貼上地址"],
+ "研究、回放和回测在浏览器运行 · 后台提醒需登录并配置":["Research, replay and backtesting run in the browser · Sign in and configure background alerts", "研究、回放和回測在瀏覽器運行 · 背景提醒需登入並設定"],
+
  "中间价":["Mid price","中間價"],
  "最新价":["Last price", "最新價"],
  "24小时涨跌":["24h change", "24小時漲跌"],
