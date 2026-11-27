@@ -115,6 +115,14 @@ export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp
   summary:{kind:'open',account:account.address,subAccount:sub,coin,dex:perpDexOf(coin),side,size,notional:Number(size)*mark,limitPrice:limit,mark,slippage,tp:triggers.tp??null,sl:triggers.sl??null,leverage,builder}}
 }
 
+// Gross price P&L for a full linear perpetual close, before fees and funding.
+export function estimatePositionPnl(position,exitPrice){
+ const entry=position?.entryPx,size=position?.size
+ if(!fin(entry)||entry<=0||!fin(size)||size===0||!fin(exitPrice)||exitPrice<=0)return null
+ const pnl=(exitPrice-entry)*size
+ return fin(pnl)?pnl===0?0:pnl:null
+}
+
 // Position-level take profit / stop loss (size 0 = whole position, follows later size changes).
 export function planTpsl({position,asset,mark,tp=null,sl=null,builder=null}){
  need(asset,position)

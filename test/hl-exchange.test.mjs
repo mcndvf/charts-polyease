@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as v from 'valibot'
 import {OrderRequest} from '@nktkas/hyperliquid/api/exchange'
-import {planClose,planTpsl,planCancel,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
+import {planClose,planTpsl,estimatePositionPnl,planCancel,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
 const sig={r:'0x'+'1'.repeat(64),s:'0x'+'2'.repeat(64),v:27}
 const req=a=>({action:a.action,nonce:Date.now(),signature:sig,...(a.vaultAddress?{vaultAddress:a.vaultAddress}:{})})
 const btc={index:0,szDecimals:5}
@@ -181,4 +181,16 @@ test('leverage action enforces market limits, isolated-only metadata and subacco
  await executeLeverage(b,client,{confirmed:true});assert.deepEqual(calls,[[{asset:110000,isCross:false,leverage:5},{vaultAddress:sub.address}]])
  await assert.rejects(()=>executeLeverage(a,{updateLeverage:async()=>({status:'err',response:'rejected'})},{confirmed:true}),/rejected/)
  assert.equal(estimatedMargin(21.54,10),2.154);assert.equal(estimatedMargin(null,10),null)
+})
+
+test('full position price P&L uses signed size and entry, not mark or leverage',()=>{
+ const p={size:-0.00041,entryPx:60629}
+ assert.ok(Math.abs(estimatePositionPnl(p,60600)-0.01189)<1e-10)
+ assert.ok(Math.abs(estimatePositionPnl(p,60700)+0.02911)<1e-10)
+ assert.equal(estimatePositionPnl({size:2,entryPx:100},110),20)
+ assert.equal(estimatePositionPnl({size:2,entryPx:100},90),-20)
+ assert.equal(estimatePositionPnl(p,60629),0)
+ assert.equal(estimatePositionPnl({...p,entryPx:null},60600),null)
+ assert.equal(estimatePositionPnl(p,NaN),null)
+ assert.equal(estimatePositionPnl(p,0),null)
 })

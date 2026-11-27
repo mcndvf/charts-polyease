@@ -491,7 +491,7 @@ function renderPositionWatch(){
   const key=JSON.stringify([p.account,p.dex,p.coin]),row=prior.get(key)??document.createElement('div')
   if(!prior.has(key)){
    row.className='watchRow position-watch-row';row.dataset.positionKey=key;row.dataset.coin=p.coin
-   const button=document.createElement('button');button.type='button';button.className='watch-symbol position-watch-symbol'
+   const button=document.createElement('button');button.type='button';button.className='watch-symbol position-watch-symbol';button.title=uiText('管理持仓');button.setAttribute('aria-haspopup','dialog')
    const info=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small'),account=document.createElement('small')
    info.className='position-watch-info';detail.className='position-watch-detail';account.className='position-watch-account'
    info.append(name,detail,account)
@@ -504,6 +504,7 @@ function renderPositionWatch(){
     // watchlist symbol synchronization is enabled for the surrounding group.
     if(state.panes[active].coin!==p.coin){state.panes[active].coin=p.coin;render()}
     if(!connected)void ensureMarketConnection()
+    accountHub.openPosition(p.coin,{account:p.account,dex:p.dex})
    }
   }
   const button=row.firstChild,[info,pnl]=button.children,[name,detail,account]=info.children

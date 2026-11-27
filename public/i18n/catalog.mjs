@@ -183,6 +183,8 @@ export default {
  "较当前价":["From mark", "較目前價"],
  "可单独设置止盈或止损。":["Either take-profit or stop-loss can be set independently.", "可單獨設定止盈或止損。"],
  "请输入有效的正数价格":["Enter a valid positive price", "請輸入有效的正數價格"],
+ "预计平仓盈亏":["Estimated close P&L","預計平倉盈虧"],
+ "预计盈亏按开仓价与触发价计算，不含手续费、资金费及实际成交滑点。":["Estimated P&L uses the entry and trigger prices, excluding fees, funding and actual execution slippage.","預計盈虧按開倉價與觸發價計算，不含手續費、資金費及實際成交滑點。"],
  "平仓比例":["Close fraction","平倉比例"],
  "最大滑点 %":["Max slippage %","最大滑點 %"],
  "留空则不设置":["Leave empty to skip","留空則不設置"],
