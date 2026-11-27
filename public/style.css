@@ -1474,3 +1474,61 @@ body.mobile-workspace .pane.selected:has(.quick-trade.mobile-trade-open){z-index
 
 /* Native touch canvas owns chart gestures, not browser scrolling. */
 body.mobile-workspace .canvas canvas{touch-action:none}
+
+/* Desktop multi-chart: keep order/account/confirmation context visible, disclose
+   secondary controls per pane instead of permanently shrinking the plot. */
+.quick-desktop-details{display:none}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:3px 5px;overflow:visible;white-space:normal
+}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade-line{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(44px,.65fr) minmax(0,1fr) 25px auto;gap:3px
+}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-desktop-details{
+ display:block;white-space:nowrap;font-size:10px;min-width:0;padding:2px 5px
+}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade-line button small{display:none}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade-sub{
+ display:flex;flex-wrap:wrap;gap:3px;min-width:0
+}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade-sub select,
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade-sub button{min-height:22px;padding:2px 4px;font-size:10px}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-account{flex:1 1 80px;max-width:155px;min-width:0}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-presets,
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-trade-info,
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-position,
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-trigger-line:not([data-configured="true"]){display:none}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded>.quick-presets{display:flex}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded>.quick-trade-info{display:flex;flex-wrap:wrap;gap:3px 8px}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded>.quick-position:not([hidden]){display:flex;flex-wrap:wrap}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .position-price-badge{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;padding:3px 6px;font-size:11px
+}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .position-price-badge small{font-size:10px}
+@container (min-width:620px){
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-trigger-line,
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-feedback{grid-column:1/-1}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .position-price-badge{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+.quick-detail-narrow{display:none}
+@container (max-width:470px){
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-detail-wide{display:none}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-detail-narrow{display:inline}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-trade-line{grid-template-columns:minmax(0,1fr)}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-trade-line>:not(.quick-desktop-details),
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-trade-sub{display:none}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded>.quick-trade-line{grid-template-columns:minmax(0,1fr) minmax(44px,.65fr) minmax(0,1fr) 25px}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded .quick-desktop-details{grid-column:1/-1}
+}
+@container (min-width:520px) and (max-width:619px){
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .position-price-badge{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .position-price-badge span{gap:3px}
+}
+@container (max-width:470px){
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded:not([hidden]){max-height:135px;overflow-y:auto;overscroll-behavior:contain}
+}
+@container (max-width:470px){
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded .quick-desktop-details{grid-row:1}
+}

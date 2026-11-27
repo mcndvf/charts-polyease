@@ -87,7 +87,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   text(margin,cap?t('可用余额')+' '+money(Math.min(...cap.available))+' '+cap.collateral+' · '+t('预计初始保证金（不含费用）')+' '+(estimate===null?'—':money(estimate)+' '+cap.collateral):'')
   margin.title=margin.textContent
   settings.disabled=working;mode.disabled=working;v.triggerLine.disabled=working
-  const ts=triggers.get(coin)??{};text(v.triggerLine,t('下单附带止盈止损')+' · '+(ts.tp||ts.sl?'TP '+(ts.tp??'—')+' / SL '+(ts.sl??'—'):t('未设置')));v.triggerLine.hidden=false
+  const ts=triggers.get(coin)??{};text(v.triggerLine,t('下单附带止盈止损')+' · '+(ts.tp||ts.sl?'TP '+(ts.tp??'—')+' / SL '+(ts.sl??'—'):t('未设置')));v.triggerLine.hidden=false;v.triggerLine.dataset.configured=String(!!(ts.tp||ts.sl));v.details.title=t('更多')+' · '+v.triggerLine.textContent
   mode.hidden=false;mode.textContent=t(armed?'一键交易已开启':'确认交易');mode.setAttribute('aria-pressed',String(armed));
   position.hidden=!pos
   if(pos){
@@ -167,7 +167,15 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const unit=el('select','quick-unit');for(const [value,label] of [['notional','名义价值'],['margin','保证金'],['size','数量']])unit.add(new Option(t(label),value));unit.setAttribute('aria-label',t('金额单位'))
   const percent=el('select','quick-percent');percent.add(new Option(t('比例'),''))
   for(const n of [10,25,50,75,100])percent.add(new Option(n+'%',String(n)));percent.add(new Option(t('最大金额')+' · '+t('多'),'max-long'));percent.add(new Option(t('最大金额')+' · '+t('空'),'max-short'));percent.title=t('按多空共同可交易上限计算')
-  line.append(sell,amount,buy,settings)
+  const details=button('quick-desktop-details','',()=>{
+   const expanded=root.classList.toggle('desktop-trade-expanded')
+   details.setAttribute('aria-expanded',String(expanded))
+   detailWide.textContent=t('更多')+(expanded?' ▴':' ▾')
+   detailNarrow.textContent=t('交易')+' · '+coin+(expanded?' ▴':' ▾')
+  })
+  const detailWide=el('span','quick-detail-wide',t('更多')+' ▾'),detailNarrow=el('span','quick-detail-narrow',t('交易')+' · '+coin+' ▾')
+  details.append(detailWide,detailNarrow);details.setAttribute('aria-expanded','false');details.title=t('更多')
+  line.append(sell,amount,buy,settings,details)
   const chips=el('div','quick-presets');const sub=el('div','quick-trade-sub'),limit=el('span','quick-capacity'),mode=button('quick-mode',t('确认交易'),()=>{if(armed){armed=false;paintAll(false)}else if(window.confirm(t('确认开启一键交易？点击买卖按钮将直接提交真实订单。'))){armed=true;paintAll(false)}})
   const leverage=button('quick-leverage',t('杠杆')+' —',()=>{
    const a=accounts().find(x=>x.address===account.value),p=pref(coin)
@@ -179,7 +187,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const reduce=button('quick-reduce',t('减仓'),()=>void submit(v,'close',null,Number(frac.value)/100))
   const close=button('quick-close',t('平仓'),()=>void submit(v,'close',null,1))
   const manage=button('quick-manage',t('止盈止损'),()=>{const a=selected(coin),pos=a?.positions.find(x=>x.coin===coin);if(pos){activate(v.index);managePosition?.(pos)}});position.append(posText,add,frac,reduce,close,manage);const info=el('div','quick-trade-info');info.append(limit,margin);const triggerLine=button('quick-trigger-line','',()=>attachedDialog(v));root.append(line,chips,sub,triggerLine,info,position,msg)
-  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,leverage,margin,unit,percent,triggerLine})
+  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,leverage,margin,unit,percent,triggerLine,details})
   account.onchange=()=>{feedback(v);triggers.delete(coin);receipts.delete(coin);save(coin,{account:account.value});paintAll()}
   amount.oninput=()=>{const a=selected(coin),cap=a&&capFor(a,coin,pref(coin)),raw=amount.value===''?0:Number(amount.value),n=unit.value==='margin'?raw*(cap?.leverage??0):unit.value==='size'?raw*(cap?.mark??0):raw
    if(Number.isFinite(n)&&n>=0&&n<=1e9){save(coin,{amount:n,amountMode:'fixed'});feedback(v);paintAll(false)}else{save(coin,{amount:0,amountMode:'fixed'});paintAll(false)}}
