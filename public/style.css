@@ -668,8 +668,11 @@ body.mobile-workspace .paneHeader .pane-reorder{min-width:28px;min-height:34px}
   #color-palette option::checkmark { order: 1; margin-inline-start: auto; color: var(--ux-accent); }
 }
 #color-palette:focus-visible, #theme:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 2px; }
-#charts .pane.selected { outline-color: color-mix(in srgb, var(--blue) 62%, var(--bg)); }
-#charts .pane.selected .paneHeader { box-shadow: inset 3px 0 var(--blue); }
+/* Active chart focus is a UI accent, independent of market up/down colors.
+   Paint inside the pane, above the canvas, without changing grid geometry or hit testing. */
+#charts .pane.selected { outline: 3px solid var(--ux-accent); outline-offset: -3px; }
+#charts .pane.selected::before { content: ""; position: absolute; inset: 0; z-index: 7; border: 3px solid var(--ux-accent); pointer-events: none; }
+#charts .pane.selected .paneHeader { background: color-mix(in srgb, var(--ux-accent) 13%, var(--panel)); box-shadow: inset 4px 0 var(--ux-accent); }
 
 #chart-visual-picker { display:inline-flex; align-items:center; gap:6px; }
 #chart-visual-picker svg { width:30px; height:20px; }
