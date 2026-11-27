@@ -1,0 +1,19 @@
+/* Shared discoverable help links; do not occupy chart space or block chart gestures. */
+.help-entry-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:34px;padding:5px 9px;border:1px solid var(--line,#8492a655);border-radius:7px;color:var(--ux-accent,var(--accent,#79aaff));background:transparent;font:inherit;font-weight:600;text-decoration:none;white-space:nowrap}
+.help-entry-link svg{display:block;flex:none;width:18px;height:18px}
+.help-entry-link:hover,.help-entry-link:focus-visible{background:var(--ux-hover,#548bf515);border-color:currentColor}
+.help-entry-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.help-welcome-link{margin-top:12px}
+#mobile-tools-body .help-sheet-link{min-height:44px;width:100%;justify-content:flex-start;padding:8px 12px}
+body[data-research]>header .help-context-link{min-height:36px}
+@media(max-width:1050px){body:not([data-research]) .help-header-link{width:36px;min-width:36px;padding:0}body:not([data-research]) .help-header-link [data-help-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+@media(max-width:760px),(max-width:900px) and (pointer:coarse),(max-height:500px) and (pointer:coarse){
+ body:not([data-research]) .help-header-link{width:40px;min-width:40px;height:40px;padding:0}
+ .help-welcome-link{min-height:44px}
+ body[data-research]>header .help-context-link{min-height:44px;max-width:100%;white-space:normal}
+}
+@media(max-height:500px) and (pointer:coarse){body:not([data-research]) .help-header-link{height:34px;min-height:34px;width:38px;min-width:38px}}
+@media(max-width:360px){
+ body.mobile-workspace:not([data-research])>header{gap:3px;padding-inline:5px}
+ body.mobile-workspace:not([data-research])>header .brand{margin-inline-end:0}
+}

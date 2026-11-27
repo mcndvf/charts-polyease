@@ -14,7 +14,9 @@
   for(const a of document.querySelectorAll('a[href*="/help/"]')){
    if(!a.dataset.helpAnchor){a.dataset.helpAnchor=new URL(a.href).hash||'none'}
    a.href='/'+locale+'/help/'+(a.dataset.helpAnchor==='none'?'':a.dataset.helpAnchor);
-   a.textContent=titles[locale];
+   const label=a.querySelector('[data-help-label]');
+   if(label)label.textContent=titles[locale];else a.textContent=titles[locale];
+   if(label){a.setAttribute('aria-label',titles[locale]);a.title=titles[locale];}
   }
  }
  update();

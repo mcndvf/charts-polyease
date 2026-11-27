@@ -43,6 +43,20 @@ test('help center has searchable local questions and preserved guide URLs',()=>{
  }
  for(const page of ['index.html','v3/index.html','pine/index.html','alerts/index.html'])assert.match(read(page),/href="\/zh-Hans\/help\//)
 })
+test('help entrances are visible-workspace links with localized accessible labels and contextual destinations',()=>{
+ const home=read('index.html')
+ assert.match(home,/<header>[\s\S]*?id="workspace-help"[^>]*href="\/zh-Hans\/help\/"[^>]*target="_blank"[^>]*aria-label=/)
+ assert.match(home,/id="mobile-tools-body">\s*<a[^>]*class="help-entry-link help-sheet-link"/)
+ assert.match(home,/class="help-entry-link help-welcome-link"/)
+ for(const [page,anchor] of [['v3/index.html','q3'],['pine/index.html','q5'],['alerts/index.html','q4']]){
+  const html=read(page)
+  assert.ok(html.includes('class="help-entry-link help-context-link" href="/zh-Hans/help/#'+anchor+'"'))
+  assert.ok(html.includes('/seo/help-entry.css?v=1'))
+ }
+ const script=read('seo/help-links.js')
+ assert.match(script,/querySelector\('\[data-help-label\]'\)/)
+ assert.match(script,/setAttribute\('aria-label',titles\[locale\]\)/)
+})
 test('private account and alert evidence excluded from indexing',()=>{
  assert.ok(!urls.some(u=>/\/(account|alerts|gateway)\//.test(u)))
  assert.ok(!urls.includes(origin+'/source/'))
