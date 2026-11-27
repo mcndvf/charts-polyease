@@ -7,7 +7,7 @@ const read=p=>readFileSync(new URL('../public/'+p,import.meta.url),'utf8')
 const map=read('sitemap.xml')
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
- assert.equal(urls.length,11+4*LOCALES.length);assert.equal(new Set(urls).size,urls.length)
+ assert.equal(urls.length,11+5*LOCALES.length);assert.equal(new Set(urls).size,urls.length)
  for(const u of urls){
   assert.ok(u.startsWith(origin+'/'))
   const html=read(u.slice(origin.length+1)+'index.html')
@@ -32,6 +32,17 @@ test('localized guides have reciprocal hreflang and a crawlable language switch'
   assert.match(html,/<h1>[^<]+<\/h1>/)
  }
 })
+test('help center has searchable local questions and preserved guide URLs',()=>{
+ for(const locale of LOCALES){
+  const html=read(locale+'/help/index.html')
+  assert.match(html,/<html lang="[^\"]+"/)
+  assert.match(html,/id="help-search"/)
+  assert.equal((html.match(/class="help-entry"/g)||[]).length,7)
+  assert.ok(html.includes('hreflang="x-default" href="'+origin+'/en/help/"'))
+  for(const suffix of ['','learn/multi-chart-layout/','learn/wallet-trade-markers/','learn/technical-analysis/'])assert.ok(existsSync(new URL('../public/'+locale+'/'+suffix+'index.html',import.meta.url)))
+ }
+ for(const page of ['index.html','v3/index.html','pine/index.html','alerts/index.html'])assert.match(read(page),/href="\/zh-Hans\/help\//)
+})
 test('private account and alert evidence excluded from indexing',()=>{
  assert.ok(!urls.some(u=>/\/(account|alerts|gateway)\//.test(u)))
  assert.ok(!urls.includes(origin+'/source/'))
@@ -43,7 +54,7 @@ test('private account and alert evidence excluded from indexing',()=>{
 
 test('public branding is neutral and license access remains available',()=>{
  const home=read('index.html');assert.match(home,/POLYEASE · 专业分析终端/);assert.doesNotMatch(home,/开源分析终端|开源与自托管/);assert.match(home,/<a href="\/source\/">软件许可<\/a>/);
- for(const locale of LOCALES)for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/']){
+ for(const locale of LOCALES)for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/','help/']){
   const html=read(locale+'/'+suffix+'index.html');assert.doesNotMatch(html,/open.source|开源|開源/i);assert.match(html,/href="\/source\/"/);
  }
  const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/公开源码下载已暂停/);assert.doesNotMatch(source,/release-download|\/downloads\//);assert.doesNotMatch(read('source/app.mjs'),/\/downloads\//);
