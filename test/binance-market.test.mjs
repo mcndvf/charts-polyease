@@ -58,3 +58,28 @@ test('Binance listing preserves Unicode exchange symbols and existing Hyperliqui
  assert.equal(market(row.coin).id,'BINANCE:SPOT:币安人生USDT:TRADE')
  assert.equal(market('xyz:NVDA').id,'HYPERLIQUID:PERP:xyz:NVDA:USD:TRADE')
 })
+
+test('Spot individual and USD-M aggregate trades preserve exchange identity and aggressor side',async()=>{
+ const {binanceTrade}=await import('../public/binance-market.mjs')
+ assert.deepEqual(binanceTrade({id:42,time:1700000000000,price:'2.5',qty:'3',isBuyerMaker:true},'BINANCE:SPOT:BTCUSDT'),{coin:'BINANCE:SPOT:BTCUSDT',time:1700000000000,tid:42,px:'2.5',sz:'3',side:'A'})
+ assert.deepEqual(binanceTrade({a:43,T:1700000000001,p:'2.6',q:'4',m:false},'BINANCE:USDM:BTCUSDT'),{coin:'BINANCE:USDM:BTCUSDT',time:1700000000001,tid:43,px:'2.6',sz:'4',side:'B'})
+ assert.equal(binanceTrade({a:44,T:1700000000001,p:'2.6',q:'4'},'BINANCE:USDM:BTCUSDT'),null)
+})
+
+test('Binance trade seeds use direct public REST routes and trade streams stay source isolated',async()=>{
+ const calls=[],sockets=[],seen=[]
+ class Socket{constructor(url){this.url=url;this.readyState=0;this.sent=[];sockets.push(this)}send(v){this.sent.push(JSON.parse(v))}close(){this.readyState=3;this.onclose?.()}open(){this.readyState=1;this.onopen?.()}emit(v){this.onmessage?.({data:JSON.stringify(v)})}}
+ const fetcher=async url=>{calls.push(url);return new Response(JSON.stringify(url.includes('/fapi/')?[{a:2,T:1700000000000,p:'10',q:'2',m:true}]:[{id:1,time:1700000000000,price:'10',qty:'1',isBuyerMaker:false}]))}
+ const client=createBinanceClient({fetcher,Socket})
+ const spot='BINANCE:SPOT:BTCUSDT',perp='BINANCE:USDM:BTCUSDT'
+ const [a,b]=await Promise.all([client.recentTrades(spot),client.recentTrades(perp)])
+ assert.match(calls[0],/data-api\.binance\.vision\/api\/v3\/trades\?/)
+ assert.match(calls[1],/fapi\.binance\.com\/fapi\/v1\/aggTrades\?/)
+ assert.equal(a[0].side,'B');assert.equal(b[0].side,'A')
+ client.sync([],()=>{},[spot,perp],x=>seen.push(x));sockets.forEach(x=>x.open())
+ sockets[0].emit({e:'trade',s:'BTCUSDT',t:3,T:1700000000002,p:'11',q:'1',m:true})
+ sockets[1].emit({e:'aggTrade',s:'BTCUSDT',a:4,T:1700000000003,p:'12',q:'2',m:false})
+ assert.deepEqual(seen.map(x=>x.coin),[spot,perp])
+ assert.deepEqual(sockets.map(x=>x.sent[0].params[0]),['btcusdt@trade','btcusdt@aggTrade'])
+ client.close()
+})

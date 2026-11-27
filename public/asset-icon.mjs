@@ -2,6 +2,7 @@
 const preferenceKey='charts.asset-icons.enabled'
 import {nativeIcons,dexIcons,spotIcons,spotMarketTokens} from './asset-icon-registry.mjs'
 import {officialPerpIcons,officialSpotIcons,officialSpotMarketTokens,officialSpotTokenIndex} from './asset-icon-official.mjs'
+import {binanceIcons} from './asset-icon-binance.mjs'
 const own=(map,key)=>typeof key==='string'&&Object.hasOwn(map,key)?map[key]:null
 const valid=identity=>identity?.venue==='hyperliquid'&&(!identity.network||identity.network==='mainnet')
 const isSpotRoute=coin=>typeof coin==='string'&&(/^@\d+$/.test(coin)||coin==='PURR/USDC')
@@ -30,6 +31,10 @@ export function iconAsset(identity){
  return null
 }
 export function officialIconFile(identity){
+ if(identity?.venue==='binance'&&identity.network==='mainnet'){
+  const kind=identity.source==='binance-spot'?'SPOT':identity.source==='binance-usdm'?'USDM':null
+  return kind&&typeof identity.coin==='string'&&identity.coin.startsWith('BINANCE:'+kind+':')?own(binanceIcons,identity.coin):null
+ }
  if(!valid(identity))return null
  if(identity.source==='perp'&&validPerp(identity))return own(officialPerpIcons,identity.coin)
  if(identity.source==='spot')return own(officialSpotIcons,spotToken(identity))
@@ -41,6 +46,7 @@ export function iconFiles(identity){
 }
 export function iconIdentity(entry){
  if(!entry||typeof entry.coin!=='string')return null
+ if(entry.coin.startsWith('BINANCE:'))return {venue:'binance',network:'mainnet',source:entry.source,coin:entry.coin,ticker:entry.ticker}
  return {venue:'hyperliquid',network:'mainnet',source:entry.source==='spot'?'spot':'perp',coin:entry.coin,dex:entry.dex??'',ticker:entry.ticker,tokenId:entry.tokenId,tokenIndex:entry.tokenIndex}
 }
 export function assetIconsEnabled(){try{return localStorage.getItem(preferenceKey)!=='0'}catch{return true}}

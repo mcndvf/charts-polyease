@@ -20,7 +20,7 @@ import {builderConfig,isPerpTradeCoin,estimatePositionPnl} from './hl-exchange.m
 import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
-import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
+import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
@@ -151,7 +151,7 @@ async function loadMarketCatalog(){
    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
    if(!response.ok)throw Error('HTTP '+response.status)
    const raw=await response.json(),data=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
-   if(!data.length)throw Error('empty catalog')
+   if(!data.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}
    catalogState.verified.add(dex)
@@ -535,7 +535,7 @@ function setSelect() {
 
 function updateToolbar() {
   setSelect()
-  for(const option of $('chart-type').options)option.disabled=isBinance(state.panes[active].coin)&&isObserved({type:option.value})
+  for(const option of $('chart-type').options)option.disabled=isBinance(state.panes[active].coin)&&isObserved({type:option.value})&&option.value!=='footprint'
   $('layout').value = state.layout
   $('sync-group').value=state.panes[active].syncGroup??'A'
   $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
@@ -783,7 +783,7 @@ function describe(i) {
   const finality = last && (candleState(last, Date.now()) === 'open' ? uiText('进行中') : uiText('区间已结束'))
   setText(mounted.title,isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):uiFormat`${pane.coin} / USD · ${periodLabel(pane)} · ${candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`)
   if(mounted.title.dataset.iconCoin!==pane.coin){mounted.title.dataset.iconCoin=pane.coin;mounted.title.parentElement?.querySelector('.pane-asset-icon')?.remove();const icon=createAssetIcon(marketEntry(pane.coin),state.layout>=9?14:18,{label:pane.coin});icon.classList.add('pane-asset-icon');mounted.title.before(icon)}
-  if(mounted.chart.observed){if(isBinance(pane.coin)){setText(mounted.status,'Binance trade based charts unsupported: complete trade history is unavailable');return}describeObserved(i);return}
+  if(mounted.chart.observed){if(isBinance(pane.coin)&&mounted.spec.type!=='footprint'){setText(mounted.status,'Binance · '+uiText('此图表类型不支持'));return}describeObserved(i);return}
   setText(mounted.status,last ? `${status} · UTC · ${finality}${gaps.length ? uiFormat` · ${gaps.length} 处缺口` : ''}` : status)
   if (i !== active) return
   const detail = $('detail')
@@ -830,12 +830,12 @@ function describeObserved(i){
   if(i===active){const row=v.hovered();setDetailLines([uiText('蜡烛价格投影 ')+mode+uiText(' · 仅已结束蜡烛；OHLC 顺序为显式假设，不是真实逐笔成交或成交路径'),uiText('算法 ')+CANDLE_EVENT_VERSION,uiText('源窗口 ')+(source.length?utc(source[0].timestamp)+' / '+utc(source.at(-1).timestamp):'—'),uiText('缺口分段；固定源种子 · 修订 ')+(coverage.revision??0)+' · '+(coverage.change??uiText('冻结'))+uiText(' · 容量排除 ')+(coverage.overflow??0)+uiText(' · 不保证交易所完整覆盖'),...(m.replay?[uiText('回放 ')+m.replay.index+'/'+m.replay.trades.length]:[]),...(row?[uiText('结构 ')+row.id,'O/H/L/C '+[row.open,row.high,row.low,row.close].join(' / '),uiText('蜡烛阶段引用 ')+row.sourceRefs.length]:[]),...(v.error?[v.error]:[])])}
   return
  }
- const label=m.replay?uiText('冻结回放'):m.imported?uiText('冻结快照'):!connected?uiText('离线观察'):socket?.readyState!==1?uiText('推送未连接'):coverage.loading?uiText('获取最近逐笔'):uiText('实时观察段')
- setText(m.status,label+' · '+v.trades.length+uiText(' 笔 / ')+rows.length+uiText(' 图形')+(v.error?' · '+v.error:''))
+ const label=m.replay?uiText('冻结回放'):m.imported?uiText('冻结快照'):!connected?uiText('离线观察'):(!isBinance(state.panes[i].coin)&&socket?.readyState!==1)?uiText('推送未连接'):coverage.loading?uiText('获取最近逐笔'):uiText('实时观察段')
+ setText(m.status,label+' · '+v.trades.length+(state.panes[i].coin.startsWith('BINANCE:USDM:')?' aggTrade / ':uiText(' 笔 / '))+rows.length+uiText(' 图形')+(v.error?' · '+v.error:''))
  if(i!==active)return
  const hovered=v.hovered(),bin=hovered?.hoverBin,refs=bin?.sourceRefs??hovered?.sourceRefs??hovered?.levels?.flatMap(x=>x.sourceRefs)??[]
  const lines=[
-  uiText('真实交易所成交 · 不保证完整历史/交易所全序 · 不以合成价格撮合'),
+  isBinance(state.panes[i].coin)?coverage.source??'Binance · '+uiText('真实交易所成交 · 不保证完整历史/交易所全序 · 不以合成价格撮合'):uiText('真实交易所成交 · 不保证完整历史/交易所全序 · 不以合成价格撮合'),
   uiText('事件索引：交易所时间 + 成交ID + 结构序号；同毫秒可多结构。'),
   uiText('段 ')+(coverage.segmentId??'—')+uiText(' · 修订 ')+(coverage.revision??0),
   uiText('算法 ')+(v.rows.at(-1)?.algorithmVersion??(PROFILE_TYPES.has(m.spec.type)?PROFILE_VERSION:EVENT_CHART_VERSION)),
@@ -866,7 +866,7 @@ function describeObserved(i){
 }
 function updateReplayControls(){
  const m=charts[active],r=m?.replay
- $('observed-step').textContent=candleProjection(m?.spec??{})?uiText('下一根'):uiText('下一笔')
+ $('observed-step').textContent=candleProjection(m?.spec??{})?uiText('下一根'):state.panes[active]?.coin.startsWith('BINANCE:USDM:')?'aggTrade +1':uiText('下一笔')
  $('observed-replay').textContent=r?uiText('结束回放'):uiText('开始回放')
  $('observed-import').textContent=m?.imported?uiText('退出快照'):uiText('载入快照')
  $('observed-step').disabled=!r||r.index>=r.trades.length
@@ -874,7 +874,7 @@ function updateReplayControls(){
  $('observed-play').textContent=r?.timer?uiText('暂停'):uiText('播放')
 }
 function coverageOf(f){
- return {segmentId:f.segmentId,revision:f.revision,loading:!f.ready,late:f.late,conflicts:f.conflicts,overflow:f.overflow,seedError:f.seedError??null,disconnect:f.disconnect??false,rollover:f.rollover??false,source:'Hyperliquid WS trades + recentTrades; observed only'}
+ return {segmentId:f.segmentId,revision:f.revision,loading:!f.ready,late:f.late,conflicts:f.conflicts,overflow:f.overflow,seedError:f.seedError??null,disconnect:f.disconnect??false,rollover:f.rollover??false,source:isBinance(f.trades[0]?.coin??f.coin)?(f.coin.includes(':USDM:')?'Binance USD-M aggTrade + aggTrades REST; same-price same-side aggregates; limited observed coverage, not individual trade counts':'Binance Spot individual trade stream + recent trades; limited observed coverage'):'Hyperliquid WS trades + recentTrades; observed only'}
 }
 function paintTradeFeed(coin){
  const f=tradeFeeds.get(coin)
@@ -918,26 +918,26 @@ function queueTrades(data){
  if(tradeRenderTimer===null)tradeRenderTimer=setTimeout(flushTradeFeeds,250)
 }
 async function seedTradeFeed(coin){
- const stream=socket,session=connection,existing=tradeFeeds.get(coin)
- if(existing?.stream===stream)return
+ const stream=isBinance(coin)?binance:socket,session=connection,existing=tradeFeeds.get(coin)
+ if(existing?.stream===stream&&!existing.disconnect)return
  if(existing?.trades?.length)archiveTradeSegment(coin,existing,{disconnect:true,reason:'reconnect'})
- const f={stream,segmentId:coin+':'+Date.now()+':'+crypto.randomUUID(),revision:0,trades:[],pending:[],ready:false,late:0,conflicts:0,overflow:0,disconnect:false}
+ const f={coin,stream,segmentId:coin+':'+Date.now()+':'+crypto.randomUUID(),revision:0,trades:[],pending:[],ready:false,late:0,conflicts:0,overflow:0,disconnect:false}
  tradeFeeds.set(coin,f);paintTradeFeed(coin)
  let seed=[]
  try{
-  const raw=await api({type:'recentTrades',coin})
+  const raw=isBinance(coin)?await binance.recentTrades(coin):await api({type:'recentTrades',coin})
   if(!Array.isArray(raw))throw Error(uiText('返回格式不支持'))
   seed=normalizeTrades(raw,coin).map(t=>({...t,receivedAt:Date.now()}))
   if(raw.length&&!seed.length)throw Error(uiText('无有效成交'))
  }catch(e){f.seedError=e.message}
- if(session!==connection||stream!==socket||tradeFeeds.get(coin)!==f)return
+ if(session!==connection||(!isBinance(coin)&&stream!==socket)||tradeFeeds.get(coin)!==f)return
  try{f.trades=canonicalTrades([...seed,...f.pending]);if(f.trades.length>25000){f.overflow+=f.trades.length-25000;f.trades=f.trades.slice(0,25000)}}
  catch(e){f.seedError=uiText('初始成交冲突：')+e.message;f.conflicts++;f.trades=[]}
  f.pending=[];f.ready=true;f.revision++;paintTradeFeed(coin)
 }
 function stopReplay(m){if(m?.replay?.timer)clearInterval(m.replay.timer);if(m?.replay)m.replay.timer=null}
-function markTradeDisconnect(){
- for(const [coin,f] of tradeFeeds){f.disconnect=true;f.revision++;paintTradeFeed(coin)}
+function markTradeDisconnect(includeBinance=true){
+ for(const [coin,f] of tradeFeeds){if(!includeBinance&&isBinance(coin))continue;f.disconnect=true;f.revision++;paintTradeFeed(coin)}
 }
 function selectPane(i) {
   if(active!==i){clearMobileReadout(charts[active]);if(charts[active])showDrawingQuick(charts[active],null);charts[active]?.cancelFreeDraw?.();charts[active]?.drawings.cancelDraft();$('workspace-hint').textContent=''}
@@ -1874,7 +1874,7 @@ function changeCoin(coin) {
   recordMarket(coin)
   const targets=[]
   charts.forEach((_, i) => {
-    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin}
+    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin;if(isBinance(coin)&&isObserved(state.panes[i].chart)&&state.panes[i].chart.type!=='footprint')state.panes[i].chart=chartSpec({...state.panes[i].chart,type:'candles'})}
   })
   if(targets.length)render(targets)
   else if(connected&&getFeed(state.panes[active])?.historyError)void loadPane(active,false)
@@ -1898,8 +1898,9 @@ $('custom-period').onclick=()=>{
  const content=document.createElement('div');content.className='custom-period-choices';const choices=document.createElement('div');for(const n of [2,3,7,10,30,45,90]){const b=document.createElement('button');b.type='button';b.textContent=n+'m';b.onclick=()=>{input.value=String(n);input.dispatchEvent(new Event('input',{bubbles:true}))};choices.append(b)}content.append(choices,input)
  showDialog(uiText('自定义周期（分钟，24/7 UTC真实1m聚合）'),content,()=>changeCustomPeriod(Number(input.value)))
 }
+let binanceTradeWanted=new Set()
 function subscriptions() {
-  if(connected)binance.sync([...charts.map((_,i)=>state.panes[i]),...comparisonSpecs().values(),...pineFeedSpecs().values(),...state.watch.filter(isBinance).map(coin=>({coin,period:'1m'}))],receiveCandle)
+  if(connected){const tradeCoins=[...new Set(charts.flatMap((m,i)=>m.chart.observed&&m.spec.type==='footprint'&&isBinance(state.panes[i].coin)?[state.panes[i].coin]:[]))];const next=new Set(tradeCoins);for(const coin of binanceTradeWanted)if(!next.has(coin)){const f=tradeFeeds.get(coin);if(f){f.disconnect=true;f.revision++;paintTradeFeed(coin)}}binanceTradeWanted=next;binance.sync([...charts.map((_,i)=>state.panes[i]),...comparisonSpecs().values(),...pineFeedSpecs().values(),...state.watch.filter(isBinance).map(coin=>({coin,period:'1m'}))],receiveCandle,tradeCoins,trade=>{const f=tradeFeeds.get(trade.coin);if(!f||f.disconnect||!binanceTradeWanted.has(trade.coin))return;const batch=normalizeTrades([trade],trade.coin).map(t=>({...t,receivedAt:Date.now()}));const capacity=Math.max(0,25000-f.pending.length);f.pending.push(...batch.slice(0,capacity));f.overflow+=Math.max(0,batch.length-capacity);if(tradeRenderTimer===null)tradeRenderTimer=setTimeout(flushTradeFeeds,250)},kind=>{for(const [coin,f] of tradeFeeds)if(binanceTradeWanted.has(coin)&&coin.includes(':'+kind+':')){f.disconnect=true;f.revision++;paintTradeFeed(coin)}},kind=>{for(const coin of tradeCoins)if(coin.includes(':'+kind+':')&&tradeFeeds.get(coin)?.disconnect)void seedTradeFeed(coin)});for(const coin of tradeCoins)if(!tradeFeeds.has(coin)||tradeFeeds.get(coin).disconnect)void seedTradeFeed(coin)}
   if (socket?.readyState !== 1) return
   const wanted = new Map(charts.map((_, i) => {
     const pane = state.panes[i]
@@ -2033,7 +2034,7 @@ function openSocket() {
   }
   stream.onclose = () => {
     if (socket !== stream || !connected) return
-    clearTimeout(wsConnectTimer);markTradeDisconnect()
+    clearTimeout(wsConnectTimer);markTradeDisconnect(false)
     stopLivePine('WebSocket disconnected; observed session stopped')
     notice(uiText('行情断开 · 自动重连'), true)
     watchRender()
@@ -2055,7 +2056,7 @@ async function connect() {
   const session = ++connection
   if (connected) {
     connected = false
-    binance.pause()
+    binance.pause();binanceTradeWanted.clear()
     clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)
     const stream = socket
     socket = null
@@ -2127,7 +2128,7 @@ for(const [type,label] of Object.entries(CHART_TYPES)){
  $('chart-type').add(option)
 }
 $('chart-type').onchange=e=>{
- const pane=state.panes[active];pane.chart={...pane.chart,type:e.target.value};render()
+ const pane=state.panes[active];if(isBinance(pane.coin)&&isObserved({type:e.target.value})&&e.target.value!=='footprint')return;pane.chart={...pane.chart,type:e.target.value};render()
 }
 $('chart-settings').onclick=()=>{
  const pane=state.panes[active],spec=pane.chart,wrap=document.createElement('div');

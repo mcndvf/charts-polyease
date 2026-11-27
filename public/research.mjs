@@ -1,3 +1,4 @@
+import {isBinance} from './binance-market.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {normalizeCondition,conditionSeries,conditionResults,conditionsHit} from './conditions.mjs'
 import { candleState, intervals, market, summarizeBars, validBar, isSpotMarket } from './market.mjs'
@@ -17,7 +18,7 @@ function freeze(value) {
 export async function createSnapshot(spec, sourceRows, {
   capturedAt, source, retrievedAt = null, rejected = 0, duplicates = 0,
 }) {
-  if (typeof spec.coin !== 'string' || (!isSpotMarket(spec.coin)&&!/^[a-zA-Z0-9._:-]{1,120}$/.test(spec.coin)) ||
+  if (typeof spec.coin !== 'string' || (!isSpotMarket(spec.coin)&&!isBinance(spec.coin)&&!/^[a-zA-Z0-9._:-]{1,120}$/.test(spec.coin)) ||
       !Object.hasOwn(intervals, spec.period)) throw new Error(uiText('快照市场或周期无效'))
   if (!Number.isSafeInteger(capturedAt) || !['browser', 'file'].includes(source)) {
     throw new Error(uiText('快照来源或捕获时间无效'))

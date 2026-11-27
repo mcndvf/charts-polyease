@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {describeMarket,readCatalog,readSpotCatalog,marketSource,searchMarkets} from '../public/market-catalog.mjs'
+import {describeMarket,readCatalog,isEmptyHip3Catalog,readSpotCatalog,marketSource,searchMarkets} from '../public/market-catalog.mjs'
 import {market,seriesKey,importCandidates} from '../public/market.mjs'
 import {canonicalInfo,canonicalSub} from '../services/data/market-hub.mjs'
 test('native and XYZ catalog retain exact identifiers and only list active exchange markets',()=>{
@@ -52,4 +52,18 @@ test('spot pair import never silently maps to same-name perpetual',()=>{
  assert.deepEqual(importCandidates('BTC/USDC',known,catalog),[{coin:'@10',match:'canonical'}])
  assert.deepEqual(importCandidates('BTC/USDC',known),[])
  assert.deepEqual(importCandidates('HYPERLIQUID:PERP:@10:USD:TRADE',known),[])
+})
+
+test('valid empty or entirely delisted HIP-3 catalogs are not request failures',()=>{
+ const raw=[{universe:[{name:'flx:TSLA',isDelisted:true}]},[{}]]
+ assert.deepEqual(readCatalog(raw,'flx'),[])
+ assert.equal(isEmptyHip3Catalog(raw,'flx'),true)
+ assert.equal(isEmptyHip3Catalog([{universe:[]},[]],'flx'),true)
+ assert.equal(isEmptyHip3Catalog([{universe:[]},[]],''),false)
+ assert.equal(isEmptyHip3Catalog([{universe:[]},[]],'spot'),false)
+ assert.equal(isEmptyHip3Catalog([{universe:[]},null],'flx'),false)
+ assert.equal(isEmptyHip3Catalog([{universe:[{name:'flx:TSLA'}]},[{}]],'flx'),false)
+ assert.equal(isEmptyHip3Catalog([{universe:[{name:'xyz:TSLA',isDelisted:true}]},[{}]],'flx'),false)
+ assert.equal(isEmptyHip3Catalog([{universe:[{name:'flx:TSLA',isDelisted:true}]},[]],'flx'),false)
+ assert.throws(()=>readCatalog([{universe:[{name:'flx:TSLA'}]},[]],'flx'))
 })

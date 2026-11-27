@@ -14,6 +14,11 @@ export function binanceCandle(k,coin,period){
  const row=Array.isArray(k)?{t:k[0],o:k[1],h:k[2],l:k[3],c:k[4],v:k[5],T:k[6]}:{t:k.t,o:k.o,h:k.h,l:k.l,c:k.c,v:k.v,T:k.T}
  return {...row,s:coin,i:period,confirmed:Array.isArray(k)?undefined:k.x===true}
 }
+export function binanceTrade(raw,coin){
+ const {kind}=parts(coin),tid=Number(kind==='SPOT'?raw?.id??raw?.t:raw?.a),time=Number(kind==='SPOT'?raw?.time??raw?.T:raw?.T),px=raw?.price??raw?.p,sz=raw?.qty??raw?.q,maker=raw?.m??(kind==='SPOT'?raw?.isBuyerMaker:undefined)
+ if(!Number.isSafeInteger(tid)||tid<0||!Number.isSafeInteger(time)||time<=0||!Number.isFinite(Number(px))||Number(px)<=0||!Number.isFinite(Number(sz))||Number(sz)<=0||typeof maker!=='boolean')return null
+ return {coin,time,tid,px:String(px),sz:String(sz),side:maker?'A':'B'}
+}
 export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now}={}){
  const catalogs=new Map(),pending=new Map(),last=new Map(),sockets=new Map(),queues=new Map(),blocked=new Map(),controllers=new Set()
  let generation=0,active=true,nextId=0
@@ -65,7 +70,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  }
  function drop(kind){
   const item=sockets.get(kind);if(!item)return
-  sockets.delete(kind);clearTimeout(item.timer);clearTimeout(item.flushTimer);item.socket?.close()
+  sockets.delete(kind);clearTimeout(item.timer);clearTimeout(item.flushTimer);clearInterval(item.idleTimer);item.socket?.close()
  }
  function flush(item){
   if(item.socket?.readyState!==1||item.flushTimer)return
@@ -79,35 +84,39 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  function open(kind,item){
   if(!active||sockets.get(kind)!==item||!item.wanted.size)return
   const socket=new Socket(routes[kind].ws);item.socket=socket;item.sent=new Set()
-  socket.onopen=()=>{if(sockets.get(kind)===item&&item.socket===socket)flush(item)}
+  socket.onopen=()=>{if(sockets.get(kind)===item&&item.socket===socket){item.lastData=now();item.onReady?.(kind);clearInterval(item.idleTimer);item.idleTimer=setInterval(()=>{if(item.socket===socket&&now()-item.lastData>90000)socket.close()},30000);flush(item)}}
   socket.onmessage=e=>{if(sockets.get(kind)!==item||item.socket!==socket)return;try{
-   const msg=JSON.parse(e.data),k=(msg.data??msg).k
+   const msg=JSON.parse(e.data),payload=msg.data??msg,k=payload.k
    if(msg.code!==undefined){socket.close();return}
    const stream=k?.s?.toLowerCase()+'@kline_'+k?.i,spec=item.wanted.get(stream)
-   if(spec&&k.s===spec.symbol&&k.i===spec.period){item.attempt=0;item.onCandle(binanceCandle(k,spec.coin,spec.period))}
+   if(spec&&k.s===spec.symbol&&k.i===spec.period){item.attempt=0;item.lastData=now();item.onCandle(binanceCandle(k,spec.coin,spec.period))}
+   const tradeSpec=item.wanted.get(payload.s?.toLowerCase()+'@'+(kind==='SPOT'?'trade':'aggTrade'))
+   if(tradeSpec&&payload.s===tradeSpec.symbol&&payload.e===(kind==='SPOT'?'trade':'aggTrade')){const trade=binanceTrade(payload,tradeSpec.coin);if(trade){item.attempt=0;item.lastData=now();item.onTrade?.(trade)}}
   }catch{}}
   socket.onclose=()=>{if(sockets.get(kind)!==item||item.socket!==socket)return
-   clearTimeout(item.flushTimer);item.flushTimer=null;item.socket=null
+   clearTimeout(item.flushTimer);clearInterval(item.idleTimer);item.idleTimer=null;item.flushTimer=null;item.socket=null;item.onDisconnect?.(kind)
    if(active&&item.wanted.size)item.timer=setTimeout(()=>{item.timer=null;open(kind,item)},Math.min(30000,1000*2**Math.min(item.attempt++,5))+Math.random()*500)
   }
   socket.onerror=()=>socket.close()
  }
- function sync(specs,onCandle){
+ function sync(specs,onCandle,tradeCoins=[],onTrade=null,onDisconnect=null,onReady=null){
   if(!active)return
   const groups=new Map()
   for(const spec of specs){if(!isBinance(spec.coin)||!Object.hasOwn(intervals,spec.period))continue
    const {kind,symbol}=parts(spec.coin),group=groups.get(kind)??new Map();groups.set(kind,group)
    if(group.size<1024)group.set(symbol.toLowerCase()+'@kline_'+spec.period,{...spec,symbol})
   }
+  for(const coin of tradeCoins){if(!isBinance(coin))continue;const {kind,symbol}=parts(coin),group=groups.get(kind)??new Map();groups.set(kind,group);if(group.size<1024)group.set(symbol.toLowerCase()+'@'+(kind==='SPOT'?'trade':'aggTrade'),{coin,symbol})}
   for(const kind of sockets.keys())if(!groups.has(kind))drop(kind)
   for(const [kind,wanted] of groups){
    let item=sockets.get(kind)
-   if(!item){item={wanted,onCandle,attempt:0,timer:null,flushTimer:null,socket:null,sent:new Set()};sockets.set(kind,item);open(kind,item)}
-   else {item.wanted=wanted;item.onCandle=onCandle;flush(item)}
+   if(!item){item={wanted,onCandle,onTrade,onDisconnect,onReady,attempt:0,timer:null,flushTimer:null,socket:null,sent:new Set()};sockets.set(kind,item);open(kind,item)}
+   else {item.wanted=wanted;item.onCandle=onCandle;item.onTrade=onTrade;item.onDisconnect=onDisconnect;item.onReady=onReady;flush(item)}
   }
  }
+ async function recentTrades(coin){const {kind,symbol,rest}=parts(coin),path=kind==='SPOT'?'trades':'aggTrades';const params=new URLSearchParams({symbol,limit:'1000'});const raw=await queued(kind,`${rest}/${path}?${params}`);if(!Array.isArray(raw))throw Error('invalid_binance_trades');return raw.map(row=>binanceTrade(row,coin)).filter(Boolean)}
  function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear()}
  function resume(){active=true}
  function close(){pause()}
- return {request,catalog,sync,close,pause,resume}
+ return {request,catalog,recentTrades,sync,close,pause,resume}
 }

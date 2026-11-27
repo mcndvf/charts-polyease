@@ -76,7 +76,7 @@ export function initResearch(app) {
     status('backtest-status', '')
     calculated = current && replaySeries(current)
     const metadata = current.metadata
-    const source = metadata.source === 'file' ? uiText('本地文件 · 市场由文件声明') : uiText('Hyperliquid 浏览器直连')
+    const source = metadata.source === 'file' ? uiText('本地文件 · 市场由文件声明') : metadata.market.venue==='Binance'?'Binance · '+uiText('浏览器直接连接交易所'):uiText('Hyperliquid 浏览器直连')
     $('snapshot-meta').textContent = [
       metadata.market.id, metadata.period, source, uiFormat`捕获 ${utc(metadata.capturedAt)}`,
       uiFormat`范围 ${utc(metadata.firstOpen)} 至 ${utc(metadata.lastClose)}`,

@@ -32,6 +32,11 @@ export function readCatalog(raw,dex=''){
  if(!Array.isArray(m?.universe)||ctx&&(!Array.isArray(ctx)||ctx.length!==m.universe.length))throw Error('invalid market catalog')
  return m.universe.flatMap((x,i)=>!x.isDelisted&&typeof x.name==='string'&&marketDex(x.name)===dex?[describeMarket(x.name,ctx?.[i])]:[])
 }
+// A valid HIP-3 response may contain no active markets. Reject malformed or
+// foreign-namespace entries rather than masking actual catalog failures.
+export function isEmptyHip3Catalog(raw,dex){
+ return typeof dex==='string'&&dex!==''&&dex!=='spot'&&Array.isArray(raw)&&Array.isArray(raw[0]?.universe)&&Array.isArray(raw[1])&&raw[0].universe.length===raw[1].length&&raw[0].universe.every(x=>x?.isDelisted===true&&typeof x.name==='string'&&marketDex(x.name)===dex)
+}
 // Spot universe names are exchange routing IDs, not display tickers.
 export function readSpotCatalog(raw){
  const [meta,ctx]=Array.isArray(raw)?raw:[]
