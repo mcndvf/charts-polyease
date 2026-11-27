@@ -1,4 +1,5 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
+import {telegramRuleMessage} from './telegram-message.mjs'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const validChat=s=>typeof s==='string'&&/^[1-9][0-9]{0,18}$/.test(s)
 const userName=s=>typeof s==='string'&&/^[A-Za-z0-9_]{1,32}$/.test(s)?s:null
@@ -26,6 +27,7 @@ export function attachChartsTelegram(db){
    db.exec('COMMIT')
   }catch(e){db.exec('ROLLBACK');throw e}
  }
+ if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='locale'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN locale TEXT')
  const locale=owner=>db.prepare('SELECT locale FROM charts_tg_locale WHERE owner=?').get(owner)?.locale??'zh-Hans'
  const link=owner=>db.prepare('SELECT * FROM charts_tg_links WHERE owner=?').get(owner)
  const pending=owner=>db.prepare('SELECT status,expires FROM charts_tg_reuse WHERE owner=?').get(owner)
@@ -112,20 +114,21 @@ export function attachChartsTelegram(db){
    db.prepare("UPDATE charts_tg_queue SET status='CANCELED',updated=? WHERE rule_id=? AND status='PENDING'").run(Date.now(),id)
   },
   enqueueRule(id,owner,rule,coin,now){
-   if(link(owner)&&db.prepare('SELECT 1 FROM charts_tg_rules WHERE rule_id=? AND owner=?').get(rule,owner))db.prepare("INSERT OR IGNORE INTO charts_tg_queue VALUES(?,?,?,?,?,'PENDING',?)").run(id,owner,rule,coin,now,now)
+   if(link(owner)&&db.prepare('SELECT 1 FROM charts_tg_rules WHERE rule_id=? AND owner=?').get(rule,owner))db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated) VALUES(?,?,?,?,?,'PENDING',?)").run(id,owner,rule,coin,now,now)
   },
   test(owner,now=Date.now()){
    if(!link(owner)||!bot(now))throw Error('telegram_not_linked')
    if(db.prepare("SELECT 1 FROM charts_tg_queue WHERE owner=? AND rule_id IS NULL AND created>?").get(owner,now-60000))throw Error('test_rate_limited')
-   const id=randomUUID();db.prepare("INSERT INTO charts_tg_queue VALUES(?,?,NULL,NULL,?,'PENDING',?)").run(id,owner,now,now);return id
+   const id=randomUUID();db.prepare("INSERT INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated) VALUES(?,?,NULL,NULL,?,'PENDING',?)").run(id,owner,now,now);return id
   },
   claim(now=Date.now()){return txn(()=>{
    // Telegram has no send idempotency key. Never retry an ambiguous claimed send.
    db.prepare("UPDATE charts_tg_queue SET status='UNKNOWN',updated=? WHERE status='SENDING' AND updated<?").run(now,now-60000)
    db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND created<?").run(now,now-86400000)
    const rows=db.prepare("SELECT q.id,q.owner,q.coin,q.created,q.rule_id,l.chat FROM charts_tg_queue q JOIN charts_tg_links l ON l.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT 1").all()
-   for(const r of rows)db.prepare("UPDATE charts_tg_queue SET status='SENDING',updated=? WHERE id=? AND status='PENDING'").run(now,r.id)
-   return rows.map(r=>({id:r.id,chat:r.chat,coin:r.coin,created:r.created,test:r.rule_id===null,locale:locale(r.owner)}))
+   return rows.map(r=>{const language=locale(r.owner),job={id:r.id,chat:r.chat,coin:r.coin,created:r.created,test:r.rule_id===null,locale:language};
+    if(r.rule_id!==null){const row=db.prepare('SELECT evidence FROM v3_events WHERE id=? AND owner=? AND rule_id=?').get(r.id,r.owner,r.rule_id);if(row)job.message=telegramRuleMessage(JSON.parse(row.evidence),language,r.id,r.coin)}
+    db.prepare("UPDATE charts_tg_queue SET status='SENDING',updated=?,locale=? WHERE id=? AND status='PENDING'").run(now,language,r.id);return job})
   })},
   ack(id,status,now=Date.now()){if(!['SENT','FAILED','UNKNOWN'].includes(status))throw Error('invalid_delivery_status');return db.prepare("UPDATE charts_tg_queue SET status=?,updated=? WHERE id=? AND status='SENDING'").run(status,now,id).changes===1}
  }

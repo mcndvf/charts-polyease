@@ -1,5 +1,6 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "无法同步通知语言，请重试。":["Could not sync notification language. Please try again.","無法同步通知語言，請重試。"],
  "编辑":["Edit","編輯"],
  "创建价格提醒":["Create price alert", "建立價格提醒"],
  "粘贴地址查看":["Paste address to view", "貼上地址查看"],

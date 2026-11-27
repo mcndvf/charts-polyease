@@ -1,5 +1,6 @@
 import {isSpotMarket} from '../../public/market.mjs';
 import {attachChartsTelegram} from './telegram.mjs'
+import {telegramRuleMessage} from './telegram-message.mjs'
 import {randomUUID,createHash} from 'node:crypto';
 import {stabilityFields} from '../../public/v3/stability.mjs';
 import {requiresPerpetual,candleOnly,evaluateRule,transition,periods,drawingOperand,validateExpression} from '../../public/v3/rules.mjs';
@@ -92,7 +93,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
   }
   return true;
  },
- pendingExternal(limit=25){return db.prepare("SELECT event_id AS id,wallet,coin,created,owner FROM v3_external_queue WHERE status='PENDING' ORDER BY created LIMIT ?").all(Math.max(1,Math.min(25,limit))).map(({owner,...event})=>({...event,locale:telegram.locale(owner)}))},
+ pendingExternal(limit=25){return db.prepare("SELECT q.event_id AS id,q.wallet,q.coin,q.created,q.owner,e.evidence FROM v3_external_queue q LEFT JOIN v3_events e ON e.id=q.event_id AND e.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT ?").all(Math.max(1,Math.min(25,limit))).map(({owner,evidence,...event})=>{const locale=telegram.locale(owner);return {...event,locale,...(evidence?{message:telegramRuleMessage(JSON.parse(evidence),locale,event.id,event.coin)}:{})}})},
  ackExternal(id,status,receipt,now=Date.now()){
   if(!['ACCEPTED','UNLINKED','DECLINED','EXPIRED'].includes(status)||typeof id!=='string'||(status==='ACCEPTED'?!/^[0-9a-f-]{36}$/.test(receipt??''):receipt!==null))throw Error('invalid_receipt');
   return db.prepare("UPDATE v3_external_queue SET status=?,receipt=?,updated=? WHERE event_id=? AND status='PENDING'").run(status,receipt,now,id).changes===1;

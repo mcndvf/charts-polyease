@@ -17,7 +17,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=ux-p0-1'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=tg-1'
  const data=(await import(url)).default
  localized.set(language,data)
 }
@@ -66,6 +66,7 @@ export async function saveNotificationLocale(value,binding){
  if(!res.ok)throw Error('notification_language_unavailable')
  return true
 }
+export function notificationLocaleError(language=locale){return translate('无法同步通知语言，请重试。',language)}
 export function initLocaleUI({showMenu=true}={}){
  if(typeof document==='undefined'||document.querySelector('#site-language'))return
  document.documentElement.lang=locale
@@ -103,8 +104,9 @@ export function initLocaleUI({showMenu=true}={}){
   if(value===locale){const mark=document.createElement('span');mark.textContent='✓';mark.setAttribute('aria-hidden','true');item.append(mark)}
   item.onclick=async()=>{close(true);if(value===locale)return
    if(!confirm(t('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？')))return
-   try{localStorage.setItem(localeKey,value)}catch{return}
-   try{await saveNotificationLocale(value)}catch{/* Retry when the account/alert page opens. */}
+   toggle.disabled=true
+   try{await saveNotificationLocale(value)}catch{alert(notificationLocaleError(locale));toggle.disabled=false;return}
+   try{localStorage.setItem(localeKey,value)}catch{toggle.disabled=false;return}
    location.reload()
   }
   menu.append(item)
