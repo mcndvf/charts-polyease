@@ -40,6 +40,7 @@ const routes = new Map([
 const publicFiles = [
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
+  'public-market-worker.js', 'public-market-ws.mjs', 'wallet-event-ws.mjs', 'ai/task-router.mjs', 'v3/ai-draft.mjs',
   'app.js', 'deeplink.mjs', 'trade-ledger.mjs', 'hl-account.mjs', 'trade-journal.mjs', 'hl-exchange.mjs', 'exchange-session.mjs', 'exchange.bundle.mjs', 'fill-archive.mjs', 'account-hub.mjs', 'quick-trade.mjs', 'pm-related.mjs', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'indicator-usage.mjs', 'usage-transport.mjs', 'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
@@ -57,7 +58,7 @@ files.set('/account/', new URL('./index.html', import.meta.url))
 files.set('/account/app.mjs', new URL('./app.mjs', import.meta.url))
 files.set('/account/wallet.mjs', new URL('./wallet.mjs', import.meta.url))
 
-function limiter(windowMs, cap) {
+export function limiter(windowMs, cap) {
   const counts = new Map()
   let until
   return (key, limit, now) => {
@@ -124,8 +125,11 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const store = openStore(database,{allowProvisional:realtimeAvailable,allowPine:realtimeAvailable})
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
   const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now,allowPine:realtimeAvailable}:{marketFetcher}):null
-  const apiLimit = limiter(60_000, 4096)
-  const authLimit = limiter(15 * 60_000, 4096)
+  // Separate IP and account budgets: the number of active account keys must not consume IP slots.
+  // Bound each map for abuse protection, with capacity above the 10k-user design target.
+  const apiIpLimit = limiter(60_000, 65536)
+  const apiAccountLimit = limiter(60_000, 65536)
+  const authLimit = limiter(15 * 60_000, 65536)
   let hashing = 0
   const cookie = (value, age) =>
     `${cookieName}=${value}; Path=${apiPath}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
@@ -264,7 +268,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if (!['127.0.0.1','::ffff:127.0.0.1','::1'].includes(ip) || typeof supplied !== 'string' || !isIP(supplied)) return failure(res,403,'invalid_proxy')
       ip = supplied
     }
-    if (!apiLimit('ip:' + ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
+    if (!apiIpLimit(ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
     if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration,googleEnabled:google.enabled,walletConnectProjectId:/^[a-f0-9]{32}$/i.test(walletConnectProjectId)?walletConnectProjectId:null})
     if(route==='google-start'||route==='google-callback'){
       res.setHeader('Referrer-Policy','no-referrer')
@@ -288,7 +292,14 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     const token = sessionToken(req, cookieName)
     const account = token && store.session(hash(token), now())
     if(route==='indicator-usage'){const body=await readJSON(req,16384);if(!validUsage(body))return failure(res,400,'invalid_indicator_usage');store.indicatorUsage.record(body,account?.id??null,now());return respond(res,200,{ok:true})}
-    if(route==='growth-event'){const b=await readJSON(req,1024);const ctx=growthContext({visitor:b?.visitor,device:b?.device});if(!keys(b,['visitor','device','event'])||!ctx||!browserEvents.has(b.event))return failure(res,400,'invalid_growth_event');if(accountEvents.has(b.event)&&(!account?.address||req.headers['x-charts-session']!==bindingFor(token)))return failure(res,403,'session_changed');store.growth.record(ctx,b.event,account?.id??null,now());return respond(res,200,{ok:true})}
+    if(route==='growth-event'){
+      const b=await readJSON(req,4096),ctx=growthContext({visitor:b?.visitor,device:b?.device});
+      const events=keys(b,['visitor','device','event'])?[b.event]:keys(b,['visitor','device','events'])?b.events:null;
+      if(!ctx||!Array.isArray(events)||!events.length||events.length>32||events.some(event=>!browserEvents.has(event)))return failure(res,400,'invalid_growth_event');
+      if(events.some(event=>accountEvents.has(event))&&(!account?.address||req.headers['x-charts-session']!==bindingFor(token)))return failure(res,403,'session_changed');
+      const at=now();for(const event of new Set(events))store.growth.record(ctx,event,account?.id??null,at);
+      return respond(res,200,{ok:true})
+    }
     if (route === 'related-market') {
       if(!routeArg||!Object.hasOwn(RELATED_QUERIES,routeArg))return respond(res,200,{market:null})
       return respond(res,200,{market:await relatedMarkets.get(routeArg)})
@@ -302,7 +313,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       res.writeHead(303, {'Location':destination,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end()
     }
     if (!account) return failure(res, 401, 'sign_in_required')
-    if (!apiLimit('account:' + account.id, 60, now())) return failure(res, 429, 'rate_limited')
+    if (!apiAccountLimit(account.id, 60, now())) return failure(res, 429, 'rate_limited')
     const binding = bindingFor(token)
     if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:account.auth_method==='google'?'google':'wallet',...(account.google_subject?{googleLinked:true}:{})}:account.google_subject?{authType:'google'}:{}),binding})
     // Bind an open page to its session, even if another tab changes the cookie.

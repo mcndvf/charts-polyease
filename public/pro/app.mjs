@@ -1,6 +1,7 @@
 import {mountMarketPicker,typeLabel,entryLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
 import {marketTransport} from '../market-transport.mjs';
+import {openPublicMarketSocket} from '../public-market-ws.mjs';
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {
@@ -84,7 +85,7 @@ async function connect() {
   if(resolvingTransport||!market.value)return;resolvingTransport=true;
   let socket;
   try {
-    const transport=await marketTransport();socket = new WebSocket(transport.ws);
+    const transport=await marketTransport();socket = openPublicMarketSocket(transport.ws);
   } catch {
     connectionError = true;
     connectionNote = uiText('The browser could not open the market socket.');

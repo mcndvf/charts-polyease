@@ -20,6 +20,7 @@ import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
+import {openPublicMarketSocket} from './public-market-ws.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
 import {runInWorker} from './pine/client.mjs'
@@ -383,11 +384,11 @@ function notice(message, error = false) {
   $('status').classList.toggle('error', error)
 }
 
-async function api(body, bypass=false,priority=false) {
+async function api(body, bypass=false,priority=false,chartHistory=false) {
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-  },fetch,{bypass,priority})
+  },fetch,{bypass,priority,chartHistory})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');throw e}
   const raw=await response.json()
   if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(response),enumerable:false})
@@ -1552,7 +1553,7 @@ async function getHistory(spec, force = false, repair = false) {
   feed.request = api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: now - requestCount * intervals[spec.period], endTime: now },
-  },repair||(force&&feed.rows.length>0)).then(raw => {
+  },repair||(force&&feed.rows.length>0),false,true).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
@@ -1766,7 +1767,7 @@ function receiveCandle(raw) {
 
 let sharedReconnectAttempts=0
 function openSocket() {
-  const stream = new WebSocket(WS)
+  const stream = openPublicMarketSocket(WS)
   socket = stream;wsLastMessage=wsOpenedAt=wsLastData=0
   clearTimeout(wsConnectTimer);wsConnectTimer=setTimeout(()=>{if(socket===stream&&stream.readyState!==1)stream.close()},6000)
   sharedWatchKey=null

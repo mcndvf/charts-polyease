@@ -1,5 +1,6 @@
 import {containingIndex} from './market.mjs'
 import {DIRECT_INFO,infoFetch} from './market-transport.mjs'
+import {browserWalletEvents} from './wallet-event-ws.mjs'
 const address=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/i.test(x)?x.toLowerCase():null
 const num=x=>(typeof x==='number'||typeof x==='string'&&x.trim()!=='')?Number(x):NaN
 export function walletAccounts(master,raw){
@@ -38,9 +39,16 @@ export function groupWalletFills(rows,interval,coin,fills,range={from:0,to:rows.
 // Hyperliquid only exposes the newest 10,000 fills per address. `archive` is an optional, opt-in browser-local store
 // ({load(address)->fills[], save(address,fills)}) that keeps what this browser has already seen, so history survives beyond that window.
 export const FILL_WINDOW=10000
-export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=30000,discoveryMs=300000,weightLimit=480,archive=null,archiveLimit=50000}={}){
+export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=30000,discoveryMs=300000,weightLimit=480,archive=null,archiveLimit=50000,eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0
  let byCoin=new Map(),version=0
+ const events=eventFactory?.({channels:['userFills'],onDisconnect:()=>schedule(0),onEvent:(addr,channel,data)=>{
+  const a=accounts.get(addr);if(!a||channel!=='userFills')return
+  let changed=false
+  for(const raw of data.fills){const f=normalizeWalletFill(a,raw);if(f&&f.time<=now()+5000){const prior=a.fills.get(f.key);if(!prior){a.fills.set(f.key,f);changed=true}}}
+  if(changed){trim(a);publish();if(archive&&a.archiveLoaded)void persist(a)}
+ }})
+ const syncInterval=a=>events?.healthy(a.address,'userFills',Infinity)?Math.max(60000,pollMs):pollMs
  function publish(){
   byCoin=new Map()
   for(const a of accounts.values())for(const f of a.fills.values()){const list=byCoin.get(f.coin)??[];list.push(f);byCoin.set(f.coin,list)}
@@ -93,10 +101,10 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
      if(gen!==epoch)return
      const found=walletAccounts(master,raw),next=new Map()
      for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?{...prior,...a,fills:new Map([...prior.fills].map(([k,f])=>[k,{...f,name:a.name}]))}:{...a,fills:new Map(),at:0,retry:0,error:false,partial:false,backfillEnd:undefined,complete:false,archived:0,archiveLoaded:false})}
-     accounts=next;catalogAt=now();catalogError=false;publish()
+     accounts=next;events?.setAddresses([...accounts.keys()]);catalogAt=now();catalogError=false;publish()
     }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;catalogError=true;catalogAt=now()-discoveryMs+pollMs;publish()}
    }
-   const due=[...accounts.values()].filter(a=>now()>=a.retry&&(!a.at||now()-a.at>=pollMs)).sort((a,b)=>a.at-b.at)
+   const due=[...accounts.values()].filter(a=>now()>=a.retry&&(!a.at||now()-a.at>=syncInterval(a))).sort((a,b)=>a.at-b.at)
    for(const a of due){
     if(gen!==epoch)return
     const t=now(),q=a.at?{type:'userFillsByTime',user:a.address,startTime:Math.max(0,a.at-60000),endTime:t,aggregateByTime:false}:{type:'userFills',user:a.address,aggregateByTime:false}
@@ -113,7 +121,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
     }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;a.error=true;a.retry=now()+pollMs;publish();if(e.message==='rate_limited')break}
    }
    for(const a of accounts.values())if(a.backfillEnd!==undefined){try{await backfill(a,signal,gen)}catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'||e.message==='rate_limited')throw e;a.error=true;a.retry=now()+pollMs;publish()}}
-   schedule([...accounts.values()].some(a=>a.backfillEnd!==undefined)?400:pollMs)
+   schedule([...accounts.values()].some(a=>a.backfillEnd!==undefined)?400:Math.min(pollMs,5000))
   }catch(e){if(gen===epoch)schedule(5000)}
   finally{running=false;if(gen!==epoch&&master)schedule(0)}
  }
@@ -121,7 +129,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   next=address(next);if(next===master)return
   ++epoch;clearTimeout(timer);controller?.abort();master=next;accounts=new Map();catalogAt=0;catalogError=false
   if(master)accounts.set(master,{address:master,name:null,fills:new Map(),at:0,retry:0,error:false,partial:false,backfillEnd:undefined,complete:false,archived:0,archiveLoaded:false})
-  publish()
+  events?.setAddresses(master?[master]:[]);publish()
   if(master){controller=new AbortController();schedule(0)}
  }
  return {setWallet,close:()=>setWallet(null),get active(){return !!master},get version(){return version},fills:coin=>byCoin.get(coin)??[],markets:()=>[...byCoin].map(([coin,fills])=>({coin,count:fills.length,latest:fills.at(-1)?.time??0})).sort((a,b)=>b.latest-a.latest||a.coin.localeCompare(b.coin)),total:()=>[...accounts.values()].reduce((n,a)=>n+a.fills.size,0),all:()=>[...accounts.values()].flatMap(a=>[...a.fills.values()]),coverage:()=>[...accounts.values()].map(a=>({address:a.address,name:a.name,count:a.fills.size,from:a.fills.size?Math.min(...[...a.fills.values()].map(f=>f.time)):null,complete:a.complete,partial:a.partial,archived:a.archived,loading:a.backfillEnd!==undefined,syncedAt:a.at||null,error:a.error})),oldestFill:address=>{const a=accounts.get(address);return a?.fills.size?Math.min(...[...a.fills.values()].map(f=>f.time)):null},status:()=>({accounts:accounts.size,ready:[...accounts.values()].filter(a=>a.at&&!a.error).length,discoveryPending:!!master&&!catalogAt,catalogError,partial:[...accounts.values()].some(a=>a.partial),errors:[...accounts.values()].filter(a=>a.error).length})}

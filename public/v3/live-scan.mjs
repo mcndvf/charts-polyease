@@ -1,4 +1,5 @@
 import {marketTransport,WS_ENDPOINTS} from '../market-transport.mjs';
+import {openPublicMarketSocket} from '../public-market-ws.mjs';
 import {requiredPeriods} from './market-data.mjs';
 export function scanSubscriptions(entries,rule){
  const map=new Map();
@@ -21,7 +22,7 @@ export function startLiveScan(session,entries,rule,{WebSocketImpl=globalThis.Web
  }
  function open(url){
   if(closed)return;
-  const ws=new WebSocketImpl(url),acks=new Set();socket=ws;onState('connecting');connectTimer=setTimeout(()=>{if(socket===ws&&ws.readyState!==1)ws.close()},6000);
+  const ws=WebSocketImpl===globalThis.WebSocket?openPublicMarketSocket(url):new WebSocketImpl(url),acks=new Set();socket=ws;onState('connecting');connectTimer=setTimeout(()=>{if(socket===ws&&ws.readyState!==1)ws.close()},6000);
   ws.addEventListener('open',()=>{
    if(closed||socket!==ws)return;
    clearTimeout(connectTimer);lastMessage=Date.now();

@@ -1,3 +1,4 @@
+import {explicitStudyOperation} from './task-router.mjs';
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {comprehensiveReport} from './report.mjs';
@@ -33,7 +34,7 @@ $('study-export').onclick=()=>{if(!studyResult||!study)return;const url=URL.crea
 
 for(const c of CURRENCIES)$('currency').add(new Option(c,c));
 $('source').onchange=()=>{const crypto=$('source').value==='crypto',local=$('source').value==='local';$('ecb-currency').hidden=crypto||local;$('crypto-coin').hidden=$('crypto-period').hidden=!crypto;$('local-study').hidden=!local;studyResult=null;$('study-table').replaceChildren();$('study-export').disabled=true;$('result').textContent='';$('meta').textContent='';$('status').textContent='';};
-$('plan').onclick=async()=>{$('plan').disabled=true;$('op').value='';$('plan-status').textContent=uiText('AI 规划中…');try{const r=await fetch('/gateway/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(uiText('AI 暂不可用 HTTP ')+r.status);const p=await r.json();if([...OPERATIONS,...STUDY_OPERATIONS].includes(p.op))$('op').value=p.op;$('plan-status').textContent=(p.planner==='explicit-task-router'?uiText('明确任务词路由'):p.model)+' · '+(p.op==='unknown'?uiText('无法识别；可手动选择'):uiText('请核对查询类型，再确认执行'))}catch(e){$('plan-status').textContent=e.message}finally{$('plan').disabled=false}};
+$('plan').onclick=async()=>{$('plan').disabled=true;$('op').value='';$('plan-status').textContent=uiText('AI 规划中…');try{const question=$('question').value,explicit=question.length<=200&&new TextEncoder().encode(question).length<=600?explicitStudyOperation(question):null;let p;if(explicit)p={op:explicit,planner:'explicit-task-router'};else{const r=await fetch('/gateway/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(uiText('AI 暂不可用 HTTP ')+r.status);p=await r.json();}if([...OPERATIONS,...STUDY_OPERATIONS].includes(p.op))$('op').value=p.op;$('plan-status').textContent=(p.planner==='explicit-task-router'?uiText('明确任务词路由'):p.model)+' · '+(p.op==='unknown'?uiText('无法识别；可手动选择'):uiText('请核对查询类型，再确认执行'))}catch(e){$('plan-status').textContent=e.message}finally{$('plan').disabled=false}};
 $('execute').onclick=async()=>{const op=$('op').value,c=$('currency').value,n=$('window').valueAsNumber;$('execute').disabled=true;$('study-table').replaceChildren();$('result').textContent='';$('meta').textContent='';$('status').textContent=uiText('查询中…');try{
  if($('source').value==='local'){
   studyResult=null;$('study-export').disabled=true;

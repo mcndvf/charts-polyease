@@ -10,8 +10,35 @@ export const gt=k=>baseLocale(locale)==='en'?(copy[k]?translateEnglish(copy[k][0
 let visitor=null
 try{visitor=localStorage.getItem('charts.growth.visitor');if(!/^[a-f0-9]{32}$/.test(visitor??'')){visitor=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');localStorage.setItem('charts.growth.visitor',visitor)}}catch{visitor=null}
 export const growthContext=()=>visitor?{visitor,device:matchMedia('(pointer: coarse)').matches||innerWidth<=760?'mobile':'desktop'}:null
-const sent=new Set()
-export function recordGrowth(event,session){const ctx=growthContext();if(!ctx)return;const key=event+':'+(session?.binding??'guest')+':'+ctx.device+':'+new Date().toISOString().slice(0,10);if(sent.has(key))return;sent.add(key);void fetch('/account/api/growth-event',{method:'POST',headers:{'Content-Type':'application/json',...(session?.binding?{'X-Charts-Session':session.binding}:{})},body:JSON.stringify({...ctx,event}),keepalive:true,signal:AbortSignal.timeout(5000)}).then(r=>{if(!r.ok)sent.delete(key)}).catch(()=>sent.delete(key))}
+const sent=new Set(),pendingGrowth=new Map()
+let growthTimer=null
+// Keep account-bound and guest events in separate batches. Flush at page exit;
+// a failed request does not permanently suppress a later observation.
+function flushGrowth(){
+ clearTimeout(growthTimer);growthTimer=null
+ for(const [group,batch] of pendingGrowth){
+  pendingGrowth.delete(group)
+  for(let i=0;i<batch.rows.length;i+=32){
+   const rows=batch.rows.slice(i,i+32)
+   const body={...batch.ctx,events:rows.map(x=>x.event)}
+   void fetch('/account/api/growth-event',{method:'POST',headers:{'Content-Type':'application/json',...(batch.binding?{'X-Charts-Session':batch.binding}:{})},body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(5000)}).then(r=>{if(!r.ok)for(const x of rows)sent.delete(x.key)}).catch(()=>{for(const x of rows)sent.delete(x.key)})
+  }
+ }
+}
+if(typeof window!=='undefined')window.addEventListener('pagehide',flushGrowth)
+export function recordGrowth(event,session){
+ const ctx=growthContext();if(!ctx)return
+ const binding=session?.binding??null,day=new Date().toISOString().slice(0,10),group=JSON.stringify([binding,ctx.visitor,ctx.device,day]),key=group+':'+event
+ if(sent.has(key))return
+ sent.add(key)
+ // Authenticated events are sent immediately to avoid crossing a wallet/login change.
+ // Guest-only events share a short batch; existing server deduplication is authoritative.
+ if(binding){flushGrowth();pendingGrowth.set(group,{ctx,binding,rows:[{key,event}]});flushGrowth();return}
+ let batch=pendingGrowth.get(group);if(!batch)pendingGrowth.set(group,batch={ctx,binding,rows:[]})
+ batch.rows.push({key,event})
+ if(batch.rows.length>=32)flushGrowth()
+ else if(growthTimer===null)growthTimer=setTimeout(flushGrowth,250)
+}
 export function walletBenefits(host){const wrap=document.createElement('div');wrap.className='wallet-benefits';const title=document.createElement('strong');title.textContent=gt('开启你的专属交易工作台');wrap.append(title);const preview=document.createElement('div');preview.className='wallet-benefit-preview';preview.setAttribute('aria-label',gt('买卖标记示例，不是你的真实成交'));const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 240 60');svg.setAttribute('aria-hidden','true');for(const [i,y] of [42,38,44,29,32,23,27,16,19,11].entries()){const line=document.createElementNS(ns,'line');line.setAttribute('x1',String(14+i*23));line.setAttribute('x2',String(14+i*23));line.setAttribute('y1',String(y-5));line.setAttribute('y2',String(y+12));line.setAttribute('stroke',i%3?'#18a58b':'#df6670');svg.append(line);const bar=document.createElementNS(ns,'rect');for(const [k,v] of Object.entries({x:10+i*23,y,width:8,height:9,rx:1,fill:i%3?'#18a58b':'#df6670'}))bar.setAttribute(k,String(v));svg.append(bar)}for(const [x,y,c,fill] of [[37,56,'B','#18a58b'],[198,10,'S','#df6670']]){const r=document.createElementNS(ns,'text');r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('font-size','12');r.setAttribute('font-weight','700');r.setAttribute('fill',fill);r.textContent=c;svg.append(r)}const caption=document.createElement('small');caption.textContent=gt('买卖标记示例，不是你的真实成交');preview.append(svg,caption);wrap.append(preview);for(const k of ['真实买卖记录（主账户及子账户）','云端工作区同步','全天候智能提醒（需配置）','符合条件可享 Hyperliquid 手续费 4% 优惠']){const p=document.createElement('p');p.textContent='✓ '+gt(k);wrap.append(p)}host.append(wrap)}
 export function tradeSummary({active,status,marketCount=0,total=0}={}){if(!active)return gt('在图表上查看自己的真实买卖点');if(!status||status.discoveryPending||(!status.ready&&!status.errors&&!status.catalogError))return gt('正在同步个人成交…');if(status.errors||status.catalogError||status.ready<status.accounts)return gt('部分成交数据尚未同步，请稍后查看。');const msg=marketCount?gt('当前市场近期成交')+' · '+marketCount:total?gt('已同步近期成交，当前币种暂无成交。'):gt('已同步，当前钱包暂无近期成交。');return msg+(status.partial?' · '+gt('部分历史范围有限'):'')}
 const stateKeys={eligible:'可尝试领取，最终以官方绑定结果为准。',bound:'已确认 CHATS 推荐关系',existing:'已有其他推荐人，不会覆盖。',ineligible:'此账户暂不支持绑定。',uncertain:'需在官方页面确认资格。',inactive:'尚未激活，可通过官方邀请页开始。',unknown:'暂时无法核实，可重新检查。'}

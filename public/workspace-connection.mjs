@@ -5,7 +5,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 // account API. The home page only combines the entry points.
 export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
- let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null
+ let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0
  const request=async(path,method='GET',data,expected=session)=>{
   const headers={...(expected?.binding?{'X-Charts-Session':expected.binding}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})}
   const r=await fetch('/account/api/'+path,{method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
@@ -62,8 +62,9 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   })().catch(()=>{}).finally(()=>{loadingWallets=null;if(dialog.open)paint()})
   return loadingWallets
  }
- function restore(){
+ function restore({force=false}={}){
   if(busy)return
+  if(!force&&!session&&checked&&Date.now()-lastGuestCheck<5000)return restoreJob
   if(!restoreJob)restoreJob=restoreSession().finally(()=>{restoreJob=null})
   return restoreJob
  }
@@ -96,7 +97,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
      }
    }
    if(generation===epoch&&session===expected){onSession(expected?.address??null);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
-  }catch(e){if(generation===epoch&&e.status===401){checked=true;setSession(null)}}
+  }catch(e){if(generation===epoch&&e.status===401){checked=true;lastGuestCheck=Date.now();setSession(null)}}
   if(dialog.open)paint()
  }
  const errorText=e=>e?.message==='wallet_already_linked'?gt('此钱包已属于其他账户，不能自动合并。'):e?.code===4001?t('已取消钱包签名。'):e?.message==='wallet_account_changed'?t('钱包账户已切换，请重新登录。'):t('钱包登录失败，请重试。')
@@ -167,13 +168,13 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(dialog.open){dialog.close();return}
   if(!session?.address)recordGrowth('click',session);paint();dialog.showModal()
   if((!session||session.authType==='google'&&!session.address)&&!config)void loadWallets()
-  if(!checked&&!busy)void restore()
+  if(!session&&!busy)void restore({force:true})
  }
  document.getElementById('connection-close').onclick=()=>dialog.close()
  setSession(null)
  const returnURL=new URL(location.href);if(returnURL.searchParams.get('google_login')==='failed'){returnURL.searchParams.delete('google_login');history.replaceState(null,'',returnURL);notice(t('Google 登录失败或已取消，请重试。'),true)}
  void restore()
- addEventListener('pageshow',e=>{if(e.persisted)void restore()})
+ addEventListener('pageshow',e=>{if(e.persisted)void restore({force:true})})
  addEventListener('focus',()=>{void restore()})
  async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider&&session===s?{provider,address:s.address}:null}
  return {update(){if(dialog.open&&!busy)paint()},updateTrade,signer}

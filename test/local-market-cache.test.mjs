@@ -46,3 +46,25 @@ test('canceling one local waiter does not cancel another, Node consumer stays di
  ctrl.abort();await assert.rejects(a);assert.deepEqual(await (await b).json(),[row()]);assert.equal(calls,1)
  assert.deepEqual(await marketTransport(),{mode:'direct',info:DIRECT_INFO,ws:DIRECT_WS})
 })
+
+test('chart moving history reuses contiguous closed prefix and fetches a fresh overlap only',async()=>{
+ let t=base+1000;const calls=[]
+ const cache=createLocalMarketCache({now:()=>t})
+ const fetcher=async(_,o)=>{const q=JSON.parse(o.body).req;calls.push(q);const lo=Math.floor(q.startTime/minute)*minute,hi=Math.floor(q.endTime/minute)*minute;return Response.json(Array.from({length:(hi-lo)/minute+1},(_,i)=>({...row(),t:lo+i*minute,T:lo+(i+1)*minute-1})))}
+ const first=await cache.request(DIRECT_INFO,candle('BTC',t,t-500*minute),fetcher,{chartHistory:true})
+ assert.equal((await first.json()).length,501)
+ t+=2*minute
+ const next=await cache.request(DIRECT_INFO,candle('BTC',t,t-500*minute),fetcher,{chartHistory:true})
+ const data=await next.json();assert.equal(data.length,501);assert.equal(calls.length,2)
+ assert.ok(calls[1].endTime-calls[1].startTime<10*minute);assert.equal(data[0]._marketObservedAt,base+1000)
+ assert.equal(data.at(-1).t,base+2*minute);assert.equal(sourceObservedAt(next,t),t)
+})
+
+test('chart prefix expiry forces a fresh full read and evidence does not reuse merged chart rows',async()=>{
+ let t=base+1000;const calls=[],cache=createLocalMarketCache({now:()=>t})
+ const fetcher=async(_,o)=>{const q=JSON.parse(o.body).req;calls.push(q);const lo=Math.floor(q.startTime/minute)*minute,hi=Math.floor(q.endTime/minute)*minute;return Response.json(Array.from({length:(hi-lo)/minute+1},(_,i)=>({...row(),t:lo+i*minute,T:lo+(i+1)*minute-1})))}
+ const get=chartHistory=>cache.request(DIRECT_INFO,candle('BTC',t,t-500*minute),fetcher,{chartHistory})
+ await get(true);t+=30*minute;await get(true);assert.ok(calls.at(-1).endTime-calls.at(-1).startTime<40*minute)
+ const evidence=await (await get(false)).json();assert.equal(evidence[0]._marketObservedAt,undefined);assert.equal(calls.length,3)
+ t+=31*minute;await get(true);assert.equal(calls.at(-1).endTime-calls.at(-1).startTime,500*minute)
+})

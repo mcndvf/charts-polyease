@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createInfoRotator,DIRECT_INFO,BACKUP_INFO} from '../public/market-transport.mjs'
+import {createInfoRotator,createInfoBudget,estimatedInfoWeight,DIRECT_INFO,BACKUP_INFO} from '../public/market-transport.mjs'
 const opts={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allMids'})}
 test('read-only endpoint failover, sticky backup, cooldown and primary recovery',async()=>{
  let now=1000,down=true;const seen=[]
@@ -15,7 +15,7 @@ test('timeouts, 429 cooldown, Retry-After and both endpoints down are bounded',a
  let now=1000,calls=0
  const r=createInfoRotator({now:()=>now,timeoutMs:20,fetcher:async(url,o)=>{calls++;if(url===DIRECT_INFO)return new Response('',{status:429,headers:{'Retry-After':'90'}});return new Promise((_,reject)=>{o.signal.addEventListener('abort',()=>reject(o.signal.reason),{once:true});setTimeout(()=>reject(Error('timeout')),25)})}})
  assert.equal((await r.request(DIRECT_INFO,opts)).status,429)
- assert.equal(calls,2);assert.equal((await r.request(DIRECT_INFO,opts)).status,429);assert.equal(calls,2)
+ assert.equal(calls,1);assert.equal((await r.request(DIRECT_INFO,opts)).status,429);assert.equal(calls,1)
  assert.equal(r.status()[0].until,91000)
 })
 test('invalid response triggers failover, 4xx and writes never replay, cancellation respected',async()=>{
@@ -59,4 +59,28 @@ test('shared background weight budget reserves capacity for user-initiated balan
  assert.equal((await r.request(DIRECT_INFO,query,{priority:true})).status,429)
  assert.equal(calls,4);assert.equal(r.status()[0].failures,0)
  now+=60001;assert.equal((await r.request(DIRECT_INFO,query)).status,200)
+})
+
+test('two browser tabs coordinate rolling admission and refund under the same lock',async()=>{
+ let now=1000,raw=null,tail=Promise.resolve()
+ const storage={getItem:()=>raw,setItem:(_k,v)=>{raw=v}},locks={request:(_k,fn)=>{const p=tail.then(fn);tail=p.catch(()=>{});return p}}
+ const opts={now:()=>now,storage,locks,backgroundLimit:40,tradeLimit:80}
+ const a=createInfoBudget(opts),b=createInfoBudget(opts)
+ const [x,y,z]=await Promise.all([a.reserve(20),b.reserve(20),a.reserve(20)])
+ assert.ok(x.id&&y.id);assert.equal(z.id,undefined)
+ await a.settle(x.id,2);assert.ok((await b.reserve(18)).id)
+ await b.cooldown(now+90000);assert.equal((await a.reserve(2,true)).until,91000)
+ now+=90001;assert.ok((await b.reserve(2)).id)
+})
+test('large response weights are reserved before network concurrency',async()=>{
+ assert.equal(estimatedInfoWeight({type:'perpDexs'}),20)
+ assert.equal(estimatedInfoWeight({type:'userFills'}),120)
+ assert.equal(estimatedInfoWeight({type:'candleSnapshot',req:{interval:'1m',startTime:0,endTime:600*60000}}),31)
+ let calls=0,done
+ const r=createInfoRotator({backgroundLimit:150,tradeLimit:200,fetcher:()=>{calls++;return new Promise(resolve=>done=resolve)}})
+ const q={...opts,body:JSON.stringify({type:'userFills'})}
+ const first=r.request(DIRECT_INFO,q)
+ await new Promise(resolve=>setTimeout(resolve,0))
+ assert.equal((await r.request(DIRECT_INFO,q)).status,429);assert.equal(calls,1)
+ done(Response.json([]));assert.equal((await first).status,200)
 })

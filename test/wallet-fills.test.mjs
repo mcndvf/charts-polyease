@@ -77,3 +77,18 @@ test('an opt-in archive restores fills beyond the API window and is written back
   await until(()=>(stored.get(master)?.length??0)===2)
  }finally{feed.close()}
 })
+
+test('wallet fill stream publishes once, suppresses healthy polling and restores REST on disconnect',async()=>{
+ let clock=start+100000,events,healthy=true,reads=0
+ const feed=createWalletFillFeed({now:()=>clock,pollMs:20,discoveryMs:100000,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>healthy}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);if(q.type==='subAccounts')return Response.json(null)
+  reads++;return Response.json([fill('BTC','B',start,1)])
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.status().ready===1)
+  const data={fills:[fill('BTC','A',start+1000,2)]};events.onEvent(master,'userFills',data);events.onEvent(master,'userFills',data)
+  assert.equal(feed.total(),2);const before=reads;clock+=40;await wait(60);assert.equal(reads,before)
+  healthy=false;events.onDisconnect();await until(()=>reads>before);assert.equal(feed.total(),2)
+  feed.close();events.onEvent(master,'userFills',data);assert.equal(feed.total(),0)
+ }finally{feed.close()}
+})

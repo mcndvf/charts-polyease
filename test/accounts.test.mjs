@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 import test from 'node:test'
 import {privateKeyToAccount} from 'viem/accounts'
 import {generatePrivateKey} from 'viem/accounts'
-import { createAccountsHandler, startAccounts } from '../services/accounts/server.mjs'
+import { createAccountsHandler, startAccounts, limiter } from '../services/accounts/server.mjs'
 import { workspaceJSON, workspaceLimit } from '../public/workspace.mjs'
 
 const password = 'local test password'
@@ -325,6 +325,10 @@ test('Google OAuth verifies state, PKCE, signed identity and isolates account wo
  const wc=await request('wallet-challenge',{method:'POST',body:{address:wallet.address,chainId:137}});const signed=await request('wallet-verify',{method:'POST',body:{message:wc.data.message,signature:await wallet.signMessage({message:wc.data.message}),growth:ctx}});assert.equal(signed.data.googleLinked,true);const walletAuth={cookie:signed.headers['Set-Cookie'].split(';')[0],binding:signed.data.binding};assert.equal((await request('workspace',{auth:walletAuth})).data.revision,1)
  subject='google-test-1';const logged=await begin(),callbackResult=await callback(logged),googleCookie=callbackResult.headers['Set-Cookie'][1].split(';')[0],googleSession=await request('session',{headers:{cookie:googleCookie}});assert.equal(googleSession.data.authType,'google');assert.equal(googleSession.data.address,wallet.address.toLowerCase());assert.equal(googleSession.data.googleLinked,true);assert.equal((await request('workspace',{auth:{cookie:googleCookie,binding:googleSession.data.binding}})).data.revision,1)
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'visit'}})).status,200);assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'wallet_login'}})).status,400);assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'activated'}})).status,403);assert.equal((await request('growth-event',{method:'POST',auth:walletAuth,body:{...ctx,event:'activated'}})).status,200)
+ assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['visit','exposure']}})).status,200)
+ assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['visit','activated']}})).status,403)
+ assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['visit','wallet_login']}})).status,400)
+ assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:Array(33).fill('visit')}})).status,400)
  assert.equal((await request('logout',{method:'POST',auth:second})).status,200)
  assert.equal((await request('session',{auth:second})).status,401)
 })
@@ -427,4 +431,8 @@ test('chart market handoff keeps attribution and related market lookup is valida
   assert.match(h.headers.Location,/^https:\/\/polyease\.app\/markets\/bitcoin-above-60k\?utm_source=charts&utm_content=chart_market#charts_handoff=/)
   assert.equal((await request('trade-handoff?market=bitcoin-above-60k')).headers.Location,'https://polyease.app/markets/bitcoin-above-60k?utm_source=charts&utm_content=chart_market')
   assert.equal((await request('trade-handoff?market=../evil')).status,404)
+})
+
+test('rate limiter admits 10,000 independent keys while preserving individual limits and expiration',()=>{
+ const limit=limiter(60000,65536);for(let i=0;i<10000;i++)assert.equal(limit('user:'+i,1,1000),true);assert.equal(limit('user:0',1,1001),false);assert.equal(limit('user:0',1,61000),true)
 })

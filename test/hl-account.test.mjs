@@ -133,3 +133,27 @@ test('targeted close sync preserves actual partial remainder and ignores respons
   feed.close();release();assert.equal(await pending,false);assert.equal(feed.positions().length,0)
  }finally{feed.close()}
 })
+
+test('fresh validated wallet snapshots reduce polling and stale stream cannot restore a closed position',async()=>{
+ let clock=1800000000000,events,healthy=true,reads=0,closed=false
+ const state=(size,time=clock)=>({...perp,time,assetPositions:size? [{position:{coin:'ETH',szi:String(size)}}]:[]})
+ const feed=createAccountFeed({now:()=>clock,pollMs:20,discoveryMs:100000,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>healthy}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState'){reads++;return Response.json(state(closed?0:1))}
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ const snapshot=(size,time=clock)=>{events.onEvent(master,'allDexsClearinghouseState',{clearinghouseStates:[['',state(size,time)]]});events.onEvent(master,'spotState',{spotState:{balances:[{coin:'USDC',total:'12',hold:'0'}]}})}
+ try{
+  feed.setWallet(master);await until(()=>feed.status().ready===1)
+  clock+=21;snapshot(2);assert.equal(feed.positions('ETH')[0].size,2);assert.equal(feed.accounts()[0].spot[0].total,12)
+  const before=reads;await wait(55);assert.equal(reads,before)
+  clock+=21;closed=true;assert.equal(await feed.refreshPosition({account:master,coin:'ETH',expectedSize:0}),true)
+  snapshot(2,clock-1);snapshot(2,clock);assert.equal(feed.positions('ETH').length,0)
+  healthy=false;clock+=30;events.onDisconnect();await until(()=>reads>before+1)
+  assert.equal(feed.positions('ETH').length,0)
+ }finally{feed.close()}
+})

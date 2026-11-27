@@ -6,13 +6,57 @@ export const BACKUP_INFO='https://api-ui.hyperliquid.xyz/info',BACKUP_WS='wss://
 export const INFO_ENDPOINTS=Object.freeze([DIRECT_INFO,BACKUP_INFO]),WS_ENDPOINTS=Object.freeze([DIRECT_WS,BACKUP_WS])
 // Read-only /info transport: sticky healthy route, bounded attempts, cooldown
 // and automatic recovery. No exchange action or signed payload is replayed.
-// All reads in this tab share a weighted minute budget; reserve headroom for
+// Reads in the same browser profile share a weighted minute budget; reserve headroom for
 // user-initiated trade validation and exchange actions. Hosts may share limits.
 const lightInfo=new Set(['l2Book','allMids','clearinghouseState','orderStatus','spotClearinghouseState','exchangeStatus'])
 const itemWeighted=new Set(['recentTrades','historicalOrders','userFills','userFillsByTime','fundingHistory','userFunding','nonUserFundingUpdates','twapHistory','userTwapSliceFills','userTwapSliceFillsByTime','delegatorHistory','delegatorRewards','validatorStats'])
 const baseWeight=q=>lightInfo.has(q.type)?2:q.type==='userRole'?60:20
-export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100}={}){
- const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0,spent=[]
+// Estimate response-dependent costs before admission. Unused reservations are
+// released on successful responses; failed/ambiguous responses retain the reservation.
+export function estimatedInfoWeight(q){
+ const base=baseWeight(q)
+ if(q.type==='candleSnapshot'){
+  const r=q.req??{},ms=intervals[r.interval]
+  const count=ms&&Number.isFinite(r.startTime)&&Number.isFinite(r.endTime)&&r.endTime>=r.startTime?Math.min(5001,Math.ceil((r.endTime-r.startTime)/ms)+2):5001
+  return base+Math.ceil(count/60)
+ }
+ if(itemWeighted.has(q.type))return base+Math.ceil((['userFunding','fundingHistory','nonUserFundingUpdates'].includes(q.type)?500:2000)/20)
+ return base
+}
+// Web Locks + localStorage coordinate a rolling quota within one browser profile.
+// Only anonymous cost entries are stored, never addresses, requests or payloads.
+// Other devices on the same IP still share the exchange's actual upstream limit.
+export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroundLimit=900,tradeLimit=1100}={}){
+ const key='charts.hl.info.budget.v1';let state={spent:[],until:0},serial=Promise.resolve(),seq=0
+ const owner=Math.random().toString(36).slice(2)
+ function access(fn){
+  const run=()=>{
+   if(storage&&locks)try{
+    const v=JSON.parse(storage.getItem(key)||'null')
+    if(v&&Array.isArray(v.spent)&&Number.isFinite(v.until))state=v
+   }catch{}
+   const t=now();state.spent=state.spent.filter(x=>x&&typeof x.id==='string'&&Number.isFinite(x.weight)&&x.weight>=0&&x.at>t-60000&&x.at<=t)
+   const value=fn(state,t)
+   if(storage&&locks)try{storage.setItem(key,JSON.stringify(state))}catch{}
+   return value
+  }
+  if(locks)return locks.request(key,run)
+  const job=serial.then(run);serial=job.catch(()=>{});return job
+ }
+ return {
+  reserve(weight,priority=false){return access((s,t)=>{
+   if(s.until>t)return {until:s.until}
+   const total=s.spent.reduce((n,x)=>n+x.weight,0),background=s.spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
+   const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
+   if(total+weight>(priority?tradeLimit:tradeLimit-reserve)||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000}
+   const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
+  })},
+  settle(id,weight){return access(s=>{const x=s.spent.find(x=>x.id===id);if(x)x.weight=weight})},
+  cooldown(until){return access(s=>{s.until=Math.max(s.until,until)})}
+ }
+}
+export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100,budget=createInfoBudget({now,backgroundLimit,tradeLimit})}={}){
+ const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0
  const limitedResponse=(until)=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000)))}})
  const fail=(i,status,retryAfter=0)=>{
   const h=health[i];h.failures++;h.status=status
@@ -30,11 +74,9 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
   for(const i of order){
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
-   spent=spent.filter(x=>x.at>now()-60000)
-   const weight=baseWeight(q),total=spent.reduce((n,x)=>n+x.weight,0),background=spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
-   const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
-   if(total+weight>(priority?tradeLimit:tradeLimit-reserve)||!priority&&background+weight>backgroundLimit)return limitedResponse((spent[0]?.at??now())+60000)
-   const debit={at:now(),weight,priority};spent.push(debit)
+   const debit=await budget.reserve(estimatedInfoWeight(q),priority)
+   if(!debit.id)return limitedResponse(debit.until)
+   if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
    const probe=health[i].failures>0;if(probe)probing.add(i)
    try{
     const signal=opts.signal?AbortSignal.any([opts.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)
@@ -42,16 +84,18 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     if(r.ok){
      // A proxy returning HTML or a JSON-RPC error is not a valid HyperCore response.
      const data=await r.clone().json()
-     if(Array.isArray(data))debit.weight+=q.type==='candleSnapshot'?Math.ceil(data.length/60):itemWeighted.has(q.type)?Math.ceil(data.length/20):0
+     const actual=baseWeight(q)+(Array.isArray(data)?q.type==='candleSnapshot'?Math.ceil(data.length/60):itemWeighted.has(q.type)?Math.ceil(data.length/20):0:0)
      // Hyperliquid documents/returns JSON null for a wallet without subaccounts.
      // Preserve that successful read; it is not a transport outage.
      const validNull=data===null&&q.type==='subAccounts'
      if(!validNull&&(data===null||typeof data!=='object'&&typeof data!=='number'&&typeof data!=='string'||data?.error||data?.jsonrpc))throw Error('invalid_info_response')
-     health[i]={until:0,failures:0,status:200};preferred=i;return r
+     await budget.settle(debit.id,actual);health[i]={until:0,failures:0,status:200};preferred=i;return r
     }
     if(r.status!==429&&r.status!==408&&r.status<500)return r
     last=r;const raw=r.headers.get('retry-after'),seconds=Number(raw),retry=raw?(Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(raw)-now())):0
     fail(i,r.status,Number.isFinite(retry)?retry:0)
+    // Both hosts may share the IP quota. Do not retry a real 429 on the alternate host.
+    if(r.status===429){await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
    }catch(e){if(opts.signal?.aborted)throw opts.signal.reason;fail(i,503)}finally{if(probe)probing.delete(i)}
   }
   const limited=health.filter(h=>h.until>now()&&h.status===429)
@@ -66,7 +110,7 @@ export function infoFetch(url,options,fetcher=fetch,config){
  // Injected fetchers (tests or separately authorized internal relays) retain
  // their contract and are never bypassed by the browser's endpoint pool.
  if(fetcher!==globalThis.fetch)return fetcher(url,options)
- infoRotator??=createInfoRotator({fetcher})
+ if(!infoRotator){let storage,locks;try{if(typeof window!=='undefined'){storage=window.localStorage;locks=navigator.locks}}catch{}infoRotator=createInfoRotator({fetcher,budget:createInfoBudget({storage,locks})})}
  return infoRotator.request(url,options,config)
 }
 const direct=Object.freeze({mode:'direct',info:DIRECT_INFO,ws:DIRECT_WS})
@@ -78,6 +122,7 @@ export function localMarketKey(body,now=Date.now()){
  let q;try{q=JSON.parse(body)}catch{return null}
  if((exact(q,['type'])||exact(q,['type','dex'])&&typeof q.dex==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(q.dex))&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))
   return {key:JSON.stringify([q.type,q.dex??'']),ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,q}
+ if(exact(q,['type'])&&q.type==='perpDexs')return {key:JSON.stringify([q.type]),ttl:300000,q}
  if(exact(q,['type'])&&q.type==='spotMetaAndAssetCtxs')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type','coin'])&&q.type==='recentTrades'&&symbol(q.coin))return {key:JSON.stringify([q.type,q.coin]),ttl:1000,q}
  if(!exact(q,['type','req'])||q.type!=='candleSnapshot'||!exact(q.req,['coin','interval','startTime','endTime']))return null
@@ -92,6 +137,7 @@ export function localMarketKey(body,now=Date.now()){
 }
 function valid(q,data){
  if(q.type==='candleSnapshot')return Array.isArray(data)&&data.length>0&&data.length<=5001&&data.every(x=>normalizeCandle(x,{coin:q.req.coin,period:q.req.interval}))
+ if(q.type==='perpDexs')return Array.isArray(data)&&data[0]===null&&data.slice(1).every(x=>x===null||typeof x?.name==='string')
  if(q.type==='meta')return Array.isArray(data?.universe)
  if(q.type==='spotMetaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[0].tokens)&&Array.isArray(data[1])
  if(q.type==='metaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[1])&&data[0].universe.length===data[1].length
@@ -125,17 +171,59 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
    if(locks)await locks.request(CACHE+':prune',write);else await write()
   }catch{/* Storage unavailable: bounded in-memory cache still works. */}
  }
- async function request(url,options,fetcher=fetch,{bypass=false}={}){
+ // Chart-only moving window optimization. Require a contiguous, recently
+ // observed local window and re-fetch overlapping tail bars. Other callers
+ // (especially V3 evidence and explicit repair) keep their existing semantics.
+ async function chartSeries(k,url,options,fetcher){
+  const q=k.q,r=q.req,ms=intervals[r.interval],origin=r.interval==='1w'?Date.UTC(1970,0,5):0
+  const bucket=t=>Math.floor((t-origin)/ms)*ms+origin,start=bucket(r.startTime),end=bucket(r.endTime)
+  const seriesKey=JSON.stringify(['chart-series',r.coin,r.interval]),count=(end-start)/ms+1
+  const contiguous=(rows,first,last)=>Array.isArray(rows)&&rows.length===(last-first)/ms+1&&rows.every((row,i)=>Number(row.t)===first+i*ms)
+  const run=async()=>{
+   let prior,old;try{prior=await read(seriesKey,now());old=prior&&JSON.parse(prior.raw)}catch{}
+   let result=null,rows=null,observedAt
+   if(prior&&count>=100&&valid(q,old)&&old.length>=100&&contiguous(old,Number(old[0].t),Number(old.at(-1).t))){
+    const last=Number(old.at(-1).t),tailStart=Math.max(start,last-3*ms)
+    if(Number(old[0].t)<=start&&last<=end&&tailStart>start&&(end-tailStart)/ms+1<count/2&&old.filter(x=>Number(x.t)>=start&&Number(x.t)<tailStart).every(x=>{const at=x._marketObservedAt??prior.observedAt;return Number.isSafeInteger(at)&&at<=now()&&now()-at<3600000})){
+     const tailQuery={...q,req:{...r,startTime:tailStart}}
+     result=await fetcher(url,{...options,body:JSON.stringify(tailQuery),signal:AbortSignal.timeout(20000)})
+     if(!result.ok)return result
+     observedAt=now()
+     try{
+      const tail=await result.clone().json()
+      if(valid(tailQuery,tail)&&contiguous(tail,tailStart,end)){
+       rows=old.filter(x=>Number(x.t)>=start&&Number(x.t)<tailStart).map(x=>({...x,_marketObservedAt:x._marketObservedAt??prior.observedAt})).concat(tail.map(x=>({...x,_marketObservedAt:observedAt})))
+       if(!contiguous(rows,start,end))rows=null
+      }
+     }catch{}
+    }
+   }
+   if(!rows){
+    result=await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
+    if(!result.ok)return result
+    observedAt=now();try{rows=await result.clone().json()}catch{return result}
+    if(!valid(q,rows)||!contiguous(rows,start,end))return result
+   }
+   const raw=JSON.stringify(rows)
+   if(new TextEncoder().encode(raw).length<=MAX_BYTES){
+    const entry={raw,observedAt,expires:observedAt+3600000};remember(seriesKey,entry);await persist(seriesKey,entry)
+   }
+   return response({raw,observedAt,expires:Math.min(observedAt+k.ttl,k.until)})
+  }
+  return locks?locks.request(CACHE+':'+seriesKey,run):run()
+ }
+ async function request(url,options,fetcher=fetch,{bypass=false,chartHistory=false}={}){
   const k=url===DIRECT_INFO&&options?.method==='POST'&&options.credentials!=='include'&&!new Headers(options.headers).has('authorization')?localMarketKey(options.body,now()):null
   if(!k||bypass)return fetcher(url,options)
+  if(chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity)k.key='chart:'+k.key
   if(options.signal?.aborted)throw options.signal.reason
   // A caller canceling must not abort an identical request needed by other panes.
   if(!pending.has(k.key)){
    const run=async()=>{
     const hit=await read(k.key,now());if(hit&&hit.expires>now()){remember(k.key,hit);return response(hit)}
-    const r=await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
+    const r=chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity?await chartSeries(k,url,options,fetcher):await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
     if(!r.ok)return r
-    const observedAt=now(),raw=await r.clone().text()
+    const observedAt=sourceObservedAt(r,now()),raw=await r.clone().text()
     if(new TextEncoder().encode(raw).length>MAX_BYTES)return r
     let data;try{data=JSON.parse(raw)}catch{return r}
     if(!valid(k.q,data))return r

@@ -202,10 +202,10 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
   try{
    const rules=store.active(now());if(!rules.length)return;
    let entries;try{entries=await loadUniverse()}catch(e){for(const rule of rules)for(const coin of rule.coins)if(!closed)store.record(rule,coin,{},now(),{unavailable:'universe_unavailable'});return}
-   const cache=new Map();
+   const cache=new Map(),byCoin=new Map();for(const entry of entries)if(!byCoin.has(entry.market.coin))byCoin.set(entry.market.coin,entry);
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
-    const entry=entries.find(e=>e.market.coin===coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
+    const entry=byCoin.get(coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
     const pine=isPineAlert(rule.spec.expression);
     const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,pine?['pine',rule.spec.expression.lookback]:candleOnly(rule.spec)]);
     try{

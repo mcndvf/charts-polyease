@@ -1,3 +1,4 @@
+import {explicitRuleDraft} from './ai-draft.mjs';
 import {recordSiteLanguage} from '../usage-transport.mjs';
 import {eventPresentation,eventText} from './event-view.mjs';
 import {saveNotificationLocale,LOCALE_NAMES,locale as selectedLocale,baseLocale,translateEnglish,translate as uiTranslate,initLocaleUI} from '../i18n/runtime.mjs';
@@ -343,8 +344,9 @@ $('allMarkets').onchange=()=>{$('coins').disabled=$('allMarkets').checked;for(co
 $('aiDraft').onclick=async()=>{
  $('aiDraft').disabled=true;
  try{
- const r=await fetch('/gateway/ai/v3-rule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('aiQuestion').value}),signal:AbortSignal.timeout(15000)});
- const d=await r.json();if(!r.ok)throw Error(d.error??String(r.status));
+ const question=$('aiQuestion').value;let d=question.length<=200&&new TextEncoder().encode(question).length<=600?explicitRuleDraft(question):null;
+ if(!d){const r=await fetch('/gateway/ai/v3-rule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question}),signal:AbortSignal.timeout(15000)});
+ d=await r.json();if(!r.ok)throw Error(d.error??String(r.status));}
  if(d.status!=='draft')throw Error(lang==='en'?translateEnglish('Unsupported or ambiguous rule', $('language').value):lang==='zh-Hant'?'條件未支援或有歧義':'条件不支持或有歧义');
  $('customRule').value=JSON.stringify(d.rule.expression,null,2);$('customTitle').parentElement.open=true;
  $('customEnabled').checked=false;
