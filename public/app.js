@@ -527,6 +527,13 @@ function updateToolbar() {
   for (const button of $('periods').children) {
     button.classList.toggle('active', !state.panes[active].customMinutes&&button.dataset.period === state.panes[active].period)
   }
+  if(document.body.classList.contains('mobile-workspace')){
+    const strip=document.querySelector('.period-tools'),selected=state.panes[active].customMinutes?$('custom-period'):$('periods').querySelector('.active')
+    if(selected&&strip.dataset.activePeriod!==periodLabel(state.panes[active])){
+      strip.dataset.activePeriod=periodLabel(state.panes[active])
+      requestAnimationFrame(()=>{const a=selected.getBoundingClientRect(),b=strip.getBoundingClientRect();if(a.left<b.left)strip.scrollBy({left:a.left-b.left});else if(a.right>b.right)strip.scrollBy({left:a.right-b.right})})
+    }
+  }
 }
 
 function setText(node,text){if(node.textContent!==text)node.textContent=text}
@@ -3181,13 +3188,19 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')
+ const mobileNav=$('mobile-workspace-nav'),workspaceNav=document.querySelector('body>nav.toolbar')
  const mq=matchMedia('(max-width: 760px), (max-width: 900px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)'),landscape=matchMedia('(max-height: 500px) and (pointer: coarse)')
  const moves=[
   [document.querySelector('.chart-type-tools'),body],[document.querySelector('.indicator-tools'),body],
-  [$('save'),body],[$('chart-fullscreen'),body],[document.querySelector('.chart-secondary'),body],
+  [$('save'),body],[$('chart-fullscreen'),body],[$('layout-designer'),body],[document.querySelector('.chart-secondary'),body],
   [$('color-tone'),body],[$('color-palette'),body],[document.querySelector('.nav-menu'),body],
-  [$('mobile-watch'),dock],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')]
+  [$('mobile-watch'),dock],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')],[workspaceNav,mobileNav.querySelector('.menu-content')]
  ].map(([el,target])=>{const anchor=document.createComment('desktop position');el.before(anchor);return {el,target,anchor}})
+ const updateMobileNav=()=>{const selected=workspaceNav.querySelector('[role=tab][aria-selected=true]');if(selected){$('mobile-workspace-label').textContent=selected.textContent;mobileNav.querySelector('summary').setAttribute('aria-label',uiText('工作区')+' · '+selected.textContent)}}
+ new MutationObserver(updateMobileNav).observe(workspaceNav,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
+ workspaceNav.addEventListener('click',e=>{if(e.target.closest('[role=tab],a'))mobileNav.open=false})
+ document.addEventListener('pointerdown',e=>{if(mobileNav.open&&!mobileNav.contains(e.target))mobileNav.open=false})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mobileNav.open){mobileNav.open=false;mobileNav.querySelector('summary').focus()}})
  const close=()=>{sheet.hidden=true;scrim.hidden=true;more.setAttribute('aria-expanded','false');for(const d of sheet.querySelectorAll('details[open]'))d.open=false}
  const open=()=>{sheet.hidden=false;scrim.hidden=false;more.setAttribute('aria-expanded','true');$('mobile-tools-close').focus()}
  more.onclick=()=>sheet.hidden?open():close()
@@ -3199,8 +3212,58 @@ function initMobileWorkspace(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
  const watch=document.querySelector('.watch')
  watch.addEventListener('click',e=>{if(e.target.closest('.watch-symbol')){watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}})
- const sync=()=>{const mobile=mq.matches;document.body.classList.toggle('mobile-workspace',mobile);close();for(const {el,target,anchor} of moves){if(mobile)(landscape.matches&&target.id==='mobile-layout-controls'?body:target).append(el);else anchor.after(el)};if(mobile)dock.insertBefore($('mobile-watch'),more);if(!mobile){watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
- mq.addEventListener('change',sync);landscape.addEventListener('change',sync);sync()
+ const header=document.querySelector('body>header'),nav=document.querySelector('body>nav.toolbar'),primary=document.querySelector('.chart-toolbar'),secondary=document.querySelector('.chart-secondary'),extra=$('desktop-extra-tools'),desktopTools=$('desktop-more-tools'),appearance=$('desktop-appearance'),navMenu=document.querySelector('.nav-menu')
+ // Move the original controls, never clone them. Restore desktop moves before
+ // mobile relocation so existing touch interactions and keyboard IDs stay intact.
+ const desktopMoves=[
+  [desktopTools,primary],[secondary,desktopTools.querySelector('.menu-content')],
+  [$('color-tone'),appearance.querySelector('.menu-content')],[$('color-palette'),appearance.querySelector('.menu-content')],
+  [$('pine-workspace'),document.querySelector('.indicator-tools')],
+  [$('indicator').closest('label'),extra],[$('draw-tool').closest('label'),extra],
+  [$('draw-manager'),extra],[$('settings'),extra],[$('chart-settings'),extra],
+  [$('layout-designer'),extra],[$('save'),extra],[$('custom-period'),extra],[$('chart-visual-picker'),extra],[$('chart-fullscreen'),extra],
+  [$('workspace-hint'),$('view-chart')],[$('focus-restore'),document.querySelector('.layout-tools')],
+  [nav,header], [document.querySelector('.charts-trade-link'),navMenu.querySelector('.menu-content')]
+ ].map(([el,target])=>{const anchor=document.createComment('compact desktop original');el.before(anchor);return {el,target,anchor}})
+ const wide=matchMedia('(min-width: 1280px)')
+ const restoreDesktop=()=>{desktopTools.open=false;appearance.open=false;for(const {el,anchor} of [...desktopMoves].reverse())anchor.after(el);desktopTools.hidden=appearance.hidden=true}
+ const moveById=new Map(desktopMoves.map(m=>[m.el.id,m]))
+ const fits=el=>el.scrollWidth<=el.clientWidth+1
+ const direct=id=>{const m=moveById.get(id);if(!m)return;if(id==='pine-workspace')document.querySelector('.indicator-tools').append(m.el);else m.anchor.after(m.el)}
+ const overflow=id=>{const m=moveById.get(id);if(m)extra.append(m.el)}
+ const optional=['chart-settings','settings','custom-period','layout-designer','save']
+ const fitDesktop=()=>{
+  if(mq.matches||!document.body.classList.contains('desktop-compact'))return
+  // Refit only optional controls; the market, intervals, chart type, indicator
+  // center, layout count and overflow remain permanently available.
+  for(const id of optional)overflow(id)
+  direct('chart-fullscreen');direct('pine-workspace')
+  for(const id of ['chart-fullscreen','pine-workspace'])if(!fits(primary))overflow(id)
+  for(const id of optional){direct(id);if(!fits(primary))overflow(id)}
+  if(wide.matches){header.querySelector('.brand').after(nav);if(!fits(header))desktopMoves.find(m=>m.el===nav).anchor.after(nav)}
+  else desktopMoves.find(m=>m.el===nav).anchor.after(nav)
+ }
+ const applyDesktop=()=>{
+  desktopTools.hidden=appearance.hidden=false
+  for(const {el,target} of desktopMoves){
+   if(el===nav)continue
+   if(el===$('chart-visual-picker')&&!CSS.supports('appearance','base-select'))continue
+   if(el===$('workspace-hint'))primary.after(el)
+   else target.append(el)
+  }
+  fitDesktop()
+ }
+ let resizeFrame=0
+ const refit=()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!mq.matches&&!desktopTools.open)fitDesktop()})}
+ addEventListener('resize',refit)
+ desktopTools.addEventListener('toggle',()=>{if(!desktopTools.open)refit()})
+ new MutationObserver(refit).observe($('focus-restore'),{attributes:true,attributeFilter:['disabled']})
+ for(const menu of [desktopTools,appearance]){
+  document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false})
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}})
+ }
+ const sync=()=>{const mobile=mq.matches;restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)(landscape.matches&&target.id==='mobile-layout-controls'?body:target).append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),more)}if(!mobile){applyDesktop();watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
+ mq.addEventListener('change',sync);landscape.addEventListener('change',sync);wide.addEventListener('change',sync);sync()
  new MutationObserver(updateMobileDraft).observe($('workspace-hint'),{childList:true,characterData:true,subtree:true})
 }
 initMobileWorkspace()

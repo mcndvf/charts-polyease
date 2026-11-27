@@ -1302,3 +1302,92 @@ body.mobile-workspace .quick-amount,body.mobile-workspace .quick-position button
 .watch-symbol>.asset-icon-label,.position-watch-name>.asset-icon-label{max-width:100%}
 .hub-table .asset-icon,.hub-order-item .asset-icon,.hub-trade .asset-icon{vertical-align:middle}
 .asset-icon-toggle{display:flex!important;align-items:center;gap:4px;white-space:nowrap}.chart-secondary .asset-icon-toggle{font-size:11px}
+
+/* Desktop chart chrome: two compact rows on wide screens, with the same
+   live controls in a flyout. Touch layout remains owned by mobile-workspace. */
+.desktop-compact>header{min-height:40px;padding:4px 9px;gap:6px;flex:none;flex-wrap:nowrap}
+.desktop-compact>header>.brand{font-size:19px;gap:5px;margin:0;flex:none}
+.desktop-compact>header .charts-brand-icon{width:25px;height:25px}
+.desktop-compact>header>.brand-tag{display:none}
+.desktop-compact>header>button,.desktop-compact>header>select{min-height:30px;padding:4px 7px;white-space:nowrap}
+.desktop-compact>header>#status{max-width:120px;flex:0 1 auto}
+.desktop-compact>header>.quick-search{margin-inline-end:auto;min-width:32px;gap:5px}
+.desktop-compact>header .locale-selector{margin-inline-start:0}
+.desktop-compact>header .help-header-link{width:32px;min-width:32px;min-height:30px;padding:3px}
+.desktop-compact>header .help-header-link [data-help-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.desktop-compact>header #desktop-appearance>summary{padding:4px 6px;min-height:30px;border:1px solid var(--line);gap:3px}
+.desktop-compact #desktop-appearance .menu-content{inset-inline-start:auto;inset-inline-end:0;min-width:175px}
+.desktop-compact #desktop-appearance select{width:100%;min-height:32px}
+.desktop-compact nav.toolbar{min-height:32px;padding:0 5px;gap:1px;flex:none}
+.desktop-compact nav[role=tablist]>button{min-height:32px;padding:4px 8px;white-space:nowrap}
+.desktop-compact>header>nav.toolbar{background:transparent;border:0;gap:0}
+.desktop-compact>header .nav-menu{margin:0}
+.desktop-compact>header .nav-menu>summary{min-height:30px;padding:4px 6px}
+.desktop-compact>header .nav-menu .menu-content{inset-inline-start:0;inset-inline-end:auto}
+.desktop-compact .workspace>.chart-toolbar{min-height:38px;gap:5px;padding:3px 7px;flex-wrap:nowrap;overflow:visible}
+.desktop-compact .chart-toolbar>.tool-group{gap:3px;padding-inline-end:5px;flex:none}
+.desktop-compact .chart-toolbar>.tool-group:last-of-type{border:0;padding-inline-end:0}
+.desktop-compact .chart-toolbar>.tool-group>label{font-size:0;gap:0}
+.desktop-compact .chart-toolbar>.tool-group>label select{font-size:12px}
+.desktop-compact .chart-toolbar>.tool-group>button,.desktop-compact .chart-toolbar>.tool-group>label select{min-height:30px;padding:3px 6px;font-size:12px;white-space:nowrap}
+.desktop-compact .chart-toolbar #symbol-search{max-width:112px;min-height:30px;font-size:13px}
+.desktop-compact .chart-toolbar #periods{gap:1px;flex-wrap:nowrap}
+.desktop-compact .chart-toolbar #periods button{min-width:27px;min-height:30px;padding:3px 4px;font-size:12px}
+.desktop-compact .chart-toolbar #chart-type{max-width:135px}
+.desktop-compact .chart-toolbar #chart-type selectedcontent svg{width:24px;height:16px}
+
+.desktop-compact .chart-toolbar #compare-market{min-width:30px;min-height:30px;width:30px;height:30px}
+.desktop-compact .chart-toolbar #focus-restore:disabled{display:none}
+.desktop-compact #desktop-more-tools{margin-inline-start:auto;flex:none}
+.desktop-compact #desktop-more-tools>summary{min-height:30px;border:1px solid var(--line);padding:3px 8px;gap:5px;font-size:12px}
+.desktop-compact #desktop-more-tools>.menu-content{inset-inline-start:auto;inset-inline-end:0;width:min(360px,calc(100vw - 16px));max-height:min(70dvh,600px);padding:9px;gap:7px;overflow:auto;overscroll-behavior:contain}
+.desktop-compact #desktop-extra-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.desktop-compact #desktop-extra-tools>label{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.desktop-compact #desktop-extra-tools>label select{flex:1;max-width:none;min-width:0}
+.desktop-compact #desktop-more-tools .chart-secondary{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:6px 0 0;border-top:1px solid var(--line);border-bottom:0;background:transparent}
+.desktop-compact #desktop-more-tools .chart-secondary>.tool-group:empty{display:none}
+.desktop-compact #desktop-more-tools .chart-secondary>.ux-menu{width:100%}
+.desktop-compact #desktop-more-tools .chart-secondary>.ux-menu>summary{justify-content:space-between;border:1px solid var(--line)}
+.desktop-compact #desktop-more-tools .chart-secondary>.ux-menu>.menu-content{position:static;width:100%;min-width:0;max-height:none;box-shadow:none;margin-top:4px;padding:5px;overflow:visible}
+.desktop-compact #desktop-more-tools .chart-secondary>label{justify-content:space-between;font-size:12px}
+.desktop-compact #desktop-more-tools .chart-secondary>button{text-align:start;border:1px solid var(--line)}
+.desktop-compact .workspace>#workspace-hint{display:block;flex:none;text-align:start;padding:3px 9px;background:var(--panel);border-bottom:1px solid var(--line);font-size:12px}
+.desktop-compact .workspace>#workspace-hint:empty{display:none}
+.desktop-compact .pm-related{padding-block:1px;min-height:24px}
+.desktop-compact .pm-related button{min-height:22px}
+@media(min-width:1280px){.desktop-compact>header>.quick-search>span:nth-child(2),.desktop-compact>header>.quick-search kbd{display:none}}
+@media(max-width:1279px){.desktop-compact .chart-toolbar #chart-type{max-width:110px}.desktop-compact>header>#status{max-width:100px}}
+@media(max-width:1149px){.desktop-compact .chart-toolbar #periods button{min-width:25px;padding-inline:3px}.desktop-compact .chart-toolbar #symbol-search{max-width:90px}.desktop-compact .chart-toolbar>.tool-group{padding-inline-end:0;border:0}.desktop-compact .chart-toolbar{gap:4px}}
+
+.desktop-compact #desktop-extra-tools #chart-visual-picker{justify-content:center}
+.desktop-compact #desktop-extra-tools #chart-visual-picker svg{width:25px;height:17px}
+.desktop-compact #desktop-extra-tools button{min-width:0;white-space:normal}
+.desktop-compact #desktop-more-tools>.menu-content{max-height:min(70dvh,600px)}
+.desktop-compact .chart-toolbar .indicator-tools{min-width:0}
+@media(max-width:950px){.desktop-compact>header>.quick-search>span:nth-child(2),.desktop-compact>header>.quick-search kbd{display:none}.desktop-compact>header>#status{max-width:70px}.desktop-compact .chart-toolbar #chart-type{max-width:95px}}
+
+/* Touch chart header: a single market/interval strip and workspace switcher.
+   Other tools remain in the existing bottom sheet; no duplicate live controls. */
+body.mobile-workspace>header{flex:none;gap:4px;padding-inline:6px;overflow:visible}
+body.mobile-workspace #mobile-workspace-nav{display:block;flex:none;position:relative}
+body.mobile-workspace #mobile-workspace-nav>summary{min-width:36px;min-height:36px;padding:4px 5px;gap:3px;border:1px solid var(--line);font-size:14px}
+body.mobile-workspace #mobile-workspace-label{max-width:80px;overflow:hidden;text-overflow:ellipsis}
+body.mobile-workspace #mobile-workspace-nav>.menu-content{inset-inline-start:0;inset-inline-end:auto;width:min(250px,calc(100vw - 16px));padding:5px;z-index:70}
+body.mobile-workspace #mobile-workspace-nav nav.toolbar{display:flex;flex-direction:column;align-items:stretch;overflow:visible;gap:4px;padding:0;border:0;background:transparent}
+body.mobile-workspace #mobile-workspace-nav nav[role=tablist]>button{min-height:44px;text-align:start;border:1px solid var(--line);border-radius:6px}
+body.mobile-workspace #mobile-workspace-nav nav[role=tablist]>button[aria-selected=true]{border-color:var(--blue);background:var(--ux-active)}
+body.mobile-workspace #mobile-workspace-nav .charts-trade-link{min-height:44px}
+body.mobile-workspace .workspace>.chart-toolbar{flex-wrap:nowrap;gap:3px;padding:3px 5px;overflow:hidden;min-height:45px}
+body.mobile-workspace .chart-toolbar>.market-tools{order:0;flex:0 0 auto;max-width:44%;gap:3px}
+body.mobile-workspace .chart-toolbar #symbol-search{min-width:0;max-width:92px;padding-inline:6px}
+body.mobile-workspace .chart-toolbar>.period-tools{order:1;flex:1 1 0!important;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-inline:contain}
+body.mobile-workspace .chart-toolbar>.period-tools::-webkit-scrollbar{display:none}
+body.mobile-workspace .chart-toolbar>.layout-tools{order:2;flex:none;margin:0;padding:0;gap:0}
+body.mobile-workspace .chart-toolbar #layout{min-height:38px;min-width:42px;padding:3px 4px}
+body.mobile-workspace .chart-toolbar #periods button{min-width:36px;min-height:38px}
+body.mobile-workspace .chart-toolbar #custom-period{min-height:38px}
+body.mobile-workspace #mobile-layout-controls:has(#layout-view:disabled):not(:has(#focus-restore:not(:disabled))){display:none!important}
+body.mobile-workspace #mobile-layout-controls #focus-restore:disabled{display:none}
+@media(max-width:520px){body.mobile-workspace #mobile-workspace-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}body.mobile-workspace>header>#status{display:none}body.mobile-workspace>header .quick-search{min-width:32px}}
+@media(max-width:360px){body.mobile-workspace .chart-toolbar #symbol-search{max-width:70px}body.mobile-workspace .chart-toolbar #compare-market{width:36px;height:36px;min-height:36px}body.mobile-workspace>header .brand{font-size:15px}body.mobile-workspace>header .brand .charts-brand-icon{width:22px;height:22px}body.mobile-workspace>header .help-header-link{width:34px;min-width:34px}}
+@media(max-width:360px){body.mobile-workspace>header>.brand{font-size:0;gap:0}body.mobile-workspace>header>#mobile-workspace-nav>summary{min-width:34px;padding-inline:4px}body.mobile-workspace>header>.quick-search{min-width:30px;padding-inline:5px}}
