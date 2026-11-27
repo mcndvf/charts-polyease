@@ -264,7 +264,41 @@ function paintPositionStrip(m){
  amount.style.color=pnl===null||pnl===0?colors.muted:pnl>0?colors.reward:colors.risk
  if(!badge.isConnected)m.comparisonLegend.before(badge)
 }
-// Live position tag pinned to the last price on the chart, plus a dashed average-entry line.
+// Manual position-tag placement is scoped to the current pane and market, not price.
+function positionTagBounds(m,tag){
+ const plot=m.chart.getDom('candle_pane','main');if(!plot)return null
+ const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
+ if(!bounds.width||!bounds.height)return null
+ return {bounds,outer,x:bounds.left-outer.left,y:bounds.top-outer.top,w:Math.max(0,bounds.width-tag.offsetWidth-4),h:Math.max(0,bounds.height-tag.offsetHeight-4)}
+}
+function placeManualPositionTag(m,tag,geometry){
+ const g=geometry??positionTagBounds(m,tag),pos=m.positionTagLocation;if(!g||!pos)return
+ tag.style.visibility='';tag.style.right='auto';tag.style.left=(g.x+2+g.w*pos.x)+'px';tag.style.top=(g.y+2+g.h*pos.y)+'px'
+}
+function installPositionTagDrag(m,tag){
+ let drag=null
+ const clamp=n=>Math.max(0,Math.min(1,n))
+ tag.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||drag||e.target.closest('button'))return
+  const g=positionTagBounds(m,tag);if(!g)return
+  const r=tag.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top,moved:false}
+  m.positionTagDragging=true;e.preventDefault();e.stopPropagation();tag.setPointerCapture(e.pointerId)
+ })
+ tag.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  e.preventDefault();e.stopPropagation()
+  if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return
+  const g=positionTagBounds(m,tag);if(!g)return
+  drag.moved=true;tag.classList.add('pt-manual','pt-dragging')
+  m.positionTagLocation={x:g.w?clamp((e.clientX-drag.dx-g.bounds.left-2)/g.w):0,y:g.h?clamp((e.clientY-drag.dy-g.bounds.top-2)/g.h):0}
+  placeManualPositionTag(m,tag,g)
+ })
+ const finish=e=>{if(!drag||drag.id!==e.pointerId)return;e.stopPropagation();drag=null;m.positionTagDragging=false;tag.classList.remove('pt-dragging');if(tag.hasPointerCapture(e.pointerId))tag.releasePointerCapture(e.pointerId)}
+ tag.addEventListener('pointerup',finish);tag.addEventListener('pointercancel',finish);tag.addEventListener('lostpointercapture',finish)
+ tag.addEventListener('click',e=>e.stopPropagation())
+ tag.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation()})
+}
+// Live position tag initially pinned to the last price, plus a dashed average-entry line.
 function paintPositionBadge(m){
  const pane=state.panes[charts.indexOf(m)],price=pane&&getFeed(pane)?.rows.at(-1)?.close
  const hide=()=>{m.positionBadge?.remove();m.entryLine?.remove();restorePositionOffset(m)}
@@ -281,7 +315,7 @@ function paintPositionBadge(m){
  let tag=m.positionBadge
  if(!tag){
   tag=document.createElement('div');tag.className='position-tag';tag.setAttribute('role','status');tag.setAttribute('aria-live','off')
-  tag.innerHTML='<div class="pt-top"><b class="pt-side"></b><span class="pt-size"></span><span class="pt-value"></span></div><div class="pt-pnl"><b></b><small></small></div>'
+  tag.innerHTML='<div class="pt-top"><span class="pt-grip" aria-hidden="true">⠿</span><b class="pt-side"></b><span class="pt-size"></span><span class="pt-value"></span></div><div class="pt-pnl"><b></b><small></small></div>'
   const manage=document.createElement('button');manage.type='button';manage.className='pt-manage';manage.textContent=uiText('管理持仓')
   manage.addEventListener('pointerdown',e=>e.stopPropagation())
   manage.onclick=e=>{
@@ -291,6 +325,7 @@ function paintPositionBadge(m){
    selectPane(i);accountHub.openPosition(coin)
   }
   tag.append(manage)
+  installPositionTagDrag(m,tag)
   m.positionBadge=tag
  }
  const money=n=>(usd?'$':'')+positionMoney.format(n)+(usd?'':' '+quote),signed=n=>(n<0?'−':n>0?'+':'')+money(Math.abs(n))
@@ -315,13 +350,16 @@ function paintPositionBadge(m){
  if(!plot)return
  if(!tag.isConnected)m.canvas.append(tag)
  const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
- reservePositionOffset(m,tag.offsetWidth+14)
+ if(!m.positionTagLocation&&!m.positionTagDragging)reservePositionOffset(m,tag.offsetWidth+14)
  const yOf=v=>m.chart.convertToPixel({value:v},{paneId:'candle_pane'})?.y
  const y=yOf(price),h=tag.offsetHeight
- if(!Number.isFinite(y)){tag.style.visibility='hidden';return}
- tag.style.visibility=''
- tag.style.right=Math.max(0,outer.right-bounds.right+6)+'px'
- tag.style.top=(bounds.top-outer.top+Math.max(2,Math.min(bounds.height-h-2,y-h/2)))+'px'
+ if(m.positionTagLocation)placeManualPositionTag(m,tag)
+ else{
+  if(!Number.isFinite(y)){tag.style.visibility='hidden';return}
+  tag.style.visibility='';tag.style.left='auto'
+  tag.style.right=Math.max(0,outer.right-bounds.right+6)+'px'
+  tag.style.top=(bounds.top-outer.top+Math.max(2,Math.min(bounds.height-h-2,y-h/2)))+'px'
+ }
  // Average entry line.
  let line=m.entryLine
  const ey=avgEntry?yOf(avgEntry):NaN

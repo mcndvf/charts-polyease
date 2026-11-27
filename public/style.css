@@ -1464,3 +1464,10 @@ body.mobile-workspace .pane.selected:has(.quick-trade.mobile-trade-open){z-index
 
 .custom-period-choices>div,.quick-slip-choices{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .custom-period-choices button,.quick-slip-choices button{min-height:40px;min-width:44px}
+
+/* Drag the position badge itself without starting a chart pan or selecting text. */
+.position-tag{pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.position-tag .pt-grip{color:var(--muted);font-size:13px;line-height:1}
+.position-tag.pt-manual{transition:none}
+.position-tag.pt-dragging,.position-tag.pt-dragging *{cursor:grabbing}
+.position-tag .pt-manage{cursor:pointer;touch-action:manipulation}
