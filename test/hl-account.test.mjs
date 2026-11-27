@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,separateCollateral} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -257,4 +257,49 @@ test('zero is only shown when the full account scope and positions are confirmed
  assert.deepEqual(positionWatchStatus(ready,0),{count:'0',message:'当前无持仓'})
  assert.deepEqual(positionWatchStatus({...ready,positionReady:0},0),{count:'—',message:'同步中…'})
  assert.equal(positionWatchStatus({...ready,catalogError:true},0).count,'—')
+})
+
+test('unified USDC uses exact exchange available and hold, not total minus hold or perpetual equity',()=>{
+ const raw={balances:[{coin:'USDC',token:0,total:'1751.56807184',hold:'510.632089'}],tokenToAvailableAfterMaintenance:[[42,'999'],[0,'1247.03736984']]}
+ const a={...normalizeSpotAccount(raw),mode:normalizeAccountMode('unifiedAccount'),spotAt:123,summary:{accountValue:3.612328}}
+ assert.deepEqual(accountBalance(a),{total:1751.56807184,hold:510.632089,available:1247.03736984,at:123})
+ assert.notEqual(accountBalance(a).available,accountBalance(a).total-accountBalance(a).hold)
+ assert.equal(separateCollateral(a),false)
+ assert.equal(separateCollateral({...a,mode:'portfolioMargin'}),false)
+ assert.equal(accountBalance({...a,spotError:true}).total,null)
+ assert.equal(accountBalance({...a,spotAt:0}).available,null)
+})
+test('traditional and unified balances aggregate without counting perps twice, and unknown availability stays unknown',()=>{
+ const legacy={...normalizeSpotAccount({balances:[{coin:'USDC',token:0,total:'10',hold:'2'}]}),mode:'disabled',spotAt:100}
+ const unified={...normalizeSpotAccount({balances:[{coin:'USDC',token:0,total:'20',hold:'7'}],tokenToAvailableAfterMaintenance:[[0,'15']]}),mode:'unifiedAccount',spotAt:200}
+ assert.deepEqual(aggregateBalances([legacy,unified]),{total:30,available:23,hold:9,at:100})
+ assert.equal(accountBalance({...legacy,mode:null}).available,null)
+ assert.equal(accountBalance({...legacy,mode:'unifiedAccount'}).available,null)
+ assert.equal(accountBalance({...legacy,usdc:{...legacy.usdc,hasAvailableMap:true}}).available,null)
+ assert.equal(accountBalance({...unified,usdc:{...unified.usdc,available:0}}).available,0)
+ assert.equal(aggregateBalances([legacy,{...unified,spotAt:0}]).total,null)
+ assert.equal(normalizeAccountMode('unrecognized'),null)
+})
+test('mode discovery is per account and REST and live spot snapshots update all three balance fields atomically',async()=>{
+ let events,clock=1800000000000
+ const feed=createAccountFeed({now:()=>clock,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>true}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'Desk'}])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json(perp)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',token:0,total:'100',hold:'30'}],...(q.user===sub?{tokenToAvailableAfterMaintenance:[[0,'75']]}:{})})
+  if(q.type==='userAbstraction')return Response.json(q.user===sub?'unifiedAccount':'disabled')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.accounts().every(a=>a.mode)&&feed.accounts().length===2)
+  assert.deepEqual(feed.accounts().map(a=>a.mode),['disabled','unifiedAccount'])
+  assert.deepEqual(aggregateBalances(feed.accounts()),{total:200,hold:60,available:145,at:clock})
+  clock+=5000
+  events.onEvent(sub,'spotState',{spotState:{balances:[{coin:'USDC',token:0,total:'101.12345678',hold:'31'}],tokenToAvailableAfterMaintenance:[[0,'76.12345678']]}})
+  const a=feed.accounts().find(a=>a.address===sub)
+  assert.deepEqual(accountBalance(a),{total:101.12345678,hold:31,available:76.12345678,at:clock})
+  assert.equal(aggregateBalances(feed.accounts()).at,clock-5000)
+ }finally{feed.close()}
 })

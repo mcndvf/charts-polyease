@@ -13,6 +13,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.addInitScript(({master,agentKey})=>{sessionStorage.setItem('charts.exchange.agent.v1',JSON.stringify({master,key:agentKey,expiresAt:Date.now()+3600000}));window.ethereum={request:async({method,params})=>{if(method==='personal_sign')return window.signFixture(params[0]);if(['eth_accounts','eth_requestAccounts'].includes(method))return [master];throw Error('unexpected wallet method '+method)}}},{master,agentKey:generatePrivateKey()})
    const respond=async r=>{
     const q=r.request().postDataJSON();calls.push(q)
+    if(q.type==='userAbstraction')return r.fulfill({json:'disabled'})
+    if(q.type==='perpDexs')return r.fulfill({json:[null,{name:'xyz'}]})
     if(q.type==='activeAssetData'){const max=reduced?['0','0']:q.user===sub?['2','2']:['1','0.4'];return r.fulfill({json:{user:q.user,coin:q.coin,markPx:'100',leverage:{type:'cross',value:5},maxTradeSzs:max,availableToTrade:reduced?['0','0']:['100','100']}})}
     if(q.type==='allMids')return r.fulfill({json:{BTC:'100',ETH:'100'}})
     if(q.type==='maxBuilderFee')return r.fulfill({json:0})
@@ -42,6 +44,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await tap(p.locator(mobile?'#mobile-hub':'#account-hub-open'))
    await tap(p.locator('#account-hub [data-tab=overview]'))
    await p.waitForFunction(expected=>document.querySelector('.hub-cash-balance')?.textContent.includes(expected),mobile?'26.550261':'21.550261')
+   await p.waitForFunction(()=>document.querySelector('.hub-cash-balance')?.textContent.includes('Spot USDC balance'))
    const summary=await p.locator('#account-hub .hub-summary').innerText()
    assert.match(summary,/Spot USDC balance/)
    assert.match(summary,mobile?/Main-market perpetual equity 100/:/Main-market perpetual equity 0/)

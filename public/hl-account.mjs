@@ -26,6 +26,28 @@ export function normalizeSpotBalances(raw){
  if(!raw||typeof raw!=='object'||!Array.isArray(raw.balances))throw Error('invalid_spot_state')
  return raw.balances.map(b=>({coin:typeof b?.coin==='string'?b.coin.slice(0,40):'',total:num(b?.total),hold:num(b?.hold)||0,...(Number.isFinite(num(b?.entryNtl))?{entryNtl:num(b.entryNtl)}:{})})).filter(b=>b.coin&&Number.isFinite(b.total)&&b.total!==0)
 }
+// Keep exchange-reported available balance separate from held funds. Under
+// unified/portfolio margin, total minus hold is not the available balance.
+export function normalizeSpotAccount(raw){
+ const spot=normalizeSpotBalances(raw),rows=raw.balances.filter(b=>b?.coin==='USDC')
+ const balance=rows.length===0?{total:0,hold:0}:rows.length===1&&Number(rows[0].token??0)===0?{total:fin(num(rows[0].total)),hold:fin(num(rows[0].hold))}:{total:null,hold:null}
+ const availableRows=Array.isArray(raw.tokenToAvailableAfterMaintenance)?raw.tokenToAvailableAfterMaintenance.filter(r=>Array.isArray(r)&&r[0]===0):[]
+ return {spot,usdc:{...balance,available:availableRows.length===1?fin(num(availableRows[0][1])):null,hasAvailableMap:Array.isArray(raw.tokenToAvailableAfterMaintenance)}}
+}
+export function normalizeAccountMode(raw){
+ return ['unifiedAccount','portfolioMargin','disabled','default','dexAbstraction'].includes(raw)?raw:null
+}
+export const sharedCollateral=a=>a.mode==='unifiedAccount'||a.mode==='portfolioMargin'
+export const separateCollateral=a=>a.mode==='disabled'||a.mode==='dexAbstraction'||a.mode==='default'&&!a.usdc?.hasAvailableMap
+export function accountBalance(a){
+ if(!a.spotAt||a.spotError||!a.usdc)return {total:null,available:null,hold:null,at:null}
+ const {total,hold,available,hasAvailableMap}=a.usdc
+ return {total,hold,available:available!==null?available:!hasAvailableMap&&separateCollateral(a)&&total!==null&&hold!==null?Math.max(0,total-hold):null,at:a.spotAt}
+}
+export function aggregateBalances(list){
+ const rows=list.map(accountBalance),sum=key=>rows.length&&rows.every(b=>Number.isFinite(b[key]))?rows.reduce((n,b)=>n+b[key],0):null
+ return {total:sum('total'),available:sum('available'),hold:sum('hold'),at:rows.length&&rows.every(b=>b.at)?Math.min(...rows.map(b=>b.at)):null}
+}
 export function normalizeOrders(account,raw,dex=''){
  if(!Array.isArray(raw))throw Error('invalid_orders')
  const out=[]
@@ -63,7 +85,7 @@ export function normalizeFunding(account,raw){
 }
 // Spot USDC is an actual token balance, not perpetual equity or buying power.
 export function spotUsdcBalance(list){
- if(!list.length||list.some(a=>!a.summary||!Array.isArray(a.spot)||('spotAt' in a&&(!a.spotAt||a.spotError))))return null
+ if(!list.length||list.some(a=>!Array.isArray(a.spot)||('spotAt' in a?(!a.spotAt||a.spotError):!a.summary)))return null
  return list.reduce((sum,a)=>sum+a.spot.filter(b=>b.coin==='USDC').reduce((n,b)=>n+b.total,0),0)
 }
 export function summarizeAccounts(list){
@@ -103,7 +125,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
   return raw
  }
- const fresh=a=>({...a,summary:null,positions:[],spot:[],orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const updateState=a=>{a.error=a.positionError||a.spotError;a.at=a.positionAt&&a.spotAt&&!a.error?Math.min(a.positionAt,a.spotAt):0}
  const rememberTime=(key,raw)=>{const t=Number(raw?.time);if(Number.isSafeInteger(t)&&t>0)venueTimes.set(key,Math.max(venueTimes.get(key)??0,t))}
  function observeWallet(addr,channel,data){
@@ -126,7 +148,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     }
     if(current){a.streamPerpAt=t;a.positionAt=t;a.positionError=false}
    }else if(channel==='spotState'){
-    a.spot=normalizeSpotBalances(data.spotState);a.spotVersion++;a.streamSpotAt=t;a.spotAt=t;a.spotError=false
+    Object.assign(a,normalizeSpotAccount(data.spotState));a.spotVersion++;a.streamSpotAt=t;a.spotAt=t;a.spotError=false
    }else if(channel==='openOrders'){
     // Use rich frontendOpenOrders for trigger/TP-SL metadata. A changed stream
     // snapshot invalidates that REST snapshot, never creates invented fields.
@@ -179,10 +201,21 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  async function refreshSpot(a,signal,gen){
   const version=a.spotVersion
-  const spot=normalizeSpotBalances(await query({type:'spotClearinghouseState',user:a.address},2,signal))
+  const spot=normalizeSpotAccount(await query({type:'spotClearinghouseState',user:a.address},2,signal))
   if(gen!==epoch)return false
-  if(a.spotVersion===version){a.spot=spot;a.spotAt=now();a.spotError=false}
+  if(a.spotVersion===version){Object.assign(a,spot);a.spotAt=now();a.spotError=false}
   a.spotRestAt=now();updateState(a);publish();return true
+ }
+ // Account mode changes infrequently. Never block balances or positions on
+ // mode discovery, and leave unknown modes explicitly unknown.
+ async function refreshMode(a,signal,gen){
+  if(now()<a.modeRetryAt||a.modeAt&&now()-a.modeAt<discoveryMs)return
+  try{
+   const mode=normalizeAccountMode(await query({type:'userAbstraction',user:a.address},20,signal))
+   if(gen!==epoch)return
+   if(!mode)throw Error('invalid_account_mode')
+   a.mode=mode;a.modeAt=now();a.modeRetryAt=0;publish()
+  }catch(e){if(gen!==epoch)return;a.modeRetryAt=now()+Math.max(pollMs,e.retryMs??30000)}
  }
  // After a confirmed close, read only its account and venue. Publish as soon
  // as that response arrives; don't wait for unrelated spot/orders/funding.
@@ -283,6 +316,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
       if(!streamFresh(a,'spotState',a.streamSpotAt)){a.spotError=true;updateState(a)}
       a.spotRestAt=now();publish();if(e.message==='rate_limited')throw e}
     }
+   }
+   for(const a of due){if(gen!==epoch)return;await refreshMode(a,signal,gen)}
+   for(const a of due){
+    if(gen!==epoch)return
     try{await refreshOrders(a,signal,gen)}
     catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
     try{await refreshFunding(a,signal,gen)}catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))throw e}
@@ -299,7 +336,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
- return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;for(const a of accounts.values())if(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)a.spotRestAt=0;schedule(0)},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,catalogError,discoveryPending:!!master&&!catalogAt,
