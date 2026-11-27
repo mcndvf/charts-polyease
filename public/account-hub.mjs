@@ -1,6 +1,6 @@
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
-import {isAddress,normalizeAddress,accountBalance,aggregateBalances,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus} from './hl-account.mjs'
+import {isAddress,normalizeAddress,accountBalance,aggregateBalances,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus,positionOverviewMetrics,summarizePositionMetrics} from './hl-account.mjs'
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 import {describeMarket} from './market-catalog.mjs'
@@ -57,12 +57,26 @@ export function mountAccountHub(deps){
      manage&&!previewState()?h('button',{type:'button',onclick:()=>prepare('cancel',o)},t('撤单')):null)}):h('small',{},t(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')))
   return h('div',{class:'hub-protection','data-status':risk.status},part('tp',risk.tp),part('sl',risk.sl),risk.status!=='ready'&&(risk.tp.length||risk.sl.length)?h('small',{class:'hub-note'},t('挂单状态待确认')):null)
  }
- function positionRow(a,p,manage=false){
-  const canAct=!previewState()&&isPerpTradeCoin(p.coin)
-  return h('tr',{},h('td',{class:manage?'':'hub-protection-cell'},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},marketIcon(p.coin)),manage?null:protectionCell(a,p)),
-   h('td',{class:p.side==='long'?'pos':'neg'},p.side==='long'?t('多'):t('空')),h('td',{},n(Math.abs(p.size),4)),h('td',{},n(p.entryPx,4)),
-   h('td',{class:cls(p.unrealizedPnl)},signed(p.unrealizedPnl)),h('td',{},p.liquidationPx===null?'–':n(p.liquidationPx,4)),
-   h('td',{class:'hub-actions'},canAct?[h('button',{type:'button',onclick:()=>prepare('close',p)},t('平仓')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('止盈止损'))]:null))
+ const amount=x=>Number.isFinite(x)?n(x,2)+' USDC':'–'
+ const fundingAmount=x=>Number.isFinite(x)?signed(x,4)+' USDC':'–'
+ const percent=(x,s=false)=>Number.isFinite(x)?(s?signed(x,2):n(x,2))+'%':'–'
+ function positionRow(a,p){
+  const m=positionOverviewMetrics(p),canAct=!previewState()&&isPerpTradeCoin(p.coin)
+  const cell=(key,label,value,sub=null,color='')=>h('td',{class:'hub-position-field hub-position-'+key,'data-field':key},
+   h('span',{class:'hub-mobile-field-label'},t(label)),h('span',{class:'hub-position-number '+color},value),sub)
+  const secondary=(label,value,color='')=>h('small',{class:'hub-position-secondary '+color},h('span',{},t(label)+' '),value)
+  const market=h('div',{class:'hub-position-market'},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},marketIcon(p.coin)),
+   h('span',{class:'hub-position-side '+(p.side==='long'?'pos':'neg')},t(p.side==='long'?'多':'空')+(Number.isFinite(p.leverage?.value)?' · '+n(p.leverage.value)+'x':'')))
+  const mode=p.leverage?.type==='cross'?t('全仓'):p.leverage?.type==='isolated'?t('逐仓'):'–'
+  return h('tr',{class:'hub-position-row','data-coin':p.coin},
+   h('td',{class:'hub-position-market-cell'},market,protectionCell(a,p)),
+   cell('value','持仓价值',amount(m.value),secondary('数量',n(m.size,6))),
+   cell('mark','标记价格',n(m.mark,6),secondary('开仓价',n(p.entryPx,6))),
+   cell('pnl','未实现盈亏',fundingAmount(p.unrealizedPnl),secondary('ROE',percent(m.roe,true),cls(m.roe)),cls(p.unrealizedPnl)),
+   cell('margin','保证金',amount(m.margin),h('small',{class:'hub-position-secondary'},mode)),
+   cell('funding','资金费',fundingAmount(m.funding),null,cls(m.funding)),
+   cell('liq','强平价',n(m.liq,6),secondary('距离强平',percent(m.distance),m.distance!==null&&m.distance<=0?'neg':'')),
+   h('td',{class:'hub-position-actions'},h('div',{class:'hub-actions'},canAct?[h('button',{type:'button',onclick:()=>prepare('close',p)},t('平仓')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('止盈止损'))]:null)))
  }
  function orderRows(a){
   return a.orders.map(o=>{
@@ -99,6 +113,7 @@ export function mountAccountHub(deps){
   if(!accountFeed.active)return [...out,previewBox(),h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包')))]
   const status=accountFeed.status(),scopeReady=!status.discoveryPending&&!status.catalogError
   const balances=scopeReady?aggregateBalances(list):{total:null,available:null,hold:null,at:null}
+  const pm=summarizePositionMetrics(list,scopeReady&&!status.positionErrors&&status.positionReady===status.accounts)
   const separate=list.filter(separateCollateral),allSeparate=list.length>0&&separate.length===list.length
   const cashLabel=t(allSeparate?'现货 USDC 余额':'USDC 总余额'),perpLabel=t('主市场永续权益')
   const availableLabel=t('USDC 可用余额'),holdLabel=t('USDC 占用余额')
@@ -107,6 +122,7 @@ export function mountAccountHub(deps){
   const isolatedEquity=scopeReady&&separate.length&&separate.every(a=>Number.isFinite(a.summary?.accountValue))?separate.reduce((v,a)=>v+a.summary.accountValue,0):null
   const modeLabel=a=>t(({unifiedAccount:'统一账户',portfolioMargin:'组合保证金账户',disabled:'独立账户',default:'默认账户模式',dexAbstraction:'DEX 抽象账户'})[a.mode]??'账户模式待确认')
   out.push(h('div',{class:'hub-summary'},h('span',{class:'hub-cash-balance'},h('strong',{},cashLabel+' '+balanceNumber(balances.total))),h('span',{class:'hub-available-balance'},availableLabel+' '+balanceNumber(balances.available)),h('span',{class:'hub-hold-balance'},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{class:cls(sum.unrealizedPnl)},t('未实现盈亏')+' '+signed(sum.unrealizedPnl)),h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
+  out.push(h('div',{class:'hub-position-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
   out.push(h('p',{class:'hub-note hub-balance-time'},balanceTime(balances.at)+balanceStale(balances.at)))
   for(const a of list){
    const balance=accountBalance(a),label=t(separateCollateral(a)?'现货 USDC 余额':'USDC 总余额')
@@ -115,7 +131,7 @@ export function mountAccountHub(deps){
     h('p',{class:'hub-note hub-balance-time'},balanceTime(balance.at)+balanceStale(balance.at)),
     separateCollateral(a)?h('p',{class:'hub-note'},perpLabel+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)):null,
     a.spot.some(b=>b.coin!=='USDC')?h('p',{class:'hub-note'},t(sharedCollateral(a)?'其他账户资产':'其他现货资产')+' '+a.spot.filter(b=>b.coin!=='USDC').flatMap((b,i)=>[i?', ':'',iconLabel({coin:b.coin,source:'spot',ticker:b.coin,tokenIndex:b.tokenIndex},b.coin+' '+n(b.total,4),16)])):null)
-   card.append(a.positions.length?h('table',{class:'hub-table'},h('thead',{},h('tr',{},...[t('市场'),t('方向'),t('数量'),t('开仓价'),t('未实现盈亏'),t('强平价'),''].map(x=>h('th',{},x)))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.positionAt&&!a.positionError?t('当前无持仓'):t('读取中…')))
+   card.append(a.positions.length?h('table',{class:'hub-table hub-positions-table','aria-label':t('当前持仓')},h('thead',{},h('tr',{},...['市场','持仓价值','标记价格','未实现盈亏','保证金','资金费','强平价',''].map(x=>h('th',{scope:'col'},x?t(x):'')))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.positionAt&&!a.positionError?t('当前无持仓'):t('读取中…')))
    if(a.orders.length)card.append(h('button',{type:'button',onclick:()=>{tab='orders';render()}},t('当前挂单')+' · '+a.orders.length))
    out.push(card)
   }

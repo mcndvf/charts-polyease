@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,separateCollateral} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,separateCollateral,positionOverviewMetrics,summarizePositionMetrics} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -302,4 +302,26 @@ test('mode discovery is per account and REST and live spot snapshots update all 
   assert.deepEqual(accountBalance(a),{total:101.12345678,hold:31,available:76.12345678,at:clock})
   assert.equal(aggregateBalances(feed.accounts()).at,clock-5000)
  }finally{feed.close()}
+})
+
+test('position overview uses exchange mark and funding sign, and preserves missing data',()=>{
+ const long={size:0.109,side:'long',positionValue:90.08,roe:1.017,marginUsed:9.01,fundingSinceOpen:-0.42,liquidationPx:null}
+ const short={size:-6.4,side:'short',positionValue:337.216,roe:0.172,marginUsed:504.34,fundingSinceOpen:-0.05,liquidationPx:125.23}
+ const a=positionOverviewMetrics(long),b=positionOverviewMetrics(short)
+ assert.ok(Math.abs(a.mark-826.4220183486238)<1e-9)
+ assert.equal(a.funding,0.42);assert.equal(a.liq,null);assert.equal(a.distance,null)
+ assert.ok(Math.abs(b.mark-52.69)<1e-9);assert.equal(b.funding,0.05)
+ assert.ok(Math.abs(b.distance-(125.23-52.69)/52.69*100)<1e-9)
+ assert.equal(positionOverviewMetrics({...short,fundingSinceOpen:0.06}).funding,-0.06)
+ assert.equal(positionOverviewMetrics({...short,fundingSinceOpen:null}).funding,null)
+ assert.equal(positionOverviewMetrics({...short,positionValue:null}).mark,null)
+ assert.equal(positionOverviewMetrics({...short,roe:null}).roe,null)
+ assert.equal(positionOverviewMetrics({...short,liquidationPx:0}).liq,null)
+ const totals=summarizePositionMetrics([{positions:[long,short]}],true)
+ assert.equal(totals.margin,513.35);assert.equal(totals.funding,0.47)
+ assert.equal(totals.long,90.08);assert.equal(totals.short,337.216)
+ assert.ok(Math.abs(totals.net+247.136)<1e-9)
+ assert.equal(summarizePositionMetrics([{positions:[long,short]}],false).funding,null)
+ assert.equal(summarizePositionMetrics([{positions:[long,{...short,fundingSinceOpen:null}]}],true).funding,null)
+ assert.equal(summarizePositionMetrics([{positions:[]}],true).funding,0)
 })

@@ -1,5 +1,14 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "持仓价值":["Position value","持倉價值"],
+ "标记价格":["Mark price","標記價格"],
+ "距离强平":["Distance to liquidation","距離強平"],
+ "总持仓保证金":["Total position margin","總持倉保證金"],
+ "当前持仓累计资金费":["Open-position funding","目前持倉累計資金費"],
+ "多头名义":["Long notional","多頭名義"],
+ "空头名义":["Short notional","空頭名義"],
+ "净方向敞口":["Net directional exposure","淨方向曝險"],
+ "ROE":["ROE","ROE"],
  "共享可用保证金":["Share available margin","共享可用保證金"],
  "保证金独立分配":["Margin allocated separately","保證金獨立分配"],
  "全仓":["Cross", "全倉"],

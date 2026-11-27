@@ -1394,3 +1394,32 @@ body.mobile-workspace #mobile-layout-controls #focus-restore:disabled{display:no
 @media(max-width:520px){body.mobile-workspace #mobile-workspace-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}body.mobile-workspace>header>#status{display:none}body.mobile-workspace>header .quick-search{min-width:32px}}
 @media(max-width:360px){body.mobile-workspace .chart-toolbar #symbol-search{max-width:70px}body.mobile-workspace .chart-toolbar #compare-market{width:36px;height:36px;min-height:36px}body.mobile-workspace>header .brand{font-size:15px}body.mobile-workspace>header .brand .charts-brand-icon{width:22px;height:22px}body.mobile-workspace>header .help-header-link{width:34px;min-width:34px}}
 @media(max-width:360px){body.mobile-workspace>header>.brand{font-size:0;gap:0}body.mobile-workspace>header>#mobile-workspace-nav>summary{min-width:34px;padding-inline:4px}body.mobile-workspace>header>.quick-search{min-width:30px;padding-inline:5px}}
+
+/* Account overview: grouped position fields, one data source for desktop and touch. */
+.hub-positions-table th{font-size:11px;color:var(--muted);font-weight:600;white-space:normal}
+.hub-positions-table td{vertical-align:middle;padding:6px 4px}
+.hub-position-market-cell{min-width:112px}
+.hub-position-market{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.hub-position-side{font-size:11px;font-weight:650;white-space:nowrap}
+.hub-position-market-cell .hub-protection{margin-top:4px;gap:2px}
+.hub-position-market-cell .hub-protection-kind{padding:2px 4px}
+.hub-position-number{display:block;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hub-position-secondary{display:block;font-size:11px;color:var(--muted);line-height:1.4}
+.hub-position-secondary.pos{color:var(--reward)}.hub-position-secondary.neg{color:var(--risk)}
+.hub-position-actions .hub-actions{justify-content:flex-end;gap:3px}
+.hub-position-actions button{padding:4px 6px;white-space:nowrap}
+.hub-mobile-field-label{display:none}
+.hub-position-summary{display:flex;flex-wrap:wrap;font-variant-numeric:tabular-nums;gap:5px 14px;font-size:12px;padding-top:6px;border-top:1px solid var(--line)}
+@media(max-width:760px),(max-width:900px) and (pointer:coarse){
+ .hub-positions-table,.hub-positions-table tbody{display:block;width:100%;min-width:0}
+ .hub-positions-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .hub-positions-table .hub-position-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 5px;padding:9px 0;border-bottom:1px solid var(--line)}
+ .hub-positions-table .hub-position-row:last-child{border-bottom:0}
+ .hub-positions-table td{min-width:0;padding:0;border:0;text-align:start}
+ .hub-position-market-cell,.hub-position-actions{grid-column:1/-1}
+ .hub-position-market-cell .hub-protection{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hub-mobile-field-label{display:block;color:var(--muted);font-size:11px}
+ .hub-position-number{white-space:normal;overflow-wrap:anywhere;font-size:12px}
+ .hub-position-actions .hub-actions{justify-content:stretch}
+ .hub-position-actions button{flex:1;min-height:38px}
+}

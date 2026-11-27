@@ -93,6 +93,29 @@ export function summarizeAccounts(list){
  for(const a of list){if(a.summary?.accountValue!=null){equity+=a.summary.accountValue;known=true}for(const p of a.positions??[]){positions++;pnl+=p.unrealizedPnl??0;notional+=Math.abs(p.positionValue??0)}}
  return {equity:known?equity:null,unrealizedPnl:pnl,notional,positions}
 }
+// Same exchange snapshot as the position; never substitute the chart last trade.
+// Hyperliquid position UI displays -cumFunding.sinceOpen (receipts positive).
+export function positionOverviewMetrics(p){
+ const size=Number.isFinite(p.size)&&p.size!==0?Math.abs(p.size):null
+ const value=Number.isFinite(p.positionValue)?Math.abs(p.positionValue):null
+ const mark=size&&value!==null&&value>0?fin(value/size):null
+ const liq=Number.isFinite(p.liquidationPx)&&p.liquidationPx>0?p.liquidationPx:null
+ const distance=mark&&liq!==null&&(p.side==='long'||p.side==='short')?fin((p.side==='long'?mark-liq:liq-mark)/mark*100):null
+ return {size,value,mark,roe:Number.isFinite(p.roe)?fin(p.roe*100):null,margin:Number.isFinite(p.marginUsed)?p.marginUsed:null,
+  funding:Number.isFinite(p.fundingSinceOpen)?-p.fundingSinceOpen:null,liq,distance}
+}
+export function summarizePositionMetrics(list,complete){
+ const unknown={margin:null,funding:null,long:null,short:null,net:null}
+ if(!complete||!list.length)return unknown
+ const positions=list.flatMap(a=>a.positions??[])
+ const m=positions.map(positionOverviewMetrics)
+ const sum=key=>m.every(x=>Number.isFinite(x[key]))?m.reduce((s,x)=>s+x[key],0):null
+ const value=sum('value')
+ const directional=value!==null&&positions.every(p=>p.side==='long'||p.side==='short')
+ const long=directional?m.reduce((s,x,i)=>s+(positions[i].side==='long'?x.value:0),0):null
+ const short=directional?m.reduce((s,x,i)=>s+(positions[i].side==='short'?x.value:0),0):null
+ return {margin:sum('margin'),funding:sum('funding'),long,short,net:directional?long-short:null}
+}
 export function positionWatchStatus(snapshot,count){
  const error=snapshot.positionErrors||snapshot.catalogError
  const pending=snapshot.discoveryPending||snapshot.positionReady<snapshot.accounts
