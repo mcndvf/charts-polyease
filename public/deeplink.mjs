@@ -8,6 +8,8 @@ const ID=/^[A-Za-z0-9_:.\-]{1,96}$/
 // "HYPERLIQUID:PERP:BTC:USD:TRADE" -> "BTC"; plain coins pass through
 export function coinFromIdentity(identity){
   if(typeof identity!=='string')return null
+  if(/^BINANCE:(SPOT|PERP):[\p{L}\p{N}]{2,30}:TRADE$/u.test(identity))return identity.slice(0,-6).replace('BINANCE:PERP:','BINANCE:USDM:')
+  if(/^BINANCE:(SPOT|USDM):[\p{L}\p{N}]{2,30}$/u.test(identity))return identity
   const parts=identity.split(':')
   const coin=parts.length>=3&&parts[0].toUpperCase()==='HYPERLIQUID'?parts[2]:identity
   return COIN.test(coin)?coin:null

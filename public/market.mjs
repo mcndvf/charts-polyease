@@ -6,7 +6,9 @@ export const intervals = Object.freeze({
 export const seedCoins = Object.freeze(['BTC', 'ETH', 'SOL', 'HYPE'])
 
 export const isSpotMarket=coin=>typeof coin==='string'&&(/^@\d{1,12}$/.test(coin)||coin==='PURR/USDC')
+export const binanceMarket=coin=>typeof coin==='string'&&/^BINANCE:(SPOT|USDM):[\p{L}\p{N}]{2,30}$/u.test(coin)
 export function market(coin) {
+  if(binanceMarket(coin)){const [,kind,symbol]=coin.split(':');return {id:`BINANCE:${kind==='USDM'?'PERP':kind}:${symbol}:TRADE`,coin,venue:'Binance',type:kind==='SPOT'?'SPOT':'PERP',quote:null,priceType:'TRADE'}}
   if(isSpotMarket(coin))return {id:`HYPERLIQUID:SPOT:${coin}:TRADE`,coin,venue:'Hyperliquid',type:'SPOT',quote:coin.includes('/')?coin.split('/')[1]:null,priceType:'TRADE'}
   return { id: `HYPERLIQUID:PERP:${coin}:USD:TRADE`, coin, venue: 'Hyperliquid',
     type: 'PERP', quote: 'USD', priceType: 'TRADE' }
@@ -17,6 +19,7 @@ export function seriesKey({ coin, period }) {
 }
 
 export function importCandidates(token, known, catalog=[]) {
+  if(/^BINANCE:(SPOT|PERP):[\p{L}\p{N}]{2,30}:TRADE$/u.test(token)){const coin=token.slice(0,-6).replace('BINANCE:PERP:','BINANCE:USDM:');return known.has(coin)?[{coin,match:'canonical'}]:[]}
   // Canonical IDs preserve the exchange symbol, including a possible namespace.
   if (/^HYPERLIQUID:SPOT:.*:TRADE$/i.test(token)) {
     const exact=token.slice('HYPERLIQUID:SPOT:'.length,-':TRADE'.length)

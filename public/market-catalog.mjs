@@ -1,8 +1,9 @@
 // Exchange metadata is the authority for availability; aliases describe only
 // known instruments. Never manufacture a tradable symbol from a search term.
 import {isSpotMarket} from './market.mjs'
-export const marketSource=coin=>isSpotMarket(coin)?'spot':marketDex(coin)
-export const marketDex=coin=>typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
+import {isBinance} from './binance-market.mjs'
+export const marketSource=coin=>isBinance(coin)?coin.split(':')[1]==='SPOT'?'binance-spot':'binance-usdm':isSpotMarket(coin)?'spot':marketDex(coin)
+export const marketDex=coin=>!isBinance(coin)&&typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
 export const marketTicker=coin=>String(coin).split(':').at(-1)
 const aliases={
  BTC:['Bitcoin','比特币','比特幣'],ETH:['Ethereum','以太坊'],SOL:['Solana','索拉纳','索拉納'],HYPE:['Hyperliquid'],DOGE:['Dogecoin','狗狗币','狗狗幣'],BNB:['BNB','币安币','幣安幣'],XRP:['XRP','瑞波币','瑞波幣'],
@@ -18,6 +19,7 @@ const groups={
 const categoryByTicker=new Map(Object.entries(groups).flatMap(([group,list])=>list.split(' ').map(t=>[t,group])))
 export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
 export function describeMarket(coin,context){
+ if(isBinance(coin)){const [,kind,symbol]=coin.split(':');return {coin,dex:'',source:kind==='SPOT'?'binance-spot':'binance-usdm',ticker:symbol,pair:symbol,category:'crypto',names:[],volume:null}}
  if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
  const dex=marketDex(coin),ticker=marketTicker(coin),category=dex==='xyz'?categoryByTicker.get(ticker)??'other':dex?'other':'crypto'
  // Never borrow a stock alias for a same-named native token.
@@ -49,10 +51,10 @@ const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')
 export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[]}={}){
  const q=norm(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
-  if(omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)?'spot':'perp')||category!=='all'&&e.category!==category)return []
-  const full=norm(e.coin),ticker=norm(e.ticker),names=e.names.map(norm)
+  if(omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
+  const full=norm(e.coin),ticker=norm(e.ticker),names=[...e.names,...(e.pair?[e.pair]:[])].map(norm)
   let rank=!q?0:full===q?0:ticker===q?1:names.includes(q)?2:ticker.startsWith(q)?3:full.startsWith(q)||names.some(n=>n.startsWith(q))?4:[full,...names].some(n=>n.includes(q))?5:99
   if(rank===99)return []
   return [{...e,rank}]
- }).sort((a,b)=>a.rank-b.rank||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
+ }).sort((a,b)=>a.rank-b.rank||Number(isBinance(a.coin))-Number(isBinance(b.coin))||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
 }

@@ -36,6 +36,7 @@ const list = (value, max, valid) => Array.isArray(value) && value.length <= max 
 const symbol = value => typeof value === 'string' && (isSpotMarket(value)||/^[\p{L}\p{N}_.:/-]{1,64}$/u.test(value))
 
 function marketId(id) {
+  if(/^BINANCE:(SPOT|PERP):[\p{L}\p{N}]{2,30}:TRADE$/u.test(id))return market(id.slice(0,-6).replace('BINANCE:PERP:','BINANCE:USDM:')).id===id
   const coin = /^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(id)?.[1]??/^HYPERLIQUID:SPOT:(.+):TRADE$/.exec(id)?.[1]
   return symbol(coin) && market(coin).id === id
 }

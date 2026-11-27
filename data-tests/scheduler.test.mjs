@@ -18,6 +18,7 @@ function setup(adapter, overrides) {
 
 test("lists all concrete sources with dated references and explicit purpose decisions", () => {
   assert.deepEqual(SOURCES.map(source => source.id), [
+    "binance-spot", "binance-usdm",
     "hyperliquid-rest", "hyperliquid-ws", "binance-vision", "ecb-reference-fx", "sec-edgar",
     "alpaca-iex", "twelve-data", "akshare", "dukascopy",
   ]);
