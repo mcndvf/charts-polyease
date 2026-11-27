@@ -27,7 +27,7 @@ export function mountAccountHub(deps){
  dialog.append(nav,body)
  dialog.addEventListener('close',()=>{orderView=null;managedPosition=null})
  document.body.append(dialog)
- let pendingRender=false,previewExpanded=false
+ let pendingRender=false,previewExpanded=false;const venueExpanded=new Set()
  dialog.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&dialog.open&&!(document.activeElement&&dialog.contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))){pendingRender=false;render()}},0))
 
  function trades(){const f=fillFeed.all?.()??[];return buildTrades(f,{funding:accountFeed.funding(),fundingFrom:accountFeed.fundingFrom()}).trades.sort((a,b)=>(b.closedAt??Infinity)-(a.closedAt??Infinity)||b.openedAt-a.openedAt)}
@@ -131,6 +131,10 @@ export function mountAccountHub(deps){
     h('p',{class:'hub-note hub-balance-time'},balanceTime(balance.at)+balanceStale(balance.at)),
     separateCollateral(a)?h('p',{class:'hub-note'},perpLabel+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)):null,
     a.spot.some(b=>b.coin!=='USDC')?h('p',{class:'hub-note'},t(sharedCollateral(a)?'其他账户资产':'其他现货资产')+' '+a.spot.filter(b=>b.coin!=='USDC').flatMap((b,i)=>[i?', ':'',iconLabel({coin:b.coin,source:'spot',ticker:b.coin,tokenIndex:b.tokenIndex},b.coin+' '+n(b.total,4),16)])):null)
+   if(separateCollateral(a)){
+    const venues=Object.entries(a.venueSummaries??{}).filter(([dex])=>dex!=='')
+    if(venues.length)card.append(h('details',{class:'hub-venue-balances',open:venueExpanded.has(a.address),ontoggle:e=>{if(e.target.isConnected){if(e.target.open)venueExpanded.add(a.address);else venueExpanded.delete(a.address)}}},h('summary',{},t('其他永续市场保证金')+' · '+venues.length),...venues.map(([dex,v])=>h('p',{class:'hub-note'},dex+' · '+t('权益')+' '+n(v.at?v.accountValue:null)+' · '+t('可提')+' '+n(v.at?v.withdrawable:null)+' · '+t('保证金占用')+' '+n(v.at?v.marginUsed:null)+(v.at&&Date.now()-v.at>90000?' · '+t('余额待更新'):'')))))
+   }
    card.append(a.positions.length?h('table',{class:'hub-table hub-positions-table','aria-label':t('当前持仓')},h('thead',{},h('tr',{},...['市场','持仓价值','标记价格','未实现盈亏','保证金','资金费','强平价',''].map(x=>h('th',{scope:'col'},x?t(x):'')))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.positionAt&&!a.positionError?t('当前无持仓'):t('读取中…')))
    if(a.orders.length)card.append(h('button',{type:'button',onclick:()=>{tab='orders';render()}},t('当前挂单')+' · '+a.orders.length))
    out.push(card)

@@ -1532,3 +1532,12 @@ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .po
 @container (max-width:470px){
  body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade.desktop-trade-expanded .quick-desktop-details{grid-row:1}
 }
+
+.quick-switch-account:not([hidden]){min-height:26px;justify-self:start;font-size:11px;color:var(--blue);white-space:normal;text-align:start}
+.quick-capacity-warning[hidden],.quick-switch-account[hidden]{display:none!important}
+body:not(.mobile-workspace) #charts:not([data-count="1"]) .quick-trade>.quick-capacity-warning,body:not(.mobile-workspace) #charts:not([data-count="1"]) .quick-trade>.quick-switch-account{grid-column:1/-1}
+.hub-venue-balances{font-size:12px;color:var(--muted);margin:4px 0}
+.hub-venue-balances summary{cursor:pointer}
+.hub-venue-balances p{margin:4px 0 4px 12px}
+
+.quick-capacity-warning{font-size:11px;color:var(--risk);white-space:normal;overflow-wrap:anywhere}

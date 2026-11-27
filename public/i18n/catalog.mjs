@@ -1,5 +1,8 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "其他永续市场保证金":["Other perpetual market margin","其他永續市場保證金"],
+ "切换账户":["Switch account","切換帳戶"],
+ "当前账户在此市场的余额不足":["Insufficient balance in the selected account for this market","目前帳戶在此市場的餘額不足"],
  "市场/自选":["Markets / Watchlist","市場／自選"],
  "提醒":["Alerts","提醒"],
  "回放与研究":["Replay & Research","回放與研究"],

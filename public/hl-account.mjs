@@ -148,7 +148,13 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
   return raw
  }
- const fresh=a=>({...a,summary:null,positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const saveVenueSummary=(a,dex,state)=>{
+  const {accountValue,notional,marginUsed,withdrawable}=state
+  const summary={accountValue,notional,marginUsed,withdrawable}
+  a.venueSummaries={...a.venueSummaries,[dex]:{...summary,at:now()}}
+  if(!dex)a.summary=summary
+ }
  const updateState=a=>{a.error=a.positionError||a.spotError;a.at=a.positionAt&&a.spotAt&&!a.error?Math.min(a.positionAt,a.spotAt):0}
  const rememberTime=(key,raw)=>{const t=Number(raw?.time);if(Number.isSafeInteger(t)&&t>0)venueTimes.set(key,Math.max(venueTimes.get(key)??0,t))}
  function observeWallet(addr,channel,data){
@@ -167,7 +173,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      if(stamp===(venueTimes.get(k)??0))continue
      rememberTime(k,raw);bump(k)
      a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
-     if(!dex)a.summary={accountValue:state.accountValue,notional:state.notional,marginUsed:state.marginUsed,withdrawable:state.withdrawable}
+     saveVenueSummary(a,dex,state)
     }
     if(current){a.streamPerpAt=t;a.positionAt=t;a.positionError=false}
    }else if(channel==='spotState'){
@@ -193,7 +199,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    if(started.get(dex)!==venueVersion(key)||positionJobs.has(key)||Number.isSafeInteger(stamp)&&stamp>0&&stamp<(venueTimes.get(key)??0))return
    rememberTime(key,raw)
    a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
-   if(!dex)a.summary={accountValue:state.accountValue,notional:state.notional,marginUsed:state.marginUsed,withdrawable:state.withdrawable}
+   saveVenueSummary(a,dex,state)
   }
   // Publish each confirmed venue without waiting for unrelated balances or venues.
   const raw=await query({type:'clearinghouseState',user:a.address},2,signal)
@@ -209,7 +215,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     const r=result[j],dex=batch[j]
     if(r.status==='fulfilled')apply(dex,r.value.raw,r.value.state)
     else if(['budget_wait','rate_limited'].includes(r.reason?.message))deferred??=r.reason
-    else errors.push(dex)
+    else{errors.push(dex);if(a.venueSummaries[dex])a.venueSummaries={...a.venueSummaries,[dex]:{...a.venueSummaries[dex],at:0}}}
    }
    if(errors.length){a.positionError=true;updateState(a)}
    publish()
@@ -256,7 +262,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     const a=accounts.get(addr),state=normalizePerpState(a,raw,dex)
     bump(key);rememberTime(key,raw)
     a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
-    if(!dex&&a.summary)a.summary={accountValue:state.accountValue,notional:state.notional,marginUsed:state.marginUsed,withdrawable:state.withdrawable}
+    saveVenueSummary(a,dex,state)
     publish()
     const size=state.positions.find(p=>p.coin===coin)?.size??0
     if(!Number.isFinite(expectedSize)||Math.abs(size-expectedSize)<1e-9)return true
@@ -359,7 +365,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
- return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;for(const a of accounts.values())if(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)a.spotRestAt=0;schedule(0)},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;for(const a of accounts.values())if(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)a.spotRestAt=0;schedule(0)},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,catalogError,discoveryPending:!!master&&!catalogAt,
