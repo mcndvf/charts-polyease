@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as v from 'valibot'
 import {OrderRequest} from '@nktkas/hyperliquid/api/exchange'
-import {planClose,planTpsl,estimatePositionPnl,planCancel,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
+import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
 const sig={r:'0x'+'1'.repeat(64),s:'0x'+'2'.repeat(64),v:27}
 const req=a=>({action:a.action,nonce:Date.now(),signature:sig,...(a.vaultAddress?{vaultAddress:a.vaultAddress}:{})})
 const btc={index:0,szDecimals:5}
@@ -193,4 +193,25 @@ test('full position price P&L uses signed size and entry, not mark or leverage',
  assert.equal(estimatePositionPnl({...p,entryPx:null},60600),null)
  assert.equal(estimatePositionPnl(p,NaN),null)
  assert.equal(estimatePositionPnl(p,0),null)
+})
+
+test('TP/SL replacement only cancels exact changed whole-position order and retains size-zero position grouping',async()=>{
+ const p={...short,name:'Swing'}
+ const tp={account:p.account,name:p.name,coin:p.coin,dex:p.dex,side:'B',oid:7,triggerPx:58000,positionTpsl:true,orderType:'Take Profit Market'}
+ const sl={...tp,oid:8,triggerPx:62000,orderType:'Stop Market'}
+ const intent=planProtectionChanges({position:p,asset:btc,mark:60000,changes:{tp:57000},existing:{tp:[tp],sl:[sl]}})
+ assert.deepEqual(intent.replacements.map(x=>[x.kind,x.oid,x.oldPrice]),[['tp',7,58000]])
+ assert.equal(intent.action.orders.length,1);assert.equal(intent.action.orders[0].s,'0');assert.equal(intent.action.grouping,'positionTpsl')
+ v.parse(OrderRequest,req(intent))
+ const calls=[],client={cancel:async(a,o)=>{calls.push(['cancel',a,o]);return {status:'ok',response:{data:{statuses:['success']}}}},order:async(a,o)=>{calls.push(['order',a,o]);return {status:'ok',response:{data:{statuses:[{resting:{oid:12}}]}}}}}
+ const res=await executeProtectionReplacement(intent,client,{confirmed:true,recheck:async r=>calls.push(['recheck',r.oid])})
+ assert.equal(res.ok,true);assert.deepEqual(calls.map(x=>x[0]),['recheck','cancel','order'])
+ assert.equal(calls[1][1].cancels[0].o,7);assert.equal(calls[2][1].grouping,'positionTpsl');assert.equal(calls[2][2].vaultAddress,p.account)
+ assert.throws(()=>planProtectionChanges({position:p,asset:btc,mark:60000,changes:{tp:58000.001},existing:{tp:[tp],sl:[sl]}}),/no_new_trigger/)
+ assert.throws(()=>planProtectionChanges({position:p,asset:btc,mark:60000,changes:{tp:57000},existing:{tp:[tp,{...tp,oid:9}]}}),/ambiguous_protection/)
+ assert.throws(()=>planProtectionChanges({position:p,asset:btc,mark:60000,changes:{tp:57000},existing:{tp:[{...tp,orderType:'Take Profit Limit'}]}}),/ambiguous_protection/)
+ let sent=false
+ await assert.rejects(executeProtectionReplacement(intent,{cancel:async()=>({status:'ok',response:{data:{statuses:[{error:'not found'}]}}}),order:async()=>{sent=true}},{confirmed:true}),/protection_replace_incomplete/)
+ assert.equal(sent,false)
+ await assert.rejects(executeProtectionReplacement(intent,{cancel:async()=>{throw Error('must not cancel')}},{confirmed:false}),/confirmation_required/)
 })

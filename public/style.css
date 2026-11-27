@@ -1214,3 +1214,77 @@ body.mobile-workspace #charts[data-count="1"] .quick-account,body.mobile-workspa
 
 .hub-position-input:has(input[readonly]){background:color-mix(in srgb,var(--bg) 70%,var(--panel))}
 .hub-existing-trigger{line-height:1.5}
+
+/* Compact trading controls: essential actions never require horizontal scrolling. */
+.position-watch-row{min-height:0;padding:5px 7px}
+.position-watch-row>button.position-watch-symbol{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+.position-watch-info{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 5px;flex:1 1 auto}
+.position-watch-info strong{font-size:12px}
+.position-watch-info .position-watch-detail,.position-watch-info .position-watch-account{font-size:10px;white-space:nowrap}
+.position-watch-account{max-width:100%;min-width:0}
+.position-watch-pnl{font-size:12px;margin-inline-start:auto}
+.position-watch-protection{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:2px 9px;padding:0;border:0;background:none;font-size:10px;flex:1 1 auto;min-width:0}
+.position-watch-protection-row{justify-content:flex-start;gap:4px;white-space:nowrap}
+.position-watch-protection-row>span{text-align:left;overflow-wrap:normal}
+.position-watch-protection>small{font-size:9px}
+.quick-amount{width:100%;min-width:0;text-align:center;padding:4px 3px;font-variant-numeric:tabular-nums}
+.quick-amount::-webkit-inner-spin-button,.quick-amount::-webkit-outer-spin-button{appearance:none;margin:0}
+.quick-trade-sub{flex-wrap:wrap}
+.quick-unit,.quick-percent{flex:none;max-width:100%}
+.quick-mode{color:var(--muted);font-size:10px;padding:4px}
+.quick-mode[aria-pressed=true]{color:var(--risk);border-color:var(--risk)}
+.quick-trigger-line{text-align:left;font-size:10px;color:var(--muted);background:transparent;white-space:normal;overflow-wrap:anywhere}
+.quick-position{flex-wrap:wrap}
+.quick-manage{color:var(--blue)}
+.quick-trade .quick-amount{min-width:0}
+#charts[data-count="1"] .quick-trade-sub{flex:1 1 270px}
+#charts[data-count="1"] .quick-trigger-line{flex:1 0 100%}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade{display:grid;grid-template-columns:minmax(0,1fr);overflow:visible;white-space:normal;gap:3px;padding:4px 5px}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(52px,.65fr) minmax(0,1fr) 26px}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade-sub,body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-position:not([hidden]){display:flex;flex-wrap:wrap}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-trade-info{display:flex;flex-wrap:wrap;gap:3px 8px}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-capacity,body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-margin{flex:1 1 130px;min-width:0;white-space:normal;font-size:10px;overflow-wrap:anywhere}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-feedback{max-width:none}
+body:not(.mobile-workspace) #charts.fit-grid:not([data-count="1"]) .quick-position-text{display:inline;min-width:0}
+body.mobile-workspace .quick-amount,body.mobile-workspace .quick-position button,body.mobile-workspace .quick-position select{min-height:40px}
+.hub-managed-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:10px;background:var(--bg);border-radius:8px}
+.hub-managed-metrics>div{display:grid;gap:4px;min-width:0}
+.hub-managed-metrics small{color:var(--muted);font-size:11px}
+.hub-managed-metrics strong{font-size:14px;overflow-wrap:anywhere}
+.hub-managed-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.hub-managed-heading h4{margin:0}
+.hub-managed-actions button{flex:1;min-height:40px}
+.hub-back{justify-self:start}
+.hub-trade-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.hub-trade-filters label{display:grid;gap:3px;color:var(--muted);font-size:12px;min-width:0}
+.hub-trade-filters select{width:100%;min-width:0}
+.hub-preview-details{font-size:12px;color:var(--muted)}
+.hub-preview-details summary{cursor:pointer;padding:5px}
+.hub-order-presets,.hub-trigger-presets{display:flex;flex-wrap:wrap;gap:5px}
+.hub-order-presets button,.hub-trigger-presets button{flex:1;min-height:32px}
+.hub-trigger-mode{width:100%;min-height:32px}
+.hub-position-trigger .hub-trigger-presets button{font-size:12px}
+@media(max-width:760px){.hub-managed-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.hub-managed-actions button{min-height:44px}.hub-order-presets button,.hub-trigger-presets button{min-height:40px}}
+
+.hub-trigger-alternate{display:grid;gap:5px}
+.hub-trigger-alternate>input{width:100%;min-height:35px}
+.hub-position-error.hub-note-neutral{color:var(--muted)}
+
+.position-protection-level[data-editable=true] .position-protection-label{pointer-events:auto;cursor:ns-resize;touch-action:none}
+.position-protection-level[data-editable=true] .position-protection-line{pointer-events:auto;height:9px;border:0;transform:translateY(-4px);cursor:ns-resize;touch-action:none}
+.position-protection-level[data-editable=true] .position-protection-line::before{content:"";position:absolute;inset:4px 0 auto;border-top:1px dashed var(--protection-color)}
+.position-protection-level[data-editable=true] .position-protection-line[hidden]{display:none}
+
+.hub-order-amount{display:grid;grid-template-columns:minmax(0,1fr) minmax(82px,auto);gap:5px}
+.hub-order-amount input,.hub-order-amount select{min-width:0;width:100%}
+
+.hub-order-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.hub-order-item>div{display:grid;gap:3px;min-width:0}
+.hub-order-item small{color:var(--muted);overflow-wrap:anywhere}
+.hub-order-item>button,.hub-order-item>span{flex:none}
+.hub-tabs{flex-wrap:wrap}
+.position-watch-info{flex:0 1 auto;flex-wrap:nowrap;max-width:calc(100% - 45px)}
+.position-watch-info .position-watch-detail{flex:none}
+.position-watch-info .position-watch-account{flex:1;max-width:76px}
+.position-watch-protection{flex:0 1 auto}
+@media(max-width:760px){.hub-tabs{gap:3px;padding:6px}.hub-tabs>button{padding:7px 5px;font-size:12px}.hub-body{max-height:calc(88vh - 78px)}}

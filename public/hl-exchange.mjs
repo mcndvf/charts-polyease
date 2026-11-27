@@ -142,6 +142,25 @@ export function planTpsl({position,asset,mark,tp=null,sl=null,builder=null}){
   summary:meta('tpsl',position,asset,{tp:tp===null?null:orders.find(o=>o.t.trigger.tpsl==='tp').p,sl:sl===null?null:orders.find(o=>o.t.trigger.tpsl==='sl').p,mark,builder})}
 }
 
+// Explicit replacement uses only documented cancel and positionTpsl order actions.
+ // Never silently cancel an unchanged trigger or convert an entire position to fixed size.
+export function planProtectionChanges({position,asset,mark,changes,existing,builder=null}){
+ const intent=planTpsl({position,asset,mark,tp:changes.tp??null,sl:changes.sl??null,builder})
+ const replacements=[],unchanged=[]
+ for(const kind of ['tp','sl']){
+  const px=changes[kind],orders=existing[kind]??[]
+  if(px==null||!orders.length)continue
+  const o=orders[0]
+  if(orders.length!==1||!o.positionTpsl||o.orderType!==(kind==='tp'?'Take Profit Market':'Stop Market')||o.account!==position.account||o.dex!==position.dex||o.coin!==position.coin||o.side!==(position.size>0?'A':'B'))throw Error('ambiguous_protection')
+  if(Number(intent.summary[kind])===o.triggerPx){unchanged.push(kind);intent.summary[kind]=null;continue}
+  const cancel=planCancel({orders:[o],assets:{[position.coin]:asset}})
+  replacements.push({kind,oid:o.oid,oldPrice:o.triggerPx,cancel})
+ }
+ intent.action.orders=intent.action.orders.filter(o=>!unchanged.includes(o.t.trigger.tpsl))
+ if(!intent.action.orders.length)throw Error('no_new_trigger')
+ intent.replacements=replacements
+ return intent
+}
 export function planCancel({orders,assets}){
  if(!Array.isArray(orders)||!orders.length||orders.length>20)throw Error('invalid_orders')
  const account=orders[0].account
@@ -215,6 +234,22 @@ export async function executeIntent(intent,client,{confirmed}){
  const a=intent.action,opts=intent.vaultAddress?{vaultAddress:intent.vaultAddress}:{}
  const res=a.type==='cancel'?await client.cancel({cancels:a.cancels},opts):await client.order({orders:a.orders,grouping:a.grouping,...(a.builder?{builder:a.builder}:{})},opts)
  return parseExchangeResult(res)
+}
+export async function executeProtectionReplacement(intent,client,{confirmed,recheck}={}){
+ if(confirmed!==true||!intent.replacements?.length)throw Error('confirmation_required')
+ const statuses=[]
+ for(const order of intent.action.orders){
+  const replacement=intent.replacements.find(r=>r.kind===order.t.trigger.tpsl)
+  if(replacement){
+   await recheck?.(replacement)
+   const canceled=await executeIntent(replacement.cancel,client,{confirmed:true})
+   if(!canceled.ok||!canceled.statuses.length||!canceled.statuses.every(x=>x==='success'))throw Error('protection_replace_incomplete')
+  }
+  const result=await executeIntent({...intent,action:{...intent.action,orders:[order]}},client,{confirmed:true})
+  if(!result.ok||!result.statuses.length||!result.statuses.every(x=>x?.resting))throw Error('protection_replace_incomplete')
+  statuses.push(...result.statuses)
+ }
+ return {ok:true,errors:[],statuses}
 }
 export function parseExchangeResult(res){
  if(res?.status!=='ok')return {ok:false,errors:[String(res?.response??'unknown_error').slice(0,200)],statuses:[]}

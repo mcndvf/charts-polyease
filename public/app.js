@@ -14,7 +14,7 @@ import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
-import {builderConfig,isPerpTradeCoin} from './hl-exchange.mjs'
+import {builderConfig,isPerpTradeCoin,estimatePositionPnl} from './hl-exchange.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
@@ -332,6 +332,7 @@ function paintPositionBadge(m){
 // Display exchange trigger levels independently of the average-entry line.
 function paintPositionProtection(m){
  const pane=state.panes[charts.indexOf(m)],hide=()=>m.protectionLayer?.remove()
+ if(m.protectionDrag)return
  if(!pane||!accountFeed.active||m.chart.observed||!isPerpTradeCoin(pane.coin))return hide()
  const positions=accountFeed.positions(pane.coin),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
  const orders=positions.flatMap(p=>{const r=positionProtection(accounts.get(p.account),p);return ['tp','sl'].flatMap(kind=>r[kind].map(o=>({p,o,kind,status:r.status})))})
@@ -352,15 +353,62 @@ function paintPositionProtection(m){
  if(tops.length&&tops.at(-1)>maxY){tops[tops.length-1]=maxY;for(let i=tops.length-2;i>=0;i--)tops[i]=Math.max(0,Math.min(tops[i],tops[i+1]-labelHeight))}
  for(const [i,{p,o,kind,status,y}] of labels.entries()){
   const key=JSON.stringify([p.account,p.dex,p.coin,o.oid]),el=old.get(key)??document.createElement('div')
-  if(!old.has(key)){el.className='position-protection-level';el.dataset.key=key;const line=document.createElement('div'),label=document.createElement('span');line.className='position-protection-line';label.className='position-protection-label';el.append(line,label)}
+  if(!old.has(key)){el.className='position-protection-level';el.dataset.key=key;const line=document.createElement('div'),label=document.createElement('span');line.className='position-protection-line';label.className='position-protection-label';el.append(line,label);bindProtectionPointer(m,el)}
   const [line,label]=el.children,off=y<0||y>bounds.height
-  el.dataset.kind=kind;el.dataset.status=status;el.style.setProperty('--protection-color',kind==='tp'?colors.reward:colors.risk)
-  line.hidden=off;line.style.top=y+'px';label.style.top=tops[i]+'px'
+  el.dataset.kind=kind;el.dataset.status=status;el.protection={p,o,kind,status};el.dataset.editable=String(!previewAddr&&!!sessionAddress&&status==='ready'&&o.positionTpsl&&o.orderType===(kind==='tp'?'Take Profit Market':'Stop Market')&&orders.filter(x=>x.p.account===p.account&&x.kind===kind&&x.o.positionTpsl).length===1);el.style.setProperty('--protection-color',kind==='tp'?colors.reward:colors.risk)
+  label.tabIndex=el.dataset.editable==='true'?0:-1;label.setAttribute('aria-disabled',String(el.dataset.editable!=='true'));line.hidden=off;line.style.top=y+'px';label.style.top=tops[i]+'px'
+  const badge=m.positionBadge?.isConnected?m.positionBadge.getBoundingClientRect():null
+  const room=badge&&badge.width>0?Math.max(36,badge.left-bounds.left-12):bounds.width-12
+  label.style.maxWidth=Math.min(bounds.width-12,room)+'px'
   const account=positions.length>1?' · '+walletFillAccount(p):''
   setText(label,(off?(y<0?'↑ ':'↓ '):'')+uiText(kind==='tp'?'止盈':'止损')+' '+positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))+account+(status==='ready'?'':' · '+uiText('待确认')))
-  next.push(el)
+  label.title=label.textContent;next.push(el)
  }
  if(next.length!==layer.children.length||next.some((e,i)=>e!==layer.children[i]))layer.replaceChildren(...next)
+}
+// A price-line gesture only proposes a draft. The account hub still validates
+// the exact order, displays confirmation and performs all signing.
+function bindProtectionPointer(m,el){
+ const [line,label]=el.children
+ const editable=()=>el.dataset.editable==='true'&&!previewAddr&&!!sessionAddress&&accountFeed.master===sessionAddress.toLowerCase()
+ const open=(draft=null)=>{
+  const info=el.protection,i=charts.indexOf(m)
+  if(!info||i<0||!editable())return
+  const {p,kind,o}=info,live=accountFeed.positions(p.coin).find(x=>x.account===p.account&&x.dex===p.dex)
+  if(!live)return
+  const risk=positionProtection(accountFeed.accounts().find(a=>a.address===p.account),live)
+  if(risk.status!=='ready'||!risk[kind].some(x=>x.oid===o.oid&&x.triggerPx===o.triggerPx))return
+  selectPane(i);quickTrade?.selectAccount(p.coin,p.account)
+  void accountHub.prepare('tpsl',live,{quick:true,triggerDraft:draft===null?null:{kind,price:draft}})
+ }
+ for(const target of [line,label]){
+  target.addEventListener('pointerdown',e=>{
+   if(!editable()||e.button!==0||m.protectionDrag)return
+   e.preventDefault();e.stopPropagation();target.setPointerCapture(e.pointerId)
+   m.protectionDrag={target,id:e.pointerId,y:e.clientY,price:null,moved:false}
+  })
+  target.addEventListener('pointermove',e=>{
+   const d=m.protectionDrag;if(d?.target!==target||d.id!==e.pointerId)return
+   e.preventDefault();e.stopPropagation()
+   if(Math.abs(e.clientY-d.y)<4&&!d.moved)return
+   d.moved=true
+   const rect=m.protectionLayer.getBoundingClientRect(),y=Math.max(0,Math.min(rect.height,e.clientY-rect.top))
+   const value=m.chart.convertFromPixel([{x:0,y}],{paneId:'candle_pane'})?.[0]?.value
+   if(!(Number.isFinite(value)&&value>0))return
+   d.price=Number(value.toPrecision(8));line.hidden=false;line.style.top=y+'px';label.style.top=Math.max(0,Math.min(rect.height-19,y-9))+'px'
+   const pnl=estimatePositionPnl(el.protection.p,d.price)
+   setText(label,uiText(el.protection.kind==='tp'?'止盈':'止损')+' '+positionAmount.format(d.price)+(pnl===null?'':' · '+(pnl>0?'+':'')+positionAmount.format(pnl)+' USD'))
+  })
+  const finish=(e,canceled=false)=>{
+   const d=m.protectionDrag;if(d?.target!==target||d.id!==e.pointerId)return
+   e.stopPropagation();m.protectionDrag=null;paintPositionProtection(m)
+   if(!canceled&&(!d.moved||d.price!==null))open(d.price)
+  }
+  target.addEventListener('pointerup',e=>finish(e))
+  target.addEventListener('pointercancel',e=>finish(e,true))
+  target.addEventListener('lostpointercapture',e=>finish(e,true))
+ }
+ label.setAttribute('role','button');label.tabIndex=0;label.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}})
 }
 // Keep empty space right of the last candle so the tag never covers it; restore when the position closes.
 function reservePositionOffset(m,width){
@@ -532,7 +580,7 @@ function renderPositionWatch(){
    const protection=document.createElement('span');protection.className='position-watch-protection';button.append(info,pnl,protection);row.append(button)
    button.onclick=()=>{
     if(!sessionAddress||previewAddr||!accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex))return
-    known.add(p.coin);recordMarket(p.coin)
+    quickTrade?.selectAccount(p.coin,p.account);known.add(p.coin);recordMarket(p.coin)
     // Position shortcuts deliberately target only the selected pane, even if
     // watchlist symbol synchronization is enabled for the surrounding group.
     if(state.panes[active].coin!==p.coin){state.panes[active].coin=p.coin;render()}
@@ -543,7 +591,7 @@ function renderPositionWatch(){
   const button=row.firstChild,[info,pnl,protection]=button.children,[name,detail,account]=info.children
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
   setText(name,marketDisplay(p.coin));setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size)));detail.dataset.side=side
-  setText(account,accountName);account.title=accountName
+  setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName
   setText(pnl,Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
   pnl.dataset.direction=p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
   const risk=positionProtection(accounts.get(p.account),p)
@@ -554,12 +602,12 @@ function renderPositionWatch(){
    for(const kind of ['tp','sl']){
     const items=risk[kind],line=document.createElement('span'),label=document.createElement('b'),value=document.createElement('span')
     line.className='position-watch-protection-row';line.dataset.kind=kind;label.textContent=uiText(kind==='tp'?'止盈':'止损')
-    value.textContent=items.length?items.map(o=>positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))).join(' / '):uiText(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')
-    line.dataset.set=String(!!items.length);line.append(label,value);protection.append(line)
+    value.textContent=items.length?positionAmount.format(items[0].triggerPx)+(items.length>1?' +'+(items.length-1):'')+(items[0].positionTpsl?'':'*'):uiText(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')
+    line.title=items.map(o=>positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))).join(' / ');line.dataset.set=String(!!items.length);line.append(label,value);protection.append(line)
    }
    if(risk.status!=='ready'&&(risk.tp.length||risk.sl.length)){const note=document.createElement('small');note.textContent=uiText('挂单状态待确认');protection.append(note)}
   }
-  const selected=state.panes[active]?.coin===p.coin;row.classList.toggle('selected-watch',selected);button.setAttribute('aria-current',String(selected))
+  const selected=state.panes[active]?.coin===p.coin&&(!quickTrade||quickTrade.context(p.coin).account===p.account);row.classList.toggle('selected-watch',selected);button.setAttribute('aria-current',String(selected))
   next.push(row)
  }
  if(next.length!==list.children.length||next.some((row,i)=>row!==list.children[i]))list.replaceChildren(...next)
@@ -3137,7 +3185,7 @@ const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1]
 const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 const accountHub=mountAccountHub({
- t:uiText,accountFeed,fillFeed:walletFillFeed,quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
+ t:uiText,accountFeed,fillFeed:walletFillFeed,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},
  validDrawings:validFrozenDrawingList,
@@ -3162,12 +3210,12 @@ function mountQuickTrade(m,i){
 }
 quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:isPerpTradeCoin,price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
- capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
+ capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:p=>accountHub.prepare('tpsl',p,{quick:true}),activate:selectPane,notify:notice,busy:()=>accountHub.busy})
 charts.forEach(mountQuickTrade)
 mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
-$('account-hub-open')?.addEventListener('click',()=>accountHub.open())
-$('mobile-hub')?.addEventListener('click',()=>accountHub.open())
+$('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
+$('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
 // Mobile visitors can view public live charts without signing in.
 if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})
