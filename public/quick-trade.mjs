@@ -118,7 +118,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const amount=field(t(perpDexOf(coin)?'名义价值':'金额 (USDC 名义价值)'),p.amount??'',cap?.minimum??MIN_NOTIONAL,cap?Math.max(...cap.max):undefined)
   const shownPresets=p.presets.map(n=>cap&&n<=cap.minimum?cap.minimum:n)
   const presets=shownPresets.map((n,i)=>field(t('快捷金额')+' '+(i+1)+(cap&&p.presets[i]<=cap.minimum?' · '+t('最低金额'):''),n,MIN_NOTIONAL,1e9))
-  const slip=field(t('最大滑点 %'),p.slippage*100,.1,10,.1)
+  const slip=field(t('最大滑点 %'),p.slippage*100,.1,10,.1);const slipChoices=el('div','quick-slip-choices');for(const n of [.1,.5,1,2])slipChoices.append(button('',n+'%',()=>{slip.value=String(n)}));f.append(slipChoices)
   const current=triggers.get(coin)??{},tp=field(t('止盈触发价'),current.tp??'',0),sl=field(t('止损触发价'),current.sl??'',0)
   const l=el('label','quick-arm'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=armed;l.append(checkbox,t('一键交易（跳过确认）'))
   f.append(l,el('p','hub-warn',t('开启后，本标签页内已授权的交易可直接发送真实订单；余额仍会重新检查。')))
@@ -151,7 +151,13 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   }finally{running=false;const receipt=receipts.get(coin);if(receipt)feedback(v,receipt.msg,receipt.error);else feedback(v);if(wallet===a.address||accounts().some(x=>x.address===a.address))caps.delete(key(a,coin,p));paintAll()}
  }
  function mount(parent,coin,index){
-  const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>e.stopPropagation());const line=el('div','quick-trade-line'),account=el('select','quick-account'),amount=el('input','quick-amount');amount.type='number';amount.inputMode='decimal';amount.min='0';amount.step='any';amount.placeholder='—'
+  const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>e.stopPropagation());
+  const entry=el('div','quick-mobile-entry'),tradeEntry=button('quick-open-trade',t('交易')+' · '+coin,()=>openMobile()),dismiss=button('quick-mobile-close',t('关闭'),()=>closeMobile());
+  const closeMobile=()=>{root.classList.remove('mobile-trade-open');if(!document.querySelector('.quick-trade.mobile-trade-open'))document.body.classList.remove('mobile-trade-sheet-open')};
+  const openMobile=()=>{activate(index);document.querySelectorAll('.quick-trade.mobile-trade-open').forEach(x=>x.classList.remove('mobile-trade-open'));root.classList.add('mobile-trade-open');document.body.classList.add('mobile-trade-sheet-open');dismiss.focus()};
+  entry.append(tradeEntry,dismiss);root.append(entry);root.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('mobile-trade-open')){e.preventDefault();closeMobile();tradeEntry.focus()}});
+  root.addEventListener('click',e=>e.stopPropagation());
+  const line=el('div','quick-trade-line'),account=el('select','quick-account'),amount=el('input','quick-amount');amount.type='number';amount.inputMode='decimal';amount.min='0';amount.step='any';amount.placeholder='—'
   account.setAttribute('aria-label',t('账户'));amount.setAttribute('aria-label',t(perpDexOf(coin)?'名义价值':'金额 (USDC 名义价值)'))
   const msg=el('div','quick-feedback');msg.setAttribute('role','status');msg.hidden=true
   const v={root,coin,index,account,amount,feedback:msg}
@@ -182,5 +188,5 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   percent.onchange=()=>{const value=percent.value,n=value.startsWith('max-')?100:Number(value);if(n>0){save(coin,{amountMode:'percent',percent:n,percentSide:value.startsWith('max-')?value.slice(4):null});feedback(v);paintAll(false)}}
   parent.append(root);views.set(index,v);const receipt=receipts.get(coin);if(receipt)feedback(v,receipt.msg,receipt.error);paintAll()
  }
- return {mount,context(coin){load();const a=selected(coin),cap=a&&capFor(a,coin,pref(coin));return {...pref(coin,cap),account:a?.address,tp:triggers.get(coin)?.tp??null,sl:triggers.get(coin)?.sl??null}},selectAccount(coin,account){load();if(!wallet||!accounts().some(a=>a.address===account))return;if(selected(coin)?.address!==account){triggers.delete(coin);receipts.delete(coin);for(const v of views.values())if(v.coin===coin)feedback(v)}save(coin,{account});paintAll()},setContext(coin,patch){load();if(!wallet)return;const {tp,sl,...rest}=patch;save(coin,rest);if(tp!==undefined||sl!==undefined)triggers.set(coin,{account:selected(coin)?.address,tp:tp??null,sl:sl??null});paintAll(false)},invalidateCapacity(account,coin){for(const k of caps.keys()){const [,a,c]=JSON.parse(k);if(same(a,account)&&c===coin)caps.delete(k)}paintAll()},clear(){views.clear()},refresh:paintAll,updatePrice(){paintAll(false)},reset(){armed=false;caps.clear();paintAll()}}
+ return {mount,closeMobile(){for(const v of views.values())v.root.classList.remove('mobile-trade-open');document.body.classList.remove('mobile-trade-sheet-open')},context(coin){load();const a=selected(coin),cap=a&&capFor(a,coin,pref(coin));return {...pref(coin,cap),account:a?.address,tp:triggers.get(coin)?.tp??null,sl:triggers.get(coin)?.sl??null}},selectAccount(coin,account){load();if(!wallet||!accounts().some(a=>a.address===account))return;if(selected(coin)?.address!==account){triggers.delete(coin);receipts.delete(coin);for(const v of views.values())if(v.coin===coin)feedback(v)}save(coin,{account});paintAll()},setContext(coin,patch){load();if(!wallet)return;const {tp,sl,...rest}=patch;save(coin,rest);if(tp!==undefined||sl!==undefined)triggers.set(coin,{account:selected(coin)?.address,tp:tp??null,sl:sl??null});paintAll(false)},invalidateCapacity(account,coin){for(const k of caps.keys()){const [,a,c]=JSON.parse(k);if(same(a,account)&&c===coin)caps.delete(k)}paintAll()},clear(){views.clear();document.body.classList.remove('mobile-trade-sheet-open')},refresh:paintAll,updatePrice(){paintAll(false)},reset(){armed=false;caps.clear();paintAll()}}
 }

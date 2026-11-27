@@ -4,3 +4,8 @@
 .v3-expression-node{min-width:0;border-left:2px solid GrayText;padding:5px;margin:4px 0}.v3-expression-node>div{min-width:0}.operand-editor{border:1px solid GrayText;padding:5px;margin:4px 0;align-items:flex-start}.operand-editor>div{min-width:0;max-width:100%}.operand-editor code{overflow-wrap:anywhere;white-space:pre-wrap}.operand-editor label{display:inline-flex;margin:4px}.nested-source{min-width:0}.v3-expression-node select{max-width:100%}
 
 .shared-market-picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%;margin:4px 0}.shared-market-picker input,.shared-market-picker select{min-width:0;max-width:100%}.shared-market-picker small{flex-basis:100%}.shared-market-picker small:empty{display:none}
+
+@media(max-width:760px){.mobile-rule-start{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:9px}.mobile-rule-start select,.mobile-rule-start button{min-height:44px}.mobile-rule-start p{margin:0;line-height:1.5}body[data-research] main>section:nth-last-of-type(-n+3){min-width:0}}
+@media(min-width:761px){.mobile-rule-start{display:none}}
+
+@media(max-width:760px){#mobileRuleMarkets,#mobileRuleThreshold{display:flex;flex-wrap:wrap;gap:6px}#mobileRuleMarkets button,#mobileRuleThreshold button{flex:1;min-width:44px;min-height:44px}#mobileRuleThreshold button[aria-pressed=true]{outline:2px solid #518dfa}main>details>summary{padding:10px;cursor:pointer}main>details>summary h2{display:inline;font-size:16px}}

@@ -1,5 +1,17 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "市场/自选":["Markets / Watchlist","市場／自選"],
+ "提醒":["Alerts","提醒"],
+ "回放与研究":["Replay & Research","回放與研究"],
+ "创建价格、RSI、成交量或资金费提醒":["Create price, RSI, volume or funding alert","建立價格、RSI、成交量或資金費提醒"],
+ "智能扫描和后台监控":["Scanner and monitors","智慧掃描與背景監控"],
+ "后台提醒和触发记录":["Alerts and trigger records","背景提醒與觸發紀錄"],
+ "提醒类型":["Alert type","提醒類型"],
+ "选择模板":["Choose template","選擇範本"],
+ "使用模板":["Use template","使用範本"],
+ "资金费率":["Funding rate","資金費率"],
+ "组合扫描":["Combined scan","組合掃描"],
+ "选择模板后查看条件；使用模板不会自动保存或启动监控。":["Choose a template to inspect its condition. Applying it does not save or activate a monitor.","選擇範本查看條件；使用範本不會自動儲存或啟用監控。"],
  "持仓价值":["Position value","持倉價值"],
  "标记价格":["Mark price","標記價格"],
  "距离强平":["Distance to liquidation","距離強平"],

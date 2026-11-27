@@ -1829,7 +1829,8 @@ function changeCustomPeriod(minutes){
 }
 $('custom-period').onclick=()=>{
  const input=document.createElement('input');input.type='number';input.min='2';input.max='1440';input.step='1';input.value=state.panes[active].customMinutes??7
- showDialog(uiText('自定义周期（分钟，24/7 UTC真实1m聚合）'),input,()=>changeCustomPeriod(Number(input.value)))
+ const content=document.createElement('div');content.className='custom-period-choices';const choices=document.createElement('div');for(const n of [2,3,7,10,30,45,90]){const b=document.createElement('button');b.type='button';b.textContent=n+'m';b.onclick=()=>{input.value=String(n);input.dispatchEvent(new Event('input',{bubbles:true}))};choices.append(b)}content.append(choices,input)
+ showDialog(uiText('自定义周期（分钟，24/7 UTC真实1m聚合）'),content,()=>changeCustomPeriod(Number(input.value)))
 }
 function subscriptions() {
   if (socket?.readyState !== 1) return
@@ -3194,7 +3195,7 @@ function initMobileWorkspace(){
   [document.querySelector('.chart-type-tools'),body],[document.querySelector('.indicator-tools'),body],
   [$('save'),body],[$('chart-fullscreen'),body],[$('layout-designer'),body],[document.querySelector('.chart-secondary'),body],
   [$('color-tone'),body],[$('color-palette'),body],[document.querySelector('.nav-menu'),body],
-  [$('mobile-watch'),dock],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')],[workspaceNav,mobileNav.querySelector('.menu-content')]
+  [$('mobile-watch'),dock],[$('personal-trades-status'),body],[$('pm-related'),body],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')],[workspaceNav,mobileNav.querySelector('.menu-content')]
  ].map(([el,target])=>{const anchor=document.createComment('desktop position');el.before(anchor);return {el,target,anchor}})
  const updateMobileNav=()=>{const selected=workspaceNav.querySelector('[role=tab][aria-selected=true]');if(selected){$('mobile-workspace-label').textContent=selected.textContent;mobileNav.querySelector('summary').setAttribute('aria-label',uiText('工作区')+' · '+selected.textContent)}}
  new MutationObserver(updateMobileNav).observe(workspaceNav,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
@@ -3205,10 +3206,10 @@ function initMobileWorkspace(){
  const open=()=>{sheet.hidden=false;scrim.hidden=false;more.setAttribute('aria-expanded','true');$('mobile-tools-close').focus()}
  more.onclick=()=>sheet.hidden?open():close()
  $('mobile-tools-close').onclick=close;scrim.onclick=close
- $('mobile-chart-picker').onclick=()=>workspaceUX.open('chart')
- $('mobile-drawing-picker').onclick=()=>workspaceUX.open('drawing')
- $('mobile-indicator-picker').onclick=()=>openIndicatorCenter()
- body.addEventListener('click',e=>{if(e.target.closest('button,a'))close()})
+ $('mobile-chart-picker').onclick=()=>{close();workspaceUX.open('chart')}
+ $('mobile-drawing-picker').onclick=()=>{close();workspaceUX.open('drawing')}
+ $('mobile-indicator-picker').onclick=()=>{close();openIndicatorCenter()}
+ body.addEventListener('click',e=>{const destination=e.target.closest('[data-mobile-destination]')?.dataset.mobileDestination;if(destination){close();if(destination==='pine')$('pine-workspace').click();if(destination==='replay')$('tab-replay').click();if(destination==='settings')$('chart-settings').click();return}if(e.target.closest('button,a')&&!e.target.closest('.mobile-chart-actions'))close()})
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
  const watch=document.querySelector('.watch')
  watch.addEventListener('click',e=>{if(e.target.closest('.watch-symbol')){watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}})
@@ -3262,7 +3263,7 @@ function initMobileWorkspace(){
   document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false})
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}})
  }
- const sync=()=>{const mobile=mq.matches;restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)(landscape.matches&&target.id==='mobile-layout-controls'?body:target).append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),more)}if(!mobile){applyDesktop();watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
+ const sync=()=>{const mobile=mq.matches;quickTrade?.closeMobile?.();restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)(landscape.matches&&target.id==='mobile-layout-controls'?body:target).append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),$('mobile-hub'))}if(!mobile){applyDesktop();watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
  mq.addEventListener('change',sync);landscape.addEventListener('change',sync);wide.addEventListener('change',sync);sync()
  new MutationObserver(updateMobileDraft).observe($('workspace-hint'),{childList:true,characterData:true,subtree:true})
 }
@@ -3357,7 +3358,10 @@ charts.forEach(mountQuickTrade)
 const idleRelated=mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
+document.addEventListener('pointerdown',e=>{if(document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open'))quickTrade.closeMobile()})
 $('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
+$('mobile-chart-nav')?.addEventListener('click',()=>{$('tab-chart').click();document.querySelector('.watch')?.classList.remove('mobile-open')})
+$('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mark=quotes.get(pane.coin)?.value,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭');close.onclick=()=>dialog.close();dialog.append(title,list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()})
 // Mobile visitors can view public live charts without signing in.
 if(document.body.classList.contains('mobile-workspace'))void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})

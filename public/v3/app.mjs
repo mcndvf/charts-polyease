@@ -289,6 +289,51 @@ function loadVisual(expression){
 }
 const defaultVisual={op:'and',children:[{op:'gt',left:{kind:'close',period:'1h'},right:constant(0)}]};
 loadVisual(defaultVisual);
+const templateText={
+ en:['Alert type','Choose a template','Price','RSI','Volume','Funding','Combined scan','Custom','Use template','Choose a template to inspect its condition. Applying it does not save or activate a monitor.'],
+ 'zh-Hant':['提醒類型','選擇範本','價格','RSI','成交量','資金費率','組合掃描','自訂','使用範本','選擇範本查看條件；使用範本不會自動儲存或啟用監控。'],
+ 'zh-Hans':['提醒类型','选择模板','价格','RSI','成交量','资金费率','组合扫描','自定义','使用模板','选择模板后查看条件；使用模板不会自动保存或启动监控。']};
+function templateCopy(){const labels=templateText[lang]??templateText.en;$('ruleTemplateLabel').textContent=labels[0];[...$('ruleTemplate').options].forEach((o,i)=>o.textContent=labels[i+1]);$('applyRuleTemplate').textContent=labels[8];if(!$('ruleTemplate').value)$('ruleTemplateSummary').textContent=labels[9]}
+const mobileContext=new URLSearchParams(location.hash.slice(1)),contextPeriod=Object.hasOwn(periods,mobileContext.get('period'))?mobileContext.get('period'):null,contextPrice=Number(mobileContext.get('price')),contextMarket=mobileContext.get('market'),contextWatch=mobileContext.get('watch')?.split(',').filter(x=>/^[A-Za-z0-9._:@-]{1,30}$/.test(x)).slice(0,16)??[];
+const trMobile=(zh,en,tw=zh)=>lang==='en'?translateEnglish(en,$('language').value):lang==='zh-Hant'?tw:zh;
+const marketChoice=(id,values,label)=>{const b=$(id);b.hidden=!values.length;b.textContent=label;b.onclick=()=>{$('allMarkets').checked=false;$('coins').value=values.join(',');$('coins').dispatchEvent(new Event('change'))}};
+marketChoice('useChartMarket',contextMarket&&/^[A-Za-z0-9._:@-]{1,30}$/.test(contextMarket)?[contextMarket]:[],trMobile('当前图表','Current chart','目前圖表'));
+marketChoice('useChartWatch',contextWatch,trMobile('自选列表','Watchlist','自選列表'));
+let mobileThreshold=null;
+const simpleTemplates={
+ price:{op:'gte',left:{kind:'close',period:'1h'},right:constant(100)},
+ rsi:{op:'lte',left:{kind:'indicator',period:'4h',name:'RSI',params:[14],field:'p0'},right:constant(30)},
+ volume:{op:'gte',left:{kind:'volume',period:'1h'},right:{kind:'indicator',period:'1h',name:'VOL',params:[20],field:'p0',scale:2}},
+ funding:{op:'lte',left:{kind:'funding',maxAge:300000},right:constant(0)}
+};
+function mobileTemplateExpression(key){
+ const expression=structuredClone(simpleTemplates[key]);if(contextPeriod&&['price','rsi','volume'].includes(key)){expression.left.period=contextPeriod;if(key==='volume')expression.right.period=contextPeriod}
+ if(key==='price'&&Number.isFinite(contextPrice)&&contextPrice>0)expression.right.value=contextPrice;
+ if(mobileThreshold!==null){if(key==='volume')expression.right.scale=mobileThreshold;else expression.right.value=mobileThreshold}
+ return expression
+}
+function renderMobileThreshold(key){
+ mobileThreshold=null;const host=$('mobileRuleThreshold');host.replaceChildren();
+ let values=key==='price'&&contextPrice>0&&Number.isFinite(contextPrice)?[.99,1,1.01,1.03,1.05].map(x=>Number((contextPrice*x).toPrecision(7))):key==='rsi'?[20,25,30,35,40]:key==='volume'?[1.5,2,3,5]:key==='funding'?[-.0001,0,.0001]:[];
+ for(const v of values){const b=document.createElement('button');b.type='button';b.textContent=key==='volume'?v+'×':key==='funding'?(v*100).toFixed(2)+'%':String(v);b.onclick=()=>{mobileThreshold=v;for(const x of host.children)x.setAttribute('aria-pressed',String(x===b));$('ruleTemplateSummary').textContent=templateSummary(key)};host.append(b)}
+}
+const templateSummary=key=>{
+ if(simpleTemplates[key]){const x=mobileTemplateExpression(key),p=x.left.period??'';return key==='price'?p+' '+trMobile('收盘价','Close','收盤價')+' ≥ '+x.right.value:key==='rsi'?p+' RSI(14) ≤ '+x.right.value:key==='volume'?p+' '+trMobile('成交量','Volume')+' ≥ '+x.right.scale+' × VOL(20)':trMobile('当前资金费率','Current funding','目前資金費率')+' ≤ '+(x.right.value*100).toFixed(4)+'%'}
+ return key==='scan'?trMobile('组合扫描：使用下方已显示的条件','Combined scan: use the displayed conditions','組合掃描：使用下方已顯示的條件'):trMobile('使用可视化条件编辑器','Use the visual rule editor','使用視覺化條件編輯器')
+};
+$('ruleTemplate').onchange=()=>{const key=$('ruleTemplate').value;renderMobileThreshold(key);$('ruleTemplateSummary').textContent=key?templateSummary(key):templateText[lang]?.[9]||templateText.en[9]};
+$('applyRuleTemplate').onclick=()=>{const key=$('ruleTemplate').value;if(!key)return;if(key==='custom'){$('customTitle').closest('details').open=true;$('visualRules').scrollIntoView({block:'nearest'});return}if(key==='scan'){$('customEnabled').checked=false;$('ruleTemplateSummary').textContent=templateSummary(key);return}const expression=mobileTemplateExpression(key);validateExpression(expression);loadVisual(expression);$('customRule').value=JSON.stringify(expression,null,2);$('customEnabled').checked=true;$('customTitle').closest('details').open=true;$('ruleTemplateSummary').textContent=templateSummary(key);$('visualRules').scrollIntoView({block:'nearest'})};
+if(contextPeriod&&contextMarket&&mobileContext.get('template')==='scan')$('ruleTemplate').value='scan';
+
+templateCopy();
+if(matchMedia('(max-width:760px)').matches){
+ for(const id of ['researchTitle','heatTitle']){
+  const heading=$(id),section=heading?.closest('section');if(!section)continue;
+  const details=document.createElement('details'),summary=document.createElement('summary');section.before(details);details.append(summary,section);summary.append(heading)
+ }
+}
+
+
 $('loadVisualRule').onclick=()=>{try{loadVisual(JSON.parse($('customRule').value));$('visualStatus').textContent=lang==='en'?translateEnglish('Loaded without discarding conditions', $('language').value):'已载入完整表达式'}catch(e){$('visualStatus').textContent=displayText(e.message)}};
 $('addCondition').onclick=()=>{try{const old=visualSource;loadVisual(visualEditor.add());visualSource=old}catch(e){$('visualStatus').textContent=displayText(e.message)}};
 $('buildRule').onclick=()=>{try{
