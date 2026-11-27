@@ -116,9 +116,9 @@ main{position:relative}
 .watch-quote[data-direction=down]{color:var(--market-down)}
 #position-watch{border-bottom:1px solid var(--line)}
 #position-watch-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-.position-watch-row>button.position-watch-symbol{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;opacity:1}
+.position-watch-row>.position-watch-content{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;opacity:1}
 .position-watch-info{min-width:0;flex:1;display:grid;gap:2px}
-.position-watch-info strong,.position-watch-account{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.position-watch-info .position-watch-name,.position-watch-account{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .position-watch-row .position-watch-detail[data-side=long]{color:var(--reward)}
 .position-watch-row .position-watch-detail[data-side=short]{color:var(--risk)}
 .position-watch-pnl{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
@@ -126,7 +126,7 @@ main{position:relative}
 .position-watch-pnl[data-direction=loss]{color:var(--risk)}
 .position-watch-status{font-size:11px;color:var(--muted);padding:10px;margin:0}
 .watchRow>button:last-child{opacity:.4}
-.watchRow>button.position-watch-symbol:last-child{opacity:1}
+
 .watchRow:hover>button:last-child,.watchRow:focus-within>button:last-child{opacity:1}
 .info{border-top:1px solid var(--line);padding:12px}
 .info>b{font-size:13px;display:block;margin-bottom:10px}
@@ -1183,7 +1183,7 @@ body.mobile-workspace #charts[data-count="1"] .quick-account,body.mobile-workspa
 .hub-position-estimated-pnl{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 /* Exchange-confirmed position protection: list, management and chart. */
-.position-watch-row>button.position-watch-symbol{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 8px}
+.position-watch-row>.position-watch-content{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 8px}
 .position-watch-protection{grid-column:1/-1;display:grid;gap:4px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--panel) 78%,transparent);font-weight:500;font-size:11px}
 .position-watch-protection-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;min-width:0}
 .position-watch-protection-row>span{text-align:right;overflow-wrap:anywhere;min-width:0}
@@ -1217,9 +1217,9 @@ body.mobile-workspace #charts[data-count="1"] .quick-account,body.mobile-workspa
 
 /* Compact trading controls: essential actions never require horizontal scrolling. */
 .position-watch-row{min-height:0;padding:5px 7px}
-.position-watch-row>button.position-watch-symbol{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+.position-watch-row>.position-watch-content{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
 .position-watch-info{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 5px;flex:1 1 auto}
-.position-watch-info strong{font-size:12px}
+.position-watch-info .position-watch-name{font-size:12px}
 .position-watch-info .position-watch-detail,.position-watch-info .position-watch-account{font-size:10px;white-space:nowrap}
 .position-watch-account{max-width:100%;min-width:0}
 .position-watch-pnl{font-size:12px;margin-inline-start:auto}
@@ -1288,3 +1288,11 @@ body.mobile-workspace .quick-amount,body.mobile-workspace .quick-position button
 .position-watch-info .position-watch-account{flex:1;max-width:76px}
 .position-watch-protection{flex:0 1 auto}
 @media(max-width:760px){.hub-tabs{gap:3px;padding:6px}.hub-tabs>button{padding:7px 5px;font-size:12px}.hub-body{max-height:calc(88vh - 78px)}}
+
+/* Independent chart and protection targets in the same compact position row. */
+.position-watch-row{cursor:default}
+.position-watch-content{min-width:0;font-weight:650}
+.position-watch-row .position-watch-name{min-height:16px;flex:0 1 auto;min-width:0;max-width:100%;border:0;background:none;padding:0;text-align:left;font-weight:700;line-height:inherit}
+.position-watch-row .position-watch-protection{min-height:16px;padding:0;border:0;background:none;text-align:left;font-weight:500;line-height:inherit}
+.position-watch-row .position-watch-name:hover,.position-watch-row .position-watch-protection:hover{background:var(--ux-hover);color:var(--ux-accent)}
+.position-watch-row .position-watch-name:focus-visible,.position-watch-row .position-watch-protection:focus-visible{outline:1px solid var(--blue);outline-offset:2px}

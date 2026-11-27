@@ -572,25 +572,31 @@ function renderPositionWatch(){
   const key=JSON.stringify([p.account,p.dex,p.coin]),row=prior.get(key)??document.createElement('div')
   if(!prior.has(key)){
    row.className='watchRow position-watch-row';row.dataset.positionKey=key;row.dataset.coin=p.coin
-   const button=document.createElement('button');button.type='button';button.className='watch-symbol position-watch-symbol';button.title=uiText('管理持仓');button.setAttribute('aria-haspopup','dialog')
-   const info=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small'),account=document.createElement('small')
+   const content=document.createElement('div');content.className='position-watch-content'
+   const info=document.createElement('span'),name=document.createElement('button'),detail=document.createElement('small'),account=document.createElement('small')
+   name.type='button';name.className='watch-symbol position-watch-name';name.title=uiText('打开图表')
    info.className='position-watch-info';detail.className='position-watch-detail';account.className='position-watch-account'
    info.append(name,detail,account)
    const pnl=document.createElement('span');pnl.className='position-watch-pnl';pnl.title=uiText('未实现盈亏')
-   const protection=document.createElement('span');protection.className='position-watch-protection';button.append(info,pnl,protection);row.append(button)
-   button.onclick=()=>{
-    if(!sessionAddress||previewAddr||!accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex))return
+   const protection=document.createElement('button');protection.type='button';protection.className='position-watch-protection';protection.title=uiText('管理持仓');protection.setAttribute('aria-haspopup','dialog')
+   content.append(info,pnl,protection);row.append(content)
+   const available=()=>!!sessionAddress&&!previewAddr&&accountFeed.master===sessionAddress.toLowerCase()&&accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex)
+   name.onclick=()=>{
+    if(!available())return
     quickTrade?.selectAccount(p.coin,p.account);known.add(p.coin);recordMarket(p.coin)
-    // Position shortcuts deliberately target only the selected pane, even if
-    // watchlist symbol synchronization is enabled for the surrounding group.
+    // Keep the other panes unchanged, even when symbol linking is enabled.
     if(state.panes[active].coin!==p.coin){state.panes[active].coin=p.coin;render()}
+    else renderPositionWatch()
     if(!connected)void ensureMarketConnection()
+   }
+   protection.onclick=()=>{
+    if(!available())return
     accountHub.openPosition(p.coin,{account:p.account,dex:p.dex})
    }
   }
-  const button=row.firstChild,[info,pnl,protection]=button.children,[name,detail,account]=info.children
+  const content=row.firstChild,[info,pnl,protection]=content.children,[name,detail,account]=info.children
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
-  setText(name,marketDisplay(p.coin));setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size)));detail.dataset.side=side
+  setText(name,marketDisplay(p.coin));name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size)));detail.dataset.side=side
   setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName
   setText(pnl,Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
   pnl.dataset.direction=p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
@@ -607,7 +613,7 @@ function renderPositionWatch(){
    }
    if(risk.status!=='ready'&&(risk.tp.length||risk.sl.length)){const note=document.createElement('small');note.textContent=uiText('挂单状态待确认');protection.append(note)}
   }
-  const selected=state.panes[active]?.coin===p.coin&&(!quickTrade||quickTrade.context(p.coin).account===p.account);row.classList.toggle('selected-watch',selected);button.setAttribute('aria-current',String(selected))
+  const selected=state.panes[active]?.coin===p.coin&&(!quickTrade||quickTrade.context(p.coin).account===p.account);row.classList.toggle('selected-watch',selected);name.setAttribute('aria-current',String(selected))
   next.push(row)
  }
  if(next.length!==list.children.length||next.some((row,i)=>row!==list.children[i]))list.replaceChildren(...next)

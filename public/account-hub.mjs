@@ -82,7 +82,7 @@ export function mountAccountHub(deps){
     ...rows.map(p=>h('div',{class:'hub-managed-position'},
      h('div',{class:'hub-managed-metrics'},...[['市场',p.coin],['方向',t(p.side==='long'?'多':'空')],['数量',n(Math.abs(p.size),6)],['开仓价',n(p.entryPx,6)],['未实现盈亏',signed(p.unrealizedPnl,4)+' USD'],['当前价',n(p.positionValue>0?Math.abs(p.positionValue/p.size):null,6)],['持仓名义',n(Math.abs(p.positionValue??NaN),2)+' USD'],['强平价',n(p.liquidationPx,6)],['杠杆',p.leverage?t(p.leverage.type==='cross'?'全仓':'逐仓')+' '+p.leverage.value+'x':'—']].map(([k,v])=>h('div',{},h('small',{},t(k)),h('strong',{class:k==='未实现盈亏'?cls(p.unrealizedPnl):''},v)))),
      h('div',{class:'hub-protection-card'},h('div',{class:'hub-managed-heading'},h('h4',{},t('止盈止损')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('修改止盈止损'))),protectionCell(a,p,true),h('p',{class:'hub-note'},t('预计盈亏按开仓价与触发价计算，不含手续费、资金费及实际成交滑点。'))),
-     h('div',{class:'hub-actions hub-managed-actions'},h('button',{type:'button',onclick:()=>{deps.selectTradeAccount?.(p.coin,p.account);tab='order';orderView=null;render()}},t('加仓')),h('button',{type:'button',onclick:()=>prepare('close',p)},t('减仓')+' / '+t('平仓')))))))
+     h('div',{class:'hub-actions hub-managed-actions'},h('button',{type:'button',onclick:()=>{deps.selectTradeAccount?.(p.coin,p.account);if(activeCoin()!==p.coin)openCoin(p.coin);tab='order';orderView=null;render()}},t('加仓')),h('button',{type:'button',onclick:()=>prepare('close',p)},t('减仓')+' / '+t('平仓')))))))
 
   }
   if(!positions.length)out.push(h('p',{class:'hub-note'},t('当前无持仓')))
