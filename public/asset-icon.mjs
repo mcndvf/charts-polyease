@@ -1,18 +1,47 @@
 // Only exchange identity may select an image. Ticker text is never an image lookup key.
 const preferenceKey='charts.asset-icons.enabled'
 import {nativeIcons,dexIcons,spotIcons,spotMarketTokens} from './asset-icon-registry.mjs'
+import {officialPerpIcons,officialSpotIcons,officialSpotMarketTokens,officialSpotTokenIndex} from './asset-icon-official.mjs'
 const own=(map,key)=>typeof key==='string'&&Object.hasOwn(map,key)?map[key]:null
-export function iconAsset(identity){
- if(!identity||identity.venue!=='hyperliquid'||(identity.network&&identity.network!=='mainnet'))return null
- const {coin,source,dex,ticker,tokenId}=identity
- if(source==='perp'&&dex===''&&coin===ticker)return own(nativeIcons,coin)
- if(source==='perp'&&dex==='xyz'&&coin==='xyz:'+ticker)return own(dexIcons,coin)
- if(source==='spot'&&/^@\d+$/.test(coin)){const known=own(spotMarketTokens,coin);if(known&&tokenId&&known!==tokenId)return null;return own(spotIcons,tokenId||known)}
+const valid=identity=>identity?.venue==='hyperliquid'&&(!identity.network||identity.network==='mainnet')
+const isSpotRoute=coin=>typeof coin==='string'&&(/^@\d+$/.test(coin)||coin==='PURR/USDC')
+function spotToken(identity){
+ const {coin,tokenId,tokenIndex}=identity
+ if(isSpotRoute(coin)){
+  const known=own(officialSpotMarketTokens,coin)||own(spotMarketTokens,coin)
+  if(known&&tokenId&&known!==tokenId)return null
+  return tokenId||known
+ }
+ if(Number.isSafeInteger(tokenIndex)&&tokenIndex>=0){
+  const row=own(officialSpotTokenIndex,String(tokenIndex))
+  if(row&&row[0]===coin&&(!tokenId||tokenId===row[1]))return row[1]
+ }
  return null
+}
+function validPerp({coin,dex,ticker}){
+ return typeof coin==='string'&&typeof ticker==='string'&&(dex===''?coin===ticker:typeof dex==='string'&&dex.length>0&&coin===dex+':'+ticker)
+}
+// Existing licensed/community assets remain available as fallback.
+export function iconAsset(identity){
+ if(!valid(identity))return null
+ const {coin,source,dex}=identity
+ if(source==='perp'&&validPerp(identity))return own(dex===''?nativeIcons:dexIcons,coin)
+ if(source==='spot')return own(spotIcons,spotToken(identity))
+ return null
+}
+export function officialIconFile(identity){
+ if(!valid(identity))return null
+ if(identity.source==='perp'&&validPerp(identity))return own(officialPerpIcons,identity.coin)
+ if(identity.source==='spot')return own(officialSpotIcons,spotToken(identity))
+ return null
+}
+export function iconFiles(identity){
+ const official=officialIconFile(identity),fallback=iconAsset(identity)
+ return [...new Set([official,fallback?fallback+'.svg':null].filter(Boolean))]
 }
 export function iconIdentity(entry){
  if(!entry||typeof entry.coin!=='string')return null
- return {venue:'hyperliquid',network:'mainnet',source:entry.source==='spot'?'spot':'perp',coin:entry.coin,dex:entry.dex??'',ticker:entry.ticker,tokenId:entry.tokenId}
+ return {venue:'hyperliquid',network:'mainnet',source:entry.source==='spot'?'spot':'perp',coin:entry.coin,dex:entry.dex??'',ticker:entry.ticker,tokenId:entry.tokenId,tokenIndex:entry.tokenIndex}
 }
 export function assetIconsEnabled(){try{return localStorage.getItem(preferenceKey)!=='0'}catch{return true}}
 export function setAssetIconsEnabled(enabled){try{localStorage.setItem(preferenceKey,enabled?'1':'0')}catch{};document.documentElement.classList.toggle('asset-icons-off',!enabled);document.dispatchEvent(new Event('asset-icons-change'))}
@@ -25,9 +54,15 @@ function style(){
 }
 export function createAssetIcon(entry,size=18,{label='',lazy=true}={}){
  style();const el=document.createElement('span');el.className='asset-icon';el.style.setProperty('--asset-icon-size',size+'px');el.setAttribute('aria-hidden','true')
- const asset=iconAsset(iconIdentity(entry))
- if(asset){const img=document.createElement('img');img.src='/assets/asset-icons/'+asset+'.svg?v=1';img.width=size;img.height=size;img.alt='';img.decoding='async';img.loading=lazy?'lazy':'eager';img.onerror=()=>{img.remove();el.textContent=initials(entry?.ticker||entry?.coin||label)};el.append(img)}
- else el.textContent=initials(entry?.ticker||entry?.coin||label)
+ const files=iconFiles(iconIdentity(entry))
+ const placeholder=()=>{el.textContent=initials(entry?.ticker||entry?.coin||label)}
+ const show=i=>{
+  const file=files[i];if(!file){placeholder();return}
+  const img=document.createElement('img');img.width=size;img.height=size;img.alt='';img.decoding='async';img.loading=lazy?'lazy':'eager';img.referrerPolicy='no-referrer'
+  img.onerror=()=>{img.remove();show(i+1)}
+  img.src='/assets/asset-icons/'+file+'?v=1';el.append(img)
+ }
+ show(0)
  return el
 }
 export function initials(value){const clean=String(value??'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();return (clean.split(/\s+/).length>1?clean.split(/\s+/).slice(0,2).map(x=>x[0]).join(''):clean.slice(0,2)).toUpperCase()||'·'}

@@ -1,3 +1,4 @@
+import {officialPerpIcons,officialSpotIcons} from '../../public/asset-icon-official.mjs'
 import {nativeIcons,dexIcons,spotIcons} from '../../public/asset-icon-registry.mjs'
 import {LOCALES,LEGACY_LOCALES,isLocale} from '../../public/i18n/locales.mjs'
 import {validUsage} from './indicator-usage.mjs'
@@ -42,7 +43,7 @@ const publicFiles = [
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'public-market-worker.js', 'public-market-ws.mjs', 'wallet-event-ws.mjs', 'ai/task-router.mjs', 'v3/ai-draft.mjs',
-  'app.js', 'idle-session.mjs', 'deeplink.mjs', 'trade-ledger.mjs', 'hl-account.mjs', 'trade-journal.mjs', 'hl-exchange.mjs', 'exchange-session.mjs', 'exchange.bundle.mjs', 'fill-archive.mjs', 'account-hub.mjs', 'quick-trade.mjs', 'pm-related.mjs', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'asset-icon.mjs', 'asset-icon-registry.mjs', ...[...new Set([...Object.values(nativeIcons),...Object.values(dexIcons),...Object.values(spotIcons)])].map(x=>'assets/asset-icons/'+x+'.svg'), 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
+  'app.js', 'idle-session.mjs', 'deeplink.mjs', 'trade-ledger.mjs', 'hl-account.mjs', 'trade-journal.mjs', 'hl-exchange.mjs', 'exchange-session.mjs', 'exchange.bundle.mjs', 'fill-archive.mjs', 'account-hub.mjs', 'quick-trade.mjs', 'pm-related.mjs', 'market-transport.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'asset-icon.mjs', 'asset-icon-registry.mjs', 'asset-icon-official.mjs', ...[...new Set([...Object.values(officialPerpIcons),...Object.values(officialSpotIcons)])].map(x=>'assets/asset-icons/'+x), ...[...new Set([...Object.values(nativeIcons),...Object.values(dexIcons),...Object.values(spotIcons)])].map(x=>'assets/asset-icons/'+x+'.svg'), 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'indicator-usage.mjs', 'usage-transport.mjs', 'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
@@ -221,7 +222,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (!methods) {
       // Only an explicitly allowlisted static asset can use a cache-version query.
       // Account API routing retains exact paths.
-      const staticPath = path==='/apple-touch-icon.png?release=4f1a8e4'?'/apple-touch-icon.png': path.startsWith('/?app-lang=')&&isLocale(path.slice('/?app-lang='.length))?'/': /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css|svg)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
+      const staticPath = path==='/apple-touch-icon.png?release=4f1a8e4'?'/apple-touch-icon.png': path.startsWith('/?app-lang=')&&isLocale(path.slice('/?app-lang='.length))?'/': /^\/v3\/\?event=[a-f0-9-]{36}$/.test(path)?'/v3/': /^\/[^?#]+\.(?:js|mjs|css|svg|webp)\?v=[A-Za-z0-9._-]{1,80}$/.test(path) ? path.split('?')[0] : path
       if(req.method==='GET'&&staticPath==='/account/pine-resin-runner.js'){
         const body=await readFile(new URL('../pine/resin-runner.bundle.mjs',import.meta.url))
         res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'"})
@@ -246,7 +247,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       const file = req.method === 'GET' && files.get(staticPath)
       if (!file) return failure(res, 404, 'not_found')
       const extension = file.pathname.split('.').at(-1)
-      const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml', json: 'application/json', png: 'image/png' }[extension]
+      const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml', json: 'application/json', png: 'image/png', webp: 'image/webp' }[extension]
       let content = await readFile(file)
       // Local development and browser-instrumentation fixtures use the same
       // original modules; public static hosting uses the generated bundle.
@@ -255,7 +256,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         const wc=walletConnectProjectId?" https://*.walletconnect.com https://*.walletconnect.org https://*.reown.com https://*.web3modal.org wss://*.walletconnect.com wss://*.walletconnect.org wss://*.reown.com; img-src 'self' data:; frame-src https://verify.walletconnect.com https://verify.walletconnect.org; worker-src 'self' blob:":''
         res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz https://api-ui.hyperliquid.xyz"+wc+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       }
-      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
+      res.writeHead(200, { 'Content-Type': (extension==='webp'?type:type + '; charset=utf-8') })
       return res.end(content)
     }
     if (!methods.split(' ').includes(req.method)) return failure(res, 405, 'method_not_allowed', { Allow: methods.replace(' ', ', ') })

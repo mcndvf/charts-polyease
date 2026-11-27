@@ -12,7 +12,7 @@ test('perp state keeps open positions with signed size, liquidation price and le
 })
 test('the funded-but-no-trades wallet shows its spot USDC balance',()=>{
  const b=normalizeSpotBalances({balances:[{coin:'USDC',token:0,hold:'0.0',total:'21.63'},{coin:'HYPE',total:'0'}]})
- assert.deepEqual(b,[{coin:'USDC',total:21.63,hold:0}]);assert.throws(()=>normalizeSpotBalances(null),/invalid_spot_state/)
+ assert.deepEqual(b,[{coin:'USDC',total:21.63,hold:0,tokenIndex:0}]);assert.throws(()=>normalizeSpotBalances(null),/invalid_spot_state/)
 })
 test('open orders keep trigger, reduce-only and position take-profit/stop flags',()=>{
  const o=normalizeOrders(acct,[{coin:'ETH',side:'B',limitPx:'2100',sz:'0.5',oid:7,timestamp:5,isTrigger:true,triggerPx:'2100',triggerCondition:'Price above 2100',reduceOnly:true,isPositionTpsl:true,orderType:'Stop Market'},{coin:'ETH',side:'X',sz:'1',oid:1},{coin:'ETH',side:'A',limitPx:'1',sz:'1',oid:-1}])

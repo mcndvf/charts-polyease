@@ -1,0 +1,3033 @@
+{
+  "source": "https://app.hyperliquid.xyz/coins/",
+  "metadata": "https://api.hyperliquid.xyz/info",
+  "frontendChunk": "https://app.hyperliquid.xyz/assets/config-CsDv4v4x.js",
+  "date": "2026-11-26",
+  "overrides": {
+    "197": [
+      "UBTC",
+      "BTC"
+    ],
+    "221": [
+      "UETH",
+      "ETH"
+    ],
+    "254": [
+      "USOL",
+      "SOL"
+    ],
+    "269": [
+      "UFART",
+      "FARTCOIN"
+    ],
+    "268": [
+      "USDT0",
+      "USDT"
+    ],
+    "292": [
+      "HPENGU",
+      "PENGU"
+    ],
+    "297": [
+      "XAUT0",
+      "XAUT"
+    ],
+    "299": [
+      "UPUMP",
+      "PUMP"
+    ],
+    "26": [
+      "PUMP",
+      "PUMP-26"
+    ],
+    "19": [
+      "ANSEM",
+      "ANSEM-19"
+    ],
+    "293": [
+      "PAIR",
+      "PEAR"
+    ],
+    "71": [
+      "PEAR",
+      "PEAR-71"
+    ],
+    "844": [
+      "UANSEM",
+      "ANSEM"
+    ],
+    "319": [
+      "UUUSPX",
+      "SPX"
+    ],
+    "320": [
+      "UBONK",
+      "BONK"
+    ],
+    "246": [
+      "WMNT",
+      "MNT"
+    ],
+    "343": [
+      "UXPL",
+      "XPL"
+    ],
+    "361": [
+      "UDZ",
+      "2Z"
+    ],
+    "338": [
+      "UENA",
+      "ENA"
+    ],
+    "164": [
+      "MON",
+      "MONPRO"
+    ],
+    "383": [
+      "UMON",
+      "MON"
+    ],
+    "395": [
+      "MMOVE",
+      "MOVE"
+    ],
+    "419": [
+      "UZEC",
+      "ZEC"
+    ],
+    "437": [
+      "HSEI",
+      "SEI"
+    ],
+    "443": [
+      "UVIRT",
+      "VIRTUAL"
+    ],
+    "451": [
+      "UAVAX",
+      "AVAX"
+    ],
+    "513": [
+      "ONEAR",
+      "NEAR"
+    ],
+    "842": [
+      "HNIL",
+      "NIL"
+    ]
+  },
+  "failedDex": [],
+  "icons": {
+    "BTC": {
+      "file": "hl-50fa7c60a0d5829c352f6dd3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BTC.svg",
+      "sourceSha256": "45ea9984b7923557d5006c6567510e02734079ded21767bcbbd2bcdf7bd6940b",
+      "bytes": 1527
+    },
+    "ETH": {
+      "file": "hl-f3377ef686ede0dcc743794e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ETH.svg",
+      "sourceSha256": "1186309d94304915c012eda14b70c2f008b8f846c7167dfc5de631ede211b36f",
+      "bytes": 2185
+    },
+    "ATOM": {
+      "file": "hl-271581627c2c658d38b6b358.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ATOM.svg",
+      "sourceSha256": "062882f3fbe04b67f0dba75504e4d204ec419bf3833de6f3e9d288dd09c7542c",
+      "bytes": 2057
+    },
+    "DYDX": {
+      "file": "hl-e809475a12f7b7f583698d6c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DYDX.svg",
+      "sourceSha256": "6077aac9fc506ea8a225efc6439858dcddd03acadaa0c454e2fb3259e440dbdd",
+      "bytes": 1066
+    },
+    "SOL": {
+      "file": "hl-51be22023407ac63b76b6e4e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SOL.svg",
+      "sourceSha256": "1e33a43cac40be4da8e2ec84626bbd25742db1fae88caef4f4e6aa6f6179adbf",
+      "bytes": 1262
+    },
+    "AVAX": {
+      "file": "hl-1c4f40948697348288bd51c4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AVAX.svg",
+      "sourceSha256": "efef237c3553475a1506d9accb7905635b9935cbe481c091142c48203f360314",
+      "bytes": 1286
+    },
+    "BNB": {
+      "file": "hl-ac0869e08934b91000c39db4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BNB.svg",
+      "sourceSha256": "d510543ae4d6997ae359d0e3efa9c21db9152b43daf46cdef214eb27d21b2616",
+      "bytes": 975
+    },
+    "APE": {
+      "file": "hl-19e9fcdef1b096767a317fc2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/APE.svg",
+      "sourceSha256": "13e7797993b798455c8dd4a410f0b34a9741225f1e2b264f76b810716af6d4f9",
+      "bytes": 2498
+    },
+    "OP": {
+      "file": "hl-d2cf038f202b1d5df9e6e257.svg",
+      "source": "https://app.hyperliquid.xyz/coins/OP.svg",
+      "sourceSha256": "2a6c739c631edf94795706cd7b568ef7bdfb0164a12800ec4faa9a566c3af80b",
+      "bytes": 1124
+    },
+    "LTC": {
+      "file": "hl-b081875a837b1e7c73200679.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LTC.svg",
+      "sourceSha256": "2f4a752cc4525c75fc470244736636b42932c0e5d66a212d8fb147fc9f05640e",
+      "bytes": 441
+    },
+    "ARB": {
+      "file": "hl-0e041d277581636218ad3634.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ARB.svg",
+      "sourceSha256": "7c89a7b5192b003edbf2a4fed20ebe1455183a31fe76c51579b0faa0f4e8fb6a",
+      "bytes": 1865
+    },
+    "DOGE": {
+      "file": "hl-fa2f954fc7822aeffc56f4c2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/DOGE.svg",
+      "sourceSha256": "639011850654f8f07083cff9728e1c1e48a41237bd80468fe99caee8fc1b4fd0",
+      "bytes": 1718
+    },
+    "INJ": {
+      "file": "hl-7ab67d32ff4e263ffda6ef42.svg",
+      "source": "https://app.hyperliquid.xyz/coins/INJ.svg",
+      "sourceSha256": "e6c14c55432f73c6751ff8bca83bdcf31c87687b47f9618a7f7aa834e5ff1988",
+      "bytes": 1462
+    },
+    "SUI": {
+      "file": "hl-706c44608e1692b7c4589b30.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SUI.svg",
+      "sourceSha256": "4c92293254d97405ee22c04daf48ad45205b713607b29ee6e6258409cb75ddc9",
+      "bytes": 974
+    },
+    "PEPE": {
+      "file": "hl-9d220a38acb40214e3cb3754.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PEPE.svg",
+      "sourceSha256": "308d0c7db463372bd28d87eb8eecafd936f5ee6e2d9df17b0626708f08b81216",
+      "bytes": 2584
+    },
+    "CRV": {
+      "file": "hl-e1e1305c0e5f214a9dfe16fa.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CRV.svg",
+      "sourceSha256": "ea1b726b0dcc8b09287a16b8e99d261eb109ba419a454160e1ea306c89b09491",
+      "bytes": 2996
+    },
+    "LDO": {
+      "file": "hl-33a910a27123c9dfb4405611.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LDO.svg",
+      "sourceSha256": "cf22dac513d4ffa0f3337f82d34412e372c60371106d8aa8cda00e8826bd921d",
+      "bytes": 1258
+    },
+    "LINK": {
+      "file": "hl-4a315b50c551c4aff684e6a6.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LINK.svg",
+      "sourceSha256": "1133d76bf0c0abe67136575ec59131e1a0ba84d63ea785431133570436be9a85",
+      "bytes": 365
+    },
+    "STX": {
+      "file": "hl-c44f352e3ab8b7858f1335a7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/STX.svg",
+      "sourceSha256": "74e735840f8cbefcf3321c7d5ca128b94d15b1577418b38274296bf53930bebc",
+      "bytes": 324
+    },
+    "CFX": {
+      "file": "hl-2224d925900f9a55a0acffc0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/CFX.svg",
+      "sourceSha256": "0196e1bbe11b61107ef9bd4fa9c91ebeacd9458424ceaee312cf1ce2743cdcc8",
+      "bytes": 415
+    },
+    "GMX": {
+      "file": "hl-c59b54d51a46a678f8986f5d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GMX.svg",
+      "sourceSha256": "0d226a181501ce82b0e3c3727bb7d0903f0bbb051ec7d12f6356bff085bd4811",
+      "bytes": 591
+    },
+    "SNX": {
+      "file": "hl-0f1e6a33def89f5129f2fc1a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SNX.svg",
+      "sourceSha256": "2ba7293b61b3f8135892614e61366abf27dfa3ab187fd20607fcd655678f2ca7",
+      "bytes": 1132
+    },
+    "XRP": {
+      "file": "hl-62bd1dc2f4ae143e1f65dbfa.svg",
+      "source": "https://app.hyperliquid.xyz/coins/XRP.svg",
+      "sourceSha256": "7070b94594f959e62e3eb17695cf4dbbd6ba65160e37f876ee0309ddf6996e6c",
+      "bytes": 472
+    },
+    "BCH": {
+      "file": "hl-670104fdf72975dfcdaf54ce.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BCH.svg",
+      "sourceSha256": "53d4114cd5aa3cbf0afc0c09a78f9a754388ff3e2555c66bbe2dfd56e61e42ca",
+      "bytes": 797
+    },
+    "APT": {
+      "file": "hl-2c1ef79536e75db4e13b13f4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/APT.svg",
+      "sourceSha256": "cd9f4a072f14cda1d10ce66a283b0d495ec39392d53a3255c22467b2f941af87",
+      "bytes": 1173
+    },
+    "AAVE": {
+      "file": "hl-778e48fb0343c2e139e691ab.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AAVE.svg",
+      "sourceSha256": "7169cdc23c88cc998056340baddb6187b3b12f033f282d5e9c796927d1987229",
+      "bytes": 1170
+    },
+    "COMP": {
+      "file": "hl-23af1e30ecbf187081b18e21.svg",
+      "source": "https://app.hyperliquid.xyz/coins/COMP.svg",
+      "sourceSha256": "11b0350198f3166269d9e1d49e7a2ed8ca84ea92f8c28c5cf0058196efbb7dad",
+      "bytes": 863
+    },
+    "WLD": {
+      "file": "hl-3efca510d2de56dba364eadb.svg",
+      "source": "https://app.hyperliquid.xyz/coins/WLD.svg",
+      "sourceSha256": "55c3afd659571ec11153a4a86c5f9d29475dfa948988f1d4a3b35f2345678e3a",
+      "bytes": 1170
+    },
+    "YGG": {
+      "file": "hl-3f05671dfa16394e9e473ebe.webp",
+      "source": "https://app.hyperliquid.xyz/coins/YGG.svg",
+      "sourceSha256": "1a51a558376b99e52d8a281268b501f05df297ddbaf049257ad971d040113494",
+      "bytes": 1692
+    },
+    "TRX": {
+      "file": "hl-84002c6feaceb5c379af5657.svg",
+      "source": "https://app.hyperliquid.xyz/coins/TRX.svg",
+      "sourceSha256": "2b0f27a6d1053f63c865bf99f03c31ac197046ae41e2dde5519777edfff34192",
+      "bytes": 1828
+    },
+    "SHIB": {
+      "file": "hl-5e76f34577e7d9868b01ac45.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SHIB.svg",
+      "sourceSha256": "e1718d832724f003ff97f4b2e5210ef48399cc992b00efca2ca3a17f75ccc908",
+      "bytes": 2980
+    },
+    "UNI": {
+      "file": "hl-9a9b8032a70a3654857d706f.webp",
+      "source": "https://app.hyperliquid.xyz/coins/UNI.svg",
+      "sourceSha256": "ce9e28fc062a7224cb85234e1c4cd545dea4ddb723a5abdee46ff088e40bc53f",
+      "bytes": 1456
+    },
+    "SEI": {
+      "file": "hl-83031484315da624fb936d7d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SEI.svg",
+      "sourceSha256": "61760aa3ca457358b989b45130d12506bda9f503cde9e1f5a5923d8791ac1135",
+      "bytes": 1442
+    },
+    "RUNE": {
+      "file": "hl-cd699558f9fea84aa0922a1e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RUNE.svg",
+      "sourceSha256": "66f26beb272db2872e1fe32ed68e3140c7629db20c75210d108ff0c7ad87a1ce",
+      "bytes": 493
+    },
+    "ZRO": {
+      "file": "hl-fee5df1aebf7c38287d87a5f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ZRO.svg",
+      "sourceSha256": "98610772c13a2a3d8474ba5b7c5c259cd2b17267a7c8c85e5578713f0c47647c",
+      "bytes": 1154
+    },
+    "DOT": {
+      "file": "hl-3b34065a407010a074e20eaf.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DOT.svg",
+      "sourceSha256": "eeb8fe43686e638fa2de0026fb3fa0e17371910f27e8404adf31ca800512b4ae",
+      "bytes": 701
+    },
+    "BANANA": {
+      "file": "hl-e35e5ef3e0e1fde1cbb6eddc.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BANANA.svg",
+      "sourceSha256": "e9f20d802cb782af7c8051d17e0dca2249782c51979b1dcf7a3f54b197be95e2",
+      "bytes": 1004
+    },
+    "TRB": {
+      "file": "hl-278b2a707e55d8acde48461c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/TRB.svg",
+      "sourceSha256": "e37f3e6e6421d33d0e87bc0ae09096e08f476817d4787f35079259df5f4575e7",
+      "bytes": 723
+    },
+    "BIGTIME": {
+      "file": "hl-2a6e73cdd55a9d598e5aceef.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BIGTIME.svg",
+      "sourceSha256": "da698c1f88dfdfe0f1372445a52ef5a43eb5fe99a3e0e5d5d63c9ef229be0d21",
+      "bytes": 1958
+    },
+    "KAS": {
+      "file": "hl-4d9a4ea4379736af0757999d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/KAS.svg",
+      "sourceSha256": "ce341c520ee63df05a364524e2f469dbc61b392d2ce6da66083e9886068ed414",
+      "bytes": 809
+    },
+    "TIA": {
+      "file": "hl-4c574b4277a787d4f4907a5c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/TIA.svg",
+      "sourceSha256": "795389b642657c33a6c7cd3974f9b6d79007dff443d133cdb9bd43d772d6888a",
+      "bytes": 1594
+    },
+    "BSV": {
+      "file": "hl-849e22f168ccca651619f2a3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BSV.svg",
+      "sourceSha256": "907602c1fd8c3a1c9e65f6951df3b5e352f791c6a7dfec28143fa7ac4e67d4d1",
+      "bytes": 950
+    },
+    "ADA": {
+      "file": "hl-90d9f98b5be03e598ba11802.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ADA.svg",
+      "sourceSha256": "5c85eff43a2f0dc856bdb8b6cc4ff2f8e53bfc8f7baea4906ba2b7922d5fc965",
+      "bytes": 1790
+    },
+    "MINA": {
+      "file": "hl-d38a9595f5230f7e8b4cfeeb.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MINA.svg",
+      "sourceSha256": "12e1514c19f70e8d2db33a1d061796d7fa5739007718be46f1ea9077d996c1dc",
+      "bytes": 796
+    },
+    "POLYX": {
+      "file": "hl-53db61b10901b581ea4adf06.svg",
+      "source": "https://app.hyperliquid.xyz/coins/POLYX.svg",
+      "sourceSha256": "1a2bb226662322f0455db427efd9bd2d4494c1c6843142bef147574ea318fa94",
+      "bytes": 1128
+    },
+    "GAS": {
+      "file": "hl-bfdfcd2b59ab74abcfa3ca98.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GAS.svg",
+      "sourceSha256": "ed69f7d2c8e017ac336655dd58adaa8e10e51d16cb448661140909ab5736f536",
+      "bytes": 367
+    },
+    "PENDLE": {
+      "file": "hl-deebad7ba4359e8c3de1dc8e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PENDLE.svg",
+      "sourceSha256": "04d5ab37e6083f0469d88fb7e98e6ef7fe3d3bd4a5df5e0bec31d53fa423a109",
+      "bytes": 397
+    },
+    "FET": {
+      "file": "hl-be4fa574b0c911f6a38f6166.svg",
+      "source": "https://app.hyperliquid.xyz/coins/FET.svg",
+      "sourceSha256": "ea4c3b8070d6559284e9cdc6fb655199844bec722d5df47a08640d60d51619d3",
+      "bytes": 527
+    },
+    "NEAR": {
+      "file": "hl-c12de8c66dc500941754a411.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NEAR.svg",
+      "sourceSha256": "6b7ba2fef66324ee73dc8da6e62d582fbbe2ac4810ae867e7bc04af778466d5f",
+      "bytes": 773
+    },
+    "MEME": {
+      "file": "hl-7012dc26a61092e265c3aebe.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MEME.svg",
+      "sourceSha256": "4553de6be1216127e080f8ca5c73890863624dec9fe0d8d77de7a74536487ded",
+      "bytes": 1846
+    },
+    "ORDI": {
+      "file": "hl-190a77693f29d466c0fbb5db.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ORDI.svg",
+      "sourceSha256": "97c2f45ab5616705890c879b0a6a57fce9204d774d1f530fa866585ca445335d",
+      "bytes": 2647
+    },
+    "NEO": {
+      "file": "hl-cdb71db1a7ddeb335aca4fde.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NEO.svg",
+      "sourceSha256": "61ae6e24f2992751ec91e47e152ff742918c1e29975bfaa3e7ccf3fe035a9a9f",
+      "bytes": 243
+    },
+    "ZEN": {
+      "file": "hl-9b55ca5fa323b8dad6ac2351.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ZEN.svg",
+      "sourceSha256": "09daf321b83ccd287d37d31fb6f038c6e2f76572232288f6b2ec0de0a2bf360d",
+      "bytes": 1742
+    },
+    "FIL": {
+      "file": "hl-30eff8ca4b839cda4fa0fd5e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/FIL.svg",
+      "sourceSha256": "869a81e323995ec4b49dda33b28c42a9556b91689bdab60e3f7e75e3cea393c9",
+      "bytes": 1290
+    },
+    "PYTH": {
+      "file": "hl-41303dc1b658749cc94253ac.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PYTH.svg",
+      "sourceSha256": "ffed9bb23156fa73d8172611a4832ee9e20f41ff914ff2788c44e423d8c6d7f2",
+      "bytes": 1758
+    },
+    "SUSHI": {
+      "file": "hl-e9ae66203947c7094e333afd.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SUSHI.svg",
+      "sourceSha256": "f00e806f3c6b39e0288310954b1239e52a1b614f61f2d205f4230d0a712911a5",
+      "bytes": 1432
+    },
+    "IMX": {
+      "file": "hl-216746d9fbf19c13fcc40ed0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/IMX.svg",
+      "sourceSha256": "1daab368e69be8dc7a6e19f36cc54dcd9d5e1c72093a77d066bfbee440bfa808",
+      "bytes": 705
+    },
+    "BONK": {
+      "file": "hl-cb2ed37b42149839a3d3166b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BONK.svg",
+      "sourceSha256": "261599f251196b0bebf17ce7f503c6b417d9cfcdc2a7e85d7d1c1a01158e9906",
+      "bytes": 2192
+    },
+    "GMT": {
+      "file": "hl-ea4f7f64e6232cd60630e6f3.webp",
+      "source": "https://app.hyperliquid.xyz/coins/GMT.svg",
+      "sourceSha256": "e26654ad7625ba58b2fc96789e4a32fd54604f8868214cb512d5c46e5a12c9e5",
+      "bytes": 2070
+    },
+    "SUPER": {
+      "file": "hl-9e07a30626cb38e4a8ec78a9.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SUPER.svg",
+      "sourceSha256": "62e645b902fc7edc582a6cc3940bd45f4403ce886380bbb54427f8e7ce60f3c0",
+      "bytes": 2416
+    },
+    "JUP": {
+      "file": "hl-ab245109c9ab1a18781acdc0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/JUP.svg",
+      "sourceSha256": "cef8ca9171929a694b1169c4e69d417bd73121cb66bd10cc60932df3e76c4b1d",
+      "bytes": 3654
+    },
+    "LUNC": {
+      "file": "hl-454e3fb52408d17268530ff4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LUNC.svg",
+      "sourceSha256": "864c90faed7fe29a1cc9e069bc3797bb5ef1b2d84917734aa208c60a45e17e66",
+      "bytes": 1744
+    },
+    "RSR": {
+      "file": "hl-2845fe6710f74d3a945d5700.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RSR.svg",
+      "sourceSha256": "7ca35755653cd3827af228c9b28ba6d06cca13d1a65849e86fa26eba5a792e39",
+      "bytes": 1223
+    },
+    "GALA": {
+      "file": "hl-45d64ea8e761cf7d71f9548c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/GALA.svg",
+      "sourceSha256": "b00c4723b2cb24c38f557b84d382046893a0e744a974343ad9dd85beebea734d",
+      "bytes": 814
+    },
+    "JTO": {
+      "file": "hl-ffcc9e59f328908cfabeba33.webp",
+      "source": "https://app.hyperliquid.xyz/coins/JTO.svg",
+      "sourceSha256": "5f976d78f6172905618df209ca2c0d1cf2d68a0502e4a0cb3e7f7b66f32e3399",
+      "bytes": 1736
+    },
+    "ACE": {
+      "file": "hl-c5696f40bd5058bc3a41e6cc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ACE.svg",
+      "sourceSha256": "4114ff162070e7f0ab11b41ecb166f5ec799a933cce470ace0f89943c0f5cf2b",
+      "bytes": 626
+    },
+    "WIF": {
+      "file": "hl-d54752c8deb2c9efe45d0242.webp",
+      "source": "https://app.hyperliquid.xyz/coins/WIF.svg",
+      "sourceSha256": "5b095ecc48c3d7d5e3df39962a391e2e9daad67e42b968ad4d98ffb3a95f44ee",
+      "bytes": 930
+    },
+    "CAKE": {
+      "file": "hl-a7dfc9d8768776a68371e354.svg",
+      "source": "https://app.hyperliquid.xyz/coins/CAKE.svg",
+      "sourceSha256": "af3e043e47ac5b39133ad664f19e3f6291d79a70caa08eacb3ddac16918aaec4",
+      "bytes": 1330
+    },
+    "ENS": {
+      "file": "hl-2b2637a94c94beec73153fcc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ENS.svg",
+      "sourceSha256": "b463e95c5125a6059d1ad915daccfbdbf552c38622863a8480403bed094c827f",
+      "bytes": 2558
+    },
+    "ETC": {
+      "file": "hl-7fc9b87615cd55d00c850212.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ETC.svg",
+      "sourceSha256": "986fd7165caee03ee803950309a3093f52f6b10957329c4bfd16c2574831b9e1",
+      "bytes": 883
+    },
+    "XAI": {
+      "file": "hl-b807324afa5884f1c8ddfebb.webp",
+      "source": "https://app.hyperliquid.xyz/coins/XAI.svg",
+      "sourceSha256": "246f4dfbb1502d47a0811d0dadc4ccd299861abe71dc1fc2ed941feda87ee76e",
+      "bytes": 1674
+    },
+    "MANTA": {
+      "file": "hl-bd9c9125da3638488a6dd264.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MANTA.svg",
+      "sourceSha256": "51eded8a89e0d5b0e626ab47984655d96345defcbacaf114df0362c257127059",
+      "bytes": 2019
+    },
+    "UMA": {
+      "file": "hl-09c8e6afc8d307d268f237d6.svg",
+      "source": "https://app.hyperliquid.xyz/coins/UMA.svg",
+      "sourceSha256": "d4dc3efcabb2639bc9dca4783646fca7db14534d2def7b6b9db5f69456e97cd9",
+      "bytes": 1894
+    },
+    "ONDO": {
+      "file": "hl-686eec3931e3f8495e3615e8.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ONDO.svg",
+      "sourceSha256": "ee512442a4257951db2b1081117bab22c0801d521eb38b1ac31ce9bd2ac51caf",
+      "bytes": 1178
+    },
+    "ALT": {
+      "file": "hl-dd07199dc602c4bc3b220905.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ALT.svg",
+      "sourceSha256": "658d5424c5dc8e037e9dbd3db6328753642daeeb722007a581d8f3621f2a4fbb",
+      "bytes": 1856
+    },
+    "ZETA": {
+      "file": "hl-a325671af5542340bf344b7c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ZETA.svg",
+      "sourceSha256": "341f260a979d9216e0e62b97a0cd5d75ac30a1b1a5127cbd626e5846e8578763",
+      "bytes": 405
+    },
+    "DYM": {
+      "file": "hl-7f57113a7060ea91b5428727.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DYM.svg",
+      "sourceSha256": "1103c7a03e67c3ef8d690e4c7de06dbf83d8aadf4c7c86f53656295e96f8d73a",
+      "bytes": 2162
+    },
+    "W": {
+      "file": "hl-b0d17c4c80f9937d1b4767e4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/W.svg",
+      "sourceSha256": "76a12fa228ff8dfb5109ed11cff6f08adcb771bb77ecbef805501cd34226c132",
+      "bytes": 673
+    },
+    "STRK": {
+      "file": "hl-e5c92c4c992c1f46b62b842f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/STRK.svg",
+      "sourceSha256": "5dd35959694413249873c4deed17795589785c45a21805483e7dc06e3c9c6c0e",
+      "bytes": 2473
+    },
+    "TAO": {
+      "file": "hl-f064f57753fcf969c85b00fd.svg",
+      "source": "https://app.hyperliquid.xyz/coins/TAO.svg",
+      "sourceSha256": "f2b67eef1ef2247ec38f96d4ed45b2c3c210a2889d48c8a04bac7ac72b3376ad",
+      "bytes": 512
+    },
+    "AR": {
+      "file": "hl-05ed5aa698afaae06d0d4cf4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AR.svg",
+      "sourceSha256": "4940286b73b2adfe7da39777eea92f386650f66802eadee80cc30fb87f819d64",
+      "bytes": 983
+    },
+    "FLOKI": {
+      "file": "hl-3c465148b21ef4273591f795.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FLOKI.svg",
+      "sourceSha256": "bb46b5d343b3e915bdc4519a3eb6ce9c7355831361f94dca2a2ce991f5b7e7b5",
+      "bytes": 1786
+    },
+    "BOME": {
+      "file": "hl-bedd113e84d9d9065dba947a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BOME.svg",
+      "sourceSha256": "4194f067dff26401315267bd97d71a8ccfcd1f877ed5a3186ae5dea6107c9c2a",
+      "bytes": 1536
+    },
+    "ETHFI": {
+      "file": "hl-f15595edc22a12d80ca7dd9d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ETHFI.svg",
+      "sourceSha256": "e972b65856f8f7e47171c603d7ffe3da7f51a96a14f1b81c946e5590e87823f7",
+      "bytes": 2168
+    },
+    "ENA": {
+      "file": "hl-cde2d4e0b175f63fa035850e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ENA.svg",
+      "sourceSha256": "58ca7c8426a69aa3e1bf65d1f185466efc189856f13b38fb06a8a7f39322516b",
+      "bytes": 1445
+    },
+    "MNT": {
+      "file": "hl-1c9ed9cdcceb3f21acc14109.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MNT.svg",
+      "sourceSha256": "160a6f7f6f179c2f75f8746501a4f240a4064d3aea01248f4d39acb7ecf68751",
+      "bytes": 2676
+    },
+    "TNSR": {
+      "file": "hl-4fc765b69ea64d8b1041676f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/TNSR.svg",
+      "sourceSha256": "ce3273c721a2b3921c843a3d6e592844ead0a69992b37eb64bd8b8fc8dc0fa5d",
+      "bytes": 1454
+    },
+    "SAGA": {
+      "file": "hl-8c71aa03302cb177a9649abd.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SAGA.svg",
+      "sourceSha256": "bdfd701af097640d92ec056b42f248c00dfcf704a7fc947b98e43f5e3ee64434",
+      "bytes": 1353
+    },
+    "MERL": {
+      "file": "hl-887fc55e1d5beac6d544721d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MERL.svg",
+      "sourceSha256": "ffa74d57da62a3fa6b1da8be6af365059f6f86c2517a8cd1d79a600b43595a0b",
+      "bytes": 1943
+    },
+    "HBAR": {
+      "file": "hl-9655a6bf61000f44d02bec77.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HBAR.svg",
+      "sourceSha256": "9a7aed41ecbcd31fd4f31f1752847ac72d86dd77e2194382a17cf7256d913f0d",
+      "bytes": 443
+    },
+    "POPCAT": {
+      "file": "hl-843bc8db58941cad4858fe80.webp",
+      "source": "https://app.hyperliquid.xyz/coins/POPCAT.svg",
+      "sourceSha256": "a27b6afc07491881ddd03cbccd001a9ddba89a0ad5e1114ba50b5e9e1d15cd3f",
+      "bytes": 3166
+    },
+    "EIGEN": {
+      "file": "hl-c4d4a16022338e62956a3ec3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EIGEN.svg",
+      "sourceSha256": "c06b67e09cb1ddad96adf86ab48d39adedfbbdaa2df2cc7e60a8c91df99d02ee",
+      "bytes": 413
+    },
+    "REZ": {
+      "file": "hl-fe300b39b51e260cb1fc3cf9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/REZ.svg",
+      "sourceSha256": "c3d2cd4b55056c3f143a2396d6998b29267538731d7e405ed0bb114db29a0505",
+      "bytes": 329
+    },
+    "NOT": {
+      "file": "hl-357b98a50257a96ced300431.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NOT.svg",
+      "sourceSha256": "81a440ccc59c55bd00ebcebb1f8559ff8a870b319e217e482f848b0e2963ee1e",
+      "bytes": 2096
+    },
+    "TURBO": {
+      "file": "hl-edc5dda4092e4d417b41d8ca.webp",
+      "source": "https://app.hyperliquid.xyz/coins/TURBO.svg",
+      "sourceSha256": "5e0224832076c3585451a34a5993ee5254b8dcb6a848e001290da0f720df869f",
+      "bytes": 2884
+    },
+    "BRETT": {
+      "file": "hl-f2204ab7c60a678a304c53e1.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BRETT.svg",
+      "sourceSha256": "d6c3aeb0b7a61561cd3f73786ff63b8b3aeb06deba5afb08a74f98c87dd9c5a5",
+      "bytes": 2026
+    },
+    "IO": {
+      "file": "hl-8436c6353c6b028ec21994ea.svg",
+      "source": "https://app.hyperliquid.xyz/coins/IO.svg",
+      "sourceSha256": "b98fec08608697126ae2123ed546f884a5f7a6119cf102da28977053bb3c3e2d",
+      "bytes": 407
+    },
+    "ZK": {
+      "file": "hl-6d3c0e46c5afb4004307031a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ZK.svg",
+      "sourceSha256": "95038fb44d57bb8a98576a7ff159155c2cc36df40a637d19b6e83bad5fac7acd",
+      "bytes": 331
+    },
+    "RENDER": {
+      "file": "hl-b113f6983c0daadeb405976b.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RENDER.svg",
+      "sourceSha256": "a8cfba9df6b94f0b15fc11563bbd3a3040668f2825857eec5d2fdfd9fe256f9a",
+      "bytes": 1193
+    },
+    "POL": {
+      "file": "hl-c78e350eab3e71e3868853eb.svg",
+      "source": "https://app.hyperliquid.xyz/coins/POL.svg",
+      "sourceSha256": "3835bc459b9043d59587ef1bd2a3e98c1b7aed23a7818f3fed0d83f73a8938cc",
+      "bytes": 1245
+    },
+    "CELO": {
+      "file": "hl-383a377d4ccb8f5a39805b21.svg",
+      "source": "https://app.hyperliquid.xyz/coins/CELO.svg",
+      "sourceSha256": "1640e817ef988525f751939e8c2e66f6d48868a7366b9baab07b4101e398bad3",
+      "bytes": 430
+    },
+    "HMSTR": {
+      "file": "hl-51a2a6213cc9d6461466d454.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HMSTR.svg",
+      "sourceSha256": "84aa76ddec9212366d8c5c2e75fae2e4f5b54f3ce23f851bd7aded0064e4403b",
+      "bytes": 4674
+    },
+    "NEIRO": {
+      "file": "hl-94df43ee9acfe036685e7ec3.webp",
+      "source": "https://app.hyperliquid.xyz/coins/NEIRO.svg",
+      "sourceSha256": "e64b0ce6b43d1b3c10ff51aae2aa413db3e270ebb803637c9a16623952bf7da7",
+      "bytes": 1804
+    },
+    "GOAT": {
+      "file": "hl-7e261a0c8e6d2eea93a27ce8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/GOAT.svg",
+      "sourceSha256": "90b626c65c4747996995dc77cc806bcafd0f40991bb198967e4a084723acd0cd",
+      "bytes": 1806
+    },
+    "MOODENG": {
+      "file": "hl-870ee291eee4719e36cbfe0c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MOODENG.svg",
+      "sourceSha256": "2aa8f0905407f7fce355cbf7ca97b5f099702e4654685209577cc0e110319e10",
+      "bytes": 4228
+    },
+    "GRASS": {
+      "file": "hl-358d8ac2d32dd6698d4f41cc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GRASS.svg",
+      "sourceSha256": "9d3ab8dd58feb2a37ef0929634e530cd42c7f610cc07c9d067e4fa93fa46ca97",
+      "bytes": 1508
+    },
+    "PURR": {
+      "file": "hl-682493dc4ca63965d741bd89.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PURR.svg",
+      "sourceSha256": "b205a45064ebec42a59f062dfcf0683894df72c78f73be361e1423d3107f9f54",
+      "bytes": 2652
+    },
+    "PNUT": {
+      "file": "hl-43f8d87b235d27a1a7e870c8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PNUT.svg",
+      "sourceSha256": "412c9223eecccb5eb9b391e20362f0a95ea4a22c062694eaf4bbe0baef8e1cb1",
+      "bytes": 4236
+    },
+    "XLM": {
+      "file": "hl-aca1ed2d7f2d460a284f3cd0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/XLM.svg",
+      "sourceSha256": "8ef1b7dc4a4b80a8db1fa2bd9a769b4881a6e04d56f724b5e128d667ef9d0cbd",
+      "bytes": 678
+    },
+    "SAND": {
+      "file": "hl-fea4f2ecdd44dccb3db0fe3b.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SAND.svg",
+      "sourceSha256": "b8ad141f56dc43f81690f885ba077b660bb57f1b81a1fb0b7d232ef425fd4fba",
+      "bytes": 588
+    },
+    "IOTA": {
+      "file": "hl-582988179e5471045694235d.webp",
+      "source": "https://app.hyperliquid.xyz/coins/IOTA.svg",
+      "sourceSha256": "6d7a53de06dd0164f1a038492ea8becf21b3be1d3eabcf1a917477b2227a74b4",
+      "bytes": 1758
+    },
+    "ALGO": {
+      "file": "hl-01ed893026acbeae628c5e6d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ALGO.svg",
+      "sourceSha256": "01c4d0b0a84b6cef652dc092dbe7a53c83e8c540da822855bb3aebe04eac2286",
+      "bytes": 639
+    },
+    "HYPE": {
+      "file": "hl-c4087a1f29ae87977fa7c143.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HYPE.svg",
+      "sourceSha256": "4ef1f539cdd3472fd5ae3cfce4f9f2d85ef747587ae72a191e95e5e171a13f54",
+      "bytes": 434
+    },
+    "ME": {
+      "file": "hl-aa88588e403e544c1ad4a6f1.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ME.svg",
+      "sourceSha256": "60c0dce7016b8a3f9f95846e46da0b286704c9a7f86d82147aa9b61e13a8798a",
+      "bytes": 1100
+    },
+    "VIRTUAL": {
+      "file": "hl-f163755f3848d5a6c5deaf3f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/VIRTUAL.svg",
+      "sourceSha256": "0e65ebada9fbb2ddcf668994b7a9623d90e597e8a4e7ed4b9db30d2b32ee66ad",
+      "bytes": 1562
+    },
+    "PENGU": {
+      "file": "hl-1afd94d1e4f1aa772a8dd59b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PENGU.svg",
+      "sourceSha256": "5a458b535925ef3e36dc1ce785a45fb7418abc612212937e8fbc044f94c9fc2e",
+      "bytes": 2020
+    },
+    "USUAL": {
+      "file": "hl-8b486cb39f6add8451506d12.webp",
+      "source": "https://app.hyperliquid.xyz/coins/USUAL.svg",
+      "sourceSha256": "17792f76efa564fccdc1060c7c5455d98587e203d7f63eb1312257acacc1df55",
+      "bytes": 928
+    },
+    "FARTCOIN": {
+      "file": "hl-b62b33e953f461bf84e248cb.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FARTCOIN.svg",
+      "sourceSha256": "1db8c284aaa50a2f657095c7720a165d21af937488206b308bbd91e199b9439a",
+      "bytes": 934
+    },
+    "AIXBT": {
+      "file": "hl-311dd07a4f87d323ce0997bf.webp",
+      "source": "https://app.hyperliquid.xyz/coins/AIXBT.svg",
+      "sourceSha256": "895d5a006ab42ad22d93f3d5c803f4beebece6449bddd65ad35182573fea55e2",
+      "bytes": 3472
+    },
+    "BIO": {
+      "file": "hl-f2d8de56f32b398942b24cc1.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BIO.svg",
+      "sourceSha256": "22af21b52b46b56201312b7d9f305f7f386f5b7a05c5c7ab483bcfb41c760365",
+      "bytes": 1302
+    },
+    "GRIFFAIN": {
+      "file": "hl-d199519180fb63b7256c25bf.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GRIFFAIN.svg",
+      "sourceSha256": "1fa7445763454c0611348e993438e1766df35d583832272e9bd05190de329657",
+      "bytes": 1245
+    },
+    "SPX": {
+      "file": "hl-207d383076f7227126716716.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SPX.svg",
+      "sourceSha256": "544e93df7ecb641e18e0f9dd698cabe4a499f9e5a28246ff3a09e311b24176a0",
+      "bytes": 3998
+    },
+    "S": {
+      "file": "hl-4ca5f4ea8de918946811b837.svg",
+      "source": "https://app.hyperliquid.xyz/coins/S.svg",
+      "sourceSha256": "24ef02b06b59ffbf5a1576bc4ec58fbc716e0ab64172216811cc33cbfc5889d1",
+      "bytes": 926
+    },
+    "MORPHO": {
+      "file": "hl-e00c424372a01e2ebb649858.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MORPHO.svg",
+      "sourceSha256": "35c74f92cfb8df09aa280eff4a8eba8e392b27f9b6535cf6c0fed2da6808dfc9",
+      "bytes": 1617
+    },
+    "TRUMP": {
+      "file": "hl-461e74d5595fc9f7b81d0cfe.webp",
+      "source": "https://app.hyperliquid.xyz/coins/TRUMP.svg",
+      "sourceSha256": "b7cc915fb76bcc56910fcf7ec5f38393053adeee6883c8bfa766201925189d90",
+      "bytes": 4386
+    },
+    "MELANIA": {
+      "file": "hl-3974fb3706e648094a2989d5.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MELANIA.svg",
+      "sourceSha256": "3d358cf8ef12612fcf6f17064efef667d9e9e351b44ac30123e1fbec59596eba",
+      "bytes": 3780
+    },
+    "ANIME": {
+      "file": "hl-940a2c74501e64e50903b0b8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ANIME.svg",
+      "sourceSha256": "bf0afb9e775e6efa16474d19f47cc0e25b9831d70c40f872fb95586b8cb49a60",
+      "bytes": 3488
+    },
+    "VVV": {
+      "file": "hl-4ba421ec07826c39627dff69.webp",
+      "source": "https://app.hyperliquid.xyz/coins/VVV.svg",
+      "sourceSha256": "47302d1bede1e85fcb5a244d17d464e045eef0cb2b25e116d6d088942a2f7221",
+      "bytes": 1562
+    },
+    "BERA": {
+      "file": "hl-ddab959ecd27472511143e66.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BERA.svg",
+      "sourceSha256": "b3a4925369b564119dcdaf9226195d61a75acd340610a68f8ec1fad949da8577",
+      "bytes": 1376
+    },
+    "LAYER": {
+      "file": "hl-9cf86d86aef027a397427a7d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LAYER.svg",
+      "sourceSha256": "65c6da10eb6db3c2410205b4e781e681e7ade182ee8ef30b1b7bb9c46feab2e5",
+      "bytes": 1736
+    },
+    "KAITO": {
+      "file": "hl-00e713fdc4de833476896dc2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/KAITO.svg",
+      "sourceSha256": "4903bdfe5f4770b661d27e1b59789d177edd348632a18c7c112f6091db3e970f",
+      "bytes": 1661
+    },
+    "NIL": {
+      "file": "hl-d7262ebf77a4597a999f2450.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NIL.svg",
+      "sourceSha256": "02d94d808fbfb697d858e3f550661af93503df6df1f301a059470ba118e7363a",
+      "bytes": 203
+    },
+    "PAXG": {
+      "file": "hl-19f1dc4065eaa0681de410c5.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PAXG.svg",
+      "sourceSha256": "4053435fdbff01769dc79cf017b8f8ed8bdeed267bef2620b93a3ca7fe7a51dd",
+      "bytes": 1693
+    },
+    "BABY": {
+      "file": "hl-519650fc25f4861e032ff206.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BABY.svg",
+      "sourceSha256": "7ef717950fde0d0869ab9985e7b8ee2b9704e959afac1365786c054a076beadd",
+      "bytes": 1216
+    },
+    "WCT": {
+      "file": "hl-5a7a5ba8ac65e7b1741d9057.webp",
+      "source": "https://app.hyperliquid.xyz/coins/WCT.svg",
+      "sourceSha256": "e68666a2c2ed8f57837ef64cf2e69678d960892389a801460b5af621b9376d7c",
+      "bytes": 1640
+    },
+    "HYPER": {
+      "file": "hl-06f76745d494187a1e6980c3.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HYPER.svg",
+      "sourceSha256": "8bf18e53b62782fba16ae68566d28acb61df511e1095f2a3d70cd99a11830bc5",
+      "bytes": 1568
+    },
+    "ZORA": {
+      "file": "hl-c67b2fe1be26d85b1ab9578b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ZORA.svg",
+      "sourceSha256": "49fd62c39cd75e7fc00562ff6c7bd4d96cd123be0749770bf8d750c046101c1f",
+      "bytes": 3086
+    },
+    "INIT": {
+      "file": "hl-11fe95a08c1577834ee140d3.webp",
+      "source": "https://app.hyperliquid.xyz/coins/INIT.svg",
+      "sourceSha256": "5af9a7993890fbbf353e6b9bc9f5ec892619a630cc88d6d63524a289707e6b87",
+      "bytes": 732
+    },
+    "NXPC": {
+      "file": "hl-712beaddcad27ffdd9a3a9f9.webp",
+      "source": "https://app.hyperliquid.xyz/coins/NXPC.svg",
+      "sourceSha256": "a793072987778c8d1af52ac27380fbdeef40b6503ffe038c753268b167eb72e6",
+      "bytes": 3416
+    },
+    "SOPH": {
+      "file": "hl-05e5332490b5c914e89b874f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SOPH.svg",
+      "sourceSha256": "eca991175c53b0cd84f689a852adfe71da3c7273016a9c21a176a2873bb1923c",
+      "bytes": 1619
+    },
+    "RESOLV": {
+      "file": "hl-6ad3cea29586a4e057072ec1.webp",
+      "source": "https://app.hyperliquid.xyz/coins/RESOLV.svg",
+      "sourceSha256": "32554d0199bf9b1da4556a81fd86fac77ad79bfb747615ee4614a6e6f0e7d3c9",
+      "bytes": 1166
+    },
+    "SYRUP": {
+      "file": "hl-1d3435a080f5c5dcb921f248.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SYRUP.svg",
+      "sourceSha256": "6a070e239abf77009f266a0715828a509b197fe95de72b13d4134b8fa70192f1",
+      "bytes": 690
+    },
+    "PUMP": {
+      "file": "hl-05e240ef52f1ee133a4d8e5b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PUMP.svg",
+      "sourceSha256": "72eb837382c0d07847360f5aa7c4ad61471591e3bb527f748106d69fab9cc734",
+      "bytes": 1394
+    },
+    "PROVE": {
+      "file": "hl-8dcf5ddf6c2ab4858a6e4da0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PROVE.svg",
+      "sourceSha256": "0ab19b5045649571e4bd044ff6673c2993b03b303d2674b0b0c920363ae8fab3",
+      "bytes": 621
+    },
+    "XPL": {
+      "file": "hl-f228ddc8b95b309ff9fb21f8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/XPL.svg",
+      "sourceSha256": "7b5ec3788b12796ca285570d2b92e1afe2b160c965c2abab57f1db963b9112b9",
+      "bytes": 4324
+    },
+    "WLFI": {
+      "file": "hl-1ed88fecf9250e6041878d6e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/WLFI.svg",
+      "sourceSha256": "5d415ce4cc785636a4a4172752cd0e57326fb560e9ac80e5752311a60bcfc123",
+      "bytes": 1840
+    },
+    "LINEA": {
+      "file": "hl-b07253ffa5c6425cc81e5bbb.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LINEA.svg",
+      "sourceSha256": "ef8775279f62e71d48a7da96aaf5ee5c8d4ce492bb7a9008aaf61851a889754c",
+      "bytes": 516
+    },
+    "SKY": {
+      "file": "hl-a0a0f139345f2200a3901a6c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SKY.svg",
+      "sourceSha256": "947903f6e0c5cadc856c51138f644c1e41d17c0d9ed02b152a3bd214ee7e4595",
+      "bytes": 2624
+    },
+    "ASTER": {
+      "file": "hl-785a4680eb44f6f076bb54cd.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ASTER.svg",
+      "sourceSha256": "3a9f41152bcfd52339aefbd0731ca8cf8e344277a5e3f0e9e8917decb646c1c8",
+      "bytes": 2018
+    },
+    "AVNT": {
+      "file": "hl-1a1248fc1df57f7da8916431.webp",
+      "source": "https://app.hyperliquid.xyz/coins/AVNT.svg",
+      "sourceSha256": "40fb1ef495e47815df3cfa6e3db69ce8ba4861e2dbd78b4b816bd59aa57bb632",
+      "bytes": 1358
+    },
+    "STBL": {
+      "file": "hl-352f13e05450e4ef82a6ac19.svg",
+      "source": "https://app.hyperliquid.xyz/coins/STBL.svg",
+      "sourceSha256": "9e4198a66c41ab21728f71cdda65bdcf32e5da9859ae22fb82230aadd0476de1",
+      "bytes": 648
+    },
+    "0G": {
+      "file": "hl-40ede1b1b502c11e3b5cb8dc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/0G.svg",
+      "sourceSha256": "fcdb493433ded3c1dd9087e24913c710233317edd9bfd9d6bade9affbb9ec11a",
+      "bytes": 833
+    },
+    "HEMI": {
+      "file": "hl-0750e63c3e2fc79808c90bfb.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HEMI.svg",
+      "sourceSha256": "6c5bec219120d80202aee1fa7621d7154c18a4d2a391f79213d9bd02e62957dc",
+      "bytes": 484
+    },
+    "APEX": {
+      "file": "hl-23dede64a315ff43bfb5701e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/APEX.svg",
+      "sourceSha256": "9f52e8862e100903966fa35180990ce486eaa0ea4a4c374dcf5b0039cb56e834",
+      "bytes": 1534
+    },
+    "2Z": {
+      "file": "hl-4b71875e564552cac03ca8ef.svg",
+      "source": "https://app.hyperliquid.xyz/coins/2Z.svg",
+      "sourceSha256": "41e67d90ffbc848e546755c84fa4e888edd15035f9f5d0986513fb6195e4695d",
+      "bytes": 1933
+    },
+    "ZEC": {
+      "file": "hl-a3a62e1aeb82c6c4544ba14e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ZEC.svg",
+      "sourceSha256": "cff0cbd805947314d03e56081b5b5f999ca0e658f0de26145ae21443aec0ec45",
+      "bytes": 1268
+    },
+    "MON": {
+      "file": "hl-1aa24ca784ee470a99e2261d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MON.svg",
+      "sourceSha256": "9e043f128331e9f933e1e53ecff92c62ba1a191245a3dd99278ba6964917d578",
+      "bytes": 348
+    },
+    "MET": {
+      "file": "hl-e4e883be857c177e9990301f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MET.svg",
+      "sourceSha256": "ddd17da8a79e26be2ef0fd880b1340724ec92dbd51d783e63029e501b635f912",
+      "bytes": 1358
+    },
+    "MEGA": {
+      "file": "hl-b76f4629f474603523720297.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MEGA.svg",
+      "sourceSha256": "02419b220e441733d02fdfe09acf43d2b6373cfd109c1ec09e2d32fc81dfe5f7",
+      "bytes": 1009
+    },
+    "CC": {
+      "file": "hl-2b99bf4bcb44b5015166dd29.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CC.svg",
+      "sourceSha256": "470d11873452450fb01c29031779f581016786d73a0f3fb779d7c772b2644919",
+      "bytes": 2058
+    },
+    "ICP": {
+      "file": "hl-29c201afd9c6cf1405b6e041.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ICP.svg",
+      "sourceSha256": "cf8e56ad550a64b34845ccde5113c115d4f93e7744f258f31f330746f43826f1",
+      "bytes": 1482
+    },
+    "AERO": {
+      "file": "hl-53331616eb5f464288e19ec5.webp",
+      "source": "https://app.hyperliquid.xyz/coins/AERO.svg",
+      "sourceSha256": "5b3ae6c80934cf9aa837734db836405130435a558168889c66903cd3e682b780",
+      "bytes": 1230
+    },
+    "STABLE": {
+      "file": "hl-e476e343daffc15d10e310e9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/STABLE.svg",
+      "sourceSha256": "0531f02d8f9fecbf966135011203e261e215b960366b36f8c69b5da543bdc42f",
+      "bytes": 813
+    },
+    "FOGO": {
+      "file": "hl-78532fc8b38698a2fee8a034.svg",
+      "source": "https://app.hyperliquid.xyz/coins/FOGO.svg",
+      "sourceSha256": "3f4deef0a498bf7cfcfc49f643cb04dd563186205e2b9611c3ea7230f0ad5093",
+      "bytes": 663
+    },
+    "LIT": {
+      "file": "hl-fa8ba1298bbd3ca77c067a7f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LIT.svg",
+      "sourceSha256": "dca420add5c78990bbe36e115e179e9da2ac3df236cf162227cf30fc8847b285",
+      "bytes": 389
+    },
+    "XMR": {
+      "file": "hl-408e282f2841d3df9fb7c6bd.svg",
+      "source": "https://app.hyperliquid.xyz/coins/XMR.svg",
+      "sourceSha256": "e5a56142e334a75bae04b46f7fc76e623250c4521ca8b1d7c44a1783183a0d9b",
+      "bytes": 907
+    },
+    "AXS": {
+      "file": "hl-ea3a5a81ab4cad163044b676.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AXS.svg",
+      "sourceSha256": "162de493eb388a7c975b589b8348bbbb3dd0319bff43a67adf478fb5b2fa9510",
+      "bytes": 1046
+    },
+    "DASH": {
+      "file": "hl-09a827890b660eb1d186fa9a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DASH.svg",
+      "sourceSha256": "5bbc5fb7faa0a2d066a89265f7276d464f840e88543dd701c281ac4636e77ab3",
+      "bytes": 652
+    },
+    "SKR": {
+      "file": "hl-881a9677faed637d979edb90.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SKR.svg",
+      "sourceSha256": "986d2949202f5c67a6901bbef0988008abe2963c2207620bb9db6c51dcb6267c",
+      "bytes": 1579
+    },
+    "AZTEC": {
+      "file": "hl-4540a3eb86d15a86c53669e5.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AZTEC.svg",
+      "sourceSha256": "b48335977328608a0cf91e69b3e2a596f97e27a2be19898ade8580803c74839c",
+      "bytes": 349
+    },
+    "CHIP": {
+      "file": "hl-52f7cba419a32c8bd4728c1f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/CHIP.svg",
+      "sourceSha256": "3a237f84895c47932343403e5df6922e637c44c0c3961ace1ecd0c92682177de",
+      "bytes": 1909
+    },
+    "GRAM": {
+      "file": "hl-4ee846385a03850c3a53b263.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GRAM.svg",
+      "sourceSha256": "f49a6525978d8d39a12106f1eefb84b4d18fff99efb846830765ea11b3fda6e6",
+      "bytes": 1109
+    },
+    "CASHCAT": {
+      "file": "hl-ee7198b6a83c223fc1b8b59c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CASHCAT.svg",
+      "sourceSha256": "3f96adaa0e3747fe792d448c80d44d3d5afef040b50613891809d23800d20d62",
+      "bytes": 1246
+    },
+    "PONS": {
+      "file": "hl-0e815d3845b15a0602cc3ea0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PONS.svg",
+      "sourceSha256": "afd2a7560eabc1bbdcf2ad2c8be5b81309bb3711da0ed7981e4a4a3803aae625",
+      "bytes": 1360
+    },
+    "USELESS": {
+      "file": "hl-472c53c359bf1c256a579035.svg",
+      "source": "https://app.hyperliquid.xyz/coins/USELESS.svg",
+      "sourceSha256": "1a5aeab1f852b7aad85dbf9bfa1c45f48d58be395cf6c94e8056eda32d49efc1",
+      "bytes": 940
+    },
+    "XTEN": {
+      "file": "hl-355522f62a3d196140be467e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/XTEN.svg",
+      "sourceSha256": "ef01e4ce869e9febdae3cf42c359759541b847d4d3d8ab9869ab2aaf4bc7f942",
+      "bytes": 454
+    },
+    "xyz:XYZ100": {
+      "file": "hl-1a845fc3e7ff9a7bd8c92950.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:XYZ100.svg",
+      "sourceSha256": "c0baf0a5e34a152f0bc8b7945006f98018000a2179f49e051f939f25ca7b1ccb",
+      "bytes": 1037
+    },
+    "xyz:TSLA": {
+      "file": "hl-ed9ab345404c7d84aeeca702.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:TSLA.svg",
+      "sourceSha256": "7baed8299fa829b2efe7e48891bb52d6eb7dc31fe4ed0a889d80891c8d80aaac",
+      "bytes": 736
+    },
+    "xyz:NVDA": {
+      "file": "hl-1e10aaf813e0ed006810a19b.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NVDA.svg",
+      "sourceSha256": "2f9e12d724c8ceffec44d1dd23358659e0ede99aac44592a42dda0899df453c3",
+      "bytes": 1268
+    },
+    "xyz:GOLD": {
+      "file": "hl-b1ed216184b7f405b2efd108.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:GOLD.svg",
+      "sourceSha256": "37ae359aee01520ff5216c202e5ec9eb31705bac42ce1b1c040620c5ec5391b0",
+      "bytes": 1427
+    },
+    "xyz:HOOD": {
+      "file": "hl-ed8c098bf1ec0acbfa6c8005.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:HOOD.svg",
+      "sourceSha256": "3a5a0f2522c5e446f12238fe74cef1f6c5c1b8b2f66cf6aa12085170de0c2556",
+      "bytes": 1004
+    },
+    "xyz:INTC": {
+      "file": "hl-5ffb65d8e0aa3117a27a23a8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:INTC.svg",
+      "sourceSha256": "c3e1cd6736b013f4a280ad7ad83141f83fdf209d05cfae1289e84a2dc8302436",
+      "bytes": 518
+    },
+    "xyz:PLTR": {
+      "file": "hl-abe2d520e50f46dcafeb9473.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:PLTR.svg",
+      "sourceSha256": "46f55997cec181255019c6a3963046929e03f196f35f1a47d1e938a23b6053d7",
+      "bytes": 689
+    },
+    "xyz:COIN": {
+      "file": "hl-987022ea206c059965cd9587.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:COIN.svg",
+      "sourceSha256": "1cdb3cfa00cf46457ec20dd7e1912c37dbb1e322622e0ce80552e757dd6c2dae",
+      "bytes": 522
+    },
+    "xyz:META": {
+      "file": "hl-f26ed28f90ef9a794091f7d0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:META.svg",
+      "sourceSha256": "61be0d4411e4ec5bb7a82bb963fa807356794578525bf48836aa90b1e89ba264",
+      "bytes": 820
+    },
+    "xyz:AAPL": {
+      "file": "hl-3ffda8438c4987a311013fb8.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:AAPL.svg",
+      "sourceSha256": "a792691f67ad6b9607c093fd9b8afe724fa26faebc8aa779c663d46cfb8d0290",
+      "bytes": 1009
+    },
+    "xyz:MSFT": {
+      "file": "hl-9f58bc2c60af5a5ee14339c2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:MSFT.svg",
+      "sourceSha256": "050832e2957a4c20fa81c8a84fa5d1ad285607d556f1d1bbd60325c8d4b8d809",
+      "bytes": 507
+    },
+    "xyz:ORCL": {
+      "file": "hl-cf899284f4ac7e1d3c0bd1e0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:ORCL.svg",
+      "sourceSha256": "ccf58c2f20333ada3c9d796c1e606de9537455567d17a2311cc9c4fe254f1e39",
+      "bytes": 698
+    },
+    "xyz:GOOGL": {
+      "file": "hl-8f2c6c36fa45af02ff015e87.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:GOOGL.svg",
+      "sourceSha256": "fbd339c4c088ea0aca68c19d8d07c57aeb5a9b7bb830b76f2278ed518868bf38",
+      "bytes": 734
+    },
+    "xyz:AMZN": {
+      "file": "hl-1bd4c164e894c8a7f5f61475.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:AMZN.svg",
+      "sourceSha256": "d23e467aa78c5ab52ecb65c27f09e63b2fd4318f8cc2ab864761533af79d73ca",
+      "bytes": 1094
+    },
+    "xyz:AMD": {
+      "file": "hl-04af38b0edf71db13b7f6a97.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:AMD.svg",
+      "sourceSha256": "7143fcad3c44bf2ce5652a397fbc11741363afb1b1434360d332861877687136",
+      "bytes": 409
+    },
+    "xyz:MU": {
+      "file": "hl-a6f682a9bffaaddc08889bf8.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:MU.svg",
+      "sourceSha256": "97261ebbf039a32f36a59884ab386c6bdd7d88580c671944f1d757a0be322a19",
+      "bytes": 1031
+    },
+    "xyz:SNDK": {
+      "file": "hl-eea59defecb04956a4542651.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SNDK.svg",
+      "sourceSha256": "822b7159f86650f6efe6a127c9f421d328bced0c153134558642f804e42da76f",
+      "bytes": 477
+    },
+    "xyz:MSTR": {
+      "file": "hl-a8ca64cd20be756cefefa8f8.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:MSTR.svg",
+      "sourceSha256": "a628ecf488f70951b58507c3e7fa20f9a5690467aca679dba13767503956398d",
+      "bytes": 820
+    },
+    "xyz:CRCL": {
+      "file": "hl-33fc8b5bd87505511022a426.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CRCL.svg",
+      "sourceSha256": "de06b8303af7c9c5ff79c7345490b4987af8bcad4824c8c333cf916d247e386b",
+      "bytes": 2435
+    },
+    "xyz:NFLX": {
+      "file": "hl-bc3683aea35b4e16f738868d.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NFLX.svg",
+      "sourceSha256": "dad79bb36c42914404359e6ca780a5e8ed4f4595628465b6581577d443933753",
+      "bytes": 328
+    },
+    "xyz:COST": {
+      "file": "hl-98335c2290c75673bb14a941.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:COST.svg",
+      "sourceSha256": "e836b55e6ba50eead72ff236fb07adfa11e333a69b738b69e03b1026c03b93c1",
+      "bytes": 523
+    },
+    "xyz:LLY": {
+      "file": "hl-61c922c87bdaac3158cd532c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:LLY.svg",
+      "sourceSha256": "f56de296fbdfa5814649903a056deedc13e75d15a7b8ad4ad4e1217cf97b7786",
+      "bytes": 760
+    },
+    "xyz:SKHX": {
+      "file": "hl-bb2ef6f6362edad3b47e00b4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SKHX.svg",
+      "sourceSha256": "7ef9ad9366bab6c936fd3be4e19142ae0101bcc956a997ae8cb42f4079132405",
+      "bytes": 1627
+    },
+    "xyz:TSM": {
+      "file": "hl-72b054f955460515d53119b2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:TSM.svg",
+      "sourceSha256": "df664445ca0f053f0fdfcf8b2cb6bd2ee4b72a9b8f2aeddc6f0cc500cddd62be",
+      "bytes": 996
+    },
+    "xyz:JPY": {
+      "file": "hl-a27f4779bf15839d5417c0e6.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:JPY.svg",
+      "sourceSha256": "76cebad43d07823da77b50c1c5fb475d12431d353f5774ac15ee6b8986d1c9fa",
+      "bytes": 486
+    },
+    "xyz:EUR": {
+      "file": "hl-ebdde3d3a7fde13d34122ddd.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:EUR.svg",
+      "sourceSha256": "2b781f3667797b8f7f5754cb2f280d651e83022565e69a21a5c3f946c4e878dd",
+      "bytes": 1371
+    },
+    "xyz:SILVER": {
+      "file": "hl-198a6f6d96d1d6db37f758f0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SILVER.svg",
+      "sourceSha256": "8ebead9b39f626fa61b84fcf4a7be336890bbd1a768d91d35e4ce7b46aa54014",
+      "bytes": 1131
+    },
+    "xyz:RIVN": {
+      "file": "hl-816c0bdf0755555c563cedff.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:RIVN.svg",
+      "sourceSha256": "6d17e0c623a1104ef13169b39bb4ca757e0ff755f84e6a0703afabade344f607",
+      "bytes": 2238
+    },
+    "xyz:BABA": {
+      "file": "hl-9c0d78b5fc43e3a5be088a13.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:BABA.svg",
+      "sourceSha256": "c449fdb948edafe858ae6463496ed03bcd365705def1aaed6659a5d1fb225e2c",
+      "bytes": 1947
+    },
+    "xyz:CL": {
+      "file": "hl-90d3dd56c6d49c34d1f666b4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CL.svg",
+      "sourceSha256": "a5d392705e8167f602c05a6a1fed7da1e265d66e1f68e09df039c4a1eb243a8b",
+      "bytes": 588
+    },
+    "xyz:SMSN": {
+      "file": "hl-2be1b9262462a176bb302676.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SMSN.svg",
+      "sourceSha256": "87898f58052a5036db4f9d08bc4f4f7d78329665eb980708502a34f8624c0033",
+      "bytes": 775
+    },
+    "xyz:PLATINUM": {
+      "file": "hl-0c501704cd77903c7bbde84f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:PLATINUM.svg",
+      "sourceSha256": "4ca19171bf5aa873132ce6ff637981b9d322b21c9053afa00f59abdf2961a4ee",
+      "bytes": 1257
+    },
+    "xyz:USAR": {
+      "file": "hl-676a06b8e3233b1605237fc2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:USAR.svg",
+      "sourceSha256": "222cf534d2d79c8f489fad3791fe3415be02d81b1f886fe92a1045ad5356e016",
+      "bytes": 580
+    },
+    "xyz:CRWV": {
+      "file": "hl-3f8bcfce666ff8c030d8e11a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CRWV.svg",
+      "sourceSha256": "6118144c0fc7de3eb00ea86220239eb3915b7d122dde88b475ef763a09b034cd",
+      "bytes": 1475
+    },
+    "xyz:PALLADIUM": {
+      "file": "hl-462a393e535d455776e2593c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:PALLADIUM.svg",
+      "sourceSha256": "11c1a1e77c2d76dcad6fc0494e014b0b2699ca114c15c4b0d746bd7feeea19e7",
+      "bytes": 1415
+    },
+    "xyz:GME": {
+      "file": "hl-367ad2f9f8a5a7778b883eb8.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:GME.svg",
+      "sourceSha256": "08478383549c7cbb4b33ca54c0f8e33c3703c3c70d6428291ed0ea89a5babd13",
+      "bytes": 1680
+    },
+    "xyz:KR200": {
+      "file": "hl-a1a5434567a3639f156de81e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:KR200.svg",
+      "sourceSha256": "a63c66dd5dd9461882ed612884e4c6a6ba74130af0aa5113e1b6bfa41e3f073a",
+      "bytes": 704
+    },
+    "xyz:SOFTBANK": {
+      "file": "hl-29915b4708ffa4da78dc0e4c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SOFTBANK.svg",
+      "sourceSha256": "a83d1feb4a7d838c014cc772a5f601468fc77b75b0d8e825ca64b1d3d8735fd8",
+      "bytes": 418
+    },
+    "xyz:JP225": {
+      "file": "hl-b27380890679cfcade3bd09a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:JP225.svg",
+      "sourceSha256": "9f5be79d64b272a854a821d409fb55aa9a64a4da127ab999a31654bf04014b4f",
+      "bytes": 486
+    },
+    "xyz:HYUNDAI": {
+      "file": "hl-5e259c6722870c849ef58e69.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:HYUNDAI.svg",
+      "sourceSha256": "93b5589a366bc8248068e26bb6757265a147b1bf9f7e9aedc7b30d4810db81c2",
+      "bytes": 1881
+    },
+    "xyz:KIOXIA": {
+      "file": "hl-9d71a504b1591060644e989e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:KIOXIA.svg",
+      "sourceSha256": "25e7017fd359498320d937cebb69adf06cc52ff69c5e01cb0994f80e0ebf4140",
+      "bytes": 2999
+    },
+    "xyz:EWY": {
+      "file": "hl-e393ef4651fd3808e357dd85.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:EWY.svg",
+      "sourceSha256": "f2edf3fe0b9f06112be81d50b9b785924166e596e6ea258b74c74fc249ad9f7e",
+      "bytes": 641
+    },
+    "xyz:EWJ": {
+      "file": "hl-062ef0370b10524eba2c7a7b.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:EWJ.svg",
+      "sourceSha256": "91ea8008b7a1cf60bc908e13dbc40139904b66ef432f5b8a341f325bb48840a5",
+      "bytes": 845
+    },
+    "xyz:BRENTOIL": {
+      "file": "hl-90d3dd56c6d49c34d1f666b4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:BRENTOIL.svg",
+      "sourceSha256": "2a3bef0c265b29040270ceb09633732d1908f2efa168693a559a27842fdca0f3",
+      "bytes": 588
+    },
+    "xyz:HIMS": {
+      "file": "hl-f8709725c6fb446af501911f.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:HIMS.svg",
+      "sourceSha256": "94a0ef9ccca038f22b07b60e1b6cb3eeb1a9ff083419eb4b7e35dd1e116e8a64",
+      "bytes": 550
+    },
+    "xyz:SP500": {
+      "file": "hl-9574b2c0773009fcac59c8f4.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SP500.svg",
+      "sourceSha256": "e1db17e553c3d9fe02aebbba2faf599f6edf5ab83c3d0c9de89cbdc60e853609",
+      "bytes": 1010
+    },
+    "xyz:DKNG": {
+      "file": "hl-be476af0a81d3e2affc91a43.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:DKNG.svg",
+      "sourceSha256": "0a144096d320a1de1f083ccd30b35479a60dbcaf5af0d0b0ebecec0044352612",
+      "bytes": 1662
+    },
+    "xyz:LITE": {
+      "file": "hl-bdf2d7e1f46fcf8d8a6aa299.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:LITE.svg",
+      "sourceSha256": "81ee85fc578b72455051f479131d3540dfc9633a645e7f9ad647d1656df0983a",
+      "bytes": 1719
+    },
+    "xyz:XLE": {
+      "file": "hl-f4f7318ce0961e443612e430.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:XLE.svg",
+      "sourceSha256": "6cd27b3c7e4376d7a5fddb824d4211b2d39d55b6306c3d4044647d0cf33e5438",
+      "bytes": 1022
+    },
+    "xyz:BX": {
+      "file": "hl-94b077c97a6ccde44996fd5d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:BX.svg",
+      "sourceSha256": "1c900b236645550c69a96188a9652c8880bed28084a83e3cca4ae32cec698fdc",
+      "bytes": 863
+    },
+    "xyz:MRVL": {
+      "file": "hl-2f87bbe32b7dbe23481d1af3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:MRVL.svg",
+      "sourceSha256": "6cebf7251676762548377a1a24b1fe82b459375a35f354f673d424dafa06b8ec",
+      "bytes": 806
+    },
+    "xyz:RKLB": {
+      "file": "hl-c19b3d6ff6c1fc84eca12795.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:RKLB.svg",
+      "sourceSha256": "f2858109305ac51aee97d69396fd06e79eca8513ff436398be03875f328d9825",
+      "bytes": 757
+    },
+    "xyz:DRAM": {
+      "file": "hl-ebe78cff1437b2ef4a87e796.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:DRAM.svg",
+      "sourceSha256": "9ddea90de42c6b1ee42b719ee4591e3a0cc8b46cac3985eac6ad664605eb86ad",
+      "bytes": 1295
+    },
+    "xyz:CBRS": {
+      "file": "hl-2bfb850de46e6d30ec004446.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CBRS.svg",
+      "sourceSha256": "8b0d899475de753ebf54cb4292a0bdba67bebee1e07e9806474246fd7ac634c3",
+      "bytes": 842
+    },
+    "xyz:EWZ": {
+      "file": "hl-eee1f0d8bf6593c522fa0321.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:EWZ.svg",
+      "sourceSha256": "e34c6a8321b4c94387c737e8bbe5f0f4d36341306be8a26c270a342414bad943",
+      "bytes": 679
+    },
+    "xyz:ZM": {
+      "file": "hl-8f431fa27917aff424185f40.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:ZM.svg",
+      "sourceSha256": "f600c172d0872c5e7cf5aa58236192db50a8ba46bd1c15679e30948d20b0db81",
+      "bytes": 513
+    },
+    "xyz:NIFTY": {
+      "file": "hl-380a8d64e090b27f996a671c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NIFTY.svg",
+      "sourceSha256": "66ab18bd4171d6b15be59362542f26f61912b00da1d8beb07c7183d511bda718",
+      "bytes": 657
+    },
+    "xyz:GBP": {
+      "file": "hl-c4170465b73d26307ef9bdb0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:GBP.svg",
+      "sourceSha256": "322080580fc5a482c2e940a6e4d76ea9eacf178e3bce6ed5e4e858c21803c91e",
+      "bytes": 848
+    },
+    "xyz:SPCX": {
+      "file": "hl-8054744c6fabcd54f8d9d786.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SPCX.svg",
+      "sourceSha256": "8931e0f00e513352728e7639d1cd2cf52bf41a8dae370a8601f8df8e5919d21e",
+      "bytes": 928
+    },
+    "xyz:ASML": {
+      "file": "hl-e7ec1c4f2e126806e4c4327d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:ASML.svg",
+      "sourceSha256": "d07a8c4b9a5c888c0484a4c32a500ad7d6d23fc9b986947195bdc5b5ff45562c",
+      "bytes": 1791
+    },
+    "xyz:MINIMAX": {
+      "file": "hl-a04e54ae7f4cd866a49709b2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:MINIMAX.svg",
+      "sourceSha256": "626aee7e80bf6dc4255c0b2c18b033e1d3af29333ddcee1d38d32ded3e53334d",
+      "bytes": 1830
+    },
+    "xyz:BB": {
+      "file": "hl-8bc68156586f214be5f52d0a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:BB.svg",
+      "sourceSha256": "8b8f1861e29ca3334ba8ee532c85b7edd4f8fe9a21dfc02581f0d0c9b3cc6ab8",
+      "bytes": 1247
+    },
+    "xyz:QNT": {
+      "file": "hl-d503964b77a567ccc6bde02a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:QNT.svg",
+      "sourceSha256": "6dedd5b82b9b9151a830115538050fa334bf0559aacf68d8e3ca011f5f8354f7",
+      "bytes": 804
+    },
+    "xyz:DELL": {
+      "file": "hl-a43562b8118a2040cd93e2bc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:DELL.svg",
+      "sourceSha256": "176bf510d4d6caabb2898d0c379dd58fd243b51e37b1c2e79f54ad1aa50ec930",
+      "bytes": 808
+    },
+    "xyz:IBM": {
+      "file": "hl-8c6264681efb596d2cc5188c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:IBM.svg",
+      "sourceSha256": "a147f2beb77b8eb872bda1c359b750bd46ba5af4fc647f344b3e1f13cee6ed14",
+      "bytes": 2221
+    },
+    "xyz:NOW": {
+      "file": "hl-4bcdac94914bc6170d343ab7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NOW.svg",
+      "sourceSha256": "824a2c6b930507f1333c873add5859dd7c39b4dbe974a7d08ff839377816a2bb",
+      "bytes": 826
+    },
+    "xyz:NBIS": {
+      "file": "hl-723d4195a8a5d39920607566.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NBIS.svg",
+      "sourceSha256": "d08a30e8e8f4aaf55b47ea40227efaf1f90a85a3464c2b82b6b6f6a69a7752be",
+      "bytes": 685
+    },
+    "xyz:WDC": {
+      "file": "hl-c5ccf322044b0fb8ba28b4dd.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:WDC.svg",
+      "sourceSha256": "522d4cac38073ef63c5150271e66ca93cdec99ffbcee5019a634f40898c4b8e3",
+      "bytes": 1502
+    },
+    "xyz:NOK": {
+      "file": "hl-3a6f3ff7d1fd6be026163d6a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NOK.svg",
+      "sourceSha256": "3284c4479e0da0a764bc7e27e69a2f0793957211fa0a0fcecc8f2227dd06e493",
+      "bytes": 1318
+    },
+    "xyz:SMH": {
+      "file": "hl-fcd888209e7eab2c81554f09.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SMH.svg",
+      "sourceSha256": "5bab58110b542341faf31628afb29411b8f6717efdad9860dab5b05b8887d6d0",
+      "bytes": 1063
+    },
+    "xyz:ZHIPU": {
+      "file": "hl-718674cc07c5d5106816c63c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:ZHIPU.svg",
+      "sourceSha256": "388fac2bc64dc78ce9badfd3d0795104abc59cbde729952a35e7f8817e5bcc95",
+      "bytes": 938
+    },
+    "xyz:STRC": {
+      "file": "hl-5461c19985e28e5b5631ddd7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:STRC.svg",
+      "sourceSha256": "eee13d881651f414e47f5f1d02021bc5b99c44668bd557375cfaf083bbd775ff",
+      "bytes": 2229
+    },
+    "xyz:AMAT": {
+      "file": "hl-e9003c31f08982f5edc02553.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:AMAT.svg",
+      "sourceSha256": "fe922085f4f3d1881ad4beecab3172403a187479af6a8478e9e66a72b1548e2f",
+      "bytes": 1010
+    },
+    "xyz:SHAZ": {
+      "file": "hl-9df4e81cee2ca9b5679ddf68.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SHAZ.svg",
+      "sourceSha256": "3c289400fb56f7dcbfa51453ed7740093fced2caca88fb78ba201c80bfc06510",
+      "bytes": 395
+    },
+    "xyz:SKHY": {
+      "file": "hl-bb2ef6f6362edad3b47e00b4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SKHY.svg",
+      "sourceSha256": "7ef9ad9366bab6c936fd3be4e19142ae0101bcc956a997ae8cb42f4079132405",
+      "bytes": 1627
+    },
+    "xyz:CXMT": {
+      "file": "hl-8b7cbde5aa111a00a1eb2801.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CXMT.svg",
+      "sourceSha256": "5bf263b90e647cf5eeed756245f0391fc7a90f000a5c620a90148d2bda2c3cb4",
+      "bytes": 788
+    },
+    "xyz:GEV": {
+      "file": "hl-806c291a0c28f402619ed1a2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:GEV.svg",
+      "sourceSha256": "e7c6264d53ed99b32ca2f9f0d720c27c3dfabdf0d3e0659793fe93bfd4416e12",
+      "bytes": 1284
+    },
+    "xyz:KORU": {
+      "file": "hl-c765170190d714754ddd549d.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:KORU.svg",
+      "sourceSha256": "6ff773615bef4705a99fc13b35bbdc3d13504f8f0945b551ba2ccf6a0eba1fe8",
+      "bytes": 718
+    },
+    "xyz:UNITREE": {
+      "file": "hl-57c418534071a12806a763c7.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:UNITREE.svg",
+      "sourceSha256": "ff41bd39b7e18fb59ec190ad5aa4c1260e8a3a01096483e697a164e2a66d3dd0",
+      "bytes": 494
+    },
+    "xyz:LYTE": {
+      "file": "hl-bb8c0a5815484efa6ef33779.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:LYTE.svg",
+      "sourceSha256": "de0b859571f1b1caa94d3b5c876f53f9b1d2db71a54280de4b12678247fb4add",
+      "bytes": 581
+    },
+    "xyz:NCLD": {
+      "file": "hl-4495cf321bfe2e8d62374e9e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NCLD.svg",
+      "sourceSha256": "ac7ddffb295fb688bbfa55c5f4929c1b195ca71c3bd79f1d398c5c083a92598a",
+      "bytes": 1055
+    },
+    "xyz:SOXL": {
+      "file": "hl-f34ce386a19aadc5b459cad4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SOXL.svg",
+      "sourceSha256": "272f317b1aeb0c308965e644e6ea11babd136c2ef128cec9c038f9a4b64d8fba",
+      "bytes": 1463
+    },
+    "xyz:MAGS": {
+      "file": "hl-a86284dde467fe1e9b157e08.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:MAGS.svg",
+      "sourceSha256": "ed64c7c5770c5fc70d9f26be42a005694fef39d632debf06a7fdf247e5687be9",
+      "bytes": 1759
+    },
+    "xyz:IREN": {
+      "file": "hl-213f2dc7c0c8bf85f375d6c2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:IREN.svg",
+      "sourceSha256": "a6509b025311b1811cdb51911373456cd507c482fda8aa9c57dd300d336d960f",
+      "bytes": 1954
+    },
+    "xyz:NET": {
+      "file": "hl-911a8aee72a7e07ac71922b8.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:NET.svg",
+      "sourceSha256": "37fb6d425fc5ed7d52b3306ca05bd80dfb583a5c3346a17c55ea9d74e150fa34",
+      "bytes": 1180
+    },
+    "xyz:CRWD": {
+      "file": "hl-b85d9ef79d3256aafd670759.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CRWD.svg",
+      "sourceSha256": "5c35d5c642ddd5b99f25cf1ca67acf83af9371347aae20a9230c8f60f9aa85dd",
+      "bytes": 656
+    },
+    "xyz:RDDT": {
+      "file": "hl-c22dfd567ee3f190f89bd609.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:RDDT.svg",
+      "sourceSha256": "e4e69f9f24a8aee4d8df643a6155531b8f0b5d89d9fe0607b42e1415db14b7ae",
+      "bytes": 960
+    },
+    "xyz:AAOI": {
+      "file": "hl-e492cc8b3759d9730458101f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:AAOI.svg",
+      "sourceSha256": "386412197af097a27ac83d1d9e1c06ce2027c3d7163a988ba5b5505bad15b9bd",
+      "bytes": 838
+    },
+    "xyz:BMNR": {
+      "file": "hl-0522b8f78281b0bc99e00532.webp",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:BMNR.svg",
+      "sourceSha256": "c422498887f0f601af9633cd5cfc5b29e26c3d58f43de28513c61c4a5babaa56",
+      "bytes": 832
+    },
+    "xyz:SNXX": {
+      "file": "hl-eea59defecb04956a4542651.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:SNXX.svg",
+      "sourceSha256": "822b7159f86650f6efe6a127c9f421d328bced0c153134558642f804e42da76f",
+      "bytes": 477
+    },
+    "xyz:CVX": {
+      "file": "hl-9ebce656d615b62760c1ee66.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CVX.svg",
+      "sourceSha256": "30b8bc050d52c7833885ff06c54c9f20955ae48023950c28a047ad9eff52fdd7",
+      "bytes": 577
+    },
+    "xyz:TLT": {
+      "file": "hl-14bbcc093eb9a8774ac688d5.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:TLT.svg",
+      "sourceSha256": "1da91bbe57a7af93e51ec276c393905dce1adb1efd2be1c3f75ad473b1ea95c7",
+      "bytes": 505
+    },
+    "xyz:HO": {
+      "file": "hl-c115656c74a60be16f3eea12.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:HO.svg",
+      "sourceSha256": "6527c8c7af154f96449ef4294a055e7c4423e5aa40fca9c1a43add0c0447d499",
+      "bytes": 1966
+    },
+    "xyz:OURA": {
+      "file": "hl-9a7b5d9822bfa93da6a6fa71.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:OURA.svg",
+      "sourceSha256": "0a98e6f503c4f08c90f38ef476e7db3073fb55e23e0223c0bb866374d17ed60f",
+      "bytes": 618
+    },
+    "xyz:LRCX": {
+      "file": "hl-00bf5fd1a7ebdc703a5ff354.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:LRCX.svg",
+      "sourceSha256": "cc30ef52869877ffab73d15817a4fd8f6dc511a39d5a621f7f53b1e994af8f55",
+      "bytes": 436
+    },
+    "xyz:UMC": {
+      "file": "hl-8ac21670d0a5fd9219ae6ba0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:UMC.svg",
+      "sourceSha256": "8d6dc7b4eb0ee312dd9f34b1b832bea9b8c5ea4c352b6a96d9398add0f4b7121",
+      "bytes": 923
+    },
+    "xyz:CAMBRICON": {
+      "file": "hl-9a18993fc675de2118adbb85.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:CAMBRICON.svg",
+      "sourceSha256": "532a10e48b2a68f2d8ec634df8e6a1df4366fcfd0aa15dc45d8df47028a0ce93",
+      "bytes": 812
+    },
+    "xyz:TWST": {
+      "file": "hl-5b68c2e5d53e7a426fe0fa7e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:TWST.svg",
+      "sourceSha256": "1386a70a74ef10aea13539bad9a95bbaa0a62f50b2f76b8bbe14e38a47a75328",
+      "bytes": 1700
+    },
+    "xyz:GLW": {
+      "file": "hl-635d7193b1f2ffa77c493dff.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:GLW.svg",
+      "sourceSha256": "cd073ef42ec2110b015d912ffd01e7da8e0f0f957af9f0cbf23fd2013ccd6d93",
+      "bytes": 2309
+    },
+    "xyz:RELIANCE": {
+      "file": "hl-7fe18eeaabfb606ec3202c49.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:RELIANCE.svg",
+      "sourceSha256": "b9a2fd1ff41a6b5172d9ca44e372f6e9e93065004a3f2866373c874d1ac56bd0",
+      "bytes": 1032
+    },
+    "xyz:JIO": {
+      "file": "hl-06e74ca5efbd6a07a4e8f5ac.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:JIO.svg",
+      "sourceSha256": "3534b974a37de01e8ae97fb54bfb8b96fdbe81211380c06e7950124cea85bec1",
+      "bytes": 1456
+    },
+    "xyz:ANT": {
+      "file": "hl-abe58e5056b8217a558c0442.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:ANT.svg",
+      "sourceSha256": "3fdf0a86e27f21f9fedbb4df76d2d7a894a54261afe82fbff97675bc80e34214",
+      "bytes": 467
+    },
+    "xyz:ICE": {
+      "file": "hl-6e1f37373b49cfd4a7d1fe72.svg",
+      "source": "https://app.hyperliquid.xyz/coins/xyz:ICE.svg",
+      "sourceSha256": "ee4ee8bee9fec9b25ad3564ce549019f1b717b07e165a0f2fce4593ccd6a1ae7",
+      "bytes": 1238
+    },
+    "para:TOTAL2": {
+      "file": "hl-08127391afbcf0e9af1c3207.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:TOTAL2.svg",
+      "sourceSha256": "6af190acf0e307cc500a44cb9009ccedb09e9e752c3735800be4e0450d8b89c3",
+      "bytes": 1059
+    },
+    "para:OTHERS": {
+      "file": "hl-f55b60fdddc8d57dc49bbf55.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:OTHERS.svg",
+      "sourceSha256": "cee45edd554d929c5820b5a02677737f027e474e6d139ddd8cdfb62e8af2d941",
+      "bytes": 1834
+    },
+    "para:BTCD": {
+      "file": "hl-5440772fdb7d87777f095682.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:BTCD.svg",
+      "sourceSha256": "c64351d75ae5eb771ef41829bf53a146c03c12d925c061ece7b2710c336802ee",
+      "bytes": 2307
+    },
+    "para:AVGO": {
+      "file": "hl-48481e22db9b885218660e4d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:AVGO.svg",
+      "sourceSha256": "f1faab12c82dbf56149aad52e4e56c70d48794ad885ff5fd1e2ee3961fa12437",
+      "bytes": 1786
+    },
+    "para:COHR": {
+      "file": "hl-e474796d57fab3d91564e872.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:COHR.svg",
+      "sourceSha256": "c041169f11908f281f1dbb8be03ac4c55eda9a55fee8ff0219404ef7105d6cdc",
+      "bytes": 2155
+    },
+    "para:GLW": {
+      "file": "hl-1620e9e4a61f3208db507a8f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:GLW.svg",
+      "sourceSha256": "dc28df027577b7353b8691c7f40bac380ee73c38303690872391a3352c12855f",
+      "bytes": 687
+    },
+    "para:CRDO": {
+      "file": "hl-0f15460133f3ab465908e2e1.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:CRDO.svg",
+      "sourceSha256": "7f44c6c6fdc9076925f52d7ba8fd20eca4408188efe3b30a6c5e28d456ab1bf0",
+      "bytes": 926
+    },
+    "para:LRCX": {
+      "file": "hl-fe4beef9acc25ff7469e803a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/para:LRCX.svg",
+      "sourceSha256": "c2f02fe35d6a21d6f6cb0ec6925e5bec47b87dff3e10041035ce1a2e03118061",
+      "bytes": 515
+    },
+    "para:NET": {
+      "file": "hl-b681e9d81c29ebde18ab4636.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:NET.svg",
+      "sourceSha256": "a78c89f64f70084fdc5e6f2e9734e001da9d772bd0e4f175546236eb02c4a8a4",
+      "bytes": 530
+    },
+    "para:STX": {
+      "file": "hl-a7e8a09935f80d55d59711d6.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:STX.svg",
+      "sourceSha256": "df3fa14813c52f08caef7571792cbe9f74afa7680faa1e8bbc390e263954bbd9",
+      "bytes": 1106
+    },
+    "para:IREN": {
+      "file": "hl-9cb7271f0e53ee0319c3ac3e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:IREN.svg",
+      "sourceSha256": "a0dbcc49b4fc1cc3d3318a42ac480b0bef30507a1ef8e2a7c539c22cc9ce99c9",
+      "bytes": 614
+    },
+    "para:VST": {
+      "file": "hl-c3c45039c8ca7ed588087ec1.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:VST.svg",
+      "sourceSha256": "f959bb632b0c358b287fee06c6584fa344faa05a819058ea76096287a07b5d0f",
+      "bytes": 608
+    },
+    "para:TER": {
+      "file": "hl-7b0cda6cfe1f4f4c9408a549.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:TER.svg",
+      "sourceSha256": "a09729243927d9d361775b3676681606ba4e73b1973ba91e875d6f88d1bd183b",
+      "bytes": 710
+    },
+    "para:AAOI": {
+      "file": "hl-bbe31bef8ddd6802785473e0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:AAOI.svg",
+      "sourceSha256": "6c2e656d770cbb55affb670501af1463c2bc5b5606ef99b2e975f8806074b9c8",
+      "bytes": 636
+    },
+    "para:CIEN": {
+      "file": "hl-8344fdd3193522f0a43c3ae9.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:CIEN.svg",
+      "sourceSha256": "e99c239b3bc8bd5b50d45d7889b5071fd69d94c39e1467325ff645431d1d4b2c",
+      "bytes": 808
+    },
+    "para:RDDT": {
+      "file": "hl-4e78364949cadf62b08f8f1a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:RDDT.svg",
+      "sourceSha256": "166347b0053227ec7e61725577083c852f960469f20b25dd3c336a3ed46ac070",
+      "bytes": 1286
+    },
+    "para:UNITREE": {
+      "file": "hl-873c837daa55645da3a0cf09.webp",
+      "source": "https://app.hyperliquid.xyz/coins/para:UNITREE.svg",
+      "sourceSha256": "f05f72b93e52960ab98a1a62c09d90748e0f3791267c00cd0d69fc1278cd99a3",
+      "bytes": 472
+    },
+    "io:OAI": {
+      "file": "hl-ae0f53f616dc18ad3b788ea2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/io:OAI.svg",
+      "sourceSha256": "652bd6ead2c08712162f0e8a99da97bfa56b9ed2551f23ab7b54eb60c50ccc25",
+      "bytes": 1082
+    },
+    "io:SNDK": {
+      "file": "hl-bbccb70111e0b800482760e7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/io:SNDK.svg",
+      "sourceSha256": "c59f063ce379c3cbe20191fa06cb8cef87a5939b975af0978cdb7544d33b895e",
+      "bytes": 641
+    },
+    "io:NBIS": {
+      "file": "hl-87cdcb8b481d4c224a984546.webp",
+      "source": "https://app.hyperliquid.xyz/coins/io:NBIS.svg",
+      "sourceSha256": "e75ad28c71ddc70928ce831abd2f6e58d32f58ee99934a4a9ab1cd3e73f6fa09",
+      "bytes": 692
+    },
+    "io:GPRO": {
+      "file": "hl-ddb23e70e82442c1de2a2297.webp",
+      "source": "https://app.hyperliquid.xyz/coins/io:GPRO.svg",
+      "sourceSha256": "3ef46a03db29afa23426d7c467d00e41858ecc69c94a0ea6aa2f7bfd8334f3d6",
+      "bytes": 608
+    },
+    "PURR_spot": {
+      "file": "hl-682493dc4ca63965d741bd89.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PURR_spot.svg",
+      "sourceSha256": "b205a45064ebec42a59f062dfcf0683894df72c78f73be361e1423d3107f9f54",
+      "bytes": 2652
+    },
+    "HFUN_spot": {
+      "file": "hl-3dedbf352a9264e5ec0e2a4f.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HFUN_spot.svg",
+      "sourceSha256": "aa3cd79572f6c8e83ed8f7c49f740161e25123de77b9a97f858fc4276cfb89eb",
+      "bytes": 1580
+    },
+    "LICK_spot": {
+      "file": "hl-216ef9c2c318d12ca780f701.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LICK_spot.svg",
+      "sourceSha256": "c3627aaf52c73e7d02e43299312a2d7373756590f067142a431e421d62b6c234",
+      "bytes": 1618
+    },
+    "JEFF_spot": {
+      "file": "hl-5f8bb9eaeec4fca18a81ce79.webp",
+      "source": "https://app.hyperliquid.xyz/coins/JEFF_spot.svg",
+      "sourceSha256": "e16befe24551e36223c1616acdbacbcf16f5b43a56184d14a7c32963b72131e8",
+      "bytes": 1178
+    },
+    "WAGMI_spot": {
+      "file": "hl-f08bf45e9cf8bb907e7df7b2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/WAGMI_spot.svg",
+      "sourceSha256": "da5f7171b1b65962c655375a223fc01ae719454eb7cacb1181278a2d661da370",
+      "bytes": 2370
+    },
+    "POINTS_spot": {
+      "file": "hl-a6722ee148cfe2e37b90cee1.webp",
+      "source": "https://app.hyperliquid.xyz/coins/POINTS_spot.svg",
+      "sourceSha256": "a935ba027c5343e777cc17476cb83b756289ab2d3fd745ac3fa4e5db7ce7017a",
+      "bytes": 2026
+    },
+    "TRUMP_spot": {
+      "file": "hl-003c2f3dabb2d8e129881327.webp",
+      "source": "https://app.hyperliquid.xyz/coins/TRUMP_spot.svg",
+      "sourceSha256": "85e1a5f791f18cbcb8cebf6821f446ab71490bb0677e983a13180700da4d1100",
+      "bytes": 3210
+    },
+    "GMEOW_spot": {
+      "file": "hl-88c7f03b47bc6baee9c69735.webp",
+      "source": "https://app.hyperliquid.xyz/coins/GMEOW_spot.svg",
+      "sourceSha256": "f7af2eb7c6f03cced2612d1b0843db79b8e3f7578b9ccd980d641072696958ae",
+      "bytes": 3938
+    },
+    "PEPE_spot": {
+      "file": "hl-efe3e5170a18fd1def8ccf3c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PEPE_spot.svg",
+      "sourceSha256": "baaee082d54693456f6ae59916138e63b8ecd8a7aeb6a2a7f2990ba0023ef597",
+      "bytes": 2332
+    },
+    "RUG_spot": {
+      "file": "hl-9688c5e81a95a29b1ce75ee7.webp",
+      "source": "https://app.hyperliquid.xyz/coins/RUG_spot.svg",
+      "sourceSha256": "1f1ef7a7e634c15f80365d8bb041e6a396fd8f43d065eb2ec46726214a31ae8e",
+      "bytes": 868
+    },
+    "BAGS_spot": {
+      "file": "hl-5033b4b07cd7a77f7ed66f76.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BAGS_spot.svg",
+      "sourceSha256": "e3ecbed34c7b97f3adec15b712574bbaa1e663422c3d90aa50b137df6accae9c",
+      "bytes": 2760
+    },
+    "FUN_spot": {
+      "file": "hl-099704444183a08f316c3ea8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FUN_spot.svg",
+      "sourceSha256": "8d744dd1ed02cde41a80980c62b24cd4b0eebabb25e1eb9bc11469486705680d",
+      "bytes": 2028
+    },
+    "KOBE_spot": {
+      "file": "hl-f7f98960def56eb2e0c2fcc5.webp",
+      "source": "https://app.hyperliquid.xyz/coins/KOBE_spot.svg",
+      "sourceSha256": "050fb512ca93700c92792ccd9a8140e80f05af7981cabcdd3a8e3faa63fc2caf",
+      "bytes": 1958
+    },
+    "VEGAS_spot": {
+      "file": "hl-a8f8459a691e115d0b0075c5.webp",
+      "source": "https://app.hyperliquid.xyz/coins/VEGAS_spot.svg",
+      "sourceSha256": "8f897c999f3a0cc87eaaeb5f87bd825e8e722a5e392a867b08082fb6ee33dee0",
+      "bytes": 3168
+    },
+    "SCHIZO_spot": {
+      "file": "hl-4542a3a451abae78c5555558.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SCHIZO_spot.svg",
+      "sourceSha256": "6b2e49457d8744f1e89360c20b224e498a8ea84a4a81fa119cd945ff7e403a82",
+      "bytes": 2008
+    },
+    "CATNIP_spot": {
+      "file": "hl-4ac413a8be97b7c43ea1bb9a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CATNIP_spot.svg",
+      "sourceSha256": "186d960dcafd9a35ea93d392f135634906fbdede48e98d9ff40b7ba7e912883d",
+      "bytes": 1312
+    },
+    "HAPPY_spot": {
+      "file": "hl-7e7d4cbbb8f1d130515f807d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HAPPY_spot.svg",
+      "sourceSha256": "c88c95858aacfd64d37e7ef61cac5bf94ec4e5bdbc634b1a2fde7addeaed2030",
+      "bytes": 135
+    },
+    "SELL_spot": {
+      "file": "hl-52046a60f97f76dde10c6a85.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SELL_spot.svg",
+      "sourceSha256": "4d5e91bdaed99695a27914ca0b74e2cb9df819135a4ff7168b9d3350a45d1160",
+      "bytes": 1218
+    },
+    "FARMED_spot": {
+      "file": "hl-b9852ce5c7085c227dfd73ab.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FARMED_spot.svg",
+      "sourceSha256": "7d57144c0540a2eda1352b958820058e37d78ca651483f88f0926346d2f24f00",
+      "bytes": 2112
+    },
+    "GUP_spot": {
+      "file": "hl-cff5de572f49dc27f7f93f67.webp",
+      "source": "https://app.hyperliquid.xyz/coins/GUP_spot.svg",
+      "sourceSha256": "f29e46c21885f7343c69267a02cf1bc247c4ea07163c198d57c001b96b6ece66",
+      "bytes": 2418
+    },
+    "PANDA_spot": {
+      "file": "hl-b2b69212d0651e6c3b278ffd.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PANDA_spot.svg",
+      "sourceSha256": "94a3eabff5ca0a48373266846af54d60619b712b5092f5c4b0668b386cdbf8f1",
+      "bytes": 1190
+    },
+    "BID_spot": {
+      "file": "hl-c32aaa0dcaa1cb24832412b1.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BID_spot.svg",
+      "sourceSha256": "645d2eedde100a256cdb9b4c2dbe5058578f2cf4e510426c804550fddf7f77fb",
+      "bytes": 2132
+    },
+    "HODL_spot": {
+      "file": "hl-fe92d9bbf970dac8b18aca35.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HODL_spot.svg",
+      "sourceSha256": "2dd2e0c0f4eca96a10c8745a0bade74063b08a1bdb56d27c385851d670a2d6e0",
+      "bytes": 3424
+    },
+    "RAGE_spot": {
+      "file": "hl-c498bc4d69a3a58b9fbac2a7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RAGE_spot.svg",
+      "sourceSha256": "3e4080de67994722c72ecd4e0efd3c42eb9151f6108b49b8f6d8506c8173f064",
+      "bytes": 1125
+    },
+    "VAPOR_spot": {
+      "file": "hl-61303dc426a3d9e68c8c2934.webp",
+      "source": "https://app.hyperliquid.xyz/coins/VAPOR_spot.svg",
+      "sourceSha256": "099fd915ce53ce1f622a3a46503c21606b8ae61d15f56badec084f0ddc694c97",
+      "bytes": 3502
+    },
+    "PILL_spot": {
+      "file": "hl-51393af6e73637e5afb69523.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PILL_spot.svg",
+      "sourceSha256": "f16cb09929e496923ef65765c7c265b2e3e3b0046e1c3d0363b30f370c449d70",
+      "bytes": 758
+    },
+    "ADHD_spot": {
+      "file": "hl-86f0f67d205de530456dcd54.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ADHD_spot.svg",
+      "sourceSha256": "ea55d62a0797bb45e5dbca4fab33348ec944a7b9ab162671fe1251cdc71b702c",
+      "bytes": 3948
+    },
+    "LADY_spot": {
+      "file": "hl-4ee0c81b8e7e77700df9ece4.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LADY_spot.svg",
+      "sourceSha256": "966b668537878ace817a8ba524eb7dadeccc48d9eb22ce639238665837d6b9a4",
+      "bytes": 2600
+    },
+    "CAT_spot": {
+      "file": "hl-1e9a851d32e6abc528764db2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CAT_spot.svg",
+      "sourceSha256": "6c787d35f31a4997e14c5f53009457031253c78d4f40873763f9424f04a99432",
+      "bytes": 1088
+    },
+    "MBAPPE_spot": {
+      "file": "hl-f0baf2cd9bd37df73e658721.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MBAPPE_spot.svg",
+      "sourceSha256": "0d94ffd4d245de92050977f3b22ff81d03b6057204f060ebe8e8f62effd2c18e",
+      "bytes": 1380
+    },
+    "MAGA_spot": {
+      "file": "hl-07d40e3d6f5f570b4628a26f.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MAGA_spot.svg",
+      "sourceSha256": "7cdd0d0ca4c831b2b2633ab31267cefe1c2bf20152caf67719748e5172bf9613",
+      "bytes": 4306
+    },
+    "MOG_spot": {
+      "file": "hl-f74ecb98a936dff0d78ce0f7.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MOG_spot.svg",
+      "sourceSha256": "9d611b8a3881bf092372a70deacdef360bab91cdd1f2e4b65beab2e96190f2cc",
+      "bytes": 1866
+    },
+    "OMNIX_spot": {
+      "file": "hl-b31ac25833ce5921e0317abc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/OMNIX_spot.svg",
+      "sourceSha256": "d41a5b8ab0664db3a24b68fa727e955ccda6c841492c0ae3b7cad0665d3c4031",
+      "bytes": 945
+    },
+    "DROP_spot": {
+      "file": "hl-ae3a8ab6fc5ffbffcb77df4a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/DROP_spot.svg",
+      "sourceSha256": "0b93fca9cbe63d65f89cffee7c5ff3ed22f8f83918ed3bfd54f16e8714ea3fa5",
+      "bytes": 1030
+    },
+    "MEOW_spot": {
+      "file": "hl-7719efdd96811fb2cdd641a0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MEOW_spot.svg",
+      "sourceSha256": "00af7cdd03b9e1d89dd566bc2a77172b25e7c724a18ae2a396a54694b23e3d57",
+      "bytes": 3836
+    },
+    "ATEHUN_spot": {
+      "file": "hl-1228dd65618269affa85dd15.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ATEHUN_spot.svg",
+      "sourceSha256": "29ded2d80ae8d878024553e784be630d9477f3398855829abf1312b590a0a286",
+      "bytes": 1064
+    },
+    "FRCT_spot": {
+      "file": "hl-5a093e18069cad5a143a0f49.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FRCT_spot.svg",
+      "sourceSha256": "ea18d2e2487668738824b5e155053543c73514042e5054683ef251d294e9d082",
+      "bytes": 542
+    },
+    "COZY_spot": {
+      "file": "hl-70c2f18645e6d54b7966e76e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/COZY_spot.svg",
+      "sourceSha256": "0f9a0611114a4c9518b94d387495b74fb3e7e6dd7ee7e12358d84d5105b0a148",
+      "bytes": 2366
+    },
+    "RICH_spot": {
+      "file": "hl-19fd979e2638721f60d83e84.webp",
+      "source": "https://app.hyperliquid.xyz/coins/RICH_spot.svg",
+      "sourceSha256": "6ec81724e742c1d646c3f7bfb86c97250d29e73e6591d1b35c8c4c6f5632d7f9",
+      "bytes": 3612
+    },
+    "GUESS_spot": {
+      "file": "hl-fc3f1b1f6728a739d4218ebc.webp",
+      "source": "https://app.hyperliquid.xyz/coins/GUESS_spot.svg",
+      "sourceSha256": "d632c39457a764c90c629b34e9bcedfadae530b7111e73867f711f8e8f9ff66e",
+      "bytes": 1384
+    },
+    "LORA_spot": {
+      "file": "hl-6b1ba5684d2d41867c8d5b2a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LORA_spot.svg",
+      "sourceSha256": "de2de02e504bf841f717acb75e820c8797ffcc8409e77e8708126d29e9139cd4",
+      "bytes": 4430
+    },
+    "CATBAL_spot": {
+      "file": "hl-6dd5033d5f36560118fde3d9.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CATBAL_spot.svg",
+      "sourceSha256": "0fb241f51fc753ccb182104e403c36a568806405abf6a803b4ca4d74821a6c69",
+      "bytes": 796
+    },
+    "TIME_spot": {
+      "file": "hl-acc75f7b4070df1b155db8e4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/TIME_spot.svg",
+      "sourceSha256": "2f1fd5f24c8c168b0e7462d16d04cdb2ec700ac1697c4553745e4503cc632f49",
+      "bytes": 1298
+    },
+    "MAXI_spot": {
+      "file": "hl-aa0b4b69a468c854b40c8642.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MAXI_spot.svg",
+      "sourceSha256": "256ce1960e27e4aa0fbf708611bd8c6a2b852e6e212c9c33b2a1b50a111d3cfd",
+      "bytes": 3834
+    },
+    "LAUNCH_spot": {
+      "file": "hl-0e9a3dde927f43cc1598c80c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LAUNCH_spot.svg",
+      "sourceSha256": "07876342d56e80da53a786690c96056e5c5fd5573086a6624f3b714d35423e5a",
+      "bytes": 670
+    },
+    "WOW_spot": {
+      "file": "hl-abdc4b2b4319ceeef14f77e3.webp",
+      "source": "https://app.hyperliquid.xyz/coins/WOW_spot.svg",
+      "sourceSha256": "4f4303ee9ed513f26a18068fe4e64745851645f6ee438ca40b7d60b9dc596b1c",
+      "bytes": 1500
+    },
+    "CINDY_spot": {
+      "file": "hl-5c1b06b97880d246c1612a6d.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CINDY_spot.svg",
+      "sourceSha256": "68b706bea81be0a68f16a12b4ea7a74d7519cd59c2114b67affa2964c0fdf577",
+      "bytes": 2124
+    },
+    "CHINA_spot": {
+      "file": "hl-f58980a2ac2e14969901a2cc.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CHINA_spot.svg",
+      "sourceSha256": "4084458b5b630df4c4bc8562612ea4e1da96ddfba4d92d58b45c298a04d770f8",
+      "bytes": 1552
+    },
+    "STACK_spot": {
+      "file": "hl-5e56fd6814fdce7e510b2c17.webp",
+      "source": "https://app.hyperliquid.xyz/coins/STACK_spot.svg",
+      "sourceSha256": "2c76997222bc1373c5141ede03964670ce1a6d1c4ed937383693fd2d1997a7f1",
+      "bytes": 3422
+    },
+    "FRIED_spot": {
+      "file": "hl-875e6d4e42c0e7db822abe12.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FRIED_spot.svg",
+      "sourceSha256": "3bf8a9033290db742c0bef01879cf74c47521578fb43340706fbfb8400032b12",
+      "bytes": 4246
+    },
+    "PICKL_spot": {
+      "file": "hl-7cd7e5d11015d68803250d27.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PICKL_spot.svg",
+      "sourceSha256": "46c9201576928fa816a4f04b826df876a2305a94f4f80036d382c410bd3fa14e",
+      "bytes": 2618
+    },
+    "NOCEX_spot": {
+      "file": "hl-6c94810d5c6868db6e8d567f.webp",
+      "source": "https://app.hyperliquid.xyz/coins/NOCEX_spot.svg",
+      "sourceSha256": "1177fc46940127f3c9e63d498de7c84e73b8da8a721b0fb52a2bfb9dcdb12034",
+      "bytes": 3172
+    },
+    "H_spot": {
+      "file": "hl-9a7490027387747b39923a22.webp",
+      "source": "https://app.hyperliquid.xyz/coins/H_spot.svg",
+      "sourceSha256": "440c3235b34170abaec2dff668055383668f41c1d4daeb8668197981baed0203",
+      "bytes": 3254
+    },
+    "BOZO_spot": {
+      "file": "hl-b834958fc1f11a309504ba12.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BOZO_spot.svg",
+      "sourceSha256": "52a135e0deaa6aa1906f175a32ae02db7a3360c0d9dbf16db887c2e6451fa7f9",
+      "bytes": 3366
+    },
+    "RIP_spot": {
+      "file": "hl-5f643115bc55dc4f2a945df2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/RIP_spot.svg",
+      "sourceSha256": "291f38eaa06deaad0cfed1abfb0050a895a5ed811d112678aaff4a4f50aec4a2",
+      "bytes": 2178
+    },
+    "UP_spot": {
+      "file": "hl-d636db5da96ad1d58feb7b81.svg",
+      "source": "https://app.hyperliquid.xyz/coins/UP_spot.svg",
+      "sourceSha256": "058cff499e49f195a8b8ff1504f8975f02a5e208cc11d7c31697316170de0a1f",
+      "bytes": 231
+    },
+    "SPH_spot": {
+      "file": "hl-61d74b2100eb28c0cc59eea8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SPH_spot.svg",
+      "sourceSha256": "bfba109e95dd0cba92d457b9cff2a5c274325d3d527887ff31252224b42c1b44",
+      "bytes": 2054
+    },
+    "HPL_spot": {
+      "file": "hl-a4ff5bba0f658c244055a1f9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HPL_spot.svg",
+      "sourceSha256": "a334315ba30afca7cae0d15bce82ab8741c38586f8831a87d2ba25c66bcc62ad",
+      "bytes": 1296
+    },
+    "KHYPE_spot": {
+      "file": "hl-0d3cd1ba07eb866d4738037e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/KHYPE_spot.svg",
+      "sourceSha256": "e619a90534aeeb028146a44fc18e6ba1d78e1af22addea64b737d6657252f41a",
+      "bytes": 1802
+    },
+    "HOPE_spot": {
+      "file": "hl-e909bed6a27735699e03faee.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HOPE_spot.svg",
+      "sourceSha256": "9a11c74b72b91197a42039322e52b9fffcc31fb2c5aacedac4689ac2e99110f2",
+      "bytes": 2406
+    },
+    "KNTQ_spot": {
+      "file": "hl-b1e47b514a93a2b647600ed0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/KNTQ_spot.svg",
+      "sourceSha256": "35166352ace82890be2605a261ed2c5073710475d0cf420a5d20351d1a677d48",
+      "bytes": 2690
+    },
+    "PIP_spot": {
+      "file": "hl-fde6013ffb9e8496e26c6ad0.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PIP_spot.svg",
+      "sourceSha256": "d0c201bb93ab3af9d34fcf64265cb52704750d706394e6d87acac28a7d44352c",
+      "bytes": 3526
+    },
+    "YEETI_spot": {
+      "file": "hl-593f47721ac634cde38154d2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/YEETI_spot.svg",
+      "sourceSha256": "fd50eecd45ce5b64cbf06e62bff1472f3a28f4d220d197950df9279cdcf8d12a",
+      "bytes": 2170
+    },
+    "LQNA_spot": {
+      "file": "hl-f7ac7fb265b4ffe87476ea5e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LQNA_spot.svg",
+      "sourceSha256": "ebaac0c8b8ecd9f69e583740ec311d973506f78a703f49fa40478e29841d6158",
+      "bytes": 2026
+    },
+    "SYLVI_spot": {
+      "file": "hl-f4a7f4e66b4f5f5d319ebf79.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SYLVI_spot.svg",
+      "sourceSha256": "54bbb2d430e7149bdfef6774ea2574ab2d3e5e59d293adea55cfba486ac96569",
+      "bytes": 1444
+    },
+    "FRUDO_spot": {
+      "file": "hl-e6948924f4c780bdbadde00e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FRUDO_spot.svg",
+      "sourceSha256": "a8b1fec2b6bf86ec7db3a15bf084ef039508f2c0a89c5323b6e9fde5c107e7d9",
+      "bytes": 2488
+    },
+    "CHEF_spot": {
+      "file": "hl-104b565fc51f9fbbc7e199df.webp",
+      "source": "https://app.hyperliquid.xyz/coins/CHEF_spot.svg",
+      "sourceSha256": "7cf5fb013c8163099c3126f6ab747f498a0c262042b60279c3118a0d7e33248e",
+      "bytes": 1854
+    },
+    "LUCKY_spot": {
+      "file": "hl-ea5430cda301154b7be9209a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LUCKY_spot.svg",
+      "sourceSha256": "235b1d3859c4e93309f303fa6ccca211c0b4b929de750aaed10b4249a6239c23",
+      "bytes": 3210
+    },
+    "COPE_spot": {
+      "file": "hl-c9d12ffbb573ff2bf1ee2c76.webp",
+      "source": "https://app.hyperliquid.xyz/coins/COPE_spot.svg",
+      "sourceSha256": "68fbb7170efec55424437c86e4b6831203ce7fd7d8e2e09b0bf4a4fe39c3ed76",
+      "bytes": 3558
+    },
+    "HPYH_spot": {
+      "file": "hl-c609e6d86a4275ce8c6e5764.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HPYH_spot.svg",
+      "sourceSha256": "3a14e543b7dd6f0014254618a6651980a1ed25326b26c4de1739f4c7e4a4ef15",
+      "bytes": 3116
+    },
+    "HYPE_spot": {
+      "file": "hl-c4087a1f29ae87977fa7c143.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HYPE_spot.svg",
+      "sourceSha256": "4ef1f539cdd3472fd5ae3cfce4f9f2d85ef747587ae72a191e95e5e171a13f54",
+      "bytes": 434
+    },
+    "HOLD_spot": {
+      "file": "hl-c2e0467b3d07ed6178c891f1.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HOLD_spot.svg",
+      "sourceSha256": "ec99c3157b740924d1b3c4b9598cdea38f90550a081314e7a8ccdde97c381bff",
+      "bytes": 412
+    },
+    "STAR_spot": {
+      "file": "hl-9b67d2d304f5d292df9a84ff.webp",
+      "source": "https://app.hyperliquid.xyz/coins/STAR_spot.svg",
+      "sourceSha256": "dc1a0965235f0d27e36c14a4ffa45379035b81e32251f37517581e564a49d42b",
+      "bytes": 1676
+    },
+    "GENESY_spot": {
+      "file": "hl-1cb261ccc895d4dca46e34a2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GENESY_spot.svg",
+      "sourceSha256": "c0de3ca0b3db9e3e9936ad4c751794fca2bb285fa6ada33955b386b40d48fe49",
+      "bytes": 2857
+    },
+    "SOLV_spot": {
+      "file": "hl-fc42a557c5b4a076b4651e4c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SOLV_spot.svg",
+      "sourceSha256": "04861b7a3430bb1066574c9ca39a58e7b6a79011dddbdd5780a669a33a3b47c5",
+      "bytes": 718
+    },
+    "FARM_spot": {
+      "file": "hl-7c35a893071d9b02b74fd364.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FARM_spot.svg",
+      "sourceSha256": "cd9205eec83208e273e03e230751c6931aa376330a9dba95296cc6fb05b8e0e5",
+      "bytes": 1578
+    },
+    "SOVRN_spot": {
+      "file": "hl-78d0e361c7d8f7ae7b9f1b98.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SOVRN_spot.svg",
+      "sourceSha256": "cd5791221311fd59c3eea6116408fdf45778846b23899faf982d111f2e1ab574",
+      "bytes": 819
+    },
+    "MONPRO_spot": {
+      "file": "hl-f81404d54f9b519b22de92ee.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MONPRO_spot.svg",
+      "sourceSha256": "d6149d31ad81657c21a54da86aaed720b88f4a87b9bd942064edf75ce8c596e7",
+      "bytes": 1812
+    },
+    "GOD_spot": {
+      "file": "hl-408ceb00986ccf918cde60e3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/GOD_spot.svg",
+      "sourceSha256": "d414815d6437b92f849a8a13bd3d4bb933d400b4b284edd3f3d041e8052b9024",
+      "bytes": 1517
+    },
+    "CREAM_spot": {
+      "file": "hl-6f1b09c916311c946a843f54.svg",
+      "source": "https://app.hyperliquid.xyz/coins/CREAM_spot.svg",
+      "sourceSha256": "fe2bed7b40f57279dad2da50fc8f4a54a124473eaefdc757a99911d7ec18ed77",
+      "bytes": 859
+    },
+    "DEPIN_spot": {
+      "file": "hl-628709cb11373a3d38c956a9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DEPIN_spot.svg",
+      "sourceSha256": "9588f233c26bc1c820e3bfcc52bd3d78b6bd18f833208e4d107e6dc1d4ae9a3f",
+      "bytes": 435
+    },
+    "BEATS_spot": {
+      "file": "hl-06b68d68c468292bf8b72c18.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BEATS_spot.svg",
+      "sourceSha256": "4ff9c6ba756a84f47e52033a3eb38631bf0928aa64ce7f7b7df23c4be4966cc5",
+      "bytes": 1220
+    },
+    "ORA_spot": {
+      "file": "hl-17fefbd04d77385bec6874e1.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ORA_spot.svg",
+      "sourceSha256": "a1ec54dddaeb3336255e3b5c22289f5c251237ea40262c06c1c6028375a54d94",
+      "bytes": 765
+    },
+    "LIQD_spot": {
+      "file": "hl-42257855280fe4e19b023cfe.webp",
+      "source": "https://app.hyperliquid.xyz/coins/LIQD_spot.svg",
+      "sourceSha256": "e05b88bc53ab7189103cfe2f61847158e82c617bbb872c4110b9b1023bcf5b90",
+      "bytes": 1628
+    },
+    "FLY_spot": {
+      "file": "hl-85ec1c9ac1c22dda11c0b651.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FLY_spot.svg",
+      "sourceSha256": "57d67fdad624a16709ea65cf09a276f688ac5a2ef7fe1539bf75751a9571ca2e",
+      "bytes": 1430
+    },
+    "HWTR_spot": {
+      "file": "hl-b0a0e1c84eab7761b67d9ff5.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HWTR_spot.svg",
+      "sourceSha256": "9b6e3640e2109d5acc0f9d395129386ece253fddb5e6e2c9639a0f57a87a7bd2",
+      "bytes": 606
+    },
+    "PEG_spot": {
+      "file": "hl-5b0f8dba751d2cf56967d41a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PEG_spot.svg",
+      "sourceSha256": "b3fd0420d5ebebcac2375447b59f99eaa20a10b04f550c24d4edb1a23d279ad2",
+      "bytes": 1644
+    },
+    "BTC_spot": {
+      "file": "hl-50fa7c60a0d5829c352f6dd3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BTC_spot.svg",
+      "sourceSha256": "45ea9984b7923557d5006c6567510e02734079ded21767bcbbd2bcdf7bd6940b",
+      "bytes": 1527
+    },
+    "HEAD_spot": {
+      "file": "hl-dc711e1dda3f7b4d2c4059f7.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HEAD_spot.svg",
+      "sourceSha256": "c74dc5e6aa35c02b1502abb10f311ba85a634ac743f2f29accea5d541615e1be",
+      "bytes": 970
+    },
+    "REI_spot": {
+      "file": "hl-f947130dd1a9bed944934653.svg",
+      "source": "https://app.hyperliquid.xyz/coins/REI_spot.svg",
+      "sourceSha256": "bb9bb30424af88f95e954fc2ec11f7fbaeb10de89f9918f77aa952a6260fb6e2",
+      "bytes": 1040
+    },
+    "VORTX_spot": {
+      "file": "hl-ae5fd0cf1a08a2661bfba595.svg",
+      "source": "https://app.hyperliquid.xyz/coins/VORTX_spot.svg",
+      "sourceSha256": "4399d7377f813d0fa9a5a71fe1b22157eaa32fd03a639650cf45449460c648ec",
+      "bytes": 251
+    },
+    "HAR_spot": {
+      "file": "hl-ed6246a80dc70bf6f064c809.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HAR_spot.svg",
+      "sourceSha256": "3110369a2e13c7ced582a73f6cae50e6b7e6a0b8c43b1809e10b60184e01727e",
+      "bytes": 527
+    },
+    "DEFIN_spot": {
+      "file": "hl-65a614617e7edccef757e9b2.webp",
+      "source": "https://app.hyperliquid.xyz/coins/DEFIN_spot.svg",
+      "sourceSha256": "bf0b3056ad2ccb76de1d99da0615c9fcde7f96862e418c6403fdf6fae00a97a5",
+      "bytes": 246
+    },
+    "APU_spot": {
+      "file": "hl-b90bc915f623de45e714f1a3.webp",
+      "source": "https://app.hyperliquid.xyz/coins/APU_spot.svg",
+      "sourceSha256": "87fc4c3e0a7cfcc1e8a14bddcad4bfb343e3f8382a014e12b7ecc9f502188acf",
+      "bytes": 1918
+    },
+    "SWAP_spot": {
+      "file": "hl-f68ddf91f3efe4ad30954cfc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SWAP_spot.svg",
+      "sourceSha256": "8ca7c95c7b22a99672f68b1babc4db6335d7d292fb180867536d40ebbd39aa68",
+      "bytes": 879
+    },
+    "OTTI_spot": {
+      "file": "hl-29dc68b3a5f64d6ceb34d12a.webp",
+      "source": "https://app.hyperliquid.xyz/coins/OTTI_spot.svg",
+      "sourceSha256": "9f41c4e0a304eca65efa9ad6900f69a62d64ae33ffbdb3635b3101764a44d485",
+      "bytes": 1984
+    },
+    "HORSY_spot": {
+      "file": "hl-d61bda86e5bcda0c758ca19c.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HORSY_spot.svg",
+      "sourceSha256": "8145fb75505694f4dcb6355b3490467f95b5acfa36bc98d44e85a8a363bc7b37",
+      "bytes": 826
+    },
+    "ETH_spot": {
+      "file": "hl-f3377ef686ede0dcc743794e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ETH_spot.svg",
+      "sourceSha256": "1186309d94304915c012eda14b70c2f008b8f846c7167dfc5de631ede211b36f",
+      "bytes": 2185
+    },
+    "BUDDY_spot": {
+      "file": "hl-13fdb4d67ba4d390cafc660d.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BUDDY_spot.svg",
+      "sourceSha256": "0020e3a3d8272ecaaf9b9b468ef7a005eddd015764c934a20c01eb2da646e0cd",
+      "bytes": 798
+    },
+    "FUND_spot": {
+      "file": "hl-0861db5269f89e38718084e2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/FUND_spot.svg",
+      "sourceSha256": "f4589ba632fb979cdd249703c022001af2a357fa4b4d84a61e20df5ea6f1af95",
+      "bytes": 1916
+    },
+    "USDE_spot": {
+      "file": "hl-1affef40e0b81f50efc1370f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/USDE_spot.svg",
+      "sourceSha256": "bc0129d303c4d0cc31f44cf57205c5b4330cd1cd3e4f70a442809a2f4d86feb8",
+      "bytes": 1410
+    },
+    "SLAY_spot": {
+      "file": "hl-0e25896d988afb628c8c5624.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SLAY_spot.svg",
+      "sourceSha256": "6aad5b1c8d89a7c64a07641307bc1ebb6f382f1adf19b1bb91a9d8be2c6fdcfb",
+      "bytes": 401
+    },
+    "USDXL_spot": {
+      "file": "hl-cee6a62679f64a23d13357f0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/USDXL_spot.svg",
+      "sourceSha256": "7cad25a639479a59b90e19dec8091cbbd0a3da63a95a666e9123544c278e77ee",
+      "bytes": 1890
+    },
+    "USH_spot": {
+      "file": "hl-dd8ab21a63c6be9c9860dfeb.svg",
+      "source": "https://app.hyperliquid.xyz/coins/USH_spot.svg",
+      "sourceSha256": "b25732a063f1b7f266bfa6c3e8e3bf90d681a4932246c074331fd9db1e7c80ce",
+      "bytes": 1610
+    },
+    "FEUSD_spot": {
+      "file": "hl-4d503f1caf68ddc82ddfc23a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/FEUSD_spot.svg",
+      "sourceSha256": "4b08d6de7947604b5a95b6c56176c3805f006b4a7199f67756933948b32eee2f",
+      "bytes": 297
+    },
+    "MNT_spot": {
+      "file": "hl-1c9ed9cdcceb3f21acc14109.webp",
+      "source": "https://app.hyperliquid.xyz/coins/MNT_spot.svg",
+      "sourceSha256": "160a6f7f6f179c2f75f8746501a4f240a4064d3aea01248f4d39acb7ecf68751",
+      "bytes": 2676
+    },
+    "USR_spot": {
+      "file": "hl-62854baad312f658c5bb88dc.webp",
+      "source": "https://app.hyperliquid.xyz/coins/USR_spot.svg",
+      "sourceSha256": "ee894504c518fa99e99814f8e6cb968151c0f67387b4c31ae18b4eed0e0394c0",
+      "bytes": 2314
+    },
+    "RAT_spot": {
+      "file": "hl-4e3213b9bc03180e57a28343.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RAT_spot.svg",
+      "sourceSha256": "a6bfb247a0080ba0f169940b44c986ba715452013511eb0490418a59a9ba890d",
+      "bytes": 522
+    },
+    "SOL_spot": {
+      "file": "hl-51be22023407ac63b76b6e4e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SOL_spot.svg",
+      "sourceSha256": "1e33a43cac40be4da8e2ec84626bbd25742db1fae88caef4f4e6aa6f6179adbf",
+      "bytes": 1262
+    },
+    "PURRO_spot": {
+      "file": "hl-ddf3bc11742950410f58e7e9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PURRO_spot.svg",
+      "sourceSha256": "e33ca779712c9bfac6e903bda34e950e4c8c6917aeb5cc2b7b187b930cfee1ef",
+      "bytes": 2708
+    },
+    "LTHREE_spot": {
+      "file": "hl-bdf58116225e74163f9facd0.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LTHREE_spot.svg",
+      "sourceSha256": "8a1cc1b1779eeb64af6f4cfb24c44b075e06601331586959027f1c259330e95e",
+      "bytes": 557
+    },
+    "USDT_spot": {
+      "file": "hl-35bec75c8d370793a8908710.svg",
+      "source": "https://app.hyperliquid.xyz/coins/USDT_spot.svg",
+      "sourceSha256": "ffeb964fc48678d963a12f3669dad3c5f2c3071f6ce7d74b00ceef8cc40e553f",
+      "bytes": 397
+    },
+    "FARTCOIN_spot": {
+      "file": "hl-b62b33e953f461bf84e248cb.webp",
+      "source": "https://app.hyperliquid.xyz/coins/FARTCOIN_spot.svg",
+      "sourceSha256": "1db8c284aaa50a2f657095c7720a165d21af937488206b308bbd91e199b9439a",
+      "bytes": 934
+    },
+    "RUB_spot": {
+      "file": "hl-f9435e057922a15ef33e8c06.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RUB_spot.svg",
+      "sourceSha256": "7a8453c18969c8ad5231e82ed3c0bdf893583396d8cba353ecfd246b6619d346",
+      "bytes": 696
+    },
+    "USDHL_spot": {
+      "file": "hl-a375478b76e9efc1d9f415ea.webp",
+      "source": "https://app.hyperliquid.xyz/coins/USDHL_spot.svg",
+      "sourceSha256": "7d9dd19329d6d91e175f1293c7454bcbc1ef0bc77a4e284d0517ae9600197c5b",
+      "bytes": 1804
+    },
+    "PENGU_spot": {
+      "file": "hl-6042b5e6e706373a4a25ded1.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PENGU_spot.svg",
+      "sourceSha256": "545f9c58aa76580c16aa42a06ce22adc16109ff72b79b4db7aba907c5ed21fa0",
+      "bytes": 1036
+    },
+    "PEAR_spot": {
+      "file": "hl-470dcc373072f639924961ea.svg",
+      "source": "https://app.hyperliquid.xyz/coins/PEAR_spot.svg",
+      "sourceSha256": "104ef228b7896ab3826426a110eb3ab741cdb714c9601f2b078917f51a763dda",
+      "bytes": 487
+    },
+    "XAUT_spot": {
+      "file": "hl-decc83ca352c97bba81980b3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/XAUT_spot.svg",
+      "sourceSha256": "75251513282b618d74ebafb5a99c8d2bb6d00e3ba98c14ec82829803d46129f1",
+      "bytes": 347
+    },
+    "PUMP_spot": {
+      "file": "hl-05e240ef52f1ee133a4d8e5b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PUMP_spot.svg",
+      "sourceSha256": "72eb837382c0d07847360f5aa7c4ad61471591e3bb527f748106d69fab9cc734",
+      "bytes": 1394
+    },
+    "EX_spot": {
+      "file": "hl-6bf998701b966ce05055d63e.webp",
+      "source": "https://app.hyperliquid.xyz/coins/EX_spot.svg",
+      "sourceSha256": "221ba19435fc05e8087b62b7cfa630896a01456009ea99320596bcf73adfbd61",
+      "bytes": 2074
+    },
+    "HREKT_spot": {
+      "file": "hl-fc0e279ab9db15e5eda3f014.webp",
+      "source": "https://app.hyperliquid.xyz/coins/HREKT_spot.svg",
+      "sourceSha256": "e34290b0bab0dbd44c289aaa68d63bea510ae046af236b01212c1b9c7613b209",
+      "bytes": 2568
+    },
+    "SPX_spot": {
+      "file": "hl-207d383076f7227126716716.webp",
+      "source": "https://app.hyperliquid.xyz/coins/SPX_spot.svg",
+      "sourceSha256": "544e93df7ecb641e18e0f9dd698cabe4a499f9e5a28246ff3a09e311b24176a0",
+      "bytes": 3998
+    },
+    "BONK_spot": {
+      "file": "hl-cb2ed37b42149839a3d3166b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BONK_spot.svg",
+      "sourceSha256": "261599f251196b0bebf17ce7f503c6b417d9cfcdc2a7e85d7d1c1a01158e9906",
+      "bytes": 2192
+    },
+    "ENA_spot": {
+      "file": "hl-cde2d4e0b175f63fa035850e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ENA_spot.svg",
+      "sourceSha256": "58ca7c8426a69aa3e1bf65d1f185466efc189856f13b38fb06a8a7f39322516b",
+      "bytes": 1445
+    },
+    "BASED_spot": {
+      "file": "hl-1e1ada0fb226b786293f63fe.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BASED_spot.svg",
+      "sourceSha256": "5941fb1f2f5a674825046fea4e2e510b3a0a8595e7d2d9c7902af9f4f52ecd17",
+      "bytes": 750
+    },
+    "REX_spot": {
+      "file": "hl-46af6d746bb7fbb25fbf7c0a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/REX_spot.svg",
+      "sourceSha256": "5ecb491682ebc9160402d2760b1955701a9e61de8362184db0e5d02b0e60ef8c",
+      "bytes": 1668
+    },
+    "LINK0_spot": {
+      "file": "hl-4a315b50c551c4aff684e6a6.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LINK0_spot.svg",
+      "sourceSha256": "1133d76bf0c0abe67136575ec59131e1a0ba84d63ea785431133570436be9a85",
+      "bytes": 365
+    },
+    "XPL_spot": {
+      "file": "hl-f228ddc8b95b309ff9fb21f8.webp",
+      "source": "https://app.hyperliquid.xyz/coins/XPL_spot.svg",
+      "sourceSha256": "7b5ec3788b12796ca285570d2b92e1afe2b160c965c2abab57f1db963b9112b9",
+      "bytes": 4324
+    },
+    "AAVE0_spot": {
+      "file": "hl-eda466dd7292871990c02161.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AAVE0_spot.svg",
+      "sourceSha256": "38bce9a115124163cd916a947d7a61636502d30df7a21c4787815a0d76f5f7fd",
+      "bytes": 2093
+    },
+    "AVAX0_spot": {
+      "file": "hl-da4cc27fdd49288cec2b77a7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AVAX0_spot.svg",
+      "sourceSha256": "c87fe2328a34d1527ceabc4a0542cd04819597bf871b627f3552fa8f6f2ca8b9",
+      "bytes": 1723
+    },
+    "PUP_spot": {
+      "file": "hl-fe76d5663ec44e78dcee1a66.webp",
+      "source": "https://app.hyperliquid.xyz/coins/PUP_spot.svg",
+      "sourceSha256": "83730a8fb1b8c63d6862d447e0c13b694fe8ff373e3f34849823f388318e4d2f",
+      "bytes": 2408
+    },
+    "USDH_spot": {
+      "file": "hl-3fccfbf08e3d5744c815ddb2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/USDH_spot.svg",
+      "sourceSha256": "26edba983aca2154540302fbfdd3403cc5f97da16c3ec7367bdf7d4d3f1d57c0",
+      "bytes": 1416
+    },
+    "2Z_spot": {
+      "file": "hl-4b71875e564552cac03ca8ef.svg",
+      "source": "https://app.hyperliquid.xyz/coins/2Z_spot.svg",
+      "sourceSha256": "41e67d90ffbc848e546755c84fa4e888edd15035f9f5d0986513fb6195e4695d",
+      "bytes": 1933
+    },
+    "SEDA_spot": {
+      "file": "hl-c6cc0a5cf4329a14a5b28e75.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SEDA_spot.svg",
+      "sourceSha256": "027b9a840d18829e69d840ee3aa0bdd36224963633a3f89ead725fd0b04a6ce6",
+      "bytes": 1492
+    },
+    "MON_spot": {
+      "file": "hl-1aa24ca784ee470a99e2261d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MON_spot.svg",
+      "sourceSha256": "9e043f128331e9f933e1e53ecff92c62ba1a191245a3dd99278ba6964917d578",
+      "bytes": 348
+    },
+    "AXL_spot": {
+      "file": "hl-91a587bc5b8980f02258b938.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AXL_spot.svg",
+      "sourceSha256": "beed4ec9fac8d4876e63dd78da9185c1d0b9452819c047927528e42ff7c7e9f8",
+      "bytes": 2057
+    },
+    "BZEC_spot": {
+      "file": "hl-a3a62e1aeb82c6c4544ba14e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/BZEC_spot.svg",
+      "sourceSha256": "cff0cbd805947314d03e56081b5b5f999ca0e658f0de26145ae21443aec0ec45",
+      "bytes": 1268
+    },
+    "STABLE_spot": {
+      "file": "hl-e476e343daffc15d10e310e9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/STABLE_spot.svg",
+      "sourceSha256": "0531f02d8f9fecbf966135011203e261e215b960366b36f8c69b5da543bdc42f",
+      "bytes": 813
+    },
+    "RAM_spot": {
+      "file": "hl-c29b64dbc8a82679468dfd30.svg",
+      "source": "https://app.hyperliquid.xyz/coins/RAM_spot.svg",
+      "sourceSha256": "d00d78a43c784735b0f3327d32695ecda3d039b85b27303f201be74171a487a9",
+      "bytes": 869
+    },
+    "QONE_spot": {
+      "file": "hl-3dafc048276af1c2abfaf479.svg",
+      "source": "https://app.hyperliquid.xyz/coins/QONE_spot.svg",
+      "sourceSha256": "74678028c430a74c9a0cb7c107a69a8dfb8948b95800e3204ef89c13e0b295e6",
+      "bytes": 1245
+    },
+    "HMT_spot": {
+      "file": "hl-495d1d4ec3d062827c070703.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HMT_spot.svg",
+      "sourceSha256": "4368f3b6a944ca49742418b0e43956d94f8464d7dfbb4da1a428bb8b16beea02",
+      "bytes": 1606
+    },
+    "SOON_spot": {
+      "file": "hl-4d8fdce9cf60a91495a51a4b.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SOON_spot.svg",
+      "sourceSha256": "683bf0d7bf01f4f65ddac772d1015104e21ab57c820f66e0322a665cf63572df",
+      "bytes": 802
+    },
+    "ZEC_spot": {
+      "file": "hl-a3a62e1aeb82c6c4544ba14e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ZEC_spot.svg",
+      "sourceSha256": "cff0cbd805947314d03e56081b5b5f999ca0e658f0de26145ae21443aec0ec45",
+      "bytes": 1268
+    },
+    "ZAMA_spot": {
+      "file": "hl-df842850a10787de68ab49a3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ZAMA_spot.svg",
+      "sourceSha256": "a8b9aec880e6f8cc266900adb3acd4657b05458a9c4c802ad93da385bdd4b83f",
+      "bytes": 314
+    },
+    "BNB0_spot": {
+      "file": "hl-5cb8427d8b207386870ed45b.webp",
+      "source": "https://app.hyperliquid.xyz/coins/BNB0_spot.svg",
+      "sourceSha256": "9428bfc31137ce8b951d3f507557ef2b9300f970928e51a0f495484969174235",
+      "bytes": 1800
+    },
+    "SEI_spot": {
+      "file": "hl-83031484315da624fb936d7d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SEI_spot.svg",
+      "sourceSha256": "61760aa3ca457358b989b45130d12506bda9f503cde9e1f5a5923d8791ac1135",
+      "bytes": 1442
+    },
+    "AZTEC_spot": {
+      "file": "hl-4540a3eb86d15a86c53669e5.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AZTEC_spot.svg",
+      "sourceSha256": "b48335977328608a0cf91e69b3e2a596f97e27a2be19898ade8580803c74839c",
+      "bytes": 349
+    },
+    "VIRTUAL_spot": {
+      "file": "hl-f163755f3848d5a6c5deaf3f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/VIRTUAL_spot.svg",
+      "sourceSha256": "0e65ebada9fbb2ddcf668994b7a9623d90e597e8a4e7ed4b9db30d2b32ee66ad",
+      "bytes": 1562
+    },
+    "DIME_spot": {
+      "file": "hl-edf17b91897a6d10f7ce4ad5.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DIME_spot.svg",
+      "sourceSha256": "00c2ebab21d2acafe96b35eaed45bcb77dec95e9fd9f78bc3b3f69462089dd0c",
+      "bytes": 1006
+    },
+    "LMTS_spot": {
+      "file": "hl-afc75ecd952d5e4f0edd7f63.svg",
+      "source": "https://app.hyperliquid.xyz/coins/LMTS_spot.svg",
+      "sourceSha256": "6145bc6461c02a92c3ff243e679354ca01151d2de5f001e6f7db7e063a759ec0",
+      "bytes": 712
+    },
+    "AVAX_spot": {
+      "file": "hl-1c4f40948697348288bd51c4.svg",
+      "source": "https://app.hyperliquid.xyz/coins/AVAX_spot.svg",
+      "sourceSha256": "efef237c3553475a1506d9accb7905635b9935cbe481c091142c48203f360314",
+      "bytes": 1286
+    },
+    "HTAO_spot": {
+      "file": "hl-f064f57753fcf969c85b00fd.svg",
+      "source": "https://app.hyperliquid.xyz/coins/HTAO_spot.svg",
+      "sourceSha256": "f2b67eef1ef2247ec38f96d4ed45b2c3c210a2889d48c8a04bac7ac72b3376ad",
+      "bytes": 512
+    },
+    "QQQM_spot": {
+      "file": "hl-200ec886ec1aff173e3093ea.svg",
+      "source": "https://app.hyperliquid.xyz/coins/QQQM_spot.svg",
+      "sourceSha256": "ec109a6bb85a8e005ff3b03760307c3e93980dd71330db5516411ea4001b8d0f",
+      "bytes": 2963
+    },
+    "WARS_spot": {
+      "file": "hl-e965cb4171a20840b035b5b7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/WARS_spot.svg",
+      "sourceSha256": "ba5f073922ee10c682d03377f8ce0963659f982378b7cec9359c8e734c57a29d",
+      "bytes": 555
+    },
+    "WBRL_spot": {
+      "file": "hl-d7aab8b1c733b7bf5ea12acc.svg",
+      "source": "https://app.hyperliquid.xyz/coins/WBRL_spot.svg",
+      "sourceSha256": "66680ba395ca9aeb2764194edec940fed856e95321eec80f33a2b49c2742f989",
+      "bytes": 555
+    },
+    "TREAD_spot": {
+      "file": "hl-b349652a1922cf9e108f7bfc.webp",
+      "source": "https://app.hyperliquid.xyz/coins/TREAD_spot.svg",
+      "sourceSha256": "ee390ad1ea7d9aecd30b134c9408387a571b0fc0232bad165d4f8cc5a70d5af2",
+      "bytes": 1766
+    },
+    "NEAR_spot": {
+      "file": "hl-f2333adeca3b88ba5c27634f.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NEAR_spot.svg",
+      "sourceSha256": "2d0d43b88222aff88b9ac5770ecf10e5d590083c44039c41a23c1eb5afdd5292",
+      "bytes": 990
+    },
+    "SPCXD_spot": {
+      "file": "hl-a3d4d96b7d1aef0f4c069e9c.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SPCXD_spot.svg",
+      "sourceSha256": "b6bf6edd825d175c07eed6628daf6f493b38a1af3f7e58b5914c6f74e58d8d1f",
+      "bytes": 1675
+    },
+    "NIL_spot": {
+      "file": "hl-c9d672e114426df1ed2fc45a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NIL_spot.svg",
+      "sourceSha256": "d8e691ed95f9ae3b29944145849a48a3149861a221d4e3a98a272d3c55abba2f",
+      "bytes": 653
+    },
+    "DRV_spot": {
+      "file": "hl-b3fb1e36265e172aa31475a6.svg",
+      "source": "https://app.hyperliquid.xyz/coins/DRV_spot.svg",
+      "sourceSha256": "51604e9afccb5244524ae83eee0c5b26b4eccc771548a54c30bc185ea2f0c2a8",
+      "bytes": 1158
+    },
+    "ANSEM_spot": {
+      "file": "hl-818097c072c39ee998ecaf2d.webp",
+      "source": "https://app.hyperliquid.xyz/coins/ANSEM_spot.svg",
+      "sourceSha256": "0be243bb847d21447b92ae0d57cbe9c7b329ae7a013298d7e026f33a6da33983",
+      "bytes": 694
+    },
+    "NVDAX_spot": {
+      "file": "hl-1ffaee275d23c9b269bf9bda.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NVDAX_spot.svg",
+      "sourceSha256": "d762088d373fd697326ea653e9e65807b3e6ece519d6e3ad41ec8557dd3bd700",
+      "bytes": 1809
+    },
+    "SPYX_spot": {
+      "file": "hl-00a0f99ac3977c72d18d7a44.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SPYX_spot.svg",
+      "sourceSha256": "c85c6e27d6fce55ae240aca844965604eec1be2888e2d3d11ed255191793cf02",
+      "bytes": 1125
+    },
+    "QQQX_spot": {
+      "file": "hl-74c5b738e28ddafcd23fdc26.webp",
+      "source": "https://app.hyperliquid.xyz/coins/QQQX_spot.svg",
+      "sourceSha256": "817c9a05521c76fa475fbf2c705be10e28b34dee63a77f0b9c8fa38c42f12523",
+      "bytes": 720
+    },
+    "SKHYX_spot": {
+      "file": "hl-657e4802df7ebdac6e290b90.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SKHYX_spot.svg",
+      "sourceSha256": "b38648fcaa7f35ee6eb1553dec32c4a135a221c02d8d643c97a09a9006168656",
+      "bytes": 1933
+    },
+    "MUX_spot": {
+      "file": "hl-99ab1d854572c3d212df992d.svg",
+      "source": "https://app.hyperliquid.xyz/coins/MUX_spot.svg",
+      "sourceSha256": "e7aa1edb433a99ecc97eab2b6f6d925d4619f3d318d99875408d73cd451e664b",
+      "bytes": 2397
+    },
+    "FLOCK_spot": {
+      "file": "hl-87f6cc6262caaaf25469bd3e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/FLOCK_spot.svg",
+      "sourceSha256": "047f87389d4cf77d5128426f59e936f7f1e805059c4a06e0d26924529c6e8506",
+      "bytes": 1369
+    },
+    "EQQQQ_spot": {
+      "file": "hl-16f92eb37718d3d854a46b60.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQQQQ_spot.svg",
+      "sourceSha256": "348e90e388c93da9b98d4a2ec1dd67627714cec9ae29b32902834aebba1c8978",
+      "bytes": 1509
+    },
+    "EQSPY_spot": {
+      "file": "hl-c8614c4d9b12fd57e06c22c3.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQSPY_spot.svg",
+      "sourceSha256": "ef699c4d9587bbb913fa7d842ab22a160ac1a099d4327f12e26124d3c897494b",
+      "bytes": 1344
+    },
+    "EQNVDA_spot": {
+      "file": "hl-579380f0733f6237c84114ad.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQNVDA_spot.svg",
+      "sourceSha256": "4a069f9210b05b9b172521c6b44c56ad290c8f2f1edf0c058de0fb3d1fcb2f69",
+      "bytes": 1008
+    },
+    "EQTSLA_spot": {
+      "file": "hl-a8387f8edbc0b7b353aa3f29.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQTSLA_spot.svg",
+      "sourceSha256": "0b673c577dd046779e8bfc355f57c079f8d2421b5ed1313e3955d1e7d4bd00e0",
+      "bytes": 665
+    },
+    "EQAAPL_spot": {
+      "file": "hl-83004f6ab26d48f6364f2954.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQAAPL_spot.svg",
+      "sourceSha256": "24ce5531778868b6257bdae9664360f5bbeb1dd838d7e9f1943103a39d8830c0",
+      "bytes": 784
+    },
+    "EQGOOG_spot": {
+      "file": "hl-8459611cf80a46fa820c2b74.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQGOOG_spot.svg",
+      "sourceSha256": "f9826ee5e5452894bb6ff1e688f33a514f06adf8343998bc414c45335bb4b3a2",
+      "bytes": 963
+    },
+    "EQMETA_spot": {
+      "file": "hl-a311ca5ab0acfc5eb05fb3f2.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQMETA_spot.svg",
+      "sourceSha256": "f9c1cf12e59829d0f4236248486f69cda94d27d37de5da35e4bf81d829c98038",
+      "bytes": 1443
+    },
+    "EQMSFT_spot": {
+      "file": "hl-4cd8630d8c05c6a4fcd0d260.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQMSFT_spot.svg",
+      "sourceSha256": "a5f1a8816143f3bfeebe9d63d9498b948caaca2c4eefffe4f0529a1da3ce70af",
+      "bytes": 418
+    },
+    "EQAMZN_spot": {
+      "file": "hl-7717ef82dbe941a2aedb5083.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQAMZN_spot.svg",
+      "sourceSha256": "ba500102919e7759f6aec8e6226ec16e3d8aa7896187d5744ddf50a992e65fee",
+      "bytes": 2115
+    },
+    "EQMU_spot": {
+      "file": "hl-4519370a980a194429998766.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQMU_spot.svg",
+      "sourceSha256": "26cb18adb2879a4c880dc7f9de7e77c4b1d93b95dec56ad61b4d52815b96a31a",
+      "bytes": 685
+    },
+    "SL_spot": {
+      "file": "hl-a6ba60248f28a49692081c14.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SL_spot.svg",
+      "sourceSha256": "6e57144dc8adb074868155954ed5fbf43c1e2435e74f4c972db4de680e0d135a",
+      "bytes": 1505
+    },
+    "EQSPCX_spot": {
+      "file": "hl-e36e391594b3ba98c1aa248a.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQSPCX_spot.svg",
+      "sourceSha256": "185878ceb6bc3c54eedef1d2cc0d7c6c002918b4f0546803ac09ef95e427be9d",
+      "bytes": 469
+    },
+    "SYN_spot": {
+      "file": "hl-bb340f2e0d0694da78527ea7.svg",
+      "source": "https://app.hyperliquid.xyz/coins/SYN_spot.svg",
+      "sourceSha256": "d882111a6817bdbcd6d8300de8811831d03da4fa971102a910fe24d1f6e23946",
+      "bytes": 479
+    },
+    "NAV_spot": {
+      "file": "hl-5a6128f2f9d51644d2a8b7b9.svg",
+      "source": "https://app.hyperliquid.xyz/coins/NAV_spot.svg",
+      "sourceSha256": "eb95727b4c8f7a0ae4cbdee1450b0751343c89cdb6ad9ad94bbdacfd16563fd5",
+      "bytes": 1058
+    },
+    "TBC_spot": {
+      "file": "hl-9f8036476525f0094aa01a9e.svg",
+      "source": "https://app.hyperliquid.xyz/coins/TBC_spot.svg",
+      "sourceSha256": "f59e203a0391cb113b0f69c90590a79c25ebecfdb655ad5a9eb2d57705cdd9e0",
+      "bytes": 444
+    },
+    "EQANT_spot": {
+      "file": "hl-b3fdf07192fbd003d32a92a6.svg",
+      "source": "https://app.hyperliquid.xyz/coins/EQANT_spot.svg",
+      "sourceSha256": "8b9ecf84988e852a271005771fb6e8037ae6fe71ba37e8a3c61598d86f069aaa",
+      "bytes": 486
+    },
+    "ANTX_spot": {
+      "file": "hl-280b7a1af33bd76c9ff5f6e1.svg",
+      "source": "https://app.hyperliquid.xyz/coins/ANTX_spot.svg",
+      "sourceSha256": "228cdcc2e7785a879ac2da2a686437d8ea85f6ffc78cd7a659ca48aa0033a4e0",
+      "bytes": 640
+    }
+  },
+  "notice": "Brand marks remain property of their respective owners. Assets are used solely to identify the underlying trading instruments; no affiliation or blanket redistribution license is asserted.",
+  "counts": {
+    "perp": 300,
+    "spotTokens": 184,
+    "uniqueFiles": 458
+  }
+}

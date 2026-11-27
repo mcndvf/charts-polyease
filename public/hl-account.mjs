@@ -24,7 +24,7 @@ export function normalizePerpState(account,raw,dex=''){
 }
 export function normalizeSpotBalances(raw){
  if(!raw||typeof raw!=='object'||!Array.isArray(raw.balances))throw Error('invalid_spot_state')
- return raw.balances.map(b=>({coin:typeof b?.coin==='string'?b.coin.slice(0,40):'',total:num(b?.total),hold:num(b?.hold)||0,...(Number.isFinite(num(b?.entryNtl))?{entryNtl:num(b.entryNtl)}:{})})).filter(b=>b.coin&&Number.isFinite(b.total)&&b.total!==0)
+ return raw.balances.map(b=>({coin:typeof b?.coin==='string'?b.coin.slice(0,40):'',total:num(b?.total),hold:num(b?.hold)||0,...(Number.isSafeInteger(b?.token)&&b.token>=0?{tokenIndex:b.token}:{}),...(Number.isFinite(num(b?.entryNtl))?{entryNtl:num(b.entryNtl)}:{})})).filter(b=>b.coin&&Number.isFinite(b.total)&&b.total!==0)
 }
 // Keep exchange-reported available balance separate from held funds. Under
 // unified/portfolio margin, total minus hold is not the available balance.
