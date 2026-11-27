@@ -6,8 +6,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
-  for(const mobile of [false,true]){
-   const page=await browser.newPage({locale:'en-US',viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile}),errors=[]
+  for(const [width,height,mobile] of [[1440,900,false],[320,568,true],[390,844,true],[844,390,true],[1024,768,true]]){
+   const page=await browser.newPage({locale:'en-US',viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[]
    let spotSocket
    page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000)
    await page.exposeFunction('signFixture',message=>signer.signMessage({message}))
@@ -34,7 +34,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await page.goto(origin)
    const tap=loc=>loc[mobile?'tap':'click']()
    await tap(page.locator('#connect'));await tap(page.locator('#connection-wallet-0'))
-   await tap(page.locator(mobile?'#mobile-hub':'#account-hub-open'))
+   await tap(page.locator(await page.locator('#mobile-hub').isVisible()?'#mobile-hub':'#account-hub-open'))
    await tap(page.locator('#account-hub [data-tab=overview]'))
    await page.waitForFunction(()=>[...document.querySelectorAll('.hub-account')].some(e=>e.textContent.includes('Unified account')&&e.textContent.includes('1,247.03736984')))
    const card=page.locator('.hub-account').filter({hasText:'Unified account'})
@@ -70,18 +70,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.ok(await soxs.locator('.hub-protection').isVisible())
    if(mobile){assert.equal(await soxs.evaluate(e=>getComputedStyle(e).display),'grid');assert.ok(await soxs.locator('[data-field=funding] .hub-mobile-field-label').isVisible())}
    else{assert.equal(await soxs.evaluate(e=>getComputedStyle(e).display),'table-row');assert.equal(await soxs.locator('[data-field=funding] .hub-mobile-field-label').isVisible(),false)}
-   const cells=await soxs.evaluate(row=>{
+   const cells=await page.evaluate(()=>{
+    const row=document.querySelector('.hub-position-row[data-coin="xyz:SOXS"]');
     const rect=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,display:getComputedStyle(e).display}}
     return {fields:[...row.querySelectorAll('td[data-field]')].map(rect),headers:[...row.closest('table').querySelectorAll('th')].slice(1,7).map(rect),row:rect(row)}
    })
    if(mobile){
-    for(let i=0;i<6;i++){const f=cells.fields[i];assert.ok(f.w>0&&f.h>0);if(i%3)assert.ok(f.x>cells.fields[i-1].x&&Math.abs(f.y-cells.fields[i-1].y)<1)}
+    for(let i=0;i<6;i++){const f=cells.fields[i];assert.equal(f.display,'block');assert.ok(f.w>0&&f.h>0);if(i%3)assert.ok(f.x>cells.fields[i-1].x&&Math.abs(f.y-cells.fields[i-1].y)<1)}
     assert.ok(cells.fields[3].y>cells.fields[0].y)
    }else{
     for(let i=0;i<6;i++){const f=cells.fields[i],h=cells.headers[i];assert.equal(f.display,'table-cell');assert.ok(Math.abs(f.x-h.x)<1&&Math.abs(f.w-h.w)<1&&Math.abs(f.y-cells.row.y)<1,JSON.stringify({i,f,h,row:cells.row}));if(i)assert.ok(f.x>cells.fields[i-1].x)}
    }
    const geom=await card.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert.ok(geom.scroll<=geom.client+1,JSON.stringify(geom))
-   await page.screenshot({path:'/tmp/chats-position-overview-'+(mobile?'mobile':'desktop')+'.png'})
+   await page.screenshot({path:'/tmp/chats-position-overview-'+(mobile?'mobile':'desktop')+'-'+width+'.png'})
    assert.ok(spotSocket)
    spotSocket.send(JSON.stringify({channel:'spotState',data:{user:sub,spotState:spot('1751.65636184','510.640918','1247.12124484')}}))
    await page.waitForFunction(()=>document.querySelector('.hub-summary')?.textContent.includes('1,247.12124484'))
@@ -89,7 +90,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.match(await card.innerText(),/510.640918/)
    assert.match(await card.locator('.hub-balance-time').innerText(),/Balance updated at/)
    assert.deepEqual(errors,[])
-   console.log('PASS',mobile?'mobile':'desktop','position funding, mark, ROE, margin, liquidation, responsive layout, balances and live spot update')
+   console.log('PASS',width,height,mobile?'mobile':'desktop','position funding, mark, ROE, margin, liquidation, responsive layout, balances and live spot update')
    await page.close()
   }
  }finally{await browser.close();await new Promise(r=>server.close(r))}
