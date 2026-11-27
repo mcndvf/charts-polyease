@@ -38,6 +38,19 @@ export function normalizeOrders(account,raw,dex=''){
  }
  return out
 }
+// Only exchange-reported closing triggers for this exact account and market.
+export function positionProtection(account,position){
+ const matched=(account?.orders??[]).filter(o=>o.account===position.account&&o.dex===position.dex&&o.coin===position.coin&&o.trigger&&(o.positionTpsl||o.reduceOnly)&&o.side===(position.size>0?'A':'B')&&Number.isFinite(o.triggerPx)&&o.triggerPx>0)
+ const tp=[],sl=[]
+ let ambiguous=false
+ for(const o of matched){
+  const kind=/^Take Profit (Market|Limit)$/.test(o.orderType)?'tp':/^Stop (Market|Limit)$/.test(o.orderType)?'sl':null
+  if(!kind){ambiguous=true;continue}
+  ;(kind==='tp'?tp:sl).push(o)
+ }
+ const status=account?.ordersError||account?.ordersIncomplete?.includes(position.dex)||ambiguous?'unknown':account?.ordersAt?'ready':'pending'
+ return {status,tp,sl}
+}
 export function normalizeFunding(account,raw){
  if(!Array.isArray(raw))throw Error('invalid_funding')
  const out=[]
@@ -79,7 +92,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
   return raw
  }
- const fresh=a=>({...a,summary:null,positions:[],spot:[],orders:[],at:0,lastRest:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,retry:0,error:false})
+ const fresh=a=>({...a,summary:null,positions:[],spot:[],orders:[],at:0,lastRest:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const rememberTime=(key,raw)=>{const t=Number(raw?.time);if(Number.isSafeInteger(t)&&t>0)venueTimes.set(key,Math.max(venueTimes.get(key)??0,t))}
  function observeWallet(addr,channel,data){
   const a=accounts.get(addr),t=now();if(!a)return
@@ -106,7 +119,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     // Use rich frontendOpenOrders for trigger/TP-SL metadata. A changed stream
     // snapshot invalidates that REST snapshot, never creates invented fields.
     const sig=JSON.stringify(data.orders),prior=orderSignatures.get(addr);orderSignatures.set(addr,sig)
-    if(prior!==undefined&&prior!==sig){a.ordersAt=0;schedule(0)}
+    if(prior!==undefined&&prior!==sig){a.ordersAt=0;a.ordersVersion++;publish();schedule(0)}
     return
    }else return
    if(a.summary&&a.streamPerpAt&&a.streamSpotAt&&t-a.streamPerpAt<=pollMs&&t-a.streamSpotAt<=pollMs){a.at=t;a.error=false}
@@ -174,18 +187,18 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(a.ordersAt&&now()-a.ordersAt<due)return
   // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
   // each order's venue from the fully qualified symbol.
-  let orders
+  let orders;const incomplete=[],version=a.ordersVersion
   try{orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex:'ALL_DEXS'},20,signal),'ALL_DEXS')}
   catch(e){
    if(['budget_wait','rate_limited'].includes(e.message))throw e
    orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address},20,signal),'')
    for(const dex of new Set([...a.positions,...a.orders].map(p=>p.dex).filter(Boolean))){
     try{orders.push(...normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex},20,signal),dex))}
-    catch(e){if(['budget_wait','rate_limited'].includes(e.message))throw e;orders.push(...a.orders.filter(o=>o.dex===dex))}
+    catch(e){if(['budget_wait','rate_limited'].includes(e.message))throw e;incomplete.push(dex);orders.push(...a.orders.filter(o=>o.dex===dex))}
    }
   }
-  if(gen!==epoch)return
-  a.orders=orders;a.ordersAt=now()
+  if(gen!==epoch||a.ordersVersion!==version)return
+  a.orders=orders;a.ordersAt=now();a.ordersError=false;a.ordersIncomplete=incomplete
  }
  async function refreshFunding(a,signal,gen){
   const from=fundingStart(a.address)
@@ -237,7 +250,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   events?.setAddresses(master?[master]:[]);publish();if(master){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
- return {setWallet,refreshPosition,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.force=(a.force??0)+1;if(orders)a.ordersAt=0}if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {setWallet,refreshPosition,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,catalogError,discoveryPending:!!master&&!catalogAt,

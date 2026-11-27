@@ -7,7 +7,7 @@ import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
-import {createAccountFeed} from './hl-account.mjs'
+import {createAccountFeed,positionProtection} from './hl-account.mjs'
 import {parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
@@ -197,7 +197,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({onChange:()=>{for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -211,7 +211,7 @@ function openWalletFillDetails(m,group){
 }
 function scheduleWalletMarkers(m){
  if(!m||m.chart.observed||!walletFillFeed.active||m.walletFrame)return
- m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintPositionStrip(m);paintPositionBadge(m);paintWalletMarkers(m)})
+ m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;paintPositionStrip(m);paintPositionBadge(m);paintPositionProtection(m);paintWalletMarkers(m)})
 }
 const positionAmount=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8})
 const positionMoney=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -328,6 +328,39 @@ function paintPositionBadge(m){
  line.style.setProperty('--pt-side',sideColor)
  line.style.left=(bounds.left-outer.left)+'px';line.style.width=bounds.width+'px';line.style.top=(bounds.top-outer.top+ey)+'px'
  set(line.firstChild,uiText('均价')+' '+positionAmount.format(avgEntry))
+}
+// Display exchange trigger levels independently of the average-entry line.
+function paintPositionProtection(m){
+ const pane=state.panes[charts.indexOf(m)],hide=()=>m.protectionLayer?.remove()
+ if(!pane||!accountFeed.active||m.chart.observed||!isPerpTradeCoin(pane.coin))return hide()
+ const positions=accountFeed.positions(pane.coin),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
+ const orders=positions.flatMap(p=>{const r=positionProtection(accounts.get(p.account),p);return ['tp','sl'].flatMap(kind=>r[kind].map(o=>({p,o,kind,status:r.status})))})
+ const plot=m.chart.getDom('candle_pane','main')
+ if(!orders.length||!plot)return hide()
+ const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
+ if(!bounds.width||!bounds.height)return hide()
+ let layer=m.protectionLayer
+ if(!layer){layer=document.createElement('div');layer.className='position-protection-layer';m.protectionLayer=layer}
+ if(!layer.isConnected)m.canvas.append(layer)
+ Object.assign(layer.style,{left:bounds.left-outer.left+'px',top:bounds.top-outer.top+'px',width:bounds.width+'px',height:bounds.height+'px'})
+ const colors=palette(pane.chart),old=new Map([...layer.children].map(e=>[e.dataset.key,e])),next=[]
+ const labels=orders.map(item=>({...item,y:m.chart.convertToPixel({value:item.o.triggerPx},{paneId:'candle_pane'})?.y})).filter(item=>Number.isFinite(item.y)).sort((a,b)=>a.y-b.y)
+ // Keep the line at the exact price; only move its label if labels overlap.
+ const labelHeight=19,maxY=Math.max(0,bounds.height-labelHeight)
+ const tops=labels.map(({y},i)=>Math.max(0,Math.min(maxY,y-labelHeight/2)))
+ for(let i=1;i<tops.length;i++)tops[i]=Math.max(tops[i],tops[i-1]+labelHeight)
+ if(tops.length&&tops.at(-1)>maxY){tops[tops.length-1]=maxY;for(let i=tops.length-2;i>=0;i--)tops[i]=Math.max(0,Math.min(tops[i],tops[i+1]-labelHeight))}
+ for(const [i,{p,o,kind,status,y}] of labels.entries()){
+  const key=JSON.stringify([p.account,p.dex,p.coin,o.oid]),el=old.get(key)??document.createElement('div')
+  if(!old.has(key)){el.className='position-protection-level';el.dataset.key=key;const line=document.createElement('div'),label=document.createElement('span');line.className='position-protection-line';label.className='position-protection-label';el.append(line,label)}
+  const [line,label]=el.children,off=y<0||y>bounds.height
+  el.dataset.kind=kind;el.dataset.status=status;el.style.setProperty('--protection-color',kind==='tp'?colors.reward:colors.risk)
+  line.hidden=off;line.style.top=y+'px';label.style.top=tops[i]+'px'
+  const account=positions.length>1?' · '+walletFillAccount(p):''
+  setText(label,(off?(y<0?'↑ ':'↓ '):'')+uiText(kind==='tp'?'止盈':'止损')+' '+positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))+account+(status==='ready'?'':' · '+uiText('待确认')))
+  next.push(el)
+ }
+ if(next.length!==layer.children.length||next.some((e,i)=>e!==layer.children[i]))layer.replaceChildren(...next)
 }
 // Keep empty space right of the last candle so the tag never covers it; restore when the position closes.
 function reservePositionOffset(m,width){
@@ -484,7 +517,7 @@ function renderPositionWatch(){
   panel.hidden=true;list.replaceChildren();$('position-watch-count').textContent='';return
  }
  panel.hidden=false
- const positions=accountFeed.positions(),snapshot=accountFeed.status()
+ const positions=accountFeed.positions(),snapshot=accountFeed.status(),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
  setText($('position-watch-count'),String(positions.length))
  const prior=new Map([...list.children].map(row=>[row.dataset.positionKey,row])),next=[]
  for(const p of positions){
@@ -496,7 +529,7 @@ function renderPositionWatch(){
    info.className='position-watch-info';detail.className='position-watch-detail';account.className='position-watch-account'
    info.append(name,detail,account)
    const pnl=document.createElement('span');pnl.className='position-watch-pnl';pnl.title=uiText('未实现盈亏')
-   button.append(info,pnl);row.append(button)
+   const protection=document.createElement('span');protection.className='position-watch-protection';button.append(info,pnl,protection);row.append(button)
    button.onclick=()=>{
     if(!sessionAddress||previewAddr||!accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex))return
     known.add(p.coin);recordMarket(p.coin)
@@ -507,12 +540,25 @@ function renderPositionWatch(){
     accountHub.openPosition(p.coin,{account:p.account,dex:p.dex})
    }
   }
-  const button=row.firstChild,[info,pnl]=button.children,[name,detail,account]=info.children
+  const button=row.firstChild,[info,pnl,protection]=button.children,[name,detail,account]=info.children
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
   setText(name,marketDisplay(p.coin));setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size)));detail.dataset.side=side
   setText(account,accountName);account.title=accountName
   setText(pnl,Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
   pnl.dataset.direction=p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
+  const risk=positionProtection(accounts.get(p.account),p)
+  const riskKey=JSON.stringify([risk.status,...risk.tp.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size]),'sl',...risk.sl.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size])])
+  if(protection.dataset.key!==riskKey){
+   protection.dataset.key=riskKey;protection.dataset.status=risk.status
+   protection.replaceChildren()
+   for(const kind of ['tp','sl']){
+    const items=risk[kind],line=document.createElement('span'),label=document.createElement('b'),value=document.createElement('span')
+    line.className='position-watch-protection-row';line.dataset.kind=kind;label.textContent=uiText(kind==='tp'?'止盈':'止损')
+    value.textContent=items.length?items.map(o=>positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))).join(' / '):uiText(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')
+    line.dataset.set=String(!!items.length);line.append(label,value);protection.append(line)
+   }
+   if(risk.status!=='ready'&&(risk.tp.length||risk.sl.length)){const note=document.createElement('small');note.textContent=uiText('挂单状态待确认');protection.append(note)}
+  }
   const selected=state.panes[active]?.coin===p.coin;row.classList.toggle('selected-watch',selected);button.setAttribute('aria-current',String(selected))
   next.push(row)
  }
@@ -1489,7 +1535,7 @@ function render() {
       refreshCursor()
     })
     const navigation = () => {
-      scheduleComparisonRefresh(mounted)
+      scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)
       if (aligningRange) return
       syncRange(i)
       refreshCursor()

@@ -1,6 +1,6 @@
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
-import {isAddress,normalizeAddress,spotUsdcBalance} from './hl-account.mjs'
+import {isAddress,normalizeAddress,spotUsdcBalance,positionProtection} from './hl-account.mjs'
 import {planClose,planTpsl,estimatePositionPnl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 const h=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v===true?'':v)}e.append(...kids.flat().filter(x=>x!==null&&x!==undefined&&x!==false));return e}
@@ -43,9 +43,18 @@ export function mountAccountHub(deps){
   return h('div',{class:'hub-preview'},input,go,off,p?h('p',{class:'hub-note'},t('正在预览')+' '+short(p)+' · '+t('仅读取公开数据，不能下单，也不计入你的账户')):null)
  }
  const signerAvailable=async()=>{try{return await getSigner()}catch{return null}}
- function positionRow(a,p){
+ function protectionCell(a,p,manage=false){
+  const risk=positionProtection(a,p)
+  const part=(kind,orders)=>h('div',{class:'hub-protection-kind','data-kind':kind},h('span',{class:'hub-protection-label'},t(kind==='tp'?'止盈':'止损')),
+   orders.length?orders.map(o=>{const estimate=estimatePositionPnl(o.positionTpsl?p:{...p,size:Math.sign(p.size)*Math.min(Math.abs(p.size),Math.abs(o.size))},o.triggerPx)
+    return h('div',{class:'hub-protection-order'},h('strong',{},n(o.triggerPx,6)),h('small',{},o.positionTpsl?t('整个仓位'):t('部分仓位')+' '+n(Math.abs(o.size),6)),
+     manage&&estimate!==null?h('small',{class:cls(estimate)},t('预计平仓盈亏')+' '+signed(estimate,4)+' USD'):null,
+     manage&&!previewState()?h('button',{type:'button',onclick:()=>prepare('cancel',o)},t('撤单')):null)}):h('small',{},t(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')))
+  return h('div',{class:'hub-protection','data-status':risk.status},part('tp',risk.tp),part('sl',risk.sl),risk.status!=='ready'&&(risk.tp.length||risk.sl.length)?h('small',{class:'hub-note'},t('挂单状态待确认')):null)
+ }
+ function positionRow(a,p,manage=false){
   const canAct=!previewState()&&isPerpTradeCoin(p.coin)
-  return h('tr',{},h('td',{},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},p.coin)),
+  return h('tr',{},h('td',{class:manage?'':'hub-protection-cell'},h('button',{type:'button',class:'link',onclick:()=>{openCoin(p.coin);dialog.close()}},p.coin),manage?null:protectionCell(a,p)),
    h('td',{class:p.side==='long'?'pos':'neg'},p.side==='long'?t('多'):t('空')),h('td',{},n(Math.abs(p.size),4)),h('td',{},n(p.entryPx,4)),
    h('td',{class:cls(p.unrealizedPnl)},signed(p.unrealizedPnl)),h('td',{},p.liquidationPx===null?'–':n(p.liquidationPx,4)),
    h('td',{class:'hub-actions'},canAct?[h('button',{type:'button',onclick:()=>prepare('close',p)},t('平仓')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('止盈止损'))]:null))
@@ -64,7 +73,8 @@ export function mountAccountHub(deps){
    const rows=positions.filter(p=>p.account===a.address)
    if(!rows.length)continue
    out.push(h('section',{class:'hub-account','data-position-account':a.address},h('h3',{},acct(t,a)),
-    h('table',{class:'hub-table'},h('thead',{},h('tr',{},...[t('市场'),t('方向'),t('数量'),t('开仓价'),t('未实现盈亏'),t('强平价'),''].map(x=>h('th',{},x)))),h('tbody',{},...rows.map(p=>positionRow(a,p))))))
+    ...rows.map(p=>h('div',{class:'hub-protection-card'},h('h4',{},t('止盈止损')),protectionCell(a,p,true),h('p',{class:'hub-note'},t('预计盈亏按开仓价与触发价计算，不含手续费、资金费及实际成交滑点。')))),
+    h('table',{class:'hub-table'},h('thead',{},h('tr',{},...[t('市场'),t('方向'),t('数量'),t('开仓价'),t('未实现盈亏'),t('强平价'),''].map(x=>h('th',{},x)))),h('tbody',{},...rows.map(p=>positionRow(a,p,true))))))
   }
   if(!positions.length)out.push(h('p',{class:'hub-note'},t('当前无持仓')))
   return out

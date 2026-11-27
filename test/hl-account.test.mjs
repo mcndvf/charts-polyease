@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -156,4 +156,18 @@ test('fresh validated wallet snapshots reduce polling and stale stream cannot re
   healthy=false;clock+=30;events.onDisconnect();await until(()=>reads>before+1)
   assert.equal(feed.positions('ETH').length,0)
  }finally{feed.close()}
+})
+
+test('position protection uses exact account, venue and side, keeps multiple and partial triggers, distinguishes empty and stale',()=>{
+ const p={account:master,dex:'xyz',coin:'xyz:ETH',size:-2}
+ const order=(oid,orderType,extra={})=>({account:master,dex:'xyz',coin:'xyz:ETH',side:'B',trigger:true,triggerPx:100+oid,orderType,positionTpsl:true,reduceOnly:true,size:0,oid,...extra})
+ const orders=[order(1,'Take Profit Market'),order(2,'Stop Market'),order(3,'Take Profit Limit',{positionTpsl:false,size:.5}),order(4,'Stop Market',{account:sub}),order(5,'Stop Market',{dex:'flx'}),order(6,'Stop Market',{side:'A'}),order(7,'Stop Market',{trigger:false}),order(8,'Stop Market',{positionTpsl:false,reduceOnly:false}),order(9,'Stop Market',{coin:'xyz:BTC'})]
+ const a={orders,ordersAt:100,ordersIncomplete:[]}
+ const r=positionProtection(a,p)
+ assert.equal(r.status,'ready');assert.deepEqual(r.tp.map(o=>o.oid),[1,3]);assert.deepEqual(r.sl.map(o=>o.oid),[2])
+ assert.equal(positionProtection({...a,ordersAt:0},p).status,'pending')
+ assert.equal(positionProtection({...a,ordersError:true},p).status,'unknown')
+ assert.equal(positionProtection({...a,ordersIncomplete:['xyz']},p).status,'unknown')
+ assert.equal(positionProtection({...a,orders:[order(1,'unknown')]},p).status,'unknown')
+ assert.deepEqual(positionProtection({...a,orders:[]},p),{status:'ready',tp:[],sl:[]})
 })
