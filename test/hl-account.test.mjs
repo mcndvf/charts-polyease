@@ -81,3 +81,55 @@ test('spot USDC balance is separate from perpetual equity and other tokens; pend
  assert.equal(spotUsdcBalance([a,{summary:null,spot:[]}]),null)
  assert.equal(spotUsdcBalance([]),null)
 })
+
+test('confirmed-close refresh publishes the actual venue independently of slow background poll; stale poll cannot restore closed positions',async()=>{
+ let block=false,release,started=false,closed=false,reads=0
+ const gate=new Promise(r=>release=r),state=(coin,size)=>({marginSummary:{accountValue:'100'},assetPositions:size?[{position:{coin,szi:String(size),entryPx:'100',positionValue:'100'}}]:[]})
+ const feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'Desk'}])
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState'){
+   if(q.user===sub&&q.dex==='xyz'){
+    if(block&&!started){started=true;await gate;return Response.json(state('xyz:ETH',2))}
+    if(closed)reads++
+    return Response.json(state('xyz:ETH',closed?(reads===1?2:0):2))
+   }
+   return Response.json(state('ETH',q.user===master&&!q.dex?1:0))
+  }
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.status().ready===2)
+  assert.equal(feed.positions('xyz:ETH')[0].size,2)
+  block=true;feed.refresh({account:sub,funding:false,orders:false});await until(()=>started)
+  closed=true
+  assert.equal(await feed.refreshPosition({account:sub,coin:'xyz:ETH',expectedSize:0}),true)
+  assert.equal(reads,2);assert.equal(feed.positions('xyz:ETH').length,0);assert.equal(feed.positions('ETH').length,1)
+  release();await wait(50);assert.equal(feed.positions('xyz:ETH').length,0)
+ }finally{release();feed.close()}
+})
+test('targeted close sync preserves actual partial remainder and ignores response after wallet switch',async()=>{
+ let remaining=2,hold=false,release,started=false
+ const feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState'){
+   const size=remaining
+   if(hold){started=true;await new Promise(r=>release=r)}
+   return Response.json({assetPositions:size?[{position:{coin:'BTC',szi:String(size),entryPx:'100'}}]:[]})
+  }
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.status().ready===1)
+  remaining=1.5;assert.equal(await feed.refreshPosition({account:master,coin:'BTC',expectedSize:1.5}),true);assert.equal(feed.positions('BTC')[0].size,1.5)
+  hold=true;remaining=0;const pending=feed.refreshPosition({account:master,coin:'BTC',expectedSize:0});await until(()=>started)
+  feed.close();release();assert.equal(await pending,false);assert.equal(feed.positions().length,0)
+ }finally{feed.close()}
+})

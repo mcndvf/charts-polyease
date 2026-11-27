@@ -60,13 +60,17 @@ export function summarizeAccounts(list){
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null}={}){
  let master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0,version=0
  let funding=new Map(),fundingFrom={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
+ const venueVersions=new Map(),positionJobs=new Map()
+ const venueKey=(account,dex)=>JSON.stringify([account,dex])
+ const venueVersion=key=>venueVersions.get(key)??0
+ const bump=key=>venueVersions.set(key,venueVersion(key)+1)
  const publish=()=>{version++;onChange()}
  const schedule=ms=>{clearTimeout(timer);if(master)timer=setTimeout(()=>void run(),Math.max(0,ms))}
- async function query(body,weight,signal){
+ async function query(body,weight,signal,priority=false){
   const t=now();spent=spent.filter(x=>t-x.at<60000)
-  if(t<cooldownUntil||spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
+  if(t<cooldownUntil||!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
   const debit={at:t,weight};spent.push(debit)
-  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher)
+  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority})
   if(r.status===429){cooldownUntil=now()+60000;throw Error('rate_limited')}
   if(!r.ok)throw Error('account_data_unavailable')
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
@@ -74,6 +78,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  const fresh=a=>({...a,summary:null,positions:[],spot:[],orders:[],at:0,ordersAt:0,retry:0,error:false})
  async function refreshState(a,signal,gen){
+  const started=new Map(['',...dexes].map(d=>[d,venueVersion(venueKey(a.address,d))]))
   const perp=normalizePerpState(a,await query({type:'clearinghouseState',user:a.address},2,signal),'');if(gen!==epoch)return false
   const extra=[],prior=a.positions,errors=[]
   // Keep the existing weight budget. Concurrent batches bound latency without
@@ -92,9 +97,38 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }
   }
   const spot=normalizeSpotBalances(await query({type:'spotClearinghouseState',user:a.address},2,signal));if(gen!==epoch)return false
-  a.summary={accountValue:perp.accountValue,notional:perp.notional,marginUsed:perp.marginUsed,withdrawable:perp.withdrawable}
-  a.positions=[...perp.positions,...extra];a.spot=spot;a.at=now();a.error=!!errors.length;a.retry=0
+  const freshVenue=d=>{const k=venueKey(a.address,d);return started.get(d)===venueVersion(k)&&!positionJobs.has(k)}
+  if(freshVenue(''))a.summary={accountValue:perp.accountValue,notional:perp.notional,marginUsed:perp.marginUsed,withdrawable:perp.withdrawable}
+  const candidates=[...perp.positions,...extra]
+  a.positions=[...candidates.filter(p=>freshVenue(p.dex)),...a.positions.filter(p=>!freshVenue(p.dex))]
+  a.spot=spot;a.at=now();a.error=!!errors.length;a.retry=0
   return true
+ }
+ // After a confirmed close, read only its account and venue. Publish as soon
+ // as that response arrives; don't wait for unrelated spot/orders/funding.
+ // An older in-flight full poll may not overwrite this newer venue snapshot.
+ async function refreshPosition({account,coin,expectedSize}){
+  const addr=address(account),dex=perpDexOf(coin),key=venueKey(addr,dex),gen=epoch,signal=controller?.signal
+  if(!addr||!accounts.has(addr)||!signal||signal.aborted)return false
+  const job={};positionJobs.set(key,job);bump(key)
+  const current=()=>gen===epoch&&!signal.aborted&&positionJobs.get(key)===job&&accounts.has(addr)
+  try{
+   for(let attempt=0;attempt<2;attempt++){
+    if(!current())return false
+    const raw=await query({type:'clearinghouseState',user:addr,...(dex?{dex}:{})},2,signal,true)
+    if(!current())return false
+    const a=accounts.get(addr),state=normalizePerpState(a,raw,dex)
+    bump(key)
+    a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
+    if(!dex&&a.summary)a.summary={accountValue:state.accountValue,notional:state.notional,marginUsed:state.marginUsed,withdrawable:state.withdrawable}
+    publish()
+    const size=state.positions.find(p=>p.coin===coin)?.size??0
+    if(!Number.isFinite(expectedSize)||Math.abs(size-expectedSize)<1e-9)return true
+    if(attempt===0)await new Promise(r=>setTimeout(r,800))
+   }
+   return false
+  }catch{return false}
+  finally{if(positionJobs.get(key)===job){positionJobs.delete(key);bump(key)}}
  }
  async function refreshOrders(a,signal,gen){
   const due=a.positions.length?ordersMs:idleOrdersMs
@@ -148,6 +182,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     if(gen!==epoch)return
     try{
      if(!await refreshState(a,signal,gen))return
+     publish()
      await refreshOrders(a,signal,gen).catch(e=>{if(['budget_wait','rate_limited'].includes(e.message))throw e;a.ordersError=true})
      await refreshFunding(a,signal,gen).catch(e=>{if(['budget_wait','rate_limited'].includes(e.message))throw e})
      publish()
@@ -159,12 +194,12 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function setWallet(next){
   next=address(next);if(next===master)return
-  ++epoch;clearTimeout(timer);controller?.abort();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
+  ++epoch;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogError=false;funding=new Map();fundingFrom={};fundingAt=new Map();fundingCursor=new Map()
   if(master)accounts.set(master,fresh({address:master,name:null}))
   publish();if(master){controller=new AbortController();schedule(0)}
  }
  const list=()=>[...accounts.values()]
- return {setWallet,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;if(orders)a.ordersAt=0}if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {setWallet,refreshPosition,close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;if(orders)a.ordersAt=0}if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,catalogError,discoveryPending:!!master&&!catalogAt,

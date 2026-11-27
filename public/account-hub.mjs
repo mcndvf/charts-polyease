@@ -332,7 +332,7 @@ export function mountAccountHub(deps){
  }
  // After a successful send: say what the exchange reported, then refresh quickly until the account reflects it.
  const settlementTimers=new Map()
- function settle(intent,res){
+ function settle(intent,res,positionBefore){
   const s=intent.summary,f=res.statuses.find(x=>x?.filled)?.filled,rest=res.statuses.find(x=>x?.resting)
   const head={open:t('开仓'),close:t('平仓'),tpsl:t('止盈止损'),cancel:t('撤单')}[s.kind]??''
   say(f?head+' · '+t('已成交')+' '+f.totalSz+' @ '+f.avgPx+' · '+t('正在同步账户…'):rest?head+' · '+t('已挂单')+' · '+t('正在同步账户…'):head+' · '+t('已提交')+' · '+t('正在同步账户…'))
@@ -343,7 +343,14 @@ export function mountAccountHub(deps){
   const before=snapshot(),job={timer:null};settlementTimers.set(key,job)
   // One immediate targeted refresh; subsequent updates use the regular account
   // feed. Do not start five overlapping forced polls for each consecutive trade.
-  accountFeed.refresh({funding:false,account:key,orders:s.kind==='cancel'||s.kind==='tpsl'||!!rest||!!s.tp||!!s.sl})
+  if(s.kind==='close'&&f&&Number(f.totalSz)>0&&Number.isFinite(positionBefore)){
+   const expectedSize=Math.sign(positionBefore)*Math.max(0,Math.abs(positionBefore)-Number(f.totalSz))
+   void accountFeed.refreshPosition({account:key,coin:s.coin,expectedSize}).then(updated=>{
+    if(!updated||accountFeed.master!==owner||settlementTimers.get(key)!==job)return
+    clearTimeout(job.timer);settlementTimers.delete(key)
+    message=message.replace(' · '+t('正在同步账户…'),' · '+t('账户已更新'));render()
+   })
+  }else accountFeed.refresh({funding:false,account:key,orders:s.kind==='cancel'||s.kind==='tpsl'||!!rest||!!s.tp||!!s.sl})
   job.timer=setTimeout(()=>{if(settlementTimers.get(key)!==job)return
    settlementTimers.delete(key);if(accountFeed.master!==owner)return
    message=message.replace(' · '+t('正在同步账户…'),' · '+(snapshot()!==before?t('账户已更新'):t('请稍后刷新确认')));render()
@@ -366,6 +373,7 @@ export function mountAccountHub(deps){
    let ok=false;try{const r=await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});ok=!r||r.status==='ok'}catch(err){if(isRateLimit(err)||err?.code===4001||/reject|denied/i.test(String(err?.message)))throw err}
    if(ok){intent.needsBuilderApproval=false;track('builder_approved')}else{track('builder_rejected');builderEquity=0;const {builder:_x,...rest}=intent.action;intent={...intent,action:rest,summary:{...intent.summary,builder:null}};status(t('构建者费用暂不可用，本单不收取界面费用。'))}
   }
+  let positionBefore=null
   async function recheck(){
    assertSession(signer,address)
    if(intent.capacity){
@@ -376,6 +384,7 @@ export function mountAccountHub(deps){
     const dex=perpDexOf(intent.summary.coin),fresh=await api({type:'clearinghouseState',user:address,...(dex?{dex}:{})},true,true)
     const size=Number(fresh?.assetPositions?.find(x=>x.position?.coin===intent.summary.coin)?.position?.szi)
     if(!Number.isFinite(size)||size===0||(size>0?'long':'short')!==intent.summary.side||intent.summary.kind==='close'&&Math.abs(size)<Number(intent.summary.size))throw Error('no_position')
+    if(intent.summary.kind==='close')positionBefore=size
    }
    assertSession(signer,address)
   }
@@ -390,7 +399,7 @@ export function mountAccountHub(deps){
   }
   track(res.ok?'exec_ok':'exec_fail')
   if(!res.ok)throw Error(res.errors.join('; '))
-  settle(intent,res);deps.quickNotice?.(message)
+  settle(intent,res,positionBefore);deps.quickNotice?.(message)
   }catch(e){e.tradeStage=stage;throw e}
  }
  function isRateLimit(e){return e?.status===429||e?.response?.status===429||/^(?:HTTP )?429(?:\b|$)/.test(String(e?.message))}
