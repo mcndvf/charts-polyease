@@ -1,7 +1,7 @@
 // Independent, bounded numeric indicator interpreter. The MIT dependency is
 // used for AST parsing only. No generated JS, eval, PineTS or network access.
 import {parse} from '@opus-aether-ai/pine-transpiler'
-import {assertExactAst} from './mit-syntax.mjs'
+import {assertExactAst,canonicalPineVersion} from './mit-syntax.mjs'
 import {splitPineImports,validPineLibraries,libraryBody} from './libraries.mjs'
 const finite=Number.isFinite
 const fields=['open','high','low','close','volume']
@@ -42,25 +42,32 @@ const versionPattern=/^\/\/@version=(5|6)[ \t]*\n/
 export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false,contexts=[],symbol:baseSymbol,libraries=[]}={}){
  if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>2000)fail('Invalid input size')
  if(!validPineLibraries(libraries))fail('Invalid Pine library source pack')
- const prepared=source.replace(/\r\n?/g,'\n').trimStart().replace(/^(?:(?:[ \t]*\/\/(?![ \t]*@version\b)[^\n]*|[ \t]*)\n)+/,'')
+ const prepared=canonicalPineVersion(source).trimStart().replace(/^(?:(?:[ \t]*\/\/(?![ \t]*@version\b)[^\n]*|[ \t]*)\n)+/,'')
  const {code,imports}=splitPineImports(prepared),version=versionPattern.exec(code)
  if(!version||/^\s*\/\/\s*@version\b/m.test(code.slice(version[0].length)))fail('Pine v5 or v6 required')
  const ast=parse(code)
  assertExactAst(code,ast)
  if(ast?.type!=='Program'||!ast.body?.length||ast.body.length>128)fail('Invalid program')
  const declaration=ast.body[0]?.expression
- if(declaration?.type!=='CallExpression'||name(declaration.callee)!=='indicator'||typeof literal(declaration.arguments[0])!=='string')fail('Only indicator declarations are supported')
- let dynamicRequests=version[1]==='6';const declarationOptions=new Set(),drawingLimits={line:50,box:50,label:50}
- for(const [index,arg] of declaration.arguments.slice(1).entries()){
-  if(arg.type==='Literal'&&index===0&&typeof arg.value==='string'){declarationOptions.add('shorttitle');continue}
-  if(arg.type==='Literal'&&index===1&&typeof arg.value==='boolean'){declarationOptions.add('overlay');continue}
-  const k=name(arg.left)
-  if(arg.type!=='AssignmentExpression'||arg.operator!=='='||declarationOptions.has(k))fail('Unsupported indicator option')
-  const v=literal(arg.right),limit=/^max_(lines|boxes|labels)_count$/.exec(k)
+ if(declaration?.type!=='CallExpression'||name(declaration.callee)!=='indicator')fail('Only indicator declarations are supported')
+ // Positional (title, shorttitle, overlay) or named arguments in any order,
+ // as TradingView accepts. Display-only options are validated and returned;
+ // they never change the calculation.
+ let dynamicRequests=version[1]==='6',precision=null;const declarationOptions=new Set(),drawingLimits={line:50,box:50,label:50}
+ const positional=['title','shorttitle','overlay']
+ for(const [index,arg] of declaration.arguments.entries()){
+  const named=arg.type==='AssignmentExpression'&&arg.operator==='='
+  if(!named&&index>=positional.length)fail('Unsupported indicator option')
+  const k=named?name(arg.left):positional[index]
+  if(!k||declarationOptions.has(k))fail('Unsupported indicator option')
+  const v=literal(named?arg.right:arg),limit=/^max_(lines|boxes|labels)_count$/.exec(k)
   if(limit){if(!Number.isSafeInteger(v)||v<1||v>500)fail('Drawing count limit');drawingLimits[{lines:'line',boxes:'box',labels:'label'}[limit[1]]]=v}
+  else if(k==='title'||k==='shorttitle'){if(typeof v!=='string'||v.length>120)fail('Unsupported indicator option')}
+  else if(k==='precision'){if(!Number.isSafeInteger(v)||v<0||v>16)fail('Unsupported indicator option');precision=v}
   else if(!['overlay','dynamic_requests'].includes(k)||typeof v!=='boolean')fail('Unsupported indicator option')
   declarationOptions.add(k);if(k==='dynamic_requests')dynamicRequests=v
  }
+ if(!declarationOptions.has('title'))fail('Only indicator declarations are supported')
  const N=candles.length,constant=v=>Array(N).fill(v),vars=new Map()
  for(const f of fields)vars.set(f,candles.map(r=>numeric(r[f])))
  vars.set('hl2',candles.map(r=>(r.high+r.low)/2))
@@ -69,6 +76,21 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  vars.set('bar_index',candles.map((_,i)=>i))
  vars.set('time',candles.map(r=>r.openTime))
  const trueRange=handleNa=>candles.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-candles[i-1].close),Math.abs(r.low-candles[i-1].close)):handleNa?r.high-r.low:NaN)
+ // Session-anchored VWAP. Charts data is 24x7 crypto in UTC, so the session
+ // starts at 00:00 UTC; Resin uses the same session.isfirstbar anchor. Until
+ // the first anchor the value is NA; an NA source leaves the sums unchanged.
+ const sessionStart=candles.map(r=>Number.isSafeInteger(r.openTime)&&r.openTime%86400000===0)
+ function vwapSeries(src,anchor=sessionStart){
+  let pv=NaN,vol=NaN,anchored=false
+  return src.map((s,i)=>{
+   const x=numeric(s),v=numeric(candles[i].volume),a=anchor[i]
+   if(Number.isNaN(x))return NaN
+   if(a===true||typeof a==='number'&&finite(a)&&a!==0){pv=x*v;vol=v;anchored=true}
+   else if(anchored){pv+=x*v;vol+=v}
+   else return NaN
+   return numeric(pv/vol)
+  })
+ }
  const higher=new Map(),events=[],conditions=[],functions=new Map(),arrays=new Map(),collections=new Map(),types=new Map(),objects=new Map(),methods=new Map(),contextInputs=new Map()
  let arrayCells=0
  const numericDefinitions=new Map()
@@ -194,6 +216,10 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    const value=scope.get(name(n.object)+'.'+name(n.property))
    if(value)return value
   }
+  if(member(n)==='ta.vwap'){
+   if(!stateful)fail('Conditionally evaluated TA unsupported')
+   return vwapSeries(vars.get('hlc3'))
+  }
   if(member(n)==='ta.tr'){
    if(!stateful)fail('Conditionally evaluated TA unsupported')
    return trueRange(false)
@@ -318,7 +344,9 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
     if(a.type==='Literal'&&typeof a.value==='string'&&!seen.has('title')){seen.add('title');continue}
     if(a.type!=='AssignmentExpression'||a.operator!=='=')fail('Unsupported input option')
     const k=name(a.left),x=literal(a.right)
-    if(seen.has(k)||!['title','minval','maxval','step'].includes(k)|| (k==='title'?typeof x!=='string':!finite(x)))fail('Unsupported input option')
+    // group, inline and tooltip only arrange TradingView's settings dialog;
+    // confirm only prompts there. None affects the calculated default.
+    if(seen.has(k)||!['title','minval','maxval','step','group','inline','tooltip','confirm'].includes(k)||(k==='confirm'?typeof x!=='boolean':['title','group','inline','tooltip'].includes(k)?typeof x!=='string'||x.length>240:!finite(x)))fail('Unsupported input option')
     seen.add(k);if(k==='minval'&&v<x||k==='maxval'&&v>x||k==='step'&&x<=0)fail('Invalid input range')
    }
    return constant(v)
@@ -336,6 +364,13 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if((!fn?.startsWith('ta.')&&fn!=='math.sum')||!stateful)fail('Unsupported or conditionally evaluated call: '+fn)
   const kind=fn.slice(fn==='math.sum'?5:3)
+  if(kind==='vwap'&&(args.length===1||args.length===2)&&args.every(a=>a.type!=='AssignmentExpression'||['source','anchor'].includes(name(a.left)))){
+   const named=k=>args.find(a=>a.type==='AssignmentExpression'&&name(a.left)===k)?.right
+   const src=named('source')??args.find(a=>a.type!=='AssignmentExpression')
+   const anchor=named('anchor')??(args.length===2&&args[1].type!=='AssignmentExpression'?args[1]:null)
+   if(!src||args.length===2&&!anchor)fail('Unsupported TA function: '+fn)
+   return vwapSeries(child(src),anchor?child(anchor):sessionStart)
+  }
   if(['cross','crossover','crossunder'].includes(kind)&&args.length===2){
    const a=child(args[0]),b=child(args[1]);return a.map((x,i)=>i>0&&nums(x,b[i])&&nums(a[i-1],b[i-1])&&((kind!=='crossunder'&&x>b[i]&&a[i-1]<=b[i-1])||(kind!=='crossover'&&x<b[i]&&a[i-1]>=b[i-1])))
   }
@@ -1004,5 +1039,5 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   plots.push({title,...(plotId!==null?{plotKind}:{}),...(Object.keys(visual).length?{visual}:{}),points:series.map((value,i)=>({timestamp:candles[i].openTime,value:finite(value)?value:null,...(pointColors?{color:pointColors[i]}:{})}))})
  }
  if(!plots.length&&!drawings.length&&!alertReplay)fail('No supported plots')
- return {version:Number(version[1]),plots,...(drawings.length?{drawings}:{}),...(fills.length?{fills}:{}),compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',conditions,events}}:{})}
+ return {version:Number(version[1]),plots,...(precision!==null?{precision}:{}),...(drawings.length?{drawings}:{}),...(fills.length?{fills}:{}),compatibility:'mit_numeric_indicator_subset',externalParity:'unverified',...(alertReplay?{alertReplay:{mode:'historical_all',delivery:'none',externalParity:'unverified',conditions,events}}:{})}
 }

@@ -35,8 +35,8 @@ export async function executeWorkspacePine(setting,rows,context,run=runInWorker)
  const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
-export function registerPinePlot(k,name,title,plots){
- k.registerIndicator({name,shortName:title,series:'normal',precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:p.visual?.figure??'line',...(p.visual?.figure==='bar'?{baseValue:p.visual?.baseValue??0}:{}),styles:(data,indicator)=>{const visual=(indicator?.extendData?.plots??indicator?.extendData??plots)[i]?.visual??{},color=data?.current?.indicatorData?.['pc'+i],v={...visual};delete v.figure;delete v.baseValue;return color!==undefined?{...v,color:color??'transparent'}:v}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData?.plots??indicator?.extendData??plots),draw:drawPineVisuals})
+export function registerPinePlot(k,name,title,plots,precision){
+ k.registerIndicator({name,shortName:title,series:'normal',precision:Number.isSafeInteger(precision)&&precision>=0&&precision<=16?precision:6,figures:plots.map((p,i)=>({key:'p'+i,title:p.title+': ',type:p.visual?.figure??'line',...(p.visual?.figure==='bar'?{baseValue:p.visual?.baseValue??0}:{}),styles:(data,indicator)=>{const visual=(indicator?.extendData?.plots??indicator?.extendData??plots)[i]?.visual??{},color=data?.current?.indicatorData?.['pc'+i],v={...visual};delete v.figure;delete v.baseValue;return color!==undefined?{...v,color:color??'transparent'}:v}})),calc:(rows,indicator)=>alignPinePlots(rows,indicator?.extendData?.plots??indicator?.extendData??plots),draw:drawPineVisuals})
 }
 
 // Two isolated Workers at most; replace queued work by key instead of piling

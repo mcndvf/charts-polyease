@@ -1,5 +1,6 @@
 import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 import {locale} from '../i18n/runtime.mjs'
+import {pineVersionOf} from './mit-syntax.mjs'
 export const pineText=(zh,tw,en,lang=locale)=>baseLocale(lang)==='en'?translateEnglish(en,lang):lang==='zh-Hant'?tw:zh
 const t=pineText
 export const pineModeLabel=mode=>({
@@ -31,11 +32,50 @@ export function pineExamples(workspace=false){
  {id:'alert',name:'Alert example',label:t('上涨提醒','上漲提醒','Up-candle alert'),description:t('找出收盘价高于开盘价的 K 线；仅回放。','找出收盤價高於開盤價的 K 線；僅回放。','Find candles closing above their open; replay only.'),mode:'alert-replay',placement:'separate',source:'//@version=6\nindicator("Up candle")\nalertcondition(close > open, "Up", "Up candle")\nplot(close)'}
  ]
 }
-export function pineErrorHelp(error){
- const raw=String(error??'')
- if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return t('此脚本需要明确的最小报价单位。请在高级设置中填写适用于该数据的 tickSize（倒数必须为正整数，例如 0.01）。系统不会猜测报价单位。','此程式需要明確的最小報價單位。請在進階設定中填寫適用於該資料的 tickSize（倒數必須為正整數，例如 0.01）。系統不會猜測報價單位。','This script needs an explicit price increment. Set a tickSize appropriate for the data in advanced settings (its reciprocal must be a positive integer, e.g. 0.01). The system will not guess it.')
- if(/(?:time.?out|deadline|five.second|limit exceeded)/i.test(raw))return t('本次计算未能在时限内完成。可缩短历史数据或简化脚本。','本次計算未能在時限內完成。可縮短歷史資料或簡化腳本。','Calculation did not complete within its limits. Try fewer bars or a simpler script.')
- if(/(?:context|feed|dataset|OHLCV|history|bar|timeframe|tick.?size|数据|行情|蜡烛|周期)/i.test(raw))return t('请检查行情是否已连接、周期及所需历史数据是否齐全；独立实验页可先试用示例数据。','請檢查行情是否已連接、週期及所需歷史資料是否齊全；獨立實驗頁可先試用範例資料。','Check the connected market, timeframe and required data. In the lab you can try the sample data first.')
+export const MIT_PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay']
+// First top-level declaration. Declarations are never indented and comment
+// lines start with "//", so a line-anchored match is sufficient.
+export function pineDeclaration(source){return /^(indicator|strategy|library)[ \t]*\(/m.exec(String(source??'').replace(/\r\n?/g,'\n'))?.[1]??null}
+// Default run mode from the script itself: the declaration decides between
+// indicator and strategy. Compatibility probing may then recommend Resin.
+export function suggestPineMode(source){return pineDeclaration(source)==='strategy'?'strategy':'indicator'}
+// Problems that make a run certain to fail, found before any execution.
+export function pineSourceProblem(source,mode){
+ const declaration=pineDeclaration(source),version=pineVersionOf(source)
+ if(!declaration)return {kind:'syntax',message:t('没有找到 indicator(...) 或 strategy(...) 声明。脚本可能没有复制完整，请从 TradingView 复制全部代码。','沒有找到 indicator(...) 或 strategy(...) 宣告。腳本可能沒有複製完整，請從 TradingView 複製全部程式碼。','No indicator(...) or strategy(...) declaration was found. The script may be incomplete; copy the whole script from TradingView.')}
+ if(declaration==='library')return {kind:'mode',message:t('这是 Pine 库（library），不能单独运行。请运行引用它的指标或策略，并把库源码放入高级设置中的“Pine 库源码包”。','這是 Pine 函式庫（library），不能單獨運行。請運行引用它的指標或策略，並把函式庫源碼放入進階設定中的「Pine 函式庫源碼包」。','This is a Pine library, which cannot run on its own. Run the indicator or strategy that imports it and add the library source in advanced settings.')}
+ if(/^[1-4]$/.test(version))return {kind:'version',message:t('当前脚本是 Pine v'+version+'，本站只支持 v5/v6。请先在 TradingView 编辑器中转换为 v5 或 v6。','目前腳本是 Pine v'+version+'，本站只支援 v5/v6。請先在 TradingView 編輯器中轉換為 v5 或 v6。','This script is Pine v'+version+'. Only v5 and v6 are supported; convert it in the TradingView editor first.')}
+ if(version==='unknown'&&MIT_PINE_MODES.includes(mode))return {kind:'version',message:t('脚本缺少版本声明。请在第一行加入 //@version=6（v5 脚本则加入 //@version=5）；这通常是复制时漏掉了第一行。','腳本缺少版本宣告。請在第一行加入 //@version=6（v5 腳本則加入 //@version=5）；這通常是複製時漏掉了第一行。','The version declaration is missing. Add //@version=6 (or //@version=5 for v5 scripts) as the first line; it is often lost when copying.')}
+ if(declaration==='strategy'&&['indicator','alert-replay'].includes(mode))return {kind:'mode',message:t('这是策略脚本（strategy）。请把“你想做什么”改为“策略回测”。','這是策略腳本（strategy）。請把「你想做什麼」改為「策略回測」。','This is a strategy script. Change “What do you want to do?” to a strategy backtest.')}
+ if(declaration==='indicator'&&['strategy','advanced-strategy'].includes(mode))return {kind:'mode',message:t('这是指标脚本（indicator），不是策略。请把“你想做什么”改为“普通指标”或“复杂脚本与绘图（Resin）”。','這是指標腳本（indicator），不是策略。請把「你想做什麼」改為「一般指標」或「複雜腳本與繪圖（Resin）」。','This is an indicator script, not a strategy. Choose a standard indicator or the complex script (Resin) mode.')}
+ return null
+}
+// Aggregate failure category. Only this category leaves the browser; the raw
+// message never does. Order matters: specific causes before the broad ones.
+export function pineErrorKind(error,execution,stage){
+ const raw=String(error?.message??error??'')
+ if(execution==='timed out'||/timeout|deadline|timed out|time limit/i.test(raw))return stage==='load'?'timeout_load':'timeout'
+ if(execution==='unavailable'||/worker.*(?:unavailable|failed|terminated)|transport lost|could not complete/i.test(raw))return 'worker'
+ if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return 'data'
+ if(/Pine v5(?: or |\/)v6 required|single \/\/@version|@version/i.test(raw))return 'version'
+ if(/Only indicator declarations are supported|Unsupported strategy declaration|Unsupported Pine execution mode|Only native bounded strategies|library.*cannot run/i.test(raw))return 'mode'
+ if(/No supported plots/i.test(raw))return 'no_output'
+ if(/unsupported|not supported|not implemented|not enabled|incompatib|unknown (?:function|method)|不支持/i.test(raw))return 'unsupported'
+ if(/syntax|parse|unexpected token|compile|invalid (?:script|source|program)|literal (?:argument )?required|unknown identifier|undefined argument|argument name not found/i.test(raw))return 'syntax'
+ if(/dataset|OHLCV|history|context|timeframe|candle|feed|market data|行情|蜡烛|周期/i.test(raw))return 'data'
+ return 'runtime'
+}
+export function pineErrorHelp(error,execution,stage){
+ const raw=String(error??''),kind=pineErrorKind(raw,execution,stage)
+ if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return t('此脚本需要明确的最小报价单位。请在高级设置中填写适用于该数据的 tickSize（倒数必须为正整数，例如 0.01）。系统不会猜测报价单位。','此程式需要明確的最小報價單位。請在進階設定中填寫適用於該資料的 tickSize（倒數必須為正整數，例如 0.01）。系統不會猜測報價單位。','This script needs an explicit price increment. Set a tickSize appropriate for the data in advanced settings (its reciprocal must be a positive integer, e.g. 0.01). The price increment is never guessed.')
+ if(kind==='timeout_load')return t('计算模块未能在时限内载入，脚本尚未开始计算。请检查网络后重试；手机上可关闭其他页面再试。','計算模組未能在時限內載入，腳本尚未開始計算。請檢查網路後重試；手機上可關閉其他頁面再試。','The calculation module did not load in time, so the script never started. Check your connection and retry; on a phone, close other tabs first.')
+ if(kind==='timeout'||/limit exceeded/i.test(raw))return t('本次计算未能在时限内完成。可缩短历史数据或简化脚本。','本次計算未能在時限內完成。可縮短歷史資料或簡化腳本。','Calculation did not complete within its limits. Try fewer bars or a simpler script.')
+ if(kind==='version')return t('脚本缺少有效的版本声明。第一行需要是 //@version=6 或 //@version=5；这通常是复制时漏掉了第一行。','腳本缺少有效的版本宣告。第一行需要是 //@version=6 或 //@version=5；這通常是複製時漏掉了第一行。','The script needs a valid version declaration. The first line must be //@version=6 or //@version=5; it is often lost when copying.')
+ if(kind==='mode')return t('运行方式与脚本类型不符：indicator 脚本请选“普通指标”或 Resin，strategy 脚本请选“策略回测”。','運行方式與腳本類型不符：indicator 腳本請選「一般指標」或 Resin，strategy 腳本請選「策略回測」。','The run mode does not match the script: choose a standard indicator or Resin for indicator(), or a strategy backtest for strategy().')
+ if(kind==='no_output')return t('脚本已计算，但没有 plot(...) 等可显示的输出。请加入 plot(...)，或改用“复杂脚本与绘图（Resin）”。','腳本已計算，但沒有 plot(...) 等可顯示的輸出。請加入 plot(...)，或改用「複雜腳本與繪圖（Resin）」。','The script ran but has no displayable output such as plot(...). Add a plot, or try the complex script (Resin) mode.')
+ if(kind==='unsupported')return t('“普通指标”只支持常用 Pine 语法的子集，这个脚本用到了尚不支持的函数或参数。请改用“复杂脚本与绘图（Resin）”运行。','「一般指標」只支援常用 Pine 語法的子集，這個腳本用到了尚不支援的函式或參數。請改用「複雜腳本與繪圖（Resin）」運行。','Standard indicator mode supports a subset of Pine and this script uses a function or option it does not support. Try the complex script (Resin) mode.')
+ if(kind==='syntax')return t('脚本无法解析：可能复制不完整、引用了未定义的变量，或写法与 Pine v5/v6 不符。错误信息中会注明相关名称。','腳本無法解析：可能複製不完整、引用了未定義的變數，或寫法與 Pine v5/v6 不符。錯誤訊息中會註明相關名稱。','The script could not be parsed: it may be incomplete, use an undefined name, or not match Pine v5/v6. The error message names the problem.')
+ if(kind==='data')return t('请检查行情是否已连接、周期及所需历史数据是否齐全；独立实验页可先试用示例数据。','請檢查行情是否已連接、週期及所需歷史資料是否齊全；獨立實驗頁可先試用範例資料。','Check the connected market, timeframe and required data. In the lab you can try the sample data first.')
  return t('请检查脚本是否复制完整、运行方式是否匹配。复杂脚本可尝试 Resin 历史模式；部分 Pine 语法仍不支持。','請檢查腳本是否複製完整、運行方式是否匹配。複雜腳本可嘗試 Resin 歷史模式；部分 Pine 語法仍不支援。','Check that the whole script was copied and that the run mode matches it. Try Resin historical mode for complex scripts; some Pine syntax is not supported.')
 }
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
@@ -52,7 +92,7 @@ function preview(points){
 export function pineReportSummary(result){
  const box=el('div','pine-result-summary'),success=result.execution==='passed'
  box.append(el('h3','',success?t('脚本运行成功','腳本運行成功','Script ran successfully'):t('脚本尚未成功运行','腳本尚未成功運行','Script did not run successfully')))
- if(!success){box.append(el('p','pine-help',pineErrorHelp(result.error)));return box}
+ if(!success){box.append(el('p','pine-help',pineErrorHelp(result.error,result.execution,result.stage)));return box}
  const grid=el('div','pine-result-grid'),metric=(label,value)=>{const m=el('div','pine-result-metric');m.append(el('span','',label),el('strong','',value));grid.append(m)}
  if(Number.isFinite(result.data?.rows))metric(t('已计算 K 线','已計算 K 線','Candles evaluated'),number(result.data.rows))
  if(result.strategy){

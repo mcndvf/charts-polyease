@@ -3,7 +3,7 @@
 // fills only at the next observed open, never on the signal bar.
 import {evaluateMitIndicator} from './mit-runtime.mjs'
 import {parse} from '@opus-aether-ai/pine-transpiler'
-import {assertExactAst} from './mit-syntax.mjs'
+import {assertExactAst,canonicalPineVersion} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
 const fail=x=>{throw Error(x)}
 const num=(x,max,zero=false)=>{const n=Number(x);if(!Number.isFinite(n)||n>max||(zero?n<0:n<=0))fail('Invalid strategy configuration');return n}
@@ -11,7 +11,7 @@ const named=(n,k)=>n?.type==='AssignmentExpression'&&n.operator==='='&&n.left?.n
 const val=n=>n?.type==='Literal'?n.value:fail('Literal required')
 export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tickSize,advanced=false,libraries=[],contexts=[],symbol}={}){
  if(typeof source!=='string'||source.length>16384||!Number.isSafeInteger(interval)||interval<=0||candles.some((r,i)=>r.openTime+interval>now||r.low<=0||i&&r.openTime!==candles[i-1].openTime+interval))fail('Strategies require continuous positive elapsed candles')
- const {code,imports}=splitPineImports(source.trimStart())
+ const {code,imports}=splitPineImports(canonicalPineVersion(source).trimStart())
  if(!advanced&&imports.length)fail('Library imports require advanced strategy mode')
  const lines=code.split('\n'),v=/^\/\/@version=(5|6)[ \t]*$/.exec(lines.shift())
  if(!v||lines.some(l=>/^\s*\/\/\s*@version\b/.test(l)))fail('Pine v5/v6 required')

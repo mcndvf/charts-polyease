@@ -21,6 +21,7 @@ if(typeof DedicatedWorkerGlobalScope!=='undefined'&&globalThis instanceof Dedica
  }
  globalThis.addEventListener('message',async({data,ports:[port]})=>{
   if(!port)return
+  port.postMessage({type:'loaded'})
   try{const result=await runMitIndicator(data,()=>port.postMessage({type:'parsed'}));port.postMessage({type:'result',result})}
   finally{port.close()}
  },{once:true})

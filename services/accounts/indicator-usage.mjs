@@ -2,7 +2,9 @@ import {isLocale} from '../../public/i18n/locales.mjs'
 import {indicatorDefinitions} from '../../public/indicators.mjs'
 import {growthContext} from './growth.mjs'
 const modes=new Set(['indicator','strategy','advanced-strategy','alert-replay','resin-history','resin-observed','resin-live','resin-tick'])
-const errors=new Set(['none','timeout','worker','unsupported','syntax','data','runtime'])
+// version, mode, no_output and timeout_load split causes that were formerly
+// counted as runtime or timeout; older clients still send the original set.
+const errors=new Set(['none','timeout','timeout_load','worker','unsupported','syntax','version','mode','no_output','data','runtime'])
 const events=new Set(['open','import','add','save','remove','attempt','success','failure','rendered','use','visit'])
 const fields=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k))
 export function validUsage(body){
