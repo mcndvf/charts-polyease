@@ -423,7 +423,6 @@ export function mountAccountHub(deps){
    out.push([t('操作'),t('撤销挂单')+' '+s.count+' · '+s.coins.join(', ')])
   }
   if(s.collateral&&s.kind!=='cancel')out.push([t('保证金币种'),s.collateral])
-  if(s.builder)out.push([t('构建者费用'),(s.builder.f/10)+' bp ('+(s.builder.f/1000)+'%) · '+short(s.builder.b)])
   return out
  }
  // After a successful send: say what the exchange reported, then refresh quickly until the account reflects it.
