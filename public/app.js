@@ -843,7 +843,7 @@ function describe(i) {
   if(pane.chart.type==='heikin')lines.unshift(uiText('Heikin Ashi 合成显示 · ')+(pane.chart.haIndicators==='displayed'?uiText('显示指标默认使用 HA 合成 OHLC，可逐实例选择原始数据'):pane.chart.haIndicators==='raw'?uiText('显示指标默认使用原始 OHLC，可逐实例选择合成数据'):uiText('指标暂隐藏'))+uiText(' · 下列详情、研究、提醒使用原始真实K线 · 以当前可用窗口首根为递归种子。'))
   if(pane.chart.scale==='indexed100')lines.unshift(uiText('Indexed100 基准价格 ')+(pane.chart.indexBase??uiText('待设定'))+uiText(' = 100 · 原始价格和指数同时显示于数据窗口；绘图按真实价格保存'))
   if(mounted.hoverData)lines.push(...mounted.hoverData)
-  for(const report of mounted.pineReports??[])lines.push('Pine '+report.name+' · '+(report.auto?uiText('自动更新')+(report.input.forming?uiText('（形成中）'):''):uiText('冻结已结束数据'))+' '+report.input.count+uiText(' 根 · ')+utc(report.input.last)+' · '+report.result.execution+uiText(' · 外部数值/成交对照未验证'))
+  for(const report of mounted.pineReports??[])lines.push('Pine '+report.name+' · '+(report.auto?uiText('自动更新')+(report.input.forming?uiText('（形成中）'):''):uiText('冻结已结束数据'))+' '+report.input.count+uiText(' 根 · ')+utc(report.input.last)+' · '+report.result.execution+(report.result.historicalLookahead?' · '+pineText('历史未来数据风险，不可用于交易信号','歷史未來資料風險，不可用於交易訊號','Historical lookahead bias; not a trading signal'):'')+uiText(' · 外部数值/成交对照未验证'))
   for(const [name,error] of mounted.pineErrors??[])lines.push('Pine '+name+' · '+error)
   if(groupComparison(pane))lines.push(uiText('比较基准')+' · '+(mounted.comparisonBase?utc(mounted.comparisonBase.timestamp):uiText('无共同已观察基准'))+' · '+uiText(pane.comparisonView.basis==='fixed'?'固定基准':'可见区间'))
   for(const c of mounted.comparisons??[]){
@@ -2570,7 +2570,7 @@ function pineSpecs(pane,setting){
  if(!['indicator','advanced-strategy','resin-history'].includes(setting.mode)||!/request\s*\.\s*security/.test(setting.source))return []
  const key=JSON.stringify([pane.coin,paneInterval(pane),setting.source,known.size]),cached=pineContextCache.get(setting)
  if(cached?.key===key)return cached.specs
- const specs=pineContextSpecs(setting.source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history'})
+ const specs=pineContextSpecs(setting.source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'})
  pineContextCache.set(setting,{key,specs});return specs
 }
 function pineFeedSpecs(targets=null){
@@ -2748,7 +2748,7 @@ async function runPanePine(m,pane,setting,manual){
  else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[],result.precision);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
  pineUsage(setting,'success',usage);pineUsage(setting,'use',{...usage,once:true});if(report.paneId)pineUsage(setting,'rendered',usage)
  m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
- if(manual)notice(uiText('Pine 执行通过 · ')+execution.input.count+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
+ if(manual)notice((result.realtimeTickOption?pineText('仅历史回测，不复现实时逐笔交易。','僅歷史回測，不重現即時逐筆交易。','Historical backtest only; realtime tick trades are not reproduced.')+' · ':'')+(result.historicalLookahead?pineText('警告：历史计算可能使用未来数据，不可作为交易信号。','警告：歷史計算可能使用未來資料，不可作為交易訊號。','Warning: historical calculation may use future data; not a trading signal.')+' · ':'')+uiText('Pine 执行通过 · ')+execution.input.count+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
 }
 $('pine-workspace').textContent=pineText('Pine 自定义指标','Pine 自訂指標','Pine scripts')
 $('pine-workspace').title=pineText('自定义指标、策略与历史提醒脚本','自訂指標、策略與歷史提醒腳本','Custom indicators, strategies and historical alerts')

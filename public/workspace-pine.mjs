@@ -11,7 +11,7 @@ export function validPineSetting(s){
  (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&(!['resin-live','resin-tick'].includes(s.mode)||s.input==='raw')&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
-const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D'}
+const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W'}
 export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],libraries=[]}){
  const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
  const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-2000)
@@ -32,7 +32,7 @@ export function alignPinePlots(rows,plots){
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
  const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],includeForming:setting.mode==='indicator'&&!!setting.auto})
- const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode}))
+ const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots,precision){

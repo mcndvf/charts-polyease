@@ -25,7 +25,37 @@ export function patchDrawings(source){
 `+source.slice(end)
  const registry='const handles = new WeakSet<object>();'
  if(source.split(registry).length!==2)throw Error('Pinned drawing registry mismatch')
- source=source.replace(registry,registry+'\nconst peHandlesByState = new WeakMap<object,DrawingHandle>();')
+ source=source.replace(registry,registry+`
+const peHandlesByState = new WeakMap<object,DrawingHandle>();
+// Preserve the original log and deletion/rollback semantics. Only index
+// active records, avoiding a full historical-log scan per new drawing.
+const peActiveByLog=new WeakMap<DrawingRecord[],Map<string,Map<object,DrawingRecord>>>();
+const peOwnerByState=new WeakMap<object,{log:DrawingRecord[],kind:string}>();
+function peActive(log:DrawingRecord[],kind:string):Map<object,DrawingRecord>{
+ let kinds=peActiveByLog.get(log);
+ if(!kinds){
+  kinds=new Map();
+  for(const r of log){
+   peOwnerByState.set(r.state,{log,kind:r.kind});
+   if(r.state.deleted===1)continue;
+   let set=kinds.get(r.kind);if(!set){set=new Map();kinds.set(r.kind,set);}
+   set.set(r.state,r);
+  }
+  peActiveByLog.set(log,kinds);
+ }
+ let set=kinds.get(kind);if(!set){set=new Map();kinds.set(kind,set);}
+ return set;
+}
+`)
+ const rollback='  log.length = journalLogMark;'
+ const deleted='  h.state[field] = value;'
+ if(source.split(rollback).length!==2||source.split(deleted).length!==2)throw Error('Pinned active drawing index mismatch')
+ source=source.replace(rollback,rollback+'\n  peActiveByLog.delete(log);').replace(deleted,deleted+`
+  if(field==="deleted"&&value===1){
+    const owner=peOwnerByState.get(h.state);
+    if(owner)peActiveByLog.get(owner.log)?.get(owner.kind)?.delete(h.state);
+  }
+`)
  const register='  handles.add(h);'
  if(source.split(register).length!==2)throw Error('Pinned drawing handle mismatch')
  source=source.replace(register,register+'\n  peHandlesByState.set(h.state,h);')
@@ -33,8 +63,13 @@ export function patchDrawings(source){
  return source.replace(a,a+`
     const limit=(globalThis as any).__peDrawingLimits?.[kind];
     if(limit!==undefined){
-      const active=currentSink.drawingLog.filter(d=>d.kind===kind&&d.state.deleted!==1);
-      for(let i=0;i<active.length-limit;i++)writeField({state:active[i]!.state} as DrawingHandle,"deleted",1);
+      const log=currentSink.drawingLog,record=log[log.length-1]!;
+      const active=peActive(log,kind);
+      peOwnerByState.set(h.state,{log,kind});active.set(h.state,record);
+      while(active.size>limit){
+        const first=active.values().next().value!;
+        writeField({state:first.state} as DrawingHandle,"deleted",1);
+      }
     }`)+`
 export function drawingAll(kind:string):DrawingHandle[]{
  if(!currentSink)return [];

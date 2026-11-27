@@ -112,6 +112,9 @@ export function pineReportSummary(result){
  const box=el('div','pine-result-summary'),success=result.execution==='passed'
  box.append(el('h3','',success?t('脚本运行成功','腳本運行成功','Script ran successfully'):t('脚本尚未成功运行','腳本尚未成功運行','Script did not run successfully')))
  if(!success){box.append(el('p','pine-help',pineErrorHelp(result.error,result.execution,result.stage)));return box}
+ if(result.historicalLookahead)box.append(el('p','pine-help',t('警告：此历史脚本使用 lookahead_on，可能提前读取高周期数据并重绘。结果不能用于真实提醒、交易信号或评价无未来数据的回测收益。','警告：此歷史程式使用 lookahead_on，可能提前讀取高週期資料並重繪。結果不能用於真實提醒、交易訊號或評估無未來資料的回測收益。','Warning: historical lookahead_on may read future higher-timeframe data and repaint. Do not use the result for real alerts, trading signals or causal backtest performance.')))
+ if(result.heikinAshiHistory)box.append(el('p','pine-help',t('平均 K 线（Heikin Ashi）从所提供的第一根已收盘 K 线开始计算；未包含更早行情或实时合成数据，可能与其他平台的起始数值不同。','平均 K 線（Heikin Ashi）從所提供的第一根已收盤 K 線開始計算；未包含更早行情或即時合成資料，可能與其他平台的起始數值不同。','Heikin Ashi is seeded from the first supplied closed candle; earlier vendor history and realtime synthetic candles are not included.')))
+ if(result.realtimeTickOption)box.append(el('p','pine-help',t('此策略的 calc_on_every_tick 仅影响实时行情。本报告基于已收盘历史 K 线，不复现实时逐笔成交或收益。','此策略的 calc_on_every_tick 僅影響即時行情。本報告基於已收盤歷史 K 線，不重現即時逐筆成交或收益。','calc_on_every_tick applies to realtime bars only. This report uses closed historical candles and does not reproduce realtime tick trades or returns.')))
  const grid=el('div','pine-result-grid'),metric=(label,value)=>{const m=el('div','pine-result-metric');m.append(el('span','',label),el('strong','',value));grid.append(m)}
  if(Number.isFinite(result.data?.rows))metric(t('已计算 K 线','已計算 K 線','Candles evaluated'),number(result.data.rows))
  if(result.strategy){

@@ -5,7 +5,7 @@ const color=x=>typeof x==='string'&&/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(x)?x:
 export function resinChartResult(result){
  if(result.execution!=='passed'||result.compatibility!=='resin_historical_execution_only')return result
  const viz=result.visuals??{},plots=[],drawings=[],fills=[],warnings=new Set(),index=new Map()
- const interval={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000}[result.data?.timeframe]
+ const interval={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000,'1W':604800000}[result.data?.timeframe]
  const times=result.plots?.[0]?.points?.map(p=>p.timestamp)??(Number.isSafeInteger(result.data?.firstOpen)&&Number.isInteger(result.data?.rows)&&interval?Array.from({length:result.data.rows},(_,i)=>result.data.firstOpen+i*interval):[])
  const sizes={tiny:9,small:10,normal:12,large:15,huge:18,auto:12}
  for(const [i,p] of (viz.plots??[]).entries()){

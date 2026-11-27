@@ -74,7 +74,7 @@ async function run(fixture) {
   const useSample=!!fixture||selectedData()==='sample',source=fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value,runMode=fixture?'indicator':mode.value
   const usageSetting={source,mode:runMode};if(!fixture){pineUsage(usageSetting,'import',{once:true});pineUsage(usageSetting,'attempt')}
   const problem=fixture?null:pineSourceProblem(source,runMode)
-  if(problem){pineUsage(usageSetting,'failure',{error:problem.kind});status.textContent=problem.message;running=false;return}
+  if(problem){pineUsage(usageSetting,'failure',{error:problem.kind});status.textContent=problem.message;output.hidden=true;download.hidden=true;lastReport=null;errorDetails.hidden=false;errorText.textContent=problem.message;overview.replaceChildren(pineReportSummary({execution:'not run',error:problem.message}));byId('parse').textContent=uiText('Not run');byId('execution').textContent=uiText('Not run');byId('numerical').textContent=uiText('Unverified');byId('fills').textContent=uiText('Unverified');byId('alerts').textContent=uiText('Unverified');running=false;return}
   byId('submit').disabled = true
   byId('verify').disabled = true
   byId('verify-extended').disabled = true
@@ -103,7 +103,7 @@ async function run(fixture) {
       }
     }
 
-    const result = await runInWorker({ source, dataset, mode: runMode })
+    const result = await runInWorker({ source, dataset, mode: runMode, ...(runMode==='resin-history'?{historicalLookahead:true}:{}) })
     byId('parse').textContent = uiText(result.parse)
     byId('execution').textContent = uiText(result.execution)
     const checks = fixture && result.execution === 'passed' ? (fixture==='extended'?verifyExtended:verifyFixture)(dataset, result.plots) : []
@@ -125,6 +125,7 @@ async function run(fixture) {
       ]
       if(result.alertReplay){byId('alerts').textContent=result.alertReplay.events.length+(result.observedReplay?' recorded update events; no delivery':uiText(' historical events; no delivery'));lines.push('',JSON.stringify(result.alertReplay,null,2))}
       if(result.observedReplay)lines.push('', 'Recorded update trace (not live delivery):', JSON.stringify(result.observedReplay,null,2))
+      if(result.builtinLibraries?.length)lines.push('',text('内置库','內建函式庫','Built-in libraries')+': '+result.builtinLibraries.map(l=>l.id).join(', '))
       if(result.engine)lines.push('Engine: '+result.engine, ...((result.limitations??[]).map(x=>'• '+x)))
       if(result.visuals)lines.push('', 'Raw visual metadata (not rendered):',JSON.stringify(result.visuals,null,2))
       if(result.strategy){byId('fills').textContent=result.compatibility==='resin_historical_execution_only'?uiText('Unverified'):result.compatibility==='execution_only'?uiText('Advanced execution only; accounting reconciled; fill parity unverified'):uiText(localPineOrigin()?'PineTS simulated fills; external parity unverified':'独立市价策略模拟成交；外部等价未验证');lines.push('',JSON.stringify(result.strategy,null,2));}

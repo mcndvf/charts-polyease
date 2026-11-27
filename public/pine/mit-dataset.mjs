@@ -1,6 +1,7 @@
 import {validPineLibraries} from './libraries.mjs'
-const frames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
-export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false}={}){
+const ordinaryFrames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
+export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false}={}){
+ const frames=allowWeekly?{...ordinaryFrames,'1W':10080}:ordinaryFrames
  if(typeof text!=='string'||text.length>524288||new TextEncoder().encode(text).length>524288)throw Error('OHLCV file exceeds 512 KiB')
  const d=JSON.parse(text);if(d?.updates!==undefined&&!allowObservedUpdates)throw Error('Recorded updates require observed replay mode')
  const {datasetId,source,symbol,timeframe,rows,tickSize,contexts,libraries=[]}=d??{}
@@ -9,6 +10,7 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
  if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>2000)throw Error('Invalid timeframe or row count')
  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid tickSize')
  const interval=frames[timeframe]*60000
+ if(timeframe==='1W'&&rows.some(r=>(r.timestamp-345600000)%interval!==0))throw Error('Weekly candles must open Monday UTC')
  let prev
  const candles=rows.map(r=>{
   const {timestamp,open,high,low,close,volume}=r??{}
@@ -23,7 +25,7 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
   const keys=new Set()
   for(const ctx of contexts){
    if(!ctx||(Object.hasOwn(ctx,'contexts')||Object.hasOwn(ctx,'libraries')))throw Error('Nested external contexts unsupported')
-   const parsed=parseMitDataset(JSON.stringify(ctx)),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
+   const parsed=parseMitDataset(JSON.stringify(ctx),{allowWeekly}),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
    if(keys.has(key)||parsed.identity.symbol===symbol&&(!allowSameSymbolContexts&&frames[parsed.identity.timeframe]*60000>=interval||frames[parsed.identity.timeframe]*60000===interval))throw Error('Duplicate or non-lower same-symbol external context')
    keys.add(key)
    external.push({symbol:parsed.identity.symbol,interval:frames[parsed.identity.timeframe]*60000,candles:parsed.candles,identity:parsed.identity})

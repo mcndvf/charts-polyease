@@ -1,4 +1,10 @@
+import {lowerClockRoutes} from '../services/pine/resin-clock-route.mjs'
+import {expandLowerSeries,lowerExpression} from '../services/pine/resin-lower-expression.mjs'
+import {specializeClockHelpers} from '../services/pine/resin-clock-specialize.mjs'
+import {patchTuplePlanner,patchTupleAnalyzer,patchTupleCodegen} from './resin-tuple-context-patch.mjs'
+import {pruneUnavailableHistoryTails} from './resin-history-reduction-patch.mjs'
 import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from '../public/pine/finite-selector.mjs'
+import {inlineSameClockRequests,uncalledMainFunctions} from '../services/pine/resin-same-clock.mjs'
 import {expandDynamicInheritance} from '../services/pine/resin-dynamic-inherit.mjs'
 import {build} from 'esbuild'
 import {patchDrawings,patchDrawingRT} from './resin-drawings-patch.mjs'
@@ -8,6 +14,69 @@ import {readFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('../',import.meta.url)),check=process.argv.includes('--check'),auditAt=process.argv.indexOf('--audit-output'),auditPath=auditAt<0?null:process.argv[auditAt+1]
 if(auditAt>=0&&(!auditPath?.startsWith('/tmp/')||!auditPath.endsWith('.mjs')||check))throw Error('Audit bundle must be an explicit /tmp/*.mjs path')
+// Keep the Pine version of each linked compilation unit. Linker line ranges
+// identify the original unit; never replace a library's declared version.
+const versionHelper=(prefix)=>'import {peVersionAt} from "'+prefix+'passes/libraries";\n'
+function patchVersionedCodegen(source){
+ const replace=(a,b,count=1)=>{if(source.split(a).length!==count+1)throw Error('Pinned version codegen mismatch: '+a);source=source.replaceAll(a,b)}
+ replace('function lazyBoolOps(program: AnalyzedProgram): boolean {\n  return (program.script.version ?? 1) >= 6;','function lazyBoolOps(program: AnalyzedProgram, line:number): boolean {\n  return peVersionAt(program.script,line) >= 6;')
+ replace('lazyBoolOps(program)','lazyBoolOps(program,expr.line)',3)
+ replace('function boolMayBeNa(program: AnalyzedProgram): boolean {\n  return (program.script.version ?? 1) < 6;','function boolMayBeNa(program: AnalyzedProgram,line:number): boolean {\n  return peVersionAt(program.script,line) < 6;')
+ replace('boolMayBeNa(program)','boolMayBeNa(program,expr.line)')
+ replace('function dynamicForEnd(program: AnalyzedProgram): boolean {\n  return (program.script.version ?? 1) >= 6;','function dynamicForEnd(program: AnalyzedProgram,line:number): boolean {\n  return peVersionAt(program.script,line) >= 6;')
+ replace('endCode: string, program: AnalyzedProgram): string {\n  return dynamicForEnd(program)','endCode: string, program: AnalyzedProgram,line:number): string {\n  return dynamicForEnd(program,line)')
+ replace('endCode, program)})','endCode, program,stmt.line)})',4)
+ replace('resolveCloseAllSlots(expr, program.script.version ?? 1)','resolveCloseAllSlots(expr, peVersionAt(program.script,expr.line))')
+ return versionHelper('./')+source
+}
+function patchVersionedAnalyzer(source){
+ const a='(prog.script.version ?? 1) < 6 &&',b='  if ((prog.script.version ?? 1) >= 6) {'
+ if(source.split(a).length!==2||source.split(b).length!==2)throw Error('Pinned version analyzer mismatch')
+ const arrayAlias='(stmt.typeHint !== null ? arrayUdtElemType(stmt.typeHint, prog) : null) ?? arrayUdtConstructorElemType(stmt.value, prog, scope);'
+ if(source.split(arrayAlias).length!==4)throw Error('Pinned array UDT alias inference mismatch')
+ const ternary='    const trueKind = resolveContainerExprKind(target.trueExpr, prog, scope);'
+ if(source.split(ternary).length!==2)throw Error('Pinned nullable collection inference mismatch')
+ return versionHelper('./')+source.replaceAll(arrayAlias,arrayAlias.slice(0,-1)+' ?? resolveArrayElemUdtType(stmt.value,prog,scope);').replace(a,'peVersionAt(prog.script,expr.line) < 6 &&').replace(b,'  if (peVersionAt(prog.script,stmt.line) >= 6) {').replace(ternary,`    if(target.trueExpr.kind==="NaLiteral")return resolveContainerExprKind(target.falseExpr,prog,scope);
+    if(target.falseExpr.kind==="NaLiteral")return resolveContainerExprKind(target.trueExpr,prog,scope);
+`+ternary)
+}
+const mixedLibraryVersions={name:'resin-mixed-library-versions',setup(b){
+ b.onLoad({filter:/\/transpiler\/passes\/libraries\.ts$/},async({path})=>{
+  if(!path.includes('/@nullarch/resin/'))return
+  let source=await readFile(path,'utf8')
+  const anchor='  const mainV6 = (script.version ?? 1) >= 6;'
+  const gate='    if ((lib.version ?? 1) >= 6 !== mainV6) {'
+  const result='return { script: { ...script, body: dropUnreached(merged, new Set(libraryBody)) }, errors, missing, linked };'
+  if([anchor,gate,result].some(a=>source.split(a).length!==2))throw Error('Pinned mixed library linker mismatch')
+  source=source.replace(anchor,`  // Mixed versions are limited to v5 numerical/visual libraries in a v6
+  // script. Cross-context execution has separate clock semantics and is not
+  // enabled here. All version-sensitive compiler paths use the unit's line.
+  const hasRequest=(n:any):boolean=>{
+    if(!n||typeof n!=="object")return false;
+    if(n.kind==="CallExpr"&&n.callee?.kind==="DotAccess"&&n.callee.obj?.kind==="Identifier"&&n.callee.obj.name==="request")return true;
+    return Object.values(n).some(v=>Array.isArray(v)?v.some(hasRequest):hasRequest(v));
+  };
+  const mixedSupported=script.version===6&&!hasRequest(script.body)&&order.every(l=>!hasRequest(l.body));
+  const versions=Object.fromEntries(order.map(l=>[MAX_LIBRARIES-linked.indexOf(l.path),l.version??1]));
+`+anchor).replace(gate,'    if ((lib.version ?? 1) >= 6 !== mainV6 && !(mixedSupported&&lib.version===5)) {')
+  source=source.replace(result,'return { script: { ...script, body: dropUnreached(merged, new Set(libraryBody)), peLibraryVersions:versions } as Script, errors, missing, linked };')
+  source+='\nexport function peVersionAt(script:Script,line:number):number{return (line<0?(script as any).peLibraryVersions?.[Math.ceil(-line/LINE_SPAN)]:undefined)??script.version??1;}\n'
+  return {contents:source,loader:'ts'}
+ })
+ b.onLoad({filter:/\/transpiler\/analyzer\/arg-dup\.ts$/},async({path})=>{
+  if(!path.includes('/@nullarch/resin/'))return
+  const source=await readFile(path,'utf8'),a='(prog.script.version ?? 1) < 6'
+  if(source.split(a).length!==2)throw Error('Pinned version arg mismatch')
+  return {contents:versionHelper('../')+source.replace(a,'peVersionAt(prog.script,call.line) < 6'),loader:'ts'}
+ })
+ b.onLoad({filter:/\/transpiler\/builtins\/check\.ts$/},async({path})=>{
+  if(!path.includes('/@nullarch/resin/'))return
+  const source=await readFile(path,'utf8'),a='  const v6 = script.version === 6;',z='if (!v6 && removedInV6(name, kw))'
+  if(source.split(a).length!==2||source.split(z).length!==2)throw Error('Pinned version signatures mismatch')
+  return {contents:versionHelper('../')+source.replace(a,'').replace(z,'if (peVersionAt(script,line)<6 && removedInV6(name, kw))'),loader:'ts'}
+ })
+}}
+const tuplePlanner={name:'resin-tuple-context-plan',setup(b){b.onLoad({filter:/\/analyzer\/security-script\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchTuplePlanner(await readFile(path,'utf8')),loader:'ts'}})}}
 const strictTimezones={name:'resin-guest-timezone-boundary',setup(b){b.onLoad({filter:/\/runtime\/datetime\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),needle='  if (fmt === null) return ms;';if(source.split(needle).length!==2)throw Error('Pinned Resin timezone patch no longer matches');return {contents:source.replace(needle,'  if (fmt === null) throw new Error(\"Unsupported timezone in Resin guest: \" + timezone);'),loader:'ts'}})}}
 // The pinned upstream discards alert arguments. Emit them at the actual AST
 // call site, including inside UDF/method/conditional statements. No text rewriting
@@ -34,6 +103,24 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   }
 `;
   source=source.replace(expr,code+expr)
+  const enumString='    if (builtinName === "tostring" && (expr.kwargs.length > 0 || program.tostringIntArgCalls.has(expr))) {'
+  if(source.split(enumString).length!==2)throw Error('Pinned enum string codegen mismatch')
+  source=source.replace(enumString,`    if(builtinName==="tostring"&&(program as any).peEnumStringCalls?.has(expr)){
+      const a=expr.args[0]??expr.kwargs.find(k=>k.name==="value")?.value;
+      return \`$.peEnumTitle(\${genExpr(a!,program,funcCtx,secCtx)},\${JSON.stringify((program as any).peEnumStringCalls.get(expr))})\`;
+    }
+`+enumString)
+  const limitVerify='  // strategy(commission_type=, commission_value=):'
+  if(source.split(limitVerify).length!==2)throw Error('Pinned limit verify codegen mismatch')
+  source=source.replace(limitVerify,`  if(program.isStrategy){
+    const declaration=program.script.body.find(s=>s.kind==="ExprStmt"&&s.expr.kind==="CallExpr"&&s.expr.callee.kind==="Identifier"&&s.expr.callee.name==="strategy");
+    if(declaration?.kind==="ExprStmt"&&declaration.expr.kind==="CallExpr"){
+      const v=declaration.expr.kwargs.find(k=>k.name==="backtest_fill_limits_assumption")?.value;
+      if(v?.kind==="NumberLiteral"&&Number.isSafeInteger(v.value)&&v.value>=0&&v.value<=1000000)
+        lines.push(\`$.strategy.peVerifyExitTicks = \${v.value};\`);
+    }
+  }
+`+limitVerify)
   const varip='  // From v6 on, strategy.exit() weighs both levels'
   if(source.split(varip).length!==2)throw Error('Pinned Resin varip patch mismatch')
   source=source.replace(varip,'  if (!program.isStrategy && (program.varipSlots.length || program.varipFnVarSlots.length)) lines.push(`$.setIntrabarSlots([${program.varipSlots.join(", ")}], [${program.varipFnVarSlots.join(", ")}]);`);\n'+varip)
@@ -70,19 +157,64 @@ const alertCodegen={name:'resin-historical-alert-calls',setup(b){
   source=source.slice(0,confirmedAt)+source.slice(confirmedAt).replace(confirmedHtf,confirmedHtf+`
     if(securityExprCall.lookahead){
       const e=expr.args[2];
-      if(e?.kind!=="IndexAccess"||e.obj.kind!=="Identifier"||!["open","high","low","close","volume"].includes(e.obj.name)||e.index.kind!=="NumberLiteral"||!Number.isSafeInteger(e.index.value)||e.index.value<1||e.index.value>2000||secCtx!==null)throw Error("Unsupported confirmed HTF expression");
-      return \`$.peConfirmedHtf(\${securityExprCall.slot},\${JSON.stringify(e.obj.name)},\${e.index.value},\${securityExprCall.gaps})\`;
+      const prior=e?.kind==="IndexAccess"&&e.obj.kind==="Identifier"&&["open","high","low","close","volume"].includes(e.obj.name)&&e.index.kind==="NumberLiteral"&&Number.isSafeInteger(e.index.value)&&e.index.value>=1&&e.index.value<=2000;
+      if(prior){if(secCtx!==null)throw Error("Unsupported confirmed HTF expression");
+      return \`$.peConfirmedHtf(\${securityExprCall.slot},\${JSON.stringify(e.obj.name)},\${e.index.value},\${securityExprCall.gaps})\`; }
     }`)
   const lower='    if (builtinName === "request.security_lower_tf") {'
   const tuple='    const reads = names.map((n, i) => `${n} = [${elemCodes[i]}]`);'
   if(source.split(lower).length!==2||source.split(tuple).length!==2)throw Error('Pinned lower timeframe patch mismatch')
   source=source.replace(lower,lower+'\n      const field=expr.args[2]; if(secCtx!==null||!field)throw new Error("Unsupported lower expression"); return `$.peLower(${genExpr(expr.args[0]!,program,funcCtx)},${genExpr(expr.args[1]!,program,funcCtx)},${JSON.stringify(field)})`;')
   source=source.replace(tuple,'    const call=stmt.value as any; const reads=names.map((n,i)=>{const field=securityLowerTfTupleElems[i];if(!field)throw new Error("Unsupported lower tuple expression");return `${n} = $.peLower(${genExpr(call.args[0],program,funcCtx)},${genExpr(call.args[1],program,funcCtx)},${JSON.stringify(field)})`;});')
-  return {contents:source,loader:'ts'}
+  return {contents:patchTupleCodegen(patchVersionedCodegen(source)),loader:'ts'}
  })
 }}
-const lowerSurface={name:'resin-exact-lower-feed',setup(b){b.onLoad({filter:/\/transpiler\/surface\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='name: "request.security_lower_tf",\n    use: "call",\n    tier: "stub",';if(source.split(a).length!==2)throw Error('Pinned lower surface patch mismatch');return {contents:source.replace(a,a.replace('"stub"','"approximated"')),loader:'ts'}})}}
-const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({filter:/\/analyzer\/call-expr\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),needle='ch.kind === "StringLiteral" && ch.value !== "" ? ch.value : "★"';if(source.split(needle).length!==2)throw Error('Pinned Resin char patch mismatch');const extra={
+const lowerSurface={name:'resin-exact-lower-feed',setup(b){b.onLoad({filter:/\/transpiler\/surface\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=await readFile(path,'utf8'),a='name: "request.security_lower_tf",\n    use: "call",\n    tier: "stub",';if(source.split(a).length!==2)throw Error('Pinned lower surface patch mismatch');const anchor='  const reportIgnoredStrategyParams = (kwargs:';
+ if(source.split(anchor).length!==2)throw Error('Pinned strategy option surface mismatch');
+ const proof=`  // Permit actual take-profit verification only for market-entry,
+  // ordinary historical strategies, not entry limit/stop orders or
+  // ambiguous combined intrabar execution modes.
+  const unsupportedVerifiedExit=(n:any):boolean=>{
+    if(!n||typeof n!=="object")return false;
+    if(n.kind==="CallExpr"){
+      const name=dottedName(n.callee);
+      if(name==="strategy.entry"||name==="strategy.order"){
+        if(n.args.length>3||n.kwargs.some((k:any)=>["limit","stop"].includes(k.name)))return true;
+      }else if(name==="strategy"){
+        if(n.args.length>6||n.kwargs.some((k:any)=>(["calc_on_order_fills","use_bar_magnifier"].includes(k.name)&&!(k.value.kind==="BoolLiteral"&&k.value.value===false)||k.name==="calc_on_every_tick"&&k.value.kind!=="BoolLiteral")))return true;
+      }else if(name==="strategy.exit"){
+        if(n.args.length>8||n.kwargs.some((k:any)=>["trail_price","trail_points","trail_offset"].includes(k.name)))return true;
+      }
+    }
+    return Object.values(n).some(v=>Array.isArray(v)?v.some(unsupportedVerifiedExit):unsupportedVerifiedExit(v));
+  };
+  const mayPlaceLimit=(n:any):boolean=>{
+    if(!n||typeof n!=="object")return false;
+    if(n.kind==="CallExpr"){
+      const name=dottedName(n.callee);
+      if((name==="strategy.entry"||name==="strategy.order")&&(n.args.length>3||n.kwargs.some((k:any)=>k.name==="limit")))return true;
+      if(name==="strategy.exit"&&(n.args.length>4||n.kwargs.some((k:any)=>k.name==="limit"||k.name==="profit")))return true;
+    }
+    return Object.values(n).some(v=>Array.isArray(v)?v.some(mayPlaceLimit):mayPlaceLimit(v));
+  };
+  const hasLimit=mayPlaceLimit(script.body),verifiedExits=!unsupportedVerifiedExit(script.body);
+`;
+ const option='      if (literal === implemented) continue;';
+ if(source.split(option).length!==2)throw Error('Pinned limit assumption warning mismatch');
+ const surfaceVisit='      if (entry !== undefined && name !== null) report(entry, name, n.line ?? 0);'
+ const visitRoot='  visit(script.body, false);'
+ if(source.split(surfaceVisit).length!==3||source.split(visitRoot).length!==2)throw Error('Pinned uncalled request surface mismatch')
+ // Keep signature/type/ordinary analyzer validation. Only suppress degraded
+ // ticker and security diagnostics in functions proven never to execute.
+ const dead=`  const uncalled=(${uncalledMainFunctions.toString()})(script);
+  const inactive=new Set<any>();
+  const mark=(n:any)=>{if(!n||typeof n!=="object")return;if(n.kind==="CallExpr"&&dottedName(n.callee)==="request.security"&&n.args[2]?.kind!=="TupleExpr"){
+    const m=(x:any)=>{if(!x||typeof x!=="object")return;inactive.add(x);for(const v of Object.values(x))if(Array.isArray(v))v.forEach(m);else m(v);};m(n);return;
+  }for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mark);else mark(v);};
+  for(const f of script.body)if(f.kind==="FuncDecl"&&f.line>=0&&uncalled.has(f.name))mark(f);
+`
+ return {contents:source.replace(a,a.replace('"stub"','"approximated"')).replace(anchor,dead+proof+anchor).replace(surfaceVisit,'      if (entry !== undefined && name !== null && !(inactive.has(n)&&(name==="request.security"||name.startsWith("ticker.")))) report(entry, name, n.line ?? 0);').replace(option,option+'\n      if(param==="backtest_fill_limits_assumption"&&(!hasLimit||verifiedExits)&&v.kind==="NumberLiteral"&&typeof v.value==="number"&&Number.isSafeInteger(v.value)&&v.value>=0&&v.value<=1000000)continue;'),loader:'ts'}})}}
+const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({filter:/\/analyzer\/call-expr\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;const source=patchTupleAnalyzer(await readFile(path,'utf8')),needle='ch.kind === "StringLiteral" && ch.value !== "" ? ch.value : "★"';if(source.split(needle).length!==2)throw Error('Pinned Resin char patch mismatch');const extra={
  'polyline.new':['points','curved','closed','xloc','line_color','fill_color','line_style','line_width'],
  'linefill.new':['line1','line2','color'],
  'table.merge_cells':['table_id','start_column','start_row','end_column','end_row'],
@@ -90,7 +222,145 @@ const explicitEmptyChar={name:'resin-explicit-empty-char',setup(b){b.onLoad({fil
  };for(const k of ['bgcolor','border_color','border_width','position','frame_color','frame_width'])extra['table.set_'+k]=['table_id',k];for(const k of ['text','bgcolor','text_color','text_size','text_halign','text_valign','width','height','tooltip','text_font_family'])extra['table.cell_set_'+k]=['table_id','column','row',k];
  const anchor='export const DRAWING_STATE_PARAM_NAMES: Readonly<Record<string, readonly string[]>> = {'
  if(source.split(anchor).length!==2)throw Error('Pinned drawing signatures mismatch')
- return {contents:source.replace(needle,'ch.kind === "StringLiteral" ? ch.value : "★"').replace(anchor,anchor+'\n  ...'+JSON.stringify(extra)+','),loader:'ts'}})}}
+ const localHistory='callee.name === "max_bars_back" && scope.kind === "udf-body" && prog.stmtCalls.has(expr);'
+ if(source.split(localHistory).length!==2)throw Error('Pinned local history declaration mismatch')
+ const strCall='    analyzeStrCall(expr, method, prog, scope);'
+ if(source.split(strCall).length!==2)throw Error('Pinned enum string analysis mismatch')
+ const enumString=`    if(method==="tostring"){
+      const a=expr.args[0]??expr.kwargs.find(k=>k.name==="value")?.value;
+      const enumType=(n:any):string|undefined=>{
+        if(!n)return undefined;
+        if(n.kind==="DotAccess"&&n.obj?.kind==="Identifier"&&prog.enumTypes.get(n.obj.name)?.members.includes(n.attr))return n.obj.name;
+        if(n.kind==="CallExpr"&&n.callee?.kind==="DotAccess"&&n.callee.obj?.name==="input"&&n.callee.attr==="enum")return enumType(n.args[0]??n.kwargs.find((k:any)=>k.name==="defval")?.value);
+        return resolveEnumExprType(n,prog,scope);
+      };
+      const ty=enumType(a),info=ty===undefined?undefined:prog.enumTypes.get(ty);
+      if(info){((prog as any).peEnumStringCalls??=new Map()).set(expr,[...info.titles].map(([name,title])=>[ty+"."+name,title]));}
+    }
+`;
+ const inputSource='  source: ["defval", "title"],';if(source.split(inputSource).length!==2)throw Error('Pinned input.source signature mismatch');
+ return {contents:versionHelper('../')+source.replace('(prog.script.version ?? 1) >= 6) return undefined','peVersionAt(prog.script,value.line) >= 6) return undefined').replace('resolveCloseAllSlots(expr, prog.script.version ?? 1)','resolveCloseAllSlots(expr, peVersionAt(prog.script,expr.line))').replace(localHistory,'callee.name === "max_bars_back" && prog.stmtCalls.has(expr);').replace(strCall,strCall+'\n'+enumString).replaceAll('["defval", "title", "minval", "maxval", "step", "tooltip"]','["defval", "title", "minval", "maxval", "step", "tooltip", "inline", "group"]').replace(inputSource,'  source: ["defval", "title", "tooltip", "inline", "group"],').replace(needle,'ch.kind === "StringLiteral" ? ch.value : "★"').replace(anchor,anchor+'\n  ...'+JSON.stringify(extra)+','),loader:'ts'}})}}
+// Exact TradingView keyword bindings for existing numerical implementations.
+const taNamedArguments={name:'resin-ta-named-arguments',setup(b){b.onLoad({filter:/\/analyzer\/ta\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ let source=await readFile(path,'utf8')
+ const signatures={hma:['source','length'],linreg:['source','length','offset'],mom:['source','length'],roc:['source','length'],dev:['source','length'],variance:['source','length','biased'],bbw:['series','length','mult']}
+ for(const [name,keys] of Object.entries(signatures)){
+  const re=new RegExp('^(  '+name+': \u007b[^\n]+?)( \u007d,)$','m'),m=re.exec(source)
+  if(!m||m[1].includes('kwargParamNames'))throw Error('Pinned TA named argument mismatch: '+name)
+  source=source.replace(m[0],m[1]+', kwargParamNames: '+JSON.stringify(keys)+m[2])
+ }
+ return {contents:source,loader:'ts'}
+})}}
+// 'simple' and 'series' are qualifiers, but also legal names in an
+// explicitly delimited exported/user function declaration.
+function patchContextualFunctionNames(source){
+ const needle='    if (this.check("IDENTIFIER") && this.isFuncDecl()) {'
+ if(source.split(needle).length!==2)throw Error('Pinned contextual function parser mismatch')
+ return source.replace(needle,`    if ((this.check("SIMPLE")||this.check("SERIES")) && this.peek(1).type==="LPAREN" && this.isBalancedParenThenFatArrowFrom(1)) {
+      const nameTok=this.advance();
+      const {params,body}=this.parseParamsAndBody();
+      return {kind:"FuncDecl",name:nameTok.value,params,body,line:nameTok.line,col:nameTok.col};
+    }
+`+needle)
+}
+
+// Public Pine source exports sometimes insert whitespace before @version.
+const spacedVersionDirective={name:'resin-spaced-version-directive',setup(b){b.onLoad({filter:/\/transpiler\/lexer\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ let source=await readFile(path,'utf8')
+ const indent='    const firstWord = /^[A-Za-z_][A-Za-z0-9_]*/.exec(stripped)?.[0] ?? "";'
+ if(source.split(indent).length!==2)throw Error('Pinned comma dedent mismatch')
+ source=source.replace(indent,`    // A comma between statements may continue the same block; it must not
+    // swallow the end of an indented block. Delimited lists are unaffected.
+    if(this.lineContinuation&&this.parenDepth===0&&this.bracketDepth===0&&this.tokens.at(-1)?.type==="COMMA"){
+      const [width]=this.measureIndent(line);
+      if(width<this.indentStack[this.indentStack.length-1]!){
+        const comma=this.tokens.pop()!;
+        this.tokens.push({type:"NEWLINE",value:"\\n",line:comma.line,col:comma.col});
+        this.lineContinuation=false;
+      }
+    }
+`+indent)
+ const needle='    if (stripped.startsWith("//@")) {'
+ if(source.split(needle).length!==2)throw Error('Pinned version directive lexer mismatch')
+ return {contents:source.replace(needle,`    if (/^\\/\\/[ \\t]+@version\\s*=\\s*\\d+\\s*$/.test(stripped)) {
+      this.tokens.push({type:"ANNOTATION",value:stripped.replace(/^\\/\\/[ \\t]+@/,"//@"),line:this.line,col:1});
+      return;
+    }
+`+needle),loader:'ts'}
+})}}
+const enumOverloadTypes={name:'resin-enum-overload-type',setup(b){b.onLoad({filter:/\/analyzer\/func-overloads\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ const source=await readFile(path,'utf8'),needle='        case "input":\n          return INPUT_TYPES[method] ?? null;'
+ if(source.split(needle).length!==2)throw Error('Pinned enum overload inference mismatch')
+ const methodStart='  const funcDecls = new Map<string, FuncDecl[]>();'
+ const methodWalk='        if (expr.callee.kind === "Identifier" && overloadSets.has(expr.callee.name)) resolveCall(expr, scope);'
+ const insertBefore='  const typeOfCall = (call: CallExpr, scope: TyScope): Ty => {'
+ if([methodStart,methodWalk,insertBefore].some(a=>source.split(a).length!==2))throw Error('Pinned linked method overload mismatch')
+ const lowerMethods=`  // Lower only linked-library methods that have overlapping signatures
+  // on the same receiver. Reuse the typed ordinary overload pass; no
+  // dynamic method-name guess or change to library calculations.
+  const groups=new Map<string,MethodDecl[]>(),ordinary=new Set<string>(),lowered=new Map<string,string>();
+  for(const s of script.body){
+    if(s.kind==="FuncDecl")ordinary.add(s.name);
+    if(s.kind==="MethodDecl"){const g=groups.get(s.name)??[];g.push(s);groups.set(s.name,g);}
+  }
+  for(const [name,g] of groups){
+    if(g.some(m=>m.line>=0||!m.params[0]?.typeHint)||Object.keys(BUILTIN_SIGNATURES).some(k=>k.endsWith("."+name)))continue;
+    if(!g.some((m,i)=>g.slice(i+1).some(n=>normType(m.params[0]!.typeHint)===normType(n.params[0]!.typeHint)&&arityRange(m as any)[1]>=arityRange(n as any)[0]&&arityRange(n as any)[1]>=arityRange(m as any)[0])))continue;
+    if(!isValidOverloadSet(g as any,g.map(m=>arityRange(m as any))))continue;
+    const alias=name+"$peMethod";
+    lowered.set(name,alias);
+    for(const m of g){(m as any).kind="FuncDecl";m.name=alias;}
+  }
+`;
+ const methodRewrite=`  const lowerMethodCall=(call:CallExpr,scope:TyScope):void=>{
+    const c=call.callee,name=c.kind==="Identifier"?c.name:c.attr,alias=lowered.get(name);
+    if(!alias||c.kind==="Identifier"&&call.line>=0&&ordinary.has(name))return;
+    const receiver=c.kind==="Identifier"?call.args[0]:c.obj;
+    if(!receiver)return;
+    const ty=typeOf(receiver,scope),defs=funcDecls.get(alias);
+    if(ty===null||!defs?.some(d=>fit(ty,normType(d.params[0]!.typeHint))==="exact"))return;
+    if(c.kind==="DotAccess")call.args.unshift(receiver);
+    call.callee={kind:"Identifier",name:alias,line:c.line,col:c.col};
+  };
+`;
+ const methodEntry=insertBefore+'\n    lowerMethodCall(call,scope);'
+ const distinguish='      if (!disjoint && !distinguishable(decls[i]!, ranges[i]!, decls[j]!, ranges[j]!)) return false;'
+ const typeAlias='  return stripParamQualifierPrefix(hint).replace(/\\s+/g, "");'
+ const candidate='      return total >= min && total <= max;'
+ if([distinguish,typeAlias,candidate].some(a=>source.split(a).length!==2))throw Error('Pinned overload defaults mismatch')
+ const bound=`      if(total<min||total>max||call.args.length>d.params.length)return false;
+      if(callee.name.endsWith("$peMethod")&&fit(typeOf(call.args[0]!,scope),normType(d.params[0]!.typeHint))!=="exact")return false;
+      const used=new Set(d.params.slice(0,call.args.length).map(p=>p.name));
+      for(const k of call.kwargs){if(used.has(k.name)||!d.params.some(p=>p.name===k.name))return false;used.add(k.name);}
+      return d.params.every(p=>p.default!==null||used.has(p.name));`
+ return {contents:'import {BUILTIN_SIGNATURES} from "../builtins/signatures";\n'+source.replace(methodStart,lowerMethods+methodStart).replace(insertBefore,methodRewrite+methodEntry).replace(methodWalk,'        lowerMethodCall(expr,scope);\n'+methodWalk).replace(distinguish,'      if (!disjoint && decls[i]!.params.filter(p=>p.default===null).length===decls[j]!.params.filter(p=>p.default===null).length && !distinguishable(decls[i]!, ranges[i]!, decls[j]!, ranges[j]!)) return false;').replace(typeAlias,`  const base=stripParamQualifierPrefix(hint).replace(/\\s+/g,"");
+  return base.endsWith("[]")?"array<"+base.slice(0,-2)+">":base;`).replace(candidate,bound).replace(needle,`        case "input":
+          if(method==="enum"){
+            const defval=arg0??call.kwargs.find(k=>k.name==="defval")?.value;
+            const ty=defval===undefined?null:typeOf(defval,scope);
+            return ty!==null&&enumNames.has(ty)?ty:null;
+          }
+          return INPUT_TYPES[method] ?? null;`),loader:'ts'}
+})}}
+const udtSwitchTypes={name:'resin-udt-switch-type',setup(b){b.onLoad({filter:/\/analyzer\/constructors\.ts$/},async({path})=>{
+ if(!path.includes('/@nullarch/resin/'))return
+ const source=await readFile(path,'utf8'),needle='  if (scope !== undefined && value.kind === "TernaryOp") {'
+ if(source.split(needle).length!==2)throw Error('Pinned UDT switch inference mismatch')
+ return {contents:source.replace(needle,`  if(scope!==undefined&&value.kind==="SwitchStmt"){
+    const types=value.cases.map(c=>{
+      // Only single-expression arms: there are no branch-local declarations
+      // whose type could be incorrectly looked up in the enclosing scope.
+      if(c.body.length!==1||c.body[0].kind!=="ExprStmt")return null;
+      const e=c.body[0].expr;
+      return isUdtConstructorCall(e,prog,scope)??resolveUdtObjectType(e,prog,scope)??null;
+    });
+    if(types.length&&types[0]!==null&&types.every(t=>t===types[0]))return types[0]!;
+  }
+`+needle),loader:'ts'}
+})}}
 const observedReplay={name:'resin-observed-update-replay',setup(b){
  b.onLoad({filter:/\/transpiler\/analyzer\.ts$/},async({path})=>{
   if(!path.includes('/@nullarch/resin/'))return
@@ -99,7 +369,48 @@ const observedReplay={name:'resin-observed-update-replay',setup(b){
   if(start<0||end<0)throw Error('Pinned Resin barstate patch mismatch')
   const old=source.slice(start,end),next=old.replace(/\["(is\w+)", "[^"]+"\]/g,(_,key)=>'["'+key+'", "$.peBarState(\\"'+key+'\\", $.idx)"]')
   if(old===next||!next.includes('peBarState'))throw Error('Pinned Resin barstate patch mismatch')
-  return {contents:source.slice(0,start)+next+source.slice(end),loader:'ts'}
+  const drawingInference='  visitStmts(script.body, new Set());'
+  if(source.split(drawingInference).length!==2)throw Error('Pinned drawing parameter prepass mismatch')
+  const infer=`  // Untyped drawing parameters receiving only explicitly typed handles,
+  // including handles declared in a caller's local block.
+  const names=new Map<string,number>(),typedDrawings=new Map<string,DrawingKind>();
+  const addName=(name:unknown)=>{if(typeof name==="string")names.set(name,(names.get(name)??0)+1);};
+  const calls=new Map<string,CallExpr[]>();
+  const collect=(n:any):void=>{
+    if(!n||typeof n!=="object")return;
+    if(n.kind==="VarDecl"||n.kind==="Assignment"&&n.operator==="="){
+      addName(n.name);
+      const kind=drawingKindFromTypeHint(n.typeHint??null);
+      if(kind!==null)typedDrawings.set(n.name,kind);
+    }else if(n.kind==="FuncDecl"||n.kind==="MethodDecl"){
+      addName(n.name);for(const p of n.params)addName(p.name);
+    }else if(n.kind==="TupleDestructure"){for(const name of n.names)addName(name);}
+    else if(n.kind==="ForStmt"||n.kind==="ForInStmt"){addName(n.varName);addName(n.indexName);}
+    if(n.kind==="CallExpr"&&n.callee.kind==="Identifier"){
+      const list=calls.get(n.callee.name)??[];list.push(n);calls.set(n.callee.name,list);
+    }
+    for(const v of Object.values(n))if(Array.isArray(v))v.forEach(collect);else if(v&&typeof v==="object")collect(v);
+  };
+  collect(script);
+  for(const [name,sites] of calls){
+    const info=prog.funcs.get(name),decl=funcDeclsByName.get(name);
+    if(!info||!decl||names.get(name)!==1)continue;
+    for(const [i,param] of info.paramNames.entries()){
+      if(info.paramTypeHints.get(param)!==null)continue;
+      const values=sites.map(call=>{
+        const a=call.args[i]??call.kwargs.find(k=>k.name===param)?.value;
+        if(a?.kind==="Identifier"&&names.get(a.name)===1)return typedDrawings.get(a.name)??null;
+        return null;
+      });
+      const kind=values[0];
+      if(kind&&values.every(v=>v===kind)){
+        const slots=drawingParamCandidates.get(name)??info.paramNames.map(()=>undefined);
+        mergeSlot(slots,i,kind);drawingParamCandidates.set(name,slots);
+      }
+    }
+  }
+`;
+  return {contents:patchVersionedAnalyzer((source.slice(0,start)+next+source.slice(end)).replace(drawingInference,drawingInference+'\n'+infer)),loader:'ts'}
  })
  b.onLoad({filter:/\/runtime\/engine\.ts$/},async({path})=>{
   if(!path.includes('/@nullarch/resin/'))return
@@ -247,7 +558,7 @@ const udtRollback={name:'resin-field-intrabar',setup(b){
   if(i<0||j<0)throw Error('Pinned UDT parser mismatch')
   const old=source.slice(i,j),next=old.replace('    if (this.check("VAR") || this.check("VARIP")) this.advance();','    const intrabar=this.check("VARIP");\n    if (this.check("VAR") || intrabar) this.advance();').replaceAll('kind: "TypeField",','kind: "TypeField", intrabar,')
   if(next===old)throw Error('Pinned UDT parser mismatch')
-  return {contents:source.slice(0,i)+next+source.slice(j),loader:'ts'}
+  return {contents:patchContextualFunctionNames(source.slice(0,i)+next+source.slice(j)),loader:'ts'}
  })
  b.onLoad({filter:/\/runtime\/rollback\.ts$/},async({path})=>{
   if(!path.includes('/@nullarch/resin/'))return
@@ -321,9 +632,35 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
   };
   script=expand((${expandDynamicInheritance.toString()})(script,()=>{},(${normalizeFiniteSelector.toString()}),(${expandNamedFiniteSelectors.toString()}),(${normalizeRequestArguments.toString()}),[options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf]));
 `;
- return {contents:source.replace(a,rewrite+a),loader:'ts'}
+ const link='  const link = linkLibraries(script, source, options?.libraries, limit);'
+ if(source.split(link).length!==2)throw Error('Pinned same-clock request patch mismatch')
+ const route=`  if((options as any)?.peClockRoute)script=(${lowerClockRoutes.toString()})( (${normalizeRequestArguments.toString()})(script),options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf,(${lowerExpression.toString()}));\n`
+ const specialize=`  if((options as any)?.peClockSpecialize)script=(${specializeClockHelpers.toString()})( (${normalizeRequestArguments.toString()})(script), options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf);\n`
+ const lowerSeries=`  if((options as any)?.peClockSpecialize)script=(${expandLowerSeries.toString()})(script,(${lowerExpression.toString()}));\n`
+ const identity=`  script=(${inlineSameClockRequests.toString()})( (${normalizeRequestArguments.toString()})(script), options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf);\n`
+ return {contents:source.replace('"maxSourceBytes", "libraries"];','"maxSourceBytes", "libraries", "peClockSpecialize", "peClockRoute"];').replace(link,route+specialize+lowerSeries+identity+link).replace(a,rewrite+`
+  let peHistoryProof:ReturnType<typeof analyze>|undefined;
+  const proveHistory=(left:any,right:any,series:string):boolean=>{
+   // Match against a separately analyzed, untouched clone. The proof must
+   // show actual numeric history reads, not array subscripts or references.
+   peHistoryProof??=analyze(renameShadowingDecls(JSON.parse(JSON.stringify(script))),options);
+   if(peHistoryProof.errors.length||!peHistoryProof.localHistorySlots.has(series))return false;
+   return [left,right].every(x=>[...peHistoryProof!.dynamicHistoryOffsets].filter(y=>y.line===x.line&&y.col===x.col&&y.obj.kind==="Identifier"&&y.obj.name===series&&!peHistoryProof!.arrayIndexReads.has(y)).length===1);
+  };
+  script=(${pruneUnavailableHistoryTails.toString()})(script,parse,proveHistory);
+`+a),loader:'ts'}
 })}}
-const netOrderBook={name:'resin-net-order-book',setup(b){b.onLoad({filter:/\/runtime\/strategy\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchMagnifiedStrategy(patchNetOrders(await readFile(path,'utf8'))),loader:'ts'}})}}
+function patchVerifiedExitLimits(source){
+ const replace=(a,b)=>{if(source.split(a).length!==2)throw Error('Pinned verified exit mismatch: '+a);source=source.replace(a,b)}
+ const walk='  private walkLeg(l: ExitLeg, seg: number, first: number): number {'
+ replace(walk,'  peVerifyExitTicks=0;\n'+walk)
+ replace('    const lim = dir * this.exitLimitLevel(l, isLong, base);','    const orderLimit=dir * this.exitLimitLevel(l, isLong, base);\n    const lim = orderLimit + this.peVerifyExitTicks*this.mintick;')
+ replace('    return dir * hit;','    return dir * (kind==="profit"&&this.peVerifyExitTicks>0?orderLimit:hit);')
+ replace('      else if (isLong ? closePrice >= limit : closePrice <= limit) l.fillKind = "profit";','      else if (isLong ? closePrice >= limit+this.peVerifyExitTicks*this.mintick : closePrice <= limit-this.peVerifyExitTicks*this.mintick) l.fillKind = "profit";')
+ replace('      this.executeLeg(l, closePrice, barIndex, barTimeMs);','      this.executeLeg(l,l.fillKind==="profit"&&this.peVerifyExitTicks>0?limit:closePrice,barIndex,barTimeMs);')
+ return source
+}
+const netOrderBook={name:'resin-net-order-book',setup(b){b.onLoad({filter:/\/runtime\/strategy\.ts$/},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patchVerifiedExitLimits(patchMagnifiedStrategy(patchNetOrders(await readFile(path,'utf8')))),loader:'ts'}})}}
 const drawingRuntime={name:'resin-drawing-lifecycle',setup(b){
  for(const [filter,patch] of [[/\/runtime\/drawing\.ts$/,patchDrawings],[/\/runtime\/rt\.ts$/,patchDrawingRT]])b.onLoad({filter},async({path})=>{if(!path.includes('/@nullarch/resin/'))return;return {contents:patch(await readFile(path,'utf8')),loader:'ts'}})
 }}
@@ -352,8 +689,8 @@ const persistentSeries={name:'resin-persistent-series-capacity',setup(b){b.onLoa
  source=source.slice(0,i)+numeric+source.slice(i)
  return {contents:source,loader:'ts'}
 })}}
-const guest=await build({plugins:[strictTimezones,alertCodegen,explicitEmptyChar,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields,persistentSeries],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true,define:{__PE_ORACLE_AUDIT__:auditPath?'true':'false'}})
-if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','services/pine/resin-dynamic-inherit.mjs','public/pine/observed-updates.mjs','public/pine/finite-selector.mjs','public/pine/runtime-limits.mjs'].includes(x)))throw Error('Unexpected guest dependency')
+const guest=await build({plugins:[tuplePlanner,mixedLibraryVersions,strictTimezones,alertCodegen,explicitEmptyChar,taNamedArguments,spacedVersionDirective,enumOverloadTypes,udtSwitchTypes,observedReplay,lowerSurface,emptyArraySum,udtRollback,finiteDynamic,netOrderBook,drawingRuntime,magnifiedContext,pointFields,persistentSeries],absWorkingDir:root,entryPoints:['services/pine/resin-guest.mjs'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',minify:true,legalComments:'inline',metafile:true,define:{__PE_ORACLE_AUDIT__:auditPath?'true':'false'}})
+if(Object.keys(guest.metafile.inputs).some(x=>!x.startsWith('node_modules/@nullarch/resin/')&&!x.startsWith('node_modules/moment-timezone/')&&!x.startsWith('node_modules/moment/')&&!['services/pine/resin-guest.mjs','services/pine/resin-timezones.mjs','services/pine/resin-lower-expression.mjs','services/pine/resin-dynamic-inherit.mjs','services/pine/resin-same-clock.mjs','services/pine/resin-clock-specialize.mjs','services/pine/resin-clock-route.mjs','public/pine/observed-updates.mjs','public/pine/finite-selector.mjs','public/pine/runtime-limits.mjs'].includes(x)))throw Error('Unexpected guest dependency')
 const license=await readFile(new URL('../node_modules/@nullarch/resin/LICENSE',import.meta.url),'utf8')
 const qlicenses=await Promise.all(['quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync','@jitl/quickjs-ffi-types','moment-timezone','moment'].map(x=>readFile(new URL('../node_modules/'+x+'/LICENSE',import.meta.url),'utf8')))
 if(!license.includes('Apache License')||!license.includes('Version 2.0'))throw Error('Resin license mismatch')

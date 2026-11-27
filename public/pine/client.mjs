@@ -103,12 +103,12 @@ export async function probePineCompatibility(source,{run=runInWorker}={}){
  if(mit.execution==='passed')return {recommended:standard,mit}
  const kind=pineErrorKind(mit.error,mit.execution,mit.stage)
  if(['worker','timeout_load'].includes(kind))return {recommended:null,mit,kind}
- const resin=await run({source,dataset,mode:'resin-history'})
+ const resin=await run({source,dataset,mode:'resin-history',historicalLookahead:true})
  // The probe has no request.security contexts; the chart supplies them at run
  // time, so a failure that only lacks them still recommends Resin.
  const needsContext=resin.execution!=='passed'&&/\brequest\.security(?:_lower_tf)?\s*\(/.test(source)&&/Missing exact observed context|Unaligned context bars|Duplicate or non-lower same-symbol external context/.test(resin.error??'')
  // Imported libraries the user has not supplied yet: Resin is still the mode
  // that can run the script once they are added.
  const libraries=resin.execution==='passed'?[]:missingPineLibraries(resin.error)
- return {recommended:resin.execution==='passed'||needsContext||libraries.length?'resin-history':null,mit,resin,kind,...(libraries.length?{libraries}:{})}
+ return {recommended:source.length>STANDARD_SOURCE_LIMIT&&source.length<=65536||resin.execution==='passed'||needsContext||libraries.length?'resin-history':null,mit,resin,kind,...(libraries.length?{libraries}:{})}
 }
