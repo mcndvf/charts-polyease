@@ -1,3 +1,4 @@
+import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
 import {mountIdleSession,pageSleeping} from './idle-session.mjs'
 import {builtinUsage,pineUsage,usageError} from './indicator-usage.mjs'
 import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES} from './pine/ux.mjs'
@@ -960,6 +961,24 @@ function addIndicator(mounted, setting,slot) {
 
 // Use the chart library's actual plot bounds, excluding the price axis.
 const subplotLegendStyle={indicator:{tooltip:{offsetTop:36}}}
+function syncMobileChartLegend(m,force=false){
+ if(m.chart.observed)return
+ const mobile=document.body.classList.contains('mobile-workspace')
+ if(!force&&m.mobileLegendMode===mobile)return
+ const styles=m.chart.getStyles()
+ m.desktopLegendRules??={candle:styles.candle.tooltip.showRule,indicator:styles.indicator.tooltip.showRule}
+ m.mobileLegendMode=mobile
+ m.chart.setStyles({candle:{tooltip:{showRule:mobile?'none':m.desktopLegendRules.candle}},indicator:{tooltip:{showRule:mobile?'none':m.desktopLegendRules.indicator}}})
+ if(!mobile)clearMobileReadout(m)
+}
+function resetPanePrice(m){if(resetPriceAxis(m.chart)){scheduleWalletMarkers(m);scheduleComparisonRefresh(m,true)}}
+function openMobileChartData(m){
+ const r=m.chart.getDom('candle_pane','main')?.getBoundingClientRect(),range=m.chart.getVisibleRange()
+ if(!r||!m.chart.getDataList().length)return
+ const index=Math.min(m.chart.getDataList().length-1,Math.ceil(range.to)-1),point=m.chart.convertToPixel([{dataIndex:index}],{paneId:'candle_pane'})?.[0]
+ m.mobileReading=true;readMobileAt(m,r.left+Math.max(2,Math.min(r.width-2,point?.x??r.width/2)),r.top+r.height/2)
+}
+
 function layoutLayerControls(m){
  const bounds=m.canvas.getBoundingClientRect()
  for(const group of m.layerBar.children){
@@ -1381,6 +1400,7 @@ function applyGrid(){
  $('focus-restore').hidden=false;$('focus-restore').disabled=!focused;$('latest-all').hidden=false;$('latest-all').disabled=count<2
  for(const [i,m] of charts.entries()){
   m.el.hidden=focused?i!==focusedPane:tabs?i!==active:false
+  syncMobileChartLegend(m)
   m.resizeHandle.hidden=!scroll;m.el.style.width='';m.el.style.height=''
   const slot=geometry.order?.indexOf(i)??i,pos=panePlacement(count,geometry.shape,slot);m.el.style.order=slot
   m.el.style.gridColumn=focused||tabs?'1':pos.column;m.el.style.gridRow=focused||tabs?'1':pos.row;m.el.style.setProperty('--touch-pane-column',String(pos.column));m.el.style.setProperty('--touch-pane-row',String(pos.row))
@@ -1575,6 +1595,10 @@ function render(historyTargets=null) {
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mounted = { el, canvas, chart, observer, drawings, title, status, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     charts.push(mounted)
+    if(!observed){
+     installVerticalPan(chart,{allowed:()=>!mounted.mobileReading&&!mounted.cancelFreeDraw&&!drawings.hasDraft(),onChange:()=>{refreshCursor();scheduleWalletMarkers(mounted);scheduleComparisonRefresh(mounted)}})
+     syncMobileChartLegend(mounted)
+    }
     mountQuickTrade(mounted,i)
     if(!observed){
      const tip=document.createElement('div');tip.className='pine-table-tooltip';tip.hidden=true;tip.setAttribute('role','tooltip')
@@ -2388,6 +2412,7 @@ function applyPaneVisualTheme(m,resetTheme=false){
  if(m.chart.observed){m.chart.setTheme(state.theme,paneDirection(m.spec));return}
  if(resetTheme)m.chart.setStyles(state.theme)
  m.chart.setStyles(nativePaletteStyles(p));m.chart.setStyles(subplotLegendStyle);m.chart.setStyles(rendererStyles(effectiveColors(m.spec,p)))
+ syncMobileChartLegend(m,true)
  applyComparisonAxis(m,state.panes[charts.indexOf(m)])
  if(TIME_PRESENTATIONS.has(m.spec.type))m.chart.overrideIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(m.spec,p)},'candle_pane')
  const base=m.chart.getStyles().indicator
@@ -2979,7 +3004,7 @@ function editDrawings(onlyId=null){
 }
 $('draw-manager').onclick=()=>editDrawings()
 $('clearDraw').onclick = () => charts[active].drawings.clear()
-$('resetView').onclick = () => charts[active].chart.scrollToRealTime()
+$('resetView').onclick = () => {const m=charts[active];resetPanePrice(m);m.chart.scrollToRealTime()}
 $('older-history').onclick=async()=>{
   const button=$('older-history');button.disabled=true
   try{const n=await loadOlder(active);notice(uiText('已补载 ')+n+uiText(' 根真实历史蜡烛（当前覆盖范围内）'))}
@@ -3223,7 +3248,7 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
    for(const p of periods)field.add(new Option(p,p))
    field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
    showDialog(uiText('周期'),field,()=>{if(field.value==='custom')$('custom-period').click();else changePeriod(field.value)})
- }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),...(!m.chart.observed?[action('自动适应',()=>resetPanePrice(m)),...(document.body.classList.contains('mobile-workspace')?[action('数据窗口',()=>openMobileChartData(m),!m.chart.getDataList().length)]:[])]:[]),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')

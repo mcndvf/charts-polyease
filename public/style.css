@@ -1471,3 +1471,6 @@ body.mobile-workspace .pane.selected:has(.quick-trade.mobile-trade-open){z-index
 .position-tag.pt-manual{transition:none}
 .position-tag.pt-dragging,.position-tag.pt-dragging *{cursor:grabbing}
 .position-tag .pt-manage{cursor:pointer;touch-action:manipulation}
+
+/* Native touch canvas owns chart gestures, not browser scrolling. */
+body.mobile-workspace .canvas canvas{touch-action:none}
