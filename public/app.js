@@ -8,7 +8,7 @@ import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
-import {createAccountFeed,positionProtection} from './hl-account.mjs'
+import {createAccountFeed,positionProtection,positionWatchStatus} from './hl-account.mjs'
 import {parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
@@ -568,7 +568,8 @@ function renderPositionWatch(){
  }
  panel.hidden=false
  const positions=accountFeed.positions(),snapshot=accountFeed.status(),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
- setText($('position-watch-count'),String(positions.length))
+ const display=positionWatchStatus(snapshot,positions.length)
+ setText($('position-watch-count'),display.count)
  const prior=new Map([...list.children].map(row=>[row.dataset.positionKey,row])),next=[]
  for(const p of positions){
   const key=JSON.stringify([p.account,p.dex,p.coin]),row=prior.get(key)??document.createElement('div')
@@ -619,7 +620,7 @@ function renderPositionWatch(){
   next.push(row)
  }
  if(next.length!==list.children.length||next.some((row,i)=>row!==list.children[i]))list.replaceChildren(...next)
- const message=snapshot.errors||snapshot.catalogError?uiText('部分账户读取失败，稍后重试'):snapshot.discoveryPending||snapshot.ready<snapshot.accounts?uiText('同步中…'):positions.length?'':uiText('当前无持仓')
+ const message=display.message?uiText(display.message):''
  setText(status,message);status.hidden=!message
 }
 function watchRender() {

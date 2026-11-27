@@ -45,10 +45,12 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
  }
  return {
   reserve(weight,priority=false){return access((s,t)=>{
-   if(s.until>t)return {until:s.until}
+   if(s.until>t)return {until:s.until,source:'upstream'}
    const total=s.spent.reduce((n,x)=>n+x.weight,0),background=s.spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
-   if(total+weight>(priority?tradeLimit:tradeLimit-reserve)||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000}
+   // Account-state reads may use the gap above ordinary background traffic,
+   // but never the final trade-only reserve or a higher total cap.
+   if(total+weight>(priority===true?tradeLimit:tradeLimit-reserve)||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000,source:'local'}
    const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
   })},
   settle(id,weight){return access(s=>{const x=s.spent.find(x=>x.id===id);if(x)x.weight=weight})},
@@ -67,7 +69,7 @@ export function historyRetryDelay(error,attempt=1,now=Date.now()){
 }
 export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100,budget=createInfoBudget({now,backgroundLimit,tradeLimit})}={}){
  const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0
- const limitedResponse=(until)=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000)))}})
+ const limitedResponse=(until,source='upstream')=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000))),'X-Charts-Rate-Limit':source}})
  const fail=(i,status,retryAfter=0)=>{
   const h=health[i];h.failures++;h.status=status
   h.until=now()+Math.max(retryAfter,Math.min(300000,(status===429?60000:15000)*2**Math.min(4,h.failures-1)))
@@ -85,7 +87,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
    const debit=await budget.reserve(estimatedInfoWeight(q),priority)
-   if(!debit.id)return limitedResponse(debit.until)
+   if(!debit.id)return limitedResponse(debit.until,debit.source)
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
    const probe=health[i].failures>0;if(probe)probing.add(i)
    try{

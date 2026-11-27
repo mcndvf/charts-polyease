@@ -96,3 +96,18 @@ test('history retry honors shared budget and upstream Retry-After, including HTT
  assert.equal(historyRetryDelay({status:404},1,now),null)
  assert.equal(historyRetryDelay({status:400},1,now),null)
 })
+
+test('account reads have bounded priority above the ordinary background cap, preserving the final trading reserve',async()=>{
+ let calls=0
+ const r=createInfoRotator({backgroundLimit:900,tradeLimit:1100,fetcher:async()=>{calls++;return Response.json({ok:true})}})
+ const q={...opts,body:JSON.stringify({type:'meta'})}
+ for(let i=0;i<45;i++)assert.equal((await r.request(DIRECT_INFO,q)).status,200)
+ const limited=await r.request(DIRECT_INFO,q);assert.equal(limited.status,429);assert.equal(limited.headers.get('X-Charts-Rate-Limit'),'local');assert.equal(calls,45)
+ for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,429)
+ for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,429);assert.equal(calls,55)
+ const upstream=createInfoRotator({fetcher:async()=>new Response('',{status:429,headers:{'Retry-After':'90'}})})
+ const result=await upstream.request(DIRECT_INFO,q,{priority:'account'})
+ assert.equal(result.headers.get('X-Charts-Rate-Limit'),'upstream');assert.equal(result.headers.get('Retry-After'),'90')
+})

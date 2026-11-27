@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -32,7 +32,8 @@ async function until(fn){for(let i=0;i<300;i++){if(fn())return;await wait(5)}thr
 test('feed discovers subaccounts, loads positions, orders, spot and funding, reports sync time and clears on logout',async()=>{
  const calls=[],t0=Date.now()
  const feed=createAccountFeed({pollMs:20,discoveryMs:100000,fundingStart:a=>a===master?t0-86400000:null,fetcher:async(url,o)=>{
-  const q=JSON.parse(o.body);calls.push(q.type+':'+(q.dex??'')+':'+q.user.slice(2,4))
+  const q=JSON.parse(o.body);calls.push(q.type+':'+(q.dex??'')+':'+(q.user??'').slice(2,4))
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
   if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'Swing'}])
   if(q.type==='clearinghouseState')return Response.json(q.dex==='xyz'?{marginSummary:{accountValue:'0'},assetPositions:[]}:q.user===master?perp:{marginSummary:{accountValue:'5'},assetPositions:[]})
   if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:q.user===sub?'21.63':'0',hold:'0'}]})
@@ -170,4 +171,90 @@ test('position protection uses exact account, venue and side, keeps multiple and
  assert.equal(positionProtection({...a,ordersIncomplete:['xyz']},p).status,'unknown')
  assert.equal(positionProtection({...a,orders:[order(1,'unknown')]},p).status,'unknown')
  assert.deepEqual(positionProtection({...a,orders:[]},p),{status:'ready',tp:[],sl:[]})
+})
+
+test('confirmed positions publish before spot and remain visible if spot or orders fail',async()=>{
+ let release,spotStarted=false,orderStarted=false
+ const feed=createAccountFeed({fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState')return Response.json(q.dex?{assetPositions:[]}:perp)
+  if(q.type==='spotClearinghouseState'){spotStarted=true;await new Promise(r=>release=r);return new Response('',{status:503})}
+  if(q.type==='frontendOpenOrders'){orderStarted=true;return new Response('',{status:429,headers:{'Retry-After':'60'}})}
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>spotStarted)
+  assert.equal(feed.positions().length,1);assert.equal(feed.status().positionReady,1)
+  assert.deepEqual(positionWatchStatus(feed.status(),1),{count:'1',message:''})
+  assert.equal(spotUsdcBalance(feed.accounts()),null)
+  release();await until(()=>orderStarted&&feed.accounts()[0].ordersError)
+  assert.equal(feed.status().positionErrors,0);assert.equal(feed.status().ready,0)
+  assert.deepEqual(positionWatchStatus(feed.status(),1),{count:'1',message:''})
+ }finally{release?.();feed.close()}
+})
+
+test('a failed HIP-3 venue does not hide confirmed positions, or claim an unconfirmed zero',async()=>{
+ const feed=createAccountFeed({fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'},{name:'flx'}])
+  if(q.type==='clearinghouseState')return q.dex==='xyz'?new Response('',{status:503}):Response.json(q.dex?{assetPositions:[{position:{coin:'flx:BTC',szi:'2'}}]}:perp)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.accounts()[0].ordersAt)
+  assert.deepEqual(feed.positions().map(p=>p.coin),['ETH','flx:BTC'])
+  assert.equal(feed.status().positionErrors,1)
+  assert.equal(positionWatchStatus(feed.status(),0).count,'—')
+  assert.equal(positionWatchStatus(feed.status(),2).count,'2')
+ }finally{feed.close()}
+})
+
+test('local 429 is a pending read, retries after the stated delay without a 60s account cooldown',async()=>{
+ let attempts=0
+ const feed=createAccountFeed({fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts'&&++attempts===1)return new Response('',{status:429,headers:{'Retry-After':'1','X-Charts-Rate-Limit':'local'}})
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json(perp)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>attempts===1)
+  assert.deepEqual(positionWatchStatus(feed.status(),0),{count:'—',message:'同步中…'})
+  await until(()=>feed.status().ready===1&&!feed.status().discoveryPending)
+  assert.equal(attempts,2);assert.deepEqual(positionWatchStatus(feed.status(),1),{count:'1',message:''})
+ }finally{feed.close()}
+})
+
+test('valid full position stream recovers position state independently of spot and catalog; scope error remains accurately labeled',async()=>{
+ let events,now=1800000000000
+ const feed=createAccountFeed({now:()=>now,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>true}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts'||q.type==='clearinghouseState')return new Response('',{status:503})
+  if(q.type==='spotClearinghouseState')return new Response('',{status:503})
+  return Response.json([])
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.status().positionErrors===1)
+  assert.equal(positionWatchStatus(feed.status(),0).count,'—')
+  now+=10;events.onEvent(master,'allDexsClearinghouseState',{clearinghouseStates:[['',{...perp,time:now}],['xyz',{assetPositions:[],time:now}]]})
+  assert.equal(feed.status().positionReady,1);assert.equal(feed.status().positionErrors,0)
+  assert.deepEqual(positionWatchStatus(feed.status(),1),{count:'1',message:'账户范围读取失败，稍后重试'})
+  assert.equal(feed.status().ready,0)
+ }finally{feed.close()}
+})
+
+test('zero is only shown when the full account scope and positions are confirmed',()=>{
+ const ready={accounts:1,positionReady:1,positionErrors:0,catalogError:false,discoveryPending:false}
+ assert.deepEqual(positionWatchStatus(ready,0),{count:'0',message:'当前无持仓'})
+ assert.deepEqual(positionWatchStatus({...ready,positionReady:0},0),{count:'—',message:'同步中…'})
+ assert.equal(positionWatchStatus({...ready,catalogError:true},0).count,'—')
 })

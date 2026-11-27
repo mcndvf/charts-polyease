@@ -101,6 +101,7 @@ export default {
  "仅交易所保留的最近 10,000 笔":["only the latest 10,000 fills the exchange keeps","僅交易所保留的最近 10,000 筆"],
  "暂无成交":["No fills yet","暫無成交"],
  "部分账户读取失败，稍后重试":["Some accounts failed to load; retrying later","部分帳戶讀取失敗，稍後重試"],
+ "账户范围读取失败，稍后重试":["Account coverage failed to load; retrying later","帳戶範圍讀取失敗，稍後重試"],
  "只读预览钱包地址":["Wallet address for read-only preview","唯讀預覽錢包地址"],
  "地址格式不正确":["Invalid address format","地址格式不正確"],
  "只读预览已开启，不计入已登录账户":["Read-only preview on; not counted as your signed-in account","唯讀預覽已開啟，不計入已登入帳戶"],
