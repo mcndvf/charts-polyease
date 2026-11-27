@@ -1,7 +1,7 @@
 // Exchange metadata is the authority for availability; aliases describe only
 // known instruments. Never manufacture a tradable symbol from a search term.
 import {isSpotMarket} from './market.mjs'
-import {isBinance} from './binance-market.mjs'
+import {isBinance,describeBinanceMarket} from './binance-market.mjs'
 export const marketSource=coin=>isBinance(coin)?coin.split(':')[1]==='SPOT'?'binance-spot':'binance-usdm':isSpotMarket(coin)?'spot':marketDex(coin)
 export const marketDex=coin=>!isBinance(coin)&&typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
 export const marketTicker=coin=>String(coin).split(':').at(-1)
@@ -19,7 +19,7 @@ const groups={
 const categoryByTicker=new Map(Object.entries(groups).flatMap(([group,list])=>list.split(' ').map(t=>[t,group])))
 export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
 export function describeMarket(coin,context){
- if(isBinance(coin)){const [,kind,symbol]=coin.split(':');return {coin,dex:'',source:kind==='SPOT'?'binance-spot':'binance-usdm',ticker:symbol,pair:symbol,category:'crypto',names:[],volume:null}}
+ if(isBinance(coin))return describeBinanceMarket(coin)
  if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
  const dex=marketDex(coin),ticker=marketTicker(coin),category=dex==='xyz'?categoryByTicker.get(ticker)??'other':dex?'other':'crypto'
  // Never borrow a stock alias for a same-named native token.
