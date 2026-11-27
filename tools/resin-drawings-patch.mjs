@@ -73,6 +73,11 @@ function peActive(log:DrawingRecord[],kind:string):Map<object,DrawingRecord>{
     }`)+`
 export function drawingAll(kind:string):DrawingHandle[]{
  if(!currentSink)return [];
+ // Limited drawing kinds already maintain the exact insertion-ordered
+ // active index. Rebuild lazily after rollback. Unlimited kinds retain
+ // the full-log path because their allocation does not update that index.
+ if((globalThis as any).__peDrawingLimits?.[kind]!==undefined)
+  return Array.from(peActive(currentSink.drawingLog,kind).values(),d=>peHandlesByState.get(d.state)!);
  return currentSink.drawingLog.filter(d=>d.kind===kind&&d.state.deleted!==1).map(d=>peHandlesByState.get(d.state)!);
 }
 export function drawingCopy(h:unknown):DrawingHandle|null{
