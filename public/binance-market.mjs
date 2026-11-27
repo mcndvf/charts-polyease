@@ -115,8 +115,30 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   }
  }
  async function recentTrades(coin){const {kind,symbol,rest}=parts(coin),path=kind==='SPOT'?'trades':'aggTrades';const params=new URLSearchParams({symbol,limit:'1000'});const raw=await queued(kind,`${rest}/${path}?${params}`);if(!Array.isArray(raw))throw Error('invalid_binance_trades');return raw.map(row=>binanceTrade(row,coin)).filter(Boolean)}
+ async function historicalAggregateTrades(coin,startTime,endTime){
+  const {kind,symbol,rest}=parts(coin)
+  if(!Number.isSafeInteger(startTime)||!Number.isSafeInteger(endTime)||startTime<0||endTime<=startTime||endTime-startTime>3600000)throw Error('Choose a UTC interval of at most one hour')
+  if(kind==='USDM'&&startTime<now()-48*3600000)throw Error('Binance USD-M API aggregate history is limited to the latest 48 hours')
+  const result=[];let fromId=null
+  for(let page=0;page<25;page++){
+   const params=new URLSearchParams({symbol,limit:'1000'})
+   if(fromId===null){params.set('startTime',String(startTime));params.set('endTime',String(endTime))}
+   else params.set('fromId',String(fromId))
+   const raw=await queued(kind,`${rest}/aggTrades?${params}`)
+   if(!Array.isArray(raw))throw Error('invalid_binance_aggregate_trades')
+   const rows=raw.map(x=>binanceTrade(x,`BINANCE:USDM:${symbol}`))
+   // Spot and USD-M aggregate responses share a, T, p, q and m fields.
+   if(rows.some(x=>!x)||raw.some(x=>!Number.isSafeInteger(Number(x.a))))throw Error('invalid_binance_aggregate_trades')
+   for(const row of rows)if(row.time>=startTime&&row.time<=endTime)result.push({...row,coin})
+   if(raw.length<1000||Number(raw.at(-1).T)>endTime)break
+   fromId=Number(raw.at(-1).a)+1
+   if(!Number.isSafeInteger(fromId))throw Error('invalid_binance_aggregate_id')
+   if(page===24)throw Error('Aggregate interval exceeds the 25,000 event limit; choose a shorter interval')
+  }
+  return {trades:result,source:kind==='SPOT'?'Binance Spot public aggTrades (aggregated; separate from raw trade IDs)':'Binance USD-M public aggTrades (aggregated)',startTime,endTime}
+ }
  function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear()}
  function resume(){active=true}
  function close(){pause()}
- return {request,catalog,recentTrades,sync,close,pause,resume}
+ return {request,catalog,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
 }

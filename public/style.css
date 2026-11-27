@@ -563,6 +563,8 @@ body.mobile-workspace .compare-chip{min-height:32px}
 .market-filters{display:flex;gap:5px;overflow-x:auto;flex:none;scrollbar-width:thin;padding-bottom:4px}
 .market-filters button{flex:none;white-space:nowrap;border-radius:16px;padding:5px 10px;font-size:12px}
 .market-filters button[aria-pressed=true]{background:var(--ux-accent);color:#fff;border-color:var(--ux-accent)}
+.market-choice-filters{flex-wrap:wrap;overflow:visible;padding-bottom:0}
+.market-choice-filters button{min-height:30px}
 .market-results{overflow:auto;max-height:49dvh;overscroll-behavior:contain;min-height:80px}
 .market-result{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);min-width:0}
 .market-result.market-highlight,.market-result:hover{background:color-mix(in srgb,var(--ux-accent) 10%,transparent)}

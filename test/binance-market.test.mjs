@@ -83,3 +83,15 @@ test('Binance trade seeds use direct public REST routes and trade streams stay s
  assert.deepEqual(sockets.map(x=>x.sent[0].params[0]),['btcusdt@trade','btcusdt@aggTrade'])
  client.close()
 })
+
+test('bounded public aggregate history stays separate from raw spot trades',async()=>{
+ const calls=[]
+ const fetcher=async url=>{calls.push(String(url));return {ok:true,json:async()=>[{a:88,T:1700000000000,p:'12',q:'3',m:true,f:101,l:102}],headers:new Headers()}}
+ const client=createBinanceClient({fetcher,Socket:class{},now:()=>1700000001000})
+ const result=await client.historicalAggregateTrades('BINANCE:SPOT:BTCUSDT',1699999999000,1700000001000)
+ assert.match(calls[0],/\/api\/v3\/aggTrades\?/)
+ assert.equal(result.trades[0].tid,88)
+ assert.match(result.source,/aggregated; separate from raw trade IDs/)
+ await assert.rejects(client.historicalAggregateTrades('BINANCE:SPOT:BTCUSDT',0,3600001),/at most one hour/)
+ await assert.rejects(client.historicalAggregateTrades('BINANCE:USDM:BTCUSDT',1690000000000,1690000001000),/latest 48 hours/)
+})
