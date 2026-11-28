@@ -2403,7 +2403,7 @@ function namedDialog(key,title,getValue,applyValue,max){
  for(const entry of state[key]??[])select.add(new Option(entry.name,entry.name))
  for(const [v,t] of [['load',uiText('加载')],['save',uiText('保存当前（同名覆盖）')],['delete',uiText('删除选中')]])action.add(new Option(t,v))
  for(const [label,node] of [[uiText('操作'),action],[uiText('已保存'),select],[uiText('名称'),name]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
- if(key==='savedLayouts'){const a=document.createElement('a');a.href='/account/';a.textContent=gt('跨设备保存工作区');a.onclick=()=>{flushDrawings();persist()};wrap.append(a);wrap.append(migrationEntryButton('layout'))}
+ if(key==='savedLayouts'){const a=document.createElement('a');a.href='/account/';a.textContent=gt('跨设备保存工作区');a.onclick=()=>{flushDrawings();persist()};wrap.append(a)}
  showDialog(title,wrap,()=>{
   try{
    const entries=state[key]??[],selected=entries.find(x=>x.name===select.value)
@@ -2415,11 +2415,6 @@ function namedDialog(key,title,getValue,applyValue,max){
    workspaceJSON({...state,[key]:next});state[key]=next;persist();notice(uiText('已保存 ')+n)
   }catch(e){notice(e.message,true)}
  })
-}
-function migrationEntryButton(entry,canLeave=()=>true){
- const b=document.createElement('button');b.type='button';b.className='tv-migration-entry tv-migration-context';b.textContent=uiText('从 TradingView 迁移');b.dataset.migrationEntry=entry
- b.onclick=()=>{if(!canLeave())return;const dialog=$('dialog');if(dialog.open){dialog.addEventListener('close',()=>openTradingViewMigration(entry),{once:true});dialog.close('cancel')}else openTradingViewMigration(entry)}
- return b
 }
 let migrationOpening=false,migrationApplying=false,migrationLoginEntry=null,migrationRestoreJob=null
 const migrationIdentity=owner=>owner?.address??owner?.username
@@ -2544,7 +2539,7 @@ async function openTradingViewMigration(entry='overview'){
  }catch(e){notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}
  finally{migrationOpening=false}
 }
-for(const [id,entry] of [['tv-migration','layout'],['tv-migration-welcome','overview'],['tv-migration-nav','overview'],['tv-migration-watch','watchlist'],['tv-migration-mobile','overview']])$(id).onclick=e=>{e.preventDefault();openTradingViewMigration(entry)}
+$('tv-migration-nav').onclick=e=>{e.preventDefault();openTradingViewMigration()}
 if(location.hash==='#tradingview-migration'||location.pathname==='/migrate/')window.addEventListener('load',()=>openTradingViewMigration(),{once:true})
 function applyNamedLayout(core){
  flushDrawings()
@@ -2707,7 +2702,6 @@ function openIndicatorCenter(focusName=null,focusSetting=null){
   for(const setting of settings){pane.indicators.push(setting);addIndicator(mounted,setting,pane.indicators.length-1)}
   recordIndicatorUse(settings.map(s=>s.name));persist();updateLayerBar(mounted);describe(index);$('dialog').close('cancel')
  }})
- center.root.querySelector('.ic-head').append(migrationEntryButton('pine'))
  if(document.body.classList.contains('mobile-workspace'))center.root.querySelector('.ic-tab')?.setAttribute('autofocus','');showDialog(guideText('center'),center.root,center.saveFavorites)
  $('confirm').textContent=guideText('close')
  if(!document.body.classList.contains('mobile-workspace'))$('indicator-center-search').focus();else $('confirm').focus({preventScroll:true})
@@ -2944,7 +2938,6 @@ $('pine-workspace').onclick=()=>{
  const field=(label,node,parent=wrap)=>{const l=document.createElement('label');l.append(label+' ',node);parent.append(l);return l}
  const heading=(value)=>{const h=document.createElement('h3');h.textContent=value;wrap.append(h)}
  wrap.append(help(t('Pine 用代码计算自己的图表指标。先试一个示例，或粘贴已有脚本；直接使用当前图表行情，无需导入文件。','Pine 用程式碼計算自己的圖表指標。先試一個範例，或貼上已有腳本；直接使用目前圖表行情，無需匯入檔案。','Pine lets you calculate custom chart indicators. Try an example or paste your own code. Uses the current chart’s prices; no file upload.')))
- wrap.append(migrationEntryButton('pine',()=>source.value===loadedSource||confirm(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))))
  field(t('已保存脚本','已儲存腳本','Saved scripts'),saved)
  field(t('操作','操作','Action'),action)
  heading(t('1 · 选一个示例，或粘贴代码','1 · 選一個範例，或貼上程式碼','1 · Choose an example or paste code'))
