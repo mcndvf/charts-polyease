@@ -3,7 +3,7 @@ import {market,isSpotMarket,intervals,binanceMarket} from '../market.mjs'
 import {workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList} from '../workspace.mjs'
 import {chartSpec,validChartSpec} from '../chart-types.mjs'
 import {validPineSetting} from '../workspace-pine.mjs'
-import {indicatorParams} from '../indicators.mjs'
+import {mappedName,migrationPeriod,migrationChartSpec,migrationDrawing,migrationParams} from './name-map.mjs'
 import {LAYOUT_COUNTS,defaultGeometry,allowedShape,validGeometry,validGroupSettings} from '../multilayout.mjs'
 export const migrationDraftKey='charts.tradingview.migration.v1'
 // Normalize syntax only; never infer a replacement venue or product.
@@ -73,7 +73,7 @@ export function migrationCore({watch,panes,theme='dark',shape='grid',sync={},geo
  if(!Array.isArray(watch)||!watch.length||!Array.isArray(panes)||!LAYOUT_COUNTS.includes(panes.length)||!allowedShape(panes.length,shape))throw Error('invalid_migration_layout')
  const unique=[...new Set(watch)]
  if(panes.some(p=>!unique.includes(p.coin)||!Object.hasOwn(intervals,p.period)||!validIndicatorTemplate(p.indicators??[])||p.chart&&!validChartSpec(p.chart)||p.pine&&(!Array.isArray(p.pine)||p.pine.length>8||!p.pine.every(validPineSetting))))throw Error('invalid_migration_pane')
- return coreWorkspace({layout:panes.length,watch:unique,panes:panes.map(p=>({coin:p.coin,period:p.period,indicators:structuredClone(p.indicators??[]),drawingsByMarket:structuredClone(p.drawingsByMarket??{}),chart:chartSpec(p.chart),syncGroup:p.syncGroup??'none',...(p.pine?.length?{pine:structuredClone(p.pine)}:{})})),theme,layoutGeometry:geometry&&validGeometry(panes.length,geometry)?structuredClone(geometry):defaultGeometry(panes.length,shape),...(syncGroups&&validGroupSettings(syncGroups)?{syncGroups:structuredClone(syncGroups)}:{}),syncSymbol:!!sync.syncSymbol,syncPeriod:!!sync.syncPeriod,syncCursor:!!sync.syncCursor,syncRange:!!sync.syncRange,syncDrawings:!!sync.syncDrawings})
+ return coreWorkspace({layout:panes.length,watch:unique,panes:panes.map(p=>({coin:p.coin,period:p.period,...(p.customMinutes?{customMinutes:p.customMinutes}:{}),indicators:structuredClone(p.indicators??[]),drawingsByMarket:structuredClone(p.drawingsByMarket??{}),chart:chartSpec(p.chart),syncGroup:p.syncGroup??'none',...(p.pine?.length?{pine:structuredClone(p.pine)}:{})})),theme,layoutGeometry:geometry&&validGeometry(panes.length,geometry)?structuredClone(geometry):defaultGeometry(panes.length,shape),...(syncGroups&&validGroupSettings(syncGroups)?{syncGroups:structuredClone(syncGroups)}:{}),syncSymbol:!!sync.syncSymbol,syncPeriod:!!sync.syncPeriod,syncCursor:!!sync.syncCursor,syncRange:!!sync.syncRange,syncDrawings:!!sync.syncDrawings})
 }
 export function appendMigrationLayout(workspace,name,core){
  const n=name.trim(),saved=workspace.savedLayouts??[]
@@ -86,25 +86,43 @@ export function appendMigrationLayout(workspace,name,core){
 }
 
 // Explicit, editable parameter import: no fuzzy matching or implicit substitutions.
-export function migrationIndicator(name,params,placement='auto',color){
- const aliases={'SMA':'MA','BOLLINGER BANDS':'BOLL','VOLUME':'VOL'}
- const key=String(name).trim().toUpperCase(),id=aliases[key]??key
- const values=indicatorParams(id,params)
- const setting={name:id,calcParams:values,placement,source:'raw',...(color?{color}:{})}
+export function migrationIndicator(name,params,placement='auto',color,decisions={}){
+ const id=mappedName('indicator',name,decisions),values=migrationParams(id,params)
+ const setting={name:id,calcParams:values,placement:mappedName('placement',placement,decisions),source:'raw',...(color?{color}:{})}
  if(!validIndicatorTemplate([setting]))throw Error('Invalid indicator parameters')
  return setting
+}
+export function migrationIndicatorItem(ind,decisions={}){
+ const setting=migrationIndicator(ind.name,ind.calcParams??ind.params,ind.placement??'auto',ind.color,decisions)
+ if(ind.visible!==undefined)setting.visible=ind.visible
+ if(ind.source!==undefined)setting.source=ind.source
+ if(!validIndicatorTemplate([setting]))throw Error('Invalid indicator parameters')
+ return setting
+}
+export function migrationTemplate(key,item,decisions={}){
+ if(key==='indicatorFavorites')return mappedName('indicator',item,decisions)
+ if(key==='chartTemplates')return {...item,value:migrationChartSpec(item.value,decisions)}
+ if(key==='indicatorTemplates')return {...item,value:item.value.map(i=>migrationIndicatorItem(i,decisions))}
+ throw Error('Unsupported template')
 }
 
 export const migrationPackageFormat='charts-tradingview-migration.v1'
 export function readMigrationPackage(text){
  const p=JSON.parse(text)
+ if(p?.format===migrationPackageFormat){p.theme=typeof p.theme==='string'?p.theme.trim().toLowerCase():p.theme;if(p.shape)p.shape=mappedName('shape',p.shape)}
  if(p?.format!==migrationPackageFormat||!Array.isArray(p.watchlist)||!p.watchlist.every(x=>typeof x==='string')||!Array.isArray(p.panes)||!LAYOUT_COUNTS.includes(p.panes.length)||!['dark','light'].includes(p.theme)||!allowedShape(p.panes.length,p.shape??'grid')||p.geometry&&!validGeometry(p.panes.length,p.geometry)||p.syncGroups&&!validGroupSettings(p.syncGroups))throw Error('invalid_migration_package')
- if(p.watchlist.length>1000||!p.panes.every(x=>x&&typeof x.symbol==='string'&&typeof x.period==='string'&&Array.isArray(x.indicators??[])&&Array.isArray(x.scripts??[])&&(x.scripts??[]).length<=8&&(x.indicators??[]).length<=39&&Array.isArray(x.drawings??[]))||!Array.isArray(p.alerts??[])||(p.alerts??[]).filter(a=>a?.kind!=='scanner').length>20||(p.alerts??[]).filter(a=>a?.kind==='scanner').length>30)throw Error('invalid_migration_package')
+ if(p.watchlist.length>1000||!p.panes.every(x=>x&&typeof x.symbol==='string'&&(typeof x.period==='string'||Number.isSafeInteger(x.period))&&Array.isArray(x.indicators??[])&&Array.isArray(x.scripts??[])&&(x.scripts??[]).length<=8&&(x.indicators??[]).length<=39&&Array.isArray(x.drawings??[]))||!Array.isArray(p.alerts??[])||(p.alerts??[]).filter(a=>a?.kind!=='scanner').length>20||(p.alerts??[]).filter(a=>a?.kind==='scanner').length>30)throw Error('invalid_migration_package')
  for(const k of ['chartTemplates','indicatorTemplates','indicatorFavorites'])if(p[k]!==undefined&&!Array.isArray(p[k]))throw Error('invalid_migration_package')
  return p
 }
-export function migrationPackagePane(p,catalog,selections={}){
+export function migrationPackagePane(p,catalog,selections={},decisions={},onDrawingIssue=null){
  const match=previewTradingViewWatchlist(p.symbol,catalog,selections).mapped[0]
- if(!match||!Object.hasOwn(intervals,p.period)||p.chart&&!validChartSpec(p.chart)||p.drawings&&!validFrozenDrawingList(p.drawings)||!['none','A','B','C','D'].includes(p.syncGroup??'none'))throw Error('invalid_migration_pane')
- return {coin:match.coin,period:p.period,type:chartSpec(p.chart).type,chart:chartSpec(p.chart),syncGroup:p.syncGroup??'none',drawingsByMarket:{[market(match.coin).id]:structuredClone(p.drawings??[])},indicators:[]}
+ if(!match)throw Error('invalid_migration_pane')
+ const resolution=migrationPeriod(p.period,{decisions}),chart=migrationChartSpec(p.chart,decisions)
+ const group=String(p.syncGroup??'none'),syncGroup=group.toLowerCase()==='none'?'none':group.toUpperCase()
+ if(!['none','A','B','C','D'].includes(syncGroup))throw Error('invalid_migration_pane')
+ const drawings=[]
+ for(const d of p.drawings??[]){try{drawings.push(migrationDrawing(d,decisions))}catch(e){if(!onDrawingIssue)throw e;onDrawingIssue(d,e)}}
+ if(!validFrozenDrawingList(drawings))throw Error('invalid_migration_pane')
+ return {coin:match.coin,...resolution,type:chart.type,chart,syncGroup,drawingsByMarket:{[market(match.coin).id]:drawings},indicators:[]}
 }

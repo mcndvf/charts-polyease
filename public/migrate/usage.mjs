@@ -6,6 +6,7 @@ export function migrationUsage(id,event,{error='none',once=false}={}){
 
 // Only categorical errors leave the browser. Never send exception text or identifiers.
 export function migrationFailure(error,fallback='runtime'){
+ if(['mapping_confirmation_required','unsupported_name','unsupported_period'].includes(error?.category))return error.category
  const code=error?.message
  if(error?.status===401||code==='sign_in_required')return 'sign_in_required'
  if(error?.status===403||code==='session_changed')return 'session_changed'

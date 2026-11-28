@@ -22,15 +22,16 @@ function encode(type,value,def){
 }
 export function applyMigrationInputs(source,values){
  if(values===undefined)return {source,applied:[]}
- if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>128||Object.keys(values).some(k=>!identifier.test(k)))fail('expected a map of input variable names to values')
+ if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>128||Object.keys(values).some(k=>!k.trim()||k.length>128||/[\u0000-\u001f]/.test(k)))fail('expected a map of input variable names to values')
  const tokens=[],re=/\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|#[\da-fA-F]+|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|==|:=|=>|\s+|./gy
  let m;while((m=re.exec(source))!==null)if(!/^\s|^\/\//.test(m[0]))tokens.push({v:m[0],s:m.index,e:re.lastIndex})
  const text=a=>a.map(t=>t.v).join('')
  const edits=[],applied=[]
- for(const [name,value] of Object.entries(values)){
+ for(const [name,rawValue] of Object.entries(values)){
+  let value=rawValue
   const matches=[]
   for(let i=0;i<tokens.length-4;i++){
-   const t=tokens[i];if(t.v!==name||tokens[i+1].v!=='='||!/^input(?:\.[a-z_]+)?$/.test(tokens[i+2].v)||tokens[i+3].v!=='(')continue
+   const t=tokens[i];if(!identifier.test(t.v)||tokens[i+1].v!=='='||!/^input(?:\.[a-z_]+)?$/.test(tokens[i+2].v)||tokens[i+3].v!=='(')continue
    const before=source.slice(source.lastIndexOf('\n',t.s-1)+1,t.s)
    if(!/^(?:(?:int|float|bool|string|color)\s+)?$/.test(before))continue
    let depth=0,part=[],args=[],end=null
@@ -49,7 +50,13 @@ export function applyMigrationInputs(source,values){
    for(const a of args){if(a[1]?.v==='=')named.set(a[0].v,a.slice(2));else pos.push(a)}
    const def=named.get('defval')??pos[0]
    if(!def?.length)continue
-   const type=tokens[i+2].v.split('.')[1]??'generic',old=text(def),next=encode(type,value,old)
+   const title=named.get('title')??pos[1],display=title?literal(text(title)):undefined
+   if(t.v!==name&&display!==name)continue
+   const type=tokens[i+2].v.split('.')[1]??'generic',old=text(def)
+   value=rawValue
+   if(typeof value==='string'&&['int','float','price','time'].includes(type)&&number.test(value.trim())&&Number.isFinite(Number(value)))value=Number(value)
+   if(typeof value==='string'&&type==='bool'&&/^(true|false)$/i.test(value))value=value.toLowerCase()==='true'
+   const next=encode(type,value,old)
    // Bounds/options must remain true for the chosen input. Refuse opaque
    // expressions or ambiguous positional overloads rather than guessing.
    if(['int','float','price','generic'].includes(type)&&typeof value==='number'){
@@ -66,7 +73,7 @@ export function applyMigrationInputs(source,values){
    matches.push({s:def[0].s,e:def.at(-1).e,next})
   }
   if(matches.length!==1)fail(name+' missing or ambiguous declaration')
-  edits.push(matches[0]);applied.push(name)
+  if(edits.some(e=>e.s===matches[0].s))fail(name+' duplicate declaration');edits.push(matches[0]);applied.push(name)
  }
  for(const e of edits.sort((a,b)=>b.s-a.s))source=source.slice(0,e.s)+e.next+source.slice(e.e)
  return {source,applied}

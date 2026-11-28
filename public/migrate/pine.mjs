@@ -20,8 +20,8 @@ export function migrationPineError(error){
  if(/history|candles?|OHLCV|行情|蜡烛|歷史|HTTP 429/i.test(s))return 'missing_history'
  return pineErrorKind(error,error?.pineExecution,error?.pineStage)
 }
-export function migrateDirectSymbolSelectors(source,catalog=[]){
- const mappings=[],tokens=[]
+function literalSymbolSelectors(source){
+ const symbols=[],tokens=[]
  const re=/\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[A-Za-z_][A-Za-z0-9_]*|[.(),=]|\s+|./gy
  let m;while((m=re.exec(source))!==null){const value=m[0];if(!/^\s|^\/\//.test(value))tokens.push({value,start:m.index,end:re.lastIndex})}
  for(let i=0;i<tokens.length-4;i++){
@@ -30,8 +30,19 @@ export function migrateDirectSymbolSelectors(source,catalog=[]){
   let j=i+4;if(tokens[j]?.value===(inputSymbol?'defval':'symbol')&&tokens[j+1]?.value==='=')j+=2
   const token=tokens[j];if(!token||!/^["'][^"'\\]+["']$/.test(token.value)||![')',','].includes(tokens[j+1]?.value))continue
   const input=token.value.slice(1,-1)
-  if(!/^(?:HYPERLIQUID|BINANCE):/.test(input))continue
-  const matched=previewTradingViewWatchlist(input,catalog).mapped[0]
+  symbols.push({input,start:token.start,end:token.end})
+ }
+ return symbols
+}
+export function migrationLiteralMarkets(source){
+ return [...new Set(literalSymbolSelectors(source).map(x=>x.input).filter(x=>/^[A-Za-z0-9_-]+:[\p{L}\p{N}:._/-]+$/u.test(x)))]
+}
+export function migrateDirectSymbolSelectors(source,catalog=[],selections={}){
+ const mappings=[]
+ for(const token of literalSymbolSelectors(source)){
+  const {input}=token
+  if(!/^(?:HYPERLIQUID|BINANCE):/i.test(input)&&!Object.hasOwn(selections,input))continue
+  const matched=previewTradingViewWatchlist(input,catalog,selections).mapped[0]
   if(!matched)continue
   const target=market(matched.coin).id;if(target!==input)mappings.push({input,target,start:token.start,end:token.end})
  }
@@ -39,9 +50,9 @@ export function migrateDirectSymbolSelectors(source,catalog=[]){
  for(const x of [...mappings].reverse())result=result.slice(0,x.start)+JSON.stringify(x.target)+result.slice(x.end)
  return {source:result,mappings:mappings.map(({input,target})=>({input,target}))}
 }
-export async function prepareMigrationPine({name,original,libraries=[],tickSize,placement,mode,depth=1000,catalog=[],inputValues},probe=probePineCompatibility){
+export async function prepareMigrationPine({name,original,libraries=[],tickSize,placement,mode,depth=1000,catalog=[],inputValues,selections={}},probe=probePineCompatibility){
  if(typeof original!=='string'||original.length>65536||!original.trim())throw Error('Invalid Pine source size')
- const legacy=convertLegacyPine(original),bound=applyMigrationInputs(legacy?.source??original,inputValues),resolved=migrateDirectSymbolSelectors(bound.source,catalog),source=resolved.source
+ const legacy=convertLegacyPine(original),bound=applyMigrationInputs(legacy?.source??original,inputValues),resolved=migrateDirectSymbolSelectors(bound.source,catalog,selections),source=resolved.source
  if(source.length>65536)throw Error('Invalid Pine source size')
  const inferred=suggestPineMode(source)
  const p=pineSourceProblem(source,source.length>16384?'resin-history':inferred)

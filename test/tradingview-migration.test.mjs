@@ -112,7 +112,7 @@ test('M5 explicit Pine inputs run with imported values, including legacy and Res
  assert.match(bound.source,/input.int\(5,/);assert.match(bound.source,/input.bool\(true,/)
  assert.throws(()=>applyMigrationInputs(original,{length:101}),/Unsupported Pine input/)
  assert.throws(()=>applyMigrationInputs(original,{unknown:5}),/Unsupported Pine input/)
- assert.throws(()=>applyMigrationInputs(original,{length:'5'}),/Unsupported Pine input/)
+ assert.match(applyMigrationInputs(original,{length:'5'}).source,/input.int\(5,/);assert.match(applyMigrationInputs(original,{Length:'5'}).source,/input.int\(5,/);assert.throws(()=>applyMigrationInputs(original,{length:'5x'}),/Unsupported Pine input/)
  const rows=Array.from({length:100},(_,i)=>({timestamp:Date.UTC(2026,0,1)+i*3600000,open:i+100,high:i+102,low:i+99,close:i+101,volume:10}))
  for(const mode of ['indicator','resin-history']){
   const {setting}=await prepareMigrationPine({name:'Imported inputs',original,mode,inputValues:{length:5,show:true}})
@@ -165,4 +165,72 @@ test('market recovery normalizes exact syntax, offers explicit replacements, and
  assert.equal(migrationMarketError('BINANCE:UNLISTEDUSDT',c),'missing_market')
  assert.equal(migrationMarketError('invalid ? symbol',c),'invalid_symbol')
  assert.equal(migrationMarketError('NYSE:UNKNOWN',c),'provider_setup_required')
+})
+
+test('official migration name inventory has a disposition and verified target for every source row',async()=>{
+ const {auditRows}=await import('../tools/acceptance/tradingview-name-audit.mjs')
+ const rows=auditRows()
+ assert.ok(rows.length>=990)
+ for(const row of rows){assert.ok(['exact','confirm','unsupported','source_required','data_source_required','different_item_type'].includes(row.status),row.name);assert.ok(row.source.startsWith('https://www.tradingview.com/'),row.name);if(['exact','confirm'].includes(row.status))assert.ok(row.target,row.name)}
+ assert.equal(rows.find(r=>r.name==='Cumulative Volume Index (CVI)').status,'unsupported')
+ assert.equal(rows.find(r=>r.name==='MACD Strategy').status,'source_required')
+ assert.equal(rows.find(r=>r.name==='1M'&&r.category==='resolutions').status,'confirm')
+ assert.equal(rows.filter(r=>r.category==='financials').length,273)
+})
+
+test('names, named parameters, chart types, exact and custom timeframes preserve canonical semantics',async()=>{
+ const {migrationIndicatorItem,migrationPackagePane,migrationTemplate,migrationCore}=await import('../public/migrate/core.mjs')
+ const {migrationPeriod,mappingChoiceKey,periodChoiceKey,migrationChartSpec,migrationDrawing}=await import('../public/migrate/name-map.mjs')
+ assert.deepEqual(migrationIndicatorItem({name:'Exponential Moving Average',params:{Length:'20'},placement:'Overlay'}),{name:'EMA',calcParams:[20],placement:'main',source:'raw'})
+ assert.equal(migrationIndicator('BB',[20,2]).name,'BOLL')
+ assert.equal(migrationIndicator('Stochastic',[14,3,3]).name,'STOCH')
+ assert.throws(()=>migrationIndicator('Moving Average',[20]),/Confirmation required/)
+ assert.equal(migrationIndicator('Moving Average',[20],'auto',undefined,{[mappingChoiceKey('indicator','Moving Average')]:'MA'}).name,'MA')
+ assert.throws(()=>migrationIndicator('MACD Strategy',[12,26,9]))
+ assert.throws(()=>migrationIndicatorItem({name:'EMA',params:{Length:20,period:20}}))
+ assert.throws(()=>migrationIndicatorItem({name:'EMA',params:{Length:20,offset:3}}))
+ assert.equal(migrationChartSpec({type:'Heikin Ashi'}).type,'heikin')
+ assert.throws(()=>migrationChartSpec({type:'Renko'}),/Confirmation required/)
+ assert.equal(migrationChartSpec({type:'Renko'}, {[mappingChoiceKey('chart','Renko')]:'renko'}).type,'renko')
+ assert.deepEqual(migrationPeriod('60'),{period:'1h'});assert.deepEqual(migrationPeriod('1H'),{period:'1h'});assert.deepEqual(migrationPeriod('D'),{period:'1d'})
+ assert.deepEqual(migrationPeriod('30m'),{period:'1m',customMinutes:30});assert.deepEqual(migrationPeriod('2h'),{period:'1m',customMinutes:120})
+ assert.throws(()=>migrationPeriod('1M'),/Unsupported timeframe/)
+ assert.deepEqual(migrationPeriod('1M',{decisions:{[periodChoiceKey('1M')]:'1w'}}),{period:'1w'})
+ assert.throws(()=>migrationPeriod('30',{monitor:true}),/Unsupported timeframe/)
+ const line={id:'line',name:'Trend Line',points:[{timestamp:100,value:100},{timestamp:200,value:110}]}
+ assert.equal(migrationDrawing(line).name,'segment')
+ const issues=[]
+ const p=migrationPackagePane({symbol:'HYPERLIQUID:BTCUSD.P',period:'120',chart:{type:'Candles'},drawings:[line,{...line,id:'bad',name:'Impossible drawing'}]},catalog,{}, {},(d,e)=>issues.push(d.name))
+ assert.equal(p.customMinutes,120);assert.deepEqual(issues,['Impossible drawing'])
+ assert.equal(p.drawingsByMarket['HYPERLIQUID:PERP:BTC:USD:TRADE'].length,1)
+ assert.equal(migrationCore({watch:['BTC'],panes:[p]}).panes[0].customMinutes,120)
+ assert.equal(migrationTemplate('indicatorFavorites','Exponential Moving Average'),'EMA')
+ assert.equal(migrationTemplate('chartTemplates',{name:'C',value:{type:'Candles'}}).value.type,'candles')
+})
+
+test('Pine selector confirmations are inherited without editing titles/comments or unrelated quoted strings',async()=>{
+ const {migrationLiteralMarkets,migrateDirectSymbolSelectors}=await import('../public/migrate/pine.mjs')
+ const source='//@version=6\nindicator("COINBASE:BTCUSD")\n// request.security("COINBASE:ETHUSD","60",close)\nplot(request.security("COINBASE:BTCUSD","60",close))\nplot(request.security("binance:btcusdt","60",close))'
+ assert.deepEqual(migrationLiteralMarkets(source),['COINBASE:BTCUSD','binance:btcusdt'])
+ const result=migrateDirectSymbolSelectors(source,catalog,{'COINBASE:BTCUSD':'BTC'})
+ assert.equal(result.mappings.length,2);assert.match(result.source,/indicator\("COINBASE:BTCUSD"\)/)
+ assert.match(result.source,/request.security\("HYPERLIQUID:PERP:BTC:USD:TRADE"/)
+ const {applyMigrationInputs}=await import('../public/migrate/pine-inputs.mjs')
+ const pine='length = input.int(20, "Moving Average Length", minval=1, maxval=50)'
+ assert.match(applyMigrationInputs(pine,{'Moving Average Length':'30'}).source,/input.int\(30,/)
+ assert.throws(()=>applyMigrationInputs(pine,{'Moving Average Length':'99'}))
+ assert.throws(()=>applyMigrationInputs(pine+'\nother = input.int(10, "Moving Average Length")',{'Moving Average Length':'30'}))
+ assert.throws(()=>applyMigrationInputs(pine,{length:30,'Moving Average Length':31}))
+})
+
+test('alert names and equivalent operator syntax preserve conditions; unsupported monitors and substituted thresholds stay blocked',async()=>{
+ const {packageMigrationAlert,normalizeMigrationExpression}=await import('../public/migrate/alerts.mjs')
+ const p=migrationAlert({coin:'BTC',period:'60',kind:'Price alert',op:'Greater than',value:100})
+ assert.equal(p.policy.period,'1h');assert.equal(p.expression.op,'gt')
+ const c=migrationAlert({coin:'BTC',period:'60',kind:'price',op:'Crossing',value:100})
+ assert.deepEqual(c.expression.children.map(x=>x.op),['crossUp','crossDown'])
+ const expression={op:'Greater than',left:{kind:'indicator',period:'60',name:'Exponential Moving Average',params:{length:'20'},field:'p0'},right:{kind:'constant',value:100}}
+ assert.equal(normalizeMigrationExpression(expression).left.name,'EMA')
+ assert.throws(()=>migrationAlert({coin:'BTC',period:'60',kind:'price',op:'Moving up %',value:100}))
+ assert.throws(()=>packageMigrationAlert({symbol:'COINBASE:BTCUSD',kind:'price',period:'60',op:'Greater than',value:100},catalog,[],['BTC'],{'COINBASE:BTCUSD':'BTC'}),/Review substituted/)
 })

@@ -1,5 +1,8 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "确认兼容替代项目":["Confirm compatible alternatives", "確認相容替代項目"],
+ "计算、周期或显示方式可能不同。确认后才转换，未确认的项目仍保留为未迁移。":["Calculations, timeframes or display may differ. Confirm before converting; unconfirmed items remain unmigrated.", "計算、週期或顯示方式可能不同。確認後才轉換，未確認的項目仍保留為未遷移。"],
+
  "请先导入有效的市场代码":["Import valid market symbols first", "請先匯入有效的市場代碼"],
  "重新加载市场目录":["Reload market catalog", "重新載入市場目錄"],
  "选择替代市场":["Choose replacement market", "選擇替代市場"],
