@@ -1,3 +1,4 @@
+import {confirmPineMarkets} from '../pine/import-compat.mjs'
 import {historyDepths} from '../history-archive.mjs'
 import {migrationUsage,migrationFailure} from './usage.mjs'
 import {migrationDraftKey,previewTradingViewWatchlist,migrationCore,migrationIndicator,readMigrationPackage,migrationPackagePane,migrationTokens,migrationCandidates,migrationProvider,migrationMarketError,migrationIndicatorItem,migrationTemplate} from './core.mjs'
@@ -5,7 +6,7 @@ import {intervals,market,isSpotMarket} from '../market.mjs'
 import {CHART_TYPES,chartSpec} from '../chart-types.mjs'
 import {allowedShape} from '../multilayout.mjs'
 import {t,locale} from '../i18n/runtime.mjs'
-import {prepareMigrationPine,verifyMigrationPine,migrationPineError,migrationLiteralMarkets} from './pine.mjs'
+import {prepareMigrationPine,verifyMigrationPine,migrationPineError,preparePineSource,pineLiteralSymbols} from './pine.mjs'
 import {migrationAlert,migrationAlertKey,packageMigrationAlert,migrationScanner,alertCoins} from './alerts.mjs'
 import {validIndicatorTemplate,workspaceJSON} from '../workspace.mjs'
 import {indicatorDefinitions} from '../indicators.mjs'
@@ -16,7 +17,7 @@ const button=text=>{const b=el('button',t(text));b.type='button';return b}
 const field=(title,input)=>{const l=el('label',t(title)+' ');l.append(input);return l}
 const select=(options,value)=>{const s=el('select');for(const [key,label] of options)s.add(new Option(label,key));if(options.some(([key])=>key===value))s.value=value;return s}
 const message=e=>t(({invalid_watchlist:'自选列表格式无效',watchlist_too_large:'每次最多导入1000个标的',invalid_migration_layout:'迁移布局无效',invalid_migration_pane:'图表配置无效',invalid_migration_name:'请输入名称',migration_name_exists:'已存在同名布局，请更换名称',migration_layout_limit:'已达到保存数量上限',workspace_too_large:'工作区容量不足',invalid_workspace:'工作区配置无效',storage_failed:'无法保存到此浏览器',revision_conflict:'账户工作区已在其他设备更新。本次未替换任何设置，请重新确认迁移。',invalid_migration_report:'迁移报告格式无效',payload_too_large:'工作区容量不足'})[e.message]??'迁移未完成，请重试')
-export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,syncReport,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage}){
+export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,syncReport,verifyAlert,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage}){
  const draftKey=migrationDraftKey+':'+identity
  const root=el('div'),help=el('p',t('导入 → 检查 → 确认。完成后自动打开新工作区，无需手动加载或同步。'))
  root.className='tv-migration';root.dataset.entry=entry;migrationUsage('started','open',{once:true})
@@ -88,7 +89,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
     const retry=button('重新加载市场目录');retry.onclick=()=>{retryCatalog=true;preview.click()}
     results.append(el('p',t('部分市场目录不可用')+' · '+catalogFailed.join(', ')),retry)
    }
-   const dependencies=packageOriginal?[...new Set(packageOriginal.panes.flatMap(p=>(p.scripts??[]).flatMap(x=>migrationLiteralMarkets(String(x.source??'')))))]:[]
+   const dependencies=packageOriginal?[...new Set(packageOriginal.panes.flatMap(p=>(p.scripts??[]).flatMap(x=>{try{return pineLiteralSymbols(preparePineSource(String(x.source??''),{inputValues:x.inputValues}).source)}catch{return []}})))]:[]
    for(const input of dependencies){const result=previewTradingViewWatchlist(input,catalog,selections);for(const sub of result.substitutions)if(!substitutions.some(x=>x.input===sub.input))substitutions.push(sub)}
    const dependencyRows=dependencies.filter(x=>!previewTradingViewWatchlist(x,catalog,selections).mapped.length&&!r.unsupported.some(y=>y.input===x)).map(input=>({input,reason:'pine_dependency'}))
    const recoveryRows=[...r.unsupported,...dependencyRows]
@@ -151,7 +152,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
     }
     if(!paneDrafts.length){ready=false;mapped=[];const code=catalogFailed.length?'catalog_unavailable':'invalid_config';migrationUsage('preview','failure',{error:code});recordFailure(t('没有已验证的可导入市场'),code);return}
     count.value=String(paneDrafts.length);if(paneDrafts.length!==pack.panes.length)packageGeometry=null;setShapes()
-    for(const a of pack.alerts??[]){try{if(a?.scope==='watchlist'&&(pack.watchlist??[]).some(s=>!previewTradingViewWatchlist(s,catalog,selections).mapped.length))throw Error('Watchlist contains unsupported monitoring markets');const watch=a?.scope==='watchlist'?previewTradingViewWatchlist(pack.watchlist.join(','),catalog,selections).mapped.map(x=>x.coin):mapped.map(x=>x.coin);const draft=packageMigrationAlert(a,catalog,paneDrafts,watch,selections,nameDecisions);if(draft.expression.op==='pineAlert'&&!capabilities.pineAlertsAvailable)throw Error('private_pine_alert_unavailable');alertDrafts.push(draft)}catch(e){packageOmissions.push({kind:'alert',label:String(a?.title??a?.name??a?.symbol??'Alert'),error:e.message});migrationUsage('alert_check','failure',{error:migrationFailure(e,'invalid_config')})}}
+    for(const a of pack.alerts??[]){try{if(a?.scope==='watchlist'&&(pack.watchlist??[]).some(s=>!previewTradingViewWatchlist(s,catalog,selections).mapped.length))throw Error('Watchlist contains unsupported monitoring markets');const watch=a?.scope==='watchlist'?previewTradingViewWatchlist(pack.watchlist.join(','),catalog,selections).mapped.map(x=>x.coin):mapped.map(x=>x.coin);let draft=packageMigrationAlert(a,catalog,paneDrafts,watch,selections,nameDecisions);if(draft.expression.op==='pineAlert'){if(!capabilities.pineAlertsAvailable)throw Error('private_pine_alert_unavailable');if(verifyAlert)draft=await verifyAlert(draft)}if(id!==request)return;alertDrafts.push(draft)}catch(e){packageOmissions.push({kind:'alert',label:String(a?.title??a?.name??a?.symbol??'Alert'),error:e.message});migrationUsage('alert_check','failure',{error:migrationFailure(e,'invalid_config')})}}
     packageDraft=null
    }
    status.textContent=mapped.length?t('检查完成。可直接完成迁移，或展开选项补充配置。'):t('没有已验证的可导入市场')
@@ -331,7 +332,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   run.onclick=async()=>{if(pineBusy)return;let d,id;try{
    d=getDraft();upsert(d);clearFailure(retryPine);retryPine=null;paintPineFailures();migrationUsage('pine','attempt');pineBusy=true;run.disabled=true;save.disabled=true;storeDraft.disabled=true;const p={...paneDrafts[d.pane]};id=request
    status.textContent=t('Pine 隔离执行中')
-   if(p.customMinutes)throw Object.assign(Error('Pine historical verification requires a native timeframe'),{category:'unsupported_period'});const metadata=catalog.find(x=>x.coin===p.coin),prepared=await prepareMigrationPine({...d,catalog,selections,tickSize:d.tickSize??metadata?.tickSize})
+   if(p.customMinutes)throw Object.assign(Error('Pine historical verification requires a native timeframe'),{category:'unsupported_period'});const unresolved=preparePineSource(d.original,{catalog,selections,inputValues:d.inputValues}).unresolved;if(unresolved.length){const selected=await confirmPineMarkets(unresolved,catalog,{failed:catalogFailed});if(!selected)throw Error('Pine mapping cancelled');selections={...selections,...selected}}const metadata=catalog.find(x=>x.coin===p.coin),prepared=await prepareMigrationPine({...d,catalog,selections,tickSize:d.tickSize??metadata?.tickSize})
    const summary=await verifyMigrationPine({setting:prepared.setting,coin:p.coin,period:p.period,known:new Set(catalog.map(x=>x.coin)),history,depth:d.depth})
    if(id!==request)return
    upsert({...d,...prepared,status:'verified',verifiedCoin:p.coin,verifiedPeriod:p.period,summary});migrationUsage('pine','success');status.textContent=t('历史执行已验证')
@@ -350,16 +351,16 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   function showAlerts(){alertList.replaceChildren();for(const [i,d] of alertDrafts.entries()){const r=el('p',(d.name??alertCoins(d).join(', '))+' · '+d.expression.op+' · '+(d.policy?.period??t('监控列表'))+' '),a=el('a',t('打开提醒编辑器')),remove=button('删除');a.href='/v3/#tradingview-migration-alert';a.target='_blank';a.rel='noopener';a.onclick=()=>{try{storage.setItem(migrationAlertKey,JSON.stringify(d))}catch(e){status.textContent=e.message;return false}};remove.onclick=()=>{alertDrafts.splice(i,1);remember();showAlerts()};if(d.kind!=='scanner')r.append(a);r.append(remove);alertList.append(r)}}
   const alertFailures=el('div');let retryAlert=null
   const paintAlertFailures=()=>failureList('alert',alertFailures,d=>{retryAlert=d;ap.value=String(d.input.pane);kind.value=d.input.kind;op.value=d.input.op;value.value=d.input.value;length.value=d.input.length;alertSource.value=d.input.source;alertTitle.value=d.input.title;engine.value=d.input.engine;lookback.value=d.input.lookback;macdParams.value=d.input.macdParams??'12,26,9';macdField.value=d.input.macdField??'macd';macdCompare.value=d.input.macdCompare??'signal';condition.value=d.input.condition??'';scope.value=d.input.scope??'pane';refreshDrawings();drawing.value=d.input.drawing??'';alertBox.open=true;stage.focus()})
-  stage.onclick=()=>{const input={pane:ap.value===''?-1:Number(ap.value),kind:kind.value,op:op.value,value:value.value,length:length.value,source:alertSource.value,title:alertTitle.value,engine:engine.value,lookback:lookback.value,macdParams:macdParams.value,macdField:macdField.value,macdCompare:macdCompare.value,condition:condition.value,scope:scope.value,drawing:drawing.value};try{
+  stage.onclick=async()=>{if(stage.disabled)return;stage.disabled=true;const id=request;const input={pane:ap.value===''?-1:Number(ap.value),kind:kind.value,op:op.value,value:value.value,length:length.value,source:alertSource.value,title:alertTitle.value,engine:engine.value,lookback:lookback.value,macdParams:macdParams.value,macdField:macdField.value,macdCompare:macdCompare.value,condition:condition.value,scope:scope.value,drawing:drawing.value};try{
    const p=paneDrafts[input.pane];if(!p||input.pane>=Number(count.value)||p.customMinutes)throw Error('Unsupported monitoring timeframe or chart selection')
    if(alertDrafts.filter(a=>(a.kind==='scanner')===(input.kind==='scanner')).length>=(input.kind==='scanner'?30:20))throw Error('Alert draft limit')
    if(['price','rsi'].includes(input.kind)||input.kind==='macd'&&input.macdCompare==='value'){if(!input.value.trim())throw Error(t('请输入阈值'))}
    const coins=input.scope==='watchlist'?mapped.map(x=>x.coin):[p.coin]
    if(input.scope==='watchlist'&&unmappedCount)throw Error('Watchlist contains unsupported monitoring markets')
    const expression=['scanner','condition'].includes(input.kind)?JSON.parse(input.condition):undefined
-   const d=input.kind==='scanner'?migrationScanner({name:input.title,coins,expression}):migrationAlert({coins,period:p.period,kind:input.kind,op:input.op,value:Number(input.value),params:input.kind==='macd'?input.macdParams.split(',').map(Number):Number(input.length),field:input.macdField,compareTo:input.macdCompare,expression,drawing:input.kind==='drawing'&&coins.length===1?(p.drawingsByMarket?.[market(p.coin).id]??[]).find(d=>d.id===input.drawing):undefined,source:input.source,title:input.title,engine:input.engine,lookback:Number(input.lookback)})
-   alertDrafts.push(d);clearFailure(retryAlert);retryAlert=null;remember();showAlerts();migrationUsage('alert','save')
-  }catch(e){keepFailure('alert',input,input.title||input.kind,e,retryAlert);retryAlert=null;status.textContent=e.message}paintAlertFailures()}
+   let d=input.kind==='scanner'?migrationScanner({name:input.title,coins,expression}):migrationAlert({coins,period:p.period,kind:input.kind,op:input.op,value:Number(input.value),params:input.kind==='macd'?input.macdParams.split(',').map(Number):Number(input.length),field:input.macdField,compareTo:input.macdCompare,expression,drawing:input.kind==='drawing'&&coins.length===1?(p.drawingsByMarket?.[market(p.coin).id]??[]).find(d=>d.id===input.drawing):undefined,source:input.source,title:input.title,engine:input.engine,lookback:Number(input.lookback)})
+   if(d.expression.op==='pineAlert'&&capabilities.pineAlertsAvailable&&verifyAlert)d=await verifyAlert(d);if(id!==request)return;alertDrafts.push(d);clearFailure(retryAlert);retryAlert=null;remember();showAlerts();migrationUsage('alert','save')
+  }catch(e){keepFailure('alert',input,input.title||input.kind,e,retryAlert);retryAlert=null;status.textContent=e.message}finally{stage.disabled=false}paintAlertFailures()}
   alertBox.append(field('图表',ap),field('提醒类型',kind),field('监控范围',scope),field('条件',op),field('阈值',value),field('RSI 周期',length),field('MACD 参数',macdParams),field('MACD 输出',macdField),field('MACD 比较对象',macdCompare),field('组合条件 JSON',condition),field('绘图提醒',drawing),field('Pine 源码',alertSource),field('提醒名称',alertTitle),field('运行方式',engine),field('历史长度',lookback),stage,alertList,alertFailures);showAlerts();paintAlertFailures()
   extensions.append(indicatorBox,pineBox,alertBox,el('p',t('组合文件中的受支持绘图会自动恢复；仅导入自选列表时不会恢复绘图。')))
  }

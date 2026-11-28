@@ -4,7 +4,8 @@ import {explicitRuleDraft} from './ai-draft.mjs';
 import {recordSiteLanguage} from '../usage-transport.mjs';
 import {eventPresentation,eventText} from './event-view.mjs';
 import {saveNotificationLocale,notificationLocaleError,LOCALE_NAMES,locale as selectedLocale,baseLocale,translateEnglish,translate as uiTranslate,initLocaleUI} from '../i18n/runtime.mjs';
-import {isPineAlert,validatePineAlert} from './pine-alert-expression.mjs';
+import {isPineAlert,preparePineAlertExpression} from './pine-alert-expression.mjs';
+import {repairUsage} from '../pine/import-compat.mjs';
 import {textBox,paintAnnotation} from '../text-annotation.mjs';
 import {previewWatchlist} from './migration.mjs';
 import {decodeStability,stabilityFields,stabilityInputs} from './stability.mjs';
@@ -42,7 +43,7 @@ function translate(){lang=baseLocale($('language').value);$('regimeNotice').text
 $('language').onchange=async()=>{const select=$('language'),value=select.value,old=document.documentElement.lang,legacy=['en','zh-Hans','zh-Hant'],reload=!(legacy.includes(value)&&legacy.includes(old));if(reload&&!confirm(uiTranslate('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？',old))){select.value=old;return}select.disabled=true;try{await localeWrite.catch(()=>{});await saveNotificationLocale(value,binding||undefined);syncedTelegramLocale=value}catch{select.value=old;select.disabled=false;alert(notificationLocaleError(old));return}try{localStorage.setItem('charts.locale.v1',value)}catch{select.value=old;select.disabled=false;return}if(reload){location.reload();return}recordSiteLanguage(value);translate();select.disabled=false};
 const constant=value=>({kind:'constant',value});
 function spec(forMonitor=false){
- if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);if(isPineAlert(expression)){if(!forMonitor||!monitorData?.pineAlertsAvailable)throw Error('Private Pine conditions are available only in enabled background monitoring');validatePineAlert(expression)}else validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
+ if($('customEnabled').checked){const expression=JSON.parse($('customRule').value);if(isPineAlert(expression)){if(!forMonitor||!monitorData?.pineAlertsAvailable)throw Error('Private Pine conditions are available only in enabled background monitoring');preparePineAlertExpression(expression)}else validateExpression(expression);return {id:'preview',revision:1,evaluationMode:'confirmed',expression}}
  const rsi=Number($('rsi').value),ratio=Number($('ratio').value);
  if(!$('rsi').value||!$('ratio').value||!Number.isFinite(rsi)||rsi<0||rsi>100||!Number.isFinite(ratio)||ratio<=0)throw Error('Invalid thresholds');
  const children=[{op:'gt',left:{kind:'close',period:'1d',market:'BTC'},right:{kind:'indicator',period:'1d',market:'BTC',name:'EMA',params:[200],field:'p0'}},{op:$('cross').checked?'crossUp':'gt',left:{kind:'indicator',period:'4h',name:'RSI',params:[14],field:'p0'},right:constant(rsi)},{op:'gte',left:{kind:'volume',period:'1h'},right:{kind:'indicator',period:'1h',name:'VOL',params:[20],field:'p0',scale:ratio}}];
@@ -103,6 +104,19 @@ const monitorCopy={
 };
 if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))monitorCopy.en=monitorCopy.en.map(x=>translateEnglish(x,selectedLocale));
 let binding=null,bindingRequest=null,monitorData=null,frozen=null,openedEvent=null,noteRevision=0;
+async function saveVerifiedRule(route,body){
+ const raw=body.rule?.expression??body.expression
+ if(!isPineAlert(raw))return api(route,body)
+ const initial=preparePineAlertExpression(raw),usage={source:initial.source,mode:initial.engine==='resin'?'resin-history':'indicator'}
+ const repair=initial.source!==raw.source||initial.period!==raw.period||raw.engine==='auto'||raw.engine===undefined
+ if(repair)repairUsage(usage,'attempt')
+ try{
+  const saved=await api(route,body),expression=saved.spec?.expression
+  if(repair)repairUsage(usage,'success')
+  if(expression)$('customRule').value=JSON.stringify(expression,null,2)
+  return saved
+ }catch(e){if(repair)repairUsage(usage,'failure',e);throw e}
+}
 async function api(route,body){
  if(!binding){
  if(!bindingRequest)bindingRequest=(async()=>{
@@ -157,7 +171,7 @@ function renderMonitor(){
  load.textContent=lang==='en'?translateEnglish('Load rule', $('language').value):lang==='zh-Hant'?'載入規則':'载入规则';
  revise.textContent=lang==='en'?translateEnglish('Save as new revision', $('language').value):lang==='zh-Hant'?'儲存新版本':'保存新版本';
  load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('provisionalMode').checked=r.spec.evaluationMode==='provisional';$('provisionalMode').onchange();$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
- revise.onclick=async()=>{if(!confirm(lang==='en'?translateEnglish('Save current expression as new paused revision?', $('language').value):'将当前条件保存为新版本并暂停监控？'))return;try{await api('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
+ revise.onclick=async()=>{if(!confirm(lang==='en'?translateEnglish('Save current expression as new paused revision?', $('language').value):'将当前条件保存为新版本并暂停监控？'))return;try{await saveVerifiedRule('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?translateEnglish('Disable Telegram', $('language').value):lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?translateEnglish('Enable Telegram', $('language').value):lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
  external.disabled=!r.external_enabled&&!d.externalAvailable;
@@ -193,7 +207,7 @@ $('saveRule').onclick=async()=>{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if(coins.some(isSpotMarket)&&requiresPerpetual(spec(true).expression))throw Error('Derivatives conditions are not applicable to spot');
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?translateEnglish('Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.', $('language').value):lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
- const view=freezeChartView(chartView,coins);const saved=await api('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();
+ const view=freezeChartView(chartView,coins);const saved=await saveVerifiedRule('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();
  }catch(e){monitorError(e)}
 };
 $('refreshRules').onclick=refreshMonitor;
@@ -201,7 +215,7 @@ const pineTemplate=document.createElement('button');pineTemplate.id='pineAlertTe
 function pineTemplateLabel(){pineTemplate.textContent=lang==='en'?translateEnglish('Private Pine alert template', $('language').value):lang==='zh-Hant'?'私有 Pine 提醒範本':'私有 Pine 提醒模板';}
 pineTemplateLabel();$('saveRule').after(pineTemplate);$('language').addEventListener('change',pineTemplateLabel);
 pineTemplate.onclick=()=>{
- const example={op:'pineAlert',period:'1m',lookback:100,title:'Up candle',source:'//@version=6\nindicator("Alert")\nalertcondition(close>open,"Up candle","Up candle")'};
+ const example={op:'pineAlert',engine:'auto',period:'1m',lookback:100,title:'Up candle',source:'//@version=6\nindicator("Alert")\nalertcondition(close>open,"Up candle","Up candle")'};
  $('customEnabled').checked=true;$('customRule').value=JSON.stringify(example,null,2);$('customTitle').parentElement.open=true;
  $('provisionalMode').checked=false;$('provisionalMode').onchange();loadPolicy({mode:'once-per-bar',period:example.period});
  $('monitorStatus').textContent=lang==='en'?translateEnglish('Private closed bars only; recomputes on the fixed rolling lookback. Choose the exact alertcondition title and matching trigger period. No historical backfill.', $('language').value):lang==='zh-Hant'?'僅限私有已收盤K線；固定滾動視窗重算。請設定完全相符的 alertcondition 標題及觸發週期，不補發歷史。':'仅限私有已收盘K线；固定滚动窗口重算。请设置完全匹配的 alertcondition 标题及触发周期，不补发历史。';

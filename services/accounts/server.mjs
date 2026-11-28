@@ -10,6 +10,8 @@ import {getAddress,isAddress,recoverMessageAddress} from 'viem'
 import {createSiweMessage,parseSiweMessage,generateSiweNonce} from 'viem/siwe'
 import {pineWorkerAsset} from '../pine/server.mjs'
 import {createLocalCacheAlertSource} from '../v3/local-cache-source.mjs'
+import {verifyPrivatePineImport} from '../v3/pine-alert.mjs'
+import {isPineAlert} from '../../public/v3/pine-alert-expression.mjs'
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer as httpServer } from 'node:http'
@@ -40,7 +42,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['trade-handoff','GET'], ['related-market','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['indicator-usage','POST'], ['google-start','GET'], ['google-callback','GET'],
-  ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
@@ -48,7 +50,7 @@ const publicFiles = [
   'public-market-worker.js', 'public-market-ws.mjs', 'wallet-event-ws.mjs', 'ai/task-router.mjs', 'v3/ai-draft.mjs',
   'app.js', 'chart-vertical-pan.mjs', 'idle-session.mjs', 'deeplink.mjs', 'trade-ledger.mjs', 'fill-display.mjs', 'hl-account.mjs', 'trade-journal.mjs', 'hl-exchange.mjs', 'exchange-session.mjs', 'exchange.bundle.mjs', 'fill-archive.mjs', 'account-hub.mjs', 'quick-trade.mjs', 'pm-related.mjs', 'market-transport.mjs', 'binance-market.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'asset-icon.mjs', 'asset-icon-registry.mjs', 'asset-icon-official.mjs', 'asset-icon-binance.mjs', ...[...new Set([...Object.values(officialPerpIcons),...Object.values(officialSpotIcons),...Object.values(binanceIcons)])].map(x=>'assets/asset-icons/'+x), ...[...new Set([...Object.values(nativeIcons),...Object.values(dexIcons),...Object.values(spotIcons)])].map(x=>'assets/asset-icons/'+x+'.svg'), 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'history-archive.mjs', 'history-client.mjs', 'migrate/core.mjs', 'migrate/ui.mjs', 'migrate/pine.mjs', 'migrate/pine-inputs.mjs', 'migrate/alerts.mjs', 'migrate/usage.mjs', 'v3/pine-alert-expression.mjs',
-  'indicator-usage.mjs', 'usage-transport.mjs', 'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/dependencies.mjs', 'pine/library-registry.mjs', 'pine/builtin-library-metadata.json', 'pine/library-registry/index.json', 'pine/dependency-errors.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/legacy-convert.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
+  'indicator-usage.mjs', 'usage-transport.mjs', 'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/import-compat.mjs', 'pine/dependencies.mjs', 'pine/library-registry.mjs', 'pine/builtin-library-metadata.json', 'pine/library-registry/index.json', 'pine/dependency-errors.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/legacy-convert.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
   'macro/index.html', 'macro/app.mjs', 'macro/data.mjs', 'macro/macro.css',
   'research/engine.mjs', 'research/style.css', 'research/page-ui.css', 'research/page-ui.mjs',
@@ -137,6 +139,16 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const apiIpLimit = limiter(60_000, 65536)
   const apiAccountLimit = limiter(60_000, 65536)
   const authLimit = limiter(15 * 60_000, 65536)
+  // Separate bounded preflight from the poller; no writes, no notifications.
+  let checkingPine=false
+  async function checkPineImport(expression,coins){
+    if(!realtimeAvailable)throw Error('private_pine_alert_unavailable')
+    if(checkingPine)throw Error('pine_check_busy')
+    checkingPine=true
+    try{return await verifyPrivatePineImport(expression,coins,{source:createLocalCacheAlertSource({database:localCacheDatabase,now}),now})}
+    finally{checkingPine=false}
+  }
+
   let hashing = 0
   const cookie = (value, age) =>
     `${cookieName}=${value}; Path=${apiPath}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
@@ -348,6 +360,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         }
 
         if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+        for(const a of body.alerts)if(isPineAlert(a.expression))a.expression=await checkPineImport(a.expression,a.coins??[a.coin])
+        if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
         const result=store.replaceMigration(account.id,body,now(),{monitoringAvailable:v3Enabled,spotUnavailable:!!(localCacheDatabase||marketFetcher),isSpotMarket})
         if(Object.hasOwn(result,'currentRevision'))return respond(res,409,{error:'revision_conflict',...result})
         return respond(res,200,result)
@@ -381,12 +395,20 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     }
     if (route.startsWith('v3-')) {
       if(req.method==='GET')return respond(res,200,route==='v3-lists'?{lists:store.v3Alerts.lists(account.id)}:{...store.v3Alerts.list(account.id),monitoringAvailable:v3Enabled,realtimeAvailable,pineAlertsAvailable:realtimeAvailable,externalAvailable:v3BridgeAvailable,walletLinked:!!account.address,telegram:store.v3Alerts.telegram.status(account.id,now())})
-      const body=await readJSON(req,32768)
+      const body=await readJSON(req,['v3-rules','v3-revise','v3-pine-check'].includes(route)?270*1024:32768)
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{
         if(route==='v3-lists'){const saved=store.v3Alerts.saveList(account.id,body,now());return saved?respond(res,200,saved):failure(res,409,'revision_conflict')}
         if(route==='v3-list-delete'){const deleted=store.v3Alerts.deleteList(account.id,body.id,body.revision);return deleted?respond(res,200,{deleted:true}):failure(res,409,'revision_conflict')}
-        if(route==='v3-rules')return respond(res,201,store.v3Alerts.add(account.id,body,now()))
+        if(route==='v3-pine-check')return respond(res,200,{expression:await checkPineImport(body.expression,body.coins)})
+        if(route==='v3-rules'){
+          if(isPineAlert(body.rule?.expression)){
+            if(body.rule.evaluationMode!=='confirmed')throw Error('confirmed_pine_only')
+            body.rule.expression=await checkPineImport(body.rule.expression,body.coins)
+            if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+          }
+          return respond(res,201,store.v3Alerts.add(account.id,body,now()))
+        }
         if(route==='v3-external'){
           if(body.enabled&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
           if(typeof body.enabled!=='boolean')return failure(res,400,'invalid_consent');
@@ -398,6 +420,13 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
           return respond(res,200,{updated:store.v3Alerts.setEnabled(account.id,body.id,body.enabled,now())})
         }
         if(route==='v3-revise'){
+          if(isPineAlert(body.expression)){
+            const current=store.v3Alerts.list(account.id).rules.find(r=>r.id===body.id&&r.revision===body.revision)
+            if(!current)return failure(res,409,'revision_conflict')
+            if(current.spec.evaluationMode!=='confirmed')throw Error('confirmed_pine_only')
+            body.expression=await checkPineImport(body.expression,current.coins)
+            if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+          }
           const revised=store.v3Alerts.revise(account.id,body.id,body.revision,body.expression,body.policy,body.view)
           return revised?respond(res,200,revised):failure(res,409,'revision_conflict')
         }

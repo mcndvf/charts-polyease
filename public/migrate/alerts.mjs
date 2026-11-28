@@ -1,5 +1,5 @@
 import {validateExpression,periods,drawingOperand,requiresPerpetual} from '../v3/rules.mjs'
-import {validatePineAlert} from '../v3/pine-alert-expression.mjs'
+import {validatePineAlert,preparePineAlertExpression} from '../v3/pine-alert-expression.mjs'
 import {requiredPeriods} from '../v3/market-data.mjs'
 import {isSpotMarket,binanceMarket,market} from '../market.mjs'
 import {previewTradingViewWatchlist} from './core.mjs'
@@ -27,7 +27,7 @@ function normalizeOperand(value,decisions){
  return out
 }
 function expressionFor({period,kind,op,value,params,source,title,engine='mit',lookback=100,expression,drawing,field='macd',compareTo='signal'}){
- if(kind==='pine')return validatePineAlert({op:'pineAlert',period,lookback,source,title,engine})
+ if(kind==='pine')return preparePineAlertExpression({op:'pineAlert',period,lookback,source,title,engine})
  if(kind==='condition')return validateExpression(expression,{localContext:false})
  if(op==='crossing'){return {op:'or',children:[expressionFor({period,kind,op:'crossUp',value,params,source,title,engine,lookback,expression,drawing,field,compareTo}),expressionFor({period,kind,op:'crossDown',value,params,source,title,engine,lookback,expression,drawing,field,compareTo})]}}
  if(!Object.hasOwn(periods,period)||!opValid(op))throw Error('Invalid alert condition')
