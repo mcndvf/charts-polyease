@@ -1,5 +1,16 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "SEC 官方查询尚未启用（等待管理员确认联系邮箱）。可导入本地 SEC Company Facts JSON 继续查看。":["Official SEC queries are not enabled yet (administrator contact pending). Import a local SEC Company Facts JSON file to continue.","SEC 官方查詢尚未啟用（等待管理員確認聯絡信箱）。可匯入本機 SEC Company Facts JSON 繼續檢視。"],
+
+ "成交价":["Trade price","成交價"],
+ "浏览器直接连接交易所":["Direct browser connection to exchange","瀏覽器直接連接交易所"],
+ "关闭弹窗":["Close dialog","關閉彈窗"],
+ "其他指标":["More indicators","其他指標"],
+ "在图表上选择 ⟦0⟧ 个锚点；点击取消按钮可退出。":["Select ⟦0⟧ anchors on the chart; tap Cancel to exit.","在圖表上選擇 ⟦0⟧ 個錨點；點擊取消按鈕可退出。"],
+ "双击或点击完成按钮结束绘图。":["Double-tap or tap Finish to complete the drawing.","雙擊或點擊完成按鈕結束繪圖。"],
+ "正在汇总全部账户余额":["Aggregating balances across accounts","正在彙總全部帳戶餘額"],
+ "财务事实表格，可横向滚动":["Financial facts table, scroll horizontally","財務事實表格，可橫向捲動"],
+
  "确认兼容替代项目":["Confirm compatible alternatives", "確認相容替代項目"],
  "计算、周期或显示方式可能不同。确认后才转换，未确认的项目仍保留为未迁移。":["Calculations, timeframes or display may differ. Confirm before converting; unconfirmed items remain unmigrated.", "計算、週期或顯示方式可能不同。確認後才轉換，未確認的項目仍保留為未遷移。"],
 
@@ -153,7 +164,7 @@ export default {
  "粘贴地址查看":["Paste address to view", "貼上地址查看"],
  "未连接钱包或只读地址":["Connect a wallet or enter a public address", "尚未連接錢包或唯讀地址"],
  "无法读取剪贴板，请手动粘贴地址":["Clipboard unavailable. Paste the address manually.", "無法讀取剪貼簿，請手動貼上地址"],
- "研究、回放和回测在浏览器运行 · 后台提醒需登录并配置":["Research, replay and backtesting run in the browser · Sign in and configure background alerts", "研究、回放和回測在瀏覽器運行 · 背景提醒需登入並設定"],
+ "研究、回放和回测在浏览器运行 · 后台提醒需保存并启用规则":["Research, replay and backtesting run in the browser · Save and enable a rule for background alerts", "研究、回放和回測在瀏覽器運行 · 背景提醒需儲存並啟用規則"],
 
  "中间价":["Mid price","中間價"],
  "最新价":["Last price", "最新價"],
@@ -2976,6 +2987,10 @@ export default {
  "官方网关暂不可用 HTTP ": [
   "Official gateway unavailable HTTP ",
   "官方網關暫不可用 HTTP "
+ ],
+ "。可导入本地 SEC Company Facts JSON 继续查看。": [
+  ". Import a local SEC Company Facts JSON file to continue.",
+  "。可匯入本機 SEC Company Facts JSON 繼續檢視。"
  ],
  "官方网页提供免费历史导出。未核实自动下载配额。另有费用由请求者承担的 S3 渠道。": [
   "Official site provides free historical exports. Automated download quota unverified. S3 channel may charge requesters.",

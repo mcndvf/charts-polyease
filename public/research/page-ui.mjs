@@ -1,4 +1,4 @@
-import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
+import {baseLocale,translateEnglish,locale} from '../i18n/runtime.mjs'
 // Presentation only. Existing research engines and request contracts stay unchanged.
 const page=document.body.dataset.research;
 const words={
@@ -25,7 +25,7 @@ const words={
  marketsHelp:['将股票、指数、外汇、商品或加密资产的历史行情文件导入浏览器，直接在图表中查看走势与技术指标。此处不提供其他市场的实时行情。','將股票、指數、外匯、商品或加密資產的歷史行情檔案匯入瀏覽器，直接在圖表中查看走勢與技術指標。此處不提供其他市場的即時行情。','Import historical prices for equities, indices, FX, commodities or crypto to view charts and indicators. This page does not provide live feeds for other markets.'],
  fundamentalsHelp:['查询美国上市公司的官方申报财务数据，按科目、报告期间和申报日期筛选。CIK 是 SEC 的公司识别编号；Company Facts 是公开申报财务事实集合。','查詢美國上市公司的官方申報財務資料，按科目、報告期間和申報日期篩選。CIK 是 SEC 的公司識別編號；Company Facts 是公開申報財務事實集合。','Explore US public-company filings by financial item, reporting period and filing date. CIK is the SEC company identifier; Company Facts is the collection of reported financial facts.'],
  aiHelp:['用自然语言提出问题，先生成研究方案，再确认数据来源、市场和观察范围后执行。AI 不会自动交易，也不会预测未来价格。','用自然語言提出問題，先產生研究方案，再確認資料來源、市場和觀察範圍後執行。AI 不會自動交易，也不會預測未來價格。','Ask a question, generate a research plan, then confirm the data source, market and observation window before running it. No automated trading or price forecasts.'],
- v3Help:['选择市场 → 设置条件 → 扫描并查看匹配原因。保存后台监控规则后可在关闭浏览器时继续监控，并通过已绑定的 Telegram 接收通知。','選擇市場 → 設定條件 → 掃描並查看符合原因。儲存背景監控規則後可在關閉瀏覽器時繼續監控，並透過已綁定的 Telegram 接收通知。','Choose markets, define conditions, scan and inspect matching evidence. Save a background monitoring rule to continue monitoring after closing the browser and receive alerts via linked Telegram.'],
+ v3Help:['选择市场 → 设置条件 → 扫描并查看匹配原因。保存并启用后台监控规则后可在关闭浏览器时继续监控，并通过已绑定的 Telegram 接收通知。','選擇市場 → 設定條件 → 掃描並查看符合原因。儲存並啟用背景監控規則後可在關閉瀏覽器時繼續監控，並透過已綁定的 Telegram 接收通知。','Choose markets, define conditions, scan and inspect matching evidence. Save and enable a background monitoring rule to continue monitoring after closing the browser and receive alerts via linked Telegram.'],
  alertsHelp:['公网用户请使用智能扫描的后台监控，保存规则并绑定 Telegram。原自托管提醒是独立的本地服务，不是公网提醒。','公開站使用者請使用智慧掃描的背景監控，儲存規則並綁定 Telegram。原自架提醒是獨立的本機服務，不是公開站提醒。','Public-site users can save monitoring rules in Smart Scanner and link Telegram. Legacy self-hosted alerts are a separate local service.'],
  monitor:['打开公网后台监控','開啟公開站背景監控','Open public background monitoring'],
  telegram:['设置 Telegram 通知','設定 Telegram 通知','Set up Telegram notifications'],
@@ -62,8 +62,8 @@ const words={
  observed:['结果基于所选已结束观察值，不是盘中极值或未来预测。','結果基於所選已結束觀察值，不是盤中極值或未來預測。','Results use selected completed observations, not intrabar extrema or forecasts.']
 };
 const $=id=>document.getElementById(id);
-function lang(){return baseLocale(document.documentElement.lang)==='en'?2:document.documentElement.lang==='zh-Hant'?1:0}
-const t=key=>lang()===2?translateEnglish(words[key]?.[2]??key,document.documentElement.lang):words[key]?.[lang()]??key;
+function lang(){return baseLocale(page==='v3'?(document.querySelector('#language')?.value||locale):locale)==='en'?2:(page==='v3'?(document.querySelector('#language')?.value||locale):locale)==='zh-Hant'?1:0}
+const t=key=>lang()===2?translateEnglish(words[key]?.[2]??key,page==='v3'?(document.querySelector('#language')?.value||locale):locale):words[key]?.[lang()]??key;
 function node(tag,cls,key){const e=document.createElement(tag);if(cls)e.className=cls;if(key){e.dataset.researchText=key;e.textContent=t(key)}return e}
 function localized(e,key){e.dataset.researchText=key;e.textContent=t(key);return e}
 function refreshText(){document.querySelectorAll('[data-research-text]').forEach(e=>e.textContent=t(e.dataset.researchText));updateThemeButton()}

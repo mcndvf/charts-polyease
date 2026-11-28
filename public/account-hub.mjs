@@ -24,7 +24,7 @@ export function mountAccountHub(deps){
  let tab='overview',tagFilter='',recentLimit=10,tradeFilters={coin:'',account:'',side:'',state:'',days:''},tradeLimit=200,expanded=new Set(),message='',exec=null,orderView=null,managedPosition=null
  const say=(m,err=false)=>{message=m;render();if(err)track('hub_error')}
  const tabs=[['order',t('下单')],['overview',t('账户总览')],['orders',t('当前挂单')],['trades',t('我的交易')],['review',t('复盘标签')]]
- const nav=h('div',{class:'hub-tabs',role:'tablist'},...tabs.map(([id,label])=>h('button',{type:'button',role:'tab','data-tab':id,onclick:()=>{if(id!==tab)orderView=null;managedPosition=null;tab=id;if(id==='overview')accountFeed.refreshBalances?.();track('hub_tab_'+id);render()}},label)),h('button',{type:'button',class:'hub-close','aria-label':t('关闭'),onclick:()=>dialog.close()},'×'))
+ const nav=h('div',{class:'hub-tabs',role:'tablist'},...tabs.map(([id,label])=>h('button',{type:'button',role:'tab','data-tab':id,onclick:()=>{if(id!==tab)orderView=null;managedPosition=null;tab=id;if(id==='overview')accountFeed.refreshBalances?.();track('hub_tab_'+id);render()}},label)),h('button',{type:'button',class:'hub-close','aria-label':t('关闭弹窗'),onclick:()=>dialog.close()},'×'))
  dialog.append(nav,body)
  dialog.addEventListener('close',()=>{orderView=null;managedPosition=null})
  document.body.append(dialog)
@@ -125,7 +125,7 @@ export function mountAccountHub(deps){
   const modeLabel=a=>t(({unifiedAccount:'统一账户',portfolioMargin:'组合保证金账户',disabled:'独立账户',default:'默认账户模式',dexAbstraction:'DEX 抽象账户'})[a.mode]??'账户模式待确认')
   out.push(h('div',{class:'hub-summary'},h('span',{class:'hub-cash-balance'},h('strong',{},cashLabel+' '+balanceNumber(balances.total))),h('span',{class:'hub-available-balance'},availableLabel+' '+balanceNumber(balances.available)),h('span',{class:'hub-hold-balance'},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{class:cls(sum.unrealizedPnl)},t('未实现盈亏')+' '+signed(sum.unrealizedPnl)),h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
-  out.push(h('p',{class:'hub-note hub-balance-time'},balanceTime(balances.at)+balanceStale(balances.at)))
+  out.push(h('p',{class:'hub-note hub-balance-time'},(!scopeReady?t('正在汇总全部账户余额'):balanceTime(balances.at))+balanceStale(balances.at)))
   for(const a of list){
    const balance=accountBalance(a),label=t(separateCollateral(a)?'现货 USDC 余额':'USDC 总余额')
    const card=h('section',{class:'hub-account'},h('h3',{},acct(t,a)+(a.error?' ⚠':'')+' · '+modeLabel(a)),
@@ -426,7 +426,7 @@ export function mountAccountHub(deps){
      }catch(e){
       status.textContent=(attempted?t('请核对最新杠杆设置后再操作')+' · ':'')+errorText(t,e)
       // Once the write may have been sent, require a fresh editor before retry.
-      if(attempted){cancel.textContent=t('关闭')}else{mode.disabled=slider.disabled=number.disabled=false;sync()}
+      if(attempted){cancel.textContent=t('关闭弹窗')}else{mode.disabled=slider.disabled=number.disabled=false;sync()}
      }finally{sending=false;cancel.disabled=false}
     }
     document.body.append(d);d.showModal()
@@ -499,7 +499,7 @@ export function mountAccountHub(deps){
    const status=h('p',{class:'hub-position-error',role:'status','aria-live':'polite'})
    const go=h('button',{type:'submit',class:'hub-position-next'},t('下一步')),cancel=h('button',{type:'button',onclick:()=>d.close()},t('取消'))
    const form=h('form',{novalidate:true},
-    h('div',{class:'hub-position-heading'},h('div',{},h('h3',{},marketIcon(p.coin,title,28)),h('p',{class:'hub-note'},a?acct(t,a):short(p.account))),h('button',{type:'button',class:'hub-position-dismiss','aria-label':t('关闭'),onclick:()=>d.close()},'×')),
+    h('div',{class:'hub-position-heading'},h('div',{},h('h3',{},marketIcon(p.coin,title,28)),h('p',{class:'hub-note'},a?acct(t,a):short(p.account))),h('button',{type:'button',class:'hub-position-dismiss','aria-label':t('关闭弹窗'),onclick:()=>d.close()},'×')),
     h('div',{class:'hub-position-context'},value(t('当前持仓'),t(side==='long'?'多':'空')+' '+n(Math.abs(p.size),6)+' '+p.coin,'hub-position-'+side),value(t('当前价'),n(mark,6)),value(t('开仓价'),n(p.entryPx,6)),value(t('未实现盈亏'),signed(p.unrealizedPnl)+' '+(Number.isFinite(p.unrealizedPnl)?'USD':''),p.unrealizedPnl>0?'hub-position-profit':p.unrealizedPnl<0?'hub-position-loss':'')),
     ...content,status,h('div',{class:'hub-actions'},cancel,go))
    let result=null

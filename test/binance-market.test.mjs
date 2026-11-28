@@ -26,6 +26,13 @@ test('Binance public redistribution remains gated',()=>{
  for(const id of ['binance-spot','binance-usdm']){assert.equal(checkEntitlement(id,'direct').status,'conditional');assert.equal(checkEntitlement(id,'serverPublic').allowed,false)}
 })
 
+test('Binance carries only reported quote turnover into AVP inputs',()=>{
+ const coin='BINANCE:SPOT:BTCUSDT', k=[0,'1','2','1','2','3',59999,'4.5']
+ assert.equal(normalizeHistory([binanceCandle(k,coin,'1m')],{coin,period:'1m'}).rows[0].turnover,4.5)
+ assert.equal(normalizeHistory([binanceCandle(k.slice(0,7),coin,'1m')],{coin,period:'1m'}).rows[0].turnover,undefined)
+ assert.equal(normalizeHistory([binanceCandle({...binanceCandle(k,coin,'1m'),q:'bad'},coin,'1m')],{coin,period:'1m'}).rows.length,0)
+})
+
 test('Binance shares per-market sockets, filters source events and stops on pause',()=>{
  const sockets=[],received=[]
  class FakeSocket{

@@ -4,7 +4,7 @@ export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,inte
  const cache=new Map();let coin=null,dismissed=false,seq=0,timer=null,paused=false
  const link=document.createElement('a'),close=document.createElement('button')
  link.target='_blank';link.rel='noopener';link.className='pm-related-link'
- close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭'))
+ close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'))
  close.onclick=()=>{dismissed=true;el.hidden=true;track('pm_market_dismiss')}
  link.onclick=()=>track('pm_market_click')
  el.append(link,close)

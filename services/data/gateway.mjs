@@ -59,7 +59,7 @@ export function createGatewayServer(options){
   if(archiveMatch){try{const x=archive?.asOf(archiveMatch[1],Number(archiveMatch[2]));if(!x)return send(404,{error:'No snapshot available at that time'});res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'X-Captured-At':new Date(x.captured).toISOString()});res.end(x.raw)}catch{return send(400,{error:'Invalid archive request'})}return}
 
   const secMatch=/^\/gateway\/sec\/(\d{10})$/.exec(req.url??'');
-  if(secMatch){try{const x=await sec.facts(secMatch[1]);res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','X-Source':'SEC EDGAR','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=300'});res.end(x.raw)}catch{send(503,{error:'SEC Company Facts unavailable'})}return}
+  if(secMatch){if(!sec.stats().enabled)return send(503,{error:'SEC Company Facts unavailable',code:'sec_disabled'});try{const x=await sec.facts(secMatch[1]);res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','X-Source':'SEC EDGAR','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=300'});res.end(x.raw)}catch{send(503,{error:'SEC Company Facts unavailable',code:'sec_unavailable'})}return}
 
   const match=/^\/gateway\/ecb\/(USD|CAD|GBP|JPY|CHF|AUD|CNY)$/.exec(req.url??'');
   if(!match)return send(404,{error:'Unsupported or unauthorized source'});

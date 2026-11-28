@@ -12,7 +12,7 @@ export async function fetchMarketCatalog(fetcher=fetch){
   if(!res.ok)throw Error('HTTP '+res.status);return res.json()
  })
  const sources=['',...dexes,'spot'],sourceLabel=dex=>dex==='spot'?'Spot':dex?dex.toUpperCase():'Hyperliquid'
- const results=await Promise.allSettled(sources.map(async dex=>{
+ const fetchVenue=async dex=>{
   const q=dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}
   const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher)
   if(!res.ok)throw Error('HTTP '+res.status)
@@ -20,7 +20,9 @@ export async function fetchMarketCatalog(fetcher=fetch){
   const entries=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
   if(!entries.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
   return entries
- }))
+ }
+ const results=[]
+ for(let i=0;i<sources.length;i+=2)results.push(...await Promise.allSettled(sources.slice(i,i+2).map(fetchVenue)))
  const entries=results.flatMap(r=>r.status==='fulfilled'?r.value:[])
  return {entries,failed:[...(discoveryFailed?['HIP-3']:[]),...results.flatMap((r,i)=>r.status==='rejected'?[sourceLabel(sources[i])]:[])]}
 }

@@ -67,6 +67,7 @@ export function normalizeCandle(raw, { coin, period }) {
     open: numeric(raw.o), high: numeric(raw.h), low: numeric(raw.l),
     close: numeric(raw.c), volume: numeric(raw.v),
   }
+  if (raw.q !== undefined && binanceMarket(coin)) row.turnover = numeric(raw.q)
   // T is the inclusive end of the exchange's interval in Unix milliseconds.
   return validBar(row) && row.closeTime - row.timestamp === intervals[period] - 1 ? row : null
 }

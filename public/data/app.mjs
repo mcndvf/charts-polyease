@@ -16,7 +16,7 @@ function element(tag, text, className) {
 function sourceCard(source) {
   const card = element("article", "", "source-card");
   card.append(
-    element("h2", source.name),
+    element("h2", uiText(source.name)),
     element("p", uiText(source.market) + " · " + uiText(source.coverage), "source-market"),
     element("p", uiText(source.status) + uiText(" · 核查于 ") + source.reviewedOn, "source-status"),
     element("p", uiText(source.access)),

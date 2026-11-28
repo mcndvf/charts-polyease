@@ -30,9 +30,9 @@ const displayText=value=>translateEnglish(value,$('language').value);
 const scanPicker=mountMarketPicker($('coins'),{multiple:true});
 const scanType=document.createElement('select');scanType.id='scanMarketType';$('allMarkets').closest('label').after(scanType);for(const v of ['native','spot','perp','all'])scanType.add(new Option(v,v));scanType.value='native';
 const copy={
- 'zh-Hans':['智能扫描 · V3 预览','浏览器直接读取 Hyperliquid。仅当前扫描；关闭页面后不会继续监控。资金费率为当前观测值，不是历史结算费率。','规则','Hyperliquid 市场（逗号分隔，最多16个）','4小时 RSI(14) 阈值','1小时成交量 / SMA20 最低倍数','要求 Funding < 0','RSI 上穿（关闭则判断高于阈值）','扫描','取消','扫描结果','逐项证据','符合','不符合','未知','查看证据','已处理'],
- 'zh-Hant':['智慧掃描 · V3 預覽','瀏覽器直接讀取 Hyperliquid。僅目前掃描；關閉頁面後不會繼續監控。資金費率為目前觀測值，不是歷史結算費率。','規則','Hyperliquid 市場（逗號分隔，最多16個）','4小時 RSI(14) 閾值','1小時成交量 / SMA20 最低倍數','要求 Funding < 0','RSI 上穿（關閉則判斷高於閾值）','掃描','取消','掃描結果','逐項證據','符合','不符合','未知','查看證據','已處理'],
- en:['Smart Scanner · V3 Preview','Direct browser access to Hyperliquid. No background monitoring after closing this page. Funding is an observed current rate, not historical settlement.','Rule','Hyperliquid markets (comma separated, max 16)','4h RSI(14) threshold','1h volume / SMA20 minimum ratio','Require Funding < 0','RSI cross above (otherwise above threshold)','Scan','Cancel','Scan results','Condition evidence','Matched','Not matched','Unknown','View evidence','Processed']
+ 'zh-Hans':['智能扫描 · V3 预览','浏览器直接读取 Hyperliquid。本页扫描预览关闭后停止；已启用的后台规则会继续监控。资金费率为当前观测值，不是历史结算费率。','规则','Hyperliquid 市场（逗号分隔，最多16个）','4小时 RSI(14) 阈值','1小时成交量 / SMA20 最低倍数','要求 Funding < 0','RSI 上穿（关闭则判断高于阈值）','扫描','取消','扫描结果','逐项证据','符合','不符合','未知','查看证据','已处理'],
+ 'zh-Hant':['智慧掃描 · V3 預覽','瀏覽器直接讀取 Hyperliquid。本頁掃描預覽關閉後停止；已啟用的背景規則會繼續監控。資金費率為目前觀測值，不是歷史結算費率。','規則','Hyperliquid 市場（逗號分隔，最多16個）','4小時 RSI(14) 閾值','1小時成交量 / SMA20 最低倍數','要求 Funding < 0','RSI 上穿（關閉則判斷高於閾值）','掃描','取消','掃描結果','逐項證據','符合','不符合','未知','查看證據','已處理'],
+ en:['Smart Scanner · V3 Preview','Direct browser access to Hyperliquid. This page’s scan preview stops when closed; enabled saved rules continue monitoring. Funding is an observed current rate, not historical settlement.','Rule','Hyperliquid markets (comma separated, max 16)','4h RSI(14) threshold','1h volume / SMA20 minimum ratio','Require Funding < 0','RSI cross above (otherwise above threshold)','Scan','Cancel','Scan results','Condition evidence','Matched','Not matched','Unknown','View evidence','Processed']
 };
 let stabilitySnapshots=[],chartView=null;
 let lang=baseLocale(selectedLocale),controller,previous={},previousRule='',lastRows=[];
@@ -207,7 +207,7 @@ $('saveRule').onclick=async()=>{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if(coins.some(isSpotMarket)&&requiresPerpetual(spec(true).expression))throw Error('Derivatives conditions are not applicable to spot');
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?translateEnglish('Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.', $('language').value):lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
- const view=freezeChartView(chartView,coins);const saved=await saveVerifiedRule('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();
+ const view=freezeChartView(chartView,coins);const saved=await saveVerifiedRule('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();$('monitorStatus').textContent=lang==='en'?translateEnglish('Rule saved paused. Click Enable in the saved rules list to start background monitoring.', $('language').value):lang==='zh-Hant'?'規則已暫停儲存。點擊已儲存規則中的「啟用」以開始背景監控。':'规则已暂停保存。点击已保存规则中的“启用”开始后台监控。';
  }catch(e){monitorError(e)}
 };
 $('refreshRules').onclick=refreshMonitor;

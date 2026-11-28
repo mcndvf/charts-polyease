@@ -234,10 +234,13 @@ export function initResearch(app) {
       ATR: { p0: '14' }, MACD: { macd: 'MACD', signal: 'Signal', histogram: 'Histogram' },
       VOL: { volume: uiText('量'), p0: 'MA 5', p1: 'MA 10', p2: 'MA 20' },
     }
-    $('replay-indicators').textContent = Object.entries(calculated).map(([name, series]) => {
+    const renderIndicators = entries => entries.map(([name, series]) => {
       const fields = Object.entries(labels[name] ?? Object.fromEntries(Object.keys(series[step]).map(key=>[key,key]))).map(([key, label]) => `${label} ${number(series[step][key])}`)
       return `${name} ${fields.join(' / ')}`
     }).join(' · ')
+    const entries=Object.entries(calculated),common=new Set(Object.keys(labels))
+    $('replay-indicators').textContent=renderIndicators(entries.filter(([name])=>common.has(name)))
+    $('replay-extra-indicators').textContent=renderIndicators(entries.filter(([name])=>!common.has(name)))
   }
 
   function resetReplay() {

@@ -1,1 +1,3 @@
 body{overflow:auto}header a,a{color:#72aaff}section{width:min(1200px,100%);margin:auto;padding:20px;line-height:1.6}table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:7px;border-bottom:1px solid var(--line);text-align:left}#concept{max-width:360px}#meta{color:var(--muted);overflow-wrap:anywhere}
+
+.table-scroll{max-width:100%;overflow-x:auto} .table-scroll table{min-width:565px} .table-scroll th,.table-scroll td{white-space:nowrap}

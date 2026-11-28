@@ -1629,3 +1629,19 @@ body.mobile-workspace #tv-migration-nav{min-height:44px;white-space:normal;margi
 .market-direct-link strong{font-size:12px;line-height:1.3;font-weight:600}.market-direct-link small{color:var(--blue);font-size:11px;line-height:1.3}
 .market-direct-link:hover,.market-direct-link:focus-visible{border-color:var(--blue)}
 @media(max-width:380px){.market-direct-link{padding:5px 6px}.market-direct-link strong{font-size:11px}}
+
+/* Keep touch controls accessible without a clipped interval strip. */
+@media (max-width:520px) and (orientation:portrait){
+ body.mobile-workspace .workspace>.chart-toolbar{flex-wrap:wrap;overflow:visible}
+ body.mobile-workspace .chart-toolbar>.period-tools{order:3;flex:1 1 100%!important;min-width:0;overflow:visible;flex-wrap:wrap}
+ body.mobile-workspace .chart-toolbar #periods{flex:1 1 auto;flex-wrap:wrap;min-width:0}
+ body.mobile-workspace .chart-toolbar #periods button{min-width:36px;min-height:38px}
+ body.mobile-workspace .chart-toolbar #custom-period{max-width:100%;min-height:38px;white-space:normal}
+ body.mobile-workspace #chart-tabs{scrollbar-width:thin;scroll-snap-type:x proximity}
+ body.mobile-workspace #chart-tabs button{flex:0 0 auto;max-width:calc((100vw - 24px)/3);min-height:38px;overflow:hidden;text-overflow:ellipsis;scroll-snap-align:nearest}
+}
+/* The existing chart/settings/indicator controls are the canonical mobile entries. */
+body.mobile-workspace #indicator-catalog,body.mobile-workspace #chart-visual-picker,body.mobile-workspace [data-mobile-destination="settings"]{display:none}
+body.mobile-workspace .mobile-chart-actions:has(>button:not([hidden])){flex-wrap:wrap}
+@supports (appearance:base-select){body.mobile-workspace #chart-visual-picker{display:none}}
+#replay-extra{margin-block:8px} #replay-extra-indicators{overflow-wrap:anywhere;line-height:1.6}

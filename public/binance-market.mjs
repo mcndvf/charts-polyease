@@ -164,7 +164,9 @@ export function readBinanceCatalog(raw,kind){
  })
 }
 export function binanceCandle(k,coin,period){
- const row=Array.isArray(k)?{t:k[0],o:k[1],h:k[2],l:k[3],c:k[4],v:k[5],T:k[6]}:{t:k.t,o:k.o,h:k.h,l:k.l,c:k.c,v:k.v,T:k.T}
+ // REST klines include actual quote asset volume at index 7. Websocket
+ // klines expose the same exchange field as q; omit it when absent.
+ const row=Array.isArray(k)?{t:k[0],o:k[1],h:k[2],l:k[3],c:k[4],v:k[5],T:k[6],q:k[7]}:{t:k.t,o:k.o,h:k.h,l:k.l,c:k.c,v:k.v,T:k.T,...(k.q===undefined?{}:{q:k.q})}
  return {...row,s:coin,i:period,confirmed:Array.isArray(k)?undefined:k.x===true}
 }
 export function binanceTrade(raw,coin,{aggregate=false}={}){

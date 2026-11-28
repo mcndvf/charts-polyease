@@ -169,7 +169,8 @@ async function loadMarketCatalog(){
   const transport=await marketTransport()
   const {dexes,failed:discoveryFailed}=await discoverPerpDexes(()=>api({type:'perpDexs'}))
   const sources=['',...new Set(dexes),'spot']
-  const results=await Promise.allSettled([...sources.map(async dex=>{
+  // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
+  const fetchVenue=async dex=>{
    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
    if(!response.ok)throw Error('HTTP '+response.status)
    const raw=await response.json(),data=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
@@ -177,7 +178,11 @@ async function loadMarketCatalog(){
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
    catalogState.verified.add(dex);refreshWatchQuotes()
-  }),...['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source)})])
+  }
+  const hlResults=[]
+  const binanceResults=Promise.allSettled(['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source)}))
+  for(let i=0;i<sources.length;i+=2)hlResults.push(...await Promise.allSettled(sources.slice(i,i+2).map(fetchVenue)))
+  const results=[...hlResults,...await binanceResults]
   catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i<sources.length?(sources[i]?sources[i].toUpperCase():'Hyperliquid'):i===sources.length?'Binance Spot':'Binance USD-M']:[])
   if(discoveryFailed)catalogState.failed.push('HIP-3');catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
  })().finally(()=>{catalogState.loading=null})
@@ -235,7 +240,7 @@ function openWalletFillDetails(m,group){
   const row=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('p')
   title.textContent=walletFillAccount(f);detail.textContent=utc(f.time)+' · '+uiText('价格')+' '+f.price+' · '+uiText('数量')+' '+f.size+(f.dir?' · '+f.dir:'')+(f.pnl!==null?' · '+uiText('已实现盈亏')+' '+f.pnl:'')+(f.fee!==null?' · '+uiText('手续费')+' '+f.fee+' '+f.feeToken:'');row.append(title,detail);wrap.append(row)
  }
- fillDialogOwner=m;showDialog(uiText('钱包成交')+' · '+state.panes[charts.indexOf(m)].coin,wrap,()=>{});$('confirm').textContent=uiText('关闭')
+ fillDialogOwner=m;showDialog(uiText('钱包成交')+' · '+state.panes[charts.indexOf(m)].coin,wrap,()=>{});$('confirm').textContent=uiText('关闭弹窗')
 }
 function scheduleWalletMarkers(m){
  if(!m||m.chart.observed||!walletFillFeed.active||m.walletFrame)return
@@ -1458,7 +1463,7 @@ function applyGrid(){
  $('layout-view-control').hidden=false;$('layout-view').disabled=count<2;$('layout-view').value=count===1?'fit':view
  const strip=$('chart-tabs');strip.hidden=!tabs&&!focused;strip.replaceChildren()
  if(!strip.hidden)for(const i of geometry.order??Array.from({length:count},(_,i)=>i)){
-  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=(p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')+' · '+marketDisplay(p.coin)+' · '+periodLabel(p);b.title=CHART_TYPES[p.chart.type];b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
+  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=(p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')+' · '+marketDisplay(p.coin)+' · '+periodLabel(p);b.title=b.textContent+' · '+CHART_TYPES[p.chart.type];b.setAttribute('aria-label',b.textContent);b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
  }
 
  $('focus-restore').hidden=false;$('focus-restore').disabled=!focused;$('latest-all').hidden=false;$('latest-all').disabled=count<2
@@ -2378,7 +2383,7 @@ $('compare-market').onclick=()=>openComparisonPicker(active)
 function setPaneGroup(i,value){
  state.panes[i].syncGroup=value;charts[i].groupControl.value=value;charts[i].groupControl.dataset.syncGroup=value;updateToolbar();persist();refreshCursor()
  charts[i].el.querySelector('.pane-group-badge').textContent=value==='none'?uiText('独立'):value
- const tab=$('chart-tabs').querySelector('[data-pane-index="'+i+'"]');if(tab)tab.textContent=(value==='none'?uiText('独立'):value)+' · '+marketDisplay(state.panes[i].coin)+' · '+periodLabel(state.panes[i])
+ const tab=$('chart-tabs').querySelector('[data-pane-index="'+i+'"]');if(tab){tab.textContent=(value==='none'?uiText('独立'):value)+' · '+marketDisplay(state.panes[i].coin)+' · '+periodLabel(state.panes[i]);tab.setAttribute('aria-label',tab.textContent);tab.title=tab.textContent+' · '+CHART_TYPES[state.panes[i].chart.type]}
  notice(value==='none'?uiText('当前图独立：不参与联动'):uiText('当前图联动组 ')+value+uiText('：仅组内应用已启用的联动选项'))
 }
 $('sync-group').onchange=event=>setPaneGroup(active,event.target.value)
@@ -2474,7 +2479,7 @@ function migrationNotice(report,failures=[]){
  banner.replaceChildren()
  const summary=document.createElement('span');summary.textContent=uiText(failures.some(d=>d.kind==='workspace')?'账户工作区已同步，当前页面恢复失败，请重新加载。':failures.length||report.outcome==='partial'?'部分迁移成功':'您的工作区已恢复')+' · '+report.layout+' '+uiText('布局')+' · '+report.watch+' '+uiText('自选列表')+' · '+report.indicators+' '+uiText('指标')+' · '+uiText('账户工作区已同步')
  const detail=document.createElement('button');detail.type='button';detail.textContent=uiText('迁移报告');detail.onclick=()=>openTradingViewMigration('report')
- const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>banner.remove()
+ const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭弹窗'));close.onclick=()=>banner.remove()
  banner.append(summary,detail,close)
 }
 async function openTradingViewMigration(entry='overview'){
@@ -2485,7 +2490,7 @@ async function openTradingViewMigration(entry='overview'){
   let owner
   try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
   if(!owner?.binding){
-   migrationUsage('login_gate','open');const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('从 TradingView 迁移'),gate,()=>{});$('confirm').textContent=uiText('关闭');return
+   migrationUsage('login_gate','open');const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('从 TradingView 迁移'),gate,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
   }
   const cloud=await migrationAPI('migration',owner)
   if($('dialog').open)return
@@ -2542,7 +2547,7 @@ async function openTradingViewMigration(entry='overview'){
    }finally{migrationApplying=false}
   }})
   showDialog(uiText('从 TradingView 迁移'),root,()=>{})
-  $('confirm').textContent=uiText('关闭')
+  $('confirm').textContent=uiText('关闭弹窗')
  }catch(e){migrationUsage('entry','failure',{error:migrationFailure(e)});notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}
  finally{migrationOpening=false}
 }
@@ -3219,7 +3224,7 @@ function beginFreeDrawing(m,name){
  root.addEventListener('dblclick',e=>{if(!isBrush){stop(e);finish()}},opts)
  root.addEventListener('pointercancel',cancel,opts)
  window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();if(e.key==='Enter'&&!isBrush){e.preventDefault();finish()}},opts)
- notice(isBrush?uiText('按住并拖动绘制，松开结束；Esc 取消'):uiText('点击添加顶点，双击或 Enter 结束；最多128点，Esc 取消'))
+ notice(document.body.classList.contains('mobile-workspace')?(isBrush?uiText('按住拖动，松开完成。'):uiText('双击或点击完成按钮结束绘图。')):(isBrush?uiText('按住并拖动绘制，松开结束；Esc 取消'):uiText('点击添加顶点，双击或 Enter 结束；最多128点，Esc 取消')))
 }
 function updateMobileDraft(){
  const m=charts[active],hint=$('workspace-hint').textContent
@@ -3722,7 +3727,7 @@ function mountDeepLinkBar(link){
  const label=document.createElement('span');label.textContent=(link.ref==='trade'?uiText('来自交易复盘'):uiText('来自提醒'))+' · '+(link.t?utc(link.t):'')
  const mk=(view,text)=>{const b=document.createElement('button');b.type='button';b.dataset.view=view;b.textContent=text;b.onclick=()=>void deepLinkShow(view);return b}
  const pos=document.createElement('span');pos.className='deeplink-position'
- const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>{bar.remove();deepLinkState=null}
+ const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭弹窗'));close.onclick=()=>{bar.remove();deepLinkState=null}
  bar.append(label,...(link.t?[mk('trigger',uiText('触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
  document.body.append(bar);deepLinkBarUpdate()
 }
@@ -3780,7 +3785,7 @@ $('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
 document.addEventListener('pointerdown',e=>{if(document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open'))quickTrade.closeMobile()})
 $('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
 $('mobile-chart-nav')?.addEventListener('click',()=>{$('tab-chart').click();document.querySelector('.watch')?.classList.remove('mobile-open')})
-$('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭');close.onclick=()=>dialog.close();dialog.append(title,list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()})
+$('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(title,list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()})
 // Public market data starts on first visit; an explicit disconnect persists.
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
 if(!marketDisconnected&&!pageSleeping())void ensureMarketConnection()

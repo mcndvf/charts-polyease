@@ -31,9 +31,9 @@
   <meta name="apple-mobile-web-app-title" content="Charts 图表">
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
-  <link rel="stylesheet" href="/style.css?v=traditional-search-1">
+  <link rel="stylesheet" href="/style.css?v=ux-audit-20261128">
   <script src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=837e25341afa1d593754"></script>
+  <script type="module" src="/workspace.bundle.js?v=4ed4c07a6fab8ba10e71"></script>
 <link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script></head>
 <body>
   <header>
@@ -116,7 +116,7 @@
       <button id="mobile-more" aria-expanded="false"><span aria-hidden="true">⋯</span>更多</button>
     </div>
     <div id="mobile-tools-scrim" hidden></div>
-    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭" title="关闭">×</button></div><div id="mobile-tools-body"><a class="help-entry-link help-sheet-link" href="/zh-Hans/help/" target="_blank" rel="noopener" aria-label="帮助中心" title="帮助中心"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg><span data-help-label>帮助中心</span></a><div class="mobile-chart-actions"><button id="mobile-chart-picker" type="button">图表类型</button><button id="mobile-drawing-picker" type="button">绘图工具</button><button id="mobile-indicator-picker" type="button">添加指标</button></div><div class="mobile-destinations"><button type="button" data-mobile-destination="replay">回放与研究</button><button type="button" data-mobile-destination="settings">图表设置</button></div><button type="button" class="ios-install-entry ios-install-menu" id="ios-install-menu" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/></svg><span id="ios-install-menu-label">添加到主屏幕</span></button></div></section>
+    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭弹窗" title="关闭弹窗">×</button></div><div id="mobile-tools-body"><a class="help-entry-link help-sheet-link" href="/zh-Hans/help/" target="_blank" rel="noopener" aria-label="帮助中心" title="帮助中心"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg><span data-help-label>帮助中心</span></a><div class="mobile-chart-actions"><button id="mobile-chart-picker" type="button">图表类型</button><button id="mobile-drawing-picker" type="button">绘图工具</button><button id="mobile-indicator-picker" type="button">添加指标</button></div><div class="mobile-destinations"><button type="button" data-mobile-destination="replay">回放与研究</button><button type="button" data-mobile-destination="settings">图表设置</button></div><button type="button" class="ios-install-entry ios-install-menu" id="ios-install-menu" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/></svg><span id="ios-install-menu-label">添加到主屏幕</span></button></div></section>
   </div>
   <section id="view-research" class="analysis-panel" role="tabpanel" aria-labelledby="tab-research" hidden>
     <h1>历史研究</h1>
@@ -147,7 +147,7 @@
       <span id="replay-position" aria-live="polite"></span>
     </div>
     <div id="replay-chart" aria-label="历史回放图"></div>
-    <p id="replay-indicators"></p>
+    <p id="replay-indicators"></p><details id="replay-extra"><summary>其他指标</summary><p id="replay-extra-indicators"></p></details>
     <h2>策略回测</h2>
     <p class="muted">仅模拟 1 单位多头。信号以收盘确认，下根开盘执行。止损止盈从入场蜡烛开始，跳越阈值时按开盘计算。每笔成交按输入收取费用并应用不利滑点。</p>
     <form id="backtest-form" class="controls">
@@ -177,17 +177,17 @@
   </section>
   <footer>
     <span>V2.0 · 浏览器本地工作区</span>
-    <span>研究、回放和回测在浏览器运行 · 后台提醒需登录并配置</span>
+    <span>研究、回放和回测在浏览器运行 · 后台提醒需保存并启用规则</span>
     <a href="/source/">软件许可</a><a href="https://x.com/polyease" target="_blank" rel="noopener noreferrer" aria-label="PolyEase on X, @polyease">X @polyease</a><span id="clock"></span>
   </footer>
   <dialog id="ux-picker" class="ux-picker" aria-labelledby="ux-picker-title">
-    <div class="picker-top"><h3 id="ux-picker-title">查找功能</h3><button id="ux-close" aria-label="关闭" title="关闭">×</button></div>
+    <div class="picker-top"><h3 id="ux-picker-title">查找功能</h3><button id="ux-close" aria-label="关闭弹窗" title="关闭弹窗">×</button></div>
     <input id="ux-search" type="search" autocomplete="off" placeholder="搜索工具、图表类型或操作…" aria-label="查找功能">
     <div id="ux-tabs" role="group" aria-label="分类"><button data-ux-tab="all">全部</button><button data-ux-tab="drawing">绘图</button><button data-ux-tab="chart">图表类型</button><button data-ux-tab="indicator">指标</button><button data-ux-tab="action">操作</button><button data-ux-tab="market">市场</button></div>
     <div id="ux-results"></div><div class="picker-footer"><span>↑ ↓ 选择 · Enter 执行 · Esc 关闭</span><span>★ 收藏</span></div>
   </dialog>
   <dialog id="connection-dialog" aria-labelledby="connection-title">
-    <div class="connection-head"><strong id="connection-title">我的交易</strong><button id="connection-close" type="button" aria-label="关闭" title="关闭">×</button></div>
+    <div class="connection-head"><strong id="connection-title">我的交易</strong><button id="connection-close" type="button" aria-label="关闭弹窗" title="关闭弹窗">×</button></div>
     <div id="connection-body"></div>
   </dialog>
   <dialog id="dialog">
@@ -198,7 +198,7 @@
     </form>
   </dialog>
   <dialog id="ios-install-dialog" aria-labelledby="ios-install-title">
-    <div class="ios-install-head"><h3 id="ios-install-title">安装到 iPhone</h3><button type="button" id="ios-install-close" aria-label="关闭">×</button></div>
+    <div class="ios-install-head"><h3 id="ios-install-title">安装到 iPhone</h3><button type="button" id="ios-install-close" aria-label="关闭弹窗">×</button></div>
     <div class="ios-install-preview"><div><img src="/apple-touch-icon.png?release=4f1a8e4" width="64" height="64" alt=""><span id="ios-install-name">Charts 图表</span></div><p id="ios-install-intro">添加后，直接点击主屏幕图标进入 Charts。</p></div>
     <p id="ios-install-browser-tip" class="ios-install-browser-tip" hidden></p>
     <ol class="ios-install-steps">
@@ -211,7 +211,7 @@
     <small id="ios-install-footer">不会占用 App Store 下载空间，无需注册。</small>
   </dialog>
   <dialog id="chart-share-dialog" aria-labelledby="chart-share-title">
-    <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭" title="关闭">×</button></form>
+    <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭弹窗" title="关闭弹窗">×</button></form>
     <img id="chart-share-preview" alt="图表分享预览">
     <label for="chart-share-text">分享文字</label><textarea id="chart-share-text" rows="3"></textarea>
     <div id="chart-share-instructions" hidden>
