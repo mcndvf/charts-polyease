@@ -510,3 +510,24 @@ test('M8 report is committed with the workspace, isolated by account, and record
  assert.equal(failed.status,200);assert.equal(failed.data.checkOutcome,'full');assert.equal(failed.data.restoreStatus,'failed');assert.equal(failed.data.outcome,'failed')
  assert.equal((await request('workspace',{auth})).data.revision,2)
 })
+
+test('M7 migration commits multi-market alerts and scanner lists atomically, disabled without explicit consent',async t=>{
+ const {request,signIn}=fixture(t),auth=await signIn('m7migration')
+ const expression={op:'and',children:[{op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:100}},{op:'crossUp',left:{kind:'indicator',period:'1h',name:'MACD',params:[6,13,5],field:'macd'},right:{kind:'indicator',period:'1h',name:'MACD',params:[6,13,5],field:'signal'}}]}
+ const next={...workspace,watch:['BTC','ETH']}
+ const alert={coins:['BTC','ETH'],expression,policy:{mode:'once-per-bar',period:'1h',intervalMs:0,cooldownMs:0,expiresAt:null}}
+ const body={id:'eeeeeeee-aaaa-4ccc-8ddd-eeeeeeeeeeee',revision:0,workspace:next,alerts:[alert],scanners:[{name:'Migrated scanner',coins:['BTC','ETH'],expression}],enableAlerts:false}
+ const put=b=>request('migration',{method:'POST',auth,body:b})
+ const bad=await put({...body,scanners:[{...body.scanners[0],name:''}]})
+ assert.equal(bad.status,409);assert.equal((await request('migration',{auth})).data.revision,0)
+ assert.equal((await request('v3-rules',{auth})).data.rules.length,0)
+ const result=await put(body);assert.equal(result.status,200,JSON.stringify(result.data))
+ assert.equal(result.data.lists.length,1);assert.deepEqual(result.data.rules[0].coins,['BTC','ETH'])
+ const rules=(await request('v3-rules',{auth})).data.rules
+ assert.equal(rules.length,1);assert.equal(rules[0].enabled,0);assert.deepEqual(rules[0].spec.expression,expression)
+ const lists=(await request('v3-lists',{auth})).data.lists
+ assert.equal(lists.length,1);assert.deepEqual(lists[0].universe,{mode:'explicit',coins:['BTC','ETH']})
+ assert.deepEqual(lists[0].expression,expression)
+ assert.equal((await request('migration',{auth})).data.migration.report.scanners,1)
+ assert.deepEqual((await put(body)).data,result.data)
+})

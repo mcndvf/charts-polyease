@@ -104,3 +104,41 @@ test('combined CHATS migration package uses verified exact identities and preser
  assert.throws(()=>migrationPackagePane({...p.panes[1],symbol:'COINBASE:ETHUSD'},catalog),/invalid_migration_pane/)
  assert.throws(()=>readMigrationPackage(JSON.stringify({...p,format:'tradingview'})),/invalid_migration_package/)
 })
+
+test('M5 explicit Pine inputs run with imported values, including legacy and Resin history',async()=>{
+ const {applyMigrationInputs}=await import('../public/migrate/pine-inputs.mjs')
+ const original='//@version=6\nindicator("Inputs")\nlength = input.int(20, "Length", minval=1, maxval=100)\nshow = input.bool(false, "Show")\naverage = ta.sma(close,length)\nplot(show ? average : close)'
+ const bound=applyMigrationInputs(original,{length:5,show:true})
+ assert.match(bound.source,/input.int\(5,/);assert.match(bound.source,/input.bool\(true,/)
+ assert.throws(()=>applyMigrationInputs(original,{length:101}),/Unsupported Pine input/)
+ assert.throws(()=>applyMigrationInputs(original,{unknown:5}),/Unsupported Pine input/)
+ assert.throws(()=>applyMigrationInputs(original,{length:'5'}),/Unsupported Pine input/)
+ const rows=Array.from({length:100},(_,i)=>({timestamp:Date.UTC(2026,0,1)+i*3600000,open:i+100,high:i+102,low:i+99,close:i+101,volume:10}))
+ for(const mode of ['indicator','resin-history']){
+  const {setting}=await prepareMigrationPine({name:'Imported inputs',original,mode,inputValues:{length:5,show:true}})
+  const run=i=>mode==='resin-history'?runResinHistory(i):runMitIndicator(i)
+  const result=await executeWorkspacePine(setting,rows,{symbol:'HYPERLIQUID:PERP:BTC:USD:TRADE',interval:3600000},run)
+  assert.equal(result.result.execution,'passed',JSON.stringify(result.result.error))
+  assert.equal(result.result.plots[0].points.at(-1).value,198)
+ }
+ const legacy=await prepareMigrationPine({name:'Legacy inputs',original:'//@version=4\nstudy("Old")\nlength = input(20, type=input.integer)\nplot(sma(close,length))',mode:'indicator',inputValues:{length:5}})
+ assert.match(legacy.setting.source,/input.int\(5/);assert.equal(legacy.convertedFrom,4)
+})
+
+test('M7 MACD, compound, drawing and watchlist migration preserve conditions and explicit scope',async()=>{
+ const {packageMigrationAlert,migrationScanner}=await import('../public/migrate/alerts.mjs')
+ const price={op:'gt',left:{kind:'close',period:'1h'},right:{kind:'constant',value:100}}
+ const macd=migrationAlert({coin:'BTC',kind:'macd',period:'1h',op:'crossUp',params:[6,13,5]})
+ assert.equal(macd.expression.right.field,'signal');assert.deepEqual(macd.expression.left.params,[6,13,5])
+ const compound={op:'and',children:[price,macd.expression]}
+ const a=migrationAlert({coins:['BTC','ETH'],kind:'condition',period:'1h',expression:compound})
+ assert.deepEqual(a.coins,['BTC','ETH']);assert.deepEqual(a.expression,compound)
+ const drawing={id:'trend',name:'straightLine',points:[{timestamp:0,value:100},{timestamp:3600000,value:110}]}
+ const d=packageMigrationAlert({symbol:'HYPERLIQUID:BTCUSD.P',kind:'drawing',drawingId:'trend',period:'1h',op:'crossUp'},catalog,[{coin:'BTC',period:'1h',drawingsByMarket:{'HYPERLIQUID:PERP:BTC:USD:TRADE':[drawing]}}],['BTC'])
+ assert.deepEqual(d.expression.right.geometry,drawing)
+ const scan=packageMigrationAlert({kind:'scanner',name:'Momentum',scope:'watchlist',expression:compound},catalog,[],['BTC','ETH'])
+ assert.deepEqual(scan,migrationScanner({name:'Momentum',coins:['BTC','ETH'],expression:compound}))
+ assert.throws(()=>packageMigrationAlert({kind:'scanner',name:'Momentum',symbols:['HYPERLIQUID:BTCUSD.P','COINBASE:BTCUSD'],expression:compound},catalog,[],['BTC','ETH']))
+ assert.throws(()=>migrationScanner({name:'Too many',coins:Array.from({length:17},(_,i)=>'T'+i),expression:price}))
+ assert.throws(()=>migrationAlert({coins:['BTC','ETH'],kind:'drawing',period:'1h',op:'crossUp',drawing:undefined}))
+})
