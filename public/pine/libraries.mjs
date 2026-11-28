@@ -1,8 +1,9 @@
 // Source packs supplied by the user, pinned by exact owner/name/version.
 // No network, import hooks, generated JS or implicit source downloads.
 const libraryId=/^[A-Za-z_][A-Za-z0-9_]{0,63}\/[A-Za-z_][A-Za-z0-9_]{0,63}\/[1-9][0-9]{0,8}$/
-export function validPineLibraries(packs){
- return Array.isArray(packs)&&packs.length<=8&&new Set(packs.map(x=>x?.id)).size===packs.length&&packs.every(x=>x&&typeof x==='object'&&Object.keys(x).length===2&&typeof x.id==='string'&&libraryId.test(x.id)&&typeof x.source==='string'&&x.source.length>0&&x.source.length<=16384)&&packs.reduce((n,x)=>n+x.source.length,0)<=32768
+export const HISTORICAL_LIBRARY_MAX=131072, HISTORICAL_LIBRARY_TOTAL=524288
+export function validPineLibraries(packs,{historical=false}={}){
+ return Array.isArray(packs)&&packs.length<=(historical?32:8)&&new Set(packs.map(x=>x?.id)).size===packs.length&&packs.every(x=>x&&typeof x==='object'&&Object.keys(x).length===2&&typeof x.id==='string'&&(historical?/^[A-Za-z_][A-Za-z0-9_-]{0,63}\/[A-Za-z_][A-Za-z0-9_]{0,63}\/[1-9][0-9]{0,8}$/.test(x.id):libraryId.test(x.id))&&typeof x.source==='string'&&x.source.length>0&&x.source.length<=(historical?HISTORICAL_LIBRARY_MAX:16384))&&packs.reduce((n,x)=>n+x.source.length,0)<=(historical?HISTORICAL_LIBRARY_TOTAL:32768)
 }
 export function splitPineImports(source){
  if(typeof source!=='string'||source.length>16384)throw Error('Invalid Pine source size')

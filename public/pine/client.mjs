@@ -1,10 +1,16 @@
+import {resolvePineLibraryPacks} from './dependencies.mjs'
 import { pineErrorKind, pineDeclaration, missingPineLibraries } from './ux.mjs'
 
 const timeoutMs = 5_000
 export const fileBytes = 512 * 1024
 
 export const localPineOrigin=()=>typeof location!=='undefined'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-export function runInWorker(input, createWorker = () => new Worker(['resin-history','resin-observed'].includes(input.mode)?'/account/pine-resin-runner.js':localPineOrigin()&&!input.workspaceHistory?'/pine/runner.js':'/account/pine-mit-runner.js', { type: 'module' })) {
+export async function runInWorker(input, createWorker = () => new Worker(['resin-history','resin-observed'].includes(input.mode)?'/account/pine-resin-runner.js':localPineOrigin()&&!input.workspaceHistory?'/pine/runner.js':'/account/pine-mit-runner.js', { type: 'module' })) {
+  // Resolve only for scripts that import libraries. Data remains on the device.
+  if(/^[ \t]*import\s+/m.test(input.source??'')){
+   try{const d=JSON.parse(input.dataset),resolved=await resolvePineLibraryPacks(input.source,d.libraries??[],{historical:input.mode==='resin-history'});const blocked=resolved.missing[0];if(blocked)throw Error(blocked.reason==='missing_library'?"library '"+blocked.id+"' has no source":blocked.reason==='source-only'?"library '"+blocked.id+"' has source in registry but exceeds current runtime compatibility limits":'Pine library source pack limit');input={...input,dataset:JSON.stringify({...d,libraries:resolved.libraries})}}
+   catch(e){return {parse:'not confirmed',execution:'not run',stage:'load',error:String(e.message??e)}}
+  }
   return new Promise(resolve => {
     let worker
     let channel
@@ -94,10 +100,10 @@ function syntheticDataset(){
  return probeDataset=JSON.stringify({datasetId:'compatibility-probe',source:'synthetic compatibility probe',symbol:'PROBE',timeframe:'1',tickSize:.01,rows})
 }
 const STANDARD_SOURCE_LIMIT=16384
-export async function probePineCompatibility(source,{run=runInWorker}={}){
+export async function probePineCompatibility(source,{run=runInWorker,libraries:provided=[]}={}){
  const declaration=pineDeclaration(source)
  if(!['indicator','strategy'].includes(declaration))return {recommended:null}
- const dataset=syntheticDataset(),standard=declaration==='strategy'?'strategy':'indicator'
+ const dataset=provided.length?JSON.stringify({...JSON.parse(syntheticDataset()),libraries:provided}):syntheticDataset(),standard=declaration==='strategy'?'strategy':'indicator'
  // The standard engines accept 16 KiB of source; Resin accepts 64 KiB.
  const mit=source.length>STANDARD_SOURCE_LIMIT?{parse:'not run',execution:'not run',error:'Invalid input size'}:await run({source,dataset,mode:standard})
  if(mit.execution==='passed')return {recommended:standard,mit}

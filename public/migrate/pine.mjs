@@ -1,3 +1,4 @@
+import {dependencyError} from '../pine/dependency-errors.mjs'
 import {historyDepths} from '../history-archive.mjs'
 // Actual history verification, isolated from the active chart and its stored settings.
 import {convertLegacyPine} from '../pine/legacy-convert.mjs'
@@ -9,6 +10,7 @@ import {intervals,market,summarizeBars} from '../market.mjs'
 import {previewTradingViewWatchlist} from './core.mjs'
 export function migrationPineError(error){
  const s=String(error?.message??error??'')
+ const detailed=dependencyError(s);if(['missing_export','missing_market','missing_data_source','unsupported_function','unsupported_parameter'].includes(detailed))return detailed
  if(missingPineLibraries(s).length)return 'missing_library'
  if(/tickSize|tick grid/i.test(s))return 'missing_tick_size'
  if(/(?:512 KiB|16 MiB)|dataset.*(?:limit|size)|row count|capacity/i.test(s))return 'dataset_limit'
@@ -22,9 +24,10 @@ export function migrateDirectSymbolSelectors(source,catalog=[]){
  const re=/\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[A-Za-z_][A-Za-z0-9_]*|[.(),=]|\s+|./gy
  let m;while((m=re.exec(source))!==null){const value=m[0];if(!/^\s|^\/\//.test(value))tokens.push({value,start:m.index,end:re.lastIndex})}
  for(let i=0;i<tokens.length-4;i++){
-  if(tokens[i].value!=='request'||tokens[i+1].value!=='.'||!['security','security_lower_tf'].includes(tokens[i+2].value)||tokens[i+3].value!=='(')continue
-  let j=i+4;if(tokens[j]?.value==='symbol'&&tokens[j+1]?.value==='=')j+=2
-  const token=tokens[j];if(!token||!/^["'][^"'\\]+["']$/.test(token.value)||tokens[j+1]?.value!==',')continue
+  const security=tokens[i].value==='request'&&['security','security_lower_tf'].includes(tokens[i+2].value),inputSymbol=tokens[i].value==='input'&&tokens[i+2].value==='symbol'
+  if((!security&&!inputSymbol)||tokens[i+1].value!=='.'||tokens[i+3].value!=='(')continue
+  let j=i+4;if(tokens[j]?.value===(inputSymbol?'defval':'symbol')&&tokens[j+1]?.value==='=')j+=2
+  const token=tokens[j];if(!token||!/^["'][^"'\\]+["']$/.test(token.value)||![')',','].includes(tokens[j+1]?.value))continue
   const input=token.value.slice(1,-1)
   if(!/^(?:HYPERLIQUID|BINANCE):/.test(input))continue
   const matched=previewTradingViewWatchlist(input,catalog).mapped[0]
@@ -42,7 +45,7 @@ export async function prepareMigrationPine({name,original,libraries=[],tickSize,
  const inferred=suggestPineMode(source)
  const p=pineSourceProblem(source,source.length>16384?'resin-history':inferred)
  if(p)throw Object.assign(Error(p.message),{category:p.kind})
- const suggestion=mode==='auto'||!mode?await probe(source):null
+ const suggestion=mode==='auto'||!mode?await probe(source,{libraries}):null
  const selected=mode&&mode!=='auto'?mode:(suggestion?.recommended??(source.length>16384?'resin-history':inferred))
  if(!['indicator','strategy','advanced-strategy','resin-history'].includes(selected))throw Error('Unsupported Pine execution mode')
  const problem=pineSourceProblem(source,selected);if(problem)throw Object.assign(Error(problem.message),{category:problem.kind})

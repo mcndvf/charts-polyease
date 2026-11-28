@@ -23,9 +23,9 @@ test('classify examples and errors without transmitting private text',()=>{
 })
 
 test('explicit grid failures retain the cause category without collecting raw messages',()=>{
- assert.equal(usageError('Explicit tickSize required for Resin symbol price grid'),'data')
- assert.equal(usageError('Explicit tickSize required for Resin historical strategies'),'data')
- assert.equal(usageError('Resin candidate requires a reciprocal-integer tick grid'),'data')
+ assert.equal(usageError('Explicit tickSize required for Resin symbol price grid'),'missing_metadata')
+ assert.equal(usageError('Explicit tickSize required for Resin historical strategies'),'missing_metadata')
+ assert.equal(usageError('Resin candidate requires a reciprocal-integer tick grid'),'missing_metadata')
  assert.equal(usageError('Resin candidate: symbol grid builtins are not enabled'),'unsupported')
  assert.equal(usageError('Unsupported Resin price grid in observed or external contexts'),'unsupported')
  assert.equal(usageError('unclassified unexpected runtime exception'),'runtime')

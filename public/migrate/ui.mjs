@@ -13,9 +13,9 @@ const button=text=>{const b=el('button',t(text));b.type='button';return b}
 const field=(title,input)=>{const l=el('label',t(title)+' ');l.append(input);return l}
 const select=(options,value)=>{const s=el('select');for(const [key,label] of options)s.add(new Option(label,key));if(options.some(([key])=>key===value))s.value=value;return s}
 const message=e=>t(({invalid_watchlist:'自选列表格式无效',watchlist_too_large:'每次最多导入1000个标的',invalid_migration_layout:'迁移布局无效',invalid_migration_pane:'图表配置无效',invalid_migration_name:'请输入名称',migration_name_exists:'已存在同名布局，请更换名称',migration_layout_limit:'已达到保存数量上限',workspace_too_large:'工作区容量不足',invalid_workspace:'工作区配置无效',storage_failed:'无法保存到此浏览器'})[e.message]??'迁移未完成，请重试')
-export function mountTradingViewMigration({loadCatalog,saveLayout,openLayout,history,theme,currentMarket,storage=localStorage}){
+export function mountTradingViewMigration({loadCatalog,saveLayout,openLayout,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage}){
  const root=el('div'),help=el('p',t('导入 TradingView 自选列表，恢复图表配置，并保存为独立布局。不会覆盖当前工作区。'))
- root.className='tv-migration';migrationUsage('started','open',{once:true})
+ root.className='tv-migration';root.dataset.entry=entry;migrationUsage('started','open',{once:true})
  const raw=el('textarea');raw.rows=5;raw.maxLength=65536;raw.placeholder='HYPERLIQUID:BTCUSD.P,BINANCE:BTCUSDT'
  const useCurrent=button('使用当前图表标的');const file=el('input');file.type='file';file.accept='.txt,.csv,text/plain,text/csv'
  const guide=el('a',t('导出自选列表'));guide.href='https://www.tradingview.com/support/solutions/43000487233-how-to-import-or-export-a-watchlist/';guide.target='_blank';guide.rel='noopener noreferrer'
@@ -30,6 +30,7 @@ export function mountTradingViewMigration({loadCatalog,saveLayout,openLayout,his
  const results=el('div'),panes=el('div'),extensions=el('div'),report=el('div');panes.className='tv-migration-panes'
  let mapped=[],catalog=[],unmappedCount=0,duplicateCount=0,paneDrafts=[],ready=false,request=0,busy=false,scriptDrafts=[],alertDrafts=[],lastReport=null,pineBusy=false
  try{const d=JSON.parse(storage.getItem(migrationDraftKey)||'null');if(d&&typeof d.raw==='string'&&d.raw.length<=65536){raw.value=d.raw;name.value=typeof d.name==='string'?d.name.slice(0,64):name.value;if(Number.isInteger(d.count)&&d.count>=1&&d.count<=16)count.value=String(d.count);paneDrafts=Array.isArray(d.panes)?d.panes.slice(0,16):[];shape.dataset.preferred=shapes.includes(d.shape)?d.shape:'grid';scriptDrafts=Array.isArray(d.scripts)?d.scripts.slice(0,128):[];alertDrafts=Array.isArray(d.alerts)?d.alerts.slice(0,32):[];lastReport=d.report??null;if(['dark','light'].includes(d.theme))themeChoice.value=d.theme;for(const [k,c] of Object.entries(syncControls))c.checked=d.sync?.[k]===true}}catch{}
+ if(entry==='pine'&&!raw.value&&!paneDrafts.length&&!scriptDrafts.length&&!alertDrafts.length&&!lastReport&&currentMarket){raw.value=market(currentMarket).id;paneDrafts=[{coin:currentMarket,period:intervals[currentPeriod]?currentPeriod:'1h'}]}
  function remember(){try{storage.setItem(migrationDraftKey,JSON.stringify({raw:raw.value,name:name.value,count:Number(count.value),shape:shape.value,panes:paneDrafts,theme:themeChoice.value,sync:Object.fromEntries(Object.entries(syncControls).map(([k,c])=>[k,c.checked])),scripts:scriptDrafts,alerts:alertDrafts,report:lastReport}));return true}catch{status.textContent=t('无法保存到此浏览器');return false}}
  function setShapes(){const selected=shape.dataset.preferred??shape.value;delete shape.dataset.preferred;shape.replaceChildren(...shapes.filter(s=>allowedShape(Number(count.value),s)).map(s=>new Option(t(shapeLabels[s]),s)));if([...shape.options].some(o=>o.value===selected))shape.value=selected}
  function renderPanes(){
@@ -88,7 +89,7 @@ export function mountTradingViewMigration({loadCatalog,saveLayout,openLayout,his
   function showIndicators(){indList.replaceChildren();for(const [i,p] of paneDrafts.slice(0,Number(count.value)).entries())for(const [j,x] of (p.indicators??[]).entries()){const r=el('p',String(i+1)+' · '+x.name+' ('+x.calcParams.join(', ')+') '),b=button('删除');b.onclick=()=>{p.indicators.splice(j,1);remember();showIndicators()};r.append(b);indList.append(r)}}
   addInd.onclick=()=>{try{const p=paneDrafts[Number(ip.value)],v=params.value.trim()?params.value.split(',').map(x=>Number(x.trim())):undefined;if((p.indicators??[]).length>=39)throw Error('Indicator limit');p.indicators=[...(p.indicators??[]),migrationIndicator(ind.value,v,place.value)];remember();showIndicators()}catch(e){status.textContent=e.message}}
   indicatorBox.append(field('图表',ip),field('指标',ind),field('参数',params),field('显示位置',place),addInd,indList);showIndicators()
-  const pineBox=el('details');pineBox.append(el('summary',t('Pine 指标迁移')))
+  const pineBox=el('details');pineBox.open=entry==='pine';pineBox.append(el('summary',t('Pine 指标迁移')))
   const target=select(paneOptions,'0'),scriptName=el('input');scriptName.maxLength=64
   const source=el('textarea');source.rows=7;source.maxLength=65536;source.placeholder='//@version=6'
   const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.pine,.txt,text/plain'

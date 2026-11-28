@@ -1,3 +1,5 @@
+import {inspectPineDependencies,resolveLocalPineLibraries,resolvePineLibraryPacks,saveLocalPineLibrary} from './pine/dependencies.mjs'
+import {migrateDirectSymbolSelectors} from './migrate/pine.mjs'
 import {createHistoryClient} from './history-client.mjs'
 import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
@@ -2398,7 +2400,7 @@ function namedDialog(key,title,getValue,applyValue,max){
  for(const entry of state[key]??[])select.add(new Option(entry.name,entry.name))
  for(const [v,t] of [['load',uiText('加载')],['save',uiText('保存当前（同名覆盖）')],['delete',uiText('删除选中')]])action.add(new Option(t,v))
  for(const [label,node] of [[uiText('操作'),action],[uiText('已保存'),select],[uiText('名称'),name]]){const l=document.createElement('label');l.append(label+' ',node);wrap.append(l)}
- if(key==='savedLayouts'){const a=document.createElement('a');a.href='/account/';a.textContent=gt('跨设备保存工作区');a.onclick=()=>{flushDrawings();persist()};wrap.append(a)}
+ if(key==='savedLayouts'){const a=document.createElement('a');a.href='/account/';a.textContent=gt('跨设备保存工作区');a.onclick=()=>{flushDrawings();persist()};wrap.append(a);wrap.append(migrationEntryButton('layout'))}
  showDialog(title,wrap,()=>{
   try{
    const entries=state[key]??[],selected=entries.find(x=>x.name===select.value)
@@ -2411,8 +2413,15 @@ function namedDialog(key,title,getValue,applyValue,max){
   }catch(e){notice(e.message,true)}
  })
 }
-function openTradingViewMigration(){
- const root=mountTradingViewMigration({theme:state.theme,currentMarket:state.panes[active]?.coin,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
+function migrationEntryButton(entry,canLeave=()=>true){
+ const b=document.createElement('button');b.type='button';b.className='tv-migration-entry tv-migration-context';b.textContent=uiText('从 TradingView 迁移');b.dataset.migrationEntry=entry
+ b.onclick=()=>{if(!canLeave())return;const dialog=$('dialog');if(dialog.open){dialog.addEventListener('close',()=>openTradingViewMigration(entry),{once:true});dialog.close('cancel')}else openTradingViewMigration(entry)}
+ return b
+}
+function openTradingViewMigration(entry='overview'){
+ if($('dialog').open)return
+ for(const id of ['desktop-more-tools','template-menu','mobile-workspace-nav'])$(id).open=false
+ const root=mountTradingViewMigration({entry,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
   if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
   const raw=await closedHistory(spec,depth,now)
   return normalizeHistory(raw,spec).rows
@@ -2450,7 +2459,7 @@ function openTradingViewMigration(){
  showDialog(uiText('从 TradingView 迁移'),root,()=>{})
  $('confirm').textContent=uiText('关闭')
 }
-for(const id of ['tv-migration','tv-migration-welcome'])$(id).onclick=openTradingViewMigration
+for(const [id,entry] of [['tv-migration','layout'],['tv-migration-welcome','overview'],['tv-migration-nav','overview'],['tv-migration-watch','watchlist'],['tv-migration-mobile','overview']])$(id).onclick=e=>{e.preventDefault();openTradingViewMigration(entry)}
 if(location.hash==='#tradingview-migration'||location.pathname==='/migrate/')window.addEventListener('load',()=>openTradingViewMigration(),{once:true})
 function applyNamedLayout(core){
  flushDrawings()
@@ -2613,6 +2622,7 @@ function openIndicatorCenter(focusName=null,focusSetting=null){
   for(const setting of settings){pane.indicators.push(setting);addIndicator(mounted,setting,pane.indicators.length-1)}
   recordIndicatorUse(settings.map(s=>s.name));persist();updateLayerBar(mounted);describe(index);$('dialog').close('cancel')
  }})
+ center.root.querySelector('.ic-head').append(migrationEntryButton('pine'))
  if(document.body.classList.contains('mobile-workspace'))center.root.querySelector('.ic-tab')?.setAttribute('autofocus','');showDialog(guideText('center'),center.root,center.saveFavorites)
  $('confirm').textContent=guideText('close')
  if(!document.body.classList.contains('mobile-workspace'))$('indicator-center-search').focus();else $('confirm').focus({preventScroll:true})
@@ -2624,12 +2634,20 @@ const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
  if(pageSleeping()||!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  try{await runPanePine(m,pane,setting,false)}catch(e){pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage)});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
 })
+// Resolve private source packs only for execution. They are not injected into
+// saved/account-synchronized workspace settings.
+function resolvedPineSetting(pane,setting){
+ const catalog=[...marketCatalog.values()],source=migrateDirectSymbolSelectors(setting.source,catalog).source
+ const packs=resolveLocalPineLibraries(source,setting.libraries??[])
+ const tickSize=setting.tickSize??marketCatalog.get(pane.coin)?.tickSize
+ return {...setting,source,...(packs.length?{libraries:packs}:{}),...(Number.isFinite(tickSize)?{tickSize}:{})}
+}
 const pineContextCache=new WeakMap()
 function pineSpecs(pane,setting){
  if(!['indicator','advanced-strategy','resin-history'].includes(setting.mode)||!/request\s*\.\s*security/.test(setting.source))return []
  const key=JSON.stringify([pane.coin,paneInterval(pane),setting.source,known.size]),cached=pineContextCache.get(setting)
  if(cached?.key===key)return cached.specs
- const specs=pineContextSpecs(setting.source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'})
+ const specs=pineContextSpecs(migrateDirectSymbolSelectors(setting.source,[...marketCatalog.values()]).source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'})
  pineContextCache.set(setting,{key,specs});return specs
 }
 function pineFeedSpecs(targets=null){
@@ -2796,7 +2814,7 @@ async function runPanePine(m,pane,setting,manual){
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
   context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))
  }
- execution=await executeWorkspacePine(setting,rows,context)
+ execution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
  }
  if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  const {result}=execution
@@ -2835,6 +2853,7 @@ $('pine-workspace').onclick=()=>{
  const field=(label,node,parent=wrap)=>{const l=document.createElement('label');l.append(label+' ',node);parent.append(l);return l}
  const heading=(value)=>{const h=document.createElement('h3');h.textContent=value;wrap.append(h)}
  wrap.append(help(t('Pine 用代码计算自己的图表指标。先试一个示例，或粘贴已有脚本；直接使用当前图表行情，无需导入文件。','Pine 用程式碼計算自己的圖表指標。先試一個範例，或貼上已有腳本；直接使用目前圖表行情，無需匯入檔案。','Pine lets you calculate custom chart indicators. Try an example or paste your own code. Uses the current chart’s prices; no file upload.')))
+ wrap.append(migrationEntryButton('pine',()=>source.value===loadedSource||confirm(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))))
  field(t('已保存脚本','已儲存腳本','Saved scripts'),saved)
  field(t('操作','操作','Action'),action)
  heading(t('1 · 选一个示例，或粘贴代码','1 · 選一個範例，或貼上程式碼','1 · Choose an example or paste code'))
@@ -2864,7 +2883,7 @@ $('pine-workspace').onclick=()=>{
    const standard=['indicator','strategy']
    if(!standard.includes(mode.value)||analyzed===code)return
    analyzed=code
-   const probe=await probePineCompatibility(code).catch(()=>null)
+   const probe=await probePineCompatibility(code,{libraries:resolveLocalPineLibraries(code,libraries.value.trim()?JSON.parse(libraries.value):[])}).catch(()=>null)
    if(source.value!==code||!probe||probe.recommended!=='resin-history'||!standard.includes(mode.value))return
    const libraryNote=probe.libraries?.length&&!libraries.value.trim()?pineLibraryHelp(probe.libraries):''
    const tickNote=mode.value==='strategy'&&!tick.value?t('Resin 回测需要在高级设置中填写 tickSize（最小报价单位，例如 0.01）。','Resin 回測需要在進階設定中填寫 tickSize（最小報價單位，例如 0.01）。','Resin backtests need a tickSize in advanced settings (the price increment, e.g. 0.01).'):''
@@ -2883,7 +2902,18 @@ $('pine-workspace').onclick=()=>{
  field(t('输入数据','輸入資料','Price input'),input,advanced);advanced.append(help(t('原始 OHLCV 是原始开、高、低、收和成交量；显示数据可能经过图表变换。','原始 OHLCV 是原始開、高、低、收與成交量；顯示資料可能經過圖表變換。','Raw OHLCV is original open, high, low, close and volume. Displayed data may be transformed by the chart.')))
  field(t('最小报价单位 tickSize（可空）','最小報價單位 tickSize（可空）','Minimum price increment tickSize (optional)'),tick,advanced)
  field(t('Pine 库源码包（JSON，可空）','Pine 函式庫源碼包（JSON，可空）','Pine library source pack (JSON, optional)'),libraries,advanced)
- const libLink=document.createElement('a');libLink.href='/pine/builtin-libraries.json';libLink.target='_blank';libLink.rel='noopener';libLink.textContent=t('内置 Pine 库、源码与许可','內建 Pine 函式庫、源碼與授權','Built-in Pine libraries, source and licenses');advanced.append(libLink)
+ const libraryStatus=document.createElement('pre');libraryStatus.style.whiteSpace='pre-wrap';libraryStatus.className='pine-help'
+ const libraryId=document.createElement('input'),libraryCode=document.createElement('textarea'),librarySave=document.createElement('button'),libraryCheck=document.createElement('button')
+ libraryId.placeholder='owner/name/version';libraryCode.rows=5;libraryCode.maxLength=16384;libraryCode.placeholder='//@version=6';librarySave.type=libraryCheck.type='button'
+ librarySave.textContent=t('保存库到此浏览器','儲存函式庫到此瀏覽器','Save library in this browser');libraryCheck.textContent=t('检查脚本依赖','檢查程式依賴','Check script dependencies')
+ const checkDependencies=async()=>{try{
+  const resolved=await resolvePineLibraryPacks(source.value,libraries.value.trim()?JSON.parse(libraries.value):[],{historical:mode.value==='resin-history'}),packs=resolved.libraries
+  const d=inspectPineDependencies(source.value,packs)
+  libraryStatus.textContent=[...d.libraries.map(x=>x.id+' · '+x.status+(x.missing.length?' · '+x.missing.join(', '):'')),...resolved.missing.map(x=>x.id+' · '+x.reason),...d.special,...d.metadata].join('\n')||t('未发现额外依赖','未發現額外依賴','No extra dependencies found')
+ }catch(e){libraryStatus.textContent=e.message}}
+ libraryCheck.onclick=checkDependencies;librarySave.onclick=()=>{try{saveLocalPineLibrary({id:libraryId.value.trim(),source:libraryCode.value});libraryCode.value='';checkDependencies()}catch(e){libraryStatus.textContent=e.message}}
+ advanced.append(libraryCheck,libraryStatus);field(t('库的完整版本号','函式庫完整版本號','Library owner/name/version'),libraryId,advanced);field(t('库源码（仅保存在此浏览器）','函式庫源碼（僅儲存在此瀏覽器）','Library source (this browser only)'),libraryCode,advanced);advanced.append(librarySave)
+ const libLink=document.createElement('a');libLink.href='/pine/library-registry/index.json';libLink.target='_blank';libLink.rel='noopener';libLink.textContent=t('内置 Pine 库、源码与许可','內建 Pine 函式庫、源碼與授權','Built-in Pine libraries, source and licenses');advanced.append(libLink)
  advanced.append(help(t('运行受支持的 Pine v5/v6 子集；历史模式最多 20,000 根 K 线（取决于真实数据覆盖）、总输入最高 16 MiB、隔离计算 5 秒截止。不保证任意脚本与 TradingView 等价。','運行受支援的 Pine v5/v6 子集；歷史模式最多 20,000 根 K 線（取決於真實資料覆蓋）、總輸入最高 16 MiB、隔離計算 5 秒截止。不保證任意腳本與 TradingView 等價。','Runs supported Pine v5/v6 subsets, up to 20,000 historical candles subject to data availability, up to 16 MiB total input and a five-second execution deadline. Full TradingView equivalence is not guaranteed.')))
  wrap.append(advanced)
  const learn=document.createElement('a');learn.href='/pine/';learn.target='_blank';learn.rel='noopener';learn.textContent=t('不会写代码？打开 Pine 实验室和使用说明','不會寫程式？開啟 Pine 實驗室和使用說明','New to coding? Open the Pine lab and guide');wrap.append(learn,help(t('3 · 点击保存并运行，在当前图表查看结果。选择“查看最近执行报告”可查看具体数值。策略仅模拟；Pine 回放不会发送提醒或订单。','3 · 點擊儲存並運行，在目前圖表查看結果。選擇「查看最近執行報告」可查看具體數值。策略僅模擬；Pine 回放不會發送提醒或訂單。','3 · Save and run to see results on your chart. Choose “View latest report” to inspect values. Strategies are simulations; Pine replay sends no alerts or orders.')))

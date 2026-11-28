@@ -1,10 +1,11 @@
+import {dependencyErrors} from '../../public/pine/dependency-errors.mjs'
 import {isLocale} from '../../public/i18n/locales.mjs'
 import {indicatorDefinitions} from '../../public/indicators.mjs'
 import {growthContext} from './growth.mjs'
 const modes=new Set(['indicator','strategy','advanced-strategy','alert-replay','resin-history','resin-observed','resin-live','resin-tick'])
 // version, mode, no_output and timeout_load split causes that were formerly
 // counted as runtime or timeout; older clients still send the original set.
-const errors=new Set(['none','timeout','timeout_load','worker','unsupported','syntax','version','mode','no_output','data','runtime'])
+const errors=new Set(['none','timeout','timeout_load','worker','unsupported','syntax','version','mode','no_output','data','runtime',...dependencyErrors])
 const migrationErrors=new Set([...errors,'missing_library','missing_tick_size','missing_context','missing_history','dataset_limit'])
 const migrationEvents={started:['open'],watchlist:['import'],layout:['save'],pine:['attempt','success','failure'],alert:['save'],completed:['success'],workspace:['use']}
 const events=new Set(['open','import','add','save','remove','attempt','success','failure','rendered','use','visit'])

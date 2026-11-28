@@ -33,7 +33,7 @@ const themeButton=byId('pine-theme')
 function theme(){let light=false;try{light=JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light'}catch{};document.body.classList.toggle('light',light);document.documentElement.dataset.researchTheme=light?'light':'dark';themeButton.textContent=light?'☾':'☀';themeButton.title=light?text('切换至深色模式','切換至深色模式','Switch to dark mode'):text('切换至浅色模式','切換至淺色模式','Switch to light mode');themeButton.setAttribute('aria-label',themeButton.title)}
 themeButton.onclick=()=>{try{const v=JSON.parse(localStorage.getItem('charts-v1')??'null')??{};v.theme=document.body.classList.contains('light')?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(v));theme()}catch{}}
 theme();window.addEventListener('storage',e=>{if(e.key==='charts-v1')theme()})
-const libNotice=document.createElement('a');libNotice.href='/pine/builtin-libraries.json';libNotice.target='_blank';libNotice.rel='noopener';libNotice.textContent=text('内置 Pine 库、源码与许可','內建 Pine 函式庫、源碼與授權','Built-in Pine libraries, source and licenses');byId('pine-engine-note').after(libNotice);
+const libNotice=document.createElement('a');libNotice.href='/pine/library-registry/index.json';libNotice.target='_blank';libNotice.rel='noopener';libNotice.textContent=text('内置 Pine 库、源码与许可','內建 Pine 函式庫、源碼與授權','Built-in Pine libraries, source and licenses');byId('pine-engine-note').after(libNotice);
 if(localPineOrigin()){const p=document.createElement('p'),a=document.createElement('a');p.className='pine-help';a.href='/pine/PineTS-LICENSE';a.textContent='AGPL-3.0-only';p.append('PineTS · ',a);byId('pine-engine-note').after(p)}
 
 const mode=byId('mode'),examples=pineExamples(),sampleButtons=[]

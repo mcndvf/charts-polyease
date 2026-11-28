@@ -31,9 +31,9 @@
   <meta name="apple-mobile-web-app-title" content="Charts 图表">
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
-  <link rel="stylesheet" href="/style.css?v=tv-migration-1">
+  <link rel="stylesheet" href="/style.css?v=tv-migration-entry-2">
   <script src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=e5dd529e8a540fd92db7"></script>
+  <script type="module" src="/workspace.bundle.js?v=b72a3bb693baee7f7ec5"></script>
 <link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script></head>
 <body>
   <header>
@@ -51,6 +51,7 @@
     <button id="tab-research" role="tab" aria-controls="view-research" aria-selected="false" tabindex="-1">研究</button>
     <button id="tab-replay" role="tab" aria-controls="view-replay" aria-selected="false" tabindex="-1">回放与回测</button>
     <details class="nav-menu ux-menu"><summary>更多研究 <span aria-hidden="true">⌄</span></summary><span class="module-links menu-content"><a href="/v3/">智能扫描预览</a><a href="/pro/">专业订单流</a><a href="/macro/">外汇参考</a><a href="/portfolio/">组合回测</a><a href="/data/">数据源</a><a href="/markets/">多市场</a><a href="/fundamentals/">基本面</a><a href="/ai/">AI 研究</a><a href="/zh-Hans/">使用指南</a><a href="/en/" lang="en">English guides</a><a href="/zh-Hant/" lang="zh-Hant">繁體指南</a><a href="/alerts/" id="alert-link">后台提醒</a><a href="https://x.com/polyease" target="_blank" rel="noopener noreferrer" aria-label="PolyEase on X, @polyease">X @polyease</a></span></details>
+    <a id="tv-migration-nav" class="tv-migration-entry" href="/migrate/" title="从 TradingView 迁移">从 TradingView 迁移</a>
     <a class="charts-trade-link" href="/account/api/trade-handoff" target="_blank" rel="noopener" title="在 PolyEase 发现并交易预测市场" aria-label="在 PolyEase 交易预测市场">PolyEase 交易 ↗</a>
   </nav>
   <div id="view-chart" class="workspace" role="tabpanel" aria-labelledby="tab-chart">
@@ -96,6 +97,7 @@
           <b>自选列表</b><button id="add" aria-label="添加自选标的" title="添加自选标的">＋</button><button id="import">导入</button>
           <input type="file" id="file" accept=".csv,.txt" hidden>
         </div>
+        <button id="tv-migration-watch" type="button" class="tv-migration-entry tv-migration-context">从 TradingView 迁移</button>
         <div class="tableHead"><span>标的 / 场所</span><span id="quoteKind">中间价 · 离线</span><span class="watch-change-heading">24h %</span></div>
         <div id="watchlist"></div>
         <details id="v3-workspace-panel"><summary id="v3-panel-title">我的机会</summary><div class="v3-panel-controls"><select id="v3-panel-list" aria-label="Dynamic scan list"></select><button id="v3-panel-refresh">刷新列表</button><button id="v3-panel-run" disabled>扫描</button><button id="v3-panel-stop" disabled>停止</button><label><input type="checkbox" id="v3-panel-matched"><span id="v3-panel-matched-label">仅符合</span></label><button id="v3-panel-edit-inline" type="button">编辑规则</button><a id="v3-panel-editor" href="/v3/">规则编辑／研究</a></div><p id="v3-panel-status" role="status"></p><section id="v3-panel-inline" hidden><label><span id="v3-panel-name-label">列表名称</span><input id="v3-panel-name" maxlength="80"></label><label><input id="v3-panel-all" type="checkbox"><span id="v3-panel-all-label">全市场</span></label><label><span id="v3-panel-coins-label">标的</span><input id="v3-panel-coins" maxlength="200"></label><div id="v3-panel-rule-tree"></div><button id="v3-panel-save-inline" type="button">保存列表</button><button id="v3-panel-draft-inline" type="button">保存提醒草稿</button><button id="v3-panel-new-inline" type="button">新建</button><button id="v3-panel-close-inline" type="button">关闭</button><p id="v3-panel-inline-status" role="status"></p></section><div id="v3-panel-results"></div><details id="v3-panel-monitor"><summary id="v3-panel-monitor-title">后台监控</summary><p id="v3-panel-monitor-status"></p><div id="v3-panel-rules"></div></details><h4 id="v3-panel-inbox-title">触发记录</h4><div id="v3-panel-events"></div></details>
@@ -114,7 +116,7 @@
       <button id="mobile-more" aria-expanded="false"><span aria-hidden="true">⋯</span>更多</button>
     </div>
     <div id="mobile-tools-scrim" hidden></div>
-    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭" title="关闭">×</button></div><div id="mobile-tools-body"><a class="help-entry-link help-sheet-link" href="/zh-Hans/help/" target="_blank" rel="noopener" aria-label="帮助中心" title="帮助中心"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg><span data-help-label>帮助中心</span></a><div class="mobile-chart-actions"><button id="mobile-chart-picker" type="button">图表类型</button><button id="mobile-drawing-picker" type="button">绘图工具</button><button id="mobile-indicator-picker" type="button">添加指标</button></div><div class="mobile-destinations"><button type="button" data-mobile-destination="replay">回放与研究</button><button type="button" data-mobile-destination="settings">图表设置</button></div><button type="button" class="ios-install-entry ios-install-menu" id="ios-install-menu" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/></svg><span id="ios-install-menu-label">添加到主屏幕</span></button></div></section>
+    <section id="mobile-tools-sheet" aria-label="更多图表工具" hidden><div class="mobile-sheet-head"><b>更多图表工具</b><button id="mobile-tools-close" aria-label="关闭" title="关闭">×</button></div><div id="mobile-tools-body"><a class="help-entry-link help-sheet-link" href="/zh-Hans/help/" target="_blank" rel="noopener" aria-label="帮助中心" title="帮助中心"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg><span data-help-label>帮助中心</span></a><button type="button" id="tv-migration-mobile" class="tv-migration-entry tv-migration-context">从 TradingView 迁移</button><div class="mobile-chart-actions"><button id="mobile-chart-picker" type="button">图表类型</button><button id="mobile-drawing-picker" type="button">绘图工具</button><button id="mobile-indicator-picker" type="button">添加指标</button></div><div class="mobile-destinations"><button type="button" data-mobile-destination="replay">回放与研究</button><button type="button" data-mobile-destination="settings">图表设置</button></div><button type="button" class="ios-install-entry ios-install-menu" id="ios-install-menu" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/></svg><span id="ios-install-menu-label">添加到主屏幕</span></button></div></section>
   </div>
   <section id="view-research" class="analysis-panel" role="tabpanel" aria-labelledby="tab-research" hidden>
     <h1>历史研究</h1>

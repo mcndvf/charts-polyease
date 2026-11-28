@@ -1,13 +1,13 @@
 import {WORKSPACE_HISTORY_ROWS,WORKSPACE_HISTORY_BYTES} from './runtime-limits.mjs'
 import {validPineLibraries} from './libraries.mjs'
 const ordinaryFrames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
-export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false,workspaceHistory=false}={}){
+export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false,workspaceHistory=false,historicalLibraries=false}={}){
  const frames=allowWeekly?{...ordinaryFrames,'1W':10080}:ordinaryFrames
- const maxBytes=workspaceHistory?WORKSPACE_HISTORY_BYTES:524288,maxRows=workspaceHistory?WORKSPACE_HISTORY_ROWS:2000
+ const maxBytes=workspaceHistory?WORKSPACE_HISTORY_BYTES:historicalLibraries?2*1024*1024:524288,maxRows=workspaceHistory?WORKSPACE_HISTORY_ROWS:2000
  if(typeof text!=='string'||text.length>maxBytes||new TextEncoder().encode(text).length>maxBytes)throw Error(workspaceHistory?'OHLCV workspace data exceeds 16 MiB':'OHLCV file exceeds 512 KiB')
  const d=JSON.parse(text);if(d?.updates!==undefined&&!allowObservedUpdates)throw Error('Recorded updates require observed replay mode')
  const {datasetId,source,symbol,timeframe,rows,tickSize,contexts,libraries=[]}=d??{}
- if(!validPineLibraries(libraries))throw Error('Invalid Pine library source pack')
+ if(!validPineLibraries(libraries,{historical:historicalLibraries}))throw Error('Invalid Pine library source pack')
  for(const v of [datasetId,source,symbol])if(typeof v!=='string'||v.length>120||!v.trim()||/[\u0000-\u001f\u007f]/.test(v))throw Error('Invalid dataset identity')
  if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>maxRows)throw Error('Invalid timeframe or row count')
  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid tickSize')
