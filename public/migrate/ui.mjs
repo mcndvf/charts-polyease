@@ -374,16 +374,16 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  }
  setShapes()
  const intro=el('div');intro.className='tv-migration-intro tv-migration-chooser'
- intro.append(el('h3',t('选择迁移方式')),el('p',t('免费和付费 TradingView 用户均可使用。')))
+ intro.append(el('h3',t('选择迁移方式')),el('p',t('提供数据后，自动匹配市场、转换指标、修复 Pine 并恢复兼容图表设置。免费和付费用户均可使用。')))
  const choice=(title,description,action)=>{const b=button(title);b.className='tv-migration-choice';b.setAttribute('aria-label',t(title));b.replaceChildren(el('strong',t(title)),el('span',t(description)),el('span','›'));b.onclick=action;return b}
- const manualChoice=choice('手工导入 TradingView 数据','没有迁移文件？从自选品种开始，也可补充指标、Pine 和提醒。',()=>choose('manual'))
- const packageChoice=choice('导入已有迁移包','仅适用于已拥有 CHATS 格式迁移包的用户。',()=>choose('package'))
+ const manualChoice=choice('自选列表与指标导入','没有迁移文件？从自选品种开始，也可补充指标、Pine 和提醒。',()=>choose('manual'))
+ const packageChoice=choice('完整工作区导入','仅适用于已拥有 CHATS 格式迁移包的用户。',()=>choose('package'))
  intro.append(manualChoice,packageChoice,el('p',t('登录 TradingView 后全自动获取设置的一键迁移尚未开放。')),how)
  const back=button('返回选择迁移方式');back.className='tv-migration-back';back.onclick=()=>choose('')
  const autoBox=el('section');autoBox.className='tv-migration-primary'
  const pasteBox=el('details');pasteBox.append(el('summary',t('粘贴组合设置（无需文件）')),field('组合设置 JSON',packageText),importPackage)
  const uploadLabel=(title,input)=>{const l=el('label');l.className='tv-migration-file';l.append(el('span',t(title)),input);input.setAttribute('aria-label',t(title));return l}
- autoBox.append(el('h3',t('导入已有迁移包')),el('p',t('TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择手工导入。')),uploadLabel('选择 CHATS 迁移包',file),pasteBox,sample,el('p',t('示例仅用于了解格式，不包含您的 TradingView 数据。')))
+ autoBox.append(el('h3',t('完整工作区导入')),el('p',t('TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择自选列表与指标导入。')),uploadLabel('选择 CHATS 迁移包',file),pasteBox,sample,el('p',t('示例仅用于了解格式，不包含您的 TradingView 数据。')))
  const advanced=el('details');advanced.className='tv-migration-advanced';advanced.open=entry==='pine'||entry==='layout';advanced.append(el('summary',t('补充或修改图表、指标、Pine 和提醒（可选）')),el('p',t('只有自选列表时，默认打开一个图表。可在此补充其他设置。')),field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions)
  const warning=el('p',t('确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
  const actions=el('div');actions.className='tv-migration-actions';save.classList.add('primary');actions.append(save,preview,clear)
@@ -391,7 +391,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  const openTV=el('a',t('打开 TradingView 自选列表'));openTV.href='https://www.tradingview.com/chart/';openTV.target='_blank';openTV.rel='noopener noreferrer'
  raw.placeholder='BINANCE:BTCUSDT, BINANCE:ETHUSDT'
  const manualCheck=button('检查自选品种');manualCheck.className='primary';manualCheck.onclick=()=>preview.click()
- inputBox.append(el('h3',t('手工导入 TradingView 数据')),el('p',t('在 TradingView 打开自选列表，复制或输入您想迁移的品种代码，每行一个或用逗号分隔。')),openTV,el('p',t('如已有自选 TXT 或 CSV 文件，也可以直接选择文件。部分 TradingView 套餐不支持导出。')),uploadLabel('选择自选列表文件',watchFile),guide,field('自选列表',raw),manualCheck,useCurrent,el('p',t('检查后，您可以确认替代市场并补充图表、指标、Pine 和提醒。')))
+ inputBox.append(el('h3',t('自选列表与指标导入')),el('p',t('在 TradingView 打开自选列表，复制或输入您想迁移的品种代码，每行一个或用逗号分隔。')),openTV,el('p',t('如已有自选 TXT 或 CSV 文件，也可以直接选择文件。部分 TradingView 套餐不支持导出。')),uploadLabel('选择自选列表文件',watchFile),guide,field('自选列表',raw),manualCheck,useCurrent,el('p',t('检查后，您可以确认替代市场并补充图表、指标、Pine 和提醒。')))
  const workflow=el('section');workflow.className='tv-migration-workflow';workflow.append(el('h3',t('2. 导入并检查')),status,results,advanced,el('h3',t('3. 确认并恢复工作区')),warning,actions)
  function choose(mode,scroll=true){
   if(busy||pineBusy||committing)return

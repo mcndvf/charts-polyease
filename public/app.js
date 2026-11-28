@@ -2491,7 +2491,7 @@ async function openTradingViewMigration(entry='overview'){
   let owner
   try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
   if(!owner?.binding){
-   migrationUsage('login_gate','open');const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('从 TradingView 迁移'),gate,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
+   migrationUsage('login_gate','open');const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('TradingView 迁移助手'),gate,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
   }
   const cloud=await migrationAPI('migration',owner)
   if($('dialog').open)return
@@ -2547,7 +2547,7 @@ async function openTradingViewMigration(entry='overview'){
     return failures
    }finally{migrationApplying=false}
   }})
-  showDialog(uiText('从 TradingView 迁移'),root,()=>{})
+  showDialog(uiText('TradingView 迁移助手'),root,()=>{})
   $('confirm').textContent=uiText('关闭弹窗')
   root.focus({preventScroll:true});$('dialogBody').scrollTop=0;requestAnimationFrame(()=>{if(root.isConnected&&$('dialog').open)$('dialogBody').scrollTop=0})
  }catch(e){migrationUsage('entry','failure',{error:migrationFailure(e)});notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}

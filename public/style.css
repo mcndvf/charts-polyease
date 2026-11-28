@@ -1669,5 +1669,5 @@ body.mobile-workspace dialog#dialog.tv-migration-dialog>form{display:flex;flex-d
 body.mobile-workspace .tv-migration-dialog #dialogBody{flex:1 1 auto;max-height:none;min-height:0;overflow:auto}
 body.mobile-workspace .tv-migration-dialog textarea{font-size:16px}
 
-/* Keep the old public migration shortcut paused; manual import remains available through help/direct URL. */
+/* Respect hidden state when the migration shortcut is not available. */
 #tv-migration-nav[hidden]{display:none!important}

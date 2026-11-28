@@ -1,5 +1,11 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "TradingView 迁移助手":["TradingView Migration Assistant", "TradingView 遷移助手"],
+ "自选列表与指标导入":["Import Watchlists & Indicators", "自選列表與指標匯入"],
+ "完整工作区导入":["Import Workspace", "完整工作區匯入"],
+ "TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择自选列表与指标导入。":["TradingView does not generate CHATS-format packages. If you do not have one, go back and select Import Watchlists & Indicators.", "TradingView 不會直接產生 CHATS 格式的遷移包。沒有遷移包時，請返回選擇自選列表與指標匯入。"],
+ "提供数据后，自动匹配市场、转换指标、修复 Pine 并恢复兼容图表设置。免费和付费用户均可使用。":["Provide your data and CHATS automatically matches markets, converts indicators, repairs Pine scripts and restores compatible chart settings. For free and paid users.", "提供資料後，自動比對市場、轉換指標、修復 Pine 並恢復相容圖表設定。免費和付費使用者均可使用。"],
+
  "选择迁移方式":["Choose how to migrate", "選擇遷移方式"],
  "免费和付费 TradingView 用户均可使用。":["For free and paid TradingView users.", "免費和付費 TradingView 使用者均可使用。"],
  "手工导入 TradingView 数据":["Manually import TradingView data", "手動匯入 TradingView 資料"],
