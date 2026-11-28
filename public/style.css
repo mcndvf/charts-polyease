@@ -1622,3 +1622,10 @@ body.mobile-workspace #tv-migration-nav{min-height:44px;white-space:normal;margi
 .migration-completion{position:fixed;z-index:70;bottom:18px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);width:max-content;border-radius:8px;box-shadow:0 4px 18px #0003;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12px}.migration-completion span{flex:1;min-width:0}.migration-completion button{min-height:30px}
 
 .tv-migration h3{margin:6px 0 0;font-size:15px}.tv-migration-intro{display:grid;gap:7px;padding:10px;border:1px solid var(--line);border-radius:8px}.tv-migration-intro a{color:var(--ux-accent);width:fit-content}.tv-migration-warning{padding:9px;border-inline-start:3px solid #d69c36;background:#d69c3610;border-radius:4px}.tv-migration-actions{display:flex;flex-wrap:wrap;gap:8px}.tv-migration-actions button{min-height:44px;flex:1 1 auto}.tv-migration-actions .primary{flex:2 1 180px}.tv-migration-advanced[open]{display:grid;gap:8px}.tv-migration input[type=checkbox]{width:auto}.tv-migration-confirm input[type=checkbox]{width:auto}
+
+/* Direct account setup belongs next to source choices, not in verified market rows. */
+.market-direct-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+.market-direct-link{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:6px 8px;min-height:42px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel);text-decoration:none;overflow-wrap:anywhere}
+.market-direct-link strong{font-size:12px;line-height:1.3;font-weight:600}.market-direct-link small{color:var(--blue);font-size:11px;line-height:1.3}
+.market-direct-link:hover,.market-direct-link:focus-visible{border-color:var(--blue)}
+@media(max-width:380px){.market-direct-link{padding:5px 6px}.market-direct-link strong{font-size:11px}}

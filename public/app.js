@@ -44,7 +44,8 @@ import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
 import {installTouchContext,installTabReorder,installPaneReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale as siteLocale} from "./i18n/runtime.mjs"
-import {TITLES as traditionalTitles} from "./traditional/titles.mjs"
+import {TITLES as traditionalTitles,SEARCH_LABELS as traditionalSearchLabels} from "./traditional/titles.mjs"
+import {setupHref as traditionalSetupHref} from "./traditional/search-entry.mjs"
 import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
 import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
@@ -2562,12 +2563,25 @@ function openMarketSearch({watch=false,initial=''}={}){
  const pane=state.panes[active],index=active,wrap=document.createElement('div'),input=document.createElement('input'),list=document.createElement('div'),status=document.createElement('div')
  wrap.className='market-picker';input.type='search';input.setAttribute('aria-label',uiText('搜索市场'));input.placeholder=uiText('搜索代码、公司名称或中文名称');input.value=initial;input.autocomplete='off';list.className='market-results';status.className='market-search-status';status.setAttribute('aria-live','polite')
  let category='all',type='all',source='all',highlight=0,results=[]
+ // These are setup links, not tradable search results. Keep existing keyboard
+ // navigation, watchlist actions and verified market identities unchanged.
+ const directEntries=document.createElement('div');directEntries.className='market-direct-sources'
+ const labels=traditionalSearchLabels[siteLocale]
+ const directLinks=['oanda','alpaca'].map(provider=>{
+  const a=document.createElement('a'),name=document.createElement('strong'),action=document.createElement('small')
+  a.className='market-direct-link';a.dataset.provider=provider;a.href=traditionalSetupHref(provider)
+  name.textContent=labels[provider];action.textContent=labels.connect+' · '+labels.help+' ↗'
+  a.append(name,action);return a
+ })
+ directEntries.append(...directLinks)
+
  const choose=coin=>{if(watch){if(!state.watch.includes(coin)){state.watch.push(coin);persist();watchRender()}paint();return}
   if(state.panes[index]!==pane)return
   $('dialog').close('cancel');selectPane(index);changeCoin(coin)
  }
  const toggle=coin=>{const pos=list.scrollTop;state.watch=state.watch.includes(coin)?state.watch.filter(c=>c!==coin):[...state.watch,coin];persist();watchRender();paint();list.scrollTop=pos}
  function paint(){
+  for(const a of directLinks)a.href=traditionalSetupHref(a.dataset.provider,input.value)
   results=searchMarkets(catalogEntries().filter(e=>source==='all'||(source==='binance'?isBinance(e.coin):!isBinance(e.coin))),{query:input.value,category,type,favorites:state.watch,recent:recentMarkets})
   highlight=Math.min(highlight,Math.max(0,results.length-1));list.replaceChildren()
   for(const [i,e] of results.entries()){
@@ -2588,7 +2602,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals']],key=>{type=key;highlight=0;paint()})
  input.oninput=()=>{highlight=0;paint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('dialog').close('cancel');return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(results[highlight])choose(results[highlight].coin)}}
- wrap.append(input,sourceFilter,typeFilter,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
+ wrap.append(input,sourceFilter,...(watch?[]:[directEntries]),typeFilter,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
  paint();input.focus();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}
 }
 $('symbol-search').onclick=()=>openMarketSearch()

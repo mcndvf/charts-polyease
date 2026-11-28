@@ -1,4 +1,5 @@
 import {createDirectMarket} from './client.mjs'
+import {PROVIDERS,cleanSearch,providerQuery,matchingMarkets,requestedMarket} from './search-entry.mjs'
 const $=id=>document.getElementById(id)
 import {STRINGS} from './strings.mjs?v=2'
 import {LOCALES,LOCALE_NAMES,isLocale,matchBrowserLocale} from '../i18n/locales.mjs'
@@ -9,6 +10,8 @@ try{stored=localStorage.getItem(localeKey)}catch{}
 const params=new URLSearchParams(location.search),launch=params.get('app-lang')
 if(isLocale(launch)){stored=launch;try{localStorage.setItem(localeKey,launch);params.delete('app-lang');history.replaceState(history.state,'',location.pathname+(params.size?'?'+params:'')+location.hash)}catch{}}
 const locale=isLocale(stored)?stored:(navigator.languages??[]).map(matchBrowserLocale).find(Boolean)??'zh-Hans'
+const initialProvider=PROVIDERS.includes(params.get('provider'))?params.get('provider'):null
+const initialQuery=initialProvider?cleanSearch(params.get('symbol')):''
 const words=STRINGS[locale],t=k=>words[k]??words.error
 let client=null,entries=[],epoch=0,chart=null,busy=false,timer=null,selection=0,statusKey='initial',config=null
 function status(key,detail=''){statusKey=key;$('status').textContent=t(key)+(detail?' · '+detail:'')}
@@ -32,16 +35,17 @@ function providerUI(){
  for(const id of ['fx-credentials','oanda-links','oanda-guide'])$(id).hidden=!fx
  for(const id of ['stock-credentials','feed-wrap','alpaca-links','alpaca-guide'])$(id).hidden=fx
  $('choose-oanda').setAttribute('aria-pressed',String(fx));$('choose-alpaca').setAttribute('aria-pressed',String(!fx))
+ $('requested-market').hidden=!initialQuery;$('requested-code').textContent=initialQuery?providerQuery($('provider').value,initialQuery):''
 }
 function clearCredentials(){for(const id of ['token','key','secret'])$(id).value=''}
 function reset(show=true){epoch++;selection++;clearInterval(timer);timer=null;client?.close();client=null;entries=[];config=null;busy=false;clearCredentials();$('market').replaceChildren();$('search').value='';$('workspace').hidden=true;$('identity').textContent=$('quote').textContent=$('detail').textContent='';if(chart){klinecharts.dispose($('chart'));chart=null}for(const id of ['provider','environment','feed','token','key','secret','consent','connect','choose-oanda','choose-alpaca'])$(id).disabled=false;$('disconnect').disabled=true;if(show)status('closed')}
-function filter(preferred){const q=$('search').value.toUpperCase().replace(/[\s_/.-]/g,''),normalized=s=>s.toUpperCase().replace(/[\s_/.-]/g,'');const list=entries.filter(e=>!q||normalized(e.symbol).includes(q)||normalized(e.name).includes(q));const current=preferred??$('market').value;$('market').replaceChildren(...list.map(e=>new Option(e.symbol+' · '+e.name,e.symbol)));if(list.some(e=>e.symbol===current))$('market').value=current;$('refresh').disabled=!list.length;return list.length}
+function filter(preferred){const list=matchingMarkets(entries,$('search').value),current=preferred??$('market').value;$('market').replaceChildren(...list.map(e=>new Option(e.symbol+' · '+e.name,e.symbol)));if(list.some(e=>e.symbol===current))$('market').value=current;$('refresh').disabled=!list.length;return list.length}
 function mode(){return config?.provider==='oanda'?'fx':config?.feed==='sip'?'sip':'iex'}
 function paintMeta(entry,rows,quote){$('identity').textContent=entry.id;$('detail').textContent=t(mode())+' · '+rows.length+' '+t('bars')+' · '+t('updated')+' '+new Date().toLocaleTimeString(locale);$('quote').textContent=quote?t('bid')+' '+quote.bid+'  /  '+t('ask')+' '+quote.ask+' · '+t('quoteTime')+' '+new Date(quote.time).toLocaleString(locale)+(quote.tradeable===false?' · '+t('marketClosed'):''):t('noQuote')}
 async function refresh({resetChart=false}={}){
  if(!client||busy||document.hidden)return
  const e=epoch,s=selection,symbol=$('market').value,period=$('period').value,entry=entries.find(x=>x.symbol===symbol)
- if(!entry){status('noMarket');return}
+ if(!entry){if($('market').options.length)status('loaded',$('market').options.length+' '+t('marketCount'));else status('noMarket');return}
  busy=true;const active=client
  try{
   const [bars,quote]=await Promise.allSettled([active.candles(symbol,period),active.quote(symbol)])
@@ -68,7 +72,16 @@ $('connect').onclick=async()=>{
  try{
   entries=await active.catalog();if(e!==epoch)return
   if(!entries.length)throw Error('noMarket')
-  entries.sort((a,b)=>a.symbol.localeCompare(b.symbol));$('workspace').hidden=false;filter(provider==='oanda'?'XAU_USD':'AAPL');status('loaded',entries.length+' '+t('marketCount'));void refresh({resetChart:true})
+  entries.sort((a,b)=>a.symbol.localeCompare(b.symbol));$('workspace').hidden=false
+  const query=initialQuery?providerQuery(provider,initialQuery):''
+  $('search').value=query
+  const exact=requestedMarket(entries,query)
+  const count=filter(query?exact?.symbol:provider==='oanda'?'XAU_USD':'AAPL')
+  // A handoff without an exact match presents the actual account's matches
+  // rather than silently charting an unrelated default or partial ticker.
+  if(query&&!exact&&count){$('market').selectedIndex=-1;status('loaded',count+' '+t('marketCount'))}
+  else if(!count)status('noMarket')
+  else{status('loaded',entries.length+' '+t('marketCount'));void refresh({resetChart:true})}
   timer=setInterval(()=>{if($('auto').checked)void refresh()},30000)
  }catch(err){if(e===epoch){reset(false);status('error',t(err.message))}}
 }
@@ -87,4 +100,5 @@ $('market').onchange=changed;$('period').onchange=changed;$('refresh').onclick=(
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('auto').checked)void refresh()})
 window.addEventListener('pagehide',()=>reset(false))
 window.addEventListener('resize',()=>chart?.resize())
+if(initialProvider)$('provider').value=initialProvider
 providerUI();translate();await prepareChartLocale()
