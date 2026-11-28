@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api-fxpractice.oanda.com https://api-fxtrade.oanda.com https://data.alpaca.markets https://paper-api.alpaca.markets https://api.alpaca.markets; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Stocks, Forex & Gold · PolyEase Charts</title>
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/traditional/style.css?v=1">
+<script defer src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script><script type="module" src="/traditional/app.mjs?v=1"></script>
+</head>
+<body>
+<header><a href="/"><img src="/icon.svg" width="28" height="28" alt=""> Charts</a><span data-t="title">Stocks, Forex & Gold</span><button id="lang" type="button">中文</button></header>
+<main>
+<h1 data-t="title">Stocks, Forex & Gold</h1>
+<p class="muted" data-t="intro">Connect your own market-data account. All requests go directly from this browser to the provider. No keys or quotes are uploaded to CHATS.</p>
+<section id="connection">
+<div class="controls"><label><span data-t="provider">Provider</span><select id="provider"><option value="oanda">OANDA · Forex / Gold</option><option value="alpaca">Alpaca · US stocks / ETFs</option></select></label>
+<label><span data-t="environment">Account type</span><select id="environment"><option value="practice" data-t="practice">Practice / paper (recommended)</option><option value="live" data-t="live">Live</option></select></label>
+<label id="feed-wrap" hidden><span data-t="feed">Stock feed</span><select id="feed"><option value="iex">IEX</option><option value="sip">SIP</option></select></label></div>
+<div id="fx-credentials" class="controls"><label><span data-t="token">OANDA API token</span><input id="token" type="password" autocomplete="off" spellcheck="false"></label></div>
+<div id="stock-credentials" class="controls" hidden><label><span>API Key</span><input id="key" type="password" autocomplete="off" spellcheck="false"></label><label><span>API Secret</span><input id="secret" type="password" autocomplete="off" spellcheck="false"></label></div>
+<p class="muted" data-t="warning">API credentials may grant trading access. Use a practice or paper account wherever possible. CHATS only makes read-only requests. Credentials stay in page memory until disconnect or reload.</p>
+<p><a href="https://developer.oanda.com/rest-live-v20/authentication/" target="_blank" rel="noopener noreferrer">OANDA API</a> · <a href="https://app.alpaca.markets/" target="_blank" rel="noopener noreferrer">Alpaca API</a></p>
+<label class="consent"><input type="checkbox" id="consent"><span data-t="consent">I am using my own eligible account and am permitted to access these data for personal analysis.</span></label>
+<div class="controls"><button id="connect" type="button" class="primary" data-t="connect">Connect</button><button id="disconnect" type="button" disabled data-t="disconnect">Disconnect</button></div>
+</section>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="workspace" hidden>
+<div class="controls"><label><span data-t="search">Search symbol</span><input id="search" type="search" placeholder="AAPL / XAUUSD"></label><label><span data-t="market">Market</span><select id="market"></select></label>
+<label><span data-t="period">Interval</span><select id="period"><option>1m</option><option>5m</option><option>15m</option><option selected>1h</option><option>4h</option><option>1d</option><option>1w</option></select></label><button id="refresh" type="button" data-t="refresh">Refresh</button><label class="consent"><input id="auto" type="checkbox" checked><span data-t="auto">Update every 30 seconds</span></label></div>
+<h2 id="identity"></h2><p id="quote" class="quote"></p><p id="detail" class="muted"></p>
+<div id="chart" aria-label="Market chart"></div>
+</section>
+</main></body></html>
