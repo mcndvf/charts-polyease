@@ -2455,7 +2455,8 @@ function applyNamedLayout(core){
  delete state.layoutGeometry;delete state.syncGroups;Object.assign(state,core);active=0;focusedPane=null
  for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
  for(const coin of state.watch)known.add(coin)
- applyVisualTheme();watchRender();render()
+ // Rebuild mounted panes before any theme/watch callbacks read the new pane array.
+ render();applyVisualTheme();watchRender()
 }
 $('named-layouts').onclick=()=>namedDialog('savedLayouts',uiText('具名布局'),()=>coreWorkspace(state),applyNamedLayout,16)
 $('chart-templates').onclick=()=>namedDialog('chartTemplates',uiText('图表模板'),()=>structuredClone(state.panes[active].chart),v=>{state.panes[active].chart=chartSpec(v);render()},32)

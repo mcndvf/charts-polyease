@@ -19,7 +19,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.route('https://data-api.binance.vision/**',r=>r.fulfill({json:{symbols:[]}}))
    await p.route('https://fapi.binance.com/**',r=>r.fulfill({json:{symbols:[]}}))
    await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
-   await p.addInitScript(()=>{localStorage.setItem('charts.locale.v1','zh-Hans');localStorage.setItem('charts.market.explicitDisconnect','1')})
+   await p.addInitScript(()=>{localStorage.setItem('charts.locale.v1','zh-Hans');if(!localStorage.getItem('charts-v1')){const pane={coin:'BTC',period:'1h',indicators:[],drawingsByMarket:{},syncGroup:'none'};localStorage.setItem('charts-v1',JSON.stringify({layout:16,panes:Array.from({length:16},()=>pane),theme:'dark',watch:['BTC'],syncSymbol:false,syncPeriod:false,syncCursor:false,syncRange:false,syncDrawings:false}))}})
+
    await p.goto(origin+'/#tradingview-migration')
    const dialog=p.locator('#dialog .tv-migration');await dialog.waitFor()
    const raw=Array.from({length:20},(_,i)=>'HYPERLIQUID:T'+i+'USD.P').join(',')+',COINBASE:BTCUSD'
@@ -36,8 +37,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.deepEqual(after.panes,before.panes);assert.deepEqual(after.watch,before.watch)
    assert.equal(after.savedLayouts[0].value.watch.length,20);assert.equal(after.savedLayouts[0].value.layout,4);assert.equal(after.savedLayouts[0].value.panes[1].period,'5m')
    await p.reload();await dialog.waitFor();assert.equal(await dialog.locator('textarea').inputValue(),raw)
+   p.on('dialog',d=>d.accept())
+   await dialog.getByRole('button',{name:'打开迁移布局'}).click()
+   await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4&&document.querySelectorAll('#watchlist .watchRow').length===20)
+   const reopened=await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
+   assert.equal(reopened.layout,4);assert.equal(reopened.watch.length,20);assert.equal(reopened.savedLayouts.find(x=>x.name.startsWith('Before migration ')).value.layout,16)
    assert.deepEqual(errors,[])
-   console.log('PASS',viewport.width,'20 mapped, 1 unsupported, 4-pane independent layout saved, draft restored after reload')
+   console.log('PASS',viewport.width,'20 mapped, 1 unsupported, 16 → 4 panes reopened, watch rendered and original saved, draft restored after reload')
    await p.close()
   }
  }finally{if(b)await b.close();await new Promise(resolve=>server.close(resolve))}
