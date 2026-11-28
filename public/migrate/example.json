@@ -1,0 +1,189 @@
+{
+  "format": "charts-tradingview-migration.v1",
+  "watchlist": [
+    "HYPERLIQUID:BTCUSD.P",
+    "HYPERLIQUID:ETHUSD.P",
+    "HYPERLIQUID:SOLUSD.P",
+    "HYPERLIQUID:HYPEUSD.P",
+    "BINANCE:BTCUSDT",
+    "BINANCE:ETHUSDT",
+    "BINANCE:SOLUSDT",
+    "BINANCE:BNBUSDT"
+  ],
+  "theme": "dark",
+  "shape": "grid",
+  "sync": {
+    "syncCursor": true
+  },
+  "panes": [
+    {
+      "symbol": "HYPERLIQUID:BTCUSD.P",
+      "period": "1h",
+      "chart": {
+        "type": "candles",
+        "scale": "normal",
+        "side": "right",
+        "reverse": false,
+        "up": "#22c59e",
+        "down": "#ef526a",
+        "line": "#5b9dff"
+      },
+      "syncGroup": "A",
+      "indicators": [
+        {
+          "name": "EMA",
+          "calcParams": [
+            20
+          ],
+          "placement": "main",
+          "color": "#f5b942"
+        },
+        {
+          "name": "RSI",
+          "calcParams": [
+            14
+          ],
+          "placement": "separate"
+        }
+      ],
+      "scripts": [
+        {
+          "name": "Pine SMA BTC",
+          "source": "//@version=6\nindicator(\"Pine SMA BTC\", overlay=true)\nplot(ta.sma(close, 50), color=color.aqua)",
+          "placement": "main",
+          "depth": 500
+        }
+      ]
+    },
+    {
+      "symbol": "HYPERLIQUID:ETHUSD.P",
+      "period": "15m",
+      "chart": {
+        "type": "hollow",
+        "scale": "normal",
+        "side": "right",
+        "reverse": false,
+        "up": "#22c59e",
+        "down": "#ef526a",
+        "line": "#5b9dff"
+      },
+      "syncGroup": "A",
+      "indicators": [
+        {
+          "name": "EMA",
+          "calcParams": [
+            25
+          ],
+          "placement": "main",
+          "color": "#f5b942"
+        },
+        {
+          "name": "RSI",
+          "calcParams": [
+            14
+          ],
+          "placement": "separate"
+        }
+      ],
+      "scripts": [
+        {
+          "name": "Pine SMA ETH",
+          "source": "//@version=6\nindicator(\"Pine SMA ETH\", overlay=true)\nplot(ta.sma(close, 50), color=color.aqua)",
+          "placement": "main",
+          "depth": 500
+        }
+      ]
+    },
+    {
+      "symbol": "HYPERLIQUID:SOLUSD.P",
+      "period": "4h",
+      "chart": {
+        "type": "candles",
+        "scale": "normal",
+        "side": "right",
+        "reverse": false,
+        "up": "#22c59e",
+        "down": "#ef526a",
+        "line": "#5b9dff"
+      },
+      "syncGroup": "A",
+      "indicators": [
+        {
+          "name": "EMA",
+          "calcParams": [
+            30
+          ],
+          "placement": "main",
+          "color": "#f5b942"
+        },
+        {
+          "name": "RSI",
+          "calcParams": [
+            14
+          ],
+          "placement": "separate"
+        }
+      ],
+      "scripts": [
+        {
+          "name": "Pine SMA SOL",
+          "source": "//@version=6\nindicator(\"Pine SMA SOL\", overlay=true)\nplot(ta.sma(close, 50), color=color.aqua)",
+          "placement": "main",
+          "depth": 500
+        }
+      ]
+    },
+    {
+      "symbol": "HYPERLIQUID:HYPEUSD.P",
+      "period": "5m",
+      "chart": {
+        "type": "line",
+        "scale": "normal",
+        "side": "right",
+        "reverse": false,
+        "up": "#22c59e",
+        "down": "#ef526a",
+        "line": "#5b9dff"
+      },
+      "syncGroup": "A",
+      "indicators": [
+        {
+          "name": "EMA",
+          "calcParams": [
+            35
+          ],
+          "placement": "main",
+          "color": "#f5b942"
+        },
+        {
+          "name": "RSI",
+          "calcParams": [
+            14
+          ],
+          "placement": "separate"
+        }
+      ],
+      "scripts": [
+        {
+          "name": "Pine SMA HYPE",
+          "source": "//@version=6\nindicator(\"Pine SMA HYPE\", overlay=true)\nplot(ta.sma(close, 50), color=color.aqua)",
+          "placement": "main",
+          "depth": 500
+        }
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "symbol": "HYPERLIQUID:BTCUSD.P",
+      "period": "1h",
+      "kind": "price",
+      "op": "gt",
+      "value": 9999999
+    }
+  ],
+  "indicatorFavorites": [
+    "EMA",
+    "RSI"
+  ]
+}

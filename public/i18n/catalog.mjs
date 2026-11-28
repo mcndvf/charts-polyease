@@ -1,5 +1,22 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "导入 → 检查 → 确认。完成后自动打开新工作区，无需手动加载或同步。":["Import → Check → Confirm. Your new workspace opens automatically. No manual loading or syncing.", "匯入 → 檢查 → 確認。完成後自動開啟新工作區，無需手動載入或同步。"],
+ "TradingView 自选列表导出教程":["TradingView watchlist export guide", "TradingView 自選列表匯出教學"],
+ "查看迁移帮助":["Migration help", "查看遷移說明"],
+ "下载组合文件示例":["Download example workspace file", "下載組合檔案範例"],
+ "检查完成。可直接完成迁移，或展开选项补充配置。":["Checks complete. Finish migration or expand the optional settings.", "檢查完成。可直接完成遷移，或展開選項補充設定。"],
+ "组合文件中的受支持绘图会自动恢复；仅导入自选列表时不会恢复绘图。":["Supported drawings in a workspace file are restored automatically. A watchlist alone does not contain drawings.", "組合檔案中的受支援繪圖會自動恢復；僅匯入自選列表時不會恢復繪圖。"],
+ "1. 准备迁移内容":["1. Prepare your content", "1. 準備遷移內容"],
+ "自选列表：在 TradingView 导出 TXT/CSV，或复制带交易所名称的品种代码。":["Watchlist: export TXT/CSV from TradingView or copy exchange-qualified symbols.", "自選列表：在 TradingView 匯出 TXT/CSV，或複製含交易所名稱的商品代碼。"],
+ "完整工作区：使用 CHATS 格式的组合 JSON，包含您整理的图表、指标、脚本和提醒。TradingView 没有通用完整账户导出文件。":["Workspace: use a CHATS-format JSON file containing your prepared charts, indicators, scripts and alerts. TradingView has no general full-account export file.", "完整工作區：使用 CHATS 格式的組合 JSON，包含您整理的圖表、指標、腳本和提醒。TradingView 沒有通用完整帳戶匯出檔案。"],
+ "补充或修改图表、指标、Pine 和提醒（可选）":["Add or edit charts, indicators, Pine and alerts (optional)", "補充或修改圖表、指標、Pine 和提醒（選用）"],
+ "只有自选列表时，默认打开一个图表。可在此补充其他设置。":["A watchlist alone opens one chart by default. Add other settings here if needed.", "只有自選列表時，預設開啟一個圖表。可在此補充其他設定。"],
+ "确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。":["Confirming replaces your current account workspace and analysis alerts. Assets, positions and orders are unaffected.", "確認後，目前帳戶的舊工作區及分析提醒將被替換。資產、持倉和訂單不受影響。"],
+ "或粘贴自选品种":["Or paste watchlist symbols", "或貼上自選商品"],
+ "2. 导入并检查":["2. Import and check", "2. 匯入並檢查"],
+ "3. 确认并恢复工作区":["3. Confirm and restore workspace", "3. 確認並恢復工作區"],
+ "同时启用已迁移提醒（默认停用，不授权交易）":["Enable migrated alerts (off by default; no trading permission)", "同時啟用已遷移提醒（預設停用，不授權交易）"],
+
  "导入 TradingView 内容。完成迁移后将整体替换账户工作区，自动刷新并保存到账户。":["Import TradingView content. Migration replaces your account workspace, refreshes the charts, and saves it to your account.", "匯入 TradingView 內容。完成遷移後將整體替換帳戶工作區，自動重新整理並儲存至帳戶。"],
  "完成迁移":["Complete migration", "完成遷移"],
  "迁移文件格式无效":["Invalid migration file format", "遷移檔案格式無效"],

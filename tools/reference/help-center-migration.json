@@ -1,0 +1,104 @@
+{
+  "en": [
+    "How do I move my TradingView workspace to CHATS?",
+    "1. Sign in to CHATS. In TradingView, export your watchlist as TXT/CSV or copy exchange-qualified symbols. To transfer a prepared full workspace, use a CHATS-format JSON file (see the example below). TradingView does not provide a general full-account export. 2. Open Migrate from TradingView, upload the file or paste your symbols. A watchlist alone restores one chart by default; expand optional settings to add your layout, indicators, copied Pine source and alerts. A prepared JSON file restores its supported settings automatically. 3. Click Complete migration, review anything that cannot be transferred, and confirm. Your old workspace and analysis alerts are replaced; assets, positions and orders are unaffected. CHATS automatically opens the new charts, runs compatible scripts and saves to your account. No manual load or sync is needed. Migrated alerts are off unless you explicitly enable them. Unfinished items stay in the browser draft.",
+    "Download CHATS workspace example",
+    "TradingView watchlist export guide"
+  ],
+  "zh-Hans": [
+    "如何从 TradingView 一键迁移到 CHATS？",
+    "第一步：登录 CHATS。在 TradingView 导出自选列表 TXT/CSV，或复制带交易所名称的品种代码。如果要恢复已整理的完整工作区，请使用 CHATS 格式的组合 JSON（下方有示例）。TradingView 没有通用完整账户导出文件。第二步：打开「从 TradingView 迁移」，选择文件或粘贴代码。仅导入自选列表默认打开一张图；展开可选设置可以补充窗口布局、指标、复制来的 Pine 源码和提醒。组合 JSON 中受支持的设置自动恢复。第三步：点击「完成迁移」，查看不能迁移的内容并确认。原账户的工作区和分析提醒会被替换，资产、持仓和订单不受影响。CHATS 自动打开图表、运行兼容脚本并保存到账户，无需手动加载或同步。提醒默认停用，只有明确勾选才会启用。未完成内容留在浏览器草稿中。",
+    "下载 CHATS 工作区示例",
+    "TradingView 自选列表导出教程"
+  ],
+  "zh-Hant": [
+    "如何從 TradingView 一鍵遷移至 CHATS？",
+    "第一步：登入 CHATS。在 TradingView 匯出自選列表 TXT/CSV，或複製含交易所名稱的商品代碼。若要恢復已整理的完整工作區，使用 CHATS 格式的組合 JSON（下方有範例）。TradingView 沒有通用完整帳戶匯出檔案。第二步：開啟「從 TradingView 遷移」，選擇檔案或貼上代碼。只有自選列表時預設開啟一張圖；展開選用設定補充視窗版面、指標、複製的 Pine 原始碼及提醒。組合 JSON 中受支援的設定會自動恢復。第三步：點擊「完成遷移」，查看無法遷移的內容並確認。舊工作區及分析提醒會被替換，資產、持倉及訂單不受影響。CHATS 自動開啟圖表、執行相容腳本並儲存至帳戶，無需手動載入或同步。提醒預設停用，只有明確勾選才會啟用。未完成內容留在瀏覽器草稿。",
+    "下載 CHATS 工作區範例",
+    "TradingView 自選列表匯出教學"
+  ],
+  "es": [
+    "¿Cómo traslado mi espacio de trabajo de TradingView a CHATS?",
+    "1. Inicia sesión en CHATS. Exporta tu lista de TradingView (TXT/CSV) o copia símbolos con su bolsa. Para un espacio completo preparado, usa el JSON de formato CHATS del ejemplo; no es una exportación integral de TradingView. 2. Abre la migración y carga el archivo o pega los símbolos. Una lista sola abre un gráfico; añade diseño, indicadores, código Pine y alertas en las opciones. El JSON restaura los ajustes compatibles. 3. Completa la migración, revisa los elementos incompatibles y confirma. Se sustituyen los ajustes y alertas anteriores, no tus activos, posiciones ni órdenes. Los gráficos se abren y guardan en tu cuenta automáticamente. Las alertas quedan desactivadas salvo autorización expresa.",
+    "Descargar ejemplo de CHATS",
+    "Exportar lista de TradingView"
+  ],
+  "ko": [
+    "TradingView 작업 공간을 CHATS로 옮기려면?",
+    "1. CHATS에 로그인하고 TradingView 관심 목록을 TXT/CSV로 내보내거나 거래소가 포함된 종목 코드를 복사하세요. 전체 설정은 아래 예시와 같은 CHATS JSON 파일로 준비하세요. TradingView 전체 계정 내보내기 파일이 아닙니다. 2. 이전 메뉴에서 파일을 올리거나 코드를 붙여넣으세요. 목록만 가져오면 기본 차트 하나가 열리며, 선택 설정에서 레이아웃, 지표, Pine 코드, 알림을 추가할 수 있습니다. 3. 완료를 누르고 호환되지 않는 항목을 확인한 뒤 승인하세요. 기존 작업 공간과 분석 알림은 교체되지만 자산, 포지션, 주문은 유지됩니다. 새 차트가 자동으로 열리고 계정에 저장됩니다. 알림은 명시적으로 켜지 않는 한 비활성 상태입니다.",
+    "CHATS 작업 공간 예시 다운로드",
+    "TradingView 관심 목록 내보내기"
+  ],
+  "pt-BR": [
+    "Como migrar meu espaço de trabalho do TradingView para o CHATS?",
+    "1. Entre no CHATS. Exporte a lista do TradingView em TXT/CSV ou copie os símbolos com a bolsa. Para um espaço completo preparado, use o JSON no formato CHATS do exemplo, não uma exportação integral do TradingView. 2. Abra a migração e importe o arquivo ou cole os símbolos. Só a lista abre um gráfico; nas opções, adicione layouts, indicadores, código Pine e alertas. O JSON restaura configurações compatíveis. 3. Conclua, confira os itens incompatíveis e confirme. O espaço e alertas anteriores serão substituídos; ativos, posições e ordens não mudam. Os gráficos abrem e são salvos na conta automaticamente. Alertas ficam desativados, salvo confirmação explícita.",
+    "Baixar exemplo do CHATS",
+    "Exportar lista do TradingView"
+  ],
+  "tr": [
+    "TradingView çalışma alanımı CHATS’e nasıl taşırım?",
+    "1. CHATS hesabınıza giriş yapın. TradingView izleme listenizi TXT/CSV olarak dışa aktarın veya borsa koduyla sembolleri kopyalayın. Tam hazırlanmış çalışma alanı için aşağıdaki CHATS biçimli JSON örneğini kullanın; bu TradingView tam hesap dışa aktarımı değildir. 2. Taşıma ekranında dosyayı yükleyin veya sembolleri yapıştırın. Yalnız liste bir grafik açar; isteğe bağlı ayarlardan düzen, gösterge, Pine kodu ve uyarı ekleyin. 3. Taşımayı tamamlayın, uyumsuz öğeleri inceleyin ve onaylayın. Eski çalışma alanı ve analiz uyarıları değiştirilir; varlıklar, pozisyonlar ve emirler etkilenmez. Grafikler otomatik açılır ve hesabınıza kaydedilir. Uyarılar açıkça etkinleştirilmedikçe kapalıdır.",
+    "CHATS örneğini indir",
+    "TradingView izleme listesi dışa aktarımı"
+  ],
+  "de": [
+    "Wie übertrage ich meinen TradingView-Arbeitsbereich zu CHATS?",
+    "1. Melde dich bei CHATS an. Exportiere deine TradingView-Watchlist als TXT/CSV oder kopiere Symbole mit Börsenkennung. Für einen vorbereiteten vollständigen Arbeitsbereich nutze das CHATS-JSON-Beispiel unten; es ist kein vollständiger TradingView-Kontoexport. 2. Öffne die Migration, lade die Datei hoch oder füge Symbole ein. Eine Watchlist allein öffnet einen Chart. Ergänze bei Bedarf Layout, Indikatoren, Pine-Quellcode und Alarme. 3. Schließe die Migration ab, prüfe nicht kompatible Einträge und bestätige. Alter Arbeitsbereich und Analysealarme werden ersetzt; Vermögen, Positionen und Orders bleiben unverändert. Charts öffnen sich automatisch und werden im Konto gespeichert. Alarme bleiben ohne ausdrückliche Aktivierung aus.",
+    "CHATS-Beispiel herunterladen",
+    "TradingView-Watchlist exportieren"
+  ],
+  "ja": [
+    "TradingView のワークスペースを CHATS に移行するには？",
+    "1. CHATS にログインし、TradingView のウォッチリストを TXT/CSV でエクスポートするか、取引所付き銘柄コードをコピーします。準備済みの全体設定には下の CHATS 形式 JSON 例を使用します。TradingView の全アカウントエクスポートではありません。2. 移行画面でファイルを選ぶかコードを貼り付けます。リストだけなら標準で1チャートを開き、任意設定でレイアウト、指標、Pine ソース、アラートを追加できます。3. 移行完了を押し、非対応項目を確認して承認します。旧設定と分析アラートは置き換わりますが、資産、ポジション、注文は変わりません。新しいチャートが自動で開き、アカウントに保存されます。アラートは明示的に有効化しない限り停止状態です。",
+    "CHATS のサンプルをダウンロード",
+    "TradingView ウォッチリストのエクスポート"
+  ],
+  "fr": [
+    "Comment transférer mon espace TradingView vers CHATS ?",
+    "1. Connectez-vous à CHATS. Exportez la liste TradingView en TXT/CSV ou copiez les symboles avec leur place de marché. Pour un espace complet préparé, utilisez le JSON au format CHATS ci-dessous, qui n’est pas un export intégral de TradingView. 2. Importez le fichier ou collez les symboles. Une liste seule ouvre un graphique ; ajoutez éventuellement disposition, indicateurs, code Pine et alertes. 3. Terminez, vérifiez les éléments incompatibles et confirmez. L’ancien espace et les alertes sont remplacés, sans modifier les actifs, positions ou ordres. Les graphiques s’ouvrent et sont enregistrés automatiquement. Les alertes restent désactivées sauf activation explicite.",
+    "Télécharger l’exemple CHATS",
+    "Exporter la liste TradingView"
+  ],
+  "vi": [
+    "Làm thế nào để chuyển không gian làm việc TradingView sang CHATS?",
+    "1. Đăng nhập CHATS. Xuất danh sách TradingView dưới dạng TXT/CSV hoặc sao chép mã kèm sàn. Với không gian đầy đủ đã chuẩn bị, dùng JSON định dạng CHATS ở ví dụ bên dưới, không phải tệp xuất toàn bộ tài khoản TradingView. 2. Mở chức năng chuyển, tải tệp hoặc dán mã. Danh sách đơn thuần mở một biểu đồ; có thể thêm bố cục, chỉ báo, mã Pine và cảnh báo. 3. Hoàn tất, kiểm tra mục không tương thích và xác nhận. Cài đặt và cảnh báo cũ bị thay thế; tài sản, vị thế và lệnh không đổi. Biểu đồ mới tự mở và lưu vào tài khoản. Cảnh báo tắt theo mặc định.",
+    "Tải ví dụ CHATS",
+    "Xuất danh sách TradingView"
+  ],
+  "id": [
+    "Bagaimana memindahkan ruang kerja TradingView ke CHATS?",
+    "1. Masuk ke CHATS. Ekspor daftar TradingView dalam TXT/CSV atau salin simbol beserta bursanya. Untuk ruang kerja lengkap yang sudah disiapkan, gunakan JSON format CHATS pada contoh di bawah, bukan ekspor seluruh akun TradingView. 2. Buka migrasi dan unggah berkas atau tempel simbol. Daftar saja membuka satu grafik; tambahkan tata letak, indikator, kode Pine, dan peringatan bila perlu. 3. Selesaikan, periksa item yang tidak kompatibel, lalu konfirmasi. Ruang kerja dan peringatan lama diganti; aset, posisi, dan order tidak terpengaruh. Grafik terbuka dan tersimpan otomatis di akun. Peringatan nonaktif kecuali diaktifkan secara eksplisit.",
+    "Unduh contoh CHATS",
+    "Ekspor daftar TradingView"
+  ],
+  "ru": [
+    "Как перенести рабочее пространство TradingView в CHATS?",
+    "1. Войдите в CHATS. Экспортируйте список TradingView в TXT/CSV или скопируйте тикеры с биржей. Для подготовленного полного пространства используйте пример JSON формата CHATS ниже, а не экспорт всего аккаунта TradingView. 2. Загрузите файл или вставьте тикеры в окне переноса. Один список открывает один график; при необходимости добавьте раскладку, индикаторы, код Pine и оповещения. 3. Завершите перенос, проверьте несовместимые элементы и подтвердите. Старые настройки и оповещения заменяются, активы, позиции и заявки не меняются. Новые графики открываются и сохраняются в аккаунте автоматически. Оповещения выключены без явного согласия.",
+    "Скачать пример CHATS",
+    "Экспорт списка TradingView"
+  ],
+  "th": [
+    "ย้ายพื้นที่ทำงาน TradingView ไปยัง CHATS อย่างไร?",
+    "1. เข้าสู่ระบบ CHATS ส่งออกรายการเฝ้าดู TradingView เป็น TXT/CSV หรือคัดลอกสัญลักษณ์พร้อมชื่อกระดาน สำหรับพื้นที่ทำงานที่เตรียมไว้ครบ ให้ใช้ JSON รูปแบบ CHATS ตามตัวอย่าง ไม่ใช่ไฟล์ส่งออกบัญชี TradingView ทั้งหมด 2. เปิดการย้ายและอัปโหลดไฟล์หรือวางสัญลักษณ์ รายการอย่างเดียวเปิดหนึ่งกราฟ เพิ่มเลย์เอาต์ อินดิเคเตอร์ โค้ด Pine และการแจ้งเตือนได้ตามต้องการ 3. เสร็จสิ้น ตรวจรายการที่ไม่รองรับและยืนยัน การตั้งค่าและการแจ้งเตือนเดิมจะถูกแทนที่ โดยไม่กระทบสินทรัพย์ สถานะ และคำสั่งซื้อขาย กราฟใหม่เปิดและบันทึกในบัญชีโดยอัตโนมัติ การแจ้งเตือนจะปิดไว้จนกว่าจะเลือกเปิด",
+    "ดาวน์โหลดตัวอย่าง CHATS",
+    "ส่งออกรายการ TradingView"
+  ],
+  "hi": [
+    "TradingView का कार्यक्षेत्र CHATS में कैसे लाएँ?",
+    "1. CHATS में साइन इन करें। TradingView वॉचलिस्ट TXT/CSV में एक्सपोर्ट करें या एक्सचेंज सहित प्रतीक कॉपी करें। तैयार पूरे कार्यक्षेत्र के लिए नीचे CHATS प्रारूप का JSON उदाहरण इस्तेमाल करें; यह TradingView का पूर्ण खाता एक्सपोर्ट नहीं है। 2. माइग्रेशन खोलें, फ़ाइल अपलोड करें या प्रतीक पेस्ट करें। केवल वॉचलिस्ट से एक चार्ट खुलता है; वैकल्पिक सेटिंग में लेआउट, इंडिकेटर, Pine कोड और अलर्ट जोड़ें। 3. माइग्रेशन पूरा करें, असंगत आइटम देखें और पुष्टि करें। पुरानी कार्यक्षेत्र सेटिंग और अलर्ट बदलेंगे; संपत्ति, पोज़िशन और ऑर्डर सुरक्षित रहते हैं। नए चार्ट अपने आप खुलते और खाते में सहेजे जाते हैं। स्पष्ट अनुमति के बिना अलर्ट बंद रहते हैं।",
+    "CHATS उदाहरण डाउनलोड करें",
+    "TradingView वॉचलिस्ट एक्सपोर्ट"
+  ],
+  "ar": [
+    "كيف أنقل مساحة عمل TradingView إلى CHATS؟",
+    "1. سجل الدخول إلى CHATS. صدّر قائمة المراقبة من TradingView بصيغة TXT/CSV أو انسخ الرموز مع اسم البورصة. لمساحة عمل كاملة مجهزة، استخدم مثال JSON بتنسيق CHATS أدناه، وليس تصدير حساب TradingView كاملاً. 2. افتح النقل وحمّل الملف أو الصق الرموز. القائمة وحدها تفتح مخططاً واحداً؛ أضف التخطيط والمؤشرات وكود Pine والتنبيهات عند الحاجة. 3. أكمل النقل وراجع العناصر غير المتوافقة ثم أكد. تستبدل الإعدادات والتنبيهات القديمة دون تغيير الأصول والمراكز والأوامر. تفتح المخططات الجديدة وتحفظ في الحساب تلقائياً. تبقى التنبيهات معطلة إلا عند تفعيلها صراحة.",
+    "تنزيل مثال CHATS",
+    "تصدير قائمة TradingView"
+  ],
+  "uk": [
+    "Як перенести робочий простір TradingView у CHATS?",
+    "1. Увійдіть у CHATS. Експортуйте список TradingView у TXT/CSV або скопіюйте тікери з біржею. Для підготовленого повного простору використайте приклад JSON формату CHATS нижче; це не експорт усього акаунта TradingView. 2. Завантажте файл або вставте тікери. Сам список відкриває один графік; за потреби додайте розкладку, індикатори, код Pine та сповіщення. 3. Завершіть перенесення, перевірте несумісні елементи й підтвердьте. Старі налаштування та сповіщення замінюються, активи, позиції та ордери не змінюються. Графіки автоматично відкриваються та зберігаються в акаунті. Сповіщення вимкнені без явного дозволу.",
+    "Завантажити приклад CHATS",
+    "Експорт списку TradingView"
+  ]
+}

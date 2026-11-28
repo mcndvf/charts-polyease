@@ -10,6 +10,7 @@ suffixes=['','learn/multi-chart-layout/','learn/wallet-trade-markers/','learn/te
 help_copy=json.loads((ROOT/'tools/reference/help-center.json').read_text())
 help_extra=json.loads((ROOT/'tools/reference/help-center-extra.json').read_text())
 help_suffix='help/'
+migration_help=json.loads((ROOT/'tools/reference/help-center-migration.json').read_text())
 esc=lambda s:html.escape(s,quote=True)
 def url(l,s):return f'{origin}/{l}/{s}'
 def alternates(s):return '\n'.join(f'<link rel="alternate" hreflang="{l}" href="{url(l,s)}">' for l in names)+'\n'+f'<link rel="alternate" hreflang="x-default" href="{url("en",s)}">'
@@ -58,11 +59,13 @@ for l in names:
   copy[5]+=' '+d['pages'][3][1]
   copy.extend(help_extra[l])
  title,search,*qa=copy
+ qa.extend(migration_help[l][:2])
  u=url(l,help_suffix);direction='rtl' if l=='ar' else 'ltr'
  # Screenshots are cropped from the public production UI, one for each locale.
  shots={3:'scan',4:'alert',5:'pine'}
- targets={0:'/?app-lang='+l,1:'/'+l+'/learn/multi-chart-layout/',2:'/?app-lang='+l,3:'/v3/?app-lang='+l,4:'/v3/?app-lang='+l+'#monitorTitle',5:'/pine/?app-lang='+l,6:'/?app-lang='+l}
+ targets={0:'/?app-lang='+l,1:'/'+l+'/learn/multi-chart-layout/',2:'/?app-lang='+l,3:'/v3/?app-lang='+l,4:'/v3/?app-lang='+l+'#monitorTitle',5:'/pine/?app-lang='+l,6:'/?app-lang='+l,7:'/?app-lang='+l+'#tradingview-migration'}
  def screenshot(i):
+  if i==7:return f'<p><a href="/migrate/example.json" download>{esc(migration_help[l][2])} (JSON)</a> · <a href="https://www.tradingview.com/support/solutions/43000487233-how-to-import-or-export-a-watchlist/" target="_blank" rel="noopener noreferrer">{esc(migration_help[l][3])}</a></p>'
   if i not in shots:return ''
   name=l+'-'+shots[i]+'.png'
   image=PUBLIC/'seo/help-screens'/name
@@ -73,7 +76,13 @@ for l in names:
   return f'<figure class="help-figure"><img src="/seo/help-screens/{name}" width="{width}" height="{height}" loading="lazy" decoding="async" alt="{esc(caption)} — PolyEase Charts"><figcaption>{esc(caption)} · PolyEase Charts</figcaption></figure>'
  # Native HTML navigation is usable without JavaScript and directly linkable.
  toc='<nav class="help-toc" aria-label="'+esc(title)+'">'+''.join(f'<a href="#q{i}">{esc(qa[i*2])}</a>' for i in range(len(qa)//2))+'</nav>'
- entries=''.join(f'<section class="help-entry" id="q{i}"><h2>{esc(qa[i*2])}</h2><p>{esc(qa[i*2+1])}</p>{screenshot(i)}<p><a class="help-action" href="{targets.get(i,"/?app-lang="+l)}">{esc(data[l]['open'] if l in data else {'en':'Open charts','zh-Hans':'打开功能','zh-Hant':'開啟功能'}[l])} →</a></p></section>' for i in range(len(qa)//2))
+ def answer(i):
+  value=qa[i*2+1]
+  if i!=7:return '<p>'+esc(value)+'</p>'
+  # Keep the three numbered steps visually separate in every language.
+  pieces=re.split(r'(?=(?:第二步：|第三步：|(?<!\S)[23]\.\s))',value)
+  return ''.join('<p>'+esc(piece.strip())+'</p>' for piece in pieces if piece.strip())
+ entries=''.join(f'<section class="help-entry" id="q{i}"><h2>{esc(qa[i*2])}</h2>{answer(i)}{screenshot(i)}<p><a class="help-action" href="{targets.get(i,"/?app-lang="+l)}">{esc(data[l]['open'] if l in data else {'en':'Open charts','zh-Hans':'打开功能','zh-Hant':'開啟功能'}[l])} →</a></p></section>' for i in range(len(qa)//2))
  ld=json.dumps({'@context':'https://schema.org','@type':'FAQPage','inLanguage':l,'mainEntity':[{'@type':'Question','name':qa[i*2],'acceptedAnswer':{'@type':'Answer','text':qa[i*2+1]}} for i in range(len(qa)//2)]},ensure_ascii=False).replace('<','\\u003c')
  page=f'''<!doctype html><html lang="{l}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(' · '.join(qa[6:12:2]))}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="{u}"><meta property="og:image" content="{origin}/seo/social.png"><meta name="twitter:card" content="summary_large_image">{alternates(help_suffix)}<script type="application/ld+json">{ld}</script><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/seo/guide.css"></head><body><header><a class="brand" href="/?app-lang={l}">PolyEase Charts</a><details class="guide-languages"><summary>{esc(names[l])}</summary><nav aria-label="Language">{nav(help_suffix)}</nav></details></header><main><h1>{esc(title)}</h1><label class="help-search">{esc(search)} <input type="search" id="help-search" placeholder="{esc(search)}" autocomplete="off"></label><p id="help-count" role="status"></p>{toc}{entries}<p><a href="/{l}/">{esc(data[l]['guides']) if l in data else esc(title)}</a> · <a href="/?app-lang={l}">{esc(data[l]['open']) if l in data else 'Charts'}</a></p></main><footer><a href="/data/">Data</a> · <a href="/source/">Licenses</a></footer><script src="/seo/help-search.js" defer></script></body></html>'''
  p=PUBLIC/l/help_suffix/'index.html';p.parent.mkdir(parents=True,exist_ok=True);p.write_text(page)

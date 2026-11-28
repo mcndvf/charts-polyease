@@ -37,7 +37,10 @@ test('help center has searchable local questions and preserved guide URLs',()=>{
   const html=read(locale+'/help/index.html')
   assert.match(html,/<html lang="[^\"]+"/)
   assert.match(html,/id="help-search"/)
-  assert.equal((html.match(/class="help-entry"/g)||[]).length,7)
+  assert.match(html,/id="q7"/)
+  assert.ok(html.includes('/?app-lang='+locale+'#tradingview-migration'))
+  assert.ok(html.includes('/migrate/example.json'))
+  assert.equal((html.match(/class="help-entry"/g)||[]).length,8)
   assert.ok(html.includes('hreflang="x-default" href="'+origin+'/en/help/"'))
   for(const suffix of ['','learn/multi-chart-layout/','learn/wallet-trade-markers/','learn/technical-analysis/'])assert.ok(existsSync(new URL('../public/'+locale+'/'+suffix+'index.html',import.meta.url)))
  }

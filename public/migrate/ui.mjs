@@ -4,7 +4,7 @@ import {migrationDraftKey,previewTradingViewWatchlist,migrationCore,migrationInd
 import {intervals,market,isSpotMarket} from '../market.mjs'
 import {CHART_TYPES,chartSpec} from '../chart-types.mjs'
 import {allowedShape} from '../multilayout.mjs'
-import {t} from '../i18n/runtime.mjs'
+import {t,locale} from '../i18n/runtime.mjs'
 import {prepareMigrationPine,verifyMigrationPine,migrationPineError} from './pine.mjs'
 import {migrationAlert,migrationAlertKey} from './alerts.mjs'
 import {validIndicatorTemplate,workspaceJSON} from '../workspace.mjs'
@@ -16,11 +16,13 @@ const select=(options,value)=>{const s=el('select');for(const [key,label] of opt
 const message=e=>t(({invalid_watchlist:'自选列表格式无效',watchlist_too_large:'每次最多导入1000个标的',invalid_migration_layout:'迁移布局无效',invalid_migration_pane:'图表配置无效',invalid_migration_name:'请输入名称',migration_name_exists:'已存在同名布局，请更换名称',migration_layout_limit:'已达到保存数量上限',workspace_too_large:'工作区容量不足',invalid_workspace:'工作区配置无效',storage_failed:'无法保存到此浏览器'})[e.message]??'迁移未完成，请重试')
 export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage}){
  const draftKey=migrationDraftKey+':'+identity
- const root=el('div'),help=el('p',t('导入 TradingView 内容。完成迁移后将整体替换账户工作区，自动刷新并保存到账户。'))
+ const root=el('div'),help=el('p',t('导入 → 检查 → 确认。完成后自动打开新工作区，无需手动加载或同步。'))
  root.className='tv-migration';root.dataset.entry=entry;migrationUsage('started','open',{once:true})
  const raw=el('textarea');raw.rows=5;raw.maxLength=65536;raw.placeholder='HYPERLIQUID:BTCUSD.P,BINANCE:BTCUSDT'
  const useCurrent=button('使用当前图表标的');const file=el('input');file.type='file';file.accept='.txt,.csv,.json,text/plain,text/csv,application/json'
- const guide=el('a',t('导出自选列表'));guide.href='https://www.tradingview.com/support/solutions/43000487233-how-to-import-or-export-a-watchlist/';guide.target='_blank';guide.rel='noopener noreferrer'
+ const guide=el('a',t('导出自选列表'));guide.href='https://www.tradingview.com/support/solutions/43000487233-how-to-import-or-export-a-watchlist/';guide.target='_blank';guide.rel='noopener noreferrer';guide.textContent=t('TradingView 自选列表导出教程')
+ const how=el('a',t('查看迁移帮助'));how.href='/'+locale+'/help/#q7';how.target='_blank';how.rel='noopener noreferrer'
+ const sample=el('a',t('下载组合文件示例'));sample.href='/migrate/example.json';sample.download='CHATS-workspace-example.json';sample.rel='noopener noreferrer'
  const name=el('input');name.maxLength=64;name.value='TradingView Migration'
  const count=select(Array.from({length:16},(_,i)=>[String(i+1),String(i+1)]),'1')
  const shapes=['grid','horizontal','vertical','main-left','main-top']
@@ -68,7 +70,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    catalog=await loadCatalog();if(id!==request)return
    const r=previewTradingViewWatchlist(raw.value,catalog);mapped=r.mapped;unmapped=r.unsupported;unmappedCount=r.unsupported.length;duplicateCount=r.duplicates.length;ready=true
    for(const [label,rows] of [['已匹配',r.mapped],['不支持',r.unsupported],['重复项',r.duplicates]]){
-    const details=el('details');details.open=label!=='重复项'&&rows.length>0;details.append(el('summary',t(label)+' · '+rows.length))
+    const details=el('details');details.open=label==='不支持'&&rows.length>0;details.append(el('summary',t(label)+' · '+rows.length))
     const list=el('ul');for(const item of rows)list.append(el('li',item.input+(item.coin?' → '+market(item.coin).id:'')));details.append(list);results.append(details)
    }
    if(packageDraft&&mapped.length){
@@ -95,7 +97,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
     for(const a of pack.alerts??[]){try{const m=previewTradingViewWatchlist(a.symbol,catalog).mapped[0];if(!m)throw Error('Unsupported market');const draft=migrationAlert({...a,coin:m.coin});if(draft.expression.op==='pineAlert'&&!capabilities.pineAlertsAvailable)throw Error('private_pine_alert_unavailable');alertDrafts.push(draft)}catch(e){packageOmissions.push({kind:'alert',label:String(a.title??a.symbol??'Alert'),error:e.message})}}
     packageDraft=null
    }
-   status.textContent=mapped.length?t('请确认图表配置。未匹配品种不会导入。'):t('没有已验证的可导入市场')
+   status.textContent=mapped.length?t('检查完成。可直接完成迁移，或展开选项补充配置。'):t('没有已验证的可导入市场')
    if(!mapped.length)recordFailure(t('没有已验证的可导入市场'),'missing_market')
    remember()
   }catch(e){if(id===request)recordFailure(message(e),'data')}
@@ -149,13 +151,13 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  function confirmReplacement(core,nextReport,alerts){
   const partial=nextReport.outcome==='partial'
   const dialog=el('dialog'),heading=el('h3',t(partial?'部分内容无法迁移':'确认迁移 TradingView 工作区'));dialog.className='tv-migration-confirm';heading.id='tv-partial-title';dialog.setAttribute('aria-labelledby',heading.id)
-  const description=el('p',t('迁移将替换当前账户全部图表、指标、自选列表、模板、绘图、主题、联动及分析提醒设置。原设置自动备份；资产、持仓、挂单和历史成交不受影响。'))
+  const description=el('p',t('迁移将替换当前账户全部图表、指标、自选列表、模板、绘图、主题、联动及分析提醒设置。原设置自动备份；资产、持仓、挂单和历史成交不受影响。'));description.className='tv-migration-warning'
   const summary=el('p',t('自选列表')+' '+nextReport.watch+'/'+(nextReport.watch+nextReport.unsupported)+' · Pine '+nextReport.scripts.filter(d=>d.status==='verified'&&!d.limited).length+'/'+(nextReport.scripts.length+failedItems.filter(d=>d.kind==='pine').length)+' · '+t('指标')+' '+nextReport.indicators+' · '+t('布局')+' '+nextReport.layout+' · '+t('提醒草稿')+' '+nextReport.alerts)
   const actions=el('div'),proceed=button(partial?'继续部分迁移':'确认并开始迁移'),cancel=button('暂不迁移，保留进度')
   actions.className='tv-migration-confirm-actions';proceed.className='primary';cancel.autofocus=true;actions.append(proceed,cancel)
   dialog.append(heading,description,summary)
   if(partial)dialog.append(el('p',t('已通过检查的内容可以保存，未完成项目将保留供以后重试。是否继续部分迁移？')),detailsFor(nextReport))
-  if(alerts.length){enable.checked=false;enable.disabled=!capabilities.monitoringAvailable||!capabilities.spotMonitoringAvailable&&alerts.some(a=>isSpotMarket(a.coin));dialog.append(field('同时启用已迁移提醒（不发送 Telegram，不授权交易）',enable));if(enable.disabled)dialog.append(el('p',t('后台监控暂不可用，提醒将保存为停用状态。')))}
+  if(alerts.length){enable.checked=false;enable.disabled=!capabilities.monitoringAvailable||!capabilities.spotMonitoringAvailable&&alerts.some(a=>isSpotMarket(a.coin));dialog.append(field('同时启用已迁移提醒（默认停用，不授权交易）',enable));if(enable.disabled)dialog.append(el('p',t('后台监控暂不可用，提醒将保存为停用状态。')))}
   dialog.append(actions);root.append(dialog)
   let accepted=false
   proceed.onclick=()=>{accepted=true;const enabled=enable.checked&&!enable.disabled;dialog.close();void commit(core,nextReport,alerts,enabled)}
@@ -267,9 +269,15 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    alertDrafts.push(d);clearFailure(retryAlert);retryAlert=null;remember();showAlerts();migrationUsage('alert','save')
   }catch(e){keepFailure('alert',input,input.title||input.kind,e,retryAlert);retryAlert=null;status.textContent=e.message}paintAlertFailures()}
   alertBox.append(field('图表',ap),field('提醒类型',kind),field('条件',op),field('阈值',value),field('RSI 周期',length),field('Pine 源码',alertSource),field('提醒名称',alertTitle),field('运行方式',engine),field('历史长度',lookback),stage,alertList,alertFailures);showAlerts();paintAlertFailures()
-  extensions.append(indicatorBox,pineBox,alertBox,el('p',t('绘图和趋势线请在打开迁移布局后使用现有绘图工具重建。')))
+  extensions.append(indicatorBox,pineBox,alertBox,el('p',t('组合文件中的受支持绘图会自动恢复；仅导入自选列表时不会恢复绘图。')))
  }
  setShapes()
- root.append(help,el('p',t('当前账户')+' · '+identity),guide,el('p',t('支持自选列表 TXT/CSV 或 CHATS 组合迁移 JSON；TradingView 未提供完整账户导出。')),field('导入文件',file),field('自选列表',raw),useCurrent,preview,results,field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions,save,clear,status,report);renderReport()
+ const intro=el('div');intro.className='tv-migration-intro';intro.append(el('h3',t('1. 准备迁移内容')),el('p',t('自选列表：在 TradingView 导出 TXT/CSV，或复制带交易所名称的品种代码。')),guide,el('p',t('完整工作区：使用 CHATS 格式的组合 JSON，包含您整理的图表、指标、脚本和提醒。TradingView 没有通用完整账户导出文件。')),sample,how)
+ const advanced=el('details');advanced.className='tv-migration-advanced';advanced.open=entry==='pine'||entry==='layout';advanced.append(el('summary',t('补充或修改图表、指标、Pine 和提醒（可选）')),el('p',t('只有自选列表时，默认打开一个图表。可在此补充其他设置。')),field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions)
+ const warning=el('p',t('确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
+ const actions=el('div');actions.className='tv-migration-actions';save.classList.add('primary');actions.append(save,preview,clear)
+ const inputBox=el('details');inputBox.open=entry==='pine'||entry==='watchlist';inputBox.append(el('summary',t('或粘贴自选品种')),field('自选列表',raw),useCurrent)
+ if(raw.value.trim())save.disabled=false
+ root.append(help,el('p',t('当前账户')+' · '+identity),intro,el('h3',t('2. 导入并检查')),field('导入文件',file),inputBox,status,results,advanced,el('h3',t('3. 确认并恢复工作区')),warning,actions,report);renderReport()
  return root
 }
