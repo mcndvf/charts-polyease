@@ -7,7 +7,7 @@ const modes=new Set(['indicator','strategy','advanced-strategy','alert-replay','
 // counted as runtime or timeout; older clients still send the original set.
 const errors=new Set(['none','timeout','timeout_load','worker','unsupported','syntax','version','mode','no_output','data','runtime',...dependencyErrors])
 const migrationErrors=new Set([...errors,'missing_library','missing_tick_size','missing_context','missing_history','dataset_limit'])
-const migrationEvents={started:['open'],watchlist:['import'],layout:['save'],pine:['attempt','success','failure'],alert:['save'],completed:['success'],workspace:['use']}
+const migrationEvents={started:['open'],watchlist:['import'],layout:['save'],pine:['attempt','success','failure'],alert:['save'],completed:['success'],outcome_full:['success'],outcome_partial:['success'],outcome_failed:['failure'],outcome_cancelled:['save'],workspace:['use']}
 const events=new Set(['open','import','add','save','remove','attempt','success','failure','rendered','use','visit'])
 const fields=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k))
 export function validUsage(body){

@@ -39,3 +39,11 @@ test('migration usage accepts only fixed vocabulary and never private identifier
  assert.equal(validUsage({...body,events:[{...event,error:'raw private error'}]}),false)
  assert.equal(validUsage({...body,events:[{...event,event:'success'}]}),false)
 })
+
+test('migration outcome telemetry distinguishes full, partial, failure and cancellation without user contents',()=>{
+ const event={kind:'migration',id:'outcome_full',event:'success',trigger:'manual',error:'none',mode:'none',version:'none',count:1}
+ const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false,events:[event]}
+ for(const [id,e,error] of [['outcome_full','success','none'],['outcome_partial','success','none'],['outcome_failed','failure','missing_market'],['outcome_cancelled','save','none']])assert.ok(validUsage({...body,events:[{...event,id,event:e,error}]}))
+ assert.equal(validUsage({...body,events:[{...event,id:'outcome_partial',event:'failure',error:'runtime'}]}),false)
+ assert.equal(validUsage({...body,events:[{...event,id:'outcome_failed',error:'none'}]}),false)
+})

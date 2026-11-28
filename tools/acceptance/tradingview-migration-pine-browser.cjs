@@ -41,6 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const ind=d.locator('details').filter({has:p.locator('summary').filter({hasText:'恢复指标与参数'})});await ind.locator('summary').click();await ind.locator('select').nth(1).selectOption('EMA');await ind.locator('input').fill('20,50');await ind.getByRole('button',{name:'添加指标'}).click()
   const alert=d.locator('details').filter({has:p.locator('summary').filter({hasText:'恢复交易提醒'})});await alert.locator('summary').click();await alert.locator('input').first().fill('70000');await alert.getByRole('button',{name:'保存提醒草稿'}).click()
   await d.getByRole('button',{name:'保存为独立布局'}).click()
+  if(await p.locator('.tv-migration-confirm').isVisible())await p.locator('.tv-migration-confirm').getByRole('button',{name:'继续部分迁移'}).click()
   const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')).savedLayouts[0].value)
   assert.equal(saved.panes[0].pine[0].name,'Migration SMA');assert.equal(saved.panes[0].pine.length,6);assert.deepEqual(saved.panes[0].indicators[0].calcParams,[20,50])
   const popup=await Promise.all([p.waitForEvent('popup'),alert.getByRole('link',{name:'打开提醒编辑器'}).click()]).then(x=>x[0]);await popup.waitForLoadState()

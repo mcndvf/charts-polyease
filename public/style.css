@@ -1618,3 +1618,8 @@ body.mobile-workspace .hub-preview button{min-height:44px}
 .ic-head .tv-migration-context,.pine-beginner .tv-migration-context{width:100%;min-height:36px}
 body.mobile-workspace #tv-migration-nav{min-height:44px;white-space:normal;margin:0;text-align:center}
 body.mobile-workspace #tv-migration-watch{min-height:44px}
+
+.tv-migration-confirm{width:min(480px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text)}
+.tv-migration-confirm::backdrop{background:#0009}
+.tv-migration-confirm h3{margin:0 0 10px}.tv-migration-confirm p{margin:8px 0;overflow-wrap:anywhere}
+.tv-migration-confirm-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tv-migration-confirm-actions button{flex:1 1 150px;min-height:44px}

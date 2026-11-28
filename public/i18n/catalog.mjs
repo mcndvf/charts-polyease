@@ -1,5 +1,17 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "部分内容无法迁移":["Some items could not be migrated", "部分內容無法遷移"],
+ "已通过检查的内容可以保存，未完成项目将保留供以后重试。是否继续部分迁移？":["Save the checked items and keep unfinished items for retry. Continue with partial migration?", "已通過檢查的內容可以儲存，未完成項目將保留供日後重試。是否繼續部分遷移？"],
+ "查看失败详情":["View failed or unfinished items", "查看失敗詳情"],
+ "继续部分迁移":["Continue partial migration", "繼續部分遷移"],
+ "暂不迁移，保留进度":["Not now — keep progress", "暫不遷移，保留進度"],
+ "已保留迁移草稿，尚未保存布局。":["Migration draft kept; no layout saved.", "已保留遷移草稿，尚未儲存布局。"],
+ "部分迁移成功，未完成项目已保留。":["Partial migration saved. Unfinished items are kept.", "部分遷移成功，未完成項目已保留。"],
+ "部分迁移成功":["Partial migration saved", "部分遷移成功"],
+ "已提交项目完整迁移":["All submitted items migrated", "已提交項目完整遷移"],
+ "历史迁移记录（未区分完整与部分）":["Previous migration (completion type unknown)", "歷史遷移記錄（未區分完整與部分）"],
+ "重试此项目":["Retry this item", "重試此項目"],
+
  "不支持":["Unsupported","不支援"],
  "主题":["Theme","主題"],
  "使用当前图表标的":["Use current chart market", "使用目前圖表標的"],
