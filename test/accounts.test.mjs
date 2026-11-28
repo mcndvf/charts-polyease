@@ -436,3 +436,13 @@ test('chart market handoff keeps attribution and related market lookup is valida
 test('rate limiter admits 10,000 independent keys while preserving individual limits and expiration',()=>{
  const limit=limiter(60000,65536);for(let i=0;i<10000;i++)assert.equal(limit('user:'+i,1,1000),true);assert.equal(limit('user:0',1,1001),false);assert.equal(limit('user:0',1,61000),true)
 })
+
+test('migrated named layout and Pine history depth survive account workspace round trip', async t=>{
+ const {migrationCore,appendMigrationLayout}=await import('../public/migrate/core.mjs')
+ const {request,signIn}=fixture(t),auth=await signIn('migration-test')
+ const core=migrationCore({watch:['ETH'],panes:[{coin:'ETH',period:'1h',pine:[{name:'Imported SMA',source:'//@version=6\nindicator("SMA")\nplot(ta.sma(close,20))',mode:'indicator',placement:'main',input:'raw',auto:true,historyDepth:2000}]}]})
+ const next=appendMigrationLayout(workspace,'TradingView',core)
+ assert.equal((await request('workspace',{method:'PUT',auth,body:{revision:0,workspace:next}})).status,200)
+ assert.deepEqual((await request('workspace',{auth})).data,{revision:1,workspace:next})
+ assert.deepEqual(next.panes,workspace.panes)
+})

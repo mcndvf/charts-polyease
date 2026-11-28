@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {previewTradingViewWatchlist,migrationCore,appendMigrationLayout} from '../public/migrate/core.mjs'
+const catalog=[{coin:'BTC'},{coin:'ETH'},{coin:'BINANCE:SPOT:BTCUSDT'},{coin:'BINANCE:USDM:BTCUSDT'},{coin:'@12',pair:'ETH/USDC'},{coin:'xyz:AAPL'}]
+test('TradingView mapping preserves exact venue and product identity',()=>{
+ const r=previewTradingViewWatchlist('\uFEFF###Crypto\nHYPERLIQUID:BTCUSD.P,BINANCE:BTCUSDT,BINANCE:BTCUSDT.P,HYPERLIQUID:ETH/USDC,NASDAQ:AAPL,COINBASE:BTCUSD,BINANCE:ETHUSDT,HYPERLIQUID:BTCUSD.P,HYPERLIQUID:PERP:xyz:AAPL:USD:TRADE',catalog)
+ assert.deepEqual(r.mapped.map(x=>x.coin),['BTC','BINANCE:SPOT:BTCUSDT','BINANCE:USDM:BTCUSDT','@12','xyz:AAPL'])
+ assert.equal(r.unsupported.length,3);assert.equal(r.duplicates.length,1)
+})
+test('watchlist capacity is independent of layout count',()=>{
+ const c=Array.from({length:30},(_,i)=>({coin:'T'+i}))
+ const r=previewTradingViewWatchlist(c.map(x=>'HYPERLIQUID:'+x.coin+'USD.P').join(','),c)
+ assert.equal(r.mapped.length,30)
+ const core=migrationCore({watch:r.mapped.map(x=>x.coin),panes:[{coin:'T0',period:'1h'}]})
+ assert.equal(core.watch.length,30);assert.equal(core.layout,1)
+})
+test('save separate named layout; never overwrite current workspace or existing layout',()=>{
+ const initial=migrationCore({watch:['BTC'],panes:[{coin:'BTC',period:'1h'}]})
+ const migrated=migrationCore({watch:['ETH'],panes:[{coin:'ETH',period:'5m',indicators:[{name:'EMA',calcParams:[20]}]}]})
+ const next=appendMigrationLayout(initial,'TV',migrated)
+ assert.deepEqual(next.panes,initial.panes);assert.deepEqual(next.watch,initial.watch);assert.equal(initial.savedLayouts,undefined)
+ assert.equal(next.savedLayouts[0].value.panes[0].coin,'ETH')
+ assert.throws(()=>appendMigrationLayout(next,'TV',migrated),/migration_name_exists/)
+ assert.throws(()=>appendMigrationLayout({...initial,savedLayouts:Array.from({length:16},(_,i)=>({name:'x'+i,value:initial}))},'TV',migrated),/migration_layout_limit/)
+})
+test('no automatic mapping from unlisted or ambiguous markets',()=>{
+ const r=previewTradingViewWatchlist('BTC,COINBASE:BTCUSD,HYPERLIQUID:ETH/USDC,HYPERLIQUID:FOOUSD.P',[...catalog,{coin:'@13',pair:'ETH/USDC'}])
+ assert.equal(r.mapped.length,0);assert.equal(r.unsupported.length,4)
+ assert.throws(()=>migrationCore({watch:['BTC'],panes:[{coin:'ETH',period:'1h'}]}),/invalid_migration_pane/)
+})
+import {migrationIndicator} from '../public/migrate/core.mjs'
+import {prepareMigrationPine,verifyMigrationPine,migrationPineError,migrateDirectSymbolSelectors} from '../public/migrate/pine.mjs'
+import {migrationAlert,readMigrationAlert,migrationAlertKey} from '../public/migrate/alerts.mjs'
+import {runMitIndicator} from '../public/pine/mit-worker.mjs'
+import {runResinHistory} from '../services/pine/resin-runner.bundle.mjs'
+import {executeWorkspacePine} from '../public/workspace-pine.mjs'
+test('simple moving average migrates to arithmetic MA, not the KLine smoothed SMA',()=>{
+ assert.equal(migrationIndicator('SMA',[20]).name,'MA')
+ assert.deepEqual(migrationIndicator('Bollinger Bands',[20,2]).calcParams,[20,2])
+ assert.throws(()=>migrationIndicator('MACD',[26,12,9]))
+})
+test('migration classifies dependencies separately without calling syntax errors missing data',()=>{
+ assert.equal(migrationPineError('library \'a/b/1\' has no source'),'missing_library')
+ assert.equal(migrationPineError('Explicit tickSize required'),'missing_tick_size')
+ assert.equal(migrationPineError('Pine combined dataset exceeds 512 KiB'),'dataset_limit')
+ assert.equal(migrationPineError('Missing exact observed context'),'missing_context')
+ assert.equal(migrationPineError('Unsupported Pine context selector'),'unsupported')
+ assert.equal(migrationPineError('Missing continuous candle history'),'missing_history')
+})
+test('actual engine, legacy conversion and exact contexts on controlled candles',async()=>{
+ const now=Date.UTC(2026,0,1),interval=3600000
+ const history=async(spec,t,n)=>Array.from({length:Math.min(n,200)},(_,i)=>({timestamp:t-Math.min(n,200)*spec.interval+i*spec.interval,open:100+i,high:103+i,low:98+i,close:101+i,volume:10}))
+ const known=new Set(['BTC','ETH']),run=i=>i.mode==='resin-history'?runResinHistory(i):runMitIndicator(i)
+ const execute=(s,r,c)=>executeWorkspacePine(s,r,c,run)
+ const {setting,convertedFrom}=await prepareMigrationPine({name:'Old SMA',original:'//@version=4\nstudy("Old SMA", overlay=true)\nplot(sma(close, 20))',mode:'indicator'})
+ assert.equal(convertedFrom,4);assert.equal(setting.placement,'main')
+ const result=await verifyMigrationPine({setting,coin:'BTC',period:'1h',known,history,now,execute})
+ assert.equal(result.execution,'passed');assert.equal(result.plots,1)
+ const ctx=await prepareMigrationPine({name:'Other market',original:'//@version=6\nindicator("Other")\nplot(request.security("ETH","60",close))',mode:'resin-history'})
+ const r=await verifyMigrationPine({setting:ctx.setting,coin:'BTC',period:'1h',known,history,now,execute})
+ assert.equal(r.contexts,1)
+ await assert.rejects(()=>verifyMigrationPine({setting:ctx.setting,coin:'BTC',period:'1h',known:new Set(['BTC']),history,now,execute}))
+ await assert.rejects(()=>verifyMigrationPine({setting,coin:'BTC',period:'1h',known,history:async(...args)=>(await history(...args)).filter((_,i)=>i!==10),now,execute}),/continuous/)
+})
+test('large supported script selects Resin without changing its declaration',async()=>{
+ const original='//@version=6\nindicator("Large")\n'+('// '+ 'x'.repeat(98)+'\n').repeat(170)+'plot(close)'
+ const r=await prepareMigrationPine({name:'Large',original},async()=>({recommended:'resin-history'}))
+ assert.ok(original.length>16384);assert.equal(r.setting.mode,'resin-history');assert.equal(r.setting.source,original)
+})
+test('alert draft preserves operator and market, never activates or invents a Binance monitor',()=>{
+ const d=migrationAlert({coin:'BTC',period:'1h',kind:'price',op:'crossUp',value:70000})
+ assert.equal(d.expression.op,'crossUp');assert.equal(d.expression.right.value,70000)
+ assert.deepEqual(readMigrationAlert({getItem:k=>k===migrationAlertKey?JSON.stringify(d):null}),d)
+ assert.throws(()=>migrationAlert({coin:'BINANCE:SPOT:BTCUSDT',period:'1h',kind:'price',op:'gt',value:1}))
+ assert.throws(()=>migrationAlert({coin:'BTC',period:'1h',kind:'rsi',op:'gt',value:101,params:14}))
+ const p=migrationAlert({coin:'BTC',period:'1m',kind:'pine',title:'Up',source:'//@version=6\nindicator("A")\nalertcondition(close>open,"Up","Up")'})
+ assert.equal(p.expression.op,'pineAlert');assert.equal(p.policy.period,'1m')
+})
+
+test('direct TradingView Pine symbol selectors map only exact verified venues',()=>{
+ const source='//@version=6\nindicator("BINANCE:BTCUSDT")\n// request.security("HYPERLIQUID:BTCUSD.P","60",close)\nplot(request.security("HYPERLIQUID:ETHUSD.P","60",close))\nplot(request.security("COINBASE:BTCUSD","60",close))'
+ const r=migrateDirectSymbolSelectors(source,catalog)
+ assert.deepEqual(r.mappings,[{input:'HYPERLIQUID:ETHUSD.P',target:'HYPERLIQUID:PERP:ETH:USD:TRADE'}])
+ assert.ok(r.source.includes('request.security("HYPERLIQUID:PERP:ETH:USD:TRADE","60",close)'))
+ assert.ok(r.source.includes('indicator("BINANCE:BTCUSDT")'))
+ assert.ok(r.source.includes('// request.security("HYPERLIQUID:BTCUSD.P","60",close)'))
+ assert.ok(r.source.includes('request.security("COINBASE:BTCUSD","60",close)'))
+})

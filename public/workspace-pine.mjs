@@ -5,22 +5,23 @@ import {validPineLibraries} from './pine/libraries.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay','resin-history','resin-live','resin-tick']
 export function validPineSetting(s){
- return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','libraries'].includes(k))&&
+ return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','libraries','historyDepth'].includes(k))&&
  typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(['resin-history','resin-live','resin-tick'].includes(s.mode)?65536:16384)&&
  (s.libraries===undefined||['indicator','advanced-strategy','resin-history','resin-live','resin-tick'].includes(s.mode)&&validPineLibraries(s.libraries))&&
  (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&(!['resin-live','resin-tick'].includes(s.mode)||s.input==='raw')&&
+ (s.historyDepth===undefined||[500,1000,2000].includes(s.historyDepth))&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W'}
-export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],libraries=[]}){
+export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],libraries=[],historyDepth=2000}){
  const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
- const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-2000)
+ const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-historyDepth)
  if(!complete.length)throw Error(uiText('尚无已结束蜡烛'))
  // Never pass a discontinuous sequence as continuous indicator or strategy input.
  let start=0
  for(let i=1;i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
  const suffix=complete.slice(start)
- const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw'}).dataset))
+ const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',historyDepth}).dataset))
  const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
  if(new TextEncoder().encode(dataset).length>524288)throw Error('Pine combined dataset exceeds 512 KiB')
  return {dataset,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:suffix.at(-1).timestamp+interval>now||!!suffix.at(-1).provisional}
@@ -31,7 +32,7 @@ export function alignPinePlots(rows,plots){
 }
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
- const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],includeForming:setting.mode==='indicator'&&!!setting.auto})
+ const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:setting.mode==='indicator'&&!!setting.auto})
  const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }

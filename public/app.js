@@ -60,6 +60,8 @@ import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './c
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
 import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList } from './workspace.mjs'
+import {appendMigrationLayout} from './migrate/core.mjs'
+import {mountTradingViewMigration} from './migrate/ui.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 import {normalizeTrades} from './pro/market.mjs'
@@ -1771,14 +1773,14 @@ async function getHistory(spec, force = false, repair = false) {
     rows: [], pending: new Map(), gaps: [], rejected: 0, duplicates: 0,
   }
   feeds.set(key, feed)
-  if (feed.request) return feed.request
+  const requestCount=Math.max(spec.historyDepth??500,spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500)
+  if (feed.request) {const result=await feed.request;return result&&requestCount>(feed.requestedDepth??500)?getHistory(spec,force,repair):result}
   const now = Date.now()
-  const requestCount=spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500
-  const resumeStart=feed.resumeFrom;const incremental=Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]
+  const resumeStart=feed.resumeFrom;const incremental=requestCount<=(feed.requestedDepth??500)&&Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]
   if(incremental)repair=true
   if (feed.historyError&&feed.historyRetryAt>now) throw feed.historyError
-  if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && now - feed.snapshotAt < 15_000) return feed
-  if(spec.customMinutes)feed.expanded=true
+  if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && requestCount<=(feed.requestedDepth??500) && now - feed.snapshotAt < 15_000) return feed
+  if(spec.customMinutes||requestCount>500)feed.expanded=true
   const session = connection
   feed.request = (isBinance(spec.coin)?binance.request(spec.coin,spec.period,incremental?Math.max(0,resumeStart-intervals[spec.period]):now-requestCount*intervals[spec.period],now):api({
     type: 'candleSnapshot',
@@ -1788,6 +1790,7 @@ async function getHistory(spec, force = false, repair = false) {
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
     feed.rows = repair || feed.expanded ? repairObservedHistory(feed.rows, rows, feed.pending.values(), feed.expanded ? 5000 : 600) : mergeHistory(rows, feed.pending.values()).slice(-600)
+    feed.requestedDepth=Math.max(feed.requestedDepth??500,requestCount)
     feed.snapshotAt = raw.sourceObservedAt??Date.now()
     feed.rejected = rejected
     feed.duplicates = duplicates
@@ -1876,7 +1879,7 @@ function schedulePaneHistoryRetry(mounted,i,feed,session){
 async function loadPane(i, force) {
   const mounted = charts[i]
   if(!connected||!mounted||mounted.loading)return
-  const { coin, period,customMinutes } = state.panes[i],spec={coin,period,customMinutes}
+  const { coin, period,customMinutes,pine } = state.panes[i],spec={coin,period,customMinutes,historyDepth:Math.max(500,...(pine??[]).map(s=>s.historyDepth??500))}
   const session = connection
   clearTimeout(mounted.historyRetryTimer);mounted.historyRetryAt=0
   mounted.loading = true
@@ -2395,14 +2398,66 @@ function namedDialog(key,title,getValue,applyValue,max){
   }catch(e){notice(e.message,true)}
  })
 }
-$('named-layouts').onclick=()=>namedDialog('savedLayouts',uiText('具名布局'),()=>coreWorkspace(state),core=>{
+function openTradingViewMigration(){
+ const root=mountTradingViewMigration({theme:state.theme,currentMarket:state.panes[active]?.coin,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
+  if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
+  const interval=intervals[spec.period],anchor=spec.period==='1w'?345600000:0,end=Math.floor((now-anchor)/interval)*interval+anchor-1,start=Math.max(0,end+1-depth*interval)
+  const request=async(a,b)=>{
+   const raw=isBinance(spec.coin)?await binance.request(spec.coin,spec.period,a,b):await api({type:'candleSnapshot',req:{coin:spec.coin,interval:spec.period,startTime:a,endTime:b}},false,false,true)
+   const {rows,rejected,duplicates}=normalizeHistory(raw,spec)
+   if(rejected||duplicates)throw Error('Invalid or duplicate candle history')
+   return rows.filter(r=>r.timestamp>=a&&r.closeTime<=b)
+  }
+  let rows=await request(start,end)
+  // Repair at most two bounded missing ranges, using real exchange data only.
+  const gaps=summarizeBars(rows,interval).filter(g=>Number.isInteger(g.missing)&&g.missing>0&&g.missing<=500).slice(0,2)
+  for(const g of gaps)rows=repairObservedHistory(rows,await request(g.expected,g.actual-1),[],depth)
+  return rows
+ },saveLayout:(name,core)=>{
+  flushDrawings()
+  const next=appendMigrationLayout(state,name,core)
+  try{localStorage.setItem(workspaceKey,workspaceJSON(next))}catch(e){if(e.message==='workspace_too_large')throw e;throw Error('storage_failed')}
+  state.savedLayouts=next.savedLayouts
+ },openLayout:async name=>{
+  const selected=state.savedLayouts?.find(x=>x.name===name);if(!selected)throw Error('invalid_migration_name')
+  flushDrawings()
+  const backupName='Before migration '+new Date().toISOString().replace(/[:.]/g,'-')
+  const next=appendMigrationLayout(state,backupName,coreWorkspace(state))
+  // Validate the final active layout including both saved copies before switching.
+  const {layoutGeometry,syncGroups,...rest}=next,activeNext={...rest,...structuredClone(selected.value)}
+  workspaceJSON(activeNext)
+  try{localStorage.setItem(workspaceKey,workspaceJSON(activeNext))}catch{throw Error('storage_failed')}
+  state.savedLayouts=next.savedLayouts
+  $('dialog').close('cancel');applyNamedLayout(structuredClone(selected.value))
+  await ensureMarketConnection()
+  notice(uiText('迁移布局已打开。Pine 历史脚本可在编辑器中运行。'))
+  // Run only the already verified, saved historical scripts for this explicit
+  // open action. Never start observed sessions or delivery of alerts.
+  for(const [i,m] of [...charts].entries()){
+   const pane=state.panes[i];if(!pane||charts[i]!==m||m.chart.observed||!connected)continue
+   const scripts=(pane.pine??[]).filter(p=>p.historyDepth&&!p.auto&&['indicator','strategy','advanced-strategy','resin-history'].includes(p.mode))
+   if(!scripts.length)continue
+   try{const feed=await getHistory({...pane,historyDepth:Math.max(...scripts.map(p=>p.historyDepth))});if(!feed||charts[i]!==m||state.panes[i]!==pane)continue;showHistory(m,feed.rows)}catch(e){notice(e.message,true);continue}
+   for(const setting of scripts){
+    if(charts[i]!==m||state.panes[i]!==pane||!pane.pine?.includes(setting))break
+    try{await runPanePine(m,pane,setting,true)}catch(e){pineUsage(setting,'failure',{error:usageError(e,e.pineExecution,e.pineStage)});if(charts[i]===m){m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(i)}}
+   }
+  }
+ }})
+ showDialog(uiText('从 TradingView 迁移'),root,()=>{})
+ $('confirm').textContent=uiText('关闭')
+}
+for(const id of ['tv-migration','tv-migration-welcome'])$(id).onclick=openTradingViewMigration
+if(location.hash==='#tradingview-migration'||location.pathname==='/migrate/')window.addEventListener('load',()=>openTradingViewMigration(),{once:true})
+function applyNamedLayout(core){
  flushDrawings()
  // Keep templates and saved layouts while restoring only the selected layout.
  delete state.layoutGeometry;delete state.syncGroups;Object.assign(state,core);active=0;focusedPane=null
  for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
  for(const coin of state.watch)known.add(coin)
  applyVisualTheme();watchRender();render()
-},16)
+}
+$('named-layouts').onclick=()=>namedDialog('savedLayouts',uiText('具名布局'),()=>coreWorkspace(state),applyNamedLayout,16)
 $('chart-templates').onclick=()=>namedDialog('chartTemplates',uiText('图表模板'),()=>structuredClone(state.panes[active].chart),v=>{state.panes[active].chart=chartSpec(v);render()},32)
 $('indicator-templates').onclick=()=>namedDialog('indicatorTemplates',uiText('指标模板'),()=>structuredClone(state.panes[active].indicators),v=>{state.panes[active].indicators=v;render()},32)
 function openMarketSearch({watch=false,initial=''}={}){
@@ -2577,7 +2632,7 @@ function pineFeedSpecs(targets=null){
  const out=new Map()
  for(const [i,pane] of state.panes.entries())for(const setting of pane.pine??[])if(setting.auto){
   if(targets&&!targets.includes(i))continue
-  try{for(const spec of pineSpecs(pane,setting))out.set(seriesKey(spec),spec)}catch{/* script reports its own error */}
+  try{for(const spec of pineSpecs(pane,setting)){const key=seriesKey(spec);out.set(key,{...spec,historyDepth:Math.max(out.get(key)?.historyDepth??500,setting.historyDepth??500)})}}catch{/* script reports its own error */}
  }
  return out
 }
@@ -2646,7 +2701,7 @@ function queuePine(m,pane){
  for(const setting of pane.pine??[]){
   if(!setting.auto||setting.mode!=='indicator')continue
   try{
-   const {rows,context}=pineInput(m,pane,setting),{dataset}=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],includeForming:true})
+   const {rows,context}=pineInput(m,pane,setting),{dataset}=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:true})
    m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID()
    const key=m.pineKey+':'+setting.name,signature=JSON.stringify(setting)+dataset
    if(m.pineJobs.get(key)===signature)continue
@@ -2728,11 +2783,12 @@ async function runPanePine(m,pane,setting,manual){
   result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?(isBinance(pane.coin)?'Binance '+(pane.coin.startsWith('BINANCE:SPOT:')?'Spot':'USD-M')+' individual WebSocket trades':'Hyperliquid individual WebSocket trades'):'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
   execution={result,input,...(session.replayOnly?{dataset:d}:{})}
  }else{
+ if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(!feed||!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return}
  const {rows,context}=pineInput(m,pane,setting)
  const specs=pineSpecs(pane,setting)
  if(specs.length){
   if(!connected)throw Error('Connect market data before running external Pine contexts')
-  await Promise.all(specs.map(spec=>getHistory(spec)))
+  await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})))
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
   context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))
  }
@@ -2845,6 +2901,7 @@ $('pine-workspace').onclick=()=>{
   }
   if(action.value==='remove'){if(!saved.value)return;const removed=(pane.pine??[]).find(p=>p.name===saved.value);if(removed)pineUsage(removed,'remove');pane.pine=(pane.pine??[]).filter(p=>p.name!==saved.value);render();return}
   const setting={name:name.value.trim(),source:source.value,mode:mode.value,placement:placement.value,input:input.value,...(auto.checked?{auto:true}:{}),...(tick.value?{tickSize:Number(tick.value)}:{})}
+  const previous=(pane.pine??[]).find(p=>p.name===saved.value);if(previous?.historyDepth)setting.historyDepth=previous.historyDepth
   if(libraries.value.trim()){try{setting.libraries=JSON.parse(libraries.value)}catch{notice('Pine library JSON invalid',true);return}}
   const problem=pineSourceProblem(setting.source,setting.mode)
   if(problem){if(action.value==='run'){pineUsage(setting,'attempt');pineUsage(setting,'failure',{error:problem.kind})}notice(problem.message,true);hint(problem.message);return}

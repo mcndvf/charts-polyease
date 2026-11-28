@@ -153,7 +153,8 @@ export function describeBinanceMarket(coin,metadata){
  const exact=known&&base===known[0]&&quote===known[1]?known:null
  const type=String(metadata?.underlyingType??'').toUpperCase(),sub=new Set((metadata?.underlyingSubType??[]).map(x=>String(x).toLowerCase()))
  const category=kind==='USDM'&&(type==='INDEX'||sub.has('index'))?'index':kind==='USDM'&&(type==='PREMARKET'||sub.has('pre-market'))?'other':kind==='USDM'&&(type==='EQUITY'||type==='STOCK'||sub.has('stock'))?'stock':kind==='USDM'&&(type==='ETF'||sub.has('etf'))?'etf':kind==='USDM'&&(type==='COMMODITY'||sub.has('commodity'))?'commodity':kind==='USDM'&&(type==='FOREX'||sub.has('forex'))?'forex':exact?.[2]??'crypto'
- return {coin,source:kind==='SPOT'?'binance-spot':'binance-usdm',dex:'',ticker:base,pair:quote?base+'/'+quote:symbol,category,names:[...new Set([symbol,...(exact?.[3]??[])])],volume:null}
+ const tick=Number(metadata?.filters?.find(f=>f.filterType==='PRICE_FILTER')?.tickSize)
+ return {coin,...(Number.isFinite(tick)&&tick>0?{tickSize:tick}:{}),source:kind==='SPOT'?'binance-spot':'binance-usdm',dex:'',ticker:base,pair:quote?base+'/'+quote:symbol,category,names:[...new Set([symbol,...(exact?.[3]??[])])],volume:null}
 }
 export function readBinanceCatalog(raw,kind){
  if(!routes[kind]||!Array.isArray(raw?.symbols))throw Error('invalid_binance_catalog')

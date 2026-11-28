@@ -30,3 +30,12 @@ test('explicit grid failures retain the cause category without collecting raw me
  assert.equal(usageError('Unsupported Resin price grid in observed or external contexts'),'unsupported')
  assert.equal(usageError('unclassified unexpected runtime exception'),'runtime')
 })
+test('migration usage accepts only fixed vocabulary and never private identifiers or source',()=>{
+ const event={kind:'migration',id:'pine',event:'failure',trigger:'manual',error:'missing_history',mode:'none',version:'none',count:1}
+ const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false,events:[event]}
+ assert.ok(validUsage(body))
+ assert.equal(validUsage({...body,events:[{...event,id:'private script'}]}),false)
+ assert.equal(validUsage({...body,events:[{...event,source:'secret'}]}),false)
+ assert.equal(validUsage({...body,events:[{...event,error:'raw private error'}]}),false)
+ assert.equal(validUsage({...body,events:[{...event,event:'success'}]}),false)
+})

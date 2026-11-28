@@ -1605,3 +1605,5 @@ body.mobile-workspace :is(#mobile-draw,#mobile-watch,#mobile-hub,#mobile-alerts,
 body.mobile-workspace :is(#mobile-draw,#mobile-tools-close,.ic-row-add,.ic-star){min-width:44px}
 body.mobile-workspace .hub-preview input{min-width:0;flex:1 1 100%}
 body.mobile-workspace .hub-preview button{min-height:44px}
+
+.tv-migration{display:grid;gap:10px}.tv-migration label{display:grid;gap:4px}.tv-migration input,.tv-migration textarea,.tv-migration select{max-width:100%;width:100%;min-width:0}.tv-migration textarea{resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}.tv-migration details{border:1px solid var(--line);padding:8px;border-radius:6px}.tv-migration details ul{max-height:160px;overflow:auto;overflow-wrap:anywhere}.tv-migration-panes{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}.tv-migration-panes fieldset{min-width:0;margin:0}.tv-migration p{margin:0;line-height:1.6}.tv-migration [role=status]{color:var(--muted);overflow-wrap:anywhere}

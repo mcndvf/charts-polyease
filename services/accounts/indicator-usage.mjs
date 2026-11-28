@@ -5,12 +5,15 @@ const modes=new Set(['indicator','strategy','advanced-strategy','alert-replay','
 // version, mode, no_output and timeout_load split causes that were formerly
 // counted as runtime or timeout; older clients still send the original set.
 const errors=new Set(['none','timeout','timeout_load','worker','unsupported','syntax','version','mode','no_output','data','runtime'])
+const migrationErrors=new Set([...errors,'missing_library','missing_tick_size','missing_context','missing_history','dataset_limit'])
+const migrationEvents={started:['open'],watchlist:['import'],layout:['save'],pine:['attempt','success','failure'],alert:['save'],completed:['success'],workspace:['use']}
 const events=new Set(['open','import','add','save','remove','attempt','success','failure','rendered','use','visit'])
 const fields=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k))
 export function validUsage(body){
  if(!fields(body,['visitor','device','locale','test','events'])||!growthContext({visitor:body.visitor,device:body.device})||!isLocale(body.locale)||typeof body.test!=='boolean'||!Array.isArray(body.events)||!body.events.length||body.events.length>32)return false
  return body.events.every(e=>{
-  if(!fields(e,['kind','id','event','trigger','error','mode','version','count'])||!events.has(e.event)||!['manual','auto'].includes(e.trigger)||!errors.has(e.error)||!Number.isInteger(e.count)||e.count<1||e.count>100||(e.event==='failure')!==(e.error!=='none'))return false
+  if(!fields(e,['kind','id','event','trigger','error','mode','version','count'])||!events.has(e.event)||!['manual','auto'].includes(e.trigger)||!(e.kind==='migration'?migrationErrors:errors).has(e.error)||!Number.isInteger(e.count)||e.count<1||e.count>100||(e.event==='failure')!==(e.error!=='none'))return false
+  if(e.kind==='migration')return Object.hasOwn(migrationEvents,e.id)&&migrationEvents[e.id].includes(e.event)&&e.mode==='none'&&e.version==='none'&&e.trigger==='manual'
   if(e.kind==='site')return e.id==='site'&&e.event==='visit'&&e.mode==='none'&&e.version==='none'&&e.trigger==='manual'
   if(e.event==='visit')return false
   if(e.kind==='builtin')return typeof e.id==='string'&&(Object.hasOwn(indicatorDefinitions,e.id)||e.id==='KLINE_SMA')&&e.mode==='none'&&e.version==='none'&&!['open','import'].includes(e.event)

@@ -1,3 +1,4 @@
+import {readMigrationAlert} from '../migrate/alerts.mjs'
 import {mountStandaloneIdle,pageSleeping} from '../idle-session.mjs'
 import {explicitRuleDraft} from './ai-draft.mjs';
 import {recordSiteLanguage} from '../usage-transport.mjs';
@@ -347,6 +348,10 @@ $('buildRule').onclick=()=>{try{
 try{
  const fragment=new URLSearchParams(location.hash.slice(1)),draft=fragment.get('drawing');
  const market=fragment.get('market');if(market&&(/^[A-Za-z0-9._:-]{1,30}$/.test(market)||isSpotMarket(market)))$('coins').value=market;
+ if(location.hash==='#tradingview-migration-alert'){
+ const migrated=readMigrationAlert(localStorage)
+ if(migrated){$('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=migrated.coin;$('customEnabled').checked=true;$('customRule').value=JSON.stringify(migrated.expression,null,2);$('customTitle').closest('details').open=true;$('provisionalMode').checked=false;$('provisionalMode').onchange();$('telegramOnSave').checked=false;loadPolicy(migrated.policy);if(!isPineAlert(migrated.expression))loadVisual(migrated.expression);$('monitorStatus').textContent=uiTranslate('已载入迁移提醒草稿，尚未保存或启用。')}
+ }
  if(draft){
  const x=JSON.parse(draft),right=drawingOperand(x.drawing,x.period);
  chartView=freezeChartView(x.view,[x.coin]);showChartView();
