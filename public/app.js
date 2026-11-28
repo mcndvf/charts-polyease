@@ -24,7 +24,7 @@ import {builderConfig,isPerpTradeCoin,estimatePositionPnl} from './hl-exchange.m
 import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
-import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
+import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
@@ -162,7 +162,7 @@ async function loadMarketCatalog(){
  if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000))return
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
-  let dexes=['xyz'];try{const raw=await api({type:'perpDexs'});if(Array.isArray(raw)&&raw[0]===null)dexes=raw.slice(1).map(x=>x?.name).filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_-]+$/.test(x)&&x!=='spot')}catch{}
+  const {dexes,failed:discoveryFailed}=await discoverPerpDexes(()=>api({type:'perpDexs'}))
   const sources=['',...new Set(dexes),'spot']
   const results=await Promise.allSettled([...sources.map(async dex=>{
    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
@@ -174,7 +174,7 @@ async function loadMarketCatalog(){
    catalogState.verified.add(dex);refreshWatchQuotes()
   }),...['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source)})])
   catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i<sources.length?(sources[i]?sources[i].toUpperCase():'Hyperliquid'):i===sources.length?'Binance Spot':'Binance USD-M']:[])
-  catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
+  if(discoveryFailed)catalogState.failed.push('HIP-3');catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
  })().finally(()=>{catalogState.loading=null})
  return catalogState.loading
 }

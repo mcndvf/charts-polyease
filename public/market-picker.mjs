@@ -1,4 +1,4 @@
-import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource} from './market-catalog.mjs'
+import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource,discoverPerpDexes,isEmptyHip3Catalog} from './market-catalog.mjs'
 import {marketFetch,marketTransport} from './market-transport.mjs'
 import {seedCoins,isSpotMarket} from './market.mjs'
 import {t} from './i18n/runtime.mjs'
@@ -7,15 +7,22 @@ export const entryLabel=e=>(e.pair??e.coin)+' · '+typeLabel(e.coin)
 export const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',other:'其他'}
 export async function fetchMarketCatalog(fetcher=fetch){
  const transport=await marketTransport()
- const results=await Promise.allSettled(['','xyz','spot'].map(async dex=>{
+ const {dexes,failed:discoveryFailed}=await discoverPerpDexes(async()=>{
+  const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'perpDexs'}),signal:AbortSignal.timeout(12000)},fetcher)
+  if(!res.ok)throw Error('HTTP '+res.status);return res.json()
+ })
+ const sources=['',...dexes,'spot'],sourceLabel=dex=>dex==='spot'?'Spot':dex?dex.toUpperCase():'Hyperliquid'
+ const results=await Promise.allSettled(sources.map(async dex=>{
   const q=dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}
   const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher)
   if(!res.ok)throw Error('HTTP '+res.status)
   const raw=await res.json()
-  return dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
+  const entries=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
+  if(!entries.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
+  return entries
  }))
  const entries=results.flatMap(r=>r.status==='fulfilled'?r.value:[])
- return {entries,failed:results.flatMap((r,i)=>r.status==='rejected'?[['Hyperliquid','XYZ','Spot'][i]]:[])}
+ return {entries,failed:[...(discoveryFailed?['HIP-3']:[]),...results.flatMap((r,i)=>r.status==='rejected'?[sourceLabel(sources[i])]:[])]}
 }
 export function marketTypeControl(onChange){
  const el=document.createElement('select');el.setAttribute('aria-label',t('Market type'))
@@ -46,7 +53,7 @@ export function mountMarketPicker(target,{multiple=false,onPick=null}={}){
  async function load(){
   if(loaded||job)return job
   status.textContent=t('正在加载市场目录')
-  job=fetchMarketCatalog().then(({entries:data,failed})=>{const merged=new Map(entries.filter(e=>failed.includes(marketSource(e.coin)==='spot'?'Spot':marketSource(e.coin)==='xyz'?'XYZ':'Hyperliquid')).map(e=>[e.coin,e]));for(const e of data)merged.set(e.coin,e);entries=[...merged.values()];loaded=!failed.length;status.textContent=failed.length?t('部分市场目录不可用')+' '+failed.join(', '):'';paint()}).catch(e=>status.textContent=e.message).finally(()=>job=null)
+  job=fetchMarketCatalog().then(({entries:data,failed})=>{const merged=new Map(entries.filter(e=>failed.includes(marketSource(e.coin)==='spot'?'Spot':marketSource(e.coin)?marketSource(e.coin).toUpperCase():'Hyperliquid')||failed.includes('HIP-3')&&!!e.dex).map(e=>[e.coin,e]));for(const e of data)merged.set(e.coin,e);entries=[...merged.values()];loaded=!failed.length;status.textContent=failed.length?t('部分市场目录不可用')+' '+failed.join(', '):'';paint()}).catch(e=>status.textContent=e.message).finally(()=>job=null)
   return job
  }
  wrap.className='shared-market-picker';target.before(wrap);wrap.append(search,kind,category,select,status)

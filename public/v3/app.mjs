@@ -14,7 +14,7 @@ import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
 import {describeMarket} from '../market-catalog.mjs';
 import {iconLabel} from '../asset-icon.mjs';
-const dataSession=createDataSession({includeSpot:true,includeXYZ:true});
+const dataSession=createDataSession({includeSpot:true,includeHIP3:true});
 import {mountNativeSnapshot} from './native-snapshot.mjs';
 import {createPaperReplay} from './paper-replay.mjs';
 import {freezeChartView,snapshotOverlays,overlayValues} from './frozen-view.mjs';
@@ -76,7 +76,7 @@ async function runScan(config=null){
   if(!full&&(!coins.length||coins.length>16))throw Error('Select 1–16 contracts');
   if(cfg.track&&!config){tracking=cfg;$('trackStatus').textContent=lang==='en'?translateEnglish('Tracking uses this frozen rule and scope while this page remains open.', $('language').value):'仅当前页面持续跟踪，使用本次冻结的规则和范围。'}
   const all=await dataSession.markets(true,active.signal),entries=full?all.filter(e=>cfg.marketType==='spot'?isSpotMarket(e.market.coin):cfg.marketType==='perp'?!isSpotMarket(e.market.coin):cfg.marketType==='all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
-  if(full&&all.failedSources?.some(s=>cfg.marketType==='all'||cfg.marketType==='spot'&&s==='spot'||cfg.marketType==='perp'&&s==='xyz'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
+  if(full&&all.failedSources?.some(s=>cfg.marketType==='all'||cfg.marketType==='spot'&&s==='spot'||cfg.marketType==='perp'&&s!=='spot'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
   const result=await scan(entries,rule,{loader:async(entry,r)=>{if(isSpotMarket(entry.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(entry.unavailable)throw Error('market_unavailable');return {...await dataSession.load(entry,r,{signal:active.signal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}},previous,concurrency:full?4:1,signal:active.signal,onRow:row=>{lastRows.push(row);queueRender();$('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+lastRows.length+'/'+entries.length}});
   if(active.signal.aborted)return;
   for(const row of result.rows)previous[row.market.id]={hit:row.hit};render();

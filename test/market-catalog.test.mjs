@@ -75,3 +75,25 @@ test('valid empty or entirely delisted HIP-3 catalogs are not request failures',
  assert.equal(isEmptyHip3Catalog([{universe:[{name:'flx:TSLA',isDelisted:true}]},[]],'flx'),false)
  assert.throws(()=>readCatalog([{universe:[{name:'flx:TSLA'}]},[]],'flx'))
 })
+
+test('HIP-3 discovery handles sparse slots, new venues and failure without silently claiming full coverage',async()=>{
+ const {readPerpDexes,discoverPerpDexes}=await import('../public/market-catalog.mjs')
+ assert.deepEqual(readPerpDexes([null,{name:'xyz'},null,{name:'para'},{name:'io'},{name:'para'}]),['xyz','para','io'])
+ assert.throws(()=>readPerpDexes([null,{name:'spot'}]))
+ assert.throws(()=>readPerpDexes([null,{name:'xyz/invalid'}]))
+ assert.deepEqual(await discoverPerpDexes(async()=>{throw Error('unavailable')}),{dexes:['xyz'],failed:true})
+ assert.deepEqual(await discoverPerpDexes(async()=>[null]),{dexes:[],failed:false})
+})
+
+test('known HIP-3 markets support popular aliases and asset filters without merging venue identities',()=>{
+ const list=['NVDA','xyz:NVDA','io:NVDA','para:AVGO','para:SMH','para:BTCD','xyz:GOLD','xyz:XYZ100','xyz:EUR','mkts:BVIV','unknown:NVDA'].map(c=>describeMarket(c))
+ assert.deepEqual(searchMarkets(list,{query:'NVIDIA',category:'stock'}).map(e=>e.coin).sort(),['io:NVDA','xyz:NVDA'])
+ assert.deepEqual(searchMarkets(list,{query:'XAUUSD'}).map(e=>e.coin),['xyz:GOLD'])
+ assert.deepEqual(searchMarkets(list,{query:'NAS100'}).map(e=>e.coin),['xyz:XYZ100'])
+ assert.deepEqual(searchMarkets(list,{query:'EURUSD'}).map(e=>e.coin),['xyz:EUR'])
+ assert.deepEqual(searchMarkets(list,{query:'BTC.D'}).map(e=>e.coin),['para:BTCD'])
+ assert.equal(describeMarket('para:SMH').category,'etf')
+ assert.equal(describeMarket('unknown:NVDA').category,'other')
+ assert.equal(describeMarket('NVDA').category,'crypto')
+ assert.notEqual(market('xyz:NVDA').id,market('io:NVDA').id)
+})

@@ -10,7 +10,7 @@ import {createDataSession} from './data-session.mjs';
 const en=baseLocale(locale)==='en',tw=locale==='zh-Hant';
 const l=(a,b,c)=>en?translateEnglish(a,locale):tw?b:c;
 export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',addWatch}){
- const session=createDataSession({includeSpot:true,includeXYZ:true});let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
+ const session=createDataSession({includeSpot:true,includeHIP3:true});let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
  const $=id=>host.querySelector('#'+id);
  const mk=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;return e};
  const picker=mountMarketPicker($('v3-panel-coins'),{multiple:true});
@@ -76,7 +76,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
   const key=list.id+':'+list.revision,previous=listStates.get(key)??{},next={...previous};
   try{
    const all=await session.markets(true,signal),scope=list.universe,entries=scope.mode!=='explicit'?all.filter(e=>scope.mode==='spot-all'?isSpotMarket(e.market.coin):scope.mode==='perp-all'?!isSpotMarket(e.market.coin):scope.mode==='market-all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):scope.coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
-   if(all.failedSources?.some(s=>scope.mode==='market-all'||scope.mode==='spot-all'&&s==='spot'||scope.mode==='perp-all'&&s==='xyz'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
+   if(all.failedSources?.some(s=>scope.mode==='market-all'||scope.mode==='spot-all'&&s==='spot'||scope.mode==='perp-all'&&s!=='spot'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
    const rule={id:list.id,revision:list.revision,evaluationMode:'confirmed',expression:list.expression};
    let processed=0,matched=0,unknown=0;
    await scan(entries,rule,{loader:(e,r)=>{if(isSpotMarket(e.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(e.unavailable)throw Error('market_unavailable');return session.load(e,r,{signal})},signal,previous,concurrency:4,onRow:row=>{

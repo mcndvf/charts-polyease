@@ -5,25 +5,52 @@ import {isBinance,describeBinanceMarket} from './binance-market.mjs'
 export const marketSource=coin=>isBinance(coin)?coin.split(':')[1]==='SPOT'?'binance-spot':'binance-usdm':isSpotMarket(coin)?'spot':marketDex(coin)
 export const marketDex=coin=>!isBinance(coin)&&typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
 export const marketTicker=coin=>String(coin).split(':').at(-1)
+// Discovery is exchange-authoritative. Keep a bounded, validated namespace list.
+export function readPerpDexes(raw){
+ if(!Array.isArray(raw)||raw[0]!==null||raw.length>128||raw.slice(1).some(x=>x!==null&&(!/^[A-Za-z0-9_-]{1,32}$/.test(x?.name??'')||x.name==='spot')))throw Error('invalid perp DEX catalog')
+ return [...new Set(raw.slice(1).filter(Boolean).map(x=>x.name))]
+}
+export async function discoverPerpDexes(load){
+ try{return {dexes:readPerpDexes(await load()),failed:false}}catch{return {dexes:['xyz'],failed:true}}
+}
 const aliases={
  BTC:['Bitcoin','比特币','比特幣'],ETH:['Ethereum','以太坊'],SOL:['Solana','索拉纳','索拉納'],HYPE:['Hyperliquid'],DOGE:['Dogecoin','狗狗币','狗狗幣'],BNB:['BNB','币安币','幣安幣'],XRP:['XRP','瑞波币','瑞波幣'],
  NVDA:['NVIDIA','英伟达','英偉達','輝達'],TSLA:['Tesla','特斯拉'],AAPL:['Apple','苹果','蘋果'],MSFT:['Microsoft','微软','微軟'],AMZN:['Amazon','亚马逊','亞馬遜'],GOOGL:['Alphabet Google','谷歌','Google'],META:['Meta Platforms','脸书','臉書'],AMD:['Advanced Micro Devices','超威','AMD'],INTC:['Intel','英特尔','英特爾'],MU:['Micron Technology','美光'],TSM:['Taiwan Semiconductor','台积电','台積電','TSMC'],SMSN:['Samsung Electronics','三星电子','三星電子'],SKHX:['SK Hynix','SK 海力士','海力士'],SNDK:['SanDisk','闪迪','閃迪'],AVGO:['Broadcom','博通'],ASML:['ASML','阿斯麦','艾司摩爾'],ARM:['Arm Holdings','安谋','安謀'],QCOM:['Qualcomm','高通'],PLTR:['Palantir','帕兰提尔'],COIN:['Coinbase'],HOOD:['Robinhood'],MSTR:['Strategy MicroStrategy','微策略'],CRCL:['Circle'],ORCL:['Oracle','甲骨文'],NFLX:['Netflix','奈飞','網飛'],BABA:['Alibaba','阿里巴巴'],COST:['Costco','开市客','好市多'],LLY:['Eli Lilly','礼来','禮來'],IBM:['IBM'],DELL:['Dell','戴尔','戴爾'],NOW:['ServiceNow'],CRWV:['CoreWeave'],RKLB:['Rocket Lab'],SPCX:['SpaceX'],SOFTBANK:['SoftBank','软银','軟銀'],HYUNDAI:['Hyundai','现代汽车','現代汽車'],KIOXIA:['Kioxia','铠侠','鎧俠'],MINIMAX:['MiniMax','稀宇科技'],ZHIPU:['Zhipu AI','智谱','智譜'],CAMBRICON:['Cambricon','寒武纪','寒武紀'],GOLD:['Gold','黄金','黃金','XAU'],SILVER:['Silver','白银','白銀','XAG'],CL:['Crude Oil','WTI','原油'],BRENTOIL:['Brent Oil','布伦特原油','布倫特原油'],NATGAS:['Natural Gas','天然气','天然氣'],COPPER:['Copper','铜','銅'],PLATINUM:['Platinum','铂金','鉑金'],PALLADIUM:['Palladium','钯金','鈀金'],EUR:['Euro','欧元','歐元'],JPY:['Japanese Yen','日元','日圓'],GBP:['British Pound','英镑','英鎊'],XYZ100:['XYZ 100','US 100','纳指','納指','纳斯达克','納斯達克','NASDAQ'],SP500:['S&P 500','SPX','标普500','標普500'],JP225:['Nikkei 225','日经225','日經225'],KR200:['KOSPI 200','韩国指数','韓國指數'],NIFTY:['Nifty 50','印度指数','印度指數'],SOXL:['Semiconductor Bull 3X ETF','半导体三倍做多','半導體三倍做多'],SOXS:['Semiconductor Bear 3X ETF'],SMH:['Semiconductor ETF'],TQQQ:['Nasdaq 100 Bull 3X ETF'],EWY:['South Korea ETF'],EWJ:['Japan ETF'],EWZ:['Brazil ETF'],EWT:['Taiwan ETF'],XLE:['Energy Select Sector ETF'],XBI:['Biotech ETF'],TLT:['20+ Year Treasury Bond ETF'],MAGS:['Magnificent Seven ETF'],KORU:['South Korea Bull 3X ETF'],URNM:['Uranium Miners ETF']
 }
+Object.assign(aliases,{
+ GOLD:[...aliases.GOLD,'XAUUSD','XAU/USD'],SILVER:[...aliases.SILVER,'XAGUSD','XAG/USD'],
+ XYZ100:[...aliases.XYZ100,'NAS100','NDX','US100','Nasdaq 100'],SP500:[...aliases.SP500,'SPX500','US500'],
+ EUR:[...aliases.EUR,'EURUSD','EUR/USD'],GBP:[...aliases.GBP,'GBPUSD','GBP/USD'],
+ CL:[...aliases.CL,'USOIL'],BRENTOIL:[...aliases.BRENTOIL,'UKOIL'],NIFTY:[...aliases.NIFTY,'NIFTY50'],
+ BTCD:['BTC Dominance','BTC.D','比特币市占率'],TOTAL2:['Crypto total market cap excluding BTC','加密总市值（不含BTC）'],
+ OTHERS:['Crypto other market cap'],BVIV:['Bitcoin implied volatility'],
+ '10Y':['US 10-year yield','US10Y'], '2Y':['US 2-year yield','US02Y'], '30Y':['US 30-year yield','US30Y'],
+ GDX:['Gold Miners ETF'],IGV:['Software ETF'],DRV:['Real Estate Bear 3X ETF'],XIAOMI:['Xiaomi','小米'],TCNT:['Tencent','腾讯','騰訊'],
+ COHR:['Coherent'],CRDO:['Credo'],STX:['Seagate'],VST:['Vistra'],TER:['Teradyne'],CIEN:['Ciena'],MELI:['MercadoLibre'],SMCI:['Super Micro Computer'],SOFI:['SoFi'],CIFR:['Cipher Mining'],IONQ:['IonQ'],GPRO:['GoPro'],NBIS:['Nebius']
+})
 const groups={
  index:'XYZ100 SP500 JP225 KR200 NIFTY',
  commodity:'GOLD SILVER CL BRENTOIL NATGAS COPPER PLATINUM PALLADIUM HO',
  forex:'EUR JPY GBP',
  etf:'SOXL SOXS SMH TQQQ EWY EWJ EWZ EWT XLE XBI TLT MAGS KORU URNM',
- stock:'NVDA TSLA AAPL MSFT AMZN GOOGL META AMD INTC MU TSM SMSN SKHX SNDK AVGO ASML ARM QCOM PLTR COIN HOOD MSTR CRCL ORCL NFLX BABA COST LLY IBM DELL NOW CRWV RKLB SPCX SOFTBANK HYUNDAI KIOXIA MINIMAX ZHIPU CAMBRICON RIVN USAR GME HIMS DKNG LITE BX MRVL ZM EBAY BB WDC NOK BE AMAT GEV IREN NET CRWD RDDT AAOI MRNA BMNR CVX LRCX UMC TWST GLW RELIANCE TTWO PANW ICE'
+ stock:'NVDA TSLA AAPL MSFT AMZN GOOGL META AMD INTC MU TSM SMSN SKHX SNDK AVGO ASML ARM QCOM PLTR COIN HOOD MSTR CRCL ORCL NFLX BABA COST LLY IBM DELL NOW CRWV RKLB SPCX SOFTBANK HYUNDAI KIOXIA MINIMAX ZHIPU CAMBRICON RIVN USAR GME HIMS DKNG LITE BX MRVL ZM EBAY BB WDC NOK BE AMAT GEV IREN NET CRWD RDDT AAOI MRNA BMNR CVX LRCX UMC TWST GLW RELIANCE TTWO PANW ICE NBIS STRC CXMT UNITREE SHEIN OURA JIO ANT'
 }
 const categoryByTicker=new Map(Object.entries(groups).flatMap(([group,list])=>list.split(' ').map(t=>[t,group])))
+// Venue-specific classifications prevent aliases for unrelated native tokens or
+// same-ticker products on unverified venues. Unknown assets remain Other.
+const venueGroups={
+ para:{crypto:'TOTAL2 OTHERS BTCD',stock:'AVGO COHR GLW CRDO LRCX NET STX IREN VST TER AAOI CIEN RDDT UNITREE CRWD MELI SMCI SOFI TTWO CIFR',etf:'IGV DRV GDX SMH'},
+ io:{stock:'SNDK IONQ NBIS GPRO TCNT XIAOMI NVDA SKHX AAPL CRCL GOOGL MU META INTC',etf:'EWY'}
+}
+const venueCategory=(dex,ticker)=>dex==='xyz'?categoryByTicker.get(ticker):Object.entries(Object.hasOwn(venueGroups,dex)?venueGroups[dex]:{}).find(([,list])=>list.split(' ').includes(ticker))?.[0]
+const extraKnown={para:new Set(['10Y','2Y','30Y']),mkts:new Set(['BVIV'])}
 export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
 export function describeMarket(coin,context){
  if(isBinance(coin))return describeBinanceMarket(coin)
  if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
- const dex=marketDex(coin),ticker=marketTicker(coin),category=dex==='xyz'?categoryByTicker.get(ticker)??'other':dex?'other':'crypto'
+ const dex=marketDex(coin),ticker=marketTicker(coin),category=dex?(venueCategory(dex,ticker)??'other'):'crypto'
  // Never borrow a stock alias for a same-named native token.
- const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex==='xyz')?aliases[ticker]??[]:[]
+ const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex&&(category!=='other'||(Object.hasOwn(extraKnown,dex)&&extraKnown[dex].has(ticker))))?aliases[ticker]??[]:[]
  const volume=Number(context?.dayNtlVlm)
  const number=key=>context?.[key]!=null&&Number.isFinite(Number(context[key]))?Number(context[key]):null
  const mark=number('markPx'),previous=number('prevDayPx')

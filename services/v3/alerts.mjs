@@ -196,7 +196,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
 export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null,allowPine=false}={}){
  if(allowPine&&(!loadUniverse||!loader||marketFetcher))throw Error('Private Pine alerts require an explicit local source');
  if((loadUniverse&&!loader)||(!loadUniverse&&loader))throw Error('Provide both local data-source functions; no implicit network fallback');
- if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{includeSpot:true,includeXYZ:true});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
+ if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{includeSpot:true,includeHIP3:true});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
  let running=false,closed=false;
  async function poll(){
   if(running||closed)return;running=true;

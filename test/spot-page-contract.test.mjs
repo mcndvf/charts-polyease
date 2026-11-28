@@ -26,3 +26,19 @@ test('spot rule triggers on its own series and immutable evidence carries spot i
  assert.equal((await verifyEvidence(event)).verified,true)
  }finally{db.close()}
 })
+
+test('scanner discovers all HIP-3 venues, excludes delistings, accepts empty venues and reports partial failures',async()=>{
+ const fetcher=async(u,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'},null,{name:'para'},{name:'io'},{name:'empty'},{name:'bad'}])
+  if(q.type==='spotMetaAndAssetCtxs')return Response.json(spot)
+  if(q.dex==='bad')return Response.json({universe:[]})
+  if(q.dex==='empty')return Response.json([{universe:[{name:'empty:OLD',isDelisted:true}]},[{}]])
+  const name=q.dex?q.dex+':NVDA':'BTC'
+  return Response.json([{universe:[{name}]},[{funding:'0.001',openInterest:'10',markPx:'100',oraclePx:'99'}]])
+ }
+ const list=await universe(fetcher,{includeSpot:true,includeHIP3:true})
+ assert.deepEqual(list.map(e=>e.market.coin),['BTC','@703','xyz:NVDA','para:NVDA','io:NVDA'])
+ assert.deepEqual(list.failedSources,['bad'])
+ assert.equal(new Set(list.map(e=>e.market.id)).size,list.length)
+})
