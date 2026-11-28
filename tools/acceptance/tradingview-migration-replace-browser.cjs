@@ -31,7 +31,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  }
  const cloud=async(ctx,owner,path='migration')=>{const r=await ctx.request.get(origin+'/account/api/'+path,{headers:{'X-Charts-Session':owner.binding}});assert.ok(r.ok(),await r.text());return await r.json()}
  const read=async p=>await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
- const importPack=async(p,data)=>{const d=p.locator('#dialog .tv-migration');await d.waitFor();await d.locator('input[type=file]').first().setInputFiles({name:'complete-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await d.getByRole('button',{name:'完成迁移',exact:true}).waitFor();await p.waitForFunction(()=>{const d=document.querySelector('#dialog .tv-migration');return d&&[...d.querySelectorAll('button')].some(b=>b.textContent==='完成迁移'&&!b.disabled)&&[...d.querySelectorAll('fieldset')].length===4});return d}
+ const importPack=async(p,data,paste=false)=>{const d=p.locator('#dialog .tv-migration');await d.waitFor();if(paste){await d.getByText('粘贴组合设置（无需文件）',{exact:true}).click();await d.getByRole('textbox',{name:'组合设置 JSON'}).fill(JSON.stringify(data));await d.getByRole('button',{name:'检查组合设置',exact:true}).click()}else await d.locator('input[type=file]').first().setInputFiles({name:'complete-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await d.getByRole('button',{name:'完成迁移',exact:true}).waitFor();await p.waitForFunction(()=>{const d=document.querySelector('#dialog .tv-migration');return d&&[...d.querySelectorAll('button')].some(b=>b.textContent==='完成迁移'&&!b.disabled)&&[...d.querySelectorAll('fieldset')].length===4});return d}
  async function assertRendered(p){
   await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4)
   await p.waitForFunction(()=>['BTC','ETH','SOL','HYPE'].every((c,i)=>JSON.parse(document.querySelectorAll('#charts .pane')[i]?.dataset.pineRendered||'[]').includes('Imported '+c)),null,{timeout:60000})
@@ -56,11 +56,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await ctx.request.put(origin+'/account/api/workspace',{headers:{origin,'X-Charts-Session':owner.binding},data:{revision:0,workspace:original}})
    await p.addInitScript(w=>{if(!localStorage.getItem('charts.workspace.migration.v1'))localStorage.setItem('charts-v1',JSON.stringify(w))},original)
    await p.reload({waitUntil:'domcontentloaded'});if(!await p.locator('#tv-migration-nav').isVisible())await p.locator('#mobile-workspace-nav summary').click();await p.waitForFunction(()=>typeof document.querySelector('#tv-migration-nav')?.onclick==='function',{},{timeout:60000});await p.locator('#tv-migration-nav').click()
+   const entry=p.locator('#dialog .tv-migration');await entry.waitFor();await entry.getByText('一键迁移（组合设置）',{exact:true}).waitFor();await entry.getByText('手工导入 / 补充数据',{exact:true}).click();await entry.getByText('导入自选列表文件',{exact:true}).waitFor();await entry.getByRole('textbox',{name:'自选列表',exact:true}).fill('HYPERLIQUID:BTCUSD.P');await entry.getByRole('button',{name:'预览映射',exact:true}).click();await entry.getByText('已匹配 · 1',{exact:true}).waitFor();console.log('PASS',viewport.width,'manual input retained');
    const d=await importPack(p,{...pack,watchlist:[...pack.watchlist,'COINBASE:BTCUSD']})
    await d.getByRole('button',{name:'完成迁移',exact:true}).click();const dialog=p.locator('.tv-migration-confirm');await dialog.getByText('部分内容无法迁移',{exact:true}).waitFor()
    await dialog.getByRole('button',{name:'暂不迁移，保留进度'}).click();await dialog.waitFor({state:'hidden'})
    assert.equal((await cloud(ctx,owner)).revision,1);assert.equal((await read(p)).layout,1)
-   await importPack(p,pack)
+   await importPack(p,pack,true)
    await d.getByRole('button',{name:'完成迁移',exact:true}).click()
    if(viewport.width===1440)await p.route('**/account/api/migration-report',r=>r.fulfill({status:503,contentType:'application/json',body:'{"error":"unavailable"}'}),{times:1})
    await dialog.getByText('确认迁移 TradingView 工作区',{exact:true}).waitFor()

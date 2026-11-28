@@ -22,7 +22,10 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  const root=el('div'),help=el('p',t('导入 → 检查 → 确认。完成后自动打开新工作区，无需手动加载或同步。'))
  root.className='tv-migration';root.dataset.entry=entry;migrationUsage('started','open',{once:true})
  const raw=el('textarea');raw.rows=5;raw.maxLength=65536;raw.placeholder='HYPERLIQUID:BTCUSD.P,BINANCE:BTCUSDT'
- const useCurrent=button('使用当前图表标的');const file=el('input');file.type='file';file.accept='.txt,.csv,.json,text/plain,text/csv,application/json'
+ const useCurrent=button('使用当前图表标的');const file=el('input');file.type='file';file.accept='.json,application/json'
+ const watchFile=el('input');watchFile.type='file';watchFile.accept='.txt,.csv,text/plain,text/csv'
+ const packageText=el('textarea');packageText.rows=5;packageText.maxLength=512*1024;packageText.placeholder='{"format":"charts-tradingview-migration.v1", …}'
+ const importPackage=button('检查组合设置');importPackage.className='primary'
  const guide=el('a',t('导出自选列表'));guide.href='https://www.tradingview.com/support/solutions/43000487233-how-to-import-or-export-a-watchlist/';guide.target='_blank';guide.rel='noopener noreferrer';guide.textContent=t('TradingView 自选列表导出教程')
  const how=el('a',t('查看迁移帮助'));how.href='/'+locale+'/help/#q7';how.target='_blank';how.rel='noopener noreferrer'
  const sample=el('a',t('下载组合文件示例'));sample.href='/migrate/example.json';sample.download='CHATS-workspace-example.json';sample.rel='noopener noreferrer'
@@ -62,18 +65,23 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  }
  function invalidate(){request++;ready=false;busy=false;save.disabled=!raw.value.trim();preview.disabled=false;mapped=[];results.replaceChildren();panes.replaceChildren();extensions.replaceChildren();remember()}
  useCurrent.onclick=()=>{if(currentMarket){raw.value=market(currentMarket).id;selections={};nameDecisions={};manualInput=true;invalidate();preview.click()}};useCurrent.disabled=!currentMarket;raw.oninput=()=>{packageDraft=null;packageOriginal=null;selections={};nameDecisions={};manualInput=true;invalidate()};name.oninput=remember;count.onchange=()=>{request++;packageGeometry=null;setShapes();renderPanes();remember()};shape.onchange=()=>{packageGeometry=null;remember()};themeChoice.onchange=remember;for(const c of Object.values(syncControls))c.onchange=remember
- file.onchange=async()=>{const f=file.files[0];file.value='';if(!f)return;selections={};nameDecisions={};try{
-   if(f.name.toLowerCase().endsWith('.json')){
-    if(f.size>512*1024)throw Error('invalid_migration_package')
-    const pack=readMigrationPackage(await f.text());manualInput=false;migrationUsage('input_package','import')
-    packageDraft=pack;packageOriginal=pack;packageOmissions=[];packageGeometry=pack.geometry??null;packageGroups=pack.syncGroups??null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[]
-    raw.value=[...new Set([...pack.watchlist,...pack.panes.map(p=>p.symbol),...(pack.alerts??[]).flatMap(a=>a?.symbols??(a?.symbol?[a.symbol]:[]))])].join(',')
-    if(new TextEncoder().encode(raw.value).length>65536)throw Error('invalid_migration_package')
-    count.value=String(pack.panes.length);shape.dataset.preferred=pack.shape??'grid';setShapes();themeChoice.value=pack.theme
-    for(const [k,c] of Object.entries(syncControls))c.checked=pack.sync?.[k]===true
-    invalidate();preview.click()
-   }else{if(f.size>65536){status.textContent=t('导入文件上限为64 KB');migrationUsage('input_file','failure',{error:'invalid_file'});return}manualInput=false;packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];raw.value=await f.text();migrationUsage('input_watchlist','import');invalidate();preview.click()}
-  }catch(e){status.textContent=t('迁移文件格式无效');migrationUsage('input_file','failure',{error:'invalid_file'})}}
+ async function loadPackage(text){
+  if(new TextEncoder().encode(text).length>512*1024)throw Error('invalid_migration_package')
+  const pack=readMigrationPackage(text),symbols=[...new Set([...pack.watchlist,...pack.panes.map(p=>p.symbol),...(pack.alerts??[]).flatMap(a=>a?.symbols??(a?.symbol?[a.symbol]:[]))])].join(',')
+  if(new TextEncoder().encode(symbols).length>65536)throw Error('invalid_migration_package')
+  selections={};nameDecisions={};manualInput=false;migrationUsage('input_package','import')
+  packageDraft=pack;packageOriginal=pack;packageOmissions=[];packageGeometry=pack.geometry??null;packageGroups=pack.syncGroups??null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[]
+  raw.value=symbols;count.value=String(pack.panes.length);shape.dataset.preferred=pack.shape??'grid';setShapes();themeChoice.value=pack.theme
+  for(const [k,c] of Object.entries(syncControls))c.checked=pack.sync?.[k]===true
+  invalidate();await preview.onclick()
+ }
+ function fileError(){status.textContent=t('迁移文件格式无效');migrationUsage('input_file','failure',{error:'invalid_file'})}
+ file.onchange=async()=>{const f=file.files[0];file.value='';if(!f||busy||pineBusy||committing)return;try{if(f.size>512*1024)throw Error('invalid_migration_package');await loadPackage(await f.text())}catch{fileError()}}
+ importPackage.onclick=async()=>{if(busy||pineBusy||committing)return;try{await loadPackage(packageText.value);packageText.value=''}catch{fileError()}}
+ watchFile.onchange=async()=>{const f=watchFile.files[0];watchFile.value='';if(!f||busy||pineBusy||committing)return;try{
+  if(f.size>65536){status.textContent=t('导入文件上限为64 KB');migrationUsage('input_file','failure',{error:'invalid_file'});return}
+  selections={};nameDecisions={};manualInput=false;packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];raw.value=await f.text();migrationUsage('input_watchlist','import');invalidate();await preview.onclick()
+ }catch{fileError()}}
  preview.onclick=async()=>{
   try{if(!migrationTokens(raw.value).length){status.textContent=t('请先导入有效的市场代码');save.disabled=true;return}}catch(e){status.textContent=message(e);return}
   if(manualInput&&raw.value.trim()){migrationUsage('input_manual','import');manualInput=false}migrationUsage('preview','attempt');const id=++request;ready=false;busy=true;mapped=[];unmapped=[];unmappedCount=0;preview.disabled=true;save.disabled=true;results.replaceChildren();panes.replaceChildren();extensions.replaceChildren();status.textContent=t('正在验证市场目录…')
@@ -365,12 +373,17 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   extensions.append(indicatorBox,pineBox,alertBox,el('p',t('组合文件中的受支持绘图会自动恢复；仅导入自选列表时不会恢复绘图。')))
  }
  setShapes()
- const intro=el('div');intro.className='tv-migration-intro';intro.append(el('h3',t('1. 准备迁移内容')),el('p',t('自选列表：在 TradingView 导出 TXT/CSV，或复制带交易所名称的品种代码。')),guide,el('p',t('完整工作区：使用 CHATS 格式的组合 JSON，包含您整理的图表、指标、脚本和提醒。TradingView 没有通用完整账户导出文件。')),sample,how)
+ const intro=el('div');intro.className='tv-migration-intro'
+ intro.append(el('h3',t('1. 选择迁移方式')),el('p',t('免费和付费账户均可使用。当前不会自动读取 TradingView 账户。')),how)
+ const autoBox=el('section');autoBox.className='tv-migration-primary'
+ const pasteBox=el('details');pasteBox.append(el('summary',t('粘贴组合设置（无需文件）')),field('组合设置 JSON',packageText),importPackage)
+ autoBox.append(el('h3',t('一键迁移（组合设置）')),el('p',t('已有 CHATS 格式的组合设置？导入一次，自动检查并恢复兼容图表、自选、指标、Pine、绘图和提醒。')),field('导入组合 JSON 文件',file),pasteBox,sample,el('p',t('TradingView 没有通用完整账户导出文件。示例仅用于了解格式。')))
  const advanced=el('details');advanced.className='tv-migration-advanced';advanced.open=entry==='pine'||entry==='layout';advanced.append(el('summary',t('补充或修改图表、指标、Pine 和提醒（可选）')),el('p',t('只有自选列表时，默认打开一个图表。可在此补充其他设置。')),field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions)
  const warning=el('p',t('确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
  const actions=el('div');actions.className='tv-migration-actions';save.classList.add('primary');actions.append(save,preview,clear)
- const inputBox=el('details');inputBox.open=entry==='pine'||entry==='watchlist';inputBox.append(el('summary',t('或粘贴自选品种')),field('自选列表',raw),useCurrent)
+ const inputBox=el('details');inputBox.className='tv-migration-manual';inputBox.open=entry==='pine'||entry==='watchlist'||entry==='layout'||!!raw.value.trim()&&!packageOriginal&&!cloudReport
+ inputBox.append(el('summary',t('手工导入 / 补充数据')),el('p',t('没有组合设置？导入自选列表文件或粘贴品种，再按需补充图表、指标、Pine 和提醒。')),guide,field('导入自选列表文件',watchFile),field('自选列表',raw),useCurrent)
  if(raw.value.trim())save.disabled=false
- root.append(help,el('p',t('当前账户')+' · '+identity),report,intro,el('h3',t('2. 导入并检查')),field('导入文件',file),inputBox,status,results,advanced,el('h3',t('3. 确认并恢复工作区')),warning,actions);renderReport()
+ root.append(help,el('p',t('当前账户')+' · '+identity),report,intro,autoBox,inputBox,el('h3',t('2. 导入并检查')),status,results,advanced,el('h3',t('3. 确认并恢复工作区')),warning,actions);renderReport()
  return root
 }

@@ -1,5 +1,18 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "1. 选择迁移方式":["1. Choose how to migrate", "1. 選擇遷移方式"],
+ "免费和付费账户均可使用。当前不会自动读取 TradingView 账户。":["For free and paid accounts. CHATS does not automatically read your TradingView account.", "免費和付費帳戶均可使用。目前不會自動讀取 TradingView 帳戶。"],
+ "一键迁移（组合设置）":["One-click migration (prepared settings)", "一鍵遷移（組合設定）"],
+ "已有 CHATS 格式的组合设置？导入一次，自动检查并恢复兼容图表、自选、指标、Pine、绘图和提醒。":["Have prepared CHATS-format settings? Import once to check and restore compatible charts, watchlist, indicators, Pine, drawings and alerts.", "已有 CHATS 格式的組合設定？匯入一次，自動檢查並恢復相容圖表、自選、指標、Pine、繪圖和提醒。"],
+ "导入组合 JSON 文件":["Import prepared JSON file", "匯入組合 JSON 檔案"],
+ "粘贴组合设置（无需文件）":["Paste prepared settings (no file needed)", "貼上組合設定（無需檔案）"],
+ "组合设置 JSON":["Prepared settings JSON", "組合設定 JSON"],
+ "检查组合设置":["Check prepared settings", "檢查組合設定"],
+ "TradingView 没有通用完整账户导出文件。示例仅用于了解格式。":["TradingView has no general full-account export. The example shows the required format only.", "TradingView 沒有通用完整帳戶匯出檔案。範例僅用於了解格式。"],
+ "手工导入 / 补充数据":["Manual import / add missing settings", "手動匯入 / 補充資料"],
+ "没有组合设置？导入自选列表文件或粘贴品种，再按需补充图表、指标、Pine 和提醒。":["No prepared settings? Import a watchlist file or paste symbols, then add charts, indicators, Pine or alerts as needed.", "沒有組合設定？匯入自選列表檔案或貼上商品，再按需補充圖表、指標、Pine 和提醒。"],
+ "导入自选列表文件":["Import watchlist file", "匯入自選列表檔案"],
+
  "SEC 官方查询尚未启用（等待管理员确认联系邮箱）。可导入本地 SEC Company Facts JSON 继续查看。":["Official SEC queries are not enabled yet (administrator contact pending). Import a local SEC Company Facts JSON file to continue.","SEC 官方查詢尚未啟用（等待管理員確認聯絡信箱）。可匯入本機 SEC Company Facts JSON 繼續檢視。"],
 
  "成交价":["Trade price","成交價"],
