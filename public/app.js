@@ -2180,6 +2180,7 @@ function showDialog(title, body, onConfirm) {
   $('dialog').classList.toggle('comparison-sheet',body.classList?.contains('comparison-picker')??false)
   $('dialog').classList.toggle('pine-editor-dialog',!!body.querySelector?.('.pine-source-editor'))
   $('dialog').classList.toggle('mobile-settings-sheet',body.classList?.contains('mobile-chart-settings')??false)
+  $('dialog').classList.toggle('tv-migration-dialog',body.classList?.contains('tv-migration')??false)
   $('dialogTitle').textContent = title
   $('dialogBody').replaceChildren(body)
   dialogAction = onConfirm
@@ -2548,6 +2549,7 @@ async function openTradingViewMigration(entry='overview'){
   }})
   showDialog(uiText('从 TradingView 迁移'),root,()=>{})
   $('confirm').textContent=uiText('关闭弹窗')
+  root.focus({preventScroll:true});$('dialogBody').scrollTop=0;requestAnimationFrame(()=>{if(root.isConnected&&$('dialog').open)$('dialogBody').scrollTop=0})
  }catch(e){migrationUsage('entry','failure',{error:migrationFailure(e)});notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}
  finally{migrationOpening=false}
 }

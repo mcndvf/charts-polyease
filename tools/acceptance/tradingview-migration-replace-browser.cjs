@@ -31,7 +31,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  }
  const cloud=async(ctx,owner,path='migration')=>{const r=await ctx.request.get(origin+'/account/api/'+path,{headers:{'X-Charts-Session':owner.binding}});assert.ok(r.ok(),await r.text());return await r.json()}
  const read=async p=>await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
- const importPack=async(p,data,paste=false)=>{const d=p.locator('#dialog .tv-migration');await d.waitFor();if(paste){await d.getByText('粘贴组合设置（无需文件）',{exact:true}).click();await d.getByRole('textbox',{name:'组合设置 JSON'}).fill(JSON.stringify(data));await d.getByRole('button',{name:'检查组合设置',exact:true}).click()}else await d.locator('input[type=file]').first().setInputFiles({name:'complete-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await d.getByRole('button',{name:'完成迁移',exact:true}).waitFor();await p.waitForFunction(()=>{const d=document.querySelector('#dialog .tv-migration');return d&&[...d.querySelectorAll('button')].some(b=>b.textContent==='完成迁移'&&!b.disabled)&&[...d.querySelectorAll('fieldset')].length===4});return d}
+ const importPack=async(p,data,paste=false)=>{const d=p.locator('#dialog .tv-migration');await d.waitFor();if(await d.getByRole('button',{name:'返回选择迁移方式',exact:true}).isVisible())await d.getByRole('button',{name:'返回选择迁移方式',exact:true}).click();await d.getByRole('button',{name:'导入已有迁移包',exact:true}).click();if(paste){await d.getByText('粘贴组合设置（无需文件）',{exact:true}).click();await d.getByRole('textbox',{name:'组合设置 JSON'}).fill(JSON.stringify(data));await d.getByRole('button',{name:'检查组合设置',exact:true}).click()}else await d.locator('input[type=file]').first().setInputFiles({name:'complete-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await d.getByRole('button',{name:'完成迁移',exact:true}).waitFor();await p.waitForFunction(()=>{const d=document.querySelector('#dialog .tv-migration');return d&&[...d.querySelectorAll('button')].some(b=>b.textContent==='完成迁移'&&!b.disabled)&&[...d.querySelectorAll('fieldset')].length===4});return d}
  async function assertRendered(p){
   await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4)
   await p.waitForFunction(()=>['BTC','ETH','SOL','HYPE'].every((c,i)=>JSON.parse(document.querySelectorAll('#charts .pane')[i]?.dataset.pineRendered||'[]').includes('Imported '+c)),null,{timeout:60000})
@@ -56,7 +56,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await ctx.request.put(origin+'/account/api/workspace',{headers:{origin,'X-Charts-Session':owner.binding},data:{revision:0,workspace:original}})
    await p.addInitScript(w=>{if(!localStorage.getItem('charts.workspace.migration.v1'))localStorage.setItem('charts-v1',JSON.stringify(w))},original)
    await p.reload({waitUntil:'domcontentloaded'});if(!await p.locator('#tv-migration-nav').isVisible())await p.locator('#mobile-workspace-nav summary').click();await p.waitForFunction(()=>typeof document.querySelector('#tv-migration-nav')?.onclick==='function',{},{timeout:60000});await p.locator('#tv-migration-nav').click()
-   const entry=p.locator('#dialog .tv-migration');await entry.waitFor();await entry.getByText('一键迁移（组合设置）',{exact:true}).waitFor();await entry.getByText('手工导入 / 补充数据',{exact:true}).click();await entry.getByText('导入自选列表文件',{exact:true}).waitFor();await entry.getByRole('textbox',{name:'自选列表',exact:true}).fill('HYPERLIQUID:BTCUSD.P');await entry.getByRole('button',{name:'预览映射',exact:true}).click();await entry.getByText('已匹配 · 1',{exact:true}).waitFor();console.log('PASS',viewport.width,'manual input retained');
+   const entry=p.locator('#dialog .tv-migration');await entry.waitFor();
+   const manual=entry.getByRole('button',{name:'手工导入 TradingView 数据',exact:true}),packChoice=entry.getByRole('button',{name:'导入已有迁移包',exact:true});
+   await manual.waitFor();await packChoice.waitFor();assert.ok(await manual.isVisible()&&await packChoice.isVisible());
+   assert.ok(await entry.getByText('登录 TradingView 后全自动获取设置的一键迁移尚未开放。',{exact:true}).isVisible());
+   assert.equal(await entry.locator('input[type=file]').first().isVisible(),false);
+   const visibleChoices=await entry.evaluate(el=>{const b=el.closest('#dialogBody').getBoundingClientRect();return [...el.querySelectorAll('.tv-migration-choice')].every(x=>{const r=x.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&r.height>=44&&r.width<=b.width+1})});assert.ok(visibleChoices,'both choices visible without scrolling');
+   if(viewport.width<760)await manual.tap();else await manual.click();await entry.getByText('选择自选列表文件',{exact:true}).waitFor();await entry.getByRole('textbox',{name:'自选列表',exact:true}).fill('HYPERLIQUID:BTCUSD.P');await entry.getByRole('button',{name:'检查自选品种',exact:true}).click();await entry.getByText('已匹配 · 1',{exact:true}).waitFor();console.log('PASS',viewport.width,'both choices visible, touch/click, manual input retained');
+
    const d=await importPack(p,{...pack,watchlist:[...pack.watchlist,'COINBASE:BTCUSD']})
    await d.getByRole('button',{name:'完成迁移',exact:true}).click();const dialog=p.locator('.tv-migration-confirm');await dialog.getByText('部分内容无法迁移',{exact:true}).waitFor()
    await dialog.getByRole('button',{name:'暂不迁移，保留进度'}).click();await dialog.waitFor({state:'hidden'})
@@ -95,7 +102,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
      const {geometry,...base}=pack
      const data={...base,shape:'grid',panes:Array.from({length:count},(_,i)=>({...pack.panes[i%4],scripts:[],drawings:[],syncGroup:i%2?'A':'B'})),alerts:[],syncGroups:{A:{syncPeriod:true},B:{syncPeriod:false}}}
      const d=p.locator('#dialog .tv-migration')
-     await d.locator('input[type=file]').first().setInputFiles({name:'m6-'+count+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
+     await d.getByRole('button',{name:'导入已有迁移包',exact:true}).click();await d.locator('input[type=file]').first().setInputFiles({name:'m6-'+count+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
      await p.waitForFunction(n=>document.querySelector('#dialog .tv-migration')?.querySelectorAll('fieldset').length===n&&[...document.querySelectorAll('#dialog button')].some(b=>b.textContent==='完成迁移'&&!b.disabled),count)
      await d.getByRole('button',{name:'完成迁移',exact:true}).click()
      const confirm=p.locator('.tv-migration-confirm');await confirm.getByRole('button',{name:'确认并开始迁移'}).click();await d.waitFor({state:'hidden',timeout:60000})

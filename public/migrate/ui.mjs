@@ -373,17 +373,36 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   extensions.append(indicatorBox,pineBox,alertBox,el('p',t('组合文件中的受支持绘图会自动恢复；仅导入自选列表时不会恢复绘图。')))
  }
  setShapes()
- const intro=el('div');intro.className='tv-migration-intro'
- intro.append(el('h3',t('1. 选择迁移方式')),el('p',t('免费和付费账户均可使用。当前不会自动读取 TradingView 账户。')),how)
+ const intro=el('div');intro.className='tv-migration-intro tv-migration-chooser'
+ intro.append(el('h3',t('选择迁移方式')),el('p',t('免费和付费 TradingView 用户均可使用。')))
+ const choice=(title,description,action)=>{const b=button(title);b.className='tv-migration-choice';b.setAttribute('aria-label',t(title));b.replaceChildren(el('strong',t(title)),el('span',t(description)),el('span','›'));b.onclick=action;return b}
+ const manualChoice=choice('手工导入 TradingView 数据','没有迁移文件？从自选品种开始，也可补充指标、Pine 和提醒。',()=>choose('manual'))
+ const packageChoice=choice('导入已有迁移包','仅适用于已拥有 CHATS 格式迁移包的用户。',()=>choose('package'))
+ intro.append(manualChoice,packageChoice,el('p',t('登录 TradingView 后全自动获取设置的一键迁移尚未开放。')),how)
+ const back=button('返回选择迁移方式');back.className='tv-migration-back';back.onclick=()=>choose('')
  const autoBox=el('section');autoBox.className='tv-migration-primary'
  const pasteBox=el('details');pasteBox.append(el('summary',t('粘贴组合设置（无需文件）')),field('组合设置 JSON',packageText),importPackage)
- autoBox.append(el('h3',t('一键迁移（组合设置）')),el('p',t('已有 CHATS 格式的组合设置？导入一次，自动检查并恢复兼容图表、自选、指标、Pine、绘图和提醒。')),field('导入组合 JSON 文件',file),pasteBox,sample,el('p',t('TradingView 没有通用完整账户导出文件。示例仅用于了解格式。')))
+ const uploadLabel=(title,input)=>{const l=el('label');l.className='tv-migration-file';l.append(el('span',t(title)),input);input.setAttribute('aria-label',t(title));return l}
+ autoBox.append(el('h3',t('导入已有迁移包')),el('p',t('TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择手工导入。')),uploadLabel('选择 CHATS 迁移包',file),pasteBox,sample,el('p',t('示例仅用于了解格式，不包含您的 TradingView 数据。')))
  const advanced=el('details');advanced.className='tv-migration-advanced';advanced.open=entry==='pine'||entry==='layout';advanced.append(el('summary',t('补充或修改图表、指标、Pine 和提醒（可选）')),el('p',t('只有自选列表时，默认打开一个图表。可在此补充其他设置。')),field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions)
  const warning=el('p',t('确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
  const actions=el('div');actions.className='tv-migration-actions';save.classList.add('primary');actions.append(save,preview,clear)
- const inputBox=el('details');inputBox.className='tv-migration-manual';inputBox.open=entry==='pine'||entry==='watchlist'||entry==='layout'||!!raw.value.trim()&&!packageOriginal&&!cloudReport
- inputBox.append(el('summary',t('手工导入 / 补充数据')),el('p',t('没有组合设置？导入自选列表文件或粘贴品种，再按需补充图表、指标、Pine 和提醒。')),guide,field('导入自选列表文件',watchFile),field('自选列表',raw),useCurrent)
+ const inputBox=el('section');inputBox.className='tv-migration-manual'
+ const openTV=el('a',t('打开 TradingView 自选列表'));openTV.href='https://www.tradingview.com/chart/';openTV.target='_blank';openTV.rel='noopener noreferrer'
+ raw.placeholder='BINANCE:BTCUSDT, BINANCE:ETHUSDT'
+ const manualCheck=button('检查自选品种');manualCheck.className='primary';manualCheck.onclick=()=>preview.click()
+ inputBox.append(el('h3',t('手工导入 TradingView 数据')),el('p',t('在 TradingView 打开自选列表，复制或输入您想迁移的品种代码，每行一个或用逗号分隔。')),openTV,el('p',t('如已有自选 TXT 或 CSV 文件，也可以直接选择文件。部分 TradingView 套餐不支持导出。')),uploadLabel('选择自选列表文件',watchFile),guide,field('自选列表',raw),manualCheck,useCurrent,el('p',t('检查后，您可以确认替代市场并补充图表、指标、Pine 和提醒。')))
+ const workflow=el('section');workflow.className='tv-migration-workflow';workflow.append(el('h3',t('2. 导入并检查')),status,results,advanced,el('h3',t('3. 确认并恢复工作区')),warning,actions)
+ function choose(mode,scroll=true){
+  if(busy||pineBusy||committing)return
+  root.dataset.mode=mode;intro.hidden=!!mode;back.hidden=!mode;inputBox.hidden=mode!=='manual';autoBox.hidden=mode!=='package';workflow.hidden=!mode
+  if(scroll){const body=root.closest('#dialogBody');if(body)body.scrollTop=0}
+ }
  if(raw.value.trim())save.disabled=false
- root.append(help,el('p',t('当前账户')+' · '+identity),report,intro,autoBox,inputBox,el('h3',t('2. 导入并检查')),status,results,advanced,el('h3',t('3. 确认并恢复工作区')),warning,actions);renderReport()
+ root.tabIndex=-1
+ root.append(intro,back,autoBox,inputBox,workflow,el('p',t('当前账户')+' · '+identity),report)
+ if(entry==='report')root.prepend(report)
+ choose(entry==='pine'||entry==='watchlist'||entry==='layout'?'manual':entry!=='report'&&raw.value.trim()&&!cloudReport?(packageOriginal?'package':'manual'):'',false)
+ renderReport()
  return root
 }

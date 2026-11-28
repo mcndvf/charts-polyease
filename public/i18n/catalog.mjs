@@ -1,5 +1,23 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "选择迁移方式":["Choose how to migrate", "選擇遷移方式"],
+ "免费和付费 TradingView 用户均可使用。":["For free and paid TradingView users.", "免費和付費 TradingView 使用者均可使用。"],
+ "手工导入 TradingView 数据":["Manually import TradingView data", "手動匯入 TradingView 資料"],
+ "没有迁移文件？从自选品种开始，也可补充指标、Pine 和提醒。":["No migration file? Start with watchlist symbols and optionally add indicators, Pine and alerts.", "沒有遷移檔案？從自選商品開始，也可補充指標、Pine 和提醒。"],
+ "导入已有迁移包":["Import an existing migration package", "匯入已有遷移包"],
+ "仅适用于已拥有 CHATS 格式迁移包的用户。":["Only if you already have a CHATS-format migration package.", "僅適用於已擁有 CHATS 格式遷移包的使用者。"],
+ "登录 TradingView 后全自动获取设置的一键迁移尚未开放。":["One-click migration that automatically retrieves settings after TradingView login is not available yet.", "登入 TradingView 後全自動取得設定的一鍵遷移尚未開放。"],
+ "返回选择迁移方式":["Back to migration options", "返回選擇遷移方式"],
+ "TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择手工导入。":["TradingView does not generate CHATS-format packages. If you do not have one, go back and choose manual import.", "TradingView 不會直接產生 CHATS 格式的遷移包。沒有遷移包時，請返回選擇手動匯入。"],
+ "选择 CHATS 迁移包":["Choose CHATS migration package", "選擇 CHATS 遷移包"],
+ "示例仅用于了解格式，不包含您的 TradingView 数据。":["The example shows the format only; it does not contain your TradingView data.", "範例僅用於了解格式，不包含您的 TradingView 資料。"],
+ "打开 TradingView 自选列表":["Open TradingView watchlist", "開啟 TradingView 自選列表"],
+ "检查自选品种":["Check watchlist symbols", "檢查自選商品"],
+ "在 TradingView 打开自选列表，复制或输入您想迁移的品种代码，每行一个或用逗号分隔。":["Open your watchlist in TradingView. Copy or type the symbols you want to migrate, one per line or separated by commas.", "在 TradingView 開啟自選列表，複製或輸入您想遷移的商品代碼，每行一個或用逗號分隔。"],
+ "如已有自选 TXT 或 CSV 文件，也可以直接选择文件。部分 TradingView 套餐不支持导出。":["Already have a watchlist TXT or CSV file? Select it here. Some TradingView plans do not support export.", "如已有自選 TXT 或 CSV 檔案，也可以直接選擇檔案。部分 TradingView 方案不支援匯出。"],
+ "选择自选列表文件":["Choose watchlist file", "選擇自選列表檔案"],
+ "检查后，您可以确认替代市场并补充图表、指标、Pine 和提醒。":["After checking, confirm replacement markets and add charts, indicators, Pine or alerts.", "檢查後，您可以確認替代市場並補充圖表、指標、Pine 和提醒。"],
+
  "1. 选择迁移方式":["1. Choose how to migrate", "1. 選擇遷移方式"],
  "免费和付费账户均可使用。当前不会自动读取 TradingView 账户。":["For free and paid accounts. CHATS does not automatically read your TradingView account.", "免費和付費帳戶均可使用。目前不會自動讀取 TradingView 帳戶。"],
  "一键迁移（组合设置）":["One-click migration (prepared settings)", "一鍵遷移（組合設定）"],
