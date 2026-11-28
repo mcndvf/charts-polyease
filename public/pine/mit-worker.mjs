@@ -4,12 +4,12 @@ import {parseMitDataset} from './mit-dataset.mjs'
 export {parseMitDataset} from './mit-dataset.mjs'
 const frames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('')
-export async function runMitIndicator({source,dataset,mode},parsed=()=>{}){
+export async function runMitIndicator({source,dataset,mode,workspaceHistory=false},parsed=()=>{}){
  if(mode!==undefined&&!['indicator','alert-replay','strategy','advanced-strategy'].includes(mode))return {parse:'not run',execution:'unavailable',error:'Unsupported Pine execution mode.'}
  let input
- try{input=parseMitDataset(dataset)}catch(e){return {parse:'not run',execution:'not run',error:String(e.message).slice(0,500)}}
+ try{input=parseMitDataset(dataset,{workspaceHistory:workspaceHistory===true})}catch(e){return {parse:'not run',execution:'not run',error:String(e.message).slice(0,500)}}
  try{
-  const opts={interval:frames[input.identity.timeframe]*60000,tickSize:input.identity.tickSize,alertReplay:mode==='alert-replay',advanced:mode==='advanced-strategy',contexts:input.contexts,symbol:input.identity.symbol,libraries:input.libraries}
+  const opts={interval:frames[input.identity.timeframe]*60000,tickSize:input.identity.tickSize,alertReplay:mode==='alert-replay',advanced:mode==='advanced-strategy',contexts:input.contexts,symbol:input.identity.symbol,libraries:input.libraries,workspaceHistory:workspaceHistory===true}
   const out=['strategy','advanced-strategy'].includes(mode)?evaluateMitStrategy(source,input.candles,opts):evaluateMitIndicator(source,input.candles,opts)
   parsed()
   return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256:await digest(dataset),rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}

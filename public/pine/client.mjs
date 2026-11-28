@@ -4,7 +4,7 @@ const timeoutMs = 5_000
 export const fileBytes = 512 * 1024
 
 export const localPineOrigin=()=>typeof location!=='undefined'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-export function runInWorker(input, createWorker = () => new Worker(['resin-history','resin-observed'].includes(input.mode)?'/account/pine-resin-runner.js':localPineOrigin()?'/pine/runner.js':'/account/pine-mit-runner.js', { type: 'module' })) {
+export function runInWorker(input, createWorker = () => new Worker(['resin-history','resin-observed'].includes(input.mode)?'/account/pine-resin-runner.js':localPineOrigin()&&!input.workspaceHistory?'/pine/runner.js':'/account/pine-mit-runner.js', { type: 'module' })) {
   return new Promise(resolve => {
     let worker
     let channel

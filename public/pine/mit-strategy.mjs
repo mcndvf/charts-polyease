@@ -9,7 +9,7 @@ const fail=x=>{throw Error(x)}
 const num=(x,max,zero=false)=>{const n=Number(x);if(!Number.isFinite(n)||n>max||(zero?n<0:n<=0))fail('Invalid strategy configuration');return n}
 const named=(n,k)=>n?.type==='AssignmentExpression'&&n.operator==='='&&n.left?.name===k
 const val=n=>n?.type==='Literal'?n.value:fail('Literal required')
-export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tickSize,advanced=false,libraries=[],contexts=[],symbol}={}){
+export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tickSize,advanced=false,libraries=[],contexts=[],symbol,workspaceHistory=false}={}){
  if(typeof source!=='string'||source.length>16384||!Number.isSafeInteger(interval)||interval<=0||candles.some((r,i)=>r.openTime+interval>now||r.low<=0||i&&r.openTime!==candles[i-1].openTime+interval))fail('Strategies require continuous positive elapsed candles')
  const {code,imports}=splitPineImports(canonicalPineVersion(source).trimStart())
  if(!advanced&&imports.length)fail('Library imports require advanced strategy mode')
@@ -105,7 +105,7 @@ export function evaluateMitStrategy(source,candles,{interval,now=Date.now(),tick
  const dynamic=[...new Set(orders.flatMap(o=>['qty','qty_percent','limit','stop'].map(k=>o[k]?.series).filter(Boolean)))]
  if(dynamic.length+conditions.length+displayPlots.length>12)fail('Strategy signal and dynamic series limit')
  const importLines=imports.map(x=>'import '+x.id+' as '+x.alias)
- const signals=evaluateMitIndicator([head,...importLines,...vars,...conditions,...dynamic.map(x=>'plot('+x+')'),...displayPlots].join('\n'),candles,{interval,now,libraries,contexts,symbol})
+ const signals=evaluateMitIndicator([head,...importLines,...vars,...conditions,...dynamic.map(x=>'plot('+x+')'),...displayPlots].join('\n'),candles,{interval,now,libraries,contexts,symbol,workspaceHistory})
  // Independently compare normalized condition ASTs of original and rewritten code.
  const rewritten=parse([head,...vars,...conditions].join('\n'))
  assertExactAst([head,...vars,...conditions].join('\n'),rewritten)

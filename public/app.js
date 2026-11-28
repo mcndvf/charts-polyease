@@ -1,3 +1,5 @@
+import {createHistoryClient} from './history-client.mjs'
+import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
 import {mountIdleSession,pageSleeping} from './idle-session.mjs'
 import {builtinUsage,pineUsage,usageError} from './indicator-usage.mjs'
@@ -533,6 +535,11 @@ async function api(body, bypass=false,priority=false,chartHistory=false) {
   return raw
 }
 
+let historyClient
+async function closedHistory(spec,depth,now=Date.now()){
+ historyClient??=createHistoryClient({fetchPage:(s,a,b)=>isBinance(s.coin)?binance.request(s.coin,s.period,a,b):api({type:'candleSnapshot',req:{coin:s.coin,interval:s.period,startTime:a,endTime:b}},false,false,true)})
+ return historyClient.get(spec,depth,now)
+}
 function getFeed(spec) {
   return feeds.get(seriesKey(spec))
 }
@@ -1786,15 +1793,17 @@ async function getHistory(spec, force = false, repair = false) {
   // An unaligned timestamp can exclude the oldest requested closed candle.
   const interval=intervals[spec.period],anchor=spec.period==='1w'?345600000:0
   const historyStart=incremental?Math.max(0,resumeStart-interval):spec.historyDepth>500?Math.max(0,Math.floor((now-anchor)/interval)*interval+anchor-requestCount*interval):now-requestCount*interval
-  feed.request = (isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
+  const archiveDepth=spec.historyDepth>500?spec.historyDepth:feed.archiveDepth
+  if(archiveDepth)feed.archiveDepth=Math.max(feed.archiveDepth??0,archiveDepth)
+  feed.request = (archiveDepth?closedHistory(spec,feed.archiveDepth,now):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: historyStart, endTime: now },
   },repair,false,true)).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
-    feed.rows = repair || feed.expanded ? repairObservedHistory(feed.rows, rows, feed.pending.values(), feed.expanded ? 5000 : 600) : mergeHistory(rows, feed.pending.values()).slice(-600)
-    feed.requestedDepth=Math.max(feed.requestedDepth??500,requestCount)
+    feed.rows = feed.archiveDepth ? mergeHistory(mergeHistory(feed.rows,rows),feed.pending.values()).slice(-Math.max(5000,feed.archiveDepth+1)) : repair || feed.expanded ? repairObservedHistory(feed.rows, rows, feed.pending.values(), feed.expanded ? 5000 : 600) : mergeHistory(rows, feed.pending.values()).slice(-600)
+    feed.requestedDepth=Math.max(feed.requestedDepth??500,requestCount,feed.archiveDepth??0)
     feed.snapshotAt = raw.sourceObservedAt??Date.now()
     feed.rejected = rejected
     feed.duplicates = duplicates
@@ -2005,7 +2014,7 @@ function receiveCandle(raw) {
   if (row.timestamp === last.timestamp) feed.rows[feed.rows.length - 1] = row
   else feed.rows.push(row)
   // Keep the chart and captured research data on the same bounded history.
-  const trimmed = feed.rows.length > (feed.expanded ? 5000 : 600)
+  const trimmed = feed.rows.length > (feed.archiveDepth ? Math.max(5000,feed.archiveDepth+1) : feed.expanded ? 5000 : 600)
   if (trimmed) feed.rows.shift()
   feed.liveAt = Date.now()
   if (row.timestamp > last.timestamp) feed.gaps = summarizeBars(feed.rows, intervals[spec.period])
@@ -2405,18 +2414,8 @@ function namedDialog(key,title,getValue,applyValue,max){
 function openTradingViewMigration(){
  const root=mountTradingViewMigration({theme:state.theme,currentMarket:state.panes[active]?.coin,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
   if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
-  const interval=intervals[spec.period],anchor=spec.period==='1w'?345600000:0,end=Math.floor((now-anchor)/interval)*interval+anchor-1,start=Math.max(0,end+1-depth*interval)
-  const request=async(a,b)=>{
-   const raw=isBinance(spec.coin)?await binance.request(spec.coin,spec.period,a,b):await api({type:'candleSnapshot',req:{coin:spec.coin,interval:spec.period,startTime:a,endTime:b}},false,false,true)
-   const {rows,rejected,duplicates}=normalizeHistory(raw,spec)
-   if(rejected||duplicates)throw Error('Invalid or duplicate candle history')
-   return rows.filter(r=>r.timestamp>=a&&r.closeTime<=b)
-  }
-  let rows=await request(start,end)
-  // Repair at most two bounded missing ranges, using real exchange data only.
-  const gaps=summarizeBars(rows,interval).filter(g=>Number.isInteger(g.missing)&&g.missing>0&&g.missing<=500).slice(0,2)
-  for(const g of gaps)rows=repairObservedHistory(rows,await request(g.expected,g.actual-1),[],depth)
-  return rows
+  const raw=await closedHistory(spec,depth,now)
+  return normalizeHistory(raw,spec).rows
  },saveLayout:(name,core)=>{
   flushDrawings()
   const next=appendMigrationLayout(state,name,core)
@@ -2788,7 +2787,7 @@ async function runPanePine(m,pane,setting,manual){
   result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?(isBinance(pane.coin)?'Binance '+(pane.coin.startsWith('BINANCE:SPOT:')?'Spot':'USD-M')+' individual WebSocket trades':'Hyperliquid individual WebSocket trades'):'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
   execution={result,input,...(session.replayOnly?{dataset:d}:{})}
  }else{
- if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(!feed||!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return}
+ if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(!feed||!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return;if(feed.rows.length>m.chart.getDataList().length)showHistory(m,feed.rows)}
  const {rows,context}=pineInput(m,pane,setting)
  const specs=pineSpecs(pane,setting)
  if(specs.length){
@@ -2809,7 +2808,7 @@ async function runPanePine(m,pane,setting,manual){
  else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[],result.precision);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
  pineUsage(setting,'success',usage);pineUsage(setting,'use',{...usage,once:true});if(report.paneId)pineUsage(setting,'rendered',usage)
  m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
- if(manual)notice((result.realtimeTickOption?pineText('仅历史回测，不复现实时逐笔交易。','僅歷史回測，不重現即時逐筆交易。','Historical backtest only; realtime tick trades are not reproduced.')+' · ':'')+(result.historicalLookahead?pineText('警告：历史计算可能使用未来数据，不可作为交易信号。','警告：歷史計算可能使用未來資料，不可作為交易訊號。','Warning: historical calculation may use future data; not a trading signal.')+' · ':'')+uiText('Pine 执行通过 · ')+execution.input.count+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
+ if(manual)notice((result.realtimeTickOption?pineText('仅历史回测，不复现实时逐笔交易。','僅歷史回測，不重現即時逐筆交易。','Historical backtest only; realtime tick trades are not reproduced.')+' · ':'')+(result.historicalLookahead?pineText('警告：历史计算可能使用未来数据，不可作为交易信号。','警告：歷史計算可能使用未來資料，不可作為交易訊號。','Warning: historical calculation may use future data; not a trading signal.')+' · ':'')+uiText('Pine 执行通过 · ')+execution.input.count+(setting.historyDepth&&execution.input.count<setting.historyDepth?'/'+setting.historyDepth:'')+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
 }
 $('pine-workspace').textContent=pineText('Pine 自定义指标','Pine 自訂指標','Pine scripts')
 $('pine-workspace').title=pineText('自定义指标、策略与历史提醒脚本','自訂指標、策略與歷史提醒腳本','Custom indicators, strategies and historical alerts')
@@ -2827,9 +2826,10 @@ $('pine-workspace').onclick=()=>{
  const t=pineText,modeHelp=document.createElement('p');modeHelp.className='pine-help'
  wrap.className='pine-beginner'
  auto.type='checkbox';mode.onchange=()=>{source.maxLength=65536;auto.disabled=mode.value!=='indicator';if(auto.disabled)auto.checked=false;modeHelp.textContent=pineModeHelp(mode.value)};name.maxLength=64;source.maxLength=16384;source.rows=9;source.classList.add('pine-source-editor');source.spellcheck=false;source.autocapitalize='off';source.style.width='100%';tick.type='number';tick.step='any'
+ const depth=document.createElement('select');for(const n of historyDepths)depth.add(new Option(String(n),String(n)))
  let loadedSource='',modeChosen=false
  const sourceHint=document.createElement('p');sourceHint.className='pine-help';sourceHint.setAttribute('role','status');sourceHint.hidden=true
- function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);modeChosen=!!p;sourceHint.hidden=true;name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
+ function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);modeChosen=!!p;depth.value=String(p?.historyDepth??2000);sourceHint.hidden=true;name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
  saved.onchange=()=>{if(source.value!==loadedSource&&!confirm(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))){saved.value=previousSaved;return}load();previousSaved=saved.value};let previousSaved=saved.value;load()
  const help=(value)=>{const p=document.createElement('p');p.className='pine-help';p.textContent=value;return p}
  const field=(label,node,parent=wrap)=>{const l=document.createElement('label');l.append(label+' ',node);parent.append(l);return l}
@@ -2879,11 +2879,12 @@ $('pine-workspace').onclick=()=>{
  wrap.append(help(t('均线通常叠加在主图；RSI 等独立数值适合放在下方子面板。','均線通常疊加在主圖；RSI 等獨立數值適合放在下方子面板。','Moving averages usually go on the price chart; RSI is easier to read in a separate panel.')))
  field(t('随行情变化自动更新普通指标','隨行情變化自動更新一般指標','Update standard indicators as prices change'),auto)
  const advanced=document.createElement('details'),advancedTitle=document.createElement('summary');advancedTitle.textContent=t('高级设置（通常无需修改）','進階設定（通常無需修改）','Advanced settings (usually leave unchanged)');advanced.append(advancedTitle)
+ field(t('历史长度','歷史長度','History length'),depth,advanced);
  field(t('输入数据','輸入資料','Price input'),input,advanced);advanced.append(help(t('原始 OHLCV 是原始开、高、低、收和成交量；显示数据可能经过图表变换。','原始 OHLCV 是原始開、高、低、收與成交量；顯示資料可能經過圖表變換。','Raw OHLCV is original open, high, low, close and volume. Displayed data may be transformed by the chart.')))
  field(t('最小报价单位 tickSize（可空）','最小報價單位 tickSize（可空）','Minimum price increment tickSize (optional)'),tick,advanced)
  field(t('Pine 库源码包（JSON，可空）','Pine 函式庫源碼包（JSON，可空）','Pine library source pack (JSON, optional)'),libraries,advanced)
  const libLink=document.createElement('a');libLink.href='/pine/builtin-libraries.json';libLink.target='_blank';libLink.rel='noopener';libLink.textContent=t('内置 Pine 库、源码与许可','內建 Pine 函式庫、源碼與授權','Built-in Pine libraries, source and licenses');advanced.append(libLink)
- advanced.append(help(t('运行受支持的 Pine v5/v6 子集；每组最多 2000 根 K 线、总输入 512 KiB、隔离计算 5 秒截止。不保证任意脚本与 TradingView 等价。','運行受支援的 Pine v5/v6 子集；每組最多 2000 根 K 線、總輸入 512 KiB、隔離計算 5 秒截止。不保證任意腳本與 TradingView 等價。','Runs supported Pine v5/v6 subsets, up to 2,000 candles per dataset, 512 KiB total input and a five-second execution deadline. Full TradingView equivalence is not guaranteed.')))
+ advanced.append(help(t('运行受支持的 Pine v5/v6 子集；历史模式最多 20,000 根 K 线（取决于真实数据覆盖）、总输入最高 16 MiB、隔离计算 5 秒截止。不保证任意脚本与 TradingView 等价。','運行受支援的 Pine v5/v6 子集；歷史模式最多 20,000 根 K 線（取決於真實資料覆蓋）、總輸入最高 16 MiB、隔離計算 5 秒截止。不保證任意腳本與 TradingView 等價。','Runs supported Pine v5/v6 subsets, up to 20,000 historical candles subject to data availability, up to 16 MiB total input and a five-second execution deadline. Full TradingView equivalence is not guaranteed.')))
  wrap.append(advanced)
  const learn=document.createElement('a');learn.href='/pine/';learn.target='_blank';learn.rel='noopener';learn.textContent=t('不会写代码？打开 Pine 实验室和使用说明','不會寫程式？開啟 Pine 實驗室和使用說明','New to coding? Open the Pine lab and guide');wrap.append(learn,help(t('3 · 点击保存并运行，在当前图表查看结果。选择“查看最近执行报告”可查看具体数值。策略仅模拟；Pine 回放不会发送提醒或订单。','3 · 點擊儲存並運行，在目前圖表查看結果。選擇「查看最近執行報告」可查看具體數值。策略僅模擬；Pine 回放不會發送提醒或訂單。','3 · Save and run to see results on your chart. Choose “View latest report” to inspect values. Strategies are simulations; Pine replay sends no alerts or orders.')))
 
@@ -2906,7 +2907,7 @@ $('pine-workspace').onclick=()=>{
   }
   if(action.value==='remove'){if(!saved.value)return;const removed=(pane.pine??[]).find(p=>p.name===saved.value);if(removed)pineUsage(removed,'remove');pane.pine=(pane.pine??[]).filter(p=>p.name!==saved.value);render();return}
   const setting={name:name.value.trim(),source:source.value,mode:mode.value,placement:placement.value,input:input.value,...(auto.checked?{auto:true}:{}),...(tick.value?{tickSize:Number(tick.value)}:{})}
-  const previous=(pane.pine??[]).find(p=>p.name===saved.value);if(previous?.historyDepth)setting.historyDepth=previous.historyDepth
+  if(!['resin-live','resin-tick'].includes(setting.mode))setting.historyDepth=Number(depth.value)
   if(libraries.value.trim()){try{setting.libraries=JSON.parse(libraries.value)}catch{notice('Pine library JSON invalid',true);return}}
   const problem=pineSourceProblem(setting.source,setting.mode)
   if(problem){if(action.value==='run'){pineUsage(setting,'attempt');pineUsage(setting,'failure',{error:problem.kind})}notice(problem.message,true);hint(problem.message);return}

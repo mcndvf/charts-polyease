@@ -1,3 +1,4 @@
+import {historyDepths} from '../history-archive.mjs'
 // Actual history verification, isolated from the active chart and its stored settings.
 import {convertLegacyPine} from '../pine/legacy-convert.mjs'
 import {pineDeclaration,pineSourceProblem,suggestPineMode,pineErrorKind,missingPineLibraries} from '../pine/ux.mjs'
@@ -10,7 +11,7 @@ export function migrationPineError(error){
  const s=String(error?.message??error??'')
  if(missingPineLibraries(s).length)return 'missing_library'
  if(/tickSize|tick grid/i.test(s))return 'missing_tick_size'
- if(/512 KiB|dataset.*(?:limit|size)|row count|capacity/i.test(s))return 'dataset_limit'
+ if(/(?:512 KiB|16 MiB)|dataset.*(?:limit|size)|row count|capacity/i.test(s))return 'dataset_limit'
  if(/Missing.*context|Unaligned context|external market.*(?:unavailable|missing)/i.test(s))return 'missing_context'
  if(/unsupported|not supported|not implemented/i.test(s))return 'unsupported'
  if(/history|candles?|OHLCV|行情|蜡烛|歷史|HTTP 429/i.test(s))return 'missing_history'
@@ -51,7 +52,7 @@ export async function prepareMigrationPine({name,original,libraries=[],tickSize,
  return {setting,convertedFrom:legacy?.from??null,declaration:pineDeclaration(source),marketMappings:resolved.mappings}
 }
 export async function verifyMigrationPine({setting,coin,period,known,history,depth=2000,now=Date.now(),execute=executeWorkspacePine}){
- if(![500,1000,2000].includes(depth))throw Error('Invalid dataset capacity')
+ if(!historyDepths.includes(depth))throw Error('Invalid dataset capacity')
  if(!known.has(coin)||!Object.hasOwn(intervals,period))throw Error('Missing verified market context')
  const interval=intervals[period],specs=/request\s*\.\s*security/.test(setting.source)?pineContextSpecs(setting.source,known,coin,interval,{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'}):[]
  const fetchRows=async spec=>{

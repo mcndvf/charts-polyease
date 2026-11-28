@@ -9,11 +9,11 @@ import {resolveBuiltinLibraries} from './builtin-libraries.mjs'
 const MAX_OUTPUT=4*1024*1024
 const GUEST_SOURCE=typeof __RESIN_GUEST__==='string'?__RESIN_GUEST__:null
 const frames={'1':60000,'5':300000,'15':900000,'30':1800000,'60':3600000,'240':14400000,'1D':86400000,'1W':604800000}
-export async function runResinHistory({source,dataset,mode,historicalLookahead=false},parsed=()=>{},guestSource=GUEST_SOURCE){
+export async function runResinHistory({source,dataset,mode,historicalLookahead=false,workspaceHistory=false},parsed=()=>{},guestSource=GUEST_SOURCE){
  let rt,ctx
  try{
   if(!['resin-history','resin-observed'].includes(mode)||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
-  const input=parseMitDataset(dataset,{allowSameSymbolContexts:true,allowObservedUpdates:mode==='resin-observed',allowWeekly:mode==='resin-history'}),interval=frames[input.identity.timeframe],now=Date.now(),updates=JSON.parse(dataset).updates
+  const input=parseMitDataset(dataset,{allowSameSymbolContexts:true,allowObservedUpdates:mode==='resin-observed',allowWeekly:mode==='resin-history',workspaceHistory:workspaceHistory===true&&mode==='resin-history'}),interval=frames[input.identity.timeframe],now=Date.now(),updates=JSON.parse(dataset).updates
   const replay=mode==='resin-observed'
   const {libraries,used}=resolveBuiltinLibraries(source,input.libraries)
   if(replay&&used.length)throw Error('Observed built-in library replay is not certified')
@@ -30,7 +30,7 @@ export async function runResinHistory({source,dataset,mode,historicalLookahead=f
    const value=ctx.dump(r.value);r.value.dispose();return value
   }
   run(guestSource)
-  const request={source,datasetSource:input.identity.source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries,contexts:input.contexts,historicalLookahead:!replay&&historicalLookahead===true,...(replay?{updates,now}:{})}
+  const request={source,workspaceHistory:workspaceHistory===true&&!replay,datasetSource:input.identity.source,rows:input.candles,timeframe:input.identity.timeframe,symbol:input.identity.symbol,tickSize:input.identity.tickSize,libraries,contexts:input.contexts,historicalLookahead:!replay&&historicalLookahead===true,...(replay?{updates,now}:{})}
   // Input is quoted as data, never concatenated as executable source.
   const raw=run('globalThis.__peResinRun(JSON.parse('+JSON.stringify(JSON.stringify(request))+'))')
   if(typeof raw!=='string'||raw.length>MAX_OUTPUT)throw Error('Resin output limit')

@@ -1,6 +1,6 @@
 import {lowerClockRoutes} from './resin-clock-route.mjs'
 import {specializeClockHelpers} from './resin-clock-specialize.mjs'
-import {RETAINED_BAR_CAPACITY} from '../../public/pine/runtime-limits.mjs'
+import {RETAINED_BAR_CAPACITY,WORKSPACE_HISTORY_ROWS} from '../../public/pine/runtime-limits.mjs'
 import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from '../../public/pine/finite-selector.mjs'
 import {expandDynamicInheritance} from './resin-dynamic-inherit.mjs'
 import {inlineSameClockRequests,uncalledMainFunctions} from './resin-same-clock.mjs'
@@ -97,7 +97,7 @@ function trade(t,closed){
 function execute(input){
  let source=input.source
  const {rows,timeframe,tickSize,symbol,libraries=[],contexts=[],updates,now}=input
- if(typeof source!=='string'||source.length>65536||!Array.isArray(rows)||!rows.length||rows.length>MAX_ROWS)stop('Invalid historical source or data size')
+ if(typeof source!=='string'||source.length>65536||!Array.isArray(rows)||!rows.length||rows.length>(input.workspaceHistory===true?WORKSPACE_HISTORY_ROWS:MAX_ROWS))stop('Invalid historical source or data size')
  const sources=[source,...libraries.map(p=>p.source)]
  // No implicit vendor feed or timezone fallback. IANA data is pinned in the guest.
  // A caller-declared, validated base-symbol price grid can supply these three

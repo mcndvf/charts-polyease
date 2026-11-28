@@ -1,13 +1,15 @@
+import {WORKSPACE_HISTORY_ROWS,WORKSPACE_HISTORY_BYTES} from './runtime-limits.mjs'
 import {validPineLibraries} from './libraries.mjs'
 const ordinaryFrames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
-export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false}={}){
+export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false,workspaceHistory=false}={}){
  const frames=allowWeekly?{...ordinaryFrames,'1W':10080}:ordinaryFrames
- if(typeof text!=='string'||text.length>524288||new TextEncoder().encode(text).length>524288)throw Error('OHLCV file exceeds 512 KiB')
+ const maxBytes=workspaceHistory?WORKSPACE_HISTORY_BYTES:524288,maxRows=workspaceHistory?WORKSPACE_HISTORY_ROWS:2000
+ if(typeof text!=='string'||text.length>maxBytes||new TextEncoder().encode(text).length>maxBytes)throw Error(workspaceHistory?'OHLCV workspace data exceeds 16 MiB':'OHLCV file exceeds 512 KiB')
  const d=JSON.parse(text);if(d?.updates!==undefined&&!allowObservedUpdates)throw Error('Recorded updates require observed replay mode')
  const {datasetId,source,symbol,timeframe,rows,tickSize,contexts,libraries=[]}=d??{}
  if(!validPineLibraries(libraries))throw Error('Invalid Pine library source pack')
  for(const v of [datasetId,source,symbol])if(typeof v!=='string'||v.length>120||!v.trim()||/[\u0000-\u001f\u007f]/.test(v))throw Error('Invalid dataset identity')
- if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>2000)throw Error('Invalid timeframe or row count')
+ if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>maxRows)throw Error('Invalid timeframe or row count')
  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid tickSize')
  const interval=frames[timeframe]*60000
  if(timeframe==='1W'&&rows.some(r=>(r.timestamp-345600000)%interval!==0))throw Error('Weekly candles must open Monday UTC')
@@ -25,7 +27,7 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
   const keys=new Set()
   for(const ctx of contexts){
    if(!ctx||(Object.hasOwn(ctx,'contexts')||Object.hasOwn(ctx,'libraries')))throw Error('Nested external contexts unsupported')
-   const parsed=parseMitDataset(JSON.stringify(ctx),{allowWeekly}),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
+   const parsed=parseMitDataset(JSON.stringify(ctx),{allowWeekly,workspaceHistory}),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
    if(keys.has(key)||parsed.identity.symbol===symbol&&(!allowSameSymbolContexts&&frames[parsed.identity.timeframe]*60000>=interval||frames[parsed.identity.timeframe]*60000===interval))throw Error('Duplicate or non-lower same-symbol external context')
    keys.add(key)
    external.push({symbol:parsed.identity.symbol,interval:frames[parsed.identity.timeframe]*60000,candles:parsed.candles,identity:parsed.identity})

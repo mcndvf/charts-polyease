@@ -1,0 +1,24 @@
+[Unit]
+Description=CHATS shared closed market history archive
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=charts-history
+WorkingDirectory=/srv/charts-polyease
+Environment=CHARTS_HISTORY_DB=/var/lib/charts-history/history.sqlite
+Environment=CHARTS_HISTORY_PORT=8802
+Environment=CHARTS_HISTORY_ENABLED=0
+ExecStart=/usr/local/bin/node services/data/history-server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

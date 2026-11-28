@@ -1,3 +1,4 @@
+import {WORKSPACE_HISTORY_ROWS} from './runtime-limits.mjs'
 // Independent, bounded numeric indicator interpreter. The MIT dependency is
 // used for AST parsing only. No generated JS, eval, PineTS or network access.
 import {parse} from '@opus-aether-ai/pine-transpiler'
@@ -39,8 +40,9 @@ function smooth(values,n,kind){
  return out
 }
 const versionPattern=/^\/\/@version=(5|6)[ \t]*\n/
-export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false,contexts=[],symbol:baseSymbol,libraries=[]}={}){
- if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>2000)fail('Invalid input size')
+export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false,contexts=[],symbol:baseSymbol,libraries=[],workspaceHistory=false}={}){
+ const maxRows=workspaceHistory?WORKSPACE_HISTORY_ROWS:2000
+ if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>maxRows)fail('Invalid input size')
  if(!validPineLibraries(libraries))fail('Invalid Pine library source pack')
  const prepared=canonicalPineVersion(source).trimStart().replace(/^(?:(?:[ \t]*\/\/(?![ \t]*@version\b)[^\n]*|[ \t]*)\n)+/,'')
  const {code,imports}=splitPineImports(prepared),version=versionPattern.exec(code)
@@ -134,7 +136,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
   if(matches.length!==1)fail('External market context not supplied')
   const rows=matches[0].candles
-  if(!Array.isArray(rows)||!rows.length||rows.length>2000||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid external market context')
+  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid external market context')
   const code=higherExpression(expression),key='external:'+JSON.stringify([symbol,target,code])
   if(higher.has(key))return higher.get(key)
   const elapsed=rows.filter(r=>r.openTime+target<=now)
@@ -156,7 +158,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
   if(matches.length!==1)fail('Lower timeframe context not supplied')
   const rows=matches[0].candles
-  if(!Array.isArray(rows)||!rows.length||rows.length>2000||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid lower timeframe context')
+  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid lower timeframe context')
   const code=higherExpression(expression),key='lower:'+JSON.stringify([symbol,target,code])
   if(higher.has(key))return higher.get(key)
   const elapsed=rows.filter(r=>r.openTime+target<=now)

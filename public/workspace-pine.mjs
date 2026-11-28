@@ -1,3 +1,5 @@
+import {historyDepths} from './history-archive.mjs'
+import {WORKSPACE_HISTORY_BYTES} from './pine/runtime-limits.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {runInWorker} from './pine/client.mjs'
 import {drawPineVisuals} from './pine/drawings.mjs'
@@ -9,7 +11,7 @@ export function validPineSetting(s){
  typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(['resin-history','resin-live','resin-tick'].includes(s.mode)?65536:16384)&&
  (s.libraries===undefined||['indicator','advanced-strategy','resin-history','resin-live','resin-tick'].includes(s.mode)&&validPineLibraries(s.libraries))&&
  (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&(!['resin-live','resin-tick'].includes(s.mode)||s.input==='raw')&&
- (s.historyDepth===undefined||[500,1000,2000].includes(s.historyDepth))&&
+ (s.historyDepth===undefined||historyDepths.includes(s.historyDepth)&&(!['resin-live','resin-tick'].includes(s.mode)||s.historyDepth<=2000))&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W'}
@@ -23,7 +25,7 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  const suffix=complete.slice(start)
  const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',historyDepth}).dataset))
  const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
- if(new TextEncoder().encode(dataset).length>524288)throw Error('Pine combined dataset exceeds 512 KiB')
+ if(new TextEncoder().encode(dataset).length>(historyDepth>2000?WORKSPACE_HISTORY_BYTES:524288))throw Error(historyDepth>2000?'Pine combined dataset exceeds 16 MiB':'Pine combined dataset exceeds 512 KiB')
  return {dataset,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:suffix.at(-1).timestamp+interval>now||!!suffix.at(-1).provisional}
 }
 export function alignPinePlots(rows,plots){
@@ -33,7 +35,7 @@ export function alignPinePlots(rows,plots){
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
  const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:setting.mode==='indicator'&&!!setting.auto})
- const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
+ const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(setting.historyDepth>2000?{workspaceHistory:true}:{}),...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots,precision){
