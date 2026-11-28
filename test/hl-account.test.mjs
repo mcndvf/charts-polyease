@@ -325,3 +325,60 @@ test('position overview uses exchange mark and funding sign, and preserves missi
  assert.equal(summarizePositionMetrics([{positions:[long,{...short,fundingSinceOpen:null}]}],true).funding,null)
  assert.equal(summarizePositionMetrics([{positions:[]}],true).funding,0)
 })
+
+test('wallet switch commits confirmed subaccounts before a deferred venue catalogue and recovers independently',async()=>{
+ const second='0x'+'c'.repeat(40),old=master,subscriptions=[],calls=[]
+ let clock=Date.now(),defer=true
+ const state=(coin,size)=>({...perp,assetPositions:size?[{position:{coin,szi:String(size)}}]:[]})
+ const feed=createAccountFeed({now:()=>clock,pollMs:20,discoveryMs:300000,eventFactory:()=>({setAddresses:a=>subscriptions.push([...a]),healthy:()=>false}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts')return Response.json(q.user===second?[{master:second,subAccountUser:sub,name:'sub1'}]:null)
+  if(q.type==='perpDexs'){
+   if(feed.master===second&&defer){
+    assert.deepEqual(feed.accounts().map(a=>a.address),[second,sub])
+    assert.deepEqual(subscriptions.at(-1),[second,sub])
+    return new Response('',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':'1'}})
+   }
+   return Response.json(feed.master===second?[null,{name:'xyz'},{name:'flx'}]:[null,{name:'xyz'}])
+  }
+  if(q.type==='clearinghouseState')return Response.json(q.user===sub?state(q.dex?q.dex+':ETH':'INIT',q.dex==='flx'?1:q.dex?2:-72):state('BTC',q.user===old&&!q.dex?1:0))
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userAbstraction')return Response.json('default')
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(old);await until(()=>feed.status().ready===1);assert.equal(feed.positions()[0].coin,'BTC')
+  feed.setWallet(second);assert.equal(feed.positions().length,0)
+  await until(()=>feed.positions().some(p=>p.coin==='INIT')&&feed.positions().some(p=>p.coin==='xyz:ETH'))
+  assert.equal(feed.status().catalogError,false);assert.equal(feed.status().discoveryPending,true)
+  assert.ok(feed.positions().every(p=>p.account===sub))
+  defer=false;clock+=2000
+  await until(()=>!feed.status().discoveryPending&&feed.positions().some(p=>p.coin==='flx:ETH'))
+  assert.equal(calls.filter(q=>q.type==='subAccounts'&&q.user===second).length,1)
+  assert.equal(feed.positions().length,3)
+ }finally{feed.close()}
+})
+
+test('upstream venue limit preserves confirmed subaccount subscription and honors cooldown',async()=>{
+ const seen=[],subscriptions=[];let clock=Date.now(),limited=true
+ const feed=createAccountFeed({now:()=>clock,pollMs:20,eventFactory:()=>({setAddresses:a=>subscriptions.push([...a]),healthy:()=>false}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);seen.push(q)
+  if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'sub1'}])
+  if(q.type==='perpDexs')return limited?new Response('',{status:429,headers:{'Retry-After':'1'}}):Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState')return Response.json({...perp,assetPositions:q.user===sub&&!q.dex?perp.assetPositions:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userAbstraction')return Response.json('default')
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.status().catalogError)
+  assert.deepEqual(subscriptions.at(-1),[master,sub]);assert.equal(feed.status().discoveryPending,true)
+  await wait(80);assert.equal(seen.length,2)
+  limited=false;clock+=2000
+  await until(()=>feed.status().ready===2&&!feed.status().discoveryPending)
+  assert.equal(feed.status().catalogError,false);assert.equal(feed.positions()[0].account,sub)
+  assert.equal(seen.filter(q=>q.type==='subAccounts').length,1)
+ }finally{feed.close()}
+})
