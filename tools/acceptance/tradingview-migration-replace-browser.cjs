@@ -16,6 +16,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  let browser
  async function configure(p){
   p.setDefaultTimeout(30000)
+  // Exercise the generated production entry bundle; the local account server normally rewrites it to source mode.
+  await p.route(origin+'/',async r=>{const response=await r.fetch();const body=(await response.text()).replace('src="/app.js?v=workspace-source"','src="/workspace.bundle.js"');await r.fulfill({response,body})})
+  await p.route('**/vendor/klinecharts.min.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text())+'\n;(()=>{const lib=window.klinecharts;window.__actualCharts=new WeakMap();window.klinecharts={...lib,init(...args){const result=lib.init(...args);window.__actualCharts.set(args[0],result);return result}}})();'})})
+  p.on('response',r=>{if(r.status()>=400&&r.request().resourceType()==='script')console.log('script HTTP',r.status(),r.url())});p.on('console',m=>{if(m.type()==='error'&&/module|script|MIME/.test(m.text()))console.log('console',m.text())})
   await p.addInitScript(()=>{localStorage.setItem('charts.locale.v1','zh-Hans');localStorage.setItem('charts.indicator-usage.test','1');localStorage.setItem('charts.symbol-sync-opt-in.v1','1')})
   await p.route('https://api.hyperliquid.xyz/info',r=>{const q=r.request().postDataJSON();if(q.type==='perpDexs')return r.fulfill({json:[null]});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe:markets.map(name=>({name,szDecimals:5}))},markets.map(()=>({dayNtlVlm:'100',markPx:'100'}))]});if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[],universe:[]},[]]});if(q.type==='meta')return r.fulfill({json:{universe:markets.map(name=>({name,szDecimals:5}))}});if(q.type==='candleSnapshot'){const {startTime,endTime,interval,coin}=q.req,step=({'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000})[interval]??3600000,n=Math.min(2000,Math.floor((endTime-startTime+1)/step));return r.fulfill({json:Array.from({length:n},(_,i)=>({s:coin,i:interval,t:startTime+i*step,T:startTime+(i+1)*step-1,o:String(100+i/10),h:String(101+i/10),l:String(99+i/10),c:String(100.5+i/10),v:'10',n:1}))})}return r.fulfill({json:[]})})
   await p.route('https://data-api.binance.vision/**',r=>r.fulfill({json:{symbols:[]}}));await p.route('https://fapi.binance.com/**',r=>r.fulfill({json:{symbols:[]}}))
@@ -33,15 +37,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.waitForFunction(()=>['BTC','ETH','SOL','HYPE'].every((c,i)=>JSON.parse(document.querySelectorAll('#charts .pane')[i]?.dataset.pineRendered||'[]').includes('Imported '+c)),null,{timeout:60000})
   const w=await read(p);assert.equal(w.layout,4);assert.equal(w.theme,'light');assert.deepEqual(w.watch,markets);assert.deepEqual(w.layoutGeometry,pack.geometry);assert.deepEqual(w.panes.map(x=>x.period),pack.panes.map(x=>x.period));assert.deepEqual(w.panes.map(x=>x.chart.type),pack.panes.map(x=>x.chart.type));assert.deepEqual(w.panes.map(x=>x.indicators[0].calcParams),[[10],[11],[12],[13]]);assert.equal(w.panes.reduce((n,x)=>n+Object.values(x.drawingsByMarket).flat().length,0),5);assert.equal(w.panes.reduce((n,x)=>n+x.pine.length,0),4);assert.deepEqual(w.savedLayouts,[]);assert.deepEqual(w.indicatorFavorites,['EMA']);assert.equal(w.chartTemplates[0].name,'Imported style');assert.equal(w.indicatorTemplates[0].name,'Imported EMA')
   const chartState=await p.evaluate(()=>[...document.querySelectorAll('#charts .pane')].map((el,i)=>{
-   const ch=klinecharts.init(el.querySelector('.canvas')),ind=[...ch.getIndicatorByPaneId().values()].flatMap(x=>[...x.values()])
+   const ch=window.__actualCharts.get(el.querySelector('.canvas')),ind=[...ch.getIndicatorByPaneId().values()].flatMap(x=>[...x.values()])
    return {count:ch.getDataList().length,drawing:!!ch.getOverlayById('migration-'+i),trend:i===0?!!ch.getOverlayById('m6-trend'):true,params:ind.map(x=>x.calcParams),groups:el.querySelector('.pane-group')?.value}
   }))
-  for(const [i,c] of chartState.entries()){assert.ok(c.count>0);assert.ok(c.drawing&&c.trend,JSON.stringify(c));assert.ok(c.params.some(x=>JSON.stringify(x)===JSON.stringify([10+i])),JSON.stringify(c));assert.equal(c.groups,i<2?'A':'none');assert.match(w.panes[i].pine[0].source,new RegExp('input.int\\('+(5+i)+','))}
+  for(const [i,c] of chartState.entries()){assert.ok(c.count>0,JSON.stringify(c));assert.ok(c.drawing&&c.trend,JSON.stringify(c));assert.ok(c.params.some(x=>JSON.stringify(x)===JSON.stringify([10+i])),JSON.stringify(c));assert.equal(c.groups,i<2?'A':'none');assert.match(w.panes[i].pine[0].source,new RegExp('input.int\\('+(5+i)+','))}
   return w
  }
  try{
   browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
-  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}].filter(v=>!process.env.MIGRATION_VIEWPORT||v.width===Number(process.env.MIGRATION_VIEWPORT))){
    const ctx=await browser.newContext({viewport,isMobile:viewport.width<760,hasTouch:viewport.width<760}),p=await ctx.newPage(),errors=[]
    const telemetry=[];p.on('response',r=>{if(r.url().endsWith('/account/api/indicator-usage')&&r.request().method()==='POST'){const b=r.request().postDataJSON();telemetry.push({status:r.status(),events:b.events.filter(e=>e.kind==='migration')})}});p.on('pageerror',e=>{errors.push(e.message);console.log('pageerror',e.message)});await configure(p)
    await p.goto(origin+'/',{waitUntil:'domcontentloaded'});if(!await p.locator('#tv-migration-nav').isVisible())await p.locator('#mobile-workspace-nav summary').click();await p.waitForFunction(()=>typeof document.querySelector('#tv-migration-nav')?.onclick==='function',{},{timeout:60000});await p.locator('#tv-migration-nav').click()
@@ -94,10 +98,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
      await p.waitForFunction(n=>document.querySelector('#dialog .tv-migration')?.querySelectorAll('fieldset').length===n&&[...document.querySelectorAll('#dialog button')].some(b=>b.textContent==='完成迁移'&&!b.disabled),count)
      await d.getByRole('button',{name:'完成迁移',exact:true}).click()
      const confirm=p.locator('.tv-migration-confirm');await confirm.getByRole('button',{name:'确认并开始迁移'}).click();await d.waitFor({state:'hidden',timeout:60000})
-     await p.waitForFunction(n=>document.querySelectorAll('#charts .pane').length===n&&[...document.querySelectorAll('#charts .pane')].every(el=>klinecharts.init(el.querySelector('.canvas')).getDataList().length>0),count,{timeout:90000})
+     await p.waitForFunction(n=>document.querySelectorAll('#charts .pane').length===n&&[...document.querySelectorAll('#charts .pane')].every(el=>window.__actualCharts.get(el.querySelector('.canvas')).getDataList().length>0),count,{timeout:90000})
      await p.locator('#migration-completion').waitFor({timeout:90000});const w=await read(p);assert.equal(w.layout,count);assert.deepEqual(w.panes.map(x=>x.period),data.panes.map(x=>x.period));assert.equal((await cloud(ctx,owner)).workspace.layout,count)
      await p.waitForFunction(()=>Object.keys(localStorage).filter(k=>k.startsWith('charts.tradingview.migration.v1:')).some(k=>{const d=JSON.parse(localStorage.getItem(k));return d?.report?.restoreStatus==='full'&&!d.pendingRender}))
-     await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(n=>document.querySelectorAll('#charts .pane').length===n&&[...document.querySelectorAll('#charts .pane')].every(el=>klinecharts.init(el.querySelector('.canvas')).getDataList().length>0),count,{timeout:90000})
+     await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(n=>document.querySelectorAll('#charts .pane').length===n&&[...document.querySelectorAll('#charts .pane')].every(el=>window.__actualCharts.get(el.querySelector('.canvas')).getDataList().length>0),count,{timeout:90000})
      console.log('PASS M6',count,'windows with actual candles and reload')
     }
    }
