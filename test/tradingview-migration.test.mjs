@@ -142,3 +142,27 @@ test('M7 MACD, compound, drawing and watchlist migration preserve conditions and
  assert.throws(()=>migrationScanner({name:'Too many',coins:Array.from({length:17},(_,i)=>'T'+i),expression:price}))
  assert.throws(()=>migrationAlert({coins:['BTC','ETH'],kind:'drawing',period:'1h',op:'crossUp',drawing:undefined}))
 })
+
+
+test('market recovery normalizes exact syntax, offers explicit replacements, and rejects unverified choices',async()=>{
+ const {migrationTokens,migrationCandidates,migrationMarketError,migrationPackagePane}=await import('../public/migrate/core.mjs')
+ const c=[...catalog,{coin:'xyz:NVDA',names:['NVIDIA']}]
+ assert.deepEqual(migrationTokens('\uFEFF### Crypto\n symbol , '),[])
+ const r=previewTradingViewWatchlist('binance:btcusdt, HYPERLIQUID:ETHUSDC,HYPERLIQUID:XYZ:NVDAUSD.P,COINBASE:BTCUSD,BTC',c)
+ assert.deepEqual(r.mapped.map(x=>x.coin),['BINANCE:SPOT:BTCUSDT','@12','xyz:NVDA'])
+ assert.equal(r.unsupported.length,2)
+ assert.ok(migrationCandidates('COINBASE:BTCUSD',c).includes('BTC'))
+ assert.ok(!migrationCandidates('BYBIT:BTCUSDT.P',c).includes('BINANCE:SPOT:BTCUSDT'))
+ assert.ok(migrationCandidates('NASDAQ:NVDA',c).includes('xyz:NVDA'))
+ assert.equal(previewTradingViewWatchlist('COINBASE:BTCUSD',c).mapped.length,0)
+ const selected=previewTradingViewWatchlist('COINBASE:BTCUSD',c,{'COINBASE:BTCUSD':'BTC'})
+ assert.deepEqual(selected.substitutions,[{input:'COINBASE:BTCUSD',coin:'BTC'}])
+ assert.equal(previewTradingViewWatchlist('COINBASE:BTCUSD',c,{'COINBASE:BTCUSD':'FAKE'}).mapped.length,0)
+ assert.equal(migrationPackagePane({symbol:'COINBASE:BTCUSD',period:'1h'},c,{'COINBASE:BTCUSD':'BTC'}).coin,'BTC')
+ assert.equal(migrationMarketError('COINBASE:BTCUSD',c,['Binance Spot']),'catalog_unavailable')
+ assert.equal(migrationMarketError('COINBASE:BTCUSD',c),'ambiguous_market')
+ assert.equal(migrationMarketError('OANDA:EURUSD',c),'provider_setup_required')
+ assert.equal(migrationMarketError('BINANCE:UNLISTEDUSDT',c),'missing_market')
+ assert.equal(migrationMarketError('invalid ? symbol',c),'invalid_symbol')
+ assert.equal(migrationMarketError('NYSE:UNKNOWN',c),'provider_setup_required')
+})

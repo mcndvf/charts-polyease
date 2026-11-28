@@ -6,39 +6,68 @@ import {validPineSetting} from '../workspace-pine.mjs'
 import {indicatorParams} from '../indicators.mjs'
 import {LAYOUT_COUNTS,defaultGeometry,allowedShape,validGeometry,validGroupSettings} from '../multilayout.mjs'
 export const migrationDraftKey='charts.tradingview.migration.v1'
-export function previewTradingViewWatchlist(raw,catalog){
- if(typeof raw!=='string'||new TextEncoder().encode(raw).length>65536||!Array.isArray(catalog))throw Error('invalid_watchlist')
- const entries=catalog.filter(x=>x&&typeof x.coin==='string'),byCoin=new Map(entries.map(x=>[x.coin,x]))
+// Normalize syntax only; never infer a replacement venue or product.
+export function migrationTokens(raw){
+ if(typeof raw!=='string'||new TextEncoder().encode(raw).length>65536)throw Error('invalid_watchlist')
  const tokens=raw.replace(/^\uFEFF/,'').split(/[\r\n,;]+/).map(s=>s.trim().replace(/^"([^"]*)"$/,'$1').trim()).filter(s=>s&&!/^###/.test(s)&&!/^(symbol|ticker|market)$/i.test(s))
  if(tokens.length>1000)throw Error('watchlist_too_large')
- const mapped=[],unsupported=[],duplicates=[],seen=new Set()
+ return tokens
+}
+const upper=s=>String(s).toUpperCase()
+const compact=s=>upper(s).replace(/[\/_-]/g,'')
+function exactMarket(input,entries){
+ const u=upper(input),matches=entries.filter(e=>upper(market(e.coin).id)===u)
+ if(matches.length===1)return matches[0].coin
+ if(matches.length>1)return null
+ const hl=/^HYPERLIQUID:([A-Z0-9._-]+(?::[A-Z0-9._-]+)?)USD\.P$/.exec(u)
+ if(hl){const m=entries.filter(e=>!isSpotMarket(e.coin)&&!binanceMarket(e.coin)&&upper(e.coin)===hl[1]);if(m.length===1)return m[0].coin}
+ const bn=/^BINANCE:([\p{L}\p{N}]{2,30})(\.P)?$/u.exec(u)
+ if(bn){const m=entries.filter(e=>upper(e.coin)==='BINANCE:'+(bn[2]?'USDM':'SPOT')+':'+bn[1]);if(m.length===1)return m[0].coin}
+ const old=/^BINANCE:([\p{L}\p{N}]{1,26}(?:USDT|USDC|BUSD))PERP$/u.exec(u)
+ if(old){const m=entries.filter(e=>upper(e.coin)==='BINANCE:USDM:'+old[1]);if(m.length===1)return m[0].coin}
+ if(u.startsWith('HYPERLIQUID:')&&!u.endsWith('.P')){
+  const pair=compact(u.slice(12)),m=entries.filter(e=>isSpotMarket(e.coin)&&e.pair&&compact(e.pair)===pair)
+  if(m.length===1)return m[0].coin
+ }
+ return null
+}
+export function migrationCandidates(input,catalog){
+ const u=upper(input),tail=u.split(':').at(-1),perp=/(?:\.P|PERP)$/.test(tail),ticker=tail.replace(/(?:\.P|PERP)$/,'')
+ const bare=ticker.replace(/(?:USDT|USDC|BUSD|USD)$/,'')||ticker
+ const stock=/^(?:NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|IEX|SIP|ALPACA):/.test(u),fx=/^OANDA:/.test(u)
+ if(!/^[\p{L}\p{N}._/-]{1,40}$/u.test(ticker))return []
+ return catalog.filter(e=>{
+  if(!e||typeof e.coin!=='string')return false
+  const bin=binanceMarket(e.coin),spot=isSpotMarket(e.coin)||bin&&e.coin.startsWith('BINANCE:SPOT:'),name=upper(e.coin.split(':').at(-1)),pair=compact(e.pair??'')
+  if(perp&&spot)return false
+  if(stock||fx)return !spot&&!bin&&e.coin.includes(':')&&(name===ticker||[...(e.names??[])].some(n=>compact(n)===compact(ticker)))
+  return name===ticker||name===bare||pair===compact(ticker)||bin&&[bare+'USDT',bare+'USDC',bare+'USD'].includes(name)
+ }).map(e=>e.coin).filter((c,i,a)=>a.indexOf(c)===i).slice(0,20)
+}
+export function migrationProvider(input){
+ const u=upper(input)
+ return /^OANDA:/.test(u)?'oanda':/^(?:NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|IEX|SIP|ALPACA):/.test(u)?'alpaca':null
+}
+export function migrationMarketError(input,catalog,failed=[]){
+ if(failed.length)return 'catalog_unavailable'
+ if(!/^[\p{L}\p{N}:._/-]+$/u.test(input))return 'invalid_symbol'
+ if(migrationProvider(input))return 'provider_setup_required'
+ if(migrationCandidates(input,catalog).length)return 'ambiguous_market'
+ return /^(?:BINANCE|HYPERLIQUID):/i.test(input)?'missing_market':'unsupported_market'
+}
+export function previewTradingViewWatchlist(raw,catalog,selections={}){
+ if(!Array.isArray(catalog))throw Error('invalid_watchlist')
+ const entries=catalog.filter(x=>x&&typeof x.coin==='string'),tokens=migrationTokens(raw)
+ const mapped=[],unsupported=[],duplicates=[],substitutions=[],seen=new Set()
  for(const input of tokens){
-  let candidate
-  if(/^HYPERLIQUID:PERP:.+:USD:TRADE$/.test(input)||/^HYPERLIQUID:SPOT:.+:TRADE$/.test(input)||/^BINANCE:(?:SPOT|PERP):.+:TRADE$/.test(input)){
-   const matches=entries.filter(e=>market(e.coin).id===input)
-   if(matches.length===1)candidate=matches[0].coin
-  }else{
-   const hl=/^HYPERLIQUID:([A-Za-z0-9._-]+)USD\.P$/.exec(input)
-   const bn=/^BINANCE:([\p{L}\p{N}]{2,30})(\.P)?$/u.exec(input)
-   if(hl&&byCoin.has(hl[1])&&!isSpotMarket(hl[1])&&!binanceMarket(hl[1])&&!hl[1].includes(':'))candidate=hl[1]
-   if(bn){const coin='BINANCE:'+(bn[2]?'USDM':'SPOT')+':'+bn[1];if(byCoin.has(coin))candidate=coin}
-   // Historical TradingView USD-M perpetual tickers used PERP rather than .P.
-   // Preserve any exact spot ticker first; require the same active USD-M listing.
-   const oldPerp=/^BINANCE:([\p{L}\p{N}]{1,26}(?:USDT|USDC|BUSD))PERP$/u.exec(input)
-   if(!candidate&&oldPerp){const coin='BINANCE:USDM:'+oldPerp[1];if(byCoin.has(coin))candidate=coin}
-
-   // Explicit HL spot pair, with a unique listed identity. Never strip venue.
-   if(!candidate&&input.startsWith('HYPERLIQUID:')&&!input.endsWith('.P')){
-    const pair=input.slice('HYPERLIQUID:'.length)
-    const matches=entries.filter(e=>isSpotMarket(e.coin)&&e.pair===pair)
-    if(matches.length===1)candidate=matches[0].coin
-   }
-  }
+  const exact=exactMarket(input,entries),chosen=Object.hasOwn(selections,input)?selections[input]:null
+  const candidate=exact??(typeof chosen==='string'&&entries.some(e=>e.coin===chosen)?chosen:null)
   if(!candidate){unsupported.push({input,reason:'unverified_identity'});continue}
+  if(!exact)substitutions.push({input,coin:candidate})
   if(seen.has(candidate)){duplicates.push({input,coin:candidate});continue}
   seen.add(candidate);mapped.push({input,coin:candidate})
  }
- return {mapped,unsupported,duplicates}
+ return {mapped,unsupported,duplicates,substitutions}
 }
 export function migrationCore({watch,panes,theme='dark',shape='grid',sync={},geometry,syncGroups}){
  if(!Array.isArray(watch)||!watch.length||!Array.isArray(panes)||!LAYOUT_COUNTS.includes(panes.length)||!allowedShape(panes.length,shape))throw Error('invalid_migration_layout')
@@ -74,8 +103,8 @@ export function readMigrationPackage(text){
  for(const k of ['chartTemplates','indicatorTemplates','indicatorFavorites'])if(p[k]!==undefined&&!Array.isArray(p[k]))throw Error('invalid_migration_package')
  return p
 }
-export function migrationPackagePane(p,catalog){
- const match=previewTradingViewWatchlist(p.symbol,catalog).mapped[0]
+export function migrationPackagePane(p,catalog,selections={}){
+ const match=previewTradingViewWatchlist(p.symbol,catalog,selections).mapped[0]
  if(!match||!Object.hasOwn(intervals,p.period)||p.chart&&!validChartSpec(p.chart)||p.drawings&&!validFrozenDrawingList(p.drawings)||!['none','A','B','C','D'].includes(p.syncGroup??'none'))throw Error('invalid_migration_pane')
  return {coin:match.coin,period:p.period,type:chartSpec(p.chart).type,chart:chartSpec(p.chart),syncGroup:p.syncGroup??'none',drawingsByMarket:{[market(match.coin).id]:structuredClone(p.drawings??[])},indicators:[]}
 }

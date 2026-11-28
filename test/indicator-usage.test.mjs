@@ -57,3 +57,10 @@ test('workspace migration telemetry admits categorical stage events, rejects pri
  assert.equal(validUsage({...body,events:[{...base,source:'private data'}]}),false)
  for(const [error,category] of [[Object.assign(Error('private details'),{status:429}),'rate_limited'],[Error('revision_conflict'),'revision_conflict'],[Object.assign(Error('private details'),{name:'QuotaExceededError'}),'storage_failed'],[Error('private script and wallet'),'runtime']])assert.equal(migrationFailure(error),category)
 })
+
+
+test('migration recovery classifications are accepted without private inputs',()=>{
+ const base={kind:'migration',id:'preview',event:'failure',trigger:'manual',mode:'none',version:'none',count:1}
+ const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false}
+ for(const error of ['invalid_symbol','ambiguous_market','catalog_unavailable','provider_setup_required','unsupported_market','missing_market'])assert.ok(validUsage({...body,events:[{...base,error}]}),error)
+})

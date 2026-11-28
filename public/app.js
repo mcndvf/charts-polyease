@@ -2489,7 +2489,7 @@ async function openTradingViewMigration(entry='overview'){
   const cloud=await migrationAPI('migration',owner)
   if($('dialog').open)return
   migrationUsage('login_ready','success',{once:true})
-  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),capabilities:cloud,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
+  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),capabilities:cloud,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{
    if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
    const raw=await closedHistory(spec,depth,now);return normalizeHistory(raw,spec).rows
   },replaceWorkspace:async(core,alerts,enableAlerts,report)=>{

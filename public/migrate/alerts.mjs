@@ -43,8 +43,8 @@ export function migrationScanner({name,coins,expression}){
 }
 // The prepared CHATS package carries explicit markets and drawing references.
 // Never silently drop one market from a multi-market rule or substitute a venue.
-export function packageMigrationAlert(a,catalog,panes,watch){
- const resolve=s=>{const coin=previewTradingViewWatchlist(s,catalog).mapped[0]?.coin;if(!coin||!watch.includes(coin))throw Error('Unsupported monitoring market');return coin}
+export function packageMigrationAlert(a,catalog,panes,watch,selections={}){
+ const resolve=s=>{const coin=previewTradingViewWatchlist(s,catalog,selections).mapped[0]?.coin;if(!coin||!watch.includes(coin))throw Error('Unsupported monitoring market');return coin}
  const symbols=a.symbols??(a.symbol?[a.symbol]:null)
  const coins=a.scope==='watchlist'?(symbols?(()=>{throw Error('Ambiguous watchlist scope')})():watch):Array.isArray(symbols)?symbols.map(resolve):[]
  if(a.kind==='scanner')return migrationScanner({...a,coins})

@@ -1,5 +1,13 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "请先导入有效的市场代码":["Import valid market symbols first", "請先匯入有效的市場代碼"],
+ "重新加载市场目录":["Reload market catalog", "重新載入市場目錄"],
+ "选择替代市场":["Choose replacement market", "選擇替代市場"],
+ "替代市场可能使用不同交易所或产品，必须由您确认。未选择的标的将保留为未迁移。":["Replacement markets may use a different exchange or product. Confirm each choice; unselected symbols remain unmigrated.", "替代市場可能使用不同交易所或產品，必須由您確認。未選擇的標的將保留為未遷移。"],
+ "配置数据源":["Configure data source", "設定資料來源"],
+ "确认替代市场":["Confirm replacement market", "確認替代市場"],
+ "已确认替代市场":["Confirmed replacement market", "已確認替代市場"],
+
  "账户工作区已在其他设备更新。本次未替换任何设置，请重新确认迁移。":["Your account workspace changed on another device. Nothing was replaced. Confirm migration again.", "帳戶工作區已在其他裝置更新。本次未替換任何設定，請重新確認遷移。"],
  "迁移报告格式无效":["Invalid migration report", "遷移報告格式無效"],
  "工作区已保存，但恢复报告尚未同步。可重试同步报告。":["Workspace saved, but the restoration report has not synced. Retry syncing the report.", "工作區已儲存，但恢復報告尚未同步。可重試同步報告。"],
