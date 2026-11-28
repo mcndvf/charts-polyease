@@ -43,7 +43,8 @@ import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
 import {installTouchContext,installTabReorder,installPaneReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
-import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale} from "./i18n/runtime.mjs"
+import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale as siteLocale} from "./i18n/runtime.mjs"
+import {TITLES as traditionalTitles} from "./traditional/titles.mjs"
 import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
 import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
@@ -71,6 +72,7 @@ import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnap
 import {normalizeTrades} from './pro/market.mjs'
 
 initLocaleUI()
+const traditionalLink=document.querySelector('a[href="/traditional/"]');if(traditionalLink)traditionalLink.textContent=traditionalTitles[siteLocale]
 mountAssetIconToggle(document.querySelector('#template-menu .menu-content'),uiText('资产图标'))
 const uiChartLocale=configureChartLocale(klinecharts)
 const $ = id => document.getElementById(id)
