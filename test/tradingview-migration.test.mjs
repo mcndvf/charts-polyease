@@ -86,3 +86,11 @@ test('direct TradingView Pine symbol selectors map only exact verified venues',(
  assert.ok(r.source.includes('// request.security("HYPERLIQUID:BTCUSD.P","60",close)'))
  assert.ok(r.source.includes('request.security("COINBASE:BTCUSD","60",close)'))
 })
+
+test('legacy TradingView Binance PERP maps only to the exact listed perpetual',()=>{
+ const r=previewTradingViewWatchlist('BINANCE:BTCUSDTPERP,BINANCE:BTCUSDT.P,BINANCE:BTCUSDT,BINANCE:NOTLISTEDUSDTPERP,BINANCE:BTCUSDT_PREMIUM,BYBIT:BTCUSDTPERP',catalog)
+ assert.deepEqual(r.mapped.map(x=>x.coin),['BINANCE:USDM:BTCUSDT','BINANCE:SPOT:BTCUSDT'])
+ assert.equal(r.duplicates.length,1);assert.equal(r.unsupported.length,3)
+ const noFutures=previewTradingViewWatchlist('BINANCE:BTCUSDTPERP',catalog.filter(x=>x.coin!=='BINANCE:USDM:BTCUSDT'))
+ assert.equal(noFutures.mapped.length,0);assert.equal(noFutures.unsupported.length,1)
+})

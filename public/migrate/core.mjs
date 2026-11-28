@@ -22,6 +22,11 @@ export function previewTradingViewWatchlist(raw,catalog){
    const bn=/^BINANCE:([\p{L}\p{N}]{2,30})(\.P)?$/u.exec(input)
    if(hl&&byCoin.has(hl[1])&&!isSpotMarket(hl[1])&&!binanceMarket(hl[1])&&!hl[1].includes(':'))candidate=hl[1]
    if(bn){const coin='BINANCE:'+(bn[2]?'USDM':'SPOT')+':'+bn[1];if(byCoin.has(coin))candidate=coin}
+   // Historical TradingView USD-M perpetual tickers used PERP rather than .P.
+   // Preserve any exact spot ticker first; require the same active USD-M listing.
+   const oldPerp=/^BINANCE:([\p{L}\p{N}]{1,26}(?:USDT|USDC|BUSD))PERP$/u.exec(input)
+   if(!candidate&&oldPerp){const coin='BINANCE:USDM:'+oldPerp[1];if(byCoin.has(coin))candidate=coin}
+
    // Explicit HL spot pair, with a unique listed identity. Never strip venue.
    if(!candidate&&input.startsWith('HYPERLIQUID:')&&!input.endsWith('.P')){
     const pair=input.slice('HYPERLIQUID:'.length)

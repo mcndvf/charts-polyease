@@ -1782,9 +1782,13 @@ async function getHistory(spec, force = false, repair = false) {
   if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && requestCount<=(feed.requestedDepth??500) && now - feed.snapshotAt < 15_000) return feed
   if(spec.customMinutes||requestCount>500)feed.expanded=true
   const session = connection
-  feed.request = (isBinance(spec.coin)?binance.request(spec.coin,spec.period,incremental?Math.max(0,resumeStart-intervals[spec.period]):now-requestCount*intervals[spec.period],now):api({
+  // Start on the candle boundary when restoring explicit Pine history depth.
+  // An unaligned timestamp can exclude the oldest requested closed candle.
+  const interval=intervals[spec.period],anchor=spec.period==='1w'?345600000:0
+  const historyStart=incremental?Math.max(0,resumeStart-interval):spec.historyDepth>500?Math.max(0,Math.floor((now-anchor)/interval)*interval+anchor-requestCount*interval):now-requestCount*interval
+  feed.request = (isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
     type: 'candleSnapshot',
-    req: { coin: spec.coin, interval: spec.period, startTime: incremental?Math.max(0,resumeStart-intervals[spec.period]):now - requestCount * intervals[spec.period], endTime: now },
+    req: { coin: spec.coin, interval: spec.period, startTime: historyStart, endTime: now },
   },repair,false,true)).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
