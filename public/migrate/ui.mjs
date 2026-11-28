@@ -1,5 +1,5 @@
 import {historyDepths} from '../history-archive.mjs'
-import {migrationUsage} from './usage.mjs'
+import {migrationUsage,migrationFailure} from './usage.mjs'
 import {migrationDraftKey,previewTradingViewWatchlist,migrationCore,migrationIndicator,readMigrationPackage,migrationPackagePane} from './core.mjs'
 import {intervals,market,isSpotMarket} from '../market.mjs'
 import {CHART_TYPES,chartSpec} from '../chart-types.mjs'
@@ -32,7 +32,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  save.disabled=true
  const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite')
  const results=el('div'),panes=el('div'),extensions=el('div'),report=el('div');panes.className='tv-migration-panes'
- let mapped=[],catalog=[],unmappedCount=0,unmapped=[],duplicateCount=0,paneDrafts=[],ready=false,request=0,busy=false,scriptDrafts=[],alertDrafts=[],lastReport=null,pineBusy=false,failedItems=[],lastFailure=null,packageDraft=null,packageOriginal=null,packageOmissions=[],packageGeometry=null,packageGroups=null,committing=false
+ let mapped=[],catalog=[],unmappedCount=0,unmapped=[],duplicateCount=0,paneDrafts=[],ready=false,request=0,busy=false,scriptDrafts=[],alertDrafts=[],lastReport=null,pineBusy=false,failedItems=[],lastFailure=null,packageDraft=null,packageOriginal=null,packageOmissions=[],packageGeometry=null,packageGroups=null,committing=false,manualInput=false
  try{const d=JSON.parse(storage.getItem(draftKey)||'null');if(d&&(!d.owner||d.owner===identity)&&typeof d.raw==='string'&&d.raw.length<=65536){raw.value=d.raw;name.value=typeof d.name==='string'?d.name.slice(0,64):name.value;if(Number.isInteger(d.count)&&d.count>=1&&d.count<=16)count.value=String(d.count);paneDrafts=Array.isArray(d.panes)?d.panes.slice(0,16):[];shape.dataset.preferred=shapes.includes(d.shape)?d.shape:'grid';scriptDrafts=Array.isArray(d.scripts)?d.scripts.slice(0,128):[];alertDrafts=Array.isArray(d.alerts)?d.alerts.slice(0,32):[];lastReport=d.report??null;packageDraft=d.packageDraft??null;packageOriginal=d.packageOriginal??null;packageOmissions=d.packageOmissions??[];packageGeometry=d.packageGeometry??null;packageGroups=d.packageGroups??null;lastFailure=typeof d.lastFailure==='string'?d.lastFailure:null;failedItems=Array.isArray(d.failedItems)?d.failedItems:[];if(['dark','light'].includes(d.theme))themeChoice.value=d.theme;for(const [k,c] of Object.entries(syncControls))c.checked=d.sync?.[k]===true}}catch{}
  if(entry==='pine'&&!raw.value&&!paneDrafts.length&&!scriptDrafts.length&&!alertDrafts.length&&!lastReport&&currentMarket){raw.value=market(currentMarket).id;paneDrafts=[{coin:currentMarket,period:intervals[currentPeriod]?currentPeriod:'1h'}]}
  function remember(){try{storage.setItem(draftKey,JSON.stringify({owner:identity,packageDraft,packageOriginal,packageOmissions,packageGeometry,packageGroups,raw:raw.value,name:name.value,count:Number(count.value),shape:shape.value,panes:paneDrafts,theme:themeChoice.value,sync:Object.fromEntries(Object.entries(syncControls).map(([k,c])=>[k,c.checked])),scripts:scriptDrafts,alerts:alertDrafts,failedItems,report:lastReport,lastFailure}));return true}catch{status.textContent=t('无法保存到此浏览器');return false}}
@@ -51,24 +51,24 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   save.disabled=!ready||busy||pineBusy;renderExtensions()
  }
  function invalidate(){request++;ready=false;busy=false;save.disabled=!raw.value.trim();preview.disabled=false;mapped=[];results.replaceChildren();panes.replaceChildren();extensions.replaceChildren();remember()}
- useCurrent.onclick=()=>{if(currentMarket){raw.value=market(currentMarket).id;invalidate();preview.click()}};useCurrent.disabled=!currentMarket;raw.oninput=()=>{packageDraft=null;invalidate()};name.oninput=remember;count.onchange=()=>{request++;packageGeometry=null;setShapes();renderPanes();remember()};shape.onchange=()=>{packageGeometry=null;remember()};themeChoice.onchange=remember;for(const c of Object.values(syncControls))c.onchange=remember
+ useCurrent.onclick=()=>{if(currentMarket){raw.value=market(currentMarket).id;manualInput=true;invalidate();preview.click()}};useCurrent.disabled=!currentMarket;raw.oninput=()=>{packageDraft=null;manualInput=true;invalidate()};name.oninput=remember;count.onchange=()=>{request++;packageGeometry=null;setShapes();renderPanes();remember()};shape.onchange=()=>{packageGeometry=null;remember()};themeChoice.onchange=remember;for(const c of Object.values(syncControls))c.onchange=remember
  file.onchange=async()=>{const f=file.files[0];file.value='';if(!f)return;try{
    if(f.name.toLowerCase().endsWith('.json')){
     if(f.size>512*1024)throw Error('invalid_migration_package')
-    const pack=readMigrationPackage(await f.text())
+    const pack=readMigrationPackage(await f.text());manualInput=false;migrationUsage('input_package','import')
     packageDraft=pack;packageOriginal=pack;packageOmissions=[];packageGeometry=pack.geometry??null;packageGroups=pack.syncGroups??null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[]
     raw.value=[...new Set([...pack.watchlist,...pack.panes.map(p=>p.symbol),...(pack.alerts??[]).map(a=>a.symbol)])].join(',')
     if(new TextEncoder().encode(raw.value).length>65536)throw Error('invalid_migration_package')
     count.value=String(pack.panes.length);shape.dataset.preferred=pack.shape??'grid';setShapes();themeChoice.value=pack.theme
     for(const [k,c] of Object.entries(syncControls))c.checked=pack.sync?.[k]===true
     invalidate();preview.click()
-   }else{if(f.size>65536){status.textContent=t('导入文件上限为64 KB');return}packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];raw.value=await f.text();invalidate();preview.click()}
-  }catch(e){status.textContent=t('迁移文件格式无效')}}
+   }else{if(f.size>65536){status.textContent=t('导入文件上限为64 KB');migrationUsage('input_file','failure',{error:'invalid_file'});return}manualInput=false;packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];raw.value=await f.text();migrationUsage('input_watchlist','import');invalidate();preview.click()}
+  }catch(e){status.textContent=t('迁移文件格式无效');migrationUsage('input_file','failure',{error:'invalid_file'})}}
  preview.onclick=async()=>{
-  const id=++request;ready=false;busy=true;mapped=[];unmapped=[];unmappedCount=0;preview.disabled=true;save.disabled=true;results.replaceChildren();panes.replaceChildren();extensions.replaceChildren();status.textContent=t('正在验证市场目录…')
+  if(manualInput&&raw.value.trim()){migrationUsage('input_manual','import');manualInput=false}migrationUsage('preview','attempt');const id=++request;ready=false;busy=true;mapped=[];unmapped=[];unmappedCount=0;preview.disabled=true;save.disabled=true;results.replaceChildren();panes.replaceChildren();extensions.replaceChildren();status.textContent=t('正在验证市场目录…')
   try{
    catalog=await loadCatalog();if(id!==request)return
-   const r=previewTradingViewWatchlist(raw.value,catalog);mapped=r.mapped;unmapped=r.unsupported;unmappedCount=r.unsupported.length;duplicateCount=r.duplicates.length;ready=true
+   const r=previewTradingViewWatchlist(raw.value,catalog);mapped=r.mapped;unmapped=r.unsupported;unmappedCount=r.unsupported.length;duplicateCount=r.duplicates.length;ready=true;for(const x of r.unsupported)migrationUsage('market_check','failure',{error:'unsupported_market'})
    for(const [label,rows] of [['已匹配',r.mapped],['不支持',r.unsupported],['重复项',r.duplicates]]){
     const details=el('details');details.open=label==='不支持'&&rows.length>0;details.append(el('summary',t(label)+' · '+rows.length))
     const list=el('ul');for(const item of rows)list.append(el('li',item.input+(item.coin?' → '+market(item.coin).id:'')));details.append(list);results.append(details)
@@ -77,30 +77,30 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
     const pack=packageDraft;packageOmissions=[];paneDrafts=[];scriptDrafts=[];alertDrafts=[]
         for(const sourcePane of pack.panes){
      let pane
-     try{pane=migrationPackagePane(sourcePane,catalog)}catch(e){packageOmissions.push({kind:'market',label:sourcePane.symbol,error:t('图表配置无效')});continue}
+     try{pane=migrationPackagePane(sourcePane,catalog)}catch(e){packageOmissions.push({kind:'market',label:sourcePane.symbol,error:t('图表配置无效')});migrationUsage('pane_check','failure',{error:'invalid_config'});continue}
      const paneIndex=paneDrafts.length;paneDrafts.push(pane)
-     for(const ind of sourcePane.indicators??[]){try{const setting=migrationIndicator(ind.name,ind.calcParams,ind.placement,ind.color);if(ind.visible!==undefined)setting.visible=ind.visible;if(ind.source!==undefined)setting.source=ind.source;if(!validIndicatorTemplate([setting]))throw Error('Invalid indicator parameters');pane.indicators.push(setting)}catch(e){packageOmissions.push({kind:'indicator',label:String(ind.name),error:String(e.message)})}}
+     for(const ind of sourcePane.indicators??[]){try{const setting=migrationIndicator(ind.name,ind.calcParams,ind.placement,ind.color);if(ind.visible!==undefined)setting.visible=ind.visible;if(ind.source!==undefined)setting.source=ind.source;if(!validIndicatorTemplate([setting]))throw Error('Invalid indicator parameters');pane.indicators.push(setting)}catch(e){packageOmissions.push({kind:'indicator',label:String(ind.name),error:String(e.message)});migrationUsage('indicator_check','failure',{error:'invalid_config'})}}
      for(const item of sourcePane.scripts??[]){
-      if(scriptDrafts.some(x=>x.pane===paneIndex&&x.name===String(item.name??'Pine').slice(0,64))){packageOmissions.push({kind:'pine',label:String(item.name??'Pine'),error:t('重复项')});continue}
+      if(scriptDrafts.some(x=>x.pane===paneIndex&&x.name===String(item.name??'Pine').slice(0,64))){packageOmissions.push({kind:'pine',label:String(item.name??'Pine'),error:t('重复项')});migrationUsage('pine_draft','failure',{error:'invalid_config'});continue}
       const d={pane:paneIndex,name:String(item.name??'Pine').slice(0,64),original:String(item.source??''),libraries:item.libraries??[],mode:'auto',depth:item.depth??1000,placement:item.placement??'auto',...(item.tickSize?{tickSize:item.tickSize}:{}),status:'pending'}
-      status.textContent=t('Pine 隔离执行中')+' · '+d.name
+      migrationUsage('pine','attempt');status.textContent=t('Pine 隔离执行中')+' · '+d.name
       try{
        const prepared=await prepareMigrationPine({...d,catalog,tickSize:d.tickSize??catalog.find(x=>x.coin===pane.coin)?.tickSize})
        const summary=await verifyMigrationPine({setting:prepared.setting,coin:pane.coin,period:pane.period,known:new Set(catalog.map(x=>x.coin)),history,depth:d.depth})
        if(id!==request)return
-       scriptDrafts.push({...d,...prepared,status:'verified',verifiedCoin:pane.coin,verifiedPeriod:pane.period,summary})
-      }catch(e){if(id!==request)return;scriptDrafts.push({...d,status:'failed',category:e.category??migrationPineError(e),error:e.message})}
+       scriptDrafts.push({...d,...prepared,status:'verified',verifiedCoin:pane.coin,verifiedPeriod:pane.period,summary});migrationUsage('pine','success')
+      }catch(e){if(id!==request)return;scriptDrafts.push({...d,status:'failed',category:e.category??migrationPineError(e),error:e.message});migrationUsage('pine','failure',{error:e.category??migrationPineError(e)})}
      }
     }
-    if(!paneDrafts.length){ready=false;mapped=[];recordFailure(t('没有已验证的可导入市场'),'missing_market');return}
+    if(!paneDrafts.length){ready=false;mapped=[];migrationUsage('preview','failure',{error:'missing_market'});recordFailure(t('没有已验证的可导入市场'),'missing_market');return}
     count.value=String(paneDrafts.length);if(paneDrafts.length!==pack.panes.length)packageGeometry=null;setShapes()
-    for(const a of pack.alerts??[]){try{const m=previewTradingViewWatchlist(a.symbol,catalog).mapped[0];if(!m)throw Error('Unsupported market');const draft=migrationAlert({...a,coin:m.coin});if(draft.expression.op==='pineAlert'&&!capabilities.pineAlertsAvailable)throw Error('private_pine_alert_unavailable');alertDrafts.push(draft)}catch(e){packageOmissions.push({kind:'alert',label:String(a.title??a.symbol??'Alert'),error:e.message})}}
+    for(const a of pack.alerts??[]){try{const m=previewTradingViewWatchlist(a.symbol,catalog).mapped[0];if(!m)throw Error('Unsupported market');const draft=migrationAlert({...a,coin:m.coin});if(draft.expression.op==='pineAlert'&&!capabilities.pineAlertsAvailable)throw Error('private_pine_alert_unavailable');alertDrafts.push(draft)}catch(e){packageOmissions.push({kind:'alert',label:String(a.title??a.symbol??'Alert'),error:e.message});migrationUsage('alert_check','failure',{error:migrationFailure(e,'invalid_config')})}}
     packageDraft=null
    }
    status.textContent=mapped.length?t('检查完成。可直接完成迁移，或展开选项补充配置。'):t('没有已验证的可导入市场')
-   if(!mapped.length)recordFailure(t('没有已验证的可导入市场'),'missing_market')
+   if(!mapped.length){migrationUsage('preview','failure',{error:'missing_market'});recordFailure(t('没有已验证的可导入市场'),'missing_market')}else migrationUsage('preview','success')
    remember()
-  }catch(e){if(id===request)recordFailure(message(e),'data')}
+  }catch(e){if(id===request){const category=migrationFailure(e,'data');migrationUsage('preview','failure',{error:category});recordFailure(message(e),category)}}
   finally{if(id===request){busy=false;preview.disabled=false;renderPanes()}}
  }
  // All omissions are determined before saving; duplicate tickers are not failures.
@@ -128,7 +128,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  }
  async function commit(core,nextReport,alerts,enableAlerts){
   if(committing||!ready||busy||pineBusy||!mapped.length)return
-  committing=true;save.disabled=true
+  committing=true;save.disabled=true;migrationUsage('submit','attempt')
   const controls=[...root.querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled)
   for(const x of controls)x.disabled=true
   const parent=root.closest('dialog')
@@ -138,18 +138,20 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   try{
    if(!remember())throw Error('storage_failed')
    status.textContent=t('正在替换账户工作区并刷新图表…')
-   const result=await replaceWorkspace(core,alerts,enableAlerts,nextReport)
+   const result=await replaceWorkspace(core,alerts,enableAlerts,nextReport);migrationUsage('cloud_ack','success')
+   for(const omission of nextReport.omissions){const kind=['market','pine','indicator','alert','chart'].includes(omission.kind)?omission.kind:'chart';migrationUsage('omitted_'+kind,'failure',{error:kind==='market'?'unsupported_market':'invalid_config'})}
    lastReport={...nextReport,revision:result.revision,alertRules:result.rules};lastFailure=null
    ready=false;remember();renderReport()
-   migrationUsage('watchlist','import');migrationUsage('layout','save');migrationUsage('workspace','use')
+   migrationUsage('watchlist','import');migrationUsage('layout','save')
    const applied=await afterReplace(result,lastReport)
    if(applied?.length){lastReport.omissions.push(...applied);lastReport.outcome='partial';remember();renderReport()}
-   migrationUsage(lastReport.outcome==='partial'?'outcome_partial':'outcome_full','success')
-  }catch(e){recordFailure(message(e),'runtime')}
+   if(applied?.some(d=>d.kind==='workspace'))migrationUsage('restore_failed','failure',{error:applied.find(d=>d.kind==='workspace')?.category??'runtime'})
+   else {migrationUsage('workspace','use');migrationUsage(lastReport.outcome==='partial'?'restore_partial':'restore_full','success');migrationUsage(lastReport.outcome==='partial'?'outcome_partial':'outcome_full','success')}
+  }catch(e){const category=migrationFailure(e);migrationUsage('submit','failure',{error:category});recordFailure(message(e),category)}
   finally{committing=false;parent?.removeEventListener('cancel',block);for(const b of parentButtons)b.disabled=false;for(const x of controls)x.disabled=false;save.disabled=!ready}
  }
  function confirmReplacement(core,nextReport,alerts){
-  const partial=nextReport.outcome==='partial'
+  const partial=nextReport.outcome==='partial';migrationUsage(partial?'confirm_partial':'confirm_full','open')
   const dialog=el('dialog'),heading=el('h3',t(partial?'部分内容无法迁移':'确认迁移 TradingView 工作区'));dialog.className='tv-migration-confirm';heading.id='tv-partial-title';dialog.setAttribute('aria-labelledby',heading.id)
   const description=el('p',t('迁移将替换当前账户全部图表、指标、自选列表、模板、绘图、主题、联动及分析提醒设置。原设置自动备份；资产、持仓、挂单和历史成交不受影响。'));description.className='tv-migration-warning'
   const summary=el('p',t('自选列表')+' '+nextReport.watch+'/'+(nextReport.watch+nextReport.unsupported)+' · Pine '+nextReport.scripts.filter(d=>d.status==='verified'&&!d.limited).length+'/'+(nextReport.scripts.length+failedItems.filter(d=>d.kind==='pine').length)+' · '+t('指标')+' '+nextReport.indicators+' · '+t('布局')+' '+nextReport.layout+' · '+t('提醒草稿')+' '+nextReport.alerts)
@@ -184,7 +186,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    }
 
    const alerts=eligibleAlerts(core,nextReport);confirmReplacement(core,nextReport,alerts)
-  }catch(e){recordFailure(message(e),'runtime')}
+  }catch(e){const category=migrationFailure(e,'invalid_config');migrationUsage('pane_check','failure',{error:category});recordFailure(message(e),category)}
  }
  clear.onclick=()=>{if(!confirm(t('清除迁移草稿？已保存布局不会删除。')))return;raw.value='';name.value='TradingView Migration';count.value='1';paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];lastReport=null;lastFailure=null;packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;setShapes();invalidate();renderReport();try{storage.removeItem(draftKey)}catch{};status.textContent=t('迁移草稿已清除')}
  function verifiedFor(d,p){return !!p&&d.status==='verified'&&d.setting&&d.verifiedCoin===p.coin&&d.verifiedPeriod===p.period}
@@ -199,6 +201,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  }
  function keepFailure(kind,input,label,error,previous){
   const row={kind,input,label,error:String(error?.message??error)}
+  migrationUsage(({pine:'pine_draft',indicator:'indicator_check',alert:'alert_check'})[kind]??'pane_check','failure',{error:migrationFailure(error,'invalid_config')})
   previous=previous??failedItems.find(d=>d.kind===kind&&JSON.stringify(d.input)===JSON.stringify(input))
   if(previous&&failedItems.includes(previous))failedItems[failedItems.indexOf(previous)]=row
   else failedItems.push(row)

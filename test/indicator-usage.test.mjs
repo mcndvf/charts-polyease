@@ -47,3 +47,13 @@ test('migration outcome telemetry distinguishes full, partial, failure and cance
  assert.equal(validUsage({...body,events:[{...event,id:'outcome_partial',event:'failure',error:'runtime'}]}),false)
  assert.equal(validUsage({...body,events:[{...event,id:'outcome_failed',error:'none'}]}),false)
 })
+
+test('workspace migration telemetry admits categorical stage events, rejects private details and correctly classifies exceptions',async()=>{
+ const {migrationFailure}=await import('../public/migrate/usage.mjs')
+ const base={kind:'migration',id:'submit',event:'failure',trigger:'manual',error:'revision_conflict',mode:'none',version:'none',count:1}
+ const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false,events:[]}
+ for(const [id,event,error] of [['entry','open','none'],['login_gate','open','none'],['login_ready','success','none'],['input_manual','import','none'],['input_package','import','none'],['input_file','failure','invalid_file'],['market_check','failure','unsupported_market'],['preview','attempt','none'],['preview','success','none'],['confirm_partial','open','none'],['submit','failure','revision_conflict'],['cloud_ack','success','none'],['apply','success','none'],['render_pine','failure','render_missing'],['restore_full','success','none'],['restore_partial','success','none'],['restore_failed','failure','storage_failed'],['reopen','success','none']])assert.ok(validUsage({...body,events:[{...base,id,event,error}]}),id)
+ assert.equal(validUsage({...body,events:[{...base,error:'private data'}]}),false)
+ assert.equal(validUsage({...body,events:[{...base,source:'private data'}]}),false)
+ for(const [error,category] of [[Object.assign(Error('private details'),{status:429}),'rate_limited'],[Error('revision_conflict'),'revision_conflict'],[Object.assign(Error('private details'),{name:'QuotaExceededError'}),'storage_failed'],[Error('private script and wallet'),'runtime']])assert.equal(migrationFailure(error),category)
+})

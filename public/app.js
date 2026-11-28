@@ -64,6 +64,7 @@ import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './c
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
 import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList } from './workspace.mjs'
+import {migrationUsage,migrationFailure} from './migrate/usage.mjs'
 import {mountTradingViewMigration} from './migrate/ui.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
@@ -2449,8 +2450,8 @@ async function restoreMigratedWorkspace(owner){
    if($('dialog').open&&$('dialogBody').querySelector('.tv-migration'))return
    applyMigrationWorkspace(owner,{id:d.migration.id,revision:d.revision,workspace:d.workspace})
    void ensureMarketConnection()
-   notice(uiText('已恢复账户迁移后的工作区'))
-  }catch(e){if(e.status!==401&&e.status!==403)notice(uiText('账户工作区暂未恢复，请重试'),true)}
+   migrationUsage('reopen','success');notice(uiText('已恢复账户迁移后的工作区'))
+  }catch(e){if(e.status!==401&&e.status!==403){migrationUsage('reopen','failure',{error:migrationFailure(e)});notice(uiText('账户工作区暂未恢复，请重试'),true)}}
  })().finally(()=>{migrationRestoreJob=null})
  return migrationRestoreJob
 }
@@ -2473,16 +2474,17 @@ function migrationNotice(report,failures=[]){
 }
 async function openTradingViewMigration(entry='overview'){
  if($('dialog').open||migrationOpening||migrationApplying)return
- migrationOpening=true
+ migrationOpening=true;migrationUsage('entry','open',{once:true})
  for(const id of ['desktop-more-tools','template-menu','mobile-workspace-nav'])$(id).open=false
  try{
   let owner
   try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
   if(!owner?.binding){
-   const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('从 TradingView 迁移'),gate,()=>{});$('confirm').textContent=uiText('关闭');return
+   migrationUsage('login_gate','open');const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('从 TradingView 迁移'),gate,()=>{});$('confirm').textContent=uiText('关闭');return
   }
   const cloud=await migrationAPI('migration',owner)
   if($('dialog').open)return
+  migrationUsage('login_ready','success',{once:true})
   const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),capabilities:cloud,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
    if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
    const raw=await closedHistory(spec,depth,now);return normalizeHistory(raw,spec).rows
@@ -2511,7 +2513,7 @@ async function openTradingViewMigration(entry='overview'){
    const failures=[]
    try{
     const current=await migrationAPI('session');if(current.binding!==owner.binding)throw Error('session_changed')
-    applyMigrationWorkspace(owner,result)
+    applyMigrationWorkspace(owner,result);migrationUsage('apply','success')
     $('dialog').close('cancel');notice(uiText('正在替换账户工作区并刷新图表…'))
     await ensureMarketConnection()
     // Wait for actual visible candles and script outputs, not just saved settings.
@@ -2522,21 +2524,21 @@ async function openTradingViewMigration(entry='overview'){
      await new Promise(r=>setTimeout(r,250))
     }
     for(const [i,m] of mounted.entries()){
-     if(charts[i]!==m){failures.push({kind:'market',label:expected[i].coin,error:uiText('工作区已变更')});continue}
+     if(charts[i]!==m){migrationUsage('render_market','failure',{error:'workspace_changed'});failures.push({kind:'market',label:expected[i].coin,error:uiText('工作区已变更')});continue}
      const p=expected[i]
-     if(!m.chart.observed&&!m.chart.getDataList().length)failures.push({kind:'market',label:p.coin,error:m.error??uiText('历史数据不足')})
-     for(const s of p.pine??[])if(!m.pineReports?.some(r=>r.name===s.name&&(s.mode!=='indicator'||r.paneId)))failures.push({kind:'pine',label:s.name,error:m.pineErrors?.get(s.name)??uiText('待处理')})
+     if(!m.chart.observed&&!m.chart.getDataList().length){migrationUsage('render_market','failure',{error:'render_missing'});failures.push({kind:'market',label:p.coin,error:m.error??uiText('历史数据不足')})}
+     for(const s of p.pine??[])if(!m.pineReports?.some(r=>r.name===s.name&&(s.mode!=='indicator'||r.paneId))){migrationUsage('render_pine','failure',{error:'render_missing'});failures.push({kind:'pine',label:s.name,error:m.pineErrors?.get(s.name)??uiText('待处理')})}
     }
     migrationNotice(report,failures);return failures
    }catch(e){
     notice(uiText('账户工作区已同步，当前页面恢复失败，请重新加载。'),true)
-    failures.push({kind:'market',label:uiText('工作区同步'),error:e.message})
+    migrationUsage('apply','failure',{error:migrationFailure(e)});failures.push({kind:'workspace',label:uiText('工作区同步'),error:e.message,category:migrationFailure(e)})
     return failures
    }finally{migrationApplying=false}
   }})
   showDialog(uiText('从 TradingView 迁移'),root,()=>{})
   $('confirm').textContent=uiText('关闭')
- }catch(e){notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}
+ }catch(e){migrationUsage('entry','failure',{error:migrationFailure(e)});notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}
  finally{migrationOpening=false}
 }
 $('tv-migration-nav').onclick=e=>{e.preventDefault();openTradingViewMigration()}

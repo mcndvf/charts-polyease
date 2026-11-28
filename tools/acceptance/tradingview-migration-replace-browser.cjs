@@ -33,10 +33,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
    const ctx=await browser.newContext({viewport,isMobile:viewport.width<760,hasTouch:viewport.width<760}),p=await ctx.newPage(),errors=[]
-   p.on('pageerror',e=>errors.push(e.message));await configure(p)
+   const telemetry=[];p.on('response',r=>{if(r.url().endsWith('/account/api/indicator-usage')&&r.request().method()==='POST'){const b=r.request().postDataJSON();telemetry.push({status:r.status(),events:b.events.filter(e=>e.kind==='migration')})}});p.on('pageerror',e=>errors.push(e.message));await configure(p)
    await p.goto(origin+'/#tradingview-migration',{waitUntil:'domcontentloaded'})
    await p.getByText('请先登录账户，迁移完成后才能自动保存并恢复工作区。',{exact:true}).waitFor()
    assert.equal(await p.locator('#dialog .tv-migration').count(),0)
+   await p.waitForTimeout(3500);assert.ok(telemetry.some(r=>r.status===200&&r.events.some(e=>e.id==='login_gate'&&e.event==='open')),'login gate telemetry accepted before login')
    const user='migrate'+viewport.width,owner=await login(ctx,user,true)
    await ctx.request.put(origin+'/account/api/workspace',{headers:{origin,'X-Charts-Session':owner.binding},data:{revision:0,workspace:original}})
    await p.addInitScript(w=>{if(!localStorage.getItem('charts.workspace.migration.v1'))localStorage.setItem('charts-v1',JSON.stringify(w))},original)
@@ -53,7 +54,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const w=await assertRendered(p);await p.locator('#migration-completion').waitFor({timeout:60000});assert.match(await p.locator('#migration-completion').innerText(),/您的工作区已恢复/)
    const c=await cloud(ctx,owner);assert.equal(c.revision,2);assert.equal(c.workspace.layout,4);assert.deepEqual(c.workspace.watch,w.watch);assert.equal(c.workspace.panes[2].pine[0].runOnOpen,true)
    const rules=await cloud(ctx,owner,'v3-rules');assert.equal(rules.rules.length,1);assert.equal(rules.rules[0].enabled,0);assert.deepEqual(rules.rules[0].coins,['BTC'])
-   await p.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(p)
+   await p.waitForTimeout(3500);const es=telemetry.flatMap(r=>r.events);assert.ok(telemetry.every(r=>r.status===200),JSON.stringify(telemetry));for(const [id,event] of [['entry','open'],['login_gate','open'],['login_ready','success'],['input_package','import'],['preview','success'],['market_check','failure'],['confirm_partial','open'],['outcome_cancelled','save'],['confirm_full','open'],['submit','attempt'],['cloud_ack','success'],['apply','success'],['restore_full','success']])assert.ok(es.some(e=>e.id===id&&e.event===event),id+':'+event);assert.equal(es.filter(e=>e.id==='pine'&&e.event==='success').reduce((n,e)=>n+e.count,0),8);console.log('PASS',viewport.width,'actual migration telemetry accepted');await p.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(p)
    assert.deepEqual(errors,[]);console.log('PASS',viewport.width,'login gate, cancel, 4 panes, watchlist, colors, drawings, Pine, templates, alert, cloud, reload')
    // Fresh browser context with no local workspace or migration marker, same cloud account.
    const fresh=await browser.newContext({viewport}),owner2=await login(fresh,user),q=await fresh.newPage();await configure(q);await q.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(q);assert.equal((await cloud(fresh,owner2)).revision,2);console.log('PASS',viewport.width,'fresh device automatic recovery');await fresh.close();await ctx.close()
