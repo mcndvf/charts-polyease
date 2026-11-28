@@ -70,7 +70,7 @@ export const migrationPackageFormat='charts-tradingview-migration.v1'
 export function readMigrationPackage(text){
  const p=JSON.parse(text)
  if(p?.format!==migrationPackageFormat||!Array.isArray(p.watchlist)||!p.watchlist.every(x=>typeof x==='string')||!Array.isArray(p.panes)||!LAYOUT_COUNTS.includes(p.panes.length)||!['dark','light'].includes(p.theme)||!allowedShape(p.panes.length,p.shape??'grid')||p.geometry&&!validGeometry(p.panes.length,p.geometry)||p.syncGroups&&!validGroupSettings(p.syncGroups))throw Error('invalid_migration_package')
- if(p.watchlist.length>1000||!p.panes.every(x=>x&&typeof x.symbol==='string'&&typeof x.period==='string'&&Array.isArray(x.indicators??[])&&Array.isArray(x.scripts??[])&&(x.scripts??[]).length<=8&&(x.indicators??[]).length<=39&&Array.isArray(x.drawings??[]))||!Array.isArray(p.alerts??[])||(p.alerts??[]).length>20)throw Error('invalid_migration_package')
+ if(p.watchlist.length>1000||!p.panes.every(x=>x&&typeof x.symbol==='string'&&typeof x.period==='string'&&Array.isArray(x.indicators??[])&&Array.isArray(x.scripts??[])&&(x.scripts??[]).length<=8&&(x.indicators??[]).length<=39&&Array.isArray(x.drawings??[]))||!Array.isArray(p.alerts??[])||(p.alerts??[]).filter(a=>a?.kind!=='scanner').length>20||(p.alerts??[]).filter(a=>a?.kind==='scanner').length>30)throw Error('invalid_migration_package')
  for(const k of ['chartTemplates','indicatorTemplates','indicatorFavorites'])if(p[k]!==undefined&&!Array.isArray(p[k]))throw Error('invalid_migration_package')
  return p
 }

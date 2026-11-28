@@ -1,3 +1,4 @@
+import {applyMigrationInputs} from './pine-inputs.mjs'
 import {dependencyError} from '../pine/dependency-errors.mjs'
 import {historyDepths} from '../history-archive.mjs'
 // Actual history verification, isolated from the active chart and its stored settings.
@@ -38,9 +39,9 @@ export function migrateDirectSymbolSelectors(source,catalog=[]){
  for(const x of [...mappings].reverse())result=result.slice(0,x.start)+JSON.stringify(x.target)+result.slice(x.end)
  return {source:result,mappings:mappings.map(({input,target})=>({input,target}))}
 }
-export async function prepareMigrationPine({name,original,libraries=[],tickSize,placement,mode,depth=1000,catalog=[]},probe=probePineCompatibility){
+export async function prepareMigrationPine({name,original,libraries=[],tickSize,placement,mode,depth=1000,catalog=[],inputValues},probe=probePineCompatibility){
  if(typeof original!=='string'||original.length>65536||!original.trim())throw Error('Invalid Pine source size')
- const legacy=convertLegacyPine(original),resolved=migrateDirectSymbolSelectors(legacy?.source??original,catalog),source=resolved.source
+ const legacy=convertLegacyPine(original),bound=applyMigrationInputs(legacy?.source??original,inputValues),resolved=migrateDirectSymbolSelectors(bound.source,catalog),source=resolved.source
  if(source.length>65536)throw Error('Invalid Pine source size')
  const inferred=suggestPineMode(source)
  const p=pineSourceProblem(source,source.length>16384?'resin-history':inferred)
@@ -52,7 +53,7 @@ export async function prepareMigrationPine({name,original,libraries=[],tickSize,
  // Default to separate unless overlay=true was explicitly declared.
  const setting={name:name.trim(),source,mode:selected,placement:placement==='main'||placement==='separate'?placement:/\boverlay\s*=\s*true\b/.test(source)?'main':'separate',input:'raw',historyDepth:depth,...(selected==='indicator'?{auto:true}:{}),...(libraries.length?{libraries}:{}),...(tickSize!==undefined?{tickSize}:{})}
  if(!validPineSetting(setting))throw Error('Invalid Pine parameters')
- return {setting,convertedFrom:legacy?.from??null,declaration:pineDeclaration(source),marketMappings:resolved.mappings}
+ return {setting,convertedFrom:legacy?.from??null,declaration:pineDeclaration(source),marketMappings:resolved.mappings,appliedInputs:bound.applied}
 }
 export async function verifyMigrationPine({setting,coin,period,known,history,depth=2000,now=Date.now(),execute=executeWorkspacePine}){
  if(!historyDepths.includes(depth))throw Error('Invalid dataset capacity')

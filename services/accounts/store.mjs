@@ -84,7 +84,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
     v3Alerts,
     migration(account){
       const row=getWorkspace.get(account)
-      const last=latestMigration.get(account);return {revision:row?.revision??0,workspace:row?JSON.parse(row.json):null,migration:last?{id:last.id,revision:last.revision,rules:JSON.parse(last.result).rules,report:reportFor(account,last)}:null}
+      const last=latestMigration.get(account);return {revision:row?.revision??0,workspace:row?JSON.parse(row.json):null,migration:last?{id:last.id,revision:last.revision,rules:JSON.parse(last.result).rules,lists:JSON.parse(last.result).lists??[],report:reportFor(account,last)}:null}
     },
     finishMigrationReport(account,body){
       const last=latestMigration.get(account),current=getWorkspace.get(account)
@@ -117,17 +117,18 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
         for(const r of oldReference)referenceAlerts.cancel(account,r.id)
         const rules=[]
         for(const alert of body.alerts){
-          const r=v3Alerts.add(account,{rule:{evaluationMode:'confirmed',expression:alert.expression},coins:[alert.coin],policy:alert.policy},now)
+          const coins=alert.coins??[alert.coin];const r=v3Alerts.add(account,{rule:{evaluationMode:'confirmed',expression:alert.expression},coins,policy:alert.policy},now)
           if(body.enableAlerts){
             if(!options.monitoringAvailable)throw Error('crypto_monitoring_disabled')
-            if(options.spotUnavailable&&options.isSpotMarket(alert.coin))throw Error('spot_monitoring_source_unavailable')
+            if(options.spotUnavailable&&coins.some(options.isSpotMarket))throw Error('spot_monitoring_source_unavailable')
             v3Alerts.setEnabled(account,r.id,true,now);r.enabled=1
           }
-          rules.push({id:r.id,coin:alert.coin,enabled:!!r.enabled})
+          rules.push({id:r.id,...(coins.length===1?{coin:coins[0]}:{coins}),enabled:!!r.enabled})
         }
+        const lists=(body.scanners??[]).map(a=>({...v3Alerts.saveList(account,{revision:0,name:a.name,expression:a.expression,universe:{mode:'explicit',coins:a.coins}},now),name:a.name,coins:a.coins}))
         const saved=revision===0?createWorkspace.run(account,json):updateWorkspace.run(json,account,revision)
         if(saved.changes!==1)throw Error('revision_conflict')
-        const result={id:body.id,revision:revision+1,workspace:next,rules}
+        const result={id:body.id,revision:revision+1,workspace:next,rules,...(body.scanners?{lists}:{})}
         db.prepare('INSERT INTO workspace_migrations VALUES(?,?,?,?,?,?,?)').run(account,body.id,result.revision,digest,now,backup,JSON.stringify(result))
         if(body.report)db.prepare('INSERT INTO workspace_migration_reports(owner,id,plan,restoration) VALUES(?,?,?,NULL)').run(account,body.id,JSON.stringify(body.report))
         db.exec('COMMIT');return result

@@ -17,7 +17,8 @@ import { createServer as httpsServer } from 'node:https'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { isIP } from 'node:net'
-import {isSpotMarket} from '../../public/market.mjs'
+import {isSpotMarket,binanceMarket} from '../../public/market.mjs'
+import {validateExpression,requiresPerpetual} from '../../public/v3/rules.mjs'
 import { workspaceJSON, workspaceLimit } from '../../public/workspace.mjs'
 import {validMigrationPlan,validMigrationIssues} from './migration-report.mjs'
 import { openStore } from './store.mjs'
@@ -333,12 +334,19 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if(route==='migration'){
       if(req.method==='GET')return respond(res,200,{...store.migration(account.id),monitoringAvailable:v3Enabled,pineAlertsAvailable:realtimeAvailable,spotMonitoringAvailable:!(localCacheDatabase||marketFetcher)})
       const body=await readJSON(req,270*1024)
-      if((!keys(body,['id','revision','workspace','alerts','enableAlerts'])&&!keys(body,['id','revision','workspace','alerts','enableAlerts','report']))||typeof body.id!=='string'||!/^[a-f0-9-]{36}$/.test(body.id)||!Number.isSafeInteger(body.revision)||body.revision<0||body.revision===Number.MAX_SAFE_INTEGER||typeof body.enableAlerts!=='boolean'||!Array.isArray(body.alerts)||body.alerts.length>20)return failure(res,400,'invalid_migration')
+      if((!keys(body,['id','revision','workspace','alerts','enableAlerts'])&&!keys(body,['id','revision','workspace','alerts','enableAlerts','report'])&&!keys(body,['id','revision','workspace','alerts','enableAlerts','scanners'])&&!keys(body,['id','revision','workspace','alerts','enableAlerts','report','scanners']))||typeof body.id!=='string'||!/^[a-f0-9-]{36}$/.test(body.id)||!Number.isSafeInteger(body.revision)||body.revision<0||body.revision===Number.MAX_SAFE_INTEGER||typeof body.enableAlerts!=='boolean'||!Array.isArray(body.alerts)||body.alerts.length>20||body.scanners!==undefined&&(!Array.isArray(body.scanners)||body.scanners.length>30))return failure(res,400,'invalid_migration')
       try{
         workspaceJSON(body.workspace)
         if(Object.hasOwn(body,'report')&&!validMigrationPlan(body.report))return failure(res,400,'invalid_migration_report')
         // Only explicit, validated migration alert drafts are allowed; never accept trade actions.
-        for(const a of body.alerts)if(!keys(a,['coin','expression','policy'])||typeof a.coin!=='string'||!body.workspace.watch.includes(a.coin)||!a.policy||a.policy.mode!=='once-per-bar'||a.policy.expiresAt!==null)throw Error('invalid_migration_alert')
+        const validMarkets=(coins,max)=>Array.isArray(coins)&&coins.length>0&&coins.length<=max&&new Set(coins).size===coins.length&&coins.every(c=>typeof c==='string'&&!binanceMarket(c)&&(isSpotMarket(c)||/^[A-Za-z0-9._:-]{1,30}$/.test(c))&&body.workspace.watch.includes(c))
+        for(const a of body.alerts)if((!keys(a,['coin','expression','policy'])&&!keys(a,['coins','expression','policy']))||!validMarkets(a.coins??[a.coin],4)||!a.policy||a.policy.mode!=='once-per-bar'||a.policy.expiresAt!==null)throw Error('invalid_migration_alert')
+        for(const a of body.scanners??[]){
+          if(!keys(a,['name','coins','expression'])||!validMarkets(a.coins,16))throw Error('invalid_migration_scanner')
+          validateExpression(a.expression,{localContext:false})
+          if(a.coins.some(isSpotMarket)&&requiresPerpetual(a.expression))throw Error('derivatives_not_applicable_to_spot')
+        }
+
         if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
         const result=store.replaceMigration(account.id,body,now(),{monitoringAvailable:v3Enabled,spotUnavailable:!!(localCacheDatabase||marketFetcher),isSpotMarket})
         if(Object.hasOwn(result,'currentRevision'))return respond(res,409,{error:'revision_conflict',...result})

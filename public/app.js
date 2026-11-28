@@ -2501,14 +2501,14 @@ async function openTradingViewMigration(entry='overview'){
     const next={savedLayouts:[],chartTemplates:[],indicatorTemplates:[],indicatorFavorites:[],...core,...(state.tradeJournal?{tradeJournal:state.tradeJournal}:{})}
     workspaceJSON(next)
     localStorage.setItem('charts.workspace.pre-migration:'+migrationIdentity(owner),workspaceJSON(state))
-    const body={id:crypto.randomUUID(),revision:cloud.revision,workspace:next,alerts,enableAlerts,report:{name:report.name,unsupported:report.unsupported,duplicates:report.duplicates,scripts:report.scripts.map(s=>({...s,error:s.error===null?null:String(s.error).slice(0,320),actual:Number.isSafeInteger(s.actual)&&s.actual>=0&&s.actual<=20000?s.actual:null,requested:Number.isSafeInteger(s.requested)&&s.requested>=0&&s.requested<=20000?s.requested:null})),omissions:report.omissions.map(migrationIssue)}}
+    const body={id:crypto.randomUUID(),revision:cloud.revision,workspace:next,alerts:alerts.filter(a=>a.kind!=='scanner'),scanners:alerts.filter(a=>a.kind==='scanner').map(({name,coins,expression})=>({name,coins,expression})),enableAlerts,report:{name:report.name,unsupported:report.unsupported,duplicates:report.duplicates,scripts:report.scripts.map(s=>({...s,error:s.error===null?null:String(s.error).slice(0,320),actual:Number.isSafeInteger(s.actual)&&s.actual>=0&&s.actual<=20000?s.actual:null,requested:Number.isSafeInteger(s.requested)&&s.requested>=0&&s.requested<=20000?s.requested:null})),omissions:report.omissions.map(migrationIssue)}}
     if(new TextEncoder().encode(JSON.stringify(body)).length>270*1024)throw Error('workspace_too_large')
     let result
     try{result=await migrationAPI('migration',owner,body)}catch(e){
      // A lost response must not cause a second destructive replacement.
      const verified=await migrationAPI('migration',owner).catch(()=>null)
      if(verified?.migration?.id!==body.id||verified.revision!==verified.migration.revision){if(e.message==='revision_conflict'&&verified&&Number.isSafeInteger(verified.revision))cloud.revision=verified.revision;throw e}
-     result={id:body.id,revision:verified.revision,workspace:verified.workspace,rules:verified.migration.rules}
+     result={id:body.id,revision:verified.revision,workspace:verified.workspace,rules:verified.migration.rules,lists:verified.migration.lists??[]}
     }
     cloud.revision=result.revision
     return result
