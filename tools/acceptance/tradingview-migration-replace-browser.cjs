@@ -1,0 +1,62 @@
+// Real Chrome UI, authenticated account and actual cloud API. Market fixtures only.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict')
+;(async()=>{
+ const {startAccounts}=await import('../../services/accounts/server.mjs')
+ const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
+ const markets=['BTC','ETH','SOL','HYPE']
+ const chart=(type='candles',extra={})=>({type,scale:'normal',side:'right',reverse:false,...extra})
+ const pack={format:'charts-tradingview-migration.v1',watchlist:markets.map(x=>'HYPERLIQUID:'+x+'USD.P'),theme:'light',shape:'main-left',geometry:{shape:'main-left',columns:[.6,.4],rows:[.34,.33,.33],order:[0,2,1,3]},sync:{syncCursor:true},syncGroups:{A:{syncCursor:true,syncPeriod:false}},panes:markets.map((x,i)=>({symbol:'HYPERLIQUID:'+x+'USD.P',period:['1h','5m','15m','4h'][i],chart:chart(['candles','line','bars','hollow'][i],{up:'#008877',down:'#cc2255'}),syncGroup:i<2?'A':'none',indicators:[{name:'EMA',calcParams:[10+i],placement:'main',color:'#8833cc'}],scripts:[{name:'Imported '+x,source:'//@version=6\nindicator("Imported '+x+'", overlay=true)\nplot(ta.sma(close,5))',placement:'main',depth:500}],drawings:[{id:'migration-'+i,name:'horizontalStraightLine',points:[{timestamp:Date.now()-3600000,value:100+i*100}],color:'#2244ee'}]})),alerts:[{symbol:'HYPERLIQUID:BTCUSD.P',period:'1h',kind:'price',op:'gt',value:9999999}],indicatorFavorites:['EMA'],chartTemplates:[{name:'Imported style',value:chart('line')}],indicatorTemplates:[{name:'Imported EMA',value:[{name:'EMA',calcParams:[10]}]}]}
+ const original={layout:1,theme:'dark',watch:['BTC'],panes:[{coin:'BTC',period:'1d',chart:chart(),indicators:[{name:'MA',calcParams:[20]}],drawingsByMarket:{}}],syncSymbol:false,syncPeriod:false,syncCursor:false,syncRange:false,savedLayouts:[{name:'Old layout',value:{layout:1,theme:'dark',watch:['BTC'],panes:[{coin:'BTC',period:'1d',indicators:[],drawingsByMarket:{}}],syncSymbol:false,syncPeriod:false}}],indicatorFavorites:['MA']}
+ const pw='migration-test-password'
+ let browser
+ async function configure(p){
+  p.setDefaultTimeout(30000)
+  await p.addInitScript(()=>{localStorage.setItem('charts.locale.v1','zh-Hans');localStorage.setItem('charts.indicator-usage.test','1');localStorage.setItem('charts.symbol-sync-opt-in.v1','1')})
+  await p.route('https://api.hyperliquid.xyz/info',r=>{const q=r.request().postDataJSON();if(q.type==='perpDexs')return r.fulfill({json:[null]});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe:markets.map(name=>({name,szDecimals:5}))},markets.map(()=>({dayNtlVlm:'100',markPx:'100'}))]});if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[],universe:[]},[]]});if(q.type==='meta')return r.fulfill({json:{universe:markets.map(name=>({name,szDecimals:5}))}});if(q.type==='candleSnapshot'){const {startTime,endTime,interval,coin}=q.req,step=({'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000})[interval]??3600000,n=Math.min(2000,Math.floor((endTime-startTime+1)/step));return r.fulfill({json:Array.from({length:n},(_,i)=>({s:coin,i:interval,t:startTime+i*step,T:startTime+(i+1)*step-1,o:String(100+i/10),h:String(101+i/10),l:String(99+i/10),c:String(100.5+i/10),v:'10',n:1}))})}return r.fulfill({json:[]})})
+  await p.route('https://data-api.binance.vision/**',r=>r.fulfill({json:{symbols:[]}}));await p.route('https://fapi.binance.com/**',r=>r.fulfill({json:{symbols:[]}}))
+  await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
+  await p.route('**/pine/runner.js',async r=>r.fulfill({response:await r.fetch({url:origin+'/account/pine-mit-runner.js'})}))
+ }
+ async function login(ctx,username,register=false){
+  const r=await ctx.request.post(origin+'/account/api/'+(register?'register':'login'),{headers:{origin},data:{username,password:pw}});assert.ok(r.ok(),await r.text());return await r.json()
+ }
+ const cloud=async(ctx,owner,path='migration')=>{const r=await ctx.request.get(origin+'/account/api/'+path,{headers:{'X-Charts-Session':owner.binding}});assert.ok(r.ok(),await r.text());return await r.json()}
+ const read=async p=>await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')))
+ const importPack=async(p,data)=>{const d=p.locator('#dialog .tv-migration');await d.waitFor();await d.locator('input[type=file]').first().setInputFiles({name:'complete-workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await d.getByRole('button',{name:'完成迁移',exact:true}).waitFor();await p.waitForFunction(()=>{const d=document.querySelector('#dialog .tv-migration');return d&&[...d.querySelectorAll('button')].some(b=>b.textContent==='完成迁移'&&!b.disabled)&&[...d.querySelectorAll('fieldset')].length===4});return d}
+ async function assertRendered(p){
+  await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4)
+  await p.waitForFunction(()=>['BTC','ETH','SOL','HYPE'].every((c,i)=>JSON.parse(document.querySelectorAll('#charts .pane')[i]?.dataset.pineRendered||'[]').includes('Imported '+c)),null,{timeout:60000})
+  const w=await read(p);assert.equal(w.layout,4);assert.equal(w.theme,'light');assert.deepEqual(w.watch,markets);assert.deepEqual(w.layoutGeometry,pack.geometry);assert.deepEqual(w.panes.map(x=>x.period),pack.panes.map(x=>x.period));assert.deepEqual(w.panes.map(x=>x.chart.type),pack.panes.map(x=>x.chart.type));assert.deepEqual(w.panes.map(x=>x.indicators[0].calcParams),[[10],[11],[12],[13]]);assert.equal(w.panes.reduce((n,x)=>n+Object.values(x.drawingsByMarket).flat().length,0),4);assert.equal(w.panes.reduce((n,x)=>n+x.pine.length,0),4);assert.deepEqual(w.savedLayouts,[]);assert.deepEqual(w.indicatorFavorites,['EMA']);assert.equal(w.chartTemplates[0].name,'Imported style');assert.equal(w.indicatorTemplates[0].name,'Imported EMA')
+  return w
+ }
+ try{
+  browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+   const ctx=await browser.newContext({viewport,isMobile:viewport.width<760,hasTouch:viewport.width<760}),p=await ctx.newPage(),errors=[]
+   p.on('pageerror',e=>errors.push(e.message));await configure(p)
+   await p.goto(origin+'/#tradingview-migration',{waitUntil:'domcontentloaded'})
+   await p.getByText('请先登录账户，迁移完成后才能自动保存并恢复工作区。',{exact:true}).waitFor()
+   assert.equal(await p.locator('#dialog .tv-migration').count(),0)
+   const user='migrate'+viewport.width,owner=await login(ctx,user,true)
+   await ctx.request.put(origin+'/account/api/workspace',{headers:{origin,'X-Charts-Session':owner.binding},data:{revision:0,workspace:original}})
+   await p.addInitScript(w=>{if(!localStorage.getItem('charts.workspace.migration.v1'))localStorage.setItem('charts-v1',JSON.stringify(w))},original)
+   await p.reload({waitUntil:'domcontentloaded'})
+   const d=await importPack(p,{...pack,watchlist:[...pack.watchlist,'COINBASE:BTCUSD']})
+   await d.getByRole('button',{name:'完成迁移',exact:true}).click();const dialog=p.locator('.tv-migration-confirm');await dialog.getByText('部分内容无法迁移',{exact:true}).waitFor()
+   await dialog.getByRole('button',{name:'暂不迁移，保留进度'}).click();await dialog.waitFor({state:'hidden'})
+   assert.equal((await cloud(ctx,owner)).revision,1);assert.equal((await read(p)).layout,1)
+   await importPack(p,pack)
+   await d.getByRole('button',{name:'完成迁移',exact:true}).click()
+   await dialog.getByText('确认迁移 TradingView 工作区',{exact:true}).waitFor()
+   await dialog.getByRole('button',{name:'确认并开始迁移'}).click()
+   await d.waitFor({state:'hidden',timeout:60000})
+   const w=await assertRendered(p);await p.locator('#migration-completion').waitFor({timeout:60000});assert.match(await p.locator('#migration-completion').innerText(),/您的工作区已恢复/)
+   const c=await cloud(ctx,owner);assert.equal(c.revision,2);assert.equal(c.workspace.layout,4);assert.deepEqual(c.workspace.watch,w.watch);assert.equal(c.workspace.panes[2].pine[0].runOnOpen,true)
+   const rules=await cloud(ctx,owner,'v3-rules');assert.equal(rules.rules.length,1);assert.equal(rules.rules[0].enabled,0);assert.deepEqual(rules.rules[0].coins,['BTC'])
+   await p.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(p)
+   assert.deepEqual(errors,[]);console.log('PASS',viewport.width,'login gate, cancel, 4 panes, watchlist, colors, drawings, Pine, templates, alert, cloud, reload')
+   // Fresh browser context with no local workspace or migration marker, same cloud account.
+   const fresh=await browser.newContext({viewport}),owner2=await login(fresh,user),q=await fresh.newPage();await configure(q);await q.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(q);assert.equal((await cloud(fresh,owner2)).revision,2);console.log('PASS',viewport.width,'fresh device automatic recovery');await fresh.close();await ctx.close()
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
+})().catch(e=>{console.error(e);process.exitCode=1})

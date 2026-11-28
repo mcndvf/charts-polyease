@@ -7,10 +7,10 @@ import {validPineLibraries} from './pine/libraries.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay','resin-history','resin-live','resin-tick']
 export function validPineSetting(s){
- return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','libraries','historyDepth'].includes(k))&&
+ return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','runOnOpen','libraries','historyDepth'].includes(k))&&
  typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(['resin-history','resin-live','resin-tick'].includes(s.mode)?65536:16384)&&
  (s.libraries===undefined||['indicator','advanced-strategy','resin-history','resin-live','resin-tick'].includes(s.mode)&&validPineLibraries(s.libraries))&&
- (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&(!['resin-live','resin-tick'].includes(s.mode)||s.input==='raw')&&
+ (s.auto===undefined||typeof s.auto==='boolean'&&(!s.auto||s.mode==='indicator'))&&(s.runOnOpen===undefined||typeof s.runOnOpen==='boolean'&&(!s.runOnOpen||['indicator','strategy','advanced-strategy','resin-history'].includes(s.mode)))&&PINE_MODES.includes(s.mode)&&['main','separate'].includes(s.placement)&&['raw','displayed'].includes(s.input)&&(!['resin-live','resin-tick'].includes(s.mode)||s.input==='raw')&&
  (s.historyDepth===undefined||historyDepths.includes(s.historyDepth)&&(!['resin-live','resin-tick'].includes(s.mode)||s.historyDepth<=2000))&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }

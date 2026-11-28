@@ -38,7 +38,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['trade-handoff','GET'], ['related-market','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['indicator-usage','POST'], ['google-start','GET'], ['google-callback','GET'],
-  ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
@@ -323,6 +323,20 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:account.auth_method==='google'?'google':'wallet',...(account.google_subject?{googleLinked:true}:{})}:account.google_subject?{authType:'google'}:{}),binding})
     // Bind an open page to its session, even if another tab changes the cookie.
     if (req.headers['x-charts-session'] !== binding) return failure(res, 403, 'session_changed')
+    if(route==='migration'){
+      if(req.method==='GET')return respond(res,200,{...store.migration(account.id),monitoringAvailable:v3Enabled,pineAlertsAvailable:realtimeAvailable,spotMonitoringAvailable:!(localCacheDatabase||marketFetcher)})
+      const body=await readJSON(req,270*1024)
+      if(!keys(body,['id','revision','workspace','alerts','enableAlerts'])||typeof body.id!=='string'||!/^[a-f0-9-]{36}$/.test(body.id)||!Number.isSafeInteger(body.revision)||body.revision<0||body.revision===Number.MAX_SAFE_INTEGER||typeof body.enableAlerts!=='boolean'||!Array.isArray(body.alerts)||body.alerts.length>20)return failure(res,400,'invalid_migration')
+      try{
+        workspaceJSON(body.workspace)
+        // Only explicit, validated migration alert drafts are allowed; never accept trade actions.
+        for(const a of body.alerts)if(!keys(a,['coin','expression','policy'])||typeof a.coin!=='string'||!body.workspace.watch.includes(a.coin)||!a.policy||a.policy.mode!=='once-per-bar'||a.policy.expiresAt!==null)throw Error('invalid_migration_alert')
+        if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+        const result=store.replaceMigration(account.id,body,now(),{monitoringAvailable:v3Enabled,spotUnavailable:!!(localCacheDatabase||marketFetcher),isSpotMarket})
+        if(Object.hasOwn(result,'currentRevision'))return respond(res,409,{error:'revision_conflict',...result})
+        return respond(res,200,result)
+      }catch(e){return failure(res,e.message==='workspace_too_large'?413:409,e.message)}
+    }
     if (route === 'logout') {
       store.endSession(hash(token))
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })

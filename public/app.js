@@ -64,7 +64,6 @@ import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './c
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
 import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList } from './workspace.mjs'
-import {appendMigrationLayout} from './migrate/core.mjs'
 import {mountTradingViewMigration} from './migrate/ui.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
@@ -98,6 +97,9 @@ const defaultPane = () => ({
   drawingsByMarket: {}, chart: chartSpec(),
 })
 
+const migrationMarkerKey='charts.workspace.migration.v1'
+let appliedMigrationMarker=null
+try{appliedMigrationMarker=localStorage.getItem(migrationMarkerKey)}catch{}
 let saved
 try { saved = JSON.parse(localStorage.getItem(workspaceKey) || 'null') } catch {}
 const state = {
@@ -513,8 +515,9 @@ function paintWalletMarkers(m){
 }
 
 
+addEventListener('storage',e=>{if(e.key===migrationMarkerKey&&e.newValue!==appliedMigrationMarker)location.reload()})
 function persist() {
-  try { localStorage.setItem(workspaceKey, JSON.stringify(state));return true } catch {
+  try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));return true } catch {
     notice(uiText('无法保存到此浏览器'), true);return false
   }
 }
@@ -2418,46 +2421,128 @@ function migrationEntryButton(entry,canLeave=()=>true){
  b.onclick=()=>{if(!canLeave())return;const dialog=$('dialog');if(dialog.open){dialog.addEventListener('close',()=>openTradingViewMigration(entry),{once:true});dialog.close('cancel')}else openTradingViewMigration(entry)}
  return b
 }
-function openTradingViewMigration(entry='overview'){
- if($('dialog').open)return
+let migrationOpening=false,migrationApplying=false,migrationLoginEntry=null,migrationRestoreJob=null
+const migrationIdentity=owner=>owner?.address??owner?.username
+async function migrationAPI(path='migration',owner=null,body){
+ const r=await fetch('/account/api/'+path,{cache:'no-store',method:body===undefined?'GET':'POST',headers:{...(owner?{'X-Charts-Session':owner.binding}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
+ const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error??'migration_failed'),{status:r.status});return d
+}
+function migrationMarker(owner,result){return JSON.stringify({owner:migrationIdentity(owner),id:result.id,revision:result.revision})}
+function applyMigrationWorkspace(owner,result){
+ const next=structuredClone(result.workspace),json=workspaceJSON(next),marker=migrationMarker(owner,result)
+ // Replace the whole object, not merge with prior layouts, templates or panes.
+ localStorage.setItem(workspaceKey,json);localStorage.setItem('charts.symbol-sync-opt-in.v1','1')
+ localStorage.setItem(migrationMarkerKey,marker);appliedMigrationMarker=marker
+ for(const k of Object.keys(state))delete state[k]
+ Object.assign(state,next);active=0;focusedPane=null;watchCollapsed=false
+ try{localStorage.setItem('charts.watch.collapsed','0');localStorage.setItem('charts.direction.v1','standard');setPaletteTone('clear')}catch{}
+ directionPalette='standard';document.body.classList.remove('watch-collapsed');updateWatchToggle()
+ for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={};known.add(p.coin)}
+ for(const coin of state.watch)known.add(coin)
+ $('tab-chart').click();render();applyVisualTheme();watchRender()
+}
+async function restoreMigratedWorkspace(owner){
+ if(!owner?.binding||migrationApplying)return
+ if(migrationRestoreJob)return migrationRestoreJob
+ migrationRestoreJob=(async()=>{
+  try{
+   const d=await migrationAPI('migration',owner)
+   if(!d.migration||!d.workspace||migrationApplying||personalConnection?.identity?.binding!==owner.binding)return
+   const marker=migrationMarker(owner,{id:d.migration.id,revision:d.revision})
+   if(appliedMigrationMarker===marker)return
+   // Another account/device may have replaced its workspace. Never overwrite a pending confirmed migration.
+   if($('dialog').open&&$('dialogBody').querySelector('.tv-migration'))return
+   applyMigrationWorkspace(owner,{id:d.migration.id,revision:d.revision,workspace:d.workspace})
+   void ensureMarketConnection()
+   notice(uiText('已恢复账户迁移后的工作区'))
+  }catch(e){if(e.status!==401&&e.status!==403)notice(uiText('账户工作区暂未恢复，请重试'),true)}
+ })().finally(()=>{migrationRestoreJob=null})
+ return migrationRestoreJob
+}
+async function migrationIdentityChanged(owner){
+ if(!owner)return
+ await restoreMigratedWorkspace(owner)
+ if(migrationLoginEntry&&personalConnection?.identity?.binding===owner.binding){
+  const entry=migrationLoginEntry;migrationLoginEntry=null
+  if(!$('dialog').open)void openTradingViewMigration(entry)
+ }
+}
+function migrationNotice(report,failures=[]){
+ let banner=$('migration-completion')
+ if(!banner){banner=document.createElement('div');banner.id='migration-completion';banner.className='migration-completion';$('view-chart').prepend(banner)}
+ banner.replaceChildren()
+ const summary=document.createElement('span');summary.textContent=uiText(failures.length||report.outcome==='partial'?'部分迁移成功':'您的工作区已恢复')+' · '+report.layout+' '+uiText('布局')+' · '+report.watch+' '+uiText('自选列表')+' · '+report.indicators+' '+uiText('指标')+' · '+uiText('账户工作区已同步')
+ const detail=document.createElement('button');detail.type='button';detail.textContent=uiText('迁移报告');detail.onclick=()=>openTradingViewMigration()
+ const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>banner.remove()
+ banner.append(summary,detail,close)
+}
+async function openTradingViewMigration(entry='overview'){
+ if($('dialog').open||migrationOpening||migrationApplying)return
+ migrationOpening=true
  for(const id of ['desktop-more-tools','template-menu','mobile-workspace-nav'])$(id).open=false
- const root=mountTradingViewMigration({entry,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
-  if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
-  const raw=await closedHistory(spec,depth,now)
-  return normalizeHistory(raw,spec).rows
- },saveLayout:(name,core)=>{
-  flushDrawings()
-  const next=appendMigrationLayout(state,name,core)
-  try{localStorage.setItem(workspaceKey,workspaceJSON(next))}catch(e){if(e.message==='workspace_too_large')throw e;throw Error('storage_failed')}
-  state.savedLayouts=next.savedLayouts
- },openLayout:async name=>{
-  const selected=state.savedLayouts?.find(x=>x.name===name);if(!selected)throw Error('invalid_migration_name')
-  flushDrawings()
-  const backupName='Before migration '+new Date().toISOString().replace(/[:.]/g,'-')
-  const next=appendMigrationLayout(state,backupName,coreWorkspace(state))
-  // Validate the final active layout including both saved copies before switching.
-  const {layoutGeometry,syncGroups,...rest}=next,activeNext={...rest,...structuredClone(selected.value)}
-  workspaceJSON(activeNext)
-  try{localStorage.setItem(workspaceKey,workspaceJSON(activeNext))}catch{throw Error('storage_failed')}
-  state.savedLayouts=next.savedLayouts
-  $('dialog').close('cancel');applyNamedLayout(structuredClone(selected.value))
-  await ensureMarketConnection()
-  notice(uiText('迁移布局已打开。Pine 历史脚本可在编辑器中运行。'))
-  // Run only the already verified, saved historical scripts for this explicit
-  // open action. Never start observed sessions or delivery of alerts.
-  for(const [i,m] of [...charts].entries()){
-   const pane=state.panes[i];if(!pane||charts[i]!==m||m.chart.observed||!connected)continue
-   const scripts=(pane.pine??[]).filter(p=>p.historyDepth&&!p.auto&&['indicator','strategy','advanced-strategy','resin-history'].includes(p.mode))
-   if(!scripts.length)continue
-   try{const feed=await getHistory({...pane,historyDepth:Math.max(...scripts.map(p=>p.historyDepth))});if(!feed||charts[i]!==m||state.panes[i]!==pane)continue;showHistory(m,feed.rows)}catch(e){notice(e.message,true);continue}
-   for(const setting of scripts){
-    if(charts[i]!==m||state.panes[i]!==pane||!pane.pine?.includes(setting))break
-    try{await runPanePine(m,pane,setting,true)}catch(e){pineUsage(setting,'failure',{error:usageError(e,e.pineExecution,e.pineStage)});if(charts[i]===m){m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(i)}}
-   }
+ try{
+  let owner
+  try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
+  if(!owner?.binding){
+   const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('从 TradingView 迁移'),gate,()=>{});$('confirm').textContent=uiText('关闭');return
   }
- }})
- showDialog(uiText('从 TradingView 迁移'),root,()=>{})
- $('confirm').textContent=uiText('关闭')
+  const cloud=await migrationAPI('migration',owner)
+  if($('dialog').open)return
+  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),capabilities:cloud,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
+   if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
+   const raw=await closedHistory(spec,depth,now);return normalizeHistory(raw,spec).rows
+  },replaceWorkspace:async(core,alerts,enableAlerts)=>{
+   migrationApplying=true
+   try{
+    const current=await migrationAPI('session');if(current.binding!==owner.binding)throw Error('session_changed')
+    flushDrawings()
+    // Validate capacity and preserve the local pre-migration snapshot before the cloud transaction.
+    const next={savedLayouts:[],chartTemplates:[],indicatorTemplates:[],indicatorFavorites:[],...core,...(state.tradeJournal?{tradeJournal:state.tradeJournal}:{})}
+    workspaceJSON(next)
+    localStorage.setItem('charts.workspace.pre-migration:'+migrationIdentity(owner),workspaceJSON(state))
+    const body={id:crypto.randomUUID(),revision:cloud.revision,workspace:next,alerts,enableAlerts}
+    if(new TextEncoder().encode(JSON.stringify(body)).length>270*1024)throw Error('workspace_too_large')
+    let result
+    try{result=await migrationAPI('migration',owner,body)}catch(e){
+     // A lost response must not cause a second destructive replacement.
+     const verified=await migrationAPI('migration',owner).catch(()=>null)
+     if(verified?.migration?.id!==body.id)throw e
+     result={id:body.id,revision:verified.revision,workspace:verified.workspace,rules:verified.migration.rules}
+    }
+    cloud.revision=result.revision
+    return result
+   }catch(e){migrationApplying=false;throw e}
+  },afterReplace:async(result,report)=>{
+   const failures=[]
+   try{
+    const current=await migrationAPI('session');if(current.binding!==owner.binding)throw Error('session_changed')
+    applyMigrationWorkspace(owner,result)
+    $('dialog').close('cancel');notice(uiText('正在替换账户工作区并刷新图表…'))
+    await ensureMarketConnection()
+    // Wait for actual visible candles and script outputs, not just saved settings.
+    const started=Date.now(),mounted=[...charts],expected=state.panes.slice(0,state.layout)
+    while(Date.now()-started<45000&&mounted.every((m,i)=>charts[i]===m)){
+     const pending=mounted.some((m,i)=>!m.chart.observed&&(!m.chart.getDataList().length&&!m.error||(expected[i].pine??[]).some(s=>!m.pineReports?.some(r=>r.name===s.name))))
+     if(!pending)break
+     await new Promise(r=>setTimeout(r,250))
+    }
+    for(const [i,m] of mounted.entries()){
+     if(charts[i]!==m){failures.push({kind:'market',label:expected[i].coin,error:uiText('工作区已变更')});continue}
+     const p=expected[i]
+     if(!m.chart.observed&&!m.chart.getDataList().length)failures.push({kind:'market',label:p.coin,error:m.error??uiText('历史数据不足')})
+     for(const s of p.pine??[])if(!m.pineReports?.some(r=>r.name===s.name&&(s.mode!=='indicator'||r.paneId)))failures.push({kind:'pine',label:s.name,error:m.pineErrors?.get(s.name)??uiText('待处理')})
+    }
+    migrationNotice(report,failures);return failures
+   }catch(e){
+    notice(uiText('账户工作区已同步，当前页面恢复失败，请重新加载。'),true)
+    failures.push({kind:'market',label:uiText('工作区同步'),error:e.message})
+    return failures
+   }finally{migrationApplying=false}
+  }})
+  showDialog(uiText('从 TradingView 迁移'),root,()=>{})
+  $('confirm').textContent=uiText('关闭')
+ }catch(e){notice(uiText('迁移未完成，请重试')+' · '+e.message,true)}
+ finally{migrationOpening=false}
 }
 for(const [id,entry] of [['tv-migration','layout'],['tv-migration-welcome','overview'],['tv-migration-nav','overview'],['tv-migration-watch','watchlist'],['tv-migration-mobile','overview']])$(id).onclick=e=>{e.preventDefault();openTradingViewMigration(entry)}
 if(location.hash==='#tradingview-migration'||location.pathname==='/migrate/')window.addEventListener('load',()=>openTradingViewMigration(),{once:true})
@@ -2721,6 +2806,12 @@ function observeLivePine(spec,row,receivedAt,confirmed){
 function queuePine(m,pane){
  if(pageSleeping()||m.chart.observed)return
  for(const setting of pane.pine??[]){
+  if(setting.runOnOpen&&!setting.auto){
+   if(!connected||!m.chart.getDataList().length)continue
+   m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID();const key=m.pineKey+':'+setting.name,signature='migration:'+JSON.stringify(setting)
+   if(m.pineJobs.get(key)===signature)continue
+   m.pineJobs.set(key,signature);pineQueue.push(key,{m,pane,setting,key,signature});continue
+  }
   if(!setting.auto||setting.mode!=='indicator')continue
   try{
    const {rows,context}=pineInput(m,pane,setting),{dataset}=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:true})
@@ -2825,7 +2916,7 @@ async function runPanePine(m,pane,setting,manual){
  if(compatible){report.paneId=prior.paneId;m.chart.overrideIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},report.paneId)}
  else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[],result.precision);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
  pineUsage(setting,'success',usage);pineUsage(setting,'use',{...usage,once:true});if(report.paneId)pineUsage(setting,'rendered',usage)
- m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
+ m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];m.el.dataset.pineRendered=JSON.stringify(m.pineReports.filter(r=>r.paneId).map(r=>r.name));m.el.dataset.pineExecuted=JSON.stringify(m.pineReports.map(r=>r.name));refreshPineBarColors(m);m.pineErrors?.delete(setting.name);describe(charts.indexOf(m))
  if(manual)notice((result.realtimeTickOption?pineText('仅历史回测，不复现实时逐笔交易。','僅歷史回測，不重現即時逐筆交易。','Historical backtest only; realtime tick trades are not reproduced.')+' · ':'')+(result.historicalLookahead?pineText('警告：历史计算可能使用未来数据，不可作为交易信号。','警告：歷史計算可能使用未來資料，不可作為交易訊號。','Warning: historical calculation may use future data; not a trading signal.')+' · ':'')+uiText('Pine 执行通过 · ')+execution.input.count+(setting.historyDepth&&execution.input.count<setting.historyDepth?'/'+setting.historyDepth:'')+uiText(' 根 · ')+(result.plots?.length??0)+uiText(' 条数值线 · 外部等价未验证')+(result.chartWarnings?.length?' · '+result.chartWarnings.join('; '):''))
 }
 $('pine-workspace').textContent=pineText('Pine 自定义指标','Pine 自訂指標','Pine scripts')
@@ -3541,7 +3632,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onSession:address=>{sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),onSession:address=>{sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null
 function deepLinkBarUpdate(){

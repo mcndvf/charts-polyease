@@ -3,6 +3,8 @@ import {attachGrowth} from './growth.mjs'
 import { closeSync, openSync } from 'node:fs'
 import { attachV3Alerts } from '../v3/alerts.mjs'
 import { attachReferenceAlerts } from './reference-alerts.mjs'
+import { createHash } from 'node:crypto'
+import { workspaceJSON } from '../../public/workspace.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
 export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
@@ -62,11 +64,60 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
   const consumeChallenge=db.prepare('DELETE FROM wallet_challenges WHERE nonce=? RETURNING address,message,expires,link_binding')
   const challengeCount=db.prepare('SELECT count(*) AS n FROM wallet_challenges')
   const referenceAlerts=attachReferenceAlerts(db)
+  const v3Alerts=attachV3Alerts(db,{allowProvisional,allowPine})
+  db.exec(`CREATE TABLE IF NOT EXISTS workspace_migrations (
+    owner INTEGER NOT NULL REFERENCES accounts(id), id TEXT NOT NULL, revision INTEGER NOT NULL,
+    digest TEXT NOT NULL, created INTEGER NOT NULL, backup TEXT NOT NULL, result TEXT NOT NULL,
+    PRIMARY KEY(owner,id)
+  ) STRICT; CREATE INDEX IF NOT EXISTS workspace_migrations_latest ON workspace_migrations(owner,revision DESC);`)
+  const latestMigration=db.prepare('SELECT id,revision,result FROM workspace_migrations WHERE owner=? ORDER BY revision DESC LIMIT 1')
+  const priorMigration=db.prepare('SELECT digest,result FROM workspace_migrations WHERE owner=? AND id=?')
+
   return {
     recordHandoff: (account, at, nonce) => {const day=new Date(at).toISOString().slice(0,10);recordHandoff.run(account,day,at,nonce);return getHandoff.get(account,day)},
     growth,indicatorUsage,
     referenceAlerts,
-    v3Alerts:attachV3Alerts(db,{allowProvisional,allowPine}),
+    v3Alerts,
+    migration(account){
+      const row=getWorkspace.get(account)
+      const last=latestMigration.get(account);return {revision:row?.revision??0,workspace:row?JSON.parse(row.json):null,migration:last?{id:last.id,revision:last.revision,rules:JSON.parse(last.result).rules}:null}
+    },
+    replaceMigration(account,body,now,options){
+      const digest=createHash('sha256').update(JSON.stringify(body)).digest('hex')
+      db.exec('BEGIN IMMEDIATE')
+      try{
+        const prior=priorMigration.get(account,body.id)
+        if(prior){if(prior.digest!==digest)throw Error('migration_id_conflict');db.exec('COMMIT');return JSON.parse(prior.result)}
+        const row=getWorkspace.get(account),revision=row?.revision??0
+        if(revision!==body.revision){db.exec('ROLLBACK');return {currentRevision:revision}}
+        const old=row?JSON.parse(row.json):null
+        // The trading journal is not an analysis setting; retain it and all historical evidence.
+        const next={...body.workspace,...(old?.tradeJournal?{tradeJournal:old.tradeJournal}:{})}
+        const json=workspaceJSON(next)
+        const oldRules=v3Alerts.list(account).rules,oldLists=v3Alerts.lists(account),oldReference=referenceAlerts.list(account).rules
+        const backup=JSON.stringify({workspace:old,rules:oldRules,lists:oldLists,referenceRules:oldReference})
+        // Archive and retire the old rules. Old trigger evidence/notes/versions remain readable.
+        for(const r of oldRules){v3Alerts.setEnabled(account,r.id,false,now);v3Alerts.telegram.cancelRule(r.id,true);db.prepare('DELETE FROM v3_external_rules WHERE owner=? AND rule_id=?').run(account,r.id);db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE owner=? AND rule_id=? AND status='PENDING'").run(account,r.id)}
+        db.prepare('DELETE FROM v3_rules WHERE owner=?').run(account)
+        db.prepare('DELETE FROM v3_lists WHERE owner=?').run(account)
+        for(const r of oldReference)referenceAlerts.cancel(account,r.id)
+        const rules=[]
+        for(const alert of body.alerts){
+          const r=v3Alerts.add(account,{rule:{evaluationMode:'confirmed',expression:alert.expression},coins:[alert.coin],policy:alert.policy},now)
+          if(body.enableAlerts){
+            if(!options.monitoringAvailable)throw Error('crypto_monitoring_disabled')
+            if(options.spotUnavailable&&options.isSpotMarket(alert.coin))throw Error('spot_monitoring_source_unavailable')
+            v3Alerts.setEnabled(account,r.id,true,now);r.enabled=1
+          }
+          rules.push({id:r.id,coin:alert.coin,enabled:!!r.enabled})
+        }
+        const saved=revision===0?createWorkspace.run(account,json):updateWorkspace.run(json,account,revision)
+        if(saved.changes!==1)throw Error('revision_conflict')
+        const result={id:body.id,revision:revision+1,workspace:next,rules}
+        db.prepare('INSERT INTO workspace_migrations VALUES(?,?,?,?,?,?,?)').run(account,body.id,result.revision,digest,now,backup,JSON.stringify(result))
+        db.exec('COMMIT');return result
+      }catch(e){db.exec('ROLLBACK');throw e}
+    },
     close: () => db.close(),
     register: (username, salt, password) => {
       const result = insertAccount.run(username, salt, password, Date.now())

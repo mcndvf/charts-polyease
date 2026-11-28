@@ -94,3 +94,13 @@ test('legacy TradingView Binance PERP maps only to the exact listed perpetual',(
  const noFutures=previewTradingViewWatchlist('BINANCE:BTCUSDTPERP',catalog.filter(x=>x.coin!=='BINANCE:USDM:BTCUSDT'))
  assert.equal(noFutures.mapped.length,0);assert.equal(noFutures.unsupported.length,1)
 })
+
+test('combined CHATS migration package uses verified exact identities and preserves chart specification and drawings',async()=>{
+ const {readMigrationPackage,migrationPackagePane}=await import('../public/migrate/core.mjs')
+ const p=readMigrationPackage(JSON.stringify({format:'charts-tradingview-migration.v1',watchlist:['HYPERLIQUID:BTCUSD.P','BINANCE:ETHUSDT'],theme:'light',shape:'horizontal',panes:[{symbol:'HYPERLIQUID:BTCUSD.P',period:'5m',chart:{type:'line',scale:'normal',side:'right',reverse:false,line:'#123456'},drawings:[{id:'migration-drawing',name:'horizontalStraightLine',points:[{timestamp:123,value:456}],color:'#123456'}]},{symbol:'BINANCE:ETHUSDT',period:'4h'}]}))
+ const catalog=[{coin:'BTC'},{coin:'BINANCE:SPOT:ETHUSDT'}],panes=p.panes.map(x=>migrationPackagePane(x,catalog))
+ const core=migrationCore({watch:catalog.map(x=>x.coin),panes,theme:p.theme,shape:p.shape})
+ assert.equal(core.layout,2);assert.equal(core.panes[0].chart.line,'#123456');assert.equal(core.panes[0].drawingsByMarket['HYPERLIQUID:PERP:BTC:USD:TRADE'][0].id,'migration-drawing')
+ assert.throws(()=>migrationPackagePane({...p.panes[1],symbol:'COINBASE:ETHUSD'},catalog),/invalid_migration_pane/)
+ assert.throws(()=>readMigrationPackage(JSON.stringify({...p,format:'tradingview'})),/invalid_migration_package/)
+})

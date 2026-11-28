@@ -3,7 +3,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -17,7 +17,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  if(tipClose)tipClose.onclick=()=>{dismissed=true;try{localStorage.setItem('charts.trades.tip.dismissed','1')}catch{};updateTrade()};if(tipText)tipText.onclick=()=>{if(session?.address)focusTrades();else button.click()}
  recordGrowth('visit');recordGrowth('exposure');
  const setSession=(next,{deferWallet=false}={})=>{
-  cleanup?.();cleanup=null;session=next;onSession(deferWallet?null:next?.address??null);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
+  cleanup?.();cleanup=null;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
   const address=next?.address
   button.textContent=gt('我的交易')
   button.title=gt('我的交易')+(next?' · '+(address??next.username):' · '+gt('在图表上查看自己的真实买卖点'))
@@ -96,7 +96,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       if(provider)observe(provider,expected)
      }
    }
-   if(generation===epoch&&session===expected){onSession(expected?.address??null);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
+   if(generation===epoch&&session===expected){onSession(expected?.address??null);onIdentity(expected);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
   }catch(e){if(generation===epoch&&e.status===401){checked=true;lastGuestCheck=Date.now();setSession(null)}}
   if(dialog.open)paint()
  }
@@ -177,5 +177,5 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  addEventListener('pageshow',e=>{if(e.persisted)void restore({force:true})})
  addEventListener('focus',()=>{void restore()})
  async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider&&session===s?{provider,address:s.address}:null}
- return {get busy(){return busy},restore:()=>restore({force:true}),update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
+ return {get busy(){return busy},get identity(){return session},restore:()=>restore({force:true}),update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
 }
