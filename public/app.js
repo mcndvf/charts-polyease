@@ -2421,7 +2421,7 @@ let migrationOpening=false,migrationApplying=false,migrationLoginEntry=null,migr
 const migrationIdentity=owner=>owner?.address??owner?.username
 async function migrationAPI(path='migration',owner=null,body){
  const r=await fetch('/account/api/'+path,{cache:'no-store',method:body===undefined?'GET':'POST',headers:{...(owner?{'X-Charts-Session':owner.binding}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
- const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error??'migration_failed'),{status:r.status});return d
+ const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error??'migration_failed'),{status:r.status,currentRevision:d.currentRevision});return d
 }
 function migrationMarker(owner,result){return JSON.stringify({owner:migrationIdentity(owner),id:result.id,revision:result.revision})}
 function applyMigrationWorkspace(owner,result){
@@ -2463,12 +2463,13 @@ async function migrationIdentityChanged(owner){
   if(!$('dialog').open)void openTradingViewMigration(entry)
  }
 }
+function migrationIssue(d){return {kind:['market','pine','indicator','alert','chart','workspace'].includes(d.kind)?d.kind:'chart',label:String(d.label??'').slice(0,160),error:String(d.error??'').slice(0,320)}}
 function migrationNotice(report,failures=[]){
  let banner=$('migration-completion')
  if(!banner){banner=document.createElement('div');banner.id='migration-completion';banner.className='migration-completion';$('view-chart').prepend(banner)}
  banner.replaceChildren()
- const summary=document.createElement('span');summary.textContent=uiText(failures.length||report.outcome==='partial'?'部分迁移成功':'您的工作区已恢复')+' · '+report.layout+' '+uiText('布局')+' · '+report.watch+' '+uiText('自选列表')+' · '+report.indicators+' '+uiText('指标')+' · '+uiText('账户工作区已同步')
- const detail=document.createElement('button');detail.type='button';detail.textContent=uiText('迁移报告');detail.onclick=()=>openTradingViewMigration()
+ const summary=document.createElement('span');summary.textContent=uiText(failures.some(d=>d.kind==='workspace')?'账户工作区已同步，当前页面恢复失败，请重新加载。':failures.length||report.outcome==='partial'?'部分迁移成功':'您的工作区已恢复')+' · '+report.layout+' '+uiText('布局')+' · '+report.watch+' '+uiText('自选列表')+' · '+report.indicators+' '+uiText('指标')+' · '+uiText('账户工作区已同步')
+ const detail=document.createElement('button');detail.type='button';detail.textContent=uiText('迁移报告');detail.onclick=()=>openTradingViewMigration('report')
  const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭'));close.onclick=()=>banner.remove()
  banner.append(summary,detail,close)
 }
@@ -2488,7 +2489,7 @@ async function openTradingViewMigration(entry='overview'){
   const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),capabilities:cloud,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async()=>{await loadMarketCatalog();return [...marketCatalog.values()]},history:async(spec,now,depth)=>{
    if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
    const raw=await closedHistory(spec,depth,now);return normalizeHistory(raw,spec).rows
-  },replaceWorkspace:async(core,alerts,enableAlerts)=>{
+  },replaceWorkspace:async(core,alerts,enableAlerts,report)=>{
    migrationApplying=true
    try{
     const current=await migrationAPI('session');if(current.binding!==owner.binding)throw Error('session_changed')
@@ -2497,19 +2498,19 @@ async function openTradingViewMigration(entry='overview'){
     const next={savedLayouts:[],chartTemplates:[],indicatorTemplates:[],indicatorFavorites:[],...core,...(state.tradeJournal?{tradeJournal:state.tradeJournal}:{})}
     workspaceJSON(next)
     localStorage.setItem('charts.workspace.pre-migration:'+migrationIdentity(owner),workspaceJSON(state))
-    const body={id:crypto.randomUUID(),revision:cloud.revision,workspace:next,alerts,enableAlerts}
+    const body={id:crypto.randomUUID(),revision:cloud.revision,workspace:next,alerts,enableAlerts,report:{name:report.name,unsupported:report.unsupported,duplicates:report.duplicates,scripts:report.scripts.map(s=>({...s,error:s.error===null?null:String(s.error).slice(0,320),actual:Number.isSafeInteger(s.actual)&&s.actual>=0&&s.actual<=20000?s.actual:null,requested:Number.isSafeInteger(s.requested)&&s.requested>=0&&s.requested<=20000?s.requested:null})),omissions:report.omissions.map(migrationIssue)}}
     if(new TextEncoder().encode(JSON.stringify(body)).length>270*1024)throw Error('workspace_too_large')
     let result
     try{result=await migrationAPI('migration',owner,body)}catch(e){
      // A lost response must not cause a second destructive replacement.
      const verified=await migrationAPI('migration',owner).catch(()=>null)
-     if(verified?.migration?.id!==body.id)throw e
+     if(verified?.migration?.id!==body.id||verified.revision!==verified.migration.revision){if(e.message==='revision_conflict'&&verified&&Number.isSafeInteger(verified.revision))cloud.revision=verified.revision;throw e}
      result={id:body.id,revision:verified.revision,workspace:verified.workspace,rules:verified.migration.rules}
     }
     cloud.revision=result.revision
     return result
    }catch(e){migrationApplying=false;throw e}
-  },afterReplace:async(result,report)=>{
+  },syncReport:async(body)=>migrationAPI('migration-report',owner,body),afterReplace:async(result,report)=>{
    const failures=[]
    try{
     const current=await migrationAPI('session');if(current.binding!==owner.binding)throw Error('session_changed')

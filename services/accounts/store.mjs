@@ -5,6 +5,7 @@ import { attachV3Alerts } from '../v3/alerts.mjs'
 import { attachReferenceAlerts } from './reference-alerts.mjs'
 import { createHash } from 'node:crypto'
 import { workspaceJSON } from '../../public/workspace.mjs'
+import {migrationReport} from './migration-report.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
 export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
@@ -70,7 +71,10 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
     digest TEXT NOT NULL, created INTEGER NOT NULL, backup TEXT NOT NULL, result TEXT NOT NULL,
     PRIMARY KEY(owner,id)
   ) STRICT; CREATE INDEX IF NOT EXISTS workspace_migrations_latest ON workspace_migrations(owner,revision DESC);`)
-  const latestMigration=db.prepare('SELECT id,revision,result FROM workspace_migrations WHERE owner=? ORDER BY revision DESC LIMIT 1')
+  db.exec(`CREATE TABLE IF NOT EXISTS workspace_migration_reports (owner INTEGER NOT NULL,id TEXT NOT NULL,plan TEXT NOT NULL,restoration TEXT,PRIMARY KEY(owner,id),FOREIGN KEY(owner,id) REFERENCES workspace_migrations(owner,id)) STRICT;`)
+  const migrationReportRow=db.prepare('SELECT plan,restoration FROM workspace_migration_reports WHERE owner=? AND id=?')
+  const reportFor=(owner,row)=>{const r=migrationReportRow.get(owner,row.id);return migrationReport(JSON.parse(row.result),r?JSON.parse(r.plan):null,r?.restoration?JSON.parse(r.restoration):null,row.created)}
+  const latestMigration=db.prepare('SELECT id,revision,result,created FROM workspace_migrations WHERE owner=? ORDER BY revision DESC LIMIT 1')
   const priorMigration=db.prepare('SELECT digest,result FROM workspace_migrations WHERE owner=? AND id=?')
 
   return {
@@ -80,7 +84,17 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
     v3Alerts,
     migration(account){
       const row=getWorkspace.get(account)
-      const last=latestMigration.get(account);return {revision:row?.revision??0,workspace:row?JSON.parse(row.json):null,migration:last?{id:last.id,revision:last.revision,rules:JSON.parse(last.result).rules}:null}
+      const last=latestMigration.get(account);return {revision:row?.revision??0,workspace:row?JSON.parse(row.json):null,migration:last?{id:last.id,revision:last.revision,rules:JSON.parse(last.result).rules,report:reportFor(account,last)}:null}
+    },
+    finishMigrationReport(account,body){
+      const last=latestMigration.get(account),current=getWorkspace.get(account)
+      if(!last||last.id!==body.id||last.revision!==body.revision||current?.revision!==body.revision)throw Error('revision_conflict')
+      const report=migrationReportRow.get(account,body.id)
+      if(!report)throw Error('migration_report_unavailable')
+      const value=JSON.stringify(body.failures)
+      if(report.restoration!==null&&report.restoration!==value)throw Error('migration_report_conflict')
+      if(report.restoration===null)db.prepare('UPDATE workspace_migration_reports SET restoration=? WHERE owner=? AND id=? AND restoration IS NULL').run(value,account,body.id)
+      return reportFor(account,last)
     },
     replaceMigration(account,body,now,options){
       const digest=createHash('sha256').update(JSON.stringify(body)).digest('hex')
@@ -115,6 +129,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
         if(saved.changes!==1)throw Error('revision_conflict')
         const result={id:body.id,revision:revision+1,workspace:next,rules}
         db.prepare('INSERT INTO workspace_migrations VALUES(?,?,?,?,?,?,?)').run(account,body.id,result.revision,digest,now,backup,JSON.stringify(result))
+        if(body.report)db.prepare('INSERT INTO workspace_migration_reports(owner,id,plan,restoration) VALUES(?,?,?,NULL)').run(account,body.id,JSON.stringify(body.report))
         db.exec('COMMIT');return result
       }catch(e){db.exec('ROLLBACK');throw e}
     },

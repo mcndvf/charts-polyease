@@ -48,16 +48,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.equal((await cloud(ctx,owner)).revision,1);assert.equal((await read(p)).layout,1)
    await importPack(p,pack)
    await d.getByRole('button',{name:'完成迁移',exact:true}).click()
+   if(viewport.width===1440)await p.route('**/account/api/migration-report',r=>r.fulfill({status:503,contentType:'application/json',body:'{"error":"unavailable"}'}),{times:1})
    await dialog.getByText('确认迁移 TradingView 工作区',{exact:true}).waitFor()
    await dialog.getByRole('button',{name:'确认并开始迁移'}).click()
    await d.waitFor({state:'hidden',timeout:60000})
    const w=await assertRendered(p);await p.locator('#migration-completion').waitFor({timeout:60000});assert.match(await p.locator('#migration-completion').innerText(),/您的工作区已恢复/)
    const c=await cloud(ctx,owner);assert.equal(c.revision,2);assert.equal(c.workspace.layout,4);assert.deepEqual(c.workspace.watch,w.watch);assert.equal(c.workspace.panes[2].pine[0].runOnOpen,true)
+   if(viewport.width===1440){
+    await p.waitForFunction(()=>Object.keys(localStorage).filter(k=>k.startsWith('charts.tradingview.migration.v1:')).some(k=>JSON.parse(localStorage.getItem(k))?.pendingRender))
+    assert.equal((await cloud(ctx,owner)).migration.report.restoreStatus,'pending')
+    await p.locator('#migration-completion button').first().click()
+    const report=p.locator('.tv-migration-account-report')
+    await report.getByRole('button',{name:'重试同步报告'}).waitFor()
+    const synced=p.waitForResponse(r=>r.url().endsWith('/account/api/migration-report')&&r.status()===200)
+    await report.getByRole('button',{name:'重试同步报告'}).click();await synced
+    await report.getByText('页面恢复检查通过',{exact:true}).waitFor()
+    await p.locator('#dialog button[value=cancel]').click()
+   }
+   await p.waitForFunction(()=>Object.keys(localStorage).filter(k=>k.startsWith('charts.tradingview.migration.v1:')).some(k=>{const d=JSON.parse(localStorage.getItem(k));return d?.report?.restoreStatus==='full'&&!d.pendingRender}))
+   const m8=(await cloud(ctx,owner)).migration.report;assert.equal(m8.checkOutcome,'full');assert.equal(m8.restoreStatus,'full');assert.equal(m8.savedPine,4);assert.equal(m8.alertRules[0].enabled,false);assert.equal(m8.scripts.length,4)
+   console.log('PASS',viewport.width,'M8 account report and restoration status')
    const rules=await cloud(ctx,owner,'v3-rules');assert.equal(rules.rules.length,1);assert.equal(rules.rules[0].enabled,0);assert.deepEqual(rules.rules[0].coins,['BTC'])
    await p.waitForTimeout(3500);const es=telemetry.flatMap(r=>r.events);assert.ok(telemetry.every(r=>r.status===200),JSON.stringify(telemetry));for(const [id,event] of [['entry','open'],['login_gate','open'],['login_ready','success'],['input_package','import'],['preview','success'],['market_check','failure'],['confirm_partial','open'],['outcome_cancelled','save'],['confirm_full','open'],['submit','attempt'],['cloud_ack','success'],['apply','success'],['restore_full','success']])assert.ok(es.some(e=>e.id===id&&e.event===event),id+':'+event);assert.equal(es.filter(e=>e.id==='pine'&&e.event==='success').reduce((n,e)=>n+e.count,0),8);console.log('PASS',viewport.width,'actual migration telemetry accepted');await p.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(p)
    assert.deepEqual(errors,[]);console.log('PASS',viewport.width,'login gate, cancel, 4 panes, watchlist, colors, drawings, Pine, templates, alert, cloud, reload')
    // Fresh browser context with no local workspace or migration marker, same cloud account.
-   const fresh=await browser.newContext({viewport}),owner2=await login(fresh,user),q=await fresh.newPage();await configure(q);await q.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(q);assert.equal((await cloud(fresh,owner2)).revision,2);console.log('PASS',viewport.width,'fresh device automatic recovery');await fresh.close();await ctx.close()
+   const fresh=await browser.newContext({viewport}),owner2=await login(fresh,user),q=await fresh.newPage();await configure(q);await q.goto(origin+'/',{waitUntil:'domcontentloaded'});await assertRendered(q);assert.equal((await cloud(fresh,owner2)).revision,2);console.log('PASS',viewport.width,'fresh device automatic recovery');if(!await q.locator('#tv-migration-nav').isVisible())await q.locator('#mobile-workspace-nav summary').click();await q.locator('#tv-migration-nav').click();const report=q.locator('.tv-migration-account-report');await report.waitFor();await report.locator('summary').first().click();await report.getByText('页面恢复检查通过',{exact:true}).waitFor();assert.match(await report.innerText(),/Pine 4/);assert.match(await report.innerText(),/提醒保存或启用不代表已触发或已送达 Telegram/);console.log('PASS',viewport.width,'M8 fresh device report without local draft');await fresh.close();await ctx.close()
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e);process.exitCode=1})

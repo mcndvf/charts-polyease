@@ -471,10 +471,42 @@ test('authenticated workspace migration atomically replaces old analysis setting
  const blocked=await put(alice,{...body,enableAlerts:true});assert.equal(blocked.status,409)
  assert.equal((await request('v3-rules',{auth:alice})).data.rules[0].id,old.data.id)
  const result=await put(alice,body);assert.equal(result.status,200,JSON.stringify(result.data));assert.equal(result.data.revision,2);assert.deepEqual(result.data.workspace,next)
- const read=await request('migration',{auth:alice});assert.deepEqual(read.data.workspace,next);assert.equal(read.data.migration.id,body.id)
+ const read=await request('migration',{auth:alice});assert.deepEqual(read.data.workspace,next);assert.equal(read.data.migration.id,body.id);assert.equal(read.data.migration.report.checkOutcome,'unknown');assert.equal(read.data.migration.report.restoreStatus,'unknown')
  const rules=(await request('v3-rules',{auth:alice})).data.rules;assert.equal(rules.length,1);assert.deepEqual(rules[0].coins,['ETH']);assert.equal(rules[0].enabled,0);assert.deepEqual(rules[0].spec.expression,alert.expression)
  assert.deepEqual((await request('v3-lists',{auth:alice})).data.lists,[])
  assert.deepEqual((await put(alice,body)).data,result.data)
  assert.equal((await put(alice,{...body,alerts:[]})).data.error,'migration_id_conflict')
  assert.equal((await request('migration',{auth:bob})).data.workspace,null)
+})
+
+test('M8 report is committed with the workspace, isolated by account, and records restoration separately',async t=>{
+ const {request,signIn}=fixture(t)
+ const alice=await signIn('m8alice'),bob=await signIn('m8bob'),auth=alice
+ const next={...workspace,watch:['BTC'],panes:[{...workspace.panes[0],coin:'BTC'}]}
+ const plan={name:'TV M8',unsupported:1,duplicates:0,scripts:[{name:'Unfinished Pine',pane:0,status:'pending',category:'missing_library',error:'Missing library',limited:false,actual:null,requested:1000}],omissions:[{kind:'market',label:'TV:unavailable',error:'Unsupported market'},{kind:'pine',label:'Unfinished Pine',error:'Missing library'}]}
+ const body={id:'bbbbbbbb-aaaa-4ccc-8ddd-eeeeeeeeeeee',revision:0,workspace:next,alerts:[],enableAlerts:false,report:plan}
+ const put=b=>request('migration',{method:'POST',auth,body:b})
+ assert.equal((await put({...body,report:{...plan,source:'private code'}})).status,400)
+ assert.equal((await put({...body,report:{...plan,omissions:Array.from({length:1000},()=>({kind:'market',label:'X'.repeat(160),error:'Y'.repeat(320)}))}})).status,413)
+ assert.equal((await request('migration',{auth})).data.revision,0)
+ assert.equal((await put(body)).status,200)
+ let d=(await request('migration',{auth})).data.migration.report
+ assert.equal(d.checkOutcome,'partial');assert.equal(d.restoreStatus,'pending');assert.equal(d.outcome,'pending');assert.equal(d.watch,1);assert.deepEqual(d.omissions,plan.omissions)
+ assert.equal((await request('migration',{auth:bob})).data.migration,null)
+ const result={id:body.id,revision:1,failures:[{kind:'pine',label:'Example',error:'No display'}]}
+ assert.equal((await request('migration-report',{method:'POST',auth:bob,body:result})).status,409)
+ assert.equal((await request('migration-report',{method:'POST',auth,body:{...result,revision:2}})).status,409)
+ const finish=await request('migration-report',{method:'POST',auth,body:result})
+ assert.equal(finish.status,200);assert.equal(finish.data.restoreStatus,'partial');assert.equal(finish.data.outcome,'partial')
+ assert.deepEqual((await request('migration-report',{method:'POST',auth,body:result})).data,finish.data)
+ assert.equal((await request('migration-report',{method:'POST',auth,body:{...result,failures:[]}})).status,409)
+ d=(await request('migration',{auth})).data.migration.report;assert.deepEqual(d,finish.data)
+ assert.equal((await put({...body,id:'cccccccc-aaaa-4ccc-8ddd-eeeeeeeeeeee'})).status,409)
+ assert.deepEqual((await request('migration',{auth})).data.migration.report,d)
+ const nextBody={...body,id:'dddddddd-aaaa-4ccc-8ddd-eeeeeeeeeeee',revision:1,report:{...plan,unsupported:0,scripts:[],omissions:[]}}
+ assert.equal((await put(nextBody)).status,200)
+ assert.equal((await request('migration-report',{method:'POST',auth,body:result})).status,409)
+ const failed=await request('migration-report',{method:'POST',auth,body:{id:nextBody.id,revision:2,failures:[{kind:'workspace',label:'Apply',error:'Storage failed'}]}})
+ assert.equal(failed.status,200);assert.equal(failed.data.checkOutcome,'full');assert.equal(failed.data.restoreStatus,'failed');assert.equal(failed.data.outcome,'failed')
+ assert.equal((await request('workspace',{auth})).data.revision,2)
 })
