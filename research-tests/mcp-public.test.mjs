@@ -1,17 +1,19 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
+import {indicatorDefinitions,calculateIndicator,indicatorFields} from '../public/indicators.mjs';
+import {previewRows} from '../public/indicator-guide.mjs';
 import {publicHandler,createPublicServer} from '../services/mcp/public-research.mjs';
 const rpc=(name,arguments_)=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:arguments_}});
 const parse=r=>JSON.parse(r.result.content[0].text);
 test('public tools are read only; fixed URLs; no private or arbitrary inputs',async()=>{
  const list=await publicHandler({jsonrpc:'2.0',id:1,method:'tools/list'});
- assert.equal(list.result.tools.length,8);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint));
+ assert.equal(list.result.tools.length,13);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint));
  const link=parse(await publicHandler(rpc('open_chart',{coin:'xyz:GOLD',period:'1h'})));
  assert.equal(new URL(link.url).origin,'https://chats.polyease.app');assert.equal(new URL(link.url).searchParams.get('coin'),'xyz:GOLD');
  assert.equal((await publicHandler(rpc('open_chart',{coin:'https://evil.example',period:'1h'}))).result.isError,true);
  assert.equal((await publicHandler(rpc('product_guide',{topic:'features',token:'secret'}))).result.isError,true);
  assert.equal((await publicHandler(rpc('read_file',{path:'/etc/passwd'}))).error.code,-32602);
- assert.equal(parse(await publicHandler(rpc('search_markets',{query:'gold'}))).markets[0].coin,'xyz:GOLD');
+ assert.ok(parse(await publicHandler(rpc('search_markets',{query:'gold'}))).markets.some(m=>m.coin==='xyz:GOLD'));
 });
 test('compute only bounded completed caller-supplied OHLCV with explicit provenance',async()=>{
  const start=Date.UTC(2025,0,1);const bars=Array.from({length:8},(_,i)=>({timestamp:start+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
@@ -39,10 +41,17 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
   try{
    await c.connect(new StreamableHTTPClientTransport(url));
    assert.equal(c.getProtocolEra(),mode==='legacy'?'legacy':'modern');
-   assert.equal((await c.listTools()).tools.length,8);
+   assert.equal((await c.listTools()).tools.length,13);
    const r=await c.callTool({name:'search_markets',arguments:{query:'XAUUSD'}});
-   assert.equal(r.structuredContent.markets[0].coin,'xyz:GOLD');
+   assert.ok(r.structuredContent.markets.some(m=>m.coin==='xyz:GOLD'));
    assert.ok((await c.callTool({name:'get_indicators',arguments:{coin:'BTC',period:'1h',indicator:'RSI',bars:[]}})).isError);
+   assert.equal((await c.callTool({name:'list_indicators',arguments:{limit:2}})).structuredContent.total,503);
+   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2603);
+   assert.equal((await c.callTool({name:'get_indicator_info',arguments:{indicator:'ALMA'}})).structuredContent.defaults[1],.85);
+   assert.equal((await c.callTool({name:'get_market_info',arguments:{coin:'@703'}})).structuredContent.catalog.ticker,'SPYX');
+   const bars=Array.from({length:40},(_,i)=>({timestamp:Date.UTC(2025,0,1)+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
+   const scan=await c.callTool({name:'scan_markets',arguments:{markets:[{coin:'BTC',period:'1h',bars}],conditions:[{indicator:'RSI',params:[14],field:'p0',op:'gte',threshold:70}]}});
+   assert.equal(scan.structuredContent.matches.length,1);
   }finally{await c.close()}
  }
  const post=(body,headers={})=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25',...headers},body:JSON.stringify(body)});
@@ -52,9 +61,9 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
  const bad=await post({...ping,id:{}});assert.match(await bad.text(),/error/i);
 });
 test('market routing and shared aliases are bounded and distinguish unverified catalog',async()=>{
- for(const [query,expected] of [['XAUUSD','xyz:GOLD'],['黄金','xyz:GOLD'],['黃金','xyz:GOLD']])assert.equal(parse(await publicHandler(rpc('search_markets',{query}))).markets[0].coin,expected);
+ for(const [query,expected] of [['XAUUSD','xyz:GOLD'],['黄金','xyz:GOLD'],['黃金','xyz:GOLD']])assert.ok(parse(await publicHandler(rpc('search_markets',{query}))).markets.some(m=>m.coin===expected));
  const r=parse(await publicHandler(rpc('search_markets',{query:'SPYX',catalog:[{coin:'@703',ticker:'SPYX',pair:'SPYX/USDC'}]})));
- assert.equal(r.markets[0].coin,'@703');assert.match(r.markets[0].source,/unverified/);
+ assert.match(r.markets.find(m=>m.coin==='@703').source,/unverified/);
  for(const coin of ['@703','PURR/USDC','BINANCE:SPOT:BTCUSDT','xyz:GOLD']){
   const link=parse(await publicHandler(rpc('open_chart',{coin,period:'3m'})));
   assert.equal(new URL(link.url).searchParams.get('coin'),coin);
@@ -91,4 +100,61 @@ test('batch indicators equal individual calls and reject oversized or invalid sp
  for(const [i,spec] of indicators.entries()){const individual=parse(await publicHandler(rpc('get_indicators',{...args,...spec})));assert.deepEqual(batch.indicators[i].values,individual.values);}
  assert.ok((await publicHandler(rpc('get_indicators_batch',{...args,indicators:Array(9).fill(indicators[0])}))).result.isError);
  assert.ok((await publicHandler(rpc('get_indicators_batch',{...args,indicators:[{indicator:'SMA',params:[999]}]}))).result.isError);
+});
+
+test('complete indicator catalog and every registered algorithm through public batch tool',async()=>{
+ const names=Object.keys(indicatorDefinitions),seen=[];
+ for(let offset=0;;offset+=50){
+  const page=parse(await publicHandler(rpc('list_indicators',{offset,limit:50})));
+  assert.equal(page.total,503);seen.push(...page.indicators.map(x=>x.name));
+  if(page.nextOffset===null)break;
+ }
+ assert.equal(new Set(seen).size,503);
+ assert.deepEqual(new Set(seen),new Set(names.filter(n=>n!=='MA')));
+ const bars=Array.from({length:500},(_,i)=>({...previewRows[i%240],timestamp:Date.UTC(2025,0,1)+i*60000}));
+ let finite=0,missing=0;
+ for(let i=0;i<names.length;i+=8){
+  const indicators=names.slice(i,i+8).map(indicator=>({indicator}));
+  const res=await publicHandler(rpc('get_indicators_batch',{coin:'BTC',period:'1m',bars,indicators}));
+  assert.ok(!res.result.isError,JSON.stringify(res.result));
+  for(const item of res.result.structuredContent.indicators){
+   const params=indicatorDefinitions[item.indicator].params;
+   const expected=calculateIndicator(bars,item.indicator,params,60000).at(-1)??{};
+   assert.deepEqual(item.values,Object.fromEntries(indicatorFields(item.indicator,params).map(k=>[k,Number.isFinite(expected[k])?expected[k]:null])),item.indicator);
+   if(item.status==='ok')finite++;else missing++;
+  }
+ }
+ assert.equal(finite+missing,504);assert.ok(finite>=500);
+ for(const indicator of names){const r=await publicHandler(rpc('get_indicator_info',{indicator}));assert.ok(!r.result.isError,indicator);assert.deepEqual(r.result.structuredContent.defaults,[...indicatorDefinitions[indicator].params]);}
+ const alma=await publicHandler(rpc('get_indicators',{coin:'BTC',period:'1m',bars,indicator:'ALMA',params:[9,.85,6]}));assert.ok(!alma.result.isError);
+ const kst=await publicHandler(rpc('get_indicators',{coin:'BTC',period:'1m',bars,indicator:'KST',params:[10,15,20,30,10,10,10,15]}));assert.ok(!kst.result.isError);
+ const avp=await publicHandler(rpc('get_indicators',{coin:'BTC',period:'1m',bars:bars.map(({turnover,...b})=>b),indicator:'AVP'}));assert.match(avp.result.content[0].text,/missing_required_data/);
+ console.log('MCP algorithm inventory',names.length,'finite',finite,'no finite output',missing);
+});
+test('website routing catalog pagination, source filters and caller metadata',async()=>{
+ const total=parse(await publicHandler(rpc('list_markets',{limit:1}))).total;
+ assert.ok(total>=2600);
+ const seen=new Set();
+ for(let offset=0;offset<total;offset+=50){
+  const p=parse(await publicHandler(rpc('list_markets',{offset,limit:50})));
+  assert.equal(p.total,total);
+  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,/not exchange-verified/);}
+ }
+ assert.equal(seen.size,total);
+ for(const query of ['SPYX','BTCUSDT','XAUUSD','英伟达','黄金']){
+  const p=parse(await publicHandler(rpc('search_markets',{query})));assert.ok(p.total>0,query);
+ }
+ const b=parse(await publicHandler(rpc('list_markets',{provider:'binance-spot',limit:50})));assert.ok(b.markets.every(m=>m.coin.startsWith('BINANCE:SPOT:')));
+ const p=parse(await publicHandler(rpc('search_markets',{query:'SPYX',category:'etf',catalog:[{coin:'@703',ticker:'SPYX',pair:'SPYX/USDC',category:'etf',names:['SP500 xStock']}]})));assert.equal(p.markets[0].coin,'@703');
+ const sources=parse(await publicHandler(rpc('list_market_sources',{})));assert.equal(sources.sources[0].discovery.body.type,'perpDexs');
+ console.log('MCP routing snapshot',total);
+});
+test('scan uses shared condition semantics, preserves missing inputs and rejects duplicates',async()=>{
+ const bars=Array.from({length:60},(_,i)=>({timestamp:Date.UTC(2025,0,1)+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
+ const markets=[{coin:'BTC',period:'1h',bars},{coin:'ETH',period:'1h',bars:bars.map(b=>({...b,open:100-b.open,high:100-b.low,low:100-b.high,close:100-b.close}))}];
+ const conditions=[{indicator:'RSI',params:[14],field:'p0',op:'gte',threshold:70},{indicator:'close',field:'close',op:'gte',threshold:50}];
+ const r=parse(await publicHandler(rpc('scan_markets',{markets,conditions})));
+ assert.equal(r.total,2);assert.equal(r.matches.length,1);assert.equal(r.matches[0].market.coin,'BTC');assert.equal(r.missing,0);
+ const missing=parse(await publicHandler(rpc('scan_markets',{markets,conditions:[{indicator:'AVP',field:'avp',op:'gte',threshold:1}]})));assert.equal(missing.missing,2);assert.equal(missing.matches.length,0);
+ assert.ok((await publicHandler(rpc('scan_markets',{markets:[markets[0],markets[0]],conditions}))).result.isError);
 });
