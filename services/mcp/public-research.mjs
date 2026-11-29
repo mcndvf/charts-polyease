@@ -84,5 +84,9 @@ export function createPublicServer(){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const port=Number(process.env.CHARTS_PUBLIC_MCP_PORT||8804);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid port');
- const server=createPublicServer();server.maxConnections=32;server.listen(port,'127.0.0.1',()=>console.log('Public read-only MCP listening on loopback'));
+ const server=createPublicServer();server.maxConnections=32;
+ // systemd owns the listening socket outside the service's isolated network namespace.
+ const activated=process.env.LISTEN_PID===String(process.pid)&&process.env.LISTEN_FDS==='1';
+ if(activated)server.listen({fd:3},()=>console.log('Public read-only MCP using systemd socket'));
+ else server.listen(port,'127.0.0.1',()=>console.log('Public read-only MCP listening on loopback'));
 }

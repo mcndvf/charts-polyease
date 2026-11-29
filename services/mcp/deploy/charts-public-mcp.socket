@@ -1,0 +1,11 @@
+[Unit]
+Description=PolyEase Charts public read-only MCP loopback socket
+
+[Socket]
+ListenStream=127.0.0.1:8804
+Accept=no
+Backlog=32
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

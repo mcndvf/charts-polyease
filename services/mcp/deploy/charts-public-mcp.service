@@ -1,0 +1,38 @@
+[Unit]
+Description=PolyEase Charts isolated public read-only MCP
+Requires=charts-public-mcp.socket
+After=charts-public-mcp.socket
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/local/bin/node --permission --allow-fs-read=/opt/charts-public-mcp/public-research.mjs /opt/charts-public-mcp/public-research.mjs
+WorkingDirectory=/opt/charts-public-mcp
+Environment=NODE_ENV=production
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+InaccessiblePaths=/srv /var/lib/private /var/lib/polyease-operations /etc/polyease-operations
+RestrictAddressFamilies=AF_INET
+UMask=0077
+MemoryMax=192M
+CPUQuota=50%
+TasksMax=32
+LimitNOFILE=128
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=10s
