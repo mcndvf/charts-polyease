@@ -1,3 +1,4 @@
+import {validFailureDiagnostic} from '../../public/pine/failure-diagnostics.mjs'
 import {dependencyErrors} from '../../public/pine/dependency-errors.mjs'
 import {isLocale} from '../../public/i18n/locales.mjs'
 import {indicatorDefinitions} from '../../public/indicators.mjs'
@@ -13,7 +14,8 @@ const fields=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).l
 export function validUsage(body){
  if(!fields(body,['visitor','device','locale','test','events'])||!growthContext({visitor:body.visitor,device:body.device})||!isLocale(body.locale)||typeof body.test!=='boolean'||!Array.isArray(body.events)||!body.events.length||body.events.length>32)return false
  return body.events.every(e=>{
-  if(!fields(e,['kind','id','event','trigger','error','mode','version','count'])||!events.has(e.event)||!['manual','auto'].includes(e.trigger)||!(e.kind==='migration'?migrationErrors:errors).has(e.error)||!Number.isInteger(e.count)||e.count<1||e.count>100||(['failure','repair_failure'].includes(e.event))!==(e.error!=='none'))return false
+  if(!fields(e,['kind','id','event','trigger','error','mode','version','count',...(Object.hasOwn(e??{},'diagnostic')?['diagnostic']:[])])||!events.has(e.event)||!['manual','auto'].includes(e.trigger)||!(e.kind==='migration'?migrationErrors:errors).has(e.error)||!Number.isInteger(e.count)||e.count<1||e.count>100||(['failure','repair_failure'].includes(e.event))!==(e.error!=='none'))return false
+  if(Object.hasOwn(e,'diagnostic')&&(!['pine_example','pine_custom'].includes(e.kind)||e.event!=='failure'||!validFailureDiagnostic(e.diagnostic)))return false
   if(e.kind==='migration')return Object.hasOwn(migrationEvents,e.id)&&migrationEvents[e.id].includes(e.event)&&e.mode==='none'&&e.version==='none'&&e.trigger==='manual'
   if(e.kind==='site')return e.id==='site'&&e.event==='visit'&&e.mode==='none'&&e.version==='none'&&e.trigger==='manual'
   if(e.event==='visit'||e.event.startsWith('repair_')&&!['pine_example','pine_custom'].includes(e.kind))return false
@@ -24,12 +26,15 @@ export function validUsage(body){
 }
 export function attachIndicatorUsage(db){
  db.exec(`CREATE TABLE IF NOT EXISTS indicator_usage_daily(day TEXT NOT NULL, visitor TEXT NOT NULL, device TEXT NOT NULL, locale TEXT NOT NULL, kind TEXT NOT NULL, indicator_id TEXT NOT NULL, event TEXT NOT NULL, trigger TEXT NOT NULL, error TEXT NOT NULL, mode TEXT NOT NULL, version TEXT NOT NULL, is_test INTEGER NOT NULL, account_id INTEGER, count INTEGER NOT NULL, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, PRIMARY KEY(day,visitor,device,locale,kind,indicator_id,event,trigger,error,mode,version,is_test)) STRICT; CREATE INDEX IF NOT EXISTS indicator_usage_time ON indicator_usage_daily(first_at);`)
+ db.exec(`CREATE TABLE IF NOT EXISTS pine_failure_diagnostics(at INTEGER NOT NULL,visitor TEXT NOT NULL,account_id INTEGER,is_test INTEGER NOT NULL,device TEXT NOT NULL,locale TEXT NOT NULL,kind TEXT NOT NULL,mode TEXT NOT NULL,version TEXT NOT NULL,trigger TEXT NOT NULL,error TEXT NOT NULL,reason TEXT NOT NULL,stage TEXT NOT NULL,surface TEXT NOT NULL,count INTEGER NOT NULL) STRICT; CREATE INDEX IF NOT EXISTS pine_failure_diagnostics_time ON pine_failure_diagnostics(at);`)
+ const diagnosticInsert=db.prepare('INSERT INTO pine_failure_diagnostics VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+ const diagnosticPrune=db.prepare('DELETE FROM pine_failure_diagnostics WHERE at<?')
  const insert=db.prepare(`INSERT INTO indicator_usage_daily VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET count=min(1000000,indicator_usage_daily.count+excluded.count),last_at=excluded.last_at,account_id=coalesce(excluded.account_id,indicator_usage_daily.account_id)`)
  const prune=db.prepare('DELETE FROM indicator_usage_daily WHERE last_at<?')
  let nextPrune=0
- return {record(body,account,now){if(now>=nextPrune){prune.run(now-90*86400000);nextPrune=now+86400000}
+ return {record(body,account,now){if(now>=nextPrune){prune.run(now-90*86400000);diagnosticPrune.run(now-90*86400000);nextPrune=now+86400000}
   const day=new Date(now).toISOString().slice(0,10)
   db.exec('BEGIN')
-  try{for(const e of body.events)insert.run(day,body.visitor,body.device,body.locale,e.kind,e.id,e.event,e.trigger,e.error,e.mode,e.version,body.test?1:0,account??null,e.count,now,now);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+  try{for(const e of body.events){insert.run(day,body.visitor,body.device,body.locale,e.kind,e.id,e.event,e.trigger,e.error,e.mode,e.version,body.test?1:0,account??null,e.count,now,now);if(e.diagnostic)diagnosticInsert.run(now,body.visitor,account??null,body.test?1:0,body.device,body.locale,e.kind,e.mode,e.version,e.trigger,e.error,e.diagnostic.reason,e.diagnostic.stage,e.diagnostic.surface,e.count)}db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
  }}
 }

@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {normalizePastedPine} from '../public/pine/paste-normalize.mjs'
+import {preparePineSource} from '../public/migrate/pine.mjs'
+import {pineSourceProblem} from '../public/pine/ux.mjs'
+import {pineVersionOf} from '../public/pine/mit-syntax.mjs'
+const script='//@version=5\nindicator("RSI ’s", overlay=false)\nlen = input.int(14, "Length")\nif close > open\n    plot(ta.rsi(close, len), "RSI") // “keep” this\n'
+test('clean scripts are left untouched',()=>{
+ assert.equal(normalizePastedPine(script),null)
+ assert.equal(normalizePastedPine(''),null)
+})
+test('uniform indentation from chat or forum copies is removed, relative indentation kept',()=>{
+ const r=normalizePastedPine(script.split('\n').map(l=>l?'    '+l:l).join('\n'))
+ assert.equal(r.source,script);assert.deepEqual(r.fixes,['uniform_indentation'])
+ assert.equal(pineSourceProblem(r.source,'indicator'),null)
+})
+test('invisible characters are removed so version and declaration are recognized',()=>{
+ const damaged='​'+script.replace(/\n/g,'\n​')
+ assert.equal(pineVersionOf(damaged),'unknown')
+ const r=normalizePastedPine(damaged)
+ assert.equal(r.source,script);assert.equal(pineVersionOf(r.source),'5')
+})
+test('typographic quotes in code become ASCII; comments and string contents stay',()=>{
+ const r=normalizePastedPine(script.replace('"Length"','“Length”').replace('"RSI")','“RSI”)'))
+ assert.equal(r.source,script);assert.deepEqual(r.fixes,['typographic_quotes'])
+ const single=normalizePastedPine("//@version=5\nindicator(‘x’)\nplot(close)")
+ assert.equal(single.source,"//@version=5\nindicator('x')\nplot(close)")
+})
+test('non-ASCII spaces in code become spaces, but not inside strings',()=>{
+ const r=normalizePastedPine('//@version=5\nindicator("a b")\nif close > open\n    plot(close)')
+ assert.equal(r.source,'//@version=5\nindicator("a b")\nif close > open\n    plot(close)')
+})
+test('escaped quotes do not end a string',()=>{
+ assert.equal(normalizePastedPine('//@version=5\nindicator("a\\"“b")\nplot(close)'),null)
+})
+test('the shared import boundary applies the repair and reports it',()=>{
+ const r=preparePineSource('  '+script.replace(/\n(?=.)/g,'\n  '))
+ assert.equal(r.source,script);assert.deepEqual(r.pasteFixes,['uniform_indentation'])
+ assert.deepEqual(preparePineSource(script).pasteFixes,[])
+})

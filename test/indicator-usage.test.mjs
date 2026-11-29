@@ -64,3 +64,43 @@ test('migration recovery classifications are accepted without private inputs',()
  const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false}
  for(const error of ['invalid_symbol','ambiguous_market','catalog_unavailable','provider_setup_required','unsupported_market','missing_market'])assert.ok(validUsage({...body,events:[{...base,error}]}),error)
 })
+
+test('Pine failure diagnostics retain fixed reasons, receipt times and counts, not private error text',async()=>{
+ const {failureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const db=new DatabaseSync(':memory:'),store=attachIndicatorUsage(db),now=Date.UTC(2026,10,28)
+ const event={kind:'pine_custom',id:'b'.repeat(32),event:'failure',trigger:'manual',error:'missing_metadata',mode:'resin-history',version:'6',count:2,diagnostic:failureDiagnostic('Explicit tickSize required for private wallet secret',{stage:'run',surface:'workspace'})}
+ const body={visitor:'a'.repeat(32),device:'mobile',locale:'zh-Hans',test:false,events:[event]}
+ assert.deepEqual(event.diagnostic,{reason:'tick_size_required',stage:'run',surface:'workspace'})
+ assert.equal(validUsage(body),true)
+ for(const diagnostic of [{...event.diagnostic,raw:'private'},{...event.diagnostic,reason:'private secret'},{...event.diagnostic,stage:'private'}])assert.equal(validUsage({...body,events:[{...event,diagnostic}]}),false)
+ assert.equal(validUsage({...body,events:[{...event,event:'success',error:'none'}]}),false)
+ assert.equal(validUsage({...body,events:[{...event,kind:'migration',id:'pine',mode:'none',version:'none'}]}),false)
+ store.record(body,null,now);store.record({...body,test:true},3,now+1)
+ const rows=db.prepare('select at,is_test,reason,stage,surface,count from pine_failure_diagnostics order by at').all()
+ assert.equal(rows.length,2);assert.equal(rows[0].at,now);assert.equal(rows[0].count,2);assert.equal(rows[1].is_test,1)
+ assert.equal(JSON.stringify(rows).includes('private'),false)
+ assert.equal(failureDiagnostic('arbitrary private script string',{stage:'run',surface:'lab'}).reason,'unclassified')
+ assert.equal(failureDiagnostic('private',{stage:'load',execution:'timed out'}).reason,'worker_load_timeout')
+ assert.equal(failureDiagnostic('invalid or discontinuous OHLCV',{stage:'data'}).reason,'history_gap')
+ const {diagnostic,...legacy}=event;assert.ok(validUsage({...body,events:[legacy]}))
+ store.record({...body,events:[legacy]},null,now+91*86400000)
+ assert.equal(db.prepare('select count(*) n from pine_failure_diagnostics').get().n,0)
+ db.close()
+})
+
+test('Pine preflight failures carry fixed reasons and character errors count as syntax',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const {pineSourceProblem,pineErrorKind}=await import('../public/pine/ux.mjs')
+ const cases=[['plot(close)','no_declaration'],['study("x")\nplot(close)','legacy_study'],['//@version=4\nindicator("x")','legacy_version'],['indicator("x")\nplot(close)','missing_version'],['//@version=5\nlibrary("x")','library'],['//@version=5\nstrategy("x")','strategy_mode'],['//@version=5\nindicator("x")\nplot(close)\nExpand (12 lines)','folded_copy']]
+ for(const [source,reason] of cases){
+  const p=pineSourceProblem(source,'indicator')
+  assert.equal(p.reason,reason,source)
+  const d=failureDiagnostic(p.message,{stage:'preflight',surface:'workspace',category:p.kind,preflight:p.reason})
+  assert.deepEqual(d,{reason:'preflight_'+reason,stage:'preflight',surface:'workspace'});assert.ok(validFailureDiagnostic(d))
+ }
+ assert.equal(pineSourceProblem('//@version=5\nindicator("x")','strategy').reason,'indicator_mode')
+ assert.equal(failureDiagnostic('x',{stage:'preflight',preflight:'private text'}).reason,'preflight_other')
+ assert.equal(failureDiagnostic('Missing verified market context: X',{stage:'preflight'}).reason,'context_market_missing')
+ assert.equal(pineErrorKind('Unexpected character: “ at 4:11'),'syntax')
+ assert.equal(failureDiagnostic('Unexpected character: “ at 4:11',{stage:'run'}).reason,'syntax_unexpected_character')
+})

@@ -1,0 +1,82 @@
+// Only fixed diagnostic codes leave the browser. Never send raw error text,
+// script, dataset, symbol, identifiers, parameters or arbitrary stack frames.
+const patterns=[
+ ['worker_load_timeout',/five-second deadline|timed out|timeout|deadline/i,'load'],
+ ['worker_run_timeout',/five-second deadline|timed out|timeout|deadline/i,'run'],
+ ['worker_transport',/isolated Pine Worker could not complete|worker.*(?:unavailable|failed|terminated)|transport lost/i],
+ ['library_source_missing',/library .*has no source|missing library source|missing Pine library/i],
+ ['library_export_missing',/library .*export .*not in the built-in supported subset|unknown library export/i],
+ ['library_compatibility',/library .*has source in registry but exceeds current runtime compatibility limits/i],
+ ['library_pack_invalid',/invalid Pine library source pack|invalid Pine import|duplicate Pine library alias/i],
+ ['library_pack_limit',/Pine library source pack limit/i],
+ ['tick_size_required',/explicit tickSize required/i],
+ ['tick_grid_invalid',/reciprocal-integer tick grid|invalid tickSize/i],
+ ['symbol_grid_unsupported',/symbol grid builtins are not enabled|unsupported Resin price grid|lot or point-value builtins/i],
+ ['context_market_missing',/Pine context unavailable|missing verified market context|unknown market/i],
+ ['context_feed_disconnected',/connect market data before running external Pine contexts|connect native candle feed/i],
+ ['context_bars_unaligned',/unaligned context bars/i],
+ ['context_observed_missing',/missing exact observed context/i],
+ ['context_limit',/up to four explicit external contexts|nested external contexts unsupported/i],
+ ['context_selector_dynamic',/computed request selector|finite string domain|explicit outer context|nonliteral branch/i],
+ ['context_selector_limit',/selector.*(?:limit|complexity)|request argument complexity limit/i],
+ ['context_closed_candles_required',/Resin (?:history|context) requires elapsed|missing closed candle|尚无已结束/i],
+ ['history_gap',/missing continuous candle|invalid or discontinuous OHLCV/i],
+ ['history_missing',/no historical|no matching elapsed|无历史行情|history.*(?:missing|unavailable)/i],
+ ['dataset_16mib',/OHLCV workspace data exceeds 16 MiB/i],
+ ['dataset_512kib',/512 KiB/i],
+ ['dataset_row_count',/invalid timeframe or row count/i],
+ ['dataset_identity',/invalid dataset identity/i],
+ ['dataset_encoding',/UTF-8 JSON/i],
+ ['dataset_weekly_alignment',/weekly candles must open Monday UTC/i],
+ ['dataset_fixture_load',/could not load the local fixture/i],
+ ['source_size',/invalid Pine source size|invalid input size/i],
+ ['request_argument_missing',/missing required request argument/i],
+ ['request_argument_duplicate',/duplicate request (?:argument|keyword)/i],
+ ['request_option_unsupported',/unsupported positional request options/i],
+ ['special_financial',/request\.financial\b/i],
+ ['special_economic',/request\.economic\b/i],
+ ['special_currency_rate',/request\.currency_rate\b/i],
+ ['special_corporate_actions',/request\.(?:earnings|dividends|splits)\b/i],
+ ['special_seed',/request\.seed\b/i],
+ ['special_footprint',/request\.footprint\b/i],
+ ['plot_option_invalid',/invalid plot option/i],
+ ['strategy_order_unsupported',/unsupported order statement/i],
+ ['strategy_config_unsupported',/unsupported or duplicate strategy configuration/i],
+ ['strategy_pyramiding',/pyramiding requires/i],
+ ['integer_length_required',/length must be an integer/i],
+ ['advanced_mode_required',/requires advanced/i],
+ ['no_plots',/no supported plots/i],
+ ['syntax_unexpected_character',/unexpected character|unrecognized character/i],
+ ['syntax_unexpected_token',/unexpected token/i],
+ ['syntax_unknown_identifier',/unknown identifier|undefined argument|argument name not found/i],
+ ['unsupported_function',/unknown (?:function|method)|unsupported.*(?:function|builtin)|Resin semantic warnings/i],
+ ['unsupported_parameter',/unsupported.*(?:option|parameter|argument)|unknown.*parameter/i],
+ ['resin_output_limit',/Resin output limit|incremental result limit/i],
+ ['resin_result_invalid',/invalid Resin result identity|invalid incremental result/i],
+ ['retained_cursor_mismatch',/retained Pine cursor mismatch|retained Pine update count mismatch/i],
+ ['retained_continuity',/incremental bar continuity|incremental trade duplicate/i],
+ ['runtime_type_error',/cannot read propert|is not a function|cannot convert|typeerror/i],
+ ['runtime_reference_error',/referenceerror|is not defined/i],
+ ['runtime_range_error',/rangeerror|maximum call stack|out of bounds/i],
+ ['runtime_memory_limit',/out of memory|memory limit/i]
+]
+// Fixed preflight reasons from pineSourceProblem; never derived from text.
+const preflightReasons=['folded_copy','legacy_study','no_declaration','library','legacy_version','missing_version','strategy_mode','indicator_mode']
+const fallbacks=['unclassified','preflight_version','preflight_mode','preflight_other',...preflightReasons.map(r=>'preflight_'+r),'worker_load_timeout','worker_run_timeout','worker_transport']
+const stages=['preflight','data','load','run','render','unknown']
+const surfaces=['workspace','lab']
+const reasons=new Set([...patterns.map(([code])=>code),...fallbacks])
+export function failureDiagnostic(error,{execution,stage,surface,category,preflight}={}){
+ const raw=String(error?.message??error??'').slice(0,4096)
+ stage=stages.includes(stage)?stage:'unknown'
+ let reason='unclassified'
+ if(stage==='preflight'&&preflightReasons.includes(preflight))reason='preflight_'+preflight
+ else if(stage==='preflight'&&['version','mode'].includes(category))reason='preflight_'+category
+ else if(execution==='timed out')reason=stage==='load'?'worker_load_timeout':'worker_run_timeout'
+ else if(execution==='unavailable')reason='worker_transport'
+ else reason=patterns.find(([,pattern,only])=>(!only||only===stage)&&pattern.test(raw))?.[0]??(stage==='preflight'?'preflight_other':'unclassified')
+ return {reason,stage,surface:surfaces.includes(surface)?surface:'workspace'}
+}
+export function validFailureDiagnostic(d){
+ return !!d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).length===3&&Object.hasOwn(d,'reason')&&Object.hasOwn(d,'stage')&&Object.hasOwn(d,'surface')&&reasons.has(d.reason)&&stages.includes(d.stage)&&surfaces.includes(d.surface)
+}

@@ -1,0 +1,58 @@
+// Copy/paste damage repair at the shared import boundary. Only edits that
+// cannot change what a valid script computes are made:
+//  - invisible format characters (zero-width space/joiners, word joiner, BOM)
+//    are removed from code, where Pine never accepts them;
+//  - non-ASCII spaces (NBSP, figure/thin/narrow spaces) in code become spaces;
+//  - typographic quotes used as string delimiters in code become ASCII quotes;
+//  - a uniform indentation shared by every non-blank line is removed, because
+//    Pine requires top-level statements at column 0.
+// Comments and string contents are never modified.
+const invisible=/[\u200b\u200c\u200d\u2060\ufeff]/
+const space=/[\u00a0\u2000-\u200a\u202f\u205f]/
+const smartDouble=new Set(['\u201c','\u201d','\u201e','\u201f'])
+const smartSingle=new Set(['\u2018','\u2019','\u201a','\u201b'])
+
+function repairCharacters(src,fixes){
+ let out='',i=0
+ while(i<src.length){
+  const c=src[i]
+  if(c==='/'&&src[i+1]==='/'){const end=src.indexOf('\n',i);const stop=end<0?src.length:end;out+=src.slice(i,stop);i=stop;continue}
+  if(c==='"'||c==="'"||smartDouble.has(c)||smartSingle.has(c)){
+   const ascii=c==='"'||smartDouble.has(c)?'"':"'"
+   // An ASCII-opened string keeps typographic quotes as content.
+   const closers=c===ascii?new Set([ascii]):ascii==='"'?new Set(['"',...smartDouble]):new Set(["'",...smartSingle])
+   if(c!==ascii)fixes.add('typographic_quotes')
+   out+=ascii;i++
+   while(i<src.length&&src[i]!=='\n'){
+    if(src[i]==='\\'&&i+1<src.length&&src[i+1]!=='\n'){out+=src[i]+src[i+1];i+=2;continue}
+    if(closers.has(src[i])){if(src[i]!==ascii)fixes.add('typographic_quotes');out+=ascii;i++;break}
+    out+=src[i++]
+   }
+   continue
+  }
+  if(invisible.test(c)){fixes.add('invisible_characters');i++;continue}
+  if(space.test(c)){fixes.add('nonstandard_spaces');out+=' ';i++;continue}
+  out+=c;i++
+ }
+ return out
+}
+
+function dedent(src,fixes){
+ const lines=src.split('\n'),body=lines.filter(l=>l.trim())
+ if(!body.length)return src
+ let prefix=/^[ \t]*/.exec(body[0])[0]
+ for(const l of body){if(!prefix)break;while(prefix&&!l.startsWith(prefix))prefix=prefix.slice(0,-1)}
+ if(!prefix)return src
+ fixes.add('uniform_indentation')
+ return lines.map(l=>l.startsWith(prefix)?l.slice(prefix.length):l.trimStart()).join('\n')
+}
+
+// Returns {source,fixes} when anything was repaired, otherwise null.
+export function normalizePastedPine(source){
+ if(typeof source!=='string'||!source)return null
+ const fixes=new Set()
+ const unified=source.replace(/\r\n?/g,'\n')
+ const result=dedent(repairCharacters(unified,fixes),fixes)
+ if(!fixes.size)return null
+ return {source:result,fixes:[...fixes]}
+}

@@ -1,4 +1,6 @@
 // First-party aggregate usage only. No source, title, parameters, market, result or raw errors leave the browser.
+import {validFailureDiagnostic} from './pine/failure-diagnostics.mjs'
+export {failureDiagnostic} from './pine/failure-diagnostics.mjs'
 import {dependencyError} from './pine/dependency-errors.mjs'
 import {pineExamples,pineErrorKind} from './pine/ux.mjs'
 import {pineVersionOf} from './pine/mit-syntax.mjs'
@@ -15,7 +17,7 @@ export function pineKind(source){
 // Categories, not messages: version, mode, syntax, unsupported, no_output,
 // data, timeout, timeout_load, worker and runtime (genuine execution errors).
 export function usageError(error,execution,stage){return ['timed out','unavailable'].includes(execution)?pineErrorKind(error,execution,stage):dependencyError(error)??pineErrorKind(error,execution,stage)}
-export function pineUsage(setting,event,{trigger='manual',once=false,error='none'}={}){
+export function pineUsage(setting,event,{trigger='manual',once=false,error='none',diagnostic}={}){
  // Hash is salted per browser, so identical private scripts cannot be linked between users.
  // Hashing and classification stay on the client. No user script names are transmitted.
  void (async()=>{
@@ -34,6 +36,6 @@ export function pineUsage(setting,event,{trigger='manual',once=false,error='none
    if(!digest){digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),n=>n.toString(16).padStart(2,'0')).join('');if(ids.size<128)ids.set(key,digest)}
    id=digest.slice(0,32)
   }
-  enqueue({kind,id,event,trigger,error,mode,version},once)
+  enqueue({kind,id,event,trigger,error,mode,version,...(event==='failure'&&validFailureDiagnostic(diagnostic)?{diagnostic}:{})},once)
  })().catch(()=>{})
 }

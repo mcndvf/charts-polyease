@@ -5,7 +5,7 @@ import {createHistoryClient} from './history-client.mjs'
 import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
 import {mountIdleSession,pageSleeping} from './idle-session.mjs'
-import {builtinUsage,pineUsage,usageError} from './indicator-usage.mjs'
+import {builtinUsage,pineUsage,usageError,failureDiagnostic} from './indicator-usage.mjs'
 import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES,pineLibraryHelp} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
 import {pineTableTooltipAt} from './pine/drawings.mjs'
@@ -34,6 +34,7 @@ import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
 import {runInWorker,probePineCompatibility} from './pine/client.mjs'
 import {convertLegacyPine} from './pine/legacy-convert.mjs'
+import {normalizePastedPine} from './pine/paste-normalize.mjs'
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs} from './pine/contexts.mjs'
@@ -2751,7 +2752,7 @@ $('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
  if(pageSleeping()||!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
- try{await runPanePine(m,pane,setting,false)}catch(e){if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage)});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
+ try{await runPanePine(m,pane,setting,false)}catch(e){if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage,surface:'workspace'})});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
 })
 // Resolve private source packs only for execution. They are not injected into
 // saved/account-synchronized workspace settings.
@@ -2868,7 +2869,13 @@ function refreshPineBarColors(m){
  m.chart.pePineBarColors=colors
  m.chart.setStyles({})
 }
+// Records which step failed (data, run or render) for privacy-safe diagnostics.
 async function runPanePine(m,pane,setting,manual,verifiedExecution=null){
+ const trace={stage:verifiedExecution?'render':'data'}
+ try{return await runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace)}
+ catch(e){if(e&&typeof e==='object'&&!e.pineStage)e.pineStage=trace.stage;throw e}
+}
+async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
  const usage={trigger:manual?'manual':'auto',once:!manual};pineUsage(setting,'attempt',usage)
  m.pineRuns??=new Map();const run=Symbol();m.pineRuns.set(setting.name,run)
  let execution
@@ -2887,6 +2894,7 @@ async function runPanePine(m,pane,setting,manual,verifiedExecution=null){
    if(setting.mode==='resin-tick')subscriptions();describe(charts.indexOf(m));notice(setting.mode==='resin-tick'?'Waiting for next full WebSocket trade bar; no live notifications':'Live observation started; no inferred ticks or notification delivery');return
   }
   const session=m.pineLive?.get(setting.name);if(!session||session.stopped)return
+  trace.stage='run'
   let raw,d,input
   try{
    if(!session.retained||session.replayOnly){
@@ -2942,11 +2950,13 @@ async function runPanePine(m,pane,setting,manual,verifiedExecution=null){
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
   context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))
  }
+ trace.stage='run'
  execution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
  }
  if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  const {result}=execution
  if(result.execution!=='passed'){const e=Error(result.error??result.execution);e.pineExecution=result.execution;e.pineStage=result.stage;throw e}
+ trace.stage='render'
  const reports=m.pineReports??=[],prior=reports.find(x=>x.name===setting.name)
  const compatible=prior?.paneId&&prior.placement===setting.placement&&JSON.stringify(prior.result.plots?.map(p=>[p.title,p.visual?.figure,p.visual?.baseValue]))===JSON.stringify(result.plots?.map(p=>[p.title,p.visual?.figure,p.visual?.baseValue]))
  const report={name:setting.name,...execution,auto:!!setting.auto||['resin-live','resin-tick'].includes(setting.mode),alias:compatible?prior.alias:'PE_PINE_'+crypto.randomUUID().replaceAll('-',''),placement:setting.placement}
@@ -3002,6 +3012,9 @@ $('pine-workspace').onclick=()=>{
   clearTimeout(analyzeTimer)
   analyzeTimer=setTimeout(async()=>{
    let code=source.value,note='';if(!code.trim()||code===loadedSource&&!modeChosen){hint();return}
+   // Copy/paste damage is repaired in place; comments and strings are untouched.
+   const pasted=normalizePastedPine(code)
+   if(pasted){convertedSource=true;source.value=code=pasted.source;note=t('已修复复制粘贴造成的缩进、隐藏字符或中文引号，请核对后再运行。','已修復複製貼上造成的縮排、隱藏字元或中文引號，請核對後再運行。','Fixed indentation, hidden characters or typographic quotes from copying; review before running.')}
    // TradingView v1-v4 scripts are rewritten to v5 in place; the user sees and can edit the result.
    const legacy=convertLegacyPine(code)
    if(legacy){convertedSource=true;source.value=code=legacy.source;note=t('已自动把 Pine v'+legacy.from+' 转换为 v5，请核对后再运行。','已自動把 Pine v'+legacy.from+' 轉換為 v5，請核對後再運行。','Converted from Pine v'+legacy.from+' to v5 automatically; review it before running.')}
@@ -3072,7 +3085,7 @@ $('pine-workspace').onclick=()=>{
   clearTimeout(analyzeTimer)
   const chartIdentity=JSON.stringify([pane.coin,pane.period,pane.customMinutes??null])
   const current=()=>charts[active]===m&&state.panes[active]===pane&&JSON.stringify([pane.coin,pane.period,pane.customMinutes??null])===chartIdentity
-  let verifiedExecution=null,repaired=false,repairRecorded=false
+  let verifiedExecution=null,repaired=false,repairRecorded=false,diagnosticStage='preflight'
   const reopen=error=>{notice(error.message,true);hint(error.message);if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}}
   $('pine-workspace').disabled=true
   try{
@@ -3088,6 +3101,7 @@ $('pine-workspace').onclick=()=>{
    if(setting.mode!=='indicator')delete setting.auto
    if(!['resin-live','resin-tick'].includes(setting.mode))setting.historyDepth=Number(depth.value)
    else {delete setting.historyDepth;const size=marketCatalog.get(pane.coin)?.tickSize;if(setting.tickSize===undefined&&Number.isFinite(size))setting.tickSize=size}
+   diagnosticStage='data'
    if(!current())throw Error('Pine chart context changed')
    if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
    const live=['resin-live','resin-tick'].includes(setting.mode)
@@ -3098,6 +3112,7 @@ $('pine-workspace').onclick=()=>{
     if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(feed?.rows.length>m.chart.getDataList().length&&current())showHistory(m,feed.rows)}
     const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
     if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))}
+    diagnosticStage='run'
     verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
     verifyPreparedResult(verifiedExecution.result)
    }else if(run&&live){
@@ -3107,7 +3122,7 @@ $('pine-workspace').onclick=()=>{
    }
    if(!current())throw Error('Pine chart context changed')
   }catch(e){
-   if(!e.cancelled){pineUsage(setting,'attempt');pineUsage(setting,'failure',{error:e.category??usageError(e,e.pineExecution,e.pineStage)});if(repairRecorded)repairUsage(setting,'failure',e)}
+   if(!e.cancelled){pineUsage(setting,'attempt');pineUsage(setting,'failure',{error:e.category??usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage??diagnosticStage,surface:'workspace',category:e.category,preflight:e.preflight})});if(repairRecorded)repairUsage(setting,'failure',e)}
    reopen(e);return
   }finally{if(charts[active]===m)$('pine-workspace').disabled=false}
   const next=[...(pane.pine??[]).filter(p=>p.name!==setting.name&&p.name!==saved.value),setting]
@@ -3126,7 +3141,7 @@ $('pine-workspace').onclick=()=>{
   if(repairRecorded&&!verifiedExecution){m.pineRepairs??=new Map();m.pineRepairs.set(setting.name,setting.source)}
   $('pine-workspace').disabled=true;notice(uiText('Pine 隔离执行中'))
   try{await runPanePine(m,pane,setting,true,verifiedExecution);if(setting.auto)queuePine(m,pane)}
-  catch(e){if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{error:usageError(e,e.pineExecution,e.pineStage)});notice(pineErrorHelp(e.message,e.pineExecution,e.pineStage)+' · '+e.message,true)}
+  catch(e){if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{error:usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage,surface:'workspace'})});notice(pineErrorHelp(e.message,e.pineExecution,e.pineStage)+' · '+e.message,true)}
   finally{if(charts[active]===m)$('pine-workspace').disabled=false}
 
  }

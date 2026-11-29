@@ -1,9 +1,10 @@
-import {pineUsage,usageError} from '../indicator-usage.mjs'
+import {pineUsage,usageError,failureDiagnostic} from '../indicator-usage.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 pineUsage(null,'open');
 import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES} from './ux.mjs';
 import {convertLegacyPine} from './legacy-convert.mjs'
+import {normalizePastedPine} from './paste-normalize.mjs'
 import {prepareImportedPine,confirmPineMarkets,datasetPineCatalog,repairUsage} from './import-compat.mjs'
 import { runInWorker, fileBytes, localPineOrigin, probePineCompatibility } from './client.mjs'
 import { fixtureScript, verifyFixture, extendedFixtureScript, verifyExtended } from './verification.mjs'
@@ -50,6 +51,7 @@ function analyze(now=false){
  clearTimeout(analyzeTimer)
  analyzeTimer=setTimeout(async()=>{
   let code=editor.value;if(!code.trim()||code===loadedSource)return
+  const pasted=normalizePastedPine(code);if(pasted){convertedSource=true;editor.value=code=pasted.source;status.textContent=text('已修复复制粘贴造成的缩进、隐藏字符或中文引号，请核对后再运行。','已修復複製貼上造成的縮排、隱藏字元或中文引號，請核對後再運行。','Fixed indentation, hidden characters or typographic quotes from copying; review before running.')}
   const legacy=convertLegacyPine(code);if(legacy){convertedSource=true;editor.value=code=legacy.source;status.textContent=text('已自动把 Pine v'+legacy.from+' 转换为 v5，请核对后再运行。','已自動把 Pine v'+legacy.from+' 轉換為 v5，請核對後再運行。','Converted from Pine v'+legacy.from+' to v5 automatically; review before running.')}
   if(!modeChosen&&MIT_PINE_MODES.includes(mode.value)){const s=suggestPineMode(code);if(s!==mode.value){mode.value=s;applyMode()}}
   const problem=pineSourceProblem(code,mode.value)
@@ -76,7 +78,7 @@ async function run(fixture) {
   clearTimeout(analyzeTimer)
   const useSample=!!fixture||selectedData()==='sample'
   let source=fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value,runMode=fixture?'indicator':mode.value
-  let usageSetting={source,mode:runMode},repaired=false
+  let usageSetting={source,mode:runMode},repaired=false,diagnosticStage='data'
   if(!fixture){pineUsage(usageSetting,'import',{once:true});pineUsage(usageSetting,'attempt')}
   byId('submit').disabled = true
   byId('verify').disabled = true
@@ -107,12 +109,14 @@ async function run(fixture) {
     }
 
     if(!fixture){
+      diagnosticStage='preflight'
       const identities=datasetPineCatalog(dataset),inputValues=importedInputs.value.trim()?JSON.parse(importedInputs.value):undefined
       const prepared=await prepareImportedPine(source,{...identities,inputValues,mode:runMode,autoMode:!modeChosen&&source!==loadedSource,libraries:JSON.parse(dataset).libraries??[],choose:(symbols,catalog)=>confirmPineMarkets(symbols,catalog)})
       repaired=convertedSource||prepared.repaired
       source=prepared.source;runMode=prepared.mode;editor.value=source;mode.value=runMode;applyMode();importedInputs.value='';usageSetting={source,mode:runMode}
       if(repaired)repairUsage(usageSetting,'attempt')
     }
+    diagnosticStage='run'
     const result = await runInWorker({ source, dataset, mode: runMode, ...(runMode==='resin-history'?{historicalLookahead:true}:{}) })
     byId('parse').textContent = uiText(result.parse)
     byId('execution').textContent = uiText(result.execution)
@@ -124,7 +128,7 @@ async function run(fixture) {
       byId('numerical').textContent = uiText('Unverified for this script')
     }
     lastReport = { ...result, numerical: checks.length ? checks : 'unverified', alerts: result.alertReplay?(result.observedReplay?'recorded updates only; no delivery':'historical replay only; no delivery'):'unverified', strategyFills: result.compatibility==='execution_only'?'execution only; independent fills unverified':'unverified' }
-    if(!fixture){if(repaired)repairUsage(usageSetting,result.execution==='passed'?'success':'failure',Object.assign(Error(result.error??result.execution),{pineExecution:result.execution,pineStage:result.stage}));if(result.execution==='passed'){convertedSource=false;pineUsage(usageSetting,'success');pineUsage(usageSetting,'use',{once:true})}else pineUsage(usageSetting,'failure',{error:usageError(result.error,result.execution,result.stage)})}
+    if(!fixture){if(repaired)repairUsage(usageSetting,result.execution==='passed'?'success':'failure',Object.assign(Error(result.error??result.execution),{pineExecution:result.execution,pineStage:result.stage}));if(result.execution==='passed'){convertedSource=false;pineUsage(usageSetting,'success');pineUsage(usageSetting,'use',{once:true})}else pineUsage(usageSetting,'failure',{error:usageError(result.error,result.execution,result.stage),diagnostic:failureDiagnostic(result.error,{execution:result.execution,stage:result.stage??'run',surface:'lab'})})}
     if (result.execution === 'passed') {
       const declaredType=/^HYPERLIQUID:(SPOT|PERP):/.exec(result.data.symbol)?.[1];
       const lines = [
@@ -158,7 +162,7 @@ async function run(fixture) {
     }else{status.textContent=pineErrorHelp(result.error,result.execution,result.stage);errorText.textContent=result.error??result.execution;errorDetails.hidden=false}
     if(!fixture)byId('results').scrollIntoView({block:'start',behavior:'smooth'})
   } catch (error) {
-    if(!fixture&&!error.cancelled){pineUsage(usageSetting,'failure',{error:error.category??usageError(error)});if(repaired)repairUsage(usageSetting,'failure',error)}
+    if(!fixture&&!error.cancelled){pineUsage(usageSetting,'failure',{error:error.category??usageError(error),diagnostic:failureDiagnostic(error,{execution:error.pineExecution,stage:error.pineStage??diagnosticStage,surface:'lab',category:error.category,preflight:error.preflight})});if(repaired)repairUsage(usageSetting,'failure',error)}
     status.textContent=pineErrorHelp(error.message);errorText.textContent=error.message;errorDetails.hidden=false;overview.replaceChildren(pineReportSummary({execution:'not run',error:error.message}))
   } finally {
     running=false

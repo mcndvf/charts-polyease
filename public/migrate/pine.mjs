@@ -3,6 +3,7 @@ import {dependencyError} from '../pine/dependency-errors.mjs'
 import {historyDepths} from '../history-archive.mjs'
 // Actual history verification, isolated from the active chart and its stored settings.
 import {convertLegacyPine} from '../pine/legacy-convert.mjs'
+import {normalizePastedPine} from '../pine/paste-normalize.mjs'
 import {pineDeclaration,pineSourceProblem,suggestPineMode,pineErrorKind,missingPineLibraries} from '../pine/ux.mjs'
 import {probePineCompatibility} from '../pine/client.mjs'
 import {pineContextSpecs} from '../pine/contexts.mjs'
@@ -70,7 +71,8 @@ export function migrateDirectSymbolSelectors(source,catalog=[],selections={}){
 // explicit user-confirmed market choices may change a source.
 export function preparePineSource(original,{catalog=[],inputValues,selections={},nativeSymbols=[]}={}){
  if(typeof original!=='string'||original.length>65536||!original.trim())throw Error('Invalid Pine source size')
- const legacy=convertLegacyPine(original),bound=applyMigrationInputs(legacy?.source??original,inputValues)
+ const pasted=normalizePastedPine(original),base=pasted?.source??original
+ const legacy=convertLegacyPine(base),bound=applyMigrationInputs(legacy?.source??base,inputValues)
  const resolved=migrateDirectSymbolSelectors(bound.source,catalog,selections)
  let source=resolved.source
  const timeframeMappings=[]
@@ -86,7 +88,7 @@ export function preparePineSource(original,{catalog=[],inputValues,selections={}
  if(source.length>65536)throw Error('Invalid Pine source size')
  const native=new Set([...nativeSymbols,...catalog.flatMap(e=>[e.coin,market(e.coin).id])])
  const unresolved=pineLiteralSymbols(source).filter(x=>!native.has(x))
- return {source,convertedFrom:legacy?.from??null,marketMappings:resolved.mappings,timeframeMappings,appliedInputs:bound.applied,unresolved}
+ return {source,pasteFixes:pasted?.fixes??[],convertedFrom:legacy?.from??null,marketMappings:resolved.mappings,timeframeMappings,appliedInputs:bound.applied,unresolved}
 }
 export async function prepareMigrationPine({name,original,libraries=[],tickSize,placement,mode,depth=1000,catalog=[],inputValues,selections={}},probe=probePineCompatibility){
  if(typeof original!=='string'||original.length>65536||!original.trim())throw Error('Invalid Pine source size')

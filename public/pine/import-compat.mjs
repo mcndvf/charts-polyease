@@ -37,7 +37,7 @@ export async function prepareImportedPine(original,{catalog=[],nativeSymbols=[],
   selected=recommendation?.recommended??(result.source.length>16384?'resin-history':inferred)
  }
  const problem=pineSourceProblem(result.source,selected)
- if(problem)throw Object.assign(Error(problem.message),{category:problem.kind})
+ if(problem)throw Object.assign(Error(problem.message),{category:problem.kind,preflight:problem.reason,pineStage:'preflight'})
  return {...result,mode:selected,repaired:compatibilityRepair(original,result,mode,selected)}
 }
 // Actual candidate data only; no fabricated venue, product, or source.
