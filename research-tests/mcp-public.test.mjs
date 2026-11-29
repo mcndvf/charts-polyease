@@ -178,3 +178,26 @@ test('caller-only catalog excludes stale snapshot entries, validates scope and s
  assert.ok((await publicHandler(rpc('list_markets',{catalogMode:'caller_only'}))).result.isError);
  assert.ok((await publicHandler(rpc('list_markets',{catalogMode:'unknown',catalog}))).result.isError);
 });
+
+test('omitted optional arguments work for zero-required-argument tools',async()=>{
+ for(const name of ['list_market_sources','list_markets','list_indicators']){
+  const r=await publicHandler({jsonrpc:'2.0',id:1,method:'tools/call',params:{name}});
+  assert.ok(!r.result.isError,name);
+ }
+ const required=await publicHandler({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_indicator_info'}});
+ assert.ok(required.result.isError);
+});
+test('HTTP diagnostics record bounded tool outcome and never log caller payload or identity',async t=>{
+ const events=[],server=createPublicServer({audit:x=>events.push(x)});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const url=new URL('http://127.0.0.1:'+server.address().port+'/mcp');
+ const post=async body=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify(body)});await r.text();return r.status};
+ await post({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'untrusted-secret-name',version:'1'}}});
+ assert.equal(await post({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'list_indicators'}}),200);
+ assert.equal(await post({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_indicator_info',arguments:{indicator:'untrusted-secret-query'}}}),200);
+ assert.ok(events.some(e=>e.event==='mcp_tool'&&e.tool==='list_indicators'&&e.outcome==='ok'));
+ assert.ok(events.some(e=>e.event==='mcp_tool'&&e.tool==='get_indicator_info'&&e.outcome==='unknown_indicator'));
+ assert.ok(events.some(e=>e.event==='mcp_request'&&e.method==='initialize'&&e.clientFamily==='other'));
+ assert.ok(!JSON.stringify(events).includes('untrusted-secret'));
+ assert.ok(events.every(e=>Object.keys(e).every(k=>['event','tool','outcome','durationMs','httpMethod','method','protocol','clientFamily','status'].includes(k))));
+});

@@ -63,7 +63,7 @@ const tools=[
  ['get_reference_rates','Read authorized ECB daily euro reference observations with source and full metadata; not executable prices or OHLCV.',obj({currency:enumeration(CURRENCIES),limit:{type:'integer',minimum:1,maximum:30}},['currency'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:outputSchemas[name],annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
 const instructions='Read-only chart guides, website market routing snapshot and caller-supplied dynamic catalog, all 503 shared indicators, multi-market scans on caller-supplied public OHLCV, and attributed ECB daily reference rates. Direct provider request descriptions are available; the caller, not this service, executes them under its own quota. No server-relayed exchange prices, transactions, account or wallet data. Exchange availability and redistribution rights are not inferred.';
-const serverInfo={name:'polyease-public-research',version:'1.3.2'};
+const serverInfo={name:'polyease-public-research',version:'1.3.3'};
 const allowedCoin=(value)=>{
  if(typeof value!=='string'||value.length>120)return null;
  const coin=coinFromIdentity(value);
@@ -71,7 +71,8 @@ const allowedCoin=(value)=>{
 };
 const chartLink=(coin,period)=>{const u=new URL(buildDeepLink({coin,period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');return u.href};
 const permitted=(a,required,optional=[])=>a&&typeof a==='object'&&!Array.isArray(a)&&required.every(k=>Object.hasOwn(a,k))&&Object.keys(a).every(k=>required.includes(k)||optional.includes(k));
-const failure=(code,message)=>({isError:true,content:[{type:'text',text:JSON.stringify({code,message})}]});
+const failureCodes=new WeakMap();
+const failure=(code,message)=>{const result={isError:true,content:[{type:'text',text:JSON.stringify({code,message})}]};failureCodes.set(result,code);return result};
 const success=result=>({content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result});
 const refDir='/opt/charts-public-mcp/reference';
 async function referenceRates(currency,limit,now){
@@ -90,7 +91,7 @@ const facts={
  hyperliquid:'Charting for supported spot, perpetual and HIP-3 markets; exact availability is checked in the browser.'
 };
 const exact=(a,keys)=>a&&typeof a==='object'&&!Array.isArray(a)&&Object.keys(a).length===keys.length&&keys.every(k=>Object.hasOwn(a,k));
-async function callTool(name,a,now=Date.now()){
+async function callTool(name,a={},now=Date.now()){
  if(!tools.some(t=>t.name===name))return failure('unknown_tool','Unknown public tool');
  try{
   let result;
@@ -196,7 +197,7 @@ async function callTool(name,a,now=Date.now()){
    try{result=await referenceRates(a.currency,a.limit??1,now)}catch{return failure('reference_unavailable','Verified reference snapshot unavailable or stale. Try the source page later.')}
   }
   return success(result);
- }catch{return failure('invalid_input','Invalid or unsupported input. Supply only documented public data.')}
+ }catch{return failure('internal_error','The request could not be completed. Retry later or use the published guide.')}
 }
 // Direct invocation retained for deterministic business-logic tests; wire traffic uses the SDK.
 export async function publicHandler(r,now=Date.now()){
@@ -210,18 +211,33 @@ export async function publicHandler(r,now=Date.now()){
  if(!tools.some(t=>t.name===r.params?.name))return error(-32602,'Unknown tool');
  return ok(await callTool(r.params.name,r.params.arguments,now));
 }
-export function createPublicServer(){
+// Only fixed classifications are emitted; never log caller arguments, IDs,
+ // headers, response bodies or raw error messages. Client family is self-declared
+ // on initialize and is not a verified identity or a unique visitor count.
+const methodFamily=m=>['initialize','ping','tools/list','tools/call','notifications/initialized','subscriptions/listen'].includes(m)?m:'other';
+const protocolFamily=v=>['2025-03-26','2025-06-18','2025-11-25','2026-07-28'].includes(v)?v:'other';
+const clientFamily=name=>typeof name!=='string'?'unknown':/^(claude|anthropic)([ _-]|$)/i.test(name)?'claude':/^(chatgpt|openai)([ _-]|$)/i.test(name)?'openai':/^codex([ _-]|$)/i.test(name)?'codex':/^(audit|production-audit|production-smoke|CHATS-production-audit)([ _-]|$)/i.test(name)?'acceptance_test':'other';
+export function createPublicServer({audit=()=>{}}={}){
+ const emit=record=>{try{audit(record)}catch{/* diagnostics must not change response */}};
  const handler=createMcpHandler(()=>{
   const server=new Server(serverInfo,{capabilities:{tools:{listChanged:false}},instructions});
   server.setRequestHandler('tools/list',()=>({tools}));
   server.setRequestHandler('tools/call',async request=>{
-   const t=tools.find(t=>t.name===request.params.name);
-   const r=await callTool(request.params.name,request.params.arguments);
-   return server.projectCallToolResult(r,t?.outputSchema);
+   const t=tools.find(t=>t.name===request.params.name),started=performance.now();
+   let outcome='internal_error';
+   try{
+    const r=await callTool(request.params.name,request.params.arguments);
+    const projected=server.projectCallToolResult(r,t?.outputSchema);
+    outcome=r.isError?(failureCodes.get(r)??'tool_error'):'ok';
+    return projected;
+   }finally{emit({event:'mcp_tool',tool:t?.name??'unknown',outcome,durationMs:Math.round(performance.now()-started)})}
   });
   return server;
  },{responseMode:'auto',maxRequestBodySize:MAX,maxSubscriptions:1});
  const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+  const started=performance.now();
+  let rpcMethod='unparsed',protocol='other',family='unknown';
+  res.once('finish',()=>emit({event:'mcp_request',httpMethod:req.method==='POST'?'POST':req.method==='GET'?'GET':'other',method:rpcMethod,protocol,clientFamily:family,status:res.statusCode,durationMs:Math.round(performance.now()-started)}));
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   const end=(status,body)=>{res.statusCode=status;if(body!==undefined){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body))}else res.end()};
   if(req.url!=='/mcp')return end(404,{error:'Not found'});
@@ -234,6 +250,9 @@ export function createPublicServer(){
    const headers=new Headers();for(const [key,val] of Object.entries(req.headers))if(typeof val==='string'&&!['cookie','authorization','connection'].includes(key))headers.set(key,val);
    const body=Buffer.concat(chunks);
    let parsed;try{parsed=JSON.parse(body.toString('utf8'))}catch{return end(400,{jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}})}
+   rpcMethod=methodFamily(parsed?.method);
+   protocol=protocolFamily(req.headers['mcp-protocol-version']??parsed?.params?.protocolVersion);
+   if(rpcMethod==='initialize')family=clientFamily(parsed?.params?.clientInfo?.name);
    if(parsed?.method==='subscriptions/listen')return end(400,{jsonrpc:'2.0',id:typeof parsed.id==='number'||typeof parsed.id==='string'?parsed.id:null,error:{code:-32601,message:'Subscriptions are not supported'}});
    const response=await handler.fetch(new Request(ORIGIN+'/mcp',{method:'POST',headers,body}));
    // The SDK can return a short legacy SSE response. Stream it without retaining a session.
@@ -248,7 +267,7 @@ export function createPublicServer(){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const port=Number(process.env.CHARTS_PUBLIC_MCP_PORT||8804);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid port');
- const server=createPublicServer();server.maxConnections=32;
+ const server=createPublicServer({audit:record=>console.log(JSON.stringify(record))});server.maxConnections=32;
  // systemd owns the listening socket outside the service's isolated network namespace.
  const activated=process.env.LISTEN_PID===String(process.pid)&&process.env.LISTEN_FDS==='1';
  if(activated)server.listen({fd:3},()=>console.log('Public read-only MCP using systemd socket'));

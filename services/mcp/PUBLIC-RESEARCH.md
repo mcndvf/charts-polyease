@@ -26,3 +26,5 @@ Client setup (HTTPS, no authentication for this read-only MCP):
 - Codex: `codex mcp add polyease-charts --url https://chats.polyease.app/mcp`.
 - ChatGPT: use the custom MCP connection in an eligible web account/workspace, subject to account permissions. This is not an assertion that the service is already in the ChatGPT plugin directory.
 - Registry: `services/mcp/server.json` is remote-only metadata prepared for official publication; it does not establish namespace ownership or registration.
+
+Service diagnostics emit fixed JSON mcp_request and mcp_tool events to the systemd journal. Tool failures are distinguished from HTTP 200 responses, including internal_error, without storing payloads, raw client names, IDs, addresses, or raw errors. Client family is self-declared on initialization, not authenticated identity or visitor attribution.
