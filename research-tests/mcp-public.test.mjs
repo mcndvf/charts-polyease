@@ -168,3 +168,13 @@ test('precomputed routing search preserves website ranking and filters',async()=
   assert.deepEqual(actual.entries.map(e=>e.coin),expected.slice(0,50),query);
  }
 });
+
+test('caller-only catalog excludes stale snapshot entries, validates scope and supports empty provider results',async()=>{
+ const catalog=[{coin:'@703',ticker:'SPYX',pair:'SPYX/USDC',category:'etf'}];
+ const r=parse(await publicHandler(rpc('list_markets',{catalogMode:'caller_only',catalog})));
+ assert.equal(r.total,1);assert.equal(r.markets[0].coin,'@703');assert.match(r.scope,/not exchange-verified/);
+ assert.equal(parse(await publicHandler(rpc('search_markets',{catalogMode:'caller_only',query:'BTC',catalog}))).total,0);
+ assert.equal(parse(await publicHandler(rpc('list_markets',{catalogMode:'caller_only',catalog:[]}))).total,0);
+ assert.ok((await publicHandler(rpc('list_markets',{catalogMode:'caller_only'}))).result.isError);
+ assert.ok((await publicHandler(rpc('list_markets',{catalogMode:'unknown',catalog}))).result.isError);
+});
