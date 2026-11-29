@@ -5,7 +5,7 @@ const rpc=(name,arguments_)=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{na
 const parse=r=>JSON.parse(r.result.content[0].text);
 test('public tools are read only; fixed URLs; no private or arbitrary inputs',async()=>{
  const list=await publicHandler({jsonrpc:'2.0',id:1,method:'tools/list'});
- assert.equal(list.result.tools.length,6);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint));
+ assert.equal(list.result.tools.length,8);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint));
  const link=parse(await publicHandler(rpc('open_chart',{coin:'xyz:GOLD',period:'1h'})));
  assert.equal(new URL(link.url).origin,'https://chats.polyease.app');assert.equal(new URL(link.url).searchParams.get('coin'),'xyz:GOLD');
  assert.equal((await publicHandler(rpc('open_chart',{coin:'https://evil.example',period:'1h'}))).result.isError,true);
@@ -39,7 +39,7 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
   try{
    await c.connect(new StreamableHTTPClientTransport(url));
    assert.equal(c.getProtocolEra(),mode==='legacy'?'legacy':'modern');
-   assert.equal((await c.listTools()).tools.length,6);
+   assert.equal((await c.listTools()).tools.length,8);
    const r=await c.callTool({name:'search_markets',arguments:{query:'XAUUSD'}});
    assert.equal(r.structuredContent.markets[0].coin,'xyz:GOLD');
    assert.ok((await c.callTool({name:'get_indicators',arguments:{coin:'BTC',period:'1h',indicator:'RSI',bars:[]}})).isError);
@@ -71,4 +71,24 @@ test('SMA exact warmup; all exposed indicators use shared engine, errors disting
   const r=await publicHandler(rpc('get_indicators',{coin:'BTC',period:'1h',indicator,bars}));
   assert.ok(!r.result.isError,indicator);assert.ok(Object.values(r.result.structuredContent.values).some(Number.isFinite),indicator);
  }
+});
+
+test('caller direct provider requests use website endpoints and completed candle windows without proxy',async()=>{
+ const now=Date.UTC(2026,10,28,12,30);
+ for(const [coin,host] of [['BTC','api.hyperliquid.xyz'],['xyz:GOLD','api.hyperliquid.xyz'],['@703','api.hyperliquid.xyz'],['BINANCE:SPOT:BTCUSDT','data-api.binance.vision'],['BINANCE:USDM:BTCUSDT','fapi.binance.com']]){
+  const r=parse(await publicHandler(rpc('get_market_data_access',{coin,operation:'candles',period:'1h',limit:100}),now));
+  assert.equal(new URL(r.request.url).hostname,host);assert.match(r.mode,/no server relay/);
+  const end=r.request.body?.req.endTime??Number(new URL(r.request.url).searchParams.get('endTime'));
+  assert.equal(end,Date.UTC(2026,10,28,12)-1);
+  for(const operation of ['catalog','quote']){const x=parse(await publicHandler(rpc('get_market_data_access',{coin,operation}),now));assert.equal(new URL(x.request.url).hostname,host);}
+ }
+ for(const args of [{coin:'https://example.com',operation:'quote'},{coin:'BTC',operation:'candles',period:'1h',limit:501},{coin:'BTC',operation:'quote',wallet:'dummy'}])assert.ok((await publicHandler(rpc('get_market_data_access',args),now)).result.isError);
+});
+test('batch indicators equal individual calls and reject oversized or invalid specifications',async()=>{
+ const bars=Array.from({length:60},(_,i)=>({timestamp:Date.UTC(2025,0,1)+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
+ const args={coin:'BTC',period:'1h',bars},indicators=[{indicator:'SMA',length:3},{indicator:'RSI',length:14},{indicator:'MACD'}];
+ const batch=parse(await publicHandler(rpc('get_indicators_batch',{...args,indicators})));
+ for(const [i,spec] of indicators.entries()){const individual=parse(await publicHandler(rpc('get_indicators',{...args,...spec})));assert.deepEqual(batch.indicators[i].values,individual.values);}
+ assert.ok((await publicHandler(rpc('get_indicators_batch',{...args,indicators:Array(9).fill(indicators[0])}))).result.isError);
+ assert.ok((await publicHandler(rpc('get_indicators_batch',{...args,indicators:[{indicator:'SMA',params:[999]}]}))).result.isError);
 });
