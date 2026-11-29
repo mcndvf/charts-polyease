@@ -1,13 +1,15 @@
 import {browserHistoryStore,createHistoryArchive,nativeHistoryAvailable,validateArchiveRows,historyRange,historyKey} from './history-archive.mjs'
 import {binanceMarket} from './market.mjs'
+import {checkEntitlement} from './data/registry.mjs'
+const sharedAllowed=coin=>checkEntitlement(binanceMarket(coin)?coin.startsWith('BINANCE:SPOT:')?'binance-spot':'binance-usdm':'hyperliquid-rest','serverPublic').allowed
 // Same-origin shared archive first. Missing/unavailable/unauthorized sources
 // retain direct exchange access. No wallet or script is transmitted.
-export function createHistoryClient({fetchPage,fetcher=fetch,store=browserHistoryStore(),now=Date.now,locks=globalThis.navigator?.locks}={}){
+export function createHistoryClient({fetchPage,fetcher=fetch,store=browserHistoryStore(),now=Date.now,locks=globalThis.navigator?.locks,entitled=sharedAllowed}={}){
  const local=createHistoryArchive({store,fetchPage,now,canFetch:nativeHistoryAvailable,lock:locks?(key,fn)=>locks.request('charts-closed-history:'+key,fn):undefined})
  const unavailable=new Map()
  return {async get(spec,depth,t=now()){
   const {start,end}=historyRange(spec,t,depth),venue=binanceMarket(spec.coin)?spec.coin.split(':').slice(0,2).join(':'):'Hyperliquid'
-  if(!(unavailable.get(venue)>now())){
+  if(entitled(spec.coin)&&!(unavailable.get(venue)>now())){
    try{
     const q=new URLSearchParams({coin:spec.coin,period:spec.period,start:String(start),end:String(end)})
     const r=await fetcher('/history/api/candles?'+q,{signal:AbortSignal.timeout(45000),cache:'no-store',credentials:'omit'})

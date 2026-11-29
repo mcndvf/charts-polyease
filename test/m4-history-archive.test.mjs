@@ -49,10 +49,10 @@ test('unauthorized public source returns 403 without fetching; local fallback ca
   const q=historyRange(spec,now0,500),url='http://127.0.0.1:'+h.server.address().port+'/history/api/candles?'+new URLSearchParams({coin:spec.coin,period:spec.period,start:q.start,end:q.end})
   assert.equal((await fetch(url)).status,403);assert.equal(calls,0);assert.equal(h.store.count(),0)
  }finally{await new Promise(r=>h.server.close(r));h.close()}
- let api=0
- const c=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,fetcher:async()=>new Response('',{status:403}),fetchPage:async(s,a,b)=>{api++;return rows(s,a,b)}})
+ let api=0,sharedRequests=0
+ const c=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,fetcher:async()=>{sharedRequests++;return new Response('',{status:403})},fetchPage:async(s,a,b)=>{api++;return rows(s,a,b)}})
  assert.equal((await c.get(spec,20000)).length,20000);assert.equal(api,4)
- assert.equal((await c.get(spec,20000)).length,20000);assert.equal(api,4)
+ assert.equal((await c.get(spec,20000)).length,20000);assert.equal(api,4);assert.equal(sharedRequests,0)
 })
 test('20k workspace historical execution: MIT, strategy, Resin; old lab import cap remains',async()=>{
  const q=historyRange(spec,now0,20000),data=normalizeHistory(rows(spec,q.start,q.end),spec).rows
@@ -75,6 +75,6 @@ test('shared HTTP singleflight serves independent clients without repeated upstr
   assert.equal(calls,1);assert.ok(batch.every(x=>x.rows.length===500))
   const after=await (await fetch(url)).json();assert.equal(after.upstream,0);assert.equal(calls,1)
  }finally{await new Promise(r=>h.server.close(r));h.close()}
- const client=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,fetcher:async()=>new Response('',{status:503}),fetchPage:async()=>{throw Error('direct bypass should not occur')}})
+ const client=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,entitled:()=>true,fetcher:async()=>new Response('',{status:503}),fetchPage:async()=>{throw Error('direct bypass should not occur')}})
  await assert.rejects(()=>client.get(spec,500),/Shared historical data temporarily unavailable/)
 })

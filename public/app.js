@@ -2459,8 +2459,8 @@ function applyMigrationWorkspace(owner,result){
 }
 async function restoreMigratedWorkspace(owner){
  if(!owner?.binding||migrationApplying)return
- if(migrationRestoreJob)return migrationRestoreJob
- migrationRestoreJob=(async()=>{
+ if(migrationRestoreJob?.binding===owner.binding)return migrationRestoreJob.job
+ const job=(async()=>{
   try{
    const d=await migrationAPI('migration',owner)
    if(!d.migration||!d.workspace||migrationApplying||personalConnection?.identity?.binding!==owner.binding)return
@@ -2472,8 +2472,9 @@ async function restoreMigratedWorkspace(owner){
    void ensureMarketConnection()
    migrationUsage('reopen','success');notice(uiText('已恢复账户迁移后的工作区'))
   }catch(e){if(e.status!==401&&e.status!==403){migrationUsage('reopen','failure',{error:migrationFailure(e)});notice(uiText('账户工作区暂未恢复，请重试'),true)}}
- })().finally(()=>{migrationRestoreJob=null})
- return migrationRestoreJob
+ })().finally(()=>{if(migrationRestoreJob?.job===job)migrationRestoreJob=null})
+ migrationRestoreJob={binding:owner.binding,job}
+ return job
 }
 async function migrationIdentityChanged(owner){
  if(!owner)return
