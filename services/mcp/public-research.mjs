@@ -63,7 +63,7 @@ const tools=[
  ['get_reference_rates','Read authorized ECB daily euro reference observations with source and full metadata; not executable prices or OHLCV.',obj({currency:enumeration(CURRENCIES),limit:{type:'integer',minimum:1,maximum:30}},['currency'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:outputSchemas[name],annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
 const instructions='Read-only chart guides, website market routing snapshot and caller-supplied dynamic catalog, all 503 shared indicators, multi-market scans on caller-supplied public OHLCV, and attributed ECB daily reference rates. Direct provider request descriptions are available; the caller, not this service, executes them under its own quota. No server-relayed exchange prices, transactions, account or wallet data. Exchange availability and redistribution rights are not inferred.';
-const serverInfo={name:'polyease-public-research',version:'1.3.0'};
+const serverInfo={name:'polyease-public-research',version:'1.3.1'};
 const allowedCoin=(value)=>{
  if(typeof value!=='string'||value.length>120)return null;
  const coin=coinFromIdentity(value);

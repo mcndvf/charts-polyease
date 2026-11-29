@@ -2,7 +2,8 @@
 // No provider calls, no private records, and no claim that a snapshot proves active listing.
 import {officialPerpIcons,officialSpotMarketTokens,officialSpotTokenIndex} from '../../public/asset-icon-official.mjs';
 import binanceManifest from '../../public/assets/asset-icons/BINANCE-SOURCES.json' with {type:'json'};
-import {describeMarket,marketSource,searchMarkets} from '../../public/market-catalog.mjs';
+import {describeMarket,marketSource,marketSearchFields,searchMarkets} from '../../public/market-catalog.mjs';
+import {prepareSearchFields,searchRankPrepared} from '../../public/search-match.mjs';
 import {describeBinanceMarket} from '../../public/binance-market.mjs';
 import {indicatorDefinitions,indicatorFields,indicatorParams,calculateIndicator,INDICATOR_VERSION} from '../../public/indicators.mjs';
 import {guideFor,guideGroups,searchGuide} from '../../public/indicator-guide.mjs';
@@ -19,6 +20,7 @@ for(const [coin,entry] of Object.entries(binanceManifest.markets)){
  records.set(coin,{...describeBinanceMarket(coin,quote?{baseAsset:ticker,quoteAsset:quote}:undefined),catalogSource:'website routing snapshot',catalogDate:binanceManifest.date});
 }
 export const routingSnapshot=records;
+const prepared=new WeakMap([...records.values()].map(e=>[e,prepareSearchFields(marketSearchFields(e))]));
 export const indicatorNames=Object.freeze(Object.keys(indicatorDefinitions));
 export const indicatorGroups=guideGroups;
 export const maxBars=500;
@@ -45,6 +47,6 @@ export function reading(snap,name,params){
 }
 export function marketPage(entries,{query='',category='all',type='all',provider='all',offset=0,limit=25}){
  const selected=[...entries.values()].filter(e=>provider==='all'||(provider==='hyperliquid'?!e.coin.startsWith('BINANCE:'):marketSource(e.coin)===provider));
- const matched=searchMarkets(selected,{query,category,type});
+ const matched=searchMarkets(selected,{query,category,type,ranker:(q,e)=>q.compact?searchRankPrepared(q,prepared.get(e)??prepareSearchFields(marketSearchFields(e))):0});
  return {total:matched.length,offset,nextOffset:offset+limit<matched.length?offset+limit:null,entries:matched.slice(offset,offset+limit)};
 }

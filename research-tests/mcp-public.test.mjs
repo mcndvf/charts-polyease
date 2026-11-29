@@ -158,3 +158,13 @@ test('scan uses shared condition semantics, preserves missing inputs and rejects
  const missing=parse(await publicHandler(rpc('scan_markets',{markets,conditions:[{indicator:'AVP',field:'avp',op:'gte',threshold:1}]})));assert.equal(missing.missing,2);assert.equal(missing.matches.length,0);
  assert.ok((await publicHandler(rpc('scan_markets',{markets:[markets[0],markets[0]],conditions}))).result.isError);
 });
+test('precomputed routing search preserves website ranking and filters',async()=>{
+ const {routingSnapshot,marketPage}=await import('../services/mcp/shared-catalog.mjs');
+ const {searchMarkets}=await import('../public/market-catalog.mjs');
+ for(const query of ['','BTCUSDT','bitcoin','黄金','XAUUSD','英伟达','SPYX','binance spot','HYPE永续','NASDAQ','ETH/USDC']){
+  const expected=searchMarkets([...routingSnapshot.values()],{query}).map(e=>e.coin);
+  const actual=marketPage(routingSnapshot,{query,limit:50});
+  assert.equal(actual.total,expected.length,query);
+  assert.deepEqual(actual.entries.map(e=>e.coin),expected.slice(0,50),query);
+ }
+});

@@ -106,11 +106,11 @@ export function marketSearchFields(entry){
  return {id:coin,ticker:entry.ticker??base.ticker,names:[...(entry.names??base.names??[]),pair,...(binance?additionalBinanceAliases(base,category):[])],tags:[binance?'binance':'hyperliquid',binance?'币安':'Hyperliquid',binance?'幣安':'HL',dex,...(dex?['HIP-3','HIP3']:[]),...(spot?['spot','现货','現貨']:['perp','perps','perpetual','perpetuals','futures','永续','永續','合约','合約']),...(source==='binance-usdm'?['USDM','USD-M']:[]),...(categoryTerms[category]??[]),...localizedAliases(category),...localizedAliases(spot?'spot':'perp'),...currencyAliases(quote??(!spot&&!binance?'USD':''))]}
 }
 
-export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[]}={}){
+export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[],ranker}={}){
  const q=searchQuery(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
   if(!e||typeof e.coin!=='string'||omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
-  const rank=searchRank(q,marketSearchFields(e))
+  const rank=ranker?ranker(q,e):searchRank(q,marketSearchFields(e))
   if(rank===99)return []
   return [{...e,rank}]
  }).sort((a,b)=>a.rank-b.rank||Number(isBinance(a.coin))-Number(isBinance(b.coin))||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
