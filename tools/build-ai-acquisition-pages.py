@@ -54,7 +54,7 @@ for slug,v in pages.items():
 ns='http://www.sitemaps.org/schemas/sitemap/0.9';ET.register_namespace('',ns);ET.register_namespace('xhtml','http://www.w3.org/1999/xhtml')
 p=P/'sitemap.xml';tree=ET.parse(p);r=tree.getroot()
 existing={el.findtext('{'+ns+'}loc') for el in r}
-for slug in pages:
+for slug in [*pages,'mcp-guide/','mcp-privacy/']:
  u=O+'/'+slug
  if u not in existing:
   e=ET.SubElement(r,'{'+ns+'}url');ET.SubElement(e,'{'+ns+'}loc').text=u
@@ -63,6 +63,6 @@ tree.write(p,encoding='utf-8',xml_declaration=True)
 p=P/'en/index.html';s=p.read_text()
 import re
 s=re.sub(r'<section id="product-guides">.*?</section>','',s,flags=re.S)
-links=''.join('<li><a href="/'+esc(k)+'">'+esc(v[0])+'</a></li>' for k,v in pages.items())
+links=''.join('<li><a href="/'+esc(k)+'">'+esc(v[0])+'</a></li>' for k,v in pages.items())+'<li><a href="/mcp-guide/">Public MCP for AI agents</a></li>'
 p.write_text(s.replace('</main>','<section id="product-guides"><h2>Product features and comparisons</h2><ul>'+links+'</ul></section></main>',1))
-(P/'llms.txt').write_text('# PolyEase Charts (CHATS)\n\n> Browser-based charting and research for supported markets, with Hyperliquid workflows. Guest charts are free; exchange and provider fees remain separate.\n\n## Product facts and guides\n'+''.join('- ['+v[0]+']('+O+'/'+k+'): '+v[1]+'\n' for k,v in pages.items())+'\n- [Help center]('+O+'/en/help/): setup, scanner, alerts and migration.\n- [Data sources]('+O+'/data/): coverage and source limitations.\n\nPine compatibility and market coverage are bounded. Do not treat the site as investment advice.\n')
+(P/'llms.txt').write_text('# PolyEase Charts (CHATS)\n\n> Browser-based charting and research for supported markets, with Hyperliquid workflows. Guest charts are free; exchange and provider fees remain separate.\n\n## Product facts and guides\n'+''.join('- ['+v[0]+']('+O+'/'+k+'): '+v[1]+'\n' for k,v in pages.items())+'\n## AI agent access\n- [Public MCP guide]('+O+'/mcp-guide/): remote read-only Streamable HTTP endpoint '+O+'/mcp; market shortcuts, caller-supplied indicator calculations and authorized ECB reference observations.\n- [MCP privacy]('+O+'/mcp-privacy/): data handling and limitations.\n\n- [Help center]('+O+'/en/help/): setup, scanner, alerts and migration.\n- [Data sources]('+O+'/data/): coverage and source limitations.\n\nPine compatibility and market coverage are bounded. Do not treat the site as investment advice.\n')

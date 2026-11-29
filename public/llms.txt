@@ -10,6 +10,10 @@
 - [TradingView migration assistant](https://chats.polyease.app/tradingview-migration/): Import supported watchlists, indicators and workspace data into CHATS; resolve ambiguous markets before applying changes.
 - [PolyEase Charts features and access](https://chats.polyease.app/features/): Review the charting, analysis, workspace and wallet capabilities available in CHATS, including limitations.
 
+## AI agent access
+- [Public MCP guide](https://chats.polyease.app/mcp-guide/): remote read-only Streamable HTTP endpoint https://chats.polyease.app/mcp; market shortcuts, caller-supplied indicator calculations and authorized ECB reference observations.
+- [MCP privacy](https://chats.polyease.app/mcp-privacy/): data handling and limitations.
+
 - [Help center](https://chats.polyease.app/en/help/): setup, scanner, alerts and migration.
 - [Data sources](https://chats.polyease.app/data/): coverage and source limitations.
 

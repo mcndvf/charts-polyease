@@ -16,6 +16,7 @@
   "type": "commonjs",
   "dependencies": {
     "@ixjb94/indicators": "1.2.6",
+    "@modelcontextprotocol/server": "2.4.0",
     "@nktkas/hyperliquid": "0.33.3",
     "@opus-aether-ai/pine-transpiler": "0.4.11",
     "@walletconnect/ethereum-provider": "2.26.0",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@nullarch/resin": "https://codeload.github.com/nullarch/resin/tar.gz/62268ab46629aefa6e71334b54d7446cf5803a54",
     "esbuild": "0.28.2",
     "moment-timezone": "0.6.6",

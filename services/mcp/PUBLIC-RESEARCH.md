@@ -1,12 +1,11 @@
 # Public read-only MCP
-This is a separate, stateless HTTP transport. It never loads the private frozen-study file used by research.mjs. It does not access wallet, accounts, production database, live provider APIs, credentials, arbitrary filesystem paths, arbitrary network destinations or trading execution. The only computation uses caller-supplied public OHLCV; no live price or market catalog is represented as verified.
-Local test: `node --test research-tests/mcp-public.test.mjs`.
-Run locally: `node services/mcp/public-research.mjs`. Default bind: 127.0.0.1:8804. Public HTTPS endpoint: https://chats.polyease.app/mcp. The loopback socket is managed by systemd on production.
-Production deployment uses the configurations under deploy/: a socket-activated isolated process, DynamicUser, a private network namespace, Node filesystem permission restricted to the public bundle, read-only system files, and existing HTTPS reverse proxy with body and rate limits. Never expose the private research.mjs process. The public endpoint has passed direct HTTPS initialization, tool listing, four tool calls and invalid-input/Origin checks.
-Submission information (draft; not submitted):
-- Display name: PolyEase Charts Research.
-- Description: Read-only chart guides, chart shortcuts, and descriptive indicator calculations on caller-provided OHLCV.
-- Tools: product_guide, search_markets, open_chart, get_indicators. All readOnlyHint=true; no side-effect tools.
-- Test cases: list tools; product_guide(features); search_markets("gold"); open_chart(BTC,1h); calculate SMA on supplied completed candles; reject private or unexpected fields and unsupported tool names.
-- Privacy disclosure: request bodies are processed in memory, not persisted by this service. The caller should submit only non-personal market OHLCV; no wallet address or account credentials. Hosting/proxy access logs and actual retention must be confirmed before publishing a privacy policy. The linked chart site has its own optional account and wallet features; no account or transaction actions are exposed through this MCP.
-- Prerequisites remaining: provider-specific connectivity and review, verified developer account and published accurate privacy policy. Direct public HTTPS access is verified; provider approval is not.
+Public endpoint: https://chats.polyease.app/mcp (Streamable HTTP). Guide: https://chats.polyease.app/mcp-guide/. Privacy notice: https://chats.polyease.app/mcp-privacy/.
+
+The official MCP SDK serves the 2025-era and 2026-07-28 stateless protocols. Six tools are read-only: product_guide, search_markets, get_market_info, open_chart, get_indicators, get_reference_rates. Tool results provide structuredContent and text. The market catalog is limited to fixed shortcuts plus caller-supplied routing IDs; the browser verifies availability. The shared indicator engine computes thirteen supported indicators over bounded completed caller-supplied OHLCV. No exchange quote, historical exchange OHLCV, or order-book redistribution is enabled: the data-rights registry has not established permission for these sources.
+
+The isolated MCP process has no external network access and never loads the private frozen-study file used by research.mjs. It reads only its own bundled program and seven fixed ECB reference snapshots. The separate hourly refresh unit fetches only the existing local public ECB gateway, checks source metadata and SHA-256, writes atomically, and never receives MCP request arguments. Snapshots older than three hours are rejected rather than treated as current. ECB data is daily reference observations, not executable prices. No private files, account data, wallet data, credentials, arbitrary filesystem paths, arbitrary network destinations or trading execution are accessible.
+
+Local tests: node --test research-tests/mcp-public.test.mjs research-tests/mcp-research.test.mjs test/deeplink.test.mjs test/market-catalog.test.mjs.
+Bundle: node_modules/.bin/esbuild services/mcp/public-research.mjs --bundle --platform=node --format=esm --target=node24 --outfile=public-research.mjs (outside the webroot).
+Production deployment uses configurations under deploy/: systemd socket activation, DynamicUser, private network namespace, restricted filesystem permissions, read-only system files, request body bounds, rate limits, trusted reverse proxy headers, and separate verified ECB refresher.
+Provider-specific approval and registry publication require verified account/domain ownership. Public access does not imply approval.

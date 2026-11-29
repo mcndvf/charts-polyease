@@ -6,7 +6,7 @@ After=charts-public-mcp.socket
 [Service]
 Type=simple
 DynamicUser=yes
-ExecStart=/usr/local/bin/node --permission --allow-fs-read=/opt/charts-public-mcp/public-research.mjs /opt/charts-public-mcp/public-research.mjs
+ExecStart=/usr/local/bin/node --permission --allow-fs-read=/opt/charts-public-mcp/public-research.mjs --allow-fs-read=/opt/charts-public-mcp/reference /opt/charts-public-mcp/public-research.mjs
 WorkingDirectory=/opt/charts-public-mcp
 Environment=NODE_ENV=production
 NoNewPrivileges=yes

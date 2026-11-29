@@ -13,7 +13,7 @@ export function coinFromIdentity(identity){
   const perp=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/i.exec(identity)
   const spot=/^HYPERLIQUID:SPOT:(.+):TRADE$/i.exec(identity)
   const coin=perp?.[1]??spot?.[1]??identity
-  return COIN.test(coin)?coin:null
+  return (COIN.test(coin)||/^@\d{1,12}$/.test(coin)||coin==='PURR/USDC')?coin:null
 }
 
 export function buildDeepLink({coin,period,t,ref,id,view,base='/'}={}){

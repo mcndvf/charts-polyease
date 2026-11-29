@@ -37,3 +37,5 @@ test('public presets have fixed bounded layouts and preserve existing pane data'
  assert.equal(readPublicPreset('?preset=10000'),null)
  assert.equal(coinFromIdentity('HYPERLIQUID:PERP:xyz:GOLD:USD:TRADE'),'xyz:GOLD')
 })
+
+test('spot routing deep links preserve exchange routing ids',()=>{for(const coin of ['@703','PURR/USDC'])assert.equal(parseDeepLink(buildDeepLink({coin,period:'1h'}).slice(1)).coin,coin)})

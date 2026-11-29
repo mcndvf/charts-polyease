@@ -2,9 +2,16 @@
 // computation on caller-provided OHLCV. No accounts, credentials, wallet,
 // exchange API, private files, arbitrary URLs, persistent sessions or storage.
 import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {Server,createMcpHandler} from '@modelcontextprotocol/server';
 import {pathToFileURL} from 'node:url';
-import {createSnapshot,screenByIndicator} from '../../public/research.mjs';
-import {buildDeepLink} from '../../public/deeplink.mjs';
+import {createSnapshot} from '../../public/research.mjs';
+import {calculateIndicator,indicatorParams,indicatorFields,INDICATOR_VERSION} from '../../public/indicators.mjs';
+import {market,isSpotMarket} from '../../public/market.mjs';
+import {describeMarket,searchMarkets} from '../../public/market-catalog.mjs';
+import {observations,parseCSV,CURRENCIES} from '../../public/macro/data.mjs';
+import {buildDeepLink,DEEPLINK_PERIODS,coinFromIdentity} from '../../public/deeplink.mjs';
 const ORIGIN='https://chats.polyease.app', VERSION='2025-11-25',MAX=192000;
 const charts=['BTC','ETH','SOL','HYPE','xyz:GOLD'],periods=['1m','5m','15m','1h','4h','1d','1w'];
 const guides={features:'/features/',comparison:'/compare/tradingview/',pine:'/pine-script/',migration:'/tradingview-migration/',hyperliquid:'/hyperliquid-charts/'};
@@ -12,12 +19,42 @@ const obj=(properties,required=Object.keys(properties))=>({type:'object',propert
 const enumeration=(values)=>({type:'string',enum:values});
 const number={type:'number'};
 const bar=obj({timestamp:{type:'integer'},open:number,high:number,low:number,close:number,volume:number});
+const identity={type:'string',maxLength:120,description:'Exchange routing ID or canonical CHATS market ID. Availability is not verified by MCP.'};
+const supportedIndicators=['SMA','EMA','RSI','MACD','ADX','ATR','BOLL','STOCH','CCI','VOL','OBV','VWAP','DONCHIAN'];
+const indicatorInput=obj({coin:identity,period:enumeration(periods),indicator:enumeration(supportedIndicators),length:{type:'integer',minimum:2,maximum:200},params:{type:'array',maxItems:3,items:{type:'integer',minimum:1,maximum:200}},bars:{type:'array',minItems:2,maxItems:500,items:bar}},['coin','period','indicator','bars']);
+const catalogItem=obj({coin:identity,ticker:{type:'string',maxLength:40},pair:{type:'string',maxLength:80}},['coin']);
+const searchInput=obj({query:{type:'string',maxLength:120},catalog:{type:'array',maxItems:500,items:catalogItem},limit:{type:'integer',minimum:1,maximum:50}},['query']);
+const outputSchema={type:'object',additionalProperties:true};
+const str={type:'string'}, arr={type:'array',items:{type:'object'}}, map={type:'object'};
+const outputSchemas={product_guide:obj({summary:str,url:str}),search_markets:obj({scope:str,markets:arr}),get_market_info:obj({market:map,availability:str,url:str}),open_chart:obj({market:map,availability:str,url:str}),get_indicators:{...outputSchema,properties:{source:str,asOf:{type:'integer'},asOfUtc:str,market:map,period:str,indicator:str,params:{type:'array',items:{type:'number'}},length:{type:['integer','null']},value:{type:['number','null']},values:map,barCount:{type:'integer'},engineVersion:str,url:str},required:['source','asOf','asOfUtc','market','period','indicator','params','length','value','values','barCount','engineVersion','url']},get_reference_rates:obj({source:str,currency:str,base:str,retrievedAt:str,asOf:str,sha256:str,sourceUrl:str,observations:arr,disclaimer:str})};
 const tools=[
  ['product_guide','Look up published CHATS charting capabilities and limitations, not investment advice.',obj({topic:enumeration(Object.keys(guides))})],
- ['search_markets','Find a fixed public chart shortcut, not a live market listing or quote.',obj({query:{type:'string',maxLength:40}})],
- ['open_chart','Return a public chart link without opening or placing orders.',obj({coin:enumeration(charts),period:enumeration(periods)})],
- ['get_indicators','Compute a descriptive SMA or RSI from caller-supplied OHLCV, not live exchange data or trading advice.',obj({coin:enumeration(charts),period:enumeration(periods),indicator:enumeration(['SMA','RSI']),length:{type:'integer',minimum:2,maximum:200},bars:{type:'array',minItems:2,maxItems:500,items:bar}})]
-].map(([name,description,inputSchema])=>({name,description,inputSchema,annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
+ ['search_markets','Find public chart shortcuts with shared multilingual matching. Optional catalog of caller-supplied exchange routing IDs, not a verified live listing.',searchInput],
+ ['get_market_info','Describe a chart routing identity and its provider; not a verified listing or live quote.',obj({coin:identity})],
+ ['open_chart','Return a public chart link for a routing identity; browser verifies actual availability. Never places orders.',obj({coin:identity,period:enumeration(DEEPLINK_PERIODS)})],
+ ['get_indicators','Compute descriptive indicators from completed caller-supplied OHLCV. Timestamp is Unix milliseconds; length or params is optional (engine defaults). No live exchange data.',indicatorInput],
+ ['get_reference_rates','Read authorized ECB daily euro reference observations with source and full metadata; not executable prices or OHLCV.',obj({currency:enumeration(CURRENCIES),limit:{type:'integer',minimum:1,maximum:30}},['currency'])]
+].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:outputSchemas[name],annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
+const instructions='Read-only chart guides, market identity routing, descriptive indicators on caller-supplied public OHLCV, and attributed ECB daily reference rates. No live exchange prices, transactions, account or wallet data. Exchange availability and redistribution rights are not inferred.';
+const serverInfo={name:'polyease-public-research',version:'1.1.0'};
+const allowedCoin=(value)=>{
+ if(typeof value!=='string'||value.length>120)return null;
+ const coin=coinFromIdentity(value);
+ return coin&&(isSpotMarket(coin)||/^[A-Za-z0-9._-]{1,40}$/.test(coin)||/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{1,40}$/.test(coin)||/^BINANCE:(SPOT|USDM):[A-Za-z0-9]{2,30}$/.test(coin))?coin:null;
+};
+const chartLink=(coin,period)=>{const u=new URL(buildDeepLink({coin,period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');return u.href};
+const permitted=(a,required,optional=[])=>a&&typeof a==='object'&&!Array.isArray(a)&&required.every(k=>Object.hasOwn(a,k))&&Object.keys(a).every(k=>required.includes(k)||optional.includes(k));
+const failure=(code,message)=>({isError:true,content:[{type:'text',text:JSON.stringify({code,message})}]});
+const success=result=>({content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result});
+const refDir='/opt/charts-public-mcp/reference';
+async function referenceRates(currency,limit,now){
+ const record=JSON.parse(await readFile(refDir+'/'+currency+'.json','utf8'));
+ if(record.source!=='ECB statistics'||!Number.isSafeInteger(record.retrievedAt)||record.retrievedAt>now+60000||now-record.retrievedAt>3*3600000||typeof record.raw!=='string'||record.raw.length>2*1024*1024||createHash('sha256').update(record.raw).digest('hex')!==record.sha256)throw Error('reference_unavailable');
+ const rows=parseCSV(record.raw);
+ if(!rows.length||rows.length>250||rows.some(r=>r.OBS_CONF!=='F'||r.SOURCE_AGENCY!=='4F0'||r.EXR_TYPE!=='SP00'||r.EXR_SUFFIX!=='A'||!r.TITLE?.includes('ECB reference exchange rate')))throw Error('reference_unavailable');
+ const obs=observations(record.raw,currency);
+ return {source:'ECB statistics',currency,base:'EUR',retrievedAt:new Date(record.retrievedAt).toISOString(),asOf:obs.at(-1).date,sha256:record.sha256,sourceUrl:ORIGIN+'/gateway/ecb/'+currency,observations:obs.slice(-limit),disclaimer:'Daily reference rates; not live or executable prices. Source: ECB statistics.'};
+}
 const facts={
  features:'Guest chart access is free; up to 16 panes, supported indicators, drawing tools and replay. Exchange fees and provider charges are separate.',
  comparison:'CHATS is focused on supported Hyperliquid and crypto markets. It does not claim complete TradingView market, feed or Pine parity.',
@@ -26,60 +63,94 @@ const facts={
  hyperliquid:'Charting for supported spot, perpetual and HIP-3 markets; exact availability is checked in the browser.'
 };
 const exact=(a,keys)=>a&&typeof a==='object'&&!Array.isArray(a)&&Object.keys(a).length===keys.length&&keys.every(k=>Object.hasOwn(a,k));
-export async function publicHandler(r,now=Date.now()){
- const id=r?.id??null,ok=result=>({jsonrpc:'2.0',id,result}),error=(code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
- if(!r||Array.isArray(r)||r.jsonrpc!=='2.0'||typeof r.method!=='string')return error(-32600,'Invalid request');
- if(!Object.hasOwn(r,'id'))return null;
- if(r.method==='initialize')return ok({protocolVersion:VERSION,capabilities:{tools:{listChanged:false}},serverInfo:{name:'polyease-public-research',version:'1.0.0'},instructions:'Read-only chart guides and descriptive computation on supplied non-personal OHLCV. No live prices, transactions, account or wallet data.'});
- if(r.method==='ping')return ok({});
- if(r.method==='tools/list')return ok({tools});
- if(r.method!=='tools/call')return error(-32601,'Method not found');
- const name=r.params?.name,a=r.params?.arguments;
- if(!tools.some(t=>t.name===name))return error(-32602,'Unknown tool');
+async function callTool(name,a,now=Date.now()){
+ if(!tools.some(t=>t.name===name))return failure('unknown_tool','Unknown public tool');
  try{
   let result;
   if(name==='product_guide'){
-   if(!exact(a,['topic'])||!Object.hasOwn(guides,a.topic))throw Error();
+   if(!exact(a,['topic'])||!Object.hasOwn(guides,a.topic))return failure('invalid_topic','Choose a documented guide topic.');
    result={summary:facts[a.topic],url:ORIGIN+guides[a.topic]};
   }
   if(name==='search_markets'){
-   if(!exact(a,['query'])||typeof a.query!=='string'||a.query.length>40)throw Error();
-   const q=a.query.trim().toLowerCase();
-   const aliases={BTC:'bitcoin',ETH:'ethereum',SOL:'solana',HYPE:'hyperliquid','xyz:GOLD':'gold xau 黄金'};
-   result={scope:'fixed shortcuts; not live listing',markets:charts.filter(x=>(x+' '+aliases[x]).toLowerCase().includes(q)).map(coin=>({coin,availability:'checked by website'}))};
+   if(!permitted(a,['query'],['catalog','limit'])||typeof a.query!=='string'||a.query.length>120||a.limit!==undefined&&(!Number.isInteger(a.limit)||a.limit<1||a.limit>50)||a.catalog!==undefined&&(!Array.isArray(a.catalog)||a.catalog.length>500))return failure('invalid_search','Supply query and optionally a bounded caller catalog.');
+   const entries=new Map(charts.map(c=>[c,{...describeMarket(c),catalogSource:'fixed shortcut'}]));
+   for(const e of a.catalog??[]){
+    if(!permitted(e,['coin'],['ticker','pair'])||!allowedCoin(e.coin)||['ticker','pair'].some(k=>e[k]!==undefined&&(typeof e[k]!=='string'||!(/^[A-Za-z0-9._@:/-]{1,80}$/).test(e[k]))))return failure('invalid_catalog','Supply valid exchange routing IDs and optional ticker or pair.');
+    const coin=allowedCoin(e.coin);
+    entries.set(coin,{...describeMarket(coin),...(e.ticker?{ticker:e.ticker}:{}),...(e.pair?{pair:e.pair}:{}),catalogSource:'caller supplied; unverified'});
+   }
+   result={scope:'fixed shortcuts plus optional caller catalog; not live listing',markets:searchMarkets([...entries.values()],{query:a.query}).slice(0,a.limit??20).map(e=>({coin:e.coin,marketId:market(e.coin).id,ticker:e.ticker,category:e.category,source:e.catalogSource,availability:'checked by website',url:chartLink(e.coin,'1h')}))};
   }
-  if(name==='open_chart'){
-   if(!exact(a,['coin','period'])||!charts.includes(a.coin)||!periods.includes(a.period))throw Error();
-   const u=new URL(buildDeepLink({coin:a.coin,period:a.period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');
-   result={url:u.href,availability:'checked by website; chart viewing only'};
+  if(name==='get_market_info'||name==='open_chart'){
+   const keys=name==='open_chart'?['coin','period']:['coin'];
+   if(!exact(a,keys)||!allowedCoin(a.coin)||name==='open_chart'&&!DEEPLINK_PERIODS.includes(a.period))return failure('invalid_market','Supply a valid exchange routing identity and supported period.');
+   const coin=allowedCoin(a.coin);
+   result={market:market(coin),availability:'checked by website; not exchange-verified',url:chartLink(coin,a.period??'1h')};
   }
   if(name==='get_indicators'){
-   if(!exact(a,['coin','period','indicator','length','bars'])||!charts.includes(a.coin)||!periods.includes(a.period)||!['SMA','RSI'].includes(a.indicator)||!Number.isInteger(a.length)||a.length<2||a.length>200||!Array.isArray(a.bars)||a.bars.length<a.length+1||a.bars.length>500||a.bars.some(b=>!exact(b,['timestamp','open','high','low','close','volume'])||!Object.values(b).every(Number.isFinite)||b.low<1e-12||b.high>1e12||b.volume>1e15))throw Error();
-   const snap=await createSnapshot({coin:a.coin,period:a.period},a.bars,{capturedAt:now,source:'file'});
-   if(snap.metadata.gaps.length||snap.rows.length!==a.bars.length)throw Error();
-   const r=screenByIndicator([snap],{indicator:a.indicator,params:[a.length],field:'p0',op:'all',threshold:null,direction:'desc'});
-   result={source:'caller-supplied completed candles, not exchange-verified',asOf:snap.metadata.lastClose,indicator:a.indicator,length:a.length,value:r.matches[0]?.value??null,barCount:snap.rows.length};
+   if(!permitted(a,['coin','period','indicator','bars'],['length','params'])||!allowedCoin(a.coin)||!periods.includes(a.period)||!supportedIndicators.includes(a.indicator)||a.length!==undefined&&(!Number.isInteger(a.length)||a.length<2||a.length>200)||a.params!==undefined&&(!Array.isArray(a.params)||a.params.length>3||a.params.some(x=>!Number.isInteger(x)||x<1||x>200))||a.length!==undefined&&a.params!==undefined||!Array.isArray(a.bars)||a.bars.length<2||a.bars.length>500||a.bars.some(b=>!exact(b,['timestamp','open','high','low','close','volume'])||!Object.values(b).every(Number.isFinite)||b.low<1e-12||b.high>1e12||b.volume>1e15))return failure('invalid_input','Supply valid bounded completed OHLCV; choose either length or params.');
+   let params;try{params=indicatorParams(a.indicator,a.params??(a.length===undefined?undefined:[a.length]))}catch{return failure('invalid_indicator_params','Parameters are not valid for the selected indicator.')}
+   let snap;try{snap=await createSnapshot({coin:allowedCoin(a.coin),period:a.period},a.bars,{capturedAt:now,source:'file'})}catch{return failure('invalid_candles','OHLCV is invalid, overlapping, or future-dated.')}
+   if(snap.metadata.gaps.length||snap.rows.length!==a.bars.length)return failure('incomplete_candles','Only contiguous completed candles are accepted.');
+   const latest=calculateIndicator(snap.rows,a.indicator,params,snap.metadata.interval).at(-1)??{};
+   const fields=indicatorFields(a.indicator,params);
+   const values=Object.fromEntries(fields.map(k=>[k,Number.isFinite(latest[k])?latest[k]:null]));
+   if(Object.values(values).every(v=>v===null))return failure('insufficient_history','More completed candles are needed for this indicator and parameters.');
+   result={source:'caller-supplied completed candles, not exchange-verified',asOf:snap.metadata.lastClose,asOfUtc:new Date(snap.metadata.lastClose).toISOString(),market:snap.metadata.market,period:a.period,indicator:a.indicator,params,length:a.length??null,value:values.p0??null,values,barCount:snap.rows.length,engineVersion:INDICATOR_VERSION,url:chartLink(allowedCoin(a.coin),a.period)};
   }
-  return ok({content:[{type:'text',text:JSON.stringify(result)}]});
- }catch{return ok({isError:true,content:[{type:'text',text:'Invalid or unsupported input. Supply only the documented fields and completed public OHLCV.'}]})}
+  if(name==='get_reference_rates'){
+   if(!permitted(a,['currency'],['limit'])||!CURRENCIES.includes(a.currency)||a.limit!==undefined&&(!Number.isInteger(a.limit)||a.limit<1||a.limit>30))return failure('invalid_reference_request','Choose a documented ECB currency and 1–30 observations.');
+   try{result=await referenceRates(a.currency,a.limit??1,now)}catch{return failure('reference_unavailable','Verified reference snapshot unavailable or stale. Try the source page later.')}
+  }
+  return success(result);
+ }catch{return failure('invalid_input','Invalid or unsupported input. Supply only documented public data.')}
+}
+// Direct invocation retained for deterministic business-logic tests; wire traffic uses the SDK.
+export async function publicHandler(r,now=Date.now()){
+ const id=r?.id??null,ok=result=>({jsonrpc:'2.0',id,result}),error=(code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
+ if(!r||Array.isArray(r)||r.jsonrpc!=='2.0'||typeof r.method!=='string'||Object.hasOwn(r,'id')&&!['number','string'].includes(typeof r.id))return error(-32600,'Invalid request');
+ if(!Object.hasOwn(r,'id'))return null;
+ if(r.method==='initialize')return ok({protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(r.params?.protocolVersion)?r.params.protocolVersion:VERSION,capabilities:{tools:{listChanged:false}},serverInfo,instructions});
+ if(r.method==='ping')return ok({});
+ if(r.method==='tools/list')return ok({tools});
+ if(r.method!=='tools/call')return error(-32601,'Method not found');
+ if(!tools.some(t=>t.name===r.params?.name))return error(-32602,'Unknown tool');
+ return ok(await callTool(r.params.name,r.params.arguments,now));
 }
 export function createPublicServer(){
- return createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+ const handler=createMcpHandler(()=>{
+  const server=new Server(serverInfo,{capabilities:{tools:{listChanged:false}},instructions});
+  server.setRequestHandler('tools/list',()=>({tools}));
+  server.setRequestHandler('tools/call',async request=>{
+   const t=tools.find(t=>t.name===request.params.name);
+   const r=await callTool(request.params.name,request.params.arguments);
+   return server.projectCallToolResult(r,t?.outputSchema);
+  });
+  return server;
+ },{responseMode:'auto',maxRequestBodySize:MAX,maxSubscriptions:1});
+ const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   const end=(status,body)=>{res.statusCode=status;if(body!==undefined){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body))}else res.end()};
   if(req.url!=='/mcp')return end(404,{error:'Not found'});
-  // Streamable HTTP stateless transport; do not establish an SSE stream.
-  if(req.headers.origin&&!['https://chatgpt.com','https://claude.ai','https://chats.polyease.app'].includes(req.headers.origin))return end(403,{error:'Invalid origin'});
+  if(req.headers.origin&&!['https://chatgpt.com','https://claude.ai',ORIGIN].includes(req.headers.origin))return end(403,{error:'Invalid origin'});
   if(req.method!=='POST'){res.setHeader('Allow','POST');return end(405)}
-  if(req.headers['content-type']?.split(';')[0].trim()!=='application/json')return end(415,{error:'Expected JSON'});
+  if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return end(415,{error:'Expected JSON'});
   if(Number(req.headers['content-length'])>MAX)return end(413,{error:'Request too large'});
   try{
-   let size=0;const chunks=[];
-   for await(const chunk of req){size+=chunk.length;if(size>MAX){end(413,{error:'Request too large'});return}chunks.push(chunk)}
-   const r=await publicHandler(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-   return r?end(200,r):end(202);
-  }catch{return end(400,{error:'Invalid JSON'})}
+   let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>MAX)return end(413,{error:'Request too large'});chunks.push(chunk)}
+   const headers=new Headers();for(const [key,val] of Object.entries(req.headers))if(typeof val==='string'&&!['cookie','authorization','connection'].includes(key))headers.set(key,val);
+   const body=Buffer.concat(chunks);
+   let parsed;try{parsed=JSON.parse(body.toString('utf8'))}catch{return end(400,{jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}})}
+   if(parsed?.method==='subscriptions/listen')return end(400,{jsonrpc:'2.0',id:typeof parsed.id==='number'||typeof parsed.id==='string'?parsed.id:null,error:{code:-32601,message:'Subscriptions are not supported'}});
+   const response=await handler.fetch(new Request(ORIGIN+'/mcp',{method:'POST',headers,body}));
+   // The SDK can return a short legacy SSE response. Stream it without retaining a session.
+   res.statusCode=response.status;for(const [key,value] of response.headers)if(!['connection','transfer-encoding','content-length'].includes(key))res.setHeader(key,value);
+   if(!response.body)return res.end();
+   const reader=response.body.getReader();res.on('close',()=>reader.cancel().catch(()=>{}));
+   try{for(;;){const {done,value}=await reader.read();if(done)break;if(res.destroyed)break;res.write(value)}}finally{reader.releaseLock();res.end()}
+  }catch{if(!res.headersSent)end(400,{error:'Invalid request'});else res.end()}
  });
+ server.on('close',()=>void handler.close());return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const port=Number(process.env.CHARTS_PUBLIC_MCP_PORT||8804);
