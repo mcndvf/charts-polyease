@@ -20,7 +20,7 @@ test("lists all concrete sources with dated references and explicit purpose deci
   assert.deepEqual(SOURCES.map(source => source.id), [
     "binance-spot", "binance-usdm",
     "hyperliquid-rest", "hyperliquid-ws", "binance-vision", "ecb-reference-fx", "sec-edgar",
-    "alpaca-iex", "twelve-data", "akshare", "dukascopy",
+    "oanda", "alpaca-iex", "twelve-data", "akshare", "dukascopy",
   ]);
   for (const source of SOURCES) {
     assert.deepEqual(Object.keys(source.rights), Object.keys(PURPOSES));

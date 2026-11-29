@@ -49,7 +49,7 @@ export function createDirectMarket({provider,environment,token,key,secret,feed='
    }
    const data=await get(makeURL(assets,'/v2/assets',{status:'active',asset_class:'us_equity'}))
    if(!Array.isArray(data))throw Error('invalid_data')
-   return data.filter(x=>validSymbol(provider,x.symbol)&&x.status==='active'&&x.class==='us_equity'&&x.exchange!=='OTC').map(x=>({symbol:x.symbol,name:String(x.name??x.symbol),category:'equity',id:ident(x.symbol)}))
+   return data.filter(x=>validSymbol(provider,x.symbol)&&x.status==='active'&&x.class==='us_equity'&&x.exchange!=='OTC').map(x=>({symbol:x.symbol,name:String(x.name??x.symbol),category:'equity',exchange:x.exchange,id:ident(x.symbol)}))
   },
   async candles(symbol,period,count=500){
    check(symbol);if(!Object.hasOwn(periods,period)||!Number.isInteger(count)||count<1||count>1000)throw Error('invalid_range')

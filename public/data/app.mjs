@@ -1,5 +1,8 @@
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
+import {translate} from "../i18n/runtime.mjs";
+import {matchesSearch,searchQuery} from "../search-match.mjs";
+import {localizedAliases} from "../search-aliases.mjs";
 import { SOURCES, PURPOSES, RIGHT_LABELS, checkEntitlement } from "./registry.mjs";
 
 const list = document.querySelector("#sources");
@@ -43,12 +46,12 @@ function sourceCard(source) {
 
 const cards = SOURCES.map(source => ({
   card: sourceCard(source),
-  search: [source.id, source.name, source.market, source.coverage,uiText(source.market),uiText(source.coverage)].join(" ").toLowerCase(),
+  search: {id:source.id,ticker:source.name,names:[source.name,source.market,source.coverage,uiText(source.market),uiText(source.coverage),translate(source.market,"en"),translate(source.coverage,"en"),...(/加密/.test(source.market)?localizedAliases("crypto"):[]),...(/外汇/.test(source.market)?localizedAliases("forex"):[]),...(/股票/.test(source.market)?localizedAliases("stock"):[])]},
 }));
 
 function render() {
-  const query = filter.value.trim().toLowerCase();
-  const visible = cards.filter(({ search }) => search.includes(query));
+  const query = searchQuery(filter.value);
+  const visible = cards.filter(({ search }) => matchesSearch(query,search));
   list.replaceChildren(...visible.map(({ card }) => card));
   count.textContent = visible.length ? visible.length + uiText(" 个来源") : uiText("无匹配来源");
 }

@@ -1,3 +1,6 @@
+import {searchIdentity as normalize,searchQuery,searchRank} from '../search-match.mjs'
+import {tickerAliases} from '../market-catalog.mjs'
+import {localizedAliases,currencyAliases} from '../search-aliases.mjs'
 // Search handoff only: never treat an unauthenticated symbol as listed or tradable.
 export const PROVIDERS=Object.freeze(['oanda','alpaca'])
 export function cleanSearch(value){
@@ -19,11 +22,22 @@ export function providerQuery(provider,query){
  if(provider==='alpaca')q=q.replace(/^(?:NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|IEX|SIP|ALPACA):/i,'')
  return aliases[provider]?.[q.toUpperCase()]??q
 }
-export function searchIdentity(value){return cleanSearch(value).toUpperCase().replace(/[\s_/.-]/g,'')}
-export function matchingMarkets(entries,query){
- const q=searchIdentity(query)
- if(!q)return entries
- return entries.filter(e=>searchIdentity(e.symbol).includes(q)||searchIdentity(e.name).includes(q))
+export function searchIdentity(value){return normalize(cleanSearch(value))}
+const providerOf=e=>e.id?.startsWith('OANDA:')||e.symbol?.includes('_')?'oanda':'alpaca'
+function providerFields(e,provider){
+ const symbol=e.symbol,fx=provider==='oanda',base=fx?symbol.split('_')[0]:symbol,quote=fx?symbol.split('_')[1]:'',metal=['XAU','XAG'].includes(base),category=fx?(e.category??(metal?'commodity':'forex')):'equity'
+ const exactAliases=Object.entries(aliases[provider]??{}).filter(([,v])=>searchIdentity(v)===searchIdentity(symbol)).map(([k])=>k)
+ const fxBase=base==='XAU'?'GOLD':base==='XAG'?'SILVER':base
+ // Use issuer aliases only for the explicitly known equities, never commodity
+ // ticker aliases for a similarly named listed stock (e.g. CL is Colgate).
+ const equities=['NVDA','AAPL','TSLA','MSFT','AMZN','GOOGL','META','AMD','INTC','MU','TSM','ASML','ARM','QCOM','PLTR','COIN','HOOD','MSTR','CRCL','ORCL','NFLX','BABA','COST','LLY','IBM','DELL']
+ const names=fx?[...exactAliases,...localizedAliases(fxBase),e.name]:[...exactAliases,...(equities.includes(symbol)?tickerAliases(symbol):[]),...((symbol==='SPY'&&/S&P\s*500/i.test(e.name??''))?localizedAliases('SP500'):[]),e.name]
+ return {id:e.id??symbol,ticker:symbol,names:[symbol,...names],tags:[provider,e.exchange,base,quote,...(fx?currencyAliases(quote):[]),...(fx?category==='commodity'?['commodity','metal','metals','商品','贵金属','貴金屬','CFD','差价合约','差價合約',...localizedAliases('commodity'),...localizedAliases('cfd')]:['forex','fx','外汇','外匯','currency',...localizedAliases('forex')]:['stock','stocks','equity','equities','股票','美股',...localizedAliases('stock')]),...(fx?[]:/\bETF\b|exchange.traded fund/i.test(e.name??'')?['ETF','基金',...localizedAliases('etf')]:[])]}
+
+}
+export function matchingMarkets(entries,query,provider){
+ const q=searchQuery(cleanSearch(query));if(!q.compact)return entries
+ return entries.map((e,i)=>({e,i,rank:searchRank(q,providerFields(e,provider??providerOf(e)))})).filter(x=>x.rank!==99).sort((a,b)=>a.rank-b.rank||a.i-b.i).map(x=>x.e)
 }
 export function requestedMarket(entries,query){
  const q=searchIdentity(query)

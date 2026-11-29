@@ -161,6 +161,7 @@ const marketDisplay=coin=>marketEntry(coin).pair??coin
 const marketVenue=coin=>isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
 function marketDescription(coin){const e=marketEntry(coin);return [e.names[0],e.names.slice(1).find(x=>/[\u3400-\u9fff]/.test(x)),marketVenue(coin),uiText(categoryLabels[e.category])].filter(Boolean).join(' · ')}
 function catalogEntries(){return [...known].filter(c=>!catalogState.verified.has(marketSource(c))||marketCatalog.has(c)).map(marketEntry)}
+function notifyMarketCatalog(){document.dispatchEvent(new Event('market-catalog-progress'))}
 function recordMarket(coin){recentMarkets=[coin,...recentMarkets.filter(c=>c!==coin)].slice(0,30);try{localStorage.setItem('charts.market.recent',JSON.stringify(recentMarkets))}catch{}}
 async function loadMarketCatalog(){
  if(catalogState.loading)return catalogState.loading
@@ -177,10 +178,10 @@ async function loadMarketCatalog(){
    if(!data.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
-   catalogState.verified.add(dex);refreshWatchQuotes();$('dialogBody').querySelector('.market-picker')?.dispatchEvent(new Event('market-catalog-progress'))
+   catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
   }
   const hlResults=[]
-  const binanceResults=Promise.allSettled(['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source)}))
+  const binanceResults=Promise.allSettled(['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source);notifyMarketCatalog()}))
   for(let i=0;i<sources.length;i+=2)hlResults.push(...await Promise.allSettled(sources.slice(i,i+2).map(fetchVenue)))
   const results=[...hlResults,...await binanceResults]
   catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i<sources.length?(sources[i]?sources[i].toUpperCase():'Hyperliquid'):i===sources.length?'Binance Spot':'Binance USD-M']:[])
@@ -2378,6 +2379,8 @@ function openComparisonPicker(i=active){
   pane.compares=next;if(chosen.size){recentComparisons=[...new Set([...chosen,...recentComparisons])].slice(0,20);try{localStorage.setItem('charts.compare.recent',JSON.stringify(recentComparisons))}catch{}}
   if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)
  })
+ const catalogUpdate=()=>{if(wrap.isConnected&&$('dialog').open)paint()}
+ document.addEventListener('market-catalog-progress',catalogUpdate);$('dialog').addEventListener('close',()=>document.removeEventListener('market-catalog-progress',catalogUpdate),{once:true})
  paint();void loadMarketCatalog().then(()=>{if(wrap.isConnected)paint()})
 }
 $('compare-market').onclick=()=>openComparisonPicker(active)
@@ -2608,7 +2611,8 @@ function openMarketSearch({watch=false,initial=''}={}){
  }
  const sourceFilter=filterButtons('Market source',[['all','全部'],['hyperliquid','Hyperliquid'],['binance','Binance']],key=>{source=key;highlight=0;paint()})
  const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals']],key=>{type=key;highlight=0;paint()})
- wrap.addEventListener('market-catalog-progress',()=>{if($('dialog').open)paint()})
+ const catalogUpdate=()=>{if(wrap.isConnected&&$('dialog').open)paint()}
+ document.addEventListener('market-catalog-progress',catalogUpdate);$('dialog').addEventListener('close',()=>document.removeEventListener('market-catalog-progress',catalogUpdate),{once:true})
  input.oninput=()=>{highlight=0;paint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('dialog').close('cancel');return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(results[highlight])choose(results[highlight].coin)}}
  wrap.append(input,sourceFilter,...(watch?[]:[directEntries]),typeFilter,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
@@ -3600,7 +3604,7 @@ function contextAlertPrice(m,point){
  return Number.isFinite(price)&&price>0?price:null
 }
 $('desktop-alerts').onclick=()=>openPriceAlert(active,getFeed(state.panes[active])?.rows.at(-1)?.close)
-workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:ensureMarketConnection,getMarkets:()=>[...known].sort(),getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open,point)=>{
+workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:ensureMarketConnection,getMarkets:catalogEntries,loadMarkets:loadMarketCatalog,openMarket:changeCoin,getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open,point)=>{
  const m=charts[i],d=id&&m?.drawings.list().find(x=>x.id===id),alertPrice=contextAlertPrice(m,point)
  const action=(label,run,disabled=false,danger=false)=>({label:uiText(label),run,disabled,danger})
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)

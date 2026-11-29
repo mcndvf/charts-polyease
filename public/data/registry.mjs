@@ -88,6 +88,15 @@ const entries = [
     ],
   },
   {
+    id: "oanda", name: "OANDA", market: "外汇及贵金属",
+    coverage: "授权账户返回的外汇及黄金白银行情",
+    status: "已有直连 · 需要账户",
+    access: "用户在浏览器提供个人 API Token；行情只读。",
+    rights: { direct: "conditional" },
+    note: "实际可用标的取决于授权账户；未授予服务端公开再分发权限。",
+    links: [["REST API", "https://developer.oanda.com/rest-live-v20/introduction/"], ["API Token", "https://developer.oanda.com/rest-live-v20/authentication/"]],
+  },
+  {
     id: "alpaca-iex", name: "Alpaca IEX", market: "美国股票与 ETF · IEX 单市场",
     coverage: "IEX 实时行情及适用的历史数据",
     status: "候选 · 需要账户",

@@ -5,7 +5,7 @@ import {t} from './i18n/runtime.mjs'
 export const typeLabel=coin=>t(isSpotMarket(coin)?'Spot':'Perpetuals')
 export const entryLabel=e=>(e.pair??e.coin)+' · '+typeLabel(e.coin)
 export const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',other:'其他'}
-export async function fetchMarketCatalog(fetcher=fetch){
+export async function fetchMarketCatalog(fetcher=fetch,{onVenue}={}){
  const transport=await marketTransport()
  const {dexes,failed:discoveryFailed}=await discoverPerpDexes(async()=>{
   const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'perpDexs'}),signal:AbortSignal.timeout(12000)},fetcher)
@@ -19,6 +19,7 @@ export async function fetchMarketCatalog(fetcher=fetch){
   const raw=await res.json()
   const entries=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
   if(!entries.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
+  onVenue?.(dex,entries)
   return entries
  }
  const results=[]
@@ -55,7 +56,7 @@ export function mountMarketPicker(target,{multiple=false,onPick=null}={}){
  async function load(){
   if(loaded||job)return job
   status.textContent=t('正在加载市场目录')
-  job=fetchMarketCatalog().then(({entries:data,failed})=>{const merged=new Map(entries.filter(e=>failed.includes(marketSource(e.coin)==='spot'?'Spot':marketSource(e.coin)?marketSource(e.coin).toUpperCase():'Hyperliquid')||failed.includes('HIP-3')&&!!e.dex).map(e=>[e.coin,e]));for(const e of data)merged.set(e.coin,e);entries=[...merged.values()];loaded=!failed.length;status.textContent=failed.length?t('部分市场目录不可用')+' '+failed.join(', '):'';paint()}).catch(e=>status.textContent=e.message).finally(()=>job=null)
+  job=fetchMarketCatalog(fetch,{onVenue:(dex,data)=>{entries=[...entries.filter(e=>marketSource(e.coin)!==dex),...data];if(search.value.trim())paint()}}).then(({entries:data,failed})=>{const merged=new Map(entries.filter(e=>failed.includes(marketSource(e.coin)==='spot'?'Spot':marketSource(e.coin)?marketSource(e.coin).toUpperCase():'Hyperliquid')||failed.includes('HIP-3')&&!!e.dex).map(e=>[e.coin,e]));for(const e of data)merged.set(e.coin,e);entries=[...merged.values()];loaded=!failed.length;status.textContent=failed.length?t('部分市场目录不可用')+' '+failed.join(', '):'';paint()}).catch(e=>status.textContent=e.message).finally(()=>job=null)
   return job
  }
  wrap.className='shared-market-picker';target.before(wrap);wrap.append(search,kind,category,select,status)

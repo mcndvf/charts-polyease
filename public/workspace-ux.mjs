@@ -1,3 +1,4 @@
+import {searchMarkets,marketSearchFields} from './market-catalog.mjs'
 import {chartSample} from './chart-style-preview.mjs'
 import {guideFor} from './indicator-guide.mjs'
 import {t,tr,translate} from './i18n/runtime.mjs'
@@ -10,7 +11,7 @@ const common=['segment','horizontalStraightLine','verticalStraightLine','fibonac
 const names={drawing:'绘图',chart:'图表类型',indicator:'指标',market:'市场',action:'操作'}
 const groupNames={trend:'趋势和通道',fib:'斐波那契与江恩',pattern:'形态与周期',measure:'预测与成交量',shape:'几何形状',annotation:'标注'}
 const descriptions={simpleAnnotation:'输入自己的文字并在图表上选择放置位置。',segment:'标记趋势方向、支撑或阻力。',horizontalStraightLine:'标记支撑、阻力或目标价格。',PE_PriceRange:'测量两个价格之间的变化。',PE_LongPlan:'规划多头入场、止损和目标。',PE_ShortPlan:'规划空头入场、止损和目标。',fibonacciLine:'寻找回撤支撑与阻力位。',MA:'平滑价格并观察趋势。',RSI:'观察相对强弱和超买超卖。',footprint:'查看价格箱内实际主动买卖及失衡。',heikin:'平均价格蜡烛，非真实成交价。'}
-const keywords={simpleAnnotation:'text annotation note comment 文字 文本 文本工具 文字工具 註解 标注 標註 说明 說明',segment:'trend trendline support resistance 趋势 趨勢 支撑 支撐 阻力 画线 畫線',horizontalStraightLine:'support resistance level 支撑 支撐 阻力',PE_PriceRange:'measure ruler 测量 測量 涨跌幅 漲跌幅',PE_LongPlan:'long risk reward 止损 止損 止盈 多头 多頭',PE_ShortPlan:'short risk reward 止损 止損 止盈 空头 空頭',fibonacciLine:'fib retracement 回撤',MA:'SMA moving average 均线 均線',BOLL:'bollinger 布林带 布林帶',RSI:'relative strength 超买 超賣',MACD:'momentum 动量 動量',VOL:'volume 成交量',footprint:'orderflow delta 足迹 足跡 订单流 訂單流',svp:'volume profile POC VAL VAH 成交量轮廓 成交量輪廓',candles:'K线 K線 candle 蜡烛 蠟燭'}
+const keywords={'named-layouts':'save layout 保存布局 儲存佈局 保存佈局',simpleAnnotation:'text annotation note comment 文字 文本 文本工具 文字工具 註解 标注 標註 说明 說明',segment:'trend trendline support resistance 趋势 趨勢 支撑 支撐 阻力 画线 畫線',horizontalStraightLine:'support resistance level 支撑 支撐 阻力',PE_PriceRange:'measure ruler 测量 測量 涨跌幅 漲跌幅',PE_LongPlan:'long risk reward 止损 止損 止盈 多头 多頭',PE_ShortPlan:'short risk reward 止损 止損 止盈 空头 空頭',fibonacciLine:'fib retracement 回撤',MA:'SMA moving average 均线 均線',BOLL:'bollinger 布林带 布林帶',RSI:'relative strength 超买 超賣',MACD:'momentum 动量 動量',VOL:'volume 成交量',footprint:'orderflow delta 足迹 足跡 订单流 訂單流',svp:'volume profile POC VAL VAH 成交量轮廓 成交量輪廓',candles:'K线 K線 candle 蜡烛 蠟燭'}
 const glyphs={segment:'╱',horizontalStraightLine:'═',verticalStraightLine:'│',fibonacciLine:'≋',PE_Rectangle:'□',PE_PriceRange:'↕',PE_LongPlan:'↗',PE_ShortPlan:'↘',PE_Brush:'〰',simpleAnnotation:'T',candles:'▥',line:'╱',area:'◩',heikin:'▥',renko:'▧',range:'▤',footprint:'▦',tpo:'▤',svp:'▤'}
 const actions=['connect','symbol-search','chart-settings','indicator-catalog','settings','compare-market','draw-manager','undo-draw','redo-draw','resetView','clearDraw','older-history','jump-time','custom-period','layout-designer','latest-all','focus-restore','save','named-layouts','chart-templates','indicator-templates','chart-fullscreen','pine-workspace','sync-menu','observed-evidence','observed-export','observed-import','observed-segments','observed-history-import','observed-history','observed-replay','observed-step','observed-play','mobile-watch']
 export function drawingHint(name){
@@ -180,7 +181,7 @@ export function installTabReorder(button,strip,onSwap){
  button.addEventListener('pointercancel',clear);button.addEventListener('lostpointercapture',clear)
 }
 
-export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
+export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,loadMarkets,openMarket,getActiveCoin,hasData,isConnected,activatePane,contextActions}){
  const dialog=$('ux-picker'),query=$('ux-search'),results=$('ux-results'),tabs=$('ux-tabs'),prefs=prefsRead(),menu=$('chart-context')
  let category='all',opener,contextOpener
  $('view-chart').append(dialog)
@@ -193,14 +194,15 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,getActi
   for(const [v,label] of Object.entries(DRAWING_TOOLS))add('drawing',v,label,(descriptions[v]?t(descriptions[v])+' ':'')+drawingHint(v),t(groupNames[drawingGroup(v)]??'绘图'),()=>select('draw-tool',v),[...$('draw-tool').options].find(o=>o.value===v)?.disabled)
   for(const [v,label] of Object.entries(CHART_TYPES))add('chart',v,label,t(descriptions[v]??''),t(['tick','renko','range','kagi','pnf','linebreak'].includes(v)?'非时间事件图':['footprint','tpo','svp'].includes(v)?'专业成交量图':'价格图表'),()=>select('chart-type',v))
   for(const o of $('indicator').options)if(o.value){const g=guideFor(o.value);add('indicator',o.value,o.textContent,g?.detail??t(descriptions[o.value]??''),t('指标'),()=>select('indicator',o.value),$('indicator').disabled)}
-  for(const coin of getMarkets())add('market',coin,coin+' · Hyperliquid PERP','',t('市场'),()=>select('symbol',coin))
+  for(const e of getMarkets()){const coin=e.coin,fields=marketSearchFields(e);add('market',coin,(e.pair??coin)+' · '+(e.dex?e.dex.toUpperCase():coin.startsWith('BINANCE:')?'Binance':'Hyperliquid'),fields.names.filter(Boolean).slice(0,3).join(' · '),t('市场'),()=>openMarket(coin))}
   for(const id of actions){const c=$(id);if(!c||(c.closest('[hidden]')&&!c.closest('#mobile-tools-sheet'))||id==='mobile-watch'&&getComputedStyle(c).display==='none')continue;const label=(c.getAttribute('aria-label')||c.title&&['undo-draw','redo-draw','resetView','clearDraw'].includes(id)&&c.title|| (c.tagName==='DETAILS'?c.querySelector('summary'):c).textContent).trim();add('action',id,label,'',t('操作'),()=>{if(c.tagName==='DETAILS'){if(c.closest('#mobile-tools-sheet')&&$('mobile-tools-sheet').hidden)$('mobile-more').click();c.open=true;c.querySelector('summary').focus()}else c.click()},c.disabled)}
   return out
  }
  function paint(focusKey){
   for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.uxTab===category))
   const q=query.value.trim().toLowerCase(),rank=x=>prefs.favorites.includes(x.key)?0:prefs.recent.includes(x.key)?1:common.includes(x.value)?2:3
-  const rows=items().filter(x=>(category==='all'||x.kind===category)&&(q?q.split(/\s+/).every(w=>[x.label,x.value,x.detail,x.group,keywords[x.value],x.kind==='indicator'?guideFor(x.value)?.keywords:'',translate(x.label,'en')].filter(Boolean).join(' ').toLowerCase().includes(w)):category!=='all'||rank(x)<=2)).sort((a,b)=>rank(a)-rank(b))
+  const marketHits=new Map(q?searchMarkets(getMarkets(),{query:q}).map(e=>[e.coin,e.rank]):[])
+  const rows=items().filter(x=>(category==='all'||x.kind===category)&&(q?x.kind==='market'?marketHits.has(x.value):q.split(/\s+/).every(w=>[x.label,x.value,x.detail,x.group,keywords[x.value],x.kind==='indicator'?guideFor(x.value)?.keywords:'',translate(x.label,'en')].filter(Boolean).join(' ').toLowerCase().includes(w)):category!=='all'||rank(x)<=2)).sort((a,b)=>a.kind==='market'&&b.kind==='market'&&q?(marketHits.get(a.value)-marketHits.get(b.value)||rank(a)-rank(b)):rank(a)-rank(b))
   if(category==='drawing'&&!q)rows.sort((a,b)=>Number(b.value==='simpleAnnotation')-Number(a.value==='simpleAnnotation'))
   const grouped=new Map()
   for(const x of rows){const g=rank(x)===0?t('收藏'):rank(x)===1?t('最近使用'):category==='all'?t(names[x.kind]):x.group;if(!grouped.has(g))grouped.set(g,[]);grouped.get(g).push(x)}
@@ -217,8 +219,9 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,getActi
   if(focusKey)[...results.querySelectorAll('.ux-star')].find(b=>b.dataset.star===focusKey)?.focus()
  }
  function closeContext(restore=false){menu.hidden=true;if(restore&&contextOpener?.isConnected)contextOpener.focus()}
- function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();if(tab==='indicator'&&openIndicators){openIndicators();return;}opener=document.activeElement;category=tab;query.value='';paint();dialog.showModal();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
+ function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();if(tab==='indicator'&&openIndicators){openIndicators();return;}opener=document.activeElement;category=tab;query.value='';paint();dialog.showModal();if(tab==='all'||tab==='market')void loadMarkets?.();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
  $('quick-search').onclick=()=>open();$('drawing-picker').onclick=()=>open('drawing');$('chart-visual-picker').onclick=()=>open('chart');$('welcome-tools').onclick=()=>open('chart');$('welcome-connect').onclick=()=>void connectMarket();$('welcome-connect').disabled=false;$('welcome-tools').disabled=false;$('ux-close').onclick=()=>dialog.close()
+ document.addEventListener('market-catalog-progress',()=>{if(dialog.open&&(category==='all'||category==='market'))paint()})
  query.oninput=()=>paint();tabs.onclick=e=>{const b=e.target.closest('[data-ux-tab]');if(b){if(b.dataset.uxTab==='indicator'&&openIndicators){dialog.close();openIndicators();return}category=b.dataset.uxTab;paint();query.focus()}}
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return}const list=[...results.querySelectorAll('.ux-action:not(:disabled)')],i=list.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(list.length)list[i<0?(e.key==='ArrowDown'?0:list.length-1):(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}else if(e.key==='Enter'&&document.activeElement===query){e.preventDefault();list[0]?.click()}})
  dialog.addEventListener('close',()=>{if(!$('dialog').open&&opener?.isConnected)opener.focus()})

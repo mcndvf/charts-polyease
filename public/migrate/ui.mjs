@@ -1,3 +1,4 @@
+import {searchMarkets} from '../market-catalog.mjs'
 import {confirmPineMarkets} from '../pine/import-compat.mjs'
 import {historyDepths} from '../history-archive.mjs'
 import {migrationUsage,migrationFailure} from './usage.mjs'
@@ -111,7 +112,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
      // Search the verified catalogue, not an invented symbol. Keep a blank default.
      const query=el('input');query.type='search';query.placeholder=t('搜索市场')
      const choice=select([['',t('选择替代市场')]],'')
-     const options=()=>{const q=query.value.trim().toUpperCase(),matches=q?catalog.filter(e=>[e.coin,e.pair,e.ticker,...(e.names??[])].some(v=>String(v??'').toUpperCase().includes(q))).slice(0,30).map(e=>e.coin):candidates
+     const options=()=>{const q=query.value.trim().toUpperCase(),matches=q?searchMarkets(catalog,{query:q}).slice(0,30).map(e=>e.coin):candidates
       choice.replaceChildren(new Option(t('选择替代市场'),''),...matches.map(c=>new Option((catalog.find(e=>e.coin===c)?.pair??c)+' · '+market(c).id,c)))}
      // An explicit search may select a different verified instrument; that is still an explicit replacement.
      // Restrict choices to the original candidate set unless the user explicitly enters a search.

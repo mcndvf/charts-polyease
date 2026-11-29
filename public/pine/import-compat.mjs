@@ -1,3 +1,4 @@
+import {searchMarkets} from '../market-catalog.mjs'
 // Shared source preparation, with explicit confirmation at the UI boundary.
 import {preparePineSource} from '../migrate/pine.mjs'
 import {migrationCandidates,migrationProvider} from '../migrate/core.mjs'
@@ -54,7 +55,7 @@ export function confirmPineMarkets(symbols,catalog,{failed=[],retry}={}){
    const row=text('div',''),search=document.createElement('input'),select=document.createElement('select'),label=text('label',symbol+' ')
    search.type='search';search.placeholder=l('Search verified markets','搜索已验证市场','搜尋已驗證市場');search.setAttribute('aria-label',symbol+' '+search.placeholder)
    select.setAttribute('aria-label',symbol)
-   const candidates=()=>{const q=search.value.trim().toUpperCase(),ids=q?catalog.filter(e=>[e.coin,e.pair,...(e.names??[])].some(x=>String(x??'').toUpperCase().includes(q))).map(e=>e.coin).slice(0,30):migrationCandidates(symbol,catalog);select.replaceChildren(new Option(l('Choose a market','选择市场','選擇市場'),''),...ids.map(c=>new Option(market(c).id,c)));update()}
+   const candidates=()=>{const q=search.value.trim().toUpperCase(),ids=q?searchMarkets(catalog,{query:q}).slice(0,30).map(e=>e.coin):migrationCandidates(symbol,catalog);select.replaceChildren(new Option(l('Choose a market','选择市场','選擇市場'),''),...ids.map(c=>new Option(market(c).id,c)));update()}
    search.oninput=candidates;select.onchange=()=>update();label.append(select);row.append(label,search)
    const provider=migrationProvider(symbol)
    if(provider)row.append(text('p',l('This provider requires available compatible Pine data. Choose only a supported replacement.','此数据源需要可用的兼容 Pine 行情，请仅选择受支持的替代市场。','此資料來源需要可用的相容 Pine 行情，請僅選擇受支援的替代市場。')))

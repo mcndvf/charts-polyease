@@ -1,6 +1,8 @@
 // Exchange metadata is the authority for availability; aliases describe only
 // known instruments. Never manufacture a tradable symbol from a search term.
 import {isSpotMarket} from './market.mjs'
+import {searchQuery,searchRank} from './search-match.mjs'
+import {localizedAliases,currencyAliases} from './search-aliases.mjs'
 import {isBinance,describeBinanceMarket} from './binance-market.mjs'
 export const marketSource=coin=>isBinance(coin)?coin.split(':')[1]==='SPOT'?'binance-spot':'binance-usdm':isSpotMarket(coin)?'spot':marketDex(coin)
 export const marketDex=coin=>!isBinance(coin)&&typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
@@ -25,9 +27,11 @@ Object.assign(aliases,{
  BTCD:['BTC Dominance','BTC.D','比特币市占率'],TOTAL2:['Crypto total market cap excluding BTC','加密总市值（不含BTC）'],
  OTHERS:['Crypto other market cap'],BVIV:['Bitcoin implied volatility'],
  '10Y':['US 10-year yield','US10Y'], '2Y':['US 2-year yield','US02Y'], '30Y':['US 30-year yield','US30Y'],
- GDX:['Gold Miners ETF'],IGV:['Software ETF'],DRV:['Real Estate Bear 3X ETF'],XIAOMI:['Xiaomi','小米'],TCNT:['Tencent','腾讯','騰訊'],
+ OAI:['OpenAI','Open AI'],ANTH:['Anthropic'],ANT:['Anthropic'],GDX:['Gold Miners ETF'],IGV:['Software ETF'],DRV:['Real Estate Bear 3X ETF'],XIAOMI:['Xiaomi','小米'],TCNT:['Tencent','腾讯','騰訊'],
  COHR:['Coherent'],CRDO:['Credo'],STX:['Seagate'],VST:['Vistra'],TER:['Teradyne'],CIEN:['Ciena'],MELI:['MercadoLibre'],SMCI:['Super Micro Computer'],SOFI:['SoFi'],CIFR:['Cipher Mining'],IONQ:['IonQ'],GPRO:['GoPro'],NBIS:['Nebius']
 })
+// Shared aliases are applied only to a provider-returned identity, never to an invented listing.
+export const tickerAliases=ticker=>{const key=String(ticker??'').toUpperCase();return [...new Set([...(Object.hasOwn(aliases,key)?aliases[key]:[]),...localizedAliases(key)])]}
 const groups={
  index:'XYZ100 SP500 JP225 KR200 NIFTY',
  commodity:'GOLD SILVER CL BRENTOIL NATGAS COPPER PLATINUM PALLADIUM HO',
@@ -43,14 +47,14 @@ const venueGroups={
  io:{stock:'SNDK IONQ NBIS GPRO TCNT XIAOMI NVDA SKHX AAPL CRCL GOOGL MU META INTC',etf:'EWY'}
 }
 const venueCategory=(dex,ticker)=>dex==='xyz'?categoryByTicker.get(ticker):Object.entries(Object.hasOwn(venueGroups,dex)?venueGroups[dex]:{}).find(([,list])=>list.split(' ').includes(ticker))?.[0]
-const extraKnown={para:new Set(['10Y','2Y','30Y']),mkts:new Set(['BVIV'])}
+const extraKnown={para:new Set(['10Y','2Y','30Y','ANTH']),mkts:new Set(['BVIV']),io:new Set(['OAI','ANTH'])}
 export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
 export function describeMarket(coin,context){
  if(isBinance(coin))return describeBinanceMarket(coin)
  if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
  const dex=marketDex(coin),ticker=marketTicker(coin),category=dex?(venueCategory(dex,ticker)??'other'):'crypto'
  // Never borrow a stock alias for a same-named native token.
- const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex&&(category!=='other'||(Object.hasOwn(extraKnown,dex)&&extraKnown[dex].has(ticker))))?aliases[ticker]??[]:[]
+ const names=(!dex&&category==='crypto'&&['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(ticker)||dex&&(category!=='other'||(Object.hasOwn(extraKnown,dex)&&extraKnown[dex].has(ticker))))?tickerAliases(ticker):[]
  const volume=Number(context?.dayNtlVlm)
  const number=key=>context?.[key]!=null&&Number.isFinite(Number(context[key]))?Number(context[key]):null
  const mark=number('markPx'),previous=number('prevDayPx')
@@ -79,18 +83,34 @@ export function readSpotCatalog(raw){
   if(typeof base?.name!=='string'||typeof quote?.name!=='string')return []
   const pair=base.name+'/'+quote.name,full=typeof base.fullName==='string'?base.fullName:'',volume=Number(contexts.get(x.name)?.dayNtlVlm)
   const stock=/xstock/i.test(full),category=/sp500|s&p\s*500|etf/i.test(full)?'etf':stock?'stock':'crypto'
-  const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?['S&P 500','标普500','標普500']:[])].filter(Boolean)
+  const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?tickerAliases('SP500'):[]),...(['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(base.name)&&category==='crypto'?tickerAliases(base.name):[])].filter(Boolean)
   const context=contexts.get(x.name),last=Number(context?.midPx),previous=Number(context?.prevDayPx)
   return [{coin:x.name,dex:'',source:'spot',ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,change24h:context?.midPx!=null&&context?.prevDayPx!=null&&Number.isFinite(last)&&previous>0?(last-previous)/previous*100:null}]
  })
 }
-const norm=s=>String(s).normalize('NFKC').toUpperCase().replace(/[\s._/-]+/g,'')
+const categoryTerms={crypto:['crypto','cryptocurrency','加密货币','加密貨幣','加密'],stock:['stock','stocks','equity','equities','股票','美股'],index:['index','indices','指数','指數'],etf:['etf','基金'],commodity:['commodity','commodities','商品','大宗商品'],forex:['forex','fx','外汇','外匯'],other:['other','其他']}
+const majorCrypto=new Set(['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'])
+// Exact known Binance underlying identities, not suffix guessing. The caller
+// still has to supply the actual active exchangeInfo entry and category.
+const binanceEquityAliases={NVDA:'NVDA',AAPL:'AAPL',TSLA:'TSLA',MSFT:'MSFT',SPY:'SP500',QQQ:'XYZ100',NVDAB:'NVDA',AAPLB:'AAPL',TSLAB:'TSLA',MSFTB:'MSFT',SPYB:'SP500',QQQB:'XYZ100'}
+function additionalBinanceAliases(entry,category){
+ const ticker=entry.ticker
+ if(category==='crypto'&&majorCrypto.has(ticker))return tickerAliases(ticker)
+ if(category==='commodity'){const key={XAU:'GOLD',XAUT:'GOLD',PAXG:'GOLD',CL:'CL',NATGAS:'NATGAS',XAG:'SILVER'}[ticker];return key?localizedAliases(key):[]}
+ if(category==='forex')return localizedAliases(ticker)
+ if((category==='stock'||category==='etf')&&Object.hasOwn(binanceEquityAliases,ticker))return localizedAliases(binanceEquityAliases[ticker])
+ return []
+}
+export function marketSearchFields(entry){
+ const coin=entry.coin,source=marketSource(coin),dex=marketDex(coin),spot=isSpotMarket(coin)||source==='binance-spot',binance=isBinance(coin),base=entry.ticker!=null&&entry.names!=null&&entry.category!=null?entry:describeMarket(coin),category=entry.category??base.category,pair=entry.pair??base.pair,quote=pair?.split('/')[1]
+ return {id:coin,ticker:entry.ticker??base.ticker,names:[...(entry.names??base.names??[]),pair,...(binance?additionalBinanceAliases(base,category):[])],tags:[binance?'binance':'hyperliquid',binance?'币安':'Hyperliquid',binance?'幣安':'HL',dex,...(dex?['HIP-3','HIP3']:[]),...(spot?['spot','现货','現貨']:['perp','perps','perpetual','perpetuals','futures','永续','永續','合约','合約']),...(source==='binance-usdm'?['USDM','USD-M']:[]),...(categoryTerms[category]??[]),...localizedAliases(category),...localizedAliases(spot?'spot':'perp'),...currencyAliases(quote??(!spot&&!binance?'USD':''))]}
+}
+
 export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[]}={}){
- const q=norm(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
+ const q=searchQuery(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
-  if(omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
-  const full=norm(e.coin),ticker=norm(e.ticker),names=[...e.names,...(e.pair?[e.pair]:[])].map(norm)
-  let rank=!q?0:full===q?0:ticker===q?1:names.includes(q)?2:ticker.startsWith(q)?3:full.startsWith(q)||names.some(n=>n.startsWith(q))?4:[full,...names].some(n=>n.includes(q))?5:99
+  if(!e||typeof e.coin!=='string'||omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
+  const rank=searchRank(q,marketSearchFields(e))
   if(rank===99)return []
   return [{...e,rank}]
  }).sort((a,b)=>a.rank-b.rank||Number(isBinance(a.coin))-Number(isBinance(b.coin))||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
