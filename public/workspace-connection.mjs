@@ -18,6 +18,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  recordGrowth('visit');recordGrowth('exposure');
  const setSession=(next,{deferWallet=false}={})=>{
   cleanup?.();cleanup=null;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
+  if(next?.binding)window.dispatchEvent(new Event('charts:acquisition-session'))
   const address=next?.address
   button.textContent=gt('我的交易')
   button.title=gt('我的交易')+(next?' · '+(address??next.username):' · '+gt('在图表上查看自己的真实买卖点'))

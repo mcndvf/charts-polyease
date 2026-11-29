@@ -10,8 +10,9 @@ export function coinFromIdentity(identity){
   if(typeof identity!=='string')return null
   if(/^BINANCE:(SPOT|PERP):[\p{L}\p{N}]{2,30}:TRADE$/u.test(identity))return identity.slice(0,-6).replace('BINANCE:PERP:','BINANCE:USDM:')
   if(/^BINANCE:(SPOT|USDM):[\p{L}\p{N}]{2,30}$/u.test(identity))return identity
-  const parts=identity.split(':')
-  const coin=parts.length>=3&&parts[0].toUpperCase()==='HYPERLIQUID'?parts[2]:identity
+  const perp=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/i.exec(identity)
+  const spot=/^HYPERLIQUID:SPOT:(.+):TRADE$/i.exec(identity)
+  const coin=perp?.[1]??spot?.[1]??identity
   return COIN.test(coin)?coin:null
 }
 
@@ -39,4 +40,19 @@ export function parseDeepLink(search){
   const view=DEEPLINK_VIEWS.includes(q.get('view'))?q.get('view'):(t?'trigger':null)
   if(!coin&&!period&&!t)return null
   return {coin,period,t,ref,id,view}
+}
+
+const PRESETS=Object.freeze({compare:[['BTC','1h'],['ETH','1h'],['SOL','1h'],['HYPE','1h']], '16-charts':['BTC','ETH','SOL','HYPE'].flatMap(coin=>['15m','1h','4h','1d'].map(period=>[coin,period]))})
+export function readPublicPreset(search){
+ const q=new URLSearchParams(search)
+ const name=q.get('preset')
+ return Object.hasOwn(PRESETS,name)?{name,panes:PRESETS[name].map(([coin,period])=>({coin,period}))}:null
+}
+export function applyPublicPreset(state,preset,createPane){
+ if(!preset||!Object.hasOwn(PRESETS,preset.name))return false
+ const rows=PRESETS[preset.name]
+ while(state.panes.length<rows.length)state.panes.push(createPane())
+ rows.forEach(([coin,period],i)=>{const p=state.panes[i];p.coin=coin;p.period=period;delete p.customMinutes;p.syncGroup='none'})
+ state.layout=rows.length;delete state.layoutGeometry
+ return true
 }

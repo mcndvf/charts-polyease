@@ -115,3 +115,9 @@ for l in names:
   el=ET.SubElement(r,f'{{{ns}}}url');ET.SubElement(el,f'{{{ns}}}loc').text=url(l,s)
   for a in [*names,'x-default']:ET.SubElement(el,f'{{{x}}}link',{'rel':'alternate','hreflang':a,'href':url('en' if a=='x-default' else a,s)})
 tree.write(p,encoding='utf-8',xml_declaration=True)
+
+# Preserve acquisition telemetry on regenerated public guides.
+for l in names:
+ for sfx in suffixes+[help_suffix]:
+  p=PUBLIC/l/sfx/'index.html';markup=p.read_text()
+  if '/seo/acquisition.mjs' not in markup:p.write_text(markup.replace('</body>','<script type="module" src="/seo/acquisition.mjs"></script></body>',1))

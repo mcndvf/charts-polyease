@@ -41,10 +41,11 @@ const dummySalt = randomBytes(16)
 const dummyPassword = randomBytes(64)
 
 const routes = new Map([
-  ['trade-handoff','GET'], ['related-market','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['indicator-usage','POST'], ['google-start','GET'], ['google-callback','GET'],
+  ['trade-handoff','GET'], ['related-market','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['acquisition','POST'], ['indicator-usage','POST'], ['google-start','GET'], ['google-callback','GET'],
   ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
+  'seo/acquisition.mjs',
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'public-market-worker.js', 'public-market-ws.mjs', 'wallet-event-ws.mjs', 'ai/task-router.mjs', 'v3/ai-draft.mjs',
@@ -311,6 +312,11 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     const token = sessionToken(req, cookieName)
     const account = token && store.session(hash(token), now())
     if(route==='indicator-usage'){const body=await readJSON(req,16384);if(!validUsage(body))return failure(res,400,'invalid_indicator_usage');store.indicatorUsage.record(body,account?.id??null,now());return respond(res,200,{ok:true})}
+    if(route==='acquisition'){
+      if(!apiAccountLimit('acquisition-ip:'+ip,30,now()))return failure(res,429,'rate_limited');
+      const body=await readJSON(req,2048);if(!store.acquisition.record(body,account?.id??null,now()))return failure(res,400,'invalid_acquisition');
+      return respond(res,200,{ok:true})
+    }
     if(route==='growth-event'){
       const b=await readJSON(req,4096),ctx=growthContext({visitor:b?.visitor,device:b?.device});
       const events=keys(b,['visitor','device','event'])?[b.event]:keys(b,['visitor','device','events'])?b.events:null;

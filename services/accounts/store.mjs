@@ -1,3 +1,4 @@
+import {attachAcquisition} from './acquisition.mjs'
 import {attachIndicatorUsage} from './indicator-usage.mjs'
 import {attachGrowth} from './growth.mjs'
 import { closeSync, openSync } from 'node:fs'
@@ -39,7 +40,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
   db.exec(`CREATE TABLE IF NOT EXISTS growth_handoffs (account_id INTEGER NOT NULL REFERENCES accounts(id), day TEXT NOT NULL, first_at INTEGER NOT NULL, nonce TEXT NOT NULL UNIQUE, PRIMARY KEY(account_id,day)) STRICT;`)
   if(!db.prepare('PRAGMA table_info(wallet_challenges)').all().some(c=>c.name==='link_binding'))db.exec('ALTER TABLE wallet_challenges ADD COLUMN link_binding TEXT')
   if(!db.prepare('PRAGMA table_info(sessions)').all().some(c=>c.name==='auth_method'))db.exec('ALTER TABLE sessions ADD COLUMN auth_method TEXT')
-  const growth=attachGrowth(db),indicatorUsage=attachIndicatorUsage(db)
+  const growth=attachGrowth(db),indicatorUsage=attachIndicatorUsage(db),acquisition=attachAcquisition(db)
   const recordHandoff=db.prepare('INSERT INTO growth_handoffs VALUES (?,?,?,?) ON CONFLICT DO NOTHING')
   const getHandoff=db.prepare('SELECT first_at,nonce FROM growth_handoffs WHERE account_id=? AND day=?')
   const insertAccount = db.prepare('INSERT INTO accounts (username, salt, password, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
@@ -79,7 +80,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
 
   return {
     recordHandoff: (account, at, nonce) => {const day=new Date(at).toISOString().slice(0,10);recordHandoff.run(account,day,at,nonce);return getHandoff.get(account,day)},
-    growth,indicatorUsage,
+    growth,indicatorUsage,acquisition,
     referenceAlerts,
     v3Alerts,
     migration(account){

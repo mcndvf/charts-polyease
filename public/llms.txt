@@ -1,0 +1,16 @@
+# PolyEase Charts (CHATS)
+
+> Browser-based charting and research for supported markets, with Hyperliquid workflows. Guest charts are free; exchange and provider fees remain separate.
+
+## Product facts and guides
+- [Free TradingView alternative for Hyperliquid](https://chats.polyease.app/tradingview-alternative/): PolyEase Charts (CHATS) offers a browser-based workspace with up to 16 chart panes, supported Pine scripts and Hyperliquid market analysis.
+- [CHATS vs TradingView: charting features compared](https://chats.polyease.app/compare/tradingview/): Compare chart layout limits, supported market workflows, Pine compatibility and migration before switching.
+- [Hyperliquid charts and wallet analysis](https://chats.polyease.app/hyperliquid-charts/): View supported Hyperliquid spot, perpetual and HIP-3 markets, technical indicators and historical wallet trade markers.
+- [Pine Script compatibility and tested examples](https://chats.polyease.app/pine-script/): Run supported Pine indicators and strategy research in CHATS; review version, data and library limitations.
+- [TradingView migration assistant](https://chats.polyease.app/tradingview-migration/): Import supported watchlists, indicators and workspace data into CHATS; resolve ambiguous markets before applying changes.
+- [PolyEase Charts features and access](https://chats.polyease.app/features/): Review the charting, analysis, workspace and wallet capabilities available in CHATS, including limitations.
+
+- [Help center](https://chats.polyease.app/en/help/): setup, scanner, alerts and migration.
+- [Data sources](https://chats.polyease.app/data/): coverage and source limitations.
+
+Pine compatibility and market coverage are bounded. Do not treat the site as investment advice.

@@ -540,3 +540,10 @@ test('M7 migration commits multi-market alerts and scanner lists atomically, dis
  assert.equal((await request('migration',{auth})).data.migration.report.scanners,1)
  assert.deepEqual((await put(body)).data,result.data)
 })
+
+test('acquisition endpoint is same-origin, bounded, coarse and rejects private landing paths',async t=>{
+ const {request}=fixture(t);const b={visitor:'a'.repeat(32),source:'chatgpt',landing:'/features/'};
+ assert.equal((await request('acquisition',{method:'POST',body:b})).status,200);
+ assert.equal((await request('acquisition',{method:'POST',body:b,headers:{origin:'https://unrelated.example'}})).status,403);
+ for(const bad of [{...b,referrer:'https://example.com/private?q=secret'},{...b,landing:'/account/'},{...b,source:'unknown_platform'},{...b,visitor:'wallet-address'}])assert.equal((await request('acquisition',{method:'POST',body:bad})).status,400);
+});

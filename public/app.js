@@ -15,7 +15,7 @@ import {createParameterEditor,parameterText,validateParameterDraft} from './indi
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus} from './hl-account.mjs'
-import {parseDeepLink,buildDeepLink} from './deeplink.mjs'
+import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
@@ -123,6 +123,13 @@ try {
     localStorage.setItem(key,'1')
   }
 } catch {}
+const launchPreset=readPublicPreset(location.search)
+if(launchPreset){
+ // Existing saved workspaces retain their drawings/indicators; ask before changing visible panes.
+ if(!saved||window.confirm(uiText('打开此图表布局将调整当前可见图表的市场与周期，是否继续？')))applyPublicPreset(state,launchPreset,defaultPane)
+ const q=new URLSearchParams(location.search);q.delete('preset')
+ try{history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash)}catch{}
+}
 if (!layouts.includes(Number(state.layout))) state.layout = 1
 if(state.layoutGeometry&&!validGeometry(state.layout,state.layoutGeometry))delete state.layoutGeometry
 for (const pane of state.panes) {
@@ -3705,7 +3712,7 @@ watchRender()
 render()
 personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),onSession:address=>{sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
-let deepLinkState=null
+let deepLinkState=null,deepLinkInFlight=false
 function deepLinkBarUpdate(){
  const bar=$('deeplink-bar');if(!bar||!deepLinkState)return
  const p=state.panes[active],pos=accountFeed.positions(p.coin)
@@ -3741,17 +3748,18 @@ function mountDeepLinkBar(link){
 async function applyDeepLink(link){
  if(!link)return
  const pane=state.panes[active]
- if(link.coin&&known.has(link.coin))pane.coin=link.coin
+ if(link.coin&&marketSource(link.coin)!==''&&!marketCatalog.has(link.coin)){try{await loadMarketCatalog()}catch{}}
+ if(link.coin&&(marketSource(link.coin)===''?known.has(link.coin):marketCatalog.has(link.coin)))pane.coin=link.coin
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes}
  render()
- mountDeepLinkBar(link);recordGrowth('deeplink_open')
+ if(link.ref||link.t)mountDeepLinkBar(link);recordGrowth('deeplink_open')
  for(let n=0;n<60&&!charts[active].chart.getDataList().length;n++)await new Promise(r=>setTimeout(r,250))
- await deepLinkShow(link.view==='live'?'live':'trigger')
+ if(link.ref||link.t)await deepLinkShow(link.view==='live'?'live':'trigger')
  try{history.replaceState(null,'',location.pathname)}catch{}
 }
 const pendingDeepLink=parseDeepLink(location.search)
-function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkState)return;void applyDeepLink(pendingDeepLink)}
+function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkInFlight||deepLinkState)return;deepLinkInFlight=true;void applyDeepLink(pendingDeepLink).catch(e=>notice(String(e.message),true))}
 if(pendingDeepLink)void ensureMarketConnection()
 // ---- account hub: overview / my trades / journal / on-chart execution ----
 const builderMeta=(document.querySelector('meta[name="hl-builder"]')?.content??'').split(':')
@@ -3824,6 +3832,8 @@ async function openScannerMarket(){
 }
 void openScannerMarket()
 
+if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
+if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 const idleScanner=mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}

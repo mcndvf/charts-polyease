@@ -25,3 +25,15 @@ test('alert notification link',()=>{
   const link=publicLink({CHARTS_PUBLIC_URL:'https://charts.example/app'},ev)
   assert.equal(link,'https://charts.example/?coin=BTC&period=1h&t=1760000000000&ref=alert&id=e1&view=trigger')
 })
+
+import {readPublicPreset,applyPublicPreset} from '../public/deeplink.mjs'
+test('public presets have fixed bounded layouts and preserve existing pane data',()=>{
+ const state={layout:1,panes:[{coin:'ETH',period:'1d',drawingsByMarket:{saved:[1]},indicators:[{name:'MA'}]}],layoutGeometry:{shape:'grid'}}
+ const make=()=>({drawingsByMarket:{},indicators:[]})
+ const c=readPublicPreset('?preset=compare');assert.equal(applyPublicPreset(state,c,make),true);assert.equal(state.layout,4)
+ assert.deepEqual(state.panes.map(p=>p.coin),['BTC','ETH','SOL','HYPE'])
+ assert.deepEqual(state.panes[0].drawingsByMarket,{saved:[1]});assert.deepEqual(state.panes[0].indicators,[{name:'MA'}])
+ assert.equal(applyPublicPreset(state,readPublicPreset('?preset=16-charts'),make),true);assert.equal(state.layout,16);assert.equal(new Set(state.panes.map(p=>p.coin+':'+p.period)).size,16)
+ assert.equal(readPublicPreset('?preset=10000'),null)
+ assert.equal(coinFromIdentity('HYPERLIQUID:PERP:xyz:GOLD:USD:TRADE'),'xyz:GOLD')
+})

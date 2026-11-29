@@ -46,6 +46,7 @@ function status(text) {
 function setSession(next) {
   providerCleanup?.();providerCleanup=null;walletChanged=false
   session = next;idleClock?.setWallet(!!next?.address)
+  if(next?.binding)window.dispatchEvent(new Event('charts:acquisition-session'))
   revision = 0
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')

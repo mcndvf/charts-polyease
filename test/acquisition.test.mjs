@@ -1,0 +1,38 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {attachAcquisition,validAcquisition} from '../services/accounts/acquisition.mjs'
+import {classifySource,publicLanding} from '../public/seo/acquisition.mjs'
+const origin='https://chats.polyease.app/'
+test('coarse source classification and safe paths',()=>{
+ assert.equal(classifySource('https://www.google.ca/search?q=private',origin),'google')
+ assert.equal(classifySource('https://www.bing.com/search?q=private',origin),'bing')
+ assert.equal(classifySource('https://t.co/a',origin),'x')
+ assert.equal(classifySource('https://chats.polyease.app/en/',origin),null)
+ assert.equal(classifySource('',origin+'?utm_source=telegram'),'telegram')
+ assert.equal(classifySource('',origin),'direct')
+ assert.equal(publicLanding('/account/private/'),'/other/')
+ assert.equal(publicLanding('/en/learn/multi-chart-layout/'),'/en/learn/multi-chart-layout/')
+ assert.equal(validAcquisition({visitor:'a'.repeat(32),source:'google',landing:'/en/?q=private'}),false)
+ assert.equal(validAcquisition({visitor:'a'.repeat(32),source:'google',landing:'/en/secret-wallet/'}),false)
+})
+test('first source immutable, daily visits deduped, only new authenticated accounts attributed',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY,created_at INTEGER)')
+ const t=Date.UTC(2026,10,27),a=attachAcquisition(db),v='a'.repeat(32)
+ const b={visitor:v,source:'google',landing:'/en/learn/multi-chart-layout/'}
+ db.prepare('INSERT INTO accounts VALUES (?,?)').run(1,t+500)
+ db.prepare('INSERT INTO accounts VALUES (?,?)').run(2,t-500)
+ assert.equal(a.record(b,null,t),true)
+ a.record({...b,source:'x',landing:'/'},1,t+1000);a.record(b,2,t+2000)
+ a.record(b,1,t+86400000)
+ assert.equal(db.prepare('SELECT count(*) n FROM growth_acquisition_visits').get().n,2)
+ assert.deepEqual({...db.prepare('SELECT source,landing,account_id FROM growth_acquisition_accounts').get()},{source:'google',landing:'/en/learn/multi-chart-layout/',account_id:1})
+ assert.equal(db.prepare('SELECT count(*) n FROM growth_acquisition_accounts').get().n,1)
+ db.close()
+})
+
+test('AI referrers and UTM use precise host matching before ordinary search',()=>{
+ for(const [ref,tag,expected] of [['https://chatgpt.com/c/x','','chatgpt'],['','chatgpt.com','chatgpt'],['https://gemini.google.com/app','','gemini'],['https://claude.ai/chat/x','','claude'],['https://www.perplexity.ai/search/x','','perplexity'],['https://grok.com/','','grok'],['https://copilot.microsoft.com/','','copilot'],['https://chat.deepseek.com/','','deepseek'],['https://poe.com/','','other_ai'],['https://chatgpt.com.evil.example/','','referral']]){
+  assert.equal(classifySource(ref,origin+(tag?'?utm_source='+tag:'')),expected)
+ }
+})

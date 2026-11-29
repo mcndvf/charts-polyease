@@ -3,6 +3,8 @@ import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {loadStudy,runStudy} from '../../public/ai/study.mjs';
 import {correlations,comprehensiveReport} from '../../public/ai/report.mjs';
+import {buildDeepLink,DEEPLINK_PERIODS} from '../../public/deeplink.mjs';
+import {seedCoins} from '../../public/market.mjs';
 import {normalizeCondition} from '../../public/conditions.mjs';
 const protocol='2025-11-25';
 const obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
@@ -14,7 +16,10 @@ const tools=[
  ['indicator_screen','Read-only descriptive indicator filter',screen],
  ['walk_forward','Existing portfolio simulation, no trading',backtest],
  ['correlation','Aligned completed-bar Pearson log-return correlation',obj({})],
- ['research_report','Combined screen, portfolio and correlation report with frozen evidence',obj({screen,backtest})]
+ ['research_report','Combined screen, portfolio and correlation report with frozen evidence',obj({screen,backtest})],
+ ['search_markets','Search only the explicitly imported study; not a live exchange catalog',obj({query:{type:'string',maxLength:64}})],
+ ['get_market_snapshot','Read the last completed bar in an explicitly loaded frozen study; not a live quote',obj({marketId:{type:'string',maxLength:180}})],
+ ['open_chart','Return a public CHATS chart URL for BTC, ETH, SOL or HYPE; opens nothing and performs no trading',obj({coin:{enum:seedCoins},period:{enum:DEEPLINK_PERIODS}})]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema,annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
 function validateScreen(a){
  if(!['all','gte','lte'].includes(a?.op)||!['asc','desc'].includes(a?.direction))throw Error('Invalid screen settings');
@@ -46,6 +51,21 @@ export function researchHandler(study){
    if(name==='walk_forward')result=runStudy(study,'backtest',validateBacktest(a));
    if(name==='correlation')result={rawSha256:study.hash,availableFromMs:study.availableFromMs,...correlations(study)};
    if(name==='research_report')result=comprehensiveReport(study,{screen:validateScreen(a.screen),backtest:validateBacktest(a.backtest)});
+   if(name==='search_markets'){
+    if(!a||Object.keys(a).join(',')!=='query'||typeof a.query!=='string'||a.query.length>64)throw Error('Invalid query');
+    const q=a.query.toLowerCase().trim();
+    result={source:'explicitly-loaded-frozen-study',assets:study.snapshots.filter(s=>s.metadata.market.id.toLowerCase().includes(q)).map(s=>({market:s.metadata.market,period:s.metadata.period,lastClose:s.metadata.lastClose}))};
+   }
+   if(name==='get_market_snapshot'){
+    if(!a||Object.keys(a).join(',')!=='marketId'||typeof a.marketId!=='string'||a.marketId.length>180)throw Error('Invalid market ID');
+    const s=study.snapshots.find(s=>s.metadata.market.id===a.marketId);if(!s)throw Error('Market not in loaded study');
+    result={source:'explicitly-loaded-frozen-study',live:false,market:s.metadata.market,period:s.metadata.period,asOf:s.metadata.lastClose,lastCompletedBar:s.rows.at(-1),rawSha256:study.hash};
+   }
+   if(name==='open_chart'){
+    if(!a||Object.keys(a).sort().join(',')!=='coin,period'||!seedCoins.includes(a.coin)||!DEEPLINK_PERIODS.includes(a.period))throw Error('Unsupported chart shortcut');
+    const url=new URL(buildDeepLink({coin:a.coin,period:a.period,view:'live'}),'https://chats.polyease.app');url.searchParams.set('utm_source','charts-mcp');
+    result={url:url.href,market:a.coin,period:a.period,availability:'Market availability checked by the website. No trade or account access.'};
+   }
    const text=JSON.stringify(result);
    if(Buffer.byteLength(text)>8e6)throw Error('Report exceeds output limit');
    return success(id,{content:[{type:'text',text}]});
