@@ -177,7 +177,7 @@ async function loadMarketCatalog(){
    if(!data.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
-   catalogState.verified.add(dex);refreshWatchQuotes()
+   catalogState.verified.add(dex);refreshWatchQuotes();$('dialogBody').querySelector('.market-picker')?.dispatchEvent(new Event('market-catalog-progress'))
   }
   const hlResults=[]
   const binanceResults=Promise.allSettled(['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source)}))
@@ -2598,7 +2598,7 @@ function openMarketSearch({watch=false,initial=''}={}){
    const star=document.createElement('button');star.type='button';star.className='market-star';const saved=state.watch.includes(e.coin);star.textContent=saved?'★':'☆';star.setAttribute('aria-pressed',String(saved));star.title=uiText(saved?'移除自选':'加入自选')+' '+e.coin;star.setAttribute('aria-label',star.title);star.onclick=()=>toggle(e.coin)
    row.append(chooseBtn,star);list.append(row)
   }
-  status.textContent=(catalogState.loading?uiText('正在加载市场目录')+' · ':catalogState.failed.length?uiText('部分市场目录不可用')+' '+catalogState.failed.join(', ')+' · ':'')+results.length+' '+uiText('个市场')+(results.length?' · '+uiText('24小时成交额快照'):' · '+uiText('没有匹配市场'))
+  status.textContent=(catalogState.loading?uiText('正在加载市场目录')+' · ':catalogState.failed.length?uiText('部分市场目录不可用')+' '+catalogState.failed.join(', ')+' · ':'')+results.length+' '+uiText('个市场')+(results.length?' · '+uiText('24小时成交额快照'):catalogState.loading?'':' · '+uiText('没有匹配市场'))
  }
  const filters=marketFilters(key=>{category=key;highlight=0;paint()})
  const filterButtons=(label,options,onChange)=>{
@@ -2608,6 +2608,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  }
  const sourceFilter=filterButtons('Market source',[['all','全部'],['hyperliquid','Hyperliquid'],['binance','Binance']],key=>{source=key;highlight=0;paint()})
  const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals']],key=>{type=key;highlight=0;paint()})
+ wrap.addEventListener('market-catalog-progress',()=>{if($('dialog').open)paint()})
  input.oninput=()=>{highlight=0;paint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('dialog').close('cancel');return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(results[highlight])choose(results[highlight].coin)}}
  wrap.append(input,sourceFilter,...(watch?[]:[directEntries]),typeFilter,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
