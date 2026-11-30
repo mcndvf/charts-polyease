@@ -76,3 +76,10 @@ test('public branding is neutral and license access remains available',()=>{
  }
  const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/公开源码下载已暂停/);assert.doesNotMatch(source,/release-download|\/downloads\//);assert.doesNotMatch(read('source/app.mjs'),/\/downloads\//);
 })
+
+test('homepage directly links all core public discovery pages',()=>{
+ const html=read('index.html');
+ for(const path of ['tradingview-alternative','compare/tradingview','hyperliquid-charts','pine-script','tradingview-migration','features','mcp-guide']){
+  assert.ok(html.includes('href="/'+path+'/"'),path);assert.ok(urls.includes(origin+'/'+path+'/'),path);
+ }
+});
