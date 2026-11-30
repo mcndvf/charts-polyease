@@ -48,3 +48,43 @@ test('compatibility counters are distinct bounded Pine events',()=>{
  for(const [event,error] of [['repair_attempt','none'],['repair_success','none'],['repair_failure','runtime']])assert.ok(validUsage({...body,events:[{...base,event,error}]}))
  assert.equal(validUsage({...body,events:[{...base,event:'repair_failure',error:'private source'}]}),false)
 })
+
+test('a chosen mode is corrected by the declaration and upgraded to Resin only when Resin runs the script',async()=>{
+ const indicator='//@version=5\nindicator("x")\nplot(close)',strategy='//@version=5\nstrategy("s")\nif close > open\n    strategy.entry("L", strategy.long)'
+ const probes=[],probe=recommended=>async(source)=>{probes.push(source);return {recommended}}
+ assert.equal((await prepareImportedPine(indicator,{mode:'strategy',probe:probe('indicator')})).mode,'indicator')
+ assert.equal((await prepareImportedPine(strategy,{mode:'indicator',probe:probe('strategy')})).mode,'strategy')
+ assert.equal((await prepareImportedPine(strategy,{mode:'alert-replay',probe:probe('strategy')})).mode,'strategy')
+ assert.equal((await prepareImportedPine(indicator,{mode:'indicator',probe:probe('resin-history')})).mode,'resin-history')
+ assert.equal((await prepareImportedPine(indicator,{mode:'indicator',probe:probe(null)})).mode,'indicator')
+ assert.equal((await prepareImportedPine(indicator,{mode:'indicator',probe:async()=>{throw Error('worker')}})).mode,'indicator')
+ // A chosen Resin or advanced mode is never downgraded or probed.
+ const before=probes.length
+ assert.equal((await prepareImportedPine(indicator,{mode:'resin-history',probe:probe('indicator')})).mode,'resin-history')
+ assert.equal((await prepareImportedPine(strategy,{mode:'advanced-strategy',probe:probe('strategy')})).mode,'advanced-strategy')
+ assert.equal(probes.length,before)
+})
+
+test('legacy inputs continued on new lines and string-constant defaults become typed inputs',async()=>{
+ const {convertLegacyPine}=await import('../public/pine/legacy-convert.mjs')
+ const multi=convertLegacyPine('//@version=4\nstudy("x")\norder = input(title="Order", defval="5",\n\t options=["2", "5"])\nplot(close)').source
+ assert.match(multi,/order = input\.string\(title = "Order", defval = "5", options = \["2", "5"\]\)/)
+ const named=convertLegacyPine("//@version=4\nstudy(\"x\")\nSMA = 'SMA', EMA = 'EMA'\nmode = input(SMA, 'Mode', options=[SMA, EMA])\nlen = input(14, 'Len')\nplot(close)").source
+ assert.match(named,/mode = input\.string\(SMA, 'Mode', options = \[SMA, EMA\]\)/)
+ assert.match(named,/len = input\(14, 'Len'\)/)
+ // A local variable does not make a default a string constant.
+ const local=convertLegacyPine("//@version=4\nstudy(\"x\")\nf() =>\n    K = 'a'\n    K\nmode = input(K, 'Mode', options=[1, 2])\nplot(close)").source
+ assert.match(local,/mode = input\(K, 'Mode'/)
+})
+
+test('v5/v6 scripts declared with study() and text above the version line are repaired',async()=>{
+ const {normalizePastedPine}=await import('../public/pine/paste-normalize.mjs')
+ const {convertLegacyPine}=await import('../public/pine/legacy-convert.mjs')
+ assert.equal(normalizePastedPine('//@version=6\nstudy("x")\nplot(ta.rsi(close, 14))').source,'//@version=6\nindicator("x")\nplot(ta.rsi(close, 14))')
+ // A v4 body labelled v6 is converted as v4, not renamed.
+ assert.equal(normalizePastedPine('//@version=6\nstudy("x")\nplot(rsi(close, 14))'),null)
+ assert.match(convertLegacyPine('//@version=6\nstudy("x")\nplot(rsi(close, 14))').source,/^\/\/@version=5\nindicator\("x"\)\nplot\(ta\.rsi/)
+ assert.equal(normalizePastedPine('RSI (14) by someone\n\n//@version=6\nindicator("x")\nplot(close)').source,'// RSI (14) by someone\n\n//@version=6\nindicator("x")\nplot(close)')
+ // Lines that could be code are never commented out.
+ for(const top of ['x = 1','plot(close)','if close > open','indicator("y")'])assert.equal(normalizePastedPine(top+'\n//@version=6\nindicator("x")\nplot(close)'),null,top)
+})

@@ -47,12 +47,32 @@ function dedent(src,fixes){
  return lines.map(l=>l.startsWith(prefix)?l.slice(prefix.length):l.trimStart()).join('\n')
 }
 
+// Text copied above the //@version line (a script title, author or page
+// label) is commented out, only when no line there can be Pine code.
+const statement=/=|^[ \t]*(?:if|for|while|switch|var|varip|import|export|type|method|indicator|strategy|library|study)\b|^[ \t]*[A-Za-z_][\w.]*[ \t]*\(.*\)[ \t]*$/
+function commentLeadingText(src,fixes){
+ const lines=src.split('\n'),at=lines.findIndex(l=>/^\/\/[ \t]*@version[ \t]*=[ \t]*\d+[ \t]*$/.test(l))
+ if(at<1)return src
+ const before=lines.slice(0,at).filter(l=>l.trim()&&!/^[ \t]*\/\//.test(l))
+ if(!before.length||before.some(l=>statement.test(l)))return src
+ fixes.add('leading_text')
+ return lines.map((l,i)=>i<at&&l.trim()&&!/^[ \t]*\/\//.test(l)?'// '+l:l).join('\n')
+}
+// A v5/v6 script still declared with study(): TradingView renamed it to
+// indicator() in v5. Bodies without v5 namespaces are v4 code and are left
+// for the v4 converter instead.
+function renameStudy(src,fixes){
+ if(!/^\/\/[ \t]*@version[ \t]*=[ \t]*[56][ \t]*$/m.test(src)||/^(?:indicator|strategy|library)[ \t]*\(/m.test(src))return src
+ if(!/^study[ \t]*\(/m.test(src)||!/\b(?:ta|math|request|str)\.[a-z]/.test(src))return src
+ fixes.add('study_declaration')
+ return src.replace(/^study([ \t]*\()/m,'indicator$1')
+}
 // Returns {source,fixes} when anything was repaired, otherwise null.
 export function normalizePastedPine(source){
  if(typeof source!=='string'||!source)return null
  const fixes=new Set()
  const unified=source.replace(/\r\n?/g,'\n')
- const result=dedent(repairCharacters(unified,fixes),fixes)
+ const result=renameStudy(commentLeadingText(dedent(repairCharacters(unified,fixes),fixes),fixes),fixes)
  if(!fixes.size)return null
  return {source:result,fixes:[...fixes]}
 }

@@ -51,7 +51,7 @@ function analyze(now=false){
  clearTimeout(analyzeTimer)
  analyzeTimer=setTimeout(async()=>{
   let code=editor.value;if(!code.trim()||code===loadedSource)return
-  const pasted=normalizePastedPine(code);if(pasted){convertedSource=true;editor.value=code=pasted.source;status.textContent=text('已修复复制粘贴造成的缩进、隐藏字符或中文引号，请核对后再运行。','已修復複製貼上造成的縮排、隱藏字元或中文引號，請核對後再運行。','Fixed indentation, hidden characters or typographic quotes from copying; review before running.')}
+  const pasted=normalizePastedPine(code);if(pasted){convertedSource=true;editor.value=code=pasted.source;status.textContent=text('已自动修复复制造成的问题（缩进、隐藏字符、中文引号、代码上方的说明文字或旧 study 声明），请核对后再运行。','已自動修復複製造成的問題（縮排、隱藏字元、中文引號、程式碼上方的說明文字或舊 study 宣告），請核對後再運行。','Fixed copy problems (indentation, hidden characters, typographic quotes, text above the code or an old study declaration); review before running.')}
   const legacy=convertLegacyPine(code);if(legacy){convertedSource=true;editor.value=code=legacy.source;status.textContent=text('已自动把 Pine v'+legacy.from+' 转换为 v5，请核对后再运行。','已自動把 Pine v'+legacy.from+' 轉換為 v5，請核對後再運行。','Converted from Pine v'+legacy.from+' to v5 automatically; review before running.')}
   if(!modeChosen&&MIT_PINE_MODES.includes(mode.value)){const s=suggestPineMode(code);if(s!==mode.value){mode.value=s;applyMode()}}
   const problem=pineSourceProblem(code,mode.value)
@@ -78,7 +78,7 @@ async function run(fixture) {
   clearTimeout(analyzeTimer)
   const useSample=!!fixture||selectedData()==='sample'
   let source=fixture==='extended'?extendedFixtureScript:fixture?fixtureScript:editor.value,runMode=fixture?'indicator':mode.value
-  let usageSetting={source,mode:runMode},repaired=false,diagnosticStage='data'
+  let usageSetting={source,mode:runMode},repaired=false,diagnosticStage='data',switchedMode=''
   if(!fixture){pineUsage(usageSetting,'import',{once:true});pineUsage(usageSetting,'attempt')}
   byId('submit').disabled = true
   byId('verify').disabled = true
@@ -113,6 +113,7 @@ async function run(fixture) {
       const identities=datasetPineCatalog(dataset),inputValues=importedInputs.value.trim()?JSON.parse(importedInputs.value):undefined
       const prepared=await prepareImportedPine(source,{...identities,inputValues,mode:runMode,autoMode:!modeChosen&&source!==loadedSource,libraries:JSON.parse(dataset).libraries??[],choose:(symbols,catalog)=>confirmPineMarkets(symbols,catalog)})
       repaired=convertedSource||prepared.repaired
+      switchedMode=prepared.mode!==runMode?text('已根据脚本内容改用“'+pineModeLabel(prepared.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(prepared.mode)+'」運行。','Switched to “'+pineModeLabel(prepared.mode)+'” based on the script content.'):''
       source=prepared.source;runMode=prepared.mode;editor.value=source;mode.value=runMode;applyMode();importedInputs.value='';usageSetting={source,mode:runMode}
       if(repaired)repairUsage(usageSetting,'attempt')
     }
@@ -158,7 +159,7 @@ async function run(fixture) {
     overview.replaceChildren(pineReportSummary(result))
     if(result.execution==='passed'){
       const sourceLabel=document.createElement('p');sourceLabel.className='pine-help';sourceLabel.textContent=useSample?text('本次使用虚构示例行情，不代表真实市场。','本次使用虛構範例行情，不代表真實市場。','This run used synthetic sample prices, not real market data.'):text('本次使用你导入的历史行情文件。','本次使用你匯入的歷史行情檔案。','This run used your imported historical price file.');overview.prepend(sourceLabel)
-      status.textContent=text('运行完成，请查看下方结果。','運行完成，請查看下方結果。','Run complete. See the results below.')
+      status.textContent=(switchedMode?switchedMode+' ':'')+text('运行完成，请查看下方结果。','運行完成，請查看下方結果。','Run complete. See the results below.')
     }else{status.textContent=pineErrorHelp(result.error,result.execution,result.stage);errorText.textContent=result.error??result.execution;errorDetails.hidden=false}
     if(!fixture)byId('results').scrollIntoView({block:'start',behavior:'smooth'})
   } catch (error) {

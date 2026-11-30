@@ -104,3 +104,18 @@ test('Pine preflight failures carry fixed reasons and character errors count as 
  assert.equal(pineErrorKind('Unexpected character: “ at 4:11'),'syntax')
  assert.equal(failureDiagnostic('Unexpected character: “ at 4:11',{stage:'run'}).reason,'syntax_unexpected_character')
 })
+
+test('engine messages map to catalog codes; Resin parser messages are syntax and never unclassified',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const {engineMessages}=await import('../public/pine/engine-messages.mjs')
+ const {pineErrorKind}=await import('../public/pine/ux.mjs')
+ const code=Object.entries(engineMessages).find(([,t])=>t==='Historical alert event limit')?.[0]
+ assert.ok(code);assert.deepEqual(failureDiagnostic('Historical alert event limit',{stage:'run',surface:'lab'}),{reason:code,stage:'run',surface:'lab'})
+ const prefix=Object.entries(engineMessages).find(([,t])=>t==='Missing exact lower context:…')?.[0]
+ assert.equal(failureDiagnostic('Missing exact lower context: PRIVATE:MARKET 5',{stage:'run'}).reason,prefix)
+ assert.ok(validFailureDiagnostic({reason:code,stage:'run',surface:'lab'}))
+ assert.equal(validFailureDiagnostic({reason:'e_00000000',stage:'run',surface:'lab'}),false)
+ for(const [m,kind,reason] of [["expected an indented block under this header, got IF 'x' (L9:2)",'syntax','syntax_indentation'],["unexpected ASSIGN '=' after the end of a statement (L3:1)",'syntax','syntax_unexpected_token'],["unknown argument name for 'input()': 'options' (L7:50)",'syntax','syntax_unknown_argument'],['Literal argument required','unsupported','standard_literal_required'],['Unsupported strategy declaration','unsupported','standard_declaration'],['Pine v5 or v6 required','version','version_header'],["'ta.x' call is only supported at script top-level statement position",'unsupported','resin_semantics_unsupported']]){
+  assert.equal(pineErrorKind(m),kind,m);assert.equal(failureDiagnostic(m,{stage:'run'}).reason,reason,m)
+ }
+})

@@ -91,10 +91,26 @@ function splitArgs(ts, open) {
   }
   return null
 }
+// A name assigned a string literal in a top-level declaration
+// (`A = 'x'` or `A = 'x', B = 'y'`); used to type input(defval, options).
+function stringConstant(ts, name) {
+  if (!/^[A-Za-z_]\w*$/.test(name)) return false
+  for (let i = 0; i < ts.length; i++) {
+    if (ts[i].type !== 'id' || ts[i].text !== name) continue
+    const p = prev(ts, i)
+    if (p >= 0 && ts[p].type !== 'nl' && !(ts[p].type === 'op' && ts[p].text === ',')) continue
+    if (p >= 0 && ts[p].type === 'nl' && i - p > 1) continue
+    const e = next(ts, i), v = next(ts, e)
+    if (ts[e]?.type === 'op' && ts[e].text === '=' && ts[v]?.type === 'string') return true
+  }
+  return false
+}
+// Arguments continued on a new line start with line breaks or comments.
+const nextCode = (ts, i) => { let j = i + 1; while (j < ts.length && ['ws', 'nl', 'comment'].includes(ts[j].type)) j++; return j }
 function kw(ts, a) {
-  const f = next(ts, a.start - 1)
+  const f = nextCode(ts, a.start - 1)
   if (f < a.end && ts[f].type === 'id' && !ts[f].text.includes('.')) {
-    const e = next(ts, f)
+    const e = nextCode(ts, f)
     if (e < a.end && ts[e].type === 'op' && ts[e].text === '=') return { ...a, name: ts[f].text, valueStart: e + 1 }
   }
   return { ...a, name: null, valueStart: a.start }
@@ -103,7 +119,11 @@ function kw(ts, a) {
 export function legacyPineVersion(source) {
   const src = String(source ?? '').replace(/\r\n?/g, '\n')
   const m = /^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\d+)[ \t]*$/m.exec(src)
-  if (m) return /^[1-4]$/.test(m[1]) ? Number(m[1]) : null
+  if (m) {
+    if (/^[1-4]$/.test(m[1])) return Number(m[1])
+    // A v5/v6 label on a study() script whose body uses no v5 namespaces is v4 code.
+    return /^[56]$/.test(m[1]) && !/^(?:indicator|strategy|library)[ \t]*\(/m.test(src) && /^[ \t]*study[ \t]*\(/m.test(src) && !/\b(?:ta|math|request|str)\.[a-z]/.test(src) ? 4 : null
+  }
   // TradingView treats a script without //@version as v1.
   return /^[ \t]*(study|strategy)[ \t]*\(/m.test(src) && !/\b(?:ta|math|request|str)\.[a-z]/.test(src) ? 1 : null
 }
@@ -191,7 +211,7 @@ function rewriteCall(ts, name, open, call, declared, version, notes) {
     list = list.filter(a => a !== type)
     if (!kind && list.some(a => a.name === 'options' || a.name === 'minval' || a.name === 'maxval' || a.name === 'step')) {
       const d = (list.find(a => a.name === 'defval') ?? list.find(a => !a.name))?.value ?? ''
-      kind = /^["']/.test(d) ? 'string' : /^-?\d+$/.test(d) ? 'int' : /^-?(\d+\.\d*|\.\d+)/.test(d) ? 'float' : /^(true|false)$/.test(d) ? 'bool' : null
+      kind = /^["']/.test(d) || stringConstant(ts, d) ? 'string' : /^-?\d+$/.test(d) ? 'int' : /^-?(\d+\.\d*|\.\d+)/.test(d) ? 'float' : /^(true|false)$/.test(d) ? 'bool' : null
       if (!kind) return render('input', list)
     }
     return render(kind ? 'input.' + kind : 'input', list)

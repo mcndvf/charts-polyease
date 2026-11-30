@@ -1,3 +1,4 @@
+import {engineMessages} from './engine-messages.mjs'
 // Only fixed diagnostic codes leave the browser. Never send raw error text,
 // script, dataset, symbol, identifiers, parameters or arbitrary stack frames.
 const patterns=[
@@ -46,9 +47,19 @@ const patterns=[
  ['integer_length_required',/length must be an integer/i],
  ['advanced_mode_required',/requires advanced/i],
  ['no_plots',/no supported plots/i],
+ ['version_header',/Pine v5 or v6 required|Pine v5\/v6 required/i],
+ ['standard_literal_required',/Literal (?:argument )?required|Numeric literal required/i],
+ ['standard_program_limit',/^Invalid program$/],
+ ['standard_declaration',/Only indicator declarations are supported|Unsupported strategy declaration|Unsupported indicator option/i],
+ ['standard_subset',/Unsupported or invalid Pine subset syntax/i],
+ ['standard_strategy_parse',/Strategy (?:block |condition |plot |variable )?parse mismatch/i],
  ['syntax_unexpected_character',/unexpected character|unrecognized character/i],
- ['syntax_unexpected_token',/unexpected token/i],
- ['syntax_unknown_identifier',/unknown identifier|undefined argument|argument name not found/i],
+ ['syntax_indentation',/expected an indented block|unexpected indented block|indentation error/i],
+ ['syntax_unexpected_token',/unexpected token|unexpected [A-Z_]+ .*after the end of a statement|expected [A-Z_]+ to close/i],
+ ['syntax_unknown_argument',/unknown argument name/i],
+ ['resin_semantics_unsupported',/is only supported at|only support |\[signature\]|resin does not know|can only be used on an already-declared/i],
+ ['runtime_script_error',/PineScript runtime error/i],
+ ['syntax_unknown_identifier',/unknown identifier|undefined argument|argument name not found|enum member not found/i],
  ['unsupported_function',/unknown (?:function|method)|unsupported.*(?:function|builtin)|Resin semantic warnings/i],
  ['unsupported_parameter',/unsupported.*(?:option|parameter|argument)|unknown.*parameter/i],
  ['resin_output_limit',/Resin output limit|incremental result limit/i],
@@ -65,7 +76,14 @@ const preflightReasons=['folded_copy','legacy_study','no_declaration','library',
 const fallbacks=['unclassified','preflight_version','preflight_mode','preflight_other',...preflightReasons.map(r=>'preflight_'+r),'worker_load_timeout','worker_run_timeout','worker_transport']
 const stages=['preflight','data','load','run','render','unknown']
 const surfaces=['workspace','lab']
-const reasons=new Set([...patterns.map(([code])=>code),...fallbacks])
+// Exact engine constant, else the longest fixed prefix (engine text followed
+// by runtime detail such as a line number or a market name).
+const engineEntries=Object.entries(engineMessages).map(([code,text])=>[code,text.endsWith('\u2026')?text.slice(0,-1):text]).sort((a,b)=>b[1].length-a[1].length)
+function engineMessageCode(raw){
+ const text=raw.trim()
+ return engineEntries.find(([,t])=>t===text)?.[0]??engineEntries.find(([,t])=>t.length>=10&&text.startsWith(t))?.[0]??null
+}
+const reasons=new Set([...patterns.map(([code])=>code),...fallbacks,...Object.keys(engineMessages)])
 export function failureDiagnostic(error,{execution,stage,surface,category,preflight}={}){
  const raw=String(error?.message??error??'').slice(0,4096)
  stage=stages.includes(stage)?stage:'unknown'
@@ -74,7 +92,7 @@ export function failureDiagnostic(error,{execution,stage,surface,category,prefli
  else if(stage==='preflight'&&['version','mode'].includes(category))reason='preflight_'+category
  else if(execution==='timed out')reason=stage==='load'?'worker_load_timeout':'worker_run_timeout'
  else if(execution==='unavailable')reason='worker_transport'
- else reason=patterns.find(([,pattern,only])=>(!only||only===stage)&&pattern.test(raw))?.[0]??(stage==='preflight'?'preflight_other':'unclassified')
+ else reason=patterns.find(([,pattern,only])=>(!only||only===stage)&&pattern.test(raw))?.[0]??engineMessageCode(raw)??(stage==='preflight'?'preflight_other':'unclassified')
  return {reason,stage,surface:surfaces.includes(surface)?surface:'workspace'}
 }
 export function validFailureDiagnostic(d){

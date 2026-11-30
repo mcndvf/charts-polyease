@@ -3,7 +3,7 @@ import {searchMarkets} from '../market-catalog.mjs'
 import {preparePineSource} from '../migrate/pine.mjs'
 import {migrationCandidates,migrationProvider} from '../migrate/core.mjs'
 import {market} from '../market.mjs'
-import {pineText,pineSourceProblem,suggestPineMode} from './ux.mjs'
+import {pineText,pineSourceProblem,suggestPineMode,pineDeclaration} from './ux.mjs'
 import {probePineCompatibility} from './client.mjs'
 import {resolveLocalPineLibraries} from './dependencies.mjs'
 import {pineUsage,usageError} from '../indicator-usage.mjs'
@@ -31,10 +31,21 @@ export async function prepareImportedPine(original,{catalog=[],nativeSymbols=[],
  }
  const inferred=suggestPineMode(result.source)
  let selected=mode??inferred
+ // The script's own declaration decides indicator versus strategy; a mode
+ // picked for the other kind is corrected instead of rejected.
+ const declaration=pineDeclaration(result.source)
+ if(declaration==='strategy'&&['indicator','alert-replay'].includes(selected))selected='strategy'
+ else if(declaration==='indicator'&&['strategy','advanced-strategy'].includes(selected))selected='indicator'
  if(autoMode&&['indicator','strategy','resin-history'].includes(selected)){
   const packs=resolveLocalPineLibraries(result.source,libraries)
   const recommendation=await probe(result.source,{libraries:packs}).catch(()=>null)
   selected=recommendation?.recommended??(result.source.length>16384?'resin-history':inferred)
+ }else if(['indicator','strategy'].includes(selected)){
+  // A chosen standard mode is only a starting point: when the standard engine
+  // cannot run the script and Resin can, run it in Resin (never the reverse).
+  const packs=resolveLocalPineLibraries(result.source,libraries)
+  const recommendation=await probe(result.source,{libraries:packs}).catch(()=>null)
+  if(recommendation?.recommended==='resin-history'||!recommendation?.recommended&&result.source.length>16384)selected='resin-history'
  }
  const problem=pineSourceProblem(result.source,selected)
  if(problem)throw Object.assign(Error(problem.message),{category:problem.kind,preflight:problem.reason,pineStage:'preflight'})

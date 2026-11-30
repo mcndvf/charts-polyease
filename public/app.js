@@ -3162,7 +3162,7 @@ $('pine-workspace').onclick=()=>{
    let code=source.value,note='';if(!code.trim()||code===loadedSource&&!modeChosen){hint();return}
    // Copy/paste damage is repaired in place; comments and strings are untouched.
    const pasted=normalizePastedPine(code)
-   if(pasted){convertedSource=true;source.value=code=pasted.source;note=t('已修复复制粘贴造成的缩进、隐藏字符或中文引号，请核对后再运行。','已修復複製貼上造成的縮排、隱藏字元或中文引號，請核對後再運行。','Fixed indentation, hidden characters or typographic quotes from copying; review before running.')}
+   if(pasted){convertedSource=true;source.value=code=pasted.source;note=t('已自动修复复制造成的问题（缩进、隐藏字符、中文引号、代码上方的说明文字或旧 study 声明），请核对后再运行。','已自動修復複製造成的問題（縮排、隱藏字元、中文引號、程式碼上方的說明文字或舊 study 宣告），請核對後再運行。','Fixed copy problems (indentation, hidden characters, typographic quotes, text above the code or an old study declaration); review before running.')}
    // TradingView v1-v4 scripts are rewritten to v5 in place; the user sees and can edit the result.
    const legacy=convertLegacyPine(code)
    if(legacy){convertedSource=true;source.value=code=legacy.source;note=t('已自动把 Pine v'+legacy.from+' 转换为 v5，请核对后再运行。','已自動把 Pine v'+legacy.from+' 轉換為 v5，請核對後再運行。','Converted from Pine v'+legacy.from+' to v5 automatically; review it before running.')}
@@ -3245,6 +3245,8 @@ $('pine-workspace').onclick=()=>{
    if(initial.unresolved.length)await loadMarketCatalog()
    const prepared=await prepareImportedPine(setting.source,{catalog:[...marketCatalog.values()],nativeSymbols:[...known],inputValues,libraries:setting.libraries??[],mode:setting.mode,autoMode:!modeChosen&&source.value!==loadedSource,choose:(symbols,catalog)=>confirmPineMarkets(symbols,catalog,{failed:catalogState.failed,retry:async()=>{catalogState.at=0;await loadMarketCatalog();return [...marketCatalog.values()]}})})
    repaired=convertedSource||prepared.repaired
+   if(setting.auto&&prepared.mode!=='indicator'&&!confirm(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?'))){if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}return}
+   if(prepared.mode!==setting.mode){const switched=pineText('已根据脚本内容改用“'+pineModeLabel(prepared.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(prepared.mode)+'」運行。','Switched to “'+pineModeLabel(prepared.mode)+'” based on the script content.');hint(switched);notice(switched)}
    setting.source=prepared.source;setting.mode=prepared.mode;source.value=prepared.source;mode.value=prepared.mode;mode.onchange();importedInputs.value=''
    if(setting.mode!=='indicator')delete setting.auto
    if(!['resin-live','resin-tick'].includes(setting.mode))setting.historyDepth=Number(depth.value)

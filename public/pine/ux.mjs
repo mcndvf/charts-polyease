@@ -65,13 +65,13 @@ export function pineErrorKind(error,execution,stage){
  // An imported library whose source the user has not supplied yet.
  if(/library '[^']+'.*has no source/i.test(raw))return 'data'
  if(/Pine v5(?: or |\/)v6 required|single \/\/@version|@version/i.test(raw))return 'version'
- if(/Only indicator declarations are supported|Unsupported strategy declaration|Unsupported Pine execution mode|Only native bounded strategies|library.*cannot run/i.test(raw))return 'mode'
+ if(/Unsupported Pine execution mode|Only native bounded strategies|library.*cannot run/i.test(raw))return 'mode'
  if(/No supported plots/i.test(raw))return 'no_output'
  // Capability limits of the standard engines (source size, plot kinds, sizing
  // and order shapes) are unsupported syntax, not runtime errors.
- if(/^Only |Invalid input size|Invalid plot option|Invalid numeric accumulator|Context input requires|requires advanced|Length must be an integer|Unsupported or duplicate strategy configuration|Unsupported order statement|Pyramiding requires/.test(raw))return 'unsupported'
- if(/unsupported|not supported|not implemented|not enabled|incompatib|unknown (?:function|method)|不支持/i.test(raw))return 'unsupported'
- if(/syntax|parse|unexpected (?:token|character)|unrecognized character|compile|invalid (?:script|source|program)|literal (?:argument )?required|unknown identifier|undefined argument|argument name not found/i.test(raw))return 'syntax'
+ if(/^Only |Unsupported strategy declaration|Literal (?:argument )?required|Numeric literal required|^Invalid program$|Strategy (?:block |condition |plot |variable )?parse mismatch|Invalid input size|Invalid plot option|Invalid numeric accumulator|Context input requires|requires advanced|Length must be an integer|Unsupported or duplicate strategy configuration|Unsupported order statement|Pyramiding requires/.test(raw))return 'unsupported'
+ if(/unsupported|not supported|not implemented|not enabled|incompatib|unknown (?:function|method)|不支持|is only supported at|only support |\[signature\]|resin does not know|can only be used on an already-declared/i.test(raw))return 'unsupported'
+ if(/syntax|parse|unexpected (?:token|character)|unrecognized character|after the end of a statement|expected an indented block|unexpected indented block|indentation error|expected [A-Z_]+ to close|unknown argument name|enum member not found|compile|invalid (?:script|source|program)|literal (?:argument )?required|unknown identifier|undefined argument|argument name not found/i.test(raw))return 'syntax'
  if(/dataset|OHLCV|history|context|timeframe|candle|feed|market data|行情|蜡烛|周期/i.test(raw))return 'data'
  return 'runtime'
 }
