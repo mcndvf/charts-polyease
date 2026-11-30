@@ -248,7 +248,16 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       }
       if(req.method==='GET'&&staticPath==='/account/pine-mit-runner.js'){
         const body=await readFile(new URL('../pine/mit-runner.bundle.js',import.meta.url))
-        res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'"})
+        // Public, account-independent code: retain a browser copy but revalidate
+        // on every use so a new deployment never serves a stale Pine engine.
+        const etag='"'+hash(body)+'"'
+        const headers={'Content-Type':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'",'Cache-Control':'private, no-cache','ETag':etag}
+        const validators=String(req.headers['if-none-match']??'').split(',').map(v=>v.trim().replace(/^W\//,''))
+        if(validators.includes(etag)||validators.includes('*')){
+          res.writeHead(304,headers)
+          return res.end()
+        }
+        res.writeHead(200,headers)
         return res.end(body)
       }
       if(req.method==='GET'&&['/pine/runner.js','/pine/PineTS-LICENSE','/pine/PineTS.min.browser.js.map'].includes(staticPath)){

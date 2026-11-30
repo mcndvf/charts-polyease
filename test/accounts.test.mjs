@@ -365,6 +365,26 @@ test('public MIT worker is served with restrictive CSP and does not expose legac
  assert.equal((await request('/pine/PineTS-LICENSE')).status,404)
 })
 
+test('public MIT worker revalidates cached bytes without changing account API cache policy',async t=>{
+ const {request}=fixture(t,{secure:true,trustedProxy:true})
+ const path='/account/pine-mit-runner.js'
+ const first=await request(path)
+ assert.equal(first.status,200)
+ assert.equal(first.headers['Cache-Control'],'private, no-cache')
+ assert.match(first.headers.ETag,/^"[A-Za-z0-9_-]{43}"$/)
+ for(const validator of [first.headers.ETag,'W/'+first.headers.ETag,'"other", '+first.headers.ETag,'*']){
+  const cached=await request(path,{headers:{'if-none-match':validator}})
+  assert.equal(cached.status,304)
+  assert.equal(cached.headers.ETag,first.headers.ETag)
+  assert.equal(cached.headers['Content-Security-Policy'],first.headers['Content-Security-Policy'])
+  assert.equal(cached.data,'undefined')
+ }
+ const changed=await request(path,{headers:{'if-none-match':'"previous-release"'}})
+ assert.equal(changed.status,200)
+ assert.equal(changed.data,first.data)
+ assert.equal((await request('session')).headers['Cache-Control'],'no-store')
+})
+
 test('private market archive cannot be enabled behind a public proxy or with a market fetcher',()=>{
  assert.throws(()=>createAccountsHandler({origin:'https://charts.test',trustedProxy:true,database:':memory:',localCacheDatabase:'/private/history.sqlite'}),/loopback-only/)
  assert.throws(()=>createAccountsHandler({origin:'http://127.0.0.1:8789',database:':memory:',localCacheDatabase:'/private/history.sqlite',marketFetcher:()=>{}}),/loopback-only/)
