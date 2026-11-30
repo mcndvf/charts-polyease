@@ -17,7 +17,7 @@ function studyTable(headers,rows){
  thead.append(makeRow('th',headers));for(const row of rows)tbody.append(makeRow('td',row));table.append(thead,tbody);$('study-table').replaceChildren(table)
 }
 
-for(const [key,d] of Object.entries(indicatorDefinitions))if(key!=='MA')$('study-indicator').add(new Option(d.title,key));
+for(const [key,d] of Object.entries(indicatorDefinitions))if(key!=='MA'&&indicatorFields(key,d.params).length)$('study-indicator').add(new Option(d.title,key));
 $('study-indicator').value='RSI';
 function fields(reset=false){
  const key=$('study-indicator').value;

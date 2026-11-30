@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {indicatorDefinitions,calculateIndicator,indicatorFields} from '../public/indicators.mjs'
 import {guideFor,guideNames,guideGroups,groupLabel,guideQuestions,guideSets,guidePreview,searchGuide} from '../public/indicator-guide.mjs'
 import {indicatorNames} from '../public/indicator-names.mjs'
-test('all 503 distinct shared indicators have translated catalogue metadata and valid grouping',()=>{
- assert.equal(guideNames.length,503)
- assert.equal(Object.keys(indicatorNames).length,503)
+test('all 504 distinct shared indicators have translated catalogue metadata and valid grouping',()=>{
+ assert.equal(guideNames.length,504)
+ assert.equal(Object.keys(indicatorNames).length,504)
  for(const name of guideNames){
   for(const lang of ['zh-Hans','zh-Hant','en']){
    const g=guideFor(name,lang)
@@ -15,7 +15,7 @@ test('all 503 distinct shared indicators have translated catalogue metadata and 
    if(lang!=='en')assert.match(g.label,/[\u3400-\u9fff]/,name)
   }
  }
- assert.equal(new Set(guideNames.map(n=>indicatorDefinitions[n].kind)).size,503)
+ assert.equal(new Set(guideNames.map(n=>indicatorDefinitions[n].kind)).size,504)
  assert.equal(guideFor('SMA').name,'MA')
 })
 test('intent and bilingual search, questions, favorites and sets are connected to actual indicator IDs',()=>{

@@ -15,7 +15,7 @@ function eventLink(id){const a=document.createElement("a");a.href="/alerts/trigg
 const localAlerts=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
 async function refresh(){if(pageSleeping())return;if(!localAlerts){$('status').textContent=uiText("公共版后台提醒未启用；需要自托管提醒服务。");$('create').disabled=true;return}try{const s=await api("status");$("status").textContent=uiText("自托管服务在线 · ")+(s.enabled?uiText("数据采集已启用"):uiText("数据采集未启用"))+" · "+s.delivery+(s.lastError?" · "+s.lastError:"");$("create").disabled=!s.enabled;render("rules",await api("rules"),r=>[r.config.coin+" · "+typeLabel(r.config.coin)+" "+r.config.period+" · "+r.config.indicator+" "+r.config.op+" "+r.config.threshold+(r.config.extraConditions?" · "+r.config.combine+" "+(1+r.config.extraConditions.length)+uiText(" 项"):""),uiText("规则 ID ")+r.id,stopButton(r.id)]);render("events",await api("events"),r=>[r.evidence.rule.coin+" · "+typeLabel(r.evidence.rule.coin)+" · "+r.evidence.value+" · "+new Date(r.evidence.closedAt).toISOString(),r.status+" · "+r.evidence.engineVersion+" · "+r.evidence.inputSha256+(r.evidence.late?uiText(" · 延迟补发"):""),eventLink(r.id)])}catch(e){$("status").textContent=uiText("公共版后台提醒未启用；需要自托管提醒服务。");$("create").disabled=true}}
 for(const [name,config] of Object.entries(indicatorDefinitions)){
- if(name!=="MA")$("indicator").add(new Option(config.title,name))
+ if(name!=="MA"&&indicatorFields(name,config.params).length)$("indicator").add(new Option(config.title,name))
 }
 function updateFields(reset=false){
  const name=$("indicator").value,config=indicatorDefinitions[name];

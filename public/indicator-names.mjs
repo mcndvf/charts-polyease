@@ -1,5 +1,6 @@
 // Authored Simplified Chinese names and offline Traditional Chinese equivalents.
 export const indicatorNames=Object.freeze({
+ "SMC": ["聪明钱概念", "聰明錢概念"],
  "MA": [
   "简单移动平均线",
   "簡單移動平均線"

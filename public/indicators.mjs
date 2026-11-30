@@ -1,5 +1,6 @@
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {extensionDefinitions,extensionForKind,validExtensionParams,extensionFigures,calculateExtension} from './indicator-extension.mjs'
+import {calculateSmc,drawSmc} from './smc.mjs'
 export const INDICATOR_VERSION = '1.9.0'
 
 const definition = (kind, title, params, max, min = 1) =>
@@ -45,6 +46,7 @@ export const indicatorDefinitions = Object.freeze({
   MFI: definition('mfi', 'Money Flow Index (HLC3 × base volume)', [14], 1),
   ADX: definition('adx', 'ADX (independent DI / ADX periods)', [14,14], 2, 2),
   VOL: definition('volume', 'Volume', [5, 10, 20], 8, 0),
+  SMC: Object.freeze({kind:'smc',title:'Smart Money Concepts',params:Object.freeze([3,80,10]),min:3,max:3,types:Object.freeze([{min:2,max:10,integer:true},{min:20,max:300,integer:true},{min:1,max:100,integer:true}]),main:true,category:'Channels',source:'Independent OHLCV price-action conventions',figureTypes:Object.freeze([])}),
   ...extensionDefinitions,
 })
 
@@ -60,6 +62,7 @@ export function indicatorParams(name, params) {
     return values
   }
   if (!Array.isArray(values) || values.length < config.min || values.length > config.max ||
+      (config.kind==='smc'&&!(values[0]>=2&&values[0]<=10&&values[1]>=20&&values[1]<=300&&values[2]>=1&&values[2]<=100)) ||
       !values.every((v,i)=>config.kind==='boll'&&i===1?Number.isFinite(v)&&v>=1&&v<=10000:amount(v)) || (config.kind === 'macd' && values[0] >= values[1]) ||
       (config.kind === 'sar' && (values[0] > values[2] || values[1] > values[2] || values[2] > 100))) {
     throw new Error(uiFormat`${config.title} 参数无效`)
@@ -123,6 +126,7 @@ function midpointRange(rows,n){
  })
 }
 function calculateSegment(rows, kind, params) {
+  if(kind==='smc')return calculateSmc(rows,params)
   const extension=extensionForKind(kind)
   if(extension)return calculateExtension(rows,extension,params)
   const result = rows.map(() => ({}))
@@ -409,6 +413,7 @@ export function calculateIndicator(rows, name, params, interval) {
 }
 
 function figures(kind, params) {
+  if(kind==='smc')return []
   const extension=extensionForKind(kind)
   if(extension)return extensionFigures(extension)
   if (['avp','pvt','cr','emv'].includes(kind)) return ({avp:['avp'],pvt:['pvt'],cr:['cr','ma1','ma2','ma3','ma4'],emv:['emv','maEmv']})[kind].map(key=>({key,title:key+': ',type:'line'}))
@@ -437,6 +442,7 @@ function figures(kind, params) {
 // Alert and chart use precisely the same output names.
 export function indicatorFields(name, params) {
   if (name === 'close') return ['close']
+  if (name === 'SMC') return []
   const config = configFor(name)
   const values = indicatorParams(name, params)
   return figures(config.kind, values).map(f=>f.key)
@@ -466,6 +472,7 @@ export function registerSharedIndicators(klinecharts) {
       precision: kind === 'volume' ? 2 : 6,
       shouldFormatBigNumber: kind === 'volume',
       figures: figures(kind, params).filter(f=>f.type!=='none'),
+      ...(kind==='smc'?{series:'price',draw:drawSmc}:{}),
       regenerateFigures: settings => figures(kind, settings).filter(f=>f.type!=='none'),
       calc: (rows, indicator) => calculateIndicator(rows, name, indicator.calcParams, indicator.extendData),
     })
@@ -476,6 +483,12 @@ export function registerSharedIndicators(klinecharts) {
 // shared indicator. The alias changes only presentation, not alert/research math.
 export function instanceIndicatorRows(rows,name,params,interval,source='displayed'){
  const input=source==='raw'?rows.map(row=>row.rawCandle??row):rows
+ if(name==='SMC'){
+  const now=Date.now(),last=input.at(-1),forming=last&&(last.provisional||Number.isFinite(interval)&&last.timestamp+interval>now)
+  const result=calculateIndicator(forming?input.slice(0,-1):input,name,params,interval)
+  if(forming)result.push({zones:result.at(-1)?.zones??[]})
+  return result
+ }
  if(name!=='KLINE_SMA')return calculateIndicator(input,name,params,interval)
  const [n,m]=params??[12,2]
  if(!amount(n)||!amount(m)||m>n+1)throw Error(uiText('KLine SMA 参数无效'))
@@ -489,6 +502,7 @@ export function registerSharedInstance(k,name,alias,{interval,source='displayed'
  k.registerIndicator({name:alias,shortName:(config?.title??'KLine SMA')+' · '+(source==='raw'?uiText('原始'):uiText('显示')),calcParams:[...params],
   precision:kind==='volume'?2:6,shouldFormatBigNumber:kind==='volume',
   figures:kind?figures(kind,params).filter(f=>f.type!=='none'):[{key:'sma',title:'SMA: ',type:'line'}],
+  ...(kind==='smc'?{series:'price',draw:drawSmc}:{}),
   ...(kind?{regenerateFigures:p=>figures(kind,p).filter(f=>f.type!=='none')}:{}),
   calc:(rows,indicator)=>{try{const result=instanceIndicatorRows(rows,name,indicator.calcParams,interval,source);if(rows.length)onCalc?.(result,null);return result}catch(e){if(rows.length)onCalc?.(null,e);throw e}}})
 }

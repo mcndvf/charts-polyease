@@ -23,7 +23,7 @@ test('all catalog parameter schemas reflect engine defaults, arity, types and co
    for(const p of parameterPresets(name,lang))assert.deepEqual(indicatorParams(name,p.values),p.values,name)
   }
  }
- assert.equal(adjustable,407);assert.equal(fixed,96)
+ assert.equal(adjustable,408);assert.equal(fixed,96)
 })
 test('draft rules match integer, decimal, enum, variable length and cross-parameter constraints',()=>{
  for(const [n,p] of [['MACD',[26,12,9]],['RSI',[0]],['RSI',[14.5]],['RSI',[NaN]],['ALMA',[9,1.01,6]],['BBW',[20,2,2,17]],['BOLL',[20,.9]],['KLINE_SMA',[3,5]],['EMA',[]],['EMA',Array(9).fill(20)],['OBV',[1]]])assert.equal(validateParameterDraft(n,p).valid,false,n)

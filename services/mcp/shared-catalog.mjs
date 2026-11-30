@@ -21,17 +21,17 @@ for(const [coin,entry] of Object.entries(binanceManifest.markets)){
 }
 export const routingSnapshot=records;
 const prepared=new WeakMap([...records.values()].map(e=>[e,prepareSearchFields(marketSearchFields(e))]));
-export const indicatorNames=Object.freeze(Object.keys(indicatorDefinitions));
+export const indicatorNames=Object.freeze(Object.keys(indicatorDefinitions).filter(n=>indicatorFields(n,indicatorDefinitions[n].params).length>0));
 export const indicatorGroups=guideGroups;
 export const maxBars=500;
 export const paramLimit=500;
 export function prepareParams(name,params){
- if(!Object.hasOwn(indicatorDefinitions,name))throw Error('unknown_indicator');
+ if(!indicatorNames.includes(name))throw Error('unknown_indicator');
  if(params!==undefined&&(!Array.isArray(params)||params.length>8||params.some(v=>!Number.isFinite(v)||Math.abs(v)>paramLimit)))throw Error('parameter_limit');
  return indicatorParams(name,params);
 }
 export function indicatorPage({query='',group='all',offset=0,limit=25}){
- const results=searchGuide(query,'all',{lang:'en'}).filter(g=>group==='all'||g.group===group);
+ const results=searchGuide(query,'all',{lang:'en'}).filter(g=>indicatorNames.includes(g.name)&&(group==='all'||g.group===group));
  return {total:results.length,offset,nextOffset:offset+limit<results.length?offset+limit:null,engineVersion:INDICATOR_VERSION,indicators:results.slice(offset,offset+limit).map(g=>({name:g.code,title:g.english,group:g.group,aliases:g.code==='SMA'?['MA']:[],defaults:g.params}))};
 }
 export function indicatorInfo(name){

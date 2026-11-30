@@ -103,7 +103,7 @@ test('batch indicators equal individual calls and reject oversized or invalid sp
 });
 
 test('complete indicator catalog and every registered algorithm through public batch tool',async()=>{
- const names=Object.keys(indicatorDefinitions),seen=[];
+ const names=Object.keys(indicatorDefinitions).filter(n=>indicatorFields(n,indicatorDefinitions[n].params).length>0),seen=[];
  for(let offset=0;;offset+=50){
   const page=parse(await publicHandler(rpc('list_indicators',{offset,limit:50})));
   assert.equal(page.total,503);seen.push(...page.indicators.map(x=>x.name));

@@ -60,7 +60,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
 
  const {guideNames}=await import('file://'+path.resolve('public/indicator-guide.mjs'))
  const actual=await p.locator('#indicator option').evaluateAll(os=>os.filter(o=>o.value).map(o=>o.value))
- assert.equal(actual.length,503);assert.deepEqual([...actual].sort(),[...guideNames].sort())
+ assert.equal(actual.length,504);assert.deepEqual([...actual].sort(),[...guideNames].sort())
  const open=()=>p.locator(desktop?'#indicator-catalog':'#mobile-indicator-picker')[desktop?'click':'tap']()
  const click=selector=>p.locator(selector)[desktop?'click':'tap']()
  const search=async q=>{await p.locator('#indicator-center-search').fill(q);await p.locator('.ic-list').waitFor()}
@@ -83,9 +83,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  assert.deepEqual((await saved()).panes[0].indicators.map(x=>x.name).sort(),['EMA','RSI','VOL'])
  await open();await search('FORECAST_RMSE');await click('[data-indicator-name=FORECAST_RMSE]');assert.equal(await p.locator('.ic-preview svg').count(),1)
  await click('#confirm')
- // Check the user can browse all 503 without rendering the entire DOM list.
- await open();await click('[data-indicator-group=all]');assert.match(await p.locator('.ic-count').innerText(),/503/);assert.equal(await p.locator('.ic-row').count(),40);await click('.ic-more');assert.equal(await p.locator('.ic-row').count(),80)
+ // Check the user can browse all 504 without rendering the entire DOM list.
+ await open();await click('[data-indicator-group=all]');assert.match(await p.locator('.ic-count').innerText(),/504/);assert.equal(await p.locator('.ic-row').count(),40);await click('.ic-more');assert.equal(await p.locator('.ic-row').count(),80)
  await search('zzzz_no_such_indicator');assert.equal(await p.locator('.ic-row').count(),0);await click('#confirm')
- assert.deepEqual(errors,[]);console.log('PASS 503 catalogue; 6 intent questions; Chinese search; preview; favorites; current values; recent; set; pagination; JS errors=0',desktop?'desktop':'mobile')
+ assert.deepEqual(errors,[]);console.log('PASS 504 catalogue; 6 intent questions; Chinese search; preview; favorites; current values; recent; set; pagination; JS errors=0',desktop?'desktop':'mobile')
  }finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})
