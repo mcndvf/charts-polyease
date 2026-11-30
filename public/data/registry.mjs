@@ -80,7 +80,7 @@ const entries = [
     status: "官方共享适配器（待确认联系信息） / 本地文件导入",
     access: "公开 API 无密钥，SEC Fair Access 每用户合计最多每秒 10 次请求，自动访问须按 SEC 指引标识客户端。CLI 只读本地文件。",
     rights: { direct: "conditional", localImport: "allowed", serverInternal: "conditional" },
-    note: "SEC FAQ 说明公开申报内容可复用。仅对官方 data.sec.gov Company Facts 固定端点开放公共共享；用户导入文件仍未核验、禁止服务端再分发。",
+    note: "SEC FAQ 说明公开申报内容可复用。仅对官方 data.sec.gov Company Facts 和已匹配上市公司 Submissions 固定端点开放公共共享；用户导入文件仍未核验、禁止服务端再分发。",
     links: [
       ["Company Facts API", "https://www.sec.gov/search-filings/edgar-application-programming-interfaces"],
       ["Fair Access", "https://www.sec.gov/about/developer-resources"],
@@ -167,7 +167,7 @@ export function checkEntitlement(sourceId, purpose, scope) {
       ['USD','CAD','GBP','JPY','CHF','AUD','CNY'].includes(scope.params.currency)) {
     return {status:'allowed',allowed:true};
   }
-  if (sourceId === 'sec-edgar' && purpose === 'serverPublic' && scope?.operation === 'companyFacts' &&
+  if (sourceId === 'sec-edgar' && purpose === 'serverPublic' && ['companyFacts','submissions'].includes(scope?.operation) &&
       Object.keys(scope.params ?? {}).length === 1 && /^\d{10}$/.test(scope.params.cik ?? '') && Number(scope.params.cik)>0)
     return {status:'allowed',allowed:true};
   const status = Object.hasOwn(PURPOSES, purpose) ?

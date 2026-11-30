@@ -391,6 +391,7 @@ export const engineMessages=Object.freeze({"e_506ef31b":"12-hour context require
 "e_d2d59b4f":"Retained Pine stream unavailable or busy",
 "e_cdae60ab":"Retained Pine update count mismatch",
 "e_fe680427":"Retained observation uses acknowledged event cursor",
+"e_a9ee49cd":"SEC source unavailable",
 "e_15c01724":"Same-clock selector complexity limit",
 "e_38bcc155":"Scalar parameter cannot receive reference",
 "e_ddc0aeca":"Shadowed lower-context identifier:…",

@@ -1,3 +1,4 @@
+import {secIdentity,validateFilings,upcomingMacroEvents,EVENT_SNAPSHOT,eventText} from './asset-events.mjs'
 import {contractDetails,marketPerformance,bookDetails,assetProfile,underlyingSession,externalSession} from './asset-details.mjs'
 import {assetText} from './asset-detail-locale.mjs'
 import {inspectPineDependencies,resolveLocalPineLibraries,resolvePineLibraryPacks,saveLocalPineLibrary} from './pine/dependencies.mjs'
@@ -895,6 +896,7 @@ function updatePaneMarketStats(i){
  if(mobileWorkspace()&&$('charts').classList.contains('mobile-overview'))updateMobilePreview(i)
 }
 // Active-symbol details never poll additional history or all-symbol order books.
+let assetFilings=null,assetFilingsRequest=null,assetFilingsError=false,assetFilingsLastAt=0
 let assetDetailCoin=null,assetDetailAt=0,assetBook=null,assetBookRequest=null,assetBookLastAt=0,assetBookError=false,assetHistory=[],assetHistoryRequest=null,assetHistoryLastAt=0,assetHistoryError=false
 const assetLabel=(zh,en,tw=zh)=>assetText(siteLocale,en)
 const assetT=key=>assetText(siteLocale,key)
@@ -902,7 +904,7 @@ function updateAssetDetails(i,force=false){
  if(i!==active)return
  const pane=state.panes[i],root=$('asset-details');if(!pane||!root)return
  const coin=pane.coin,now=Date.now(),changed=assetDetailCoin!==coin
- if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false}
+ if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false;assetFilings=null;assetFilingsError=false}
  if(!connected||pageSleeping())assetBook=null
  if(!changed&&!force&&now-assetDetailAt<1000)return
  assetDetailAt=now
@@ -958,9 +960,27 @@ function updateAssetDetails(i,force=false){
  const bookHeading=heading(assetT('Order book')),bookButton=text('button',assetLabel('刷新盘口快照','Refresh order book snapshot','重新整理盤口快照'));bookButton.type='button';bookButton.disabled=!connected||pageSleeping()||!!assetBookRequest||now-assetBookLastAt<15000
  bookButton.onclick=async()=>{if(assetBookRequest||!connected||pageSleeping()||Date.now()-assetBookLastAt<15000)return;const token={coin,generation:connection};assetBookRequest=token;assetBookLastAt=Date.now();assetBookError=false;updateAssetDetails(active,true);try{const raw=isBinance(coin)?await binance.book(coin):await api({type:'l2Book',coin});const data=bookDetails(raw,coin,isBinance(coin));if(assetDetailCoin===coin&&connection===token.generation){assetBook=data;assetBookError=!data}}catch{if(assetDetailCoin===coin&&connection===token.generation){assetBook=null;assetBookError=true}}finally{if(assetBookRequest===token)assetBookRequest=null;updateAssetDetails(active,true)}}
  const bookRows=[bookHeading,bookButton,row(assetLabel('买一 / 卖一','Best bid / ask','買一 / 賣一'),assetBook?fmt(assetBook.bid)+' / '+fmt(assetBook.ask):'—'),row(assetT('Spread'),assetBook?statPct(assetBook.spread,4):'—'),row(assetLabel('买一 / 卖一数量','Best bid / ask size','買一 / 賣一數量'),assetBook?fmt(assetBook.bidSize)+' / '+fmt(assetBook.askSize):'—'),text('small',assetBookError?assetLabel('盘口数据暂不可用','Order book unavailable','盤口資料暫不可用'):assetBook?utc(assetBook.time)+(now-assetBook.time>20000?' · '+assetT('Stale'):''):assetLabel('按需查询，不自动订阅','On demand; no automatic subscription','按需查詢，不自動訂閱'),'asset-detail-muted')]
- const blocks=[['asset-identity',assetLabel('标的详情','Symbol details','標的詳情'),identity],['asset-performance',assetLabel('市场表现','Performance','市場表現'),performance],['asset-market',assetT('Market data'),marketRows],['asset-book',assetT('Order book'),bookRows]]
+ const eventT=key=>eventText(siteLocale,key),events=upcomingMacroEvents(now),eventRows=[heading(eventT('US macro events'))]
+ for(const e of events){const link=sourceLink(e.url,eventT(e.title)+' · '+e.source);eventRows.push(link,text('small',new Date(e.time).toLocaleString(siteLocale,{timeZoneName:'short'}),'asset-detail-muted'))}
+ if(!events.length)eventRows.push(text('small',eventT('No confirmed upcoming events in this snapshot'),'asset-detail-muted'))
+ eventRows.push(text('small',eventT('Schedule checked')+' · '+EVENT_SNAPSHOT,'asset-detail-muted'))
+ const sec=secIdentity(coin)
+ eventRows.push(heading(eventT('Official company filings')))
+ if(sec){
+  const load=text('button',eventT('Load official filings'));load.type='button';load.disabled=pageSleeping()||!!assetFilingsRequest||now-assetFilingsLastAt<15000
+  load.onclick=async()=>{if(assetFilingsRequest||pageSleeping()||Date.now()-assetFilingsLastAt<15000)return;const token={coin,cik:sec.cik};assetFilingsRequest=token;assetFilingsLastAt=Date.now();assetFilingsError=false;updateAssetDetails(active,true)
+   try{const r=await fetch('/gateway/sec-filings/'+token.cik,{signal:AbortSignal.timeout(30000),credentials:'omit'});if(!r.ok||r.headers.get('X-Source')!=='SEC EDGAR')throw Error('SEC source unavailable');const data=validateFilings(await r.json(),token.cik);if(assetDetailCoin===coin)assetFilings=data}
+   catch{if(assetDetailCoin===coin){assetFilings=null;assetFilingsError=true}}
+   finally{if(assetFilingsRequest===token)assetFilingsRequest=null;updateAssetDetails(active,true)}
+  }
+  eventRows.push(text('small',sec.name+' · SEC EDGAR · '+sec.ticker,'asset-detail-muted'),load)
+  if(assetFilings){for(const f of assetFilings.rows)eventRows.push(sourceLink(f.url,f.date+' · '+f.form));if(!assetFilings.rows.length)eventRows.push(text('small',eventT('No recent matching filings'),'asset-detail-muted'));eventRows.push(text('small',assetT('Market snapshot')+' · '+utc(assetFilings.retrievedAt),'asset-detail-muted'))}
+  if(assetFilingsError)eventRows.push(text('small',eventT('Company filings unavailable'),'asset-detail-muted'))
+ }else eventRows.push(text('small',eventT('No verified company filing source for this asset'),'asset-detail-muted'))
+ eventRows.push(text('small',eventT('Official filings are not a complete news feed'),'asset-detail-muted'))
+ const blocks=[['asset-identity',assetLabel('标的详情','Symbol details','標的詳情'),identity],['asset-performance',assetLabel('市场表现','Performance','市場表現'),performance],['asset-market',assetT('Market data'),marketRows],['asset-book',assetT('Order book'),bookRows],['asset-events',eventT('News and events'),eventRows]]
  // Preserve disclosure and keyboard focus; replace content only when it changed.
- for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=id!=='asset-book';section.append(text('summary',label),document.createElement('div'));root.append(section)}const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-book','asset-performance'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
+ for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=!['asset-book','asset-events'].includes(id);section.append(text('summary',label),document.createElement('div'));root.append(section)}const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-book','asset-performance','asset-events'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
 }
 function describe(i) {
  if(!mobileWorkspace()||i===active)personalConnection?.updateTrade()

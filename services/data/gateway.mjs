@@ -58,6 +58,8 @@ export function createGatewayServer(options){
   const archiveMatch=/^\/gateway\/archive\/(USD|CAD|GBP|JPY|CHF|AUD|CNY)\?asof=(\d{1,16})$/.exec(req.url??'');
   if(archiveMatch){try{const x=archive?.asOf(archiveMatch[1],Number(archiveMatch[2]));if(!x)return send(404,{error:'No snapshot available at that time'});res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'X-Captured-At':new Date(x.captured).toISOString()});res.end(x.raw)}catch{return send(400,{error:'Invalid archive request'})}return}
 
+  const filingsMatch=/^\/gateway\/sec-filings\/(\d{10})$/.exec(req.url??'');
+  if(filingsMatch){if(!sec.stats().enabled)return send(503,{error:'SEC filings unavailable',code:'sec_disabled'});try{const x=await sec.filings(filingsMatch[1]);res.setHeader('X-Source','SEC EDGAR');res.setHeader('Cache-Control','public, max-age=300');return send(200,x)}catch{return send(503,{error:'SEC filings unavailable',code:'sec_unavailable'})}}
   const secMatch=/^\/gateway\/sec\/(\d{10})$/.exec(req.url??'');
   if(secMatch){if(!sec.stats().enabled)return send(503,{error:'SEC Company Facts unavailable',code:'sec_disabled'});try{const x=await sec.facts(secMatch[1]);res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','X-Source':'SEC EDGAR','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'Cache-Control':'public, max-age=300'});res.end(x.raw)}catch{send(503,{error:'SEC Company Facts unavailable',code:'sec_unavailable'})}return}
 
