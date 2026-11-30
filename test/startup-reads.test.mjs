@@ -91,3 +91,18 @@ test('first confirmed HIP-3 positions publish while native state is still pendin
  }})
  try{feed.setWallet(master);await until(()=>started&&hip3&&feed.positions().some(p=>p.coin==='xyz:ETH'));assert.equal(feed.status().positionReady,0);release();await until(()=>feed.status().ready===1);assert.equal(feed.positions().length,2)}finally{release?.();feed.close()}
 })
+
+test('slow public venue catalogue does not block confirmed known positions or falsely declare complete scope',async()=>{
+ let release,started=false
+ const feed=createAccountFeed({eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs'){started=true;await new Promise(r=>release=r);return Response.json([null,{name:'xyz'},{name:'flx'}])}
+  if(q.type==='clearinghouseState')return Response.json(state(q.dex?q.dex+':ETH':'BTC'))
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{feed.setWallet(master);await until(()=>started&&feed.positions().some(p=>p.coin==='xyz:ETH'));assert.equal(feed.status().discoveryPending,true);assert.equal(feed.positions().some(p=>p.coin==='flx:ETH'),false);release();await until(()=>!feed.status().discoveryPending&&feed.status().ready===1&&feed.positions().some(p=>p.coin==='flx:ETH'));assert.equal(feed.positions().length,3)}finally{release?.();feed.close()}
+})

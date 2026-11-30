@@ -227,6 +227,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    publish()
    if(deferred)throw deferred
   }
+  // The catalogue can finish during a provisional known-venue read. Never
+  // mark a wider account scope complete from a narrower snapshot.
+  if(dexes.some(d=>!venues.includes(d))&&!completeStream(a)){a.lastRest=0;a.positionAt=0;updateState(a);publish();return false}
   a.lastRest=now();if(a.force===forced)a.force=0
   // A newer complete stream already supersedes a failed older REST read.
   if(!errors.length){a.positionAt=now();a.positionError=false}
@@ -324,6 +327,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  async function run(){
   if(!master||running||paused)return
   const gen=epoch,signal=controller.signal;running=true
+  let dexJob=null
   try{
    if(now()>=catalogRetryAt&&(!catalogAt||now()-catalogAt>=discoveryMs)){
     try{
@@ -339,7 +343,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    // The public venue catalogue is independent of wallet account discovery.
    // A deferred venue read must not discard confirmed subaccounts or block cheaper reads.
    if(now()>=dexRetryAt&&(!dexCatalogAt||now()-dexCatalogAt>=discoveryMs)){
-    try{
+    dexJob=(async()=>{try{
      const raw=await query({type:'perpDexs'},20,signal);if(gen!==epoch)return
      if(!Array.isArray(raw)||raw[0]!==null)throw Error('invalid_perp_dexs')
      const priorDexes=dexes
@@ -350,7 +354,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     }catch(e){if(gen!==epoch)return
      dexRetryAt=now()+Math.max(50,e.retryMs??(e.message==='budget_wait'?5000:pollMs))
      if(e.message!=='budget_wait'){dexCatalogError=true;publish()}
-    }
+    }})();
+    // Give a cached catalogue first refusal. If the network is slow, start
+    // confirmed-account reads for known venues without asserting full scope.
+    let timer;await Promise.race([dexJob,new Promise(resolve=>timer=setTimeout(resolve,250))]);clearTimeout(timer);if(gen!==epoch)return
    }
    const due=[...accounts.values()].sort((x,y)=>x.positionAt-y.positionAt)
    // A validated complete, fresh stream can satisfy the initial read. Keep
@@ -364,6 +371,12 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)){a.positionError=true;updateState(a)}
      a.retry=now()+pollMs;publish();if(e.message==='rate_limited')throw e}
    })
+   if(dexJob)await dexJob;if(gen!==epoch)return
+   // New venues invalidate any provisional read. Reconcile immediately before
+   // reporting complete scope; keep the already confirmed positions visible.
+   if(due.some(a=>!a.lastRest&&now()>=a.retry&&!completeStream(a))&&!dexCatalogError&&dexCatalogAt){
+    await inBatches(due.filter(a=>!a.lastRest&&now()>=a.retry&&!completeStream(a)),2,async a=>{if(gen===epoch)await refreshPositions(a,signal,gen)})
+   }
    await inBatches(due,2,async a=>{
     if(gen!==epoch)return
     if(!a.spotRestAt&&a.spotAt&&!a.spotError&&streamFresh(a,'spotState',a.streamSpotAt))a.spotRestAt=now()
@@ -387,7 +400,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }
    schedule(Math.min(pollMs,5000,catalogRetryAt>now()?catalogRetryAt-now():Infinity,dexRetryAt>now()?dexRetryAt-now():Infinity))
   }catch(e){if(gen===epoch)schedule(Math.max(50,Math.min(5000,e.retryMs??5000)))}
-  finally{running=false;if(gen!==epoch&&master)schedule(0)}
+  finally{if(dexJob)await dexJob;running=false;if(gen!==epoch&&master)schedule(0)}
  }
  function setWallet(next){
   next=address(next);if(next===master)return
