@@ -49,6 +49,15 @@ const venueGroups={
 const venueCategory=(dex,ticker)=>dex==='xyz'?categoryByTicker.get(ticker):Object.entries(Object.hasOwn(venueGroups,dex)?venueGroups[dex]:{}).find(([,list])=>list.split(' ').includes(ticker))?.[0]
 const extraKnown={para:new Set(['10Y','2Y','30Y','ANTH']),mkts:new Set(['BVIV']),io:new Set(['OAI','ANTH'])}
 export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
+// Hyperliquid prices allow at most five significant figures and at most
+// maxDecimals-szDecimals decimals (6 for perps, 8 for spot); integer prices are
+// always valid. The tick at the current price level is therefore exact, and is
+// capped at 1 so the grid stays reciprocal-integer.
+export function hyperliquidTickSize(price,szDecimals,maxDecimals=6){
+ if(!Number.isFinite(price)||price<=0||!Number.isSafeInteger(szDecimals)||szDecimals<0||szDecimals>maxDecimals)return undefined
+ const decimals=Math.min(maxDecimals-szDecimals,Math.max(0,4-Math.floor(Math.log10(price))))
+ return Number('1e-'+decimals)
+}
 export function describeMarket(coin,context){
  if(isBinance(coin))return describeBinanceMarket(coin)
  if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
@@ -65,7 +74,11 @@ export function describeMarket(coin,context){
 export function readCatalog(raw,dex=''){
  const m=Array.isArray(raw)?raw[0]:raw,ctx=Array.isArray(raw)?raw[1]:null
  if(!Array.isArray(m?.universe)||ctx&&(!Array.isArray(ctx)||ctx.length!==m.universe.length))throw Error('invalid market catalog')
- return m.universe.flatMap((x,i)=>!x.isDelisted&&typeof x.name==='string'&&marketDex(x.name)===dex?[describeMarket(x.name,ctx?.[i])]:[])
+ return m.universe.flatMap((x,i)=>{
+  if(x.isDelisted||typeof x.name!=='string'||marketDex(x.name)!==dex)return []
+  const entry=describeMarket(x.name,ctx?.[i]),tickSize=hyperliquidTickSize(entry.mark,x.szDecimals)
+  return [tickSize===undefined?entry:{...entry,tickSize}]
+ })
 }
 // A valid HIP-3 response may contain no active markets. Reject malformed or
 // foreign-namespace entries rather than masking actual catalog failures.
@@ -85,7 +98,8 @@ export function readSpotCatalog(raw){
   const stock=/xstock/i.test(full),category=/sp500|s&p\s*500|etf/i.test(full)?'etf':stock?'stock':'crypto'
   const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?tickerAliases('SP500'):[]),...(['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(base.name)&&category==='crypto'?tickerAliases(base.name):[])].filter(Boolean)
   const context=contexts.get(x.name),last=Number(context?.midPx),previous=Number(context?.prevDayPx)
-  return [{coin:x.name,dex:'',source:'spot',ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,change24h:context?.midPx!=null&&context?.prevDayPx!=null&&Number.isFinite(last)&&previous>0?(last-previous)/previous*100:null}]
+  const tickSize=hyperliquidTickSize(last,base.szDecimals,8)
+  return [{coin:x.name,dex:'',source:'spot',...(tickSize===undefined?{}:{tickSize}),ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,change24h:context?.midPx!=null&&context?.prevDayPx!=null&&Number.isFinite(last)&&previous>0?(last-previous)/previous*100:null}]
  })
 }
 const categoryTerms={crypto:['crypto','cryptocurrency','加密货币','加密貨幣','加密'],stock:['stock','stocks','equity','equities','股票','美股'],index:['index','indices','指数','指數'],etf:['etf','基金'],commodity:['commodity','commodities','商品','大宗商品'],forex:['forex','fx','外汇','外匯'],other:['other','其他']}

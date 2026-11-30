@@ -116,5 +116,10 @@ export async function probePineCompatibility(source,{run=runInWorker,libraries:p
  // Imported libraries the user has not supplied yet: Resin is still the mode
  // that can run the script once they are added.
  const libraries=resin.execution==='passed'?[]:missingPineLibraries(resin.error)
- return {recommended:source.length>STANDARD_SOURCE_LIMIT&&source.length<=65536||resin.execution==='passed'||needsContext||libraries.length?'resin-history':null,mit,resin,kind,...(libraries.length?{libraries}:{})}
+ // A standard-engine capability limit fails on every dataset, so Resin is the
+ // only engine that can run the script even when the synthetic probe data
+ // cannot exercise it (a real chart supplies markets, ticks and history).
+ const resinKind=resin.execution==='passed'?null:pineErrorKind(resin.error,resin.execution,resin.stage)
+ const capability=['unsupported','mode'].includes(kind)&&!['worker','timeout_load'].includes(resinKind)||kind==='syntax'&&!['syntax','version','worker','timeout_load'].includes(resinKind)
+ return {recommended:source.length>STANDARD_SOURCE_LIMIT&&source.length<=65536||resin.execution==='passed'||needsContext||libraries.length||capability?'resin-history':null,mit,resin,kind,...(libraries.length?{libraries}:{})}
 }

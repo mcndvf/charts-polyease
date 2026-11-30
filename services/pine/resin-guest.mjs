@@ -120,7 +120,7 @@ function execute(input){
  }
  const opts={chartTf:timeframe,strict:true,peClockSpecialize:input.historicalLookahead===true&&updates===undefined,peClockRoute:input.historicalLookahead===true&&updates===undefined&&input.datasetSource!=='workspace displayed OHLCV',libraries:Object.fromEntries(libraries.map(p=>[p.id,p.source])),syminfo:{timezone:'UTC+0',type:'crypto',...symbolInfo(symbol)}}
  // Do not invent a tradable tick grid for a script using price-sensitive broker options.
- if(tickSize!==undefined){const scale=1/tickSize;if(!Number.isSafeInteger(scale)||scale<1)stop('Resin candidate requires a reciprocal-integer tick grid');opts.syminfo.mintick=tickSize;opts.syminfo.minmove=1;opts.syminfo.pricescale=scale}
+ if(tickSize!==undefined){const scale=Math.round(1/tickSize);if(!Number.isSafeInteger(scale)||scale<1||Math.abs(scale*tickSize-1)>1e-9)stop('Resin candidate requires a reciprocal-integer tick grid');opts.syminfo.mintick=tickSize;opts.syminfo.minmove=1;opts.syminfo.pricescale=scale}
  const derivedFrames={'3':60000,'10':300000,'30':900000,'120':3600000,'480':14400000,'720':14400000,'1440':14400000}
  const frames={'1':60000,'3':180000,'5':300000,'10':600000,'15':900000,'30':1800000,'60':3600000,'120':7200000,'240':14400000,'480':28800000,'720':43200000,'1440':86400000,'D':86400000,'1D':86400000,'W':604800000,'1W':604800000},baseInterval=frames[timeframe],chartKey=opts.syminfo.prefix?opts.syminfo.prefix+':'+opts.syminfo.ticker:opts.syminfo.ticker
  const replay=updates===undefined?undefined:observedUpdates(updates,rows,baseInterval,now)

@@ -3176,7 +3176,7 @@ $('pine-workspace').onclick=()=>{
    const probe=await probePineCompatibility(code,{libraries:resolveLocalPineLibraries(code,libraries.value.trim()?JSON.parse(libraries.value):[])}).catch(()=>null)
    if(source.value!==code||!probe||probe.recommended!=='resin-history'||!standard.includes(mode.value))return
    const libraryNote=probe.libraries?.length&&!libraries.value.trim()?pineLibraryHelp(probe.libraries):''
-   const tickNote=mode.value==='strategy'&&!tick.value?t('Resin 回测需要在高级设置中填写 tickSize（最小报价单位，例如 0.01）。','Resin 回測需要在進階設定中填寫 tickSize（最小報價單位，例如 0.01）。','Resin backtests need a tickSize in advanced settings (the price increment, e.g. 0.01).'):''
+   const tickNote=mode.value==='strategy'&&!tick.value&&!Number.isFinite(marketCatalog.get(pane.coin)?.tickSize)?t('Resin 回测需要在高级设置中填写 tickSize（最小报价单位，例如 0.01）。','Resin 回測需要在進階設定中填寫 tickSize（最小報價單位，例如 0.01）。','Resin backtests need a tickSize in advanced settings (the price increment, e.g. 0.01).'):''
    const join=(...x)=>x.filter(Boolean).join(' ')
    if(!modeChosen){mode.value='resin-history';mode.onchange();hint(join(note,t('已根据脚本内容改用“复杂脚本与绘图（Resin）”：标准模式不支持其中的部分语法。','已根據腳本內容改用「複雜腳本與繪圖（Resin）」：標準模式不支援其中的部分語法。','Switched to the complex script (Resin) mode: the standard mode does not support some of this syntax.'),tickNote,libraryNote))}
    else hint(join(note,t('标准模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','標準模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','The standard mode does not support some of this syntax; the complex script (Resin) mode is recommended.'),tickNote,libraryNote))

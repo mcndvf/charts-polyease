@@ -320,6 +320,7 @@ export const engineMessages=Object.freeze({"e_506ef31b":"12-hour context require
 "e_7a0086b7":"Output exceeds the numeric plot limit (12 series, one value per bar).",
 "e_4fef9288":"Overlapping exit reservations unsupported",
 "e_eab5d185":"Partial close emulator disagrees with independent position and fee calculation",
+"e_89546f72":"Pine combined dataset exceeds 16 MiB",
 "e_12afc0b9":"Pine context limit: four external datasets",
 "e_45d51fc2":"Pine context unavailable:…",
 "e_88efe7d1":"Pine dependency discovery complexity limit",

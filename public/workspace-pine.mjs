@@ -25,8 +25,11 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  const suffix=complete.slice(start)
  const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',historyDepth}).dataset))
  const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
- if(new TextEncoder().encode(dataset).length>(historyDepth>2000?WORKSPACE_HISTORY_BYTES:524288))throw Error(historyDepth>2000?'Pine combined dataset exceeds 16 MiB':'Pine combined dataset exceeds 512 KiB')
- return {dataset,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:suffix.at(-1).timestamp+interval>now||!!suffix.at(-1).provisional}
+ // External contexts can push 2,000 chart bars past 512 KiB; the workspace
+ // history budget (16 MiB) then applies, as it does for deeper history.
+ const bytes=new TextEncoder().encode(dataset).length
+ if(bytes>WORKSPACE_HISTORY_BYTES)throw Error('Pine combined dataset exceeds 16 MiB')
+ return {dataset,large:historyDepth>2000||bytes>524288,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:suffix.at(-1).timestamp+interval>now||!!suffix.at(-1).provisional}
 }
 export function alignPinePlots(rows,plots){
  const maps=plots.map(p=>new Map(p.points.filter(x=>Number.isSafeInteger(x.timestamp)&&Number.isFinite(x.value)).map(x=>[x.timestamp,x])))
@@ -35,7 +38,7 @@ export function alignPinePlots(rows,plots){
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
  const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:setting.mode==='indicator'&&!!setting.auto})
- const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(setting.historyDepth>2000?{workspaceHistory:true}:{}),...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
+ const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(input.large?{workspaceHistory:true}:{}),...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }
 export function registerPinePlot(k,name,title,plots,precision){
