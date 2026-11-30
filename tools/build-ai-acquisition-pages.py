@@ -38,6 +38,8 @@ def render(slug,v):
  body=''.join('<section><h2>'+esc(h)+'</h2><p>'+esc(p)+'</p></section>' for h,p in sections)
  if slug=='compare/tradingview/':
   body+='<p>Source: <a href="https://www.tradingview.com/pricing/">TradingView official plan comparison</a>, reviewed November 28, 2026. Plan limits may change.</p>'
+ if slug in ('tradingview-alternative/','compare/tradingview/'):
+  body+='<figure><img src="/seo/evidence/16-chart-live.png" alt="CHATS guest browser with 16 live-data chart panes" loading="lazy" style="max-width:100%;height:auto"><figcaption>Guest Chrome acceptance screenshot, November 28, 2026, using actual public market data on the development candidate. This shows layout capability, not a performance benchmark.</figcaption></figure><p><a href="/?preset=16-charts&amp;app-lang=en">Open a 16-chart workspace</a> · <a href="/en/learn/multi-chart-layout/">Multi-chart layout guide</a></p>'
  if slug=='pine-script/':
   body+='<figure><img src="/seo/help-screens/en-pine.png" alt="CHATS Pine Script help interface" loading="lazy" style="max-width:100%;height:auto"><figcaption>Existing CHATS product help screenshot; not a compatibility benchmark.</figcaption></figure>'
  if slug=='features/':
