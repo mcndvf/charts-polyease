@@ -2,10 +2,12 @@ import {build} from 'esbuild'
 import {readFile,writeFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
+import {sharedPageAssets} from './shared-page-assets.mjs'
 const root=fileURLToPath(new URL('../',import.meta.url))
-const result=await build({absWorkingDir:root,entryPoints:['public/app.js'],bundle:true,external:['./exchange.bundle.mjs'],write:false,format:'esm',platform:'browser',target:'es2022',minifySyntax:true,minifyWhitespace:true,legalComments:'inline',banner:{js:'/* Generated from public/app.js by tools/build-workspace.mjs. */'}})
+const assets=await sharedPageAssets(new URL('../',import.meta.url))
+const result=await build({absWorkingDir:root,entryPoints:['public/app.js'],bundle:true,external:['./exchange.bundle.mjs'],write:false,metafile:true,plugins:[assets.plugin],format:'esm',platform:'browser',target:'es2022',minifySyntax:true,minifyWhitespace:true,legalComments:'inline',banner:{js:'/* Generated from public/app.js by tools/build-workspace.mjs. */'}})
 const js=result.outputFiles[0].contents,hash=createHash('sha256').update(js).digest('hex').slice(0,20),file=new URL('../public/workspace.bundle.js',import.meta.url),page=new URL('../public/index.html',import.meta.url)
-const before=await readFile(page,'utf8'),html=before.replace(/<link rel="modulepreload" href="[^"]+">/g,'').replace(/src="\/(?:app|workspace\.bundle)\.js\?v=[^"]+"/,'src="/workspace.bundle.js?v='+hash+'"')
+const before=await readFile(page,'utf8'),html=before.replace(/<link rel="modulepreload" href="[^"]+">/g,'').replace('</head>',assets.preloads(result)+'</head>').replace(/src="\/(?:app|workspace\.bundle)\.js\?v=[^"]+"/,'src="/workspace.bundle.js?v='+hash+'"')
 if(!html.includes('src="/workspace.bundle.js?v='+hash+'"'))throw Error('Missing workspace entry')
 if(process.argv.includes('--check')){
  const old=await readFile(file)
