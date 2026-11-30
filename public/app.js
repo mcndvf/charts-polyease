@@ -4016,6 +4016,7 @@ scannerHost.addEventListener('toggle',()=>{if(scannerHost.open&&!idleScanner){co
 idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!personalConnection?.busy&&accountHub.canIdle(),
  onPause(){
   resumeMarket=connected||!!marketConnectJob
+  personalConnection?.pause()
   flushDrawings();persist()
   if(connected)void connect();else{++connection;clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)}
   for(const feed of feeds.values())if(feed.rows.length)feed.resumeFrom=feed.rows.at(-1).timestamp

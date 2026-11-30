@@ -3,9 +3,9 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
- let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0
+ let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false
  const request=async(path,method='GET',data,expected=session)=>{
   const headers={...(expected?.binding?{'X-Charts-Session':expected.binding}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})}
   const r=await fetch('/account/api/'+path,{method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
@@ -17,7 +17,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  if(tipClose)tipClose.onclick=()=>{dismissed=true;try{localStorage.setItem('charts.trades.tip.dismissed','1')}catch{};updateTrade()};if(tipText)tipText.onclick=()=>{if(session?.address)focusTrades();else button.click()}
  recordGrowth('visit');recordGrowth('exposure');
  const setSession=(next,{deferWallet=false}={})=>{
-  cleanup?.();cleanup=null;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
+  cleanup?.();cleanup=null;if(!next?.address||next.address!==session?.address)resumePending=false;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
   if(next?.binding)window.dispatchEvent(new Event('charts:acquisition-session'))
   const address=next?.address
   button.textContent=gt('我的交易')
@@ -28,7 +28,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(next?.binding)void saveNotificationLocale(locale,next.binding).catch(()=>{})
  }
  async function switchAccount(provider,expected,accounts,disconnected=false){
-  if(session!==expected||busy||!expected?.address||!disconnected&&accounts?.[0]?.toLowerCase()===expected.address)return
+  if(isSleeping()||session!==expected||busy||!expected?.address||!disconnected&&accounts?.[0]?.toLowerCase()===expected.address)return
   ++epoch;busy=true
   // Invalidate the old wallet locally before any asynchronous logout/signature.
   setSession(null);checked=true;paint()
@@ -49,24 +49,24 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  }
  function observe(provider,expected){
   cleanup?.();cleanup=null
-  const change=accounts=>void switchAccount(provider,expected,accounts)
-  const disconnect=()=>void switchAccount(provider,expected,[],true)
+  let active=true
+  const change=accounts=>{if(!active||isSleeping())return;if(resumePending){if(!accounts?.[0])return;resumePending=false}void switchAccount(provider,expected,accounts)}
+  const disconnect=()=>{if(active&&!resumePending)void switchAccount(provider,expected,[],true)}
   provider.on?.('accountsChanged',change);provider.on?.('disconnect',disconnect)
-  cleanup=()=>{provider.removeListener?.('accountsChanged',change);provider.removeListener?.('disconnect',disconnect)}
+  cleanup=()=>{active=false;provider.removeListener?.('accountsChanged',change);provider.removeListener?.('disconnect',disconnect)}
  }
  async function loadWallets(){
   if(loadingWallets)return loadingWallets
   if(wallets&&config)return
   loadingWallets=(async()=>{
-   const moduleURL='/account/wallet.mjs'
-   await Promise.allSettled([request('wallet-config').then(value=>{config=value}),!wallets?import(moduleURL).then(value=>{wallets=value;wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}):Promise.resolve()]);wallets?.configureWalletConnect(config)
+   await Promise.allSettled([request('wallet-config').then(value=>{config=value}),!wallets?loadWalletModule().then(value=>{wallets=value;wallets.subscribeWallets(()=>{if(dialog.open&&!busy)paint()})}):Promise.resolve()]);wallets?.configureWalletConnect(config)
   })().catch(()=>{}).finally(()=>{loadingWallets=null;if(dialog.open)paint()})
   return loadingWallets
  }
  function restore({force=false}={}){
   if(busy||isSleeping())return
   if(!force&&!session&&checked&&Date.now()-lastGuestCheck<5000)return restoreJob
-  if(!restoreJob)restoreJob=restoreSession().finally(()=>{restoreJob=null})
+  if(!restoreJob){const job=restoreSession().finally(()=>{if(restoreJob===job)restoreJob=null});restoreJob=job}
   return restoreJob
  }
  async function restoreSession(){
@@ -87,7 +87,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    // account RPC, WalletConnect restore, or a new wallet sign-in signature.
    // Personal account feeds still wait for the original identity checks below.
    if(previous?.binding!==next.binding&&!isConnected())void connectMarket()
-   if(expected?.address&&expected.authType!=='google'&&!cleanup){
+   if(expected?.address&&expected.authType!=='google'&&(!cleanup||resumePending)){
      await loadWallets()
      if(generation!==epoch||session!==expected)return
      let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
@@ -96,7 +96,14 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       const provider=await wallets.resolveWallet(chosen,{locale,restore:true}).catch(()=>null)
       const accounts=provider?await provider.request({method:'eth_accounts'}).catch(()=>null):null
       if(generation!==epoch||session!==expected)return
-      if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==next.address){await switchAccount(provider,expected,accounts);return}
+      // A sleeping browser/phone may temporarily expose no accounts. Keep
+      // the server-verified identity for read-only feeds; signing still
+      // requires the existing provider/address verification.
+      // Retry provider restoration on subsequent focus if still unavailable.
+      if(!resumePending||Array.isArray(accounts)&&accounts[0]){
+       resumePending=false
+       if(Array.isArray(accounts)&&accounts[0]?.toLowerCase()!==next.address){await switchAccount(provider,expected,accounts);return}
+      }
       if(provider)observe(provider,expected)
      }
    }
@@ -181,5 +188,5 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  addEventListener('pageshow',e=>{if(e.persisted)void restore({force:true})})
  addEventListener('focus',()=>{void restore()})
  async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider&&session===s?{provider,address:s.address}:null}
- return {get busy(){return busy},get identity(){return session},restore:()=>restore({force:true}),update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
+ return {get busy(){return busy},get identity(){return session},pause(){resumePending=!!session?.address;++epoch;cleanup?.();cleanup=null;restoreJob=null},restore:()=>restore({force:true}),update(){if(dialog.open&&!busy)paint()},updateTrade,signer}
 }
