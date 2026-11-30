@@ -3,7 +3,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -80,6 +80,9 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
     setSession(next,{deferWallet:true})
    }
    const expected=session
+   // Warm only the public venue catalogue while the wallet provider verifies
+   // identity. Personal reads still wait for the existing identity checks.
+   if(expected?.address&&previous?.binding!==expected.binding)void Promise.resolve().then(prepareWalletRestore).catch(()=>{})
    // Public candle and quote loading must not wait for an extension's
    // account RPC, WalletConnect restore, or a new wallet sign-in signature.
    // Personal account feeds still wait for the original identity checks below.

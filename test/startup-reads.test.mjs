@@ -75,3 +75,19 @@ test('shared discovery and all-account orders complete before slow historical fu
  const fills=createWalletFillFeed({fetcher,discoverAccounts})
  try{f.setWallet(master);fills.setWallet(master);await until(()=>release);assert.equal(discovery,1);assert.equal(ordersAtFunding,2);assert.equal(f.status().ready,2);assert.equal(peak,4);await until(()=>fills.status().ready===2)}finally{release?.();f.close();fills.close()}
 })
+
+test('first confirmed HIP-3 positions publish while native state is still pending',async()=>{
+ let release,started=false,hip3=false
+ const feed=createAccountFeed({eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState'&&!q.dex){started=true;await new Promise(r=>release=r);return Response.json(state('BTC'))}
+  if(q.type==='clearinghouseState'&&q.dex==='xyz'){hip3=true;return Response.json(state('xyz:ETH'))}
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{feed.setWallet(master);await until(()=>started&&hip3&&feed.positions().some(p=>p.coin==='xyz:ETH'));assert.equal(feed.status().positionReady,0);release();await until(()=>feed.status().ready===1);assert.equal(feed.positions().length,2)}finally{release?.();feed.close()}
+})

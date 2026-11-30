@@ -204,21 +204,23 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
    saveVenueSummary(a,dex,state)
   }
-  // Publish each confirmed venue without waiting for unrelated balances or venues.
-  const raw=await query({type:'clearinghouseState',user:a.address},2,signal)
-  if(gen!==epoch)return false
-  apply('',raw,normalizePerpState(a,raw,''));publish()
-  const errors=[]
-  for(let i=0;i<dexes.length;i+=2){
+  // Native and first HIP-3 venue are independent. Keep the same two-wide
+  // per-account concurrency cap and publish verified responses individually.
+  const venues=['',...dexes],errors=[]
+  for(let i=0;i<venues.length;i+=2){
    if(!a.lastRest&&!forced&&completeStream(a)){a.lastRest=now();updateState(a);publish();return true}
-   const batch=dexes.slice(i,i+2)
-   const result=await Promise.allSettled(batch.map(async dex=>{const raw=await query({type:'clearinghouseState',user:a.address,dex},2,signal);return {raw,state:normalizePerpState(a,raw,dex)}}))
+   const batch=venues.slice(i,i+2)
+   const result=await Promise.allSettled(batch.map(async dex=>{
+    const raw=await query({type:'clearinghouseState',user:a.address,...(dex?{dex}:{})},2,signal)
+    const state=normalizePerpState(a,raw,dex)
+    if(gen===epoch){apply(dex,raw,state);publish()}
+   }))
    if(gen!==epoch)return false
    let deferred=null
    for(let j=0;j<result.length;j++){
     const r=result[j],dex=batch[j]
-    if(r.status==='fulfilled')apply(dex,r.value.raw,r.value.state)
-    else if(['budget_wait','rate_limited'].includes(r.reason?.message))deferred??=r.reason
+    if(r.status==='fulfilled')continue
+    if(['budget_wait','rate_limited'].includes(r.reason?.message))deferred??=r.reason
     else{errors.push(dex);if(a.venueSummaries[dex])a.venueSummaries={...a.venueSummaries,[dex]:{...a.venueSummaries[dex],at:0}}}
    }
    if(errors.length){a.positionError=true;updateState(a)}
