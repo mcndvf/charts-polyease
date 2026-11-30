@@ -14,6 +14,27 @@ export function market(coin) {
     type: 'PERP', quote: 'USD', priceType: 'TRADE' }
 }
 
+// Hyperliquid's native weekly candles open Thursday 00:00 UTC. Charts, Pine and
+// the closed-history archive use Monday-anchored UTC weeks (as TradingView and
+// Binance do), so Hyperliquid weeks are built from its daily candles.
+export const WEEK_MS=604800000,MONDAY_ORIGIN=345600000
+export const mondayWeekStart=t=>Math.floor((t-MONDAY_ORIGIN)/WEEK_MS)*WEEK_MS+MONDAY_ORIGIN
+// Request to send for a Hyperliquid candleSnapshot; a weekly request reads days.
+export function hyperliquidCandleRequest(req){
+ return req?.interval==='1w'?{...req,interval:'1d',startTime:mondayWeekStart(Number(req.startTime))}:req
+}
+// Raw Hyperliquid daily candles -> raw Monday-anchored weekly candles (same wire shape).
+export function hyperliquidWeeksFromDays(raw,now=Date.now()){
+ if(!Array.isArray(raw))return raw
+ const groups=new Map()
+ for(const d of raw){const t=Number(d?.t);if(!Number.isSafeInteger(t)||t%86400000!==0||!normalizeCandle(d,{coin:d.s,period:'1d'}))continue;const w=mondayWeekStart(t);if(!groups.has(w))groups.set(w,new Map());groups.get(w).set(t,d)}
+ return [...groups].sort((a,b)=>a[0]-b[0]).flatMap(([t,g])=>{
+  const days=[...g.values()].sort((a,b)=>Number(a.t)-Number(b.t)),num=k=>days.map(d=>Number(d[k]))
+  if(days.some((d,i)=>Number(d.t)!==t+i*86400000)||t+WEEK_MS<=now&&days.length!==7)return []
+  return [{t,T:t+WEEK_MS-1,s:days[0].s,i:'1w',o:days[0].o,c:days.at(-1).c,h:String(Math.max(...num('h'))),l:String(Math.min(...num('l'))),v:String(num('v').reduce((a,b)=>a+b,0)),n:num('n').reduce((a,b)=>a+(Number.isFinite(b)?b:0),0)}]
+ })
+}
+
 export function seriesKey({ coin, period }) {
   return `${market(coin).id}|${period}`
 }

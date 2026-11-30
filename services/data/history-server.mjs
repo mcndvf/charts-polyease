@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {createHistoryStore} from './history-store.mjs'
 import {createHistoryArchive,validateHistoryRange,nativeHistoryAvailable} from '../../public/history-archive.mjs'
 import {checkEntitlement} from '../../public/data/registry.mjs'
-import {binanceMarket,intervals} from '../../public/market.mjs'
+import {binanceMarket,intervals,hyperliquidCandleRequest,hyperliquidWeeksFromDays} from '../../public/market.mjs'
 import {createBinanceClient} from '../../public/binance-market.mjs'
 import {createBudget} from './market-hub.mjs'
 const source=coin=>binanceMarket(coin)?coin.startsWith('BINANCE:SPOT:')?'binance-spot':'binance-usdm':'hyperliquid-rest'
@@ -16,10 +16,11 @@ export function createHistoryServer({database,enabled=false,entitled=allowed,fet
  const binance=createBinanceClient({fetcher,now}),fetchPage=async(spec,start,end)=>{
   if(!enabled||!entitled(spec.coin))throw Error('source_not_authorized')
   if(binanceMarket(spec.coin))return binance.request(spec.coin,spec.period,start,end)
-  return budget.run(20+Math.ceil((end-start+1)/intervals[spec.period]/60),async()=>{
-   const r=await fetcher('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:spec.coin,interval:spec.period,startTime:start,endTime:end}}),signal:AbortSignal.timeout(15000),redirect:'error'})
+  const interval=spec.period==='1w'?'1d':spec.period
+  return budget.run(20+Math.ceil(Math.min(5000,(end-start+1)/intervals[interval])/60),async()=>{
+   const r=await fetcher('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:hyperliquidCandleRequest({coin:spec.coin,interval:spec.period,startTime:start,endTime:end})}),signal:AbortSignal.timeout(15000),redirect:'error'})
    if(r.status===429){budget.cooldown();throw Error('upstream_limited')}if(!r.ok)throw Error('upstream_http')
-   const text=await r.text();if(text.length>4*1024*1024)throw Error('upstream_too_large');return JSON.parse(text)
+   const text=await r.text();if(text.length>4*1024*1024)throw Error('upstream_too_large');const raw=JSON.parse(text);return spec.period==='1w'?hyperliquidWeeksFromDays(raw,now()):raw
   })
  }
  const archive=createHistoryArchive({store,fetchPage,now,canFetch:nativeHistoryAvailable})

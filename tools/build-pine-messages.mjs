@@ -5,7 +5,7 @@ import {readFile,writeFile,readdir} from 'node:fs/promises'
 import {fnv} from '../public/pine/message-code.mjs'
 const root=new URL('../',import.meta.url)
 const dirs=['public/pine','services/pine']
-const extra=['public/workspace-pine.mjs','public/migrate/pine.mjs']
+const extra=['public/workspace-pine.mjs','public/migrate/pine.mjs','public/app.js','public/market.mjs','public/history-archive.mjs','public/history-client.mjs']
 const files=[...extra]
 for(const d of dirs)for(const f of (await readdir(new URL(d,root))).sort())if(f.endsWith('.mjs')&&!f.includes('bundle')&&f!=='engine-messages.mjs')files.push(d+'/'+f)
 const messages=new Set()

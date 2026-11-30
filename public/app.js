@@ -6,7 +6,7 @@ import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
 import {mountIdleSession,pageSleeping} from './idle-session.mjs'
 import {builtinUsage,pineUsage,usageError,failureDiagnostic} from './indicator-usage.mjs'
-import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES,pineLibraryHelp} from './pine/ux.mjs'
+import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES,pineLibraryHelp,pineErrorKind} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
 import {pineTableTooltipAt} from './pine/drawings.mjs'
 import {chartSample} from './chart-style-preview.mjs'
@@ -65,6 +65,7 @@ import {CHART_TYPES,chartSpec,rendererStyles,displayRows,validChartSpec,index100
 import {
   candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, sameCandle, normalizeCandle,
   normalizeHistory, seedCoins, seriesKey, summarizeBars, prependObservedHistory, containingIndex,
+  hyperliquidCandleRequest, hyperliquidWeeksFromDays, mondayWeekStart,
 } from './market.mjs'
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
@@ -567,16 +568,48 @@ function notice(message, error = false) {
 async function api(body, bypass=false,priority=false,chartHistory=false) {
   if(pageSleeping())throw new DOMException("Workspace sleeping","AbortError")
   if(isBinance(body?.req?.coin??body?.coin))throw Error('Binance is read-only and cannot use Hyperliquid API')
+  const weekly=body?.type==='candleSnapshot'&&body.req?.interval==='1w'
+  if(weekly)body={...body,req:hyperliquidCandleRequest(body.req)}
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
   },fetch,{bypass,priority,chartHistory})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');throw e}
-  const raw=await response.json()
+  let raw=await response.json()
+  if(weekly&&Array.isArray(raw)){rememberWeekDays(raw);raw=hyperliquidWeeksFromDays(raw)}
   if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(response),enumerable:false})
   return raw
 }
 
+// Daily candles of each Hyperliquid coin's latest week, used to update the
+// forming Monday-anchored weekly candle from the daily WebSocket stream.
+const weekDays=new Map(),weekDayLoads=new Set()
+function rememberWeekDays(raw){
+ const daily=raw.filter(d=>d?.i==='1d'&&Number.isSafeInteger(Number(d.t)));if(!daily.length)return
+ const coin=daily[0].s,week=Math.max(...daily.map(d=>mondayWeekStart(Number(d.t)))),prior=weekDays.get(coin)
+ if(prior&&prior.week>week)return
+ const days=prior?.week===week?prior.days:new Map()
+ for(const d of daily)if(mondayWeekStart(Number(d.t))===week)days.set(Number(d.t),d)
+ weekDays.set(coin,{week,days})
+}
+function deriveWeeklyCandle(raw){
+ if(isBinance(raw.s)||!getFeed({coin:raw.s,period:'1w'}))return
+ const t=Number(raw.t);if(!Number.isSafeInteger(t))return
+ const week=mondayWeekStart(t),prior=weekDays.get(raw.s)
+ if(prior&&week<prior.week)return
+ // Without this week's earlier days (closed-history archive loads stop at the
+ // last closed week), load them once; the next daily update then applies.
+ if((!prior||week>prior.week)&&t!==week){
+  const key=raw.s+':'+week
+  if(!weekDayLoads.has(key)){weekDayLoads.add(key);void api({type:'candleSnapshot',req:{coin:raw.s,interval:'1w',startTime:week,endTime:Date.now()}}).then(rows=>{const row=rows.find(r=>Number(r.t)===week);if(row)receiveCandle(row,true)}).catch(()=>{}).finally(()=>weekDayLoads.delete(key))}
+  return
+ }
+ if(!prior||week>prior.week)weekDays.set(raw.s,{week,days:new Map()})
+ const entry=weekDays.get(raw.s);entry.days.set(t,raw)
+ receiveCandle(hyperliquidWeeksFromDays([...entry.days.values()])[0],true)
+}
+// Hyperliquid weekly panes subscribe to the daily stream (see hyperliquidCandleRequest).
+const candleSubscription=spec=>spec.period==='1w'?[seriesKey({coin:spec.coin,period:'1d'}),{type:'candle',coin:spec.coin,interval:'1d'}]:[seriesKey(spec),{type:'candle',coin:spec.coin,interval:spec.period}]
 let historyClient
 async function closedHistory(spec,depth,now=Date.now()){
  historyClient??=createHistoryClient({fetchPage:(s,a,b)=>isBinance(s.coin)?binance.request(s.coin,s.period,a,b):api({type:'candleSnapshot',req:{coin:s.coin,interval:s.period,startTime:a,endTime:b}},false,false,true)})
@@ -2134,15 +2167,15 @@ function subscriptions() {
   if (socket?.readyState !== 1) return
   const wanted = new Map(charts.map((_, i) => {
     const pane = state.panes[i]
-    return [seriesKey(pane), { type: 'candle', coin: pane.coin, interval: pane.period }]
+    return candleSubscription(pane)
   }).filter(([key,spec])=>!isBinance(spec.coin)))
   for(const [i,m] of charts.entries())if(m.chart.observed&&!candleProjection(m.spec)||!m.chart.observed&&m.drawings.hasProfiles()){
     const coin=state.panes[i].coin
     if(!isBinance(coin))wanted.set('trades:'+coin,{type:'trades',coin})
   }
   for(const [i,m] of charts.entries())if((state.panes[i].pine??[]).some(s=>s.mode==='resin-tick'&&m.pineLive?.has(s.name)&&!m.pineLive.get(s.name).stopped)){const coin=state.panes[i].coin;if(!isBinance(coin))wanted.set('trades:'+coin,{type:'trades',coin})}
-  for(const [key,spec] of comparisonSpecs())if(!isBinance(spec.coin))wanted.set(key,{type:'candle',coin:spec.coin,interval:spec.period})
-  for(const [key,spec] of pineFeedSpecs())if(!isBinance(spec.coin))wanted.set(key,{type:'candle',coin:spec.coin,interval:spec.period})
+  for(const [key,spec] of comparisonSpecs())if(!isBinance(spec.coin))wanted.set(...candleSubscription(spec))
+  for(const [key,spec] of pineFeedSpecs())if(!isBinance(spec.coin))wanted.set(...candleSubscription(spec))
   for(const dex of new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].filter(c=>!isBinance(c)).map(marketDex).filter(Boolean)))wanted.set('mids:'+dex,{type:'allMids',dex})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
@@ -2160,13 +2193,14 @@ function subscriptions() {
   }
 }
 
-function receiveCandle(raw) {
+function receiveCandle(raw,derived=false) {
   if (!raw) return
+  if(raw.i==='1d'&&!derived)deriveWeeklyCandle(raw)
   if(isBinance(raw.s)){const value=Number(raw.c);if(Number.isFinite(value)&&value>0){const prior=quotes.get(raw.s);quotes.set(raw.s,{value,receivedAt:Date.now(),direction:!prior?'flat':value>prior.value?'up':value<prior.value?'down':prior.direction,stream:null});refreshWatchQuotes()}}
   const start=diagnostics?performance.now():0
   const spec = { coin: raw.s, period: raw.i }
   const feed = getFeed(spec)
-  if (!feed || !isBinance(spec.coin)&&!subscribed.has(seriesKey(spec))) return
+  if (!feed || !derived&&!isBinance(spec.coin)&&!subscribed.has(seriesKey(spec))) return
   const row = normalizeCandle(raw, spec)
   if (!row) return
   observeLivePine(spec,row,Date.now(),raw.confirmed===true)
@@ -2915,7 +2949,7 @@ function pineSpecs(pane,setting){
  if(!['indicator','advanced-strategy','resin-history'].includes(setting.mode))return []
  const source=preparePineSource(setting.source,{catalog:[...marketCatalog.values()],nativeSymbols:[...known]}).source
  if(!/request\s*\.\s*security/.test(source))return []
- const key=JSON.stringify([pane.coin,paneInterval(pane),source,known.size,catalogState.at]),cached=pineContextCache.get(setting)
+ const key=JSON.stringify([pane.coin,paneInterval(pane),source,setting.mode,known.size,catalogState.at]),cached=pineContextCache.get(setting)
  if(cached?.key===key)return cached.specs
  const specs=pineContextSpecs(source,known,pane.coin,paneInterval(pane),{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'})
  pineContextCache.set(setting,{key,specs});return specs
@@ -3260,10 +3294,24 @@ $('pine-workspace').onclick=()=>{
    if(run&&!live){
     notice(uiText('Pine 隔离执行中'))
     if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(feed?.rows.length>m.chart.getDataList().length&&current())showHistory(m,feed.rows)}
-    const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
-    if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))}
-    diagnosticStage='run'
-    verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
+    const execute=async()=>{
+     const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
+     if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))}
+     diagnosticStage='run'
+     verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
+    }
+    await execute()
+    // The standard engines reject some scripts only on real chart data. A
+    // capability limit cannot pass on any data, so rerun once with Resin.
+    const first=verifiedExecution.result
+    // The standard engines have no weekly chart timeframe; Resin does.
+    if(first.execution!=='passed'&&['indicator','strategy'].includes(setting.mode)&&(['unsupported','mode'].includes(pineErrorKind(first.error,first.execution,first.stage))||m.interval===604800000&&/Invalid timeframe or row count/.test(first.error??''))&&setting.source.length<=65536&&(!setting.auto||confirm(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?')))){
+     const previous={mode:setting.mode,auto:setting.auto,execution:verifiedExecution,stage:diagnosticStage}
+     setting.mode='resin-history';delete setting.auto;diagnosticStage='data'
+     try{await execute()}catch{verifiedExecution=previous.execution}
+     if(verifiedExecution.result.execution==='passed'){const switched=pineText('已根据脚本内容改用“'+pineModeLabel(setting.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(setting.mode)+'」運行。','Switched to “'+pineModeLabel(setting.mode)+'” based on the script content.');hint(switched);notice(switched);mode.value=setting.mode;mode.onchange()}
+     else{setting.mode=previous.mode;if(previous.auto!==undefined)setting.auto=previous.auto;verifiedExecution=previous.execution;diagnosticStage=previous.stage}
+    }
     verifyPreparedResult(verifiedExecution.result)
    }else if(run&&live){
     // Do not simulate WebSocket ticks. Observed modes are saved inactive;
