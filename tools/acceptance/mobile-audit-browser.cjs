@@ -42,7 +42,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.waitForFunction(()=>document.querySelectorAll('#position-watch-list .position-watch-row').length===1);
    await p.waitForFunction(()=>!document.querySelector('.pane.selected .quick-buy').disabled);
    if(mobile){
-    await p.locator('#layout').selectOption('4');
+    await p.locator('#mobile-layout-entry').tap();await p.locator('.mobile-layout-options [data-count="4"]').tap();await p.locator('.mobile-layout-picker select').selectOption('tabs');await p.locator('.mobile-layout-picker .primary').tap();
     await p.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===4);
     await p.locator('#mobile-more').tap();await p.locator('#mobile-indicator-picker').tap();
     await p.locator('#indicator-center-search').fill('RSI');await p.locator('[data-indicator-add=RSI]').tap();

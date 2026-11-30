@@ -1671,3 +1671,84 @@ body.mobile-workspace .tv-migration-dialog textarea{font-size:16px}
 
 /* Respect hidden state when the migration shortcut is not available. */
 #tv-migration-nav[hidden]{display:none!important}
+
+/* Phone multi-chart presentation is independent of persisted desktop geometry. */
+.mobile-pane-preview,.mobile-scroll-grip{display:none}
+body.mobile-workspace #mobile-layout-entry{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:60px;font-weight:650;white-space:nowrap}
+body.mobile-workspace .layout-tools>label:has(#layout){display:none}
+body.mobile-workspace #mobile-multi-nav:not([hidden]){display:flex;align-items:center;gap:4px;flex:none;padding:2px 5px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+#mobile-multi-nav button{min-height:42px;min-width:42px;padding:3px 6px;flex:none}
+#mobile-multi-position{font-variant-numeric:tabular-nums;white-space:nowrap}
+#mobile-multi-current{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+body.mobile-workspace #mobile-multi-tools{display:none}
+body.mobile-workspace #mobile-layout-controls:not([hidden]){display:flex;flex:none}
+body.mobile-workspace #mobile-layout-controls:has(#layout-view:disabled){display:none!important}
+body.mobile-workspace #layout-view{min-height:36px}
+body.mobile-workspace #charts.mobile-overview{display:grid;gap:5px;padding:4px;overflow:hidden;align-content:stretch}
+body.mobile-workspace #charts.mobile-overview-scroll{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;align-content:start}
+body.mobile-workspace #charts.mobile-overview>.pane{overflow:hidden;min-height:0;border-radius:6px;outline-offset:-1px}
+body.mobile-workspace #charts.mobile-overview>.pane>:not(.mobile-pane-preview){display:none!important}
+body.mobile-workspace #charts.mobile-overview .mobile-pane-preview:not([hidden]){display:flex;flex:1;flex-direction:column;align-items:stretch;justify-content:flex-start;min-height:0;min-width:0;gap:4px;padding:6px 8px;background:var(--bg);color:var(--text);border:0;text-align:start;touch-action:pan-y;border-radius:6px;overflow:hidden}
+.mobile-preview-top,.mobile-preview-prices{display:flex;align-items:center;gap:5px;min-width:0;flex:none;flex-wrap:wrap}
+.mobile-preview-name{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mobile-preview-group{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 3px}
+.mobile-preview-price{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.mobile-preview-change{font-size:10px;font-variant-numeric:tabular-nums}
+.mobile-preview-change[data-direction=up]{color:var(--market-up,#29a678)}.mobile-preview-change[data-direction=down]{color:var(--market-down,#df6570)}
+.mobile-pane-preview svg:not([hidden]){flex:1;min-height:0;width:100%;height:0;overflow:hidden}
+.mobile-preview-empty{flex:1;display:grid;place-items:center;color:var(--muted);font-size:11px;text-align:center}
+body.mobile-workspace #charts.scroll-grid{touch-action:pan-y;overscroll-behavior:contain}
+body.mobile-workspace .mobile-scroll-pane .paneHeader{touch-action:pan-y;overflow-x:hidden}
+body.mobile-workspace .mobile-scroll-pane .mobile-scroll-grip{display:grid;place-items:center;flex:none;min-width:44px;height:40px;max-width:none;margin:0;color:var(--muted);font-size:19px;touch-action:pan-y}
+body.mobile-workspace .mobile-scroll-pane .pane-reorder{display:none}
+body.mobile-workspace #chart-tabs{touch-action:pan-x}
+body.mobile-workspace #charts .pane.selected .pane-group-badge{max-width:none;flex:none;margin:0}
+body.mobile-workspace.mobile-multi-focus>header,body.mobile-workspace.mobile-multi-focus>nav,body.mobile-workspace.mobile-multi-focus>footer,body.mobile-workspace.mobile-multi-focus #mobile-layout-controls,body.mobile-workspace.mobile-multi-focus #chart-tabs{display:none!important}
+body.mobile-workspace.mobile-multi-focus #mobile-multi-tools{display:inline-block}
+body.mobile-workspace.mobile-multi-focus #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))){display:none!important}
+body.mobile-workspace.mobile-multi-focus .workspace>.chart-toolbar{min-height:0;flex-wrap:nowrap;padding:2px 5px;overflow:hidden}
+body.mobile-workspace.mobile-multi-focus .workspace>.chart-toolbar>.period-tools{order:1;flex:1 1 0!important;min-width:0;overflow-x:auto;flex-wrap:nowrap}
+body.mobile-workspace.mobile-multi-focus #periods{flex-wrap:nowrap;flex:none}
+body.mobile-workspace.mobile-multi-focus #mobile-layout-entry{display:none}
+body.mobile-workspace.mobile-multi-focus .pane-market-stats{min-height:23px;padding:2px 5px}
+body.mobile-workspace.mobile-multi-focus .pane-market-stats [data-stat]:not([data-stat=price]):not([data-stat=change]){display:none}
+body.mobile-workspace.mobile-multi-focus #view-chart{padding-right:0}
+.mobile-layout-picker,.mobile-pane-picker{width:min(95vw,480px);max-height:88dvh;padding:14px;overflow:auto}
+.mobile-layout-picker h2,.mobile-pane-picker h2{font-size:16px;margin:0 0 10px}
+.mobile-layout-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.mobile-layout-options button{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;min-height:63px;padding:5px}
+.mobile-layout-options button[aria-pressed=true],.mobile-pane-picker button[aria-current=true]{border-color:var(--ux-accent);color:var(--ux-accent);background:var(--ux-active)}
+.mobile-layout-mini{display:grid;width:38px;height:30px;gap:2px}
+.mobile-layout-mini i{border:1px solid currentColor;border-radius:1px}
+.mobile-layout-picker label{display:flex;align-items:center;gap:8px}
+.mobile-layout-picker select,.mobile-layout-picker .dialogActions button,.mobile-pane-picker button{min-height:44px}
+.mobile-pane-picker>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.mobile-pane-picker>div button{overflow-wrap:anywhere;text-align:start;min-width:0}
+@media(max-height:500px) and (pointer:coarse){
+ body.mobile-workspace #mobile-multi-nav button{min-height:36px}
+ body.mobile-workspace #mobile-layout-controls{padding:0 5px}
+ body.mobile-workspace #mobile-layout-controls #layout-view{min-height:29px}
+ body.mobile-workspace.mobile-multi-focus .paneHeader{min-height:34px}
+ body.mobile-workspace.mobile-multi-focus .pane-market-stats{display:none}
+ body.mobile-workspace #charts.mobile-overview-scroll{grid-auto-rows:minmax(140px,1fr)}
+ body.mobile-workspace .mobile-pane-preview:not([hidden]){gap:2px}
+ body.mobile-workspace.mobile-multi-focus .chart-toolbar{min-height:36px}
+}
+/* Combine view selection and chart navigation into a single thumb-friendly row. */
+body.mobile-workspace #mobile-layout-controls{display:none!important}
+body.mobile-workspace #mobile-multi-nav #layout-view-control{order:5;flex:none;font-size:0;margin:0}
+body.mobile-workspace #mobile-multi-nav #layout-view{font-size:12px;max-width:92px;min-height:40px;padding:3px}
+body.mobile-workspace #mobile-multi-nav #mobile-multi-current{font-size:11px}
+body.mobile-workspace.mobile-multi-focus #mobile-multi-nav #layout-view-control{display:none}
+@media(max-width:360px){
+ body.mobile-workspace #mobile-multi-nav{gap:2px;padding:2px 3px}
+ body.mobile-workspace #mobile-multi-nav button{min-width:38px;padding:3px 4px}
+ body.mobile-workspace #mobile-multi-nav #layout-view{max-width:76px}
+}
+@media(max-height:500px) and (pointer:coarse){
+ body.mobile-workspace:not(.mobile-multi-focus) #view-chart{padding-right:62px;position:relative}
+ body.mobile-workspace:not(.mobile-multi-focus) #mobile-dock{position:absolute;top:0;bottom:0;right:0;width:62px;flex-direction:column;border-top:0;border-left:1px solid var(--line);padding:3px}
+ body.mobile-workspace:not(.mobile-multi-focus) #mobile-dock button{min-height:34px;font-size:10px}
+ body.mobile-workspace:not(.mobile-multi-focus) #charts[data-count="1"] .pane-market-stats{display:none}
+ body.mobile-workspace #mobile-multi-nav #layout-view{min-height:34px}
+}

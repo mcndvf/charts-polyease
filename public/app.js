@@ -41,6 +41,7 @@ import {pineContextSpecs} from './pine/contexts.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
+import {mobileViews,mobileLayout,previewCandles} from './mobile-multilayout.mjs'
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
@@ -148,6 +149,10 @@ const palette=spec=>chartPalette(state.theme,paneDirection(spec))
 let active = 0
 let focusedPane=null
 let layoutViewMode='fit'
+let mobileView='auto',mobileRestoreScroll=0
+try{const saved=localStorage.getItem('charts.mobile.layout.view');if(mobileViews.includes(saved))mobileView=saved}catch{}
+const mobileWorkspace=()=>document.body.classList.contains('mobile-workspace')
+const saveMobileView=value=>{mobileView=mobileViews.includes(value)?value:'auto';try{localStorage.setItem('charts.mobile.layout.view',mobileView)}catch{}}
 let watchCollapsed=false
 try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
@@ -835,6 +840,7 @@ function updatePaneMarketStats(i){
   setText(item.firstChild,label);setText(item.lastChild,value);item.dataset.direction=connected?(direction??'flat'):'flat'
   item.title=marketVenue(coin)+' · '+label+(key==='price'?'':entry.statsAt?' · '+uiText('行情快照')+' '+utc(entry.statsAt):'')
  }
+ if(mobileWorkspace()&&$('charts').classList.contains('mobile-overview'))updateMobilePreview(i)
 }
 function describe(i) {
  personalConnection?.updateTrade()
@@ -1020,6 +1026,7 @@ function selectPane(i) {
   updateToolbar()
   workspaceUX?.update()
   if(layoutViewMode==='tabs'&&focusedPane===null)applyGrid()
+  else if(mobileWorkspace())updateMobileNavigation()
   describe(i);quickTrade?.refresh()
 }
 
@@ -1458,34 +1465,130 @@ function syncDrawingPeers(source){
   }
  }finally{drawingSyncing=false}
 }
+// Mobile overview cards are real price previews, not simplified indicator or order-flow results.
+const mobileOrder=()=>state.layoutGeometry?.order??Array.from({length:state.layout},(_,i)=>i)
+const mobilePaneLabel=i=>(i+1)+' · '+marketDisplay(state.panes[i].coin)+' · '+periodLabel(state.panes[i])
+function updateMobilePreview(i){
+ const m=charts[i],p=state.panes[i],card=m?.mobilePreview;if(!card||!p)return
+ const data=m.chart.getDataList()?.slice(-30)??[],entry=marketEntry(p.coin),price=m.marketStats.dataset.price,change=entry.change24h
+ setText(card.querySelector('.mobile-preview-name'),mobilePaneLabel(i))
+ setText(card.querySelector('.mobile-preview-group'),p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')
+ setText(card.querySelector('.mobile-preview-price'),price&&Number.isFinite(Number(price))?statNumber.format(Number(price)):'—')
+ const pct=card.querySelector('.mobile-preview-change');setText(pct,statPct(change));pct.dataset.direction=change>0?'up':change<0?'down':'flat';pct.title=uiText('24小时涨跌')
+ const candles=previewCandles(data)
+ const svg=card.querySelector('svg'),empty=card.querySelector('.mobile-preview-empty')
+ svg.hidden=!candles.length;empty.hidden=!!candles.length
+ const signature=JSON.stringify(candles)
+ if(svg.dataset.signature!==signature){
+  svg.dataset.signature=signature
+  const ns='http://www.w3.org/2000/svg',nodes=[]
+  for(const c of candles){const line=document.createElementNS(ns,'line'),rect=document.createElementNS(ns,'rect'),color=c.up?'var(--market-up,#29a678)':'var(--market-down,#df6570)'
+   for(const [k,v] of Object.entries({x1:c.x,x2:c.x,y1:c.high,y2:c.low,stroke:color,'stroke-width':.8}))line.setAttribute(k,v)
+   for(const [k,v] of Object.entries({x:c.x-c.w/2,y:c.top,width:c.w,height:c.height,fill:color}))rect.setAttribute(k,v)
+   nodes.push(line,rect)
+  }svg.replaceChildren(...nodes)
+ }
+ card.setAttribute('aria-label',mobilePaneLabel(i)+' · '+uiText('聚焦此图'))
+}
+function createMobilePreview(i){
+ const card=document.createElement('button');card.type='button';card.className='mobile-pane-preview';card.hidden=true
+ const top=document.createElement('div');top.className='mobile-preview-top'
+ for(const [tag,cls] of [['b','mobile-preview-name'],['span','mobile-preview-group']]){const e=document.createElement(tag);e.className=cls;top.append(e)}
+ const prices=document.createElement('div');prices.className='mobile-preview-prices'
+ for(const cls of ['mobile-preview-price','mobile-preview-change']){const e=document.createElement('span');e.className=cls;prices.append(e)}
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 160 60');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true')
+ const empty=document.createElement('span');empty.className='mobile-preview-empty';empty.textContent=uiText('尚未加载行情。')
+ card.append(top,prices,svg,empty);card.onclick=e=>{e.stopPropagation();toggleFocus(i)}
+ return card
+}
+function openMobilePanePicker(){
+ const d=document.createElement('dialog');d.className='mobile-pane-picker'
+ const head=document.createElement('h2');head.textContent=uiText('切换图表')
+ const list=document.createElement('div')
+ for(const i of mobileOrder()){
+  const b=document.createElement('button');b.type='button';b.textContent=mobilePaneLabel(i)+' · '+(state.panes[i].syncGroup==='none'?uiText('独立'):state.panes[i].syncGroup??'A');b.setAttribute('aria-current',String(i===active))
+  b.onclick=()=>{d.close();if(focusedPane!==null){focusedPane=i;selectPane(i);applyGrid()}else if(layoutViewMode==='tabs'){selectPane(i)}else if(layoutViewMode==='scroll'){selectPane(i);charts[i].el.scrollIntoView({block:'nearest'})}else toggleFocus(i)}
+  list.append(b)
+ }
+ const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭');close.onclick=()=>d.close()
+ d.append(head,list,close);d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+}
+function openMobileLayoutPicker(){
+ const d=document.createElement('dialog');d.className='mobile-layout-picker'
+ const head=document.createElement('h2');head.textContent=uiText('布局设计')
+ const grid=document.createElement('div');grid.className='mobile-layout-options'
+ let selected=state.layout
+ const mode=document.createElement('select');mode.setAttribute('aria-label',uiText('显示方式'))
+ for(const [v,l] of [['auto','自动适应'],['fit','同屏概览'],['scroll','滚动大图'],['tabs','标签切换'],['custom','自定义布局']])mode.add(new Option(uiText(l),v))
+ mode.value=mobileView
+ const draw=()=>{grid.replaceChildren();for(const n of layouts){const b=document.createElement('button');b.type='button';b.dataset.count=String(n);b.setAttribute('aria-pressed',String(n===selected));const mini=document.createElement('span');mini.className='mobile-layout-mini';const g=mobileLayout(n,'fit',innerWidth>innerHeight);mini.style.gridTemplateColumns='repeat('+ (n===1?1:g.columns)+',1fr)';mini.style.gridTemplateRows='repeat('+ (n===1?1:g.rows)+',1fr)';for(let j=0;j<n;j++){const cell=document.createElement('i');if(g.main&&j===0)cell.style.gridColumn='1 / -1';mini.append(cell)}b.append(mini,document.createTextNode(String(n)));b.onclick=()=>{selected=n;draw()};grid.append(b)}}
+ draw()
+ const apply=document.createElement('button');apply.type='button';apply.textContent=uiText('确认');apply.className='primary';apply.onclick=()=>{saveMobileView(mode.value);d.close();if(state.layout!==selected){$('layout').value=selected;$('layout').dispatchEvent(new Event('change'))}else{focusedPane=null;applyGrid()}}
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent=uiText('取消');cancel.onclick=()=>d.close()
+ const label=document.createElement('label');label.append(uiText('显示方式')+' ',mode)
+ const actions=document.createElement('div');actions.className='dialogActions';actions.append(cancel,apply);d.append(head,grid,label,actions);d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+}
+function updateMobileNavigation(){
+ const nav=$('mobile-multi-nav');if(!nav)return
+ const mobile=mobileWorkspace(),multi=state.layout>1,focused=focusedPane!==null&&multi,order=mobileOrder(),slot=order.indexOf(active)
+ $('mobile-layout-entry').textContent='▦ '+state.layout
+ $('mobile-layout-entry').setAttribute('aria-label',uiText('布局')+' · '+state.layout)
+ nav.hidden=!mobile||!multi
+ $('mobile-multi-back').hidden=!focused
+ $('mobile-multi-position').textContent=(slot+1)+' / '+state.layout
+ $('mobile-multi-current').textContent=mobilePaneLabel(active)+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')
+ $('mobile-multi-current').title=$('mobile-multi-current').textContent
+ $('mobile-multi-prev').disabled=slot<=0;$('mobile-multi-next').disabled=slot>=order.length-1
+}
+function mobileStep(delta){
+ const order=mobileOrder(),i=order[order.indexOf(active)+delta];if(i===undefined)return
+ if(focusedPane!==null){focusedPane=i;selectPane(i);applyGrid()}
+ else if(layoutViewMode==='scroll'){selectPane(i);charts[i].el.scrollIntoView({block:'start',behavior:'smooth'})}
+ else if(layoutViewMode==='tabs')selectPane(i)
+ else toggleFocus(i)
+}
+$('mobile-layout-entry').onclick=openMobileLayoutPicker
+$('mobile-multi-position').onclick=openMobilePanePicker
+$('mobile-multi-prev').onclick=()=>mobileStep(-1)
+$('mobile-multi-next').onclick=()=>mobileStep(1)
+$('mobile-multi-tools').onclick=()=>$('mobile-more').click()
+$('mobile-multi-back').onclick=()=>{if(focusedPane!==null)toggleFocus(focusedPane)}
 // Geometry and temporary focus do not recreate charts, feeds, overlays or replay state.
 function applyGrid(){
  const root=$('charts'),count=state.layout,geometry=state.layoutGeometry??defaultGeometry(count)
  root.querySelectorAll('.grid-splitter').forEach(el=>el.remove())
  const focused=focusedPane!==null&&count>1
- const view=geometry.view??'auto',small=document.body.classList.contains('mobile-workspace')||innerWidth<=760
+ const mobile=mobileWorkspace(),small=mobile||innerWidth<=760,phone=mobileLayout(count,mobileView,innerWidth>innerHeight),view=mobile?mobileView:geometry.view??'auto'
+ const overview=mobile&&!focused&&phone.overview,custom=mobile&&view==='custom'
+ document.body.classList.toggle('mobile-multi-focus',mobile&&focused);root.classList.toggle('mobile-overview',overview);root.classList.toggle('mobile-overview-scroll',overview&&phone.scroll);root.classList.toggle('mobile-overview-main',overview&&phone.main)
  const crowded=root.clientWidth/geometry.columns.length<275||root.clientHeight/geometry.rows.length<235
- layoutViewMode=count===1?'fit':view==='auto'?(small?'tabs':crowded?'scroll':'fit'):view
+ layoutViewMode=mobile?(phone.view==='custom'?'fit':phone.view):count===1?'fit':view==='auto'?(small?'tabs':crowded?'scroll':'fit'):view
  const tabs=!focused&&layoutViewMode==='tabs',scroll=!focused&&layoutViewMode==='scroll'
  root.classList.toggle('focused-grid',focused||tabs);root.classList.toggle('scroll-grid',scroll);root.classList.toggle('fit-grid',!focused&&!tabs&&!scroll)
  root.dataset.count=count;root.dataset.shape=geometry.shape;root.dataset.view=layoutViewMode
- $('layout-view-control').hidden=false;$('layout-view').disabled=count<2;$('layout-view').value=count===1?'fit':view
- const strip=$('chart-tabs');strip.hidden=!tabs&&!focused;strip.replaceChildren()
+ const viewSelect=$('layout-view');if(mobile&&!viewSelect.querySelector('[value=custom]'))viewSelect.add(new Option(uiText('自定义布局'),'custom'));else if(!mobile)viewSelect.querySelector('[value=custom]')?.remove()
+ $('layout-view-control').hidden=false;viewSelect.disabled=count<2;viewSelect.value=count===1?'fit':view
+ updateMobileNavigation()
+ const strip=$('chart-tabs');const previousScroll=strip.scrollLeft;strip.hidden=mobile? !tabs:!tabs&&!focused;strip.replaceChildren()
  if(!strip.hidden)for(const i of geometry.order??Array.from({length:count},(_,i)=>i)){
-  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=(p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')+' · '+marketDisplay(p.coin)+' · '+periodLabel(p);b.title=b.textContent+' · '+CHART_TYPES[p.chart.type];b.setAttribute('aria-label',b.textContent);b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
+  const p=state.panes[i],b=document.createElement('button');b.type='button';b.dataset.paneIndex=String(i);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(i===(focused?focusedPane:active)));b.textContent=(mobile?(i+1)+' · ':'')+(p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')+' · '+marketDisplay(p.coin)+' · '+periodLabel(p);b.title=b.textContent+' · '+CHART_TYPES[p.chart.type];b.setAttribute('aria-label',b.textContent);b.onclick=()=>{if(focused){focusedPane=i;selectPane(i);applyGrid()}else selectPane(i)};strip.append(b);if(!focused)installTabReorder(b,strip,target=>movePane(i,target))
  }
+ if(mobile&&tabs){strip.scrollLeft=previousScroll;const selected=strip.querySelector('[aria-selected=true]');if(selected){const a=selected.getBoundingClientRect(),b=strip.getBoundingClientRect();if(a.left<b.left||a.right>b.right)selected.scrollIntoView({block:'nearest',inline:'nearest'})}}
 
  $('focus-restore').hidden=false;$('focus-restore').disabled=!focused;$('latest-all').hidden=false;$('latest-all').disabled=count<2
  for(const [i,m] of charts.entries()){
   m.el.hidden=focused?i!==focusedPane:tabs?i!==active:false
+  m.mobilePreview.hidden=!overview;if(overview)updateMobilePreview(i)
+  m.el.classList.toggle('mobile-preview-pane',overview);m.el.classList.toggle('mobile-scroll-pane',mobile&&scroll)
   syncMobileChartLegend(m)
   m.resizeHandle.hidden=!scroll;m.el.style.width='';m.el.style.height=''
   const slot=geometry.order?.indexOf(i)??i,pos=panePlacement(count,geometry.shape,slot);m.el.style.order=slot
-  m.el.style.gridColumn=focused||tabs?'1':pos.column;m.el.style.gridRow=focused||tabs?'1':pos.row;m.el.style.setProperty('--touch-pane-column',String(pos.column));m.el.style.setProperty('--touch-pane-row',String(pos.row))
+  const col=overview?(phone.main&&slot===0?'1 / -1':phone.main?slot:slot%phone.columns+1):focused||tabs?'1':pos.column,row=overview?(phone.main?(slot===0?1:2):Math.floor(slot/phone.columns)+1):focused||tabs?'1':pos.row
+  m.el.style.gridColumn=col;m.el.style.gridRow=row;m.el.style.setProperty('--touch-pane-column',String(col));m.el.style.setProperty('--touch-pane-row',String(row))
   const label=focused&&i===focusedPane?uiText('恢复多图'):uiText('聚焦此图')
   m.focusControl.title=label;m.focusControl.setAttribute('aria-label',label);m.focusControl.textContent=focused&&i===focusedPane?'⊞':'⛶';m.focusControl.hidden=false;m.focusControl.disabled=count<2;m.reorderControl.disabled=count<2||focused
  }
- const place=()=>{root.style.gridTemplateColumns=(focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
+ const place=()=>{root.style.gridTemplateColumns=(overview?Array(phone.columns).fill(1):focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=overview?(phone.scroll?'repeat('+phone.rows+',minmax(140px,1fr))':phone.main?'minmax(0,1.5fr) minmax(0,1fr)':'repeat('+phone.rows+',minmax(0,1fr))'):(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
   root.style.setProperty('--touch-grid-columns',root.style.gridTemplateColumns);root.style.setProperty('--touch-grid-rows',root.style.gridTemplateRows)
   if(scroll){const c=small?1:Math.max(1,Math.min(geometry.columns.length,Math.floor(root.clientWidth/360))),available=Math.max(1,root.clientWidth-14)
    root.style.gridTemplateColumns='';root.style.gridTemplateRows='';root.style.gridAutoRows=''
@@ -1499,7 +1602,7 @@ function applyGrid(){
    el.setAttribute('aria-valuenow',String(Math.round(ratio*100)))
   }
  }
- if(!focused&&!tabs&&!scroll)for(const axis of ['columns','rows'])for(let i=0;i<geometry[axis].length-1;i++){
+ if(!overview&&!focused&&!tabs&&!scroll)for(const axis of ['columns','rows'])for(let i=0;i<geometry[axis].length-1;i++){
   const el=document.createElement('div');el.className='grid-splitter '+(axis==='columns'?'split-column':'split-row');el.dataset.axis=axis;el.dataset.index=i;el.tabIndex=0;el.setAttribute('role','separator');el.setAttribute('aria-orientation',axis==='columns'?'vertical':'horizontal');el.setAttribute('aria-label',uiText('调整图表大小'));el.setAttribute('aria-valuemin','8');el.setAttribute('aria-valuemax','92')
   let drag=null
   const apply=weights=>{geometry[axis]=weights;state.layoutGeometry=geometry;place()}
@@ -1511,7 +1614,7 @@ function applyGrid(){
  }
  place()
 }
-$('layout-view').onchange=e=>{state.layoutGeometry={...(state.layoutGeometry??defaultGeometry(state.layout)),view:e.target.value};focusedPane=null;applyGrid();persist()}
+$('layout-view').onchange=e=>{if(mobileWorkspace()){saveMobileView(e.target.value);focusedPane=null;applyGrid();return}state.layoutGeometry={...(state.layoutGeometry??defaultGeometry(state.layout)),view:e.target.value};focusedPane=null;applyGrid();persist()}
 function updateWatchToggle(){const b=$('watch-toggle');b.title=uiText(watchCollapsed?'展开自选栏':'收起自选栏');b.setAttribute('aria-label',b.title);b.textContent=watchCollapsed?'⇤':'⇥';b.setAttribute('aria-pressed',String(watchCollapsed))}
 $('watch-toggle').onclick=()=>{watchCollapsed=!watchCollapsed;document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle();try{localStorage.setItem('charts.watch.collapsed',watchCollapsed?'1':'0')}catch{};applyGrid()}
 document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle()
@@ -1527,7 +1630,11 @@ function movePane(i,target){
 function makePrimary(i){const order=state.layoutGeometry?.order;movePane(i,order?.[0]??0)}
 function toggleFocus(i){
  if(state.layout<2)return
- focusedPane=focusedPane===i?null:i;selectPane(i);applyGrid();requestAnimationFrame(()=>charts.forEach(m=>{if(!m.el.hidden)m.chart.resize()}))
+ const mobile=mobileWorkspace(),wasFocused=focusedPane!==null
+ if(mobile&&!wasFocused)mobileRestoreScroll=$('charts').scrollTop
+ focusedPane=focusedPane===i?null:i;selectPane(i);applyGrid()
+ if(mobile&&wasFocused&&focusedPane===null)$('charts').scrollTop=mobileRestoreScroll
+ requestAnimationFrame(()=>charts.forEach(m=>{if(!m.el.hidden)m.chart.resize()}))
 }
 $('focus-restore').onclick=()=>{if(focusedPane!==null)toggleFocus(focusedPane)}
 $('latest-all').onclick=()=>{
@@ -1614,6 +1721,7 @@ function render(historyTargets=null) {
     title.title=uiText('选择市场');title.tabIndex=0;title.setAttribute('role','button');title.onclick=e=>{e.stopPropagation();selectPane(i);$('symbol-search').click()};title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();title.click()}}
     const compareButton=document.createElement('button');compareButton.type='button';compareButton.className='pane-compare-add';compareButton.textContent='+';compareButton.title=uiText('添加比较币种');compareButton.setAttribute('aria-label',compareButton.title);compareButton.disabled=isObserved(pane.chart)||pane.chart.type==='heikin';compareButton.onclick=e=>{e.stopPropagation();selectPane(i);openComparisonPicker(i)}
     head.append(title,compareButton)
+    const scrollGrip=document.createElement('span');scrollGrip.className='mobile-scroll-grip';scrollGrip.textContent='↕';scrollGrip.title=uiText('滚动大图');head.prepend(scrollGrip)
     const handle=document.createElement('button');handle.type='button';handle.className='pane-reorder';handle.textContent='⋮⋮';handle.disabled=count<2;handle.title=uiText('拖动交换图表位置');handle.setAttribute('aria-label',handle.title)
     head.prepend(handle)
     const periodControl=document.createElement('select');periodControl.className='pane-period';periodControl.title=uiText('周期');periodControl.setAttribute('aria-label',periodControl.title)
@@ -1673,7 +1781,8 @@ function render(historyTargets=null) {
     if(observed){pane.eventDrawings??={};records=pane.eventDrawings[observedKey(market(pane.coin).id,pane.chart)]??=[]}
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
-    const mounted = { el, canvas, chart, observer, drawings, title, status, marketStats, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
+    const mobilePreview=createMobilePreview(i);el.append(mobilePreview)
+    const mounted = { mobilePreview, el, canvas, chart, observer, drawings, title, status, marketStats, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     charts.push(mounted)
     if(!observed){
      installVerticalPan(chart,{allowed:()=>!mounted.mobileReading&&!mounted.cancelFreeDraw&&!drawings.hasDraft(),onChange:()=>{refreshCursor();scheduleWalletMarkers(mounted);scheduleComparisonRefresh(mounted)}})
@@ -2395,7 +2504,8 @@ $('compare-market').onclick=()=>openComparisonPicker(active)
 function setPaneGroup(i,value){
  state.panes[i].syncGroup=value;charts[i].groupControl.value=value;charts[i].groupControl.dataset.syncGroup=value;updateToolbar();persist();refreshCursor()
  charts[i].el.querySelector('.pane-group-badge').textContent=value==='none'?uiText('独立'):value
- const tab=$('chart-tabs').querySelector('[data-pane-index="'+i+'"]');if(tab){tab.textContent=(value==='none'?uiText('独立'):value)+' · '+marketDisplay(state.panes[i].coin)+' · '+periodLabel(state.panes[i]);tab.setAttribute('aria-label',tab.textContent);tab.title=tab.textContent+' · '+CHART_TYPES[state.panes[i].chart.type]}
+ if(mobileWorkspace()){updateMobileNavigation();if($('charts').classList.contains('mobile-overview'))updateMobilePreview(i)}
+ const tab=$('chart-tabs').querySelector('[data-pane-index="'+i+'"]');if(tab){tab.textContent=(mobileWorkspace()?(i+1)+' · ':'')+(value==='none'?uiText('独立'):value)+' · '+marketDisplay(state.panes[i].coin)+' · '+periodLabel(state.panes[i]);tab.setAttribute('aria-label',tab.textContent);tab.title=tab.textContent+' · '+CHART_TYPES[state.panes[i].chart.type]}
  notice(value==='none'?uiText('当前图独立：不参与联动'):uiText('当前图联动组 ')+value+uiText('：仅组内应用已启用的联动选项'))
 }
 $('sync-group').onchange=event=>setPaneGroup(active,event.target.value)
@@ -3648,7 +3758,7 @@ function initMobileWorkspace(){
   [document.querySelector('.chart-type-tools'),body],[document.querySelector('.indicator-tools'),body],
   [$('save'),body],[$('chart-fullscreen'),body],[$('layout-designer'),body],[document.querySelector('.chart-secondary'),body],
   [$('color-tone'),body],[$('color-palette'),body],[document.querySelector('.nav-menu'),body],
-  [$('undo-draw'),body],[$('redo-draw'),body],[$('clearDraw'),body],[$('mobile-watch'),dock],[$('personal-trades-status'),body],[$('pm-related'),body],[$('layout-view-control'),$('mobile-layout-controls')],[$('focus-restore'),$('mobile-layout-controls')],[workspaceNav,mobileNav.querySelector('.menu-content')]
+  [$('undo-draw'),body],[$('redo-draw'),body],[$('clearDraw'),body],[$('mobile-watch'),dock],[$('personal-trades-status'),body],[$('pm-related'),body],[$('layout-view-control'),$('mobile-multi-nav')],[$('focus-restore'),$('mobile-layout-controls')],[workspaceNav,mobileNav.querySelector('.menu-content')]
  ].map(([el,target])=>{const anchor=document.createComment('desktop position');el.before(anchor);return {el,target,anchor}})
  const updateMobileNav=()=>{const selected=workspaceNav.querySelector('[role=tab][aria-selected=true]');if(selected){$('mobile-workspace-label').textContent=selected.textContent;mobileNav.querySelector('summary').setAttribute('aria-label',uiText('工作区')+' · '+selected.textContent)}}
  new MutationObserver(updateMobileNav).observe(workspaceNav,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
@@ -3664,7 +3774,7 @@ function initMobileWorkspace(){
  $('mobile-draw').onclick=()=>workspaceUX.open('drawing')
  $('mobile-indicator-picker').onclick=()=>{close();openIndicatorCenter()}
  body.addEventListener('click',e=>{const destination=e.target.closest('[data-mobile-destination]')?.dataset.mobileDestination;if(destination){close();if(destination==='pine')$('pine-workspace').click();if(destination==='replay')$('tab-replay').click();if(destination==='settings')$('chart-settings').click();return}if(e.target.closest('button,a')&&!e.target.closest('.mobile-chart-actions'))close()})
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&mobileWorkspace()&&focusedPane!==null&&!$('dialog').open&&!$('ux-picker').open)toggleFocus(focusedPane);else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
  const watch=document.querySelector('.watch')
  watch.addEventListener('click',e=>{if(e.target.closest('.watch-symbol')){watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}})
  const header=document.querySelector('body>header'),nav=document.querySelector('body>nav.toolbar'),primary=document.querySelector('.chart-toolbar'),secondary=document.querySelector('.chart-secondary'),extra=$('desktop-extra-tools'),desktopTools=$('desktop-more-tools'),appearance=$('desktop-appearance'),navMenu=document.querySelector('.nav-menu')
@@ -3717,7 +3827,7 @@ function initMobileWorkspace(){
   document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false})
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}})
  }
- const sync=()=>{const mobile=mq.matches;quickTrade?.closeMobile?.();restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)(landscape.matches&&target.id==='mobile-layout-controls'?body:target).append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),$('mobile-hub'))}if(!mobile){applyDesktop();watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
+ const sync=()=>{const mobile=mq.matches;quickTrade?.closeMobile?.();restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)target.append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),$('mobile-hub'))}if(!mobile){applyDesktop();watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
  mq.addEventListener('change',sync);landscape.addEventListener('change',sync);wide.addEventListener('change',sync);sync()
  new MutationObserver(updateMobileDraft).observe($('workspace-hint'),{childList:true,characterData:true,subtree:true})
 }
