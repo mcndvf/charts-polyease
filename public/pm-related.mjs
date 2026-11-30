@@ -1,5 +1,5 @@
 // Chart coin -> one live related prediction market on PolyEase. Shows nothing when there is no match.
-export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,interval=1500}){
+export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,interval=1500,startDelay=0}){
  if(!el)return {update(){}}
  const cache=new Map();let coin=null,dismissed=false,seq=0,timer=null,paused=false
  const link=document.createElement('a'),close=document.createElement('button')
@@ -26,6 +26,6 @@ export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,inte
   const go=document.createElement('span');go.className='pm-related-go';go.textContent=t('在 PolyEase 交易 →')
   link.append(tag,q,go);el.hidden=false;track('pm_market_shown')
  }
- const start=()=>{timer=setInterval(()=>void update(),interval);void update()};start()
- return {update,pause(){paused=true;++seq;clearInterval(timer);timer=null},resume(){if(!paused)return;paused=false;coin=null;start()}}
+ let startupTimer=null;const start=()=>{timer=setInterval(()=>void update(),interval);void update()};if(startDelay)startupTimer=setTimeout(start,startDelay);else start()
+ return {update,pause(){paused=true;++seq;clearTimeout(startupTimer);clearInterval(timer);timer=null},resume(){if(!paused)return;paused=false;coin=null;start()}}
 }

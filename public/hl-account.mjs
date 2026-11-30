@@ -1,4 +1,5 @@
 import {DIRECT_INFO,infoFetch,marketFetch,historyRetryDelay} from './market-transport.mjs'
+import {inBatches} from './startup-reads.mjs'
 import {walletAccounts} from './wallet-fills.mjs'
 import {perpDexOf} from './hl-exchange.mjs'
 import {browserWalletEvents} from './wallet-event-ws.mjs'
@@ -121,7 +122,7 @@ export function positionWatchStatus(snapshot,count){
  const pending=snapshot.discoveryPending||snapshot.positionReady<snapshot.accounts
  return {count:count||!error&&!pending?String(count):'—',message:snapshot.positionErrors?'部分账户读取失败，稍后重试':snapshot.catalogError?'账户范围读取失败，稍后重试':pending?'同步中…':count?'':'当前无持仓'}
 }
-export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
+export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,cooldownUntil=0,version=0
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map()
@@ -149,7 +150,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
   return raw
  }
- const fresh=a=>({...a,summary:null,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const saveVenueSummary=(a,dex,state)=>{
   const {accountValue,notional,marginUsed,withdrawable}=state
   const summary={accountValue,notional,marginUsed,withdrawable}
@@ -176,7 +177,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
      saveVenueSummary(a,dex,state)
     }
-    if(current){a.streamPerpAt=t;a.positionAt=t;a.positionError=false}
+    if(current){a.streamDexes=[...byDex.keys()];a.streamPerpAt=t;a.positionAt=t;a.positionError=false}
    }else if(channel==='spotState'){
     Object.assign(a,normalizeSpotAccount(data.spotState));a.spotVersion++;a.streamSpotAt=t;a.spotAt=t;a.spotError=false
    }else if(channel==='openOrders'){
@@ -191,6 +192,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   }catch{/* Invalid/incomplete stream data cannot replace a valid REST state. */}
  }
  const streamFresh=(a,channel,at)=>at&&now()-at<=pollMs&&events?.healthy(a.address,channel,pollMs)
+ const completeStream=a=>!!dexCatalogAt&&!dexCatalogError&&a.positionAt&&!a.positionError&&['',...dexes].every(d=>a.streamDexes.includes(d))&&streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)
  const stateDue=a=>!a.lastRest||a.force||now()-a.lastRest>=(streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)?Math.max(60000,pollMs):pollMs)
  const spotDue=a=>!a.spotRestAt||now()-a.spotRestAt>=(streamFresh(a,'spotState',a.streamSpotAt)?Math.max(60000,pollMs):pollMs)
  async function refreshPositions(a,signal,gen){
@@ -207,8 +209,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(gen!==epoch)return false
   apply('',raw,normalizePerpState(a,raw,''));publish()
   const errors=[]
-  for(let i=0;i<dexes.length;i+=4){
-   const batch=dexes.slice(i,i+4)
+  for(let i=0;i<dexes.length;i+=2){
+   if(!a.lastRest&&!forced&&completeStream(a)){a.lastRest=now();updateState(a);publish();return true}
+   const batch=dexes.slice(i,i+2)
    const result=await Promise.allSettled(batch.map(async dex=>{const raw=await query({type:'clearinghouseState',user:a.address,dex},2,signal);return {raw,state:normalizePerpState(a,raw,dex)}}))
    if(gen!==epoch)return false
    let deferred=null
@@ -322,7 +325,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   try{
    if(now()>=catalogRetryAt&&(!catalogAt||now()-catalogAt>=discoveryMs)){
     try{
-     const found=walletAccounts(master,await query({type:'subAccounts',user:master},20,signal));if(gen!==epoch)return
+     const owner=master,found=await discoverAccounts(owner,async()=>walletAccounts(owner,await query({type:'subAccounts',user:owner},20,signal)));if(gen!==epoch)return
      const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?{...prior,...a}:fresh(a))}
      accounts=next;events?.setAddresses([...accounts.keys()]);catalogAt=now();catalogError=false;catalogRetryAt=0;publish()
     }catch(e){if(gen!==epoch)return;
@@ -340,7 +343,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      const priorDexes=dexes
      dexes=[...new Set(raw.slice(1).map(x=>x?.name).filter(x=>typeof x==='string'&&/^[A-Za-z0-9_-]+$/.test(x)&&x!=='spot'))]
      dexCatalogAt=now();dexCatalogError=false;dexRetryAt=0
-     if(dexes.some(d=>!priorDexes.includes(d)))for(const a of accounts.values()){a.positionAt=0;a.streamPerpAt=0;a.lastRest=0;updateState(a)}
+     if(dexes.some(d=>!priorDexes.includes(d)))for(const a of accounts.values()){if(!['',...dexes].every(d=>a.streamDexes.includes(d))){a.positionAt=0;a.streamPerpAt=0;a.lastRest=0;updateState(a)}}
      publish()
     }catch(e){if(gen!==epoch)return
      dexRetryAt=now()+Math.max(50,e.retryMs??(e.message==='budget_wait'?5000:pollMs))
@@ -348,30 +351,37 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     }
    }
    const due=[...accounts.values()].sort((x,y)=>x.positionAt-y.positionAt)
-   for(const a of due){
+   // A validated complete, fresh stream can satisfy the initial read. Keep
+   // periodic REST reconciliation and immediate forced reads after trades.
+   await inBatches(due,2,async a=>{
     if(gen!==epoch)return
-    if(!stateDue(a)||now()<a.retry)continue
-    try{if(!await refreshPositions(a,signal,gen))return;a.retry=0}
+    if(!a.lastRest&&!a.force&&completeStream(a))a.lastRest=now()
+    if(!stateDue(a)||now()<a.retry)return
+    try{if(await refreshPositions(a,signal,gen))a.retry=0}
     catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
      if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)){a.positionError=true;updateState(a)}
      a.retry=now()+pollMs;publish();if(e.message==='rate_limited')throw e}
-   }
-   for(const a of due){
+   })
+   await inBatches(due,2,async a=>{
     if(gen!==epoch)return
-    if(spotDue(a)){
-     try{if(!await refreshSpot(a,signal,gen))return}
-     catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
-      if(!streamFresh(a,'spotState',a.streamSpotAt)){a.spotError=true;updateState(a)}
-      a.spotRestAt=now();publish();if(e.message==='rate_limited')throw e}
-    }
-   }
-   for(const a of due){if(gen!==epoch)return;await refreshMode(a,signal,gen)}
-   for(const a of due){
+    if(!a.spotRestAt&&a.spotAt&&!a.spotError&&streamFresh(a,'spotState',a.streamSpotAt))a.spotRestAt=now()
+    if(!spotDue(a))return
+    try{await refreshSpot(a,signal,gen)}
+    catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
+     if(!streamFresh(a,'spotState',a.streamSpotAt)){a.spotError=true;updateState(a)}
+     a.spotRestAt=now();publish();if(e.message==='rate_limited')throw e}
+   })
+   await inBatches(due,2,async a=>{if(gen===epoch)await refreshMode(a,signal,gen)})
+   await inBatches(due,2,async a=>{
     if(gen!==epoch)return
-    try{await refreshOrders(a,signal,gen)}
+    try{await refreshOrders(a,signal,gen);if(gen===epoch)publish()}
     catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
+   })
+   // Historical funding must never delay a different account's orders.
+   for(const a of due){
+    if(gen!==epoch)return
     try{await refreshFunding(a,signal,gen)}catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))throw e}
-    publish()
+    if(gen===epoch)publish()
    }
    schedule(Math.min(pollMs,5000,catalogRetryAt>now()?catalogRetryAt-now():Infinity,dexRetryAt>now()?dexRetryAt-now():Infinity))
   }catch(e){if(gen===epoch)schedule(Math.max(50,Math.min(5000,e.retryMs??5000)))}

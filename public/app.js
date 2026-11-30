@@ -13,6 +13,7 @@ import {chartSample} from './chart-style-preview.mjs'
 import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs'
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
+import {createAccountDiscovery} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
@@ -184,7 +185,9 @@ async function loadMarketCatalog(){
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
   const {dexes,failed:discoveryFailed}=await discoverPerpDexes(()=>api({type:'perpDexs'}))
-  const sources=['',...new Set(dexes),'spot']
+  const discovered=['',...new Set(dexes),'spot']
+  const initial=[...new Set([marketSource(state.panes[active].coin),...state.panes.slice(0,state.layout).map(p=>marketSource(p.coin))])].filter(d=>discovered.includes(d))
+  const sources=[...initial,...discovered.filter(d=>!initial.includes(d))]
   // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
   const fetchVenue=async dex=>{
    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
@@ -238,7 +241,15 @@ let lastObjectContext=null
 let touchObjectProbe=null
 let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null
 const fillArchive=createFillArchive()
-const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
+const accountDiscovery=createAccountDiscovery()
+const discoverAccounts=(owner,read)=>accountDiscovery.read(owner,read)
+let accountPaintFrame=0,paintedAccountMaster=null,accountStartedAt=0,accountCapacityTimer=null
+function paintAccountState(){
+ accountPaintFrame=0;paintedAccountMaster=accountFeed.master
+ for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}
+ renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()
+}
+const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,startDelay:1000,deferHistory:()=>{const s=accountFeed.status();return s.discoveryPending||s.positionReady<s.accounts},onChange:()=>{
  if(!walletFillFeed.active&&fillDialogOwner){$('dialog').close('cancel');fillDialogOwner=null;$('dialogBody').replaceChildren()}
  for(const m of charts){scheduleWalletMarkers(m);if(!walletFillFeed.active)m.walletMarkers?.replaceChildren()}
  if(charts[active])describe(active)
@@ -246,7 +257,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,onChange:()=>{
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({fundingStart:address=>walletFillFeed.oldestFill(address),onChange:()=>{if(restoringAccount&&accountFeed.status().ready>0&&accountFeed.status().ready===accountFeed.status().accounts&&!accountFeed.status().discoveryPending&&!accountFeed.status().catalogError&&accountFeed.accounts().every(a=>a.ordersAt&&!a.ordersError&&!a.ordersIncomplete?.length)){restoringAccount=false;notice(uiText("账户已恢复同步"))}for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()}})
+const accountFeed=createAccountFeed({discoverAccounts,fundingStart:address=>walletFillFeed.oldestFill(address),onChange:()=>{if(restoringAccount&&accountFeed.status().ready>0&&accountFeed.status().ready===accountFeed.status().accounts&&!accountFeed.status().discoveryPending&&!accountFeed.status().catalogError&&accountFeed.accounts().every(a=>a.ordersAt&&!a.ordersError&&!a.ordersIncomplete?.length)){restoringAccount=false;notice(uiText("账户已恢复同步"))}if(!accountFeed.active||paintedAccountMaster!==accountFeed.master){cancelAnimationFrame(accountPaintFrame);paintAccountState()}else if(!accountPaintFrame)accountPaintFrame=requestAnimationFrame(paintAccountState)}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -2310,7 +2321,7 @@ async function connect() {
     for (const item of meta.universe ?? []) {
       if (!item.isDelisted && typeof item.name === 'string') known.add(item.name)
     }
-    setSelect();void loadMarketCatalog();deepLinkAfterMeta()
+    setSelect();setTimeout(()=>{if(session===connection&&connected&&!pageSleeping())void loadMarketCatalog()},1500);deepLinkAfterMeta()
   } catch (error) {
     if (session === connection) notice(uiFormat`标的列表获取失败：${error.message}`, true)
   }
@@ -3864,7 +3875,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),onSession:address=>{sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){walletFillFeed.setWallet(address);accountFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),onSession:address=>{if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null,deepLinkInFlight=false
 function deepLinkBarUpdate(){
@@ -3933,7 +3944,7 @@ const accountHub=mountAccountHub({
  api:(body,bypass,priority)=>api(body,bypass,priority),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
- previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;walletFillFeed.setWallet(a);accountFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()},
+ previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;if(accountFeed.master!==a?.toLowerCase())accountDiscovery.reset();accountFeed.setWallet(a);walletFillFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()},
  previewState:()=>previewAddr,
  archive:{enabled:()=>archiveEnabled(),set:on=>setArchiveEnabled(on),clear:()=>fillArchive.clear()},
  track:name=>{try{recordGrowth?.(name)}catch{}}
@@ -3946,9 +3957,10 @@ function mountQuickTrade(m,i){
 }
  quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:coin=>!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
+ capacityEligible:(index,root)=>{const pane=charts[index];if(!pane||pane.el.hidden||!pane.mobilePreview?.hidden)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return root.classList.contains('mobile-trade-open')||index===active&&(ready||Date.now()-accountStartedAt>=2500)||!mobileWorkspace()&&ready},
  capacity:(address,coin,slip)=>accountHub.capacity(address,coin,slip),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:p=>accountHub.prepare('tpsl',p,{quick:true}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)
-const idleRelated=mountRelatedMarket({el:$('pm-related'),getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
+const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:1800,getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
 document.addEventListener('pointerdown',e=>{if(document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open'))quickTrade.closeMobile()})
@@ -3959,12 +3971,15 @@ $('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active]
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
 if(!marketDisconnected&&!pageSleeping())void ensureMarketConnection()
 loadLocalMarkets().then(()=>{for(const [i,m] of charts.entries()){refreshComparisons(m,state.panes[i]);describe(i)}}).catch(()=>{})
-const idleResearch=initResearch({
+let idleResearch=null
+function ensureResearch(){return idleResearch??=initResearch({
   activeSpec: () => ({ coin: state.panes[active].coin, period: state.panes[active].period }),
   getFeed, watch: () => [...state.watch], isConnected: () => connected, getHistory,
   resizeCharts: () => charts.forEach(mounted => mounted.chart.resize()),
   theme: () => nativePaletteStyles(palette()),
-})
+})}
+for(const id of ['tab-research','tab-replay'])$(id).addEventListener('click',ensureResearch,{capture:true,once:true})
+for(const id of ['tab-chart','tab-research','tab-replay'])$(id).addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))ensureResearch()},{capture:true})
 
 // Pass the chart market identity to the self-hosted reminder authoring page.
 document.getElementById("alert-link")?.addEventListener("click", event => {
@@ -3988,10 +4003,13 @@ void openScannerMarket()
 
 if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
-const idleScanner=mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
+let idleScanner=null
+function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}
-},addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})
+},addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})}
+const scannerHost=$('v3-workspace-panel');if(scannerHost.open)ensureScanner();else scannerHost.querySelector('summary').addEventListener('click',ensureScanner,{capture:true,once:true})
+scannerHost.addEventListener('toggle',()=>{if(scannerHost.open&&!idleScanner){const panel=ensureScanner();void panel.refresh()}})
 
 idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!personalConnection?.busy&&accountHub.canIdle(),
  onPause(){
@@ -4000,7 +4018,7 @@ idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!perso
   if(connected)void connect();else{++connection;clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)}
   for(const feed of feeds.values())if(feed.rows.length)feed.resumeFrom=feed.rows.at(-1).timestamp
   accountFeed.pause();walletFillFeed.pause()
-  quickTrade.reset();document.getElementById("account-hub")?.close();idleRelated.pause();idleScanner.pause();idleResearch.pause()
+  quickTrade.reset();document.getElementById("account-hub")?.close();idleRelated.pause();idleScanner?.pause();idleResearch?.pause()
   clearTimeout(tradeRenderTimer);tradeRenderTimer=null
   pineQueue.clear()
   for(const m of charts){clearTimeout(m.historyRetryTimer);clearTimeout(m.comparisonTimer);m.comparisonTimer=null;stopReplay(m);for(const session of m.pineLive?.values()??[])session.retained?.close('Workspace sleeping');m.pineJobs?.clear();m.pineRuns?.clear()}
@@ -4008,7 +4026,7 @@ idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!perso
  },
  onResume(){
   restoringAccount=!!(sessionAddress&&!previewAddr)
-  accountFeed.resume();walletFillFeed.resume()
+  accountDiscovery.reset();accountFeed.resume();walletFillFeed.resume()
   quickTrade.reset();idleRelated.resume()
   if(resumeMarket)void (marketConnectJob??Promise.resolve()).then(()=>ensureMarketConnection())
   if(restoringAccount)notice(uiText('正在恢复账户同步…'))

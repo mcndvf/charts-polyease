@@ -6,7 +6,7 @@ const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractio
 const qty=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumSignificantDigits:8}):'—'
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function button(cls,text,fn){const e=el('button',cls,text);e.type='button';e.onclick=fn;return e}
-export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,execute,editLeverage,managePosition,activate,notify,busy,storage=localStorage}){
+export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,capacityEligible=()=>true,execute,editLeverage,managePosition,activate,notify,busy,storage=localStorage}){
  let wallet=null,preferences={},armed=false,running=false,views=new Map(),caps=new Map(),triggers=new Map(),receipts=new Map(),autoAccounts=new Map(),revision=0
  const validNumber=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
  function load(){
@@ -59,6 +59,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const {coin,root,account,amount,sell,buy,limit,settings,position,reduce,add,close,frac,mode,leverage,margin}=v
   root.hidden=!wallet||preview()||!marketSupported(coin)
   if(root.hidden)return
+  fetch=fetch&&capacityEligible(v.index,root)
   const list=accounts(),working=running||busy();let a=selected(coin),cap=a&&capFor(a,coin,pref(coin))
   const chosen=chooseAccount(coin,list,a,pref(coin),cap,fetch,working)
   if(chosen){a=chosen;cap=capFor(a,coin,pref(coin))}
@@ -178,7 +179,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>e.stopPropagation());
   const entry=el('div','quick-mobile-entry'),tradeEntry=button('quick-open-trade',t('交易')+' · '+coin,()=>openMobile()),dismiss=button('quick-mobile-close',t('关闭'),()=>closeMobile());
   const closeMobile=()=>{root.classList.remove('mobile-trade-open');if(!document.querySelector('.quick-trade.mobile-trade-open'))document.body.classList.remove('mobile-trade-sheet-open')};
-  const openMobile=()=>{activate(index);document.querySelectorAll('.quick-trade.mobile-trade-open').forEach(x=>x.classList.remove('mobile-trade-open'));root.classList.add('mobile-trade-open');document.body.classList.add('mobile-trade-sheet-open');dismiss.focus()};
+  const openMobile=()=>{activate(index);document.querySelectorAll('.quick-trade.mobile-trade-open').forEach(x=>x.classList.remove('mobile-trade-open'));root.classList.add('mobile-trade-open');document.body.classList.add('mobile-trade-sheet-open');dismiss.focus();paintAll()};
   entry.append(tradeEntry,dismiss);root.append(entry);root.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('mobile-trade-open')){e.preventDefault();closeMobile();tradeEntry.focus()}});
   root.addEventListener('click',e=>e.stopPropagation());
   const line=el('div','quick-trade-line'),account=el('select','quick-account'),amount=el('input','quick-amount');amount.type='number';amount.inputMode='decimal';amount.min='0';amount.step='any';amount.placeholder='—'
