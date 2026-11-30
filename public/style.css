@@ -1809,3 +1809,14 @@ body.mobile-workspace.mobile-landscape.mobile-multi-focus #mobile-multi-nav #mob
 /* Retain a compact trade entry for the selected chart without consuming a full-height toolbar. */
 body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-trade:not(.mobile-trade-open):not([hidden]){min-height:32px;max-height:32px;padding:1px 3px!important}
 body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-mobile-entry button{min-height:30px;font-size:11px}
+
+/* Desktop watchlist separator: mobile drawer and inline rule editor retain their own widths. */
+#watch-resize{display:none}
+@media(min-width:761px){
+ body:not(.mobile-workspace):not(.watch-collapsed) #watch-resize:not(:has(+ .watch.v3-editing)){display:block;position:relative;flex:0 0 6px;cursor:col-resize;touch-action:none;z-index:3;outline:none}
+ #watch-resize::after{content:"";position:absolute;inset:0 2px;background:var(--line)}
+ #watch-resize:hover::after,#watch-resize:focus-visible::after,#watch-resize.resizing::after{background:var(--blue);inset:0 1px}
+ body:not(.mobile-workspace) .watch:not(.v3-editing){width:clamp(190px,var(--watch-width,238px),min(560px,45vw))}
+ body:not(.mobile-workspace):not(.watch-collapsed) .chart-welcome{right:calc(clamp(190px,var(--watch-width,238px),min(560px,45vw)) + 6px)}
+ body.watch-resizing,body.watch-resizing *{cursor:col-resize!important;user-select:none!important}
+}

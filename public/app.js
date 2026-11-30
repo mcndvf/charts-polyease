@@ -1685,6 +1685,28 @@ $('layout-view').onchange=e=>{if(mobileWorkspace()){saveMobileView(e.target.valu
 function updateWatchToggle(){const b=$('watch-toggle');b.title=uiText(watchCollapsed?'展开自选栏':'收起自选栏');b.setAttribute('aria-label',b.title);b.textContent=watchCollapsed?'⇤':'⇥';b.setAttribute('aria-pressed',String(watchCollapsed))}
 $('watch-toggle').onclick=()=>{watchCollapsed=!watchCollapsed;document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle();try{localStorage.setItem('charts.watch.collapsed',watchCollapsed?'1':'0')}catch{};applyGrid()}
 document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle()
+// Keep the sidebar width local to this browser, independent of saved chart layouts.
+{
+ const handle=$('watch-resize'),sidebar=$('watch-sidebar'),key='charts.watch.width.v1'
+ const min=190,max=()=>Math.min(560,Math.floor(innerWidth*.45))
+ let drag=null
+ const actual=()=>Math.round(sidebar.getBoundingClientRect().width)
+ const clamp=value=>Math.min(max(),Math.max(min,Math.round(value)))
+ const updateAria=()=>{handle.setAttribute('aria-valuemin',String(min));handle.setAttribute('aria-valuemax',String(max()));handle.setAttribute('aria-valuenow',String(clamp(actual()||238)))}
+ const setWidth=value=>{const width=clamp(value);document.body.style.setProperty('--watch-width',width+'px');updateAria();return width}
+ const saveWidth=()=>{try{localStorage.setItem(key,String(actual()))}catch{}}
+ const refreshLayout=()=>{if(charts.length)applyGrid()}
+ try{const saved=Number(localStorage.getItem(key));if(Number.isFinite(saved)&&saved>=min&&saved<=560)document.body.style.setProperty('--watch-width',saved+'px')}catch{}
+ handle.title=uiText('调整图表大小')+' · '+uiText('自选列表');handle.setAttribute('aria-label',handle.title);handle.setAttribute('aria-controls','watch-sidebar')
+ updateAria()
+ handle.onpointerdown=e=>{if(e.button!==0||drag)return;e.preventDefault();handle.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,width:actual()};handle.classList.add('resizing');document.body.classList.add('watch-resizing')}
+ handle.onpointermove=e=>{if(drag?.id!==e.pointerId)return;setWidth(drag.width+drag.x-e.clientX);if(layoutViewMode==='scroll')refreshLayout()}
+ const done=e=>{if(drag?.id!==e.pointerId)return;drag=null;handle.classList.remove('resizing');document.body.classList.remove('watch-resizing');if(handle.getClientRects().length)saveWidth();refreshLayout()}
+ handle.onpointerup=done;handle.onpointercancel=done;handle.onlostpointercapture=done
+ handle.onkeydown=e=>{const delta={ArrowLeft:20,ArrowRight:-20}[e.key];if(!delta)return;e.preventDefault();setWidth(actual()+delta);saveWidth();refreshLayout()}
+ new ResizeObserver(updateAria).observe(sidebar)
+ addEventListener('resize',updateAria)
+}
 let layoutResizeFrame=0
 addEventListener('resize',()=>{cancelAnimationFrame(layoutResizeFrame);layoutResizeFrame=requestAnimationFrame(()=>{if(charts.length)applyGrid()})})
 function movePane(i,target){
