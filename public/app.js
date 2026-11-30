@@ -1,3 +1,5 @@
+import {contractDetails,marketPerformance,bookDetails,assetProfile,underlyingSession,externalSession} from './asset-details.mjs'
+import {assetText} from './asset-detail-locale.mjs'
 import {inspectPineDependencies,resolveLocalPineLibraries,resolvePineLibraryPacks,saveLocalPineLibrary} from './pine/dependencies.mjs'
 import {pineLiteralSymbols} from './migrate/pine.mjs'
 import {preparePineSource,prepareImportedPine,confirmPineMarkets,verifyPreparedResult,repairUsage} from './pine/import-compat.mjs'
@@ -892,11 +894,80 @@ function updatePaneMarketStats(i){
  }
  if(mobileWorkspace()&&$('charts').classList.contains('mobile-overview'))updateMobilePreview(i)
 }
+// Active-symbol details never poll additional history or all-symbol order books.
+let assetDetailCoin=null,assetDetailAt=0,assetBook=null,assetBookRequest=null,assetBookLastAt=0,assetBookError=false,assetHistory=[],assetHistoryRequest=null,assetHistoryLastAt=0,assetHistoryError=false
+const assetLabel=(zh,en,tw=zh)=>assetText(siteLocale,en)
+const assetT=key=>assetText(siteLocale,key)
+function updateAssetDetails(i,force=false){
+ if(i!==active)return
+ const pane=state.panes[i],root=$('asset-details');if(!pane||!root)return
+ const coin=pane.coin,now=Date.now(),changed=assetDetailCoin!==coin
+ if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false}
+ if(!connected||pageSleeping())assetBook=null
+ if(!changed&&!force&&now-assetDetailAt<1000)return
+ assetDetailAt=now
+ const entry=marketEntry(coin),perp=market(coin).type==='PERP',isTraditional=['stock','etf','index','commodity','forex'].includes(entry.category),quoteUnit=isBinance(coin)?entry.pair?.split('/')[1]:perp?'USD':entry.pair?.split('/')[1]
+ const fmt=n=>Number.isFinite(n)?statNumber.format(n):'—',compact=n=>Number.isFinite(n)?statCompact.format(n):'—',unit=n=>Number.isFinite(n)?compact(n)+(quoteUnit?' '+quoteUnit:''):'—'
+ const text=(tag,value,cls)=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el}
+ const row=(label,value,title)=>{const el=document.createElement('div');el.className='asset-detail-row';el.append(text('span',label),text('b',value));if(title)el.title=title;return el}
+ const heading=(value)=>text('h4',value)
+ const header=document.createElement('div');header.className='asset-detail-heading';header.append(createAssetIcon(entry,24,{label:entry.ticker}),text('b',marketDisplay(coin)))
+ const profile=assetProfile(entry),name=profile.name
+ root.setAttribute('aria-label',assetT('Symbol details'))
+ const venue=isBinance(coin)?'Binance':marketDex(coin)?marketDex(coin).toUpperCase():'Hyperliquid'
+ const identity=[header,text('small',[name,venue+' · '+assetT(perp?'Perpetuals':'Spot'),assetT(profile.kind??'Other asset')].filter(Boolean).join(' · '),'asset-detail-muted')]
+ if(isTraditional)identity.push(text('p',perp?assetT('Perpetual contract referencing the underlying; not ownership of the underlying.'):assetT('Exchange-listed spot product; not direct trading on the underlying venue.'),'asset-detail-muted'))
+ if(profile.description)identity.push(text('p',assetT(profile.description),'asset-detail-muted'))
+ if(profile.sector)identity.push(row(assetT('Sector'),assetT(profile.sector)))
+ if(profile.underlying)identity.push(row(assetT('Reference identity'),profile.underlying))
+ if(profile.fundTarget)identity.push(row(assetT('Fund tracking target'),profile.fundTarget))
+ if(profile.preIPO)identity.push(text('p',assetT('Pre-IPO reference; no confirmed listed market'),'asset-detail-muted'))
+ if(Number.isFinite(profile.leverage)){identity.push(row(assetT('Daily leverage target'),profile.leverage+'×'),text('small',assetT('Daily reset; multi-day returns can differ.'),'asset-detail-muted'))}
+ if(!profile.description&&!profile.sector&&!profile.fundTarget&&!profile.source)identity.push(text('small',assetT('Asset description unavailable'),'asset-detail-muted'))
+ const sourceLink=(url,label)=>{const link=text('a',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.className='asset-detail-muted';return link}
+ if(profile.source)identity.push(sourceLink(profile.source,assetT('Source')+' · '+new URL(profile.source).hostname))
+ const listed=catalogState.verified.has(marketSource(coin))&&marketCatalog.has(coin)
+ identity.push(row(assetT('Listing status'),assetT(listed?'Listed in venue catalog':'Not confirmed in venue catalog')))
+ const status=connected&&!pageSleeping()?(isBinance(coin)?(now-(quotes.get(coin)?.receivedAt??0)<15000?assetT('Connected'):assetT('Historical snapshot')):socket?.readyState===1&&now-(wsLastData||wsOpenedAt)<15000?assetT('Connected'):assetT('Feed offline')):assetT('Not connected')
+ identity.push(row(assetT('Market connection'),status))
+ if(isTraditional){const session=underlyingSession(entry,now);identity.push(row(assetT('Underlying market session'),assetT(session.status)+(session.venue?' · '+session.venue:'')))
+  if(session.close)identity.push(row(assetT('Regular close'),new Date(session.close).toLocaleString(siteLocale,{timeZoneName:'short'})))
+  else if(session.nextOpen)identity.push(row(assetT('Next regular open'),new Date(session.nextOpen).toLocaleString(siteLocale,{timeZoneName:'short'})))
+  if(session.source)identity.push(sourceLink(session.source,assetT('Source')+' · '+new URL(session.source).hostname),text('small',assetT('Schedule only; halts and extended trading are not verified.'),'asset-detail-muted'))
+  const external=externalSession(entry,now);if(external){identity.push(row(assetT('External pricing schedule'),assetT(external.status)),sourceLink(external.source,assetT('Source')+' · '+new URL(external.source).hostname))}
+ }
+ const series=[...Object.entries(intervals).map(([period,interval])=>({interval,rows:getFeed({coin,period})?.rows??[]})),...assetHistory]
+ const perf=marketPerformance(series,now),performance=[heading(assetLabel('市场表现','Performance','市場表現')),text('small',assetLabel('已收盘 K 线；缺少完整区间显示 —','Closed candles; incomplete windows show —','已收盤 K 線；缺少完整區間顯示 —'),'asset-detail-muted')]
+ const grid=document.createElement('div');grid.className='asset-detail-performance'
+ for(const x of perf.changes){const el=document.createElement('div');el.append(text('small',x.label),text('b',statPct(x.change)));el.dataset.direction=x.change>0?'up':x.change<0?'down':'flat';if(x.asOf)el.title=utc(x.asOf);grid.append(el)}
+ performance.push(grid)
+ if(perf.changes.some(x=>x.change===null)){
+  const more=text('button',assetLabel('加载更多历史表现','Load more performance history','載入更多歷史表現'));more.type='button';more.disabled=!connected||pageSleeping()||!!assetHistoryRequest||now-assetHistoryLastAt<30000
+  more.onclick=async()=>{if(assetHistoryRequest||!connected||pageSleeping()||Date.now()-assetHistoryLastAt<30000)return;const token={coin,generation:connection};assetHistoryRequest=token;assetHistoryLastAt=Date.now();assetHistoryError=false;updateAssetDetails(active,true)
+   const needed=[];if(perf.changes.slice(0,2).some(x=>x.change===null))needed.push('1h');if(perf.changes.slice(2).some(x=>x.change===null))needed.push('1d')
+   try{const out=await Promise.allSettled(needed.map(async period=>{const spec={coin,period},raw=await closedHistory(spec,500,Date.now());return {interval:intervals[period],rows:normalizeHistory(raw,spec).rows}}))
+    if(assetDetailCoin===coin&&connection===token.generation&&!pageSleeping()){assetHistory=[...assetHistory,...out.flatMap(r=>r.status==='fulfilled'?[r.value]:[])].slice(-4);assetHistoryError=out.some(r=>r.status==='rejected')}
+   }finally{if(assetHistoryRequest===token)assetHistoryRequest=null;updateAssetDetails(active,true)}
+  };performance.push(more);if(assetHistoryError)performance.push(text('small',assetLabel('部分历史数据暂不可用','Some history is unavailable','部分歷史資料暫不可用'),'asset-detail-muted'))
+ }
+ const range=perf.range??(Number.isFinite(entry.low24h)&&Number.isFinite(entry.high24h)&&entry.low24h>0&&entry.high24h>=entry.low24h?{low:entry.low24h,high:entry.high24h,asOf:entry.statsAt}:null)
+ performance.push(row('24h '+assetT('Price band'),range?fmt(range.low)+' – '+fmt(range.high):'—',range?.asOf?utc(range.asOf):undefined))
+ const marketRows=[heading(assetT('Market data')),row(assetT('Latest price'),fmt(getFeed(pane)?.rows?.at(-1)?.close)),row(assetT('24h change'),statPct(entry.change24h)),row(assetT('24h volume'),unit(entry.volume))]
+ if(perp){const c=contractDetails(entry,true),next=Number.isFinite(entry.funding)?(isBinance(coin)?entry.nextFundingTime:Math.floor(now/3600000)*3600000+3600000):null;marketRows.push(heading(assetLabel('合约数据','Contract data','合約資料')),row(assetT('Funding rate'),Number.isFinite(entry.funding)?statPct(entry.funding*100,4):'—'),row(assetT('Next funding'),Number.isFinite(next)&&next>now?utc(next):'—'),row(assetT('Open interest')+' OI',compact(entry.openInterest)),row('OI · '+assetT('Notional value'),unit(c.notional)),row(assetT('Mark price'),fmt(c.mark)),row(isBinance(coin)?assetLabel('指数价格','Index price','指數價格'):assetT('Oracle price'),fmt(c.reference)),row(assetLabel('标记价偏离参考价','Mark/reference deviation','標記價偏離參考價'),statPct(c.basis,4)),row(assetT('Maximum leverage'),Number.isFinite(entry.maxLeverage)?entry.maxLeverage+'×':'—'))}
+ marketRows.push(text('small',assetT('Market snapshot')+' · '+(entry.statsAt?utc(entry.statsAt):'—')+(entry.statsAt&&now-entry.statsAt>360000?' · '+assetT('Stale'):''),'asset-detail-muted'))
+ const bookHeading=heading(assetT('Order book')),bookButton=text('button',assetLabel('刷新盘口快照','Refresh order book snapshot','重新整理盤口快照'));bookButton.type='button';bookButton.disabled=!connected||pageSleeping()||!!assetBookRequest||now-assetBookLastAt<15000
+ bookButton.onclick=async()=>{if(assetBookRequest||!connected||pageSleeping()||Date.now()-assetBookLastAt<15000)return;const token={coin,generation:connection};assetBookRequest=token;assetBookLastAt=Date.now();assetBookError=false;updateAssetDetails(active,true);try{const raw=isBinance(coin)?await binance.book(coin):await api({type:'l2Book',coin});const data=bookDetails(raw,coin,isBinance(coin));if(assetDetailCoin===coin&&connection===token.generation){assetBook=data;assetBookError=!data}}catch{if(assetDetailCoin===coin&&connection===token.generation){assetBook=null;assetBookError=true}}finally{if(assetBookRequest===token)assetBookRequest=null;updateAssetDetails(active,true)}}
+ const bookRows=[bookHeading,bookButton,row(assetLabel('买一 / 卖一','Best bid / ask','買一 / 賣一'),assetBook?fmt(assetBook.bid)+' / '+fmt(assetBook.ask):'—'),row(assetT('Spread'),assetBook?statPct(assetBook.spread,4):'—'),row(assetLabel('买一 / 卖一数量','Best bid / ask size','買一 / 賣一數量'),assetBook?fmt(assetBook.bidSize)+' / '+fmt(assetBook.askSize):'—'),text('small',assetBookError?assetLabel('盘口数据暂不可用','Order book unavailable','盤口資料暫不可用'):assetBook?utc(assetBook.time)+(now-assetBook.time>20000?' · '+assetT('Stale'):''):assetLabel('按需查询，不自动订阅','On demand; no automatic subscription','按需查詢，不自動訂閱'),'asset-detail-muted')]
+ const blocks=[['asset-identity',assetLabel('标的详情','Symbol details','標的詳情'),identity],['asset-performance',assetLabel('市场表现','Performance','市場表現'),performance],['asset-market',assetT('Market data'),marketRows],['asset-book',assetT('Order book'),bookRows]]
+ // Preserve disclosure and keyboard focus; replace content only when it changed.
+ for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=id!=='asset-book';section.append(text('summary',label),document.createElement('div'));root.append(section)}const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-book','asset-performance'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
+}
 function describe(i) {
  if(!mobileWorkspace()||i===active)personalConnection?.updateTrade()
   const pane = state.panes[i]
   const mounted = charts[i]
   updatePaneMarketStats(i)
+  updateAssetDetails(i)
   scheduleWalletMarkers(mounted)
   if(i===active)workspaceUX?.updateWelcome()
   const feed = getFeed(pane)
