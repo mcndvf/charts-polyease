@@ -1752,3 +1752,60 @@ body.mobile-workspace.mobile-multi-focus #mobile-multi-nav #layout-view-control{
  body.mobile-workspace:not(.mobile-multi-focus) #charts[data-count="1"] .pane-market-stats{display:none}
  body.mobile-workspace #mobile-multi-nav #layout-view{min-height:34px}
 }
+
+/* Landscape chart workspace: use horizontal room, not a second toolbar row. */
+#mobile-landscape-expand{display:none}
+body.mobile-workspace.mobile-landscape #view-chart{padding-inline-start:env(safe-area-inset-left);padding-inline-end:calc(62px + env(safe-area-inset-right));padding-bottom:env(safe-area-inset-bottom);position:relative}
+body.mobile-workspace.mobile-landscape #mobile-dock{right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom)}
+body.mobile-workspace.mobile-landscape #mobile-landscape-expand{display:inline-grid;place-items:center;min-width:36px;min-height:40px;padding:0}
+body.mobile-workspace.mobile-landscape #mobile-landscape-expand[aria-pressed=true]{color:var(--ux-accent);background:var(--ux-active)}
+body.mobile-workspace.mobile-landscape #mobile-layout-entry{min-width:47px;min-height:40px;padding:3px}
+body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar{display:flex;flex-wrap:nowrap;min-height:44px;gap:3px;padding:2px 4px;overflow:visible}
+body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar>.market-tools{flex:0 1 auto!important;max-width:24%;min-width:45px;overflow:hidden}
+body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar>.period-tools{flex:1 1 0!important;min-width:0;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap}
+body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar #periods{flex-wrap:nowrap;flex:none}
+body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar>.layout-tools{order:2;flex:none!important;gap:2px}
+body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar #mobile-multi-nav:not([hidden]){order:3;flex:0 0 auto!important;gap:2px;padding:0;border:0}
+body.mobile-workspace.mobile-landscape #mobile-multi-current{display:none}
+body.mobile-workspace.mobile-landscape #mobile-multi-nav button{min-width:36px;min-height:40px;padding:2px 4px}
+body.mobile-workspace.mobile-landscape #mobile-multi-nav #layout-view{max-width:80px;min-height:40px}
+body.mobile-workspace.mobile-landscape #mobile-multi-nav #layout-view-control{display:none}
+body.mobile-workspace.mobile-landscape #mobile-multi-nav #mobile-multi-tools{display:none}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual{gap:3px;padding:0;overflow:hidden}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual>.pane{min-height:0;min-width:0}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader{gap:3px;min-height:36px;padding:2px 3px;overflow:hidden}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader b[role=button]{flex:1 1 0;min-width:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader .pane-focus,body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader .pane-more{min-width:36px;min-height:36px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader :is(.pane-reorder,.pane-share-x,.pane-compare-add,.pane-group){display:none}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader .pane-period{display:inline-block;min-height:34px;max-width:62px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader .pane-group-badge{display:inline;flex:none;margin:0;font-size:11px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .pane-market-stats{min-height:22px;gap:6px;padding:1px 4px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .pane-market-stats [data-stat]:not([data-stat=price]):not([data-stat=change]){display:none}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .pane-market-stats [data-stat=price] b{font-size:13px}
+body.mobile-workspace.mobile-landscape #charts.mobile-overview .mobile-pane-preview:not([hidden]){gap:3px;padding:4px 6px}
+body.mobile-workspace.mobile-landscape #charts.mobile-overview .mobile-preview-name{font-size:12px}
+body.mobile-workspace.mobile-landscape #charts.mobile-overview .mobile-preview-price{font-size:13px}
+body.mobile-workspace.mobile-landscape .mobile-layout-picker{width:min(94vw,700px);max-height:94dvh;padding:10px}
+body.mobile-workspace.mobile-landscape .mobile-layout-options{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-bottom:6px}
+body.mobile-workspace.mobile-landscape .mobile-layout-options button{min-height:55px;padding:3px;gap:2px}
+body.mobile-workspace.mobile-landscape .mobile-pane-picker{width:min(94vw,700px);max-height:94dvh;padding:10px}
+body.mobile-workspace.mobile-landscape .mobile-pane-picker>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+body.mobile-workspace.mobile-landscape-expanded:has(#view-chart:not([hidden]))>header{display:none!important}
+body.mobile-workspace.mobile-landscape-expanded #view-chart{padding-inline-end:env(safe-area-inset-right)}
+body.mobile-workspace.mobile-landscape-expanded #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))){display:none!important}
+body.mobile-workspace.mobile-landscape-expanded #mobile-multi-nav #mobile-multi-tools,body.mobile-workspace.mobile-landscape.mobile-multi-focus #mobile-multi-nav #mobile-multi-tools{display:inline-grid;place-items:center}
+body.mobile-workspace.mobile-landscape.mobile-multi-focus #view-chart{padding-inline-end:env(safe-area-inset-right)}
+body.mobile-workspace.mobile-landscape.mobile-multi-focus #mobile-landscape-expand{display:none}
+@media(max-width:700px) and (orientation:landscape){
+ body.mobile-workspace.mobile-landscape .chart-toolbar #compare-market{display:none}
+ body.mobile-workspace.mobile-landscape #mobile-multi-nav #mobile-multi-prev,body.mobile-workspace.mobile-landscape #mobile-multi-nav #mobile-multi-next{display:none}
+ body.mobile-workspace.mobile-landscape .workspace>.chart-toolbar>.market-tools{max-width:20%}
+ body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .paneHeader .pane-asset-icon{display:none}
+}
+#mobile-landscape-more{display:none}
+body.mobile-workspace.mobile-landscape-expanded:not(.mobile-multi-focus) #mobile-landscape-more{display:inline-grid;place-items:center;min-width:36px;min-height:40px;padding:0}
+body.mobile-workspace.mobile-landscape-expanded #mobile-multi-nav #mobile-multi-tools{display:none}
+body.mobile-workspace.mobile-landscape.mobile-multi-focus #mobile-multi-nav #mobile-multi-tools{display:inline-grid}
+/* Retain a compact trade entry for the selected chart without consuming a full-height toolbar. */
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-trade:not(.mobile-trade-open):not([hidden]){min-height:32px;max-height:32px;padding:1px 3px!important}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-mobile-entry button{min-height:30px;font-size:11px}

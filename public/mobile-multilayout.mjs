@@ -2,9 +2,12 @@
 export const mobileViews=Object.freeze(['auto','fit','scroll','tabs','custom'])
 export function mobileLayout(count,preference='auto',landscape=false){
  const view=count===1?'fit':mobileViews.includes(preference)&&preference!=='auto'?preference:'fit'
- const overview=count>1&&view==='fit'
- const columns=count===2?(landscape?2:1):count===3?2:count<=8?2:3
- return {view,overview,columns,rows:count===3?2:Math.ceil(count/columns),scroll:overview&&count>4,main:overview&&count===3}
+ const dual=landscape&&count===2&&view==='fit'
+ const overview=count>1&&view==='fit'&&!dual
+ const columns=count===1?1:landscape?(count===2||count===4?2:count<=6?3:4):count===2?1:count<=8?2:3
+ const main=overview&&count===3&&!landscape
+ const rows=main?2:Math.ceil(count/columns)
+ return {view,overview,columns,rows,scroll:overview&&(landscape?count>8:count>4),main,dual}
 }
 export function previewCandles(rows,limit=30){
  const data=rows.slice(-limit).filter(r=>[r.open,r.high,r.low,r.close].every(Number.isFinite)&&r.high>=r.low)

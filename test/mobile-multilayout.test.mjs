@@ -2,8 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mobileLayout,previewCandles} from '../public/mobile-multilayout.mjs'
 test('phone default geometry uses portrait vertical dual, landscape horizontal dual, main plus auxiliary and scrollable overview',()=>{
- assert.deepEqual(mobileLayout(2),{view:'fit',overview:true,columns:1,rows:2,scroll:false,main:false})
- assert.equal(mobileLayout(2,'auto',true).columns,2)
+ assert.deepEqual(mobileLayout(2),{view:'fit',overview:true,columns:1,rows:2,scroll:false,main:false,dual:false})
+ assert.deepEqual(mobileLayout(2,'auto',true),{view:'fit',overview:false,columns:2,rows:1,scroll:false,main:false,dual:true})
+ assert.equal(mobileLayout(3,'auto',true).columns,3)
+ assert.equal(mobileLayout(3,'auto',true).main,false)
+ assert.equal(mobileLayout(6,'auto',true).rows,2)
+ assert.equal(mobileLayout(8,'auto',true).scroll,false)
+ assert.equal(mobileLayout(16,'auto',true).columns,4)
+ assert.equal(mobileLayout(16,'auto',true).scroll,true)
  assert.equal(mobileLayout(3).main,true)
  assert.equal(mobileLayout(4).rows,2)
  assert.equal(mobileLayout(16).scroll,true)
