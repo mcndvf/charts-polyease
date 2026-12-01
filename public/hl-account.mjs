@@ -139,7 +139,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
   if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
   const debit={at:t,weight};spent.push(debit)
-  const accountRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState'].includes(body.type)
+  const accountRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction','frontendOpenOrders'].includes(body.type)
   const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:priority?true:accountRead?'account':false})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())

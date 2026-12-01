@@ -4,9 +4,14 @@ const PRESETS=[10,25,50,100,250],KEY='charts.quick-trade.v1'
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
 const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
 const qty=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumSignificantDigits:8}):'—'
+export function capacityRetryDelay(error,now=Date.now()){
+ if(error?.status!==429)return 0
+ const raw=error.retryAfter,seconds=raw==null||raw===''?NaN:Number(raw)
+ return Math.max(1000,Number.isFinite(seconds)?seconds*1000:raw&&Number.isFinite(Date.parse(raw))?Date.parse(raw)-now:60000)
+}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function button(cls,text,fn){const e=el('button',cls,text);e.type='button';e.onclick=fn;return e}
-export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,capacityEligible=()=>true,execute,editLeverage,managePosition,activate,notify,busy,storage=localStorage}){
+export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,capacityEligible=()=>true,capacityPriority=()=>false,execute,editLeverage,managePosition,activate,notify,busy,storage=localStorage}){
  let wallet=null,preferences={},armed=false,running=false,views=new Map(),caps=new Map(),triggers=new Map(),receipts=new Map(),autoAccounts=new Map(),revision=0
  const validNumber=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
  function load(){
@@ -31,11 +36,11 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
  }
  const key=(a,c,p)=>JSON.stringify([wallet,a.address,c,p.slippage])
  function capFor(a,c,p){const k=key(a,c,p),v=caps.get(k);return v?.value&&Date.now()-v.at<30000?v.value:null}
- function request(a,c,p,force=false){
+ function request(a,c,p,force=false,priority=false){
   const k=key(a,c,p),prev=caps.get(k),rev=revision
-  if(prev?.pending||!force&&prev&&Date.now()-prev.at<15000)return
+  if(prev?.pending||prev?.retryAt>Date.now()||!force&&prev&&Date.now()-prev.at<15000)return
   const entry={at:Date.now(),value:prev?.value??null,pending:true};caps.set(k,entry)
-  capacity(a.address,c,p.slippage).then(value=>{if(revision===rev&&caps.get(k)===entry){entry.value=value;entry.at=Date.now()}}).catch(()=>{if(revision===rev&&caps.get(k)===entry){entry.value=null;entry.at=Date.now()}}).finally(()=>{entry.pending=false;if(revision===rev)paintAll(false)})
+  capacity(a.address,c,p.slippage,priority).then(value=>{if(revision===rev&&caps.get(k)===entry){entry.value=value;entry.at=Date.now()}}).catch(e=>{if(revision===rev&&caps.get(k)===entry){entry.value=null;entry.at=Date.now();if(e?.status===429)entry.retryAt=Date.now()+capacityRetryDelay(e)}}).finally(()=>{entry.pending=false;if(revision===rev)paintAll(false)})
  }
  const canOpen=cap=>!!cap&&Math.max(...cap.max)>=cap.minimum
  function alternativeAccounts(list,a,coin,p){return list.filter(x=>!same(x.address,a.address)).map(account=>({account,cap:capFor(account,coin,p)}))}
@@ -119,10 +124,10 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
    v.posText.textContent=(pos.side==='long'?t('多'):t('空'))+' '+qty(Math.abs(pos.size))
    v.posText.dataset.side=pos.side
    add.disabled=pos.side==='long'?buy.disabled:sell.disabled
-   reduce.disabled=close.disabled=working
+   reduce.disabled=close.disabled=v.manage.disabled=working
    frac.disabled=working
   }
-  if(fetch&&a&&!working)request(a,coin,p)
+  if(fetch&&a&&!working)request(a,coin,p,false,capacityPriority(v.index,root))
  }
  function paintAll(fetch=true){load();if(preview())armed=false;for(const v of views.values())paint(v,fetch)}
  function attachedDialog(v){
@@ -165,7 +170,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   if(!a)return
   if(kind==='open'){
    const cap=capFor(a,coin,p)
-   if(!cap||p.amount>cap.max[side==='long'?0:1]){const msg=t(cap?'金额超过可交易上限':'无法确认可交易金额');feedback(v,msg,true);notify(msg,true);request(a,coin,p,true);return}
+   if(!cap||p.amount>cap.max[side==='long'?0:1]){const msg=t(cap?'金额超过可交易上限':'无法确认可交易金额');feedback(v,msg,true);notify(msg,true);request(a,coin,p,true,'account');return}
    if(p.amount===null){feedback(v,t('余额不足，无法达到最低下单金额'),true);return}
   }else if(!pos)return
   save(coin,{account:a.address});receipts.delete(coin);running=true;feedback(v,t('正在处理…'));activate(v.index);paintAll(false)
@@ -213,8 +218,8 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const add=button('quick-add',t('加仓'),()=>{const a=accounts().find(x=>x.address===account.value),pos=a?.positions.find(x=>x.coin===coin);if(pos)void submit(v,'open',pos.side)})
   const reduce=button('quick-reduce',t('减仓'),()=>void submit(v,'close',null,Number(frac.value)/100))
   const close=button('quick-close',t('平仓'),()=>void submit(v,'close',null,1))
-  const manage=button('quick-manage',t('止盈止损'),()=>{const a=selected(coin),pos=a?.positions.find(x=>x.coin===coin);if(pos){activate(v.index);managePosition?.(pos)}});position.append(posText,add,frac,reduce,close,manage);const info=el('div','quick-trade-info');info.append(limit,margin);const triggerLine=button('quick-trigger-line','',()=>attachedDialog(v));root.append(line,chips,sub,triggerLine,info,position,validation,switchAccount,msg)
-  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,leverage,margin,unit,percent,triggerLine,details})
+  const manage=button('quick-manage',t('止盈止损'),async()=>{load();if(running||busy()||!wallet||preview())return;const a=accounts().find(x=>same(x.address,account.value)),pos=a?.positions.find(x=>x.coin===coin);if(!pos)return;const owner=wallet;receipts.delete(coin);running=true;feedback(v,t('正在处理…'));activate(v.index);paintAll(false);try{await managePosition?.(pos,(msg,error)=>{if(master()===owner){receipts.set(coin,{msg,error});feedback(v,msg,error)}})}finally{running=false;const receipt=master()===owner?receipts.get(coin):null;for(const view of views.values())if(view.coin===coin)feedback(view,receipt?.msg,receipt?.error);paintAll(false)}});position.append(posText,add,frac,reduce,close,manage);const info=el('div','quick-trade-info');info.append(limit,margin);const triggerLine=button('quick-trigger-line','',()=>attachedDialog(v));root.append(line,chips,sub,triggerLine,info,position,validation,switchAccount,msg)
+  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,manage,leverage,margin,unit,percent,triggerLine,details})
   account.onchange=()=>{for(const view of views.values())if(view.coin===coin)feedback(view);triggers.delete(coin);receipts.delete(coin);save(coin,{account:account.value});paintAll()}
   amount.oninput=()=>{const a=selected(coin),cap=a&&capFor(a,coin,pref(coin)),raw=amount.value===''?0:Number(amount.value),n=unit.value==='margin'?raw*(cap?.leverage??0):unit.value==='size'?raw*(cap?.mark??0):raw
    if(Number.isFinite(n)&&n>=0&&n<=1e9){save(coin,{amount:n,amountMode:'fixed'});feedback(v);paintAll(false)}else{save(coin,{amount:0,amountMode:'fixed'});paintAll(false)}}

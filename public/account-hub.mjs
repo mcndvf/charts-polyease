@@ -320,12 +320,12 @@ export function mountAccountHub(deps){
    let idx=0
    if(dex){
     if(!dexCatalog||Date.now()-dexCatalog.at>=300000){
-     dexCatalogJob??=api({type:'perpDexs'},true,priority).then(rows=>(dexCatalog={rows,at:Date.now()})).finally(()=>{dexCatalogJob=null})
+     dexCatalogJob??=api({type:'perpDexs'},priority!=='account',priority).then(rows=>(dexCatalog={rows,at:rows.sourceObservedAt??Date.now()})).finally(()=>{dexCatalogJob=null})
      await dexCatalogJob
     }
     idx=perpDexIndex(dexCatalog.rows,dex)
    }
-   const meta=await api({type:'meta',...(dex?{dex}:{})},true,priority)
+   const meta=await api({type:'meta',...(dex?{dex}:{})},priority!=='account',priority)
    const assets=assetsFromMeta(meta,{dex,dexIndex:idx})
    let collateral='USDC'
    if(dex&&meta.collateralToken!==0){
@@ -333,7 +333,7 @@ export function mountAccountHub(deps){
     if(typeof token?.name!=='string'||!token.name)throw Error('asset_unavailable')
     collateral=token.name
    }
-   const entry={at:Date.now(),assets,collateral};dexAssets.set(dex,entry);return entry
+   const entry={at:Math.min(meta.sourceObservedAt??Date.now(),dex?dexCatalog.at:Infinity),assets,collateral};dexAssets.set(dex,entry);return entry
   })().finally(()=>dexJobs.delete(dex))
   dexJobs.set(dex,job);return job
  }
@@ -485,7 +485,7 @@ export function mountAccountHub(deps){
     await sendIntent(intent,signer,()=>{},false);onNotice?.(message,false);return true
    }
    const confirmed=await confirmIntent(intent,signer);if(confirmed)onNotice?.(message,false);return confirmed
-  }catch(e){if(quick){const msg=isRateLimit(e)?stageLabel(e.tradeStage)+' · '+t('交易所请求限流（HTTP 429）')+' · '+(e.tradeStage==='order'?t('请先核对成交记录，勿重复提交。'):t('订单尚未发送。')):errorText(t,e);deps.quickNotice?.(msg,true);onNotice?.(msg,true)}else if(onNotice)onNotice(errorText(t,e),true);else say(errorText(t,e),true);return false}
+  }catch(e){if(quick){const msg=isRateLimit(e)?stageLabel(e.tradeStage)+' · '+t('交易所请求限流（HTTP 429）')+' · '+(e.tradeStage==='order'?t('请先核对成交记录，勿重复提交。'):t('订单尚未发送。'))+(e.tradeStage==='order'?'':' · '+rateDelay(e)+'s '+t('后可重试')):errorText(t,e);deps.quickNotice?.(msg,true);onNotice?.(msg,true)}else if(onNotice)onNotice(errorText(t,e),true);else say(errorText(t,e),true);return false}
   finally{executing=false;deps.quickUpdate?.()}
  }
  const sameAddress=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
