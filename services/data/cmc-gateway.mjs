@@ -23,11 +23,11 @@ export function createCmcGateway({key,fetcher=fetch,now=Date.now}={}){
    last=now()
    pending=(async()=>{
     const r=await fetcher('https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest?id='+[...identities.keys()].join(',')+'&convert=USD',{headers:{'X-CMC_PRO_API_KEY':key,'Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)})
-    if(!r.ok)throw Error('CMC unavailable')
+    if(!r.ok){const error=Error('CMC unavailable');error.cmcHttpStatus=r.status;throw error}
     const raw=await r.text()
     if(raw.length>1024*1024)throw Error('CMC response too large')
     cache=normalizeCmc(JSON.parse(raw),now())
-   })().finally(()=>{pending=null})
+   })().catch(error=>{console.warn('CMC refresh failed',JSON.stringify({httpStatus:Number.isInteger(error?.cmcHttpStatus)?error.cmcHttpStatus:null,stage:error?.message==='Invalid CMC response'?'response_schema':error?.message==='No verified CMC data'?'identity_or_timestamp':error?.message==='CMC response too large'?'response_size':error?.name==='SyntaxError'?'json_parse':error?.name==='TimeoutError'?'timeout':error?.cmcHttpStatus?'upstream_http':'transport_or_runtime',transportCode:typeof error?.cause?.code==='string'&&/^[A-Z0-9_]{1,80}$/.test(error.cause.code)?error.cause.code:null}));throw error}).finally(()=>{pending=null})
   }
   if(pending)await pending
   const x=cache.get(id)
