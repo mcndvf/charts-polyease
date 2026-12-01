@@ -38,3 +38,14 @@ test('the shared import boundary applies the repair and reports it',()=>{
  assert.equal(r.source,script);assert.deepEqual(r.pasteFixes,['uniform_indentation'])
  assert.deepEqual(preparePineSource(script).pasteFixes,[])
 })
+
+test('unindented version comments and a single Markdown wrapper preserve a complete declaration',()=>{
+ const base='//@version=5\nindicator("Copied")\nplot(close)'
+ for(const source of ['//@version=5\n    indicator("Copied")\n    plot(close)','```pine\n    //@version=5\n    indicator("Copied")\n    plot(close)\n```']){
+  const result=preparePineSource(source)
+  assert.equal(result.source,base)
+  assert.equal(pineSourceProblem(result.source,'resin-history'),null)
+ }
+ const missing=preparePineSource('```pine\n//@version=5\nplot(close)\n```')
+ assert.equal(pineSourceProblem(missing.source,'resin-history').reason,'no_declaration')
+})

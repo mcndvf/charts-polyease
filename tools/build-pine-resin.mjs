@@ -632,13 +632,36 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
   };
   script=expand((${expandDynamicInheritance.toString()})(script,()=>{},(${normalizeFiniteSelector.toString()}),(${expandNamedFiniteSelectors.toString()}),(${normalizeRequestArguments.toString()}),[options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf]));
 `;
+ // Pine's math.min/max variadic arguments have the documented number0,
+ // number1... names. Bind only a contiguous, in-order suffix. Preserve
+ // evaluation order and leave all invalid/ambiguous calls for strict validation.
+ const namedExtrema=`  const peExtrema=(root:any)=>{
+   let shadowed=false,visits=0;
+   const walk=(n:any,visit:(node:any)=>void)=>{
+    if(!n||typeof n!=="object")return;
+    if(++visits>65536)throw Error("Named extrema complexity limit");
+    visit(n);
+    for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>walk(x,visit));else if(v&&typeof v==="object")walk(v,visit);
+   };
+   walk(root,n=>{if((n.kind!=="Identifier"&&n.name==="math")||n.alias==="math"||Array.isArray(n.names)&&n.names.includes("math"))shadowed=true});
+   if(shadowed)return root;
+   visits=0;
+   walk(root,n=>{
+    const c=n.callee;
+    if(n.kind!=="CallExpr"||c?.kind!=="DotAccess"||c.obj?.kind!=="Identifier"||c.obj.name!=="math"||!["max","min"].includes(c.attr)||!n.kwargs.length)return;
+    if(n.kwargs.every((k:any,i:number)=>k.name==="number"+(n.args.length+i))){
+     n.args=[...n.args,...n.kwargs.map((k:any)=>k.value)];n.kwargs=[];
+    }
+   });
+   return root;
+  };script=peExtrema(script);\n`;
  const link='  const link = linkLibraries(script, source, options?.libraries, limit);'
  if(source.split(link).length!==2)throw Error('Pinned same-clock request patch mismatch')
  const route=`  if((options as any)?.peClockRoute)script=(${lowerClockRoutes.toString()})( (${normalizeRequestArguments.toString()})(script),options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf,(${lowerExpression.toString()}));\n`
  const specialize=`  if((options as any)?.peClockSpecialize)script=(${specializeClockHelpers.toString()})( (${normalizeRequestArguments.toString()})(script), options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf);\n`
  const lowerSeries=`  if((options as any)?.peClockSpecialize)script=(${expandLowerSeries.toString()})(script,(${lowerExpression.toString()}));\n`
  const identity=`  script=(${inlineSameClockRequests.toString()})( (${normalizeRequestArguments.toString()})(script), options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf);\n`
- return {contents:source.replace('"maxSourceBytes", "libraries"];','"maxSourceBytes", "libraries", "peClockSpecialize", "peClockRoute"];').replace(link,route+specialize+lowerSeries+identity+link).replace(a,rewrite+`
+ return {contents:source.replace('"maxSourceBytes", "libraries"];','"maxSourceBytes", "libraries", "peClockSpecialize", "peClockRoute"];').replace(link,namedExtrema+route+specialize+lowerSeries+identity+link).replace(a,rewrite+`
   let peHistoryProof:ReturnType<typeof analyze>|undefined;
   const proveHistory=(left:any,right:any,series:string):boolean=>{
    // Match against a separately analyzed, untouched clone. The proof must

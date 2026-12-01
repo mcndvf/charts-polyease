@@ -37,8 +37,15 @@ function repairCharacters(src,fixes){
  return out
 }
 
+// A single fenced Pine block is a common clipboard wrapper, not Pine code.
+function unwrapFence(src,fixes){
+ const m=/^[ \t\n]*```(?:pine(?:script)?|pinescript)?[ \t]*\n([\s\S]*?)\n[ \t]*```[ \t\n]*$/i.exec(src)
+ if(!m||/^[ \t]*```/m.test(m[1]))return src
+ fixes.add('markdown_fence');return m[1]
+}
 function dedent(src,fixes){
- const lines=src.split('\n'),body=lines.filter(l=>l.trim())
+ const lines=src.split('\n'),body=lines.filter(l=>l.trim()&&!/^\s*\/\//.test(l))
+ // Unindented version/license comments must not hide uniformly indented code.
  if(!body.length)return src
  let prefix=/^[ \t]*/.exec(body[0])[0]
  for(const l of body){if(!prefix)break;while(prefix&&!l.startsWith(prefix))prefix=prefix.slice(0,-1)}
@@ -71,7 +78,7 @@ function renameStudy(src,fixes){
 export function normalizePastedPine(source){
  if(typeof source!=='string'||!source)return null
  const fixes=new Set()
- const unified=source.replace(/\r\n?/g,'\n')
+ const unified=unwrapFence(source.replace(/\r\n?/g,'\n'),fixes)
  const result=renameStudy(commentLeadingText(dedent(repairCharacters(unified,fixes),fixes),fixes),fixes)
  if(!fixes.size)return null
  return {source:result,fixes:[...fixes]}

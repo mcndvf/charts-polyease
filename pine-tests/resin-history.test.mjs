@@ -761,3 +761,15 @@ test('immutable chained chart-symbol selectors resolve without inventing a conte
  const invalid=await runResinHistory({source:source.replace('sym2=sym1','sym2=sym1\nsym1:="ETH"'),dataset:fixture,mode:'resin-history',historicalLookahead:true})
  assert.equal(invalid.execution,'not run')
 })
+
+test('named variadic extrema preserve positional results and reject invalid bindings',async()=>{
+ const src='//@version=6\nindicator("Named extrema")\nplot(math.max(number0=close,number1=open,number2=low))\nplot(math.min(close,number1=open))'
+ const result=await run(src)
+ assert.equal(result.execution,'passed',result.error)
+ assert.deepEqual(values(result),rows.map(r=>Math.max(r.close,r.open,r.low)))
+ assert.deepEqual(result.plots[1].points.map(p=>p.value),rows.map(r=>Math.min(r.close,r.open)))
+ for(const expr of ['math.max(number0=close,number2=open)','math.min(close,number0=open)','math.max(number0=close,number0=open)','math.max(bogus=close,number1=open)']){
+  const bad=await run('//@version=6\nindicator("Invalid extrema")\nplot('+expr+')')
+  assert.equal(bad.execution,'not run',expr)
+ }
+})
