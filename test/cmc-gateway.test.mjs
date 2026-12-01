@@ -48,3 +48,8 @@ test('CMC disabled and upstream error do not expose API credentials or payload; 
   const bad=await fetch(base+'/gateway/cmc/9999');assert.equal(bad.status,503);assert(!((await bad.text()).includes('test-only')))
  }finally{await new Promise(resolve=>server.close(resolve))}
 })
+
+test('CMC accepts exact string zero observed in production, rejects other status codes',()=>{
+ assert.deepEqual(normalizeCmc({...raw,status:{error_code:'0'}},now).get(1),normalizeCmc(raw,now).get(1))
+ for(const code of ['00','1',1,false,null,undefined])assert.throws(()=>normalizeCmc({...raw,status:{error_code:code}},now),/Invalid CMC response/)
+})

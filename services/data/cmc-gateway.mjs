@@ -3,7 +3,8 @@ const identities=new Map(Object.entries(CMC_IDS).map(([symbol,id])=>[id,symbol])
 const ttl=15*60*1000
 const numeric=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0?x:null
 export function normalizeCmc(raw,now=Date.now()){
- if(raw?.status?.error_code!==0||!Array.isArray(raw.data)){
+ const code=raw?.status?.error_code
+ if((code!==0&&code!=='0')||!Array.isArray(raw.data)){
   const error=Error('Invalid CMC response')
   error.cmcSchema={rootType:raw===null?'null':Array.isArray(raw)?'array':typeof raw,statusCodeType:typeof raw?.status?.error_code,statusCode:Number.isInteger(raw?.status?.error_code)?raw.status.error_code:null,statusCodeIsZeroString:raw?.status?.error_code==='0',dataType:Array.isArray(raw?.data)?'array':raw?.data===null?'null':typeof raw?.data,numericDataKeys:raw?.data&&typeof raw.data==='object'?Object.keys(raw.data).filter(k=>/^\d+$/.test(k)).length:null,dataValueTypes:raw?.data&&typeof raw.data==='object'?[...new Set(Object.values(raw.data).slice(0,3).map(v=>Array.isArray(v)?'array':typeof v))]:null}
   throw error
