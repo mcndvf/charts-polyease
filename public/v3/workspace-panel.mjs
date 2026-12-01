@@ -9,6 +9,7 @@ import {periods,requiresPerpetual} from './rules.mjs';
 import {scan} from './scanner.mjs';
 import {createDataSession} from './data-session.mjs';
 import {createSessionReader} from './session-reader.mjs';
+import {createPanelApi} from './panel-api.mjs';
 const en=baseLocale(locale)==='en',tw=locale==='zh-Hant';
 const l=(a,b,c)=>en?translateEnglish(a,locale):tw?b:c;
 export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',getWatch=()=>[],addWatch,getPerpSocket}){
@@ -23,12 +24,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
  function populate(selected=select.value){select.replaceChildren();for(const p of presets()){const o=new Option(p.label+' · '+(Object.hasOwn(periods,activePeriod())?activePeriod():'1h'),p.id);select.append(o)}for(const item of lists)select.append(new Option(item.name+' · v'+item.revision,item.id));if([...select.options].some(x=>x.value===selected))select.value=selected}
  populate();$('v3-panel-run').disabled=false;
 
- async function api(route,body){
-  const base='/account/api/',binding=await readSession();
-  const headers={'x-charts-session':binding},options={headers,cache:'no-store'};
-  if(body!==undefined){options.method='POST';headers['Content-Type']='application/json';options.body=JSON.stringify(body)}
-  const response=await fetch(base+route,options),data=await response.json();if(!response.ok)throw Error(data.error??String(response.status));return data
- }
+ const api=createPanelApi({readSession});
  function edit(item=null){
   editing=item?{id:item.id,revision:item.revision}:null;
   $('v3-panel-name').value=item?.name??'';

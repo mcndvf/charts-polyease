@@ -1,18 +1,27 @@
+// Reuse only identical in-flight reads; preserve the existing five-minute
+// success/HTTP-negative cache and retry network failures on the next visit.
+export function createRelatedMarketLookup(fetcher=fetch,now=Date.now){
+ const cache=new Map(),pending=new Map()
+ return async function lookup(c){
+  const hit=cache.get(c);if(hit&&hit.until>now())return hit.market
+  if(pending.has(c))return pending.get(c)
+  const job=Promise.resolve().then(async()=>{
+   try{const r=await fetcher('/account/api/related-market?coin='+encodeURIComponent(c),{credentials:'same-origin'});const market=r.ok?(await r.json()).market??null:null;cache.set(c,{market,until:now()+5*60000});return market}
+   catch{return null}
+  }).finally(()=>pending.delete(c))
+  pending.set(c,job);return job
+ }
+}
 // Chart coin -> one live related prediction market on PolyEase. Shows nothing when there is no match.
 export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,interval=1500,startDelay=0}){
  if(!el)return {update(){}}
- const cache=new Map();let coin=null,dismissed=false,seq=0,timer=null,paused=false
+ const lookup=createRelatedMarketLookup(fetcher);let coin=null,dismissed=false,seq=0,timer=null,paused=false
  const link=document.createElement('a'),close=document.createElement('button')
  link.target='_blank';link.rel='noopener';link.className='pm-related-link'
  close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'))
  close.onclick=()=>{dismissed=true;el.hidden=true;track('pm_market_dismiss')}
  link.onclick=()=>track('pm_market_click')
  el.append(link,close)
- async function lookup(c){
-  const hit=cache.get(c);if(hit&&hit.until>Date.now())return hit.market
-  try{const r=await fetcher('/account/api/related-market?coin='+encodeURIComponent(c),{credentials:'same-origin'});const market=r.ok?(await r.json()).market??null:null;cache.set(c,{market,until:Date.now()+5*60000});return market}
-  catch{return null}
- }
  async function update(){
   const c=getCoin();if(paused||dismissed||!c||c===coin)return
   coin=c;const my=++seq

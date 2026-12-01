@@ -149,3 +149,70 @@ test('verified-session hint subscribes to fresh subaccount positions while disco
   f.close();assert.deepEqual(f.positions(),[])
  }finally{release();f.close()}
 })
+
+test('verified spot balances publish before a slow HIP-3 position response without duplicating reads',async()=>{
+ let release,blocked=false,spotCalls=0
+ const gate=new Promise(r=>release=r)
+ const feed=createAccountFeed({eventFactory:null,pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState'){if(q.dex){blocked=true;await gate}return Response.json(state(q.dex?'xyz:ETH':'BTC'))}
+  if(q.type==='spotClearinghouseState'){spotCalls++;return Response.json({balances:[{coin:'USDC',total:'125',hold:'5'}]})}
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>blocked&&feed.accounts()[0]?.spotAt)
+  assert.equal(feed.accounts()[0].usdc.total,125);assert.equal(feed.status().positionReady,0);assert.equal(spotCalls,1)
+  release();await until(()=>feed.status().ready===1);assert.equal(spotCalls,1)
+ }finally{release();feed.close()}
+})
+
+test('slow historical funding cannot block equity or the next forced live account refresh',async()=>{
+ let release,fundingCalls=0,positionCalls=0,spotCalls=0,orderCalls=0,equityCalls=0
+ const gate=new Promise(r=>release=r)
+ const feed=createAccountFeed({eventFactory:null,pollMs:100000,enableEquity:()=>true,fundingStart:()=>Date.now()-3600000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState'){positionCalls++;return Response.json(state('BTC',String(positionCalls)))}
+  if(q.type==='spotClearinghouseState'){spotCalls++;return Response.json({balances:[{coin:'USDC',total:String(spotCalls),hold:'0'}]})}
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders'){orderCalls++;return Response.json([])}
+  if(q.type==='portfolio'){equityCalls++;return Response.json([['day',{accountValueHistory:[[Date.now(), '123']]}]])}
+  if(q.type==='userFunding'){fundingCalls++;await gate;return Response.json([])}
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>fundingCalls===1&&feed.accounts()[0]?.portfolio?.value===123)
+  await wait(20);feed.refresh({funding:false,account:master,orders:true})
+  await until(()=>positionCalls===2&&spotCalls===2&&orderCalls===2&&feed.positions()[0]?.size===2)
+  assert.equal(fundingCalls,1);assert.equal(equityCalls,1)
+  assert.equal(feed.accounts()[0].usdc.total,2)
+  release();await until(()=>feed.fundingFrom()[master]!==undefined)
+ }finally{release();feed.close()}
+})
+
+test('forced account refresh queued during a pending balance read runs immediately and rejects superseded balance',async()=>{
+ let release,spotCalls=0,positions=0
+ const gate=new Promise(r=>release=r)
+ const feed=createAccountFeed({eventFactory:null,pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState'){positions++;return Response.json(state('BTC',String(positions)))}
+  if(q.type==='spotClearinghouseState'){const call=++spotCalls;if(call===1)await gate;return Response.json({balances:[{coin:'USDC',total:String(call),hold:'0'}]})}
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>spotCalls===1&&feed.status().positionReady===1)
+  feed.refresh({account:master,funding:false,orders:true});await wait(20);assert.equal(spotCalls,1)
+  release();await until(()=>spotCalls===2&&feed.accounts()[0].usdc?.total===2&&positions===2)
+  for(let i=0;i<10;i++)feed.refreshBalances()
+  await wait(30);assert.equal(spotCalls,2);assert.equal(positions,2)
+ }finally{release();feed.close()}
+})
