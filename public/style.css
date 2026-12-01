@@ -2041,3 +2041,40 @@ body.mobile-workspace #account-hub-open{display:none}
 body:not(.mobile-workspace) #watch-sidebar .position-watch-head,body:not(.mobile-workspace) #watch-sidebar .watch-list-head{position:sticky;top:var(--wallet-watch-sticky,0px);z-index:8;background:var(--panel)}
 body.mobile-workspace #watchlist .watch-remove{opacity:.65;pointer-events:auto;position:static;grid-column:4}
 body.mobile-workspace #watchlist .watchRow{grid-template-columns:minmax(0,1fr) minmax(65px,.65fr) minmax(48px,.45fr) 24px}
+
+/* Account and watch sidebar: shared peer headings and compact financial rows. */
+#watch-sidebar{--watch-section-font:13px;--watch-section-line:18px;--watch-action-size:28px}
+#watch-sidebar :is(#wallet-watch-assets,#position-watch-title,.watch-list-head>b,#v3-panel-title,#watch-asset-details>summary){font-size:var(--watch-section-font);font-weight:700;line-height:var(--watch-section-line);color:var(--text)}
+#watch-sidebar :is(#v3-workspace-panel,#watch-asset-details){padding:0 7px}
+#watch-sidebar :is(#v3-workspace-panel,#watch-asset-details)>summary{display:flex;align-items:center;gap:5px;min-height:30px;padding:5px 0;list-style:none;cursor:pointer}
+#watch-sidebar :is(#v3-workspace-panel,#watch-asset-details)>summary::-webkit-details-marker{display:none}
+#watch-sidebar :is(#v3-workspace-panel,#watch-asset-details)>summary::before,.watch-fold-icon{content:"";box-sizing:border-box;display:inline-block;width:8px;height:8px;flex:0 0 8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-inline:3px}
+#watch-sidebar :is(#v3-workspace-panel,#watch-asset-details)[open]>summary::before,#position-watch-toggle[aria-expanded=true] .watch-fold-icon{transform:rotate(45deg)}
+#position-watch-toggle{padding-inline:0!important}
+#position-watch-toggle .watch-fold-icon{order:-1}
+#watch-sidebar :is(#watch-search-toggle,#add,#watch-list-menu>summary,#wallet-watch-privacy){box-sizing:border-box;width:var(--watch-action-size);height:var(--watch-action-size);min-width:var(--watch-action-size);min-height:var(--watch-action-size);flex:0 0 var(--watch-action-size);padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:5px}
+#watch-sidebar :is(#watch-search-toggle,#add,#watch-list-menu>summary,#wallet-watch-privacy) .ui-action-icon{width:16px;height:16px}
+#watchlist .watch-symbol small{font-size:10px;font-weight:400}
+#watch-sidebar .wallet-watch-grid>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 5px}
+#watch-sidebar .wallet-watch-grid>div small{min-width:0;overflow-wrap:anywhere}
+#watch-sidebar .wallet-watch-grid>div strong{min-width:0;text-align:end;white-space:normal;overflow-wrap:anywhere}
+#wallet-watch-total{font-size:16px}
+.wallet-watch-equity-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.wallet-watch-equity-row small,#wallet-watch-time,#wallet-watch-balance-time{color:var(--muted);font-size:10px;line-height:1.3}
+#wallet-watch-equity{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#wallet-watch-balance-time{display:block;margin-top:3px}
+@container (max-width:339px){
+ #watch-sidebar .wallet-watch-grid>div{display:flex;flex-wrap:wrap;gap:2px 5px}
+}
+.hub-toolbar{justify-content:space-between}
+.hub-toolbar strong{margin-inline-end:0}
+.hub-window-controls{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-inline-start:auto}
+.hub-window-controls :is(.hub-collapse,.hub-maximize){box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text)}
+.hub-window-controls :is(.hub-collapse,.hub-maximize):hover{background:var(--ux-active)}
+.hub-window-controls :is(.hub-collapse,.hub-maximize) .ui-action-icon{width:20px;height:20px}
+.hub-main-metric strong.pos{color:var(--market-up)}
+.hub-main-metric strong.neg{color:var(--market-down)}
+body.mobile-workspace #watch-sidebar{--watch-action-size:44px}
+body.mobile-workspace #watch-sidebar :is(#v3-workspace-panel,#watch-asset-details)>summary{min-height:44px}
+body.mobile-workspace #watch-sidebar[data-mobile-view=research] #watch-asset-details>summary{display:none}
+body.mobile-workspace .hub-window-controls :is(.hub-collapse,.hub-maximize){display:none}

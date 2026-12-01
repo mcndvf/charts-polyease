@@ -26,7 +26,7 @@ import {createParameterEditor,parameterText,validateParameterDraft} from './indi
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createAccountDiscovery} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
-import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,aggregateBalances,aggregatePortfolioEquity} from './hl-account.mjs'
+import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal} from './modal-policy.mjs'
@@ -762,14 +762,14 @@ function renderWalletWatch(){
  const box=$('wallet-watch-summary');if(!box)return
  const own=!!sessionAddress&&!previewAddr&&accountFeed.active&&accountFeed.master===sessionAddress.toLowerCase()
  box.hidden=!own
- if(!own){for(const id of ['wallet-watch-equity','wallet-watch-available','wallet-watch-pnl','wallet-watch-count','wallet-watch-time'])setText($(id),'—');return}
- const list=accountFeed.accounts(),status=accountFeed.status(),complete=!status.discoveryPending&&!status.catalogError&&status.accounts>0
- const pos=accountFeed.positions(),pnl=complete&&!status.positionErrors&&status.positionReady===status.accounts&&pos.every(p=>Number.isFinite(p.unrealizedPnl))?pos.reduce((n,p)=>n+p.unrealizedPnl,0):null
- const equity=aggregatePortfolioEquity(list,complete),available=complete?aggregateBalances(list).available:null
- const dollars=n=>Number.isFinite(n)?'$'+positionMoney.format(n):'—',signed=n=>Number.isFinite(n)?(n<0?'−':n>0?'+':'')+'$'+positionMoney.format(Math.abs(n)):'—'
- setText($('wallet-watch-equity'),walletAmountsHidden?'••••':dollars(equity?.value));setText($('wallet-watch-available'),walletAmountsHidden?'••••':dollars(available));setText($('wallet-watch-pnl'),walletAmountsHidden?'••••':signed(pnl));setText($('wallet-watch-count'),positionWatchStatus(status,pos.length).count)
+ if(!own){for(const id of ['wallet-watch-total','wallet-watch-equity','wallet-watch-available','wallet-watch-pnl','wallet-watch-count','wallet-watch-time','wallet-watch-balance-time']){setText($(id),'—');$(id).removeAttribute('title')}return}
+ const {balances,pnl,equity,count,cashLabel}=accountDisplaySnapshot(accountFeed.accounts(),accountFeed.status())
+ const money=(id,value,signed=false)=>{const el=$(id);setText(el,walletAmountsHidden?'••••':accountDisplayMoney(value,{signed}));if(walletAmountsHidden)el.removeAttribute('title');else el.title=accountDisplayMoney(value,{signed,full:true})}
+ setText($('wallet-watch-total-label'),uiText(cashLabel))
+ money('wallet-watch-total',balances.total);money('wallet-watch-available',balances.available);money('wallet-watch-pnl',pnl,true);money('wallet-watch-equity',equity?.value);setText($('wallet-watch-count'),count)
  $('wallet-watch-pnl').dataset.direction=walletAmountsHidden?'flat':pnl>0?'profit':pnl<0?'loss':'flat'
- const time=$('wallet-watch-time');setText(time,walletAmountsHidden?'':equity?uiText('权益快照')+' · '+new Date(equity.at).toLocaleString():uiText('权益同步中'))
+ setText($('wallet-watch-balance-time'),balances.at?uiText('余额更新于')+' '+new Date(balances.at).toLocaleTimeString()+(Date.now()-balances.at>30000?' · '+uiText('余额待更新'):''):uiText('余额同步中…'))
+ const time=$('wallet-watch-time');setText(time,equity?uiText('权益快照')+' · '+new Date(equity.at).toLocaleString():uiText('权益同步中'))
  const privacy=$('wallet-watch-privacy'),label=uiText(walletAmountsHidden?'显示金额':'隐藏金额');privacy.setAttribute('aria-pressed',String(walletAmountsHidden));privacy.title=label;privacy.setAttribute('aria-label',label);if(privacy.dataset.hidden!==String(walletAmountsHidden)){setActionIcon(privacy,walletAmountsHidden?'eyeOff':'eye');privacy.dataset.hidden=String(walletAmountsHidden)}
 }
 function renderPositionWatch(){
@@ -781,9 +781,8 @@ function renderPositionWatch(){
  panel.hidden=false
  const positions=accountFeed.positions(),snapshot=accountFeed.status(),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
  const display=positionWatchStatus(snapshot,positions.length)
- const complete=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError&&positions.every(p=>Number.isFinite(p.unrealizedPnl))
- const net=complete?positions.reduce((sum,p)=>sum+p.unrealizedPnl,0):null
- setText($('position-watch-count'),display.count+(walletAmountsHidden?' · ••••':Number.isFinite(net)?' · '+(net>=0?'+':'−')+'$'+positionMoney.format(Math.abs(net)):''))
+ const net=accountDisplaySnapshot(accountFeed.accounts(),snapshot).pnl
+ setText($('position-watch-count'),display.count+(walletAmountsHidden?' · ••••':Number.isFinite(net)?' · '+accountDisplayMoney(net,{signed:true}):''))
  const prior=new Map([...list.children].map(row=>[row.dataset.positionKey,row])),next=[]
  for(const p of positions){
   const key=JSON.stringify([p.account,p.dex,p.coin]),row=prior.get(key)??document.createElement('div')
@@ -815,7 +814,7 @@ function renderPositionWatch(){
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
   if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size))+(Number.isFinite(p.leverage?.value)?' · '+p.leverage.value+'×':''));detail.dataset.side=side;setText(roe,'ROE '+(metrics.roe===null?'—':statPct(metrics.roe)));roe.dataset.direction=metrics.roe>0?'profit':metrics.roe<0?'loss':'flat';setText(riskDistance,st('Distance to liquidation')+' '+(metrics.distance===null?'—':metrics.distance.toFixed(1)+'%'))
   setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName+' · '+st('Net unrealized PnL')+' '+(walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?positionMoney.format(p.unrealizedPnl):'—')+' · '+uiText('开仓价')+' '+positionAmount.format(p.entryPx??0)
-  setText(pnl,walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
+  setText(pnl,walletAmountsHidden?'••••':accountDisplayMoney(p.unrealizedPnl,{signed:true}));pnl.title=walletAmountsHidden?uiText('未实现盈亏'):uiText('未实现盈亏')+' · '+accountDisplayMoney(p.unrealizedPnl,{signed:true,full:true})
   pnl.dataset.direction=walletAmountsHidden?'flat':p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
   const risk=positionProtection(accounts.get(p.account),p)
   const riskKey=JSON.stringify([risk.status,...risk.tp.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size]),'sl',...risk.sl.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size])])
@@ -4450,8 +4449,8 @@ $('wallet-watch-assets').onclick=()=>accountHub.open('assets')
 new ResizeObserver(()=>{$('watch-sidebar').style.setProperty('--wallet-watch-sticky',($('wallet-watch-summary').hidden?0:$('wallet-watch-summary').offsetHeight)+'px')}).observe($('wallet-watch-summary'))
 $('wallet-watch-privacy').onclick=()=>{walletAmountsHidden=!walletAmountsHidden;try{localStorage.setItem('charts.wallet.summary.hidden',walletAmountsHidden?'1':'0')}catch{};renderPositionWatch()}
 $('position-watch-manage').onclick=hubEntry
-$('position-watch-toggle').onclick=()=>{const b=$('position-watch-toggle'),open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));b.lastElementChild.textContent=open?'▾':'▸';$('position-watch-body').hidden=!open}
-setActionIcon($('watch-search-toggle'),'search');setActionIcon($('add'),'add');$('watch-search-toggle').onclick=()=>{const input=$('watch-filter'),open=input.hidden;input.hidden=!open;$('watch-search-toggle').setAttribute('aria-expanded',String(open));if(open)input.focus();else{input.value='';filterWatchRows()}}
+$('position-watch-toggle').onclick=()=>{const b=$('position-watch-toggle'),open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));$('position-watch-body').hidden=!open}
+setActionIcon($('watch-search-toggle'),'search');setActionIcon($('add'),'add');setActionIcon($('watch-list-menu').querySelector('summary'),'more');$('watch-search-toggle').onclick=()=>{const input=$('watch-filter'),open=input.hidden;input.hidden=!open;$('watch-search-toggle').setAttribute('aria-expanded',String(open));if(open)input.focus();else{input.value='';filterWatchRows()}}
 $('watch-filter').addEventListener('input',filterWatchRows)
 document.addEventListener('pointerdown',e=>{const m=$('watch-list-menu');if(m.open&&!m.contains(e.target))m.open=false})
 if(!mobileWorkspace())$('watch-asset-details').open=false

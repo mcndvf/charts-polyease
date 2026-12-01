@@ -134,6 +134,19 @@ export function aggregatePortfolioEquity(list,complete,now=Date.now()){
  if(!complete||!list.length||list.some(a=>!Number.isFinite(a.portfolio?.value)||!Number.isSafeInteger(a.portfolio?.at)||a.portfolio.at>now+60000))return null
  return {value:list.reduce((v,a)=>v+a.portfolio.value,0),at:Math.min(...list.map(a=>a.portfolio.at))}
 }
+// Shared display snapshot; use the same exchange-reported USDC balances in both views.
+export function accountDisplaySnapshot(list,status){
+ const complete=!!status.accounts&&list.length===status.accounts&&!status.discoveryPending&&!status.catalogError
+ const balances=complete?aggregateBalances(list):{total:null,available:null,hold:null,at:null}
+ const positions=list.flatMap(a=>a.positions??[])
+ const pnl=complete&&!status.positionErrors&&status.positionReady===status.accounts&&positions.every(p=>Number.isFinite(p.unrealizedPnl))?positions.reduce((n,p)=>n+p.unrealizedPnl,0):null
+ return {balances,pnl,equity:aggregatePortfolioEquity(list,complete),count:positionWatchStatus(status,positions.length).count,cashLabel:list.length&&list.every(separateCollateral)?'现货 USDC 余额':'USDC 总余额'}
+}
+export function accountDisplayMoney(value,{signed=false,full=false}={}){
+ if(!Number.isFinite(value))return '—'
+ const digits=full?{maximumFractionDigits:8}:{minimumFractionDigits:2,maximumFractionDigits:2}
+ return (value<0?'−':signed&&value>0?'+':'')+'$'+Math.abs(value).toLocaleString(undefined,digits)
+}
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,cooldownUntil=0,version=0
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']

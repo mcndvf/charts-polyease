@@ -31,3 +31,14 @@ test('equity uses newest combined portfolio snapshot and complete account scope'
  assert.deepEqual(aggregatePortfolioEquity([{portfolio:{at:now-1000,value:100}},{portfolio:{at:now,value:20}}],true,now),{value:120,at:now-1000})
  assert.equal(aggregatePortfolioEquity([{portfolio:{at:now,value:100}}],false,now),null)
 })
+
+test('shared account display separates unified cash balance from portfolio equity',async()=>{
+ const {accountDisplaySnapshot,accountDisplayMoney}=await import('../public/hl-account.mjs')
+ const at=Date.now(),list=[{mode:'disabled',spotAt:at,usdc:{total:0,hold:0,available:null,hasAvailableMap:false},portfolio:{value:119.8,at},positions:[]},{mode:'unifiedAccount',spotAt:at,usdc:{total:1821.21382084,hold:424.634228,available:1396.57959284,hasAvailableMap:true},portfolio:{value:1821.21382,at},positions:[{unrealizedPnl:86.01}]}],status={accounts:2,positionReady:2,positionErrors:0}
+ const d=accountDisplaySnapshot(list,status)
+ assert.equal(d.balances.total,1821.21382084);assert.equal(d.balances.available,1396.57959284);assert.equal(d.balances.at,at);assert.equal(d.pnl,86.01);assert.equal(d.equity.value,1941.01382);assert.equal(d.cashLabel,'USDC 总余额')
+ assert.equal(accountDisplayMoney(d.balances.total,{full:true}),'$'+d.balances.total.toLocaleString(undefined,{maximumFractionDigits:8}))
+ assert.equal(accountDisplayMoney(d.pnl,{signed:true}),'+$'+d.pnl.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}))
+ assert.equal(accountDisplaySnapshot(list,{...status,positionErrors:1}).pnl,null)
+ assert.equal(accountDisplaySnapshot(list.slice(0,1),status).balances.total,null)
+})

@@ -31,9 +31,9 @@
   <meta name="apple-mobile-web-app-title" content="Charts 图表">
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
-  <link rel="stylesheet" href="/style.css?v=ff468e096f5488040134">
+  <link rel="stylesheet" href="/style.css?v=2f9c5030e38b6c0562e2">
   <script defer src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=ab3f7f345328419f26b5"></script>
+  <script type="module" src="/workspace.bundle.js?v=e0c2f7d5da03ba676fb9"></script>
 <link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script><meta name="msvalidate.01" content="58DC431C99CD9D73ABBAD0F6D0591951">
 <link rel="stylesheet" href="/modal-ui.css?v=d539179762c863684b0a"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=efa7b816b910194139e8"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"></head>
 <body>
@@ -93,11 +93,13 @@
         <div id="mobile-sidebar-head" class="mobile-only"><div role="group"><button type="button" id="mobile-sidebar-research" aria-pressed="false">标的详情</button><button type="button" id="mobile-sidebar-watch" aria-pressed="false">市场/自选</button></div><button type="button" id="mobile-sidebar-close" aria-label="关闭">×</button></div>
         <section id="wallet-watch-summary" hidden aria-label="账户资产">
           <div class="wallet-watch-head"><button type="button" id="wallet-watch-assets">账户资产</button><button type="button" id="wallet-watch-privacy" aria-pressed="false" aria-label="隐藏金额"></button></div>
-          <div class="wallet-watch-grid"><div><small>钱包总权益</small><strong id="wallet-watch-equity">—</strong></div><div><small>USDC 可用余额</small><strong id="wallet-watch-available">—</strong></div><div><small>未实现盈亏</small><strong id="wallet-watch-pnl">—</strong></div><div><small>持仓数</small><strong id="wallet-watch-count">—</strong></div></div>
+          <div class="wallet-watch-grid"><div><small id="wallet-watch-total-label">USDC 总余额</small><strong id="wallet-watch-total">—</strong></div><div><small>USDC 可用余额</small><strong id="wallet-watch-available">—</strong></div><div><small>未实现盈亏</small><strong id="wallet-watch-pnl">—</strong></div><div><small>持仓数</small><strong id="wallet-watch-count">—</strong></div></div>
+          <small id="wallet-watch-balance-time"></small>
+          <div class="wallet-watch-equity-row"><small><span>钱包总权益</span> · <span>权益快照</span></small><strong id="wallet-watch-equity">—</strong></div>
           <small id="wallet-watch-time"></small>
         </section>
         <section id="position-watch" aria-labelledby="position-watch-title" hidden>
-          <div class="watchHead position-watch-head"><button type="button" id="position-watch-toggle" aria-expanded="true" aria-controls="position-watch-body"><b id="position-watch-title">当前持仓</b><span aria-hidden="true">▾</span></button><span id="position-watch-count"></span><button type="button" id="position-watch-manage" aria-label="管理持仓">管理</button></div>
+          <div class="watchHead position-watch-head"><button type="button" id="position-watch-toggle" aria-expanded="true" aria-controls="position-watch-body"><b id="position-watch-title">当前持仓</b><span class="watch-fold-icon" aria-hidden="true"></span></button><span id="position-watch-count"></span><button type="button" id="position-watch-manage" aria-label="管理持仓">管理</button></div>
           <div id="position-watch-body">
           <div class="tableHead"><span>标的 / 场所</span><span>未实现盈亏</span></div>
           <div id="position-watch-list"></div>

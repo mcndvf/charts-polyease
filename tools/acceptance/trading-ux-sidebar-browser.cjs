@@ -39,13 +39,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.ok((await p.locator('#connect').innerText()).includes('…'))
    if(!mobile){
     await p.waitForFunction(()=>document.querySelector('#wallet-watch-equity')?.textContent==='$180.00',{},{timeout:90000})
-    assert.equal(await p.locator('#wallet-watch-pnl').innerText(),'+$10.00')
+    assert.equal(await p.locator('#wallet-watch-total').innerText(),'$150.00');assert.equal(await p.locator('#wallet-watch-pnl').innerText(),'+$10.00')
     assert.equal(await p.locator('#wallet-watch-available').innerText(),'$110.00')
     await tap(p.locator('#wallet-watch-privacy'));assert.equal(await p.locator('#wallet-watch-equity').innerText(),'••••');assert.equal(await p.locator('.position-watch-pnl').first().innerText(),'••••');await tap(p.locator('#wallet-watch-privacy'))
     await tap(p.locator('#position-watch-toggle'));assert.equal(await p.locator('#position-watch-body').isVisible(),false);await tap(p.locator('#position-watch-toggle'))
     await tap(p.locator('#watch-search-toggle'));await p.locator('#watch-filter').fill('BTC');assert.equal(await p.locator('#watchlist .watchRow:visible').count(),1);await tap(p.locator('#watch-search-toggle'))
     await tap(p.locator('#watch-list-menu > summary'));assert.ok(await p.locator('#import').isVisible());await tap(p.locator('#watch-list-menu > summary'))
     assert.equal(await p.locator('#watch-asset-details').getAttribute('open'),null)
+    const headings=await p.evaluate(()=>['#wallet-watch-assets','#position-watch-title','.watch-list-head>b','#v3-panel-title','#watch-asset-details>summary'].map(sel=>{const c=getComputedStyle(document.querySelector(sel));return [c.fontSize,c.fontWeight,c.lineHeight,c.color]}));assert.ok(headings.every(x=>JSON.stringify(x)===JSON.stringify(headings[0])),JSON.stringify(headings))
+    const actions=await p.evaluate(()=>['#watch-search-toggle','#add','#watch-list-menu>summary'].map(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return [r.width,r.height]}));assert.ok(actions.every(x=>JSON.stringify(x)===JSON.stringify(actions[0])),JSON.stringify(actions))
     const sticky=await p.locator('#watch-sidebar').evaluate(e=>{const sum=e.querySelector('#wallet-watch-summary');const before=sum.getBoundingClientRect().top;e.scrollTop=500;return {before,after:sum.getBoundingClientRect().top,scroll:e.scrollTop}});assert.ok(Math.abs(sticky.before-sticky.after)<2,JSON.stringify(sticky))
     await p.locator('#watch-sidebar').evaluate(e=>e.scrollTop=0)
    }
@@ -53,6 +55,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    for(const tab of ['overview','orders','trades','review','assets','order']){const b=p.locator('#account-hub [data-tab="'+tab+'"]');await tap(b);assert.equal(await b.getAttribute('aria-selected'),'true')}
    await tap(p.locator('#account-hub [data-tab=overview]'))
    if(!mobile){
+    for(const [side,hub] of [['#wallet-watch-total','.hub-cash-balance strong'],['#wallet-watch-available','.hub-main-summary .hub-available-balance strong'],['#wallet-watch-pnl','.hub-unrealized strong'],['#wallet-watch-equity','.hub-equity-snapshot strong']]){assert.equal(await p.locator(side).innerText(),await p.locator(hub).innerText());assert.equal(await p.locator(side).getAttribute('title'),await p.locator(hub).getAttribute('title'))}
+    assert.equal(await p.locator('#wallet-watch-balance-time').innerText(),await p.locator('.hub-body > .hub-balance-time').innerText())
+    const controls=await p.evaluate(()=>['.hub-collapse','.hub-maximize','.hub-close'].map(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {w:r.width,h:r.height,x:r.x}}));assert.ok(controls.every(x=>x.w===44&&x.h===44),JSON.stringify(controls));assert.ok(controls[0].x<controls[1].x&&controls[1].x<controls[2].x)
     const geom=await p.locator('#account-hub').evaluate(e=>({top:e.getBoundingClientRect().top,main:document.querySelector('#view-chart main').getBoundingClientRect().bottom}));assert.ok(geom.top>=geom.main-1,JSON.stringify(geom))
     await tap(p.locator('.hub-collapse'));assert.equal(await p.locator('.hub-body').isVisible(),false);await tap(p.locator('.hub-collapse'))
     await tap(p.locator('.hub-maximize'));assert.equal(await p.locator('#view-chart main').isVisible(),false);await tap(p.locator('.hub-maximize'))
