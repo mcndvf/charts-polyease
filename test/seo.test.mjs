@@ -7,7 +7,7 @@ const read=p=>readFileSync(new URL('../public/'+p,import.meta.url),'utf8')
 const map=read('sitemap.xml')
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
- assert.equal(urls.length,11+5*LOCALES.length+8);assert.equal(new Set(urls).size,urls.length)
+ assert.equal(urls.length,11+5*LOCALES.length+8+26);assert.equal(new Set(urls).size,urls.length)
  for(const u of urls){
   assert.ok(u.startsWith(origin+'/'))
   const html=read(u.slice(origin.length+1)+'index.html')
@@ -24,7 +24,8 @@ test('localized guides have reciprocal hreflang and a crawlable language switch'
  for(const u of urls.filter(u=>LOCALES.includes(u.slice(origin.length+1).split('/')[0]))){
   const html=read(u.slice(origin.length+1)+'index.html')
   const suffix=u.slice(origin.length+1).split('/').slice(1).join('/')
-  for(const l of [...LOCALES,'x-default']){
+  const locales=suffix.startsWith('assets/')?['en','zh-Hans']:[...LOCALES]
+  for(const l of [...locales,'x-default']){
    const target=origin+'/'+(l==='x-default'?'en':l)+'/'+suffix
    assert.ok(urls.includes(target))
    assert.ok(html.includes('hreflang="'+l+'" href="'+target+'"'))

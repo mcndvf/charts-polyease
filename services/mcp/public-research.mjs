@@ -17,6 +17,7 @@ import {normalizeCondition,conditionSeries,conditionResults,conditionsHit} from 
 import {historyRange} from '../../public/history-archive.mjs';
 import {observations,parseCSV,CURRENCIES} from '../../public/macro/data.mjs';
 import {buildDeepLink,DEEPLINK_PERIODS,coinFromIdentity} from '../../public/deeplink.mjs';
+import {assetTools,assetCall} from './asset-tools.mjs';
 const ORIGIN='https://chats.polyease.app', VERSION='2025-11-25',MAX=192000;
 const charts=['BTC','ETH','SOL','HYPE','xyz:GOLD'],periods=['1m','5m','15m','1h','4h','1d','1w'];
 const guides={features:'/features/',comparison:'/compare/tradingview/',pine:'/pine-script/',migration:'/tradingview-migration/',hyperliquid:'/hyperliquid-charts/'};
@@ -61,9 +62,9 @@ const tools=[
  ['get_market_data_access','Return the same fixed public provider API request used by the CHATS website. The caller executes it directly under its own provider quota; this tool does not fetch or return exchange prices.',dataAccessInput],
  ['get_indicators_batch','Calculate up to eight indicators on the same completed caller-supplied OHLCV in one request, reusing one validated snapshot.',batchInput],
  ['get_reference_rates','Read authorized ECB daily euro reference observations with source and full metadata; not executable prices or OHLCV.',obj({currency:enumeration(CURRENCIES),limit:{type:'integer',minimum:1,maximum:30}},['currency'])]
-].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:outputSchemas[name],annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
-const instructions='Read-only chart guides, website market routing snapshot and caller-supplied dynamic catalog, all 503 shared indicators, multi-market scans on caller-supplied public OHLCV, and attributed ECB daily reference rates. Direct provider request descriptions are available; the caller, not this service, executes them under its own quota. No server-relayed exchange prices, transactions, account or wallet data. Exchange availability and redistribution rights are not inferred.';
-const serverInfo={name:'polyease-public-research',version:'1.3.3'};
+].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:outputSchemas[name],annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}})).concat(assetTools);
+const instructions='Read-only chart guides, website market routing snapshot, published asset identity and event facts, caller-supplied bounded analysis, and attributed ECB daily reference rates. Direct provider request descriptions are available; the caller executes them under its own quota. No server-relayed exchange prices, transactions, account or wallet data. Exchange availability and redistribution rights are not inferred.';
+const serverInfo={name:'polyease-public-research',version:'1.4.0'};
 const allowedCoin=(value)=>{
  if(typeof value!=='string'||value.length>120)return null;
  const coin=coinFromIdentity(value);
@@ -94,6 +95,10 @@ const exact=(a,keys)=>a&&typeof a==='object'&&!Array.isArray(a)&&Object.keys(a).
 async function callTool(name,a={},now=Date.now()){
  if(!tools.some(t=>t.name===name))return failure('unknown_tool','Unknown public tool');
  try{
+  if(assetTools.some(t=>t.name===name)){
+   const r=await assetCall(name,a,now,{allowedCoin,chartLink});
+   return r.error?failure(r.error.code,r.error.message):success(r);
+  }
   let result;
   if(name==='product_guide'){
    if(!exact(a,['topic'])||!Object.hasOwn(guides,a.topic))return failure('invalid_topic','Choose a documented guide topic.');
