@@ -32,17 +32,19 @@ test('Hyperliquid catalog carries oracle price and max leverage without inventin
  assert.equal(e.referencePrice,99);assert.equal(e.maxLeverage,5);assert.equal(e.category,'stock')
  assert.equal(describeMarket('NVDA').names.length,0)
 })
-import {assetProfile,underlyingSession,externalSession} from '../public/asset-details.mjs'
-import {ASSET_LOCALES,ASSET_EXTRA_LOCALES,assetText} from '../public/asset-detail-locale.mjs'
+import {assetProfile,underlyingSession,externalSession,externalTransition,contractSnapshot,relatedSymbols} from '../public/asset-details.mjs'
+import {ASSET_LOCALES,ASSET_EXTRA_LOCALES,ASSET_TRADER_LOCALES,assetText} from '../public/asset-detail-locale.mjs'
 import {XYZ_REFERENCES} from '../public/xyz-reference.mjs'
 import {LOCALES} from '../public/i18n/locales.mjs'
 test('all 17 sidebar locales cover every newly authored label and data-status string',()=>{
  assert.deepEqual(Object.keys(ASSET_LOCALES),LOCALES)
  assert.deepEqual(Object.keys(ASSET_EXTRA_LOCALES),LOCALES)
+ assert.deepEqual(Object.keys(ASSET_TRADER_LOCALES),LOCALES)
  for(const lang of LOCALES){
   assert.deepEqual(Object.keys(ASSET_LOCALES[lang]),Object.keys(ASSET_LOCALES.en))
   assert.deepEqual(Object.keys(ASSET_EXTRA_LOCALES[lang]),Object.keys(ASSET_EXTRA_LOCALES.en))
-  for(const key of [...Object.keys(ASSET_LOCALES.en),...Object.keys(ASSET_EXTRA_LOCALES.en)])assert(assetText(lang,key).trim(),lang+' '+key)
+  assert.deepEqual(Object.keys(ASSET_TRADER_LOCALES[lang]),Object.keys(ASSET_TRADER_LOCALES.en))
+  for(const key of [...Object.keys(ASSET_LOCALES.en),...Object.keys(ASSET_EXTRA_LOCALES.en),...Object.keys(ASSET_TRADER_LOCALES.en)])assert(assetText(lang,key).trim(),lang+' '+key)
   if(lang!=='en')assert.notEqual(assetText(lang,'Symbol details'),'Symbol details')
  }
 })
@@ -87,10 +89,36 @@ test('external pricing window is separate from cash session, with maintenance ga
  assert.equal(s('xyz:GOLD','2026-12-01T23:01:00Z').status,'External pricing window')
  assert.equal(s('xyz:EUR','2027-01-04T15:00:00Z').status,'Unverified')
  assert.equal(s('xyz:ANT','2026-12-01T15:00:00Z'),null)
+ const edge=externalTransition(describeMarket('xyz:NVDA'),Date.parse('2026-12-02T00:59:00Z'))
+ assert.equal(new Date(edge.time).toISOString(),'2026-12-02T01:00:00.000Z')
+ assert.equal(externalTransition(describeMarket('xyz:EUR'),Date.parse('2027-01-04T15:00:00Z')),null)
 })
 test('verified native major references receive project descriptions without borrowing stock identities',()=>{
- assert.equal(assetProfile(describeMarket('ETH')).description,'Smart-contract blockchain')
- assert.equal(assetProfile(describeMarket('BTC')).description,'Decentralized digital currency')
- assert.equal(assetProfile(describeMarket('HYPE')).description,'Native network token')
+ assert.equal(assetProfile(describeMarket('ETH')).description,'Ethereum network and smart contracts')
+ assert.equal(assetProfile(describeMarket('BTC')).description,'Bitcoin network currency')
+ assert.equal(assetProfile(describeMarket('HYPE')).description,'Hyperliquid network token')
  assert.equal(assetProfile(describeMarket('SNXX')).description,undefined)
+})
+test('Nebius profile and dated contract snapshot retain exact venue identity',()=>{
+ const p=assetProfile(describeMarket('xyz:NBIS'))
+ assert.equal(p.description,'AI cloud and GPU infrastructure')
+ assert.equal(p.investors,'https://nebius.com/investor-hub')
+ assert.equal(assetProfile(describeMarket('io:NBIS')).description,undefined)
+ assert.deepEqual(relatedSymbols['xyz:NBIS'],['xyz:CRWV','xyz:IREN','xyz:NVDA','io:NBIS'])
+ assert.deepEqual(contractSnapshot(describeMarket('xyz:NBIS')),{margin:'Isolated',maxLeverage:10,discoveryBound:10,resetCount:1,fundingMultiplier:0.5,markClamp:1,source:'https://docs.trade.xyz/perpetuals/specifications-and-schedules/specification-index',asOf:'2026-11-30'})
+ assert.equal(contractSnapshot(describeMarket('io:NBIS')),null);assert.equal(contractSnapshot(describeMarket('xyz:NVDA')).margin,'Cross margin available');assert.equal(contractSnapshot(describeMarket('xyz:SP500')).maxLeverage,50)
+})
+
+test('official contract snapshot covers exact reference identities and preserves live margin metadata',()=>{
+ const [isolated,cross,unknown]=readCatalog({universe:[
+  {name:'xyz:NBIS',szDecimals:2,maxLeverage:10,onlyIsolated:true},
+  {name:'xyz:NVDA',szDecimals:2,maxLeverage:10,onlyIsolated:false},
+  {name:'xyz:CRWV',szDecimals:2,maxLeverage:10}
+ ]},'xyz')
+ assert.equal(isolated.marginMode,'Isolated')
+ assert.equal(cross.marginMode,'Cross margin available')
+ assert.equal(unknown.marginMode,null)
+ const snapshots=Object.entries(XYZ_REFERENCES).filter(([coin,ref])=>contractSnapshot({coin,category:ref[2]}))
+ assert.equal(snapshots.length,113)
+ for(const [coin,ref] of snapshots){const spec=contractSnapshot({coin,category:ref[2]});assert(spec.maxLeverage>0);assert(Number.isInteger(spec.resetCount));assert.equal(contractSnapshot({coin,category:'other'}),null)}
 })

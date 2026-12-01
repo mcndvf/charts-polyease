@@ -1,3 +1,4 @@
+import {XYZ_CONTRACT_SPECS} from './xyz-contract-specs.mjs'
 // Read-only symbol details. Never infer an underlying identity from an unverified ticker.
 export const finite=n=>typeof n==='number'&&Number.isFinite(n)
 const positive=n=>finite(n)&&n>0
@@ -60,6 +61,7 @@ const krHolidays=words('2026-12-25 2026-12-31')
 const jpHolidays=words('2026-01-01 2026-01-02 2026-01-12 2026-02-11 2026-02-23 2026-03-20 2026-04-29 2026-05-04 2026-05-05 2026-05-06 2026-07-20 2026-08-11 2026-09-21 2026-09-22 2026-09-23 2026-10-12 2026-11-03 2026-11-23 2026-12-31 2027-01-01 2027-01-11 2027-02-11 2027-02-23 2027-03-22 2027-04-29 2027-05-03 2027-05-04 2027-05-05 2027-07-19 2027-08-11 2027-09-20 2027-09-23 2027-10-11 2027-11-03 2027-11-23 2027-12-31')
 const calendarSources={
  US:'https://www.nyse.com/trade/hours-calendars',
+ NASDAQ:'https://www.nasdaq.com/market-activity/stock-market-holiday-schedule',
  KRX:'https://global.krx.co.kr/contents/GLB/06/0602/0602020204/GLB0602020204T1.jsp',
  JPX:'https://www.jpx.co.jp/english/corporate/about-jpx/calendar/index.html',
  HK:'https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en',
@@ -109,12 +111,56 @@ export function underlyingSession(entry,now=Date.now()){
   return {status:open?'Typical FX session':'Outside typical FX session',venue,source:'https://docs.trade.xyz/perpetuals/markets/fx'}
  }
  const calendar=venue==='US'?nyseCoreCalendar():asianCalendar(venue),s=sessionAt(calendar,now)
- if(s.status==='unknown')return {status:'Unverified',venue,source:calendarSources[venue]}
+ const source=venue==='US'&&XYZ_REFERENCES[entry.coin]?.[1]?.startsWith('Nasdaq:')?calendarSources.NASDAQ:calendarSources[venue]
+ if(s.status==='unknown')return {status:'Unverified',venue:source===calendarSources.NASDAQ?'NASDAQ':venue,source}
  const next=calendar.sessions.find(x=>x.open>now)
- return {status:s.status==='open'?'Regular session':'Outside regular session',venue,source:calendarSources[venue],nextOpen:next?.open??null,close:s.close??null}
+ return {status:s.status==='open'?'Regular session':'Outside regular session',venue:source===calendarSources.NASDAQ?'NASDAQ':venue,source,nextOpen:next?.open??null,close:s.close??null}
 }
 const categoryProfile={crypto:'Digital asset',stock:'Company equity',etf:'Exchange-traded fund',index:'Market index',commodity:'Commodity',forex:'Currency reference'}
 const nativeProfiles={BTC:['Decentralized digital currency','Bitcoin'],ETH:['Smart-contract blockchain','Ethereum'],SOL:['Smart-contract blockchain','Solana'],HYPE:['Native network token','Hyperliquid'],DOGE:['Decentralized digital currency','Dogecoin'],BNB:['Native network token','BNB'],XRP:['Native network token','XRP']}
+// Short, sourced themes are only attached to exact provider identities.
+const themes={
+ 'xyz:NBIS':['AI cloud and GPU infrastructure','https://nebius.com/about'],
+ 'xyz:IREN':['AI cloud infrastructure','https://iren.com/'],
+ 'xyz:NVDA':['AI computing and semiconductor systems','https://www.nvidia.com/en-us/about-nvidia/'],
+ 'xyz:AMD':['Semiconductors and data-center computing','https://www.amd.com/en/corporate.html'],
+ 'xyz:CRWV':['AI cloud infrastructure','https://www.coreweave.com/about-us'],
+ 'xyz:MSFT':['Cloud software and enterprise computing','https://www.microsoft.com/en-us/about'],
+ 'xyz:AMZN':['E-commerce and cloud computing','https://www.aboutamazon.com/'],
+ 'xyz:GOOGL':['Internet services and cloud computing','https://abc.xyz/'],
+ 'xyz:TSLA':['Electric vehicles and energy products','https://www.tesla.com/about'],
+ 'xyz:COIN':['Digital-asset exchange and services','https://www.coinbase.com/about'],
+ 'xyz:PLTR':['Data analytics software','https://www.palantir.com/about/'],
+ 'BTC':['Bitcoin network currency','https://bitcoin.org/en/'],
+ 'ETH':['Ethereum network and smart contracts','https://ethereum.org/en/'],
+ 'SOL':['Solana network and applications','https://solana.com/'],
+ 'HYPE':['Hyperliquid network token','https://hyperliquid.gitbook.io/hyperliquid-docs/']
+}
+export const relatedSymbols=Object.freeze({'xyz:NBIS':['xyz:CRWV','xyz:IREN','xyz:NVDA','io:NBIS'],'xyz:NVDA':['xyz:AMD','xyz:NBIS'],'BTC':['ETH','SOL'],'ETH':['BTC','SOL'],'SOL':['BTC','ETH']})
+export function contractSnapshot(entry){
+ const spec=Object.hasOwn(XYZ_CONTRACT_SPECS,entry.coin)?XYZ_CONTRACT_SPECS[entry.coin]:null
+ if(!spec||spec[0]!==entry.category)return null
+ const [,isolated,maxLeverage,discoveryBound,resetCount,fundingMultiplier,markClamp]=spec
+ return {margin:isolated?'Isolated':'Cross margin available',maxLeverage,discoveryBound,resetCount,fundingMultiplier,markClamp,source:XYZ_SOURCE,asOf:'2026-11-30'}
+}
+// Curated factual themes for verified reference identities; no ticker-only fallback.
+const themeGroups={
+ 'AI cloud infrastructure':'IREN BIRD SHAZ',
+ 'Semiconductors':'INTC TSM SKHX SMSN ARM ASML QCOM AMAT GIGADEV UMC LRCX CAMBRICON AVGO MRVL',
+ 'Flash storage':'SNDK KIOXIA',
+ 'Cloud software and enterprise computing':'ORCL IBM DELL NOW ZM',
+ 'Internet services and cloud computing':'BABA',
+ 'Electric vehicles and energy products':'RIVN HYUNDAI',
+ 'Digital-asset exchange and services':'CRCL',
+ 'Digital asset':'MSTR STRC BMNR PURRDAT',
+ 'Market index':'SP500 XYZ100 JP225 KR200 NIFTY',
+ 'Commodity':'BRENTOIL CL NATGAS GOLD SILVER PLATINUM PALLADIUM COPPER HO',
+ 'Currency reference':'JPY EUR GBP',
+ 'Exchange-traded fund':'URNM EWY EWJ EWT EWZ DRAM XLE SMH KORU LYTE NCLD SOXL SOXS MAGS XBI KSTR SNXX TLT MUU',
+
+}
+const themeByCoin=new Map(Object.entries(themeGroups).flatMap(([theme,ids])=>ids.split(' ').map(id=>['xyz:'+id,theme])))
+const themeFor=coin=>themeByCoin.get(coin)
 const semiconductor=words('NVDA INTC AMD MU SKHX SKHY SMSN TSM ASML ARM AVGO QCOM MRVL AMAT LRCX UMC CXMT CAMBRICON GIGADEV')
 const storage=words('SNDK KIOXIA')
 const fundProfiles={
@@ -127,12 +173,12 @@ export function assetProfile(entry){
  const {coin,ticker,dex,source,category}=entry
  const base={kind:categoryProfile[category]??null,name:entry.names?.find(n=>n!==ticker&&n!==coin&&n!==entry.pair&&n!==coin.split(':').at(-1))??null}
  if(dex===''&&(source===undefined||source==='')&&coin===ticker&&category==='crypto'&&Object.hasOwn(nativeProfiles,ticker)){
-  const [description,name]=nativeProfiles[ticker];return {...base,name,description,underlying:ticker}
+  const [description,name]=nativeProfiles[ticker];return {...base,name,description:themes[coin]?.[0]??description,website:themes[coin]?.[1],underlying:ticker}
  }
  const official=Object.hasOwn(XYZ_REFERENCES,coin)?XYZ_REFERENCES[coin]:null
  if(official&&official[2]===category){
   const specific=Object.hasOwn(fundProfiles,ticker)?fundProfiles[ticker]:{}
-  return {...base,name:specific.name??official[0],underlying:official[1],source:specific.source??(official.length>4?XYZ_PREIPO_SOURCE:XYZ_SOURCE),preIPO:official[4]===true,...(category==='stock'&&semiconductor.has(ticker)?{sector:'Semiconductors'}:category==='stock'&&storage.has(ticker)?{sector:'Flash storage'}:{}),...(specific.underlying?{fundTarget:specific.underlying,leverage:specific.leverage}:{})}
+  return {...base,name:specific.name??official[0],underlying:official[1],description:themes[coin]?.[0]??themeFor(coin),website:themes[coin]?.[1],investors:coin==='xyz:NBIS'?'https://nebius.com/investor-hub':undefined,source:specific.source??(official.length>4?XYZ_PREIPO_SOURCE:XYZ_SOURCE),preIPO:official[4]===true,...(category==='stock'&&['xyz:NBIS','xyz:CRWV','xyz:IREN','xyz:SHAZ','xyz:BIRD'].includes(coin)?{sector:'AI cloud infrastructure'}:category==='stock'&&semiconductor.has(ticker)?{sector:'Semiconductors'}:category==='stock'&&storage.has(ticker)?{sector:'Flash storage'}:{}),...(specific.underlying?{fundTarget:specific.underlying,leverage:specific.leverage}:{})}
  }
  if(coin===dex+':'+ticker&&['xyz','io','para'].includes(dex)){
   if(category==='etf'&&dex==='xyz'&&Object.hasOwn(fundProfiles,ticker))return {...base,...fundProfiles[ticker]}
@@ -187,4 +233,30 @@ export function externalSession(entry,now=Date.now()){
   default:return unknown
  }
  return {status:open?'External pricing window':'Outside external pricing window',source:XYZ_HOLIDAYS}
+}
+const externalTransitionCache=new Map()
+export function externalTransition(entry,now=Date.now()){
+ const key=entry.coin+':'+entry.category
+ const current=externalSession(entry,now)
+ if(!current||current.status==='Unverified')return null
+ const cached=externalTransitionCache.get(key)
+ if(cached&&cached.from<=now&&now<cached.until&&cached.status===current.status)return cached.result
+ let result=null
+ const minute=60000,step=5*minute
+ const start=Math.floor(now/minute)*minute+minute
+ for(let t=start;t<=now+7*86400000;t+=step){
+  const next=externalSession(entry,t)
+  if(!next||next.status==='Unverified')break
+  if(next.status!==current.status){
+   for(let m=Math.max(start,t-step+minute);m<=t;m+=minute){
+    const x=externalSession(entry,m)
+    if(!x||x.status==='Unverified')break
+    if(x.status!==current.status){result={time:m,status:x.status};break}
+   }
+   break
+  }
+ }
+ if(externalTransitionCache.size>=128)externalTransitionCache.clear()
+ externalTransitionCache.set(key,{from:now,until:result?.time??now+minute,status:current.status,result})
+ return result
 }

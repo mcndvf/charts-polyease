@@ -1838,3 +1838,10 @@ body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-mobi
 .asset-detail-performance [data-direction=up] b{color:var(--market-up,#29a678)}
 .asset-detail-performance [data-direction=down] b{color:var(--market-down,#df6570)}
 #asset-book button,#asset-performance button,#asset-events button,#asset-research button{width:100%;white-space:normal;font-size:11px;margin:4px 0}
+
+.asset-detail-links,.asset-detail-related{display:flex;flex-wrap:wrap;gap:5px 8px;margin:6px 0}
+.asset-detail-links a{margin:0}
+.asset-detail-related button{font-size:11px;padding:3px 7px;min-height:24px}
+.asset-detail-status{width:7px;height:7px;flex:none;border-radius:50%;margin-inline-start:auto;background:var(--muted)}
+.asset-detail-status[data-state="ok"]{background:#26a69a}
+.asset-detail-status[data-state="warn"]{background:#e9a23b}

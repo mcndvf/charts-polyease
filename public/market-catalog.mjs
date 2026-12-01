@@ -78,7 +78,7 @@ export function readCatalog(raw,dex=''){
  return m.universe.flatMap((x,i)=>{
   if(x.isDelisted||typeof x.name!=='string'||marketDex(x.name)!==dex)return []
   const entry=describeMarket(x.name,ctx?.[i]),tickSize=hyperliquidTickSize(entry.mark,x.szDecimals)
-  return [{...entry,...(tickSize===undefined?{}:{tickSize}),maxLeverage:Number.isFinite(x.maxLeverage)&&x.maxLeverage>0?x.maxLeverage:null}]
+  return [{...entry,...(tickSize===undefined?{}:{tickSize}),maxLeverage:Number.isFinite(x.maxLeverage)&&x.maxLeverage>0?x.maxLeverage:null,marginMode:x.onlyIsolated===true||['strictIsolated','noCross'].includes(x.marginMode)?'Isolated':x.onlyIsolated===false||x.marginMode==='cross'?'Cross margin available':null}]
  })
 }
 // A valid HIP-3 response may contain no active markets. Reject malformed or
