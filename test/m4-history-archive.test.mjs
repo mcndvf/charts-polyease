@@ -82,7 +82,7 @@ test('shared HTTP singleflight serves independent clients without repeated upstr
 test('active 1000-bar archive fallback retains chart priority under saturated non-trade background admission',async()=>{
  const {createInfoBudget,createInfoRotator,DIRECT_INFO}=await import('../public/market-transport.mjs')
  const budget=createInfoBudget({now:()=>now0})
- for(let i=0;i<43;i++)assert.ok((await budget.reserve(20)).id)
+ for(let i=0;i<41;i++)assert.ok((await budget.reserve(20)).id)
  for(let i=0;i<5;i++)assert.ok((await budget.reserve(20,'position')).id)
  let calls=0
  const rotator=createInfoRotator({now:()=>now0,budget,fetcher:async(_,opts)=>{calls++;const r=JSON.parse(opts.body).req;return Response.json(rows({coin:r.coin,period:r.interval},r.startTime,r.endTime))}})
@@ -93,7 +93,7 @@ test('active 1000-bar archive fallback retains chart priority under saturated no
  const coin={coin:'BTC',period:'1m'}
  await assert.rejects(()=>client.get(coin,1000),{status:429});assert.equal(calls,0)
  const actual=await client.get({...coin,priority:'chart'},1000);assert.equal(actual.length,1000);assert.equal(calls,1)
- assert.ok((await budget.reserve(100,true)).id);assert.equal((await budget.reserve(4,true)).id,undefined)
+ assert.ok((await budget.reserve(40,'capacity')).id);assert.ok((await budget.reserve(100,true)).id);assert.equal((await budget.reserve(4,true)).id,undefined)
 })
 
 test('one browser history client shares exact concurrent HTTP reads, not later or different ranges',async()=>{

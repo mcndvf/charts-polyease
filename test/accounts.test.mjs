@@ -567,3 +567,23 @@ test('acquisition endpoint is same-origin, bounded, coarse and rejects private l
  assert.equal((await request('acquisition',{method:'POST',body:b,headers:{origin:'https://unrelated.example'}})).status,403);
  for(const bad of [{...b,referrer:'https://example.com/private?q=secret'},{...b,landing:'/account/'},{...b,source:'unknown_platform'},{...b,visitor:'wallet-address'}])assert.equal((await request('acquisition',{method:'POST',body:bad})).status,400);
 });
+
+test('session includes current notification locale and acquisition rejects a mismatched bound session',async t=>{
+ const {request,signIn}=fixture(t),a=await signIn('rate-locale-test')
+ assert.equal((await request('session',{auth:a})).data.notificationLocale,'zh-Hans')
+ assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'en'}})).status,200)
+ assert.equal((await request('session',{auth:a})).data.notificationLocale,'en')
+ const body={visitor:'a'.repeat(32),source:'google',landing:'/'}
+ assert.equal((await request('acquisition',{method:'POST',auth:a,body,headers:{'x-charts-session':'wrong'}})).status,403)
+ assert.equal((await request('acquisition',{method:'POST',auth:a,body})).status,200)
+})
+test('acquisition and telegram preserve existing rate limits with actual Retry-After',async t=>{
+ let clock=Date.UTC(2026,11,1);const {request,signIn}=fixture(t,{now:()=>clock})
+ const body={visitor:'a'.repeat(32),source:'google',landing:'/'}
+ for(let i=0;i<30;i++)assert.equal((await request('acquisition',{method:'POST',body})).status,200)
+ clock+=10000
+ const denial=await request('acquisition',{method:'POST',body});assert.equal(denial.status,429);assert.equal(denial.headers['Retry-After'],'50')
+ const a=await signIn('rate-limit-test')
+ for(let i=0;i<20;i++)assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'en'}})).status,200)
+ const limited=await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'en'}});assert.equal(limited.status,429);assert.ok(Number(limited.headers['Retry-After'])>0)
+})

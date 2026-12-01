@@ -5,7 +5,7 @@ import {isAddress,normalizeAddress,accountBalance,accountDisplaySnapshot,account
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 import {setActionIcon} from './ui-action-icons.mjs'
-import {createCapacityReads} from './hl-capacity-reads.mjs'
+import {createCapacityReads,CAPACITY_REFRESH_MS,capacityRetryDelay} from './hl-capacity-reads.mjs'
 import {describeMarket} from './market-catalog.mjs'
 import {iconLabel} from './asset-icon.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal} from './modal-policy.mjs'
@@ -282,7 +282,7 @@ export function mountAccountHub(deps){
   const slip=h('input',{type:'number',min:'0.1',max:'10',step:'0.1',value:String((context.slippage??.01)*100),'aria-label':t('最大滑点 %')})
   const tp=h('input',{type:'number',step:'any',min:'0',value:context.tp??'',placeholder:t('留空则不设置'),'aria-label':t('止盈触发价')}),sl=h('input',{type:'number',step:'any',min:'0',value:context.sl??'',placeholder:t('留空则不设置'),'aria-label':t('止损触发价')})
   const leverageButton=h('button',{type:'button',class:'hub-leverage-button',onclick:()=>void editLeverage(acctSel.value,coin,Number(slip.value)/100,canonicalAmount)},t('杠杆')+' —'),marginLine=h('p',{class:'hub-note hub-order-margin'}),limits=h('p',{class:'hub-note hub-order-capacity',role:'status'},t('正在检查余额…')),feedback=h('p',{class:'hub-note hub-order-feedback',role:'status'})
-  let cap=null,job=0,lastAt=0,pending=false,manual=context.amount!=null,localBusy=false,err='',timer,canonicalAmount=context.amount??null;notional.value=canonicalAmount??''
+  let cap=null,job=0,lastAt=0,retryAt=0,pending=false,manual=context.amount!=null,localBusy=false,err='',timer,canonicalAmount=context.amount??null;notional.value=canonicalAmount??''
   const displayAmount=()=>{if(document.activeElement===notional)return;const value=canonicalAmount===null?'':unit.value==='margin'&&cap?canonicalAmount/cap.leverage:unit.value==='size'&&cap?canonicalAmount/cap.mark:canonicalAmount;notional.value=value===''?'':String(Number(Number(value).toPrecision(9)))}
   const current=()=>orderView===view&&accountFeed.master===owner&&!previewState()&&activeCoin()===coin
   const cash=x=>'$'+x.toFixed(2)
@@ -300,18 +300,18 @@ export function mountAccountHub(deps){
   }
   async function refreshCapacity(force=false){
    if(!current()||localBusy||executing||!acctSel.value)return
-   if(!force&&(pending||Date.now()-lastAt<15000))return
+   if(Date.now()<retryAt||!force&&(pending||Date.now()-lastAt<CAPACITY_REFRESH_MS))return
    const slippage=Number(slip.value)/100,account=acctSel.value,id=++job
    cap=null;pending=true;limits.textContent=t('正在检查余额…');validate()
    try{
     if(!(slippage>=.001&&slippage<=.1))throw Error('invalid_slippage')
-    const next=await capacity(account,coin,slippage,false,force)
+    const next=await capacity(account,coin,slippage,'capacity',force)
     if(!current()||id!==job)return
-    cap=next
+    cap=next;lastAt=next.observedAt??Date.now();retryAt=0
     limits.textContent=t('最低金额')+' '+cash(cap.minimum)+' · '+t('可交易上限')+' · '+t('多')+' '+cash(cap.max[0])+' / '+t('空')+' '+cash(cap.max[1])+' · '+cap.leverage+'x · '+cap.collateral
     if(!manual)canonicalAmount=defaultOpenNotional(cap);displayAmount()
-   }catch(e){if(current()&&id===job){limits.textContent=errorText(t,e);if(!manual){canonicalAmount=null;notional.value=''}}}
-   finally{if(current()&&id===job){pending=false;lastAt=Date.now();validate()}}
+   }catch(e){if(current()&&id===job){lastAt=Date.now();retryAt=lastAt+capacityRetryDelay(e,lastAt);limits.textContent=errorText(t,e);if(!manual){canonicalAmount=null;notional.value=''}}}
+   finally{if(current()&&id===job){pending=false;validate()}}
   }
   function refresh(){
    const accounts=accountFeed.accounts(),before=acctSel.value
@@ -319,7 +319,7 @@ export function mountAccountHub(deps){
    if(acctSel.dataset.key!==key){acctSel.replaceChildren(...accounts.map(a=>h('option',{value:a.address},acct(t,a))));acctSel.dataset.key=key;if(accounts.some(a=>a.address===before))acctSel.value=before;else if(accounts.some(a=>a.address===context.account))acctSel.value=context.account}
    const ps=accountFeed.positions(coin).filter(p=>p.account===acctSel.value)
    positionLine.textContent=t('当前持仓')+': '+(ps.length?ps.map(p=>(p.side==='long'?t('多'):t('空'))+' '+n(Math.abs(p.size),4)+' @ '+n(p.entryPx,4)).join(' | '):t('当前无持仓'))
-   if(before!==acctSel.value){manual=context.amount!=null;err='';lastAt=0;pending=false;++job;cap=null;canonicalAmount=context.amount??null;displayAmount()}
+   if(before!==acctSel.value){manual=context.amount!=null;err='';lastAt=0;retryAt=0;pending=false;++job;cap=null;canonicalAmount=context.amount??null;displayAmount()}
    void refreshCapacity();validate()
   }
   const go=side=>async()=>{
@@ -330,10 +330,10 @@ export function mountAccountHub(deps){
    finally{localBusy=false;if(current()){lastAt=0;void refreshCapacity(true);validate()}}
   }
   const buy=h('button',{type:'button',class:'buy',onclick:go('long')},t('买入 / 做多')),sell=h('button',{type:'button',class:'sell',onclick:go('short')},t('卖出 / 做空'))
-  acctSel.onchange=()=>{deps.selectTradeAccount?.(coin,acctSel.value);tp.value=sl.value='';manual=false;err='';lastAt=0;pending=false;++job;cap=null;canonicalAmount=null;notional.value='';refresh()}
+  acctSel.onchange=()=>{deps.selectTradeAccount?.(coin,acctSel.value);tp.value=sl.value='';manual=false;err='';lastAt=0;retryAt=0;pending=false;++job;cap=null;canonicalAmount=null;notional.value='';refresh()}
   notional.oninput=()=>{manual=true;err='';const raw=notional.value===''?0:Number(notional.value);canonicalAmount=unit.value==='margin'?raw*(cap?.leverage??0):unit.value==='size'?raw*(cap?.mark??0):raw;if(!Number.isFinite(canonicalAmount)||canonicalAmount<0)canonicalAmount=0;deps.setTradeContext?.(coin,{amount:canonicalAmount,amountMode:'fixed',unit:unit.value});validate()}
   unit.onchange=()=>{deps.setTradeContext?.(coin,{unit:unit.value});displayAmount();validate()}
-  slip.oninput=()=>{if(Number(slip.value)>=.1&&Number(slip.value)<=10)deps.setTradeContext?.(coin,{slippage:Number(slip.value)/100});err='';cap=null;++job;pending=true;limits.textContent=t('正在检查余额…');validate();clearTimeout(timer);timer=setTimeout(()=>void refreshCapacity(true),250)}
+  slip.oninput=()=>{if(Number(slip.value)>=.1&&Number(slip.value)<=10)deps.setTradeContext?.(coin,{slippage:Number(slip.value)/100});err='';cap=null;++job;pending=Date.now()>=retryAt;if(pending)limits.textContent=t('正在检查余额…');validate();clearTimeout(timer);timer=setTimeout(()=>{if(!current())return;pending=false;lastAt=0;void refreshCapacity();validate()},250)}
   tp.onchange=sl.onchange=()=>deps.setTradeContext?.(coin,{tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null})
   const presetRow=h('div',{class:'hub-order-presets'},...[10,25,50,75,100].map(v=>h('button',{type:'button',onclick:()=>{if(!cap)return;canonicalAmount=Math.floor(Math.min(...cap.max)*v)/100;manual=true;deps.setTradeContext?.(coin,{amount:canonicalAmount,amountMode:'fixed',unit:unit.value});displayAmount();validate()}},v+'%')))
   const content=[h('h3',{},marketIcon(coin,t('下单')+' · '+coin,28)),positionLine,leverageButton,limits,marginLine,
@@ -390,16 +390,17 @@ export function mountAccountHub(deps){
   if(!Object.hasOwn(m.assets,coin))throw Error('asset_unavailable')
   return {...m.assets[coin],collateral:m.collateral}
  }
- const capacityReads=createCapacityReads((account,coin,priority)=>api({type:'activeAssetData',user:account,coin},true,priority))
+ const capacityReads=createCapacityReads((account,coin,priority)=>api({type:'activeAssetData',user:account,coin},true,priority),{validate:(raw,account,coin)=>tradeCapacity(raw,{account,coin})})
  async function capacity(account,coin,slippage,priority=false,fresh=false){
   // Invalidate outstanding display joins when entering an explicit trade
   // verification. The confirmation path always reads the exchange afresh.
   if(priority===true||fresh)capacityReads.clear()
+  const owner=accountFeed.master,scope=currentAccount(account)
   const asset=await resolveAsset(coin,false,priority)
-  const scope=currentAccount(account)
+  if(accountFeed.master!==owner||currentAccount(account)!==scope)throw Error('account_unavailable')
   const raw=await capacityReads.get(!previewState()&&!scope?.provisional&&!executing&&deps.tradeAllowed?.()!==false?scope:null,account,coin,priority,{fresh})
   const cap=tradeCapacity(raw,{account,coin,slippage})
-  return {...cap,minimum:minimumOpenNotional(cap.mark,asset.szDecimals),collateral:asset.collateral,maxLeverage:asset.maxLeverage,isolatedOnly:!!asset.isolatedOnly}
+  return {...cap,observedAt:raw.displayObservedAt??raw.sourceObservedAt??Date.now(),minimum:minimumOpenNotional(cap.mark,asset.szDecimals),collateral:asset.collateral,maxLeverage:asset.maxLeverage,isolatedOnly:!!asset.isolatedOnly}
  }
  function currentAccount(address){return accountFeed.accounts().find(a=>sameAddress(a.address,address))}
  function assertSession(signer,account){
@@ -409,7 +410,7 @@ export function mountAccountHub(deps){
  // the confirmed write to the selected wallet, account and full market ID.
  async function editLeverage(account,coin,slippage,notional){
   if(executing||previewState()||deps.tradeAllowed?.()===false)return
-  executing=true;deps.quickUpdate?.()
+  executing=true;capacityReads.clear();deps.quickUpdate?.()
   let attempted=false,signer,d
   try{
    signer=await signerAvailable();if(!signer)throw Error('account_unavailable')
@@ -489,14 +490,14 @@ export function mountAccountHub(deps){
    })
   }catch(e){deps.quickNotice?.(errorText(t,e),true)}
   finally{
-   executing=false
+   capacityReads.clear();executing=false
    if(attempted){deps.leverageChanged?.(account,coin);if(orderView?.owner===accountFeed.master&&orderView.coin===coin)orderView.reloadCapacity()}
    deps.quickUpdate?.()
   }
  }
  async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null}={}){
   if(executing||deps.tradeAllowed?.()===false)return false
-  executing=true
+  executing=true;capacityReads.clear()
   try{
    const signer=await signerAvailable();if(!signer)throw Error(t('请先登录钱包，才能在图上执行'))
    const address=kind==='open'?subject.account?.address:subject.account
@@ -542,7 +543,7 @@ export function mountAccountHub(deps){
    }
    const confirmed=await confirmIntent(intent,signer);if(confirmed)onNotice?.(message,false);return confirmed
   }catch(e){if(quick){const msg=isRateLimit(e)?stageLabel(e.tradeStage)+' · '+t('交易所请求限流（HTTP 429）')+' · '+(e.tradeStage==='order'?t('请先核对成交记录，勿重复提交。'):t('订单尚未发送。'))+(e.tradeStage==='order'?'':' · '+rateDelay(e)+'s '+t('后可重试')):errorText(t,e);deps.quickNotice?.(msg,true);onNotice?.(msg,true)}else if(onNotice)onNotice(errorText(t,e),true);else say(errorText(t,e),true);return false}
-  finally{executing=false;deps.quickUpdate?.()}
+  finally{capacityReads.clear();executing=false;deps.quickUpdate?.()}
  }
  const sameAddress=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
  // Position editors only prepare an intent; the existing confirmation sends it.

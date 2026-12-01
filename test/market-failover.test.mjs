@@ -101,8 +101,8 @@ test('current positions and active chart retain independent headroom under repea
  let calls=0
  const r=createInfoRotator({backgroundLimit:900,tradeLimit:1100,fetcher:async()=>{calls++;return Response.json({ok:true})}})
  const q={...opts,body:JSON.stringify({type:'meta'})}
- for(let i=0;i<43;i++)assert.equal((await r.request(DIRECT_INFO,q)).status,200)
- const limited=await r.request(DIRECT_INFO,q);assert.equal(limited.status,429);assert.equal(limited.headers.get('X-Charts-Rate-Limit'),'local');assert.equal(calls,43)
+ for(let i=0;i<41;i++)assert.equal((await r.request(DIRECT_INFO,q)).status,200)
+ const limited=await r.request(DIRECT_INFO,q);assert.equal(limited.status,429);assert.equal(limited.headers.get('X-Charts-Rate-Limit'),'local');assert.equal(calls,41)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,429)
  const positions={...opts,body:JSON.stringify({type:'subAccounts',user:'0x'+'a'.repeat(40)})}
  for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,positions,{priority:'position'})).status,200)
@@ -111,6 +111,8 @@ test('current positions and active chart retain independent headroom under repea
  assert.equal((await r.request(DIRECT_INFO,candle,{priority:'chart'})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:'chart'})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:'chart'})).status,429)
+ for(let i=0;i<2;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:'capacity'})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,q,{priority:'capacity'})).status,429)
  for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,429);assert.equal(calls,55)
  const upstream=createInfoRotator({fetcher:async()=>new Response('',{status:429,headers:{'Retry-After':'90'}})})
@@ -119,12 +121,14 @@ test('current positions and active chart retain independent headroom under repea
 })
 test('chart admission cannot consume the remaining current-position quota',async()=>{
  const budget=createInfoBudget()
- for(let i=0;i<43;i++)assert.ok((await budget.reserve(20)).id)
+ for(let i=0;i<41;i++)assert.ok((await budget.reserve(20)).id)
  assert.ok((await budget.reserve(40,'chart')).id)
  assert.equal((await budget.reserve(2,'chart')).id,undefined)
  assert.ok((await budget.reserve(20,'position')).id)
  assert.ok((await budget.reserve(80,'position')).id)
  assert.equal((await budget.reserve(2,'position')).id,undefined)
+ assert.ok((await budget.reserve(40,'capacity')).id)
+ assert.equal((await budget.reserve(2,'capacity')).id,undefined)
  assert.ok((await budget.reserve(100,true)).id)
 })
 
@@ -157,8 +161,8 @@ test('local admission retry waits until enough weight expires, including stagger
  const budget=createInfoBudget({now:()=>t})
  assert.ok((await budget.reserve(20)).id)
  t+=5000;assert.ok((await budget.reserve(20)).id)
- t+=5000;for(let i=0;i<41;i++)assert.ok((await budget.reserve(20)).id)
- // Background ceiling 860, first two entries only release 40.
+ t+=5000;for(let i=0;i<39;i++)assert.ok((await budget.reserve(20)).id)
+ // Background ceiling 820, first two entries only release 40.
  const denied=await budget.reserve(60)
  assert.equal(denied.source,'local');assert.equal(denied.until,start+70000)
  t=start+60000;assert.equal((await budget.reserve(60)).until,start+70000)
@@ -170,8 +174,29 @@ test('local admission retry waits until enough weight expires, including stagger
  const other=createInfoBudget({now:()=>t})
  assert.ok((await other.reserve(40,'chart')).id)
  t+=5000
- for(let i=0;i<43;i++)assert.ok((await other.reserve(20)).id)
+ for(let i=0;i<41;i++)assert.ok((await other.reserve(20)).id)
  assert.equal((await other.reserve(20)).until,start+65000)
  t=start+60000;assert.equal((await other.reserve(20)).until,start+65000)
  t=start+65000;assert.ok((await other.reserve(20)).id)
+})
+
+test('foreground capacity reserve survives background saturation without borrowing position, chart or execution reserve',async()=>{
+ let t=1000
+ const budget=createInfoBudget({now:()=>t})
+ for(let i=0;i<41;i++)assert.ok((await budget.reserve(20)).id)
+ assert.equal((await budget.reserve(20)).source,'local')
+ assert.equal((await budget.reserve(20,'account')).source,'local')
+ assert.ok((await budget.reserve(20,'capacity')).id)
+ assert.ok((await budget.reserve(20,'capacity')).id)
+ const denied=await budget.reserve(20,'capacity')
+ assert.equal(denied.source,'local');assert.equal(denied.until,t+60000)
+ assert.ok((await budget.reserve(100,'position')).id)
+ assert.ok((await budget.reserve(40,'chart')).id)
+ assert.ok((await budget.reserve(100,true)).id)
+ assert.equal((await budget.reserve(2,true)).source,'local')
+ await budget.cooldown(t+90000)
+ t+=60000
+ assert.equal((await budget.reserve(20,'capacity')).source,'upstream')
+ t+=30001
+ assert.ok((await budget.reserve(20,'capacity')).id)
 })

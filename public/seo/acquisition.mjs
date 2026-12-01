@@ -46,16 +46,45 @@ function context(){
   return {visitor,source:first.source,landing:first.landing}
  }catch{return null}
 }
-let inFlight=false,pending=false
-async function submit(){
- if(inFlight){pending=true;return}
- const body=context();if(!body)return
- inFlight=true
- try{await fetch('/account/api/acquisition',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(5000)})}catch{}
- finally{inFlight=false;if(pending){pending=false;void submit()}}
+// A daily visit is already unique in the database. Keep only acknowledged
+// receipts; a newly authenticated binding still submits independently.
+export function createAcquisitionSender({fetcher=fetch,storage,sessionStorage,now=Date.now}={}){
+ const receiptKey='charts.acquisition.ack.v1',sessionKey='charts.acquisition.session-ack.v1',cooldownKey='charts.acquisition.retry.v1'
+ let tail=Promise.resolve(),cooldown=0
+ const get=(store,key)=>{try{return store?.getItem(key)}catch{return null}}
+ const set=(store,key,v)=>{try{store?.setItem(key,v)}catch{}}
+ return function send(body,{binding=null,fingerprint=null}={}){
+  if(!body)return Promise.resolve(false)
+  const task=tail.catch(()=>{}).then(async()=>{
+   const t=now(),day=new Date(t).toISOString().slice(0,10),receipt=body.visitor+'|'+day
+   const bound=binding&&fingerprint?receipt+'|'+fingerprint:null
+   if(bound?get(sessionStorage,sessionKey)===bound:!binding&&get(storage,receiptKey)===receipt)return true
+   if(t<Math.max(cooldown,Number(get(storage,cooldownKey))||0))return false
+   const r=await fetcher('/account/api/acquisition',{method:'POST',headers:{'Content-Type':'application/json',...(binding?{'X-Charts-Session':binding}:{})},body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(5000)})
+   if(r.status===429){
+    const raw=r.headers.get('Retry-After'),n=raw===null?NaN:Number(raw),delay=Number.isFinite(n)?n*1000:raw?Date.parse(raw)-now():60000
+    cooldown=now()+Math.max(1000,Number.isFinite(delay)?delay:60000);set(storage,cooldownKey,String(cooldown));return false
+   }
+   if(!r.ok)return false
+   set(storage,receiptKey,receipt);if(bound)set(sessionStorage,sessionKey,bound)
+   return true
+  }).catch(()=>false)
+  tail=task;return task
+ }
 }
 if(typeof window!=='undefined'){
+ let local=null,session=null
+ try{local=window.localStorage;session=window.sessionStorage}catch{}
+ const send=createAcquisitionSender({storage:local,sessionStorage:session})
+ let binding=null,generation=0
+ async function submit(){
+  const expected=binding,gen=generation,body=context()
+  let fingerprint=null
+  if(expected)try{fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(expected))),x=>x.toString(16).padStart(2,'0')).join('')}catch{}
+  if(gen!==generation)return
+  void send(body,{binding:expected,fingerprint})
+ }
  void submit()
- window.addEventListener('charts:acquisition-session',()=>void submit())
+ window.addEventListener('charts:acquisition-session',e=>{binding=e.detail?.binding??null;++generation;void submit()})
  window.addEventListener('pageshow',e=>{if(e.persisted)void submit()})
 }

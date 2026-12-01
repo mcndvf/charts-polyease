@@ -71,7 +71,7 @@ files.set('/account/wallet.mjs', new URL('./wallet.mjs', import.meta.url))
 export function limiter(windowMs, cap) {
   const counts = new Map()
   let until
-  return (key, limit, now) => {
+  const check = (key, limit, now) => {
     if (until === undefined || now >= until) {
       counts.clear()
       until = now + windowMs
@@ -81,6 +81,8 @@ export function limiter(windowMs, cap) {
     counts.set(key, count + 1)
     return true
   }
+  check.retryAfter=now=>String(Math.max(1,Math.ceil(((until??now+windowMs)-now)/1000)))
+  return check
 }
 
 function respond(res, status, body, headers) {
@@ -159,7 +161,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     if(previous)store.endSession(hash(previous))
     const token=randomBytes(32).toString('base64url')
     store.startSession(hash(token),accountId,now(),sessionTTL,identity.authType??null)
-    return respond(res,status,{...identity,binding:bindingFor(token)},{'Set-Cookie':cookie(token,Math.ceil(sessionTTL/1000))})
+    return respond(res,status,{...identity,binding:bindingFor(token),notificationLocale:store.v3Alerts.telegram.locale(accountId)},{'Set-Cookie':cookie(token,Math.ceil(sessionTTL/1000))})
   }
   async function walletAuthenticate(req,res,route,ip){
     if(!authLimit('wallet-ip:'+ip,60,now()))return failure(res,429,'rate_limited')
@@ -297,7 +299,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if (!['127.0.0.1','::ffff:127.0.0.1','::1'].includes(ip) || typeof supplied !== 'string' || !isIP(supplied)) return failure(res,403,'invalid_proxy')
       ip = supplied
     }
-    if (!apiIpLimit(ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close' })
+    if (!apiIpLimit(ip, 120, now())) return failure(res, 429, 'rate_limited', { Connection: 'close','Retry-After':apiIpLimit.retryAfter(now()) })
     if(route==='wallet-config')return respond(res,200,{chainIds:walletChainIds,legacyRegistration,googleEnabled:google.enabled,walletConnectProjectId:/^[a-f0-9]{32}$/i.test(walletConnectProjectId)?walletConnectProjectId:null})
     if(route==='google-start'||route==='google-callback'){
       res.setHeader('Referrer-Policy','no-referrer')
@@ -322,7 +324,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     const account = token && store.session(hash(token), now())
     if(route==='indicator-usage'){const body=await readJSON(req,16384);if(!validUsage(body))return failure(res,400,'invalid_indicator_usage');store.indicatorUsage.record(body,account?.id??null,now());return respond(res,200,{ok:true})}
     if(route==='acquisition'){
-      if(!apiAccountLimit('acquisition-ip:'+ip,30,now()))return failure(res,429,'rate_limited');
+      if(!apiAccountLimit('acquisition-ip:'+ip,30,now()))return failure(res,429,'rate_limited',{'Retry-After':apiAccountLimit.retryAfter(now())});
+      if(req.headers['x-charts-session']!==undefined&&(!account||req.headers['x-charts-session']!==bindingFor(token)))return failure(res,403,'session_changed');
       const body=await readJSON(req,2048);if(!store.acquisition.record(body,account?.id??null,now()))return failure(res,400,'invalid_acquisition');
       return respond(res,200,{ok:true})
     }
@@ -347,9 +350,9 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       res.writeHead(303, {'Location':destination,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end()
     }
     if (!account) return failure(res, 401, 'sign_in_required')
-    if (!apiAccountLimit(account.id, 60, now())) return failure(res, 429, 'rate_limited')
+    if (!apiAccountLimit(account.id, 60, now())) return failure(res, 429, 'rate_limited',{'Retry-After':apiAccountLimit.retryAfter(now())})
     const binding = bindingFor(token)
-    if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:account.auth_method==='google'?'google':'wallet',...(account.google_subject?{googleLinked:true}:{})}:account.google_subject?{authType:'google'}:{}),binding})
+    if (route === 'session') return respond(res,200,{username:account.address??(account.google_subject?(account.google_email??'Google'):account.username),...(account.address?{address:account.address,authType:account.auth_method==='google'?'google':'wallet',...(account.google_subject?{googleLinked:true}:{})}:account.google_subject?{authType:'google'}:{}),binding,notificationLocale:store.v3Alerts.telegram.locale(account.id)})
     // Bind an open page to its session, even if another tab changes the cookie.
     if (req.headers['x-charts-session'] !== binding) return failure(res, 403, 'session_changed')
     if(route==='migration-report'){
@@ -395,7 +398,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if(!v3BridgeAvailable&&!['unlink','locale'].includes(body.action))return failure(res,409,'notification_bridge_disabled')
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
       try{
-       if(!authLimit('telegram:'+account.id,20,now()))return failure(res,429,'rate_limited')
+       if(!authLimit('telegram:'+account.id,20,now()))return failure(res,429,'rate_limited',{'Retry-After':authLimit.retryAfter(now())})
        if(!['locale','link','unlink','test','reuse','confirm-reuse'].includes(body.action))return failure(res,400,'invalid_action')
        if(Object.hasOwn(body,'locale'))tg.setLocale(account.id,body.locale)
        if(body.action==='locale')return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})

@@ -36,3 +36,21 @@ test('AI referrers and UTM use precise host matching before ordinary search',()=
   assert.equal(classifySource(ref,origin+(tag?'?utm_source='+tag:'')),expected)
  }
 })
+
+test('daily acknowledged acquisition is reused across reloads while new session and next day still submit',async()=>{
+ const {createAcquisitionSender}=await import('../public/seo/acquisition.mjs')
+ const storage=()=>{const data=new Map();return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}}
+ const local=storage(),session=storage(),calls=[];let clock=Date.UTC(2026,11,1),status=200
+ const opts={storage:local,sessionStorage:session,now:()=>clock,fetcher:async(url,o)=>{calls.push(o.headers);return new Response('{}',{status,headers:{'Retry-After':'60'}})}}
+ const b={visitor:'a'.repeat(32),source:'google',landing:'/'}
+ let send=createAcquisitionSender(opts)
+ await Promise.all(Array.from({length:10},()=>send(b)));assert.equal(calls.length,1)
+ send=createAcquisitionSender(opts);await send(b);assert.equal(calls.length,1)
+ const bound={binding:'binding-a',fingerprint:'digest-a'}
+ await send(b,bound);await send(b,bound);assert.equal(calls.length,2);assert.equal(calls[1]['X-Charts-Session'],'binding-a')
+ send=createAcquisitionSender(opts);await send(b,bound);assert.equal(calls.length,2)
+ await send(b,{binding:'binding-b',fingerprint:'digest-b'});assert.equal(calls.length,3)
+ clock+=86400000;status=429;assert.equal(await send(b),false);assert.equal(calls.length,4)
+ send=createAcquisitionSender(opts);assert.equal(await send(b),false);assert.equal(calls.length,4)
+ clock+=60000;status=200;assert.equal(await send(b),true);assert.equal(calls.length,5)
+})

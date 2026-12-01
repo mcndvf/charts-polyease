@@ -58,22 +58,24 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
   reserve(weight,priority=false){return access((s,t)=>{
    if(s.until>t)return {until:s.until,source:'upstream'}
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
-   // Protect both the active chart and current holdings from repeated
+   // Protect the active chart, current holdings and foreground capacity from repeated
    // workspace startup/background reads. Count each lane's already-spent
    // quota against its reserve; neither lane can consume the other's unused
    // headroom. The overall and final trade-only limits are unchanged.
    const nonTrade=tradeLimit-reserve,headroom=Math.max(0,nonTrade-backgroundLimit)
    const chartReserve=Math.min(40,headroom),positionReserve=Math.min(100,headroom,nonTrade-chartReserve)
-   let total=0,background=0,chart=0,position=0
+   const capacityReserve=Math.min(40,headroom,Math.max(0,nonTrade-chartReserve-positionReserve))
+   let total=0,background=0,chart=0,position=0,capacity=0
    const account=(x,sign)=>{
     const w=sign*x.weight;total+=w
     if(!x.priority)background+=w
     if(x.priority==='chart')chart+=w
     if(x.priority==='position')position+=w
+    if(x.priority==='capacity')capacity+=w
    }
    for(const x of s.spent)account(x,1)
    const fits=()=>{
-    const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))
+    const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))-(priority==='capacity'?0:Math.max(0,capacityReserve-capacity))
     return total+weight<=ceiling&&(!!priority||background+weight<=backgroundLimit)
    }
    if(!fits()){

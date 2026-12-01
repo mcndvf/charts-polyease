@@ -146,3 +146,21 @@ test('Pine token diagnostics distinguish fixed parser shapes and preserve legacy
  assert.ok(validFailureDiagnostic({reason:'syntax_unexpected_token',stage:'run',surface:'workspace'}))
  db.close()
 })
+
+test('usage transport serializes batches, honors shared 429 cooldown and retries only explicit rejection',async()=>{
+ const {createUsageSender}=await import('../public/usage-transport.mjs')
+ let clock=1000,status=429,calls=[],tasks=[],stored=null
+ const storage={getItem:()=>stored,setItem:(_,v)=>{stored=v}}
+ const send=createUsageSender({storage,now:()=>clock,schedule:(fn,ms)=>{const task={fn,ms};tasks.push(task);return task},cancel:()=>{},fetcher:async(_,o)=>{calls.push(JSON.parse(o.body));if(status==='network')throw Error('ambiguous');return new Response('{}',{status,headers:{'Retry-After':'5'}})}})
+ const settle=()=>new Promise(r=>setImmediate(r))
+ send.enqueue({events:[{count:7}]});send.enqueue({events:[{count:3}]});await settle()
+ assert.equal(calls.length,1);assert.equal(send.pending,2);assert.equal(tasks[0].ms,5000)
+ send.enqueue({events:[{count:1}]});await settle();assert.equal(calls.length,1)
+ const reload=createUsageSender({storage,now:()=>clock,schedule:(fn,ms)=>{tasks.push({fn,ms});return fn},fetcher:async()=>{throw Error('should not send during cooldown')}})
+ reload.enqueue({events:[{count:4}]});assert.equal(reload.pending,1)
+ clock+=5000;status=200;tasks.shift().fn();await settle()
+ assert.deepEqual(calls.map(x=>x.events[0].count),[7,7]);assert.equal(send.pending,2)
+ while(send.pending){const i=tasks.findIndex(x=>x.ms===0);assert.ok(i>=0);tasks.splice(i,1)[0].fn();await settle()}
+ assert.deepEqual(calls.map(x=>x.events[0].count),[7,7,3,1])
+ status='network';send.enqueue({events:[{count:9}]});await settle();assert.equal(send.pending,0)
+})

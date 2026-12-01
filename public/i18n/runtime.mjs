@@ -51,6 +51,7 @@ function translateNode(node){
 }
 // Save the signed-in account's notification language, not the Bot's client
 // language. No wallet or Telegram identity is accepted from the browser.
+let localeCooldown=new Map(),localePending=new Map()
 export async function saveNotificationLocale(value,binding){
  if(!LOCALES.includes(value))throw Error('invalid_locale')
  // Offline-only pages intentionally forbid networking; sync on the next
@@ -63,9 +64,15 @@ export async function saveNotificationLocale(value,binding){
   if(!session.ok)throw Error('notification_language_unavailable')
   binding=(await session.json()).binding
  }
+ const key=JSON.stringify([binding,value]),blocked=localeCooldown.get(binding)??0
+ if(Date.now()<blocked)throw Error('notification_language_unavailable')
+ if(localePending.has(key))return localePending.get(key)
+ const operation=(async()=>{
  const res=await fetch('/account/api/telegram',{method:'POST',headers:{'X-Charts-Session':binding,'Content-Type':'application/json'},body:JSON.stringify({action:'locale',locale:value}),cache:'no-store',signal:AbortSignal.timeout(5000)})
+ if(res.status===429){const raw=res.headers.get('Retry-After'),n=raw===null?NaN:Number(raw),delay=Number.isFinite(n)?n*1000:raw?Date.parse(raw)-Date.now():900000;localeCooldown.clear();localeCooldown.set(binding,Date.now()+Math.max(1000,Number.isFinite(delay)?delay:900000))}
  if(!res.ok)throw Error('notification_language_unavailable')
  return true
+ })().finally(()=>localePending.delete(key));localePending.set(key,operation);return operation
 }
 export function notificationLocaleError(language=locale){return translate('无法同步通知语言，请重试。',language)}
 export const confirmUI=(message,opts={})=>askModal(message,{title:t('确认'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗'),...opts})

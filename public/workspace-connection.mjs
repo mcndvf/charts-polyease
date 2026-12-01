@@ -20,7 +20,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  recordGrowth('visit');recordGrowth('exposure');
  const setSession=(next,{deferWallet=false}={})=>{
   cleanup?.();cleanup=null;if(!next?.address||next.address!==session?.address)resumePending=false;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null,deferWallet?null:next);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
-  if(next?.binding)window.dispatchEvent(new Event('charts:acquisition-session'))
+  window.dispatchEvent(new CustomEvent('charts:acquisition-session',{detail:{binding:next?.binding??null}}))
   const address=next?.address
   setActionIcon(button,address?'wallet':'account',address?address.slice(0,6)+'…'+address.slice(-4):next?gt('账户'):gt('登录'))
   button.classList.toggle('primary',!next)
@@ -28,7 +28,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   button.setAttribute('aria-label',button.title)
   button.dataset.authenticated=String(!!next);button.dataset.wallet=String(!!address)
   document.getElementById('connection-title').textContent=address?gt('钱包'):next?gt('账户'):gt('登录')
-  if(next?.binding)void saveNotificationLocale(locale,next.binding).catch(()=>{})
+  if(next?.binding&&next.notificationLocale!==locale)void saveNotificationLocale(locale,next.binding).catch(()=>{})
  }
  async function switchAccount(provider,expected,accounts,disconnected=false){
   if(isSleeping()||session!==expected||busy||!expected?.address||!disconnected&&accounts?.[0]?.toLowerCase()===expected.address)return

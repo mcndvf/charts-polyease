@@ -1,4 +1,6 @@
 import {setActionIcon} from './ui-action-icons.mjs'
+import {capacityRequestDue,capacityRetryDelay} from './hl-capacity-reads.mjs'
+export {capacityRetryDelay}
 // Chart-local order controls. The account hub remains the only execution path.
 import {MIN_NOTIONAL,perpDexOf,defaultOpenNotional,estimatedMargin} from './hl-exchange.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal} from './modal-policy.mjs'
@@ -6,11 +8,6 @@ const PRESETS=[10,25,50,100,250],KEY='charts.quick-trade.v1'
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
 const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
 const qty=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumSignificantDigits:8}):'—'
-export function capacityRetryDelay(error,now=Date.now()){
- if(error?.status!==429)return 0
- const raw=error.retryAfter,seconds=raw==null||raw===''?NaN:Number(raw)
- return Math.max(1000,Number.isFinite(seconds)?seconds*1000:raw&&Number.isFinite(Date.parse(raw))?Date.parse(raw)-now:60000)
-}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function button(cls,text,fn){const e=el('button',cls,text);e.type='button';e.onclick=fn;return e}
 export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,capacityEligible=()=>true,capacityPriority=()=>false,execute,editLeverage,managePosition,activate,notify,busy,storage=localStorage}){
@@ -40,9 +37,9 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
  function capFor(a,c,p){const k=key(a,c,p),v=caps.get(k);return v?.value&&Date.now()-v.at<30000?v.value:null}
  function request(a,c,p,force=false,priority=false){
   const k=key(a,c,p),prev=caps.get(k),rev=revision
-  if(prev?.pending||prev?.retryAt>Date.now()||!force&&prev&&Date.now()-prev.at<15000)return
-  const entry={at:Date.now(),value:prev?.value??null,pending:true};caps.set(k,entry)
-  capacity(a.address,c,p.slippage,priority).then(value=>{if(revision===rev&&caps.get(k)===entry){entry.value=value;entry.at=Date.now()}}).catch(e=>{if(revision===rev&&caps.get(k)===entry){entry.value=null;entry.at=Date.now();if(e?.status===429)entry.retryAt=Date.now()+capacityRetryDelay(e)}}).finally(()=>{entry.pending=false;if(revision===rev)paintAll(false)})
+  if(!capacityRequestDue(prev,priority,force))return
+  const entry={at:prev?.value?prev.at:Date.now(),value:prev?.value??null,pending:true,priority};caps.set(k,entry)
+  capacity(a.address,c,p.slippage,priority).then(value=>{if(revision===rev&&caps.get(k)===entry){entry.value=value;entry.at=value.observedAt??Date.now()}}).catch(e=>{if(revision===rev&&caps.get(k)===entry){entry.value=null;entry.at=Date.now();if(e?.status===429){entry.retryAt=Date.now()+capacityRetryDelay(e);entry.localLimited=e.rateLimitSource==='local'}}}).finally(()=>{entry.pending=false;if(revision===rev)paintAll(false)})
  }
  const canOpen=cap=>!!cap&&Math.max(...cap.max)>=cap.minimum
  function alternativeAccounts(list,a,coin,p){return list.filter(x=>!same(x.address,a.address)).map(account=>({account,cap:capFor(account,coin,p)}))}
@@ -131,7 +128,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   }
   if(fetch&&a&&!working)request(a,coin,p,false,capacityPriority(v.index,root))
  }
- function paintAll(fetch=true){load();if(preview())armed=false;for(const v of views.values())paint(v,fetch)}
+ function paintAll(fetch=true){load();if(preview())armed=false;const ordered=[...views.values()];if(fetch)ordered.sort((a,b)=>Number(!!capacityPriority(b.index,b.root))-Number(!!capacityPriority(a.index,a.root)));for(const v of ordered)paint(v,fetch)}
  function attachedDialog(v){
   load();const owner=wallet,coin=v.coin,a=selected(coin),current=triggers.get(coin)??{}
   const d=el('dialog','hub-ask quick-settings'),f=el('form');f.method='dialog'
@@ -174,7 +171,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   if(!a)return
   if(kind==='open'){
    const cap=capFor(a,coin,p)
-   if(!cap||p.amount>cap.max[side==='long'?0:1]){const msg=t(cap?'金额超过可交易上限':'无法确认可交易金额');feedback(v,msg,true);notify(msg,true);request(a,coin,p,true,'account');return}
+   if(!cap||p.amount>cap.max[side==='long'?0:1]){const msg=t(cap?'金额超过可交易上限':'无法确认可交易金额');feedback(v,msg,true);notify(msg,true);request(a,coin,p,true,'capacity');return}
    if(p.amount===null){feedback(v,t('余额不足，无法达到最低下单金额'),true);return}
   }else if(!pos)return
   save(coin,{account:a.address});receipts.delete(coin);running=true;feedback(v,t('正在处理…'));activate(v.index);paintAll(false)
