@@ -92,3 +92,17 @@ test('wallet fill stream publishes once, suppresses healthy polling and restores
   feed.close();events.onEvent(master,'userFills',data);assert.equal(feed.total(),0)
  }finally{feed.close()}
 })
+
+test('local admission denial refunds fill budget and retries on shared deadline without false account error',async()=>{
+ let clock=start+100000,reads=0
+ const feed=createWalletFillFeed({now:()=>clock,pollMs:20,weightLimit:140,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  reads++;if(reads===1)return new Response('',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':'0.05'}})
+  return Response.json([fill('BTC','B',start)])
+ }})
+ try{
+  feed.setWallet(master);await until(()=>reads===1);assert.equal(feed.status().errors,0)
+  clock+=1000;await until(()=>feed.status().ready===1);assert.equal(reads,2);assert.equal(feed.total(),1)
+ }finally{feed.close()}
+})

@@ -5,6 +5,7 @@ import {isAddress,normalizeAddress,accountBalance,accountDisplaySnapshot,account
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 import {setActionIcon} from './ui-action-icons.mjs'
+import {createCapacityReads} from './hl-capacity-reads.mjs'
 import {describeMarket} from './market-catalog.mjs'
 import {iconLabel} from './asset-icon.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal} from './modal-policy.mjs'
@@ -304,7 +305,7 @@ export function mountAccountHub(deps){
    cap=null;pending=true;limits.textContent=t('正在检查余额…');validate()
    try{
     if(!(slippage>=.001&&slippage<=.1))throw Error('invalid_slippage')
-    const next=await capacity(account,coin,slippage)
+    const next=await capacity(account,coin,slippage,false,force)
     if(!current()||id!==job)return
     cap=next
     limits.textContent=t('最低金额')+' '+cash(cap.minimum)+' · '+t('可交易上限')+' · '+t('多')+' '+cash(cap.max[0])+' / '+t('空')+' '+cash(cap.max[1])+' · '+cap.leverage+'x · '+cap.collateral
@@ -387,9 +388,15 @@ export function mountAccountHub(deps){
   if(!Object.hasOwn(m.assets,coin))throw Error('asset_unavailable')
   return {...m.assets[coin],collateral:m.collateral}
  }
- async function capacity(account,coin,slippage,priority=false){
+ const capacityReads=createCapacityReads((account,coin,priority)=>api({type:'activeAssetData',user:account,coin},true,priority))
+ async function capacity(account,coin,slippage,priority=false,fresh=false){
+  // Invalidate outstanding display joins when entering an explicit trade
+  // verification. The confirmation path always reads the exchange afresh.
+  if(priority===true||fresh)capacityReads.clear()
   const asset=await resolveAsset(coin,false,priority)
-  const cap=tradeCapacity(await api({type:'activeAssetData',user:account,coin},true,priority),{account,coin,slippage})
+  const scope=currentAccount(account)
+  const raw=await capacityReads.get(!previewState()&&!scope?.provisional&&!executing&&deps.tradeAllowed?.()!==false?scope:null,account,coin,priority,{fresh})
+  const cap=tradeCapacity(raw,{account,coin,slippage})
   return {...cap,minimum:minimumOpenNotional(cap.mark,asset.szDecimals),collateral:asset.collateral,maxLeverage:asset.maxLeverage,isolatedOnly:!!asset.isolatedOnly}
  }
  function currentAccount(address){return accountFeed.accounts().find(a=>sameAddress(a.address,address))}

@@ -460,3 +460,35 @@ test('slow subaccount discovery does not block the first verified master positio
   assert.equal(calls.filter(q=>q.type==='subAccounts').length,1)
  }finally{release();feed.close()}
 })
+
+test('locally interrupted venue reconciliation resumes only missing venues within existing freshness window',async()=>{
+ const calls=[];let limited=true,clock=Date.now()
+ const feed=createAccountFeed({eventFactory:null,now:()=>clock,pollMs:15000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'},{name:'flx'},{name:'para'}])
+  if(q.type==='clearinghouseState'){
+   const dex=q.dex??'';calls.push(dex)
+   if(dex==='flx'&&limited){limited=false;return new Response('',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':'0.05'}})}
+   return Response.json({...perp,time:clock,assetPositions:dex?[{position:{coin:dex+':ETH',szi:'1'}}]:[]})
+  }
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userAbstraction')return Response.json('default')
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>calls.includes('flx'))
+  assert.equal(feed.status().positionReady,0)
+  clock+=100;await until(()=>feed.status().ready===1)
+  assert.equal(calls.filter(x=>x==='').length,1)
+  assert.equal(calls.filter(x=>x==='xyz').length,1)
+  assert.equal(calls.filter(x=>x==='para').length,1)
+  assert.equal(calls.filter(x=>x==='flx').length,2)
+  assert.equal(feed.positions().length,3)
+  // A forced post-trade refresh must never reuse partial progress.
+  feed.refresh({account:master,funding:false,orders:false});await until(()=>calls.length>=9)
+  assert.equal(calls.filter(x=>x==='').length,2)
+  assert.equal(calls.filter(x=>x==='xyz').length,2)
+ }finally{feed.close()}
+})

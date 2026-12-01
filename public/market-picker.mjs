@@ -1,5 +1,6 @@
 import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource,discoverPerpDexes,isEmptyHip3Catalog} from './market-catalog.mjs'
 import {marketFetch,marketTransport} from './market-transport.mjs'
+import {settleBounded} from './hl-catalog-batch.mjs'
 import {seedCoins,isSpotMarket} from './market.mjs'
 import {t} from './i18n/runtime.mjs'
 export const typeLabel=coin=>t(isSpotMarket(coin)?'Spot':'Perpetuals')
@@ -22,8 +23,7 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue}={}){
   onVenue?.(dex,entries)
   return entries
  }
- const results=[]
- for(let i=0;i<sources.length;i+=2)results.push(...await Promise.allSettled(sources.slice(i,i+2).map(fetchVenue)))
+ const results=await settleBounded(sources,2,fetchVenue)
  const entries=results.flatMap(r=>r.status==='fulfilled'?r.value:[])
  return {entries,failed:[...(discoveryFailed?['HIP-3']:[]),...results.flatMap((r,i)=>r.status==='rejected'?[sourceLabel(sources[i])]:[])]}
 }

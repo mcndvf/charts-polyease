@@ -140,6 +140,7 @@ export function localMarketKey(body,now=Date.now()){
  let q;try{q=JSON.parse(body)}catch{return null}
  if((exact(q,['type'])||exact(q,['type','dex'])&&typeof q.dex==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(q.dex))&&['meta','metaAndAssetCtxs','allMids'].includes(q.type))
   return {key:JSON.stringify([q.type,q.dex??'']),ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,q}
+ if(exact(q,['type'])&&q.type==='allPerpMetas')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type'])&&q.type==='perpDexs')return {key:JSON.stringify([q.type]),ttl:300000,q}
  if(exact(q,['type'])&&q.type==='spotMetaAndAssetCtxs')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type','coin'])&&q.type==='recentTrades'&&symbol(q.coin))return {key:JSON.stringify([q.type,q.coin]),ttl:1000,q}
@@ -155,6 +156,7 @@ export function localMarketKey(body,now=Date.now()){
 }
 function valid(q,data){
  if(q.type==='candleSnapshot')return Array.isArray(data)&&data.length>0&&data.length<=5001&&data.every(x=>normalizeCandle(x,{coin:q.req.coin,period:q.req.interval}))
+ if(q.type==='allPerpMetas')return Array.isArray(data)&&data.length>0&&data.every(x=>Array.isArray(x?.universe)&&x.universe.every(y=>typeof y?.name==='string'))
  if(q.type==='perpDexs')return Array.isArray(data)&&data[0]===null&&data.slice(1).every(x=>x===null||typeof x?.name==='string')
  if(q.type==='meta')return Array.isArray(data?.universe)
  if(q.type==='spotMetaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[0].tokens)&&Array.isArray(data[1])
@@ -235,6 +237,8 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
   if(!k||bypass)return fetcher(url,options)
   if(chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity)k.key='chart:'+k.key
   if(options.signal?.aborted)throw options.signal.reason
+  const t=now(),hit=memory.get(k.key)
+  if(hit?.expires>t&&hit.observedAt<=t){remember(k.key,hit);return response(hit)}
   // A caller canceling must not abort an identical request needed by other panes.
   if(!pending.has(k.key)){
    const run=async()=>{

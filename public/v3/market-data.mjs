@@ -25,9 +25,14 @@ export async function universe(fetcher=fetch,{includeSpot=false,includeXYZ=false
   const number=x=>typeof x==='string'&&x.trim()&&Number.isFinite(Number(x))?Number(x):null
   return list.map(e=>{const c=contexts.get(e.coin);return {market:{...market(e.coin),label:e.pair??e.coin},funding:dex==='spot'?null:number(c?.funding),openInterest:dex==='spot'?null:number(c?.openInterest),markPx:dex==='spot'?null:number(c?.markPx),oraclePx:dex==='spot'?null:number(c?.oraclePx),observedAt,availableAt}})
  }
+ // Spot is independent of HIP-3 discovery. Start it once after the
+ // authoritative native read, keep its existing result order and errors.
+ const spotJob=includeSpot?load('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason})):null
  const discovery=includeHIP3?await discoverPerpDexes(()=>info({type:'perpDexs'},fetcher)):{dexes:includeXYZ?['xyz']:[],failed:false}
  const sources=[...(includeSpot?['spot']:[]),...discovery.dexes]
- const extra=await Promise.allSettled(sources.map(load)),entries=native.concat(...extra.flatMap(r=>r.status==='fulfilled'?[r.value]:[]))
+ const extra=await Promise.allSettled(discovery.dexes.map(load))
+ if(spotJob)extra.unshift(await spotJob)
+ const entries=native.concat(...extra.flatMap(r=>r.status==='fulfilled'?[r.value]:[]))
  Object.defineProperty(entries,'failedSources',{value:[...(discovery.failed?['HIP-3']:[]),...sources.filter((_,i)=>extra[i].status==='rejected')]})
  return entries
 }

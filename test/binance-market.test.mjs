@@ -130,3 +130,52 @@ test('market header Binance snapshots are source-specific and shared across dupl
  assert.equal(c.change24h,-2);assert.equal(c.mark,undefined);assert.equal(c.funding,undefined);assert.equal(c.openInterest,undefined)
  assert.equal(calls.length,4);assert.equal(await client.stats(coin),a);assert.equal(calls.length,4);client.close()
 })
+
+test('Binance exact simultaneous order-book and trade reads share transport, not subsequent or different reads',async()=>{
+ let calls=0
+ const client=createBinanceClient({Socket:class{},now:()=>Date.now(),fetcher:async url=>{
+  calls++;const u=new URL(url),symbol=u.searchParams.get('symbol')
+  await new Promise(r=>setTimeout(r,5))
+  return Response.json(u.pathname.endsWith('/trades')?[{id:1,time:1700000000000,price:'1',qty:'2',isBuyerMaker:true}]:u.pathname.endsWith('/depth')?{bids:[['1','2']],asks:[['2','3']],E:1700000000000}:{symbol,bidPrice:'1',askPrice:'2'})
+ }})
+ const coin='BINANCE:SPOT:BTCUSDT'
+ const result=await Promise.all(Array.from({length:8},()=>client.book(coin,true)))
+ assert.equal(calls,1);assert.deepEqual(result[0],result[7]);assert.notEqual(result[0].bids,result[7].bids)
+ result[0].bids[0][0]='9';assert.equal(result[7].bids[0][0],'1')
+ await Promise.all([client.book(coin),client.book(coin,true),client.book('BINANCE:SPOT:ETHUSDT'),client.recentTrades(coin),client.recentTrades(coin)])
+ assert.equal(calls,5);client.close()
+})
+
+test('Binance failed shared read leaves joiner its original queued opportunity',async()=>{
+ let calls=0
+ const client=createBinanceClient({Socket:class{},fetcher:async()=>{calls++;return calls===1?new Response('',{status:503}):Response.json({symbol:'BTCUSDT',bidPrice:'1'})}})
+ const coin='BINANCE:SPOT:BTCUSDT'
+ const [a,b]=await Promise.allSettled([client.book(coin),client.book(coin)])
+ assert.equal(a.status,'rejected');assert.equal(b.status,'fulfilled');assert.equal(b.value.bidPrice,'1');assert.equal(calls,2);client.close()
+})
+
+test('Binance Spot batches at most 20 due tickers, preserves per-symbol data and cache',async()=>{
+ const calls=[]
+ const ticker=symbol=>({symbol,priceChangePercent:'2',quoteVolume:String(symbol.length),highPrice:'3',lowPrice:'1'})
+ const client=createBinanceClient({Socket:class{},fetcher:async url=>{
+  calls.push(url);const q=new URL(url).searchParams
+  return Response.json(q.has('symbols')?JSON.parse(q.get('symbols')).map(ticker):ticker(q.get('symbol')))
+ }})
+ const coins=Array.from({length:21},(_,i)=>'BINANCE:SPOT:TEST'+i+'USDT')
+ const values=await Promise.all(client.statsMany(coins))
+ assert.equal(calls.length,2);assert.equal(JSON.parse(new URL(calls[0]).searchParams.get('symbols')).length,20)
+ assert.equal(new URL(calls[1]).searchParams.get('symbol'),'TEST20USDT')
+ assert.deepEqual(values.map(x=>[x.change24h,x.volume,x.high24h,x.low24h]),coins.map(c=>[2,c.split(':')[2].length,3,1]))
+ await Promise.all(client.statsMany(coins));assert.equal(calls.length,2);client.close()
+})
+
+test('Binance Spot batch partial result falls back only for the missing symbol',async()=>{
+ const calls=[]
+ const client=createBinanceClient({Socket:class{},fetcher:async url=>{
+  calls.push(url);const q=new URL(url).searchParams
+  return Response.json(q.has('symbols')?[{symbol:'BTCUSDT',priceChangePercent:'1'}]:{symbol:q.get('symbol'),priceChangePercent:'2'})
+ }})
+ const [a,b]=await Promise.all(client.statsMany(['BINANCE:SPOT:BTCUSDT','BINANCE:SPOT:ETHUSDT']))
+ assert.equal(a.change24h,1);assert.equal(b.change24h,2);assert.equal(calls.length,2)
+ assert.equal(new URL(calls[1]).searchParams.get('symbol'),'ETHUSDT');client.close()
+})

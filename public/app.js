@@ -41,6 +41,8 @@ import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
+import {combinePerpCatalogs,readPerpContexts,settleBounded} from './hl-catalog-batch.mjs'
+import {createDegradedMidsReader} from './hl-degraded-mids.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
 import {createBinanceClient,isBinance} from './binance-market.mjs'
 import {createTradeTickSession} from './pine/trade-tick-session.mjs'
@@ -193,7 +195,7 @@ async function refreshBinanceStats(){
  const coins=[...new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].filter(isBinance))];if(!coins.length)return
  const due=coins.filter(c=>Date.now()-(binanceStats.get(c)?.statsAt??0)>=300000);if(!due.length)return
  binanceStatsLoading=true;const generation=connection
- try{await Promise.allSettled(due.map(async c=>{const data=await binance.stats(c);if(connected&&generation===connection)binanceStats.set(c,data)}));if(connected&&generation===connection)refreshWatchQuotes()}finally{binanceStatsLoading=false}
+ try{await Promise.allSettled(binance.statsMany(due).map(async (job,i)=>{const data=await job;if(connected&&generation===connection)binanceStats.set(due[i],data)}));if(connected&&generation===connection)refreshWatchQuotes()}finally{binanceStatsLoading=false}
 }
 const marketDisplay=coin=>marketEntry(coin).pair??coin
 const marketVenue=coin=>isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
@@ -212,18 +214,34 @@ async function loadMarketCatalog(){
   const initial=[...new Set([marketSource(state.panes[active].coin),...state.panes.slice(0,state.layout).map(p=>marketSource(p.coin))])].filter(d=>discovered.includes(d))
   const sources=[...initial,...discovered.filter(d=>!initial.includes(d))]
   // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
-  const fetchVenue=async dex=>{
-   const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
-   if(!response.ok)throw Error('HTTP '+response.status)
-   const raw=await response.json(),data=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
+  const fetchVenue=async (dex,raw)=>{
+   if(!raw){
+    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
+    if(!response.ok)throw Error('HTTP '+response.status)
+    raw=await response.json()
+   }
+   const data=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
    if(!data.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
    catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
   }
-  const hlResults=[]
   const binanceResults=Promise.allSettled(['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source);notifyMarketCatalog()}))
-  for(let i=0;i<sources.length;i+=2)hlResults.push(...await Promise.allSettled(sources.slice(i,i+2).map(fetchVenue)))
+  // Only use the existing public socket and only for display catalogue.
+  // Spot is independent. A failed/incomplete batch uses the original REST
+  // for the missing venues; discovery and error reporting are unchanged.
+  const batchSocket=socket
+  let combined=new Map(),spotJob=null,spotDone=false
+  if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&batchSocket?.readyState===1&&WS_ENDPOINTS.includes(WS)){
+   spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason})).finally(()=>{spotDone=true})
+   try{
+    const [metas,snapshot]=await Promise.all([marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(1500)}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}),readPerpContexts(batchSocket)])
+    if(socket===batchSocket&&batchSocket.readyState===1)combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'))
+   }catch{}
+  }
+  const pendingSources=spotJob?sources.filter(d=>d!=='spot'):sources
+  const hlResults=await settleBounded(pendingSources,spotJob&&!spotDone?1:2,dex=>fetchVenue(dex,combined.get(dex)))
+  if(spotJob)hlResults.splice(sources.indexOf('spot'),0,await spotJob)
   const results=[...hlResults,...await binanceResults]
   catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i<sources.length?(sources[i]?sources[i].toUpperCase():'Hyperliquid'):i===sources.length?'Binance Spot':'Binance USD-M']:[])
   if(discoveryFailed)catalogState.failed.push('HIP-3');catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
@@ -4282,6 +4300,7 @@ setInterval(() => {
   if (socket?.readyState === 1) socket.send(JSON.stringify({ method: 'ping' }))
 }, 30_000)
 let degradedPoll=false
+const readDegradedMids=createDegradedMidsReader()
 setInterval(async()=>{
  if(!connected||degradedPoll||socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)return
  degradedPoll=true
@@ -4289,19 +4308,16 @@ setInterval(async()=>{
  try{
   refresh(true)
   const dexes=[...new Set(['',...state.watch.map(marketDex),...state.panes.map(p=>marketDex(p.coin))].filter(x=>x!==null&&x!==undefined))]
-  for(const dex of dexes){
-   if(!connected||connection!==generation||socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)break
-   try{
-    const mids=await api({type:'allMids',...(dex?{dex}:{})})
-    if(!connected||connection!==generation||socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)break
+  const current=()=>connected&&connection===generation&&!(socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)&&!pageSleeping()
+  const required=[...new Set([...state.watch,...state.panes.map(p=>p.coin)])].filter(coin=>!isBinance(coin)&&marketCatalog.has(coin))
+  await readDegradedMids(dexes,{current,required,load:dex=>api({type:'allMids',...(dex?{dex}:{})}),apply:mids=>{
     const receivedAt=mids.sourceObservedAt??Date.now()
     for(const [coin,raw] of Object.entries(mids)){
      const value=Number(raw),prior=quotes.get(coin)
      if(known.has(coin)&&Number.isFinite(value)&&value>0&&(!prior||prior.receivedAt<=receivedAt))quotes.set(coin,{value,receivedAt,direction:'flat',stream:null})
     }
     refreshWatchQuotes()
-   }catch{}
-  }
+  }})
  }finally{degradedPoll=false}
 },15000)
 addEventListener('pagehide', flushDrawings)

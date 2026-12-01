@@ -8,10 +8,12 @@ import {mountRuleEditor} from './rule-editor.mjs';
 import {periods,requiresPerpetual} from './rules.mjs';
 import {scan} from './scanner.mjs';
 import {createDataSession} from './data-session.mjs';
+import {createSessionReader} from './session-reader.mjs';
 const en=baseLocale(locale)==='en',tw=locale==='zh-Hant';
 const l=(a,b,c)=>en?translateEnglish(a,locale):tw?b:c;
 export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',getWatch=()=>[],addWatch}){
  const session=createDataSession({includeSpot:true,includeHIP3:true});let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
+ const readSession=createSessionReader(fetch,l('Sign in to load saved lists','登入後載入清單','登录后加载列表'));
  const $=id=>host.querySelector('#'+id);
  const mk=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;return e};
  const picker=mountMarketPicker($('v3-panel-coins'),{multiple:true});
@@ -22,8 +24,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
  populate();$('v3-panel-run').disabled=false;
 
  async function api(route,body){
-  const base='/account/api/',auth=await fetch(base+'session',{cache:'no-store'});if(!auth.ok)throw Error(l('Sign in to load saved lists','登入後載入清單','登录后加载列表'));
-  const {binding}=await auth.json();if(!binding)throw Error('Session unavailable');
+  const base='/account/api/',binding=await readSession();
   const headers={'x-charts-session':binding},options={headers,cache:'no-store'};
   if(body!==undefined){options.method='POST';headers['Content-Type']='application/json';options.body=JSON.stringify(body)}
   const response=await fetch(base+route,options),data=await response.json();if(!response.ok)throw Error(data.error??String(response.status));return data

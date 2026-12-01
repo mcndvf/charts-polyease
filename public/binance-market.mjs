@@ -175,7 +175,7 @@ export function binanceTrade(raw,coin,{aggregate=false}={}){
  return {coin,time,tid,px:String(px),sz:String(sz),side:maker?'A':'B'}
 }
 export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now}={}){
- const catalogs=new Map(),pending=new Map(),last=new Map(),sockets=new Map(),queues=new Map(),blocked=new Map(),controllers=new Set()
+ const catalogs=new Map(),pending=new Map(),last=new Map(),sockets=new Map(),queues=new Map(),blocked=new Map(),controllers=new Set(),publicReads=new Map()
  let generation=0,active=true,nextId=0
  const delay=ms=>new Promise(r=>setTimeout(r,ms))
  const inactive=()=>new DOMException('Binance market paused','AbortError')
@@ -198,6 +198,15 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    }finally{controllers.delete(controller)}
   })
   queues.set(kind,job);return job
+ }
+ // Exact concurrent public reads only: no additional TTL and no cross-epoch
+ // reuse. A failed shared attempt leaves each joining caller its original
+ // queued request opportunity, under the same rate limit and cooldown.
+ function sharedRead(kind,url){
+  const epoch=generation,key=JSON.stringify([epoch,kind,url]),prior=publicReads.get(key)
+  if(prior)return prior.then(raw=>structuredClone(raw),error=>{if(!active||epoch!==generation)throw error;return queued(kind,url)})
+  const task=queued(kind,url).finally(()=>{if(publicReads.get(key)===task)publicReads.delete(key)})
+  publicReads.set(key,task);return task
  }
  async function request(coin,period,startTime,endTime){
   const {kind,symbol,rest}=parts(coin);if(!Object.hasOwn(intervals,period))throw Error('unsupported_binance_period')
@@ -225,13 +234,13 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  }
  // Only distinct watched/visible symbols are requested, using the existing throttled queue.
  const statsCache=new Map()
- async function stats(coin){
+ async function stats(coin,readTicker){
   const {kind,symbol,rest}=parts(coin),old=statsCache.get(coin)
   if(old&&now()-old.statsAt<300000)return old
   const key='stats:'+coin;if(pending.has(key))return pending.get(key)
   const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null
   const task=(async()=>{
-   const ticker=await queued(kind,rest+'/ticker/24hr?symbol='+encodeURIComponent(symbol))
+   const ticker=await (readTicker?readTicker():queued(kind,rest+'/ticker/24hr?symbol='+encodeURIComponent(symbol)))
    if(ticker?.symbol!==symbol)throw Error('invalid_binance_ticker')
    const result={change24h:number(ticker.priceChangePercent),volume:number(ticker.quoteVolume),volumeUnit:'',statsAt:now(),high24h:number(ticker.highPrice),low24h:number(ticker.lowPrice)}
    if(kind==='USDM'){
@@ -243,8 +252,35 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   })().finally(()=>{if(pending.get(key)===task)pending.delete(key)})
   pending.set(key,task);return task
  }
- async function book(coin,depth=false){const {kind,symbol,rest}=parts(coin);if(depth){const raw=await queued(kind,rest+'/depth?symbol='+encodeURIComponent(symbol)+'&limit=20');if(!Array.isArray(raw?.bids)||!Array.isArray(raw?.asks))throw Error('invalid_binance_book');return {...raw,time:raw.E??raw.T??now()}}const raw=await queued(kind,rest+'/ticker/bookTicker?symbol='+encodeURIComponent(symbol));if(raw?.symbol!==symbol)throw Error('invalid_binance_book');return raw}
- async function derivativesHistory(coin,startTime,endTime){const {kind,symbol,rest}=parts(coin);if(kind!=='USDM')throw Error('invalid derivatives market');const q=new URLSearchParams({symbol,startTime:String(startTime),endTime:String(endTime),limit:'200'});return Promise.allSettled([queued(kind,rest+'/fundingRate?'+q),queued(kind,'https://fapi.binance.com/futures/data/openInterestHist?'+q+'&period=1h')])}
+ // Spot's documented symbols parameter accepts 1–20 symbols at the same
+ // weight as one single-symbol ticker. Retain individual validation/cache,
+ // the same queue, and the original single-symbol fallback on partial results.
+ function statsMany(coins){
+  const epoch=generation,reads=new Map(),eligible=[...new Set(coins)].filter(coin=>{
+   const {kind}=parts(coin),old=statsCache.get(coin)
+   return kind==='SPOT'&&!(old&&now()-old.statsAt<300000)&&!pending.has('stats:'+coin)
+  })
+  for(let i=0;i<eligible.length;i+=20){
+   const group=eligible.slice(i,i+20);if(group.length<2)continue
+   const symbols=group.map(coin=>parts(coin).symbol),rest=routes.SPOT.rest
+   const batch=queued('SPOT',rest+'/ticker/24hr?'+new URLSearchParams({symbols:JSON.stringify(symbols)}))
+   group.forEach((coin,j)=>{
+    const symbol=symbols[j],single=()=>{if(!active||epoch!==generation)throw inactive();return queued('SPOT',rest+'/ticker/24hr?symbol='+encodeURIComponent(symbol))}
+    reads.set(coin,()=>batch.then(raw=>{
+     const matches=Array.isArray(raw)?raw.filter(x=>x?.symbol===symbol):[]
+     return matches.length===1?matches[0]:single()
+    },error=>{
+     // The rate-limit response belongs to the first queued call. Other
+     // symbols retain their independent attempt after the existing cooldown.
+     if(error?.name==='AbortError'||j===0&&[418,429].includes(error?.status))throw error
+     return single()
+    }))
+   })
+  }
+  return coins.map(coin=>stats(coin,reads.get(coin)))
+ }
+ async function book(coin,depth=false){const {kind,symbol,rest}=parts(coin);if(depth){const raw=await sharedRead(kind,rest+'/depth?symbol='+encodeURIComponent(symbol)+'&limit=20');if(!Array.isArray(raw?.bids)||!Array.isArray(raw?.asks))throw Error('invalid_binance_book');return {...raw,time:raw.E??raw.T??now()}}const raw=await sharedRead(kind,rest+'/ticker/bookTicker?symbol='+encodeURIComponent(symbol));if(raw?.symbol!==symbol)throw Error('invalid_binance_book');return raw}
+ async function derivativesHistory(coin,startTime,endTime){const {kind,symbol,rest}=parts(coin);if(kind!=='USDM')throw Error('invalid derivatives market');const q=new URLSearchParams({symbol,startTime:String(startTime),endTime:String(endTime),limit:'200'});return Promise.allSettled([sharedRead(kind,rest+'/fundingRate?'+q),sharedRead(kind,'https://fapi.binance.com/futures/data/openInterestHist?'+q+'&period=1h')])}
  function drop(kind){
   const item=sockets.get(kind);if(!item)return
   sockets.delete(kind);clearTimeout(item.timer);clearTimeout(item.flushTimer);clearInterval(item.idleTimer);item.socket?.close()
@@ -291,7 +327,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    else {item.wanted=wanted;item.onCandle=onCandle;item.onTrade=onTrade;item.onDisconnect=onDisconnect;item.onReady=onReady;flush(item)}
   }
  }
- async function recentTrades(coin){const {kind,symbol,rest}=parts(coin),path='trades';const params=new URLSearchParams({symbol,limit:'1000'});const raw=await queued(kind,`${rest}/${path}?${params}`);if(!Array.isArray(raw))throw Error('invalid_binance_trades');return raw.map(row=>binanceTrade(row,coin)).filter(Boolean)}
+ async function recentTrades(coin){const {kind,symbol,rest}=parts(coin),path='trades';const params=new URLSearchParams({symbol,limit:'1000'});const raw=await sharedRead(kind,`${rest}/${path}?${params}`);if(!Array.isArray(raw))throw Error('invalid_binance_trades');return raw.map(row=>binanceTrade(row,coin)).filter(Boolean)}
  async function historicalAggregateTrades(coin,startTime,endTime){
   const {kind,symbol,rest}=parts(coin)
   if(!Number.isSafeInteger(startTime)||!Number.isSafeInteger(endTime)||startTime<0||endTime<=startTime||endTime-startTime>3600000)throw Error('Choose a UTC interval of at most one hour')
@@ -314,8 +350,8 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   }
   return {trades:result,source:kind==='SPOT'?'Binance Spot public aggTrades (aggregated; separate from raw trade IDs)':'Binance USD-M public aggTrades (aggregated; separate from raw trade IDs)',startTime,endTime}
  }
- function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear()}
+ function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear();publicReads.clear()}
  function resume(){active=true}
  function close(){pause()}
- return {request,catalog,stats,book,derivativesHistory,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
+ return {request,catalog,stats,statsMany,book,derivativesHistory,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
 }

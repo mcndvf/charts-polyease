@@ -1,9 +1,10 @@
 // Same-origin browser-only multiplexing. No account data or signed actions.
 const endpoints=new Set(['wss://api.hyperliquid.xyz/ws','wss://api-ui.hyperliquid.xyz/ws']);
-const feeds=new Map(),allowed=new Set(['allMids','candle','trades','l2Book','activeAssetCtx']);
-const key=s=>JSON.stringify([s.type,s.type==='allMids'?(s.dex??''):s.coin,s.interval??'']);
+const feeds=new Map(),allowed=new Set(['allMids','candle','trades','l2Book','activeAssetCtx','allDexsAssetCtxs']);
+const key=s=>JSON.stringify([s.type,s.type==='allMids'?(s.dex??''):s.type==='allDexsAssetCtxs'?'':s.coin,s.interval??'']);
 function normalize(s){
  if(!s||!allowed.has(s.type))return null;
+ if(s.type==='allDexsAssetCtxs')return {type:s.type};
  if(s.type==='allMids'){if(s.dex!==undefined&&(typeof s.dex!=='string'||!/^([A-Za-z0-9_-]{1,32})?$/.test(s.dex)))return null;return s.dex?{type:s.type,dex:s.dex}:{type:s.type}}
  if(typeof s.coin!=='string'||!s.coin||s.coin.length>100)return null;
  if(s.type==='candle'){if(typeof s.interval!=='string'||!/^\d+[mhdwM]$/.test(s.interval))return null;return {type:s.type,coin:s.coin,interval:s.interval}}
@@ -32,6 +33,7 @@ function open(f){
   }
   const targets=new Set();
   if(m.channel==='allMids'){const t=f.topics.get(key({type:'allMids',dex:m.data?.dex??''}));for(const p of t?.ports??[])targets.add(p)}
+  else if(m.channel==='allDexsAssetCtxs'){const t=f.topics.get(key({type:m.channel}));for(const p of t?.ports??[])targets.add(p)}
   else if(m.channel==='candle'){for(const d of Array.isArray(m.data)?m.data:[m.data])if(d?.s&&d?.i){const t=f.topics.get(key({type:'candle',coin:d.s,interval:d.i}));for(const p of t?.ports??[])targets.add(p)}}
   else if(allowed.has(m.channel)){for(const d of Array.isArray(m.data)?m.data:[m.data])if(d?.coin){const t=f.topics.get(key({type:m.channel,coin:d.coin}));for(const p of t?.ports??[])targets.add(p)}}
   // Messages are the native upstream payload, not a synthetic or stale snapshot.

@@ -2,7 +2,7 @@
 import {WS_ENDPOINTS} from './market-transport.mjs'
 export function openPublicMarketSocket(url,{SharedWorkerImpl=globalThis.SharedWorker,WebSocketImpl=globalThis.WebSocket}={}){
  if(!SharedWorkerImpl||!WS_ENDPOINTS.includes(url))return new WebSocketImpl(url);
- let worker;try{worker=new SharedWorkerImpl('/public-market-worker.js?v=2',{name:'charts-public-market-v2'})}catch{return new WebSocketImpl(url)}
+ let worker;try{worker=new SharedWorkerImpl('/public-market-worker.js?v=3',{name:'charts-public-market-v3'})}catch{return new WebSocketImpl(url)}
  const port=worker.port,listeners=new Map();let state=0,native=null,failed=false,closeTimer;
  const socket={CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3,get readyState(){return native?.readyState??state},onopen:null,onmessage:null,onclose:null,onerror:null,
   addEventListener(type,fn){const list=listeners.get(type)??new Set();list.add(fn);listeners.set(type,list)},

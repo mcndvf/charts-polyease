@@ -2,7 +2,7 @@
 // No request is made on cache hits; no historical availability is backdated.
 import {normalizeHistory,normalizeCandle,sameCandle} from '../market.mjs';
 import {periods} from './rules.mjs';
-import {infoFetch} from '../market-transport.mjs';
+import {infoFetch,historyRetryDelay} from '../market-transport.mjs';
 import {info,universe,requiredPeriods} from './market-data.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,now=Date.now,sleep=wait,sharedGateway=false}={}){
@@ -19,15 +19,29 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
     if(options.signal?.aborted)throw Error('Request canceled');
     const t=now();reservations=reservations.filter(x=>t-x.at<windowMs);
     const total=reservations.reduce((s,x)=>s+x.weight,0);
-    if(t>=blockedUntil&&total+weight<=budget){reservations.push({at:t,weight});stats.requests++;stats.reservedWeight+=weight;return}
+    if(t>=blockedUntil&&total+weight<=budget){const debit={at:t,weight};reservations.push(debit);stats.requests++;stats.reservedWeight+=weight;return debit}
     const until=Math.max(blockedUntil,reservations[0]?reservations[0].at+windowMs:t);
     await sleep(Math.max(1,Math.min(1000,until-t)));
    }
   });
-  tail=reserve.catch(()=>{});await reserve;
+  tail=reserve.catch(()=>{});const debit=await reserve;
   // Start the network timeout after admission, not during the rate-limit wait.
   const response=await infoFetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)},fetcher);
-  if(response.status===429){stats.limited++;blockedUntil=Math.max(blockedUntil,now()+windowMs)}
+  if(response.status===429){
+   stats.limited++;
+   const delay=historyRetryDelay({status:429,retryAfter:response.headers.get('Retry-After')},1,now());
+   if(response.headers.get('X-Charts-Rate-Limit')==='local'){
+    // The shared browser quota rejected admission before any upstream call.
+    debit.weight=0;blockedUntil=Math.max(blockedUntil,now()+delay);
+   }else blockedUntil=Math.max(blockedUntil,now()+windowMs,now()+delay);
+  }else if(response.ok&&body.type==='candleSnapshot'&&interval){
+   // Refund only validated successful response-dependent weight, never
+   // timeouts/errors or ambiguous data. Keep the admission ceiling unchanged.
+   try{
+    const rows=await response.clone().json();
+    if(Array.isArray(rows)&&rows.length<=5001&&rows.every(x=>normalizeCandle(x,{coin:r.coin,period:r.interval})))debit.weight=20+Math.ceil(rows.length/60);
+   }catch{}
+  }
   return response;
  }
  return {fetcher:limited,stats};

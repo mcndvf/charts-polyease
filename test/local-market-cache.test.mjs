@@ -68,3 +68,29 @@ test('chart prefix expiry forces a fresh full read and evidence does not reuse m
  const evidence=await (await get(false)).json();assert.equal(evidence[0]._marketObservedAt,undefined);assert.equal(calls.length,3)
  t+=31*minute;await get(true);assert.equal(calls.at(-1).endTime-calls.at(-1).startTime,500*minute)
 })
+
+test('allPerpMetas public exact cache is bounded to existing context TTL and rejects malformed or private variants',async()=>{
+ let t=base,calls=0
+ const c=createLocalMarketCache({now:()=>t}),q=request('allPerpMetas'),data=[{universe:[{name:'BTC'}]}]
+ const fetcher=async()=>{calls++;return Response.json(data)}
+ await Promise.all(Array.from({length:5},()=>c.request(DIRECT_INFO,q,fetcher)))
+ assert.equal(calls,1);t+=10001;await c.request(DIRECT_INFO,q,fetcher);assert.equal(calls,2)
+ assert.equal(localMarketKey(request('allPerpMetas',{user:'private'}).body,t),null)
+ const invalid=createLocalMarketCache({now:()=>t}),bad=async()=>{calls++;return Response.json([{bad:true}])}
+ await invalid.request(DIRECT_INFO,q,bad);await invalid.request(DIRECT_INFO,q,bad);assert.equal(calls,4)
+})
+
+test('valid memory hits do not wait on cross-tab locks; expiry and forced reads remain unchanged',async()=>{
+ let t=base+1000,calls=0,locked=0,block=false
+ const locks={request:async(_key,fn)=>{locked++;if(block)throw Error('unexpected lock on valid memory hit');return fn()}}
+ const cache=createLocalMarketCache({now:()=>t,locks})
+ const f=async()=>{calls++;return Response.json({BTC:'100'})},q=request('allMids')
+ const first=await cache.request(DIRECT_INFO,q,f);assert.equal(await first.json().then(x=>x.BTC),'100')
+ const before=locked;block=true;t+=50
+ const hits=await Promise.all(Array.from({length:16},()=>cache.request(DIRECT_INFO,q,f)))
+ assert.equal(calls,1);assert.equal(locked,before)
+ for(const r of hits){assert.deepEqual(await r.json(),{BTC:'100'});assert.equal(sourceObservedAt(r,t),base+1000)}
+ const ctrl=new AbortController();ctrl.abort();await assert.rejects(cache.request(DIRECT_INFO,{...q,signal:ctrl.signal},f))
+ await cache.request(DIRECT_INFO,q,f,{bypass:true});assert.equal(calls,2)
+ block=false;t+=1001;await cache.request(DIRECT_INFO,q,f);assert.equal(calls,3);assert.ok(locked>before)
+})

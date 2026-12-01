@@ -56,3 +56,42 @@ test('SharedWorker shares actual upstream subscriptions, routes DEX data, never 
  b.send({op:'close'});assert.equal(ws.sent.filter(x=>x.method==='unsubscribe').length,2)
  a.send({op:'close'});assert.equal(ws.readyState,3)
 })
+
+test('SharedWorker shares the one-shot all-DEX public snapshot and unsubscribes only after last consumer',()=>{
+ FakeSocket.instances=[]
+ const ctx=vm.createContext({WebSocket:FakeSocket,setInterval:()=>0,Date,JSON,Map,Set})
+ vm.runInContext(readFileSync(new URL('../public/public-market-worker.js',import.meta.url),'utf8'),ctx)
+ const port=()=>({messages:[],start(){},postMessage(m){this.messages.push(m)},send(m){this.onmessage({data:m})}})
+ const a=port(),b=port(),c=port();for(const p of [a,b,c]){ctx.onconnect({ports:[p]});p.send({op:'connect',url:'wss://api.hyperliquid.xyz/ws'})}
+ const ws=FakeSocket.instances[0];ws.open()
+ const sub={type:'allDexsAssetCtxs'},send=(p,method)=>p.send({op:'send',data:JSON.stringify({method,subscription:sub})})
+ send(a,'subscribe');send(b,'subscribe');assert.equal(ws.sent.length,1)
+ ws.message({channel:'allDexsAssetCtxs',data:{ctxs:[['',[]]]}})
+ assert.equal(a.messages.length,2);assert.equal(b.messages.length,2);assert.equal(c.messages.length,1)
+ send(a,'unsubscribe');assert.equal(ws.sent.length,1)
+ send(b,'unsubscribe');assert.equal(ws.sent.length,2);assert.equal(ws.sent[1].method,'unsubscribe')
+ for(const p of [a,b,c])p.send({op:'close'})
+})
+
+test('private wallet socket subscribes only to demanded address-channel pairs, preserving all shared consumers',()=>{
+ FakeSocket.instances=[]
+ const user='0x'+'a'.repeat(40),other='0x'+'b'.repeat(40),seen=[]
+ const feed=createWalletEventSocket({WebSocketImpl:FakeSocket,onEvent:(...args)=>seen.push(args)})
+ try{
+  feed.setSubscriptions([[user,['allDexsClearinghouseState','spotState','openOrders']],[other,['userFills']]])
+  const ws=FakeSocket.instances.at(-1);ws.open()
+  assert.equal(ws.sent.length,4)
+  assert.equal(ws.sent.filter(x=>x.subscription.user===other).length,1)
+  ws.message({channel:'userFills',data:{user,isSnapshot:true,fills:[]}})
+  ws.message({channel:'userFills',data:{user:other,isSnapshot:true,fills:[]}})
+  assert.equal(seen.length,1);assert.equal(feed.healthy(user,'userFills'),false);assert.equal(feed.healthy(other,'userFills'),true)
+  feed.setSubscriptions([[user,['allDexsClearinghouseState','spotState','openOrders','userFills']],[other,['userFills']]])
+  assert.equal(ws.sent.length,5);assert.equal(ws.sent[4].subscription.type,'userFills')
+  feed.setSubscriptions([[user,['allDexsClearinghouseState','spotState','openOrders','userFills']],[other,['userFills']]])
+  assert.equal(ws.sent.length,5)
+  feed.setSubscriptions([[user,['allDexsClearinghouseState','spotState','openOrders']]])
+  assert.equal(ws.sent.length,7);assert.equal(ws.sent.slice(-2).every(x=>x.method==='unsubscribe'),true)
+  assert.equal(feed.healthy(other,'userFills'),false)
+  assert.deepEqual(feed.addresses,[user])
+ }finally{feed.close()}
+})

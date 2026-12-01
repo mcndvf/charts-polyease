@@ -95,3 +95,16 @@ test('active 1000-bar archive fallback retains chart priority under saturated no
  const actual=await client.get({...coin,priority:'chart'},1000);assert.equal(actual.length,1000);assert.equal(calls,1)
  assert.ok((await budget.reserve(100,true)).id);assert.equal((await budget.reserve(4,true)).id,undefined)
 })
+
+test('one browser history client shares exact concurrent HTTP reads, not later or different ranges',async()=>{
+ const coin={coin:'BTC',period:'1m'},calls=[]
+ const client=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,entitled:()=>true,fetcher:async url=>{
+  calls.push(url);const p=new URL(url,'https://local.invalid').searchParams
+  await new Promise(r=>setTimeout(r,5));return Response.json({rows:rows({coin:p.get('coin'),period:p.get('period')},Number(p.get('start')),Number(p.get('end')))})
+ },fetchPage:async()=>{throw Error('unexpected fallback')}})
+ const values=await Promise.all(Array.from({length:8},()=>client.get(coin,500)))
+ assert.equal(calls.length,1);assert.ok(values.every(x=>x.length===500));assert.deepEqual(values[0],values[7]);assert.notEqual(values[0],values[7])
+ values[0][0].c='999';assert.notEqual(values[7][0].c,'999')
+ await Promise.all([client.get(coin,500),client.get(coin,1000),client.get({...coin,coin:'ETH'},500)])
+ assert.equal(calls.length,4)
+})

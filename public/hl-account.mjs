@@ -151,7 +151,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,cooldownUntil=0,version=0
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map()
- const venueTimes=new Map(),orderSignatures=new Map()
+ const venueTimes=new Map(),orderSignatures=new Map(),restProgress=new WeakMap()
  const events=eventFactory?.({channels:['allDexsClearinghouseState','spotState','openOrders'],onEvent:observeWallet,onDisconnect:()=>schedule(0)})
  const venueKey=(account,dex)=>JSON.stringify([account,dex])
  const venueVersion=key=>venueVersions.get(key)??0
@@ -222,23 +222,33 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const spotDue=a=>!a.spotRestAt||now()-a.spotRestAt>=(streamFresh(a,'spotState',a.streamSpotAt)?Math.max(60000,pollMs):pollMs)
  async function refreshPositions(a,signal,gen){
   const started=new Map(['',...dexes].map(d=>[d,venueVersion(venueKey(a.address,d))])),forced=a.force
+  // Resume only an interrupted, non-forced reconciliation. A successfully
+  // applied venue may be reused for at most the existing REST poll interval,
+  // provided no newer stream/targeted refresh or account epoch superseded it.
+  // Full periodic and post-trade reads retain their original semantics.
+  let progress=restProgress.get(a)
+  if(forced||!progress||progress.epoch!==gen||progress.force!==forced)progress={epoch:gen,force:forced,venues:new Map()}
+  if(!forced)restProgress.set(a,progress)
   const apply=(dex,raw,state)=>{
    const key=venueKey(a.address,dex),stamp=Number(raw.time)
-   if(started.get(dex)!==venueVersion(key)||positionJobs.has(key)||Number.isSafeInteger(stamp)&&stamp>0&&stamp<(venueTimes.get(key)??0))return
+   if(started.get(dex)!==venueVersion(key)||positionJobs.has(key)||Number.isSafeInteger(stamp)&&stamp>0&&stamp<(venueTimes.get(key)??0))return false
    rememberTime(key,raw)
    a.positions=[...a.positions.filter(p=>p.dex!==dex),...state.positions]
    saveVenueSummary(a,dex,state)
+   return true
   }
   // Native and first HIP-3 venue are independent. Keep the same two-wide
   // per-account concurrency cap and publish verified responses individually.
-  const venues=['',...dexes],errors=[]
+  const venues=['',...dexes],errors=[];let earliestReuse=Infinity
   for(let i=0;i<venues.length;i+=2){
-   if(!a.lastRest&&!forced&&completeStream(a)){a.lastRest=now();updateState(a);publish();return true}
+   if(!a.lastRest&&!forced&&completeStream(a)){restProgress.delete(a);a.lastRest=now();updateState(a);publish();return true}
    const batch=venues.slice(i,i+2)
    const result=await Promise.allSettled(batch.map(async dex=>{
+    const key=venueKey(a.address,dex),prior=progress.venues.get(dex)
+    if(!forced&&prior&&prior.version===venueVersion(key)&&!positionJobs.has(key)&&now()>=prior.at&&now()-prior.at<pollMs&&a.venueSummaries[dex]?.at===prior.at){earliestReuse=Math.min(earliestReuse,prior.at);return}
     const raw=await query({type:'clearinghouseState',user:a.address,...(dex?{dex}:{})},2,signal)
     const state=normalizePerpState(a,raw,dex)
-    if(gen===epoch){apply(dex,raw,state);publish()}
+    if(gen===epoch){if(apply(dex,raw,state)&&!forced)progress.venues.set(dex,{at:a.venueSummaries[dex].at,version:venueVersion(key)});publish()}
    }))
    if(gen!==epoch)return false
    let deferred=null
@@ -255,9 +265,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   // The catalogue can finish during a provisional known-venue read. Never
   // mark a wider account scope complete from a narrower snapshot.
   if(dexes.some(d=>!venues.includes(d))&&!completeStream(a)){a.lastRest=0;a.positionAt=0;updateState(a);publish();return false}
-  a.lastRest=now();if(a.force===forced)a.force=0
+  restProgress.delete(a);a.lastRest=Math.min(now(),earliestReuse);if(a.force===forced)a.force=0
   // A newer complete stream already supersedes a failed older REST read.
-  if(!errors.length){a.positionAt=now();a.positionError=false}
+  if(!errors.length){a.positionAt=Math.max(a.streamPerpAt,Math.min(now(),earliestReuse));a.positionError=false}
   else if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt))a.positionError=true
   else a.positionError=false
   updateState(a);publish();return true

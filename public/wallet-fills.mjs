@@ -1,5 +1,5 @@
 import {containingIndex} from './market.mjs'
-import {DIRECT_INFO,infoFetch} from './market-transport.mjs'
+import {DIRECT_INFO,infoFetch,historyRetryDelay} from './market-transport.mjs'
 import {browserWalletEvents} from './wallet-event-ws.mjs'
 const address=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/i.test(x)?x.toLowerCase():null
 const num=x=>(typeof x==='number'||typeof x==='string'&&x.trim()!=='')?Number(x):NaN
@@ -58,10 +58,19 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
  function schedule(ms){clearTimeout(timer);if(master&&!paused)timer=setTimeout(()=>void run(),Math.max(0,ms))}
  async function query(body,maxWeight,signal){
   const t=now();spent=spent.filter(x=>t-x.at<60000)
-  if(t<cooldownUntil||spent.reduce((n,x)=>n+x.weight,0)+maxWeight>weightLimit)throw Error('budget_wait')
+  if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
+  if(spent.reduce((n,x)=>n+x.weight,0)+maxWeight>weightLimit){
+   let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
+   for(const x of spent){total-=x.weight;if(total+maxWeight<=weightLimit){until=x.at+60000;break}}
+   throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t)})
+  }
   const debit={at:t,weight:maxWeight};spent.push(debit)
   const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher)
-  if(r.status===429){cooldownUntil=now()+60000;throw Error('rate_limited')}
+  if(r.status===429){
+   const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
+   if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;cooldownUntil=now()+delay;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
+   cooldownUntil=now()+Math.max(60000,delay);throw Object.assign(Error('rate_limited'),{retryMs:cooldownUntil-now()})
+  }
   if(!r.ok)throw Error('account_data_unavailable')
   const raw=await r.json()
   if(body.type==='subAccounts')return raw
@@ -120,11 +129,11 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
      if(!q.startTime&&raw.length>=2000){a.partial=true;a.complete=false;a.backfillEnd=Math.min(...raw.map(x=>Number(x.time)).filter(Number.isFinite))}
      else if(!q.startTime&&raw.length<2000){a.partial=false;a.complete=true;a.backfillEnd=undefined}
      trim(a);a.at=t;a.error=false;a.retry=0;publish();if(archive)void persist(a)
-    }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;a.error=true;a.retry=now()+pollMs;publish();if(e.message==='rate_limited')break}
+    }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;a.error=true;a.retry=now()+pollMs;publish();if(e.message==='rate_limited')throw e}
    }
    for(const a of accounts.values())if(a.backfillEnd!==undefined){try{await backfill(a,signal,gen)}catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'||e.message==='rate_limited')throw e;a.error=true;a.retry=now()+pollMs;publish()}}
    schedule([...accounts.values()].some(a=>a.backfillEnd!==undefined)?400:Math.min(pollMs,5000))
-  }catch(e){if(gen===epoch)schedule(5000)}
+  }catch(e){if(gen===epoch)schedule(Math.max(50,e.retryMs??5000))}
   finally{running=false;if(gen!==epoch&&master)schedule(0)}
  }
  function setWallet(next){

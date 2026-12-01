@@ -631,3 +631,43 @@ test('existing three-locale Telegram table upgrades atomically, preserving prefe
  assert.throws(()=>db.prepare('UPDATE charts_tg_locale SET locale=? WHERE owner=1').run('unknown'),/CHECK/)
  assert.equal(attachV3Alerts(db).telegram.locale(1),'ko');db.close()
 })
+
+test('V3 universe starts spot while independent HIP-3 discovery is pending, keeps order and partial-source contract',async()=>{
+ const {universe}=await import('../public/v3/market-data.mjs')
+ let release,spotStarted=false;const calls=[]
+ const gate=new Promise(r=>release=r)
+ const fetcher=async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q.type+':'+(q.dex??''))
+  if(q.type==='perpDexs'){await gate;return Response.json([null,{name:'xyz'},{name:'flx'}])}
+  if(q.type==='spotMetaAndAssetCtxs'){spotStarted=true;return Response.json([{tokens:[{index:0,name:'USDC'},{index:1,name:'HYPE'}],universe:[{name:'@1',tokens:[1,0]}]},[{coin:'@1',dayNtlVlm:'100'}]])}
+  if(q.dex==='flx')return new Response('',{status:503})
+  return Response.json([{universe:[{name:q.dex?'xyz:NVDA':'BTC'}]},[{funding:'0.001',openInterest:'10',markPx:'10',oraclePx:'10'}]])
+ }
+ const job=universe(fetcher,{includeHIP3:true,includeSpot:true})
+ try{for(let i=0;i<50&&!spotStarted;i++)await new Promise(r=>setTimeout(r,2));assert.equal(spotStarted,true)}finally{release()}
+ const result=await job;assert.deepEqual(result.map(e=>e.market.coin),['BTC','@1','xyz:NVDA'])
+ assert.deepEqual(result.failedSources,['flx']);assert.equal(calls.length,5)
+})
+
+test('weighted scanner refunds validated short candle responses, preserving admission ceiling and payloads',async()=>{
+ let clock=100000,starts=[];
+ const candle={s:'BTC',i:'1m',t:60000,T:119999,o:'1',h:'2',l:'1',c:'2',v:'1'};
+ const q={body:JSON.stringify({type:'candleSnapshot',req:{coin:'BTC',interval:'1m',startTime:0,endTime:100*60000}})};
+ // Estimated cost 22; actual 21. A two-request budget of 43 admits both
+ // sequential requests without holding unused reserved weight.
+ const tight=createWeightedFetcher({budget:43,windowMs:1000,now:()=>clock,sleep:async ms=>{clock+=ms},fetcher:async()=>{starts.push(clock);return Response.json([candle])}});
+ assert.deepEqual(await (await tight.fetcher('http://fixture',q)).json(),[candle]);
+ assert.deepEqual(await (await tight.fetcher('http://fixture',q)).json(),[candle]);
+ assert.equal(starts[1],starts[0]);
+ await tight.fetcher('http://fixture',q);assert.ok(starts[2]-starts[0]>=1000);
+});
+test('weighted scanner local 429 uses actual shared admission delay; upstream cooldown is never shortened',async()=>{
+ for(const local of [true,false]){
+  let clock=100000,calls=0,starts=[];
+  const limiter=createWeightedFetcher({budget:30,windowMs:60000,now:()=>clock,sleep:async ms=>{clock+=ms},fetcher:async()=>{starts.push(clock);calls++;return calls===1?new Response('',{status:429,headers:{'Retry-After':'2',...(local?{'X-Charts-Rate-Limit':'local'}:{})}}):Response.json([])}});
+  const q={body:JSON.stringify({type:'metaAndAssetCtxs'})};
+  assert.equal((await limiter.fetcher('http://fixture',q)).status,429);
+  assert.equal((await limiter.fetcher('http://fixture',q)).status,200);
+  assert.equal(starts[1]-starts[0],local?2000:60000);
+ }
+});
