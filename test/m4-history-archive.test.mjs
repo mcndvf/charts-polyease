@@ -78,3 +78,20 @@ test('shared HTTP singleflight serves independent clients without repeated upstr
  const client=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,entitled:()=>true,fetcher:async()=>new Response('',{status:503}),fetchPage:async()=>{throw Error('direct bypass should not occur')}})
  await assert.rejects(()=>client.get(spec,500),/Shared historical data temporarily unavailable/)
 })
+
+test('active 1000-bar archive fallback retains chart priority under saturated non-trade background admission',async()=>{
+ const {createInfoBudget,createInfoRotator,DIRECT_INFO}=await import('../public/market-transport.mjs')
+ const budget=createInfoBudget({now:()=>now0})
+ for(let i=0;i<45;i++)assert.ok((await budget.reserve(20)).id)
+ for(let i=0;i<3;i++)assert.ok((await budget.reserve(20,'account')).id)
+ let calls=0
+ const rotator=createInfoRotator({now:()=>now0,budget,fetcher:async(_,opts)=>{calls++;const r=JSON.parse(opts.body).req;return Response.json(rows({coin:r.coin,period:r.interval},r.startTime,r.endTime))}})
+ const client=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,entitled:()=>false,fetchPage:async(s,a,b)=>{
+  const r=await rotator.request(DIRECT_INFO,{method:'POST',body:JSON.stringify({type:'candleSnapshot',req:{coin:s.coin,interval:s.period,startTime:a,endTime:b}})},{priority:s.priority??false})
+  if(!r.ok)throw Object.assign(Error('history admission denied'),{status:r.status});return r.json()
+ }})
+ const coin={coin:'BTC',period:'1m'}
+ await assert.rejects(()=>client.get(coin,1000),{status:429});assert.equal(calls,0)
+ const actual=await client.get({...coin,priority:'chart'},1000);assert.equal(actual.length,1000);assert.equal(calls,1)
+ assert.ok((await budget.reserve(100,true)).id);assert.equal((await budget.reserve(4,true)).id,undefined)
+})

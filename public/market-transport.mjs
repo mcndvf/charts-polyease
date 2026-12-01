@@ -48,9 +48,12 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    if(s.until>t)return {until:s.until,source:'upstream'}
    const total=s.spent.reduce((n,x)=>n+x.weight,0),background=s.spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
-   // Account-state reads may use the gap above ordinary background traffic,
-   // but never the final trade-only reserve or a higher total cap.
-   if(total+weight>(priority===true?tradeLimit:tradeLimit-reserve)||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000,source:'local'}
+   // Reserve one standard active-chart snapshot (29 units for 500 bars)
+   // inside the existing non-trade ceiling. Background account/catalog work
+   // cannot occupy this headroom; the final trade-only reserve is unchanged.
+   const nonTrade=tradeLimit-reserve,chartReserve=Math.min(40,Math.max(0,nonTrade-backgroundLimit))
+   const ceiling=priority===true?tradeLimit:priority==='chart'?nonTrade:nonTrade-chartReserve
+   if(total+weight>ceiling||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000,source:'local'}
    const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
   })},
   settle(id,weight){return access(s=>{const x=s.spent.find(x=>x.id===id);if(x)x.weight=weight})},

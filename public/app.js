@@ -633,9 +633,9 @@ function deriveWeeklyCandle(raw){
 // Hyperliquid weekly panes subscribe to the daily stream (see hyperliquidCandleRequest).
 const candleSubscription=spec=>spec.period==='1w'?[seriesKey({coin:spec.coin,period:'1d'}),{type:'candle',coin:spec.coin,interval:'1d'}]:[seriesKey(spec),{type:'candle',coin:spec.coin,interval:spec.period}]
 let historyClient
-async function closedHistory(spec,depth,now=Date.now()){
- historyClient??=createHistoryClient({fetchPage:(s,a,b)=>isBinance(s.coin)?binance.request(s.coin,s.period,a,b):api({type:'candleSnapshot',req:{coin:s.coin,interval:s.period,startTime:a,endTime:b}},false,false,true)})
- return historyClient.get(spec,depth,now)
+async function closedHistory(spec,depth,now=Date.now(),priority=false){
+ historyClient??=createHistoryClient({fetchPage:(s,a,b)=>isBinance(s.coin)?binance.request(s.coin,s.period,a,b):api({type:'candleSnapshot',req:{coin:s.coin,interval:s.period,startTime:a,endTime:b}},false,s.priority??false,true)})
+ return historyClient.get({...spec,priority},depth,now)
 }
 function getFeed(spec) {
   return feeds.get(seriesKey(spec))
@@ -644,7 +644,7 @@ function getFeed(spec) {
 let marketSelectKey=''
 function setSelect() {
   const select = $('symbol'),key=known.size+':'+marketCatalogRevision
-  if(!mobileWorkspace()||marketSelectKey!==key){
+  if(marketSelectKey!==key){
    select.replaceChildren(...[...known].sort().map(coin => new Option(`${marketDisplay(coin)} · ${marketVenue(coin)}`, coin)))
    marketSelectKey=key
   }
@@ -2095,7 +2095,7 @@ $('layout-designer').onclick=()=>{
 function render(historyTargets=null,reuseCount=false) {
   rendering=true
   const count=Number(state.layout),keep=reuseCount?Math.min(count,charts.length):0
-  const targeted=mobileWorkspace()&&!reuseCount&&count===charts.length&&Array.isArray(historyTargets)&&historyTargets.every(i=>charts[i]&&!charts[i].chart.observed&&!isObserved(state.panes[i].chart))
+  const targeted=!reuseCount&&count===charts.length&&Array.isArray(historyTargets)&&historyTargets.every(i=>charts[i]&&!charts[i].chart.observed&&!isObserved(state.panes[i].chart))
   const replace=targeted?new Set(historyTargets):null
   if(reuseCount||targeted)quickTrade?.closeMobile();else quickTrade?.clear()
   workspaceUX?.closeContext();$('workspace-hint').textContent=''
@@ -2328,14 +2328,14 @@ function showHistory(mounted, rows) {
   if(i>=0){refreshComparisons(mounted,state.panes[i]);queuePine(mounted,state.panes[i])}
 }
 
-async function getHistory(spec, force = false, repair = false) {
+async function getHistory(spec, force = false, repair = false, priority = false) {
   const key = seriesKey(spec)
   const feed = feeds.get(key) ?? {
     rows: [], pending: new Map(), gaps: [], rejected: 0, duplicates: 0,
   }
   feeds.set(key, feed)
   const requestCount=Math.max(spec.historyDepth??500,spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500)
-  if (feed.request) {const result=await feed.request;return result&&requestCount>(feed.requestedDepth??500)?getHistory(spec,force,repair):result}
+  if (feed.request) {const result=await feed.request;return result&&requestCount>(feed.requestedDepth??500)?getHistory(spec,force,repair,priority):result}
   const now = Date.now()
   const resumeStart=feed.resumeFrom;const incremental=requestCount<=(feed.requestedDepth??500)&&Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]
   if(incremental)repair=true
@@ -2349,10 +2349,10 @@ async function getHistory(spec, force = false, repair = false) {
   const historyStart=incremental?Math.max(0,resumeStart-interval):spec.historyDepth>500?Math.max(0,Math.floor((now-anchor)/interval)*interval+anchor-requestCount*interval):now-requestCount*interval
   const archiveDepth=spec.historyDepth>500?spec.historyDepth:feed.archiveDepth
   if(archiveDepth)feed.archiveDepth=Math.max(feed.archiveDepth??0,archiveDepth)
-  feed.request = (archiveDepth?closedHistory(spec,feed.archiveDepth,now):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
+  feed.request = (archiveDepth?closedHistory(spec,feed.archiveDepth,now,priority):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: historyStart, endTime: now },
-  },repair,false,true)).then(raw => {
+  },repair,priority,true)).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
@@ -2453,7 +2453,7 @@ async function loadPane(i, force) {
   mounted.error = null
   describe(i)
   try {
-    const feed = await getHistory(spec, force)
+    const feed = await getHistory(spec, force, false, i===active?'chart':false)
     if (!feed || session !== connection || charts[i] !== mounted) return
     if(mounted.chart.observed){if(candleProjection(mounted.spec))showHistory(mounted,feed.rows);return}
     const current = mounted.chart.getDataList()
@@ -2478,7 +2478,7 @@ function refresh(force = false,targets=null) {
   if(pageSleeping())return
   // Rebuilding the layout for one changed symbol must not refresh healthy
   // unrelated histories. Reattach pending/failed panes so they can recover.
-  charts.forEach((_, i) => {const feed=getFeed(state.panes[i]);if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length)void loadPane(i,force)})
+  for(const i of [active,...charts.map((_,i)=>i).filter(i=>i!==active)]){const feed=getFeed(state.panes[i]);if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length)void loadPane(i,force)}
   for(const spec of comparisonSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
   for(const spec of pineFeedSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>queuePine(m,state.panes[i]))}).catch(()=>{})
   subscriptions()
@@ -4354,7 +4354,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'account'),onSession:address=>{if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'account'),onSession:address=>{if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null,deepLinkInFlight=false
 function deepLinkBarUpdate(){
@@ -4418,7 +4418,15 @@ const accountHub=mountAccountHub({
  snapshotDrawings:coin=>{flushDrawings();return structuredClone(state.panes[active].drawingsByMarket[market(coin).id]??[]).map(({id,...d})=>d)},
  restoreDrawings:(list,coin)=>{const m=charts[active];if(!m||state.panes[active].coin!==coin)return;for(const d of list)m.drawings.add(structuredClone(d));notice(uiText('已恢复当时的绘图'))},
  reviewTrade:({coin,period,t,id})=>{const lead=(intervals[period]??3600000)*30;applyDeepLink({coin,period,t:Math.max(1e11,t-lead),ref:'trade',id,view:'trigger'})},
- openCoin:coin=>{if(known.has(coin)){state.panes[active].coin=coin;render()}},
+ openCoin:coin=>{
+  // Account positions are already validated by the account feed. Do not wait
+  // for the unrelated full venue catalog, or rebuild unchanged chart panes.
+  if(!known.has(coin)&&!accountFeed.positions(coin).length)return
+  known.add(coin);recordMarket(coin)
+  if(state.panes[active].coin!==coin){state.panes[active].coin=coin;render([active])}
+  else if(connected&&getFeed(state.panes[active])?.historyError)void loadPane(active,false)
+  if(!connected)void ensureMarketConnection()
+ },
  getSigner:()=>personalConnection?.signer?.()??null,
  api:(body,bypass,priority)=>api(body,bypass,priority),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,

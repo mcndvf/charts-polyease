@@ -103,8 +103,12 @@ test('account reads have bounded priority above the ordinary background cap, pre
  const q={...opts,body:JSON.stringify({type:'meta'})}
  for(let i=0;i<45;i++)assert.equal((await r.request(DIRECT_INFO,q)).status,200)
  const limited=await r.request(DIRECT_INFO,q);assert.equal(limited.status,429);assert.equal(limited.headers.get('X-Charts-Rate-Limit'),'local');assert.equal(calls,45)
- for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,200)
+ for(let i=0;i<3;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,429)
+ const candle={...opts,body:JSON.stringify({type:'candleSnapshot',req:{coin:'xyz:SNXX',interval:'1d',startTime:0,endTime:500*86400000}})}
+ assert.equal((await r.request(DIRECT_INFO,candle,{priority:'chart'})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,q,{priority:'chart'})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,q,{priority:'chart'})).status,429)
  for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,429);assert.equal(calls,55)
  const upstream=createInfoRotator({fetcher:async()=>new Response('',{status:429,headers:{'Retry-After':'90'}})})
