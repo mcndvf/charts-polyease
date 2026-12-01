@@ -326,6 +326,25 @@ function execute(input){
   if(!fn||!fn.peClockSpecialized&&(!directSites(fn)||fn.body.length!==1||fn.body[0].kind!=='ExprStmt'||fn.body[0].expr!==n))return false
   return n.args[2]?.kind==='Identifier'&&haFields.has(n.args[2].name)&&!shadowedFields.has(n.args[2].name)&&!fn.params.some(p=>p.name===n.args[2].name)
  }
+ // A direct chart-scope helper can evaluate a closed,
+ // pure numeric request expression on its exact target clock. Never admit
+ // mutable bindings, local series, nested requests or shadowed built-ins.
+ const directPureHelper=(n,owner)=>{
+  if(!directSites(owner)||owner.body.length!==1||owner.body[0].kind!=='ExprStmt'||owner.body[0].expr!==n)return false
+  if(['ta','math','nz','na','open','high','low','close','volume','time','hl2','hlc3','ohlc4','bar_index'].some(k=>shadowedFields.has(k)))return false
+  const e=n.args[2],tf=n.args[1]
+  if(tf?.kind!=='StringLiteral'||!Object.hasOwn(frames,tf.value)||!directSites(owner))return false
+  const fields=new Set(['open','high','low','close','volume','hl2','hlc3','ohlc4'])
+  if(e.kind==='Identifier')return fields.has(e.name)
+  return e.kind==='CallExpr'&&member(e.callee)==='ta.sma'&&!e.kwargs.length&&e.args.length===2&&e.args[0].kind==='Identifier'&&fields.has(e.args[0].name)&&e.args[1].kind==='NumberLiteral'&&Number.isSafeInteger(e.args[1].value)&&e.args[1].value>=1&&e.args[1].value<=2000
+ }
+ const haPriceFields=new Set([...haFields,'hl2','hlc3','ohlc4'])
+ const directHAValue=e=>{
+  if(e.kind==='Identifier')return haPriceFields.has(e.name)&&!shadowedFields.has(e.name)
+  if(e.kind==='IndexAccess')return e.obj?.kind==='Identifier'&&haPriceFields.has(e.obj.name)&&!shadowedFields.has(e.obj.name)&&e.index?.kind==='NumberLiteral'&&Number.isSafeInteger(e.index.value)&&e.index.value>=0&&e.index.value<=2000
+  if(e.kind==='TupleExpr')return e.elements.length<=8&&e.elements.every(x=>x.kind!=='TupleExpr'&&directHAValue(x))
+  return false
+ }
  const directFrames=(owner,node)=>{
   if(node.kind!=='Identifier'||!directSites(owner))return
   const i=owner.params.findIndex(p=>p.name===node.name);if(i<0)return
@@ -364,7 +383,7 @@ function execute(input){
    if(!['request.security','request.security_lower_tf'].includes(fn)||n.args.length!==3||n.kwargs.some(k=>!(k.name==='gaps'&&['barmerge.gaps_on','barmerge.gaps_off'].includes(member(k.value))||k.name==='lookahead'&&['barmerge.lookahead_off','barmerge.lookahead_on'].includes(member(k.value))))||new Set(n.kwargs.map(k=>k.name)).size!==n.kwargs.length)stop('Resin context requires static request.security and confirmed lookahead-off options')
    const lookaheadOn=n.kwargs.some(k=>k.name==='lookahead'&&member(k.value)==='barmerge.lookahead_on')
    const e=n.args[2]
-   const owner=ownerStack.at(-1),fieldHelper=scanningMain&&directFieldHelper(n,owner)
+   const owner=ownerStack.at(-1),fieldHelper=scanningMain&&directFieldHelper(n,owner),pureHelper=scanningMain&&owner&&directPureHelper(n,owner)
    // Static v5 helpers may read a previously calculated immutable chart
    // series on the requested clock. The compiler's dependency planner
    // evaluates it separately and pairs the existing request by time.
@@ -374,19 +393,19 @@ function execute(input){
    const confirmedLookahead=lookaheadOn&&fn==='request.security'&&scanningMain&&!ownerStack.length&&e.kind==='IndexAccess'&&e.obj?.kind==='Identifier'&&['open','high','low','close','volume'].includes(e.obj.name)&&!shadowedFields.has(e.obj.name)&&e.index?.kind==='NumberLiteral'&&Number.isSafeInteger(e.index.value)&&e.index.value>=1&&e.index.value<=2000
    if(lookaheadOn&&!confirmedLookahead){
     if(e.kind==='IndexAccess'&&e.obj?.kind==='Identifier'&&['open','high','low','close','volume'].includes(e.obj.name)&&e.index?.kind==='NumberLiteral'&&e.index.value>=1&&e.index.value<=2000)stop('Unsupported confirmed HTF expression or shadowed price field')
-    if(input.historicalLookahead!==true||replay||fn!=='request.security'||!scanningMain||ownerStack.length&&!fieldHelper&&!staticSeriesHelper)stop('lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]')
+    if(input.historicalLookahead!==true||replay||fn!=='request.security'||!scanningMain||ownerStack.length&&!fieldHelper&&!staticSeriesHelper&&!pureHelper)stop('lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]')
     // The historical compatibility path is intentionally isolated from
     // recorded/realtime execution and private alerts. Never rewrite it to off.
     historicalLookaheadUsed=true
    }
    // Synthetic candle requests are isolated from ordinary feed identities.
-   // Only directly stated chart-symbol OHLCV reads in manual historical
+   // Only bounded chart-symbol OHLCV reads in manual historical
    // execution qualify. Never delegate ticker.heikinashi to the upstream
    // passthrough stub or synthesize from displayed transformed chart bars.
    const ha=n.args[0],alias=ha?.kind==='Identifier'?haAliases.get(ha.name):undefined,haCall=ha?.kind==='CallExpr'&&member(ha.callee)==='ticker.heikinashi'||alias?.value===haSymbol
    if(haCall){
     if(input.historicalLookahead!==true||replay||!scanningMain||ownerStack.length&&!fieldHelper&&!staticSeriesHelper||fn!=='request.security'||input.datasetSource==='workspace displayed OHLCV'||(!alias&&(ha.args.length+ha.kwargs.length!==1||chartValue(kwArg(ha,0,'symbol'))!==chartKey))||alias&&alias.line>=ha.line)stop('Heikin Ashi requires a direct historical chart-symbol OHLCV request')
-    if(!(staticSeriesHelper||e.kind==='Identifier'&&haFields.has(e.name)&&!shadowedFields.has(e.name)||confirmedLookahead&&haFields.has(e.obj.name)))stop('Unsupported Heikin Ashi expression')
+    if(!(staticSeriesHelper||directHAValue(e)))stop('Unsupported Heikin Ashi expression')
     const loc=alias?ha:ha.callee.obj,name=alias?ha.name:argText(loc);if(!name||!alias&&!/^ticker\s*\.\s*heikinashi\s*\(/.test(name))stop('Unsupported Heikin Ashi selector location')
     selectorReplacements.push({line:loc.line,col:loc.col,name,value:haSymbol})
     n.args[0]={kind:'StringLiteral',value:haSymbol,line:ha.line,col:ha.col,peSyntheticHA:true,peHAlias:!!alias};usesHA=true

@@ -569,3 +569,36 @@ test('historical standard-ticker prior-field requests use exact raw chart symbol
  assert.equal((await historical(s,{...d,source:'workspace displayed OHLCV'})).execution,'not run')
  assert.equal((await historical(s+'\nvar t=table.new(position.top_right,1,1)\nif barstate.islast\n    table.cell_set_bgcolor(t,0,0)')).execution,'not run')
 })
+
+
+test('HA tuples, derived prices and prior fields use independently calculated synthetic target bars',async()=>{
+ const base=rows(30,1),higher=rows(6,5).map((r,i)=>({...r,open:100+i*2,high:107+i*2,low:98+i*2,close:104+i*2}))
+ const d=dataset({rows:base,contexts:[{datasetId:'ha-tuples',source:'fixture',symbol:'BTC',timeframe:'5',rows:higher}]})
+ const sym='ticker.heikinashi(syminfo.tickerid)'
+ const s=script(6,'[o,h,l,c]=request.security('+sym+',"5",[open,high,low,close])\nplot(o)\nplot(h)\nplot(l)\nplot(c)\nplot(request.security('+sym+',"5",hl2))\nplot(request.security('+sym+',"5",hlc3))\nplot(request.security('+sym+',"5",ohlc4))\nplot(request.security('+sym+',"5",close[1]))')
+ const history=(source,ds=d)=>runResinHistory({source,dataset:JSON.stringify(ds),mode:'resin-history',historicalLookahead:true})
+ const r=await history(s);assert.equal(r.execution,'passed',r.error);assert.equal(r.heikinAshiHistory,true)
+ let o,c;const ha=higher.map(b=>{o=o===undefined?(b.open+b.close)/2:(o+c)/2;c=(b.open+b.high+b.low+b.close)/4;const h=Math.max(b.high,o,c),l=Math.min(b.low,o,c);return [o,h,l,c,(h+l)/2,(h+l+c)/3,(o+h+l+c)/4]})
+ for(let k=0;k<7;k++)assert.deepEqual(r.plots[k].points.map(p=>p.value),base.map((_,i)=>ha[Math.floor((i+1)/5)-1]?.[k]??null))
+ assert.deepEqual(r.plots[7].points.map(p=>p.value),base.map((_,i)=>ha[Math.floor((i+1)/5)-2]?.[3]??null))
+ const ahead=script(6,'[o,c]=request.security('+sym+',"5",[open,close],lookahead=barmerge.lookahead_on)\nplot(o)\nplot(c)')
+ const a=await history(ahead);assert.equal(a.execution,'passed',a.error);assert.equal(a.historicalLookahead,true)
+ assert.deepEqual(a.plots.map(p=>p.points.map(x=>x.value)),[0,3].map(k=>base.map((_,i)=>ha[Math.floor(i/5)][k])))
+ assert.equal((await run(s,d)).execution,'not run')
+ assert.equal((await history(s,{...d,source:'workspace displayed OHLCV'})).execution,'not run')
+ assert.equal((await history(s,{...d,contexts:[]})).execution,'not run')
+ assert.equal((await history(s.replace('[open,high,low,close]','[open,high,low,ta.sma(close,2)]'))).execution,'not run')
+})
+
+test('direct historical lookahead helper evaluates derived price and SMA on the supplied HTF clock',async()=>{
+ const base=rows(30,1),higher=rows(6,5).map((r,i)=>({...r,open:80+i,high:94+i,low:77+i,close:87+i*2}))
+ const d=dataset({rows:base,contexts:[{datasetId:'lookahead-helper',source:'fixture',symbol:'BTC',timeframe:'5',rows:higher}]})
+ const s=script(5,'avg()=>request.security(syminfo.tickerid,"5",ta.sma(close,2),lookahead=barmerge.lookahead_on)\nmid()=>request.security(syminfo.tickerid,"5",hl2,lookahead=barmerge.lookahead_on)\nplot(avg())\nplot(mid())')
+ const history=(source,ds=d)=>runResinHistory({source,dataset:JSON.stringify(ds),mode:'resin-history',historicalLookahead:true})
+ const r=await history(s);assert.equal(r.execution,'passed',r.error);assert.equal(r.historicalLookahead,true)
+ assert.deepEqual(r.plots[0].points.map(p=>p.value),base.map((_,i)=>{const j=Math.floor(i/5);return j?(higher[j].close+higher[j-1].close)/2:null}))
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),base.map((_,i)=>{const h=higher[Math.floor(i/5)];return (h.high+h.low)/2}))
+ assert.equal((await run(s,d)).execution,'not run')
+ assert.equal((await history(s,{...d,contexts:[]})).execution,'not run')
+ assert.equal((await history(s.replace('ta.sma(close,2)','ta.sma(close,bar_index)'))).execution,'not run')
+})
