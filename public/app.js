@@ -54,7 +54,8 @@ import {pineContextSpecs} from './pine/contexts.mjs'
 import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
-import {mobileViews,mobileLayout,previewCandles} from './mobile-multilayout.mjs'
+import {mobileViews,mobileLayout} from './mobile-multilayout.mjs'
+import {mountMobilePreviewChart,mobilePreviewEntries,mobilePreviewCountdown} from './mobile-preview-chart.mjs'
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
@@ -269,7 +270,7 @@ const discoverAccounts=(owner,read)=>accountDiscovery.read(owner,read)
 let accountPaintFrame=0,paintedAccountMaster=null,accountStartedAt=0,accountCapacityTimer=null
 function paintAccountState(){
  accountPaintFrame=0;paintedAccountMaster=accountFeed.master
- for(const m of charts){if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}
+ for(const [i,m] of charts.entries()){if(!m.mobilePreview?.hidden)updateMobilePreview(i);if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}
  renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()
 }
 const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,startDelay:1000,deferHistory:()=>{const s=accountFeed.status();return s.discoveryPending||s.positionReady<s.accounts||accountFeed.accounts().some(a=>!a.ordersAt&&!a.ordersError)},onChange:()=>{
@@ -1856,36 +1857,36 @@ function flushMobileChart(m,i){
  finally{aligningRange=prior}
 }
 function updateMobilePreview(i){
- const m=charts[i],p=state.panes[i],card=m?.mobilePreview;if(!card||!p)return
- const data=(m.mobileHistoryDirty?getFeed(p)?.rows:m.chart.getDataList())?.slice(-30)??[],entry=marketEntry(p.coin),price=m.marketStats.dataset.price,change=entry.change24h
- setText(card.querySelector('.mobile-preview-name'),mobilePaneLabel(i))
- setText(card.querySelector('.mobile-preview-group'),p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')
- setText(card.querySelector('.mobile-preview-price'),price&&Number.isFinite(Number(price))?statNumber.format(Number(price)):'—')
- const pct=card.querySelector('.mobile-preview-change');setText(pct,statPct(change));pct.dataset.direction=change>0?'up':change<0?'down':'flat';pct.title=uiText('24小时涨跌')
- const svg=card.querySelector('svg'),empty=card.querySelector('.mobile-preview-empty')
- const signature=data.map(r=>[r.timestamp,r.open,r.high,r.low,r.close].join(':')).join('|')
- if(m.mobilePreviewSignature!==signature){
-  m.mobilePreviewSignature=signature
-  const candles=previewCandles(data)
-  svg.hidden=!candles.length;empty.hidden=!!candles.length
-  const ns='http://www.w3.org/2000/svg',nodes=[]
-  for(const c of candles){const line=document.createElementNS(ns,'line'),rect=document.createElementNS(ns,'rect'),color=c.up?'var(--market-up,#29a678)':'var(--market-down,#df6570)'
-   for(const [k,v] of Object.entries({x1:c.x,x2:c.x,y1:c.high,y2:c.low,stroke:color,'stroke-width':.8}))line.setAttribute(k,v)
-   for(const [k,v] of Object.entries({x:c.x-c.w/2,y:c.top,width:c.w,height:c.height,fill:color}))rect.setAttribute(k,v)
-   nodes.push(line,rect)
-  }svg.replaceChildren(...nodes)
- }
+ const m=charts[i],p=state.panes[i],card=m?.mobilePreview;if(!card||!p||card.hidden)return
+ const data=(m.mobileHistoryDirty?getFeed(p)?.rows:m.chart.getDataList())??[],entry=marketEntry(p.coin),price=m.marketStats.dataset.coin===p.coin?m.marketStats.dataset.price:data.at(-1)?.close,change=entry.change24h
+ const {name,group,priceNode,pct,clock,canvas,empty,controller}=card.previewParts
+ setText(name,mobilePaneLabel(i));setText(group,p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')
+ setText(priceNode,price&&Number.isFinite(Number(price))?statNumber.format(Number(price)):'—')
+ setText(pct,statPct(change)+' · 24h');pct.dataset.direction=change>0?'up':change<0?'down':'flat';pct.title=uiText('24小时涨跌')
+ const last=data.at(-1),interval=paneInterval(p),count=state.layout
+ const countdown=connected&&count<=2&&!m.replay&&!m.imported&&!m.chart.observed?mobilePreviewCountdown(last,interval,Date.now()):''
+ setText(clock,countdown);clock.hidden=!countdown
+ const hasData=!!last;empty.hidden=hasData;canvas.hidden=!hasData
+ // Account updates use the same local feed; never request a position for the preview.
+ const positions=accountFeed.active&&!walletAmountsHidden&&count<=4?entry.source==='spot'?(['USD','USDC'].includes(entry.pair?.split('/')[1])?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,entryPx:Number.isFinite(b.entryNtl)&&b.total?b.entryNtl/b.total:null}))):[]):accountFeed.positions(p.coin):[]
+ const base=palette(p.chart),colors=effectiveColors(p.chart,base)
+ controller.update({rows:data,count,colors:{up:colors.up,down:colors.down,bg:base.bg,grid:base.grid,border:base.border,muted:base.muted,label:base.label},interval,entries:m.spec.type==='candles'&&!m.chart.observed&&!m.replay&&!m.imported?mobilePreviewEntries(positions):[],key:p.coin+'|'+periodLabel(p)+'|'+m.spec.type})
  card.setAttribute('aria-label',mobilePaneLabel(i)+' · '+uiText('聚焦此图'))
 }
 function createMobilePreview(i){
  const card=document.createElement('button');card.type='button';card.className='mobile-pane-preview';card.hidden=true
  const top=document.createElement('div');top.className='mobile-preview-top'
- for(const [tag,cls] of [['b','mobile-preview-name'],['span','mobile-preview-group']]){const e=document.createElement(tag);e.className=cls;top.append(e)}
- const prices=document.createElement('div');prices.className='mobile-preview-prices'
- for(const cls of ['mobile-preview-price','mobile-preview-change']){const e=document.createElement('span');e.className=cls;prices.append(e)}
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 160 60');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true')
- const empty=document.createElement('span');empty.className='mobile-preview-empty';empty.textContent=uiText('尚未加载行情。')
- card.append(top,prices,svg,empty);card.onclick=e=>{e.stopPropagation();toggleFocus(i)}
+ const part=(tag,cls)=>{const e=document.createElement(tag);e.className=cls;return e}
+ const name=part('b','mobile-preview-name'),group=part('span','mobile-preview-group'),focus=part('span','mobile-preview-focus')
+ setActionIcon(focus,'fullscreen');focus.setAttribute('aria-hidden','true');top.append(name,group,focus)
+ const prices=part('div','mobile-preview-prices'),priceNode=part('span','mobile-preview-price'),pct=part('span','mobile-preview-change'),clock=part('span','mobile-preview-clock')
+ prices.append(priceNode,pct,clock)
+ const plot=part('div','mobile-preview-plot'),canvas=part('canvas','mobile-preview-canvas');canvas.setAttribute('aria-hidden','true')
+ const readout=part('span','mobile-preview-readout');readout.hidden=true
+ const empty=part('span','mobile-preview-empty');empty.textContent=uiText('尚未加载行情。')
+ plot.append(canvas,empty,readout);card.append(top,prices,plot)
+ const controller=mountMobilePreviewChart(canvas,readout);card.previewParts={name,group,priceNode,pct,clock,canvas,empty,controller}
+ card.onclick=e=>{e.stopPropagation();if(!controller.consumeClick())toggleFocus(i)}
  return card
 }
 function openMobilePanePicker(){
@@ -2115,6 +2116,7 @@ function render(historyTargets=null,reuseCount=false) {
     if(mounted.comparisonTimer)clearTimeout(mounted.comparisonTimer)
     mounted.drawings.dispose()
     mounted.observer.disconnect()
+    mounted.mobilePreview?.previewParts.controller.dispose()
     mounted.layerObserver?.disconnect()
     if(mounted.chart.observed)mounted.chart.dispose()
     else klinecharts.dispose(mounted.canvas)
@@ -3285,7 +3287,7 @@ function applyVisualTheme(){
  document.body.dataset.tone=paletteTone();if($('color-tone'))$('color-tone').value=paletteTone()
  const p=palette()
  for(const [key,value] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,'risk':p.risk,'reward':p.reward}))document.body.style.setProperty('--'+key,value)
- for(const m of charts)applyPaneVisualTheme(m,true)
+ for(const [i,m] of charts.entries()){applyPaneVisualTheme(m,true);if(!m.mobilePreview?.hidden)updateMobilePreview(i)}
  updateDirectionControl(state.panes[active].chart)
 }
 $('theme').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';applyVisualTheme();persist()}
@@ -3296,7 +3298,7 @@ $('color-palette').onchange=e=>{
  // Explicit quick preset replaces only the active pane's directional override.
  // Keep the original chart spec object, including event and drawing bindings.
  spec.direction=direction;delete spec.up;delete spec.down
- applyPaneVisualTheme(m);updateDirectionControl(spec);persist()
+ applyPaneVisualTheme(m);if(!m.mobilePreview?.hidden)updateMobilePreview(active);updateDirectionControl(spec);persist()
 }
 
 
@@ -4455,7 +4457,7 @@ setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('m
 $('account-hub-open')?.addEventListener('click',()=>accountHub.isOpen()?accountHub.close():hubEntry())
 $('wallet-watch-assets').onclick=()=>accountHub.open('assets')
 new ResizeObserver(()=>{$('watch-sidebar').style.setProperty('--wallet-watch-sticky',($('wallet-watch-summary').hidden?0:$('wallet-watch-summary').offsetHeight)+'px')}).observe($('wallet-watch-summary'))
-$('wallet-watch-privacy').onclick=()=>{walletAmountsHidden=!walletAmountsHidden;try{localStorage.setItem('charts.wallet.summary.hidden',walletAmountsHidden?'1':'0')}catch{};renderPositionWatch()}
+$('wallet-watch-privacy').onclick=()=>{walletAmountsHidden=!walletAmountsHidden;try{localStorage.setItem('charts.wallet.summary.hidden',walletAmountsHidden?'1':'0')}catch{};renderPositionWatch();charts.forEach((_,i)=>updateMobilePreview(i))}
 $('position-watch-manage').onclick=hubEntry
 $('position-watch-toggle').onclick=()=>{const b=$('position-watch-toggle'),open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));$('position-watch-body').hidden=!open}
 setActionIcon($('watch-search-toggle'),'search');setActionIcon($('add'),'add');setActionIcon($('watch-list-menu').querySelector('summary'),'more');$('watch-search-toggle').onclick=()=>{const input=$('watch-filter'),open=input.hidden;input.hidden=!open;$('watch-search-toggle').setAttribute('aria-expanded',String(open));if(open)input.focus();else{input.value='';filterWatchRows()}}
