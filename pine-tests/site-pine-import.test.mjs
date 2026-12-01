@@ -602,3 +602,33 @@ test('direct historical lookahead helper evaluates derived price and SMA on the 
  assert.equal((await history(s,{...d,contexts:[]})).execution,'not run')
  assert.equal((await history(s.replace('ta.sma(close,2)','ta.sma(close,bar_index)'))).execution,'not run')
 })
+
+
+test('Resin compound assignment continuation preserves the single-line expression results',async()=>{
+ for(const version of [5,6])for(const op of ['+=','-=','*=','/=','%=']){
+  const body='s = 3.0\nif bar_index > 0\n    s '+op+'\n         close\nplot(s)'
+  const a=await run(script(version,body)),b=await run(script(version,body.replace(op+'\n         ',op+' ')))
+  assert.equal(a.execution,'passed',a.error);assert.equal(b.execution,'passed',b.error)
+  assert.deepEqual(a.plots,b.plots,op)
+ }
+})
+
+test('Resin documentation annotations in unfinished expressions behave like comments',async()=>{
+ for(const version of [5,6])for(const body of ['x=ta.sma(\n     close,\n     //@variable Length\n     2)\nplot(x)','x=close +\n     //@variable Price\n     open\nplot(x)']){
+  const a=await run(script(version,body)),b=await run(script(version,body.replace('//@variable','//')))
+  assert.equal(a.execution,'passed',a.error);assert.equal(b.execution,'passed',b.error)
+  assert.deepEqual(a.plots,b.plots)
+ }
+})
+
+test('Resin contextual named arguments retain parameter checks and reject malformed expressions',async()=>{
+ for(const name of ['simple','method']){
+  const body='f(float '+name+')=>'+name+'\nplot(f('+name+'=close))'
+  const a=await run(script(5,body)),b=await run(script(5,body.replace(name+'=close','close')))
+  assert.equal(a.execution,'passed',a.error);assert.equal(b.execution,'passed',b.error)
+  assert.deepEqual(a.plots,b.plots)
+ }
+ for(const body of ['plot(close,)','s=3.0\ns +=\nplot(s)','f(float simple)=>simple\nplot(f(method=close))','plot(close[1)','s=close open\nplot(s)']){
+  assert.equal((await run(script(5,body))).execution,'not run',body)
+ }
+})

@@ -115,7 +115,34 @@ test('engine messages map to catalog codes; Resin parser messages are syntax and
  assert.equal(failureDiagnostic('Missing exact lower context: PRIVATE:MARKET 5',{stage:'run'}).reason,prefix)
  assert.ok(validFailureDiagnostic({reason:code,stage:'run',surface:'lab'}))
  assert.equal(validFailureDiagnostic({reason:'e_00000000',stage:'run',surface:'lab'}),false)
- for(const [m,kind,reason] of [["expected an indented block under this header, got IF 'x' (L9:2)",'syntax','syntax_indentation'],["unexpected ASSIGN '=' after the end of a statement (L3:1)",'syntax','syntax_unexpected_token'],["unknown argument name for 'input()': 'options' (L7:50)",'syntax','syntax_unknown_argument'],['Literal argument required','unsupported','standard_literal_required'],['Unsupported strategy declaration','unsupported','standard_declaration'],['Pine v5 or v6 required','version','version_header'],["'ta.x' call is only supported at script top-level statement position",'unsupported','resin_semantics_unsupported']]){
+ for(const [m,kind,reason] of [["expected an indented block under this header, got IF 'x' (L9:2)",'syntax','syntax_indentation'],["unexpected ASSIGN '=' after the end of a statement (L3:1)",'syntax','syntax_unexpected_assignment'],["unknown argument name for 'input()': 'options' (L7:50)",'syntax','syntax_unknown_argument'],['Literal argument required','unsupported','standard_literal_required'],['Unsupported strategy declaration','unsupported','standard_declaration'],['Pine v5 or v6 required','version','version_header'],["'ta.x' call is only supported at script top-level statement position",'unsupported','resin_semantics_unsupported']]){
   assert.equal(pineErrorKind(m),kind,m);assert.equal(failureDiagnostic(m,{stage:'run'}).reason,reason,m)
  }
+})
+
+
+test('Pine token diagnostics distinguish fixed parser shapes and preserve legacy codes without raw source',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const db=new DatabaseSync(':memory:'),store=attachIndicatorUsage(db),now=Date.UTC(2026,11,1)
+ const cases=[
+  ['unexpected token NEWLINE (\\n) (L5:9)','syntax_unexpected_newline'],
+  ['unexpected token ANNOTATION (//@variable PRIVATE) (L5:1)','syntax_unexpected_annotation'],
+  ['expected RPAREN to close call arguments, got ASSIGN (=) (L4:14)','syntax_keyword_argument'],
+  ['expected RPAREN to close parenthesized expression, got EOF () (L4:1)','syntax_unclosed_parenthesis'],
+  ["unexpected ASSIGN '=' after the end of a statement (L3:1)",'syntax_unexpected_assignment'],
+  ['unexpected token RPAREN ()) (L3:12)','syntax_unexpected_token'],
+  ['expected RBRACKET to close index expression, got RPAREN ()) (L3:13)','syntax_unexpected_token'],
+ ]
+ const base={kind:'pine_custom',id:'b'.repeat(32),event:'failure',trigger:'manual',error:'syntax',mode:'resin-history',version:'5',count:1}
+ for(const [i,[message,reason]] of cases.entries()){
+  const diagnostic=failureDiagnostic(message,{stage:'run',surface:'workspace'})
+  assert.deepEqual(diagnostic,{reason,stage:'run',surface:'workspace'})
+  const body={visitor:'a'.repeat(32),device:'desktop',locale:'tr',test:true,events:[{...base,diagnostic}]}
+  assert.ok(validFailureDiagnostic(diagnostic));assert.ok(validUsage(body))
+  assert.equal(validUsage({...body,events:[{...base,diagnostic:{...diagnostic,raw:message}}]}),false)
+  store.record(body,null,now+i)
+ }
+ assert.deepEqual(db.prepare('SELECT reason FROM pine_failure_diagnostics ORDER BY at').all().map(x=>x.reason),cases.map(x=>x[1]))
+ assert.ok(validFailureDiagnostic({reason:'syntax_unexpected_token',stage:'run',surface:'workspace'}))
+ db.close()
 })

@@ -58,6 +58,13 @@ const patterns=[
  ['standard_strategy_parse',/Strategy (?:block |condition |plot |variable )?parse mismatch/i],
  ['syntax_unexpected_character',/unexpected character|unrecognized character/i],
  ['syntax_indentation',/expected an indented block|unexpected indented block|indentation error/i],
+ // Fixed parser-token categories, not inferred user source or root cause.
+ // Keep the old catch-all for existing clients and all other token errors.
+ ['syntax_unexpected_newline',/^unexpected token NEWLINE\b|^unexpected NEWLINE\b.*after the end of a statement/i],
+ ['syntax_unexpected_annotation',/^unexpected token ANNOTATION\b|^unexpected ANNOTATION\b.*after the end of a statement/i],
+ ['syntax_keyword_argument',/^expected RPAREN to close call arguments, got ASSIGN\b/i],
+ ['syntax_unclosed_parenthesis',/^expected RPAREN to close (?:call arguments|parenthesized expression), got (?:EOF|NEWLINE|DEDENT)\b/i],
+ ['syntax_unexpected_assignment',/^unexpected token (?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b|^unexpected (?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b.*after the end of a statement/i],
  ['syntax_unexpected_token',/unexpected token|unexpected [A-Z_]+ .*after the end of a statement|expected [A-Z_]+ to close/i],
  ['syntax_unknown_argument',/unknown argument name/i],
  ['resin_semantics_unsupported',/is only supported at|only support |\[signature\]|resin does not know|can only be used on an already-declared/i],

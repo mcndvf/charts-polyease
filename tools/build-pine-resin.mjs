@@ -255,6 +255,10 @@ const taNamedArguments={name:'resin-ta-named-arguments',setup(b){b.onLoad({filte
 // 'simple' and 'series' are qualifiers, but also legal names in an
 // explicitly delimited exported/user function declaration.
 function patchContextualFunctionNames(source){
+ const keyword='(this.check("IDENTIFIER") || this.check("SERIES") || this.check("TYPE")) && this.peek(1).type === "ASSIGN"'
+ if(source.split(keyword).length!==2)throw Error('Pinned contextual keyword argument mismatch')
+ source=source.replace(keyword,'(this.check("IDENTIFIER") || this.check("SERIES") || this.check("TYPE") || this.check("SIMPLE") || this.check("METHOD")) && this.peek(1).type === "ASSIGN"')
+
  const needle='    if (this.check("IDENTIFIER") && this.isFuncDecl()) {'
  if(source.split(needle).length!==2)throw Error('Pinned contextual function parser mismatch')
  return source.replace(needle,`    if ((this.check("SIMPLE")||this.check("SERIES")) && this.peek(1).type==="LPAREN" && this.isBalancedParenThenFatArrowFrom(1)) {
@@ -269,6 +273,16 @@ function patchContextualFunctionNames(source){
 const spacedVersionDirective={name:'resin-spaced-version-directive',setup(b){b.onLoad({filter:/\/transpiler\/lexer\.ts$/},async({path})=>{
  if(!path.includes('/@nullarch/resin/'))return
  let source=await readFile(path,'utf8')
+ const continuation='  "WALRUS",\n  "COMMA",'
+ if(source.split(continuation).length!==2)throw Error('Pinned compound continuation mismatch')
+ source=source.replace(continuation,'  "WALRUS",\n  "PLUS_ASSIGN",\n  "MINUS_ASSIGN",\n  "STAR_ASSIGN",\n  "SLASH_ASSIGN",\n  "PERCENT_ASSIGN",\n  "COMMA",')
+ const annotation='    if (stripped.startsWith("//@")) {'
+ if(source.split(annotation).length!==2)throw Error('Pinned expression annotation mismatch')
+ source=source.replace(annotation,`    // Documentation annotations are comments, not expression tokens.
+    // Never suppress the version directive.
+    if (/^\\/\\/@(?:variable|param|returns|function|type|field|description|strategy_alert_message)\\b/.test(stripped) &&
+        (this.parenDepth!==0 || this.bracketDepth!==0 || this.lineContinuation)) return;
+`+annotation)
  const indent='    const firstWord = /^[A-Za-z_][A-Za-z0-9_]*/.exec(stripped)?.[0] ?? "";'
  if(source.split(indent).length!==2)throw Error('Pinned comma dedent mismatch')
  source=source.replace(indent,`    // A comma between statements may continue the same block; it must not
