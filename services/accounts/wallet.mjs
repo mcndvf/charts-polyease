@@ -2,6 +2,7 @@ import {baseLocale,translateEnglish,translate} from '../i18n/runtime.mjs'
 // Same browser-wallet discovery and SIWE request pattern as PolyEase, without trade methods.
 const providers=new Map(),listeners=new Set()
 let started=false
+function walletModalHeading(title,locale,abort){const head=document.createElement('div');head.className='modal-head';const close=document.createElement('button');close.type='button';close.className='modal-close';close.textContent='×';close.setAttribute('aria-label',translate('关闭弹窗',locale));close.title=translate('关闭弹窗',locale);close.onclick=abort;head.append(title,close);return head}
 function notify(){for(const listener of listeners)listener()}
 export function walletChoices(){
  if(!started){
@@ -122,7 +123,7 @@ export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=doc
  const metamask=document.createElement('a');metamask.id='wc-metamask';metamask.hidden=true;metamask.textContent='MetaMask';
  const copy=document.createElement('button');copy.type='button';copy.hidden=true;copy.textContent=label('复制连接链接',locale)
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=label('取消连接',locale)
- d.append(title,hint,qr,status,metamask,link,copy,cancel);root.append(d)
+ d.append(walletModalHeading(title,locale,()=>abort()),hint,qr,status,metamask,link,copy,cancel);root.append(d)
  let rejectPair,live=true,uri=null,finished=false,timer,provider
  const cancelled=new Promise((_,reject)=>{rejectPair=reject})
  const abandon=error=>{if(!live||finished)return;wcPromise=null;try{provider?.signer?.abortPairingAttempt?.()}catch{};rejectPair(error)}
@@ -170,7 +171,7 @@ async function signPhoneWallet(provider,message,address){
  const title=document.createElement('h2');title.id='wc-sign-title';title.textContent=translate('签名登录',locale)
  const hint=document.createElement('p');hint.setAttribute('role','status');hint.textContent=signatureCopy[locale]??signatureCopy.en
  const disclaimer=document.createElement('p');disclaimer.textContent=translate('钱包签名仅用于登录，不授权付款或交易。',locale)
- d.append(title,hint,disclaimer)
+ d.append(walletModalHeading(title,locale,()=>abort()),hint,disclaimer)
  // Only a known MetaMask peer gets a MetaMask app-open shortcut. No untrusted peer URLs.
  if(/metamask/i.test(provider.session?.peer?.metadata?.name??'')){const a=document.createElement('a');a.href='metamask://';a.textContent='MetaMask';d.append(a)}
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=label('取消连接',locale);d.append(cancel)

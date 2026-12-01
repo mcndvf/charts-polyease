@@ -1,5 +1,5 @@
 import {pineUsage,usageError,failureDiagnostic} from '../indicator-usage.mjs'
-import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
+import {t as uiText,tr as uiFormat,initLocaleUI,confirmUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 pineUsage(null,'open');
 import {pineText as text,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES} from './ux.mjs';
@@ -64,7 +64,7 @@ function analyze(now=false){
   else status.textContent=text('“普通指标”模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','「一般指標」模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','Standard indicator mode does not support some of this syntax; the complex script (Resin) mode is recommended.')
  },now?0:700)
 }
-function loadExample(e){if(editor.value!==loadedSource&&editor.value.trim()&&!confirm(text('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your current edited script?')))return;convertedSource=false;importedInputs.value='';editor.value=loadedSource=e.source;mode.value=e.mode;modeChosen=false;applyMode();for(const b of sampleButtons)b.setAttribute('aria-pressed',String(b.dataset.example===e.id))}
+async function loadExample(e){if(editor.value!==loadedSource&&editor.value.trim()&&!await confirmUI(text('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your current edited script?')))return;convertedSource=false;importedInputs.value='';editor.value=loadedSource=e.source;mode.value=e.mode;modeChosen=false;applyMode();for(const b of sampleButtons)b.setAttribute('aria-pressed',String(b.dataset.example===e.id))}
 for(const e of examples){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=()=>loadExample(e);sampleButtons.push(b);byId('pine-examples').append(b)}
 loadExample(examples[0]);editor.addEventListener('input',()=>{for(const b of sampleButtons)b.setAttribute('aria-pressed','false');analyze()})
 function selectedData(){return document.querySelector('input[name=pine-data]:checked').value}

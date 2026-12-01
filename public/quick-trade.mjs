@@ -1,3 +1,4 @@
+import {setActionIcon} from './ui-action-icons.mjs'
 // Chart-local order controls. The account hub remains the only execution path.
 import {MIN_NOTIONAL,perpDexOf,defaultOpenNotional,estimatedMargin} from './hl-exchange.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal} from './modal-policy.mjs'
@@ -198,7 +199,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const v={root,coin,index,account,amount,feedback:msg,validation,switchAccount}
   const makeSide=(side,cls)=>{const b=button(cls,'',()=>void submit(v,'open',side));b.append(el('b'),el('small'));b.title=t('参考价（非成交报价）');return b}
   const sell=makeSide('short','quick-sell'),buy=makeSide('long','quick-buy'),settings=button('quick-settings-button','⚙',()=>settingsDialog(v))
-  settings.title=t('极速交易设置');settings.setAttribute('aria-label',settings.title)
+  setActionIcon(settings,'settings');settings.title=t('极速交易设置');settings.setAttribute('aria-label',settings.title)
   const unit=el('select','quick-unit');for(const [value,label] of [['notional','名义价值'],['margin','保证金'],['size','数量']])unit.add(new Option(t(label),value));unit.setAttribute('aria-label',t('金额单位'))
   const percent=el('select','quick-percent');percent.add(new Option(t('比例'),''))
   for(const n of [10,25,50,75,100])percent.add(new Option(n+'%',String(n)));percent.add(new Option(t('最大金额')+' · '+t('多'),'max-long'));percent.add(new Option(t('最大金额')+' · '+t('空'),'max-short'));percent.title=t('按多空共同可交易上限计算')

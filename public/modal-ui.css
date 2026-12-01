@@ -1,0 +1,37 @@
+/* CHATS dialog visual contract. All dialog close icons share geometry rather than font glyphs. */
+:root{--modal-hit:44px;--modal-icon:20px;--modal-radius:12px;--modal-gap:8px}
+:where(dialog,#mobile-tools-sheet,#mobile-sidebar-head,#chart-context,.quick-trade.mobile-trade-open) :is(.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button[value=cancel],.hub-close,.hub-position-dismiss,#mobile-tools-close,#mobile-sidebar-close,.quick-mobile-close,.context-close){
+ box-sizing:border-box!important;width:var(--modal-hit)!important;height:var(--modal-hit)!important;min-width:var(--modal-hit)!important;min-height:var(--modal-hit)!important;max-width:var(--modal-hit)!important;max-height:var(--modal-hit)!important;flex:0 0 var(--modal-hit)!important;display:inline-grid!important;place-items:center!important;position:relative;align-self:center;line-height:1!important;font-size:0!important;padding:0!important;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:var(--text,CanvasText)!important;box-shadow:none!important;cursor:pointer;
+}
+:where(dialog,#mobile-tools-sheet,#mobile-sidebar-head,#chart-context,.quick-trade.mobile-trade-open) :is(.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button[value=cancel],.hub-close,.hub-position-dismiss,#mobile-tools-close,#mobile-sidebar-close,.quick-mobile-close,.context-close)::before{
+ content:"";display:block;box-sizing:border-box;width:var(--modal-icon);height:var(--modal-icon);position:absolute;left:50%;top:50%;background:linear-gradient(currentColor,currentColor) center / 18px 2px no-repeat;transform:translate(-50%,-50%) rotate(45deg);
+}
+:where(dialog,#mobile-tools-sheet,#mobile-sidebar-head,#chart-context,.quick-trade.mobile-trade-open) :is(.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button[value=cancel],.hub-close,.hub-position-dismiss,#mobile-tools-close,#mobile-sidebar-close,.quick-mobile-close,.context-close):not(:disabled):hover{background:var(--ux-active,var(--input,rgba(128,128,128,.15)))!important}
+:where(dialog,#mobile-tools-sheet,#mobile-sidebar-head,#chart-context,.quick-trade.mobile-trade-open) :is(.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button[value=cancel],.hub-close,.hub-position-dismiss,#mobile-tools-close,#mobile-sidebar-close,.quick-mobile-close,.context-close):focus-visible{outline:2px solid var(--accent,var(--blue,#367ce9));outline-offset:1px}
+:where(dialog,#mobile-tools-sheet,#mobile-sidebar-head,#chart-context,.quick-trade.mobile-trade-open) :is(.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button[value=cancel],.hub-close,.hub-position-dismiss,#mobile-tools-close,#mobile-sidebar-close,.quick-mobile-close,.context-close):disabled{opacity:.45;cursor:not-allowed}
+.account-hub .hub-tabs .hub-close{position:sticky;right:0;background:var(--panel,Canvas)!important}
+dialog .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;flex:none;margin:0 0 8px;position:sticky;top:0;background:var(--panel,Canvas);z-index:2}
+dialog .modal-head :is(h2,h3){font:600 16px/1.4 system-ui,sans-serif;margin:0;min-width:0;overflow-wrap:anywhere}
+dialog.modal-question{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:16px;border:1px solid var(--line,GrayText);border-radius:var(--modal-radius);color:var(--text,CanvasText);background:var(--panel,Canvas);font:14px/1.55 system-ui,sans-serif;box-shadow:0 16px 56px #0005;overflow:auto}
+dialog.modal-question[open]{display:block}
+dialog.modal-question>p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 20px}
+dialog.modal-question::backdrop,dialog.charts-walletconnect::backdrop,dialog.pine-mapping-dialog::backdrop,dialog.tv-migration-confirm::backdrop{background:#0008}
+dialog :is(.modal-actions,.dialogActions,.tv-migration-confirm-actions,.hl-referral-actions,.hub-confirm-actions),dialog:is(.hub-confirm,.hub-ask) .hub-actions{display:flex;justify-content:flex-end;align-items:stretch;gap:var(--modal-gap);flex-wrap:wrap}
+dialog :is(.modal-actions,.dialogActions,.tv-migration-confirm-actions,.hl-referral-actions,.hub-confirm-actions)>button,dialog:is(.hub-confirm,.hub-ask) .hub-actions>button{box-sizing:border-box;min-height:44px;min-width:76px;border-radius:8px;padding:8px 14px;font:600 14px/1.35 system-ui,sans-serif;white-space:normal}
+dialog.modal-question .modal-actions{position:sticky;bottom:0;padding-top:8px;background:var(--panel,Canvas)}
+dialog.modal-question .modal-actions>button{flex:1 1 0;max-width:100%;border:1px solid var(--line,GrayText);background:var(--input,var(--panel,Canvas));color:var(--text,CanvasText);cursor:pointer}
+dialog.modal-question .modal-actions>button.primary{background:var(--blue,#2864ce);color:#fff;border-color:transparent}
+dialog.modal-question .modal-actions>button:focus-visible{outline:2px solid var(--accent,var(--blue,#367ce9));outline-offset:2px}
+dialog.charts-walletconnect .modal-head{align-self:stretch;text-align:start}
+dialog.charts-walletconnect>button{min-height:44px;border-radius:8px}
+@media(max-width:760px){dialog.modal-question{width:min(460px,calc(100vw - 24px));padding:14px}dialog :is(.modal-actions,.dialogActions,.tv-migration-confirm-actions,.hl-referral-actions)>button{flex:1 1 0;min-width:0}}
+:where(dialog,#mobile-tools-sheet,#mobile-sidebar-head,#chart-context,.quick-trade.mobile-trade-open) :is(.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button[value=cancel],.hub-close,.hub-position-dismiss,#mobile-tools-close,#mobile-sidebar-close,.quick-mobile-close,.context-close)::after{content:"";display:block;position:absolute;left:50%;top:50%;width:var(--modal-icon);height:var(--modal-icon);background:linear-gradient(currentColor,currentColor) center / 18px 2px no-repeat;transform:translate(-50%,-50%) rotate(-45deg)}
+
+.ui-action-icon{display:inline-block;width:18px;height:18px;flex:none;vertical-align:-4px;color:inherit;pointer-events:none}
+.ui-action-icon+span.ui-action-label{margin-inline-start:5px}
+#mobile-dock .ui-action-icon{width:18px;height:18px;color:var(--ux-accent)}
+#drawing-picker .ui-action-icon{width:20px;height:20px}
+.ux-glyph .ui-action-icon{width:18px;height:18px}
+
+/* Before workspace initialization, prevent the unfinished toolbar from widening a mobile viewport. */
+body.preset-confirm-pending{position:fixed;inset:0;width:100%;overflow:hidden}

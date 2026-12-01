@@ -1,3 +1,4 @@
+import {askModal} from '../modal-policy.mjs'
 import {recordSiteLanguage} from '../usage-transport.mjs'
 import catalog from './catalog.mjs'
 import {LOCALES,LOCALE_NAMES,LEGACY_LOCALES,isLocale,baseLocale,matchBrowserLocale} from './locales.mjs'
@@ -67,6 +68,7 @@ export async function saveNotificationLocale(value,binding){
  return true
 }
 export function notificationLocaleError(language=locale){return translate('无法同步通知语言，请重试。',language)}
+export const confirmUI=(message,opts={})=>askModal(message,{title:t('确认'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗'),...opts})
 export function initLocaleUI({showMenu=true}={}){
  if(typeof document==='undefined'||document.querySelector('#site-language'))return
  document.documentElement.lang=locale
@@ -103,9 +105,9 @@ export function initLocaleUI({showMenu=true}={}){
   const item=document.createElement('button');item.type='button';item.dataset.locale=value;item.setAttribute('role','menuitemradio');item.setAttribute('aria-checked',String(value===locale));item.lang=value;item.textContent=name
   if(value===locale){const mark=document.createElement('span');mark.textContent='✓';mark.setAttribute('aria-hidden','true');item.append(mark)}
   item.onclick=async()=>{close(true);if(value===locale)return
-   if(!confirm(t('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？')))return
+   if(!await confirmUI(t('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？')))return
    toggle.disabled=true
-   try{await saveNotificationLocale(value)}catch{alert(notificationLocaleError(locale));toggle.disabled=false;return}
+   try{await saveNotificationLocale(value)}catch{await confirmUI(notificationLocaleError(locale),{notice:true,title:t('提示')});toggle.disabled=false;return}
    try{localStorage.setItem(localeKey,value)}catch{toggle.disabled=false;return}
    location.reload()
   }

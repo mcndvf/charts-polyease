@@ -3,7 +3,7 @@ import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
 import {describeMarket} from '../market-catalog.mjs';
 import {iconLabel} from '../asset-icon.mjs';
-import {locale,baseLocale,translateEnglish} from '../i18n/runtime.mjs';
+import {locale,baseLocale,translateEnglish,confirmUI} from '../i18n/runtime.mjs';
 import {mountRuleEditor} from './rule-editor.mjs';
 import {periods,requiresPerpetual} from './rules.mjs';
 import {scan} from './scanner.mjs';
@@ -62,7 +62,7 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
    populate();
    const monitor=$('v3-panel-rules');monitor.replaceChildren();
    $('v3-panel-monitor-status').textContent=b.monitoringAvailable?l('Server monitoring available','伺服器監控可用','服务器监控可用'):l('Server monitoring unavailable; drafts only','伺服器監控未啟用；僅草稿','服务器监控未启用；仅草稿');
-   for(const r of b.rules){const row=mk('article',''),summary=mk('span',r.coins.map(c=>c+' · '+typeLabel(c)).join(', ')+' · v'+r.revision+' · '+(r.enabled?l('Active','啟用','启用'):l('Paused','暫停','暂停'))),toggle=mk('button',r.enabled?l('Pause','暫停','暂停'):l('Enable','啟用','启用'),async()=>{if(!r.enabled&&!confirm(l('Enable this saved confirmed rule?','啟用此已儲存的收盤規則？','启用此已保存的收盘规则？')))return;try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refresh()}catch(e){$('v3-panel-monitor-status').textContent=e.message}});
+   for(const r of b.rules){const row=mk('article',''),summary=mk('span',r.coins.map(c=>c+' · '+typeLabel(c)).join(', ')+' · v'+r.revision+' · '+(r.enabled?l('Active','啟用','启用'):l('Paused','暫停','暂停'))),toggle=mk('button',r.enabled?l('Pause','暫停','暂停'):l('Enable','啟用','启用'),async()=>{if(!r.enabled&&!await confirmUI(l('Enable this saved confirmed rule?','啟用此已儲存的收盤規則？','启用此已保存的收盘规则？')))return;try{await api('v3-enable',{id:r.id,enabled:!r.enabled});await refresh()}catch(e){$('v3-panel-monitor-status').textContent=e.message}});
     toggle.disabled=!r.enabled&&!b.monitoringAvailable;row.append(summary,toggle);monitor.append(row)
    }
    const inbox=$('v3-panel-events');inbox.replaceChildren();

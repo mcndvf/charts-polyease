@@ -1,7 +1,7 @@
 import {mountStandaloneIdle} from '../../public/idle-session.mjs'
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
-import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale} from "/i18n/runtime.mjs"
+import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale,confirmUI} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet,switchWalletSession,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
 
 
@@ -139,7 +139,7 @@ $('save').onclick = () => run(async () => {
   try { value = JSON.parse(raw) } catch { throw new Error('invalid_workspace') }
   workspaceJSON(value)
   if(session!==owner||walletChanged)throw Error('wallet_account_changed')
-  if (conflict !== undefined && !confirm(uiFormat`用浏览器工作区替换 ${session.username} 的版本 ${conflict}？`)) return
+  if (conflict !== undefined && !await confirmUI(uiFormat`用浏览器工作区替换 ${session.username} 的版本 ${conflict}？`)) return
   if(session!==owner||walletChanged)throw Error('wallet_account_changed')
   const saved = await request('workspace', 'PUT', { revision: conflict ?? revision, workspace: value },owner)
   revision = saved.revision
@@ -152,7 +152,8 @@ $('load').onclick = () => run(async () => {
   const owner=session
   const {workspaceJSON,workspaceKey}=await import('/workspace.mjs')
   if(session!==owner||walletChanged)throw Error('wallet_account_changed')
-  if (!confirm(uiFormat`用 ${session.username} 的账户工作区替换此浏览器的图表工作区？`)) return
+  if (!await confirmUI(uiFormat`用 ${session.username} 的账户工作区替换此浏览器的图表工作区？`)) return
+  if(session!==owner||walletChanged)throw Error('wallet_account_changed')
   const before = localStorage.getItem(workspaceKey)
   const saved = await request('workspace','GET',undefined,owner)
   if (saved.workspace === null) return status(uiText('此账户还没有保存工作区。'))

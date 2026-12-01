@@ -1,3 +1,5 @@
+import {askModal} from '../modal-policy.mjs'
+import {translate as uiTranslate} from '../i18n/runtime.mjs'
 import {createDirectMarket} from './client.mjs'
 import {PROVIDERS,cleanSearch,providerQuery,matchingMarkets,requestedMarket} from './search-entry.mjs'
 const $=id=>document.getElementById(id)
@@ -87,10 +89,10 @@ $('connect').onclick=async()=>{
 }
 $('disconnect').onclick=()=>reset()
 $('provider').onchange=()=>{clearCredentials();providerUI()}
-$('lang').onchange=()=>{
+$('lang').onchange=async()=>{
  const value=$('lang').value
  if(!isLocale(value)||value===locale)return
- if((client||['token','key','secret'].some(id=>$(id).value))&&!confirm(t('languageReset'))){$('lang').value=locale;return}
+ if((client||['token','key','secret'].some(id=>$(id).value))&&!await askModal(t('languageReset'),{title:uiTranslate('确认',locale),confirm:uiTranslate('确认',locale),cancel:uiTranslate('取消',locale),close:uiTranslate('关闭弹窗',locale)})){$('lang').value=locale;return}
  try{localStorage.setItem(localeKey,value)}catch{$('lang').value=locale;return}
  reset(false);location.reload()
 }

@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import {baseLocale,translateEnglish,LOCALE_NAMES} from '/i18n/runtime.mjs'
+import {baseLocale,translateEnglish,LOCALE_NAMES,confirmUI} from '/i18n/runtime.mjs'
 export function mountTelegramSettings(panel,request,getSession){
  const zh=()=>baseLocale(document.documentElement.lang)!=='en',tw=()=>document.documentElement.lang==='zh-Hant',copy=(cn,en,traditional=cn)=>zh()?tw()?traditional:cn:translateEnglish(en)
  let epoch=0,timer=null,busy=false,link=null,state=null,reuseChecked=false,localeSynced=false
@@ -20,8 +20,8 @@ export function mountTelegramSettings(panel,request,getSession){
   const status=el('p',message||(!state?.configured?copy('通知服务暂不可用。','Notification service unavailable.','通知服務暫不可用。'):state.linked?copy('已绑定','Connected','已綁定')+(state.username?' · @'+state.username:''):copy('未绑定','Not connected','未綁定')));status.setAttribute('role','status');status.className='telegram-status';status.dataset.state=state?.linked?'linked':state?.configured?'idle':'unavailable';identity.append(status)
   if(!state)return
   const controls=el('div');controls.className='controls telegram-controls';panel.append(controls)
-  const action=(label,name,confirmText)=>{const b=button(label,()=>{
-   if(confirmText&&!confirm(confirmText))return
+  const action=(label,name,confirmText)=>{const b=button(label,async()=>{
+   const owner=getSession(),before=state;if(confirmText&&(!await confirmUI(confirmText)||owner!==getSession()||before!==state))return
    let popup=null
    // Open within the actual click gesture; if blocked, the link and QR remain.
    if(name==='link')try{popup=window.open('about:blank','_blank');if(popup)popup.opener=null}catch{}
