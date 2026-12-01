@@ -281,7 +281,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   }catch{return false}
   finally{if(positionJobs.get(key)===job){positionJobs.delete(key);bump(key)}}
  }
- async function refreshOrders(a,signal,gen){
+ async function refreshOrders(a,signal,gen,positionsReady){
   const due=a.positions.length?ordersMs:idleOrdersMs
   if(a.ordersAt&&now()-a.ordersAt<due)return
   // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
@@ -290,6 +290,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   try{orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex:'ALL_DEXS'},20,signal),'ALL_DEXS')}
   catch(e){
    if(['budget_wait','rate_limited'].includes(e.message))throw e
+   // The fallback depends on the verified position venue set. Never infer
+   // an empty HIP-3 order list from positions still being discovered.
+   if(!await positionsReady||gen!==epoch||!a.positionAt||a.positionError||!dexCatalogAt||dexCatalogError)throw e
    orders=normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address},20,signal),'')
    for(const dex of new Set([...a.positions,...a.orders].map(p=>p.dex).filter(Boolean))){
     try{orders.push(...normalizeOrders(a,await query({type:'frontendOpenOrders',user:a.address,dex},20,signal),dex))}
@@ -327,7 +330,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  async function run(){
   if(!master||running||paused)return
   const gen=epoch,signal=controller.signal;running=true
-  let dexJob=null
+  let dexJob=null,modeJob=null,ordersJob=null,releasePositions=null,nextDelay=5000
   try{
    if(now()>=catalogRetryAt&&(!catalogAt||now()-catalogAt>=discoveryMs)){
     try{
@@ -360,9 +363,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     let timer;await Promise.race([dexJob,new Promise(resolve=>timer=setTimeout(resolve,250))]);clearTimeout(timer);if(gen!==epoch)return
    }
    const due=[...accounts.values()].sort((x,y)=>x.positionAt-y.positionAt)
-   // A validated complete, fresh stream can satisfy the initial read. Keep
-   // periodic REST reconciliation and immediate forced reads after trades.
-   await inBatches(due,2,async a=>{
+   // Admit position reads first; mode and orders can then run while the venue
+   // snapshots are in flight without consuming the trade-only reserve.
+   const positionsJob=inBatches(due,2,async a=>{
     if(gen!==epoch)return
     if(!a.lastRest&&!a.force&&completeStream(a))a.lastRest=now()
     if(!stateDue(a)||now()<a.retry)return
@@ -370,13 +373,26 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
      if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)){a.positionError=true;updateState(a)}
      a.retry=now()+pollMs;publish();if(e.message==='rate_limited')throw e}
-   })
+   }).then(()=>null,e=>e)
+   // Mode and orders do not depend on position or spot snapshots. Start their
+   // reads now so a slow venue cannot hold up foreground trade controls.
+   const positionsReady=new Promise(resolve=>releasePositions=resolve)
+   modeJob=inBatches(due,2,async a=>{if(gen===epoch)await refreshMode(a,signal,gen)})
+   ordersJob=inBatches(due,2,async a=>{
+    if(gen!==epoch)return
+    try{await refreshOrders(a,signal,gen,positionsReady);if(gen===epoch)publish()}
+    catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
+   }).then(()=>null,e=>e)
+   // A validated complete, fresh stream can satisfy the initial read. Keep
+   // periodic REST reconciliation and immediate forced reads after trades.
+   const positionsError=await positionsJob;if(positionsError)throw positionsError
    if(dexJob)await dexJob;if(gen!==epoch)return
    // New venues invalidate any provisional read. Reconcile immediately before
    // reporting complete scope; keep the already confirmed positions visible.
    if(due.some(a=>!a.lastRest&&now()>=a.retry&&!completeStream(a))&&!dexCatalogError&&dexCatalogAt){
     await inBatches(due.filter(a=>!a.lastRest&&now()>=a.retry&&!completeStream(a)),2,async a=>{if(gen===epoch)await refreshPositions(a,signal,gen)})
    }
+   releasePositions(true)
    await inBatches(due,2,async a=>{
     if(gen!==epoch)return
     if(!a.spotRestAt&&a.spotAt&&!a.spotError&&streamFresh(a,'spotState',a.streamSpotAt))a.spotRestAt=now()
@@ -386,21 +402,21 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      if(!streamFresh(a,'spotState',a.streamSpotAt)){a.spotError=true;updateState(a)}
      a.spotRestAt=now();publish();if(e.message==='rate_limited')throw e}
    })
-   await inBatches(due,2,async a=>{if(gen===epoch)await refreshMode(a,signal,gen)})
-   await inBatches(due,2,async a=>{
-    if(gen!==epoch)return
-    try{await refreshOrders(a,signal,gen);if(gen===epoch)publish()}
-    catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
-   })
+   await modeJob
+   const ordersError=await ordersJob;if(ordersError)throw ordersError
    // Historical funding must never delay a different account's orders.
    for(const a of due){
     if(gen!==epoch)return
     try{await refreshFunding(a,signal,gen)}catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))throw e}
     if(gen===epoch)publish()
    }
-   schedule(Math.min(pollMs,5000,catalogRetryAt>now()?catalogRetryAt-now():Infinity,dexRetryAt>now()?dexRetryAt-now():Infinity))
-  }catch(e){if(gen===epoch)schedule(Math.max(50,Math.min(5000,e.retryMs??5000)))}
-  finally{if(dexJob)await dexJob;running=false;if(gen!==epoch&&master)schedule(0)}
+   nextDelay=Math.min(pollMs,5000,catalogRetryAt>now()?catalogRetryAt-now():Infinity,dexRetryAt>now()?dexRetryAt-now():Infinity)
+  }catch(e){nextDelay=Math.max(50,Math.min(5000,e.retryMs??5000))}
+  finally{
+   releasePositions?.(false)
+   await Promise.allSettled([dexJob,modeJob,ordersJob].filter(Boolean))
+   running=false;if(master&&!paused)schedule(gen===epoch?nextDelay:0)
+  }
  }
  function setWallet(next){
   next=address(next);if(next===master)return

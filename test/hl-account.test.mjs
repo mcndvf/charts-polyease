@@ -54,6 +54,57 @@ test('rate limit pauses the feed instead of hammering the endpoint',async()=>{
  try{feed.setWallet(master);await wait(150);assert.ok(n<=3);assert.equal(feed.status().ready,0)}finally{feed.close()}
 })
 
+test('slow HIP-3 position history does not hold account mode or open orders',async()=>{
+ let release,blocked=false
+ const gate=new Promise(resolve=>release=resolve)
+ const feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'Desk'}])
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'},{name:'flx'}])
+  if(q.type==='clearinghouseState'){
+   if(q.dex==='flx'){blocked=true;await gate}
+   return Response.json({marginSummary:{accountValue:'0'},assetPositions:[]})
+  }
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master)
+  await until(()=>blocked&&feed.accounts().every(a=>a.modeAt&&a.ordersAt))
+  assert.equal(feed.status().positionReady,0)
+  release();await until(()=>feed.status().positionReady===2)
+ }finally{release();feed.close()}
+})
+
+test('order fallback waits for verified HIP-3 positions instead of reporting a false empty list',async()=>{
+ let release,blocked=false,allAttempted=false
+ const gate=new Promise(r=>release=r)
+ const feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState'){
+   if(q.dex==='xyz'){blocked=true;await gate;return Response.json({...perp,assetPositions:[{position:{coin:'xyz:ETH',szi:'1'}}]})}
+   return Response.json({...perp,assetPositions:[]})
+  }
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders'){
+   if(q.dex==='ALL_DEXS'){allAttempted=true;return new Response('',{status:503})}
+   return Response.json(q.dex==='xyz'?[{coin:'xyz:ETH',side:'A',limitPx:'5',sz:'1',oid:123}]:[])
+  }
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>blocked&&allAttempted)
+  assert.equal(feed.accounts()[0].ordersAt,0)
+  release();await until(()=>feed.accounts()[0].ordersAt)
+  assert.deepEqual(feed.orders().map(o=>o.coin),['xyz:ETH'])
+ }finally{release();feed.close()}
+})
+
 test('HIP-3 feed discovers multiple DEXs, reads namespaced positions and all-DEX orders without conflating same ticker',async()=>{
  const seen=[],feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
   const q=JSON.parse(o.body);seen.push(q)
@@ -181,7 +232,7 @@ test('confirmed positions publish before spot and remain visible if spot or orde
   if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
   if(q.type==='clearinghouseState')return Response.json(q.dex?{assetPositions:[]}:perp)
   if(q.type==='spotClearinghouseState'){spotStarted=true;await new Promise(r=>release=r);return new Response('',{status:503})}
-  if(q.type==='frontendOpenOrders'){orderStarted=true;return new Response('',{status:429,headers:{'Retry-After':'60'}})}
+  if(q.type==='frontendOpenOrders'){orderStarted=true;return new Response('',{status:503})}
   throw Error(q.type)
  }})
  try{
