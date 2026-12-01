@@ -58,3 +58,17 @@ test('public protocol route is allowlisted and serves actual normalized metrics'
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  try{const base='http://127.0.0.1:'+server.address().port;const r=await fetch(base+'/gateway/protocol/hyperliquid');assert.equal(r.status,200);assert.equal((await r.json()).revenue30d,34);assert.equal((await fetch(base+'/gateway/protocol/unmapped')).status,404)}finally{await new Promise(r=>server.close(r))}
 })
+
+test('SEC capital expenditure follows a verified productive-assets tag change, never shows a stale quarter or joins different tags',()=>{
+ const fact=rows=>({units:{USD:rows}}),r=(start,end,val,filed)=>({start,end,val,filed,form:'10-Q'})
+ const doc={cik:1,facts:{'us-gaap':{
+  Revenues:fact([r('2026-04-27','2026-07-26',96221000000,'2026-08-26')]),
+  NetCashProvidedByUsedInOperatingActivities:fact([r('2026-01-26','2026-07-26',74421000000,'2026-08-26'),r('2026-01-26','2026-04-26',50344000000,'2026-05-20')]),
+  PaymentsToAcquirePropertyPlantAndEquipment:fact([r('2020-04-27','2020-07-26',217000000,'2020-08-19')]),
+  PaymentsToAcquireProductiveAssets:fact([r('2026-01-26','2026-07-26',4434000000,'2026-08-26'),r('2026-01-26','2026-04-26',1757000000,'2026-05-20')])
+ }}}
+ let q=financialFacts(doc,'0000000001',now).quarterly
+ assert.equal(q.capex.end,'2026-07-26');assert.equal(q.capex.value,2677000000);assert.equal(q.freeCashFlow.value,21400000000)
+ delete doc.facts['us-gaap'].PaymentsToAcquireProductiveAssets
+ q=financialFacts(doc,'0000000001',now).quarterly;assert.equal(q.capex,null);assert.equal(q.freeCashFlow,null)
+})
