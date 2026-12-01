@@ -23,3 +23,5 @@ Pine compatibility and market coverage are bounded. Do not treat the site as inv
 - [Asset pages](https://chats.polyease.app/en/assets/btc/): English and simplified Chinese profiles for BTC, ETH, SOL, HYPE, NVDA, GOLD, EUR/USD, SOXS, NBIS, TSLA, SILVER, GBP/USD and USD/JPY. Each distinguishes the Hyperliquid perpetual from its underlying and links to primary sources.
 - The public MCP adds asset overview, fundamentals, news/events, multi-period technical analysis, derivatives, comparison and liquidity tools. Market candles, funding, open interest and L2 books must be supplied by the caller under provider rights. Missing and unlicensed fields are explicit; no live price or third-party feed is relayed.
 - Chart page visits use coarse first-party acquisition source and landing attribution. MCP client family diagnostics are self-declared and do not establish account registration, connection or unique visitors.
+
+MCP batch data access: get_market_data_access_batch plans up to 16 caller-direct market data requests, deduplicating shared provider requests without relaying exchange data.

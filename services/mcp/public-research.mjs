@@ -60,11 +60,12 @@ const tools=[
  ['open_chart','Return a public chart link for a routing identity; browser verifies actual availability. Never places orders.',obj({coin:identity,period:enumeration(DEEPLINK_PERIODS)})],
  ['get_indicators','Compute descriptive indicators from completed caller-supplied OHLCV. Timestamp is Unix milliseconds; length or params is optional (engine defaults). No live exchange data.',indicatorInput],
  ['get_market_data_access','Return the same fixed public provider API request used by the CHATS website. The caller executes it directly under its own provider quota; this tool does not fetch or return exchange prices.',dataAccessInput],
+ ['get_market_data_access_batch','Plan up to 16 direct provider requests for multiple markets; execute each distinct request once and reuse its response for all mapped items. No server relay.',obj({items:{type:'array',minItems:1,maxItems:16,items:dataAccessInput}})],
  ['get_indicators_batch','Calculate up to eight indicators on the same completed caller-supplied OHLCV in one request, reusing one validated snapshot.',batchInput],
  ['get_reference_rates','Read authorized ECB daily euro reference observations with source and full metadata; not executable prices or OHLCV.',obj({currency:enumeration(CURRENCIES),limit:{type:'integer',minimum:1,maximum:30}},['currency'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:outputSchemas[name],annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}})).concat(assetTools);
 const instructions='Read-only chart guides, website market routing snapshot, published asset identity and event facts, caller-supplied bounded analysis, and attributed ECB daily reference rates. Direct provider request descriptions are available; the caller executes them under its own quota. No server-relayed exchange prices, transactions, account or wallet data. Exchange availability and redistribution rights are not inferred.';
-const serverInfo={name:'polyease-public-research',version:'1.4.0'};
+const serverInfo={name:'polyease-public-research',version:'1.4.1'};
 const allowedCoin=(value)=>{
  if(typeof value!=='string'||value.length>120)return null;
  const coin=coinFromIdentity(value);
@@ -166,6 +167,18 @@ async function callTool(name,a={},now=Date.now()){
     request={method:'POST',url:DIRECT_INFO,headers:{'Content-Type':'application/json'},body};
    }
    result={market:market(coin),operation:op,mode:'caller_direct; no server relay or exchange data returned',request,normalization,quota:'Use the caller network and applicable provider rights. Cache and deduplicate requests; respect provider weights, Retry-After and cooldown. Do not retry through other IPs to evade limits.',url:chartLink(coin,period)};
+  }
+  if(name==='get_market_data_access_batch'){
+   if(!exact(a,['items'])||!Array.isArray(a.items)||a.items.length<1||a.items.length>16)return failure('invalid_batch','Supply 1–16 market data requests.');
+   const requests=[],items=[],seen=new Map();
+   for(const item of a.items){
+    const r=await callTool('get_market_data_access',item,now);
+    if(r.isError)return failure('invalid_batch_item','Invalid market data request at index '+items.length+'.');
+    const {request,quota,...details}=r.structuredContent,key=JSON.stringify(request);
+    if(!seen.has(key)){seen.set(key,requests.length);requests.push(request)}
+    items.push({...details,requestIndex:seen.get(key)});
+   }
+   result={mode:'caller_direct; no server relay or exchange data returned',requests,items,requestedCount:items.length,uniqueRequestCount:requests.length,savedRequests:items.length-requests.length,quota:'Execute each indexed request once, reuse its response for mapped items, cache completed candles and venue metadata, respect provider weights and Retry-After/cooldown. Do not retry through other IPs to evade limits.'};
   }
   if(name==='get_indicators_batch'){
    if(!exact(a,['coin','period','bars','indicators'])||!allowedCoin(a.coin)||!periods.includes(a.period)||!goodBars(a.bars)||!Array.isArray(a.indicators)||a.indicators.length<1||a.indicators.length>8)return failure('invalid_batch','Supply 2–500 completed OHLCV and 1–8 indicator specifications.');

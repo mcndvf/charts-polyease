@@ -7,7 +7,7 @@ const rpc=(name,arguments_)=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{na
 const parse=r=>JSON.parse(r.result.content[0].text);
 test('public tools are read only; fixed URLs; no private or arbitrary inputs',async()=>{
  const list=await publicHandler({jsonrpc:'2.0',id:1,method:'tools/list'});
- assert.equal(list.result.tools.length,20);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint));
+ assert.equal(list.result.tools.length,21);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint));
  const link=parse(await publicHandler(rpc('open_chart',{coin:'xyz:GOLD',period:'1h'})));
  assert.equal(new URL(link.url).origin,'https://chats.polyease.app');assert.equal(new URL(link.url).searchParams.get('coin'),'xyz:GOLD');
  assert.equal((await publicHandler(rpc('open_chart',{coin:'https://evil.example',period:'1h'}))).result.isError,true);
@@ -41,7 +41,7 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
   try{
    await c.connect(new StreamableHTTPClientTransport(url));
    assert.equal(c.getProtocolEra(),mode==='legacy'?'legacy':'modern');
-   assert.equal((await c.listTools()).tools.length,20);
+   assert.equal((await c.listTools()).tools.length,21);
    const r=await c.callTool({name:'search_markets',arguments:{query:'XAUUSD'}});
    assert.ok(r.structuredContent.markets.some(m=>m.coin==='xyz:GOLD'));
    assert.ok((await c.callTool({name:'get_indicators',arguments:{coin:'BTC',period:'1h',indicator:'RSI',bars:[]}})).isError);
@@ -200,4 +200,18 @@ test('HTTP diagnostics record bounded tool outcome and never log caller payload 
  assert.ok(events.some(e=>e.event==='mcp_request'&&e.method==='initialize'&&e.clientFamily==='other'));
  assert.ok(!JSON.stringify(events).includes('untrusted-secret'));
  assert.ok(events.every(e=>Object.keys(e).every(k=>['event','tool','outcome','durationMs','httpMethod','method','protocol','clientFamily','status'].includes(k))));
+});
+
+test('batch provider plan deduplicates same venue metadata and repeated completed windows without mixing identities',async()=>{
+ const now=Date.UTC(2026,10,28,12,30);
+ const items=[{coin:'BTC',operation:'quote'},{coin:'ETH',operation:'catalog'},{coin:'SOL',operation:'quote'},{coin:'xyz:GOLD',operation:'quote'},{coin:'xyz:NVDA',operation:'catalog'},{coin:'BTC',operation:'candles',period:'1h',limit:100},{coin:'BTC',operation:'candles',period:'1h',limit:100},{coin:'ETH',operation:'candles',period:'1h',limit:100},{coin:'BINANCE:SPOT:BTCUSDT',operation:'catalog'},{coin:'BINANCE:SPOT:ETHUSDT',operation:'catalog'}];
+ const batch=parse(await publicHandler(rpc('get_market_data_access_batch',{items}),now));
+ assert.equal(batch.requestedCount,10);assert.equal(batch.uniqueRequestCount,5);assert.equal(batch.savedRequests,5);
+ assert.deepEqual(batch.items.map(x=>x.requestIndex),[0,0,0,1,1,2,2,3,4,4]);
+ for(const [i,args] of items.entries()){
+  const single=parse(await publicHandler(rpc('get_market_data_access',args),now));
+  assert.deepEqual(batch.requests[batch.items[i].requestIndex],single.request);
+  assert.deepEqual(batch.items[i].market,single.market);assert.equal(batch.items[i].normalization,single.normalization);
+ }
+ for(const bad of [[],Array(17).fill(items[0]),[{coin:'BTC',operation:'quote',wallet:'dummy'}],[null],[{coin:'https://example.com',operation:'quote'}]])assert.ok((await publicHandler(rpc('get_market_data_access_batch',{items:bad}),now)).result.isError);
 });

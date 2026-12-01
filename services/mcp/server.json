@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "app.polyease.chats/charts",
   "title": "PolyEase Charts",
-  "description": "Read-only chart links, 503 indicators, market routing, and ECB reference rates.",
+  "description": "Read-only chart links, 503 indicators, market routing, asset research, batched direct data requests, and ECB reference rates.",
   "websiteUrl": "https://chats.polyease.app/mcp-guide/",
-  "version": "1.3.3",
+  "version": "1.4.1",
   "remotes": [
     {
       "type": "streamable-http",
