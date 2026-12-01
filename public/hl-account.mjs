@@ -122,7 +122,19 @@ export function positionWatchStatus(snapshot,count){
  const pending=snapshot.discoveryPending||snapshot.positionReady<snapshot.accounts
  return {count:count||!error&&!pending?String(count):'—',message:snapshot.positionErrors?'部分账户读取失败，稍后重试':snapshot.catalogError?'账户范围读取失败，稍后重试':pending?'同步中…':count?'':'当前无持仓'}
 }
-export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
+// Combined account value as reported by the exchange, without summing overlapping collateral.
+export function portfolioEquity(raw,now=Date.now()){
+ const rows=Array.isArray(raw)?raw.filter(x=>Array.isArray(x)&&['day','week','month','allTime'].includes(x[0])&&Array.isArray(x[1]?.accountValueHistory)).flatMap(x=>x[1].accountValueHistory):null
+ if(!rows?.length)return null
+ let result=null
+ for(const row of rows){if(!Array.isArray(row)||row.length!==2)continue;const at=num(row[0]),value=num(row[1]);if(Number.isSafeInteger(at)&&at>0&&at<=now+60000&&Number.isFinite(value)&&(!result||at>result.at))result={at,value}}
+ return result
+}
+export function aggregatePortfolioEquity(list,complete,now=Date.now()){
+ if(!complete||!list.length||list.some(a=>!Number.isFinite(a.portfolio?.value)||!Number.isSafeInteger(a.portfolio?.at)||a.portfolio.at>now+60000))return null
+ return {value:list.reduce((v,a)=>v+a.portfolio.value,0),at:Math.min(...list.map(a=>a.portfolio.at))}
+}
+export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,cooldownUntil=0,version=0
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map()
@@ -150,7 +162,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
   return raw
  }
- const fresh=a=>({...a,summary:null,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const saveVenueSummary=(a,dex,state)=>{
   const {accountValue,notional,marginUsed,withdrawable}=state
   const summary={accountValue,notional,marginUsed,withdrawable}
@@ -409,6 +421,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     if(gen!==epoch)return
     try{await refreshFunding(a,signal,gen)}catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))throw e}
     if(gen===epoch)publish()
+   }
+   if(enableEquity()){
+    const a=due.find(x=>now()>=(x.portfolioRetryAt??0))
+    if(a){a.portfolioRetryAt=now()+120000;void query({type:'portfolio',user:a.address},20,signal).then(raw=>{if(gen===epoch){const value=portfolioEquity(raw,now());if(value){a.portfolio=value;publish()}else a.portfolioRetryAt=now()+60000}}).catch(e=>{if(gen===epoch)a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000)})}
    }
    nextDelay=Math.min(pollMs,5000,catalogRetryAt>now()?catalogRetryAt-now():Infinity,dexRetryAt>now()?dexRetryAt-now():Infinity)
   }catch(e){nextDelay=Math.max(50,Math.min(5000,e.retryMs??5000))}

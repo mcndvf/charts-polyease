@@ -1934,3 +1934,110 @@ dialog::backdrop{background:#0008}
 
 @media(max-width:760px){.account-hub{height:calc(100dvh - 40px);max-height:calc(100dvh - 40px);margin:auto 0 0;border-radius:12px 12px 0 0}.account-hub .hub-body{max-height:calc(100dvh - 100px)}}
 body.mobile-workspace .quick-mobile-entry .quick-mobile-close{min-width:44px;min-height:44px;font-size:24px;line-height:1}
+
+
+/* Trading dock participates in the chart layout; no chart overlay on desktop. */
+.account-hub[open]{display:flex;flex-direction:column;overflow:hidden;min-width:0;border-color:var(--line)}
+.account-hub .hub-body{flex:1;min-height:0;max-height:none;overflow:auto;align-content:start}
+.account-hub .hub-tabs{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:none;padding:2px 8px 5px;position:static;overflow:visible}
+.hub-toolbar,.hub-tab-list{display:flex;align-items:center;gap:4px;min-width:0}
+.hub-toolbar strong{margin-inline-end:auto}
+.hub-toolbar button,.hub-tab-list button{min-width:0;min-height:30px;white-space:nowrap}
+.hub-toolbar .hub-close{margin-inline-start:0;position:static;box-shadow:none}
+.hub-tab-list{flex-wrap:wrap}
+.hub-order-entry{color:var(--ux-accent);font-weight:650}
+.hub-main-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hub-main-metric{display:grid;gap:3px;min-width:0;border:1px solid var(--line);border-radius:6px;padding:8px}
+.hub-main-metric small{color:var(--muted);font-size:11px}
+.hub-main-metric strong{font-size:clamp(14px,1.5vw,20px);overflow-wrap:anywhere}
+.hub-preview-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px;border:1px solid var(--line)}
+.hub-trade-market-list{display:flex;flex-wrap:wrap;gap:4px;max-height:100px;overflow:auto}
+.hub-trade-markets{display:grid;gap:4px}
+body:not(.mobile-workspace) .account-hub[open]{position:relative;inset:auto;margin:0;max-width:none;width:100%;height:var(--hub-height,320px);max-height:60%;flex:0 0 auto;border-radius:0;border-width:1px 0 0;box-shadow:none}
+body:not(.mobile-workspace) .account-hub[open].hub-collapsed{height:auto;max-height:none}
+body:not(.mobile-workspace) .account-hub.hub-collapsed .hub-body{display:none}
+body:not(.mobile-workspace) .account-hub[open].hub-maximized{flex:1 1 0;height:auto;max-height:none}
+body:not(.mobile-workspace) #view-chart:has(.hub-maximized[open])>main{display:none}
+.hub-resize{height:7px;flex:none;cursor:row-resize;touch-action:none;display:grid;place-items:center}
+.hub-resize:after{content:"";width:36px;height:3px;border-radius:3px;background:var(--muted)}
+.hub-resize:hover,.hub-resize:focus-visible{background:var(--ux-hover)}
+body:not(.mobile-workspace) #connection-dialog[open]{position:fixed;inset:var(--identity-top,50px) auto auto var(--identity-left,8px);margin:0;max-height:calc(100dvh - var(--identity-top,50px) - 8px);box-shadow:0 12px 36px #0006}
+body.mobile-workspace #connection-dialog[open]{position:fixed;inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:16px 16px 0 0}
+body.mobile-workspace .account-hub[open]{position:fixed;inset:0 0 calc(56px + env(safe-area-inset-bottom)) 0;margin:0;width:100%;height:auto;max-width:none;max-height:none;border-radius:0;z-index:80}
+body.mobile-workspace .hub-resize,body.mobile-workspace .hub-collapse,body.mobile-workspace .hub-maximize{display:none}
+body.mobile-workspace .account-hub .hub-tabs{padding:4px 6px;gap:2px}
+body.mobile-workspace .hub-tab-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+body.mobile-workspace .hub-tab-list button{white-space:normal;overflow-wrap:anywhere;min-height:44px;font-size:11px;padding:4px 2px}
+body.mobile-workspace .hub-toolbar button{min-height:44px}
+body.mobile-workspace .hub-main-metric{padding:6px 4px}
+body.mobile-workspace .hub-main-metric strong{font-size:14px}
+body.mobile-workspace #view-chart:has(.account-hub[open]) #mobile-dock{display:flex!important;position:fixed;inset:auto 0 0 0;flex-direction:row;width:100%;height:calc(56px + env(safe-area-inset-bottom));z-index:81;background:var(--panel);border:0;border-top:1px solid var(--line)}
+body.mobile-workspace #view-chart:has(.account-hub[open]) #mobile-dock button{min-height:44px}
+body.mobile-workspace #view-chart:has(.account-hub[open]) #mobile-hub{color:var(--ux-accent);background:var(--ux-active)}
+body.mobile-workspace.mobile-multi-focus #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))),body.mobile-workspace.mobile-landscape-expanded #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))){display:flex!important;position:relative;inset:auto;width:100%;flex-direction:row}
+body.mobile-workspace #watch-sidebar[data-mobile-view=research] #watch-asset-details>summary{display:none}
+body.mobile-workspace #wallet-watch-summary{display:none!important}
+#connect .ui-action-icon,#account-hub-open .ui-action-icon,#mobile-hub .ui-action-icon{flex:none}
+#connect,#account-hub-open{display:inline-flex;align-items:center;gap:5px}
+body.mobile-workspace #account-hub-open{display:none}
+#position-watch-body[hidden],#watchlist [hidden],#watch-filter[hidden],#wallet-watch-summary[hidden]{display:none!important}
+
+/* Desktop watch panel: dense rows, consistent column alignment, sticky account summary. */
+#watch-sidebar{container-type:inline-size}
+#watch-sidebar .watchHead{min-height:30px;padding:5px 7px;gap:4px}
+#watch-sidebar .watchHead button,#watch-list-menu>summary,#wallet-watch-privacy,#wallet-watch-assets{min-height:26px;padding:2px 5px;display:inline-flex;align-items:center;justify-content:center;gap:3px}
+#watch-sidebar .tableHead{font-size:10px;min-height:22px;padding:3px 7px;gap:5px}
+#wallet-watch-summary{position:sticky;top:0;z-index:12;background:var(--panel);border-bottom:1px solid var(--line);padding:4px 7px 5px}
+.wallet-watch-head{display:flex;align-items:center;justify-content:space-between}
+#wallet-watch-assets{border:0;background:transparent;font-weight:650;padding-inline:0}
+.wallet-watch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 8px}
+.wallet-watch-grid>div{min-width:0;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 5px}
+.wallet-watch-grid small,#wallet-watch-time{font-size:10px;color:var(--muted)}
+.wallet-watch-grid strong{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#wallet-watch-equity{font-size:16px}
+#wallet-watch-time{display:block;line-height:1.2;margin-top:3px}
+#wallet-watch-pnl[data-direction=profit],.position-watch-roe[data-direction=profit]{color:var(--market-up)}
+#wallet-watch-pnl[data-direction=loss],.position-watch-roe[data-direction=loss]{color:var(--market-down)}
+#position-watch-toggle,#position-watch-manage{border:0;background:transparent}
+#position-watch-toggle{margin-inline-end:auto}
+#position-watch-manage{color:var(--ux-accent)}
+#position-watch-count{font-size:11px;white-space:nowrap}
+#position-watch-list .position-watch-row{padding:4px 7px;min-height:36px}
+#position-watch-list .position-watch-content{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"info pnl" "protection roe" "distance account";gap:2px 6px}
+#position-watch-list .position-watch-info{grid-area:info;display:flex;max-width:none;min-width:0;align-items:center;flex-wrap:wrap;gap:2px 5px;font-size:11px}
+#position-watch-list .position-watch-name{min-width:0;font-size:12px;max-width:100%}
+#position-watch-list .position-watch-detail{font-size:10px;white-space:nowrap}
+#position-watch-list .position-watch-account{max-width:none;font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#position-watch-list .position-watch-pnl{grid-area:pnl;font-size:12px;font-variant-numeric:tabular-nums;text-align:end}
+#position-watch-list .position-watch-protection{grid-area:protection;justify-content:flex-start;gap:3px 6px;min-width:0;display:flex;flex-wrap:wrap}
+#position-watch-list .position-watch-protection-row{font-size:10px;gap:3px}
+#position-watch-list .position-watch-distance{grid-area:distance;font-size:10px;font-weight:400}
+#position-watch-list .position-watch-roe{grid-area:roe;font-size:10px;text-align:end;white-space:nowrap}
+#watch-list-menu{position:relative}
+#watch-list-menu>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:4px;font-weight:700}
+#watch-list-menu>summary::-webkit-details-marker{display:none}
+.watch-list-menu-content{position:absolute;inset:100% 0 auto auto;width:min(220px,90cqw);padding:6px;border:1px solid var(--line);background:var(--panel);z-index:30;box-shadow:0 5px 16px #0006}
+.watch-list-menu-content #import{width:100%;margin:0 0 4px}
+.watch-list-menu-content #watch-view-options{padding:4px;display:grid;gap:4px}
+#watch-filter{flex:1 0 100%;width:100%;min-height:28px}
+.watch-list-columns,#watchlist .watchRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,.72fr) minmax(48px,.43fr);gap:4px;align-items:center}
+.watch-list-columns>span:nth-child(n+2){text-align:right;white-space:nowrap}
+#watchlist .watchRow{position:relative;padding:4px 7px;min-height:34px;cursor:pointer}
+#watchlist .watch-symbol{width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;display:flex;flex-direction:column;align-items:flex-start;gap:0;font-size:12px}
+#watchlist .watch-symbol small{font-size:9px;line-height:1.2;max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#watchlist .watch-quote,#watchlist .watch-change{font-size:11px;text-align:right;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#watchlist .watch-optional{grid-row:2;white-space:nowrap;font-size:10px}
+#watchlist .watch-remove{position:absolute;inset:2px 0 auto auto;min-width:20px;min-height:24px;opacity:0;pointer-events:none;background:var(--panel);z-index:1}
+#watchlist .watchRow:hover .watch-remove,#watchlist .watchRow:focus-within .watch-remove{opacity:1;pointer-events:auto}
+#watch-asset-details>summary{font-weight:650;cursor:pointer;padding:5px 0}
+@container (min-width:340px){
+ #position-watch-list .position-watch-content{grid-template-columns:minmax(0,1fr) minmax(0,.65fr) auto;grid-template-areas:"info info pnl" "distance protection roe";gap:2px 6px}
+ #position-watch-list .position-watch-protection{justify-content:flex-start}
+ #watchlist .watch-symbol{flex-direction:row;align-items:baseline;gap:5px}
+ #watchlist .watch-symbol small{flex:1;min-width:0}
+ #watchlist .watchRow{min-height:32px}
+ .wallet-watch-grid>div{flex-wrap:nowrap}
+}
+body:not(.mobile-workspace) #watch-sidebar .position-watch-head,body:not(.mobile-workspace) #watch-sidebar .watch-list-head{position:sticky;top:var(--wallet-watch-sticky,0px);z-index:8;background:var(--panel)}
+body.mobile-workspace #watchlist .watch-remove{opacity:.65;pointer-events:auto;position:static;grid-column:4}
+body.mobile-workspace #watchlist .watchRow{grid-template-columns:minmax(0,1fr) minmax(65px,.65fr) minmax(48px,.45fr) 24px}

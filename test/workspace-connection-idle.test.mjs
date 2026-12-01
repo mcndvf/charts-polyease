@@ -4,7 +4,7 @@ import {mountConnection} from '../public/workspace-connection.mjs'
 
 const A='0x'+'a'.repeat(40),B='0x'+'b'.repeat(40)
 const identity={address:A,binding:'valid',authType:'wallet'}
-function node(){return {dataset:{},open:false,querySelector(){return null},setAttribute(){},replaceChildren(){},append(){},showModal(){this.open=true},close(){this.open=false}}}
+function node(){return {dataset:{},classList:{toggle(){}},open:false,querySelector(){return null},setAttribute(){},replaceChildren(){},append(){},showModal(){this.open=true},close(){this.open=false}}}
 async function fixture(t){
  const original=new Map(),elements=new Map(),events=new Map(),listeners=new Map(),sessions=[],requests=[]
  let sleeping=false,server=identity,accounts=[A],switched=[],readCount=0

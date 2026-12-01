@@ -1,5 +1,10 @@
 // Shared semantic SVG symbols. The label and click handler remain owned by the feature.
 export const actionPaths=Object.freeze({
+ wallet:'M3 6h17v15H3z M3 6V4h15 M16 12h5v5h-5z M18 14.5h.01',
+ account:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2',
+ trade:'M3 7h17m-4-4 4 4-4 4 M21 17H4m4-4-4 4 4 4',
+ eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+ eyeOff:'M3 3l18 18 M10 5h2c6 0 10 7 10 7a17 17 0 0 1-3 4 M6 6a17 17 0 0 0-4 6s4 7 10 7c2 0 4-.8 5-1.5',
  layout:'M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z',
  search:'M15.5 15.5 21 21 M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0',
  drawing:'M4 20l1-5L16 4l4 4L9 19z M14 6l4 4',

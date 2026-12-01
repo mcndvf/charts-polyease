@@ -26,7 +26,7 @@ import {createParameterEditor,parameterText,validateParameterDraft} from './indi
 import {guideFor,guideText} from './indicator-guide.mjs'
 import {createAccountDiscovery} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
-import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics} from './hl-account.mjs'
+import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,aggregateBalances,aggregatePortfolioEquity} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal} from './modal-policy.mjs'
@@ -280,7 +280,7 @@ const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,
  if(walletFillFeed.active&&walletFillFeed.total()>0)recordGrowth('fills_seen')
  else if(walletFillFeed.active&&(walletFillFeed.coverage?.()??[]).length&&walletFillFeed.coverage().every(c=>c.complete&&!c.loading))recordGrowth('fills_none')
 }})
-const accountFeed=createAccountFeed({discoverAccounts,fundingStart:address=>walletFillFeed.oldestFill(address),onChange:()=>{if(restoringAccount&&accountFeed.status().ready>0&&accountFeed.status().ready===accountFeed.status().accounts&&!accountFeed.status().discoveryPending&&!accountFeed.status().catalogError&&accountFeed.accounts().every(a=>a.ordersAt&&!a.ordersError&&!a.ordersIncomplete?.length)){restoringAccount=false;notice(uiText("账户已恢复同步"))}if(!accountFeed.active||paintedAccountMaster!==accountFeed.master){cancelAnimationFrame(accountPaintFrame);paintAccountState()}else if(!accountPaintFrame)accountPaintFrame=requestAnimationFrame(paintAccountState)}})
+const accountFeed=createAccountFeed({discoverAccounts,enableEquity:()=>!!sessionAddress&&!previewAddr&&!mobileWorkspace(),fundingStart:address=>walletFillFeed.oldestFill(address),onChange:()=>{if(restoringAccount&&accountFeed.status().ready>0&&accountFeed.status().ready===accountFeed.status().accounts&&!accountFeed.status().discoveryPending&&!accountFeed.status().catalogError&&accountFeed.accounts().every(a=>a.ordersAt&&!a.ordersError&&!a.ordersIncomplete?.length)){restoringAccount=false;notice(uiText("账户已恢复同步"))}if(!accountFeed.active||paintedAccountMaster!==accountFeed.master){cancelAnimationFrame(accountPaintFrame);paintAccountState()}else if(!accountPaintFrame)accountPaintFrame=requestAnimationFrame(paintAccountState)}})
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
 function openWalletFillDetails(m,group){
  if(!walletFillFeed.active||!charts.includes(m)||$('dialog').open)return
@@ -653,7 +653,7 @@ function setSelect() {
 }
 
 function updateToolbar() {
-  setSelect()
+  setSelect();updateWatchSelection()
   for(const option of $('chart-type').options)option.disabled=false
   $('layout').value = state.layout
   $('desktop-alerts').disabled=isBinance(state.panes[active].coin)||!!state.panes[active].customMinutes;
@@ -746,7 +746,7 @@ function mountWatchView(){
  const group=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=watchView.group;check.onchange=()=>{watchView.group=check.checked;saveWatchView();watchRender(false)};group.append(check,st('Group by asset'))
  host.append(select,group)
  for(const [key,label] of [['volume',assetT('24h volume')],['funding',assetT('Funding rate')],['oi','OI']]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=watchView.columns.includes(key);c.onchange=()=>{watchView=normalizeWatchView({...watchView,columns:c.checked?[...watchView.columns,key]:watchView.columns.filter(x=>x!==key)});saveWatchView();watchRender(false)};l.append(c,label);host.append(l)}
- $('watchlist').before(host)
+ $('watch-list-menu').querySelector('.watch-list-menu-content').append(host);host.open=true;title.hidden=true
 }
 
 let sharedWatchKey=null
@@ -756,7 +756,24 @@ function sendSharedWatch(){
  if(key!==sharedWatchKey){const message=JSON.stringify({method:'watch',coins});socket.send(coins.length<=500&&new TextEncoder().encode(message).length<=4096?message:JSON.stringify({method:'watch',coins:null}));sharedWatchKey=key}
 }
 // The sidebar shows the signed-in wallet's positions only, never a preview wallet.
+let walletAmountsHidden=false
+try{walletAmountsHidden=localStorage.getItem('charts.wallet.summary.hidden')==='1'}catch{}
+function renderWalletWatch(){
+ const box=$('wallet-watch-summary');if(!box)return
+ const own=!!sessionAddress&&!previewAddr&&accountFeed.active&&accountFeed.master===sessionAddress.toLowerCase()
+ box.hidden=!own
+ if(!own){for(const id of ['wallet-watch-equity','wallet-watch-available','wallet-watch-pnl','wallet-watch-count','wallet-watch-time'])setText($(id),'—');return}
+ const list=accountFeed.accounts(),status=accountFeed.status(),complete=!status.discoveryPending&&!status.catalogError&&status.accounts>0
+ const pos=accountFeed.positions(),pnl=complete&&!status.positionErrors&&status.positionReady===status.accounts&&pos.every(p=>Number.isFinite(p.unrealizedPnl))?pos.reduce((n,p)=>n+p.unrealizedPnl,0):null
+ const equity=aggregatePortfolioEquity(list,complete),available=complete?aggregateBalances(list).available:null
+ const dollars=n=>Number.isFinite(n)?'$'+positionMoney.format(n):'—',signed=n=>Number.isFinite(n)?(n<0?'−':n>0?'+':'')+'$'+positionMoney.format(Math.abs(n)):'—'
+ setText($('wallet-watch-equity'),walletAmountsHidden?'••••':dollars(equity?.value));setText($('wallet-watch-available'),walletAmountsHidden?'••••':dollars(available));setText($('wallet-watch-pnl'),walletAmountsHidden?'••••':signed(pnl));setText($('wallet-watch-count'),positionWatchStatus(status,pos.length).count)
+ $('wallet-watch-pnl').dataset.direction=walletAmountsHidden?'flat':pnl>0?'profit':pnl<0?'loss':'flat'
+ const time=$('wallet-watch-time');setText(time,walletAmountsHidden?'':equity?uiText('权益快照')+' · '+new Date(equity.at).toLocaleString():uiText('权益同步中'))
+ const privacy=$('wallet-watch-privacy'),label=uiText(walletAmountsHidden?'显示金额':'隐藏金额');privacy.setAttribute('aria-pressed',String(walletAmountsHidden));privacy.title=label;privacy.setAttribute('aria-label',label);if(privacy.dataset.hidden!==String(walletAmountsHidden)){setActionIcon(privacy,walletAmountsHidden?'eyeOff':'eye');privacy.dataset.hidden=String(walletAmountsHidden)}
+}
 function renderPositionWatch(){
+ renderWalletWatch()
  const panel=$('position-watch'),list=$('position-watch-list'),status=$('position-watch-status')
  if(!sessionAddress||previewAddr||!accountFeed.active||accountFeed.master!==sessionAddress.toLowerCase()){
   panel.hidden=true;list.replaceChildren();$('position-watch-count').textContent='';return
@@ -766,20 +783,20 @@ function renderPositionWatch(){
  const display=positionWatchStatus(snapshot,positions.length)
  const complete=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError&&positions.every(p=>Number.isFinite(p.unrealizedPnl))
  const net=complete?positions.reduce((sum,p)=>sum+p.unrealizedPnl,0):null
- setText($('position-watch-count'),display.count+(Number.isFinite(net)?' · '+(net>=0?'+':'−')+'$'+positionMoney.format(Math.abs(net)):''))
+ setText($('position-watch-count'),display.count+(walletAmountsHidden?' · ••••':Number.isFinite(net)?' · '+(net>=0?'+':'−')+'$'+positionMoney.format(Math.abs(net)):''))
  const prior=new Map([...list.children].map(row=>[row.dataset.positionKey,row])),next=[]
  for(const p of positions){
   const key=JSON.stringify([p.account,p.dex,p.coin]),row=prior.get(key)??document.createElement('div')
   if(!prior.has(key)){
    row.className='watchRow position-watch-row';row.dataset.positionKey=key;row.dataset.coin=p.coin
    const content=document.createElement('div');content.className='position-watch-content'
-   const info=document.createElement('span'),name=document.createElement('button'),detail=document.createElement('small'),account=document.createElement('small')
+   const info=document.createElement('span'),name=document.createElement('button'),detail=document.createElement('small'),account=document.createElement('small'),riskDistance=document.createElement('small'),roe=document.createElement('small')
    name.type='button';name.className='watch-symbol position-watch-name';name.title=uiText('打开图表')
    info.className='position-watch-info';detail.className='position-watch-detail';account.className='position-watch-account'
-   info.append(name,detail,account)
+   riskDistance.className='position-watch-distance';roe.className='position-watch-roe';info.append(name,detail,account)
    const pnl=document.createElement('span');pnl.className='position-watch-pnl';pnl.title=uiText('未实现盈亏')
    const protection=document.createElement('button');protection.type='button';protection.className='position-watch-protection';protection.title=uiText('管理持仓');protection.setAttribute('aria-haspopup','dialog')
-   content.append(info,pnl,protection);row.append(content)
+   content.append(info,pnl,protection,riskDistance,roe);row.append(content)
    const available=()=>!!sessionAddress&&!previewAddr&&accountFeed.master===sessionAddress.toLowerCase()&&accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex)
    name.onclick=()=>{
     if(!available())return
@@ -794,12 +811,12 @@ function renderPositionWatch(){
     accountHub.openPosition(p.coin,{account:p.account,dex:p.dex})
    }
   }
-  const content=row.firstChild,[info,pnl,protection]=content.children,[name,detail,account]=info.children
+  const content=row.firstChild,[info,pnl,protection,riskDistance,roe]=content.children,[name,detail,account]=info.children
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
-  if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size))+' · '+(Number.isFinite(p.leverage?.value)?p.leverage.value+'× · ':'')+(metrics.roe===null?'ROE —':'ROE '+statPct(metrics.roe))+' · '+(metrics.distance===null?st('Distance to liquidation')+' —':st('Distance to liquidation')+' '+metrics.distance.toFixed(1)+'%'));detail.dataset.side=side
-  setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName+' · '+st('Net unrealized PnL')+' '+(Number.isFinite(p.unrealizedPnl)?positionMoney.format(p.unrealizedPnl):'—')+' · '+uiText('开仓价')+' '+positionAmount.format(p.entryPx??0)
-  setText(pnl,Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
-  pnl.dataset.direction=p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
+  if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size))+(Number.isFinite(p.leverage?.value)?' · '+p.leverage.value+'×':''));detail.dataset.side=side;setText(roe,'ROE '+(metrics.roe===null?'—':statPct(metrics.roe)));roe.dataset.direction=metrics.roe>0?'profit':metrics.roe<0?'loss':'flat';setText(riskDistance,st('Distance to liquidation')+' '+(metrics.distance===null?'—':metrics.distance.toFixed(1)+'%'))
+  setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName+' · '+st('Net unrealized PnL')+' '+(walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?positionMoney.format(p.unrealizedPnl):'—')+' · '+uiText('开仓价')+' '+positionAmount.format(p.entryPx??0)
+  setText(pnl,walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?(p.unrealizedPnl<0?'−':p.unrealizedPnl>0?'+':'')+'$'+positionMoney.format(Math.abs(p.unrealizedPnl)):'—')
+  pnl.dataset.direction=walletAmountsHidden?'flat':p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
   const risk=positionProtection(accounts.get(p.account),p)
   const riskKey=JSON.stringify([risk.status,...risk.tp.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size]),'sl',...risk.sl.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size])])
   if(protection.dataset.key!==riskKey){
@@ -820,6 +837,8 @@ function renderPositionWatch(){
  const message=display.message?uiText(display.message):''
  setText(status,message);status.hidden=!message
 }
+function updateWatchSelection(){for(const row of $('watchlist').querySelectorAll('.watchRow[data-coin]')){const selected=row.dataset.coin===state.panes[active]?.coin;row.classList.toggle('selected-watch',selected);row.querySelector('.watch-symbol')?.setAttribute('aria-current',String(selected))}}
+function filterWatchRows(){const input=$('watch-filter'),q=input.value.trim().toLowerCase();for(const row of $('watchlist').querySelectorAll('.watchRow[data-coin]'))row.hidden=!!q&&!row.dataset.search.includes(q);for(const heading of $('watchlist').querySelectorAll('.watch-category')){let x=heading.nextElementSibling,visible=false;while(x&&!x.classList.contains('watch-category')){visible ||= !x.hidden;x=x.nextElementSibling}heading.hidden=!visible}}
 function watchRender(refresh=true) {
   if(refresh){sendSharedWatch();subscriptions();void refreshBinanceStats()}
   mountWatchView()
@@ -830,7 +849,7 @@ function watchRender(refresh=true) {
     if(watchView.group&&group!==entry.category){group=entry.category;const h=document.createElement('div');h.className='watch-category';h.textContent=uiText(categoryLabels[group]??categoryLabels.other);watch.append(h)}
     const row = document.createElement('div')
     row.className = 'watchRow'
-    row.dataset.coin=coin
+    row.dataset.coin=coin;row.dataset.search=(coin+' '+marketDisplay(coin)+' '+marketDescription(coin)).toLowerCase()
     const label = document.createElement('button')
     label.className='watch-symbol';label.type='button';label.append(iconLabel(marketEntry(coin),marketDisplay(coin),18))
     const venue = document.createElement('small')
@@ -841,7 +860,7 @@ function watchRender(refresh=true) {
     const change=document.createElement('span');change.className='watch-change';change.title=uiText('24小时涨跌幅快照')
     watchValues.set(coin,value)
     const remove = document.createElement('button')
-    remove.textContent = '×'
+    remove.textContent = '×';remove.className='watch-remove'
     remove.title = uiText('移除自选')+' '+coin;remove.setAttribute('aria-label',remove.title)
     remove.onclick = event => {
       event.stopPropagation()
@@ -855,7 +874,7 @@ function watchRender(refresh=true) {
     row.onclick = () => changeCoin(coin)
     watch.append(row)
   }
-  refreshWatchQuotes();renderPositionWatch();workspaceUX?.update()
+  filterWatchRows();updateWatchSelection();refreshWatchQuotes();renderPositionWatch();workspaceUX?.update()
 }
 
 function clearMobileReadout(m){if(!m)return;m.mobileReading=false;if(m.readout)m.readout.hidden=true}
@@ -3184,6 +3203,7 @@ function mobileResearchVisible(){
 }
 let mobileSidebarReturn=null
 function setMobileSidebar(view,{focus=true}={}){
+ if(view){document.getElementById('account-hub')?.close();if(view==='research')$('watch-asset-details').open=true}
  const sidebar=$('watch-sidebar'),open=view==='research'||view==='watch'
  const wasOpen=sidebar.classList.contains('mobile-open')
  if(open&&!wasOpen)mobileSidebarReturn=document.activeElement
@@ -4256,7 +4276,7 @@ function initMobileWorkspace(){
  const moves=[
   [document.querySelector('.chart-type-tools'),body],[document.querySelector('.indicator-tools'),body],
   [$('save'),body],[$('chart-fullscreen'),body],[$('layout-designer'),body],[document.querySelector('.chart-secondary'),body],
-  [$('color-tone'),body],[$('color-palette'),body],[document.querySelector('.nav-menu'),body],
+  [$('market-connection'),body],[$('color-tone'),body],[$('color-palette'),body],[document.querySelector('.nav-menu'),body],
   [$('undo-draw'),body],[$('redo-draw'),body],[$('clearDraw'),body],[$('mobile-watch'),dock],[$('personal-trades-status'),body],[$('pm-related'),body],[$('layout-view-control'),$('mobile-multi-nav')],[$('focus-restore'),$('mobile-layout-controls')],[workspaceNav,mobileNav.querySelector('.menu-content')]
  ].map(([el,target])=>{const anchor=document.createComment('desktop position');el.before(anchor);return {el,target,anchor}})
  const updateMobileNav=()=>{const selected=workspaceNav.querySelector('[role=tab][aria-selected=true]');if(selected){$('mobile-workspace-label').textContent=selected.textContent;mobileNav.querySelector('summary').setAttribute('aria-label',uiText('工作区')+' · '+selected.textContent)}}
@@ -4266,7 +4286,7 @@ function initMobileWorkspace(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mobileNav.open){mobileNav.open=false;mobileNav.querySelector('summary').focus()}})
  const close=()=>{sheet.hidden=true;scrim.hidden=true;more.setAttribute('aria-expanded','false');for(const d of sheet.querySelectorAll('details[open]'))d.open=false}
  const open=()=>{sheet.hidden=false;scrim.hidden=false;more.setAttribute('aria-expanded','true');$('mobile-tools-close').focus()}
- more.onclick=()=>sheet.hidden?open():close()
+ more.onclick=()=>{document.getElementById('account-hub')?.close();sheet.hidden?open():close()}
  $('mobile-tools-close').onclick=()=>{close();more.focus()};scrim.onclick=()=>{close();more.focus()}
  $('mobile-chart-picker').onclick=()=>{close();workspaceUX.open('chart')}
  $('mobile-drawing-picker').onclick=()=>{close();workspaceUX.open('drawing')}
@@ -4281,7 +4301,7 @@ function initMobileWorkspace(){
  // mobile relocation so existing touch interactions and keyboard IDs stay intact.
  const desktopMoves=[
   [desktopTools,primary],[secondary,desktopTools.querySelector('.menu-content')],
-  [$('color-tone'),appearance.querySelector('.menu-content')],[$('color-palette'),appearance.querySelector('.menu-content')],
+  [$('market-connection'),appearance.querySelector('.menu-content')],[$('color-tone'),appearance.querySelector('.menu-content')],[$('color-palette'),appearance.querySelector('.menu-content')],
   [$('pine-workspace'),document.querySelector('.indicator-tools')],
   [$('indicator').closest('label'),extra],[$('draw-tool').closest('label'),extra],
   [$('draw-manager'),extra],[$('settings'),extra],[$('chart-settings'),extra],
@@ -4392,7 +4412,7 @@ const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1]
 const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 const accountHub=mountAccountHub({
- t:uiText,accountFeed,fillFeed:walletFillFeed,tradeAllowed:()=>!pageSleeping()&&!restoringAccount,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
+ t:uiText,accountFeed,fillFeed:walletFillFeed,openTradeMarket:coin=>personalConnection?.openTradeMarket(coin),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),tradeAllowed:()=>!pageSleeping()&&!restoringAccount,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},
  validDrawings:validFrozenDrawingList,
@@ -4423,11 +4443,24 @@ function mountQuickTrade(m,i){
 charts.forEach(mountQuickTrade)
 const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:1800,getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
-$('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
+const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
+setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'))
+$('account-hub-open')?.addEventListener('click',()=>accountHub.isOpen()?accountHub.close():hubEntry())
+$('wallet-watch-assets').onclick=()=>accountHub.open('assets')
+new ResizeObserver(()=>{$('watch-sidebar').style.setProperty('--wallet-watch-sticky',($('wallet-watch-summary').hidden?0:$('wallet-watch-summary').offsetHeight)+'px')}).observe($('wallet-watch-summary'))
+$('wallet-watch-privacy').onclick=()=>{walletAmountsHidden=!walletAmountsHidden;try{localStorage.setItem('charts.wallet.summary.hidden',walletAmountsHidden?'1':'0')}catch{};renderPositionWatch()}
+$('position-watch-manage').onclick=hubEntry
+$('position-watch-toggle').onclick=()=>{const b=$('position-watch-toggle'),open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));b.lastElementChild.textContent=open?'▾':'▸';$('position-watch-body').hidden=!open}
+setActionIcon($('watch-search-toggle'),'search');setActionIcon($('add'),'add');$('watch-search-toggle').onclick=()=>{const input=$('watch-filter'),open=input.hidden;input.hidden=!open;$('watch-search-toggle').setAttribute('aria-expanded',String(open));if(open)input.focus();else{input.value='';filterWatchRows()}}
+$('watch-filter').addEventListener('input',filterWatchRows)
+document.addEventListener('pointerdown',e=>{const m=$('watch-list-menu');if(m.open&&!m.contains(e.target))m.open=false})
+if(!mobileWorkspace())$('watch-asset-details').open=false
+$('market-connection').hidden=false
+
 document.addEventListener('click',e=>{if(!topModal()&&document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open,dialog[open]')){e.preventDefault();e.stopImmediatePropagation();quickTrade.closeMobile()}},true)
-$('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
-$('mobile-chart-nav')?.addEventListener('click',()=>{$('tab-chart').click();setMobileSidebar(null,{focus:false})})
-$('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
+$('mobile-hub')?.addEventListener('click',hubEntry)
+$('mobile-chart-nav')?.addEventListener('click',()=>{accountHub.close();$('tab-chart').click();setMobileSidebar(null,{focus:false})})
+$('mobile-alerts')?.addEventListener('click',()=>{accountHub.close();const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
 // Public market data starts on first visit; an explicit disconnect persists.
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
 if(!marketDisconnected&&!pageSleeping())void ensureMarketConnection()
