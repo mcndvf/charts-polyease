@@ -1,0 +1,138 @@
+{
+  "/compare/tradingview/": {
+    "date": "2026-12-01",
+    "sha256": "614d09beafa27b7557ccb4e2592e6dd5f54a8b16815ab1873eddf9701d87ce46"
+  },
+  "/en/": {
+    "date": "2026-12-01",
+    "sha256": "b846a2653c75b0f815a7794c546880d61389fbcb0e777d27e5d04b30791987dd"
+  },
+  "/en/assets/btc/": {
+    "date": "2026-12-01",
+    "sha256": "6b7a61a0f49e973f0f65fbfa17c6eacdbe9a26070af792724fb51962016922e3"
+  },
+  "/en/assets/eth/": {
+    "date": "2026-12-01",
+    "sha256": "dd2d175faa53434d6ffe7c9e4be96158d56126d7b307aa069fec9055ece74f0c"
+  },
+  "/en/assets/eur-usd/": {
+    "date": "2026-12-01",
+    "sha256": "73cc3aac082fb641f847a7c3b36eaf33d677b2906f43c61d44aceeda1f3664e4"
+  },
+  "/en/assets/gbp-usd/": {
+    "date": "2026-12-01",
+    "sha256": "e2ca936f52fc9086344fada803e91c54239995183a37f83c55b238fddcbee1a5"
+  },
+  "/en/assets/gold/": {
+    "date": "2026-12-01",
+    "sha256": "38fc76e554affb2a7d141d4a24c57866cb8ab9646f52d0c9bcb65092534153a0"
+  },
+  "/en/assets/hype/": {
+    "date": "2026-12-01",
+    "sha256": "3d784daff4907124db19cf76f3b942164a118c308a7feb11554380c23c4839b3"
+  },
+  "/en/assets/nbis/": {
+    "date": "2026-12-01",
+    "sha256": "42eb6d63ef5fd45cb59d4f1353f5248000c95a12dabc49a1398bd1397a7ea22b"
+  },
+  "/en/assets/nvda/": {
+    "date": "2026-12-01",
+    "sha256": "b4c488061732bdc62619d80ffa41bbd823fa6b9a63221af6243e643d76c91206"
+  },
+  "/en/assets/silver/": {
+    "date": "2026-12-01",
+    "sha256": "956959e7673183339c8faaf318c7a6677d9c30b81f7e2f8a7742b6f7d4bdddeb"
+  },
+  "/en/assets/sol/": {
+    "date": "2026-12-01",
+    "sha256": "31de3e72fa810947fbfa52b7f6e8c36f3363cc299c87c300a422418284982e78"
+  },
+  "/en/assets/soxs/": {
+    "date": "2026-12-01",
+    "sha256": "a8261056e373e8fa7a2ac1286faf585ea9077ffdd38951c61b8a34a0d5015a62"
+  },
+  "/en/assets/tsla/": {
+    "date": "2026-12-01",
+    "sha256": "ab30597c1060abb6daca46f82356fcd6c5bde0068676fc5ff8402e27b08f5f85"
+  },
+  "/en/assets/usd-jpy/": {
+    "date": "2026-12-01",
+    "sha256": "eee50e09f0b77629521d6fa5f90028260cc66272ea70e069955e800018d8aa74"
+  },
+  "/features/": {
+    "date": "2026-12-01",
+    "sha256": "998440d91f07e042166d9b8f5f99e8a697248f23b9a04735a800fd58d9eb21a0"
+  },
+  "/hyperliquid-charts/": {
+    "date": "2026-12-01",
+    "sha256": "82d290683213e70703c2a13eedf75daecc93e28a9875ca02095188e938dea063"
+  },
+  "/pine-script/": {
+    "date": "2026-12-01",
+    "sha256": "451058f8a9e5fe7ad87e19494b6e1d2c2e5d9a2cd231e2ac26961778b8ea4df3"
+  },
+  "/tradingview-alternative/": {
+    "date": "2026-12-01",
+    "sha256": "2f6c4bee8cc4bae4a71c1c60460005e2a00324ab0222ba6bd3013f1b6345c75e"
+  },
+  "/tradingview-migration/": {
+    "date": "2026-12-01",
+    "sha256": "b2da9bb3357fee62f0e482e7a22783130c6966f4e130edc8320bd92ab527f130"
+  },
+  "/zh-Hans/": {
+    "date": "2026-12-01",
+    "sha256": "165ef7cc8c49c98ee6a0395dc9da8ac5bcb049f8f1f412a802b2b713ec19bf3a"
+  },
+  "/zh-Hans/assets/btc/": {
+    "date": "2026-12-01",
+    "sha256": "17e079ff838fb239b234067d4cddc55033758c69de1b447ee4aabf3d74b21946"
+  },
+  "/zh-Hans/assets/eth/": {
+    "date": "2026-12-01",
+    "sha256": "e12c8700f835bb1ab160277d4adab9b9e501bc022dd672e6df45cd3238ee8ac6"
+  },
+  "/zh-Hans/assets/eur-usd/": {
+    "date": "2026-12-01",
+    "sha256": "acc286641f04fd7dfcca05145b72113f4e284d93d7c79ae1a24938ef2b0900fd"
+  },
+  "/zh-Hans/assets/gbp-usd/": {
+    "date": "2026-12-01",
+    "sha256": "8213f2cb9aaff04896d9032246111dd8ff0b00b91a351cb0363d1ecf75e97a3c"
+  },
+  "/zh-Hans/assets/gold/": {
+    "date": "2026-12-01",
+    "sha256": "ca95915c954d799e8ced129f06e358a07ba4d2dcb1d737327a1b86a38f815084"
+  },
+  "/zh-Hans/assets/hype/": {
+    "date": "2026-12-01",
+    "sha256": "a693f9516d73a67ba5924d3245e078305c63d24c67ba317dc29e87c4c32b7b2e"
+  },
+  "/zh-Hans/assets/nbis/": {
+    "date": "2026-12-01",
+    "sha256": "444b1eadf4a85c2fc2566bb23b53a295b67cb056650e2f35f685d4f445a8b107"
+  },
+  "/zh-Hans/assets/nvda/": {
+    "date": "2026-12-01",
+    "sha256": "6d5c5846210b34ab1828284373a5f26322970c50ed2b490f239b5fcadf18fb93"
+  },
+  "/zh-Hans/assets/silver/": {
+    "date": "2026-12-01",
+    "sha256": "558449e297b54b5f836681d03f529574876157d84f70a8f03da394aa23a38e95"
+  },
+  "/zh-Hans/assets/sol/": {
+    "date": "2026-12-01",
+    "sha256": "e56d81c0d32bbee4e7886a7724c30c29d532a8b11b4b8b8b3928761979f84221"
+  },
+  "/zh-Hans/assets/soxs/": {
+    "date": "2026-12-01",
+    "sha256": "9a492247b5eb92dd10d8f940f06f39d69050ac2d244be51aa9f958fa3f3d2493"
+  },
+  "/zh-Hans/assets/tsla/": {
+    "date": "2026-12-01",
+    "sha256": "875225313595c559abf51dd4d7730a8ab53cf2c8b5e366af6858e45226dc6b3e"
+  },
+  "/zh-Hans/assets/usd-jpy/": {
+    "date": "2026-12-01",
+    "sha256": "158b1391912d8cfbc3ee77904cde4bcc9e7f8cacadc383dafacd009ddf41d087"
+  }
+}

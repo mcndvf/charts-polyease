@@ -1,6 +1,6 @@
 """Build six factual product pages, not claims of AI ranking or full TradingView parity."""
 from pathlib import Path
-import html,json,xml.etree.ElementTree as ET
+import html,json,sys,xml.etree.ElementTree as ET
 P=Path(__file__).resolve().parents[1]/'public';O='https://chats.polyease.app'
 esc=lambda s:html.escape(s,quote=True)
 pages={
@@ -30,12 +30,43 @@ pages={
 ('Accounts and alerts','Guest charts do not require a wallet. Sign in for supported cloud workspace features; configure notifications to use Telegram alerts. Wallet features depend on verification and exchange availability.'),
 ('Costs and restrictions','Chart access is free; exchange fees, external data-provider terms, API quotas and trading costs remain separate. Market coverage and Pine compatibility are bounded.')] )
 }
+# Expand existing acquisition pages around actionable, verified product workflows.
+extra={
+'tradingview-alternative/':[
+ ('Try the free 16-chart workspace','Open the four-market, four-timeframe preset. Focus a pane to change its market, interval or indicators independently. Assign a link group only to panes you want to synchronize. Guest access does not require a wallet.'),
+ ('A practical switching checklist','Export a watchlist from TradingView, preserve exchange-qualified symbols, copy only Pine scripts you have permission to use, and check the market and indicator mappings before applying. Start with a single chart and verify the output against your old workspace before expanding the layout.')],
+'compare/tradingview/':[
+ ('Compare your actual workflow','If you mainly compare Hyperliquid markets, open the 16-pane preset and check independent timeframes, selected link groups and drawing tools. If you depend on a particular exchange feed, proprietary indicator or Pine library, verify it first; chart count alone is not a complete replacement test.'),
+ ('Wallet and execution context','CHATS can display supported Hyperliquid wallet positions and retrieved fills on charts, and offers chart-based order controls for supported accounts and markets. Viewing a chart is free; an actual order requires the appropriate wallet authorization and incurs venue costs.')],
+'hyperliquid-charts/':[
+ ('From a chart to wallet history','Open the exact spot, perpetual or HIP-3 market. After wallet sign-in, select the market you traded, then inspect available buy and sell markers and current positions. A fill is a completed execution, not an unfilled order; missing history is not evidence that no trade occurred.'),
+ ('Stock, metals and FX perpetuals','A trade[XYZ] stock perpetual references an equity, but does not give ownership of its shares or dividends. Gold and silver use metal references; FX contracts reference currency pairs. Confirm the provider namespace, quote units, reference sessions and actual contract availability before comparing prices.'),
+ ('Set up a price or indicator alert','Open the scanner, select a market and timeframe, and choose a price, RSI, volume or supported combination rule. Review the trigger before saving. For background notifications, configure Telegram and verify the binding; saving an analysis draft alone does not start monitoring.')],
+'pine-script/':[
+ ('Run a reproducible first example','In the Pine lab, choose an example indicator, keep the built-in fictional sample candles, choose the mode and Run. Review the result and diagnostics. Next open a live chart and add a supported script with the Pine control; verify market, timeframe and settings.'),
+ ('Move an existing indicator carefully','Copy the complete source you are authorized to use, including its version declaration. Inspect compatibility diagnostics, imported libraries and any missing data. Compare indicator values on the same completed candles before using a migrated script in an analysis or alert.')],
+'tradingview-migration/':[
+ ('Step 1: prepare the input','Export the watchlist as TXT or CSV, or copy exchange-qualified symbols. Copy authorized indicator source separately. A CHATS-format workspace JSON can also contain supported settings; it is not a full TradingView account export.'),
+ ('Step 2: inspect the mapping','Open the migration assistant after signing in, upload or paste the input and review market mappings, layout and script compatibility. Resolve ambiguous market names rather than assuming equal feeds.'),
+ ('Step 3: apply and verify','Confirm the migration only when ready to replace the previous workspace and analysis alerts. Check the opened charts, compare indicator outputs and inspect unresolved items. Migrated alerts are inactive unless explicitly enabled; positions and orders are not changed by migration.')],
+'features/':[
+ ('Free multi-chart workflow','Start with the 16-pane preset to compare four markets across four timeframes. Select a pane to customize it and choose which dimensions should synchronize. Reduce the layout when studying one market in detail.'),
+ ('Telegram price and indicator alerts','Open the scanner and choose a market, timeframe and supported condition. Review the rule, bind Telegram in the notification settings, save the background monitor and inspect its trigger record. The screenshots below illustrate the existing interface, not a delivery receipt or guarantee.'),
+ ('Wallet chart analysis','After signing in with a supported wallet, choose a market and inspect retrieved fills and positions. Chart trade markers reflect available executions, not predictions. Use market identity and subaccount selection to verify that you are reviewing the intended history.'),
+ ('Research stocks, metals and FX','Open a HIP-3 contract by its provider-qualified symbol. Check the reference asset, contract specifications and source limitations in the asset research pages before comparing a stock perpetual with equity prices or an FX perpetual with spot rates.')]
+}
+links={
+ 'tradingview-alternative/':[('/compare/tradingview/','Compare features and limits'),('/tradingview-migration/','Migration checklist'),('/pine-script/','Pine compatibility')],
+ 'hyperliquid-charts/':[('/en/learn/wallet-trade-markers/','Wallet fill guide'),('/en/assets/nvda/','NVIDIA HIP-3 research'),('/en/assets/gold/','Gold contract research'),('/en/assets/eur-usd/','EUR/USD contract research'),('/en/help/#q4','Telegram setup')],
+ 'pine-script/':[('/en/help/#q5','Pine lab help'),('/tradingview-migration/','Migration walkthrough')],
+ 'features/':[('/en/learn/multi-chart-layout/','Multi-chart guide'),('/en/learn/wallet-trade-markers/','Wallet fill guide'),('/en/help/#q4','Telegram alerts setup'),('/en/','Browse asset research')]
+}
 def render(slug,v):
  title,desc,target,sections=v;u=O+'/'+slug
  ld={'@context':'https://schema.org','@type':'WebPage','name':title,'description':desc,'url':u,'inLanguage':'en','isPartOf':{'@type':'WebSite','name':'PolyEase Charts','alternateName':'CHATS','url':O+'/'}}
  if slug=='features/':
   ld={'@context':'https://schema.org','@graph':[ld,{'@type':'SoftwareApplication','name':'PolyEase Charts','alternateName':'CHATS','url':O+'/','applicationCategory':'FinanceApplication','operatingSystem':'Web browser','description':desc,'offers':{'@type':'Offer','price':'0','priceCurrency':'USD','description':'Guest charting access; exchange and provider fees are separate.'}}]}
- body=''.join('<section><h2>'+esc(h)+'</h2><p>'+esc(p)+'</p></section>' for h,p in sections)
+ body=''.join('<section><h2>'+esc(h)+'</h2><p>'+esc(p)+'</p></section>' for h,p in [*sections,*extra.get(slug,[])])
  if slug=='compare/tradingview/':
   body+='<p>Source: <a href="https://www.tradingview.com/pricing/">TradingView official plan comparison</a>, reviewed November 28, 2026. Plan limits may change.</p>'
  if slug in ('tradingview-alternative/','compare/tradingview/'):
@@ -43,16 +74,20 @@ def render(slug,v):
  if slug=='pine-script/':
   body+='<figure><img src="/seo/help-screens/en-pine.png" alt="CHATS Pine Script help interface" loading="lazy" style="max-width:100%;height:auto"><figcaption>Existing CHATS product help screenshot; not a compatibility benchmark.</figcaption></figure>'
  if slug=='features/':
+  body+='<figure><img src="/seo/help-screens/en-alert.png" alt="CHATS Telegram alert setup help interface" loading="lazy" style="max-width:100%;height:auto"><figcaption>Existing product help screenshot of alert setup; not a delivery receipt.</figcaption></figure>'
   body+='<figure><img src="/seo/evidence/16-chart-live.png" alt="CHATS guest browser with 16 live-data chart panes" loading="lazy" style="max-width:100%;height:auto"><figcaption>Guest Chrome acceptance screenshot, November 28, 2026; development candidate using actual public market data. No logged-in account or private wallet data.</figcaption></figure>'
   body+='<h2>Open a specific workspace</h2><ul><li><a href="/?preset=compare&amp;app-lang=en">Compare BTC, ETH, SOL and HYPE</a></li><li><a href="/?preset=16-charts&amp;app-lang=en">Open 16 chart panes</a> (4 markets × 4 timeframes)</li><li><a href="/pine/?app-lang=en">Pine editor</a></li><li><a href="/?app-lang=en#wallet-analysis">Wallet trade analysis</a></li><li><a href="/?app-lang=en#strategy-backtest">Strategy backtest</a></li><li><a href="/v3/?app-lang=en#market=BTC&amp;period=1h&amp;template=price">BTC price alert setup</a> (no automatic activation)</li></ul>'
  if slug=='hyperliquid-charts/':
   body+='<p><a href="/?coin=ETH&amp;period=1h&amp;app-lang=en">ETH chart</a> · <a href="/?coin=xyz%3AGOLD&amp;period=1h&amp;app-lang=en">GOLD chart (subject to market availability)</a></p>'
  if slug=='tradingview-migration/':
   body+='<p><a href="/en/help/#q7">Migration guide</a> · <a href="/migrate/example.json" download>Example import file</a></p>'
+ if slug in links:
+  body+='<section><h2>Continue with a specific workflow</h2><ul>'+''.join('<li><a href="'+esc(u)+'">'+esc(t)+'</a></li>' for u,t in links[slug])+'</ul></section>'
  related=''.join('<li><a href="/'+esc(k)+'">'+esc(w[0])+'</a></li>' for k,w in pages.items() if k!=slug)
  return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(desc)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="{u}"><meta property="og:type" content="website"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:url" content="{u}"><meta property="og:image" content="{O}/seo/social.png"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{json.dumps(ld).replace('<', chr(92)+'u003c')}</script><link rel="stylesheet" href="/seo/guide.css"><link rel="icon" href="/icon.svg"></head><body><header><a class="brand" href="/en/">PolyEase Charts (CHATS)</a><a href="/en/help/">Help</a></header><main><article><h1>{esc(title)}</h1><p class="intro">{esc(desc)}</p><a class="cta" href="{esc(target)}">Open charts</a>{body}<p><a class="cta" href="{esc(target)}">Try this workflow</a></p></article><section><h2>Related product guides</h2><ul>{related}</ul></section></main><footer><a href="/data/">Data sources</a> · <a href="/source/">Software licenses</a> · Research, not investment advice.</footer><script type="module" src="/seo/acquisition.mjs"></script></body></html>"""
 for slug,v in pages.items():
  path=P/slug/'index.html';path.parent.mkdir(exist_ok=True,parents=True);path.write_text(render(slug,v))
+if '--pages-only' in sys.argv:sys.exit(0)
 ns='http://www.sitemaps.org/schemas/sitemap/0.9';ET.register_namespace('',ns);ET.register_namespace('xhtml','http://www.w3.org/1999/xhtml')
 p=P/'sitemap.xml';tree=ET.parse(p);r=tree.getroot()
 existing={el.findtext('{'+ns+'}loc') for el in r}

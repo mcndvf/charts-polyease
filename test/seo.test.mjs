@@ -84,3 +84,32 @@ test('homepage directly links all core public discovery pages',()=>{
   assert.ok(html.includes('href="/'+path+'/"'),path);assert.ok(urls.includes(origin+'/'+path+'/'),path);
  }
 });
+
+test('every sitemap URL is reachable from the homepage by crawlable HTML links within three steps',()=>{
+ const target=new Set(urls),seen=new Map([[origin+'/',0]]),queue=[origin+'/']
+ while(queue.length){
+  const u=queue.shift(),html=read(u.slice(origin.length+1)+'index.html')
+  for(const match of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)){
+   let link;try{link=new URL(match[1].replaceAll('&amp;','&'),u)}catch{continue}
+   const next=link.origin+link.pathname
+   if(target.has(next)&&!seen.has(next)){seen.set(next,seen.get(u)+1);queue.push(next)}
+  }
+ }
+ assert.equal(seen.size,target.size)
+ assert.ok([...seen.values()].every(depth=>depth<=3))
+ for(const lang of ['en','zh-Hans']){
+  const directory=read(lang+'/index.html').match(/<section id="asset-research-directory">[\s\S]*?<\/section>/)?.[0]
+  assert.ok(directory)
+  for(const u of urls.filter(u=>u.startsWith(origin+'/'+lang+'/assets/')))assert.ok(directory.includes('href="'+u.slice(origin.length)+'"'),u)
+ }
+})
+
+test('lastmod is present only for explicitly reviewed matching content',async()=>{
+ const {applyLastmod}=await import('../tools/seo-lastmod.mjs')
+ assert.equal(await applyLastmod(map),map)
+ const manifest=JSON.parse(readFileSync(new URL('../tools/seo-lastmod.json',import.meta.url),'utf8'))
+ for(const [path,entry] of Object.entries(manifest)){
+  assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/)
+  assert.ok(urls.includes(origin+path))
+ }
+})
