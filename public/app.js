@@ -51,7 +51,7 @@ import {normalizePastedPine} from './pine/paste-normalize.mjs'
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs} from './pine/contexts.mjs'
-import {captureChart,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
+import {captureChart,snapshotShareOverlays,renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {mobileViews,mobileLayout} from './mobile-multilayout.mjs'
@@ -409,6 +409,7 @@ function paintPositionBadge(m){
   installPositionTagDrag(m,tag)
   m.positionBadge=tag
  }
+ tag.dataset.shareCoin=pane.coin
  const money=n=>(usd?'$':'')+positionMoney.format(n)+(usd?'':' '+quote),signed=n=>(n<0?'−':n>0?'+':'')+money(Math.abs(n))
  const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
  const side=tag.querySelector('.pt-side')
@@ -552,6 +553,7 @@ function paintWalletMarkers(m){
  if(!r.width||!r.height)return
  let layer=m.walletMarkers
  if(!layer){layer=document.createElement('div');layer.className='wallet-fill-layer';layer.setAttribute('aria-label',uiText('钱包成交'));m.canvas.append(layer);m.walletMarkers=layer}
+ layer.dataset.shareCoin=p.coin
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
  const groups=groupWalletFills(rows,m.interval,p.coin,walletFillFeed.fills(p.coin),range)
  const old=new Map([...layer.children].map(b=>[b.dataset.key,b])),next=[]
@@ -561,7 +563,7 @@ function paintWalletMarkers(m){
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
   const key=row.timestamp+':'+g.side,b=old.get(key)??document.createElement('button')
   b.type='button';b.className='wallet-fill-marker';b.dataset.key=key;b.dataset.side=g.side
-  b.dataset.count=String(g.fills.length);b.textContent=(g.side==='B'?'B':'S')+(g.fills.length>1?g.fills.length:'')
+  b.dataset.count=String(g.fills.length);b.dataset.shareValue=String(g.fills.reduce((n,f)=>n+f.price*f.size,0));b.textContent=(g.side==='B'?'B':'S')+(g.fills.length>1?g.fills.length:'')
   const who=[...new Set(g.fills.map(walletFillAccount))].join(', ')
   b.title=uiText(g.side==='B'?'买入':'卖出')+' · '+g.fills.length+' · '+who;b.setAttribute('aria-label',b.title)
   b.style.left=Math.max(12,Math.min(r.width-12,point.x))+'px'
@@ -1594,58 +1596,76 @@ function copyChartImage(file){
  if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')return Promise.reject(Error('clipboard_unavailable'))
  try{return navigator.clipboard.write([new ClipboardItem({'image/png':file})])}catch(e){return Promise.reject(e)}
 }
-function shareChartToWeb(file,text){
- showShareFallback(file,text,true)
-}
-function showShareFallback(file,text,desktopPrompt=false){
+function showChartShare(base,overlays,filename,text,colors){
  const d=$('chart-share-dialog'),preview=$('chart-share-preview'),input=$('chart-share-text'),status=$('chart-share-status')
- if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
- shareObjectUrl=URL.createObjectURL(file);preview.src=shareObjectUrl;input.value=text
  const save=$('chart-share-save'),native=$('chart-share-native'),copy=$('chart-share-copy'),open=$('chart-share-open'),confirm=$('chart-share-confirm'),cancel=$('chart-share-cancel'),instructions=$('chart-share-instructions')
- const current=shareObjectUrl
+ const markers=$('chart-share-markers'),amounts=$('chart-share-amounts'),mobile=mobileWorkspace()
+ let file=null
+ const labels={buy:uiText('买入'),sell:uiText('卖出'),tradeValue:uiText('成交金额'),notional:uiText('持仓名义'),pnl:uiText('未实现盈亏')}
+ const setFile=()=>{
+  const canvas=renderShareOptions(base,overlays,{markers:markers.checked,amounts:amounts.checked,palette:colors,labels})
+  const next=chartShareFile(canvas,filename),url=URL.createObjectURL(next)
+  if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
+  file=next;shareObjectUrl=url;preview.src=url;save.href=url;save.download=file.name
+  native.hidden=!mobile||!supportsFileShare(navigator,file)
+ }
  const fallback=message=>{
-  instructions.hidden=true;confirm.hidden=true;cancel.hidden=true
-  save.hidden=false;open.hidden=false;native.hidden=desktopPrompt||!supportsFileShare(navigator,file)
+  instructions.hidden=true;confirm.hidden=true;cancel.hidden=false
+  save.hidden=false;open.hidden=false;native.hidden=!mobile||!supportsFileShare(navigator,file)
   copy.hidden=!(navigator.clipboard?.write&&typeof ClipboardItem==='function')
   status.textContent=uiText(message)
  }
- save.href=shareObjectUrl;save.download=file.name
- native.onclick=()=>{try{navigator.share(sharePayload(file,input.value)).then(()=>d.close()).catch(e=>{if(e.name!=='AbortError')status.textContent=uiText('无法打开系统分享，请保存图片后发布。')})}catch{status.textContent=uiText('无法打开系统分享，请保存图片后发布。')}}
- copy.onclick=async()=>{try{await copyChartImage(file);status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{status.textContent=uiText('复制失败，请保存图片后上传。')}}
- open.href=xIntent(input.value);input.oninput=()=>open.href=xIntent(input.value)
- confirm.disabled=false
+ const initial=()=>{
+  instructions.hidden=false;confirm.hidden=false;cancel.hidden=false;confirm.disabled=false
+  save.hidden=!mobile;open.hidden=!mobile;copy.hidden=true
+  status.textContent=''
+ }
+ markers.checked=amounts.checked=false
+ markers.disabled=!overlays.markers.length;amounts.disabled=!overlays.markers.length&&!overlays.position
+ input.value=text;open.href=xIntent(text);input.oninput=()=>open.href=xIntent(input.value)
+ initial();setFile()
+ markers.onchange=amounts.onchange=()=>{
+  try{setFile();initial()}catch{markers.checked=amounts.checked=false;try{setFile()}catch{file=null;confirm.disabled=true;native.hidden=save.hidden=copy.hidden=open.hidden=true}status.textContent=uiText('生成分享图片失败，请重试。')}
+ }
+ native.onclick=()=>{
+  const current=shareObjectUrl
+  if(!file)return
+  try{navigator.share(sharePayload(file,input.value)).then(()=>{if(d.open&&shareObjectUrl===current)d.close()}).catch(e=>{if(d.open&&shareObjectUrl===current&&e.name!=='AbortError')fallback('无法打开系统分享，请保存图片后发布。')})}catch{fallback('无法打开系统分享，请保存图片后发布。')}
+ }
+ copy.onclick=async()=>{const current=shareObjectUrl;try{await copyChartImage(file);if(d.open&&shareObjectUrl===current)status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{if(d.open&&shareObjectUrl===current)status.textContent=uiText('复制失败，请保存图片后上传。')}}
  cancel.onclick=()=>d.close('cancel')
  confirm.onclick=()=>{
-  confirm.disabled=true
-  const draft=input.value
+  if(!file)return
+  confirm.disabled=true;markers.disabled=amounts.disabled=true
+  const current=shareObjectUrl,draft=input.value
+  const unlock=()=>{markers.disabled=!overlays.markers.length;amounts.disabled=!overlays.markers.length&&!overlays.position}
   copyChartImage(file).then(()=>{
    if(!d.open||shareObjectUrl!==current)return
-   // Open only after clipboard completion, while the original page still has focus.
    let tab
    try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.location.replace(xIntent(draft));d.close();return}}catch{tab?.close()}
-   fallback('图片已复制，请点击打开 X 后粘贴。')
-  },()=>{if(d.open&&shareObjectUrl===current)fallback('复制失败，请保存图片后上传。')})
+   unlock();fallback('图片已复制，请点击打开 X 后粘贴。')
+  },()=>{if(d.open&&shareObjectUrl===current){unlock();fallback('复制失败，请保存图片后上传。')}})
  }
- if(desktopPrompt){
-  instructions.hidden=false;confirm.hidden=false;cancel.hidden=false
-  save.hidden=true;open.hidden=true;native.hidden=true;copy.hidden=true
-  status.textContent=''
- }else fallback('保存或复制图片后，在 X 发帖框添加图片。')
  if(!d.open){installModalPolicy(d);d.showModal()}
 }
-$('chart-share-dialog').addEventListener('close',()=>{if(shareObjectUrl){URL.revokeObjectURL(shareObjectUrl);shareObjectUrl=null}$('chart-share-preview').removeAttribute('src')})
+$('chart-share-dialog').addEventListener('close',()=>{
+ if(shareObjectUrl){URL.revokeObjectURL(shareObjectUrl);shareObjectUrl=null}
+ $('chart-share-preview').removeAttribute('src');$('chart-share-save').removeAttribute('href')
+ for(const id of ['chart-share-markers','chart-share-amounts']){$(id).checked=false;$(id).onchange=null}
+ for(const id of ['chart-share-confirm','chart-share-native','chart-share-copy','chart-share-cancel'])$(id).onclick=null
+})
 function shareChart(i){
  const m=charts[i],p=state.panes[i]
  if(!m?.chart.getDataList().length){notice(uiText('请先加载图表行情'),true);return}
  try{
   const title=(marketSource(p.coin)==='spot'?marketDisplay(p.coin):p.coin+' / USD')+' · '+typeLabel(p.coin)+' · '+periodLabel(p)+' · '+uiText(CHART_TYPES[p.chart.type])
-  const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}));const image=captureChart(m,{title,comparisons:comparisonLabels,palette:palette(),brand:document.querySelector('.charts-brand-icon')})
-  const file=chartShareFile(image.canvas,'PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png')
+  const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}))
+  const colors=palette(p.chart),base=captureChart(m,{title,comparisons:comparisonLabels,palette:colors,brand:document.querySelector('.charts-brand-icon')})
+  const entry=marketEntry(p.coin),quote=entry.source==='spot'?entry.pair.split('/')[1]:'USD'
+  const overlays=snapshotShareOverlays(m,{coin:p.coin,quote,includeMarkers:walletFillFeed.active,includePosition:accountFeed.active,formatAmount:(value,currency)=>['USD','USDC'].includes(currency)?'$'+positionMoney.format(value):positionAmount.format(value)+' '+currency})
+  const filename='PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png'
   const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+SHARE_URL
-  if(!document.body.classList.contains('mobile-workspace')){shareChartToWeb(file,text);return}
-  if(supportsFileShare(navigator,file)){
-   try{navigator.share(sharePayload(file,text)).catch(e=>{if(e.name!=='AbortError')showShareFallback(file,text)})}catch{showShareFallback(file,text)}
-  }else showShareFallback(file,text)
+  showChartShare(base,overlays,filename,text,colors)
  }catch{notice(uiText('生成分享图片失败，请重试。'),true)}
 }
 
@@ -2183,7 +2203,7 @@ function render(historyTargets=null,reuseCount=false) {
     const focus=document.createElement('button');focus.type='button';focus.className='pane-focus';setActionIcon(focus,'focus');focus.title=uiText('聚焦此图');focus.setAttribute('aria-label',focus.title);focus.onclick=e=>{e.stopPropagation();toggleFocus(i)}
     head.append(periodControl)
     const more=document.createElement('button');more.type='button';more.className='pane-more';setActionIcon(more,'more');more.title=uiText('图表操作');more.setAttribute('aria-label',uiText('图表操作'));more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();workspaceUX?.showContext(r.right-180,r.bottom,i)};head.append(more)
-    const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title);if(!document.body.classList.contains('mobile-workspace'))share.title=uiText('分享到 X（自动复制图片，发帖框内粘贴）')
+    const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title)
     const xIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');xIcon.setAttribute('viewBox','0 0 24 24');xIcon.setAttribute('width','17');xIcon.setAttribute('height','17');xIcon.setAttribute('fill','currentColor');xIcon.setAttribute('aria-hidden','true')
     const xPath=document.createElementNS(xIcon.namespaceURI,'path');xPath.setAttribute('d','M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1 2h6.5l4.4 6.6L18.9 2ZM17.8 20h1.7L6.4 4H4.6l13.2 16Z');xIcon.append(xPath);share.append(xIcon)
     share.onclick=e=>{e.stopPropagation();shareChart(i)};head.append(share,focus)
@@ -4295,7 +4315,7 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
    for(const p of periods)field.add(new Option(p,p))
    field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
    showDialog(uiText('周期'),field,()=>{if(field.value==='custom')$('custom-period').click();else changePeriod(field.value)})
- }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),control('resetView','回到最新'),...(!m.chart.observed?[action('自动适应',()=>resetPanePrice(m)),...(document.body.classList.contains('mobile-workspace')?[action('数据窗口',()=>openMobileChartData(m),!m.chart.getDataList().length)]:[])]:[]),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),action('分享到 X',()=>shareChart(i),!m.chart.getDataList().length),control('resetView','回到最新'),...(!m.chart.observed?[action('自动适应',()=>resetPanePrice(m)),...(document.body.classList.contains('mobile-workspace')?[action('数据窗口',()=>openMobileChartData(m),!m.chart.getDataList().length)]:[])]:[]),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const sheet=$('mobile-tools-sheet'),body=$('mobile-tools-body'),dock=$('mobile-dock'),scrim=$('mobile-tools-scrim'),more=$('mobile-more')

@@ -64,3 +64,83 @@ export function supportsFileShare(nav,file){
  try{return typeof nav.share==='function'&&typeof nav.canShare==='function'&&nav.canShare({files:[file]})}catch{return false}
 }
 export function xIntent(text){return 'https://x.com/intent/tweet?'+new URLSearchParams({text})}
+
+// Freeze the private DOM overlay geometry and values at the same instant as
+// the public chart. Never copy account names, addresses, titles or controls.
+export function snapshotShareOverlays(m,{coin,quote='USD',includeMarkers=true,includePosition=true,formatAmount=String}={}){
+ const rect=m.canvas.parentElement.getBoundingClientRect()
+ const bounds=m.walletMarkers?.getBoundingClientRect()
+ const markers=[]
+ if(includeMarkers&&m.walletMarkers?.isConnected&&m.walletMarkers.dataset.shareCoin===coin&&bounds?.width>0&&bounds.height>0){
+  for(const el of m.walletMarkers.querySelectorAll('.wallet-fill-marker')){
+   const r=el.getBoundingClientRect(),style=getComputedStyle(el)
+   if(!r.width||!r.height||style.visibility==='hidden'||style.display==='none')continue
+   const x=r.left+r.width/2-rect.left,y=r.top+r.height/2-rect.top
+   if(x<bounds.left-rect.left||x>bounds.right-rect.left||y<bounds.top-rect.top||y>bounds.bottom-rect.top)continue
+   const value=Number(el.dataset.shareValue)
+   markers.push({x,y,width:r.width,height:r.height,text:el.textContent,side:el.dataset.side,color:style.backgroundColor,ink:style.color,amount:Number.isFinite(value)&&value>=0?value:null})
+  }
+ }
+ const badge=m.positionBadge
+ const position=includePosition&&badge?.isConnected&&badge.dataset.shareCoin===coin&&getComputedStyle(badge).visibility!=='hidden'?{
+  notional:badge.querySelector('.pt-value')?.textContent||'',
+  pnl:badge.querySelector('.pt-pnl b')?.textContent||''
+ }:null
+ return {markers,position,quote,formatAmount}
+}
+// Compose a new image from the immutable chart snapshot. Neither option changes
+// the live chart or performs a new account or market request.
+export function renderShareOptions(base,overlays,{markers=false,amounts=false,palette,labels,documentRef=document}={}){
+ const {canvas,plot,scale}=base
+ const fills=overlays.markers
+ const money=n=>overlays.formatAmount(n,overlays.quote)
+ const rows=[]
+ if(amounts){
+  for(const side of ['B','A']){
+   const group=fills.filter(f=>f.side===side&&f.amount!==null)
+   if(group.length)rows.push((side==='B'?labels.buy:labels.sell)+' · '+labels.tradeValue+' '+money(group.reduce((n,f)=>n+f.amount,0)))
+  }
+  if(overlays.position?.notional)rows.push(labels.notional+' '+overlays.position.notional)
+  if(overlays.position?.pnl&&overlays.position.pnl!=='—')rows.push(labels.pnl+' '+overlays.position.pnl)
+ }
+ if(!markers&&!rows.length)return canvas
+ const band=rows.length?12+rows.length*19:0
+ const out=documentRef.createElement('canvas')
+ out.width=canvas.width;out.height=canvas.height+Math.round(band*scale)
+ const c=out.getContext('2d'),split=Math.round((plot.y+plot.height)*scale)
+ c.drawImage(canvas,0,0,canvas.width,split,0,0,canvas.width,split)
+ c.drawImage(canvas,0,split,canvas.width,canvas.height-split,0,split+Math.round(band*scale),canvas.width,canvas.height-split)
+ c.scale(scale,scale)
+ if(markers){
+  c.save();c.beginPath();c.rect(plot.x,plot.y,plot.width,plot.height);c.clip()
+  for(const f of fills){
+   const x=f.x,y=f.y+plot.y,r=f.height/2,w=Math.max(f.width,f.height)
+   c.beginPath();c.roundRect(x-w/2,y-r,w,2*r,r)
+   c.fillStyle=f.color;c.fill();c.strokeStyle=palette.bg;c.lineWidth=1;c.stroke()
+   c.font='700 11px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle=f.ink;c.fillText(f.text,x,y,w-4)
+  }
+  if(amounts){
+   // Preserve every marker. Place amounts in free space, and always retain the
+   // side totals in the summary even when a dense cluster has no label room.
+   const occupied=fills.map(f=>({x:f.x-f.width/2,y:f.y+plot.y-f.height/2,w:f.width,h:f.height}))
+   const intersects=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y
+   for(const f of fills){
+    if(f.amount===null)continue
+    const text=money(f.amount),x=f.x,y=f.y+plot.y,h=17
+    c.font='600 10px system-ui,sans-serif';const w=Math.min(plot.width-4,c.measureText(text).width+10)
+    const candidates=[[x+f.width/2+3,y-h/2],[x-f.width/2-w-3,y-h/2],[x-w/2,y+f.height/2+3],[x-w/2,y-f.height/2-h-3]]
+    const box=candidates.map(([x,y])=>({x,y,w,h})).find(b=>b.x>=plot.x+2&&b.x+b.w<=plot.width-2&&b.y>=plot.y+2&&b.y+b.h<=plot.y+plot.height-2&&!occupied.some(a=>intersects(a,b)))
+    if(!box)continue
+    occupied.push(box);c.fillStyle=palette.panel;c.beginPath();c.roundRect(box.x,box.y,w,h,4);c.fill();c.strokeStyle=f.color;c.stroke();c.textAlign='center';c.fillStyle=palette.text;c.fillText(text,box.x+w/2,box.y+h/2,w-6)
+   }
+  }
+  c.restore()
+ }
+ if(rows.length){
+  const y=plot.y+plot.height;c.fillStyle=palette.panel;c.fillRect(0,y,plot.width,band)
+  c.strokeStyle=palette.border;c.beginPath();c.moveTo(0,y+.5);c.lineTo(plot.width,y+.5);c.stroke()
+  c.font='600 11px system-ui,sans-serif';c.textBaseline='middle';c.textAlign='left';c.fillStyle=palette.text
+  rows.forEach((text,i)=>c.fillText(text,10,y+15+i*19,Math.max(1,plot.width-20)))
+ }
+ return out
+}

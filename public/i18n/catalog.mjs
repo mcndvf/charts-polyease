@@ -1,5 +1,6 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "显示买卖点位":["Show buy/sell markers","顯示買賣點位"],
  "钱包":["Wallet","錢包"],
  "持仓":["Positions","持倉"],
  "挂单":["Orders","掛單"],

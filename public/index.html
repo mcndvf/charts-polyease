@@ -31,11 +31,11 @@
   <meta name="apple-mobile-web-app-title" content="Charts 图表">
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
-  <link rel="stylesheet" href="/style.css?v=b08ec2dee4e2da3a10b7">
+  <link rel="stylesheet" href="/style.css?v=bd912d63b70933a10c6f">
   <script defer src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=afa60e81e31a4859f266"></script>
+  <script type="module" src="/workspace.bundle.js?v=47952811210ba5f8231d"></script>
 <link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script><meta name="msvalidate.01" content="58DC431C99CD9D73ABBAD0F6D0591951">
-<link rel="stylesheet" href="/modal-ui.css?v=d539179762c863684b0a"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=efa7b816b910194139e8"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"></head>
+<link rel="stylesheet" href="/modal-ui.css?v=d539179762c863684b0a"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=bf14378a638a4d0acf7c"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"></head>
 <body>
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
@@ -225,6 +225,10 @@
   </dialog>
   <dialog id="chart-share-dialog" aria-labelledby="chart-share-title">
     <form method="dialog" class="share-dialog-head"><h3 id="chart-share-title">分享到 X</h3><button value="cancel" aria-label="关闭弹窗" title="关闭弹窗">×</button></form>
+    <div class="chart-share-options">
+      <label><input type="checkbox" id="chart-share-markers">显示买卖点位</label>
+      <label><input type="checkbox" id="chart-share-amounts">显示金额</label>
+    </div>
     <img id="chart-share-preview" alt="图表分享预览">
     <label for="chart-share-text">分享文字</label><textarea id="chart-share-text" rows="3"></textarea>
     <div id="chart-share-instructions" hidden>

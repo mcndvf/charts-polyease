@@ -3,10 +3,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs')), {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
- const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000)
+ const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,locale:'zh-CN'}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000)
  const prices=[100,106,103,100,110,108,99,105,102,111],base=Math.floor(Date.now()/3600000)*3600000
- await p.route('https://api.hyperliquid.xyz/info',async r=>{const q=r.request().postDataJSON();if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'100'}]]});if(q.type==='metaAndAssetCtxs'){const universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]})};if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='recentTrades')return r.fulfill({json:prices.map((px,i)=>({coin:q.coin??'BTC',tid:i+1,time:base+i*1000+1000,px:String(px),sz:String(i+1),side:i%2?'A':'B'}))});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})})
- await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
+ await p.route(/https:\/\/api(?:-ui)?\.hyperliquid\.xyz\/info$/,async r=>{const q=r.request().postDataJSON();if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[{index:0,name:'USDC'},{index:1,name:'BTC'}],universe:[{name:'@10',tokens:[1,0]}]},[{coin:'@10',dayNtlVlm:'100'}]]});if(q.type==='metaAndAssetCtxs'){const universe=q.dex?[]:[{name:'BTC'},{name:'ETH'},{name:'SOL'}];return r.fulfill({json:[{universe},universe.map(()=>({dayNtlVlm:'100'}))]})};if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC'},{name:'ETH'},{name:'SOL'}]}});if(q.type==='recentTrades')return r.fulfill({json:prices.map((px,i)=>({coin:q.coin??'BTC',tid:i+1,time:base+i*1000+1000,px:String(px),sz:String(i+1),side:i%2?'A':'B'}))});if(q.type==='perpDexs')return r.fulfill({json:[null]});if(q.type!=='candleSnapshot')return r.fulfill({json:[]});const req=q.req,ms={'1h':3600000,'1m':60000,'5m':300000,'15m':900000,'4h':14400000,'1d':86400000,'1w':604800000}[req.interval],start=Math.floor(req.endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:req.coin,i:req.interval,t:start+i*ms,T:start+(i+1)*ms-1,o:String(100+i),h:String(104+i),l:String(98+i),c:String(102+i),v:'10'}))})})
+ await p.routeWebSocket(/wss:\/\/api(?:-ui)?\.hyperliquid\.xyz\/ws/,ws=>ws.onMessage(()=>{}))
  await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
  await p.route('**/observed-view.mjs',async r=>{const res=await r.fetch();await r.fulfill({response:res,body:(await res.text())+'\nconst originalResize=ObservedView.prototype.resize;ObservedView.prototype.resize=function(){window.__observed??=new WeakMap();window.__observed.set(this.root,this);return originalResize.call(this)};'})})
 
@@ -43,9 +43,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   let sum=0;for(let i=0;i<d.length;i+=4)sum=(sum+d[i]*3+d[i+1]*5+d[i+2]*7)>>>0
   const bytes=new Uint8Array(await s.file.arrayBuffer());return {active:s.active,text:s.text,name:s.file.name,type:s.file.type,width:c.width,height:c.height,bytes:bytes.length,colors:colors.size,sum,signature:[...bytes.slice(0,8)],watermark:window.__exports.filter(x=>x.text==='chats.polyease.app').at(-1),layers:window.__exports.filter(x=>x.layer).length}
  })
- const tapShare=async()=>{await p.evaluate(()=>window.__exports=[]);await p.locator('#charts .pane.selected .pane-share-x').tap();await p.waitForFunction(()=>window.__shares.length>0)}
+ const tapShare=async()=>{const count=await p.evaluate(()=>{window.__exports=[];return window.__shares.length});await p.locator('#charts .pane.selected .pane-share-x').tap();await p.locator('#chart-share-dialog[open]').waitFor();assert.equal(await p.evaluate(()=>window.__shares.length),count);await p.locator('#chart-share-native').tap();await p.waitForFunction(n=>window.__shares.length===n+1,count);if(await p.evaluate(()=>window.__shareMode==='native'))await p.locator('#chart-share-dialog').waitFor({state:'hidden'})}
+ await p.route(origin+'/',r=>r.fulfill({path:path.resolve('public/index.html'),contentType:'text/html'}))
+ await p.route(origin+'/workspace.bundle.js?*',r=>r.fulfill({path:path.resolve('public/workspace.bundle.js'),contentType:'text/javascript'}))
  await p.goto(origin);await nativeReady()
- await p.locator('#symbol').selectOption('ETH');await p.locator('#periods button[data-period="1w"]').tap();await nativeReady()
+ await p.locator('#symbol').selectOption('ETH');await p.locator('#periods button[data-period="1w"]').tap();await p.waitForFunction(()=>{const rows=window.__charts?.get(document.querySelector('#charts .pane.selected .canvas'))?.getDataList()??[];return rows.length>=50&&rows.at(-1).timestamp-rows.at(-2).timestamp===604800000})
  await p.locator('#mobile-indicator-picker').tap();await p.locator('#indicator-center-search').fill('MACD');await p.locator('[data-indicator-add=MACD]').tap()
  await p.waitForTimeout(250)
  await tapShare()
@@ -109,7 +111,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   console.log('BUTTON PASS',width,height)
  }
  await p.setViewportSize({width:390,height:844});await p.waitForTimeout(150)
- await p.evaluate(()=>window.__shareMode='cancel');await tapShare();assert.equal(await p.locator('#chart-share-dialog').isVisible(),false)
+ await p.evaluate(()=>window.__shareMode='cancel');await tapShare();assert.equal(await p.locator('#chart-share-dialog').isVisible(),true);await p.locator('#chart-share-cancel').tap()
  await p.evaluate(()=>window.__shareMode='failure');await tapShare();await p.locator('#chart-share-dialog').waitFor({state:'visible'});await p.locator('#chart-share-dialog button[value=cancel]').tap()
  await p.evaluate(()=>window.__shareMode='fallback');await p.locator('#charts .pane.selected .pane-share-x').tap();await p.locator('#chart-share-dialog').waitFor({state:'visible'})
  await p.waitForFunction(()=>document.querySelector('#chart-share-preview').naturalWidth>0)
