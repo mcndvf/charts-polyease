@@ -1,3 +1,5 @@
+import {NEWS_SOURCES,newsProfile,specificEvents,relevantMacroEvents,validateNews,filingTitle,validateMacroResults,plannedNetworkEvents} from './asset-news.mjs'
+import {newsText} from './asset-news-locale.mjs'
 import {fundingSeries,binanceOiSeries,observeOi,oiChange,supplyDetails,financialFacts,fxResearch,researchText,cmcIdentity} from './asset-research.mjs'
 import {secIdentity,validateFilings,upcomingMacroEvents,upcomingEarnings,earningsText,validateBlsEvents,EVENT_SNAPSHOT,eventText} from './asset-events.mjs'
 import {contractDetails,marketPerformance,bookDetails,assetProfile,underlyingSession,externalSession,externalTransition,contractSnapshot,relatedSymbols} from './asset-details.mjs'
@@ -900,7 +902,22 @@ function updatePaneMarketStats(i){
 let macroSnapshot=null,macroPending=null,macroAttempt=0
 let researchResult=null,researchPending=null,researchAt=0,researchError=false
 const oiByCoin=new Map();try{for(const [k,v] of JSON.parse(localStorage.getItem('charts.asset.oi.v1')||'[]').slice(-12))if(typeof k==='string'&&Array.isArray(v))oiByCoin.set(k,v)}catch{}
-let assetFilings=null,assetFilingsRequest=null,assetFilingsError=false,assetFilingsLastAt=0
+// Shared, source-keyed UI cache; changing symbol never reuses a different issuer's news.
+const assetNewsCache=new Map()
+const newsTtl=15*60000
+function assetNewsRead(key,path,validate,allow,now){
+ let item=assetNewsCache.get(key)
+ if(item&&item.data&&now-item.retrievedAt>=86400000)item.data=null
+ if(allow&&(!item||(!item.pending&&now-(item.attempted??0)>=newsTtl))){
+  if(!item){item={};assetNewsCache.set(key,item)}
+  if([...assetNewsCache.values()].filter(x=>x.pending).length<4){
+   item.attempted=now;item.error=false
+   item.pending=fetch(path,{signal:AbortSignal.timeout(22000),credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('News unavailable');const data=validate(await r.json(),r);item.data=data;item.retrievedAt=data.retrievedAt}).catch(()=>{item.error=true}).finally(()=>{item.pending=null;updateAssetDetails(active,true)})
+   while(assetNewsCache.size>48){const old=[...assetNewsCache].find(([k,v])=>k!==key&&!v.pending);if(!old)break;assetNewsCache.delete(old[0])}
+  }
+ }
+ return item??{}
+}
 let assetDetailCoin=null,assetDetailAt=0,assetBook=null,assetBookRequest=null,assetBookLastAt=0,assetBookError=false,assetHistory=[],assetHistoryRequest=null,assetHistoryLastAt=0,assetHistoryError=false
 const assetLabel=(zh,en,tw=zh)=>assetText(siteLocale,en)
 const assetT=key=>assetText(siteLocale,key)
@@ -908,7 +925,7 @@ function updateAssetDetails(i,force=false){
  if(i!==active)return
  const pane=state.panes[i],root=$('asset-details');if(!pane||!root)return
  const coin=pane.coin,now=Date.now(),changed=assetDetailCoin!==coin
- if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false;assetFilings=null;assetFilingsError=false;researchResult=null;researchError=false}
+ if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false;researchResult=null;researchError=false}
  if(!connected||pageSleeping())assetBook=null
  if(!changed&&!force&&now-assetDetailAt<1000)return
  assetDetailAt=now
@@ -971,28 +988,72 @@ function updateAssetDetails(i,force=false){
  const bookHeading=heading(assetT('Order book')),bookButton=text('button',assetLabel('刷新盘口快照','Refresh order book snapshot','重新整理盤口快照'));bookButton.type='button';bookButton.disabled=!connected||pageSleeping()||!!assetBookRequest||now-assetBookLastAt<15000
  bookButton.onclick=async()=>{if(assetBookRequest||!connected||pageSleeping()||Date.now()-assetBookLastAt<15000)return;const token={coin,generation:connection};assetBookRequest=token;assetBookLastAt=Date.now();assetBookError=false;updateAssetDetails(active,true);try{const raw=isBinance(coin)?await binance.book(coin):await api({type:'l2Book',coin});const data=bookDetails(raw,coin,isBinance(coin));if(assetDetailCoin===coin&&connection===token.generation){assetBook=data;assetBookError=!data}}catch{if(assetDetailCoin===coin&&connection===token.generation){assetBook=null;assetBookError=true}}finally{if(assetBookRequest===token)assetBookRequest=null;updateAssetDetails(active,true)}}
  const bookRows=[bookHeading,bookButton,row(assetLabel('买一 / 卖一','Best bid / ask','買一 / 賣一'),assetBook?fmt(assetBook.bid)+' / '+fmt(assetBook.ask):'—'),row(assetT('Spread'),assetBook?statPct(assetBook.spread,4):'—'),row(assetLabel('买一 / 卖一数量','Best bid / ask size','買一 / 賣一數量'),assetBook?fmt(assetBook.bidSize)+' / '+fmt(assetBook.askSize):'—'),text('small',assetBookError?assetLabel('盘口数据暂不可用','Order book unavailable','盤口資料暫不可用'):assetBook?utc(assetBook.time)+(now-assetBook.time>20000?' · '+assetT('Stale'):''):assetLabel('按需查询，不自动订阅','On demand; no automatic subscription','按需查詢，不自動訂閱'),'asset-detail-muted')]
- const eventT=key=>eventText(siteLocale,key),freshMacro=macroSnapshot&&now-macroSnapshot.retrievedAt<7*3600000?macroSnapshot:null,events=upcomingMacroEvents(now,freshMacro),eventRows=[heading(eventT('US macro events'))]
- if(root.querySelector('#asset-events')?.open&&!pageSleeping()&&!macroPending&&(!freshMacro||now-freshMacro.retrievedAt>=6*3600000)&&now-macroAttempt>=600000){
+ const eventT=key=>eventText(siteLocale,key),nt=key=>newsText(siteLocale,key),eventLabel=key=>NEWS_TITLE(key),freshMacro=macroSnapshot&&now-macroSnapshot.retrievedAt<7*3600000?macroSnapshot:null
+ function NEWS_TITLE(key){return key==='Confirmed earnings date'?earningsText(siteLocale):newsText(siteLocale,key)!==key?newsText(siteLocale,key):eventText(siteLocale,key)}
+ const profileNews=newsProfile(entry),newsOpen=root.querySelector('#asset-events')?.open??true,newsAllow=newsOpen&&!pageSleeping()&&listed
+ if(newsAllow&&!macroPending&&(!freshMacro||now-freshMacro.retrievedAt>=6*3600000)&&now-macroAttempt>=600000){
   macroAttempt=now;macroPending=fetch('/gateway/macro-events',{signal:AbortSignal.timeout(15000),credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('BLS unavailable');macroSnapshot=validateBlsEvents(await r.json())}).catch(()=>{}).finally(()=>{macroPending=null;updateAssetDetails(active,true)})
  }
- for(const e of events){const link=sourceLink(e.url,eventT(e.title)+' · '+e.source);eventRows.push(link,text('small',new Date(e.time).toLocaleString(siteLocale,{timeZoneName:'short'}),'asset-detail-muted'))}
- if(!events.length)eventRows.push(text('small',eventT('No confirmed upcoming events in this snapshot'),'asset-detail-muted'))
- eventRows.push(text('small',eventT('Schedule checked')+' · '+(freshMacro?'BLS '+utc(freshMacro.retrievedAt)+' / Fed '+EVENT_SNAPSHOT:EVENT_SNAPSHOT),'asset-detail-muted'))
- const sec=secIdentity(coin),earnings=upcomingEarnings(coin,now)
- if(earnings)eventRows.push(heading(earningsText(siteLocale)),sourceLink(earnings.url,earnings.date+' · ET'),text('small',eventT('Schedule checked')+' · '+earnings.checked,'asset-detail-muted'))
- eventRows.push(heading(eventT('Official company filings')))
- if(sec){
-  const load=text('button',eventT('Load official filings'));load.type='button';load.disabled=pageSleeping()||!!assetFilingsRequest||now-assetFilingsLastAt<15000
-  load.onclick=async()=>{if(assetFilingsRequest||pageSleeping()||Date.now()-assetFilingsLastAt<15000)return;const token={coin,cik:sec.cik};assetFilingsRequest=token;assetFilingsLastAt=Date.now();assetFilingsError=false;updateAssetDetails(active,true)
-   try{const r=await fetch('/gateway/sec-filings/'+token.cik,{signal:AbortSignal.timeout(30000),credentials:'omit'});if(!r.ok||r.headers.get('X-Source')!=='SEC EDGAR')throw Error('SEC source unavailable');const data=validateFilings(await r.json(),token.cik);if(assetDetailCoin===coin)assetFilings=data}
-   catch{if(assetDetailCoin===coin){assetFilings=null;assetFilingsError=true}}
-   finally{if(assetFilingsRequest===token)assetFilingsRequest=null;updateAssetDetails(active,true)}
+ const sec=secIdentity(coin),eventRows=[],seenNews=new Set()
+ const newsDate=n=>new Date(n).toLocaleString(siteLocale,{timeZoneName:'short'})
+ const relative=n=>{const minutes=Math.ceil((n-now)/60000),unit=Math.abs(minutes)>=1440?'day':Math.abs(minutes)>=60?'hour':'minute',divisor=unit==='day'?1440:unit==='hour'?60:1;return new Intl.RelativeTimeFormat(siteLocale,{numeric:'always'}).format(Math.round(minutes/divisor),unit)}
+ const group=(label,children)=>{const block=document.createElement('div');block.className='asset-news-group';block.append(heading(label),...children);return block}
+ const more=(id,label,children)=>{const el=document.createElement('details');el.id=id;el.className='asset-news-more';el.open=!!(!changed&&root.querySelector('#'+id)?.open);el.append(text('summary',label),...children);return el}
+ const linkRow=(title,url,source,time,date,{upcoming=false,high=false,original=false}={})=>{
+  const el=document.createElement('div');el.className='asset-news-item'
+  const link=sourceLink(url,title);link.className='asset-news-title';el.append(link)
+  const meta=text('small',[source,Number.isFinite(time)?newsDate(time):date,Number.isFinite(time)?relative(time):nt('Source date only'),high?nt('High relevance'):null].filter(Boolean).join(' · '),'asset-detail-muted');el.append(meta)
+  if(!upcoming&&Number.isFinite(time)&&time<=now&&!charts[i]?.chart.observed){
+   const btn=text('button',nt('View on chart'));btn.type='button';btn.className='asset-news-jump'
+   btn.onclick=()=>{if(state.panes[active]?.coin!==coin)return;const m=charts[active];if(!m||m.chart.observed)return;const rows=m.chart.getDataList(),index=containingIndex(rows,time,m.interval);if(index<0){notice(nt('Publication time outside loaded chart'),true);return}m.chart.scrollToDataIndex(index)};el.append(btn)
   }
-  eventRows.push(text('small',sec.name+' · SEC EDGAR · '+sec.ticker,'asset-detail-muted'),load)
-  if(assetFilings){for(const f of assetFilings.rows)eventRows.push(sourceLink(f.url,f.date+' · '+f.form));if(!assetFilings.rows.length)eventRows.push(text('small',eventT('No recent matching filings'),'asset-detail-muted'));eventRows.push(text('small',assetT('Market snapshot')+' · '+utc(assetFilings.retrievedAt),'asset-detail-muted'))}
-  if(assetFilingsError)eventRows.push(text('small',eventT('Company filings unavailable'),'asset-detail-muted'))
- }else eventRows.push(text('small',eventT('No verified company filing source for this asset'),'asset-detail-muted'))
- eventRows.push(text('small',eventT('Official filings are not a complete news feed'),'asset-detail-muted'))
+  return el
+ }
+ const sourceItems=(ids,limit)=>{
+  const states=ids.map(id=>({id,...assetNewsRead('news:'+id,'/gateway/official-news/'+id,d=>validateNews(d,id),newsAllow,now)}))
+  const articles=states.flatMap(x=>(x.data?.rows??[]).map(r=>({...r,provider:NEWS_SOURCES[x.id].name}))).sort((a,b)=>(b.time??Date.parse(b.date))-(a.time??Date.parse(a.date)))
+  const children=[]
+  for(const r of articles){const k=r.url;if(seenNews.has(k))continue;seenNews.add(k);children.push(linkRow(r.title,r.url,r.provider,r.time,r.date,{original:true}));if(children.length>=limit)break}
+  if(states.some(x=>x.pending))children.push(text('small',nt('Loading verified sources'),'asset-detail-muted'))
+  if(states.some(x=>x.error))children.push(text('small',nt('Some sources unavailable')+' · '+states.filter(x=>x.error).map(x=>NEWS_SOURCES[x.id].name).join(', '),'asset-detail-muted'))
+  if(states.some(x=>x.data)&&!articles.length)children.push(text('small',nt('No verified recent news'),'asset-detail-muted'))
+  if(states.some(x=>x.data))children.push(text('small',nt('As of')+' · '+newsDate(Math.min(...states.filter(x=>x.data).map(x=>x.data.retrievedAt))),'asset-detail-muted'))
+  return children
+ }
+ const filingItems=(issuer,limit)=>{
+  if(!issuer)return []
+  const item=assetNewsRead('filings:'+issuer.cik,'/gateway/sec-filings/'+issuer.cik,(d,r)=>{if(r.headers.get('X-Source')!=='SEC EDGAR')throw Error('SEC unavailable');return validateFilings(d,issuer.cik)},newsAllow,now)
+  const rows=(item.data?.rows??[]).filter(f=>now-Date.parse(f.date)<=30*86400000)
+  const children=rows.slice(0,limit).map(f=>linkRow(nt(filingTitle(f.form,f.items))+' · '+f.form,f.url,issuer.ticker+' · SEC EDGAR',f.time,f.date))
+  if(item.pending)children.push(text('small',nt('Loading verified sources')+' · '+issuer.ticker,'asset-detail-muted'))
+  if(item.error)children.push(text('small',eventT('Company filings unavailable')+' · '+issuer.ticker,'asset-detail-muted'))
+  if(item.data&&!rows.length)children.push(text('small',eventT('No recent matching filings')+' · '+issuer.ticker,'asset-detail-muted'))
+  if(item.data)children.push(text('small',nt('As of')+' · '+newsDate(item.data.retrievedAt),'asset-detail-muted'))
+  return children
+ }
+ const direct=sourceItems(profileNews.direct,4),filings=filingItems(profileNews.issuer,12)
+ if(filings.length){direct.push(...filings.slice(0,3));if(filings.length>3)direct.push(more('asset-news-more-filings',nt('More official filings'),filings.slice(3)))}
+ if(!direct.length)direct.push(text('small',nt(profileNews.direct.length||profileNews.issuer?'No verified recent news':'No verified news source'),'asset-detail-muted'))
+ eventRows.push(group(nt('Direct asset news'),direct))
+ const specifics=specificEvents(entry,now),upcoming=specifics.map(e=>linkRow(eventLabel(e.title),e.url,e.source,e.time,e.date,{upcoming:true,high:true}))
+ if(!upcoming.length)upcoming.push(text('small',nt('No confirmed asset-specific upcoming events'),'asset-detail-muted'))
+ for(const p of plannedNetworkEvents(entry,now))upcoming.push(text('small',nt('Solana 2.0 (planned)')+' · '+p.window,'asset-detail-muted'),sourceLink(p.url,p.source))
+ if(profileNews.direct.includes('solana'))upcoming.push(sourceLink('https://solana.com/upgrades',nt('Network upgrade information')+' · Solana'))
+ if(profileNews.direct.includes('ethereum'))upcoming.push(sourceLink('https://blog.ethereum.org/category/protocol',nt('Network upgrade information')+' · Ethereum Foundation'))
+ eventRows.push(group(nt('Upcoming asset events'),upcoming))
+ const industry=sourceItems(profileNews.related,3)
+ // Limit related SEC reads to exact, mapped issuers; do not mix their filings into direct news.
+ for(const peer of profileNews.peers){const issuer=secIdentity(peer);const xs=filingItems(issuer,1);if(xs.length)industry.push(...xs)}
+ if(industry.length)eventRows.push(group(nt('Industry and related news'),industry))
+ const relevant=relevantMacroEvents(entry,now,freshMacro),allMacro=upcomingMacroEvents(now,freshMacro),macroRows=relevant.slice(0,4).map(e=>linkRow(eventLabel(e.title),e.url,e.source,e.time,null,{upcoming:true,high:e.title==='FOMC decision'||e.title==='CPI'}))
+ const extra=allMacro.filter(e=>!relevant.slice(0,4).includes(e)&&!relevant.slice(0,4).some(x=>x.title===e.title&&x.time===e.time)).map(e=>linkRow(eventLabel(e.title),e.url,e.source,e.time,null,{upcoming:true}))
+ if(extra.length)macroRows.push(more('asset-news-more-macro',nt('More macro events'),extra))
+ if(macroRows.length){
+  const observations=assetNewsRead('macro:results','/gateway/macro-results',d=>validateMacroResults(d),newsAllow,now)
+  if(observations.data){const items=observations.data.rows.filter(r=>profileNews.macro.includes(r.title)).map(r=>{const el=document.createElement('div');el.className='asset-news-item';const unit=r.unit==='mom_pct'?'%':' '+nt('Thousands'),fmtValue=v=>new Intl.NumberFormat(siteLocale,{maximumFractionDigits:2}).format(v)+unit;el.append(sourceLink('https://data.bls.gov/timeseries/'+r.seriesId,eventLabel(r.title)+(r.unit==='mom_pct'?' · '+nt('Monthly change'):'')),text('small',r.period+' · '+nt('Actual')+' '+fmtValue(r.actual)+' · '+r.previousPeriod+' · '+nt('Previous')+' '+fmtValue(r.previous),'asset-detail-muted'));return el});if(items.length)macroRows.push(more('asset-news-macro-results',nt('Latest published data'),[...items,text('small',nt('Consensus not verified')+' · '+nt('As of')+' '+newsDate(observations.data.retrievedAt),'asset-detail-muted')]))}
+  else if(observations.error)macroRows.push(text('small',nt('Some sources unavailable')+' · BLS','asset-detail-muted'))
+  macroRows.push(text('small',eventT('Schedule checked')+' · '+(freshMacro?'BLS '+utc(freshMacro.retrievedAt)+' / Fed '+EVENT_SNAPSHOT:EVENT_SNAPSHOT),'asset-detail-muted'));eventRows.push(group(nt('Relevant macro events'),macroRows))}
+ eventRows.push(text('small',nt('Official source coverage only')+' · '+nt('Original source titles'),'asset-detail-muted'))
  const rt=(en,zh)=>researchText(siteLocale,en)
  const researchRows=[],cmcId=listed?cmcIdentity(entry):null
  if(perp){
@@ -1026,7 +1087,7 @@ function updateAssetDetails(i,force=false){
  let blocks=[['asset-identity',assetLabel('标的详情','Symbol details','標的詳情'),identity],['asset-market',assetT('Market data'),marketRows],['asset-performance',assetLabel('市场表现','Performance','市場表現'),performance],['asset-research',rt('Fundamentals and history','基本面与历史'),researchRows],['asset-events',eventT('News and events'),eventRows],['asset-book',assetT('Order book'),bookRows],['asset-technical',assetT('Technical details'),technical]]
  const order=entry.category==='stock'||entry.category==='etf'?['asset-identity','asset-market','asset-events','asset-research','asset-performance','asset-book','asset-technical']:entry.category==='forex'||entry.category==='crypto'?['asset-identity','asset-market','asset-research','asset-performance','asset-events','asset-book','asset-technical']:['asset-identity','asset-market','asset-performance','asset-research','asset-events','asset-book','asset-technical'];blocks.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]))
  // Preserve disclosure and keyboard focus; replace content only when it changed.
- for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=!['asset-book','asset-events','asset-research','asset-technical'].includes(id);section.append(text('summary',label),document.createElement('div'));if(id==='asset-events')section.ontoggle=()=>{if(section.open)updateAssetDetails(active,true)}}if(!section.isConnected)root.append(section);const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-identity','asset-book','asset-performance','asset-events','asset-research'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
+ for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=!['asset-book','asset-research','asset-technical'].includes(id);section.append(text('summary',label),document.createElement('div'));if(id==='asset-events')section.ontoggle=()=>{if(section.open)updateAssetDetails(active,true)}}if(!section.isConnected)root.append(section);const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-identity','asset-book','asset-performance','asset-events','asset-research'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
  for(const [index,[id]] of blocks.entries()){const section=root.querySelector('#'+id);if(root.children[index]!==section)root.insertBefore(section,root.children[index]??null)}
 }
 function describe(i) {

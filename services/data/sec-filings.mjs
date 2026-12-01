@@ -8,7 +8,7 @@ export function normalizeSecFilings(doc,cik,now=Date.now()){
  for(let i=0;i<r.form.length;i++){
   const form=r.form[i],accession=r.accessionNumber[i],date=r.filingDate[i]
   if(!forms.has(form)||typeof accession!=='string'||!/^\d{10}-\d{2}-\d{6}$/.test(accession)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||date>today||seen.has(accession))continue
-  seen.add(accession);rows.push({form,date,accession,url:'https://www.sec.gov/Archives/edgar/data/'+Number(cik)+'/'+accession.replaceAll('-','')+'/'+accession+'-index.htm'})
+  const items=typeof r.items?.[i]==='string'?[...new Set(r.items[i].split(',').map(x=>x.trim()).filter(x=>/^\d{1,2}\.\d{2}$/.test(x)))].slice(0,20):[];const accepted=Date.parse(r.acceptanceDateTime?.[i]);seen.add(accession);rows.push({form,date,accession,items,...(Number.isFinite(accepted)&&accepted<=now?{time:accepted}:{}),url:'https://www.sec.gov/Archives/edgar/data/'+Number(cik)+'/'+accession.replaceAll('-','')+'/'+accession+'-index.htm'})
  }
  rows.sort((a,b)=>b.date.localeCompare(a.date)||b.accession.localeCompare(a.accession))
  return {source:'SEC EDGAR',cik,name:doc.name,retrievedAt:now,rows:rows.slice(0,12)}

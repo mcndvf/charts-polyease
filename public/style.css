@@ -1845,3 +1845,13 @@ body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-mobi
 .asset-detail-status{width:7px;height:7px;flex:none;border-radius:50%;margin-inline-start:auto;background:var(--muted)}
 .asset-detail-status[data-state="ok"]{background:#26a69a}
 .asset-detail-status[data-state="warn"]{background:#e9a23b}
+
+.asset-news-group{margin:8px 0 11px}
+.asset-news-group h4:first-child{display:block;font-size:12px;margin:3px 0 6px}
+.asset-news-item{padding:5px 0 6px;border-bottom:1px solid var(--line);min-width:0}
+.asset-news-title{display:block;color:var(--text);font-weight:600;font-size:12px;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}
+.asset-news-title:hover{text-decoration:underline}
+.asset-news-item .asset-detail-muted{margin:3px 0}
+.asset-news-jump{padding:2px 6px;font-size:10px;margin:2px 0}
+.asset-news-more{margin:4px 0;font-size:11px}
+.asset-news-more summary{color:var(--muted);font-weight:500}

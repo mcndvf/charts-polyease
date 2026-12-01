@@ -17,6 +17,7 @@ export function upcomingMacroEvents(now=Date.now(),bls=null){
 }
 // Issuer-confirmed dates, without inventing a precise release time.
 const earningsDates=Object.freeze({
+ 'xyz:COST':{date:'2026-12-10',url:'https://investor.costco.com/events-and-presentations/default.aspx'},
  'xyz:AVGO':{date:'2026-12-09',url:'https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announce-fourth-quarter-and-fiscal-year-2026'},
  'xyz:ORCL':{date:'2026-12-14',url:'https://investor.oracle.com/faq/default.aspx?print=1'},
  'xyz:MU':{date:'2026-12-17',url:'https://investors.micron.com/news/press-release/2026/Micron-Technology-to-Report-Fiscal-First-Quarter-Results-on-December-17-2026/default.aspx'}
@@ -40,7 +41,7 @@ export function validateFilings(data,cik,now=Date.now()){
   if(typeof r.form!=='string'||!/^(?:8-K|10-K|10-Q|6-K|20-F|40-F|S-1|F-1)(?:\/A)?$/.test(r.form)||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||!/^\d{10}-\d{2}-\d{6}$/.test(r.accession))throw Error('Invalid filing')
   const url='https://www.sec.gov/Archives/edgar/data/'+Number(cik)+'/'+r.accession.replaceAll('-','')+'/'+r.accession+'-index.htm'
   if(r.url!==url)throw Error('Invalid filing URL')
-  return {...r,url}
+  return {...r,url,items:Array.isArray(r.items)?r.items.filter(x=>typeof x==='string'&&/^\d{1,2}\.\d{2}$/.test(x)).slice(0,20):[],time:Number.isFinite(r.time)&&r.time>0&&r.time<=now+60000?r.time:null}
  })
  return {...data,rows}
 }

@@ -1,3 +1,5 @@
+import {createBlsResults} from './bls-results.mjs';
+import {createOfficialNewsGateway} from './asset-news-gateway.mjs';
 import {createCmcGateway} from './cmc-gateway.mjs';
 import {createBlsCalendar} from './bls-calendar.mjs';
 import {createReferenceArchive,startArchivePoll} from './reference-archive.mjs';
@@ -45,7 +47,7 @@ export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,en
  return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
 }
 export function createGatewayServer(options){
- const cmc=createCmcGateway({key:options?.cmcKey,fetcher:options?.cmcFetcher}),bls=createBlsCalendar({fetcher:options?.blsFetcher}),planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),archive=options?.archiveEnabled?createReferenceArchive({database:options.database}):null,poll=archive?startArchivePoll(archive,gateway.rates):null,server=createServer(async(req,res)=>{
+ const results=createBlsResults({fetcher:options?.resultsFetcher}),news=createOfficialNewsGateway({fetcher:options?.newsFetcher}),cmc=createCmcGateway({key:options?.cmcKey,fetcher:options?.cmcFetcher}),bls=createBlsCalendar({fetcher:options?.blsFetcher}),planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),archive=options?.archiveEnabled?createReferenceArchive({database:options.database}):null,poll=archive?startArchivePoll(archive,gateway.rates):null,server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
   if(req.url==='/gateway/ai/plan'||req.url==='/gateway/ai/v3-rule'){
@@ -60,8 +62,11 @@ export function createGatewayServer(options){
   const archiveMatch=/^\/gateway\/archive\/(USD|CAD|GBP|JPY|CHF|AUD|CNY)\?asof=(\d{1,16})$/.exec(req.url??'');
   if(archiveMatch){try{const x=archive?.asOf(archiveMatch[1],Number(archiveMatch[2]));if(!x)return send(404,{error:'No snapshot available at that time'});res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','X-Source':'ECB statistics','X-Data-SHA256':x.digest,'X-Retrieved-At':new Date(x.retrieved).toISOString(),'X-Captured-At':new Date(x.captured).toISOString()});res.end(x.raw)}catch{return send(400,{error:'Invalid archive request'})}return}
 
+  const newsMatch=/^\/gateway\/official-news\/([a-z]{1,20})$/.exec(req.url??'');
+  if(newsMatch){try{const x=await news.load(newsMatch[1]);res.setHeader('Cache-Control','public, max-age=300');return send(200,x)}catch{return send(503,{error:'Official news unavailable'})}}
   const cmcMatch=/^\/gateway\/cmc\/(\d{1,8})$/.exec(req.url??'');
   if(cmcMatch){try{const x=await cmc.load(Number(cmcMatch[1]));res.setHeader('X-Source','CoinMarketCap');res.setHeader('Cache-Control','public, max-age=300');return send(200,x)}catch{return send(503,{error:'CoinMarketCap unavailable'})}}
+  if(req.url==='/gateway/macro-results'){try{const x=await results.load();res.setHeader('Cache-Control','public, max-age=300');return send(200,x)}catch{return send(503,{error:'BLS observations unavailable'})}}
   if(req.url==='/gateway/macro-events'){try{const x=await bls.load();res.setHeader('Cache-Control','public, max-age=300');return send(200,x)}catch{return send(503,{error:'BLS calendar unavailable'})}}
   const filingsMatch=/^\/gateway\/sec-filings\/(\d{10})$/.exec(req.url??'');
   if(filingsMatch){if(!sec.stats().enabled)return send(503,{error:'SEC filings unavailable',code:'sec_disabled'});try{const x=await sec.filings(filingsMatch[1]);res.setHeader('X-Source','SEC EDGAR');res.setHeader('Cache-Control','public, max-age=300');return send(200,x)}catch{return send(503,{error:'SEC filings unavailable',code:'sec_unavailable'})}}
