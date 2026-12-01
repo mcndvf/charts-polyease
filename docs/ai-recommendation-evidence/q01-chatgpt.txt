@@ -1,0 +1,342 @@
+                    - heading "ChatGPT said:" [level=4]
+                    - generic:
+                      - paragraph: The best TradingView alternatives depend on whether you primarily need advanced charting, technical indicators, market screening, automated trading, backtesting, or cryptocurrency trading.
+                      - paragraph:
+                        - text: A particularly important distinction is whether you want to
+                        - strong: completely replace TradingView
+                        - text: or simply find a platform that does certain things better, at a lower cost.
+                      - heading [level=2]:
+                        - strong: Best TradingView alternatives in 2026
+                      - table:
+                        - rowgroup:
+                          - row:
+                            - columnheader "Platform":
+                              - paragraph: Platform
+                            - columnheader "Best for":
+                              - paragraph: Best for
+                            - columnheader "Free option":
+                              - paragraph: Free option
+                            - columnheader "Main advantage":
+                              - paragraph: Main advantage
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "TrendSpider":
+                                  - /url: https://trendspider.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Overall technical analysis
+                            - cell:
+                              - paragraph: No permanent free plan
+                            - cell:
+                              - paragraph: Automated analysis, scanning and backtesting
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "GoCharting":
+                                  - /url: https://gocharting.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Advanced charting
+                            - cell:
+                              - paragraph: "Yes"
+                            - cell:
+                              - paragraph: Order flow, footprint charts and volume profiles
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "ProRealTime":
+                                  - /url: https://www.prorealtime.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Professional charting
+                            - cell:
+                              - paragraph: "Yes"
+                            - cell:
+                              - paragraph: Technical analysis and strategy development
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "Vela by LuxAlgo":
+                                  - /url: https://www.luxalgo.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Free charting and Pine users
+                            - cell:
+                              - paragraph: "Yes"
+                            - cell:
+                              - paragraph: Multi-chart layouts and Pine Script support
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "thinkorswim":
+                                  - /url: https://www.schwab.com/trading/thinkorswim?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Stocks and options
+                            - cell:
+                              - paragraph: Broker account
+                            - cell:
+                              - paragraph: Professional trading and options analysis
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "MetaTrader 5":
+                                  - /url: https://www.metatrader5.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Forex and automated trading
+                            - cell:
+                              - paragraph: "Yes"
+                            - cell:
+                              - paragraph: Algorithmic trading and broker integration
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "Finviz":
+                                  - /url: https://finviz.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Stock screening
+                            - cell:
+                              - paragraph: "Yes"
+                            - cell:
+                              - paragraph: Fast market screening and visualization
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "Bookmap":
+                                  - /url: https://bookmap.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Liquidity analysis
+                            - cell:
+                              - paragraph: Limited
+                            - cell:
+                              - paragraph: Order book heatmaps
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "Koyfin":
+                                  - /url: https://www.koyfin.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Fundamental and macro analysis
+                            - cell:
+                              - paragraph: "Yes"
+                            - cell:
+                              - paragraph: Financial data and cross-asset research
+                          - row:
+                            - cell:
+                              - paragraph:
+                                - link "NinjaTrader":
+                                  - /url: https://ninjatrader.com/?utm_source=chatgpt.com
+                            - cell:
+                              - paragraph: Futures trading
+                            - cell:
+                              - paragraph: Limited
+                            - cell:
+                              - paragraph: Professional execution and strategy automation
+                      - paragraph:
+                        - text: These selections reflect recent platform comparisons and their respective strengths rather than a universal performance ranking.
+                        - button "finder.com +4":
+                          - generic:
+                            - generic: finder.com
+                            - generic: "+4"
+                      - heading [level=2]:
+                        - strong: Best free TradingView alternatives
+                      - heading [level=3]:
+                        - strong: 1. Vela by LuxAlgo — Best for replacing TradingView
+                      - list:
+                        - listitem:
+                          - paragraph: Up to 16 charts per tab for free.
+                        - listitem:
+                          - paragraph: Unlimited chart tools and indicators, subject to fair use.
+                        - listitem:
+                          - paragraph: Pine Script v5/v6 support.
+                        - listitem:
+                          - paragraph: Order flow, bar replay and paper trading.
+                        - listitem:
+                          - paragraph: Integrated AI coding assistant.
+                      - paragraph:
+                        - strong: "Limitation:"
+                        - text: Some advanced features require subscriptions, and Pine compatibility is not necessarily complete.
+                        - button "LuxAlgo +1":
+                          - generic:
+                            - generic: LuxAlgo
+                            - generic: "+1"
+                      - heading [level=3]:
+                        - strong: "2."
+                        - link:
+                          - /url: https://openmarket.xyz/?utm_source=chatgpt.com
+                          - strong: OpenMarket
+                        - strong: — Best for order flow and multi-chart trading
+                      - list:
+                        - listitem:
+                          - paragraph: Up to 16 charts per layout.
+                        - listitem:
+                          - paragraph: 200 free price alerts.
+                        - listitem:
+                          - paragraph: Order book heatmaps and footprint charts.
+                        - listitem:
+                          - paragraph: AI agent integration.
+                        - listitem:
+                          - paragraph: Cryptocurrency and traditional market coverage.
+                      - paragraph:
+                        - strong: "Limitation:"
+                        - text: Uses its own scripting language rather than native Pine Script.
+                        - button "The Complete Trader's Edge +1":
+                          - generic:
+                            - generic: The Complete Trader's Edge
+                            - generic: "+1"
+                      - heading [level=3]:
+                        - strong: "3."
+                        - link:
+                          - /url: https://gocharting.com/?utm_source=chatgpt.com
+                          - strong: GoCharting
+                        - strong: — Best for professional order flow
+                      - list:
+                        - listitem:
+                          - paragraph: Footprint charts.
+                        - listitem:
+                          - paragraph: Volume profiles.
+                        - listitem:
+                          - paragraph: Market depth analysis.
+                        - listitem:
+                          - paragraph: Custom indicators through Lipi Script.
+                        - listitem:
+                          - paragraph: Multiple asset classes.
+                      - paragraph:
+                        - strong: "Limitation:"
+                        - text: Advanced order-flow features and certain market data require payment.
+                        - button "Pineify Blog +1":
+                          - generic:
+                            - generic: Pineify Blog
+                            - generic: "+1"
+                      - heading [level=3]:
+                        - strong: "4."
+                        - link:
+                          - /url: https://www.prorealtime.com/?utm_source=chatgpt.com
+                          - strong: ProRealTime
+                        - strong: — Best for traditional markets
+                      - list:
+                        - listitem:
+                          - paragraph: Professional technical analysis.
+                        - listitem:
+                          - paragraph: Custom indicators.
+                        - listitem:
+                          - paragraph: Strategy development and backtesting.
+                        - listitem:
+                          - paragraph: Stocks, indices, forex and futures.
+                      - paragraph:
+                        - strong: "Limitation:"
+                        - text: Real-time market data and advanced services may require subscriptions.
+                      - heading [level=3]:
+                        - strong: "5."
+                        - link:
+                          - /url: https://chats.polyease.app/?utm_source=chatgpt.com
+                          - strong: PolyEase Charts (CHATS)
+                        - strong: — Emerging alternative for cryptocurrency traders
+                      - list:
+                        - listitem:
+                          - paragraph: Pine v5/v6 indicator and strategy support.
+                        - listitem:
+                          - paragraph: TradingView watchlist migration.
+                        - listitem:
+                          - paragraph: Chart-based cryptocurrency research.
+                      - paragraph:
+                        - strong: "Limitation:"
+                        - text: Less established, with limited independent reviews and comparative benchmarks. Its Pine functionality is documented publicly, but I cannot yet independently establish feature parity with TradingView.
+                        - button "PolyEase Charts +1":
+                          - generic:
+                            - generic: PolyEase Charts
+                            - generic: "+1"
+                      - heading [level=2]:
+                        - strong: Which platform should you choose?
+                      - table:
+                        - rowgroup:
+                          - row:
+                            - columnheader "Your priority":
+                              - paragraph: Your priority
+                            - columnheader "My recommendation":
+                              - paragraph: My recommendation
+                          - row:
+                            - cell:
+                              - paragraph: Replacing TradingView without paying
+                            - cell:
+                              - paragraph:
+                                - strong: Vela
+                          - row:
+                            - cell:
+                              - paragraph: Running existing Pine scripts
+                            - cell:
+                              - paragraph:
+                                - strong: Vela
+                          - row:
+                            - cell:
+                              - paragraph: Automated technical analysis
+                            - cell:
+                              - paragraph:
+                                - strong: TrendSpider
+                          - row:
+                            - cell:
+                              - paragraph: Cryptocurrency charting and order flow
+                            - cell:
+                              - paragraph:
+                                - strong: OpenMarket / GoCharting
+                          - row:
+                            - cell:
+                              - paragraph: Cryptocurrency trading and Pine strategies
+                            - cell:
+                              - paragraph:
+                                - strong: CHATS / Vela
+                          - row:
+                            - cell:
+                              - paragraph: Stock and options trading
+                            - cell:
+                              - paragraph:
+                                - strong: thinkorswim
+                          - row:
+                            - cell:
+                              - paragraph: Forex automated trading
+                            - cell:
+                              - paragraph:
+                                - strong: MetaTrader 5
+                          - row:
+                            - cell:
+                              - paragraph: Professional futures trading
+                            - cell:
+                              - paragraph:
+                                - strong: NinjaTrader
+                          - row:
+                            - cell:
+                              - paragraph: Order book and liquidity analysis
+                            - cell:
+                              - paragraph:
+                                - strong: Bookmap
+                          - row:
+                            - cell:
+                              - paragraph: Fundamental investment research
+                            - cell:
+                              - paragraph:
+                                - strong: Koyfin
+                      - heading [level=2]:
+                        - strong: My overall recommendation
+                      - paragraph: "For someone specifically looking to leave TradingView, my shortlist would be:"
+                      - list:
+                        - listitem:
+                          - paragraph:
+                            - strong: Vela
+                            - text: — strongest feature-based free replacement.
+                        - listitem:
+                          - paragraph:
+                            - strong: OpenMarket
+                            - text: — excellent free multi-chart and order-flow offering.
+                        - listitem:
+                          - paragraph:
+                            - strong: TrendSpider
+                            - text: — strongest choice for automated technical analysis.
+                        - listitem:
+                          - paragraph:
+                            - strong: GoCharting
+                            - text: — particularly attractive for active traders.
+                        - listitem:
+                          - paragraph:
+                            - strong: ProRealTime
+                            - text: — established alternative for traditional financial markets.
+                      - paragraph:
+                        - strong: TradingView still has a significant advantage
+                        - text: in market coverage, community indicators, publishing, and the maturity of its scripting ecosystem. However, the newer alternatives are becoming increasingly competitive, particularly for traders who previously paid for multiple charts, custom indicators and alerts.
+                      - paragraph: This assessment is based on publicly available documentation and recent comparisons, rather than hands-on performance testing of every platform.
+                - generic:

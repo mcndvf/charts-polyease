@@ -61,12 +61,23 @@ links={
  'pine-script/':[('/en/help/#q5','Pine lab help'),('/tradingview-migration/','Migration walkthrough')],
  'features/':[('/en/learn/multi-chart-layout/','Multi-chart guide'),('/en/learn/wallet-trade-markers/','Wallet fill guide'),('/en/help/#q4','Telegram alerts setup'),('/en/','Browse asset research')]
 }
+# One reviewed fact source for the public feature and comparison pages.
+product_facts=json.loads((P.parent/'tools/reference/product-facts.json').read_text())
+def facts_table():
+ rows=''.join('<tr><th scope="row">'+esc(k)+'</th><td>'+esc(value)+'</td><td>'+esc(limit)+' <a href="'+esc(url)+'">'+esc(label)+'</a></td></tr>' for k,value,limit,url,label in product_facts['rows'])
+ return '<section id="product-facts"><h2>Product facts, access and limits</h2><p>Reviewed '+esc(product_facts['reviewed'])+'. Values describe the reviewed product configuration, not a guarantee of all provider availability.</p><div class="facts-scroll"><table class="facts-table"><thead><tr><th scope="col">Capability</th><th scope="col">CHATS</th><th scope="col">Conditions and how to verify</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>'
+def tradingview_table():
+ return '<section><h2>At-a-glance free charting comparison</h2><div class="facts-scroll"><table class="facts-table"><thead><tr><th scope="col">Feature</th><th scope="col">PolyEase Charts (CHATS)</th><th scope="col">TradingView</th></tr></thead><tbody><tr><th scope="row">Free chart subscription</th><td>US$'+str(product_facts['guestChartSubscriptionUsd'])+'</td><td>Basic plan is free</td></tr><tr><th scope="row">Charts per tab/workspace</th><td>Up to '+str(product_facts['maxChartPanes'])+' guest panes</td><td>Basic 1, Essential 2, Plus 4, Premium 8, Ultimate 16 (official plan comparison, reviewed Nov 28, 2026)</td></tr><tr><th scope="row">Script portability</th><td>Supported Pine-compatible scripts; validate output</td><td>Native Pine Script ecosystem</td></tr><tr><th scope="row">Market coverage</th><td>Supported Hyperliquid and external provider markets; bounded</td><td>Broader exchange and market coverage</td></tr><tr><th scope="row">Wallet and trading</th><td>Supported Hyperliquid positions, fills and chart-based orders; fees apply</td><td>Check official broker/data coverage for the intended market</td></tr></tbody></table></div><p>See <a href="/features/#product-facts">CHATS product facts and limitations</a> and <a href="https://www.tradingview.com/pricing/">TradingView official plan comparison</a>. This is a first-party feature comparison, not an independent benchmark or rating.</p></section>'
 def render(slug,v):
  title,desc,target,sections=v;u=O+'/'+slug
  ld={'@context':'https://schema.org','@type':'WebPage','name':title,'description':desc,'url':u,'inLanguage':'en','isPartOf':{'@type':'WebSite','name':'PolyEase Charts','alternateName':'CHATS','url':O+'/'}}
  if slug=='features/':
   ld={'@context':'https://schema.org','@graph':[ld,{'@type':'SoftwareApplication','name':'PolyEase Charts','alternateName':'CHATS','url':O+'/','applicationCategory':'FinanceApplication','operatingSystem':'Web browser','description':desc,'offers':{'@type':'Offer','price':'0','priceCurrency':'USD','description':'Guest charting access; exchange and provider fees are separate.'}}]}
  body=''.join('<section><h2>'+esc(h)+'</h2><p>'+esc(p)+'</p></section>' for h,p in [*sections,*extra.get(slug,[])])
+ if slug=='features/':
+  body=facts_table()+body
+ if slug=='compare/tradingview/':
+  body=tradingview_table()+body
  if slug=='compare/tradingview/':
   body+='<p>Source: <a href="https://www.tradingview.com/pricing/">TradingView official plan comparison</a>, reviewed November 28, 2026. Plan limits may change.</p>'
  if slug in ('tradingview-alternative/','compare/tradingview/'):
@@ -81,6 +92,8 @@ def render(slug,v):
   body+='<p><a href="/?coin=ETH&amp;period=1h&amp;app-lang=en">ETH chart</a> · <a href="/?coin=xyz%3AGOLD&amp;period=1h&amp;app-lang=en">GOLD chart (subject to market availability)</a></p>'
  if slug=='tradingview-migration/':
   body+='<p><a href="/en/help/#q7">Migration guide</a> · <a href="/migrate/example.json" download>Example import file</a></p>'
+ if slug in ('tradingview-alternative/','hyperliquid-charts/','pine-script/','tradingview-migration/'):
+  body+='<section><h2>Access, costs and limitations</h2><p>See the <a href="/features/#product-facts">reviewed product facts</a> for chart limits, supported indicator and alert quotas, wallet eligibility, trading fees and data rights. Choose a workflow that matches your markets rather than assuming full TradingView parity.</p></section>'
  if slug in links:
   body+='<section><h2>Continue with a specific workflow</h2><ul>'+''.join('<li><a href="'+esc(u)+'">'+esc(t)+'</a></li>' for u,t in links[slug])+'</ul></section>'
  related=''.join('<li><a href="/'+esc(k)+'">'+esc(w[0])+'</a></li>' for k,w in pages.items() if k!=slug)

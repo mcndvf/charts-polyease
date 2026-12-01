@@ -1,0 +1,91 @@
+{
+  "reviewed": "2026-12-01",
+  "sourceBaseline": "e12316bbc95274efe217650bd24498c7606e4392",
+  "guestChartSubscriptionUsd": 0,
+  "maxChartPanes": 16,
+  "chartIndicatorNames": 505,
+  "chartDistinctIndicatorKinds": 504,
+  "mcpDistinctIndicators": 503,
+  "maxSavedScannerRules": 20,
+  "maxMarketsPerRule": 4,
+  "configuredBuilderFeeTenthsOfBp": 10,
+  "rows": [
+    [
+      "Guest chart subscription",
+      "US$0; no wallet required to view guest charts",
+      "Exchange fees, optional external provider costs and trading costs remain separate.",
+      "/?app-lang=en",
+      "Open charts"
+    ],
+    [
+      "Workspace",
+      "1–16 chart panes; independent markets and intervals; optional link groups",
+      "Available markets and data depend on providers. Layout capacity is not a performance benchmark.",
+      "/?preset=16-charts&app-lang=en",
+      "Try 16 charts"
+    ],
+    [
+      "Indicators",
+      "504 distinct chart indicator kinds (505 names, including MA/SMA aliases) in the reviewed source; configurable parameters",
+      "503 distinct algorithms in the public MCP have supported numeric output. Not all visual chart overlays are MCP calculations.",
+      "/mcp-guide/",
+      "Indicator access"
+    ],
+    [
+      "Pine Script",
+      "Supported indicators, strategies, legacy import and compatible v5/v6 scripts",
+      "Not the complete TradingView runtime; unsupported syntax, library or data can prevent parity.",
+      "/pine/?app-lang=en",
+      "Open Pine lab"
+    ],
+    [
+      "Background scanner alerts",
+      "Up to 20 saved rules per owner; up to 4 distinct markets per rule; supported price and indicator conditions; Telegram",
+      "Requires eligible account setup and explicit activation. These are rule-storage and market limits, not a delivery SLA or unlimited alerts.",
+      "/v3/?app-lang=en#market=BTC&period=1h&template=price",
+      "Open alert setup"
+    ],
+    [
+      "Markets",
+      "Supported Hyperliquid spot, perpetuals and HIP-3; supported external provider markets",
+      "Provider availability and rights vary. Stock, metal and FX perpetuals are contracts, not ownership of underlying assets.",
+      "/data/",
+      "Data sources"
+    ],
+    [
+      "Wallet analysis",
+      "Supported connected wallets, main and subaccount workflows, positions and retrieved historical fills on charts",
+      "Wallet verification and exchange availability apply; incomplete history must not be read as zero activity.",
+      "/?app-lang=en#wallet-analysis",
+      "Wallet analysis"
+    ],
+    [
+      "Order controls",
+      "Supported chart-based order, reduce-only close and take-profit/stop-loss workflows; wallet confirmation",
+      "Market/venue eligibility and order limits apply; no transaction is submitted merely by opening a chart.",
+      "/hyperliquid-charts/",
+      "Hyperliquid workflow"
+    ],
+    [
+      "Trading costs",
+      "Configured builder fee: 0.01% when an eligible order includes it; venue fees separate",
+      "The configured rate is not a guarantee for every order. Check the wallet authorization and order details; provider and exchange costs may change.",
+      "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees",
+      "Venue fee schedule"
+    ],
+    [
+      "Mobile",
+      "Browser/PWA access to supported charting and account workflows",
+      "Desktop layouts and mobile ergonomics differ; test the intended workflow on your device.",
+      "/en/help/",
+      "Help center"
+    ],
+    [
+      "AI research",
+      "Public read-only MCP with product guides, routing, indicators, screening, asset research and direct-provider request planning",
+      "Caller executes exchange requests under its own rights and quotas; no private wallet access, live quote relay or trading through MCP.",
+      "/mcp-guide/",
+      "MCP guide"
+    ]
+  ]
+}

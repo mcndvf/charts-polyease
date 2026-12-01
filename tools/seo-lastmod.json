@@ -1,7 +1,7 @@
 {
   "/compare/tradingview/": {
     "date": "2026-12-01",
-    "sha256": "614d09beafa27b7557ccb4e2592e6dd5f54a8b16815ab1873eddf9701d87ce46"
+    "sha256": "f67f0cd0b7554a7ea3be9fefb81e860354549722043061f2cc7edc2e41381e5f"
   },
   "/en/": {
     "date": "2026-12-01",
@@ -59,25 +59,33 @@
     "date": "2026-12-01",
     "sha256": "eee50e09f0b77629521d6fa5f90028260cc66272ea70e069955e800018d8aa74"
   },
+  "/en/help/": {
+    "date": "2026-12-01",
+    "sha256": "baee5c9234cd9a6808afd7382851464576fbbfe3202d730c65245ee86bb8aff2"
+  },
   "/features/": {
     "date": "2026-12-01",
-    "sha256": "998440d91f07e042166d9b8f5f99e8a697248f23b9a04735a800fd58d9eb21a0"
+    "sha256": "5d34b6cd5a626e3462d06e52243e0cb42a95147a179c80f1ee098eda20be8e73"
   },
   "/hyperliquid-charts/": {
     "date": "2026-12-01",
-    "sha256": "82d290683213e70703c2a13eedf75daecc93e28a9875ca02095188e938dea063"
+    "sha256": "df5811e0288b51d51c325f6ae36e7491823f20d680000a8911132cc6840d8549"
+  },
+  "/mcp-guide/": {
+    "date": "2026-12-01",
+    "sha256": "ba0ea9bc36f1f6b8028b96b53c09cd2d7bfa4013f2fa9398409d7ecf0b3617ca"
   },
   "/pine-script/": {
     "date": "2026-12-01",
-    "sha256": "451058f8a9e5fe7ad87e19494b6e1d2c2e5d9a2cd231e2ac26961778b8ea4df3"
+    "sha256": "1af8c2fb0f42961c555aff3ad1f4ebce76e775b2c43b81ae2d06dec938f34300"
   },
   "/tradingview-alternative/": {
     "date": "2026-12-01",
-    "sha256": "2f6c4bee8cc4bae4a71c1c60460005e2a00324ab0222ba6bd3013f1b6345c75e"
+    "sha256": "848c97442aa7e4eecd1bfd52d8b22b68082643179f5edcb939d74387ed10d42c"
   },
   "/tradingview-migration/": {
     "date": "2026-12-01",
-    "sha256": "b2da9bb3357fee62f0e482e7a22783130c6966f4e130edc8320bd92ab527f130"
+    "sha256": "0ce7a4466aefb373a456f380e53fe91c67f80432df2d16000c17b3d8a56ff366"
   },
   "/zh-Hans/": {
     "date": "2026-12-01",

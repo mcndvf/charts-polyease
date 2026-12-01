@@ -1,0 +1,75 @@
+                          - 'heading "Claude responded: There''s no single best replacement." [level=3]'
+                          - generic:
+                            - generic:
+                              - group:
+                                - generic: Searched the web
+                                - button "Searched the web":
+                                  - generic [aria-hidden]:
+                                    - generic [aria-hidden]: 
+                              - status: Searched the web
+                            - generic:
+                              - paragraph:
+                                - text: "There’s no single best replacement. It depends on what you use TradingView for. Even many comparison sites say TradingView remains excellent for fast, flexible charting, a large indicator ecosystem, and alerts and sharing, and is hard to beat for chart-led work. Here are the strongest options by use case:"
+                                - link "fitgap":
+                                  - /url: https://us.fitgap.com/products/022385/tradingview/alternatives
+                                  - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Automated technical analysis: TrendSpider."
+                                - text: "TrendSpider is among the strongest platforms for automatic trendline detection, pattern recognition, and multi-timeframe analysis. It also offers no-code backtesting and an AI trading assistant called Sidekick. The tradeoff is cost: one comparison lists TrendSpider at $39, $79 and $179 per month, compared with TradingView’s free, $14.95, $29.95 and $59.95 tiers."
+                                - link "tradingview alternatives 2026 8 platforms compared for charting stock screening and algorithmic trading +2":
+                                  - /url: https://tradebrains.in/features/tradingview-alternatives-2026-8-platforms-compared-for-charting-stock-screening-and-algorithmic-trading/
+                                  - generic:
+                                    - generic: tradingview alternatives 2026 8 platforms compared for charting stock screening and algorithmic trading
+                                    - generic:
+                                      - text: "+2"
+                                      - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Options trading: thinkorswim."
+                                - text: In head-to-head comparisons, TradingView wins on accessibility and modern design, but thinkorswim wins on options depth. Reviewers describe the edge as TradingView for visual quality and indicator variety, and thinkorswim for raw depth and institutional-grade studies. thinkorswim is free but requires a Schwab account, which generally means you need to live in the US. If you’re in Canada, check eligibility first. Interactive Brokers’ platforms are the usual pick for options depth outside the US.
+                                - generic:
+                                  - link "chartinglens":
+                                    - /url: https://chartinglens.com/blog/tradingview-vs-thinkorswim-vs-finviz
+                                    - generic [aria-hidden]: 
+                                  - link "tradealgo":
+                                    - /url: https://www.tradealgo.com/trading-guides/comparisons/thinkorswim-vs-tradingview
+                                    - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Stock screening: Finviz."
+                                - text: TradingView’s charting is much better, but Finviz has the better stock screener. It offers strong screening and heat maps at a low price, but its charts are basic.
+                                - generic:
+                                  - link "chartinglens":
+                                    - /url: https://chartinglens.com/blog/tradingview-vs-thinkorswim-vs-finviz
+                                    - generic [aria-hidden]: 
+                                  - link "mammothtimes":
+                                    - /url: https://business.mammothtimes.com/mammothtimes/article/businesnewswire-2026-1-29-best-tradingview-alternative-in-2026-honest-review-and-comparison
+                                    - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Fundamentals and macro research: Koyfin."
+                                - text: G2 users rate Koyfin as the best overall TradingView alternative. It suits investors who care more about financial statements, valuation and macro data than about intraday charts.
+                                - link "g2":
+                                  - /url: https://www.g2.com/products/tradingview/competitors/alternatives/mid-market
+                                  - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Forex and futures execution: MetaTrader 4/5, cTrader, NinjaTrader."
+                                - text: These are full trading platforms connected to brokers, not just charting tools. MetaTrader uses the MQL4/MQL5 languages, which have a steep learning curve but are well suited to forex automation and broker integration.
+                                - link "bizzbuzz":
+                                  - /url: https://www.bizzbuzz.news/crypto/best-tradingview-alternatives-in-2026-expert-comparison-and-honest-assessment-1380895
+                                  - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Scripting beyond Pine Script: TakeProfit."
+                                - text: TakeProfit pairs customizable workspaces with Indie, a Python-style scripting language. Be aware that many
+                                - generic: “best TradingView alternative” articles that rank TakeProfit first look like sponsored content, so try it yourself before trusting the rankings.
+                                - link "tradebrains":
+                                  - /url: https://tradebrains.in/features/tradingview-alternatives-2026-8-platforms-compared-for-charting-stock-screening-and-algorithmic-trading/
+                                  - generic [aria-hidden]: 
+                              - paragraph:
+                                - strong: "Free options:"
+                                - text: GoCharting has a permanent free basic plan, and Investing.com is ranked the top free alternative by AlternativeTo users. Your broker’s own platform is also worth checking, since it’s often free with your account.
+                                - generic:
+                                  - link "guru99":
+                                    - /url: https://www.guru99.com/tradingview-alternatives.html
+                                    - generic [aria-hidden]: 
+                                  - link "alternativeto":
+                                    - /url: https://alternativeto.net/software/tradingview/?license=free&p=13
+                                    - generic [aria-hidden]: 
+                              - paragraph: "As a rough guide: for automation, choose TrendSpider; for options, thinkorswim or IBKR; for screening, Finviz; for fundamentals, Koyfin; for forex bots, MetaTrader. If you tell me what you trade and what’s bothering you about TradingView (price, data, scripting, screeners), I can narrow it down."

@@ -1,0 +1,82 @@
+                - heading "Gemini said" [level=6]
+              - generic:
+                - paragraph: The best alternative to TradingView depends heavily on what asset classes you trade (stocks, options, futures, forex, or crypto) and whether you prioritize automated technical analysis, fundamental data, or free brokerage-integrated charting.
+                - heading "1. Best Overall Free & Brokerage-Integrated Platforms" [level=3]
+                - paragraph: "If you want professional-grade charting without paying a monthly software subscription, several brokers offer top-tier platforms for free with an account:"
+                - list:
+                  - listitem:
+                    - paragraph:
+                      - text: "thinkorswim (by Charles Schwab): Widely considered the strongest free alternative for US stock, options, and futures traders. It features 400+ technical studies, deep options chain analytics, paper trading (\"OnDemand\" historical replay), and its own scripting language ("
+                      - generic: thinkScript
+                      - text: ).
+                      - generic: "(Note: Primarily geared toward US residents; non-US availability is limited.)"
+                  - listitem:
+                    - paragraph: "Interactive Brokers (IBKR): Ideal for global traders who want institutional-grade execution across 150+ international markets (including Canadian/TSX, US, European, and Asian exchanges). While IBKR actually integrates TradingView charts directly into its web and desktop apps, its native Trader Workstation (TWS) and IBKR Desktop offer advanced custom scanning, options analytics, and direct market access."
+                  - listitem:
+                    - paragraph: "Webull: A great option for retail traders who want a clean, modern interface similar to TradingView. Available across desktop, web, and mobile (including in Canada, the US, UK, and Australia), it offers strong technical indicators, multi-chart layouts, and paper trading with zero platform fees."
+                - heading "2. Best for Automated Technical Analysis & Backtesting" [level=3]
+                - list:
+                  - listitem:
+                    - paragraph: "TrendSpider: Built for rule-based and active technical traders who want to automate their chart work. TrendSpider automatically detects trendlines, Fibonacci levels, and candlestick patterns across multiple timeframes. It also includes a plain-English, no-code strategy backtester and automated trading bots."
+                    - list:
+                      - listitem:
+                        - paragraph:
+                          - generic: "Drawback:"
+                          - text: No free plan (paid tiers start around $50–$80/month depending on billing cycles) and primarily covers US-listed assets.
+                - heading "3. Best for Fundamental Research & Macro Data" [level=3]
+                - list:
+                  - listitem:
+                    - paragraph: "Koyfin: While TradingView excels at pure price action, Koyfin acts more like an affordable Bloomberg Terminal alternative. It combines clean technical charting with deep company fundamentals, Wall Street analyst estimates, earnings transcripts, macro dashboards, and ETF holdings."
+                    - list:
+                      - listitem:
+                        - paragraph: "Pricing: Offers a capable free tier, with paid plans starting around $39/month."
+                - heading "4. Best Asset-Specific Alternatives" [level=3]
+                - list:
+                  - listitem:
+                    - paragraph: "Futures & Order Flow — NinjaTrader or GoCharting:"
+                    - list:
+                      - listitem:
+                        - paragraph: NinjaTrader is the industry standard for active futures day traders, offering advanced order flow, volume profile, and market depth (DOM) tools. Charting and simulation are free, though live trading and real-time data require a funded account or paid license.
+                      - listitem:
+                        - paragraph: GoCharting is a web-based platform very similar in UI to TradingView, but with built-in order flow and footprint charts that TradingView lacks. Its free plan includes unlimited built-in indicators.
+                  - listitem:
+                    - paragraph: "Forex & CFDs — MetaTrader 5 (MT5) or cTrader:"
+                    - list:
+                      - listitem:
+                        - paragraph: MT5 remains the go-to free platform for forex and CFD traders, especially those running automated trading robots (Expert Advisors via MQL5).
+                      - listitem:
+                        - paragraph: cTrader offers a much more modern interface and superior built-in depth-of-market tools compared to MetaTrader, making it popular among discretionary forex traders.
+                  - listitem:
+                    - paragraph: "Pure Stock Screening & Classic Charting — Finviz & StockCharts:"
+                    - list:
+                      - listitem:
+                        - paragraph: Finviz (Elite) is unmatched for rapid visual stock screening and heatmaps before you dive into deep charting.
+                      - listitem:
+                        - paragraph: StockCharts.com is a browser-based classic favored by swing traders who rely on Point & Figure charts, Renko charts, and proprietary market breadth indicators.
+                - heading "Summary Recommendation" [level=3]
+                - list:
+                  - listitem:
+                    - paragraph:
+                      - text: Want a free TradingView-style UI? Try
+                      - generic: Webull
+                      - text: or
+                      - generic: GoCharting
+                      - text: .
+                  - listitem:
+                    - paragraph:
+                      - text: Want AI pattern detection and no-code backtesting? Go with
+                      - generic: TrendSpider
+                      - text: .
+                  - listitem:
+                    - paragraph:
+                      - text: Want deep fundamentals alongside charts? Choose
+                      - generic: Koyfin
+                      - text: .
+                  - listitem:
+                    - paragraph:
+                      - text: Trade futures or order flow? Look at
+                      - generic: NinjaTrader
+                      - text: .
+                  - listitem:
+                    - paragraph: Trade global stocks with low commissions? Open an Interactive Brokers account.
+        - generic:
