@@ -36,20 +36,20 @@ export function mountAccountHub(deps){
  const nav=h('div',{class:'hub-tabs'},h('div',{class:'hub-toolbar'},h('strong',{},t('交易')),h('div',{class:'hub-window-controls'},order,collapse,maximize,close)),tabList)
  const mobile=()=>document.body.classList.contains('mobile-workspace')
  let drag=null,preferredHeight=320
- const size=height=>{const parent=dialog.parentElement?.clientHeight??innerHeight;preferredHeight=Math.max(144,Math.min(height,Math.max(144,parent-190)));dialog.style.setProperty('--hub-height',preferredHeight+'px')}
+ const size=height=>{const parent=dialog.parentElement?.clientHeight??innerHeight;preferredHeight=Math.max(144,Math.min(height,Math.max(144,parent-150)));dialog.style.setProperty('--hub-height',preferredHeight+'px');resize.setAttribute('aria-valuenow',String(Math.round(preferredHeight)));resize.setAttribute('aria-valuemin','144');resize.setAttribute('aria-valuemax',String(Math.max(144,parent-150)))}
  resize.onpointerdown=e=>{if(e.button!==0||mobile()||dialog.classList.contains('hub-maximized'))return;drag={y:e.clientY,height:dialog.clientHeight,id:e.pointerId};resize.setPointerCapture(e.pointerId);e.preventDefault()}
  resize.onpointermove=e=>{if(drag?.id===e.pointerId)size(drag.height+drag.y-e.clientY)}
  resize.onpointerup=resize.onpointercancel=()=>{drag=null}
  resize.onkeydown=e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();size(dialog.clientHeight+(e.key==='ArrowUp'?32:-32))}
  const syncControls=()=>{const collapsed=dialog.classList.contains('hub-collapsed'),max=dialog.classList.contains('hub-maximized');setActionIcon(collapse,collapsed?'expand':'collapse');collapse.setAttribute('aria-label',t(collapsed?'展开':'收起'));collapse.title=t(collapsed?'展开':'收起');setActionIcon(maximize,max?'restore':'fullscreen');maximize.title=t(max?'恢复':'最大化');maximize.setAttribute('aria-label',maximize.title);for(const id of ['account-hub-open','mobile-hub'])document.getElementById(id)?.setAttribute('aria-expanded',String(dialog.open))}
- const show=()=>{if(document.getElementById('view-chart')?.hidden)document.getElementById('tab-chart')?.click();if(!dialog.open)dialog.show();dialog.classList.remove('hub-collapsed');syncControls()}
+ const show=()=>{if(document.getElementById('view-chart')?.hidden)document.getElementById('tab-chart')?.click();if(!dialog.open){dialog.show();if(!mobile())size(preferredHeight)}dialog.classList.remove('hub-collapsed');syncControls()}
  dialog.append(resize,nav,body)
  dialog.addEventListener('close',()=>{orderView=null;managedPosition=null;dialog.classList.remove('hub-maximized','hub-collapsed');syncControls()})
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.querySelector('dialog[open]')){e.preventDefault();dialog.close()}})
  const chartView=document.getElementById('view-chart'),dock=document.getElementById('mobile-dock')
  if(chartView&&dock)chartView.insertBefore(dialog,dock);else document.body.append(dialog)
  syncControls()
- let pendingRender=false,previewExpanded=false;const venueExpanded=new Set()
+ let pendingRender=false,previewExpanded=false;const venueExpanded=new Set();const accountExpansion=new Map();let accountSelection="",accountScope=""
  dialog.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&dialog.open&&!(document.activeElement&&dialog.contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))){pendingRender=false;render()}},0))
 
  function trades(){const f=fillFeed.all?.()??[];return buildTrades(f,{funding:accountFeed.funding(),fundingFrom:accountFeed.fundingFrom(),fundingTo:accountFeed.fundingTo?.()}).trades.sort((a,b)=>(b.closedAt??Infinity)-(a.closedAt??Infinity)||b.openedAt-a.openedAt)}
@@ -134,6 +134,7 @@ export function mountAccountHub(deps){
   const sum=accountFeed.summary(),list=accountFeed.accounts()
   const out=[statusLine()]
   if(!accountFeed.active)return [...out,previewBox(),h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包')))]
+  out[0].append(' · '+t('账户')+': '+t('全部')+' ('+list.length+')')
   const status=accountFeed.status(),scopeReady=!status.discoveryPending&&!status.catalogError
   const display=accountDisplaySnapshot(list,status),{balances,pnl,equity}=display
   const pm=summarizePositionMetrics(list,scopeReady&&!status.positionErrors&&status.positionReady===status.accounts)
@@ -150,20 +151,37 @@ export function mountAccountHub(deps){
   out.push(h('div',{class:'hub-overview-summary'},h('span',{class:'hub-hold-balance',title:accountDisplayMoney(balances.hold,{full:true})},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
   out.push(h('p',{class:'hub-note hub-balance-time'},(!scopeReady?t('正在汇总全部账户余额'):balanceTime(balances.at))+balanceStale(balances.at)))
-  for(const a of list){
+  // Only the presentation is filtered; the summary above always covers all accounts.
+  const scope=String(accountFeed.master??'')+'|'+String(!!previewState())
+  if(accountScope!==scope){accountScope=scope;accountSelection='';accountExpansion.clear()}
+  if(accountSelection&&!list.some(a=>a.address===accountSelection))accountSelection=''
+  const picker=h('select',{class:'hub-account-select','aria-label':t('账户'),onchange:e=>{accountSelection=e.target.value;if(accountSelection)accountExpansion.set(accountSelection,true);render();body.scrollTop=0;body.querySelector('.hub-account-toggle')?.focus()}},
+   h('option',{value:'',selected:!accountSelection},t('全部')+' · '+list.length),
+   ...list.map(a=>h('option',{value:a.address,selected:accountSelection===a.address},acct(t,a))))
+  out.push(h('div',{class:'hub-account-picker'},h('strong',{},t('账户')+' ('+list.length+')'),picker))
+  for(const a of list.filter(a=>!accountSelection||a.address===accountSelection)){
    const balance=accountBalance(a),label=t(separateCollateral(a)?'现货 USDC 余额':'USDC 总余额')
-   const card=h('section',{class:'hub-account'},h('h3',{},acct(t,a)+(a.error?' ⚠':'')+' · '+modeLabel(a)),
+   const isOpen=accountExpansion.get(a.address)??(!!accountSelection||list.length===1||list.length<=2&&a.positions.length>0)
+   const accountPnl=a.positionAt&&!a.positionError&&a.positions.every(p=>Number.isFinite(p.unrealizedPnl))?a.positions.reduce((v,p)=>v+p.unrealizedPnl,0):null
+   const count=a.positionAt&&!a.positionError?String(a.positions.length):a.positions.length?String(a.positions.length):'—'
+   const accountMetric=(name,value,klass='')=>h('span',{class:'hub-account-metric'},h('small',{},name),h('strong',{class:klass},value))
+   const contentId='hub-account-detail-'+a.address
+   const toggle=h('button',{type:'button',class:'hub-account-toggle','aria-expanded':String(isOpen),'aria-controls':contentId,onclick:e=>{const next=e.currentTarget.getAttribute('aria-expanded')!=='true';accountExpansion.set(a.address,next);e.currentTarget.setAttribute('aria-expanded',String(next));document.getElementById(contentId).hidden=!next}},
+    h('span',{class:'hub-account-identity'},h('span',{class:'hub-account-chevron','aria-hidden':'true'}),h('span',{class:'hub-account-name'},h('strong',{},acct(t,a)+(a.error?' ⚠':'')),h('small',{},modeLabel(a)))),
+    h('span',{class:'hub-account-metrics'},accountMetric(label,balanceNumber(balance.total)),accountMetric(availableLabel,balanceNumber(balance.available)),accountMetric(t('未实现盈亏'),accountDisplayMoney(accountPnl,{signed:true}),cls(accountPnl)),accountMetric(t('持仓数'),count)))
+   const card=h('section',{class:'hub-account hub-account-group','data-account':a.address},h('h3',{class:'hub-account-heading'},toggle))
+   const detail=h('div',{class:'hub-account-detail',id:contentId,hidden:!isOpen},
     h('p',{class:'hub-account-balance'},h('strong',{title:accountDisplayMoney(balance.total,{full:true})},label+' '+balanceNumber(balance.total)),' · ',h('span',{class:'hub-available-balance',title:accountDisplayMoney(balance.available,{full:true})},availableLabel+' '+balanceNumber(balance.available)),' · ',h('span',{class:'hub-hold-balance',title:accountDisplayMoney(balance.hold,{full:true})},holdLabel+' '+balanceNumber(balance.hold))),
     h('p',{class:'hub-note hub-balance-time'},balanceTime(balance.at)+balanceStale(balance.at)),
     separateCollateral(a)?h('p',{class:'hub-note'},perpLabel+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)):null,
     a.spot.some(b=>b.coin!=='USDC')?h('p',{class:'hub-note'},t(sharedCollateral(a)?'其他账户资产':'其他现货资产')+' '+a.spot.filter(b=>b.coin!=='USDC').flatMap((b,i)=>[i?', ':'',iconLabel({coin:b.coin,source:'spot',ticker:b.coin,tokenIndex:b.tokenIndex},b.coin+' '+n(b.total,4),16)])):null)
    if(separateCollateral(a)){
     const venues=Object.entries(a.venueSummaries??{}).filter(([dex])=>dex!=='')
-    if(venues.length)card.append(h('details',{class:'hub-venue-balances',open:venueExpanded.has(a.address),ontoggle:e=>{if(e.target.isConnected){if(e.target.open)venueExpanded.add(a.address);else venueExpanded.delete(a.address)}}},h('summary',{},t('其他永续市场保证金')+' · '+venues.length),...venues.map(([dex,v])=>h('p',{class:'hub-note'},dex+' · '+t('权益')+' '+n(v.at?v.accountValue:null)+' · '+t('可提')+' '+n(v.at?v.withdrawable:null)+' · '+t('保证金占用')+' '+n(v.at?v.marginUsed:null)+(v.at&&Date.now()-v.at>90000?' · '+t('余额待更新'):'')))))
+    if(venues.length)detail.append(h('details',{class:'hub-venue-balances',open:venueExpanded.has(a.address),ontoggle:e=>{if(e.target.isConnected){if(e.target.open)venueExpanded.add(a.address);else venueExpanded.delete(a.address)}}},h('summary',{},t('其他永续市场保证金')+' · '+venues.length),...venues.map(([dex,v])=>h('p',{class:'hub-note'},dex+' · '+t('权益')+' '+n(v.at?v.accountValue:null)+' · '+t('可提')+' '+n(v.at?v.withdrawable:null)+' · '+t('保证金占用')+' '+n(v.at?v.marginUsed:null)+(v.at&&Date.now()-v.at>90000?' · '+t('余额待更新'):'')))))
    }
-   if(!assetsOnly)card.append(a.positions.length?h('table',{class:'hub-table hub-positions-table','aria-label':t('当前持仓')},h('thead',{},h('tr',{},...['市场','持仓价值','标记价格','未实现盈亏','保证金','资金费','强平价',''].map(x=>h('th',{scope:'col'},x?t(x):'')))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.positionAt&&!a.positionError?t('当前无持仓'):t('读取中…')))
-   if(a.orders.length)card.append(h('button',{type:'button',onclick:()=>{tab='orders';render()}},t('当前挂单')+' · '+a.orders.length))
-   out.push(card)
+   if(!assetsOnly)detail.append(a.positions.length?h('table',{class:'hub-table hub-positions-table','aria-label':t('当前持仓')},h('thead',{},h('tr',{},...['市场','持仓价值','标记价格','未实现盈亏','保证金','资金费','强平价',''].map(x=>h('th',{scope:'col'},x?t(x):'')))),h('tbody',{},...a.positions.map(p=>positionRow(a,p)))):h('p',{class:'hub-note'},a.positionAt&&!a.positionError?t('当前无持仓'):t('读取中…')))
+   if(a.orders.length)detail.append(h('button',{type:'button',onclick:()=>{tab='orders';render()}},t('当前挂单')+' · '+a.orders.length))
+   card.append(detail);out.push(card)
   }
   out.unshift(h('details',{class:'hub-preview-details',open:!!previewState()||previewExpanded,ontoggle:e=>{previewExpanded=e.target.open}},h('summary',{},t('只读预览')),previewBox()))
   return out
@@ -773,12 +791,14 @@ export function mountAccountHub(deps){
  const errorText=(t,e)=>e?.message==='notional_too_small'&&Number.isFinite(e.minimum)?t('按当前价格及数量精度，最低下单金额')+' $'+e.minimum.toFixed(2):({asset_unavailable:t('该市场暂不支持在图上执行'),dex_unsupported:t('该市场暂不支持在图上执行'),no_position:t('没有可操作的持仓'),mark_unavailable:t('无法获取当前价'),tp_wrong_side:t('止盈价应在现价有利一侧'),sl_wrong_side:t('止损价应在现价不利一侧'),no_trigger:t('请至少设置止盈或止损'),no_new_trigger:t('没有新增设置，现有挂单保持不变。'),ambiguous_protection:t('不能直接修改多个或限价整仓挂单，请单独撤单。'),protection_replace_incomplete:t('替换未完成，请检查真实挂单后再操作。'),position_changed:t('持仓已变化，请重新确认订单。'),partial_order_result:t('部分订单已执行，其他订单失败。请检查持仓及挂单，不要重复提交。'),protection_unconfirmed:t('挂单状态未确认或已变化，请关闭窗口后重新打开。'),invalid_trigger:t('请输入有效的正数价格'),invalid_price:t('请输入有效的正数价格'),invalid_size:t('数量过小'),invalid_slippage:t('滑点范围 0.1%–10%'),notional_too_small:t('最小下单金额 10 USDC'),capacity_unavailable:t('无法确认可交易金额'),insufficient_balance:t('金额超过可交易上限'),account_unavailable:t('请选择账户'),invalid_side:t('请选择方向'),invalid_leverage:t('杠杆倍数超出市场允许范围'),invalid_margin_mode:t('该市场不支持所选保证金模式'),leverage_changed:t('杠杆已变化，请取消并重新下单'),leverage_update_failed:t('杠杆修改失败')})[e?.message]??(String(e?.message??e).slice(0,160))
 
  function render(){
+  const scrollTop=dialog.dataset.tab===tab?body.scrollTop:0,scrollLeft=dialog.dataset.tab===tab?body.scrollLeft:0
   dialog.dataset.tab=tab
   if(tab!=='order'||previewState()||!accountFeed.active)orderView=null
   if(managedPosition&&(managedPosition.owner!==accountFeed.master||previewState()))managedPosition=null
   for(const b of nav.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab))
   const content=tab==='order'?orderTab():tab==='orders'?ordersTab():tab==='trades'?tradesTab():tab==='review'?reviewTab():tab==='assets'?overview(true):managedPosition?positionOverview(managedPosition.coin,managedPosition):overview()
   body.replaceChildren(...(previewState()?[h('div',{class:'hub-preview-banner'},h('strong',{},t('只读预览')+' · '+short(previewState())),h('button',{type:'button',onclick:()=>{previewAddress(null);say('')}},t('退出预览')))]:[]),...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content.flat().filter(x=>x!==null&&x!==undefined&&x!==false))
+  body.scrollTop=scrollTop;body.scrollLeft=scrollLeft
  }
  return {prepare,capacity,editLeverage,canIdle(){return !executing||!!idleDismiss?.()},get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();show();track('hub_open')},open(initial,options={}){managedPosition=null;orderView=null;message='';tab=options.focusPreview?'overview':initial??'overview';if(tab==='overview')accountFeed.refreshBalances?.();render();show();if(options.focusPreview){const details=body.querySelector('.hub-preview-details');if(details)details.open=true;body.querySelector('.hub-preview input')?.focus()}track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;const d=accountDisplaySnapshot(accountFeed.accounts(),accountFeed.status());for(const [selector,value,isSigned] of [['.hub-cash-balance',d.balances.total,false],['.hub-main-summary .hub-available-balance',d.balances.available,false],['.hub-unrealized',d.pnl,true],['.hub-equity-snapshot',d.equity?.value,false]]){const el=body.querySelector(selector+' strong');if(el){el.textContent=accountDisplayMoney(value,{signed:isSigned});el.title=accountDisplayMoney(value,{signed:isSigned,full:true});if(isSigned)el.className=cls(value)}}const time=body.querySelector(':scope > .hub-balance-time');if(time)time.textContent=d.balances.at?t('余额更新于')+' '+new Date(d.balances.at).toLocaleTimeString()+(Date.now()-d.balances.at>30000?' · '+t('余额待更新'):''):t('余额同步中…');const et=body.querySelector('.hub-equity-time');if(et)et.textContent=d.equity?' · '+new Date(d.equity.at).toLocaleString():' · '+t('权益同步中');return}render()},close:()=>dialog.close(),isOpen:()=>dialog.open}
 }

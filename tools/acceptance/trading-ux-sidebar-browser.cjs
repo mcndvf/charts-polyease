@@ -1,11 +1,11 @@
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
+const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40)
  const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs')),{server,origin}=await startAccounts({port:0,database:':memory:',production:false})
- const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
+ const engine=process.env.UX_ENGINE==='webkit'?webkit:chromium,browser=await engine.launch(engine===webkit?{headless:true}:{executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
-  for(const mobile of [false,true]){
-   const p=await browser.newPage({locale:'zh-CN',viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile}),errors=[],calls=[]
+  for(const mobile of engine===webkit?[true]:[false,true]){
+   const p=await browser.newPage({...((engine===webkit)?devices['iPhone 13']:{}),locale:'zh-CN',viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile}),errors=[],calls=[]
    p.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});p.setDefaultTimeout(30000)
    await p.exposeFunction('fixtureSign',message=>signer.signMessage({message}))
    await p.addInitScript(({master})=>{localStorage.setItem('charts.locale.v1','zh-Hans');window.ethereum={request:async({method,params})=>{if(method==='personal_sign')return window.fixtureSign(params[0]);if(['eth_accounts','eth_requestAccounts'].includes(method))return [master];throw Error('unexpected '+method)}}},{master})
@@ -58,17 +58,44 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
     for(const [side,hub] of [['#wallet-watch-total','.hub-cash-balance strong'],['#wallet-watch-available','.hub-main-summary .hub-available-balance strong'],['#wallet-watch-pnl','.hub-unrealized strong'],['#wallet-watch-equity','.hub-equity-snapshot strong']]){assert.equal(await p.locator(side).innerText(),await p.locator(hub).innerText());assert.equal(await p.locator(side).getAttribute('title'),await p.locator(hub).getAttribute('title'))}
     assert.equal(await p.locator('#wallet-watch-balance-time').innerText(),await p.locator('.hub-body > .hub-balance-time').innerText())
     const controls=await p.evaluate(()=>['.hub-collapse','.hub-maximize','.hub-close'].map(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {w:r.width,h:r.height,x:r.x}}));assert.ok(controls.every(x=>x.w===44&&x.h===44),JSON.stringify(controls));assert.ok(controls[0].x<controls[1].x&&controls[1].x<controls[2].x)
+    // Scroll all the way to the final account and position table; no vertically clipped cards.
+    const panel=p.locator('#account-hub'),scroll=p.locator('.hub-body')
+    const layout=await scroll.evaluate(e=>({height:e.clientHeight,scroll:e.scrollHeight,cards:[...e.querySelectorAll('.hub-account')].map(c=>({height:c.clientHeight,scroll:c.scrollHeight}))}))
+    console.log('SCROLL GEOMETRY',JSON.stringify(layout))
+    assert.ok(layout.scroll>layout.height,JSON.stringify(layout))
+    assert.ok(layout.cards.every(c=>c.scroll<=c.height+1),JSON.stringify(layout))
+    await scroll.hover();await p.mouse.wheel(0,1800)
+    await p.waitForFunction(()=>{const e=document.querySelector('.hub-body');return e.scrollTop>0&&e.scrollHeight-e.clientHeight-e.scrollTop<3})
+    const bottom=await scroll.evaluate(e=>({last:e.lastElementChild.getBoundingClientRect().bottom,view:e.getBoundingClientRect().bottom,top:e.scrollTop}))
+    assert.ok(bottom.last<=bottom.view+1,JSON.stringify(bottom))
+    const handle=p.locator('.hub-resize'),initial=await panel.evaluate(e=>e.clientHeight),rect=await handle.boundingBox()
+    await p.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await p.mouse.down();await p.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2-200,{steps:10});await p.mouse.up()
+    const larger=await panel.evaluate(e=>e.clientHeight);assert.ok(larger>=initial+120,JSON.stringify({initial,larger}))
+    const r2=await handle.boundingBox();await p.mouse.move(r2.x+r2.width/2,r2.y+r2.height/2);await p.mouse.down();await p.mouse.move(r2.x+r2.width/2,r2.y+r2.height/2+200,{steps:10});await p.mouse.up()
+    const smaller=await panel.evaluate(e=>e.clientHeight);assert.ok(smaller<larger-100,JSON.stringify({larger,smaller}))
     const geom=await p.locator('#account-hub').evaluate(e=>({top:e.getBoundingClientRect().top,main:document.querySelector('#view-chart main').getBoundingClientRect().bottom}));assert.ok(geom.top>=geom.main-1,JSON.stringify(geom))
     await tap(p.locator('.hub-collapse'));assert.equal(await p.locator('.hub-body').isVisible(),false);await tap(p.locator('.hub-collapse'))
     await tap(p.locator('.hub-maximize'));assert.equal(await p.locator('#view-chart main').isVisible(),false);await tap(p.locator('.hub-maximize'))
    }else{
-    assert.ok(await p.locator('#mobile-chart-nav').isVisible());await tap(p.locator('#mobile-chart-nav'));assert.equal(await p.locator('#account-hub').getAttribute('open'),null);await tap(entry)
+    for(const [width,height] of [[320,568],[390,844],[430,932],[844,390]]){
+     await p.setViewportSize({width,height});await p.waitForTimeout(200)
+     const geom=await p.locator('.hub-body').evaluate(e=>({height:e.clientHeight,scroll:e.scrollHeight,wide:e.scrollWidth>e.clientWidth+1,cards:[...e.querySelectorAll('.hub-account')].map(c=>({height:c.clientHeight,scroll:c.scrollHeight})),tabs:[...document.querySelectorAll('.hub-tab-list button')].map(x=>{const r=x.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>0}),close:document.querySelector('.hub-close').getBoundingClientRect().right<=innerWidth+1}))
+     assert.ok(geom.height>60&&!geom.wide&&geom.cards.every(c=>c.scroll<=c.height+1)&&geom.tabs.every(Boolean)&&geom.close,JSON.stringify({width,height,geom}))
+     await p.locator('.hub-body').evaluate(e=>e.scrollTop=e.scrollHeight)
+     const bottom=await p.locator('.hub-body').evaluate(e=>({last:e.lastElementChild.getBoundingClientRect().bottom,view:e.getBoundingClientRect().bottom}))
+     assert.ok(bottom.last<=bottom.view+1,JSON.stringify({width,height,bottom}))
+     console.log('PASS viewport',engine.name(),width,height)
+    }
+    await p.setViewportSize({width:390,height:844});await p.waitForTimeout(200)
+    assert.ok(await p.locator('#mobile-chart-nav').isVisible());await tap(p.locator('#mobile-chart-nav'));assert.equal(await p.locator('#account-hub').getAttribute('open'),null)
+    await tap(p.locator('#mobile-watch'));assert.ok(await p.locator('#watch-sidebar').isVisible())
+    await tap(p.locator('#mobile-sidebar-close'));await tap(entry)
    }
    // A public-address preview must never appear as the signed-in wallet.
    await p.locator('.hub-preview-details summary').click();await p.locator('.hub-preview input').fill('0x'+'3'.repeat(40));await tap(p.locator('.hub-preview').getByRole('button',{name:'只读预览',exact:true}));await p.locator('.hub-preview-banner').waitFor({state:'visible'});assert.equal(await p.locator('#wallet-watch-summary').isVisible(),false)
    await tap(p.locator('.hub-preview-banner button'));await tap(p.locator('.hub-close'))
    assert.deepEqual(errors,[])
-   console.log('PASS',mobile?'mobile':'desktop','trade tabs, identity, preview, layout',mobile?'':'wallet equity, PnL, privacy, search, collapse, sticky')
+   console.log('PASS',engine.name(),mobile?'mobile':'desktop','trade tabs, identity, preview, layout',mobile?'':'wallet equity, PnL, privacy, search, collapse, sticky')
    await p.close()
   }
  }finally{await browser.close();await new Promise(r=>server.close(r))}

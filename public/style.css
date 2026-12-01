@@ -1938,9 +1938,11 @@ body.mobile-workspace .quick-mobile-entry .quick-mobile-close{min-width:44px;min
 
 /* Trading dock participates in the chart layout; no chart overlay on desktop. */
 .account-hub[open]{display:flex;flex-direction:column;overflow:hidden;min-width:0;border-color:var(--line)}
-.account-hub .hub-body{flex:1;min-height:0;max-height:none;overflow:auto;align-content:start}
+.account-hub .hub-body{flex:1 1 0;min-height:0;max-height:none;overflow:auto;display:flex;flex-direction:column;align-items:stretch;overscroll-behavior:contain;scrollbar-gutter:stable}
+.account-hub .hub-body>*{flex:none;min-width:0;max-width:100%}
+.account-hub .hub-account{overflow-x:auto;overflow-y:hidden;height:auto;min-height:max-content}
 .account-hub .hub-tabs{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:none;padding:2px 8px 5px;position:static;overflow:visible}
-.hub-toolbar,.hub-tab-list{display:flex;align-items:center;gap:4px;min-width:0}
+.hub-toolbar,.hub-tab-list{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
 .hub-toolbar strong{margin-inline-end:auto}
 .hub-toolbar button,.hub-tab-list button{min-width:0;min-height:30px;white-space:nowrap}
 .hub-toolbar .hub-close{margin-inline-start:0;position:static;box-shadow:none}
@@ -1953,13 +1955,13 @@ body.mobile-workspace .quick-mobile-entry .quick-mobile-close{min-width:44px;min
 .hub-preview-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px;border:1px solid var(--line)}
 .hub-trade-market-list{display:flex;flex-wrap:wrap;gap:4px;max-height:100px;overflow:auto}
 .hub-trade-markets{display:grid;gap:4px}
-body:not(.mobile-workspace) .account-hub[open]{position:relative;inset:auto;margin:0;max-width:none;width:100%;height:var(--hub-height,320px);max-height:60%;flex:0 0 auto;border-radius:0;border-width:1px 0 0;box-shadow:none}
+body:not(.mobile-workspace) .account-hub[open]{position:relative;z-index:20;isolation:isolate;inset:auto;margin:0;max-width:none;width:100%;height:var(--hub-height,320px);max-height:calc(100% - 150px);flex:0 0 auto;border-radius:0;border-width:1px 0 0;box-shadow:none}
 body:not(.mobile-workspace) .account-hub[open].hub-collapsed{height:auto;max-height:none}
 body:not(.mobile-workspace) .account-hub.hub-collapsed .hub-body{display:none}
 body:not(.mobile-workspace) .account-hub[open].hub-maximized{flex:1 1 0;height:auto;max-height:none}
 body:not(.mobile-workspace) #view-chart:has(.hub-maximized[open])>main{display:none}
-.hub-resize{height:7px;flex:none;cursor:row-resize;touch-action:none;display:grid;place-items:center}
-.hub-resize:after{content:"";width:36px;height:3px;border-radius:3px;background:var(--muted)}
+.hub-resize{position:relative;z-index:2;height:12px;flex:none;cursor:row-resize;touch-action:none;display:grid;place-items:center}
+.hub-resize:after{content:"";width:56px;height:4px;border-radius:3px;background:var(--muted)}
 .hub-resize:hover,.hub-resize:focus-visible{background:var(--ux-hover)}
 body:not(.mobile-workspace) #connection-dialog[open]{position:fixed;inset:var(--identity-top,50px) auto auto var(--identity-left,8px);margin:0;max-height:calc(100dvh - var(--identity-top,50px) - 8px);box-shadow:0 12px 36px #0006}
 body.mobile-workspace #connection-dialog[open]{position:fixed;inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:16px 16px 0 0}
@@ -2078,3 +2080,28 @@ body.mobile-workspace #watch-sidebar{--watch-action-size:44px}
 body.mobile-workspace #watch-sidebar :is(#v3-workspace-panel,#watch-asset-details)>summary{min-height:44px}
 body.mobile-workspace #watch-sidebar[data-mobile-view=research] #watch-asset-details>summary{display:none}
 body.mobile-workspace .hub-window-controls :is(.hub-collapse,.hub-maximize){display:none}
+
+/* Multi-account overview: compact full-width rows, never divide available height among accounts. */
+.account-hub .hub-account-picker{display:flex;align-items:center;gap:8px;justify-content:space-between;position:sticky;top:0;z-index:3;background:var(--panel);padding:4px 0;border-bottom:1px solid var(--line)}
+.hub-account-picker strong{white-space:nowrap}
+.hub-account-select{min-width:0;width:min(360px,65%);max-width:100%;min-height:32px}
+.account-hub .hub-account-group{padding:0;overflow:visible;min-height:0;flex:none}
+.account-hub .hub-account-heading{margin:0}
+.hub-account-toggle{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,2fr);gap:8px;align-items:center;width:100%;min-height:48px;padding:8px 10px;text-align:start;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit}
+.hub-account-toggle:hover,.hub-account-toggle:focus-visible{background:var(--ux-hover)}
+.hub-account-identity{display:flex;gap:8px;align-items:center;min-width:0}
+.hub-account-chevron{width:8px;height:8px;flex:0 0 8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg)}
+.hub-account-toggle[aria-expanded=true] .hub-account-chevron{transform:rotate(45deg)}
+.hub-account-name{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.hub-account-name small,.hub-account-metric small{font-size:11px;color:var(--muted);font-weight:400}
+.hub-account-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0;font-variant-numeric:tabular-nums}
+.hub-account-metric{display:grid;gap:3px;min-width:0;text-align:end;overflow-wrap:anywhere}
+.hub-account-metric strong{font-size:13px;font-weight:650}
+.hub-account-detail{padding:8px 10px 10px;border-top:1px solid var(--line);overflow-x:auto;max-width:100%}
+.hub-account-detail[hidden]{display:none!important}
+@media(max-width:760px){
+ .hub-account-toggle{grid-template-columns:minmax(0,1fr);gap:6px;padding:8px;min-height:44px}
+ .hub-account-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+ .hub-account-metric{text-align:start}
+ .hub-account-picker select{min-height:44px}
+}
