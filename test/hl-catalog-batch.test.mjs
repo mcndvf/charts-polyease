@@ -92,3 +92,29 @@ test('concurrent workspace and picker context reads share one subscription until
  ws.message({channel:'allDexsAssetCtxs',data:{ctxs:[['',[ctx]]]}});await later
  assert.equal(ws.sent.length,4)
 })
+
+test('mobile partial retry reads only failed or stale venues without renewing successful observation deadlines',async()=>{
+ const {createMobileCatalogRefresh}=await import('../public/hl-catalog-batch.mjs')
+ let clock=100000
+ const state=createMobileCatalogRefresh({now:()=>clock})
+ const venues=['','xyz','flx','spot','binance-spot','binance-usdm'],mobile={mobile:true}
+ assert.deepEqual(venues.filter(s=>state.due(s,mobile)),venues)
+ for(const s of venues)if(s==='flx')state.failure(s);else state.success(s)
+ clock+=30000
+ assert.deepEqual(venues.filter(s=>state.due(s,mobile)),['flx'])
+ state.success('flx')
+ assert.equal(state.expired(),false)
+ clock+=270000
+ assert.equal(state.expired(),true)
+ assert.deepEqual(venues.filter(s=>state.due(s,mobile)),venues.filter(s=>s!=='flx'))
+ assert.deepEqual(venues.filter(s=>state.due(s,{mobile:true,force:true})),venues)
+ assert.deepEqual(venues.filter(s=>state.due(s,{mobile:false})),venues)
+})
+
+test('expired removed venues cannot cause continuous mobile catalog refresh; failed venues retain normal retry pacing',async()=>{
+ const {createMobileCatalogRefresh}=await import('../public/hl-catalog-batch.mjs')
+ let clock=1000;const state=createMobileCatalogRefresh({now:()=>clock})
+ state.success('old');state.success('xyz');state.failure('xyz')
+ clock+=300000;assert.equal(state.expired(),true)
+ state.retain(['xyz']);assert.equal(state.expired(),false);assert.equal(state.due('xyz',{mobile:true}),true)
+})

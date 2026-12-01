@@ -78,3 +78,20 @@ export async function settleCatalogSources(sources,fetchVenue,spotJob=null){
  const bySource=new Map(order.map((dex,i)=>[dex,results[i]]))
  return sources.map(dex=>bySource.get(dex))
 }
+
+// A partial catalogue retry should not renew already successful venue
+// snapshots. Their original five-minute refresh deadline remains unchanged.
+export function createMobileCatalogRefresh({now=Date.now,ttl=300000}={}){
+ const observed=new Map(),failed=new Set()
+ return {
+  due(source,{mobile=false,force=false}={}){
+   if(!mobile||force||failed.has(source))return true
+   const at=observed.get(source),age=now()-at
+   return !Number.isFinite(age)||age<0||age>=ttl
+  },
+  success(source,at=now()){observed.set(source,at);failed.delete(source)},
+  failure(source){failed.add(source)},
+  expired(){const t=now();return [...observed].some(([source,at])=>!failed.has(source)&&(t-at>=ttl||t<at))},
+  retain(sources){const wanted=new Set(sources);for(const key of observed.keys())if(!wanted.has(key))observed.delete(key);for(const key of failed)if(!wanted.has(key))failed.delete(key)}
+ }
+}

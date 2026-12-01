@@ -41,7 +41,7 @@ import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
-import {combinePerpCatalogs,readPerpContexts,settleCatalogSources} from './hl-catalog-batch.mjs'
+import {combinePerpCatalogs,readPerpContexts,settleCatalogSources,createMobileCatalogRefresh} from './hl-catalog-batch.mjs'
 import {createDegradedMidsReader} from './hl-degraded-mids.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
 import {createBinanceClient,isBinance} from './binance-market.mjs'
@@ -56,7 +56,7 @@ import {pineContextSpecs} from './pine/contexts.mjs'
 import {captureChart,snapshotShareOverlays,renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
-import {mobileViews,mobileLayout} from './mobile-multilayout.mjs'
+import {mobileViews,mobileLayout,deferMobileRecovery,displayedWorkspacePanes} from './mobile-multilayout.mjs'
 import {mountMobilePreviewChart,mobilePreviewEntries,mobilePreviewCountdown} from './mobile-preview-chart.mjs'
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
@@ -185,6 +185,7 @@ try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
 const known = new Set([...seedCoins, ...state.watch, ...state.panes.map(pane => pane.coin)])
 const marketCatalog=new Map(),catalogState={loaded:false,loading:null,failed:[],at:0,verified:new Set()}
+const catalogRefresh=createMobileCatalogRefresh()
 let recentMarkets=[]
 try{const saved=JSON.parse(localStorage.getItem('charts.market.recent')||'[]');if(Array.isArray(saved))recentMarkets=saved.filter(x=>typeof x==='string').slice(0,30)}catch{}
 const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',other:'其他'}
@@ -206,43 +207,51 @@ function notifyMarketCatalog(){marketCatalogRevision++;document.dispatchEvent(ne
 function recordMarket(coin){recentMarkets=[coin,...recentMarkets.filter(c=>c!==coin)].slice(0,30);try{localStorage.setItem('charts.market.recent',JSON.stringify(recentMarkets))}catch{}}
 async function loadMarketCatalog(){
  if(catalogState.loading)return catalogState.loading
- if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000))return
+ if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000)&&!(mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))return
+ const mobile=mobileWorkspace(),force=!catalogState.at,refreshOptions={mobile,force}
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
   const {dexes,failed:discoveryFailed}=await discoverPerpDexes(()=>api({type:'perpDexs'}))
   const discovered=['',...new Set(dexes),'spot']
   const initial=[...new Set([marketSource(state.panes[active].coin),...state.panes.slice(0,state.layout).map(p=>marketSource(p.coin))])].filter(d=>discovered.includes(d))
-  const sources=[...initial,...discovered.filter(d=>!initial.includes(d))]
+  const allSources=[...initial,...discovered.filter(d=>!initial.includes(d))]
+  if(!discoveryFailed)catalogRefresh.retain([...allSources,'binance-spot','binance-usdm'])
+  const sources=allSources.filter(source=>catalogRefresh.due(source,refreshOptions))
   // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
   const fetchVenue=async (dex,raw)=>{
    const decode=value=>{const data=dex==='spot'?readSpotCatalog(value):readCatalog(value,dex);if(!data.length&&!isEmptyHip3Catalog(value,dex))throw Error('empty catalog');return data}
-   let data
-   if(raw)try{data=decode(raw)}catch{}
+   let data,observedAt=Date.now()
+   if(raw)try{data=decode(raw);observedAt=combinedAt||observedAt}catch{}
    if(!data){
     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
     if(!response.ok)throw Error('HTTP '+response.status)
-    data=decode(await response.json())
+    observedAt=sourceObservedAt(response);data=decode(await response.json())
    }
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
-   catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
+   catalogRefresh.success(dex,observedAt);catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
   }
-  const binanceResults=Promise.allSettled(['SPOT','USDM'].map(async kind=>{const data=await binance.catalog(kind);const source=kind==='SPOT'?'binance-spot':'binance-usdm';for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogState.verified.add(source);notifyMarketCatalog()}))
+  const binanceKinds=['SPOT','USDM'].filter(kind=>catalogRefresh.due(kind==='SPOT'?'binance-spot':'binance-usdm',refreshOptions))
+  const binanceResults=Promise.allSettled(binanceKinds.map(async kind=>{const source=kind==='SPOT'?'binance-spot':'binance-usdm',data=await binance.catalog(kind);for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogRefresh.success(source);catalogState.verified.add(source);notifyMarketCatalog()}))
   // Only use the existing public socket and only for display catalogue.
   // Spot is independent. A failed/incomplete batch uses the original REST
   // for the missing venues; discovery and error reporting are unchanged.
   const batchSocket=socket
-  let combined=new Map(),spotJob=null
+  let combined=new Map(),spotJob=null,combinedAt=0
   if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&batchSocket?.readyState===1&&WS_ENDPOINTS.includes(WS)){
-   spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+   if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
    try{
     const [metas,snapshot]=await Promise.all([marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(1500)}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}),readPerpContexts(batchSocket)])
-    if(socket===batchSocket&&batchSocket.readyState===1)combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'))
+    if(socket===batchSocket&&batchSocket.readyState===1){combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'));combinedAt=snapshot?.receivedAt??0}
    }catch{}
   }
   const hlResults=await settleCatalogSources(sources,dex=>fetchVenue(dex,combined.get(dex)),spotJob)
-  const results=[...hlResults,...await binanceResults]
-  catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i<sources.length?(sources[i]?sources[i].toUpperCase():'Hyperliquid'):i===sources.length?'Binance Spot':'Binance USD-M']:[])
+  const results=[...hlResults,...await binanceResults],attempted=[...sources,...binanceKinds.map(kind=>kind==='SPOT'?'binance-spot':'binance-usdm')]
+  catalogState.failed=results.flatMap((r,i)=>{
+   if(r.status!=='rejected')return []
+   const source=attempted[i];catalogRefresh.failure(source)
+   return [source==='binance-spot'?'Binance Spot':source==='binance-usdm'?'Binance USD-M':source?source.toUpperCase():'Hyperliquid']
+  })
   if(discoveryFailed)catalogState.failed.push('HIP-3');catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
  })().finally(()=>{catalogState.loading=null})
  return catalogState.loading
@@ -2051,6 +2060,7 @@ function applyGrid(){
  for(const [i,m] of charts.entries()){
   m.el.hidden=focused?i!==focusedPane:tabs?i!==active:false
   m.mobilePreview.hidden=!overview;if(overview)updateMobilePreview(i);else if(!m.el.hidden)flushMobileChart(m,i)
+  if(!rendering&&connected&&!pageSleeping()&&!m.el.hidden&&m.deferredRecovery&&!m.loading)void loadPane(i,true)
   m.el.classList.toggle('mobile-preview-pane',overview);m.el.classList.toggle('mobile-scroll-pane',mobile&&scroll)
   const changedDual=m.el.classList.contains('landscape-live-pane')!==dual
   m.el.classList.toggle('landscape-live-pane',dual)
@@ -2526,7 +2536,10 @@ function schedulePaneHistoryRetry(mounted,i,feed,session){
   mounted.historyRetryAt=feed.historyRetryAt
   mounted.historyRetryTimer=setTimeout(()=>{
     mounted.historyRetryTimer=null
-    if(connected&&session===connection&&charts[i]===mounted)void loadPane(i,false)
+    if(connected&&session===connection&&charts[i]===mounted){
+      if(deferMobileRecovery({mobile:mobileWorkspace(),hidden:mounted.el.hidden,active:i===active,ordinary:canDeferMobileChart(mounted,i),background:true})){mounted.deferredRecovery=true;return}
+      void loadPane(i,false)
+    }
   },Math.min(2147483647,Math.max(0,feed.historyRetryAt-Date.now())+i*150))
 }
 
@@ -2535,6 +2548,7 @@ async function loadPane(i, force) {
   if(!connected||!mounted||mounted.loading)return
   const { coin, period,customMinutes,pine } = state.panes[i],spec={coin,period,customMinutes,historyDepth:Math.max(500,...(pine??[]).map(s=>s.historyDepth??500))}
   const session = connection
+  force=force||!!mounted.deferredRecovery
   clearTimeout(mounted.historyRetryTimer);mounted.historyRetryAt=0
   mounted.loading = true
   mounted.error = null
@@ -2542,6 +2556,7 @@ async function loadPane(i, force) {
   try {
     const feed = await getHistory(spec, force, false, i===active?'chart':false)
     if (!feed || session !== connection || charts[i] !== mounted) return
+    mounted.deferredRecovery=false
     if(mounted.chart.observed){if(candleProjection(mounted.spec))showHistory(mounted,feed.rows);return}
     const current = mounted.chart.getDataList()
     if (current.length !== feed.rows.length || current.some((row, index) => row !== feed.rows[index])) {
@@ -2561,11 +2576,19 @@ async function loadPane(i, force) {
   }
 }
 
-function refresh(force = false,targets=null) {
+function refresh(force = false,targets=null,backgroundRecovery=false) {
   if(pageSleeping())return
   // Rebuilding the layout for one changed symbol must not refresh healthy
   // unrelated histories. Reattach pending/failed panes so they can recover.
-  for(const i of [active,...charts.map((_,i)=>i).filter(i=>i!==active)]){const feed=getFeed(state.panes[i]);if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length)void loadPane(i,force)}
+  for(const i of [active,...charts.map((_,i)=>i).filter(i=>i!==active)]){
+    const m=charts[i],feed=getFeed(state.panes[i])
+    if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length){
+     if(deferMobileRecovery({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),background:backgroundRecovery})){
+      m.deferredRecovery=true;continue
+     }
+     void loadPane(i,force)
+    }
+  }
   for(const spec of comparisonSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
   for(const spec of pineFeedSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>queuePine(m,state.panes[i]))}).catch(()=>{})
   subscriptions()
@@ -2754,7 +2777,7 @@ function openSocket() {
     const delay=Math.min(30000,1000*2**Math.min(5,sharedReconnectAttempts++))+Math.random()*500
     reconnectTimer = setTimeout(() => {
       openSocket()
-      refresh(true)
+      refresh(true,null,true)
     }, delay)
   }
   stream.onerror = () => stream.close()
@@ -3277,7 +3300,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  input.oninput=()=>{highlight=0;requestPaint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('dialog').close('cancel');return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(waiting)return;highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));if(highlight>=rendered)appendRows(highlight+batch);list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(!waiting&&results[highlight])choose(results[highlight].coin)}}
  wrap.append(input,sourceFilter,...(watch?[]:[directEntries]),typeFilter,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!waiting&&!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
- input.focus();if(mobile){status.textContent=uiText('正在加载市场目录');requestPaint({first:true});if(!catalogState.loaded||Date.now()-catalogState.at>=300000)void loadMarketCatalog().then(()=>{if(wrap.isConnected)requestPaint()})}else{paint();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}}
+ input.focus();if(mobile){status.textContent=uiText('正在加载市场目录');requestPaint({first:true});if(!catalogState.loaded||Date.now()-catalogState.at>=300000||catalogRefresh.expired())void loadMarketCatalog().then(()=>{if(wrap.isConnected)requestPaint()})}else{paint();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}}
 }
 $('symbol-search').onclick=()=>openMarketSearch()
 // Reuse the existing sidebar and asset research DOM. A dedicated toolbar
@@ -3468,7 +3491,7 @@ function pineSpecs(pane,setting){
 }
 function pineFeedSpecs(targets=null){
  const out=new Map()
- for(const [i,pane] of state.panes.entries())for(const setting of pane.pine??[])if(setting.auto){
+ for(const [i,pane] of displayedWorkspacePanes(state.panes,state.layout).entries())for(const setting of pane.pine??[])if(setting.auto){
   if(targets&&!targets.includes(i))continue
   try{for(const spec of pineSpecs(pane,setting)){const key=seriesKey(spec);out.set(key,{...spec,historyDepth:Math.max(out.get(key)?.historyDepth??500,setting.historyDepth??500)})}}catch{/* script reports its own error */}
  }
@@ -4290,7 +4313,7 @@ $('file').onchange = async event => {
 setInterval(() => {
   if(pageSleeping())return
   $('clock').textContent = utc(Date.now()).slice(11, 19) + ' UTC'
-  if(connected&&catalogState.at&&Date.now()-catalogState.at>=300000)void loadMarketCatalog()
+  if(connected&&catalogState.at&&(Date.now()-catalogState.at>=300000||mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))void loadMarketCatalog()
   if(connected&&Math.floor(Date.now()/1000)%30===0)void refreshBinanceStats()
   charts.forEach((_, i) => describe(i))
   if(connected&&socket?.readyState===1&&(Date.now()-wsLastMessage>65000||Date.now()-(wsLastData||wsOpenedAt)>45000))socket.close()
@@ -4305,10 +4328,11 @@ setInterval(async()=>{
  degradedPoll=true
  const generation=connection
  try{
-  refresh(true)
-  const dexes=[...new Set(['',...state.watch.map(marketDex),...state.panes.map(p=>marketDex(p.coin))].filter(x=>x!==null&&x!==undefined))]
+  refresh(true,null,true)
+  const displayed=displayedWorkspacePanes(state.panes,state.layout),coins=[...new Set([...state.watch,...displayed.map(p=>p.coin)])]
+  const dexes=[...new Set(['',...coins.map(marketDex)].filter(x=>x!==null&&x!==undefined))]
   const current=()=>connected&&connection===generation&&!(socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)&&!pageSleeping()
-  const required=[...new Set([...state.watch,...state.panes.map(p=>p.coin)])].filter(coin=>!isBinance(coin)&&marketCatalog.has(coin))
+  const required=coins.filter(coin=>!isBinance(coin)&&marketCatalog.has(coin))
   await readDegradedMids(dexes,{current,required,load:dex=>api({type:'allMids',...(dex?{dex}:{})}),apply:mids=>{
     const receivedAt=mids.sourceObservedAt??Date.now()
     for(const [coin,raw] of Object.entries(mids)){

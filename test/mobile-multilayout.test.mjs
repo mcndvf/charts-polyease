@@ -22,3 +22,17 @@ test('overview uses finite actual OHLC; empty and flat series stay valid',()=>{
  assert.equal(a.length,2);assert.equal(a[0].up,true);assert.equal(a[1].up,false);assert.ok(a[0].high<a[0].low)
  assert.ok(Object.values(previewCandles([{open:2,high:2,low:2,close:2}])[0]).every(v=>typeof v==='boolean'||Number.isFinite(v)))
 })
+
+test('mobile background recovery defers only hidden ordinary nonactive panes, never visible previews or complex indicators',async()=>{
+ const {deferMobileRecovery,displayedWorkspacePanes}=await import('../public/mobile-multilayout.mjs')
+ const base={mobile:true,hidden:true,active:false,ordinary:true,background:true}
+ assert.equal(deferMobileRecovery(base),true)
+ for(const delta of [{mobile:false},{hidden:false},{active:true},{ordinary:false},{background:false}])assert.equal(deferMobileRecovery({...base,...delta}),false)
+ const panes=Array.from({length:16},(_,i)=>({coin:'coin'+i}))
+ assert.equal(displayedWorkspacePanes(panes,1).length,1)
+ assert.equal(displayedWorkspacePanes(panes,4).length,4)
+ assert.equal(displayedWorkspacePanes(panes,16).length,16)
+ assert.equal(panes.length,16)
+ const ordinary=Array.from({length:16},(_,i)=>({...base,hidden:i!==0,active:i===0}))
+ assert.equal(ordinary.filter(x=>!deferMobileRecovery(x)).length,1)
+})

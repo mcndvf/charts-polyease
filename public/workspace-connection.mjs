@@ -1,17 +1,18 @@
 import {setActionIcon} from './ui-action-icons.mjs'
+import {sessionRetryDelay} from './v3/session-reader.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {gt,walletBenefits,tradeSummary,createReferralPanel,recordGrowth,growthContext} from './wallet-growth.mjs'
 import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
- let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false
+ let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
   const headers={...(expected?.binding?{'X-Charts-Session':expected.binding}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})}
   const r=await fetch('/account/api/'+path,{method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
-  const result=await r.json();if(!r.ok)throw Object.assign(Error(result.error??'request_failed'),{status:r.status});return result
+  const result=await r.json();if(!r.ok)throw Object.assign(Error(result.error??'request_failed'),{status:r.status,retryAfter:r.headers.get('Retry-After')});return result
  }
  const referral=createReferralPanel({session:()=>session,getProvider:async expected=>{await loadWallets();return wallets?.referralProvider(expected.address,{locale})},onUpdate:()=>{if(dialog.open&&!busy)paint()}})
  const tip=document.getElementById('personal-trades-status'),tipText=document.getElementById('personal-trades-text'),tipClose=document.getElementById('personal-trades-dismiss');let dismissed=false;try{dismissed=localStorage.getItem('charts.trades.tip.dismissed')==='1'}catch{}
@@ -67,8 +68,8 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   return loadingWallets
  }
  function restore({force=false}={}){
-  if(busy||isSleeping())return
-  if(!force&&!session&&checked&&Date.now()-lastGuestCheck<5000)return restoreJob
+  if(busy||isSleeping()||now()<sessionRetryAt)return
+  if(!force&&!session&&checked&&now()-lastGuestCheck<5000)return restoreJob
   if(!restoreJob){const job=restoreSession().finally(()=>{if(restoreJob===job)restoreJob=null});restoreJob=job}
   return restoreJob
  }
@@ -78,7 +79,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   try{
    const next=await request('session')
    if(generation!==epoch||busy)return
-   checked=true
+   checked=true;sessionRetryAt=0
    if(previous?.binding!==next.binding||previous?.address!==next.address||previous?.authType!==next.authType){
     setSession(next,{deferWallet:true})
    }
@@ -111,7 +112,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
      }
    }
    if(generation===epoch&&session===expected){onSession(expected?.address??null,expected);onIdentity(expected);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
-  }catch(e){if(generation===epoch&&e.status===401){checked=true;lastGuestCheck=Date.now();setSession(null)}}
+  }catch(e){if(generation===epoch){if(e.status===429)sessionRetryAt=now()+sessionRetryDelay(e,now());else if(e.status===401){checked=true;lastGuestCheck=now();sessionRetryAt=0;setSession(null)}}}
   if(dialog.open)paint()
  }
  const errorText=e=>e?.message==='wallet_already_linked'?gt('此钱包已属于其他账户，不能自动合并。'):e?.code===4001?t('已取消钱包签名。'):e?.message==='wallet_account_changed'?t('钱包账户已切换，请重新登录。'):t('钱包登录失败，请重试。')

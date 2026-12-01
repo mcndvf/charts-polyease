@@ -1,6 +1,7 @@
 import {askModal} from '../modal-policy.mjs'
 import {readMigrationAlert,alertCoins} from '../migrate/alerts.mjs'
 import {mountStandaloneIdle,pageSleeping} from '../idle-session.mjs'
+import {createSessionSnapshotReader} from './session-reader.mjs'
 import {explicitRuleDraft} from './ai-draft.mjs';
 import {recordSiteLanguage} from '../usage-transport.mjs';
 import {eventPresentation,eventText} from './event-view.mjs';
@@ -106,6 +107,7 @@ const monitorCopy={
 };
 if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))monitorCopy.en=monitorCopy.en.map(x=>translateEnglish(x,selectedLocale));
 let binding=null,bindingRequest=null,monitorData=null,frozen=null,openedEvent=null,noteRevision=0;
+const readSessionSnapshot=createSessionSnapshotReader(fetch);
 async function saveVerifiedRule(route,body){
  const raw=body.rule?.expression??body.expression
  if(!isPineAlert(raw))return api(route,body)
@@ -122,9 +124,7 @@ async function saveVerifiedRule(route,body){
 async function api(route,body){
  if(!binding){
  if(!bindingRequest)bindingRequest=(async()=>{
- const s=await fetch('/account/api/session',{cache:'no-store'});
- if(!s.ok)throw Error(monitorCopy[lang][5]);
- binding=(await s.json()).binding;
+ try{binding=(await readSessionSnapshot()).binding}catch{throw Error(monitorCopy[lang][5])}
  })().finally(()=>{bindingRequest=null});
  await bindingRequest;
  }
@@ -543,4 +543,4 @@ $('refreshLists').onclick=refreshLists;
 $('language').addEventListener('change',()=>{listText();refreshLists()});listText();refreshLists();
 
 let idleTracking=null
-mountStandaloneIdle({t:uiTranslate,onPause(){idleTracking=tracking;stopScan();if(replayTimer){clearInterval(replayTimer);replayTimer=null}},onResume(){if(idleTracking){const cfg=idleTracking;idleTracking=null;tracking=cfg;void runScan(cfg)}}})
+mountStandaloneIdle({t:uiTranslate,sessionReader:readSessionSnapshot,onPause(){idleTracking=tracking;stopScan();if(replayTimer){clearInterval(replayTimer);replayTimer=null}},onResume(){if(idleTracking){const cfg=idleTracking;idleTracking=null;tracking=cfg;void runScan(cfg)}}})

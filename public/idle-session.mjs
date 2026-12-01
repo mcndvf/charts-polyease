@@ -59,8 +59,8 @@ export function mountIdleSession({t,canPause,onPause,onResume,wallet=false}){
  return clock
 }
 
-export function mountStandaloneIdle({t,canPause,onPause,onResume,sessionLookup=true,wallet=false}){
+export function mountStandaloneIdle({t,canPause,onPause,onResume,sessionLookup=true,sessionReader=null,wallet=false}){
  const clock=mountIdleSession({t,canPause,onPause,onResume,wallet})
- if(sessionLookup)void fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(s=>clock.setWallet(!!s?.address)).catch(()=>{})
+ if(sessionLookup)void (sessionReader?sessionReader():fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null)).then(s=>clock.setWallet(!!s?.address)).catch(()=>{})
  return clock
 }
