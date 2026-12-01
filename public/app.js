@@ -1036,7 +1036,7 @@ function updateAssetDetails(i,force=false){
  }
  const eventT=key=>eventText(siteLocale,key),nt=key=>newsText(siteLocale,key),eventLabel=key=>NEWS_TITLE(key),freshMacro=macroSnapshot&&now-macroSnapshot.retrievedAt<7*3600000?macroSnapshot:null
  function NEWS_TITLE(key){return key==='Confirmed earnings date'?earningsText(siteLocale):newsText(siteLocale,key)!==key?newsText(siteLocale,key):eventText(siteLocale,key)}
- const profileNews=newsProfile(entry),newsAllow=['Overview','News'].includes(assetTab)&&!pageSleeping()&&listed
+ const profileNews=newsProfile(entry),newsAllow=mobileResearchVisible()&&['Overview','News'].includes(assetTab)&&!pageSleeping()&&listed
  if(newsAllow&&!macroPending&&(!freshMacro||now-freshMacro.retrievedAt>=6*3600000)&&now-macroAttempt>=600000){
   macroAttempt=now;macroPending=fetch('/gateway/macro-events',{signal:AbortSignal.timeout(15000),credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('BLS unavailable');macroSnapshot=validateBlsEvents(await r.json())}).catch(()=>{}).finally(()=>{macroPending=null;updateAssetDetails(active,true)})
  }
@@ -1130,12 +1130,12 @@ function updateAssetDetails(i,force=false){
   if(annual.length){const detail=document.createElement('details');detail.id='asset-annual';detail.open=!!(!changed&&root.querySelector('#asset-annual')?.open);detail.append(text('summary',rt('Reported annual financials')),...annual);researchRows.push(detail)}
   researchRows.push(text('small',st('Underlying stock valuation unavailable'),'asset-detail-muted'),sourceLink('https://www.sec.gov/edgar/browse/?CIK='+Number(sec.cik),'SEC EDGAR · '+sec.ticker))
  }
- if(protocolId){const x=assetNewsRead('protocol:'+protocolId,'/gateway/protocol/'+protocolId,d=>validateProtocolMetrics(d,protocolId),assetTab==='Fundamentals'&&!pageSleeping(),now);researchRows.push(heading(st('Protocol metrics')));if(x.data){for(const [key,label,period] of [['tvl','Total value locked',''],['fees7d','Fees','7d'],['fees30d','Fees','30d'],['revenue7d','Protocol revenue','7d'],['revenue30d','Protocol revenue','30d']])if(Number.isFinite(x.data[key]))researchRows.push(row(st(label)+(period?' · '+period:''),compact(x.data[key])+' USD'));researchRows.push(sourceLink('https://defillama.com/protocol/'+protocolId,'DefiLlama · '+utc(x.data.retrievedAt)))}else researchRows.push(text('small',x.pending?nt('Loading verified sources'):st('No verified data'),'asset-detail-muted'))}
+ if(protocolId){const x=assetNewsRead('protocol:'+protocolId,'/gateway/protocol/'+protocolId,d=>validateProtocolMetrics(d,protocolId),mobileResearchVisible()&&assetTab==='Fundamentals'&&!pageSleeping(),now);researchRows.push(heading(st('Protocol metrics')));if(x.data){for(const [key,label,period] of [['tvl','Total value locked',''],['fees7d','Fees','7d'],['fees30d','Fees','30d'],['revenue7d','Protocol revenue','7d'],['revenue30d','Protocol revenue','30d']])if(Number.isFinite(x.data[key]))researchRows.push(row(st(label)+(period?' · '+period:''),compact(x.data[key])+' USD'));researchRows.push(sourceLink('https://defillama.com/protocol/'+protocolId,'DefiLlama · '+utc(x.data.retrievedAt)))}else researchRows.push(text('small',x.pending?nt('Loading verified sources'):st('No verified data'),'asset-detail-muted'))}
 
  const fx=fxResearch(coin);if(fx){researchRows.push(heading(rt('Policy rates','央行政策利率')));for(const r of [fx.base,fx.quote])researchRows.push(row(rt(r.label),r.value.toFixed(2)+'%'),sourceLink(r.url,r.date));researchRows.push(row(rt('Base minus quote (pp)','基础货币减报价货币（百分点）'),fx.difference.toFixed(2)),text('small',rt('Decision snapshot, not live','政策决定快照，非实时')+' · '+fx.checked,'asset-detail-muted'))}
  function loadResearch(tab){
   const key=coin+':'+tab,nowAt=Date.now()
-  if(researchPending||pageSleeping()||assetTab!==tab||!attemptDue(key,nowAt,30000))return
+  if(researchPending||pageSleeping()||!mobileResearchVisible()||assetTab!==tab||!attemptDue(key,nowAt,30000))return
   if(tab==='Funds'&&(!perp||!connected||!listed)||tab==='Fundamentals'&&!(sec||cmcId))return
   const token={coin,generation:connection,tab};researchPending=token;markAttempt(key,nowAt);researchError=false;updateAssetDetails(active,true)
   const result={},jobs=[],end=Date.now(),start=end-7*86400000
@@ -1173,11 +1173,11 @@ function updateAssetDetails(i,force=false){
  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','asset-tab-'+sidebarTabs.indexOf(assetTab))
  const next=document.createElement('div');next.append(...tabContent[assetTab])
  if(changed||tabChanged||panel.innerHTML!==next.innerHTML){if(!panel.contains(document.activeElement)||tabChanged||changed)panel.replaceChildren(...next.childNodes)}
- if(!pageSleeping()&&connected&&listed){
-  if(assetTab==='Order book'&&!assetBookRequest&&(!assetBookCache.get(coin)||now-assetBookCache.get(coin).at>30000)&&attemptDue('book:'+coin,now,15000))requestAnimationFrame(()=>{if(assetTab==='Order book'&&assetDetailCoin===coin&&!pageSleeping())bookButton.click()})
-  if(assetTab==='Market'&&(perf.changes.some(x=>x.change===null)||riskMetrics.high52===undefined)&&!assetHistoryRequest&&!assetHistoryCache.has(coin)&&attemptDue('history:'+coin,now,30000))requestAnimationFrame(()=>{if(assetTab==='Market'&&assetDetailCoin===coin&&!pageSleeping())panel.querySelector('button')?.click()})
+ if(mobileResearchVisible()&&!pageSleeping()&&connected&&listed){
+  if(assetTab==='Order book'&&!assetBookRequest&&(!assetBookCache.get(coin)||now-assetBookCache.get(coin).at>30000)&&attemptDue('book:'+coin,now,15000))requestAnimationFrame(()=>{if(mobileResearchVisible()&&assetTab==='Order book'&&assetDetailCoin===coin&&!pageSleeping())bookButton.click()})
+  if(assetTab==='Market'&&(perf.changes.some(x=>x.change===null)||riskMetrics.high52===undefined)&&!assetHistoryRequest&&!assetHistoryCache.has(coin)&&attemptDue('history:'+coin,now,30000))requestAnimationFrame(()=>{if(mobileResearchVisible()&&assetTab==='Market'&&assetDetailCoin===coin&&!pageSleeping())panel.querySelector('button')?.click()})
  }
- if(['Funds','Fundamentals'].includes(assetTab)&&!pageSleeping()&&!researchPending){const tab=assetTab,key=coin+':'+tab,cached=assetResearchCache.get(key);if((!cached||now-cached.at>(tab==='Funds'?300000:900000))&&attemptDue(key,now,30000))requestAnimationFrame(()=>{if(assetTab===tab&&assetDetailCoin===coin&&!pageSleeping())loadResearch(tab)})}
+ if(mobileResearchVisible()&&['Funds','Fundamentals'].includes(assetTab)&&!pageSleeping()&&!researchPending){const tab=assetTab,key=coin+':'+tab,cached=assetResearchCache.get(key);if((!cached||now-cached.at>(tab==='Funds'?300000:900000))&&attemptDue(key,now,30000))requestAnimationFrame(()=>{if(assetTab===tab&&assetDetailCoin===coin&&!pageSleeping())loadResearch(tab)})}
 
 }
 function describe(i) {
@@ -3122,7 +3122,48 @@ function openMarketSearch({watch=false,initial=''}={}){
  paint();input.focus();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}
 }
 $('symbol-search').onclick=()=>openMarketSearch()
-$('mobile-watch').onclick=()=>{const opened=document.querySelector('.watch').classList.toggle('mobile-open');$('mobile-watch').setAttribute('aria-expanded',String(opened))}
+// Reuse the existing sidebar and asset research DOM. A dedicated toolbar
+// entry remains visible even when focus/landscape mode hides the dock.
+function mobileResearchVisible(){
+ if(!mobileWorkspace())return true
+ const sidebar=$('watch-sidebar')
+ return sidebar.classList.contains('mobile-open')&&sidebar.dataset.mobileView==='research'
+}
+let mobileSidebarReturn=null
+function setMobileSidebar(view,{focus=true}={}){
+ const sidebar=$('watch-sidebar'),open=view==='research'||view==='watch'
+ const wasOpen=sidebar.classList.contains('mobile-open')
+ if(open&&!wasOpen)mobileSidebarReturn=document.activeElement
+ if(open)sidebar.dataset.mobileView=view
+ else delete sidebar.dataset.mobileView
+ sidebar.classList.toggle('mobile-open',open)
+ $('mobile-watch').setAttribute('aria-expanded',String(open&&view==='watch'))
+ $('mobile-asset-research').setAttribute('aria-expanded',String(open&&view==='research'))
+ $('mobile-sidebar-research').setAttribute('aria-pressed',String(open&&view==='research'))
+ $('mobile-sidebar-watch').setAttribute('aria-pressed',String(open&&view==='watch'))
+ if(open){sidebar.scrollTop=0;if(view==='research')updateAssetDetails(active,true);if(focus)requestAnimationFrame(()=>{if(sidebar.classList.contains('mobile-open'))$('mobile-sidebar-close').focus({preventScroll:true})})}
+ else if(wasOpen){const previous=mobileSidebarReturn;mobileSidebarReturn=null;if(focus)requestAnimationFrame(()=>{if(previous?.isConnected&&previous.getClientRects().length)previous.focus({preventScroll:true});else $('mobile-asset-research').focus({preventScroll:true})})}
+}
+function toggleMobileSidebar(view){
+ const sidebar=$('watch-sidebar')
+ setMobileSidebar(sidebar.classList.contains('mobile-open')&&sidebar.dataset.mobileView===view?null:view)
+}
+$('mobile-watch').onclick=()=>toggleMobileSidebar('watch')
+$('mobile-asset-research').onclick=()=>toggleMobileSidebar('research')
+$('mobile-sidebar-research').onclick=()=>setMobileSidebar('research',{focus:false})
+$('mobile-sidebar-watch').onclick=()=>setMobileSidebar('watch',{focus:false})
+$('mobile-sidebar-close').onclick=()=>setMobileSidebar(null)
+function localizeMobileSidebar(){
+ const label=st('Asset details')
+ $('mobile-asset-research').querySelector('span').textContent=label
+ $('mobile-asset-research').title=label
+ $('mobile-asset-research').setAttribute('aria-label',label)
+ $('mobile-sidebar-research').textContent=label
+ $('mobile-sidebar-watch').textContent=st('Market / Watchlist')
+ $('mobile-sidebar-close').setAttribute('aria-label',st('Close panel'))
+ $('mobile-sidebar-close').title=st('Close panel')
+}
+localizeMobileSidebar()
 function setImmersive(on){document.body.classList.toggle('chart-immersive',on);$('chart-fullscreen').setAttribute('aria-pressed',String(on));requestAnimationFrame(()=>applyGrid())}
 $('chart-fullscreen').onclick=async()=>{
  if(document.body.classList.contains('chart-immersive')){setImmersive(false);return}
@@ -4175,9 +4216,9 @@ function initMobileWorkspace(){
  $('mobile-draw').onclick=()=>workspaceUX.open('drawing')
  $('mobile-indicator-picker').onclick=()=>{close();openIndicatorCenter()}
  body.addEventListener('click',e=>{const destination=e.target.closest('[data-mobile-destination]')?.dataset.mobileDestination;if(destination){close();if(destination==='pine')$('pine-workspace').click();if(destination==='replay')$('tab-replay').click();if(destination==='settings')$('chart-settings').click();return}if(e.target.closest('button,a')&&!e.target.closest('.mobile-chart-actions'))close()})
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&mobileWorkspace()&&focusedPane!==null&&!$('dialog').open&&!$('ux-picker').open)toggleFocus(focusedPane);else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&mobileWorkspace()&&$('watch-sidebar').classList.contains('mobile-open')&&!$('dialog').open&&!$('ux-picker').open){setMobileSidebar(null)}else if(e.key==='Escape'&&mobileWorkspace()&&focusedPane!==null&&!$('dialog').open&&!$('ux-picker').open)toggleFocus(focusedPane);else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
  const watch=document.querySelector('.watch')
- watch.addEventListener('click',e=>{if(e.target.closest('.watch-symbol')){watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}})
+ watch.addEventListener('click',e=>{if(e.target.closest('.watch-symbol')){setMobileSidebar(null,{focus:false})}})
  const header=document.querySelector('body>header'),nav=document.querySelector('body>nav.toolbar'),primary=document.querySelector('.chart-toolbar'),secondary=document.querySelector('.chart-secondary'),extra=$('desktop-extra-tools'),desktopTools=$('desktop-more-tools'),appearance=$('desktop-appearance'),navMenu=document.querySelector('.nav-menu')
  // Move the original controls, never clone them. Restore desktop moves before
  // mobile relocation so existing touch interactions and keyboard IDs stay intact.
@@ -4228,7 +4269,7 @@ function initMobileWorkspace(){
   document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false})
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}})
  }
- const sync=()=>{const mobile=mq.matches;quickTrade?.closeMobile?.();restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)target.append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),$('mobile-hub'))}if(mobile&&landscape.matches)primary.append(multiNav);else multiAnchor.after(multiNav);document.body.classList.toggle('mobile-landscape',mobile&&landscape.matches);if(!mobile){applyDesktop();watch.classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}if(charts.length)applyGrid()}
+ const sync=()=>{const mobile=mq.matches;localizeMobileSidebar();quickTrade?.closeMobile?.();restoreDesktop();mobileNav.open=false;mobileNav.hidden=!mobile;updateMobileNav();document.body.classList.toggle('mobile-workspace',mobile);document.body.classList.toggle('desktop-compact',!mobile);close();for(const {el,target,anchor} of moves){if(mobile)target.append(el);else anchor.after(el)};if(mobile){header.querySelector('.brand').after(mobileNav);dock.insertBefore($('mobile-watch'),$('mobile-hub'))}if(mobile&&landscape.matches)primary.append(multiNav);else multiAnchor.after(multiNav);document.body.classList.toggle('mobile-landscape',mobile&&landscape.matches);if(!mobile){applyDesktop();setMobileSidebar(null,{focus:false})}if(charts.length)applyGrid()}
  mq.addEventListener('change',sync);landscape.addEventListener('change',sync);wide.addEventListener('change',sync);sync()
  new MutationObserver(updateMobileDraft).observe($('workspace-hint'),{childList:true,characterData:true,subtree:true})
 }
@@ -4327,7 +4368,7 @@ document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recor
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
 document.addEventListener('pointerdown',e=>{if(document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open'))quickTrade.closeMobile()})
 $('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
-$('mobile-chart-nav')?.addEventListener('click',()=>{$('tab-chart').click();document.querySelector('.watch')?.classList.remove('mobile-open')})
+$('mobile-chart-nav')?.addEventListener('click',()=>{$('tab-chart').click();setMobileSidebar(null,{focus:false})})
 $('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(title,list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()})
 // Public market data starts on first visit; an explicit disconnect persists.
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
@@ -4368,7 +4409,7 @@ if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimat
 let idleScanner=null
 function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,getWatch:()=>[...state.watch],activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
- if(document.body.classList.contains('mobile-workspace')){document.querySelector('.watch').classList.remove('mobile-open');$('mobile-watch').setAttribute('aria-expanded','false')}
+ if(document.body.classList.contains('mobile-workspace')){setMobileSidebar(null,{focus:false})}
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})}
 const scannerHost=$('v3-workspace-panel');if(scannerHost.open)ensureScanner();else scannerHost.querySelector('summary').addEventListener('click',ensureScanner,{capture:true,once:true})
 scannerHost.addEventListener('toggle',()=>{if(scannerHost.open&&!idleScanner){const panel=ensureScanner();void panel.refresh()}})

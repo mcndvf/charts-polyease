@@ -8,3 +8,12 @@ test('fixed sidebar navigation has seven translated tabs in all supported locale
   for(const [key,value] of Object.entries(labels))assert.ok(value&&sidebarText(locale,key)===value)
  }
 })
+
+test('mobile research and watchlist entry labels are explicit in all seventeen locales',()=>{
+ for(const labels of Object.values(SIDEBAR_LOCALES)){
+  for(const key of ['Asset details','Market / Watchlist','Close panel'])assert.ok(labels[key]?.trim())
+  assert.notEqual(labels['Asset details'],labels['Market / Watchlist'])
+ }
+ assert.equal(sidebarText('zh-Hans','Asset details'),'标的详情')
+ assert.equal(sidebarText('zh-Hant','Asset details'),'標的詳情')
+})
