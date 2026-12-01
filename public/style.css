@@ -185,7 +185,7 @@ dialog#dialog{width:min(560px,94vw);border-radius:12px}
  .chart-toolbar button,.chart-toolbar select{font-size:11px;min-height:32px;padding:5px 6px}
  .workspace>.chart-secondary{flex-wrap:wrap;gap:3px;padding:4px 6px;overflow:visible}
  .chart-secondary .tool-group{flex:1 1 100%;gap:3px}.chart-secondary button,.chart-secondary select{font-size:11px;padding:5px 6px}
- .chart-secondary label{font-size:0}.chart-secondary label select{font-size:11px;max-width:104px}
+ .chart-secondary>.tool-group>label,.chart-secondary>label{font-size:0}.chart-secondary label select{font-size:11px;max-width:104px}
  .chart-secondary .ux-menu summary{font-size:11px;min-height:27px;padding:3px 6px}
  .chart-secondary .ux-menu:last-of-type .menu-content{left:auto;right:0}
  #draw{width:38px;padding:5px 2px}#draw button{min-width:32px;min-height:34px}
@@ -313,6 +313,7 @@ body.mobile-workspace #mobile-tools-sheet:not([hidden]){display:flex;position:fi
 #mobile-tools-body .chart-secondary{width:100%;display:flex;flex-wrap:wrap;gap:6px;padding:4px 0}
 #mobile-tools-body .ux-menu{width:100%}
 #mobile-tools-body .ux-menu .menu-content{position:static;box-shadow:none;max-height:none}
+#mobile-tools-body .menu-settings label{font-size:13px;line-height:1.4;min-width:0;white-space:normal;overflow-wrap:anywhere}
 #mobile-tools-body .workspace-hint,#mobile-tools-body #watch-toggle{display:none}
 body.mobile-workspace dialog#dialog{max-height:88dvh;padding:14px}
 body.mobile-workspace #dialogBody{max-height:58dvh}
