@@ -4,12 +4,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
-  const p=await b.newPage({viewport:{width:852,height:393},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'en-US'}),errors=[],subscriptions=new Set(),sockets=[]
+  const p=await b.newPage({viewport:{width:852,height:393},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'en-US'}),errors=[],subscriptions=new Set(),sockets=[],historyCalls=[]
   p.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.stack)})
   p.setDefaultTimeout(15000);await p.addInitScript(()=>{window.SharedWorker=undefined})
   const periods={'1m':60000,'3m':180000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1d':86400000,'1w':604800000}
   const row=(coin,period,t,price)=>({s:coin,i:period,t,T:t+(periods[period]??3600000)-1,o:'100',h:String(Math.max(105,price)),l:'95',c:String(price),v:'10',n:2})
-  const respond=async r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:[{name:'BTC',szDecimals:3,maxLeverage:40},{name:'ETH',szDecimals:3,maxLeverage:25}];if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({markPx:'100',dayNtlVlm:'100000',prevDayPx:'98'}))]});if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[],universe:[]},[]]});if(q.type==='allMids')return r.fulfill({json:{BTC:'100',ETH:'100'}});if(q.type==='candleSnapshot'){const {coin,interval,endTime}=q.req,iv=periods[interval]??3600000,t=Math.floor(endTime/iv)*iv;return r.fulfill({json:Array.from({length:500},(_,i)=>row(coin,interval,t-(499-i)*iv,100))})}return r.fulfill({json:[]})}
+  const respond=async r=>{const q=r.request().postDataJSON(),universe=q.dex?[]:[{name:'BTC',szDecimals:3,maxLeverage:40},{name:'ETH',szDecimals:3,maxLeverage:25}];if(q.type==='meta')return r.fulfill({json:{universe}});if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe},universe.map(()=>({markPx:'100',dayNtlVlm:'100000',prevDayPx:'98'}))]});if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[],universe:[]},[]]});if(q.type==='allMids')return r.fulfill({json:{BTC:'100',ETH:'100'}});if(q.type==='candleSnapshot'){historyCalls.push(q.req);const {coin,interval,endTime}=q.req,iv=periods[interval]??3600000,t=Math.floor(endTime/iv)*iv;return r.fulfill({json:Array.from({length:500},(_,i)=>row(coin,interval,t-(499-i)*iv,100))})}return r.fulfill({json:[]})}
   await p.route('https://api.hyperliquid.xyz/info',respond);await p.route('https://api-ui.hyperliquid.xyz/info',respond)
   await p.route('**/exchange',r=>{throw Error('Exchange call forbidden in this test')})
   await p.routeWebSocket(/wss:\/\/api(?:-ui)?\.hyperliquid\.xyz\/ws/,ws=>{sockets.push(ws);ws.onMessage(raw=>{const q=JSON.parse(raw);if(q.method==='subscribe'&&q.subscription.type==='candle')subscriptions.add(q.subscription.coin+':'+q.subscription.interval);if(q.method==='subscribe'&&q.subscription.type==='allMids')ws.send(JSON.stringify({channel:'allMids',data:{mids:{BTC:'100',ETH:'100'}}}))})})
@@ -19,11 +19,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const ready=()=>p.waitForFunction(()=>[...document.querySelectorAll('#charts .canvas')].every(e=>window.__charts.get(e)?.getDataList().length>0))
   const metrics=()=>p.evaluate(()=>{const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};return {root:rect(document.querySelector('#charts')),panes:[...document.querySelectorAll('#charts .pane:not([hidden])')].map(e=>({rect:rect(e),main:rect(window.__charts.get(e.querySelector('.canvas')).getDom('candle_pane','main'))})),overflow:document.documentElement.scrollWidth>innerWidth}})
   await choose(2);await ready()
-  let m=await metrics();assert.equal(m.panes.length,2);assert.equal(m.panes[0].rect.y,m.panes[1].rect.y);assert.ok(Math.abs(m.panes[0].rect.w-m.panes[1].rect.w)<2);assert.ok(m.panes.every(x=>x.main.h>85&&x.main.w>260));assert.equal(m.overflow,false);console.log('PASS live dual',JSON.stringify(m))
+  let m=await metrics();assert.equal(m.panes.length,2);assert.equal(m.panes[0].rect.y,m.panes[1].rect.y);assert.ok(Math.abs(m.panes[0].rect.w-m.panes[1].rect.w)<2);assert.ok(m.panes.every(x=>x.main.h>=165&&x.main.w>260));assert.equal(m.overflow,false);console.log('PASS live dual',JSON.stringify(m))
+  await p.waitForFunction(()=>[...document.querySelectorAll('.landscape-candle-clock')].length===2&&[...document.querySelectorAll('.landscape-candle-clock')].every(e=>!e.hidden&&/^\d{2}:\d{2}$/.test(e.textContent)))
+  assert.ok(await p.locator('#charts .pane.selected').evaluate(e=>{const w=parseFloat(getComputedStyle(e).outlineWidth);return w>0&&w<=1.5}))
+  const volHeight=()=>p.evaluate(()=>[...document.querySelectorAll('#charts .canvas')].map(e=>{const c=window.__charts.get(e);const id=[...c.getIndicatorByPaneId().keys()].find(id=>id!=='candle_pane');return c.getSize(id,'main').height}))
+  assert.ok((await volHeight()).every(h=>h===42))
+  const beforeExpandHistory=historyCalls.length
   await p.evaluate(()=>window.__retained=[...document.querySelectorAll('#charts .canvas')].map(e=>window.__charts.get(e)))
-  await p.locator('#mobile-landscape-expand').tap();await p.waitForTimeout(200);const expanded=await metrics();assert.ok(expanded.root.h>m.root.h+25&&expanded.root.w>m.root.w+30);await p.locator('#mobile-landscape-expand').tap()
+  await p.locator('#mobile-landscape-expand').tap();await p.waitForTimeout(200);const expanded=await metrics();assert.ok(expanded.root.h>m.root.h+25&&expanded.root.w>m.root.w+30);await p.locator('#mobile-landscape-expand').tap();assert.equal(historyCalls.length,beforeExpandHistory);console.log('PASS expanded space and no new candle requests',JSON.stringify(expanded.root))
   await p.locator('#mobile-multi-next').tap();assert.ok(await p.locator('#charts .pane').nth(1).evaluate(e=>e.classList.contains('selected')));assert.equal(await p.locator('#charts .pane:visible').count(),2)
-  await p.locator('#charts .pane').nth(1).locator('.pane-focus').tap();assert.equal(await p.locator('#charts .pane:visible').count(),1);await p.locator('#mobile-multi-back').tap();assert.equal(await p.locator('#charts .pane:visible').count(),2)
+  await p.locator('#charts .pane').nth(1).locator('.pane-focus').tap();assert.equal(await p.locator('#charts .pane:visible').count(),1);assert.ok((await volHeight())[1]>42);await p.locator('#mobile-multi-back').tap();assert.equal(await p.locator('#charts .pane:visible').count(),2);assert.equal((await volHeight())[1],42)
   await p.locator('#charts .pane').nth(1).locator('.pane-period').selectOption('15m');await ready();assert.ok((await p.locator('#charts .paneHeader b').nth(1).innerText()).includes('15m'))
   // Count-only changes retain actual native chart instances.
   await p.evaluate(()=>window.__retained=[...document.querySelectorAll('#charts .canvas')].map(e=>window.__charts.get(e)))
@@ -45,6 +50,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await p.locator('#mobile-multi-back').tap()
   console.log('PASS hidden native chart deferred paint; overview and reopened full chart match latest fixture',price)
   await choose(16);await ready();assert.equal(await p.locator('.mobile-pane-preview:visible').count(),16)
+  await p.setViewportSize({width:667,height:320});await p.waitForTimeout(200)
+  await choose(4);await ready();await p.waitForTimeout(150)
+  const short=await p.evaluate(()=>{const root=document.querySelector('#charts'),plots=[...root.querySelectorAll('.mobile-preview-canvas')];return {height:root.clientHeight,scroll:root.scrollHeight,plots:plots.map(e=>e.getBoundingClientRect().height)}})
+  assert.ok(short.scroll>short.height&&short.plots.every(h=>h>=85),JSON.stringify(short))
+  await p.locator('#charts').evaluate(e=>{e.scrollTop=e.scrollHeight})
+  assert.ok(await p.locator('#charts').evaluate(e=>e.scrollTop>0))
+  console.log('PASS compact short landscape, scrollable actual canvas plots',JSON.stringify(short))
+  await choose(16);await ready()
   await p.setViewportSize({width:393,height:852});await p.waitForTimeout(250)
   assert.equal(await p.locator('.mobile-pane-preview:visible').count(),16)
   await choose(2);await ready();assert.equal(await p.locator('.mobile-pane-preview:visible').count(),2)

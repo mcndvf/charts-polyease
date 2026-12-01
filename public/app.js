@@ -954,6 +954,12 @@ function updatePaneMarketStats(i){
   setText(item.firstChild,label);setText(item.lastChild,value);item.dataset.direction=connected?(direction??'flat'):'flat'
   item.title=marketVenue(coin)+' · '+label+(key==='price'?'':entry.statsAt?' · '+uiText('行情快照')+' '+utc(entry.statsAt):'')
  }
+ // Landscape dual retains the real interactive chart; use the same candle clock as overview cards.
+ const clock=node.querySelector('.landscape-candle-clock')
+ if(m.el.classList.contains('landscape-live-pane')){
+  const value=connected&&!m.replay&&!m.imported&&!m.chart.observed?mobilePreviewCountdown(getFeed(pane)?.rows?.at(-1),paneInterval(pane),Date.now()):''
+  if(value||clock){const el=clock??document.createElement('span');el.className='landscape-candle-clock';el.title='UTC · '+periodLabel(pane);setText(el,value);el.hidden=!value;if(!clock)node.append(el)}
+ }else clock?.remove()
  if(mobileWorkspace()&&$('charts').classList.contains('mobile-overview'))updateMobilePreview(i)
 }
 // Active-symbol details never poll additional history or all-symbol order books.
@@ -1235,7 +1241,9 @@ function describe(i) {
     !isBinance(pane.coin)&&socket?.readyState !== 1 ? uiText('行情推送离线') :
     feed?.liveAt ? uiText('已接收推送') : uiText('历史快照')
   const finality = last && (candleState(last, Date.now()) === 'open' ? uiText('进行中') : uiText('区间已结束'))
-  setText(mounted.title,isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):uiFormat`${pane.coin} / USD · ${periodLabel(pane)} · ${candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`)
+  const fullTitle=isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):uiFormat`${pane.coin} / USD · ${periodLabel(pane)} · ${candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`
+  setText(mounted.title,mobileWorkspace()?marketDisplay(pane.coin)+' · '+periodLabel(pane):fullTitle)
+  mounted.title.title=uiText('选择市场')+' · '+fullTitle
   if(mounted.title.dataset.iconCoin!==pane.coin){mounted.title.dataset.iconCoin=pane.coin;mounted.title.parentElement?.querySelector('.pane-asset-icon')?.remove();const icon=createAssetIcon(marketEntry(pane.coin),state.layout>=9?14:18,{label:pane.coin});icon.classList.add('pane-asset-icon');mounted.title.before(icon)}
   if(mounted.chart.observed){describeObserved(i);return}
   setText(mounted.status,status)
@@ -1430,6 +1438,21 @@ function syncMobileChartLegend(m,force=false){
  m.mobileLegendMode=mobile
  m.chart.setStyles({candle:{tooltip:{showRule:mobile?'none':m.desktopLegendRules.candle}},indicator:{tooltip:{showRule:mobile?'none':m.desktopLegendRules.indicator}}})
  if(!mobile)clearMobileReadout(m)
+}
+function syncLandscapeVolume(m,dual){
+ if(m.chart.observed||!dual&&!m.landscapeVolume)return
+ const sub=[...m.chart.getIndicatorByPaneId()].filter(([id])=>id!=='candle_pane')
+ const volume=dual&&sub.length===1&&sub[0][1].size===1?(m.indicatorVisuals??[]).find(v=>v.id===sub[0][0]&&v.setting.name==='VOL'&&v.setting.visible!==false):null
+ const saved=m.landscapeVolume
+ if(saved&&saved.id!==volume?.id){
+  if(sub.some(([id])=>id===saved.id))m.chart.setPaneOptions({id:saved.id,height:saved.height})
+  m.landscapeVolume=null
+ }
+ if(!volume||m.landscapeVolume)return
+ const id=volume.id,height=m.chart.getSize(id,'main')?.height
+ if(!Number.isFinite(height)||height<=42)return
+ m.landscapeVolume={id,height}
+ m.chart.setPaneOptions({id,height:42})
 }
 function resetPanePrice(m){if(resetPriceAxis(m.chart)){scheduleWalletMarkers(m);scheduleComparisonRefresh(m,true)}}
 function openMobileChartData(m){
@@ -1972,6 +1995,11 @@ function applyGrid(){
   m.el.hidden=focused?i!==focusedPane:tabs?i!==active:false
   m.mobilePreview.hidden=!overview;if(overview)updateMobilePreview(i);else if(!m.el.hidden)flushMobileChart(m,i)
   m.el.classList.toggle('mobile-preview-pane',overview);m.el.classList.toggle('mobile-scroll-pane',mobile&&scroll)
+  const changedDual=m.el.classList.contains('landscape-live-pane')!==dual
+  m.el.classList.toggle('landscape-live-pane',dual)
+  if(changedDual)updatePaneMarketStats(i)
+  // Compact only a sole, ordinary VOL subplot; preserve other indicators and restore its original height.
+  syncLandscapeVolume(m,dual)
   syncMobileChartLegend(m)
   m.resizeHandle.hidden=!scroll;m.el.style.width='';m.el.style.height=''
   const slot=geometry.order?.indexOf(i)??i,pos=panePlacement(count,geometry.shape,slot);m.el.style.order=slot
@@ -1980,7 +2008,7 @@ function applyGrid(){
   const label=focused&&i===focusedPane?uiText('恢复多图'):uiText('聚焦此图')
   m.focusControl.title=label;m.focusControl.setAttribute('aria-label',label);setActionIcon(m.focusControl,focused&&i===focusedPane?'layout':'focus');m.focusControl.hidden=false;m.focusControl.disabled=count<2;m.reorderControl.disabled=count<2||focused
  }
- const place=()=>{root.style.gridTemplateColumns=(overview||dual?Array(phone.columns).fill(1):focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=dual?'minmax(0,1fr)':overview?(phone.scroll?'repeat('+phone.rows+',minmax(140px,1fr))':phone.main?'minmax(0,1.5fr) minmax(0,1fr)':'repeat('+phone.rows+',minmax(0,1fr))'):(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
+ const place=()=>{root.style.gridTemplateColumns=(overview||dual?Array(phone.columns).fill(1):focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=dual?'minmax(0,1fr)':overview?(phone.main?'minmax(160px,1.5fr) minmax(140px,1fr)':'repeat('+phone.rows+',minmax('+(count===2?160:140)+'px,1fr))'):(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
   root.style.setProperty('--touch-grid-columns',root.style.gridTemplateColumns);root.style.setProperty('--touch-grid-rows',root.style.gridTemplateRows)
   if(scroll){const c=small?1:Math.max(1,Math.min(geometry.columns.length,Math.floor(root.clientWidth/360))),available=Math.max(1,root.clientWidth-14)
    root.style.gridTemplateColumns='';root.style.gridTemplateRows='';root.style.gridAutoRows=''

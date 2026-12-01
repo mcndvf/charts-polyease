@@ -77,8 +77,39 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.equal(calls.filter(q=>q.type==='candleSnapshot').length,historyBefore)
    // A normal subsequent tap still opens the original full chart.
    await tap(previews.first());await p.waitForFunction(()=>document.querySelectorAll('.pane:not([hidden])').length===1)
+   if(authenticated){
+    await p.locator('.pane.selected .position-tag').waitFor({state:'visible'})
+    for(const size of [{width:320,height:568},{width:390,height:844},{width:667,height:320}]){
+     await p.setViewportSize(size);await p.waitForTimeout(180)
+     const visual=await p.evaluate(()=>{const tag=document.querySelector('.pane.selected .position-tag'),r=tag.getBoundingClientRect(),manage=tag.querySelector('.pt-manage').getBoundingClientRect(),pnl=tag.querySelector('.pt-pnl').getBoundingClientRect();return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,tag:r.width,inside:[manage,pnl].every(x=>x.left>=r.left-1&&x.right<=r.right+1&&x.bottom<=r.bottom+1),outline:parseFloat(getComputedStyle(document.querySelector('.pane.selected')).outlineWidth),headerOverflow:tag.scrollWidth>tag.clientWidth+1}})
+     assert.ok(visual.scroll<=size.width+1&&visual.tag<=112&&visual.inside&&!visual.headerOverflow&&visual.outline<=1.5,JSON.stringify({size,visual}))
+    }
+    await p.setViewportSize({width:390,height:844});await p.waitForTimeout(180)
+    await tap(p.locator('.pane.selected .pt-manage'));await p.locator('#account-hub[open]').waitFor({state:'visible'});await tap(p.locator('.hub-close'))
+    console.log('PASS compact position containment, narrow viewport and management')
+   }
    await tap(p.locator('#mobile-multi-back'));await p.waitForFunction(()=>document.querySelectorAll('.mobile-pane-preview:not([hidden])').length===2)
    await p.waitForFunction(()=>[...document.querySelectorAll('.mobile-preview-canvas')].every(c=>window.__previewPaints.get(c)?.labels.includes('UTC')))
+   // Same wallet fixture rotated to landscape: retain full native chart interaction.
+   await p.setViewportSize({width:844,height:390})
+   await p.waitForFunction(()=>document.querySelector('#charts').classList.contains('mobile-landscape-dual'))
+   await p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane')].every(e=>!e.querySelector('.landscape-candle-clock')?.hidden&&!!e.querySelector('.landscape-candle-clock')?.textContent))
+   if(authenticated){
+    await p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane')].every(e=>e.querySelector('.position-entry-line')))
+    assert.equal(await p.locator('.position-entry-line:visible').count(),2)
+   }else assert.equal(await p.locator('.position-entry-line:visible').count(),0)
+   const nativePlot=await p.evaluate(()=>window.__charts.get(document.querySelector('.pane.selected .canvas')).getDom('candle_pane','main').getBoundingClientRect().toJSON())
+   assert.ok(nativePlot.height>100&&nativePlot.width>260,JSON.stringify(nativePlot))
+   const nativeHistory=calls.filter(q=>q.type==='candleSnapshot').length
+   const nx=Math.round(nativePlot.x+nativePlot.width*.25),ny=Math.round(nativePlot.y+nativePlot.height*.5)
+   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:nx,y:ny}]})
+   await p.locator('.mobile-chart-readout:visible').waitFor({timeout:3000})
+   assert.match(await p.locator('.mobile-chart-readout:visible').innerText(),/O\/H\/L\/C/)
+   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+   assert.equal(calls.filter(q=>q.type==='candleSnapshot').length,nativeHistory)
+   await p.setViewportSize({width:390,height:844})
+   await p.waitForFunction(()=>document.querySelectorAll('.mobile-pane-preview:not([hidden])').length===2)
+   console.log('PASS landscape native chart, candle countdown, long press and position line',authenticated?'wallet fixture':'anonymous')
    const choose=async n=>{await tap(p.locator('#mobile-layout-entry'));await tap(p.locator('.mobile-layout-options [data-count="'+n+'"]'));await tap(p.locator('.mobile-layout-picker .primary'));await p.waitForFunction(n=>document.querySelectorAll('#charts .pane').length===n,n)}
    await choose(4);await p.waitForFunction(()=>[...document.querySelectorAll('.mobile-preview-canvas')].every(c=>window.__previewPaints.get(c)?.labels.includes('UTC')))
    const four=await rendered();assert.ok(four.every(x=>!x.labels.includes('VOL')&&x.rect.width<220))

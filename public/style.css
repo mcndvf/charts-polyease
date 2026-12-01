@@ -1990,7 +1990,20 @@ body.mobile-workspace .hub-main-metric strong{font-size:14px}
 body.mobile-workspace #view-chart:has(.account-hub[open]) #mobile-dock{display:flex!important;position:fixed;inset:auto 0 0 0;flex-direction:row;width:100%;height:calc(56px + env(safe-area-inset-bottom));z-index:81;background:var(--panel);border:0;border-top:1px solid var(--line)}
 body.mobile-workspace #view-chart:has(.account-hub[open]) #mobile-dock button{min-height:44px}
 body.mobile-workspace #view-chart:has(.account-hub[open]) #mobile-hub{color:var(--ux-accent);background:var(--ux-active)}
-body.mobile-workspace.mobile-multi-focus #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))),body.mobile-workspace.mobile-landscape-expanded #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))){display:flex!important;position:relative;inset:auto;width:100%;flex-direction:row}
+body.mobile-workspace.mobile-multi-focus #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))){display:flex!important;position:relative;inset:auto;width:100%;flex-direction:row}
+/* A landscape expansion must actually recover chart space; the open account hub keeps its own dock. */
+body.mobile-workspace.mobile-landscape-expanded:not(.mobile-multi-focus) #view-chart:not(:has(.account-hub[open])) #mobile-dock:not(:has(#mobile-drawing-actions:not([hidden]))){display:none!important}
+body.mobile-workspace.mobile-landscape #charts.mobile-overview{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+body.mobile-workspace.mobile-landscape #charts.mobile-overview .mobile-preview-top,
+body.mobile-workspace.mobile-landscape #charts.mobile-overview .mobile-preview-prices{flex-wrap:nowrap;gap:3px}
+body.mobile-workspace.mobile-landscape #charts.mobile-overview .mobile-preview-change{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual>.pane.selected{outline:1.5px solid var(--ux-accent);outline-offset:-1.5px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual>.pane.selected::before{border-width:1.5px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual>.pane.selected .paneHeader{box-shadow:inset 1.5px 0 var(--ux-accent)}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .landscape-candle-clock{margin-inline-start:auto;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.landscape-candle-clock[hidden]{display:none!important}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .position-price-badge{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 4px;padding:2px 4px;font-size:10px}
+body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .position-price-badge>span{min-width:0;overflow-wrap:anywhere}
 body.mobile-workspace #watch-sidebar[data-mobile-view=research] #watch-asset-details>summary{display:none}
 body.mobile-workspace #wallet-watch-summary{display:none!important}
 #connect .ui-action-icon,#account-hub-open .ui-action-icon,#mobile-hub .ui-action-icon{flex:none}
@@ -2119,3 +2132,58 @@ body.mobile-workspace .hub-window-controls :is(.hub-collapse,.hub-maximize){disp
  .hub-account-metric{text-align:start}
  .hub-account-picker select{min-height:44px}
 }
+
+/* Mobile visual containment: keep complete position data above the chart, only
+   the non-duplicated return percentage and management action on the plot. */
+body.mobile-workspace #charts .pane.selected{outline:1.5px solid var(--ux-accent);outline-offset:-1.5px}
+body.mobile-workspace #charts .pane.selected::before{border-width:1.5px}
+body.mobile-workspace #charts .pane.selected .paneHeader{box-shadow:inset 1.5px 0 var(--ux-accent)}
+body.mobile-workspace #charts .paneHeader b[role=button]{min-width:76px;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile-workspace #charts .paneHeader .pane-reorder:disabled{display:none}
+body.mobile-workspace #charts .pane.selected .paneHeader .pane-compare-add{display:none}
+body.mobile-workspace #charts .paneHeader .pane-asset-icon{margin-inline-end:0}
+body.mobile-workspace #charts .paneHeader .pane-more,body.mobile-workspace #charts .paneHeader .pane-focus{padding-inline:4px}
+body.mobile-workspace #charts .position-price-badge{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:3px 5px;padding:3px 5px;font-size:11px}
+body.mobile-workspace #charts .position-price-badge>span{display:grid;gap:1px;min-width:0;justify-content:stretch;align-content:start}
+body.mobile-workspace #charts .position-price-badge>span:first-child{display:none}
+body.mobile-workspace #charts .position-price-badge b{min-width:0;overflow-wrap:anywhere;word-break:normal}
+body.mobile-workspace #charts .position-price-badge small{font-size:10px}
+body.mobile-workspace #charts .position-tag{grid-template-columns:minmax(0,1fr);width:max-content;min-width:0;max-width:min(112px,45%);gap:2px;white-space:normal;padding:3px 4px;line-height:1.25}
+body.mobile-workspace #charts .position-tag .pt-top{min-width:0;position:absolute;top:4px;left:5px;gap:0}
+body.mobile-workspace #charts .position-tag :is(.pt-side,.pt-size,.pt-value,.pt-pnl b){display:none}
+body.mobile-workspace #charts .position-tag .pt-pnl{min-width:0;justify-content:flex-end;padding-inline-start:14px;white-space:normal;overflow-wrap:anywhere}
+body.mobile-workspace #charts .position-tag .pt-pnl small{font-size:10px;min-width:0;overflow-wrap:anywhere}
+body.mobile-workspace #charts .position-tag .pt-manage{min-width:0;width:100%;max-width:100%;min-height:30px;white-space:normal;overflow-wrap:anywhere;padding:3px 5px;margin:0}
+body.mobile-workspace #charts .position-tag .pt-manage[hidden]{display:none!important}
+body.mobile-workspace #charts.mobile-overview{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+body.mobile-workspace #charts.mobile-overview .mobile-preview-top{flex-wrap:nowrap}
+body.mobile-workspace #charts.mobile-overview .mobile-preview-prices{gap:3px}
+body.mobile-workspace #charts.mobile-overview .mobile-preview-change{min-width:0;overflow-wrap:anywhere}
+body.mobile-workspace #charts.mobile-overview .mobile-preview-price{min-width:0;overflow-wrap:anywhere}
+body.mobile-workspace #charts.mobile-overview .mobile-preview-plot{min-height:42px}
+body.mobile-workspace #charts.mobile-overview .mobile-preview-group{flex:none}
+/* The picker itself is a flex column: only results scroll, the close and footer
+   remain inside its visible rectangle even on short landscape screens. */
+body.mobile-workspace dialog.ux-picker[open]{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 24px);overflow:hidden}
+body.mobile-workspace dialog.ux-picker .picker-top,body.mobile-workspace dialog.ux-picker #ux-search,body.mobile-workspace dialog.ux-picker #ux-tabs,body.mobile-workspace dialog.ux-picker .picker-footer{flex:none;min-width:0}
+body.mobile-workspace dialog.ux-picker #ux-results{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
+body.mobile-workspace dialog.ux-picker .picker-footer{flex-wrap:wrap;gap:2px 8px}
+body.mobile-workspace .hub-position-heading>div{flex:1 1 0;min-width:0;max-width:100%}
+body.mobile-workspace .hub-position-heading h3,body.mobile-workspace .hub-position-heading h3 .asset-icon-label{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+body.mobile-workspace .hub-position-heading h3 .asset-icon-label{flex-wrap:wrap}
+body.mobile-workspace .hub-position-heading .hub-position-dismiss{flex:none}
+@media(max-height:500px) and (pointer:coarse){
+ body.mobile-workspace dialog.ux-picker .picker-top{padding:5px 12px}
+ body.mobile-workspace dialog.ux-picker #ux-search{margin-bottom:4px;min-height:34px;padding:4px 9px}
+ body.mobile-workspace dialog.ux-picker #ux-tabs{padding-bottom:3px}
+ body.mobile-workspace dialog.ux-picker .picker-footer{padding:4px 12px}
+ body.mobile-workspace.mobile-multi-focus #charts .position-price-badge{grid-template-columns:repeat(4,minmax(0,1fr))}
+ body.mobile-workspace.mobile-multi-focus #charts .position-price-badge>span:first-child{display:grid}
+ body.mobile-workspace #charts.mobile-landscape-dual .position-price-badge{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr)}
+ body.mobile-workspace #charts .position-price-badge{padding:2px 4px;gap:2px 4px}
+}
+/* Keep the global wallet and language controls inside narrow mobile headers. */
+body.mobile-workspace>header>#connect{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden}
+body.mobile-workspace>header>#connect>span:not(.ui-action-icon){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:430px){body.mobile-workspace>header>#connect{max-width:clamp(58px,24vw,104px);padding-inline:4px}}
+@media(max-height:500px) and (max-width:700px) and (pointer:coarse){body.mobile-workspace #charts:not(.mobile-landscape-dual) .pane.selected .paneHeader .pane-compare-add{display:inline-flex}}
