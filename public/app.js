@@ -953,7 +953,7 @@ const assetLabel=(zh,en,tw=zh)=>assetText(siteLocale,en)
 const assetT=key=>assetText(siteLocale,key)
 const st=key=>sidebarText(siteLocale,key)
 function updateAssetDetails(i,force=false){
- if(i!==active)return
+ if(i!==active||!mobileResearchVisible())return
  const pane=state.panes[i],root=$('asset-details');if(!pane||!root)return
  const coin=pane.coin,now=Date.now(),changed=assetDetailCoin!==coin,tabChanged=assetLastTab!==assetTab;assetLastTab=assetTab
  if(changed){assetDetailCoin=coin;assetBook=assetBookCache.get(coin)?.data??null;assetBookError=false;assetHistory=assetHistoryCache.get(coin)??[];assetHistoryError=false;researchResult=assetResearchCache.get(coin)?.data??null;researchError=false}
