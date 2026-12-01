@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {combinePerpCatalogs,readPerpContexts,settleBounded} from '../public/hl-catalog-batch.mjs'
+import {combinePerpCatalogs,readPerpContexts,settleBounded,settleCatalogSources} from '../public/hl-catalog-batch.mjs'
 import {readCatalog} from '../public/market-catalog.mjs'
 const ctx={funding:'0.001',openInterest:'10',prevDayPx:'9',dayNtlVlm:'100',premium:'0',oraclePx:'10',markPx:'10',midPx:'10',impactPxs:null,dayBaseVlm:'10'}
 const meta=(...names)=>({universe:names.map(name=>({name,szDecimals:2,maxLeverage:10}))})
@@ -53,4 +53,42 @@ test('bounded catalog lanes preserve order and failure, start next venue before 
  await new Promise(r=>setTimeout(r,0));assert.deepEqual(started,[0,1,2,3]);assert.equal(peak,2)
  release();const out=await job;assert.deepEqual(out.map(x=>x.status),['fulfilled','fulfilled','rejected','fulfilled'])
  assert.deepEqual(out.filter(x=>x.status==='fulfilled').map(x=>x.value),[0,1,3])
+})
+
+
+test('pending spot releases its lane as soon as it completes without duplicate reads or order changes',async()=>{
+ let releaseSpot,releaseFirst
+ const spotJob=new Promise(r=>{releaseSpot=r})
+ const first=new Promise(r=>{releaseFirst=r})
+ const started=[]
+ const result=settleCatalogSources(['','xyz','spot','flx'],async dex=>{
+  started.push(dex)
+  if(dex==='')return first
+  if(dex==='flx')throw Error('venue failure')
+  return dex
+ },spotJob)
+ await new Promise(r=>setImmediate(r))
+ assert.deepEqual(started,[''])
+ releaseSpot({status:'fulfilled',value:'spot result'})
+ await new Promise(r=>setImmediate(r))
+ assert.deepEqual(started,['','xyz','flx'])
+ releaseFirst('native result')
+ const rows=await result
+ assert.deepEqual(rows.map(r=>r.status),['fulfilled','fulfilled','fulfilled','rejected'])
+ assert.equal(rows[0].value,'native result');assert.equal(rows[2].value,'spot result')
+})
+test('rejected pending spot preserves the original failure and continues other venues',async()=>{
+ const error=Error('spot offline')
+ const result=await settleCatalogSources(['xyz','spot',''],async dex=>dex,Promise.resolve({status:'rejected',reason:error}))
+ assert.equal(result[0].value,'xyz');assert.equal(result[1].reason,error);assert.equal(result[2].value,'')
+})
+
+test('concurrent workspace and picker context reads share one subscription until settled',async()=>{
+ const ws=new Socket(),a=readPerpContexts(ws,{now}),b=readPerpContexts(ws,{now})
+ assert.equal(ws.sent.length,1)
+ ws.message({channel:'allDexsAssetCtxs',data:{ctxs:[['',[ctx]]]}})
+ assert.deepEqual(await a,await b);assert.deepEqual(ws.sent.map(x=>x.method),['subscribe','unsubscribe'])
+ const later=readPerpContexts(ws,{now});assert.equal(ws.sent.length,3)
+ ws.message({channel:'allDexsAssetCtxs',data:{ctxs:[['',[ctx]]]}});await later
+ assert.equal(ws.sent.length,4)
 })

@@ -214,13 +214,20 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   const epoch=generation
   const task=(async()=>{
    const result=[];let cursor=Math.max(0,Math.floor(startTime)),end=Math.floor(endTime)
-   for(let page=0;page<10&&cursor<=end;page++){
+   // Spot supports 1000 at weight 2; USD-M supports 1000 at the same
+   // weight 5 as 500. Use the smallest limit covering the remaining
+   // interval, without changing the existing maximum of 5000 rows.
+   // All supported intervals are fixed-length, including Monday weeks.
+   const ms=intervals[period],anchor=period==='1w'?345600000:0
+   for(let page=0;page<10&&cursor<=end&&result.length<5000;page++){
     if(!active||epoch!==generation)throw inactive()
-    const params=new URLSearchParams({symbol,interval:period,limit:'500',startTime:String(cursor),endTime:String(end)})
+    const count=Math.floor((end-anchor)/ms)-Math.ceil((cursor-anchor)/ms)+1
+    const limit=Math.max(1,Math.min(1000,5000-result.length,count))
+    const params=new URLSearchParams({symbol,interval:period,limit:String(limit),startTime:String(cursor),endTime:String(end)})
     const raw=await queued(kind,`${rest}/klines?${params}`)
-    if(!Array.isArray(raw))throw Error('invalid_binance_klines')
-    result.push(...raw.map(k=>binanceCandle(k,coin,period)));if(raw.length<500)break
-    const next=Number(raw.at(-1)[0])+intervals[period];if(!Number.isSafeInteger(next)||next<=cursor)break
+    if(!Array.isArray(raw)||raw.length>limit)throw Error('invalid_binance_klines')
+    result.push(...raw.map(k=>binanceCandle(k,coin,period)));if(raw.length<limit)break
+    const next=Number(raw.at(-1)[0])+ms;if(!Number.isSafeInteger(next)||next<=cursor)break
     cursor=next
    }
    return result
@@ -229,7 +236,24 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  async function catalog(kind){
   if(!routes[kind])throw Error('invalid_binance_kind');const old=catalogs.get(kind);if(old&&now()-old.at<300000)return old.rows
   const key='catalog:'+kind;if(pending.has(key))return pending.get(key)
-  const task=queued(kind,`${routes[kind].rest}/exchangeInfo`).then(raw=>{const rows=readBinanceCatalog(raw,kind);catalogs.set(kind,{at:now(),rows});return rows}).finally(()=>{if(pending.get(key)===task)pending.delete(key)})
+  const url=`${routes[kind].rest}/exchangeInfo`,epoch=generation
+  const task=(async()=>{
+   let raw
+   if(kind==='SPOT'){
+    // CHATS lists only TRADING symbols and never consumes permissionSets.
+    // Keep the original default permission scope and the local validator.
+    try{raw=await queued(kind,url+'?showPermissionSets=false&symbolStatus=TRADING')}
+    catch(e){
+     // Older endpoints may reject the optional documented parameters.
+     // Do not retry a rate limit, timeout or cancellation as a full read.
+     if(!active||epoch!==generation||![400,422].includes(e?.status))throw e
+     raw=await queued(kind,url)
+    }
+   }else raw=await queued(kind,url)
+   const rows=readBinanceCatalog(raw,kind)
+   if(!active||epoch!==generation)throw inactive()
+   catalogs.set(kind,{at:now(),rows});return rows
+  })().finally(()=>{if(pending.get(key)===task)pending.delete(key)})
   pending.set(key,task);return task
  }
  // Only distinct watched/visible symbols are requested, using the existing throttled queue.
@@ -337,7 +361,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
    const params=new URLSearchParams({symbol,limit:'1000'})
    if(fromId===null){params.set('startTime',String(startTime));params.set('endTime',String(endTime))}
    else params.set('fromId',String(fromId))
-   const raw=await queued(kind,`${rest}/aggTrades?${params}`)
+   const raw=await sharedRead(kind,`${rest}/aggTrades?${params}`)
    if(!Array.isArray(raw))throw Error('invalid_binance_aggregate_trades')
    const rows=raw.map(x=>binanceTrade(x,coin,{aggregate:true}))
    // Spot and USD-M aggregate responses share a, T, p, q and m fields.

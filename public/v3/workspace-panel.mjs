@@ -11,12 +11,12 @@ import {createDataSession} from './data-session.mjs';
 import {createSessionReader} from './session-reader.mjs';
 const en=baseLocale(locale)==='en',tw=locale==='zh-Hant';
 const l=(a,b,c)=>en?translateEnglish(a,locale):tw?b:c;
-export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',getWatch=()=>[],addWatch}){
+export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod=()=> '1h',getWatch=()=>[],addWatch,getPerpSocket}){
  const session=createDataSession({includeSpot:true,includeHIP3:true});let controller=null,lists=[],listStates=new Map(),loading=false,editing=null,editor=null,saving=false;
  const readSession=createSessionReader(fetch,l('Sign in to load saved lists','登入後載入清單','登录后加载列表'));
  const $=id=>host.querySelector('#'+id);
  const mk=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;return e};
- const picker=mountMarketPicker($('v3-panel-coins'),{multiple:true});
+ const picker=mountMarketPicker($('v3-panel-coins'),{multiple:true,getPerpSocket});
  const scopePick=document.createElement('select');scopePick.setAttribute('aria-label',l('Market scope','市場範圍','市场范围'));for(const [v,label] of [['native-all',l('Native perpetuals','原生永續','原生永续')],['spot-all',l('Spot','現貨','现货')],['perp-all',l('All perpetuals','全部永續','全部永续')],['market-all',l('All markets','全部市場','全部市场')]])scopePick.add(new Option(label,v));$('v3-panel-all').closest('label').after(scopePick);
  const status=$('v3-panel-status'),output=$('v3-panel-results'),select=$('v3-panel-list');
  const presets=()=>sidebarPresets(activePeriod())

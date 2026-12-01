@@ -127,3 +127,51 @@ test('chart admission cannot consume the remaining current-position quota',async
  assert.equal((await budget.reserve(2,'position')).id,undefined)
  assert.ok((await budget.reserve(100,true)).id)
 })
+
+test('fixed-weight successful reads avoid redundant cross-tab quota lock and write; dynamic refunds still settle',async()=>{
+ let now=1800000000000,locked=0,writes=0,stored=null,calls=0
+ const storage={getItem:()=>stored,setItem:(_,value)=>{writes++;stored=value}}
+ const locks={request:async(_,fn)=>{locked++;return fn()}}
+ const budget=createInfoBudget({now:()=>now,storage,locks})
+ const r=createInfoRotator({now:()=>now,budget,fetcher:async(_,o)=>{
+  calls++;const q=JSON.parse(o.body)
+  return Response.json(q.type==='subAccounts'?null:q.type==='userFills'?[]:q.type==='candleSnapshot'?[{s:'BTC'}]:{BTC:'100'})
+ }})
+ const post=q=>r.request(DIRECT_INFO,{method:'POST',body:JSON.stringify(q)})
+ for(let i=0;i<6;i++)assert.equal((await post({type:'allMids'})).status,200)
+ assert.equal(calls,6);assert.equal(locked,6);assert.equal(writes,6)
+ assert.equal((await post({type:'subAccounts',user:'0x'+'a'.repeat(40)})).status,200)
+ assert.equal(locked,7);assert.equal(writes,7)
+ const raw=await post({type:'userFills',user:'0x'+'a'.repeat(40)})
+ assert.deepEqual(await raw.json(),[]);assert.equal(locked,9);assert.equal(writes,9)
+ const req={coin:'BTC',interval:'1m',startTime:now-600*60000,endTime:now}
+ await post({type:'candleSnapshot',req});assert.equal(locked,11);assert.equal(writes,11)
+ assert.deepEqual(JSON.parse(stored).spent.map(x=>x.weight),[2,2,2,2,2,2,20,20,21])
+ // The next browser/tab observes precisely the same admission accounting.
+ const second=createInfoBudget({now:()=>now,storage,locks,backgroundLimit:75,tradeLimit:75})
+ assert.equal((await second.reserve(3)).source,'local')
+})
+
+test('local admission retry waits until enough weight expires, including staggered protected lanes',async()=>{
+ const start=1800000000000;let t=start
+ const budget=createInfoBudget({now:()=>t})
+ assert.ok((await budget.reserve(20)).id)
+ t+=5000;assert.ok((await budget.reserve(20)).id)
+ t+=5000;for(let i=0;i<41;i++)assert.ok((await budget.reserve(20)).id)
+ // Background ceiling 860, first two entries only release 40.
+ const denied=await budget.reserve(60)
+ assert.equal(denied.source,'local');assert.equal(denied.until,start+70000)
+ t=start+60000;assert.equal((await budget.reserve(60)).until,start+70000)
+ t=start+65000;assert.equal((await budget.reserve(60)).until,start+70000)
+ t=start+70000;assert.ok((await budget.reserve(60)).id)
+ // A chart debit expiring restores the reserved headroom, not additional
+ // background capacity. The earliest viable time is the later background expiry.
+ t=start
+ const other=createInfoBudget({now:()=>t})
+ assert.ok((await other.reserve(40,'chart')).id)
+ t+=5000
+ for(let i=0;i<43;i++)assert.ok((await other.reserve(20)).id)
+ assert.equal((await other.reserve(20)).until,start+65000)
+ t=start+60000;assert.equal((await other.reserve(20)).until,start+65000)
+ t=start+65000;assert.ok((await other.reserve(20)).id)
+})

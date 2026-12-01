@@ -179,3 +179,84 @@ test('Binance Spot batch partial result falls back only for the missing symbol',
  assert.equal(a.change24h,1);assert.equal(b.change24h,2);assert.equal(calls.length,2)
  assert.equal(new URL(calls[1]).searchParams.get('symbol'),'ETHUSDT');client.close()
 })
+
+test('Binance history uses bounded larger pages without increasing weight or the 5000-row ceiling',async()=>{
+ const ms=60000
+ for(const kind of ['SPOT','USDM']){
+  const calls=[],coin='BINANCE:'+kind+':BTCUSDT';let clock=1000
+  const f=async url=>{
+   const p=new URL(url).searchParams,limit=Number(p.get('limit')),start=Number(p.get('startTime')),end=Number(p.get('endTime'))
+   calls.push({limit,start,end});const first=Math.ceil(start/ms)*ms
+   return Response.json(Array.from({length:Math.min(limit,Math.max(0,Math.floor((end-first)/ms)+1))},(_,i)=>{const t=first+i*ms;return [t,'1','2','1','2','3',t+ms-1,'6']}))
+  }
+  const client=createBinanceClient({fetcher:f,now:()=>clock+=1000,Socket:class{}})
+  const raw=await client.request(coin,'1m',0,6000*ms-1)
+  assert.equal(raw.length,5000);assert.deepEqual(calls.map(x=>x.limit),[1000,1000,1000,1000,1000]);assert.deepEqual(raw.map(x=>x.t),Array.from({length:5000},(_,i)=>i*ms))
+  calls.length=0
+  const partial=await client.request(coin,'1m',1,1251*ms-1)
+  assert.equal(partial.length,1250);assert.deepEqual(calls.map(x=>x.limit),[1000,250]);assert.equal(partial[0].t,ms);assert.equal(partial.at(-1).t,1250*ms);assert.equal(partial[0].q,'6')
+  calls.length=0
+  const one=await client.request(coin,'1m',0,ms-1)
+  assert.equal(one.length,1);assert.deepEqual(calls.map(x=>x.limit),[1])
+ }
+})
+
+test('Binance pagination preserves weekly anchor, short/empty responses and shared identical reads',async()=>{
+ const ms=604800000,anchor=345600000,calls=[];let clock=1000
+ const client=createBinanceClient({Socket:class{},now:()=>clock+=1000,fetcher:async url=>{
+  const p=new URL(url).searchParams,limit=Number(p.get('limit')),start=Number(p.get('startTime'))
+  calls.push({limit,start});return Response.json(start===anchor+1?[[anchor+ms,'1','2','1','2','3',anchor+2*ms-1,'6']]:[])
+ }})
+ const coin='BINANCE:USDM:BTCUSDT'
+ const a=await Promise.all([client.request(coin,'1w',anchor+1,anchor+3*ms-1),client.request(coin,'1w',anchor+1,anchor+3*ms-1)])
+ assert.deepEqual(a[0],a[1]);assert.deepEqual(calls,[{limit:2,start:anchor+1}]);assert.equal(a[0][0].t,anchor+ms)
+ assert.deepEqual(await client.request(coin,'1w',anchor,anchor+ms-1),[])
+ assert.deepEqual(calls.at(-1),{limit:1,start:anchor})
+})
+
+test('Spot catalogue requests only trading symbols without unused permission sets; original projection and TTL retained',async()=>{
+ const active={symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT',isSpotTradingAllowed:true,filters:[{filterType:'PRICE_FILTER',tickSize:'0.01'}],permissionSets:[['SPOT']]}
+ const stopped={...active,symbol:'ETHUSDT',baseAsset:'ETH',status:'BREAK'}
+ const disabled={...active,symbol:'SOLUSDT',baseAsset:'SOL',isSpotTradingAllowed:false}
+ let t=1800000000000,calls=[]
+ const c=createBinanceClient({Socket:class{},now:()=>t,fetcher:async url=>{
+  calls.push(url);const u=new URL(url)
+  if(u.pathname.startsWith('/fapi/'))return Response.json({symbols:[{...active,contractType:'PERPETUAL'}]})
+  assert.equal(u.searchParams.get('showPermissionSets'),'false');assert.equal(u.searchParams.get('symbolStatus'),'TRADING');assert.equal(u.searchParams.has('permissions'),false)
+  return Response.json({symbols:[active,disabled].map(({permissionSets,...x})=>x)})
+ }})
+ const expected=readBinanceCatalog({symbols:[active,stopped,disabled]},'SPOT')
+ const actual=await Promise.all([c.catalog('SPOT'),c.catalog('SPOT')])
+ assert.deepEqual(actual[0],expected);assert.deepEqual(actual[1],expected);assert.equal(calls.length,1)
+ t+=299999;await c.catalog('SPOT');assert.equal(calls.length,1)
+ t+=1;await c.catalog('SPOT');assert.equal(calls.length,2)
+ await c.catalog('USDM');assert.equal(new URL(calls[2]).search,'')
+ c.close()
+})
+
+test('Spot catalogue optional parameter rejection falls back once; rate limits and server errors never trigger larger reads',async()=>{
+ for(const status of [400,422,429,418,503]){
+  const urls=[],c=createBinanceClient({Socket:class{},now:()=>1800000000000,fetcher:async url=>{
+   urls.push(url);return urls.length===1?new Response('',{status}):Response.json({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]})
+  }})
+  if([400,422].includes(status)){assert.equal((await c.catalog('SPOT')).length,1);assert.equal(urls.length,2);assert.equal(new URL(urls[1]).search,'')}
+  else{await assert.rejects(c.catalog('SPOT'),{status});assert.equal(urls.length,1)}
+  c.close()
+ }
+})
+
+test('identical concurrent aggregate trade pages are shared but each requested range stays independent',async()=>{
+ const t=1800000000000,calls=[]
+ const c=createBinanceClient({Socket:class{},now:()=>t+60000,fetcher:async url=>{
+  calls.push(url);const q=new URL(url).searchParams
+  await new Promise(r=>setTimeout(r,5))
+  return Response.json([{a:42,T:t,p:'1',q:'2',m:false},{a:43,T:t+1000,p:'2',q:'1',m:true}])
+ }})
+ const coin='BINANCE:SPOT:BTCUSDT'
+ const both=await Promise.all(Array.from({length:5},()=>c.historicalAggregateTrades(coin,t-1,t+1000)))
+ assert.equal(calls.length,1);assert.ok(both.every(r=>r.trades.length===2))
+ both[0].trades[0].px='9';assert.equal(both[4].trades[0].px,'1')
+ const later=await c.historicalAggregateTrades(coin,t-1,t)
+ assert.equal(calls.length,2);assert.equal(later.trades.length,1)
+ c.close()
+})

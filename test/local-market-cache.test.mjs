@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createLocalMarketCache,localMarketKey,DIRECT_INFO,DIRECT_WS,marketTransport,sourceObservedAt} from '../public/market-transport.mjs'
+import {createInfoRotator,createLocalMarketCache,localMarketKey,DIRECT_INFO,DIRECT_WS,marketTransport,sourceObservedAt} from '../public/market-transport.mjs'
 const minute=60000,base=1800000000000
 const request=(type,extra={})=>({method:'POST',body:JSON.stringify({type,...extra})})
 const candle=(coin='BTC',end=base+1000,start=end-2*minute)=>request('candleSnapshot',{req:{coin,interval:'1m',startTime:start,endTime:end}})
@@ -93,4 +93,139 @@ test('valid memory hits do not wait on cross-tab locks; expiry and forced reads 
  const ctrl=new AbortController();ctrl.abort();await assert.rejects(cache.request(DIRECT_INFO,{...q,signal:ctrl.signal},f))
  await cache.request(DIRECT_INFO,q,f,{bypass:true});assert.equal(calls,2)
  block=false;t+=1001;await cache.request(DIRECT_INFO,q,f);assert.equal(calls,3);assert.ok(locked>before)
+})
+
+test('catalogue metadata is reused exactly with provider slots, source time and original meta TTL; forced reads stay direct',async()=>{
+ let t=base,calls=[]
+ const native={universe:[{name:'BTC',szDecimals:5,maxLeverage:40},{name:'OLD',szDecimals:2,isDelisted:true}],marginTables:[[1,{}]],collateralToken:0}
+ const xyz={universe:[{name:'xyz:OLD',szDecimals:2,isDelisted:true},{name:'xyz:NVDA',szDecimals:3,maxLeverage:20,marginMode:'noCross'}],collateralToken:0}
+ const flx={universe:[{name:'flx:ABC',szDecimals:4,maxLeverage:5}],collateralToken:360}
+ const spot={tokens:[{index:0,name:'USDC'},{index:360,name:'USDT'}],universe:[{name:'@1',tokens:[360,0]}]}
+ const fetcher=async(_,o)=>{const q=JSON.parse(o.body);calls.push(q);return Response.json(q.type==='allPerpMetas'?[xyz,native,flx]:q.type==='spotMetaAndAssetCtxs'?[spot,[{coin:'@1'}]]:q.type==='spotMeta'?spot:q.dex==='xyz'?xyz:q.dex==='flx'?flx:native)}
+ const cache=createLocalMarketCache({now:()=>t}),get=(type,extra={},config={})=>cache.request(DIRECT_INFO,request(type,extra),fetcher,config)
+ await get('allPerpMetas');await get('spotMetaAndAssetCtxs')
+ t+=3000
+ for(const [dex,meta] of [['',native],['xyz',xyz],['flx',flx]]){
+  const r=await get('meta',dex?{dex}:{})
+  assert.deepEqual(await r.json(),meta);assert.equal(sourceObservedAt(r,t),base)
+ }
+ const r=await get('spotMeta');assert.deepEqual(await r.json(),spot);assert.equal(sourceObservedAt(r,t),base)
+ assert.equal(calls.length,2)
+ await get('meta',{dex:'xyz'},{bypass:true});await get('spotMeta',{},{bypass:true});assert.equal(calls.length,4)
+ t=base+10001;await get('spotMeta');assert.equal(calls.length,5)
+ await get('meta',{dex:'xyz'});assert.equal(calls.length,5)
+ t=base+300001;await get('meta',{dex:'xyz'});assert.equal(calls.length,6)
+})
+
+test('metadata projection rejects ambiguous namespaces, mixed slots, malformed collateral and expired catalogue',async()=>{
+ const good={universe:[{name:'xyz:A',szDecimals:2}],collateralToken:0}
+ for(const bad of [[good,good],[{...good,universe:[...good.universe,{name:'BTC',szDecimals:3}]}],[{...good,collateralToken:null}],[{...good,universe:[{name:'xyz:A',szDecimals:9}]}]]){
+  let calls=0
+  const cache=createLocalMarketCache({now:()=>base})
+  const f=async(_,o)=>{calls++;return Response.json(JSON.parse(o.body).type==='allPerpMetas'?bad:good)}
+  await cache.request(DIRECT_INFO,request('allPerpMetas'),f)
+  assert.deepEqual(await (await cache.request(DIRECT_INFO,request('meta',{dex:'xyz'}),f)).json(),good);assert.equal(calls,2)
+ }
+ let t=base,calls=0
+ const cache=createLocalMarketCache({now:()=>t}),f=async(_,o)=>{calls++;return Response.json(JSON.parse(o.body).type==='metaAndAssetCtxs'?[good,[{}]]:good)}
+ await cache.request(DIRECT_INFO,request('metaAndAssetCtxs',{dex:'xyz'}),f);t+=10001
+ await cache.request(DIRECT_INFO,request('meta',{dex:'xyz'}),f);assert.equal(calls,2)
+})
+
+test('single-venue context metadata preserves newest source and does not project private or aborted requests',async()=>{
+ let t=base,calls=0
+ const old={universe:[{name:'BTC',szDecimals:4}],collateralToken:0},fresh={universe:[{name:'BTC',szDecimals:5}],collateralToken:0}
+ const cache=createLocalMarketCache({now:()=>t}),f=async(_,o)=>{calls++;const q=JSON.parse(o.body);return Response.json(q.type==='allPerpMetas'?[old]:q.type==='metaAndAssetCtxs'?[fresh,[{}]]:fresh)}
+ await cache.request(DIRECT_INFO,request('allPerpMetas'),f);t+=1000
+ await cache.request(DIRECT_INFO,request('metaAndAssetCtxs'),f);t+=1000
+ const r=await cache.request(DIRECT_INFO,request('meta'),f);assert.deepEqual(await r.json(),fresh);assert.equal(sourceObservedAt(r,t),base+1000);assert.equal(calls,2)
+ const ctrl=new AbortController();ctrl.abort();await assert.rejects(cache.request(DIRECT_INFO,{...request('meta'),signal:ctrl.signal},f));assert.equal(calls,2)
+ await cache.request(DIRECT_INFO,request('meta',{user:'private'}),f);assert.equal(calls,3)
+})
+
+// A CacheStorage-shaped store shared by otherwise independent tab caches.
+// Every match/put copies the Response as the browser Cache API does.
+function sharedSnapshots(){
+ const values=new Map()
+ const cache={match:async key=>values.get(String(key))?.clone(),put:async(key,r)=>{values.set(String(key),r.clone())},delete:async key=>values.delete(String(key)),keys:async()=>[...values.keys()]}
+ return {storage:{open:async()=>cache},values}
+}
+test('fresh public metadata is projected from shared CacheStorage across independent tabs and retains exact source time',async()=>{
+ let t=base,calls=[]
+ const {storage}=sharedSnapshots()
+ const native={universe:[{name:'BTC',szDecimals:5}],collateralToken:0}
+ const xyz={universe:[{name:'xyz:OLD',szDecimals:2,isDelisted:true},{name:'xyz:NVDA',szDecimals:3}],collateralToken:0}
+ const spot={tokens:[{index:0,name:'USDC'}],universe:[]}
+ const f=async(_,o)=>{const q=JSON.parse(o.body);calls.push(q.type);return Response.json(q.type==='allPerpMetas'?[native,xyz]:q.type==='spotMetaAndAssetCtxs'?[spot,[]]:q.type==='spotMeta'?spot:q.dex==='xyz'?xyz:native)}
+ const tab=()=>createLocalMarketCache({now:()=>t,storage})
+ const a=tab();await a.request(DIRECT_INFO,request('allPerpMetas'),f);await a.request(DIRECT_INFO,request('spotMetaAndAssetCtxs'),f)
+ t+=1000
+ const b=tab(),c=tab()
+ const r=await b.request(DIRECT_INFO,request('meta',{dex:'xyz'}),f)
+ assert.deepEqual(await r.json(),xyz);assert.equal(sourceObservedAt(r,t),base)
+ const sr=await c.request(DIRECT_INFO,request('spotMeta'),f)
+ assert.deepEqual(await sr.json(),spot);assert.equal(sourceObservedAt(sr,t),base)
+ assert.deepEqual(calls,['allPerpMetas','spotMetaAndAssetCtxs'])
+ t=base+10001
+ const d=tab();assert.deepEqual(await (await d.request(DIRECT_INFO,request('meta',{dex:'xyz'}),f)).json(),xyz)
+ assert.equal(calls.length,2)
+ await d.request(DIRECT_INFO,request('meta'),f);assert.equal(calls.length,3)
+ await d.request(DIRECT_INFO,request('spotMeta'),f);assert.equal(calls.length,4)
+ await d.request(DIRECT_INFO,request('meta',{dex:'xyz'}),f,{bypass:true});assert.equal(calls.length,5)
+ t=base+300001;await tab().request(DIRECT_INFO,request('meta',{dex:'xyz'}),f);assert.equal(calls.length,6)
+})
+
+test('cross-tab projection rejects malformed stored catalogue and overlong expiry',async()=>{
+ for(const invalid of ['shape','expiry']){
+  const {storage,values}=sharedSnapshots(),good={universe:[{name:'xyz:A',szDecimals:2}],collateralToken:0}
+  let calls=0
+  const f=async(_,o)=>{calls++;return Response.json(JSON.parse(o.body).type==='meta'?good:[good])}
+  const a=createLocalMarketCache({now:()=>base,storage});await a.request(DIRECT_INFO,request('allPerpMetas'),f)
+  const key=[...values.keys()][0]
+  const raw=invalid==='shape'?JSON.stringify([good,{bad:true}]):JSON.stringify([good])
+  values.set(key,new Response(raw,{headers:{'X-Market-Observed-At':String(base),'X-Market-Expires-At':String(base+(invalid==='expiry'?300000:10000))}}))
+  const b=createLocalMarketCache({now:()=>base+1,storage}),r=await b.request(DIRECT_INFO,request('meta',{dex:'xyz'}),f)
+  assert.deepEqual(await r.json(),good);assert.equal(calls,2)
+ }
+})
+
+test('fresh direct candle snapshot seeds a missing chart series; later evidence never inherits chart prefix',async()=>{
+ let t=base+1000,calls=[]
+ const {storage}=sharedSnapshots(),newTab=()=>createLocalMarketCache({now:()=>t,storage})
+ const f=async(_,o)=>{const q=JSON.parse(o.body).req;calls.push(q);const lo=Math.floor(q.startTime/minute)*minute,hi=Math.floor(q.endTime/minute)*minute;return Response.json(Array.from({length:(hi-lo)/minute+1},(_,i)=>({...row(),t:lo+i*minute,T:lo+(i+1)*minute-1})))}
+ const direct=await newTab().request(DIRECT_INFO,candle('BTC',t,t-500*minute),f),expected=await direct.json()
+ t+=2000
+ const chart=newTab(),get=(chartHistory,bypass=false)=>chart.request(DIRECT_INFO,candle('BTC',t,t-500*minute),f,{chartHistory,bypass})
+ const seeded=await get(true);assert.deepEqual(await seeded.json(),expected);assert.equal(sourceObservedAt(seeded,t),base+1000);assert.equal(calls.length,1)
+ t+=2*minute
+ const merged=await (await get(true)).json();assert.equal(merged.length,501);assert.ok(calls.at(-1).endTime-calls.at(-1).startTime<10*minute);assert.equal(merged[0]._marketObservedAt,base+1000)
+ const evidence=await (await get(false)).json();assert.equal(calls.length,3);assert.ok(evidence.every(x=>!Object.hasOwn(x,'_marketObservedAt')))
+ await get(true,true);assert.equal(calls.length,4)
+})
+
+test('chart seeding rejects incomplete, expired or cross-market direct snapshots',async()=>{
+ for(const mode of ['partial','expired','other']){
+  let t=base+1000,calls=0
+  const cache=createLocalMarketCache({now:()=>t})
+  const f=async(_,o)=>{calls++;const q=JSON.parse(o.body).req;const lo=Math.floor(q.startTime/minute)*minute,hi=Math.floor(q.endTime/minute)*minute
+   return Response.json(Array.from({length:(hi-lo)/minute+1-(calls===1&&mode==='partial'?1:0)},(_,i)=>({...row(q.coin),t:lo+i*minute,T:lo+(i+1)*minute-1})))}
+  await cache.request(DIRECT_INFO,candle(mode==='other'?'ETH':'BTC',t,t-500*minute),f)
+  if(mode==='expired')t+=15001
+  const r=await cache.request(DIRECT_INFO,candle('BTC',t,t-500*minute),f,{chartHistory:true})
+  assert.equal((await r.json()).length,501);assert.equal(calls,2)
+ }
+})
+
+test('transport validation and public cache decode the upstream body once, independent response bodies preserved',async()=>{
+ let reads=0,calls=0
+ const q=request('allMids'),raw={BTC:'100',ETH:'20'}
+ const upstream=async()=>{calls++;const r=Response.json(raw),clone=r.clone.bind(r);r.clone=()=>{reads++;return clone()};return r}
+ const rotator=createInfoRotator({now:()=>base,fetcher:upstream})
+ const cache=createLocalMarketCache({now:()=>base})
+ const f=(u,o)=>rotator.request(u,o)
+ const responses=await Promise.all([cache.request(DIRECT_INFO,q,f),cache.request(DIRECT_INFO,q,f)])
+ assert.equal(calls,1);assert.equal(reads,1);assert.deepEqual(await responses[0].json(),raw);assert.deepEqual(await responses[1].json(),raw)
+ const privateQuery=request('userFills',{user:'0x'+'a'.repeat(40)})
+ const first=await cache.request(DIRECT_INFO,privateQuery,f),second=await cache.request(DIRECT_INFO,privateQuery,f)
+ assert.equal(calls,3);assert.deepEqual(await first.json(),raw);assert.deepEqual(await second.json(),raw)
 })

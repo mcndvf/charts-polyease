@@ -29,9 +29,12 @@ export function combinePerpCatalogs(metas,snapshot,venues,{now=Date.now,ttl=1000
 }
 // One shot on the existing public socket: no new connection or continuous
 // all-market feed. Always unsubscribe on success, timeout or cancellation.
+const pendingContexts=new WeakMap()
 export function readPerpContexts(socket,{timeoutMs=1500,now=Date.now}={}){
  if(socket?.readyState!==1||typeof socket.addEventListener!=='function')return Promise.resolve(null)
- return new Promise(resolve=>{
+ const pending=pendingContexts.get(socket)
+ if(pending)return pending
+ const job=new Promise(resolve=>{
   let timer,done=false
   const sub={type:'allDexsAssetCtxs'}
   const finish=value=>{
@@ -45,7 +48,9 @@ export function readPerpContexts(socket,{timeoutMs=1500,now=Date.now}={}){
   socket.addEventListener('message',message);socket.addEventListener('close',close)
   timer=setTimeout(close,timeoutMs)
   try{socket.send(JSON.stringify({method:'subscribe',subscription:sub}))}catch{finish(null)}
- })
+ }).finally(()=>{if(pendingContexts.get(socket)===job)pendingContexts.delete(socket)})
+ pendingContexts.set(socket,job)
+ return job
 }
 // Work-conserving concurrency, preserving input/result ordering and the
 // previous two-request ceiling. Slow venues do not block the other lane.
@@ -55,4 +60,21 @@ export async function settleBounded(items,width,fn){
   while(next<items.length){const i=next++;try{results[i]={status:'fulfilled',value:await fn(items[i],i)}}catch(reason){results[i]={status:'rejected',reason}}}
  }))
  return results
+}
+
+
+// An independent spot request can already be in flight while the perpetual
+// batch is being resolved. Count it as one worker until it settles, then
+// release that lane immediately. Keep result ordering and failure identity.
+export async function settleCatalogSources(sources,fetchVenue,spotJob=null){
+ if(!spotJob)return settleBounded(sources,2,fetchVenue)
+ const order=['spot',...sources.filter(d=>d!=='spot')]
+ const results=await settleBounded(order,2,async dex=>{
+  if(dex!=='spot')return fetchVenue(dex)
+  const r=await spotJob
+  if(r.status==='rejected')throw r.reason
+  return r.value
+ })
+ const bySource=new Map(order.map((dex,i)=>[dex,results[i]]))
+ return sources.map(dex=>bySource.get(dex))
 }

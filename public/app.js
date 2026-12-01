@@ -41,7 +41,7 @@ import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
 import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
-import {combinePerpCatalogs,readPerpContexts,settleBounded} from './hl-catalog-batch.mjs'
+import {combinePerpCatalogs,readPerpContexts,settleCatalogSources} from './hl-catalog-batch.mjs'
 import {createDegradedMidsReader} from './hl-degraded-mids.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
 import {createBinanceClient,isBinance} from './binance-market.mjs'
@@ -215,13 +215,14 @@ async function loadMarketCatalog(){
   const sources=[...initial,...discovered.filter(d=>!initial.includes(d))]
   // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
   const fetchVenue=async (dex,raw)=>{
-   if(!raw){
+   const decode=value=>{const data=dex==='spot'?readSpotCatalog(value):readCatalog(value,dex);if(!data.length&&!isEmptyHip3Catalog(value,dex))throw Error('empty catalog');return data}
+   let data
+   if(raw)try{data=decode(raw)}catch{}
+   if(!data){
     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
     if(!response.ok)throw Error('HTTP '+response.status)
-    raw=await response.json()
+    data=decode(await response.json())
    }
-   const data=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
-   if(!data.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
    catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
@@ -231,17 +232,15 @@ async function loadMarketCatalog(){
   // Spot is independent. A failed/incomplete batch uses the original REST
   // for the missing venues; discovery and error reporting are unchanged.
   const batchSocket=socket
-  let combined=new Map(),spotJob=null,spotDone=false
+  let combined=new Map(),spotJob=null
   if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&batchSocket?.readyState===1&&WS_ENDPOINTS.includes(WS)){
-   spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason})).finally(()=>{spotDone=true})
+   spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
    try{
     const [metas,snapshot]=await Promise.all([marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(1500)}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}),readPerpContexts(batchSocket)])
     if(socket===batchSocket&&batchSocket.readyState===1)combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'))
    }catch{}
   }
-  const pendingSources=spotJob?sources.filter(d=>d!=='spot'):sources
-  const hlResults=await settleBounded(pendingSources,spotJob&&!spotDone?1:2,dex=>fetchVenue(dex,combined.get(dex)))
-  if(spotJob)hlResults.splice(sources.indexOf('spot'),0,await spotJob)
+  const hlResults=await settleCatalogSources(sources,dex=>fetchVenue(dex,combined.get(dex)),spotJob)
   const results=[...hlResults,...await binanceResults]
   catalogState.failed=results.flatMap((r,i)=>r.status==='rejected'?[i<sources.length?(sources[i]?sources[i].toUpperCase():'Hyperliquid'):i===sources.length?'Binance Spot':'Binance USD-M']:[])
   if(discoveryFailed)catalogState.failed.push('HIP-3');catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
@@ -4591,7 +4590,7 @@ void openScannerMarket()
 if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 let idleScanner=null
-function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),activeMarket:()=>state.panes[active].coin,getWatch:()=>[...state.watch],activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
+function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),getPerpSocket:()=>connected&&!pageSleeping()&&WS_ENDPOINTS.includes(WS)?socket:null,activeMarket:()=>state.panes[active].coin,getWatch:()=>[...state.watch],activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){setMobileSidebar(null,{focus:false})}
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})}

@@ -364,22 +364,24 @@ export function mountAccountHub(deps){
   if(dexJobs.has(dex))return dexJobs.get(dex)
   const job=(async()=>{
    let idx=0
+   const direct=force||priority===true||executing
    if(dex){
     if(!dexCatalog||Date.now()-dexCatalog.at>=300000){
-     dexCatalogJob??=api({type:'perpDexs'},priority!=='account',priority).then(rows=>(dexCatalog={rows,at:rows.sourceObservedAt??Date.now()})).finally(()=>{dexCatalogJob=null})
+     dexCatalogJob??=api({type:'perpDexs'},direct,priority).then(rows=>(dexCatalog={rows,at:rows.sourceObservedAt??Date.now()})).finally(()=>{dexCatalogJob=null})
      await dexCatalogJob
     }
     idx=perpDexIndex(dexCatalog.rows,dex)
    }
-   const meta=await api({type:'meta',...(dex?{dex}:{})},priority!=='account',priority)
+   const meta=await api({type:'meta',...(dex?{dex}:{})},direct,priority)
    const assets=assetsFromMeta(meta,{dex,dexIndex:idx})
-   let collateral='USDC'
+   let collateral='USDC',collateralAt=Infinity
    if(dex&&meta.collateralToken!==0){
-    const spot=await api({type:'spotMeta'},true,priority),token=spot?.tokens?.find(t=>t.index===meta.collateralToken)
+    const spot=await api({type:'spotMeta'},direct,priority),token=spot?.tokens?.find(t=>t.index===meta.collateralToken)
+    collateralAt=spot.sourceObservedAt??Date.now()
     if(typeof token?.name!=='string'||!token.name)throw Error('asset_unavailable')
     collateral=token.name
    }
-   const entry={at:Math.min(meta.sourceObservedAt??Date.now(),dex?dexCatalog.at:Infinity),assets,collateral};dexAssets.set(dex,entry);return entry
+   const entry={at:Math.min(meta.sourceObservedAt??Date.now(),dex?dexCatalog.at:Infinity,collateralAt),assets,collateral};dexAssets.set(dex,entry);return entry
   })().finally(()=>dexJobs.delete(dex))
   dexJobs.set(dex,job);return job
  }

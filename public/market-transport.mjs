@@ -11,6 +11,17 @@ export const INFO_ENDPOINTS=Object.freeze([DIRECT_INFO,BACKUP_INFO]),WS_ENDPOINT
 const lightInfo=new Set(['l2Book','allMids','clearinghouseState','orderStatus','spotClearinghouseState','exchangeStatus'])
 const itemWeighted=new Set(['recentTrades','historicalOrders','userFills','userFillsByTime','fundingHistory','userFunding','nonUserFundingUpdates','twapHistory','userTwapSliceFills','userTwapSliceFillsByTime','delegatorHistory','delegatorRewards','validatorStats'])
 const baseWeight=q=>lightInfo.has(q.type)?2:q.type==='userRole'?60:20
+// The transport and public cache can validate the same response without
+// decoding its body twice. The memo is tied to that Response's lifetime,
+// never persisted and never populated for wallet/private requests.
+const decodedPublic=new WeakMap()
+async function decodePayload(response){
+ const saved=decodedPublic.get(response)
+ if(saved)return saved
+ const raw=await response.clone().text()
+ return {raw,data:JSON.parse(raw)}
+}
+
 // Estimate response-dependent costs before admission. Unused reservations are
 // released on successful responses; failed/ambiguous responses retain the reservation.
 export function estimatedInfoWeight(q){
@@ -46,7 +57,6 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
  return {
   reserve(weight,priority=false){return access((s,t)=>{
    if(s.until>t)return {until:s.until,source:'upstream'}
-   const total=s.spent.reduce((n,x)=>n+x.weight,0),background=s.spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
    // Protect both the active chart and current holdings from repeated
    // workspace startup/background reads. Count each lane's already-spent
@@ -54,9 +64,32 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    // headroom. The overall and final trade-only limits are unchanged.
    const nonTrade=tradeLimit-reserve,headroom=Math.max(0,nonTrade-backgroundLimit)
    const chartReserve=Math.min(40,headroom),positionReserve=Math.min(100,headroom,nonTrade-chartReserve)
-   const remaining=kind=>Math.max(0,(kind==='chart'?chartReserve:positionReserve)-s.spent.reduce((n,x)=>n+(x.priority===kind?x.weight:0),0))
-   const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:remaining('chart'))-(priority==='position'?0:remaining('position'))
-   if(total+weight>ceiling||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000,source:'local'}
+   let total=0,background=0,chart=0,position=0
+   const account=(x,sign)=>{
+    const w=sign*x.weight;total+=w
+    if(!x.priority)background+=w
+    if(x.priority==='chart')chart+=w
+    if(x.priority==='position')position+=w
+   }
+   for(const x of s.spent)account(x,1)
+   const fits=()=>{
+    const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))
+    return total+weight<=ceiling&&(!!priority||background+weight<=backgroundLimit)
+   }
+   if(!fits()){
+    // Expiring the oldest debit may release no usable capacity for this
+    // lane. Predict the first sufficient expiry under the SAME limits,
+    // accounting for protected headroom returning as its debits expire.
+    // This is advisory: every retry still repeats actual admission.
+    const ordered=s.spent.slice().sort((a,b)=>a.at-b.at)
+    let until=t+60000
+    for(let i=0;i<ordered.length;){
+     const at=ordered[i].at
+     do{account(ordered[i++],-1)}while(i<ordered.length&&ordered[i].at===at)
+     if(fits()){until=at+60000;break}
+    }
+    return {until,source:'local'}
+   }
    const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
   })},
   settle(id,weight){return access(s=>{const x=s.spent.find(x=>x.id===id);if(x)x.weight=weight})},
@@ -92,7 +125,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
   for(const i of order){
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
-   const debit=await budget.reserve(estimatedInfoWeight(q),priority)
+   const reservedWeight=estimatedInfoWeight(q),debit=await budget.reserve(reservedWeight,priority)
    if(!debit.id)return limitedResponse(debit.until,debit.source)
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
    const probe=health[i].failures>0;if(probe)probing.add(i)
@@ -101,13 +134,18 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     const r=await fetcher(endpoints[i],{...opts,signal,redirect:'error'})
     if(r.ok){
      // A proxy returning HTML or a JSON-RPC error is not a valid HyperCore response.
-     const data=await r.clone().json()
+     const decoded=await decodePayload(r),data=decoded.data
      const actual=baseWeight(q)+(Array.isArray(data)?q.type==='candleSnapshot'?Math.ceil(data.length/60):itemWeighted.has(q.type)?Math.ceil(data.length/20):0:0)
      // Hyperliquid documents/returns JSON null for a wallet without subaccounts.
      // Preserve that successful read; it is not a transport outage.
      const validNull=data===null&&q.type==='subAccounts'
      if(!validNull&&(data===null||typeof data!=='object'&&typeof data!=='number'&&typeof data!=='string'||data?.error||data?.jsonrpc))throw Error('invalid_info_response')
-     await budget.settle(debit.id,actual);health[i]={until:0,failures:0,status:200};preferred=i;return r
+     // A fixed-weight success has already been fully debited. Do not
+     // take the cross-tab lock or rewrite the anonymous quota ledger twice.
+     // Variable-weight responses and cancelled admission retain settlement.
+     if(actual!==reservedWeight)await budget.settle(debit.id,actual)
+     if(localMarketKey(opts.body,now()))decodedPublic.set(r,decoded)
+     health[i]={until:0,failures:0,status:200};preferred=i;return r
     }
     if(r.status!==429&&r.status!==408&&r.status<500)return r
     last=r;const raw=r.headers.get('retry-after'),seconds=Number(raw),retry=raw?(Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(raw)-now())):0
@@ -142,6 +180,7 @@ export function localMarketKey(body,now=Date.now()){
   return {key:JSON.stringify([q.type,q.dex??'']),ttl:q.type==='meta'?300000:q.type==='allMids'?1000:10000,q}
  if(exact(q,['type'])&&q.type==='allPerpMetas')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type'])&&q.type==='perpDexs')return {key:JSON.stringify([q.type]),ttl:300000,q}
+ if(exact(q,['type'])&&q.type==='spotMeta')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type'])&&q.type==='spotMetaAndAssetCtxs')return {key:JSON.stringify([q.type]),ttl:10000,q}
  if(exact(q,['type','coin'])&&q.type==='recentTrades'&&symbol(q.coin))return {key:JSON.stringify([q.type,q.coin]),ttl:1000,q}
  if(!exact(q,['type','req'])||q.type!=='candleSnapshot'||!exact(q.req,['coin','interval','startTime','endTime']))return null
@@ -159,6 +198,7 @@ function valid(q,data){
  if(q.type==='allPerpMetas')return Array.isArray(data)&&data.length>0&&data.every(x=>Array.isArray(x?.universe)&&x.universe.every(y=>typeof y?.name==='string'))
  if(q.type==='perpDexs')return Array.isArray(data)&&data[0]===null&&data.slice(1).every(x=>x===null||typeof x?.name==='string')
  if(q.type==='meta')return Array.isArray(data?.universe)
+ if(q.type==='spotMeta')return Array.isArray(data?.universe)&&Array.isArray(data.tokens)
  if(q.type==='spotMetaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[0].tokens)&&Array.isArray(data[1])
  if(q.type==='metaAndAssetCtxs')return Array.isArray(data?.[0]?.universe)&&Array.isArray(data[1])&&data[0].universe.length===data[1].length
  if(q.type==='recentTrades')return Array.isArray(data)&&data.every(x=>x.coin===q.coin)
@@ -173,17 +213,61 @@ function abortable(p,signal){
 export function createLocalMarketCache({now=Date.now,storage=null,locks=null,origin='https://local.invalid'}={}){
  const memory=new Map(),pending=new Map()
  const location=k=>origin+'/__private_market_cache__/'+encodeURIComponent(k)
- const read=async(k,t)=>{
+ const read=async(k,t,{prune=true}={})=>{
   const m=memory.get(k);if(m?.expires>t&&m.observedAt<=t)return m
   memory.delete(k)
   try{const c=await storage?.open(CACHE),r=await c?.match(location(k));if(!r)return null
    const observedAt=Number(r.headers.get('X-Market-Observed-At')),expires=Number(r.headers.get('X-Market-Expires-At'))
-   if(!(observedAt>0&&observedAt<=t&&expires>t)){await c.delete(location(k));return null}
+   if(!(observedAt>0&&observedAt<=t&&expires>t)){if(prune)await c.delete(location(k));return null}
    const raw=await r.text();if(new TextEncoder().encode(raw).length>MAX_BYTES)return null
    return {raw,observedAt,expires}
   }catch{return null}
  }
  const remember=(k,x)=>{memory.delete(k);memory.set(k,x);while(memory.size>MAX_ENTRIES)memory.delete(memory.keys().next().value)}
+ // These public endpoints contain the exact metadata object also returned
+ // by meta/spotMeta. Reuse only still-fresh, validated catalogue snapshots.
+ // Keep provider slot order (including delistings), namespace and provenance.
+ // Never wait for a background catalogue request or project account data.
+ async function projectMetadata(k,t){
+  const {q}=k
+  if(q.type!=='meta'&&q.type!=='spotMeta')return null
+  const dex=q.dex??'',keys=q.type==='spotMeta'?[JSON.stringify(['spotMetaAndAssetCtxs'])]:[JSON.stringify(['metaAndAssetCtxs',dex]),JSON.stringify(['allPerpMetas'])]
+  const candidates=[]
+  const namespace=name=>name.includes(':')?name.split(':',1)[0]:''
+  const project=(key,source)=>{
+   if(!source||source.expires<=now()||source.observedAt>t||source.expires>source.observedAt+10000)return
+   try{
+    const raw=JSON.parse(source.raw)
+    const sourceType=q.type==='spotMeta'?'spotMetaAndAssetCtxs':key===keys[0]?'metaAndAssetCtxs':'allPerpMetas'
+    if(!valid({type:sourceType},raw))return
+    let meta
+    if(q.type==='spotMeta'){
+     meta=raw[0]
+     if(!Array.isArray(meta?.tokens)||!Array.isArray(meta.universe)||meta.tokens.some(x=>!Number.isSafeInteger(x?.index)||typeof x.name!=='string'||!x.name)||new Set(meta.tokens.map(x=>x.index)).size!==meta.tokens.length)return
+    }else{
+     const rows=key===keys[0]?[raw[0]]:raw
+     if(!Array.isArray(rows))return
+     // A malformed/mixed or duplicate matching namespace must not be
+     // silently filtered into a different tradable asset index table.
+     const matches=rows.filter(m=>Array.isArray(m?.universe)&&m.universe.some(x=>typeof x?.name==='string'&&namespace(x.name)===dex))
+     if(matches.length!==1)return
+     meta=matches[0]
+     if(!meta.universe.length||meta.universe.length>=10000||meta.universe.some(x=>typeof x?.name!=='string'||!symbol(x.name)||namespace(x.name)!==dex||!Number.isSafeInteger(x.szDecimals)||x.szDecimals<0||x.szDecimals>6)||new Set(meta.universe.map(x=>x.name)).size!==meta.universe.length)return
+     if(dex&&(!Number.isSafeInteger(meta.collateralToken)||meta.collateralToken<0))return
+    }
+    if(!valid(q,meta))return
+    candidates.push({raw:JSON.stringify(meta),observedAt:source.observedAt,expires:source.observedAt+k.ttl})
+   }catch{}
+  }
+
+  for(const key of keys)project(key,memory.get(key))
+  if(!candidates.length&&storage){
+   const disk=await Promise.all(keys.map(key=>read(key,t,{prune:false})))
+   for(let i=0;i<keys.length;i++)project(keys[i],disk[i])
+  }
+  return candidates.sort((a,b)=>b.observedAt-a.observedAt)[0]??null
+ }
+
  const response=x=>new Response(x.raw,{headers:{'Content-Type':'application/json','X-Market-Observed-At':String(x.observedAt),'X-Market-Expires-At':String(x.expires)}})
  async function persist(k,x){
   try{const c=await storage?.open(CACHE);if(!c)return
@@ -202,6 +286,15 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
   const run=async()=>{
    let prior,old;try{prior=await read(seriesKey,now());old=prior&&JSON.parse(prior.raw)}catch{}
    let result=null,rows=null,observedAt
+   if(!prior){
+    const direct=await read(k.key.slice('chart:'.length),now(),{prune:false})
+    if(direct&&direct.expires>now())try{
+     const full=JSON.parse(direct.raw)
+     if(valid(q,full)&&contiguous(full,start,end)&&full.every(x=>!Object.hasOwn(x,'_marketObservedAt'))){
+      rows=full;observedAt=direct.observedAt
+     }
+    }catch{}
+   }
    if(prior&&count>=100&&valid(q,old)&&old.length>=100&&contiguous(old,Number(old[0].t),Number(old.at(-1).t))){
     const last=Number(old.at(-1).t),tailStart=Math.max(start,last-3*ms)
     if(Number(old[0].t)<=start&&last<=end&&tailStart>start&&(end-tailStart)/ms+1<count/2&&old.filter(x=>Number(x.t)>=start&&Number(x.t)<tailStart).every(x=>{const at=x._marketObservedAt??prior.observedAt;return Number.isSafeInteger(at)&&at<=now()&&now()-at<3600000})){
@@ -210,7 +303,7 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
      if(!result.ok)return result
      observedAt=now()
      try{
-      const tail=await result.clone().json()
+      const {data:tail}=await decodePayload(result)
       if(valid(tailQuery,tail)&&contiguous(tail,tailStart,end)){
        rows=old.filter(x=>Number(x.t)>=start&&Number(x.t)<tailStart).map(x=>({...x,_marketObservedAt:x._marketObservedAt??prior.observedAt})).concat(tail.map(x=>({...x,_marketObservedAt:observedAt})))
        if(!contiguous(rows,start,end))rows=null
@@ -221,14 +314,14 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
    if(!rows){
     result=await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
     if(!result.ok)return result
-    observedAt=now();try{rows=await result.clone().json()}catch{return result}
+    observedAt=now();try{rows=(await decodePayload(result)).data}catch{return result}
     if(!valid(q,rows)||!contiguous(rows,start,end))return result
    }
    const raw=JSON.stringify(rows)
    if(new TextEncoder().encode(raw).length<=MAX_BYTES){
     const entry={raw,observedAt,expires:observedAt+3600000};remember(seriesKey,entry);await persist(seriesKey,entry)
    }
-   return response({raw,observedAt,expires:Math.min(observedAt+k.ttl,k.until)})
+   const out=response({raw,observedAt,expires:Math.min(observedAt+k.ttl,k.until)});decodedPublic.set(out,{raw,data:rows});return out
   }
   return locks?locks.request(CACHE+':'+seriesKey,run):run()
  }
@@ -243,11 +336,12 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
   if(!pending.has(k.key)){
    const run=async()=>{
     const hit=await read(k.key,now());if(hit&&hit.expires>now()){remember(k.key,hit);return response(hit)}
+    const projected=await projectMetadata(k,now());if(projected&&projected.expires>now()){remember(k.key,projected);await persist(k.key,projected);return response(projected)}
     const r=chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity?await chartSeries(k,url,options,fetcher):await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
     if(!r.ok)return r
-    const observedAt=sourceObservedAt(r,now()),raw=await r.clone().text()
+    const observedAt=sourceObservedAt(r,now())
+    let raw,data;try{({raw,data}=await decodePayload(r))}catch{return r}
     if(new TextEncoder().encode(raw).length>MAX_BYTES)return r
-    let data;try{data=JSON.parse(raw)}catch{return r}
     if(!valid(k.q,data))return r
     const x={raw,observedAt,expires:Math.min(observedAt+k.ttl,k.until??Infinity)}
     if(x.expires>now()){remember(k.key,x);await persist(k.key,x)}
