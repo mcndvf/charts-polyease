@@ -52,7 +52,7 @@ export function inlineSameClockRequests(ast,chartKey,timeframe){
     const v=s.value.kwargs.find(k=>k.name==='defval')?.value??s.value.args[0]
     if(v?.kind==='StringLiteral')bindings.set(s.name,v)
    }
-   if(['Assignment','VarDecl'].includes(s.kind)&&counts.get(s.name)===1&&s.value?.kind!=='StringLiteral'&&chartSymbol(s.value))bindings.set(s.name,s.value)
+   if(['Assignment','VarDecl'].includes(s.kind)&&counts.get(s.name)===1&&s.value?.kind!=='StringLiteral'&&chartSymbol(resolve(s.value)))bindings.set(s.name,resolve(s.value))
   }
   else if(s.kind==='ExprStmt'&&s.expr?.kind==='CallExpr'&&s.expr.callee?.kind==='Identifier'&&['plot','plotshape','plotchar'].includes(s.expr.callee.name)){if(s.expr.args.length)s.expr.args[0]=rewrite(s.expr.args[0]);for(const k of s.expr.kwargs)if(['series','value'].includes(k.name))k.value=rewrite(k.value)}
  }

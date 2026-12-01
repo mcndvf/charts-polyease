@@ -104,7 +104,9 @@ function execute(input){
  // properties. Never guess a grid, lot size, point value, or external context grid.
  if(sources.some(s=>/\bsyminfo\s*\.\s*(?:mincontract|pointvalue)\b/.test(s)))stop('Unsupported Resin lot or point-value builtins')
  if(sources.some(s=>/\bsyminfo\s*\.\s*(?:mintick|pricescale|minmove)\b/.test(s))){
-  if(updates!==undefined||contexts.some(c=>c.symbol!==symbol))stop('Unsupported Resin price grid in observed or external contexts')
+  // Resin folds numeric syminfo constants at compile time. An external
+  // context is safe only when its independently supplied grid is identical.
+  if(updates!==undefined||contexts.some(c=>c.symbol!==symbol&&(tickSize===undefined||c.identity?.tickSize!==tickSize)))stop('Unsupported Resin price grid in observed or external contexts')
   if(tickSize===undefined)stop('Explicit tickSize required for Resin symbol price grid')
  }
  const canonical=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(symbol)
@@ -165,7 +167,17 @@ function execute(input){
    if(f==='ticker.new'&&n.args.length+n.kwargs.length===2&&member(kwArg(n,0,'prefix'))==='syminfo.prefix'&&member(kwArg(n,1,'ticker'))==='syminfo.ticker')return chartKey
   }
  }
- const staticValue=n=>n?.kind==='StringLiteral'?n.value:chartValue(n)!==undefined?chartValue(n):n?.kind==='Identifier'&&!reassigned.has(n.name)?(defaults.get(n.name)?.line<n.line?defaults.get(n.name).value:undefined):inputDefault(n)?.value
+ const staticValue=(n,depth=0)=>{
+  if(depth>12||!n)return
+  if(n.kind==='StringLiteral')return n.value
+  const chart=chartValue(n);if(chart!==undefined)return chart
+  if(n.kind==='Identifier'&&!reassigned.has(n.name)){
+   const binding=defaults.get(n.name)
+   if(binding?.line<n.line)return binding.alias?staticValue(binding.alias,depth+1):binding.value
+   return
+  }
+  return inputDefault(n)?.value
+ }
  const primitive='(?:int|float|bool|string|color)',builtInValue='(?:int|float|bool|string|color|chart\\.point)',intrabarType=new RegExp('^(?:'+builtInValue+'|(?:array|matrix)<'+builtInValue+'>|map<'+primitive+', *'+builtInValue+'>)$')
  // Use the same AST transformation in validation and compilation. Preserve
  // dynamic-request and pure-condition gates before expanding branch selectors.
@@ -211,6 +223,7 @@ function execute(input){
   const v=stmt.value?.kind==='StringLiteral'?stmt.value:inputDefault(stmt.value),chart=chartValue(stmt.value)??(stmt.value?.kind==='CallExpr'&&stmt.value.callee?.kind==='Identifier'&&!stmt.value.args.length&&!stmt.value.kwargs.length?clockFunctions.get(stmt.value.callee.name):undefined)
   if(v?.kind==='StringLiteral')defaults.set(stmt.name,{value:v.value,line:stmt.line})
   else if(chart!==undefined)defaults.set(stmt.name,{value:chart,line:stmt.line})
+  else if(stmt.value?.kind==='Identifier')defaults.set(stmt.name,{alias:stmt.value,line:stmt.line})
  }
  function mutations(n){if(!n||typeof n!=='object')return;if(n.kind==='Assignment'&&n.operator===':='||['VarDecl','Assignment'].includes(n.kind)&&defaults.has(n.name)&&!asts[0].body.includes(n)||['FuncDecl','MethodDecl'].includes(n.kind)) {if(n.name)reassigned.add(n.name);if(['FuncDecl','MethodDecl'].includes(n.kind))for(const p of n.params??[])if(defaults.has(p.name))reassigned.add(p.name)};for(const v of Object.values(n))if(Array.isArray(v))v.forEach(mutations);else if(v&&typeof v==='object')mutations(v)}
  asts.forEach(mutations)
@@ -553,7 +566,7 @@ function execute(input){
     return {...r,open,close,high:Math.max(r.high,open,close),low:Math.min(r.low,open,close)}
    })
   }
-  security[sym+':'+tf]={...dataOf(feedRows),timeframe:feedTimeframe,syminfo:{timezone:'UTC+0',type:'crypto',...(actual===symbol&&tickSize!==undefined?{mintick:opts.syminfo.mintick,minmove:opts.syminfo.minmove,pricescale:opts.syminfo.pricescale}:{})}}
+  security[sym+':'+tf]={...dataOf(feedRows),timeframe:feedTimeframe,syminfo:{timezone:'UTC+0',type:'crypto',...(tickSize!==undefined&&(actual===symbol||contexts.some(c=>c.symbol===actual&&c.identity?.tickSize===tickSize))?{mintick:opts.syminfo.mintick,minmove:opts.syminfo.minmove,pricescale:opts.syminfo.pricescale}:{})}}
  }
  // For descending nested requests, only certify complete intrabar
  // coverage. Otherwise the upstream last-confirmed lookup can carry an
@@ -576,7 +589,7 @@ function execute(input){
   if(expressions.size>16)stop('Lower expression limit')
   const fields=[...expressions],targetInfo=symbolInfo(actual)
   const subSource='//@version='+asts[0].version+'\nindicator("Lower context")\n'+fields.map(f=>'plot('+f+')').join('\n')
-  const sub=transpile(subSource,{chartTf:tf,strict:true,syminfo:{timezone:'UTC+0',type:'crypto',...targetInfo,...(actual===symbol&&tickSize!==undefined?{mintick:opts.syminfo.mintick,minmove:opts.syminfo.minmove,pricescale:opts.syminfo.pricescale}:{})}})
+  const sub=transpile(subSource,{chartTf:tf,strict:true,syminfo:{timezone:'UTC+0',type:'crypto',...targetInfo,...(tickSize!==undefined&&(actual===symbol||contexts.some(c=>c.symbol===actual&&c.identity?.tickSize===tickSize))?{mintick:opts.syminfo.mintick,minmove:opts.syminfo.minmove,pricescale:opts.syminfo.pricescale}:{})}})
   if(!sub.ok||sub.warnings.length)stop('Unsupported lower expression compilation')
   const values=run(sub,dataOf(c.candles),{limits:{maxStepsPerBar:20000,maxCollectionLength:4096,deadlineMs:Date.now()+3000}})
   if(values.warnings.length||values.plots.length!==fields.length)stop('Unsupported lower expression result: '+values.warnings.join('; ')+' plots '+values.plots.length+'/'+fields.length)

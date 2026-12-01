@@ -3536,7 +3536,7 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
   if(!connected)throw Error('Connect market data before running external Pine contexts')
   await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})))
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
-  context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))
+  context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))
  }
  trace.stage='run'
  execution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
@@ -3688,6 +3688,9 @@ $('pine-workspace').onclick=()=>{
    if(setting.auto&&prepared.mode!=='indicator'&&!await confirmUI(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?'))){if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}return}
    if(prepared.mode!==setting.mode){const switched=pineText('已根据脚本内容改用“'+pineModeLabel(prepared.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(prepared.mode)+'」運行。','Switched to “'+pineModeLabel(prepared.mode)+'” based on the script content.');hint(switched);notice(switched)}
    setting.source=prepared.source;setting.mode=prepared.mode;source.value=prepared.source;mode.value=prepared.mode;mode.onchange();importedInputs.value=''
+   // A manual historical run may start before the verified catalog finishes
+   // loading. Fetch its actual price increment when Resin needs a grid.
+   if(setting.mode==='resin-history'&&setting.tickSize===undefined&&/\bsyminfo\s*\.\s*(?:mintick|minmove|pricescale)\b/.test(setting.source)&&!Number.isFinite(marketCatalog.get(pane.coin)?.tickSize))await loadMarketCatalog()
    if(setting.mode!=='indicator')delete setting.auto
    if(!['resin-live','resin-tick'].includes(setting.mode))setting.historyDepth=Number(depth.value)
    else {delete setting.historyDepth;const size=marketCatalog.get(pane.coin)?.tickSize;if(setting.tickSize===undefined&&Number.isFinite(size))setting.tickSize=size}
@@ -3702,7 +3705,7 @@ $('pine-workspace').onclick=()=>{
     if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(feed?.rows.length>m.chart.getDataList().length&&current())showHistory(m,feed.rows)}
     const execute=async()=>{
      const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
-     if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,rows:getFeed(spec)?.rows??[]}))}
+     if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
      diagnosticStage='run'
      verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
     }

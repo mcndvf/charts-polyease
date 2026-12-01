@@ -711,6 +711,17 @@ test('explicit historical price grid is usable without inferring unverified symb
  const external=await run(src,JSON.stringify({...base,tickSize:.01,contexts:[context]}));assert.equal(external.execution,'not run');assert.match(external.error,/Unsupported Resin price grid/)
 })
 
+test('verified chart grid and chart context run together in manual history',async()=>{
+ const base=JSON.parse(fixture)
+ const source='//@version=6\nindicator("Chart grid and context")\nplot(request.security(syminfo.tickerid,timeframe.period,close))\nplot(syminfo.mintick)'
+ const missing=await run(source,JSON.stringify(base))
+ assert.equal(missing.execution,'not run');assert.match(missing.error,/Explicit tickSize required/)
+ const result=await run(source,JSON.stringify({...base,tickSize:.01}))
+ assert.equal(result.execution,'passed',result.error)
+ assert.deepEqual(values(result),rows.map(r=>r.close))
+ assert.deepEqual(result.plots[1].points.map(p=>p.value),rows.map(()=>.01))
+})
+
 test('Binance canonical spot and perpetual Resin identity, self and lower contexts never alias',async()=>{
  const t=1704067200000,step=60000
  const src='//@version=6\nindicator("Binance contexts")\na=request.security_lower_tf(syminfo.tickerid,"1",close)\nplot(a.size())\nplot(a.sum())\nplot(request.security(syminfo.tickerid,"5",close))'
@@ -727,4 +738,26 @@ test('Binance canonical spot and perpetual Resin identity, self and lower contex
   const bad=await run(src,JSON.stringify({...d,contexts:[{...d.contexts[0],symbol:'BINANCE:'+other+':BTCUSDT:TRADE'}]}))
   assert.notEqual(bad.execution,'passed')
  }
+})
+
+test('verified identical external grids are accepted; missing or different grids stay rejected',async()=>{
+ const base={...JSON.parse(fixture),tickSize:.01}
+ const ctx={...base,datasetId:'external-grid',symbol:'ETH'}
+ const source='//@version=6\nindicator("External grid")\nplot(syminfo.mintick)\nplot(request.security("ETH","1",close))'
+ const result=await run(source,JSON.stringify({...base,contexts:[ctx]}))
+ assert.equal(result.execution,'passed',result.error)
+ assert.deepEqual(values(result),rows.map(()=>.01))
+ assert.deepEqual(result.plots[1].points.map(p=>p.value),rows.map(r=>r.close))
+ for(const tickSize of [undefined,.001]){
+  const invalid=await run(source,JSON.stringify({...base,contexts:[{...ctx,tickSize}]}))
+  assert.equal(invalid.execution,'not run');assert.match(invalid.error,/Unsupported Resin price grid/)
+ }
+})
+test('immutable chained chart-symbol selectors resolve without inventing a context',async()=>{
+ const source='//@version=6\nindicator("Immutable alias")\nsym1=syminfo.tickerid\nsym2=sym1\nplot(request.security(sym2,"1",close))'
+ const result=await runResinHistory({source,dataset:fixture,mode:'resin-history',historicalLookahead:true})
+ assert.equal(result.execution,'passed',result.error)
+ assert.deepEqual(values(result),rows.map(r=>r.close))
+ const invalid=await runResinHistory({source:source.replace('sym2=sym1','sym2=sym1\nsym1:="ETH"'),dataset:fixture,mode:'resin-history',historicalLookahead:true})
+ assert.equal(invalid.execution,'not run')
 })

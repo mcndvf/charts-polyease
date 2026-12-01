@@ -23,7 +23,7 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  let start=0
  for(let i=1;i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
  const suffix=complete.slice(start)
- const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',historyDepth}).dataset))
+ const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',tickSize:c.tickSize,historyDepth}).dataset))
  const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
  // External contexts can push 2,000 chart bars past 512 KiB; the workspace
  // history budget (16 MiB) then applies, as it does for deeper history.
