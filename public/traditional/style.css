@@ -4,3 +4,9 @@ header{flex-wrap:wrap}header .language-picker{margin-inline-start:auto;display:f
 .requested-market{border-inline-start:3px solid #6197ff;background:#17283e;padding:10px 12px;border-radius:5px;overflow-wrap:anywhere}.requested-market strong{font-size:16px}
 
 :root{--panel:#111926;--line:#293345;--text:#e5eaf2;--input:#182334;--blue:#2663eb}
+
+@media(max-width:760px),(max-height:500px) and (pointer:coarse){
+ button:not(.modal-close),select{min-height:44px;border-radius:8px;font-size:13px;line-height:1.35}
+ button:focus-visible,select:focus-visible{outline:2px solid #6197ff;outline-offset:-2px}
+ button:disabled{opacity:.5;cursor:not-allowed}
+}

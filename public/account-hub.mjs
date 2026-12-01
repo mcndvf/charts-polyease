@@ -33,7 +33,8 @@ export function mountAccountHub(deps){
  const maximize=h('button',{type:'button',class:'hub-maximize',onclick:()=>{dialog.classList.remove('hub-collapsed');dialog.classList.toggle('hub-maximized');syncControls()}},'□')
  const close=h('button',{type:'button',class:'hub-close','aria-label':t('关闭弹窗'),title:t('关闭弹窗'),onclick:()=>dialog.close()},'×')
  const order=h('button',{type:'button',class:'hub-order-entry','data-tab':'order',onclick:()=>selectTab('order')},t('下单'))
- const nav=h('div',{class:'hub-tabs'},h('div',{class:'hub-toolbar'},h('strong',{},t('交易')),h('div',{class:'hub-window-controls'},order,collapse,maximize,close)),tabList)
+ const heading=h('strong',{},t('交易'))
+ const nav=h('div',{class:'hub-tabs'},h('div',{class:'hub-toolbar'},heading,h('div',{class:'hub-window-controls'},order,collapse,maximize,close)),tabList)
  const mobile=()=>document.body.classList.contains('mobile-workspace')
  let drag=null,preferredHeight=320
  const size=height=>{const parent=dialog.parentElement?.clientHeight??innerHeight;preferredHeight=Math.max(144,Math.min(height,Math.max(144,parent-150)));dialog.style.setProperty('--hub-height',preferredHeight+'px');resize.setAttribute('aria-valuenow',String(Math.round(preferredHeight)));resize.setAttribute('aria-valuemin','144');resize.setAttribute('aria-valuemax',String(Math.max(144,parent-150)))}
@@ -42,7 +43,7 @@ export function mountAccountHub(deps){
  resize.onpointerup=resize.onpointercancel=()=>{drag=null}
  resize.onkeydown=e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();size(dialog.clientHeight+(e.key==='ArrowUp'?32:-32))}
  const syncControls=()=>{const collapsed=dialog.classList.contains('hub-collapsed'),max=dialog.classList.contains('hub-maximized');setActionIcon(collapse,collapsed?'expand':'collapse');collapse.setAttribute('aria-label',t(collapsed?'展开':'收起'));collapse.title=t(collapsed?'展开':'收起');setActionIcon(maximize,max?'restore':'fullscreen');maximize.title=t(max?'恢复':'最大化');maximize.setAttribute('aria-label',maximize.title);for(const id of ['account-hub-open','mobile-hub'])document.getElementById(id)?.setAttribute('aria-expanded',String(dialog.open))}
- const show=()=>{if(document.getElementById('view-chart')?.hidden)document.getElementById('tab-chart')?.click();if(!dialog.open){dialog.show();if(!mobile())size(preferredHeight)}dialog.classList.remove('hub-collapsed');syncControls()}
+ const show=()=>{if(document.getElementById('view-chart')?.hidden)document.getElementById('tab-chart')?.click();if(!dialog.open){heading.toggleAttribute('autofocus',mobile());if(mobile())heading.tabIndex=-1;else heading.removeAttribute('tabindex');dialog.show();if(mobile())heading.focus({preventScroll:true});else size(preferredHeight)}dialog.classList.remove('hub-collapsed');syncControls()}
  dialog.append(resize,nav,body)
  dialog.addEventListener('close',()=>{orderView=null;managedPosition=null;dialog.classList.remove('hub-maximized','hub-collapsed');syncControls()})
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.querySelector('dialog[open]')){e.preventDefault();dialog.close()}})

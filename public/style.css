@@ -2187,3 +2187,77 @@ body.mobile-workspace>header>#connect{flex:0 1 auto;min-width:0;max-width:100%;o
 body.mobile-workspace>header>#connect>span:not(.ui-action-icon){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:430px){body.mobile-workspace>header>#connect{max-width:clamp(58px,24vw,104px);padding-inline:4px}}
 @media(max-height:500px) and (max-width:700px) and (pointer:coarse){body.mobile-workspace #charts:not(.mobile-landscape-dual) .pane.selected .paneHeader .pane-compare-add{display:inline-flex}}
+
+/* Mobile control contract: normal actions, compact chart actions and dock labels
+   are separate size classes. Selected/focus states never change geometry. */
+body.mobile-workspace{
+ --mobile-action-height:44px;--mobile-action-font:13px;--mobile-action-radius:8px;
+ --mobile-toolbar-height:38px;--mobile-pane-action-height:34px;
+ --mobile-dock-font:11px;--mobile-action-icon:18px;
+}
+body.mobile-workspace .hub-toolbar>strong:focus{outline:none}
+body.mobile-workspace .hub-toolbar .hub-order-entry{
+ min-height:var(--mobile-action-height);min-width:64px;padding:6px 12px;
+ font:500 var(--mobile-action-font)/1.35 system-ui,sans-serif;
+ border-radius:var(--mobile-action-radius);border:1px solid var(--line);
+ background:var(--ux-active);color:var(--ux-accent)
+}
+body.mobile-workspace .hub-toolbar .hub-order-entry[aria-selected=true]{border-color:var(--ux-accent)}
+body.mobile-workspace #view-chart #mobile-dock>button{
+ font-size:var(--mobile-dock-font);font-weight:400;border-radius:var(--mobile-action-radius);
+ line-height:1.2;gap:3px
+}
+body.mobile-workspace #mobile-dock>button .ui-action-label{font:inherit;color:inherit;margin:0}
+body.mobile-workspace #mobile-dock>button>.ui-action-icon{width:var(--mobile-action-icon);height:var(--mobile-action-icon);margin:0}
+body.mobile-workspace :is(.hub-tab-list,.asset-sidebar-tabs,#mobile-sidebar-head>div,#ux-tabs,.market-filters,.ic-tabs) button{
+ min-height:var(--mobile-action-height);font-size:var(--mobile-action-font);
+ font-weight:500;border-radius:var(--mobile-action-radius);line-height:1.25
+}
+body.mobile-workspace :is(.hub-tab-list,.asset-sidebar-tabs,#mobile-sidebar-head>div,#ux-tabs,.market-filters,.ic-tabs) button:is([aria-selected=true],[aria-pressed=true],[aria-current=true],.active){
+ background:var(--ux-active);color:var(--ux-accent);border-color:var(--ux-accent);font-weight:500
+}
+body.mobile-workspace .hub-tab-list button{padding:4px 2px;overflow-wrap:anywhere;white-space:normal}
+body.mobile-workspace :is(.hub-actions,.hub-order-presets,.hub-trigger-presets,.hub-preview,.custom-period-choices,.quick-slip-choices,.quick-trade.mobile-trade-open,.mobile-layout-picker .dialogActions,.mobile-pane-picker) button:not(.modal-close):not(.quick-mobile-close),
+body.mobile-workspace #mobile-tools-body :is(button,summary):not(#mobile-tools-close),
+body.mobile-workspace .mobile-alert-hub :is(a,button):not(.modal-close),
+body.mobile-workspace #connection-body :is(button,a),
+body.mobile-workspace #dialogBody :is(.ic-row-add,.ic-star,.ic-use,.ic-back),
+body.mobile-workspace :is(.hub-position-options label span,.hub-leverage-mode-grid label span){
+ min-height:var(--mobile-action-height);font-size:var(--mobile-action-font);
+ border-radius:var(--mobile-action-radius);line-height:1.35
+}
+body.mobile-workspace #mobile-tools-body button:not(#mobile-tools-close){font-weight:400}
+body.mobile-workspace .mobile-alert-hub a{display:flex;align-items:center;padding:8px 12px}
+body.mobile-workspace .mobile-alert-hub>button:not(.modal-close){height:var(--mobile-action-height)}
+body.mobile-workspace .hub-position-actions .hub-actions{gap:6px}
+body.mobile-workspace :is(.hub-confirm,.hub-ask,.modal-question,#dialog) :is(.hub-actions,.modal-actions,.dialogActions)>button{
+ min-height:var(--mobile-action-height);font:600 var(--mobile-action-font)/1.35 system-ui,sans-serif;border-radius:var(--mobile-action-radius)
+}
+body.mobile-workspace .chart-toolbar :is(#symbol-search,#compare-market,#mobile-draw,#mobile-asset-research,#mobile-layout-entry,#mobile-landscape-expand,#mobile-landscape-more,#periods button,#custom-period){
+ height:var(--mobile-toolbar-height);min-height:var(--mobile-toolbar-height);
+ font-size:var(--mobile-action-font);border-radius:var(--mobile-action-radius)
+}
+body.mobile-workspace .chart-toolbar :is(#compare-market,#mobile-draw,#mobile-landscape-expand,#mobile-landscape-more){
+ width:var(--mobile-toolbar-height);min-width:var(--mobile-toolbar-height);padding:0
+}
+body.mobile-workspace .chart-toolbar #mobile-asset-research{font-size:11px}
+body.mobile-workspace .chart-toolbar #periods button{font-weight:500}
+body.mobile-workspace .chart-toolbar #periods button.active{font-weight:500;background:var(--ux-active);color:var(--ux-accent)}
+body.mobile-workspace #mobile-multi-nav button{border-radius:var(--mobile-action-radius)}
+body.mobile-workspace #charts .paneHeader :is(.pane-more,.pane-focus,.pane-share-x,.pane-compare-add,.pane-reorder,.chart-layer-menu-toggle){
+ min-height:var(--mobile-pane-action-height);height:var(--mobile-pane-action-height);
+ min-width:var(--mobile-pane-action-height);padding-inline:3px;border-radius:var(--mobile-action-radius)
+}
+body.mobile-workspace #charts .paneHeader :is(.pane-more,.pane-focus,.pane-share-x,.pane-compare-add) svg,
+body.mobile-workspace :is(.chart-toolbar,#mobile-tools-body,.paneHeader) .ui-action-icon{width:var(--mobile-action-icon);height:var(--mobile-action-icon)}
+body.mobile-workspace #charts .paneHeader .pane-reorder{font-size:14px}
+body.mobile-workspace #watch-sidebar :is(#watch-search-toggle,#add,#watch-list-menu>summary,#wallet-watch-privacy){border-radius:var(--mobile-action-radius)}
+body.mobile-workspace #watch-sidebar :is(#watch-search-toggle,#add,#watch-list-menu>summary,#wallet-watch-privacy) .ui-action-icon{width:var(--mobile-action-icon);height:var(--mobile-action-icon)}
+body.mobile-workspace :is(button,summary):focus-visible{outline:2px solid var(--ux-accent);outline-offset:-2px}
+body.mobile-workspace :is(button,summary):not(:disabled):active{filter:brightness(.96)}
+body.mobile-workspace :is(button,select):disabled{opacity:.5;cursor:not-allowed}
+body.mobile-workspace #charts.mobile-landscape-dual{--mobile-pane-action-height:36px}
+@media(max-width:760px),(max-height:500px) and (pointer:coarse){
+ body.reference-history-page .macro :is(button,select){min-height:44px;border-radius:8px;font-size:13px;line-height:1.35}
+ body.reference-history-page .macro :is(button,select):focus-visible{outline:2px solid var(--ux-accent);outline-offset:-2px}
+}

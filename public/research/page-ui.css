@@ -115,3 +115,15 @@ body[data-research=ai] #study-table{max-width:100%;overflow-x:auto}
 body[data-research=ai] #study-table th,body[data-research=ai] #study-table td{white-space:nowrap}
 
 body[data-research] .locale-menu{max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}body[data-research] .locale-menu button{text-align:start}
+
+/* Same normal action geometry in standalone research pages on touch screens. */
+@media(max-width:760px),(max-height:500px) and (pointer:coarse){
+ body[data-research] :is(button,select,a.research-primary):not(.modal-close){
+  min-height:44px;border-radius:8px;font-size:13px;line-height:1.35
+ }
+ body[data-research] button:is([aria-pressed=true],[aria-selected=true],[aria-current=true]){
+  color:var(--accent);border-color:var(--accent);background:var(--panel)
+ }
+ body[data-research] :is(button,select,a.research-primary):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+ body[data-research] button:disabled{opacity:.5;cursor:not-allowed}
+}
