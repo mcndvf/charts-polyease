@@ -39,11 +39,25 @@ export function marketPerformance(series,now=Date.now()){
 }
 export function bookDetails(raw,coin,binance=false,now=Date.now()){
  if(!raw||(!binance&&raw.coin!==coin))return null
- const bid=numeric(binance?raw.bidPrice:raw.levels?.[0]?.[0]?.px),ask=numeric(binance?raw.askPrice:raw.levels?.[1]?.[0]?.px)
- const bidSize=numeric(binance?raw.bidQty:raw.levels?.[0]?.[0]?.sz),askSize=numeric(binance?raw.askQty:raw.levels?.[1]?.[0]?.sz)
+ const bid=numeric(binance?(raw.bids?.[0]?.[0]??raw.bidPrice):raw.levels?.[0]?.[0]?.px),ask=numeric(binance?(raw.asks?.[0]?.[0]??raw.askPrice):raw.levels?.[1]?.[0]?.px)
+ const bidSize=numeric(binance?(raw.bids?.[0]?.[1]??raw.bidQty):raw.levels?.[0]?.[0]?.sz),askSize=numeric(binance?(raw.asks?.[0]?.[1]??raw.askQty):raw.levels?.[1]?.[0]?.sz)
  const time=binance?(numeric(raw.time)??now):numeric(raw.time)
  if(!positive(bid)||!positive(ask)||ask<bid||!positive(time)||time>now+60000)return null
- return {bid,ask,bidSize:positive(bidSize)?bidSize:null,askSize:positive(askSize)?askSize:null,spread:(ask-bid)/((ask+bid)/2)*100,time}
+ const parse=(rows,side)=>{if(!Array.isArray(rows)||!rows.length)return [];const out=rows.slice(0,20).map(x=>({price:numeric(Array.isArray(x)?x[0]:x?.px),size:numeric(Array.isArray(x)?x[1]:x?.sz)}));return out.every((x,i)=>positive(x.price)&&positive(x.size)&&(!i||(side==='bid'?out[i-1].price>x.price:out[i-1].price<x.price)))?out:[]}
+ const bids=parse(binance?raw.bids:raw.levels?.[0],'bid'),asks=parse(binance?raw.asks:raw.levels?.[1],'ask')
+ return {bid,ask,bidSize:positive(bidSize)?bidSize:null,askSize:positive(askSize)?askSize:null,spread:(ask-bid)/((ask+bid)/2)*100,time,bids,asks}
+}
+
+// Simulate a base-asset market order against one verified L2 snapshot.
+export function bookExecution(book,side,amount){
+ if(!book||!['buy','sell'].includes(side)||!positive(amount))return null
+ const levels=side==='buy'?book.asks:book.bids
+ if(!Array.isArray(levels)||!levels.length)return null
+ let remaining=amount,notional=0
+ for(const level of levels){const filled=Math.min(remaining,level.size);notional+=filled*level.price;remaining-=filled;if(remaining<=1e-10)break}
+ if(remaining>1e-10)return {insufficient:true,available:amount-remaining}
+ const vwap=notional/amount,top=levels[0].price
+ return {insufficient:false,vwap,notional,slippage:Math.abs(vwap/top-1)*100}
 }
 
 // Exact provider namespace and underlying classification. Never map native tokens
@@ -259,4 +273,29 @@ export function externalTransition(entry,now=Date.now()){
  if(externalTransitionCache.size>=128)externalTransitionCache.clear()
  externalTransitionCache.set(key,{from:now,until:result?.time??now+minute,status:current.status,result})
  return result
+}
+
+// Quote-currency target notional. Uses only observed book levels, never
+// extrapolates a fill beyond the available depth.
+export function bookQuoteExecution(book,side,amount){
+ if(!book||!['buy','sell'].includes(side)||!positive(amount))return null
+ const levels=side==='buy'?book.asks:book.bids
+ if(!Array.isArray(levels)||!levels.length)return null
+ let remaining=amount,filled=0,notional=0
+ for(const level of levels){const quote=Math.min(remaining,level.size*level.price);filled+=quote/level.price;notional+=quote;remaining-=quote;if(remaining<=Math.max(1e-8,amount*1e-12))break}
+ if(remaining>Math.max(1e-8,amount*1e-12))return {insufficient:true,available:notional}
+ const vwap=notional/filled,top=levels[0].price
+ return {insufficient:false,vwap,notional,filled,slippage:Math.abs(vwap/top-1)*100}
+}
+export function marketRiskMetrics(series,now=Date.now()){
+ const daily=series.filter(x=>x.interval===86400000).map(x=>x.rows.filter(r=>r.closeTime<now)).filter(x=>x.length).sort((a,b)=>b.at(-1).timestamp-a.at(-1).timestamp||b.length-a.length)[0]
+ if(!daily||now-(daily.at(-1).closeTime+1)>86400000)return {}
+ let first=daily.length-1;while(first>0&&daily[first].timestamp-daily[first-1].timestamp===86400000)first--
+ const rows=daily.slice(first),last=rows.at(-1),out={}
+ const y=Date.UTC(new Date(now).getUTCFullYear(),0,1),start=rows.find(r=>r.timestamp===y)
+ if(start&&positive(start.open)&&positive(last.close))out.ytd=(last.close/start.open-1)*100
+ if(rows.length>=364){const r=rows.slice(-364);if(r.every(x=>positive(x.low)&&positive(x.high))){out.low52=Math.min(...r.map(x=>x.low));out.high52=Math.max(...r.map(x=>x.high));out.drawdown52=positive(last.close)?(last.close/out.high52-1)*100:null}}
+ if(rows.length>=31){const r=rows.slice(-31);if(r.every(x=>positive(x.close))){const returns=r.slice(1).map((x,i)=>Math.log(x.close/r[i].close)),mean=returns.reduce((a,b)=>a+b,0)/returns.length;out.volatility=Math.sqrt(returns.reduce((a,b)=>a+(b-mean)**2,0)/(returns.length-1))*Math.sqrt(365)*100}}
+ if(rows.length>=15){const r=rows.slice(-15);if(r.every(x=>positive(x.high)&&positive(x.low)&&positive(x.close)&&x.high>=x.low)){out.atr=r.slice(1).reduce((sum,x,i)=>sum+Math.max(x.high-x.low,Math.abs(x.high-r[i].close),Math.abs(x.low-r[i].close)),0)/14}}
+ return out
 }

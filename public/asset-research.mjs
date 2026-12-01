@@ -38,7 +38,29 @@ export function financialFacts(doc,cik,now=Date.now()){
  const today=new Date(now).toISOString().slice(0,10),facts=doc.facts['us-gaap']??{},de=doc.facts.dei??{}
  const forms=new Set(['10-K','10-K/A','10-Q','10-Q/A','20-F','20-F/A','40-F','40-F/A','6-K'])
  const latest=(concepts,unit,annual)=>{const rows=concepts.flatMap(([base,key])=>(base[key]?.units?.[unit]??[]).map(r=>({...r,concept:key}))).filter(r=>Number.isFinite(r.val)&&forms.has(r.form)&&/^\d{4}-\d{2}-\d{2}$/.test(r.filed)&&r.filed<=today&&r.end<=today&&(!annual||r.start&&Math.round((Date.parse(r.end)-Date.parse(r.start))/86400000)>=330&&Math.round((Date.parse(r.end)-Date.parse(r.start))/86400000)<=380)).sort((a,b)=>b.end.localeCompare(a.end)||b.filed.localeCompare(a.filed));return rows.length?{value:rows[0].val,unit,end:rows[0].end,filed:rows[0].filed,concept:rows[0].concept}:null}
- return {revenue:latest([[facts,'RevenueFromContractWithCustomerExcludingAssessedTax'],[facts,'Revenues'],[facts,'SalesRevenueNet']],'USD',true),income:latest([[facts,'NetIncomeLoss'],[facts,'ProfitLoss']],'USD',true),eps:latest([[facts,'EarningsPerShareDiluted']],'USD/shares',true),shares:latest([[de,'EntityCommonStockSharesOutstanding']],'shares',false)}
+ const dates=r=>typeof r.start==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.start)&&/^\d{4}-\d{2}-\d{2}$/.test(r.end)&&/^\d{4}-\d{2}-\d{2}$/.test(r.filed)&&r.filed<=today&&r.end<=today
+ const quarterRows=(concepts,unit)=>concepts.flatMap(key=>(facts[key]?.units?.[unit]??[]).map(r=>({...r,concept:key}))).filter(r=>Number.isFinite(r.val)&&forms.has(r.form)&&dates(r)).sort((a,b)=>b.end.localeCompare(a.end)||b.filed.localeCompare(a.filed))
+ const duration=r=>Math.round((Date.parse(r.end)-Date.parse(r.start))/86400000)+1
+ const quarterly=(concepts,unit,{cumulative=false}={})=>{
+  const all=quarterRows(concepts,unit),rows=all.filter(r=>duration(r)>=70&&duration(r)<=105)
+  // For cash flows reported YTD, derive only from an exact matching fiscal start,
+  // same tag/unit, filing known at the cutoff, and adjacent cumulative period.
+  if(cumulative)for(const r of all.filter(r=>duration(r)>=160&&duration(r)<=380)){
+   const prev=all.find(p=>p.concept===r.concept&&p.start===r.start&&p.end<r.end&&duration(r)-duration(p)>=70&&duration(r)-duration(p)<=105&&p.filed<=r.filed)
+   if(prev){const start=new Date(Date.parse(prev.end)+86400000).toISOString().slice(0,10);if(!rows.some(p=>p.concept===r.concept&&p.start===start&&p.end===r.end))rows.push({...r,start,val:r.val-prev.val})}
+  }
+  rows.sort((a,b)=>b.end.localeCompare(a.end)||b.filed.localeCompare(a.filed))
+  const cur=rows[0];if(!cur)return null
+  const prior=rows.find(r=>r.concept===cur.concept&&Math.abs((Date.parse(cur.end)-Date.parse(r.end))/86400000-365)<=8&&Math.abs(duration(cur)-duration(r))<=8)
+  return {value:cur.val,unit,start:cur.start,end:cur.end,filed:cur.filed,concept:cur.concept,yoy:prior&&prior.val>0?(cur.val/prior.val-1)*100:null}
+ }
+ const revenue=quarterly(['RevenueFromContractWithCustomerExcludingAssessedTax','Revenues','SalesRevenueNet'],'USD'),income=quarterly(['NetIncomeLoss','ProfitLoss'],'USD'),gross=quarterly(['GrossProfit'],'USD'),operating=quarterly(['OperatingIncomeLoss'],'USD'),cashFlow=quarterly(['NetCashProvidedByUsedInOperatingActivities'],'USD',{cumulative:true}),capex=quarterly(['PaymentsToAcquirePropertyPlantAndEquipment'],'USD',{cumulative:true})
+ const same=(a,b)=>a&&b&&a.start===b.start&&a.end===b.end&&a.unit===b.unit
+ const derived=(a,b,value,unit)=>({...a,value,unit,yoy:null,filed:a.filed>b.filed?a.filed:b.filed})
+ const current=latest([[facts,'LongTermDebtCurrent']],'USD',false),noncurrent=latest([[facts,'LongTermDebtNoncurrent']],'USD',false),totalDebt=latest([[facts,'DebtCurrentAndNoncurrent']],'USD',false)
+ const debt=current&&noncurrent&&current.end===noncurrent.end?{...current,value:current.value+noncurrent.value,filed:current.filed>noncurrent.filed?current.filed:noncurrent.filed}:totalDebt
+ return {revenue:latest([[facts,'RevenueFromContractWithCustomerExcludingAssessedTax'],[facts,'Revenues'],[facts,'SalesRevenueNet']],'USD',true),income:latest([[facts,'NetIncomeLoss'],[facts,'ProfitLoss']],'USD',true),eps:latest([[facts,'EarningsPerShareDiluted']],'USD/shares',true),shares:latest([[de,'EntityCommonStockSharesOutstanding']],'shares',false),quarterly:{revenue,income,eps:quarterly(['EarningsPerShareDiluted'],'USD/shares'),cash:latest([[facts,'CashAndCashEquivalentsAtCarryingValue']],'USD',false),debt,cashFlow,capex,freeCashFlow:same(cashFlow,capex)&&capex.value>=0?derived(cashFlow,capex,cashFlow.value-capex.value,'USD'):null,grossMargin:same(revenue,gross)&&revenue.value>0?derived(gross,revenue,gross.value/revenue.value*100,'%'):null,operatingMargin:same(revenue,operating)&&revenue.value>0?derived(operating,revenue,operating.value/revenue.value*100,'%'):null}}
+
 }
 // These are published decisions, not live policy quotes. FX comparisons use the Fed upper bound.
 const rates={USD:{value:4,label:'Fed target upper bound',date:'2026-10-28',url:'https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm'},EUR:{value:2.5,label:'ECB deposit rate',date:'2026-10-29',url:'https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261029~9a493adf17.en.html'},GBP:{value:4,label:'BoE Bank Rate',date:'2026-11-05',url:'https://www.bankofengland.co.uk/monetary-policy-summary-and-minutes/2026/november-2026'},JPY:{value:1.25,label:'BoJ overnight target',date:'2026-10-30',url:'https://www.boj.or.jp/en/mopo/outlook/gor2610b.pdf'}}

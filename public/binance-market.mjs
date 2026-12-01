@@ -243,7 +243,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   })().finally(()=>{if(pending.get(key)===task)pending.delete(key)})
   pending.set(key,task);return task
  }
- async function book(coin){const {kind,symbol,rest}=parts(coin),raw=await queued(kind,rest+'/ticker/bookTicker?symbol='+encodeURIComponent(symbol));if(raw?.symbol!==symbol)throw Error('invalid_binance_book');return raw}
+ async function book(coin,depth=false){const {kind,symbol,rest}=parts(coin);if(depth){const raw=await queued(kind,rest+'/depth?symbol='+encodeURIComponent(symbol)+'&limit=20');if(!Array.isArray(raw?.bids)||!Array.isArray(raw?.asks))throw Error('invalid_binance_book');return {...raw,time:raw.E??raw.T??now()}}const raw=await queued(kind,rest+'/ticker/bookTicker?symbol='+encodeURIComponent(symbol));if(raw?.symbol!==symbol)throw Error('invalid_binance_book');return raw}
  async function derivativesHistory(coin,startTime,endTime){const {kind,symbol,rest}=parts(coin);if(kind!=='USDM')throw Error('invalid derivatives market');const q=new URLSearchParams({symbol,startTime:String(startTime),endTime:String(endTime),limit:'200'});return Promise.allSettled([queued(kind,rest+'/fundingRate?'+q),queued(kind,'https://fapi.binance.com/futures/data/openInterestHist?'+q+'&period=1h')])}
  function drop(kind){
   const item=sockets.get(kind);if(!item)return

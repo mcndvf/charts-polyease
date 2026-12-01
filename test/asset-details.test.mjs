@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {contractDetails,marketPerformance,bookDetails} from '../public/asset-details.mjs'
+import {contractDetails,marketPerformance,bookDetails,bookExecution} from '../public/asset-details.mjs'
 import {readCatalog,describeMarket} from '../public/market-catalog.mjs'
 const H=3600000,end=1000*H
 const rows=Array.from({length:24},(_,i)=>({timestamp:end-(24-i)*H,closeTime:end-(23-i)*H-1,open:100+i,close:101+i,low:99+i,high:102+i}))
@@ -22,7 +22,7 @@ test('reference deviation and notional stay null without genuine values; spot ha
 })
 test('only matching valid order book and real bid/ask; no crossed book',()=>{
  const raw={coin:'xyz:NVDA',time:end,levels:[[{px:'99',sz:'3'}],[{px:'101',sz:'5'}]]}
- assert.deepEqual(bookDetails(raw,'xyz:NVDA',false,end),{bid:99,ask:101,bidSize:3,askSize:5,spread:2,time:end})
+ assert.deepEqual(bookDetails(raw,'xyz:NVDA',false,end),{bid:99,ask:101,bidSize:3,askSize:5,spread:2,time:end,bids:[{price:99,size:3}],asks:[{price:101,size:5}]})
  assert.equal(bookDetails(raw,'NVDA',false,end),null)
  assert.equal(bookDetails({...raw,levels:[[{px:'102'}],[{px:'101'}]]},raw.coin,false,end),null)
  assert.equal(bookDetails({bidPrice:'1',askPrice:'2',bidQty:'3',askQty:'4'},'BINANCE:SPOT:X',true,end).bidSize,3)
@@ -121,4 +121,11 @@ test('official contract snapshot covers exact reference identities and preserves
  const snapshots=Object.entries(XYZ_REFERENCES).filter(([coin,ref])=>contractSnapshot({coin,category:ref[2]}))
  assert.equal(snapshots.length,113)
  for(const [coin,ref] of snapshots){const spec=contractSnapshot({coin,category:ref[2]});assert(spec.maxLeverage>0);assert(Number.isInteger(spec.resetCount));assert.equal(contractSnapshot({coin,category:'other'}),null)}
+})
+
+test('snapshot execution uses actual levels and reports insufficient depth',()=>{
+ const book=bookDetails({coin:'X',time:end,levels:[[{px:'99',sz:'2'},{px:'98',sz:'3'}],[{px:'101',sz:'2'},{px:'102',sz:'3'}]]},'X',false,end)
+ assert.equal(bookExecution(book,'buy',4).vwap,101.5)
+ assert.equal(bookExecution(book,'sell',6).insufficient,true)
+ assert.equal(bookExecution(book,'sell',6).available,5)
 })
