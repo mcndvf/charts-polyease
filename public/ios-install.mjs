@@ -1,3 +1,4 @@
+import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 // A website cannot invoke the native iOS Add to Home Screen sheet.
 // Show the actual steps, and hide prompts in an installed standalone instance.
@@ -22,10 +23,9 @@ export function mountIOSInstall(language){
  $('ios-install-close').setAttribute('aria-label',c[18]);
  const tip=$('ios-install-browser-tip');tip.hidden=kind==='safari';tip.textContent=kind==='embedded'?c[13]:c[14];$('ios-install-copy').hidden=kind==='safari';
  const update=()=>{const visible=isIOSDevice(navigator)&&!isStandalone(navigator,media);for(const el of entries)el.hidden=!visible;if(!visible&&d.open)d.close()};
- for(const el of entries)el.addEventListener('click',()=>{if(!el.hidden&&!d.open){if(el.id==='ios-install-menu')$('mobile-tools-close').click();$('ios-install-copy-status').hidden=true;d.showModal()}});
+ for(const el of entries)el.addEventListener('click',()=>{if(!el.hidden&&!d.open){if(el.id==='ios-install-menu')$('mobile-tools-close').click();$('ios-install-copy-status').hidden=true;installModalPolicy(d);d.showModal()}});
  d.addEventListener('close',()=>{if(!$('chart-welcome').hidden&&!entries[0].hidden)entries[0].focus();else if(!entries[1].hidden)$('mobile-more').focus()});
  $('ios-install-close').onclick=$('ios-install-done').onclick=()=>d.close();
  $('ios-install-copy').onclick=async()=>{const status=$('ios-install-copy-status');try{await navigator.clipboard.writeText(location.origin+'/?app-lang='+encodeURIComponent(language));status.textContent=c[16]}catch{status.textContent=c[17]}status.hidden=false};
- d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}});
  media.addEventListener?.('change',update);addEventListener('pageshow',update);update()
 }

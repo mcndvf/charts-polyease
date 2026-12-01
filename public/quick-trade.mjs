@@ -1,5 +1,6 @@
 // Chart-local order controls. The account hub remains the only execution path.
 import {MIN_NOTIONAL,perpDexOf,defaultOpenNotional,estimatedMargin} from './hl-exchange.mjs'
+import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal} from './modal-policy.mjs'
 const PRESETS=[10,25,50,100,250],KEY='charts.quick-trade.v1'
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
 const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
@@ -133,12 +134,12 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
  function attachedDialog(v){
   load();const owner=wallet,coin=v.coin,a=selected(coin),current=triggers.get(coin)??{}
   const d=el('dialog','hub-ask quick-settings'),f=el('form');f.method='dialog'
-  f.append(el('h3',null,t('下单附带止盈止损')+' · '+coin),el('p','hub-note',t('只适用于下一次开仓订单，不是现有仓位保护。')))
+  f.append(modalHeading(d,el('h3',null,t('下单附带止盈止损')+' · '+coin),t('关闭弹窗')),el('p','hub-note',t('只适用于下一次开仓订单，不是现有仓位保护。')))
   const field=(kind,key)=>{const l=el('label',null,t(key)),i=el('input');i.type='number';i.inputMode='decimal';i.min='0';i.step='any';i.value=current[kind]??'';l.append(i);f.append(l);return i}
   const tp=field('tp','止盈触发价'),sl=field('sl','止损触发价'),actions=el('div','hub-actions'),ok=button('primary',t('确认'),()=>{}),cancel=button('',t('取消'),()=>d.close())
   ok.type='submit';actions.append(cancel,ok);f.append(actions);d.append(f);document.body.append(d)
   f.onsubmit=e=>{e.preventDefault();if(wallet!==owner||selected(coin)?.address!==a?.address||preview())return d.close();if([tp,sl].some(i=>i.value!==''&&!(Number(i.value)>0)))return;triggers.set(coin,{account:a?.address,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null});d.close();paintAll(false)}
-  d.onclose=()=>d.remove();d.showModal()
+  d.onclose=()=>d.remove();installModalPolicy(d);d.showModal()
  }
  function settingsDialog(v){
   load();const owner=wallet,coin=v.coin,a=selected(coin),cap=a&&capFor(a,coin,pref(coin)),p=pref(coin,cap)
@@ -152,17 +153,19 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const current=triggers.get(coin)??{},tp=field(t('止盈触发价'),current.tp??'',0),sl=field(t('止损触发价'),current.sl??'',0)
   const l=el('label','quick-arm'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=armed;l.append(checkbox,t('一键交易（跳过确认）'))
   f.append(l,el('p','hub-warn',t('开启后，本标签页内已授权的交易可直接发送真实订单；余额仍会重新检查。')))
-  const actions=el('div','hub-actions'),ok=button('',t('确认'),()=>{}),cancel=button('',t('取消'),()=>d.close());ok.type='submit';ok.value='ok';actions.append(ok,cancel);f.append(actions);d.append(f);document.body.append(d)
-  f.onsubmit=e=>{
-   e.preventDefault()
+  const actions=el('div','hub-actions'),ok=button('primary',t('确认'),()=>{}),cancel=button('',t('取消'),()=>d.close());ok.type='submit';ok.value='ok';actions.append(cancel,ok);f.append(actions);const head=f.querySelector('h3');const bar=el('div','modal-head');head.replaceWith(bar);bar.append(head,modalCloseButton(d,t('关闭弹窗')));d.append(f);document.body.append(d)
+  let confirming=false
+  f.onsubmit=async e=>{
+   e.preventDefault();if(confirming)return
    if(!wallet||wallet!==owner||preview())return d.close()
    const n=Number(amount.value),ps=presets.map((i,j)=>Number(i.value)===shownPresets[j]?p.presets[j]:Number(i.value)),s=Number(slip.value)/100
    if(!validNumber(n,0,1e9)||!ps.every(n=>validNumber(n,10,1e9))||!validNumber(s,.001,.1))return
-   if(checkbox.checked&&!armed&&!window.confirm(t('确认开启一键交易？点击买卖按钮将直接提交真实订单。')))return
+   if(checkbox.checked&&!armed){confirming=true;let accepted=false;try{accepted=await askModal(t('确认开启一键交易？点击买卖按钮将直接提交真实订单。'),{title:t('确认开启一键交易？'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗'),outside:false})}finally{confirming=false}if(!accepted)return}
+   if(!d.open||wallet!==owner||master()!==owner||preview()||selected(coin)?.address!==a?.address)return
    save(coin,{amount:n,amountMode:p.minimumMode&&n===p.amount?'min':'fixed',presets:ps,slippage:s});triggers.set(coin,{account:a?.address,tp:tp.value?Number(tp.value):null,sl:sl.value?Number(sl.value):null})
    armed=checkbox.checked;feedback(v);d.close();paintAll()
   }
-  d.onclose=()=>d.remove();d.showModal()
+  d.onclose=()=>d.remove();installModalPolicy(d);d.showModal()
  }
  async function submit(v,kind,side,fraction){
   load();if(running||busy()||!wallet||preview()||!marketSupported(v.coin))return
@@ -182,7 +185,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
  }
  function mount(parent,coin,index,deferPaint=false){
   const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>e.stopPropagation());
-  const entry=el('div','quick-mobile-entry'),tradeEntry=button('quick-open-trade',t('交易')+' · '+coin,()=>openMobile()),dismiss=button('quick-mobile-close',t('关闭'),()=>closeMobile());
+  const entry=el('div','quick-mobile-entry'),tradeEntry=button('quick-open-trade',t('交易')+' · '+coin,()=>openMobile()),dismiss=button('quick-mobile-close','×',()=>{closeMobile();tradeEntry.focus()});dismiss.setAttribute('aria-label',t('关闭弹窗'));dismiss.title=t('关闭弹窗');
   const closeMobile=()=>{root.classList.remove('mobile-trade-open');if(!document.querySelector('.quick-trade.mobile-trade-open'))document.body.classList.remove('mobile-trade-sheet-open')};
   const openMobile=()=>{activate(index);document.querySelectorAll('.quick-trade.mobile-trade-open').forEach(x=>x.classList.remove('mobile-trade-open'));root.classList.add('mobile-trade-open');document.body.classList.add('mobile-trade-sheet-open');dismiss.focus();paintAll()};
   entry.append(tradeEntry,dismiss);root.append(entry);root.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('mobile-trade-open')){e.preventDefault();closeMobile();tradeEntry.focus()}});
@@ -208,7 +211,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const detailWide=el('span','quick-detail-wide',t('更多')+' ▾'),detailNarrow=el('span','quick-detail-narrow',t('交易')+' · '+coin+' ▾')
   details.append(detailWide,detailNarrow);details.setAttribute('aria-expanded','false');details.title=t('更多')
   line.append(sell,amount,buy,settings,details)
-  const chips=el('div','quick-presets');const sub=el('div','quick-trade-sub'),limit=el('span','quick-capacity'),mode=button('quick-mode',t('确认交易'),()=>{if(armed){armed=false;paintAll(false)}else if(window.confirm(t('确认开启一键交易？点击买卖按钮将直接提交真实订单。'))){armed=true;paintAll(false)}})
+  const chips=el('div','quick-presets');const sub=el('div','quick-trade-sub'),limit=el('span','quick-capacity'),mode=button('quick-mode',t('确认交易'),async()=>{if(armed){armed=false;paintAll(false)}else{const owner=master();if(owner&&await askModal(t('确认开启一键交易？点击买卖按钮将直接提交真实订单。'),{title:t('确认开启一键交易？'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗'),outside:false})&&master()===owner&&wallet===owner&&!preview()){armed=true;paintAll(false)}}})
   const leverage=button('quick-leverage',t('杠杆')+' —',()=>{
    const a=accounts().find(x=>x.address===account.value),p=pref(coin)
    if(a)void editLeverage(a.address,coin,p.slippage,amount.dataset.notional===''?null:Number(amount.dataset.notional))

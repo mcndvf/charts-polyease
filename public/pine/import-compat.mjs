@@ -1,3 +1,4 @@
+import {installModalPolicy,modalHeading,dismissModal} from '../modal-policy.mjs'
 import {searchMarkets} from '../market-catalog.mjs'
 // Shared source preparation, with explicit confirmation at the UI boundary.
 import {preparePineSource} from '../migrate/pine.mjs'
@@ -59,7 +60,7 @@ export function confirmPineMarkets(symbols,catalog,{failed=[],retry}={}){
   dialog.className='pine-mapping-dialog';dialog.style.cssText='max-width:min(680px,94vw);max-height:88vh;overflow:auto'
   form.method='dialog'
   const text=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e}
-  form.append(text('h3',l('Confirm Pine market mappings','确认 Pine 市场映射','確認 Pine 市場映射')),text('p',l('Choose a verified market for each reference. Different venues or products may change the calculation. Nothing is substituted automatically.','请逐项选择已验证市场。不同交易所或产品可能改变计算结果，不会自动替换。','請逐項選擇已驗證市場。不同交易所或產品可能改變計算結果，不會自動替換。')))
+  form.append(modalHeading(dialog,text('h3',l('Confirm Pine market mappings','确认 Pine 市场映射','確認 Pine 市場映射')),l('Close','关闭弹窗','關閉彈窗')),text('p',l('Choose a verified market for each reference. Different venues or products may change the calculation. Nothing is substituted automatically.','请逐项选择已验证市场。不同交易所或产品可能改变计算结果，不会自动替换。','請逐項選擇已驗證市場。不同交易所或產品可能改變計算結果，不會自動替換。')))
   if(!catalog.length)form.append(text('p',l('No compatible market in the available data. Load the required market data before running.','现有数据没有可用的兼容市场，请先加载所需行情。','現有資料沒有可用的相容市場，請先載入所需行情。')))
   const fields=[]
   for(const symbol of symbols){
@@ -72,12 +73,12 @@ export function confirmPineMarkets(symbols,catalog,{failed=[],retry}={}){
    if(provider)row.append(text('p',l('This provider requires available compatible Pine data. Choose only a supported replacement.','此数据源需要可用的兼容 Pine 行情，请仅选择受支持的替代市场。','此資料來源需要可用的相容 Pine 行情，請僅選擇受支援的替代市場。')))
    fields.push([symbol,select,candidates]);form.append(row)
   }
-  const cancel=text('button',l('Cancel','取消')),apply=text('button',l('Confirm mappings','确认映射','確認映射'));cancel.value='cancel';apply.value='confirm';cancel.type=apply.type='submit'
+  const cancel=text('button',l('Cancel','取消')),apply=text('button',l('Confirm mappings','确认映射','確認映射'));cancel.value='cancel';apply.value='confirm';cancel.type='button';cancel.onclick=()=>dismissModal(dialog);apply.type='submit';apply.className='primary'
   function update(){apply.disabled=fields.some(([,s])=>!s.value)}
   if(failed.length){form.append(text('p',l('Market catalog unavailable: ','部分市场目录不可用：')+failed.join(', ')));if(retry){const b=text('button',l('Reload catalog','重新加载目录','重新載入目錄'));b.type='button';b.onclick=async()=>{b.disabled=true;try{const next=await retry();catalog.splice(0,catalog.length,...next);for(const [, ,refresh] of fields)refresh()}catch(e){form.append(text('p',e.message))}finally{b.disabled=false}};form.append(b)}}
-  form.append(cancel,apply);dialog.append(form);document.body.append(dialog)
+  const actions=text('div','');actions.className='dialogActions';actions.append(cancel,apply);form.append(actions);dialog.append(form);document.body.append(dialog)
   for(const [, ,refresh] of fields)refresh();update()
-  dialog.addEventListener('close',()=>{const result=dialog.returnValue==='confirm'?Object.fromEntries(fields.map(([s,v])=>[s,v.value])):null;dialog.remove();resolve(result)},{once:true});dialog.showModal()
+  dialog.addEventListener('close',()=>{const result=dialog.returnValue==='confirm'?Object.fromEntries(fields.map(([s,v])=>[s,v.value])):null;dialog.remove();resolve(result)},{once:true});installModalPolicy(dialog);dialog.showModal()
  })
 }
 // Laboratory data is user-supplied. Only identities explicitly present in

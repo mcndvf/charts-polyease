@@ -41,13 +41,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
    await p.waitForFunction(()=>document.querySelectorAll('#position-watch-list .position-watch-row').length===3)
    const bar=()=>p.locator('.pane.selected .quick-trade'),buy=()=>bar().locator('.quick-buy'),sell=()=>bar().locator('.quick-sell')
-   const confirm=async()=>{await p.locator('.hub-confirm').waitFor();await tap(p.locator('.hub-confirm .hub-actions button').first());await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))}
+   const confirm=async()=>{await p.locator('.hub-confirm').waitFor();await tap(p.locator('.hub-confirm [data-modal-confirm]'));await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))}
    await p.waitForFunction(()=>document.querySelector('.pane.selected .quick-buy')&&!document.querySelector('.pane.selected .quick-buy').disabled)
    assert.equal(await bar().locator('.quick-account').inputValue(),sub)
    assert.ok((await bar().locator('.quick-capacity').innerText()).includes('USDC'))
    await tap(buy());await p.locator('.hub-confirm').waitFor()
    assert.match(await p.locator('.hub-confirm').innerText(),/xyz:SKHX/)
-   reduced=true;await tap(p.locator('.hub-confirm .hub-actions button').first())
+   reduced=true;await tap(p.locator('.hub-confirm [data-modal-confirm]'))
    await p.waitForFunction(()=>document.querySelector('.hub-confirm [role=status]')?.textContent.includes('Amount exceeds'))
    assert.equal(orders.length,0);reduced=false;await confirm()
    assert.equal(orders[0].action.orders[0].a,110001);assert.equal(orders[0].vaultAddress,sub)

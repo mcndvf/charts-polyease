@@ -1,3 +1,4 @@
+import {installModalPolicy,modalHeading,dismissModal,askModal} from '../modal-policy.mjs'
 import {searchMarkets} from '../market-catalog.mjs'
 import {confirmPineMarkets} from '../pine/import-compat.mjs'
 import {historyDepths} from '../history-archive.mjs'
@@ -199,8 +200,8 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   const controls=[...root.querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled)
   for(const x of controls)x.disabled=true
   const parent=root.closest('dialog')
-  const block=e=>e.preventDefault();parent?.addEventListener('cancel',block)
-  const parentButtons=[...parent?.querySelectorAll('button[value=cancel],#confirm')??[]]
+  const block=e=>e.preventDefault();parent?.addEventListener('cancel',block);parent?.setAttribute('data-modal-busy','')
+  const parentButtons=[...parent?.querySelectorAll('button[value=cancel],#confirm,#dialog-close')??[]]
   for(const b of parentButtons)b.disabled=true
   try{
    if(!remember())throw Error('storage_failed')
@@ -221,7 +222,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    else {migrationUsage('workspace','use');migrationUsage(lastReport.outcome==='partial'?'restore_partial':'restore_full','success');migrationUsage(lastReport.outcome==='partial'?'outcome_partial':'outcome_full','success')}
 
   }catch(e){const category=migrationFailure(e);migrationUsage('submit','failure',{error:category});recordFailure(message(e),category)}
-  finally{committing=false;parent?.removeEventListener('cancel',block);for(const b of parentButtons)b.disabled=false;for(const x of controls)x.disabled=false;save.disabled=!ready}
+  finally{committing=false;parent?.removeEventListener('cancel',block);parent?.removeAttribute('data-modal-busy');for(const b of parentButtons)b.disabled=false;for(const x of controls)x.disabled=false;save.disabled=!ready}
  }
  function confirmReplacement(core,nextReport,alerts){
   const partial=nextReport.outcome==='partial';migrationUsage(partial?'confirm_partial':'confirm_full','open')
@@ -229,16 +230,16 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   const description=el('p',t('迁移将替换当前账户全部图表、指标、自选列表、模板、绘图、主题、联动及分析提醒设置。原设置自动备份；资产、持仓、挂单和历史成交不受影响。'));description.className='tv-migration-warning'
   const summary=el('p',t('自选列表')+' '+nextReport.watch+'/'+(nextReport.watch+nextReport.unsupported)+' · Pine '+nextReport.scripts.filter(d=>d.status==='verified'&&!d.limited).length+'/'+(nextReport.scripts.length+failedItems.filter(d=>d.kind==='pine').length)+' · '+t('指标')+' '+nextReport.indicators+' · '+t('布局')+' '+nextReport.layout+' · '+t('提醒草稿')+' '+nextReport.alerts+' · '+t('监控列表')+' '+(nextReport.scanners??0))
   const actions=el('div'),proceed=button(partial?'继续部分迁移':'确认并开始迁移'),cancel=button('暂不迁移，保留进度')
-  actions.className='tv-migration-confirm-actions';proceed.className='primary';cancel.autofocus=true;actions.append(proceed,cancel)
-  dialog.append(heading,description,summary)
+  actions.className='tv-migration-confirm-actions';proceed.className='primary';cancel.autofocus=true;actions.append(cancel,proceed)
+  dialog.append(modalHeading(dialog,heading,t('关闭弹窗')),description,summary)
   if(partial)dialog.append(el('p',t('已通过检查的内容可以保存，未完成项目将保留供以后重试。是否继续部分迁移？')),detailsFor(nextReport))
   if(alerts.some(a=>a.kind!=='scanner')){enable.checked=false;enable.disabled=!capabilities.monitoringAvailable||!capabilities.spotMonitoringAvailable&&alerts.filter(a=>a.kind!=='scanner').some(a=>alertCoins(a).some(isSpotMarket));dialog.append(field('同时启用已迁移提醒（默认停用，不授权交易）',enable));if(enable.disabled)dialog.append(el('p',t('后台监控暂不可用，提醒将保存为停用状态。')))}
   dialog.append(actions);root.append(dialog)
   let accepted=false
   proceed.onclick=()=>{accepted=true;const enabled=enable.checked&&!enable.disabled;dialog.close();void commit(core,nextReport,alerts,enabled)}
-  cancel.onclick=()=>dialog.close()
+  cancel.onclick=()=>dismissModal(dialog)
   dialog.addEventListener('close',()=>{dialog.remove();if(!accepted){if(remember())status.textContent=t('已保留迁移草稿，尚未保存布局。');migrationUsage('outcome_cancelled','save')}},{once:true})
-  dialog.showModal()
+  installModalPolicy(dialog);dialog.showModal()
  }
  save.onclick=async()=>{
   try{
@@ -260,7 +261,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    const alerts=eligibleAlerts(core,nextReport);confirmReplacement(core,nextReport,alerts)
   }catch(e){const category=migrationFailure(e,'invalid_config');migrationUsage('pane_check','failure',{error:category});recordFailure(message(e),category)}
  }
- clear.onclick=()=>{if(!confirm(t('清除迁移草稿？已保存布局不会删除。')))return;raw.value='';selections={};nameDecisions={};substitutions=[];name.value='TradingView Migration';count.value='1';paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];lastReport=capabilities.migration?.report??null;pendingRender=null;lastFailure=null;packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;setShapes();invalidate();renderReport();try{storage.removeItem(draftKey)}catch{};status.textContent=t('迁移草稿已清除')}
+ clear.onclick=async()=>{if(!await askModal(t('清除迁移草稿？已保存布局不会删除。'),{title:t('确认'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗')}))return;raw.value='';selections={};nameDecisions={};substitutions=[];name.value='TradingView Migration';count.value='1';paneDrafts=[];scriptDrafts=[];alertDrafts=[];failedItems=[];lastReport=capabilities.migration?.report??null;pendingRender=null;lastFailure=null;packageDraft=null;packageOriginal=null;packageOmissions=[];packageGeometry=null;packageGroups=null;setShapes();invalidate();renderReport();try{storage.removeItem(draftKey)}catch{};status.textContent=t('迁移草稿已清除')}
  function verifiedFor(d,p){return !!p&&!p.customMinutes&&d.status==='verified'&&d.setting&&d.verifiedCoin===p.coin&&d.verifiedPeriod===p.period}
  let reportSyncing=false
  async function finishReport(){

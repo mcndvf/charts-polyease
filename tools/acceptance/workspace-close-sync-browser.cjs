@@ -48,7 +48,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
    await p.waitForFunction(()=>document.querySelectorAll('#position-watch-list .position-watch-row').length===3)
    const bar=()=>p.locator('.pane.selected .quick-trade'),buy=()=>bar().locator('.quick-buy'),sell=()=>bar().locator('.quick-sell')
-   const confirm=async()=>{await p.locator('.hub-confirm').waitFor();await tap(p.locator('.hub-confirm .hub-actions button').first());await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))}
+   const confirm=async()=>{await p.locator('.hub-confirm').waitFor();await tap(p.locator('.hub-confirm [data-modal-confirm]'));await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))}
    const row=p.locator('#position-watch-list .position-watch-row[data-coin="xyz:SKHX"]'),pane=p.locator('.pane.selected')
    await p.waitForFunction(()=>document.querySelector('.pane.selected .position-tag .pt-size')?.textContent.includes('2 SKHX'))
    await p.waitForFunction(()=>!document.querySelector('.pane.selected .quick-reduce').disabled)

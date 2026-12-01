@@ -1,3 +1,4 @@
+import {installModalPolicy,modalCloseButton,dismissModal} from './modal-policy.mjs'
 import {infoFetch} from './market-transport.mjs'
 import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 export const REFERRAL_CODE='CHATS'
@@ -143,13 +144,14 @@ export async function offerReferral({provider,getProvider,address,active,locale,
  const status=document.createElement('p');status.setAttribute('role','status');status.className='muted'
  const actions=document.createElement('div');actions.className='hl-referral-actions'
  const accept=document.createElement('button');accept.type='button';accept.className='primary';accept.textContent=t('确认并领取优惠');accept.hidden=state!=='eligible'
- const close=document.createElement('button');close.type='button';close.textContent=t('暂不领取，继续使用');close.onclick=()=>dialog.close()
+ const close=document.createElement('button');close.type='button';close.textContent=t('暂不领取，继续使用');close.onclick=()=>dismissModal(dialog)
  const link=document.createElement('a');link.href=REFERRAL_URL;link.target='_blank';link.rel='noopener noreferrer';link.textContent=t('前往 Hyperliquid 官方邀请页')
  if(state==='inactive'){status.textContent=onboardingText(locale)[0];link.textContent=onboardingText(locale)[1];link.className='hl-referral-onboarding primary'}
- actions.append(accept,close);dialog.append(title,text,disclosure,status,actions,link);document.body.append(dialog)
+ const head=document.createElement('div');head.className='modal-head';head.append(title,modalCloseButton(dialog,t('关闭弹窗')))
+ actions.append(close,accept);dialog.append(head,text,disclosure,status,actions,link);document.body.append(dialog)
  dialog.addEventListener('close',()=>{dialog.remove();onComplete()},{once:true})
  accept.onclick=async()=>{
-  accept.disabled=true;status.textContent=t('请在钱包中确认推荐关系签名。')
+  accept.disabled=close.disabled=head.querySelector('.modal-close').disabled=true;status.textContent=t('请在钱包中确认推荐关系签名。')
   try{
    const signer=provider??await getProvider?.();if(!signer)throw Error('wallet_unavailable');const result=await bindReferral({provider:signer,address,active:()=>active()&&dialog.open,fetcher})
    if(!dialog.open)return
@@ -157,7 +159,7 @@ export async function offerReferral({provider,getProvider,address,active,locale,
    else if(result==='existing'||result==='ineligible'){status.textContent=t('该钱包已有推荐人或不符合绑定条件。');accept.hidden=true}
    else status.textContent=t('尚未确认绑定，请通过官方邀请页检查或稍后重试。')
   }catch{if(dialog.open)status.textContent=t('未完成绑定。可重试或使用官方邀请页，登录不受影响。')}
-  finally{accept.disabled=false}
+  finally{accept.disabled=close.disabled=head.querySelector('.modal-close').disabled=false}
  }
- dialog.showModal()
+ installModalPolicy(dialog,{canCancel:()=>!accept.disabled});dialog.showModal()
 }

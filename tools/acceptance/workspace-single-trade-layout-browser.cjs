@@ -70,7 +70,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await tap(root.locator('.quick-buy'))
    await p.locator('.hub-confirm').waitFor()
    assert.match(await p.locator('.hub-confirm').innerText(),/xyz:SKHX/)
-   await tap(p.locator('.hub-confirm .hub-actions button').last())
+   await tap(p.locator('.hub-confirm [data-modal-cancel]'))
    await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))
    assert.equal(orders.length,0)
    const bar=p.locator('.pane.selected .quick-trade'),amt=bar.locator('.quick-amount')

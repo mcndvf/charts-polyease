@@ -50,8 +50,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.equal(await amt.getAttribute('data-notional'),'10.12')
    if(mobile){
     await tap(bar.locator('.quick-settings-button'))
-    await p.locator('.quick-settings input[type=checkbox]').check();p.once('dialog',d=>d.accept())
-    await tap(p.locator('.quick-settings button[type=submit]'))
+    await p.locator('.quick-settings input[type=checkbox]').check()
+    await tap(p.locator('.quick-settings button[type=submit]'));await tap(p.locator('.modal-question .primary'))
     await p.waitForFunction(()=>!document.querySelector('.quick-settings'))
     assert.equal(await amt.inputValue(),'min')
    }
@@ -62,7 +62,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.match(await p.locator('.hub-confirm').innerText(),/xyz:SKHX/)
    assert.match(await p.locator('.hub-confirm').innerText(),/0.013/)
    assert.equal(orders.length,0)
-   await tap(p.locator('.hub-confirm .hub-actions button').last())
+   await tap(p.locator('.hub-confirm [data-modal-cancel]'))
    await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))
    await p.waitForFunction(()=>Array.from(document.querySelectorAll('.quick-amount')).some(x=>x.value==='min'&&x.dataset.notional==='10.13'))
    assert.equal(await amt.getAttribute('data-notional'),'10.13')
@@ -84,7 +84,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await input.fill('11');assert.equal(await long.isDisabled(),false)
    await tap(long);await p.locator('.hub-confirm').waitFor();assert.match(await p.locator('.hub-confirm').innerText(),/xyz:SKHX/)
    assert.equal(orders.length,0)
-   await tap(p.locator('.hub-confirm .hub-actions button').last())
+   await tap(p.locator('.hub-confirm [data-modal-cancel]'))
    await p.waitForFunction(()=>!document.querySelector('.hub-confirm'))
    await p.waitForFunction(()=>document.querySelector('.hub-order-capacity')?.textContent.includes('$21.23'))
    assert.equal(await input.inputValue(),'11')

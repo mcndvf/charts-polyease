@@ -1,3 +1,4 @@
+import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {gt,walletBenefits,tradeSummary,createReferralPanel,recordGrowth,growthContext} from './wallet-growth.mjs'
 import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
@@ -43,7 +44,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    if(!isConnected())void connectMarket()
   }catch(e){
    const message=errorText(e);notice(message,true)
-   if(!disconnected&&!dialog.open)dialog.showModal()
+   if(!disconnected&&!dialog.open){installModalPolicy(dialog);dialog.showModal()}
    if(dialog.open){paint();body.querySelector('.connection-feedback').textContent=message}
   }finally{busy=false;if(dialog.open)paint()}
  }
@@ -177,7 +178,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  }
  button.onclick=()=>{
   if(dialog.open){dialog.close();return}
-  if(!session?.address)recordGrowth('click',session);paint();dialog.showModal()
+  if(!session?.address)recordGrowth('click',session);paint();installModalPolicy(dialog);dialog.showModal()
   if((!session||session.authType==='google'&&!session.address)&&!config)void loadWallets()
   if(!session&&!busy)void restore({force:true})
  }

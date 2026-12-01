@@ -1,3 +1,4 @@
+import {installModalPolicy} from './modal-policy.mjs'
 // Tab-local inactivity, never driven by programmatic activity or market updates.
 export const idleLimit=wallet=> (wallet?30:20)*60000
 export function createIdleClock({now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout,wallet=false,canPause=()=>true,onPause=()=>{},onResume=()=>{}}={}){
@@ -47,10 +48,10 @@ export function mountIdleSession({t,canPause,onPause,onResume,wallet=false}){
   pausePageNetwork();document.documentElement.dataset.chartsIdle='true'
   title.textContent=t('工作区已休眠');desc.textContent=t('连续无操作，实时行情及账户更新已暂停。')+' ('+minutes+' '+t('分钟')+')'
   note.textContent=t('图表设置已保留；交易所已有订单及服务端提醒不受影响。')
-  button.textContent=t('恢复实时行情');onPause?.();d.showModal();button.focus()
+  button.textContent=t('恢复实时行情');onPause?.();installModalPolicy(d,{outside:false,escape:false,canCancel:()=>false});d.showModal();button.focus()
  },onResume:()=>{resumePageNetwork();delete document.documentElement.dataset.chartsIdle;d.close();onResume?.()}})
  d.addEventListener('cancel',e=>e.preventDefault())
- d.addEventListener('close',()=>{if(clock.sleeping&&!d.open)d.showModal()})
+ d.addEventListener('close',()=>{if(clock.sleeping&&!d.open){installModalPolicy(d,{outside:false,escape:false,canCancel:()=>false});d.showModal()}})
  button.addEventListener('click',e=>{if(e.isTrusted)clock.resume()})
  const activity=e=>{if(e.isTrusted){clock.activity();if(clock.sleeping&&!d.contains(e.target)){e.preventDefault();e.stopImmediatePropagation()}}}
  for(const type of ['pointerdown','pointermove','wheel','keydown','touchstart','input','click'])document.addEventListener(type,activity,{capture:true,passive:false})

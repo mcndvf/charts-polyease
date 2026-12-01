@@ -906,6 +906,8 @@ html[dir=rtl] canvas{direction:ltr}
 .hub-open{white-space:nowrap}
 .account-hub,.hub-confirm,.hub-ask{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:0;max-width:min(920px,96vw);width:min(920px,96vw);max-height:88vh}
 .hub-confirm,.hub-ask{width:min(520px,94vw);padding:16px}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}.modal-head h2,.modal-head h3{margin:0}.modal-close{min-width:44px;min-height:44px;display:inline-grid;place-items:center;flex:none;font-size:24px;line-height:1}.modal-question .hub-actions,.hub-confirm .hub-actions{display:flex;justify-content:flex-end}.modal-question .hub-actions button,.hub-confirm .hub-actions button{min-height:44px}
+#dialog{max-height:calc(100dvh - 24px);overflow:hidden}#dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 66px);min-height:0}#dialogBody{min-height:0;overflow:auto}.dialogActions{flex:none}.hub-leverage-header .modal-close{margin-left:auto}
 .account-hub::backdrop,.hub-confirm::backdrop,.hub-ask::backdrop{background:#0008}
 .hub-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:8px 10px;position:sticky;top:0;background:var(--panel)}
 .hub-tabs [aria-selected="true"]{color:var(--ux-accent);border-color:var(--ux-accent)}
@@ -1910,3 +1912,25 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=research] .asset-sidebar-t
 body.mobile-workspace #watch-sidebar[data-mobile-view=research] .asset-sidebar-tabs button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
 @media(max-width:360px){body.mobile-workspace #mobile-asset-research{max-width:80px;padding-inline:4px;font-size:10px}}
 @media(max-height:500px) and (pointer:coarse){body.mobile-workspace #mobile-asset-research{min-height:40px}body.mobile-workspace #watch-sidebar[data-mobile-view=research] .asset-sidebar-tabs{grid-template-columns:repeat(7,minmax(0,1fr))}}
+
+/* Shared modal interaction surfaces, preserving each feature's layout. */
+dialog::backdrop{background:#0008}
+.modal-head,.picker-top,.connection-head,.share-dialog-head,.ios-install-head,.hub-position-heading,.mobile-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.modal-head{position:sticky;top:0;background:var(--panel);z-index:2}
+.modal-close,#ux-close,#connection-close,#ios-install-close,.share-dialog-head button,.hub-close,.hub-position-dismiss,#mobile-tools-close{min-width:44px;min-height:44px;flex:0 0 auto;display:inline-grid;place-items:center;line-height:1;font-size:24px;padding:0}
+.modal-close:disabled{opacity:.5;cursor:not-allowed}
+#dialog>.modal-head,#dialog>form>.modal-head{position:relative}
+#dialog>form{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 40px)}
+#dialog>form>#dialogBody{min-height:0;overflow:auto}
+#dialog>form>.dialogActions{flex:none}
+.mobile-pane-picker>.modal-head,.mobile-alert-hub>.modal-head{display:flex;grid-template-columns:none;margin:0 0 8px}
+.mobile-pane-picker>.modal-head button{text-align:center}
+.hub-leverage-header .modal-head{display:flex;grid-template-columns:none}
+.hub-confirm .hub-actions,.hub-ask .hub-actions,.tv-migration-confirm-actions,.pine-mapping-dialog .dialogActions{position:sticky;bottom:0;background:var(--panel);z-index:2;padding-top:8px}
+.hub-confirm,.hub-ask,.tv-migration-confirm,.pine-mapping-dialog{overflow:auto}
+.account-hub .hub-tabs .hub-close{margin-inline-start:auto}
+.modal-question .hub-actions button,.hub-confirm .hub-actions button{flex:1 1 0;min-height:44px}
+@media(max-width:760px){#dialog>form{max-height:calc(100dvh - 45px)}.modal-head{min-height:44px}}
+
+@media(max-width:760px){.account-hub{height:calc(100dvh - 40px);max-height:calc(100dvh - 40px);margin:auto 0 0;border-radius:12px 12px 0 0}.account-hub .hub-body{max-height:calc(100dvh - 100px)}}
+body.mobile-workspace .quick-mobile-entry .quick-mobile-close{min-width:44px;min-height:44px;font-size:24px;line-height:1}

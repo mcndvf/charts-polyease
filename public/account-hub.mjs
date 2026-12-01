@@ -6,6 +6,7 @@ import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,es
 
 import {describeMarket} from './market-catalog.mjs'
 import {iconLabel} from './asset-icon.mjs'
+import {installModalPolicy,modalCloseButton,modalHeading,dismissModal} from './modal-policy.mjs'
 const marketIcon=(coin,label=coin,size=16)=>iconLabel(describeMarket(coin),label,size)
 
 const h=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v===true?'':v)}e.append(...kids.flat().filter(x=>x!==null&&x!==undefined&&x!==false));return e}
@@ -392,15 +393,17 @@ export function mountAccountHub(deps){
     h('p',{class:'hub-warn hub-leverage-warning'},t('修改将影响该账户此市场的现有及后续仓位，可能改变保证金和强平风险；不会发送买卖订单。')),
     status,h('div',{class:'hub-actions'},cancel,go))
    sync()
+   const header=d.querySelector('.hub-leverage-header');modalHeading(d,header.querySelector('h3'),t('关闭弹窗'));const closeButton=header.querySelector('.modal-close')
    await new Promise(resolve=>{
     let sending=false
+    installModalPolicy(d,{outside:false,canCancel:()=>!sending,onCancel:()=>d.close()})
     idleDismiss=()=>{if(sending)return false;d.close();return true}
-    cancel.onclick=()=>d.close()
+    cancel.onclick=()=>dismissModal(d)
     d.oncancel=e=>{if(sending)e.preventDefault()}
     d.onclose=()=>{idleDismiss=null;d.remove();resolve()}
     go.onclick=async()=>{
      if(sending||go.disabled||deps.tradeAllowed?.()===false)return
-     sending=true;go.disabled=cancel.disabled=mode.disabled=slider.disabled=number.disabled=true
+     sending=true;go.disabled=cancel.disabled=closeButton.disabled=mode.disabled=slider.disabled=number.disabled=true
      const value=Number(number.value),selectedMode=modeValue()
      try{
       assertSession(signer,account)
@@ -427,7 +430,7 @@ export function mountAccountHub(deps){
       status.textContent=(attempted?t('请核对最新杠杆设置后再操作')+' · ':'')+errorText(t,e)
       // Once the write may have been sent, require a fresh editor before retry.
       if(attempted){cancel.textContent=t('关闭弹窗')}else{mode.disabled=slider.disabled=number.disabled=false;sync()}
-     }finally{sending=false;cancel.disabled=false}
+     }finally{sending=false;cancel.disabled=closeButton.disabled=false}
     }
     document.body.append(d);d.showModal()
    })
@@ -509,6 +512,7 @@ export function mountAccountHub(deps){
     return intent
    }
    form.addEventListener('input',sync);form.addEventListener('change',sync)
+   installModalPolicy(d)
    form.onsubmit=e=>{e.preventDefault();const intent=sync();if(intent){result=intent;d.close()}}
    d.append(form);document.body.append(d);idleDismiss=()=>{d.close();return true};d.onclose=()=>{idleDismiss=null;d.remove();resolve(result)}
    sync();d.showModal()
@@ -704,14 +708,16 @@ export function mountAccountHub(deps){
    const labels={account:t('账户'),market:t('市场'),position:t('持仓'),action:t('操作'),'take profit':t('止盈'),'stop loss':t('止损'),note:t('说明'),leverage:t('杠杆'),'builder fee':t('构建者费用')}
    const status=h('p',{class:'hub-note',role:'status'})
    const d=h('dialog',{class:'hub-confirm','aria-label':t('确认下单')})
-   const go=h('button',{type:'button'},t('确认并签名发送')),cancel=h('button',{type:'button',onclick:()=>d.close()},t('取消'))
-   d.append(h('h3',{},marketIcon(intent.summary.coin??intent.summary.coins?.[0],t('请核对后确认'),28)),h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
-    h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),...(intent.replacements?.length?[h('p',{class:'hub-warn'},t('将撤销原挂单并重新创建整仓保护，期间可能暂时无保护；若失败请检查挂单状态。'))]:[]),status,h('div',{class:'hub-actions'},go,cancel))
+   const go=h('button',{type:'button',class:'primary','data-modal-confirm':true},t('确认并签名发送')),cancel=h('button',{type:'button','data-modal-cancel':true,onclick:()=>dismissModal(d)},t('取消'))
+   const heading=h('div',{class:'modal-head'},h('h3',{},marketIcon(intent.summary.coin??intent.summary.coins?.[0],t('请核对后确认'),28)),modalCloseButton(d,t('关闭弹窗')))
+   d.append(heading,h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
+    h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),...(intent.replacements?.length?[h('p',{class:'hub-warn'},t('将撤销原挂单并重新创建整仓保护，期间可能暂时无保护；若失败请检查挂单状态。'))]:[]),status,h('div',{class:'hub-actions'},cancel,go))
    let cooldownTimer=null,inFlight=false,completed=false
+   installModalPolicy(d,{outside:false,onCancel:()=>d.close(),canCancel:()=>!inFlight})
    idleDismiss=()=>{if(inFlight)return false;d.close();return true}
    go.onclick=async()=>{
     if(inFlight||go.disabled||deps.tradeAllowed?.()===false)return
-    inFlight=true;go.disabled=true;cancel.disabled=true;status.textContent=t('正在处理…')
+    inFlight=true;go.disabled=true;cancel.disabled=true;heading.querySelector('.modal-close').disabled=true;status.textContent=t('正在处理…')
     try{
      await sendIntent(intent,signer,text=>{status.textContent=text},true)
      completed=true;d.close()
@@ -726,7 +732,7 @@ export function mountAccountHub(deps){
       tick();if(cooldownTimer===null&&until>Date.now())cooldownTimer=setInterval(tick,1000)
      }else{status.textContent=stageLabel(stage)+' · '+errorText(t,e)+causeText(e,signer);go.disabled=stage==='order'&&(!!intent.replacements?.length||e.message==='partial_order_result')}
      track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')
-    }finally{inFlight=false}
+    }finally{inFlight=false;heading.querySelector('.modal-close').disabled=false}
    }
    d.oncancel=e=>{if(inFlight)e.preventDefault()};d.onclose=()=>{idleDismiss=null;clearInterval(cooldownTimer);d.remove();resolve(completed)}
    document.body.append(d);d.showModal();track('exec_confirm_open')
@@ -749,5 +755,5 @@ export function mountAccountHub(deps){
   const content=tab==='order'?orderTab():tab==='orders'?ordersTab():tab==='trades'?tradesTab():tab==='review'?reviewTab():managedPosition?positionOverview(managedPosition.coin,managedPosition):overview()
   body.replaceChildren(...(message?[h('p',{class:'hub-message',role:'status'},message)]:[]),...content.flat().filter(x=>x!==null&&x!==undefined&&x!==false))
  }
- return {prepare,capacity,editLeverage,canIdle(){return !executing||!!idleDismiss?.()},get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();if(!dialog.open)dialog.showModal();track('hub_open')},open(initial,options={}){managedPosition=null;orderView=null;message='';tab=initial??'overview';if(tab==='overview')accountFeed.refreshBalances?.();render();if(!dialog.open)dialog.showModal();if(options.focusPreview){const details=body.querySelector('.hub-preview-details');if(details)details.open=true;body.querySelector('.hub-preview input')?.focus()}track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
+ return {prepare,capacity,editLeverage,canIdle(){return !executing||!!idleDismiss?.()},get busy(){return executing},openPosition(coin,selection=null){if(previewState()||!accountFeed.active||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).some(p=>!selection||sameAddress(p.account,selection.account)&&p.dex===selection.dex))return;if(selection)deps.selectTradeAccount?.(coin,selection.account);managedPosition={owner:accountFeed.master,coin,...(selection?{account:selection.account,dex:selection.dex}:{})};orderView=null;message='';tab='overview';render();if(!dialog.open){installModalPolicy(dialog);dialog.showModal()}track('hub_open')},open(initial,options={}){managedPosition=null;orderView=null;message='';tab=initial??'overview';if(tab==='overview')accountFeed.refreshBalances?.();render();if(!dialog.open){installModalPolicy(dialog);dialog.showModal()}if(options.focusPreview){const details=body.querySelector('.hub-preview-details');if(details)details.open=true;body.querySelector('.hub-preview input')?.focus()}track('hub_open')},update(){if(!dialog.open)return;if(tab==='order'){if(orderView?.owner===accountFeed.master&&orderView.coin===activeCoin()&&!previewState())orderView.refresh();else render();return}const a=document.activeElement;if(a&&dialog.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'){pendingRender=true;return}render()},isOpen:()=>dialog.open}
 }

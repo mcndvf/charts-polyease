@@ -28,6 +28,7 @@ import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
+import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal} from './modal-policy.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
@@ -137,6 +138,7 @@ try {
     localStorage.setItem(key,'1')
   }
 } catch {}
+const confirmUI=(message,opts={})=>askModal(message,{title:uiText('确认'),confirm:uiText('确认'),cancel:uiText('取消'),close:uiText('关闭弹窗'),...opts})
 const launchPreset=readPublicPreset(location.search)
 if(launchPreset){
  // Existing saved workspaces retain their drawings/indicators; ask before changing visible panes.
@@ -1580,7 +1582,7 @@ function showShareFallback(file,text,desktopPrompt=false){
   save.hidden=true;open.hidden=true;native.hidden=true;copy.hidden=true
   status.textContent=''
  }else fallback('保存或复制图片后，在 X 发帖框添加图片。')
- if(!d.open)d.showModal()
+ if(!d.open){installModalPolicy(d);d.showModal()}
 }
 $('chart-share-dialog').addEventListener('close',()=>{if(shareObjectUrl){URL.revokeObjectURL(shareObjectUrl);shareObjectUrl=null}$('chart-share-preview').removeAttribute('src')})
 function shareChart(i){
@@ -1871,7 +1873,8 @@ function openMobilePanePicker(){
   list.append(b)
  }
  const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭');close.onclick=()=>d.close()
- d.append(head,list,close);d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+ const bar=document.createElement('div');bar.className='modal-head';bar.append(head,modalCloseButton(d,uiText('关闭弹窗')))
+ d.append(bar,list,close);d.onclose=()=>d.remove();document.body.append(d);installModalPolicy(d);d.showModal()
 }
 function openMobileLayoutPicker(){
  const d=document.createElement('dialog');d.className='mobile-layout-picker'
@@ -1886,7 +1889,7 @@ function openMobileLayoutPicker(){
  const apply=document.createElement('button');apply.type='button';apply.textContent=uiText('确认');apply.className='primary';apply.onclick=()=>{saveMobileView(mode.value);d.close();if(state.layout!==selected){$('layout').value=selected;$('layout').dispatchEvent(new Event('change'))}else{focusedPane=null;applyGrid()}}
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=uiText('取消');cancel.onclick=()=>d.close()
  const label=document.createElement('label');label.append(uiText('显示方式')+' ',mode)
- const actions=document.createElement('div');actions.className='dialogActions';actions.append(cancel,apply);d.append(head,grid,label,actions);d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+ const actions=document.createElement('div');actions.className='dialogActions';actions.append(cancel,apply);const bar=document.createElement('div');bar.className='modal-head';bar.append(head,modalCloseButton(d,uiText('关闭弹窗')));d.append(bar,grid,label,actions);d.onclose=()=>d.remove();document.body.append(d);installModalPolicy(d);d.showModal()
 }
 $('mobile-landscape-more').onclick=()=>$('mobile-more').click()
 $('mobile-landscape-expand').onclick=()=>{landscapeExpanded=!landscapeExpanded;applyGrid()}
@@ -2703,8 +2706,14 @@ function showDialog(title, body, onConfirm) {
   $('dialogBody').replaceChildren(body)
   dialogAction = onConfirm
   $('dialog').returnValue = ''
-  $('dialog').showModal()
+  const d=$('dialog');$('dialog-close').disabled=false
+  installModalPolicy(d,{onCancel:async()=>{if(await (body.confirmDismiss?.()??true)&&d.open)d.close('cancel')},canCancel:()=>!d.querySelector('button[value=cancel]').disabled})
+  d.showModal()
 }
+
+$('dialog-close').onclick=()=>dismissModal($('dialog'))
+$('dialog-close').setAttribute('aria-label',uiText('关闭弹窗'));$('dialog-close').title=uiText('关闭弹窗')
+$('dialog').querySelector('button[value=cancel]').onclick=e=>{e.preventDefault();dismissModal($('dialog'))}
 
 $('dialog').addEventListener('close', () => {
   if(fillDialogOwner){fillDialogOwner=null;$('dialogBody').replaceChildren()}
@@ -2883,11 +2892,11 @@ function openComparisonPicker(i=active){
  for(const c of pane.compares??[]){const row=document.createElement('div'),name=document.createElement('button'),toggle=document.createElement('button'),del=document.createElement('button');row.className='comparison-manage-row';name.type=toggle.type=del.type='button';name.textContent=comparisonLabel(c);name.style.borderLeft='4px solid '+c.color;name.onclick=()=>{switchComparisonDialog(()=>editComparison(i,c))};toggle.textContent=uiText(c.visible===false?'显示':'隐藏');toggle.onclick=()=>{setComparisonVisibility(m,c,c.visible===false);toggle.textContent=uiText(c.visible===false?'显示':'隐藏')};del.textContent='×';del.title=uiText('移除比较市场')+' '+comparisonLabel(c);del.setAttribute('aria-label',del.title);del.onclick=()=>{$('dialog').close('cancel');pane.compares=pane.compares.filter(x=>x!==c);if(!groupComparison(pane))delete pane.comparisonView;reconfigureComparisons(i)};row.append(name,toggle,del);existing.append(row)}
  const advanced=document.createElement('button');advanced.id='compare-advanced';advanced.type='button';advanced.textContent=uiText('高级比较设置 / 本地行情');advanced.onclick=()=>{switchComparisonDialog(()=>{selectPane(i);openAdvancedComparison()})}
  wrap.append(existing,search,typeFilter,filters,list,summary,modeLabel,applyLabel,basisLabel,baseLabel,advanced);mode.onchange=()=>{if((pane.compares??[]).length)applyExisting.checked=true;update()};basis.onchange=update;search.oninput=paint
- showDialog(uiText('添加比较币种'),wrap,()=>{
+ showDialog(uiText('添加比较币种'),wrap,async()=>{
   if(state.panes[i]!==pane)return
   const group=['percentage','index'].includes(mode.value),t=anchor.value?Date.parse(anchor.value+'Z'):null
   if(group&&basis.value==='fixed'&&t!==null&&(!Number.isSafeInteger(t)||t<0)){notice(uiText('比较参数无效'),true);return}
-  if(group&&legacy&&!confirm(uiText('将原收益比较切换为统一基准？原固定基准会保留在原配置中。')))return
+  if(group&&legacy&&!await confirmUI(uiText('将原收益比较切换为统一基准？原固定基准会保留在原配置中。')))return
   if(group){const fixed=basis.value==='fixed',prior=pane.comparisonView,keep=fixed&&prior?.basis==='fixed'&&prior.anchor===t;pane.comparisonView={format:mode.value,basis:basis.value,anchor:fixed?t:null,...(keep&&prior.prices?{prices:prior.prices}:{})}}
   else if(mode.value==='legacy'||applyExisting.checked)delete pane.comparisonView
   const next=[...(pane.compares??[])],used=next.map(c=>c.color)
@@ -2914,8 +2923,10 @@ $('layout').onchange = event => {
   render(null,mobileWorkspace())
 }
 for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDrawings']) {
-  $(option).onchange = event => {
-    if(option==='syncDrawings'&&event.target.checked&&!confirm(uiText('启用后，同组同市场且兼容的图表会以当前图的绘图为准同步，替换目标图绘图。继续？'))){event.target.checked=false;return}
+  $(option).onchange = async event => {
+    const targetPane=state.panes[active],targetIndex=active,checked=event.target.checked
+    if(option==='syncDrawings'&&event.target.checked&&!await confirmUI(uiText('启用后，同组同市场且兼容的图表会以当前图的绘图为准同步，替换目标图绘图。继续？'))){event.target.checked=false;return}
+    if(state.panes[active]!==targetPane||active!==targetIndex||event.target.checked!==checked){updateToolbar();return}
     if(!changeGroupSetting(state,state.panes[active],option,event.target.checked))return
     if(option==='syncDrawings'&&event.target.checked)syncDrawingPeers(active)
     if (option === 'syncCursor') refreshCursor()
@@ -3558,7 +3569,7 @@ $('pine-workspace').onclick=()=>{
  const importedInputs=document.createElement('textarea');importedInputs.rows=3;importedInputs.placeholder='{"Length":20}'
  const sourceHint=document.createElement('p');sourceHint.className='pine-help';sourceHint.setAttribute('role','status');sourceHint.hidden=true
  function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);modeChosen=!!p;convertedSource=false;importedInputs.value='';depth.value=String(p?.historyDepth??2000);sourceHint.hidden=true;name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
- saved.onchange=()=>{if(source.value!==loadedSource&&!confirm(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))){saved.value=previousSaved;return}load();previousSaved=saved.value};let previousSaved=saved.value;load()
+ saved.onchange=async()=>{if(source.value!==loadedSource&&!await confirmUI(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))){saved.value=previousSaved;return}load();previousSaved=saved.value};let previousSaved=saved.value;load()
  const help=(value)=>{const p=document.createElement('p');p.className='pine-help';p.textContent=value;return p}
  const field=(label,node,parent=wrap)=>{const l=document.createElement('label');l.append(label+' ',node);parent.append(l);return l}
  const heading=(value)=>{const h=document.createElement('h3');h.textContent=value;wrap.append(h)}
@@ -3567,7 +3578,7 @@ $('pine-workspace').onclick=()=>{
  field(t('操作','操作','Action'),action)
  heading(t('1 · 选一个示例，或粘贴代码','1 · 選一個範例，或貼上程式碼','1 · Choose an example or paste code'))
  const examples=document.createElement('div');examples.className='pine-example-grid'
- for(const e of pineExamples(true)){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=()=>{if(source.value!==loadedSource&&!confirm(t('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your edited script?')))return;if(saved.value){saved.value='';previousSaved='';load()}name.value=e.name;source.value=loadedSource=e.source;mode.value=e.mode;placement.value=e.placement;mode.onchange();sourceHint.hidden=true};examples.append(b)}
+ for(const e of pineExamples(true)){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=async()=>{if(source.value!==loadedSource&&!await confirmUI(t('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your edited script?')))return;if(saved.value){saved.value='';previousSaved='';load()}name.value=e.name;source.value=loadedSource=e.source;mode.value=e.mode;placement.value=e.placement;mode.onchange();sourceHint.hidden=true};examples.append(b)}
  wrap.append(examples)
  field(t('名称（方便下次找到）','名稱（方便下次找到）','Name (find it later)'),name)
  field(t('你想做什么？','你想做什麼？','What do you want to do?'),mode);wrap.append(modeHelp)
@@ -3667,7 +3678,7 @@ $('pine-workspace').onclick=()=>{
    if(initial.unresolved.length)await loadMarketCatalog()
    const prepared=await prepareImportedPine(setting.source,{catalog:[...marketCatalog.values()],nativeSymbols:[...known],inputValues,libraries:setting.libraries??[],mode:setting.mode,autoMode:!modeChosen&&source.value!==loadedSource,choose:(symbols,catalog)=>confirmPineMarkets(symbols,catalog,{failed:catalogState.failed,retry:async()=>{catalogState.at=0;await loadMarketCatalog();return [...marketCatalog.values()]}})})
    repaired=convertedSource||prepared.repaired
-   if(setting.auto&&prepared.mode!=='indicator'&&!confirm(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?'))){if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}return}
+   if(setting.auto&&prepared.mode!=='indicator'&&!await confirmUI(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?'))){if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}return}
    if(prepared.mode!==setting.mode){const switched=pineText('已根据脚本内容改用“'+pineModeLabel(prepared.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(prepared.mode)+'」運行。','Switched to “'+pineModeLabel(prepared.mode)+'” based on the script content.');hint(switched);notice(switched)}
    setting.source=prepared.source;setting.mode=prepared.mode;source.value=prepared.source;mode.value=prepared.mode;mode.onchange();importedInputs.value=''
    if(setting.mode!=='indicator')delete setting.auto
@@ -3693,7 +3704,7 @@ $('pine-workspace').onclick=()=>{
     // capability limit cannot pass on any data, so rerun once with Resin.
     const first=verifiedExecution.result
     // The standard engines have no weekly chart timeframe; Resin does.
-    if(first.execution!=='passed'&&['indicator','strategy'].includes(setting.mode)&&(['unsupported','mode'].includes(pineErrorKind(first.error,first.execution,first.stage))||m.interval===604800000&&/Invalid timeframe or row count/.test(first.error??''))&&setting.source.length<=65536&&(!setting.auto||confirm(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?')))){
+    if(first.execution!=='passed'&&['indicator','strategy'].includes(setting.mode)&&(['unsupported','mode'].includes(pineErrorKind(first.error,first.execution,first.stage))||m.interval===604800000&&/Invalid timeframe or row count/.test(first.error??''))&&setting.source.length<=65536&&(!setting.auto||await confirmUI(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?')))){
      const previous={mode:setting.mode,auto:setting.auto,execution:verifiedExecution,stage:diagnosticStage}
      setting.mode='resin-history';delete setting.auto;diagnosticStage='data'
      try{await execute()}catch{verifiedExecution=previous.execution}
@@ -3731,6 +3742,7 @@ $('pine-workspace').onclick=()=>{
   finally{if(charts[active]===m)$('pine-workspace').disabled=false}
 
  }
+ wrap.confirmDismiss=()=>source.value===loadedSource||confirmUI(pineText('关闭将放弃未保存的代码修改，继续？','關閉將放棄未儲存的程式碼修改，繼續？','Discard unsaved code edits?'))
  const actionLabel=()=>{$('confirm').textContent=action.options[action.selectedIndex].textContent}
  showDialog(uiText('主工作区 Pine'),wrap,savePine);action.onchange=actionLabel;actionLabel()
 }
@@ -4245,13 +4257,13 @@ function initMobileWorkspace(){
  const close=()=>{sheet.hidden=true;scrim.hidden=true;more.setAttribute('aria-expanded','false');for(const d of sheet.querySelectorAll('details[open]'))d.open=false}
  const open=()=>{sheet.hidden=false;scrim.hidden=false;more.setAttribute('aria-expanded','true');$('mobile-tools-close').focus()}
  more.onclick=()=>sheet.hidden?open():close()
- $('mobile-tools-close').onclick=close;scrim.onclick=close
+ $('mobile-tools-close').onclick=()=>{close();more.focus()};scrim.onclick=()=>{close();more.focus()}
  $('mobile-chart-picker').onclick=()=>{close();workspaceUX.open('chart')}
  $('mobile-drawing-picker').onclick=()=>{close();workspaceUX.open('drawing')}
  $('mobile-draw').onclick=()=>workspaceUX.open('drawing')
  $('mobile-indicator-picker').onclick=()=>{close();openIndicatorCenter()}
  body.addEventListener('click',e=>{const destination=e.target.closest('[data-mobile-destination]')?.dataset.mobileDestination;if(destination){close();if(destination==='pine')$('pine-workspace').click();if(destination==='replay')$('tab-replay').click();if(destination==='settings')$('chart-settings').click();return}if(e.target.closest('button,a')&&!e.target.closest('.mobile-chart-actions'))close()})
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&mobileWorkspace()&&$('watch-sidebar').classList.contains('mobile-open')&&!$('dialog').open&&!$('ux-picker').open){setMobileSidebar(null)}else if(e.key==='Escape'&&mobileWorkspace()&&focusedPane!==null&&!$('dialog').open&&!$('ux-picker').open)toggleFocus(focusedPane);else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
+ document.addEventListener('keydown',e=>{if(topModal())return;if(e.key==='Escape'&&!sheet.hidden){close();more.focus()}else if(e.key==='Escape'&&mobileWorkspace()&&$('watch-sidebar').classList.contains('mobile-open')&&!$('dialog').open&&!$('ux-picker').open){setMobileSidebar(null)}else if(e.key==='Escape'&&mobileWorkspace()&&focusedPane!==null&&!$('dialog').open&&!$('ux-picker').open)toggleFocus(focusedPane);else if(e.key==='Escape'&&document.body.classList.contains('chart-immersive'))setImmersive(false)})
  const watch=document.querySelector('.watch')
  watch.addEventListener('click',e=>{if(e.target.closest('.watch-symbol')){setMobileSidebar(null,{focus:false})}})
  const header=document.querySelector('body>header'),nav=document.querySelector('body>nav.toolbar'),primary=document.querySelector('.chart-toolbar'),secondary=document.querySelector('.chart-secondary'),extra=$('desktop-extra-tools'),desktopTools=$('desktop-more-tools'),appearance=$('desktop-appearance'),navMenu=document.querySelector('.nav-menu')
@@ -4402,10 +4414,10 @@ charts.forEach(mountQuickTrade)
 const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:1800,getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 $('account-hub-open')?.addEventListener('click',()=>accountHub.open('overview'))
-document.addEventListener('pointerdown',e=>{if(document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open,dialog[open]'))quickTrade.closeMobile()})
+document.addEventListener('click',e=>{if(!topModal()&&document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open,dialog[open]')){e.preventDefault();e.stopImmediatePropagation();quickTrade.closeMobile()}},true)
 $('mobile-hub')?.addEventListener('click',()=>accountHub.open('overview'))
 $('mobile-chart-nav')?.addEventListener('click',()=>{$('tab-chart').click();setMobileSidebar(null,{focus:false})})
-$('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(title,list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()})
+$('mobile-alerts')?.addEventListener('click',()=>{const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
 // Public market data starts on first visit; an explicit disconnect persists.
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
 if(!marketDisconnected&&!pageSleeping())void ensureMarketConnection()

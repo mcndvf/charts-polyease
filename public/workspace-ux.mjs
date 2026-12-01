@@ -1,3 +1,4 @@
+import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {searchMarkets,marketSearchFields} from './market-catalog.mjs'
 import {chartSample} from './chart-style-preview.mjs'
 import {guideFor} from './indicator-guide.mjs'
@@ -219,7 +220,7 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,loadMar
   if(focusKey)[...results.querySelectorAll('.ux-star')].find(b=>b.dataset.star===focusKey)?.focus()
  }
  function closeContext(restore=false){menu.hidden=true;if(restore&&contextOpener?.isConnected)contextOpener.focus()}
- function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();if(tab==='indicator'&&openIndicators){openIndicators();return;}opener=document.activeElement;category=tab;query.value='';paint();dialog.showModal();if(tab==='all'||tab==='market')void loadMarkets?.();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
+ function open(tab='all'){if(dialog.open||$('dialog').open)return;closeContext();if(tab==='indicator'&&openIndicators){openIndicators();return;}opener=document.activeElement;category=tab;query.value='';paint();installModalPolicy(dialog);dialog.showModal();if(tab==='all'||tab==='market')void loadMarkets?.();if(matchMedia('(pointer: coarse)').matches)dialog.querySelector('[data-ux-tab][aria-pressed=true]')?.focus();else query.focus()}
  $('quick-search').onclick=()=>open();$('drawing-picker').onclick=()=>open('drawing');$('chart-visual-picker').onclick=()=>open('chart');$('welcome-tools').onclick=()=>open('chart');$('welcome-connect').onclick=()=>void connectMarket();$('welcome-connect').disabled=false;$('welcome-tools').disabled=false;$('ux-close').onclick=()=>dialog.close()
  document.addEventListener('market-catalog-progress',()=>{if(dialog.open&&(category==='all'||category==='market'))paint()})
  query.oninput=()=>paint();tabs.onclick=e=>{const b=e.target.closest('[data-ux-tab]');if(b){if(b.dataset.uxTab==='indicator'&&openIndicators){dialog.close();openIndicators();return}category=b.dataset.uxTab;paint();query.focus()}}
