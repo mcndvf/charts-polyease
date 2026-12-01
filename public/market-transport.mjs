@@ -48,11 +48,14 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    if(s.until>t)return {until:s.until,source:'upstream'}
    const total=s.spent.reduce((n,x)=>n+x.weight,0),background=s.spent.reduce((n,x)=>n+(x.priority?0:x.weight),0)
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
-   // Reserve one standard active-chart snapshot (29 units for 500 bars)
-   // inside the existing non-trade ceiling. Background account/catalog work
-   // cannot occupy this headroom; the final trade-only reserve is unchanged.
-   const nonTrade=tradeLimit-reserve,chartReserve=Math.min(40,Math.max(0,nonTrade-backgroundLimit))
-   const ceiling=priority===true?tradeLimit:priority==='chart'?nonTrade:nonTrade-chartReserve
+   // Protect both the active chart and current holdings from repeated
+   // workspace startup/background reads. Count each lane's already-spent
+   // quota against its reserve; neither lane can consume the other's unused
+   // headroom. The overall and final trade-only limits are unchanged.
+   const nonTrade=tradeLimit-reserve,headroom=Math.max(0,nonTrade-backgroundLimit)
+   const chartReserve=Math.min(40,headroom),positionReserve=Math.min(100,headroom,nonTrade-chartReserve)
+   const remaining=kind=>Math.max(0,(kind==='chart'?chartReserve:positionReserve)-s.spent.reduce((n,x)=>n+(x.priority===kind?x.weight:0),0))
+   const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:remaining('chart'))-(priority==='position'?0:remaining('position'))
    if(total+weight>ceiling||!priority&&background+weight>backgroundLimit)return {until:(s.spent[0]?.at??t)+60000,source:'local'}
    const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
   })},

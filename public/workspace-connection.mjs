@@ -19,7 +19,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  if(tipClose)tipClose.onclick=()=>{dismissed=true;try{localStorage.setItem('charts.trades.tip.dismissed','1')}catch{};updateTrade()};if(tipText)tipText.onclick=()=>{if(session?.address)focusTrades();else button.click()}
  recordGrowth('visit');recordGrowth('exposure');
  const setSession=(next,{deferWallet=false}={})=>{
-  cleanup?.();cleanup=null;if(!next?.address||next.address!==session?.address)resumePending=false;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
+  cleanup?.();cleanup=null;if(!next?.address||next.address!==session?.address)resumePending=false;session=next;if(!deferWallet)queueMicrotask(()=>{if(session===next)onIdentity(next)});onSession(deferWallet?null:next?.address??null,deferWallet?null:next);referral.reset(next);updateTrade();if(next?.address&&!deferWallet)recordGrowth('wallet_visit',next)
   if(next?.binding)window.dispatchEvent(new Event('charts:acquisition-session'))
   const address=next?.address
   setActionIcon(button,address?'wallet':'account',address?address.slice(0,6)+'…'+address.slice(-4):next?gt('账户'):gt('登录'))
@@ -110,7 +110,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       if(provider)observe(provider,expected)
      }
    }
-   if(generation===epoch&&session===expected){onSession(expected?.address??null);onIdentity(expected);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
+   if(generation===epoch&&session===expected){onSession(expected?.address??null,expected);onIdentity(expected);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
   }catch(e){if(generation===epoch&&e.status===401){checked=true;lastGuestCheck=Date.now();setSession(null)}}
   if(dialog.open)paint()
  }

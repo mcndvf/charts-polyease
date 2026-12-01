@@ -24,7 +24,7 @@ import {chartSample} from './chart-style-preview.mjs'
 import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs'
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
-import {createAccountDiscovery} from './startup-reads.mjs'
+import {createAccountDiscovery,createAccountScopeHint,accountScopeDigest} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
@@ -266,7 +266,27 @@ let touchObjectProbe=null
 let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null
 const fillArchive=createFillArchive()
 const accountDiscovery=createAccountDiscovery()
-const discoverAccounts=(owner,read)=>accountDiscovery.read(owner,read)
+let accountScopeStorage;try{accountScopeStorage=sessionStorage}catch{}
+const accountScopeHint=createAccountScopeHint({storage:accountScopeStorage})
+let accountScopeIdentity=null
+const discoverAccounts=(owner,read)=>accountDiscovery.read(owner,async()=>{
+ const identity=accountScopeIdentity,rows=await read()
+ if(identity&&identity===accountScopeIdentity&&owner===sessionAddress&&!previewAddr)void identity.scope.then(scope=>{
+  if(identity===accountScopeIdentity&&owner===sessionAddress&&!previewAddr)accountScopeHint.write(owner,scope,rows)
+ })
+ return rows
+})
+function restoreAccountScope(owner,identity){
+ if(!owner){if(accountScopeIdentity)accountScopeHint.clear();accountScopeIdentity=null;return}
+ if(!identity?.binding)return
+ if(accountScopeIdentity?.binding===identity.binding&&accountScopeIdentity.owner===owner)return
+ const current={owner,binding:identity.binding,scope:accountScopeDigest(identity.binding)};accountScopeIdentity=current
+ void current.scope.then(scope=>{
+  if(current!==accountScopeIdentity||owner!==sessionAddress||previewAddr)return
+  const hint=accountScopeHint.read(owner,scope)
+  if(hint)accountFeed.seedAccounts(owner,hint)
+ })
+}
 let accountPaintFrame=0,paintedAccountMaster=null,accountStartedAt=0,accountCapacityTimer=null
 function paintAccountState(){
  accountPaintFrame=0;paintedAccountMaster=accountFeed.master
@@ -4404,7 +4424,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'account'),onSession:address=>{if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null,deepLinkInFlight=false
 function deepLinkBarUpdate(){
@@ -4492,7 +4512,7 @@ function mountQuickTrade(m,i){
  const host=document.createElement('div');host.className='quick-trade-host';m.el.insertBefore(host,m.comparisonLegend)
  quickTrade.mount(host,state.panes[i].coin,i,rendering&&mobileWorkspace())
 }
- quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts(),master:()=>sessionAddress,preview:()=>!!previewAddr,
+ quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts().filter(a=>!a.provisional),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:coin=>!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
  capacityEligible:(index,root)=>{const pane=charts[index];if(!pane||pane.el.hidden||!pane.mobilePreview?.hidden)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return root.classList.contains('mobile-trade-open')||index===active&&(ready||Date.now()-accountStartedAt>=2500)||!mobileWorkspace()&&ready},
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'account':false,

@@ -106,3 +106,46 @@ test('slow public venue catalogue does not block confirmed known positions or fa
  }})
  try{feed.setWallet(master);await until(()=>started&&feed.positions().some(p=>p.coin==='xyz:ETH'));assert.equal(feed.status().discoveryPending,true);assert.equal(feed.positions().some(p=>p.coin==='flx:ETH'),false);release();await until(()=>!feed.status().discoveryPending&&feed.status().ready===1&&feed.positions().some(p=>p.coin==='flx:ETH'));assert.equal(feed.positions().length,3)}finally{release?.();feed.close()}
 })
+
+test('tab scope hints expire, isolate verified sessions and retain no financial data',async()=>{
+ const {createAccountScopeHint,accountScopeDigest}=await import('../public/startup-reads.mjs')
+ let raw=null,clock=1000
+ const storage={getItem:()=>raw,setItem:(_k,v)=>raw=v,removeItem:()=>raw=null}
+ const scope=await accountScopeDigest('session-a'),otherScope=await accountScopeDigest('session-b')
+ const a=createAccountScopeHint({storage,now:()=>clock})
+ a.write(master,scope,[{address:master,name:null,positions:[{coin:'BTC'}]},{address:sub,name:'Desk',balance:1}])
+ assert.ok(!raw.includes('session-a')&&!raw.includes('positions')&&!raw.includes('balance'))
+ const b=createAccountScopeHint({storage,now:()=>clock})
+ assert.deepEqual(b.read(master,scope),[{address:master,name:null},{address:sub,name:'Desk'}])
+ assert.equal(b.read(other,scope),null);assert.equal(b.read(master,otherScope),null)
+ clock+=60000;assert.equal(b.read(master,scope),null)
+ a.clear();assert.equal(raw,null)
+})
+
+test('verified-session hint subscribes to fresh subaccount positions while discovery is blocked, then reconciles scope',async()=>{
+ let events,release,subscribed=[]
+ const gate=new Promise(r=>release=r)
+ const f=createAccountFeed({eventFactory:e=>(events=e,{setAddresses:a=>subscribed=[...a],healthy:()=>true}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts'){await gate;return Response.json([{master,subAccountUser:sub,name:'Desk'}])}
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState')return Response.json({...state(),assetPositions:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userAbstraction')return Response.json('default')
+  throw Error(q.type)
+ }})
+ try{
+  f.setWallet(master)
+  f.seedAccounts(other,[{address:sub,name:'Wrong'}]);assert.deepEqual(subscribed,[master])
+  f.seedAccounts(master,[{address:master,name:null},{address:sub,name:'Desk'},{address:other,name:'Old'}])
+  assert.deepEqual(subscribed,[master,sub,other])
+  const t=Date.now()
+  events.onEvent(sub,'allDexsClearinghouseState',{clearinghouseStates:[['',state('BTC','1',t)],['xyz',{...state('xyz:ETH','1',t),assetPositions:[]}]]})
+  assert.equal(f.positions()[0].account,sub);assert.equal(f.accounts().find(a=>a.address===sub).provisional,true)
+  assert.equal(f.status().discoveryPending,true)
+  release();await until(()=>!f.status().discoveryPending)
+  assert.deepEqual(f.accounts().map(a=>a.address),[master,sub]);assert.equal(f.accounts().find(a=>a.address===sub).provisional,false)
+  f.close();assert.deepEqual(f.positions(),[])
+ }finally{release();f.close()}
+})

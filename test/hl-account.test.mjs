@@ -433,3 +433,30 @@ test('upstream venue limit preserves confirmed subaccount subscription and honor
   assert.equal(seen.filter(q=>q.type==='subAccounts').length,1)
  }finally{feed.close()}
 })
+
+test('slow subaccount discovery does not block the first verified master positions',async()=>{
+ let release,discovered=false
+ const gate=new Promise(r=>release=r),calls=[]
+ const empty={...perp,assetPositions:[]}
+ const feed=createAccountFeed({pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts'){await gate;discovered=true;return Response.json([{master,subAccountUser:sub,name:'Desk'}])}
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'},{name:'flx'}])
+  if(q.type==='clearinghouseState')return Response.json(q.user===master&&!q.dex?perp:q.user===sub&&q.dex==='flx'?{...empty,assetPositions:[{position:{coin:'flx:ETH',szi:'1'}}]}:empty)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userAbstraction')return Response.json('default')
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master)
+  await until(()=>feed.positions().length===1)
+  assert.equal(discovered,false)
+  assert.equal(feed.positions()[0].account,master)
+  assert.equal(feed.status().discoveryPending,true)
+  assert.equal(positionWatchStatus(feed.status(),1).message,'同步中…')
+  release();await until(()=>feed.status().ready===2&&!feed.status().discoveryPending)
+  assert.deepEqual(feed.positions().map(p=>p.coin).sort(),['ETH','flx:ETH'])
+  assert.equal(calls.filter(q=>q.type==='subAccounts').length,1)
+ }finally{release();feed.close()}
+})

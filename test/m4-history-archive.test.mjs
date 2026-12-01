@@ -82,8 +82,8 @@ test('shared HTTP singleflight serves independent clients without repeated upstr
 test('active 1000-bar archive fallback retains chart priority under saturated non-trade background admission',async()=>{
  const {createInfoBudget,createInfoRotator,DIRECT_INFO}=await import('../public/market-transport.mjs')
  const budget=createInfoBudget({now:()=>now0})
- for(let i=0;i<45;i++)assert.ok((await budget.reserve(20)).id)
- for(let i=0;i<3;i++)assert.ok((await budget.reserve(20,'account')).id)
+ for(let i=0;i<43;i++)assert.ok((await budget.reserve(20)).id)
+ for(let i=0;i<5;i++)assert.ok((await budget.reserve(20,'position')).id)
  let calls=0
  const rotator=createInfoRotator({now:()=>now0,budget,fetcher:async(_,opts)=>{calls++;const r=JSON.parse(opts.body).req;return Response.json(rows({coin:r.coin,period:r.interval},r.startTime,r.endTime))}})
  const client=createHistoryClient({store:browserHistoryStore({indexedDB:null}),now:()=>now0,entitled:()=>false,fetchPage:async(s,a,b)=>{

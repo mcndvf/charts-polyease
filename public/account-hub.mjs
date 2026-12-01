@@ -394,7 +394,7 @@ export function mountAccountHub(deps){
  }
  function currentAccount(address){return accountFeed.accounts().find(a=>sameAddress(a.address,address))}
  function assertSession(signer,account){
-  if(previewState()||!sameAddress(signer.address,accountFeed.master)||!currentAccount(account))throw Error('account_unavailable')
+  if(previewState()||!sameAddress(signer.address,accountFeed.master)||!currentAccount(account)||currentAccount(account).provisional)throw Error('account_unavailable')
  }
  // Shared leverage editor for the chart and advanced ticket. Always bind
  // the confirmed write to the selected wallet, account and full market ID.

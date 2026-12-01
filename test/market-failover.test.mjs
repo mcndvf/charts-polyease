@@ -97,14 +97,16 @@ test('history retry honors shared budget and upstream Retry-After, including HTT
  assert.equal(historyRetryDelay({status:400},1,now),null)
 })
 
-test('account reads have bounded priority above the ordinary background cap, preserving the final trading reserve',async()=>{
+test('current positions and active chart retain independent headroom under repeated background admission; trade reserve is unchanged',async()=>{
  let calls=0
  const r=createInfoRotator({backgroundLimit:900,tradeLimit:1100,fetcher:async()=>{calls++;return Response.json({ok:true})}})
  const q={...opts,body:JSON.stringify({type:'meta'})}
- for(let i=0;i<45;i++)assert.equal((await r.request(DIRECT_INFO,q)).status,200)
- const limited=await r.request(DIRECT_INFO,q);assert.equal(limited.status,429);assert.equal(limited.headers.get('X-Charts-Rate-Limit'),'local');assert.equal(calls,45)
- for(let i=0;i<3;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,200)
+ for(let i=0;i<43;i++)assert.equal((await r.request(DIRECT_INFO,q)).status,200)
+ const limited=await r.request(DIRECT_INFO,q);assert.equal(limited.status,429);assert.equal(limited.headers.get('X-Charts-Rate-Limit'),'local');assert.equal(calls,43)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:'account'})).status,429)
+ const positions={...opts,body:JSON.stringify({type:'subAccounts',user:'0x'+'a'.repeat(40)})}
+ for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,positions,{priority:'position'})).status,200)
+ assert.equal((await r.request(DIRECT_INFO,positions,{priority:'position'})).status,429)
  const candle={...opts,body:JSON.stringify({type:'candleSnapshot',req:{coin:'xyz:SNXX',interval:'1d',startTime:0,endTime:500*86400000}})}
  assert.equal((await r.request(DIRECT_INFO,candle,{priority:'chart'})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:'chart'})).status,200)
@@ -112,6 +114,16 @@ test('account reads have bounded priority above the ordinary background cap, pre
  for(let i=0;i<5;i++)assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,200)
  assert.equal((await r.request(DIRECT_INFO,q,{priority:true})).status,429);assert.equal(calls,55)
  const upstream=createInfoRotator({fetcher:async()=>new Response('',{status:429,headers:{'Retry-After':'90'}})})
- const result=await upstream.request(DIRECT_INFO,q,{priority:'account'})
+ const result=await upstream.request(DIRECT_INFO,positions,{priority:'position'})
  assert.equal(result.headers.get('X-Charts-Rate-Limit'),'upstream');assert.equal(result.headers.get('Retry-After'),'90')
+})
+test('chart admission cannot consume the remaining current-position quota',async()=>{
+ const budget=createInfoBudget()
+ for(let i=0;i<43;i++)assert.ok((await budget.reserve(20)).id)
+ assert.ok((await budget.reserve(40,'chart')).id)
+ assert.equal((await budget.reserve(2,'chart')).id,undefined)
+ assert.ok((await budget.reserve(20,'position')).id)
+ assert.ok((await budget.reserve(80,'position')).id)
+ assert.equal((await budget.reserve(2,'position')).id,undefined)
+ assert.ok((await budget.reserve(100,true)).id)
 })

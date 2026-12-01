@@ -164,8 +164,8 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
   if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
   const debit={at:t,weight};spent.push(debit)
-  const accountRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction','frontendOpenOrders'].includes(body.type)
-  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:priority?true:accountRead?'account':false})
+  const positionRead=['subAccounts','perpDexs','clearinghouseState'].includes(body.type),accountRead=['spotClearinghouseState','userAbstraction','frontendOpenOrders'].includes(body.type)
+  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:priority?true:positionRead?'position':accountRead?'account':false})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
@@ -355,12 +355,34 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  async function run(){
   if(!master||running||paused)return
   const gen=epoch,signal=controller.signal;running=true
-  let dexJob=null,modeJob=null,ordersJob=null,releasePositions=null,nextDelay=5000
+  let dexJob=null,modeJob=null,ordersJob=null,earlyPositions=null,earlyAccount=null,releasePositions=null,nextDelay=5000
+  async function readPositions(a){
+   if(gen!==epoch)return
+   if(!a.lastRest&&!a.force&&completeStream(a))a.lastRest=now()
+   if(!stateDue(a)||now()<a.retry)return
+   try{if(await refreshPositions(a,signal,gen))a.retry=0}
+   catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
+    if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)){a.positionError=true;updateState(a)}
+    a.retry=now()+pollMs;publish();if(e.message==='rate_limited')throw e}
+  }
   try{
    if(now()>=catalogRetryAt&&(!catalogAt||now()-catalogAt>=discoveryMs)){
     try{
-     const owner=master,found=await discoverAccounts(owner,async()=>walletAccounts(owner,await query({type:'subAccounts',user:owner},20,signal)));if(gen!==epoch)return
-     const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?{...prior,...a}:fresh(a))}
+     const owner=master,discovery=discoverAccounts(owner,async()=>walletAccounts(owner,await query({type:'subAccounts',user:owner},20,signal)))
+     // The authenticated master is already confirmed. Give fast discovery a
+     // short head start, but do not hold its first positions behind a slow
+     // subaccount response. The scope remains pending until discovery completes.
+     const known=accounts.get(owner)
+     if(known&&!known.lastRest&&!known.positionAt&&!known.force){
+      let timer,settled=false
+      try{await Promise.race([Promise.resolve(discovery).then(()=>{settled=true},()=>{settled=true}),new Promise(resolve=>timer=setTimeout(resolve,250))])}finally{clearTimeout(timer)}
+      if(!settled&&gen===epoch&&!known.positionAt){
+       earlyAccount=known;earlyPositions=readPositions(known).then(()=>null,e=>e)
+      }
+     }
+     const found=await discovery;if(gen!==epoch)return
+     // Preserve the live account object while its provisional read is in flight.
+     const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?Object.assign(prior,a,{provisional:false}):fresh(a))}
      accounts=next;events?.setAddresses([...accounts.keys()]);catalogAt=now();catalogError=false;catalogRetryAt=0;publish()
     }catch(e){if(gen!==epoch)return;
      // Keep confirmed accounts even when discovery is temporarily unavailable.
@@ -387,17 +409,12 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     // confirmed-account reads for known venues without asserting full scope.
     let timer;await Promise.race([dexJob,new Promise(resolve=>timer=setTimeout(resolve,250))]);clearTimeout(timer);if(gen!==epoch)return
    }
-   const due=[...accounts.values()].sort((x,y)=>x.positionAt-y.positionAt)
+   const due=[...accounts.values()].filter(a=>!a.provisional).sort((x,y)=>x.positionAt-y.positionAt)
    // Admit position reads first; mode and orders can then run while the venue
    // snapshots are in flight without consuming the trade-only reserve.
    const positionsJob=inBatches(due,2,async a=>{
-    if(gen!==epoch)return
-    if(!a.lastRest&&!a.force&&completeStream(a))a.lastRest=now()
-    if(!stateDue(a)||now()<a.retry)return
-    try{if(await refreshPositions(a,signal,gen))a.retry=0}
-    catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
-     if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)){a.positionError=true;updateState(a)}
-     a.retry=now()+pollMs;publish();if(e.message==='rate_limited')throw e}
+    if(a===earlyAccount){const error=await earlyPositions;if(error)throw error}
+    else await readPositions(a)
    }).then(()=>null,e=>e)
    // Mode and orders do not depend on position or spot snapshots. Start their
    // reads now so a slow venue cannot hold up foreground trade controls.
@@ -443,7 +460,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   }catch(e){nextDelay=Math.max(50,Math.min(5000,e.retryMs??5000))}
   finally{
    releasePositions?.(false)
-   await Promise.allSettled([dexJob,modeJob,ordersJob].filter(Boolean))
+   await Promise.allSettled([dexJob,modeJob,ordersJob,earlyPositions].filter(Boolean))
    running=false;if(master&&!paused)schedule(gen===epoch?nextDelay:0)
   }
  }
@@ -453,8 +470,17 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(master)accounts.set(master,fresh({address:master,name:null}))
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }
+ // Subscribe to previously verified public account addresses immediately
+ // after this session is validated. Only fresh WS/REST data is displayed;
+ // the catalogue remains pending and these hints cannot authorize writes.
+ function seedAccounts(owner,found){
+  if(address(owner)!==master||!master||catalogAt||!Array.isArray(found))return
+  let changed=false
+  for(const a of found){const addr=address(a?.address);if(!addr||accounts.has(addr)||typeof a.name!=='string')continue;accounts.set(addr,fresh({address:addr,name:a.name,provisional:true}));changed=true}
+  if(changed){events?.setAddresses(paused?[]:[...accounts.keys()]);publish()}
+ }
  const list=()=>[...accounts.values()]
- return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;for(const a of accounts.values())if(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)a.spotRestAt=0;schedule(0)},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
+ return {seedAccounts,pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;for(const a of accounts.values())if(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)a.spotRestAt=0;schedule(0)},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)schedule(0)},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),fundingTo:()=>({...fundingTo}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,catalogError:catalogError||dexCatalogError,discoveryPending:!!master&&(!catalogAt||!dexCatalogAt),
