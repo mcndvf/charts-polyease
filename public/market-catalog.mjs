@@ -125,7 +125,7 @@ export function searchMarkets(entries,{query='',category='all',type='all',favori
  const q=searchQuery(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
   if(!e||typeof e.coin!=='string'||omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
-  const rank=ranker?ranker(q,e):searchRank(q,marketSearchFields(e))
+  const rank=ranker?ranker(q,e):q.compact?searchRank(q,marketSearchFields(e)):0
   if(rank===99)return []
   return [{...e,rank}]
  }).sort((a,b)=>a.rank-b.rank||Number(isBinance(a.coin))-Number(isBinance(b.coin))||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))

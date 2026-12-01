@@ -189,19 +189,19 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,loadMar
  const save=()=>{try{localStorage.setItem('charts.ux.tools.v1',JSON.stringify(prefs))}catch{}}
  const select=(id,value)=>{const control=$(id);if(!control||control.disabled)return;control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}))}
  function items(){
-  const out=[]
+  const out=[],include=kind=>category==='all'||category===kind
   const add=(kind,value,label,detail,group,run,disabled=false)=>out.push({key:kind+':'+value,kind,value,label,detail,group,run,disabled})
-  for(const [v,label] of Object.entries(DRAWING_TOOLS))add('drawing',v,label,(descriptions[v]?t(descriptions[v])+' ':'')+drawingHint(v),t(groupNames[drawingGroup(v)]??'绘图'),()=>select('draw-tool',v),[...$('draw-tool').options].find(o=>o.value===v)?.disabled)
-  for(const [v,label] of Object.entries(CHART_TYPES))add('chart',v,label,t(descriptions[v]??''),t(['tick','renko','range','kagi','pnf','linebreak'].includes(v)?'非时间事件图':['footprint','tpo','svp'].includes(v)?'专业成交量图':'价格图表'),()=>select('chart-type',v))
-  for(const o of $('indicator').options)if(o.value){const g=guideFor(o.value);add('indicator',o.value,o.textContent,g?.detail??t(descriptions[o.value]??''),t('指标'),()=>select('indicator',o.value),$('indicator').disabled)}
-  for(const e of getMarkets()){const coin=e.coin,fields=marketSearchFields(e);add('market',coin,(e.pair??coin)+' · '+(e.dex?e.dex.toUpperCase():coin.startsWith('BINANCE:')?'Binance':'Hyperliquid'),fields.names.filter(Boolean).slice(0,3).join(' · '),t('市场'),()=>openMarket(coin))}
-  for(const id of actions){const c=$(id);if(!c||(c.closest('[hidden]')&&!c.closest('#mobile-tools-sheet'))||id==='mobile-watch'&&getComputedStyle(c).display==='none')continue;const label=(c.getAttribute('aria-label')||c.title&&['undo-draw','redo-draw','resetView','clearDraw'].includes(id)&&c.title|| (c.tagName==='DETAILS'?c.querySelector('summary'):c).textContent).trim();add('action',id,label,'',t('操作'),()=>{if(c.tagName==='DETAILS'){if(c.closest('#mobile-tools-sheet')&&$('mobile-tools-sheet').hidden)$('mobile-more').click();c.open=true;c.querySelector('summary').focus()}else c.click()},c.disabled)}
+  if(include('drawing'))for(const [v,label] of Object.entries(DRAWING_TOOLS))add('drawing',v,label,(descriptions[v]?t(descriptions[v])+' ':'')+drawingHint(v),t(groupNames[drawingGroup(v)]??'绘图'),()=>select('draw-tool',v),[...$('draw-tool').options].find(o=>o.value===v)?.disabled)
+  if(include('chart'))for(const [v,label] of Object.entries(CHART_TYPES))add('chart',v,label,t(descriptions[v]??''),t(['tick','renko','range','kagi','pnf','linebreak'].includes(v)?'非时间事件图':['footprint','tpo','svp'].includes(v)?'专业成交量图':'价格图表'),()=>select('chart-type',v))
+  if(include('indicator'))for(const o of $('indicator').options)if(o.value){const g=guideFor(o.value);add('indicator',o.value,o.textContent,g?.detail??t(descriptions[o.value]??''),t('指标'),()=>select('indicator',o.value),$('indicator').disabled)}
+  if(include('market'))for(const e of getMarkets()){const coin=e.coin,fields=marketSearchFields(e);add('market',coin,(e.pair??coin)+' · '+(e.dex?e.dex.toUpperCase():coin.startsWith('BINANCE:')?'Binance':'Hyperliquid'),fields.names.filter(Boolean).slice(0,3).join(' · '),t('市场'),()=>openMarket(coin))}
+  if(include('action'))for(const id of actions){const c=$(id);if(!c||(c.closest('[hidden]')&&!c.closest('#mobile-tools-sheet'))||id==='mobile-watch'&&getComputedStyle(c).display==='none')continue;const label=(c.getAttribute('aria-label')||c.title&&['undo-draw','redo-draw','resetView','clearDraw'].includes(id)&&c.title|| (c.tagName==='DETAILS'?c.querySelector('summary'):c).textContent).trim();add('action',id,label,'',t('操作'),()=>{if(c.tagName==='DETAILS'){if(c.closest('#mobile-tools-sheet')&&$('mobile-tools-sheet').hidden)$('mobile-more').click();c.open=true;c.querySelector('summary').focus()}else c.click()},c.disabled)}
   return out
  }
  function paint(focusKey){
   for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.uxTab===category))
   const q=query.value.trim().toLowerCase(),rank=x=>prefs.favorites.includes(x.key)?0:prefs.recent.includes(x.key)?1:common.includes(x.value)?2:3
-  const marketHits=new Map(q?searchMarkets(getMarkets(),{query:q}).map(e=>[e.coin,e.rank]):[])
+  const marketHits=new Map(q&&(category==='all'||category==='market')?searchMarkets(getMarkets(),{query:q}).map(e=>[e.coin,e.rank]):[])
   const rows=items().filter(x=>(category==='all'||x.kind===category)&&(q?x.kind==='market'?marketHits.has(x.value):q.split(/\s+/).every(w=>[x.label,x.value,x.detail,x.group,keywords[x.value],x.kind==='indicator'?guideFor(x.value)?.keywords:'',translate(x.label,'en')].filter(Boolean).join(' ').toLowerCase().includes(w)):category!=='all'||rank(x)<=2)).sort((a,b)=>a.kind==='market'&&b.kind==='market'&&q?(marketHits.get(a.value)-marketHits.get(b.value)||rank(a)-rank(b)):rank(a)-rank(b))
   if(category==='drawing'&&!q)rows.sort((a,b)=>Number(b.value==='simpleAnnotation')-Number(a.value==='simpleAnnotation'))
   const grouped=new Map()
