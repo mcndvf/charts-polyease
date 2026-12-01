@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {secIdentity,upcomingMacroEvents,validateFilings,EVENT_LOCALES} from '../public/asset-events.mjs'
+import {secIdentity,upcomingMacroEvents,upcomingEarnings,validateFilings,EVENT_LOCALES} from '../public/asset-events.mjs'
 import {normalizeSecFilings} from '../services/data/sec-filings.mjs'
 import {createSecGateway} from '../services/data/sec-gateway.mjs'
 import {createGatewayServer} from '../services/data/gateway.mjs'
@@ -46,3 +46,19 @@ test('public route delivers official filing metadata with source header',async()
  assert.equal((await fetch(base+'/gateway/sec-filings/'+cik+'?url=https://example.com')).status,404)
  }finally{await new Promise(resolve=>server.close(resolve))}
 })
+import {parseBlsCalendar,createBlsCalendar,BLS_URL} from '../services/data/bls-calendar.mjs'
+import {validateBlsEvents} from '../public/asset-events.mjs'
+const ics='BEGIN:VCALENDAR\nPRODID:Bureau of Labor Statistics\nBEGIN:VEVENT\nDTSTART;TZID=US-Eastern:20261210T083000\nSUMMARY:Consumer Price Index\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART;TZID=US-Eastern:20261215T083000\nSUMMARY:Producer Price Index\nEND:VEVENT\nEND:VCALENDAR'
+test('official BLS calendar parses Eastern time and refresh supersedes static BLS dates',async()=>{
+ const rows=parseBlsCalendar(ics,now)
+ assert.deepEqual(rows.map(x=>x.title),['CPI','PPI'])
+ assert.equal(rows[0].time,Date.parse('2026-12-10T13:30Z'))
+ let calls=0
+ const bls=createBlsCalendar({now:()=>now,fetcher:async url=>{assert.equal(url,BLS_URL);calls++;return new Response(ics)}})
+ const [a,b]=await Promise.all([bls.load(),bls.load()]);assert.deepEqual(a,b);assert.equal(calls,1)
+ assert.equal(validateBlsEvents(a,now).rows.length,2)
+ assert.equal(upcomingMacroEvents(now,a).filter(e=>e.source==='BLS').length,2)
+ assert.throws(()=>parseBlsCalendar('<html>denied</html>',now))
+})
+
+test('earnings dates match the exact issuer and expire in US Eastern time',()=>{assert.equal(upcomingEarnings('xyz:AVGO',now).date,'2026-12-09');assert.equal(upcomingEarnings('xyz:ORCL',now).date,'2026-12-14');assert.equal(upcomingEarnings('xyz:MU',now).date,'2026-12-17');assert.equal(upcomingEarnings('AVGO',now),null);assert.equal(upcomingEarnings('xyz:AVGO',Date.parse('2026-12-10T05:00Z')),null)})

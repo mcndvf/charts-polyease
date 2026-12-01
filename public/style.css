@@ -1837,4 +1837,4 @@ body.mobile-workspace.mobile-landscape #charts.mobile-landscape-dual .quick-mobi
 .asset-detail-performance small{color:var(--muted)}
 .asset-detail-performance [data-direction=up] b{color:var(--market-up,#29a678)}
 .asset-detail-performance [data-direction=down] b{color:var(--market-down,#df6570)}
-#asset-book button,#asset-performance button,#asset-events button{width:100%;white-space:normal;font-size:11px;margin:4px 0}
+#asset-book button,#asset-performance button,#asset-events button,#asset-research button{width:100%;white-space:normal;font-size:11px;margin:4px 0}

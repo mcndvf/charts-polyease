@@ -244,6 +244,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   pending.set(key,task);return task
  }
  async function book(coin){const {kind,symbol,rest}=parts(coin),raw=await queued(kind,rest+'/ticker/bookTicker?symbol='+encodeURIComponent(symbol));if(raw?.symbol!==symbol)throw Error('invalid_binance_book');return raw}
+ async function derivativesHistory(coin,startTime,endTime){const {kind,symbol,rest}=parts(coin);if(kind!=='USDM')throw Error('invalid derivatives market');const q=new URLSearchParams({symbol,startTime:String(startTime),endTime:String(endTime),limit:'200'});return Promise.allSettled([queued(kind,rest+'/fundingRate?'+q),queued(kind,'https://fapi.binance.com/futures/data/openInterestHist?'+q+'&period=1h')])}
  function drop(kind){
   const item=sockets.get(kind);if(!item)return
   sockets.delete(kind);clearTimeout(item.timer);clearTimeout(item.flushTimer);clearInterval(item.idleTimer);item.socket?.close()
@@ -316,5 +317,5 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
  function pause(){if(!active)return;active=false;generation++;for(const kind of sockets.keys())drop(kind);for(const controller of controllers)controller.abort();pending.clear()}
  function resume(){active=true}
  function close(){pause()}
- return {request,catalog,stats,book,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
+ return {request,catalog,stats,book,derivativesHistory,recentTrades,historicalAggregateTrades,sync,close,pause,resume}
 }

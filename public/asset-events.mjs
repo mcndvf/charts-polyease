@@ -11,8 +11,27 @@ const events=[
  ['CPI','2026-12-10T13:30:00Z','BLS',bls],
  ['FOMC minutes','2026-12-30T19:00:00Z','Federal Reserve',fed]
 ].map(([title,time,source,url])=>Object.freeze({title,time:Date.parse(time),source,url}))
-export function upcomingMacroEvents(now=Date.now()){
- return events.filter(e=>e.time>now&&e.time<=now+31*86400000)
+export function upcomingMacroEvents(now=Date.now(),bls=null){
+ const base=bls?events.filter(e=>e.source!=='BLS').concat(bls.rows):events
+ return base.filter(e=>e.time>now&&e.time<=now+31*86400000).sort((a,b)=>a.time-b.time)
+}
+// Issuer-confirmed dates, without inventing a precise release time.
+const earningsDates=Object.freeze({
+ 'xyz:AVGO':{date:'2026-12-09',url:'https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announce-fourth-quarter-and-fiscal-year-2026'},
+ 'xyz:ORCL':{date:'2026-12-14',url:'https://investor.oracle.com/faq/default.aspx?print=1'},
+ 'xyz:MU':{date:'2026-12-17',url:'https://investors.micron.com/news/press-release/2026/Micron-Technology-to-Report-Fiscal-First-Quarter-Results-on-December-17-2026/default.aspx'}
+})
+export function upcomingEarnings(coin,now=Date.now()){
+ const e=Object.hasOwn(earningsDates,coin)?earningsDates[coin]:null
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now))
+ return e&&e.date>=today?{...e,checked:EVENT_SNAPSHOT}:null
+}
+const earningsLabels={en:'Confirmed earnings date','zh-Hans':'已确认财报日期','zh-Hant':'已確認財報日期',es:'Fecha de resultados confirmada',ko:'확정 실적 발표일','pt-BR':'Data de resultados confirmada',tr:'Onaylı bilanço tarihi',de:'Bestätigter Ergebnistermin',ja:'確認済み決算発表日',fr:'Date de résultats confirmée',vi:'Ngày công bố kết quả đã xác nhận',id:'Tanggal laporan laba terkonfirmasi',ru:'Подтверждённая дата отчётности',th:'วันประกาศผลประกอบการที่ยืนยันแล้ว',hi:'पुष्ट आय घोषणा तिथि',ar:'موعد الأرباح المؤكد',uk:'Підтверджена дата звітності'}
+export const earningsText=locale=>earningsLabels[locale]??earningsLabels.en
+export function validateBlsEvents(data,now=Date.now()){
+ if(data?.source!=='BLS'||!Number.isFinite(data.retrievedAt)||data.retrievedAt>now+60000||now-data.retrievedAt>7*3600000||!Array.isArray(data.rows)||data.rows.length>40)throw Error('Invalid BLS snapshot')
+ if(data.rows.some(x=>!['CPI','PPI','ECI','JOLTS','Employment situation'].includes(x.title)||x.source!=='BLS'||x.url!=='https://www.bls.gov/schedule/'||!Number.isSafeInteger(x.time)||x.time>data.retrievedAt+62*86400000))throw Error('Invalid BLS event')
+ return data
 }
 export function secIdentity(coin){return Object.hasOwn(SEC_ASSET_IDENTITIES,coin)?SEC_ASSET_IDENTITIES[coin]:null}
 export function validateFilings(data,cik,now=Date.now()){

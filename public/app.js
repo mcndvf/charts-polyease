@@ -1,4 +1,5 @@
-import {secIdentity,validateFilings,upcomingMacroEvents,EVENT_SNAPSHOT,eventText} from './asset-events.mjs'
+import {fundingSeries,binanceOiSeries,observeOi,oiChange,supplyDetails,financialFacts,fxResearch,researchText,cmcIdentity} from './asset-research.mjs'
+import {secIdentity,validateFilings,upcomingMacroEvents,upcomingEarnings,earningsText,validateBlsEvents,EVENT_SNAPSHOT,eventText} from './asset-events.mjs'
 import {contractDetails,marketPerformance,bookDetails,assetProfile,underlyingSession,externalSession} from './asset-details.mjs'
 import {assetText} from './asset-detail-locale.mjs'
 import {inspectPineDependencies,resolveLocalPineLibraries,resolvePineLibraryPacks,saveLocalPineLibrary} from './pine/dependencies.mjs'
@@ -896,6 +897,9 @@ function updatePaneMarketStats(i){
  if(mobileWorkspace()&&$('charts').classList.contains('mobile-overview'))updateMobilePreview(i)
 }
 // Active-symbol details never poll additional history or all-symbol order books.
+let macroSnapshot=null,macroPending=null,macroAttempt=0
+let researchResult=null,researchPending=null,researchAt=0,researchError=false
+const oiByCoin=new Map();try{for(const [k,v] of JSON.parse(localStorage.getItem('charts.asset.oi.v1')||'[]').slice(-12))if(typeof k==='string'&&Array.isArray(v))oiByCoin.set(k,v)}catch{}
 let assetFilings=null,assetFilingsRequest=null,assetFilingsError=false,assetFilingsLastAt=0
 let assetDetailCoin=null,assetDetailAt=0,assetBook=null,assetBookRequest=null,assetBookLastAt=0,assetBookError=false,assetHistory=[],assetHistoryRequest=null,assetHistoryLastAt=0,assetHistoryError=false
 const assetLabel=(zh,en,tw=zh)=>assetText(siteLocale,en)
@@ -904,7 +908,7 @@ function updateAssetDetails(i,force=false){
  if(i!==active)return
  const pane=state.panes[i],root=$('asset-details');if(!pane||!root)return
  const coin=pane.coin,now=Date.now(),changed=assetDetailCoin!==coin
- if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false;assetFilings=null;assetFilingsError=false}
+ if(changed){assetDetailCoin=coin;assetBook=null;assetBookError=false;assetHistory=[];assetHistoryError=false;assetFilings=null;assetFilingsError=false;researchResult=null;researchError=false}
  if(!connected||pageSleeping())assetBook=null
  if(!changed&&!force&&now-assetDetailAt<1000)return
  assetDetailAt=now
@@ -960,11 +964,15 @@ function updateAssetDetails(i,force=false){
  const bookHeading=heading(assetT('Order book')),bookButton=text('button',assetLabel('刷新盘口快照','Refresh order book snapshot','重新整理盤口快照'));bookButton.type='button';bookButton.disabled=!connected||pageSleeping()||!!assetBookRequest||now-assetBookLastAt<15000
  bookButton.onclick=async()=>{if(assetBookRequest||!connected||pageSleeping()||Date.now()-assetBookLastAt<15000)return;const token={coin,generation:connection};assetBookRequest=token;assetBookLastAt=Date.now();assetBookError=false;updateAssetDetails(active,true);try{const raw=isBinance(coin)?await binance.book(coin):await api({type:'l2Book',coin});const data=bookDetails(raw,coin,isBinance(coin));if(assetDetailCoin===coin&&connection===token.generation){assetBook=data;assetBookError=!data}}catch{if(assetDetailCoin===coin&&connection===token.generation){assetBook=null;assetBookError=true}}finally{if(assetBookRequest===token)assetBookRequest=null;updateAssetDetails(active,true)}}
  const bookRows=[bookHeading,bookButton,row(assetLabel('买一 / 卖一','Best bid / ask','買一 / 賣一'),assetBook?fmt(assetBook.bid)+' / '+fmt(assetBook.ask):'—'),row(assetT('Spread'),assetBook?statPct(assetBook.spread,4):'—'),row(assetLabel('买一 / 卖一数量','Best bid / ask size','買一 / 賣一數量'),assetBook?fmt(assetBook.bidSize)+' / '+fmt(assetBook.askSize):'—'),text('small',assetBookError?assetLabel('盘口数据暂不可用','Order book unavailable','盤口資料暫不可用'):assetBook?utc(assetBook.time)+(now-assetBook.time>20000?' · '+assetT('Stale'):''):assetLabel('按需查询，不自动订阅','On demand; no automatic subscription','按需查詢，不自動訂閱'),'asset-detail-muted')]
- const eventT=key=>eventText(siteLocale,key),events=upcomingMacroEvents(now),eventRows=[heading(eventT('US macro events'))]
+ const eventT=key=>eventText(siteLocale,key),freshMacro=macroSnapshot&&now-macroSnapshot.retrievedAt<7*3600000?macroSnapshot:null,events=upcomingMacroEvents(now,freshMacro),eventRows=[heading(eventT('US macro events'))]
+ if(root.querySelector('#asset-events')?.open&&!pageSleeping()&&!macroPending&&(!freshMacro||now-freshMacro.retrievedAt>=6*3600000)&&now-macroAttempt>=600000){
+  macroAttempt=now;macroPending=fetch('/gateway/macro-events',{signal:AbortSignal.timeout(15000),credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('BLS unavailable');macroSnapshot=validateBlsEvents(await r.json())}).catch(()=>{}).finally(()=>{macroPending=null;updateAssetDetails(active,true)})
+ }
  for(const e of events){const link=sourceLink(e.url,eventT(e.title)+' · '+e.source);eventRows.push(link,text('small',new Date(e.time).toLocaleString(siteLocale,{timeZoneName:'short'}),'asset-detail-muted'))}
  if(!events.length)eventRows.push(text('small',eventT('No confirmed upcoming events in this snapshot'),'asset-detail-muted'))
- eventRows.push(text('small',eventT('Schedule checked')+' · '+EVENT_SNAPSHOT,'asset-detail-muted'))
- const sec=secIdentity(coin)
+ eventRows.push(text('small',eventT('Schedule checked')+' · '+(freshMacro?'BLS '+utc(freshMacro.retrievedAt)+' / Fed '+EVENT_SNAPSHOT:EVENT_SNAPSHOT),'asset-detail-muted'))
+ const sec=secIdentity(coin),earnings=upcomingEarnings(coin,now)
+ if(earnings)eventRows.push(heading(earningsText(siteLocale)),sourceLink(earnings.url,earnings.date+' · ET'),text('small',eventT('Schedule checked')+' · '+earnings.checked,'asset-detail-muted'))
  eventRows.push(heading(eventT('Official company filings')))
  if(sec){
   const load=text('button',eventT('Load official filings'));load.type='button';load.disabled=pageSleeping()||!!assetFilingsRequest||now-assetFilingsLastAt<15000
@@ -978,9 +986,39 @@ function updateAssetDetails(i,force=false){
   if(assetFilingsError)eventRows.push(text('small',eventT('Company filings unavailable'),'asset-detail-muted'))
  }else eventRows.push(text('small',eventT('No verified company filing source for this asset'),'asset-detail-muted'))
  eventRows.push(text('small',eventT('Official filings are not a complete news feed'),'asset-detail-muted'))
- const blocks=[['asset-identity',assetLabel('标的详情','Symbol details','標的詳情'),identity],['asset-performance',assetLabel('市场表现','Performance','市場表現'),performance],['asset-market',assetT('Market data'),marketRows],['asset-book',assetT('Order book'),bookRows],['asset-events',eventT('News and events'),eventRows]]
+ const rt=(en,zh)=>researchText(siteLocale,en)
+ const researchRows=[],cmcId=listed?cmcIdentity(entry):null
+ if(perp){
+  const prior=oiByCoin.get(coin)??[],local=observeOi(prior,entry,now)
+  if(local.length!==prior.length||local.at(-1)?.time!==prior.at(-1)?.time){oiByCoin.delete(coin);oiByCoin.set(coin,local);while(oiByCoin.size>12)oiByCoin.delete(oiByCoin.keys().next().value);try{localStorage.setItem('charts.asset.oi.v1',JSON.stringify([...oiByCoin]))}catch{}}
+  researchRows.push(heading(rt('Derivatives history','合约历史')))
+  const historical=researchResult?.oi?.length?researchResult.oi:local
+  for(const h of [1,4,24])researchRows.push(row('OI · '+h+'h',statPct(oiChange(historical,h,now,researchResult?.oi?.length?70*60000:10*60000))))
+  researchRows.push(text('small',researchResult?.oi?.length?'Binance · 1h · '+utc(historical.at(-1).time):rt('Observed snapshots on this device only','仅本机实际观察快照'),'asset-detail-muted'))
+  if(researchResult?.funding?.length){const points=researchResult.funding,latest=points.at(-1);researchRows.push(row(rt('Last settled funding','最近已结算资金费率'),statPct(latest.value,4)),text('small',utc(latest.time),'asset-detail-muted'))
+   const graph=document.createElementNS('http://www.w3.org/2000/svg','svg');graph.setAttribute('viewBox','0 0 240 56');graph.setAttribute('width','100%');const values=points.slice(-48),scale=Math.max(...values.map(x=>Math.abs(x.value)),1e-12);for(const [i,x] of values.entries()){const b=document.createElementNS(graph.namespaceURI,'rect'),h=Math.abs(x.value)/scale*25;b.setAttribute('x',i*240/values.length);b.setAttribute('y',x.value>=0?28-h:28);b.setAttribute('width',Math.max(1,240/values.length-1));b.setAttribute('height',Math.max(1,h));b.setAttribute('fill',x.value>=0?'#26a69a':'#ef5350');const title=document.createElementNS(graph.namespaceURI,'title');title.textContent=utc(x.time)+' '+statPct(x.value,4);b.append(title);graph.append(b)}researchRows.push(graph,text('small',utc(values[0].time)+' – '+utc(latest.time),'asset-detail-muted'))}
+ }
+ const spot=entry.source==='spot'?entry:coin==='HYPE'?[...marketCatalog.values()].find(x=>x.source==='spot'&&x.tokenId==='0x0d01dc56dcaaca66ad901c959b4011ec'&&x.pair==='HYPE/USDC'):null
+ const supply=spot?supplyDetails({...spot,maxSupply:coin==='HYPE'||spot.tokenId==='0x0d01dc56dcaaca66ad901c959b4011ec'?1e9:null}):null
+ if(supply){researchRows.push(heading(rt('Token supply','代币供应量')),row(rt('Circulating supply','流通量'),compact(supply.circulating)),row(rt('Total supply','总供应量'),compact(supply.total)),row(rt('Maximum supply','最大供应量'),compact(supply.max)),row(rt('Venue-price circulating valuation','按本市场价格计算流通估值'),supply.cap===null?'—':compact(supply.cap)+' USDC'),row('FDV',supply.fdv===null?'—':compact(supply.fdv)+' USDC'),text('small','Hyperliquid · '+spot.pair+' · '+(spot.statsAt?utc(spot.statsAt):'—'),'asset-detail-muted'))}
+ if(cmcId){
+  const c=researchResult?.cmc
+  researchRows.push(heading('CoinMarketCap'),row(rt('Circulating supply'),compact(c?.circulating)),row(rt('Total supply'),compact(c?.total)),row(rt('Maximum supply'),compact(c?.max)),row(rt('Market capitalization'),Number.isFinite(c?.marketCap)?compact(c.marketCap)+' USD':'—'),row('FDV',Number.isFinite(c?.fdv)?compact(c.fdv)+' USD':'—'),row(rt('Global 24h volume'),Number.isFinite(c?.volume)?compact(c.volume)+' USD':'—'),row(rt('Market cap rank'),Number.isFinite(c?.rank)?'#'+c.rank:'—'),row(rt('Market cap dominance'),statPct(c?.dominance)),text('small','CoinMarketCap · '+(c?.asOf?utc(c.asOf)+(now-c.asOf>3600000?' · '+assetT('Stale'):''):'—'),'asset-detail-muted'))
+ }
+ if(sec){researchRows.push(heading(rt('Reported annual financials','已申报年度财务数据')));for(const [k,label] of [['revenue','Revenue'],['income','Net income'],['eps','Diluted EPS'],['shares','Shares outstanding']]){const f=researchResult?.financials?.[k];researchRows.push(row(rt(label,{Revenue:'营业收入','Net income':'净利润','Diluted EPS':'稀释每股收益','Shares outstanding':'流通在外股份'}[label]),f?compact(f.value)+' '+f.unit:'—',f?f.end+' · SEC filed '+f.filed:undefined));if(f)researchRows.push(text('small',f.end+' · SEC '+f.filed,'asset-detail-muted'))}researchRows.push(sourceLink('https://www.sec.gov/edgar/browse/?CIK='+Number(sec.cik),'SEC EDGAR · '+sec.ticker))}
+ const fx=fxResearch(coin);if(fx){researchRows.push(heading(rt('Policy rates','央行政策利率')));for(const r of [fx.base,fx.quote])researchRows.push(row(rt(r.label),r.value.toFixed(2)+'%'),sourceLink(r.url,r.date));researchRows.push(row(rt('Base minus quote (pp)','基础货币减报价货币（百分点）'),fx.difference.toFixed(2)),text('small',rt('Decision snapshot, not live','政策决定快照，非实时')+' · '+fx.checked,'asset-detail-muted'))}
+ if(perp||sec||cmcId){const load=text('button',rt('Load history and financials','加载历史与财务数据'));load.type='button';load.disabled=pageSleeping()||!!researchPending||now-researchAt<30000
+  load.onclick=async()=>{if(researchPending||pageSleeping()||Date.now()-researchAt<30000)return;const token={coin};researchPending=token;researchAt=Date.now();researchError=false;updateAssetDetails(active,true)
+   const result={},jobs=[],end=Date.now(),start=end-7*86400000
+   if(perp)jobs.push((async()=>{if(isBinance(coin)){const [f,o]=await binance.derivativesHistory(coin,start,end);if(f.status==='fulfilled')result.funding=fundingSeries(f.value,coin,true,end);if(o.status==='fulfilled')result.oi=binanceOiSeries(o.value,coin,end);if(f.status==='rejected'||o.status==='rejected')throw Error('partial history')}else result.funding=fundingSeries(await api({type:'fundingHistory',coin,startTime:start,endTime:end}),coin,false,end)})())
+   if(cmcId)jobs.push((async()=>{const r=await fetch('/gateway/cmc/'+cmcId,{signal:AbortSignal.timeout(20000),credentials:'omit'});if(!r.ok||r.headers.get('X-Source')!=='CoinMarketCap')throw Error('CMC unavailable');const x=await r.json();if(x.id!==cmcId||x.symbol!==entry.ticker||!Number.isFinite(x.asOf))throw Error('CMC identity mismatch');result.cmc=x})())
+   if(sec)jobs.push((async()=>{const r=await fetch('/gateway/sec/'+sec.cik,{signal:AbortSignal.timeout(30000),credentials:'omit'});if(!r.ok||r.headers.get('X-Source')!=='SEC EDGAR')throw Error('SEC unavailable');const raw=await r.text(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))].map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==r.headers.get('X-Data-SHA256'))throw Error('SEC digest mismatch');result.financials=financialFacts(JSON.parse(raw),sec.cik)})())
+   try{const done=await Promise.allSettled(jobs);if(assetDetailCoin===coin){researchResult=result;researchError=done.some(x=>x.status==='rejected')}}finally{if(researchPending===token)researchPending=null;updateAssetDetails(active,true)}
+  };researchRows.push(load);if(researchError)researchRows.push(text('small',rt('Some data is unavailable','部分数据暂不可用'),'asset-detail-muted'))
+ }
+ const blocks=[['asset-identity',assetLabel('标的详情','Symbol details','標的詳情'),identity],['asset-performance',assetLabel('市场表现','Performance','市場表現'),performance],['asset-market',assetT('Market data'),marketRows],['asset-book',assetT('Order book'),bookRows],['asset-events',eventT('News and events'),eventRows],['asset-research',rt('Fundamentals and history','基本面与历史'),researchRows]]
  // Preserve disclosure and keyboard focus; replace content only when it changed.
- for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=!['asset-book','asset-events'].includes(id);section.append(text('summary',label),document.createElement('div'));root.append(section)}const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-book','asset-performance','asset-events'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
+ for(const [id,label,children] of blocks){let section=root.querySelector('#'+id);if(!section){section=document.createElement('details');section.id=id;section.open=!['asset-book','asset-events','asset-research'].includes(id);section.append(text('summary',label),document.createElement('div'));root.append(section);if(id==='asset-events')section.ontoggle=()=>{if(section.open)updateAssetDetails(active,true)}}const body=section.lastElementChild;const next=document.createElement('div');next.append(...children);if(changed||body.innerHTML!==next.innerHTML){if(!changed&&body.contains(document.activeElement)&&['asset-book','asset-performance','asset-events','asset-research'].includes(id)&&!force)continue;body.replaceChildren(...next.childNodes)}}
 }
 function describe(i) {
  if(!mobileWorkspace()||i===active)personalConnection?.updateTrade()

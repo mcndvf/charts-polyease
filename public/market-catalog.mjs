@@ -100,7 +100,7 @@ export function readSpotCatalog(raw){
   const names=[full,pair,...(/sp500|s&p\s*500/i.test(full)?tickerAliases('SP500'):[]),...(['BTC','ETH','SOL','HYPE','DOGE','BNB','XRP'].includes(base.name)&&category==='crypto'?tickerAliases(base.name):[])].filter(Boolean)
   const context=contexts.get(x.name),last=Number(context?.midPx),previous=Number(context?.prevDayPx)
   const tickSize=hyperliquidTickSize(last,base.szDecimals,8)
-  return [{coin:x.name,dex:'',source:'spot',...(tickSize===undefined?{}:{tickSize}),ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,change24h:context?.midPx!=null&&context?.prevDayPx!=null&&Number.isFinite(last)&&previous>0?(last-previous)/previous*100:null}]
+  return [{coin:x.name,dex:'',source:'spot',...(tickSize===undefined?{}:{tickSize}),ticker:base.name,tokenId:typeof base.tokenId==='string'?base.tokenId:null,pair,category,names,midPx:context?.midPx??null,circulatingSupply:context?.circulatingSupply??null,totalSupply:context?.totalSupply??null,volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,change24h:context?.midPx!=null&&context?.prevDayPx!=null&&Number.isFinite(last)&&previous>0?(last-previous)/previous*100:null}]
  })
 }
 const categoryTerms={crypto:['crypto','cryptocurrency','加密货币','加密貨幣','加密'],stock:['stock','stocks','equity','equities','股票','美股'],index:['index','indices','指数','指數'],etf:['etf','基金'],commodity:['commodity','commodities','商品','大宗商品'],forex:['forex','fx','外汇','外匯'],other:['other','其他']}
