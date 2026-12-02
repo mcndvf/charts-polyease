@@ -333,10 +333,10 @@ test('Google OAuth verifies state, PKCE, signed identity and isolates account wo
  assert.equal((await request('session',{auth:second})).status,401)
 })
 
-test('account hub tab telemetry accepts all five visible tabs without rejecting a batch', async t => {
+test('account hub tab telemetry accepts all six visible tabs without rejecting a batch', async t => {
  const {request}=fixture(t)
  const ctx={visitor:'a'.repeat(32),device:'desktop'}
- for(const event of ['hub_tab_order','hub_tab_overview','hub_tab_orders','hub_tab_trades','hub_tab_review']){
+ for(const event of ['hub_tab_order','hub_tab_overview','hub_tab_orders','hub_tab_trades','hub_tab_review','hub_tab_assets']){
   assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['hub_open',event]}})).status,200,event)
  }
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'hub_tab_unknown'}})).status,400)
