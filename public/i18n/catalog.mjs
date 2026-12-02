@@ -1,5 +1,10 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "金融数据":["Financial data", "金融資料", "金融数据"],
+ "经济数据":["Economic data", "經濟資料", "经济数据"],
+ "Market source":["Market source", "市場來源", "市场来源"],
+ "最新值":["Latest value", "最新值", "最新值"],
+
  "显示买卖点位":["Show buy/sell markers","顯示買賣點位"],
  "钱包":["Wallet","錢包"],
  "持仓":["Positions","持倉"],

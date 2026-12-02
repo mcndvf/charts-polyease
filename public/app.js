@@ -64,6 +64,7 @@ import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
 import {freezeChartView} from './v3/frozen-view.mjs'
 import {installTouchContext,installTabReorder,installPaneReorder,initWorkspaceUX,drawingHint} from './workspace-ux.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale as siteLocale} from "./i18n/runtime.mjs"
+import {marketDisplayName,marketDescriptionText,financialVenue} from "./market-display-locale.mjs"
 import {TITLES as traditionalTitles,SEARCH_LABELS as traditionalSearchLabels} from "./traditional/titles.mjs"
 import {setupHref as traditionalSetupHref} from "./traditional/search-entry.mjs"
 import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,listTradeHistory,readTradeHistory,storeTradeHistory} from './local-trade-history.mjs'
@@ -203,8 +204,8 @@ async function refreshBinanceStats(){
  try{await Promise.allSettled(binance.statsMany(due).map(async (job,i)=>{const data=await job;if(connected&&generation===connection)binanceStats.set(due[i],data)}));if(connected&&generation===connection)refreshWatchQuotes()}finally{binanceStatsLoading=false}
 }
 const marketDisplay=coin=>marketEntry(coin).pair??coin
-const marketVenue=coin=>isFinancial(coin)?financialSymbol(coin).source+' · '+uiText(isScalarFinancial(coin)?'经济数据':'指数')+' · '+uiText('历史快照'):isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
-function marketDescription(coin){const e=marketEntry(coin);return [e.names[0],e.names.slice(1).find(x=>/[\u3400-\u9fff]/.test(x)),marketVenue(coin),uiText(categoryLabels[e.category])].filter(Boolean).join(' · ')}
+const marketVenue=coin=>isFinancial(coin)?financialVenue(coin):isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
+function marketDescription(coin){return marketDescriptionText(marketEntry(coin),marketVenue(coin))}
 function catalogEntries(){return [...known].filter(c=>!catalogState.verified.has(marketSource(c))||marketCatalog.has(c)).map(marketEntry)}
 let marketCatalogRevision=0
 function notifyMarketCatalog(){marketCatalogRevision++;document.dispatchEvent(new Event('market-catalog-progress'))}
@@ -922,7 +923,7 @@ function watchRender(refresh=true) {
     if(watchView.group&&group!==entry.category){group=entry.category;const h=document.createElement('div');h.className='watch-category';h.textContent=uiText(categoryLabels[group]??categoryLabels.other);watch.append(h)}
     const row = document.createElement('div')
     row.className = 'watchRow'
-    row.dataset.coin=coin;row.dataset.search=(coin+' '+marketDisplay(coin)+' '+marketDescription(coin)).toLowerCase()
+    row.dataset.coin=coin;row.dataset.search=[coin,marketDisplay(coin),marketDescription(coin),...(marketEntry(coin).names??[])].join(' ').toLowerCase()
     const label = document.createElement('button')
     label.className='watch-symbol';label.type='button';label.append(iconLabel(marketEntry(coin),marketDisplay(coin),18))
     const venue = document.createElement('small')
@@ -1076,7 +1077,7 @@ function updateAssetDetails(i,force=false){
  assetDetailAt=now
  if(isFinancial(coin)){
   const entry=marketEntry(coin),last=getFeed(pane)?.rows?.at(-1),key=JSON.stringify([coin,last?.timestamp,last?.close,entry.statsAt]);
-  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent=entry.ticker+' · '+financialSymbol(coin).source;p.textContent=(isScalarFinancial(coin)||coin!=='CBOE:VIX')?entry.names.find(n=>siteLocale.startsWith('zh')&&/[\u3400-\u9fff]/.test(n))??entry.names[0]:siteLocale==='zh-Hans'?'标普500未来30天预期波动率 · 只读日线指数':siteLocale==='zh-Hant'?'標普500未來30天預期波動率 · 唯讀日線指數':'S&P 500 30-day implied volatility · read-only daily index';v.textContent=uiText(isScalarFinancial(coin)?'最新值':'收盘价')+' '+(last?.close??entry.referencePrice??'—')+(isScalarFinancial(coin)?' '+financialSymbol(coin).unit:'')+' · '+(entry.observationDate??'');a.href=coin.startsWith('CBOE:')?'https://www.cboe.com/tradable-products/vix/vix-historical-data/':coin.startsWith('UST:')?'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve':coin==='ECB:EURUSD'?'https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A':isScalarFinancial(coin)?'https://data.bls.gov/timeseries/'+coin.split(':')[1]:'https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent=financialSymbol(coin).source+' · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
+  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent=entry.ticker+' · '+financialSymbol(coin).source;p.textContent=marketDisplayName(entry);v.textContent=uiText(isScalarFinancial(coin)?'最新值':'收盘价')+' '+(last?.close??entry.referencePrice??'—')+(isScalarFinancial(coin)?' '+financialSymbol(coin).unit:'')+' · '+(entry.observationDate??'');a.href=coin.startsWith('CBOE:')?'https://www.cboe.com/tradable-products/vix/vix-historical-data/':coin.startsWith('UST:')?'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve':coin==='ECB:EURUSD'?'https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A':isScalarFinancial(coin)?'https://data.bls.gov/timeseries/'+coin.split(':')[1]:'https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent=financialSymbol(coin).source+' · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
   return;
  }
  if(root.dataset.financialKey){delete root.dataset.financialKey;root.replaceChildren()}
@@ -1087,7 +1088,7 @@ function updateAssetDetails(i,force=false){
  const heading=(value)=>text('h4',value)
  const sourceLink=(url,label)=>{const link=text('a',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.className='asset-detail-muted';return link}
  const header=document.createElement('div');header.className='asset-detail-heading';header.append(createAssetIcon(entry,24,{label:entry.ticker}),text('b',marketDisplay(coin)))
- const profile=assetProfile(entry),name=profile.name
+ const profile=assetProfile(entry),name=marketDisplayName(entry)
  root.setAttribute('aria-label',assetT('Symbol details'))
  const venue=isBinance(coin)?'Binance':marketDex(coin)?marketDex(coin).toUpperCase():'Hyperliquid'
  const identity=[header,text('small',[name,venue+' · '+assetT(perp?'Perpetuals':'Spot'),assetT(profile.kind??'Other asset')].filter(Boolean).join(' · '),'asset-detail-muted')]
