@@ -1,6 +1,8 @@
 // Read-only reference symbols are distinct from exchange products. Only
 // explicitly enabled public series may enter the workspace catalogue.
 const scalar=(id,ticker,names,unit,source='BLS',nativePeriod='1M',category='economic')=>Object.freeze({id,ticker,names:Object.freeze(names),category,source,unit,nativePeriod,periods:Object.freeze([nativePeriod]),kind:'scalar',tradable:false,realtime:false});
+export const CBOE_DAILY_IDS=Object.freeze(['CBOE:VIX','CBOE:VIX3M','CBOE:VVIX','CBOE:VIX9D','CBOE:VIX6M','CBOE:VIX1Y']);
+const vol=(ticker,names)=>Object.freeze({id:'CBOE:'+ticker,ticker,names:Object.freeze(names),category:'index',kind:'ohlc',source:'CBOE',unit:'index points',nativePeriod:'1d',periods:Object.freeze(['1d','1w','1M']),tradable:false,realtime:false});
 export const FINANCIAL_SYMBOLS=Object.freeze([
  scalar('UST:US02Y','US02Y',['US Treasury 2-year CMT yield','美国2年期国债收益率','美國2年期國債收益率'],'percent','U.S. Treasury','1d'),
  scalar('UST:US10Y','US10Y',['US Treasury 10-year CMT yield','美国10年期国债收益率','美國10年期國債收益率'],'percent','U.S. Treasury','1d'),
@@ -10,12 +12,21 @@ export const FINANCIAL_SYMBOLS=Object.freeze([
  scalar('BLS:CUSR0000SA0','CPI (SA)',['US Consumer Price Index, seasonally adjusted','美国季调CPI','美國季調CPI','FRED:CPIAUCSL'],'index 1982-84=100'),
  scalar('BLS:LNS14000000','UNRATE',['US Unemployment Rate','美国失业率','美國失業率','FRED:UNRATE','ECONOMICS:USUR'],'percent'),
  scalar('BLS:CES0000000001','PAYEMS',['US Total Nonfarm Payroll Employment','美国非农就业总人数','美國非農就業總人數','FRED:PAYEMS'],'thousands of persons'),
- Object.freeze({id:'CBOE:VIX',ticker:'VIX',names:Object.freeze(['CBOE Volatility Index','恐慌指数','恐慌指數']),category:'index',kind:'ohlc',source:'CBOE',unit:'index points',nativePeriod:'1d',periods:Object.freeze(['1d','1w','1M']),tradable:false,realtime:false}),
+ vol('VIX',['CBOE Volatility Index','恐慌指数','恐慌指數']),
+ vol('VIX3M',['CBOE 3-month volatility index','三个月波动率指数','三個月波動率指數']),
+ vol('VIX9D',['CBOE 9-day volatility index','九天波动率指数','九天波動率指數']),
+ vol('VIX6M',['CBOE 6-month volatility index','六个月波动率指数','六個月波動率指數']),
+ vol('VIX1Y',['CBOE 1-year volatility index','一年波动率指数','一年波動率指數']),
+ scalar('CBOE:VVIX','VVIX',['CBOE VIX volatility index','VIX的波动率','VIX的波動率'],'index points','CBOE','1d','index'),
 ]);
 const symbols=new Map(FINANCIAL_SYMBOLS.map(s=>[s.id,s]));
 export const financialSymbol=id=>symbols.get(id)??null;
 export const isFinancial=id=>symbols.has(id);
 export const isScalarFinancial=id=>financialSymbol(id)?.kind==='scalar';
+export const isDailyScalarFinancial=id=>isScalarFinancial(id)&&financialSymbol(id).nativePeriod==='1d';
+export const REFERENCE_PINE_SOURCE='CBOE daily historical index (UTC day-end availability approximation; volume unavailable)';
+export const SCALAR_PINE_SOURCE='Financial daily scalar observation (UTC day-end availability approximation; OHLCV unavailable except close)';
+export const hasFinancialPineSource=source=>typeof source==='string'&&FINANCIAL_SYMBOLS.some(s=>source.includes(s.id));
 export const financialPeriod=(id,period)=>financialSymbol(id)?.periods.includes(period)??false;
 export const financialMarketType=id=>isFinancial(id)?'reference':null;
 export function describeFinancial(id,latest=null,previous=null,capturedAt=null){
@@ -113,9 +124,14 @@ export function validEconomicValue(field,value,status){
 }
 export function validateEconomicTimeline(payload,field,now=Date.now()){
  const id=Object.hasOwn(ECONOMIC_FIELDS,field)?ECONOMIC_FIELDS[field]:null;
- if(!id||payload?.series?.id!==id||payload.series.kind!=='scalar'||payload.series.frequency!=='M'||payload.source!=='BLS'||payload.availability!=='capture_only'||(field==='US:NFP'?payload.transform!=='monthly_change_persons':payload.transform!==undefined)||!Array.isArray(payload.points)||payload.points.length>5000)throw Error('Invalid economic timeline');
- let prior=-1;
+ if(!id||payload?.series?.id!==id||payload.series.kind!=='scalar'||payload.series.frequency!=='M'||payload.source!=='BLS'||!['capture_only','vintage_date_and_capture'].includes(payload.availability)||(field==='US:NFP'?payload.transform!=='monthly_change_persons':payload.transform!==undefined)||!Array.isArray(payload.points)||payload.points.length>5000)throw Error('Invalid economic timeline');
+ const archived=payload.availability==='vintage_date_and_capture';
+ if(archived&&(payload.vintageArchive?.clock!=='next_utc_day_08:00'||typeof payload.vintageArchive?.sha256!=='string'||!/^https:\/\/alfred\.stlouisfed\.org\/series\?seid=/.test(payload.vintageArchive?.url??'')))throw Error('Invalid economic vintage provenance');
+ let prior=-1,captured=false;
  return {field,points:payload.points.map(p=>{
+  if(p.origin==='ALFRED'){
+   if(!archived||captured||!/^\d{4}-\d{2}-\d{2}$/.test(p.vintageDate)||p.availableAt!==Date.parse(p.vintageDate+'T00:00:00Z')+86400000+8*3600000)throw Error('Invalid economic vintage time');
+  }else captured=true;
   if(!Number.isSafeInteger(p.availableAt)||p.availableAt<=prior||p.availableAt>now||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period)||p.period>new Date(p.availableAt).toISOString().slice(0,7)||!['preliminary','missing',null].includes(p.status)||!validEconomicValue(field,p.value,p.status))throw Error('Invalid economic observation');
   prior=p.availableAt;return {availableAt:p.availableAt,period:p.period,value:p.value,status:p.status};
  })};

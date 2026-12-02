@@ -1,3 +1,4 @@
+import {CBOE_DAILY_IDS} from '../financial-symbols.mjs';
 export const REVIEWED_ON = "2026-11-24";
 
 export const PURPOSES = Object.freeze({
@@ -152,10 +153,10 @@ const entries = [
   {
     id: "cboe-volatility", name: "Cboe volatility indices", market: "波动率指数",
     coverage: "VIX 等官方历史数据",
-    status: "VIX 日线 · 已确认可使用",
+    status: "VIX 系列日线 · 项目已确认可使用",
     access: "官方历史 CSV 可下载；实时数据为独立行情服务。",
     rights: {},
-    note: "按项目所有者确认，仅开放 CBOE:VIX 官方历史日线；不扩展至其他指数或实时行情。",
+    note: "按项目所有者于2026-12-02确认的使用范围，仅开放 VIX、VIX3M、VVIX、VIX9D、VIX6M、VIX1Y 官方历史观察值；不含实时行情。",
     links: [["历史数据", "https://www.cboe.com/tradable-products/vix/vix-historical-data"], ["指数行情", "https://www.cboe.com/data/global-indices-feed"]],
     reviewedOn: "2026-12-01",
   },
@@ -193,7 +194,10 @@ export function getSource(sourceId) {
 export function checkEntitlement(sourceId, purpose, scope) {
   if(sourceId === 'cboe-volatility' && ['serverInternal','serverPublic'].includes(purpose) &&
       scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
-      scope.params.id === 'CBOE:VIX') return {status:'allowed',allowed:true};
+      CBOE_DAILY_IDS.includes(scope.params.id)) return {status:'allowed',allowed:true};
+
+  if(sourceId === 'cboe-volatility' && purpose === 'serverInternal' && scope?.operation === 'financialSeries' &&
+      Object.keys(scope.params??{}).length===1 && scope.params.group==='daily-volatility') return {status:'allowed',allowed:true};
 
   if(sourceId === 'bls-public-series' && purpose === 'serverPublic' &&
       scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&

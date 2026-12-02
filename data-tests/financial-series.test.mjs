@@ -15,7 +15,7 @@ const mockFetch=({fail=false,value='4.1',calls})=>async(url,options)=>{
  if(fail)throw Error('offline');
  if(url.startsWith('https://api.bls.gov/')){assert.equal(options.method,'POST');assert.deepEqual(JSON.parse(options.body).seriesid,blsIds);return new Response(JSON.stringify(bls(value)))}
  if(url.startsWith('https://data-api.ecb.europa.eu/'))return new Response(ecb());
- if(url.startsWith('https://cdn-api.cboe.com/'))return new Response('DATE,OPEN,HIGH,LOW,CLOSE\n11/30/2026,20,25,18,22\n');
+ if(url.startsWith('https://cdn-api.cboe.com/'))return new Response(url.includes('VVIX_History')?'DATE,VVIX\n11/30/2026,90\n':'DATE,OPEN,HIGH,LOW,CLOSE\n11/30/2026,20,25,18,22\n');
  throw Error('unexpected upstream '+url);
 };
 test('standard identifiers and strict raw scalar / OHLC parsing',()=>{
@@ -38,7 +38,7 @@ test('one shared adapter request per provider, due checks, aliases and CBOE VIX 
  try{
   const p=s.start({checkMs:1000});assert.equal(s.poll(),p);
   assert.deepEqual((await p).map(x=>x.status),['updated','updated','updated']);
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,8);
   assert.equal(s.latest('FRED:UNRATE').rows.value,4.1);
   assert.equal(s.latest('ECB:EURUSD').rows.value,1.08);
   assert.equal(s.history('FRED:UNRATE',{asOf:base-1}),null);
@@ -48,8 +48,8 @@ test('one shared adapter request per provider, due checks, aliases and CBOE VIX 
   assert.equal(s.status()[2].enabled,true);
   now+=HOUR;
   assert.deepEqual((await s.poll()).map(x=>x.status),['not_due','not_due','not_due']);
-  assert.equal(calls.length,3);
-  now+=5*HOUR;await s.poll();assert.equal(calls.length,5);
+  assert.equal(calls.length,8);
+  now+=5*HOUR;await s.poll();assert.equal(calls.length,15);
  }finally{await s.close()}
 });
 test('persistent revision captures and offline failure preserve last successful snapshot',async()=>{
@@ -85,11 +85,11 @@ test('periodic host automatically refreshes due provider jobs without a consumer
  const jobs=standardAdapters({now:()=>now,fetcher:mockFetch({calls})});
  const s=createFinancialSeries({now:()=>now,jobs});
  try{
-  await s.start({checkMs:1000});assert.equal(calls.length,3);
+  await s.start({checkMs:1000});assert.equal(calls.length,8);
   now+=DAY;
   const deadline=Date.now()+4000;
-  while(calls.length<6&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));
-  assert.equal(calls.length,6);
+  while(calls.length<16&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));
+  assert.equal(calls.length,16);
   await s.poll();
   assert.equal(s.latest('FRED:UNRATE').capturedAt,base+DAY);
  }finally{await s.close()}
@@ -99,7 +99,8 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
  const {createGatewayServer}=await import('../services/data/gateway.mjs');
  const {checkEntitlement}=await import('../public/data/registry.mjs');
  assert.equal(checkEntitlement('cboe-volatility','serverPublic',{operation:'financialSeries',params:{id:'CBOE:VIX'}}).allowed,true);
- for(const id of ['CBOE:VIX3M','CBOE:VVIX'])assert.equal(checkEntitlement('cboe-volatility','serverPublic',{operation:'financialSeries',params:{id}}).allowed,false);
+ for(const id of ['CBOE:VIX3M','CBOE:VVIX','CBOE:VIX9D','CBOE:VIX6M','CBOE:VIX1Y'])assert.equal(checkEntitlement('cboe-volatility','serverPublic',{operation:'financialSeries',params:{id}}).allowed,true);
+ assert.equal(checkEntitlement('cboe-volatility','serverPublic',{operation:'financialSeries',params:{id:'CBOE:SKEW'}}).allowed,false);
  const calls=[],jobs=standardAdapters({fetcher:mockFetch({calls})});
  const s=createGatewayServer({database:':memory:',financialEnabled:true,financialJobs:jobs});
  await new Promise(r=>s.listen(0,'127.0.0.1',r));
@@ -112,13 +113,13 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
   }
   assert.equal(res.status,200);
   const data=await res.json();assert.equal(data.rows.at(-1).close,22);
-  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,9);
+  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,14);
   assert.deepEqual(await (await fetch(root+'catalog?utm_source=chatgpt.com')).json(),catalog);
   assert.equal((await fetch(root+'catalog?unknown=1')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&utm_source=chatgpt.com')).status,200);
   assert.equal((await fetch(root+'timeline?id=FRED%3AUNRATE&utm_source=chatgpt.com')).status,200);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&id=CBOE%3AVIX&utm_source=chatgpt.com')).status,404);
-  assert.equal((await fetch(root+'history?id=CBOE%3AVVIX&utm_source=chatgpt.com')).status,404);
+  assert.equal((await fetch(root+'history?id=CBOE%3AVVIX&utm_source=chatgpt.com')).status,200);
 
   const vix=catalog.symbols.find(x=>x.id==='CBOE:VIX');assert.equal(vix.tradable,false);assert.equal(vix.assetType,'index');
   assert.equal((await fetch(root+'history?id=FRED%3AUNRATE')).status,200);
@@ -127,11 +128,11 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
   const nfp=await (await fetch(root+'timeline?id=FRED%3APAYEMS&transform=monthly_change_persons')).json();assert.equal(nfp.unit,'persons');
   const cpi=await (await fetch(root+'timeline?id=ECONOMICS%3AUSCPI')).json();assert.equal(cpi.series.id,'BLS:CUUR0000SA0');assert.equal(cpi.points[0].value,303);assert.equal(nfp.points[0].value,1000);
   assert.equal((await fetch(root+'timeline?id=FRED%3AUNRATE&transform=monthly_change_persons')).status,404);assert.equal(timeline.points[0].value,4.1);assert.ok(timeline.points[0].availableAt>Date.UTC(2026,9,31));
-  assert.equal((await fetch(root+'history?id=CBOE%3AVIX3M')).status,404);
+  assert.equal((await fetch(root+'history?id=CBOE%3AVIX3M')).status,200);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&id=CBOE%3AVIX')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&limit=10001')).status,400);
   await Promise.all(Array.from({length:20},()=>fetch(root+'history?id=CBOE%3AVIX&limit=1').then(r=>r.json())));
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,8);
  }finally{await new Promise(r=>s.close(r))}
 });
 test('a newly registered BLS series is fetched once on startup despite a recent old job capture',async()=>{
@@ -146,8 +147,8 @@ test('a newly registered BLS series is fetched once on startup despite a recent 
   await s.poll();assert.equal(s.latest('BLS:CUUR0000SA0'),null);await s.close();now+=1000;
   s=createFinancialSeries({...opts,jobs});
   const result=await s.poll();assert.deepEqual(result.map(x=>x.status),['not_due','updated','not_due']);
-  assert.equal(s.latest('BLS:CUUR0000SA0').rows.value,303);assert.equal(calls.length,4);
-  await s.poll();assert.equal(calls.length,4);
+  assert.equal(s.latest('BLS:CUUR0000SA0').rows.value,303);assert.equal(calls.length,9);
+  await s.poll();assert.equal(calls.length,9);
  }finally{await s.close();rmSync(dir,{recursive:true,force:true})}
 });
 

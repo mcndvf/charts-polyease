@@ -136,3 +136,25 @@ test('daily scalar Treasury and ECB charts use original observations, not synthe
   const rows=financialRows(id,'1d',payload,{now});assert.equal(rows[0].close,value);assert.equal(rows[1].close,null);assert.equal(rows[0].closeTime,Date.UTC(2026,11,1)-1);assert.equal(rows[0].volume,null);assert.ok(!Object.hasOwn(rows[0],'open'));assert.equal(market(id).tradable,false);assert.equal(isPerpTradeCoin(id),false);
  }
 });
+
+test('CBOE term structure and daily scalar close contexts evaluate without invented OHLCV',async()=>{
+ const {pineExamples}=await import('../public/pine/ux.mjs');
+ const start=Date.UTC(2025,0,1),base=Array.from({length:4},(_,i)=>({timestamp:start+i*DAY,open:100,high:101,low:99,close:100,volume:1000}));
+ const sourceRows=(value,scalar=false)=>[0,2].map(i=>({timestamp:start+i*DAY,close:value+i,volume:null,...(scalar?{}:{open:value+i,high:value+i+1,low:value+i-1})}));
+ const contexts=[{symbol:'CBOE:VIX',interval:DAY,rows:sourceRows(20)},{symbol:'CBOE:VIX3M',interval:DAY,rows:sourceRows(25)},{symbol:'CBOE:VVIX',interval:DAY,rows:sourceRows(90,true)},{symbol:'UST:US10Y',interval:DAY,rows:sourceRows(5,true)},{symbol:'UST:US02Y',interval:DAY,rows:sourceRows(4,true)},{symbol:'ECB:EURUSD',interval:DAY,rows:sourceRows(1,true)}];
+ const known=new Set(['BTC',...contexts.map(c=>c.symbol)]);
+ for(const [id,expect] of [['vix-term-ratio',22/27],['vvix-ratio',92/22],['yield-curve-spread',1]]){
+  const source=pineExamples(true).find(e=>e.id===id).source,specs=pineContextSpecs(source,known,'BTC',DAY);
+  const selected=contexts.filter(c=>specs.some(s=>s.symbol===c.symbol));
+  const {dataset}=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now:start+5*DAY,contexts:selected});
+  const result=await runMitIndicator({source,dataset,mode:'indicator'});
+  assert.equal(result.execution,'passed',result.error);assert.ok(Math.abs(result.plots[0].points.at(-1).value-expect)<1e-10);
+ }
+ const source='//@version=6\nindicator("FX")\nplot(request.security("ECB:EURUSD", "D", close))\nplot(request.security("ECB:EURUSD", "D", open))\nplot(request.security("ECB:EURUSD", "D", volume))';
+ const {dataset}=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now:start+5*DAY,contexts:[contexts.at(-1)]});
+ const result=await runMitIndicator({source,dataset,mode:'indicator'});assert.equal(result.execution,'passed',result.error);
+ assert.deepEqual(result.plots[0].points.map(p=>p.value),[1,1,3,3]);
+ for(const plot of result.plots.slice(1))assert.ok(plot.points.every(p=>p.value===null));
+ const raw=JSON.parse(dataset);assert.ok(raw.contexts[0].rows.every(r=>!Object.hasOwn(r,'open')));
+ assert.throws(()=>pineContextSpecs(source.replaceAll('"D"','"W"'),known,'BTC',DAY),/daily reference series/);
+});

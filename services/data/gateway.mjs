@@ -49,7 +49,7 @@ export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,en
  return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
 }
 export function createGatewayServer(options){
- const financial=options?.financialEnabled?createFinancialSeries({database:options.financialDatabase??options.database, jobs:options.financialJobs}):null;
+ const financial=options?.financialEnabled?createFinancialSeries({database:options.financialDatabase??options.database, jobs:options.financialJobs,economicVintages:options.economicVintages??!options.financialJobs}):null;
  if(financial)void financial.start().catch(e=>console.warn('Financial series start:',e.message));
  const protocol=createProtocolGateway({fetcher:options?.protocolFetcher}),results=createBlsResults({fetcher:options?.resultsFetcher}),news=createOfficialNewsGateway({fetcher:options?.newsFetcher}),cmc=createCmcGateway({key:options?.cmcKey,fetcher:options?.cmcFetcher}),bls=createBlsCalendar({fetcher:options?.blsFetcher}),planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),archive=options?.archiveEnabled?createReferenceArchive({database:options.database}):null,poll=archive?startArchivePoll(archive,gateway.rates):null,server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');

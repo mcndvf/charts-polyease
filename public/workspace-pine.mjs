@@ -1,4 +1,4 @@
-import {isFinancial,isScalarFinancial,referencePeriodFromInterval,referencePeriodEnd,REFERENCE_MONTH} from './financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,isDailyScalarFinancial,REFERENCE_PINE_SOURCE,SCALAR_PINE_SOURCE,referencePeriodFromInterval,referencePeriodEnd,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {historyDepths} from './history-archive.mjs'
 import {WORKSPACE_HISTORY_BYTES} from './pine/runtime-limits.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
@@ -16,9 +16,10 @@ export function validPineSetting(s){
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W',[REFERENCE_MONTH]:'1M'}
-export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],economicContexts=[],libraries=[],historyDepth=2000}){
+export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],economicContexts=[],libraries=[],historyDepth=2000,external=false}){
  const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
- if(isScalarFinancial(symbol))throw Error('Scalar data has no OHLC context');
+ const scalar=isDailyScalarFinancial(symbol)&&external&&interval===86400000;
+ if(isScalarFinancial(symbol)&&!scalar)throw Error('Scalar data has no standalone OHLC context');
  const reference=isFinancial(symbol),referencePeriod=reference?referencePeriodFromInterval(interval):null;if(reference&&!referencePeriod||!reference&&interval===REFERENCE_MONTH)throw Error('Unsupported financial Pine timeframe');
  const end=r=>reference?referencePeriodEnd(r.timestamp,referencePeriod):r.timestamp+interval;
  const complete=rows.filter(r=>r.timestamp<=now&&(reference?end(r)<=now&&!r.provisional:includeForming||end(r)<=now&&!r.provisional)).slice(-historyDepth)
@@ -27,8 +28,8 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  let start=0
  for(let i=1;!reference&&i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
  const suffix=complete.slice(start)
- const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',tickSize:c.tickSize,historyDepth}).dataset))
- const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:reference?'CBOE daily historical index (UTC day-end availability approximation; volume unavailable)':input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(economicContexts.length?{economicContexts}:{}),...(libraries.length?{libraries}:{})})
+ const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',tickSize:c.tickSize,historyDepth,external:true}).dataset))
+ const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:scalar?SCALAR_PINE_SOURCE:reference?REFERENCE_PINE_SOURCE:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>scalar?{timestamp,close,volume:null}:{timestamp,open,high,low,close,volume}),...(contextData.length?{contexts:contextData}:{}),...(economicContexts.length?{economicContexts}:{}),...(libraries.length?{libraries}:{})})
  // External contexts can push 2,000 chart bars past 512 KiB; the workspace
  // history budget (16 MiB) then applies, as it does for deeper history.
  const bytes=new TextEncoder().encode(dataset).length

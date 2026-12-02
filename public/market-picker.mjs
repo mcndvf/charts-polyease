@@ -1,10 +1,10 @@
-import {isFinancial,isScalarFinancial} from './financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,financialSymbol} from './financial-symbols.mjs'
 import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource,discoverPerpDexes,isEmptyHip3Catalog} from './market-catalog.mjs'
 import {marketFetch,marketTransport} from './market-transport.mjs'
 import {combinePerpCatalogs,readPerpContexts,settleCatalogSources} from './hl-catalog-batch.mjs'
 import {seedCoins,isSpotMarket} from './market.mjs'
 import {t} from './i18n/runtime.mjs'
-export const typeLabel=coin=>t(isScalarFinancial(coin)?'经济数据':isFinancial(coin)?'指数':isSpotMarket(coin)?'Spot':'Perpetuals')
+export const typeLabel=coin=>t(financialSymbol(coin)?.category==='index'?'指数':isScalarFinancial(coin)?'经济数据':isFinancial(coin)?'指数':isSpotMarket(coin)?'Spot':'Perpetuals')
 export const entryLabel=e=>(e.pair??e.coin)+' · '+typeLabel(e.coin)
 export const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',economic:'经济数据',other:'其他'}
 export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket}={}){

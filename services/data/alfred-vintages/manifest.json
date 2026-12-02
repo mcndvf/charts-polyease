@@ -1,0 +1,42 @@
+{
+  "UNRATE": {
+    "sha256": "fcc56aef432dcd30b928a8936451f95daa70e961349bd1091358ddef1c01d0c1",
+    "source": "U.S. Bureau of Labor Statistics via ALFRED, Federal Reserve Bank of St. Louis",
+    "url": "https://alfred.stlouisfed.org/series?seid=UNRATE",
+    "downloadedDate": "2026-12-02",
+    "observationStart": "2015-12-01",
+    "vintageStart": "2016-01-01",
+    "vintageEnd": "2026-12-02",
+    "format": "Observations by Real-Time Period"
+  },
+  "CPIAUCNS": {
+    "sha256": "21d5e9ae52f1e69b591274bf580f852f501932c6a9ea1c3dbe3f76d942564040",
+    "source": "U.S. Bureau of Labor Statistics via ALFRED, Federal Reserve Bank of St. Louis",
+    "url": "https://alfred.stlouisfed.org/series?seid=CPIAUCNS",
+    "downloadedDate": "2026-12-02",
+    "observationStart": "2015-12-01",
+    "vintageStart": "2016-01-01",
+    "vintageEnd": "2026-12-02",
+    "format": "Observations by Real-Time Period"
+  },
+  "PAYEMS": {
+    "sha256": "18c50a8afdd791d8501c307e1754e8aada146af3b7d76988b93f80a73a8696f0",
+    "source": "U.S. Bureau of Labor Statistics via ALFRED, Federal Reserve Bank of St. Louis",
+    "url": "https://alfred.stlouisfed.org/series?seid=PAYEMS",
+    "downloadedDate": "2026-12-02",
+    "observationStart": "2015-12-01",
+    "vintageStart": "2016-01-01",
+    "vintageEnd": "2026-12-02",
+    "format": "Observations by Real-Time Period"
+  },
+  "CPIAUCSL": {
+    "sha256": "c15437b48054b700189ba88ad106ab8a8b89d8889a4882c32083e9d670f7973b",
+    "source": "U.S. Bureau of Labor Statistics via ALFRED, Federal Reserve Bank of St. Louis",
+    "url": "https://alfred.stlouisfed.org/series?seid=CPIAUCSL",
+    "downloadedDate": "2026-12-02",
+    "observationStart": "2015-12-01",
+    "vintageStart": "2016-01-01",
+    "vintageEnd": "2026-12-02",
+    "format": "Observations by Real-Time Period"
+  }
+}

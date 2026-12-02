@@ -1,6 +1,8 @@
+import {readEconomicVintage,economicVintagePoints,VINTAGE_CLOCK} from './economic-vintages.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {createScheduler, ECB_INTERNAL_CONFIG} from './scheduler.mjs';
+import {CBOE_DAILY_IDS} from '../../public/financial-symbols.mjs';
 import {checkEntitlement} from '../../public/data/registry.mjs';
 import {endpoint, observations, parseCSV} from '../../public/macro/data.mjs';
 
@@ -14,11 +16,11 @@ const specs=[
  ['BLS:CUSR0000SA0','bls-public-series','M','scalar','index 1982-84=100',['FRED:CPIAUCSL']],
  ['BLS:LNS14000000','bls-public-series','M','scalar','percent',['FRED:UNRATE']],
  ['BLS:CES0000000001','bls-public-series','M','scalar','thousands of persons',['FRED:PAYEMS']],
- ['CBOE:VIX','cboe-volatility','D','ohlc','index',[]],
+ ...CBOE_DAILY_IDS.map(id=>[id,'cboe-volatility','D',id==='CBOE:VVIX'?'scalar':'ohlc','index',[]]),
 ];
 export const SERIES=Object.freeze(specs.map(([id,sourceId,frequency,kind,unit,aliases])=>Object.freeze({id,sourceId,frequency,kind,unit,aliases:Object.freeze(aliases)})));
-export const FINANCIAL_SYMBOLS=Object.freeze(SERIES.map(s=>Object.freeze({...s,ticker:s.id.split(':').at(-1),assetType:s.id==='CBOE:VIX'?'index':s.id==='ECB:EURUSD'?'forex':'economic',category:s.id==='CBOE:VIX'?'volatility':s.id==='ECB:EURUSD'?'reference-rate':'macro',tradable:false,realtime:false,nativeTimeframe:s.frequency})));
-const scopeFor=(sourceId,ids=[])=>({operation:'financialSeries',params:ids.length===1?{id:ids[0]}:{}});
+export const FINANCIAL_SYMBOLS=Object.freeze(SERIES.map(s=>Object.freeze({...s,ticker:s.id.split(':').at(-1),assetType:s.id.startsWith('CBOE:')?'index':s.id==='ECB:EURUSD'?'forex':'economic',category:s.id.startsWith('CBOE:')?'volatility':s.id==='ECB:EURUSD'?'reference-rate':'macro',tradable:false,realtime:false,nativeTimeframe:s.frequency})));
+const scopeFor=(sourceId,ids=[])=>({operation:'financialSeries',params:ids.length===1?{id:ids[0]}:sourceId==='cboe-volatility'&&ids.length===CBOE_DAILY_IDS.length&&CBOE_DAILY_IDS.every(id=>ids.includes(id))?{group:'daily-volatility'}:{}});
 const entitled=(sourceId,purpose,ids)=>checkEntitlement(sourceId,purpose,scopeFor(sourceId,ids)).allowed;
 const lookup=new Map(SERIES.flatMap(s=>[s.id,...s.aliases].map(id=>[id,s])));
 export function resolveSeries(id){return typeof id==='string'?lookup.get(id.toUpperCase())??null:null}
@@ -37,21 +39,23 @@ function normalize(spec,rows){
    return {period:r.period,value:r.value,...(r.status==='preliminary'?{status:'preliminary'}:{})};
   }
   const {open,high,low,close}=r;
-  if(![open,high,low,close].every(finite)||low<=0||high<low||open<=0||close<=0)throw Error('invalid OHLC');
-  const invalid=low>Math.min(open,close)||high<Math.max(open,close);
+  if(![open,high,low,close].every(finite)||low<=0||high<=0||open<=0||close<=0)throw Error('invalid OHLC');
+  const invalid=high<low||low>Math.min(open,close)||high<Math.max(open,close);
   if(invalid&&r.status!=='invalid_ohlc'||!invalid&&r.status!==undefined)throw Error('invalid OHLC');
   return {period:r.period,open,high,low,close,...(invalid?{status:'invalid_ohlc'}:{})};
  }).sort((a,b)=>a.period.localeCompare(b.period));
 }
-export function parseCboeVix(raw){
+export function parseCboeVix(raw,id='CBOE:VIX'){
+ if(!CBOE_DAILY_IDS.includes(id))throw Error('unregistered CBOE index');
  const rows=parseCSV(raw).map(r=>{
   const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(r.DATE??'');
   if(!m)throw Error('invalid Cboe date');
   const number=k=>typeof r[k]==='string'&&r[k].trim()!==''?Number(r[k]):NaN;
+  if(id==='CBOE:VVIX')return {period:m[3]+'-'+m[1]+'-'+m[2],value:number('VVIX')};
   const open=number('OPEN'),high=number('HIGH'),low=number('LOW'),close=number('CLOSE');
   return {period:m[3]+'-'+m[1]+'-'+m[2],open,high,low,close,...(low>Math.min(open,close)||high<Math.max(open,close)?{status:'invalid_ohlc'}:{})};
  });
- return normalize(resolveSeries('CBOE:VIX'),rows);
+ return normalize(resolveSeries(id),rows);
 }
 export function parseTreasuryYields(raw,year){
  const data=Object.fromEntries(Object.keys(TREASURY_COLUMNS).map(id=>[id,[]]));
@@ -106,10 +110,14 @@ export function standardAdapters({fetcher=fetch,now=Date.now}={}){
    const raw=await read(fetcher,'https://api.bls.gov/publicAPI/v1/timeseries/data/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','User-Agent':'CHATS financial series reader'},body:JSON.stringify({seriesid:BLS,startyear:String(year-9),endyear:String(year)})});
    return {sourceId:'bls-public-series',visibility:'public',data:parseBlsSeries(JSON.parse(raw))};
   })},
-  // The project's confirmed permission is scoped to VIX daily history.
-  {sourceId:'cboe-volatility',intervalMs:6*HOUR,seriesIds:['CBOE:VIX'],profile:profile(async()=>{
-   const raw=await read(fetcher,'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv');
-   return {sourceId:'cboe-volatility',visibility:'public',data:{'CBOE:VIX':parseCboeVix(raw)}};
+  // The project's confirmed scope is the six registered historical volatility series.
+  {sourceId:'cboe-volatility',intervalMs:6*HOUR,seriesIds:[...CBOE_DAILY_IDS],profile:profile(async()=>{
+   const data={};
+   for(const id of CBOE_DAILY_IDS){
+    const raw=await read(fetcher,'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/'+id.split(':')[1]+'_History.csv');
+    data[id]=parseCboeVix(raw,id);
+   }
+   return {sourceId:'cboe-volatility',visibility:'public',data};
   })},
   {sourceId:'us-treasury-yields',intervalMs:6*HOUR,seriesIds:Object.keys(TREASURY_COLUMNS),profile:profile(async()=>{
    const year=new Date(now()).getUTCFullYear();
@@ -124,7 +132,7 @@ export function standardAdapters({fetcher=fetch,now=Date.now}={}){
  ];
 }
 
-export function createFinancialSeries({database=':memory:',now=Date.now,jobs=standardAdapters({now}),maxBytes=128*1024*1024}={}){
+export function createFinancialSeries({database=':memory:',now=Date.now,jobs=standardAdapters({now}),maxBytes=128*1024*1024,economicVintages=false}={}){
  const db=new DatabaseSync(database);
  db.exec(`CREATE TABLE IF NOT EXISTS financial_series_blobs(digest TEXT PRIMARY KEY, body TEXT NOT NULL, bytes INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS financial_series_captures(id TEXT NOT NULL, captured INTEGER NOT NULL, digest TEXT NOT NULL REFERENCES financial_series_blobs(digest), PRIMARY KEY(id,captured)) STRICT;
@@ -211,8 +219,10 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
   if(transform!==undefined&&(transform!=='monthly_change_persons'||spec.id!=='BLS:CES0000000001'))throw Error('unsupported timeline transform');
   // Each point represents the most recent observation actually captured at
   // that instant, not the date of a retrospective release or revision.
-  const points=[];
-  for(const c of readCaptures.all(spec.id,asOf).reverse()){
+  const captures=readCaptures.all(spec.id,asOf).reverse();
+  const archive=economicVintages?readEconomicVintage(spec.id):null;
+  const points=economicVintagePoints(archive,{before:captures[0]?.captured??Infinity,asOf,transform});
+  for(const c of captures){
    const rows=JSON.parse(c.body),row=rows.at(-1);
    if(!row)continue;
    if(transform==='monthly_change_persons'){
@@ -226,10 +236,10 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
     }
    }
    const previous=points.at(-1);
-   if(!previous||previous.period!==row.period||previous.value!==row.value||previous.status!==(row.status??null))
+   if(!previous||previous.origin==='ALFRED'||previous.period!==row.period||previous.value!==row.value||previous.status!==(row.status??null))
     points.push({availableAt:c.captured,period:row.period,value:row.value,status:row.status??null});
   }
-  return {series:spec,source:spec.sourceId==='ecb-reference-fx'?'ECB statistics':spec.sourceId==='us-treasury-yields'?'U.S. Treasury':'BLS',availability:'capture_only',...(transform?{transform,unit:'persons'}:{}),points};
+  return {series:spec,source:spec.sourceId==='cboe-volatility'?'CBOE':spec.sourceId==='ecb-reference-fx'?'ECB statistics':spec.sourceId==='us-treasury-yields'?'U.S. Treasury':'BLS',availability:archive?'vintage_date_and_capture':'capture_only',...(archive?{vintageArchive:{source:archive.meta.source,url:archive.meta.url,downloadedDate:archive.meta.downloadedDate,clock:VINTAGE_CLOCK,firstVintage:archive.rows[0]?.start,sha256:archive.meta.sha256}}:{}),...(transform?{transform,unit:'persons'}:{}),points};
  }
  function publicCatalog(){
   return FINANCIAL_SYMBOLS.filter(s=>entitled(s.sourceId,'serverPublic',[s.id]));

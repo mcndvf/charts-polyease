@@ -1,4 +1,4 @@
-import {ECONOMIC_FIELDS,referencePeriodFromInterval,referencePeriodStart,referencePeriodEnd,referenceFrameInterval} from '../financial-symbols.mjs'
+import {isFinancial,isDailyScalarFinancial,ECONOMIC_FIELDS,referencePeriodFromInterval,referencePeriodStart,referencePeriodEnd,referenceFrameInterval} from '../financial-symbols.mjs'
 import {WORKSPACE_HISTORY_ROWS} from './runtime-limits.mjs'
 // Independent, bounded numeric indicator interpreter. The MIT dependency is
 // used for AST parsing only. No generated JS, eval, PineTS or network access.
@@ -135,9 +135,9 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  function externalSeries(symbol,target,expression){
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
   if(matches.length!==1)fail('External market context not supplied')
-  const rows=matches[0].candles,period=referencePeriodFromInterval(target),reference=matches[0].reference===true&&symbol==='CBOE:VIX'&&!!period
+  const rows=matches[0].candles,period=referencePeriodFromInterval(target),reference=matches[0].reference===true&&isFinancial(symbol)&&!!period,scalar=matches[0].scalar===true&&isDailyScalarFinancial(symbol)
   if(!Number.isSafeInteger(interval)||interval<=0||!reference&&(target<interval||target%interval||candles.some(r=>r.openTime%interval)))fail('Unsupported external timeframe alignment')
-  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||(reference?referencePeriodStart(r.openTime,period)!==r.openTime:r.openTime%target)||i&&(reference?r.openTime<=rows[i-1].openTime:r.openTime!==rows[i-1].openTime+target)||(reference?fields.filter(f=>f!=='volume'):fields).some(f=>!finite(r[f]))))fail('Invalid external market context')
+  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||(reference?referencePeriodStart(r.openTime,period)!==r.openTime:r.openTime%target)||i&&(reference?r.openTime<=rows[i-1].openTime:r.openTime!==rows[i-1].openTime+target)||(scalar?[]:reference?fields.filter(f=>f!=='volume'):fields).some(f=>!finite(r[f]))))fail('Invalid external market context')
   const code=higherExpression(expression),key='external:'+JSON.stringify([symbol,target,code])
   if(higher.has(key))return higher.get(key)
   const endOf=r=>reference?referencePeriodEnd(r.openTime,period):r.openTime+target
@@ -289,12 +289,12 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(!stateful||scope!==vars||args.length!==3)fail('Only explicit offline numeric contexts with default lookahead_off are supported')
    const symbols=contextSelector(args[0],'symbol'),timeframes=contextSelector(args[1],'timeframe'),series=new Map()
    return symbols.map((symbol,i)=>{
-    const frame=timeframes[i];const refSymbol=symbol??baseSymbol;if(!Object.hasOwn(frames,frame)&&!(refSymbol==='CBOE:VIX'&&referenceFrameInterval(frame)))fail('Unsupported context timeframe')
+    const frame=timeframes[i];const refSymbol=symbol??baseSymbol;if(!Object.hasOwn(frames,frame)&&!(isFinancial(refSymbol)&&referenceFrameInterval(frame)))fail('Unsupported context timeframe')
     const key=JSON.stringify([symbol,frame])
     if(!series.has(key)){
      if(series.size>=4)fail('Context selector exceeds four contexts')
-     const target=refSymbol==='CBOE:VIX'?referenceFrameInterval(frame):frames[frame]
-     if(refSymbol==='CBOE:VIX'&&target!==interval||refSymbol==='CBOE:VIX'&&refSymbol!==baseSymbol)series.set(key,externalSeries(refSymbol,target,args[2]))
+     const target=isFinancial(refSymbol)?referenceFrameInterval(frame):frames[frame]
+     if(isFinancial(refSymbol)&&target!==interval||isFinancial(refSymbol)&&refSymbol!==baseSymbol)series.set(key,externalSeries(refSymbol,target,args[2]))
      else series.set(key,target<interval?lowerSeries(symbol??baseSymbol,target,args[2]).map(a=>a.length?a.at(-1):NaN):symbol===null||symbol===baseSymbol?(target===interval?(higherExpression(args[2]),child(args[2])):higherSeries(target,args[2])):externalSeries(symbol,target,args[2]))
     }
     return series.get(key)[i]

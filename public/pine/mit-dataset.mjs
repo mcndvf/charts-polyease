@@ -1,8 +1,8 @@
-import {ECONOMIC_FIELDS,validEconomicValue,referencePeriodStart,referencePeriodEnd,referenceFrameInterval,referencePeriodFromInterval} from '../financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,isDailyScalarFinancial,REFERENCE_PINE_SOURCE,SCALAR_PINE_SOURCE,ECONOMIC_FIELDS,validEconomicValue,referencePeriodStart,referencePeriodEnd,referenceFrameInterval,referencePeriodFromInterval} from '../financial-symbols.mjs'
 import {WORKSPACE_HISTORY_ROWS,WORKSPACE_HISTORY_BYTES} from './runtime-limits.mjs'
 import {validPineLibraries} from './libraries.mjs'
 const ordinaryFrames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
-export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false,workspaceHistory=false,historicalLibraries=false}={}){
+export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObservedUpdates=false,allowWeekly=false,workspaceHistory=false,historicalLibraries=false,externalContext=false}={}){
  const standardFrames=allowWeekly?{...ordinaryFrames,'1W':10080}:ordinaryFrames
  const maxBytes=workspaceHistory?WORKSPACE_HISTORY_BYTES:historicalLibraries?2*1024*1024:524288,maxRows=workspaceHistory?WORKSPACE_HISTORY_ROWS:2000
  if(typeof text!=='string'||text.length>maxBytes||new TextEncoder().encode(text).length>maxBytes)throw Error(workspaceHistory?'OHLCV workspace data exceeds 16 MiB':'OHLCV file exceeds 512 KiB')
@@ -20,7 +20,9 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
  }
  if(!validPineLibraries(libraries,{historical:historicalLibraries}))throw Error('Invalid Pine library source pack')
  for(const v of [datasetId,source,symbol])if(typeof v!=='string'||v.length>120||!v.trim()||/[\u0000-\u001f\u007f]/.test(v))throw Error('Invalid dataset identity')
- const reference=symbol==='CBOE:VIX'&&source==='CBOE daily historical index (UTC day-end availability approximation; volume unavailable)'&&['1D','1W','1M'].includes(timeframe);
+ const scalar=externalContext&&isDailyScalarFinancial(symbol)&&source===SCALAR_PINE_SOURCE&&timeframe==='1D';
+ const reference=scalar||isFinancial(symbol)&&!isScalarFinancial(symbol)&&source===REFERENCE_PINE_SOURCE&&['1D','1W','1M'].includes(timeframe);
+ if(isFinancial(symbol)&&!reference)throw Error('Invalid financial Pine source or period');
  const frames=reference?{...standardFrames,'1W':10080,'1M':44640}:standardFrames;
  if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>maxRows)throw Error('Invalid timeframe or row count')
  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid tickSize')
@@ -31,9 +33,9 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
  const candles=rows.map(r=>{
   const {timestamp,open,high,low,close,volume}=r??{}
   if(!Number.isSafeInteger(timestamp)||timestamp<0||timestamp+interval>8.64e15||(reference?(referencePeriodStart(timestamp,period)!==timestamp||prev!==undefined&&timestamp<=prev||volume!==null):prev!==undefined&&timestamp!==prev+interval)||
-   ![open,high,low,close].every(Number.isFinite)||!reference&&!Number.isFinite(volume)||high<Math.max(open,close,low)||low>Math.min(open,close)||volume<0)throw Error('Invalid or discontinuous OHLCV')
+   (scalar?(close!==null&&!Number.isFinite(close)||open!==undefined||high!==undefined||low!==undefined):![open,high,low,close].every(Number.isFinite)||high<Math.max(open,close,low)||low>Math.min(open,close))||!reference&&!Number.isFinite(volume)||volume<0)throw Error('Invalid or discontinuous OHLCV')
   prev=timestamp
-  return {openTime:timestamp,open,high,low,close,volume:reference?NaN:volume,...(reference?{endExclusive:referencePeriodEnd(timestamp,period)}:{})}
+  return {openTime:timestamp,open:scalar?NaN:open,high:scalar?NaN:high,low:scalar?NaN:low,close:scalar&&close===null?NaN:close,volume:reference?NaN:volume,...(reference?{endExclusive:referencePeriodEnd(timestamp,period)}:{})}
  })
  const external=[]
  if(contexts!==undefined){
@@ -41,11 +43,11 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
   const keys=new Set()
   for(const ctx of contexts){
    if(!ctx||(Object.hasOwn(ctx,'contexts')||Object.hasOwn(ctx,'libraries')||Object.hasOwn(ctx,'economicContexts')))throw Error('Nested external contexts unsupported')
-   const parsed=parseMitDataset(JSON.stringify(ctx),{allowWeekly,workspaceHistory}),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
+   const parsed=parseMitDataset(JSON.stringify(ctx),{allowWeekly,workspaceHistory,externalContext:true}),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
    if(keys.has(key)||parsed.identity.symbol===symbol&&(!(reference&&parsed.reference&&parsed.identity.timeframe!==timeframe)&&!allowSameSymbolContexts&&parsed.interval>=interval||parsed.interval===interval))throw Error('Duplicate or non-lower same-symbol external context')
    keys.add(key)
-   external.push({symbol:parsed.identity.symbol,reference:parsed.reference,interval:parsed.interval,candles:parsed.candles,identity:parsed.identity})
+   external.push({symbol:parsed.identity.symbol,reference:parsed.reference,scalar:parsed.scalar,interval:parsed.interval,candles:parsed.candles,identity:parsed.identity})
   }
  }
- return {identity:{datasetId,source,symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),...(external.length?{contexts:external.map(c=>c.identity)}:{})},candles,contexts:external,economicContexts,libraries,reference,interval}
+ return {identity:{datasetId,source,symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),...(external.length?{contexts:external.map(c=>c.identity)}:{})},candles,contexts:external,economicContexts,libraries,reference,scalar,interval}
 }

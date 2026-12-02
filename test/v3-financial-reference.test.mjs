@@ -21,7 +21,7 @@ test('financial thresholds preserve capture date and source; missing/stale/unaut
  assert.equal(evaluateRule(rule,{},T).hit,null)
  assert.equal(readFinancialObservation(entry(22,T+1),'CBOE:VIX',T),null)
  assert.equal(readFinancialObservation({...entry(),latest:{...entry().latest,status:'invalid_ohlc'}},'CBOE:VIX',T),null)
- assert.throws(()=>validateExpression({...expr,left:{kind:'financial',series:'CBOE:VVIX'}}),/invalid_financial_series/)
+ assert.throws(()=>validateExpression({...expr,left:{kind:'financial',series:'CBOE:SKEW'}}),/invalid_financial_series/)
  assert.throws(()=>validateExpression({...expr,op:'crossUp'}),/invalid_cross/)
 })
 test('scanner combines the financial threshold with existing confirmed market inputs; one shared catalog read across markets',async()=>{
