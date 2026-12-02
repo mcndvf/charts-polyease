@@ -1295,6 +1295,10 @@ function describe(i) {
   if(mounted.title.dataset.iconCoin!==pane.coin){mounted.title.dataset.iconCoin=pane.coin;mounted.title.parentElement?.querySelector('.pane-asset-icon')?.remove();const icon=createAssetIcon(marketEntry(pane.coin),state.layout>=9?14:18,{label:pane.coin});icon.classList.add('pane-asset-icon');mounted.title.before(icon)}
   if(mounted.chart.observed){describeObserved(i);return}
   setText(mounted.status,status)
+  // Narrow panes hide their header status. Never leave an uninitialized chart
+  // looking like a successful empty snapshot while the retry is pending.
+  mounted.historyStatus.hidden=!!mounted.chart.getDataList().length||!connected
+  if(!mounted.historyStatus.hidden)setText(mounted.historyStatus,mounted.error||mounted.loading?status:uiText('加载历史'))
   if (i !== active) return
   const detail = $('detail')
   if (!last) {
@@ -2263,6 +2267,7 @@ function render(historyTargets=null,reuseCount=false) {
     canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(touchObjectProbe?.index===i)return;if(lastObjectContext?.index===i){lastObjectContext=null;return};const comparison=comparisonAtPixel(charts[i],e.clientX,e.clientY);if(comparison){selectPane(i);editComparison(i,comparison);return}workspaceUX?.showContext(e.clientX,e.clientY,i)})
     canvas.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();lastObjectContext=null;const r=canvas.getBoundingClientRect();workspaceUX?.showContext(r.left+20,r.top+20,i)}})
     const body=document.createElement('div');body.className='chart-body'
+    const historyStatus=document.createElement('div');historyStatus.className='pane-history-status';historyStatus.setAttribute('role','status');historyStatus.hidden=true;Object.assign(historyStatus.style,{position:'absolute',zIndex:'5',left:'0',right:'0',top:'50%',transform:'translateY(-50%)',padding:'16px',textAlign:'center',color:'var(--muted)',fontSize:'12px',pointerEvents:'none'});canvas.append(historyStatus)
     const axisRails=document.createElement('div');axisRails.className='independent-axes'
     const layerBar=document.createElement('div');layerBar.className='chart-layers';layerBar.hidden=true;layerBar.setAttribute('aria-label',uiText('当前图表图层'));body.append(canvas,axisRails);const layerPanel=document.createElement('div');layerPanel.className='chart-layer-panel';layerPanel.hidden=true;const comparisonLegend=document.createElement('div');comparisonLegend.className='comparison-legend';comparisonLegend.hidden=true;el.append(head,marketStats,comparisonLegend,layerPanel,body)
     const resizeHandle=document.createElement('button');resizeHandle.className='pane-resize';resizeHandle.type='button';resizeHandle.textContent='◢';resizeHandle.title=uiText('独立调整此图尺寸');resizeHandle.setAttribute('aria-label',resizeHandle.title);resizeHandle.hidden=true;el.append(resizeHandle)
@@ -2299,7 +2304,7 @@ function render(historyTargets=null,reuseCount=false) {
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mobilePreview=createMobilePreview(i);el.append(mobilePreview)
-    const mounted = { mobilePreview, el, canvas, chart, observer, drawings, title, status, marketStats, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
+    const mounted = { mobilePreview, el, canvas, chart, observer, drawings, title, status, historyStatus, marketStats, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     if(targeted)charts[i]=mounted;else charts.push(mounted)
     if(!observed){
      installVerticalPan(chart,{allowed:()=>!mounted.mobileReading&&!mounted.cancelFreeDraw&&!drawings.hasDraft(),onChange:()=>{refreshCursor();scheduleWalletMarkers(mounted);scheduleComparisonRefresh(mounted)}})
@@ -2437,7 +2442,7 @@ async function getHistory(spec, force = false, repair = false, priority = false)
   const resumeStart=feed.resumeFrom;const incremental=requestCount<=(feed.requestedDepth??500)&&Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]
   if(incremental)repair=true
   if (feed.historyError&&feed.historyRetryAt>now) throw feed.historyError
-  if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && requestCount<=(feed.requestedDepth??500) && now - feed.snapshotAt < 15_000) return feed
+  if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && requestCount<=(feed.requestedDepth??500) && now - Math.max(feed.snapshotAt??0,feed.liveAt??0) < 15_000) return feed
   if(spec.customMinutes||requestCount>500)feed.expanded=true
   const session = connection
   // Start on the candle boundary when restoring explicit Pine history depth.
@@ -3055,7 +3060,8 @@ function setPaneGroup(i,value){
 $('sync-group').onchange=event=>setPaneGroup(active,event.target.value)
 $('layout').onchange = event => {
   const view=state.layoutGeometry?.view;state.layout = Number(event.target.value);state.layoutGeometry={...defaultGeometry(state.layout),...(view?{view}:{})};focusedPane=null
-  render(null,mobileWorkspace())
+  // Count changes only affect the added/removed panes, on desktop as well as mobile.
+  render(null,true)
 }
 for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syncDrawings']) {
   $(option).onchange = async event => {
@@ -4549,7 +4555,7 @@ function accountHubUpdate(){accountHub.update()}
 function mountQuickTrade(m,i){
  if(!quickTrade)return
  const host=document.createElement('div');host.className='quick-trade-host';m.el.insertBefore(host,m.comparisonLegend)
- quickTrade.mount(host,state.panes[i].coin,i,rendering&&mobileWorkspace())
+ quickTrade.mount(host,state.panes[i].coin,i,rendering)
 }
  quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts().filter(a=>!a.provisional),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:coin=>!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
