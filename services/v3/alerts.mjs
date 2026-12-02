@@ -1,3 +1,4 @@
+import {financialOperands,createFinancialReferenceReader} from '../../public/v3/financial-reference.mjs';
 import {isSpotMarket} from '../../public/market.mjs';
 import {attachChartsTelegram} from './telegram.mjs'
 import {telegramRuleMessage} from './telegram-message.mjs'
@@ -193,10 +194,10 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  }
  };
 }
-export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null,allowPine=false}={}){
+export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.now,marketFetcher=null,allowPine=false,financialReader=createFinancialReferenceReader({url:'http://127.0.0.1:8797/gateway/financial/catalog',now})}={}){
  if(allowPine&&(!loadUniverse||!loader||marketFetcher))throw Error('Private Pine alerts require an explicit local source');
  if((loadUniverse&&!loader)||(!loadUniverse&&loader))throw Error('Provide both local data-source functions; no implicit network fallback');
- if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true}:{includeSpot:true,includeHIP3:true});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
+ if(!loadUniverse){const session=createDataSession(marketFetcher?{fetcher:marketFetcher,sharedGateway:true,financialReader}:{includeSpot:true,includeHIP3:true,financialReader});loadUniverse=()=>session.markets(true);loader=(entry,rule)=>session.load(entry,rule)}
  let running=false,closed=false;
  async function poll(){
   if(running||closed)return;running=true;
@@ -208,9 +209,14 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
     if(closed)return;
     const entry=byCoin.get(coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
     const pine=isPineAlert(rule.spec.expression);
-    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,pine?['pine',rule.spec.expression.lookback]:candleOnly(rule.spec)]);
+    const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,financialOperands(rule.spec.expression),pine?['pine',rule.spec.expression.lookback]:candleOnly(rule.spec)]);
     try{
-     if(!cache.has(key))cache.set(key,loader(entry,rule.spec));
+     if(!cache.has(key))cache.set(key,(async()=>{
+      const loaded=await loader(entry,rule.spec);
+      const ids=financialOperands(rule.spec.expression);
+      if(ids.length&&!loaded.financial)return {...loaded,financial:await financialReader(rule.spec.expression)};
+      return loaded;
+     })());
      const inputs=await cache.get(key);
      if(pine&&!allowPine)throw Error('private_pine_alert_unavailable');
      const pineEvaluation=pine?await evaluatePrivatePineAlert(rule.spec,inputs,now()):null;

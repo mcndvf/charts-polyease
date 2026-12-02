@@ -2,6 +2,7 @@
 // explicitly enabled public series may enter the workspace catalogue.
 const scalar=(id,ticker,names,unit)=>Object.freeze({id,ticker,names:Object.freeze(names),category:'economic',source:'BLS',unit,nativePeriod:'1M',periods:Object.freeze(['1M']),kind:'scalar',tradable:false,realtime:false});
 export const FINANCIAL_SYMBOLS=Object.freeze([
+ scalar('BLS:CUUR0000SA0','CPI (NSA)',['US Consumer Price Index, not seasonally adjusted','美国未季调CPI','美國未季調CPI','ECONOMICS:USCPI'],'index 1982-84=100'),
  scalar('BLS:CUSR0000SA0','CPI (SA)',['US Consumer Price Index, seasonally adjusted','美国季调CPI','美國季調CPI','FRED:CPIAUCSL'],'index 1982-84=100'),
  scalar('BLS:LNS14000000','UNRATE',['US Unemployment Rate','美国失业率','美國失業率','FRED:UNRATE','ECONOMICS:USUR'],'percent'),
  scalar('BLS:CES0000000001','PAYEMS',['US Total Nonfarm Payroll Employment','美国非农就业总人数','美國非農就業總人數','FRED:PAYEMS'],'thousands of persons'),
@@ -99,13 +100,18 @@ export function createFinancialClient({fetcher=fetch,now=Date.now,ttl=300000}={}
 
 // The CPI level in the BLS adapter is seasonally adjusted; TradingView's CPI
 // and NFP codes must not silently be mapped to a different definition.
-export const ECONOMIC_FIELDS=Object.freeze({'US:UR':'BLS:LNS14000000'});
+export const ECONOMIC_FIELDS=Object.freeze({'US:UR':'BLS:LNS14000000','US:NFP':'BLS:CES0000000001','US:CPI':'BLS:CUUR0000SA0'});
+export function validEconomicValue(field,value,status){
+ if(status==='missing')return value===null;
+ if(!Number.isFinite(value))return false;
+ return field==='US:UR'?value>=0&&value<=100:field==='US:NFP'?Number.isSafeInteger(value)&&Math.abs(value)<=50000000:field==='US:CPI'?value>0&&value<100000:false;
+}
 export function validateEconomicTimeline(payload,field,now=Date.now()){
  const id=Object.hasOwn(ECONOMIC_FIELDS,field)?ECONOMIC_FIELDS[field]:null;
- if(!id||payload?.series?.id!==id||payload.series.kind!=='scalar'||payload.series.frequency!=='M'||payload.source!=='BLS'||payload.availability!=='capture_only'||!Array.isArray(payload.points)||payload.points.length>5000)throw Error('Invalid economic timeline');
+ if(!id||payload?.series?.id!==id||payload.series.kind!=='scalar'||payload.series.frequency!=='M'||payload.source!=='BLS'||payload.availability!=='capture_only'||(field==='US:NFP'?payload.transform!=='monthly_change_persons':payload.transform!==undefined)||!Array.isArray(payload.points)||payload.points.length>5000)throw Error('Invalid economic timeline');
  let prior=-1;
  return {field,points:payload.points.map(p=>{
-  if(!Number.isSafeInteger(p.availableAt)||p.availableAt<=prior||p.availableAt>now||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period)||p.period>new Date(p.availableAt).toISOString().slice(0,7)||!['preliminary','missing',null].includes(p.status)||p.status==='missing'&&p.value!==null||p.status!=='missing'&&(!Number.isFinite(p.value)||p.value<0||p.value>100))throw Error('Invalid economic observation');
+  if(!Number.isSafeInteger(p.availableAt)||p.availableAt<=prior||p.availableAt>now||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period)||p.period>new Date(p.availableAt).toISOString().slice(0,7)||!['preliminary','missing',null].includes(p.status)||!validEconomicValue(field,p.value,p.status))throw Error('Invalid economic observation');
   prior=p.availableAt;return {availableAt:p.availableAt,period:p.period,value:p.value,status:p.status};
  })};
 }
@@ -115,7 +121,7 @@ export function createEconomicClient({fetcher=fetch,now=Date.now,ttl=300000}={})
   const id=Object.hasOwn(ECONOMIC_FIELDS,field)?ECONOMIC_FIELDS[field]:null;if(!id)throw Error('Unsupported economic field: '+field);
   const saved=cache.get(field);if(saved&&now()-saved.at<ttl)return saved.data;
   if(!pending.has(field))pending.set(field,(async()=>{
-   const response=await fetcher('/gateway/financial/timeline?id='+encodeURIComponent(id),{signal:AbortSignal.timeout(15000)});
+   const response=await fetcher('/gateway/financial/timeline?id='+encodeURIComponent(id)+(field==='US:NFP'?'&transform=monthly_change_persons':''),{signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw Error('Economic timeline HTTP '+response.status);
    const data=validateEconomicTimeline(await response.json(),field,now());
    cache.set(field,{at:now(),data});return data;

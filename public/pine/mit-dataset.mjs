@@ -1,4 +1,4 @@
-import {ECONOMIC_FIELDS,referencePeriodStart,referencePeriodEnd,referenceFrameInterval,referencePeriodFromInterval} from '../financial-symbols.mjs'
+import {ECONOMIC_FIELDS,validEconomicValue,referencePeriodStart,referencePeriodEnd,referenceFrameInterval,referencePeriodFromInterval} from '../financial-symbols.mjs'
 import {WORKSPACE_HISTORY_ROWS,WORKSPACE_HISTORY_BYTES} from './runtime-limits.mjs'
 import {validPineLibraries} from './libraries.mjs'
 const ordinaryFrames={'1':1,'5':5,'15':15,'30':30,'60':60,'240':240,'1D':1440}
@@ -14,7 +14,7 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
   if(!e||!Object.hasOwn(ECONOMIC_FIELDS,e.field)||economicFields.has(e.field)||!Array.isArray(e.points)||e.points.length>5000)throw Error('Invalid economic context');
   economicFields.add(e.field);
   let prior=-1;for(const p of e.points){
-   if(!p||!Number.isSafeInteger(p.availableAt)||p.availableAt<=prior||p.availableAt>Date.now()||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period)||p.period>new Date(p.availableAt).toISOString().slice(0,7)||!['preliminary','missing',null].includes(p.status)||p.status==='missing'&&p.value!==null||p.status!=='missing'&&(!Number.isFinite(p.value)||p.value<0||p.value>100))throw Error('Invalid economic observation');
+   if(!p||!Number.isSafeInteger(p.availableAt)||p.availableAt<=prior||p.availableAt>Date.now()||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period)||p.period>new Date(p.availableAt).toISOString().slice(0,7)||!['preliminary','missing',null].includes(p.status)||!validEconomicValue(e.field,p.value,p.status))throw Error('Invalid economic observation');
    prior=p.availableAt;
   }
  }

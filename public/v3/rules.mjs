@@ -1,3 +1,5 @@
+import {isFinancial} from '../financial-symbols.mjs';
+import {financialMaxAge} from './financial-reference.mjs';
 import {stabilityValue,stabilityFields} from './stability.mjs';
 import {calculateIndicator,indicatorFields,indicatorParams} from '../indicators.mjs';
 export const ENGINE_VERSION='3.0.0-alpha.6';
@@ -18,12 +20,13 @@ export function validateExpression(expression,{localContext=true}={}){
   stack.add(x)
  }
  function operand(x,depth,parent=null){
-  const byKind={constant:['value','unit'],close:['period','market','scale'],volume:['period','market','scale'],indicator:['period','market','scale','name','params','field','input'],drawing:['period','geometry','scale'],funding:['maxAge'],openInterest:['maxAge'],basis:['maxAge'],stability:['field','maxAge']};
+  const byKind={financial:['series'],constant:['value','unit'],close:['period','market','scale'],volume:['period','market','scale'],indicator:['period','market','scale','name','params','field','input'],drawing:['period','geometry','scale'],funding:['maxAge'],openInterest:['maxAge'],basis:['maxAge'],stability:['field','maxAge']};
   if(++operandNodes>120||!x||!Object.hasOwn(byKind,x.kind))throw Error('invalid_operand');
   enter(x,depth,['kind',...byKind[x.kind]]);
   try{
    if(parent&&(!['indicator','close','volume'].includes(x.kind)||x.period!==parent.period||(x.market??null)!==(parent.market??null)))throw Error('nested_source_requires_same_series');
    if(x.market!==undefined&&x.market!=='BTC')throw Error('invalid_reference_market');
+   if(x.kind==='financial'){if(!isFinancial(x.series))throw Error('invalid_financial_series');return}
    if(x.kind==='constant'){if(!finite(x.value)||x.unit!==undefined&&x.unit!==null&&typeof x.unit!=='string')throw Error('invalid_constant');return}
    if(x.kind==='stability'){if(!localContext||!Object.hasOwn(stabilityFields,x.field)||!finite(x.maxAge)||x.maxAge<1000||x.maxAge>86400000)throw Error('private_context_not_supported');return}
    if(['funding','openInterest','basis'].includes(x.kind)){if(!finite(x.maxAge)||x.maxAge<=0||x.maxAge>3600000)throw Error('invalid_context_age');return}
@@ -126,6 +129,11 @@ function field(ref,inputs,t,previous=false,availableAt=t,mode="confirmed"){
   const {market,...operand}=ref,source=inputs.references?.[market];
   if(!source||source.asset!==market)return {value:null,time:null,market};
   return {...field(operand,source,t,previous,availableAt,mode),market};
+ }
+ if(ref.kind==='financial'){
+  const row=inputs.financial?.[ref.series];
+  if(previous||mode!=='confirmed'||!row||row.series!==ref.series||!finite(row.value)||!Number.isSafeInteger(row.availableAt)||row.availableAt>t||t-row.availableAt>financialMaxAge(ref.series))return {value:null,series:ref.series};
+  return {...row,time:row.availableAt};
  }
  if(ref.kind==='stability')return previous?{value:null}:stabilityValue(ref,inputs,t);
  if(ref.kind==='constant'){if(!finite(ref.value))throw Error('Invalid constant');return {value:ref.value,unit:ref.unit??null}}

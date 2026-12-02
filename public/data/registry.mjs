@@ -135,7 +135,7 @@ const entries = [
     status: "公开官方经济时间序列",
     access: "BLS Public Data API v1，无需密钥；批量请求。",
     rights: { serverInternal: "allowed" },
-    note: "BLS 官方统计为公有领域；署名 BLS。仅开放已登记的三个原始序列，不将统计月份视为发布日期。",
+    note: "BLS 官方统计为公有领域；署名 BLS。仅开放已登记的四个原始序列，不将统计月份视为发布日期。",
     links: [["API", "https://www.bls.gov/developers/"], ["版权说明", "https://www.bls.gov/opub/copyright-information.htm"]],
     reviewedOn: "2026-12-01",
   },
@@ -187,7 +187,7 @@ export function checkEntitlement(sourceId, purpose, scope) {
 
   if(sourceId === 'bls-public-series' && purpose === 'serverPublic' &&
       scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
-      ['BLS:CUSR0000SA0','BLS:LNS14000000','BLS:CES0000000001'].includes(scope.params.id))
+      ['BLS:CUSR0000SA0','BLS:LNS14000000','BLS:CES0000000001','BLS:CUUR0000SA0'].includes(scope.params.id))
     return {status:'allowed',allowed:true};
   // Only the reviewed ECB-published EXR daily reference CSV, unmodified with attribution.
   if (sourceId === 'ecb-reference-fx' && purpose === 'serverPublic' &&

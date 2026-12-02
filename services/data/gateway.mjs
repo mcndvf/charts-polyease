@@ -61,7 +61,15 @@ export function createGatewayServer(options){
     try{const q=JSON.parse(body);if(!q||Object.keys(q).length!==1)throw Error('invalid_question');return send(200,await planner(q.question,{ruleDraft:req.url==='/gateway/ai/v3-rule'}))}catch(e){return send(e.message==='ai_busy'?429:400,{error:['ai_busy','invalid_question','ai_disabled'].includes(e.message)?e.message:'ai_unavailable'})}
   }
   if(req.method!=='GET')return send(405,{error:'GET only'});
-  if(req.url==='/gateway/financial/catalog'){
+  // Tracking tags on shared links are not financial query parameters.
+  const financialUrl=new URL(req.url,'http://localhost');
+  const financialPath=financialUrl.pathname;
+  const financialQuery=financialUrl.searchParams;
+  if(['/gateway/financial/catalog','/gateway/financial/history','/gateway/financial/timeline'].includes(financialPath)){
+   for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])financialQuery.delete(k);
+  }
+  if(financialPath==='/gateway/financial/catalog'){
+   if([...financialQuery.keys()].length)return send(404,{error:'Unsupported financial catalog parameters'});
    if(!financial)return send(503,{error:'Financial series disabled'});
    const symbols=financial.publicCatalog().map(x=>{
     const h=financial.publicHistory(x.id,{limit:2}),last=h?.rows.at(-1),prev=h?.rows.at(-2);
@@ -69,9 +77,9 @@ export function createGatewayServer(options){
    });
    res.setHeader('Cache-Control','public, max-age=300');return send(200,{symbols});
   }
-  if(req.url?.startsWith('/gateway/financial/history?')){
+  if(financialPath==='/gateway/financial/history'){
    if(!financial)return send(503,{error:'Financial series disabled'});
-   const q=new URL(req.url,'http://localhost').searchParams;
+   const q=financialQuery;
    if(!financial.publicCatalog().some(s=>s.id===financial.resolveSeries(q.get('id'))?.id)||q.getAll('id').length!==1||q.getAll('limit').length>1||[...q.keys()].some(k=>!['id','limit'].includes(k)))return send(404,{error:'Unsupported or unauthorized series'});
    const limit=Number(q.get('limit')??10000);
    if(!Number.isSafeInteger(limit)||limit<1||limit>10000)return send(400,{error:'Invalid limit'});
@@ -80,11 +88,11 @@ export function createGatewayServer(options){
    res.setHeader('Cache-Control','public, max-age=300');return send(200,h);
   }
 
-  if(req.url?.startsWith('/gateway/financial/timeline?')){
+  if(financialPath==='/gateway/financial/timeline'){
    if(!financial)return send(503,{error:'Financial series disabled'});
-   const q=new URL(req.url,'http://localhost').searchParams;
-   if(q.getAll('id').length!==1||[...q.keys()].some(k=>k!=='id')||!financial.publicCatalog().some(s=>s.kind==='scalar'&&s.id===financial.resolveSeries(q.get('id'))?.id))return send(404,{error:'Unsupported or unauthorized scalar series'});
-   res.setHeader('Cache-Control','public, max-age=300');return send(200,financial.publicTimeline(q.get('id')));
+   const q=financialQuery;
+   if(q.getAll('id').length!==1||q.getAll('transform').length>1||[...q.keys()].some(k=>!['id','transform'].includes(k))||q.has('transform')&&(q.get('transform')!=='monthly_change_persons'||financial.resolveSeries(q.get('id'))?.id!=='BLS:CES0000000001')||!financial.publicCatalog().some(s=>s.kind==='scalar'&&s.id===financial.resolveSeries(q.get('id'))?.id))return send(404,{error:'Unsupported or unauthorized scalar series'});
+   res.setHeader('Cache-Control','public, max-age=300');return send(200,financial.publicTimeline(q.get('id'),{transform:q.get('transform')??undefined}));
   }
 
   if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats(),archive:archive?.stats()??null});

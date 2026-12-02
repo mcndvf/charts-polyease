@@ -7,6 +7,7 @@ import {endpoint, observations, parseCSV} from '../../public/macro/data.mjs';
 const HOUR=3600000, DAY=24*HOUR, MAX=4*1024*1024;
 const specs=[
  ['ECB:EURUSD','ecb-reference-fx','D','scalar','USD/EUR',['ECB:EXR.D.USD.EUR.SP00.A']],
+ ['BLS:CUUR0000SA0','bls-public-series','M','scalar','index 1982-84=100',['ECONOMICS:USCPI']],
  ['BLS:CUSR0000SA0','bls-public-series','M','scalar','index 1982-84=100',['FRED:CPIAUCSL']],
  ['BLS:LNS14000000','bls-public-series','M','scalar','percent',['FRED:UNRATE']],
  ['BLS:CES0000000001','bls-public-series','M','scalar','thousands of persons',['FRED:PAYEMS']],
@@ -49,7 +50,7 @@ export function parseCboeVix(raw){
  });
  return normalize(resolveSeries('CBOE:VIX'),rows);
 }
-const BLS=['CUSR0000SA0','LNS14000000','CES0000000001'];
+const BLS=['CUSR0000SA0','LNS14000000','CES0000000001','CUUR0000SA0'];
 export function parseBlsSeries(raw){
  if(raw?.status!=='REQUEST_SUCCEEDED'||!Array.isArray(raw.Results?.series)||raw.Results.series.length!==BLS.length)throw Error('invalid BLS response');
  const data={};
@@ -145,7 +146,8 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
    for(const j of jobs){
     if(!entitled(j.sourceId,'serverInternal',j.seriesIds)){result.push({sourceId:j.sourceId,status:'entitlement_pending'});continue}
     const t=now(),previous=readUpdate.get(j.sourceId);
-    if(previous&&t-previous.attempted<j.intervalMs){result.push({sourceId:j.sourceId,status:'not_due'});continue}
+    const newSeries=previous?.success!=null&&!previous.error&&j.seriesIds.some(id=>!readCapture.get(id,t));
+    if(previous&&t-previous.attempted<j.intervalMs&&!newSeries){result.push({sourceId:j.sourceId,status:'not_due'});continue}
     putUpdate.run(j.sourceId,t,previous?.success??null,null);
     try{
      const request=scheduler.request({sourceId:j.sourceId,purpose:'serverInternal',...scopeFor(j.sourceId,j.seriesIds)});drain();
@@ -173,21 +175,32 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
   if(!spec||!entitled(spec.sourceId,'serverPublic',[spec.id]))throw Error('series public entitlement pending');
   return history(spec.id,options);
  }
- function publicTimeline(id,{asOf=now()}={}){
+ function publicTimeline(id,{asOf=now(),transform}={}){
   const spec=resolveSeries(id);
   if(!spec||spec.kind!=='scalar'||!entitled(spec.sourceId,'serverPublic',[spec.id]))throw Error('series public entitlement pending');
   if(!stamp(asOf)||asOf>now())throw Error('invalid history query');
+  if(transform!==undefined&&(transform!=='monthly_change_persons'||spec.id!=='BLS:CES0000000001'))throw Error('unsupported timeline transform');
   // Each point represents the most recent observation actually captured at
   // that instant, not the date of a retrospective release or revision.
   const points=[];
   for(const c of readCaptures.all(spec.id,asOf).reverse()){
-   const row=JSON.parse(c.body).at(-1);
+   const rows=JSON.parse(c.body),row=rows.at(-1);
    if(!row)continue;
+   if(transform==='monthly_change_persons'){
+    const previous=rows.at(-2),date=new Date(row.period+'-01T00:00:00Z');
+    date.setUTCMonth(date.getUTCMonth()-1);
+    if(previous?.period!==date.toISOString().slice(0,7)||!finite(previous.value)||!finite(row.value)){
+     row.value=null;row.status='missing';
+    }else{
+     row.value=Math.round((row.value-previous.value)*1000);
+     if(previous.status==='preliminary')row.status='preliminary';
+    }
+   }
    const previous=points.at(-1);
    if(!previous||previous.period!==row.period||previous.value!==row.value||previous.status!==(row.status??null))
     points.push({availableAt:c.captured,period:row.period,value:row.value,status:row.status??null});
   }
-  return {series:spec,source:'BLS',availability:'capture_only',points};
+  return {series:spec,source:'BLS',availability:'capture_only',...(transform?{transform,unit:'persons'}:{}),points};
  }
  function publicCatalog(){
   return FINANCIAL_SYMBOLS.filter(s=>entitled(s.sourceId,'serverPublic',[s.id]));

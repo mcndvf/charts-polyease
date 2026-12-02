@@ -1,3 +1,4 @@
+import {FINANCIAL_SYMBOLS} from '../financial-symbols.mjs';
 import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 import {periods,validateExpression} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
@@ -14,11 +15,18 @@ export function mountRuleEditor(host,initial,locale=()=> 'zh-Hans'){
  const num=e=>{if(!e.value||!Number.isFinite(Number(e.value)))throw Error('Invalid number');return Number(e.value)};
  function operand(original,depth=0){
   const root=el('div');root.className='operand-editor';let readCurrent=()=>structuredClone(original);
-  const kind=choice(['close','volume','indicator','funding','openInterest','basis','stability','constant','drawing'].filter(k=>k!=='drawing'||original.kind==='drawing'),original.kind,tr('Operand','運算元','运算元'));
+  const kind=choice(['close','volume','indicator','funding','openInterest','basis','stability','financial','constant','drawing'].filter(k=>k!=='drawing'||original.kind==='drawing'),original.kind,tr('Operand','運算元','运算元'));
+  if(kind.querySelector('option[value=financial]'))kind.querySelector('option[value=financial]').textContent=tr('Financial data','金融資料','金融数据');
   const fields=el('div');
   function render(x){
    fields.replaceChildren();
    if(x.kind==='drawing'){fields.append(el('code',JSON.stringify(x.geometry)));readCurrent=()=>structuredClone(x);return}
+   if(x.kind==='financial'){
+    const select=choice(FINANCIAL_SYMBOLS.map(s=>s.id),x.series??'CBOE:VIX',tr('Financial series','金融序列','金融序列'));
+    for(const option of select.options){const spec=FINANCIAL_SYMBOLS.find(s=>s.id===option.value);option.textContent=spec.ticker+' · '+spec.unit}
+    fields.append(select,el('small',tr('Latest published observation, not a live quote.','最新已發佈觀察值，非即時行情。','最新已发布观察值，非实时行情。')));
+    readCurrent=()=>({kind:'financial',series:select.value});return;
+   }
    if(x.kind==='constant'){const v=input(x.value??0,'Value','number'),unit=input(x.unit??'','Unit');fields.append(v,unit);readCurrent=()=>({kind:'constant',value:num(v),...(x.unit!==undefined||unit.value?{unit:x.unit===null&&!unit.value?null:unit.value}:{})});return}
    if(['funding','openInterest','basis','stability'].includes(x.kind)){
     const age=input(x.maxAge??300000,'Max age (ms)','number'),f=choice(Object.keys(stabilityFields),x.field??Object.keys(stabilityFields)[0],'Stability field');

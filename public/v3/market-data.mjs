@@ -1,3 +1,4 @@
+import {createFinancialReferenceReader} from './financial-reference.mjs';
 import {marketTransport,marketFetch,sourceObservedAt} from '../market-transport.mjs';
 import {readSpotCatalog,readCatalog,discoverPerpDexes,isEmptyHip3Catalog} from '../market-catalog.mjs';
 import {normalizeHistory,market} from '../market.mjs';
@@ -64,5 +65,6 @@ export async function loadInputs(entry,rule,fetcher=fetch,{count=500}={}){
   references.BTC={asset:'BTC',bars:ref.bars,coverage:ref.coverage,errors:ref.errors,provisionalBars:ref.provisionalBars};
  }
  const obs=(value,source)=>[{time:entry.observedAt,availableAt:entry.availableAt??entry.observedAt,value,source}];
- return {bars,coverage,errors,references,provisionalBars,openInterest:obs(entry.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(entry.markPx>0&&entry.oraclePx>0?entry.markPx/entry.oraclePx-1:null,'Hyperliquid mark/oracle observed basis'),funding:[{time:entry.observedAt,availableAt:entry.availableAt??entry.observedAt,value:entry.funding,source:'Hyperliquid metaAndAssetCtxs (observed current rate)'}]};
+ let financial={};try{financial=await createFinancialReferenceReader({fetcher})(rule.expression)}catch(e){errors.push({source:'financial',error:e.message})}
+ return {bars,coverage,errors,references,provisionalBars,...(Object.keys(financial).length?{financial}:{}),openInterest:obs(entry.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(entry.markPx>0&&entry.oraclePx>0?entry.markPx/entry.oraclePx-1:null,'Hyperliquid mark/oracle observed basis'),funding:[{time:entry.observedAt,availableAt:entry.availableAt??entry.observedAt,value:entry.funding,source:'Hyperliquid metaAndAssetCtxs (observed current rate)'}]};
 }

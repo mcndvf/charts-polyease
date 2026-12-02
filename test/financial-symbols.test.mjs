@@ -82,11 +82,49 @@ test('Pine economic requests use captured availability, not historical observati
  const points=[{availableAt:start+DAY+3600000,period:'2024-11',value:4.1,status:null},{availableAt:start+3*DAY+3600000,period:'2024-11',value:4.2,status:null}];
  const payload={series:{id:'BLS:LNS14000000',frequency:'M',kind:'scalar'},source:'BLS',availability:'capture_only',points};
  const source='//@version=6\nindicator("Unemployment")\nplot(request.economic("US", "UR"))';
- assert.deepEqual(economicContextFields(source),['US:UR']);assert.throws(()=>economicContextFields(source.replace('"UR"','"NFP"')),/Unsupported economic field/);
+ assert.deepEqual(economicContextFields(source),['US:UR']);assert.throws(()=>economicContextFields(source.replace('"UR"','"GDP"')),/Unsupported economic field/);
  let calls=0;const c=createEconomicClient({now:()=>start+5*DAY,fetcher:async()=>{calls++;return new Response(JSON.stringify(payload))}});
  const [context]=await Promise.all([c.timeline('US:UR'),c.timeline('US:UR')]);assert.equal(calls,1);
  const {dataset}=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now:start+5*DAY,economicContexts:[context]});
  const result=await runMitIndicator({source,dataset,mode:'indicator'});assert.equal(result.execution,'passed',result.error);assert.deepEqual(result.plots[0].points.map(p=>p.value),[null,4.1,4.1,4.2]);
  const bad=JSON.parse(dataset);bad.economicContexts[0].points[0].availableAt=Date.now()+DAY;assert.throws(()=>parseMitDataset(JSON.stringify(bad)),/Invalid economic observation/);
  const strategy=await runMitIndicator({source,dataset,mode:'advanced-strategy'});assert.notEqual(strategy.execution,'passed');
+});
+
+test('nonfarm payroll Pine uses monthly change in persons, not the total payroll level',async()=>{
+ const {createEconomicClient}=await import('../public/financial-symbols.mjs');
+ const start=Date.UTC(2025,0,1),base=Array.from({length:3},(_,i)=>({timestamp:start+i*DAY,open:100,high:101,low:99,close:100,volume:1000}));
+ const points=[{availableAt:start+DAY+3600000,period:'2024-11',value:-25000,status:'preliminary'},{availableAt:start+2*DAY+3600000,period:'2024-11',value:165000,status:null}];
+ const payload={series:{id:'BLS:CES0000000001',frequency:'M',kind:'scalar'},source:'BLS',availability:'capture_only',transform:'monthly_change_persons',points};
+ const c=createEconomicClient({now:()=>start+4*DAY,fetcher:async url=>{assert.match(url,/transform=monthly_change_persons/);return new Response(JSON.stringify(payload))}});
+ const context=await c.timeline('US:NFP');
+ const {dataset}=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now:start+4*DAY,economicContexts:[context]});
+ const result=await runMitIndicator({source:'//@version=6\nindicator("NFP")\nplot(request.economic("US", "NFP"))',dataset,mode:'indicator'});
+ assert.equal(result.execution,'passed',result.error);assert.deepEqual(result.plots[0].points.map(p=>p.value),[null,-25000,165000]);
+});
+test('built-in volatility examples run in standard engine and match native trading-day calculations',async()=>{
+ const {pineExamples}=await import('../public/pine/ux.mjs');
+ const start=Date.UTC(2025,0,1),raw=Array.from({length:100},(_,i)=>({timestamp:start+i*DAY,open:20+i/10,high:21+i/10,low:19+i/10,close:20+i/10,volume:null})).filter(r=>![0,6].includes(new Date(r.timestamp).getUTCDay()));
+ const rows=Array.from({length:100},(_,i)=>({timestamp:start+i*DAY,open:100+i,high:101+i,low:99+i,close:100+i,volume:1000}));
+ const dataset=pineDataset(rows,{symbol:market('BTC').id,interval:DAY,now:start+101*DAY,contexts:[{symbol:'CBOE:VIX',interval:DAY,rows:raw}]}).dataset;
+ for(const id of ['vix-zscore','vix-momentum','williams-vix-fix']){
+  const example=pineExamples(true).find(e=>e.id===id);
+  const result=await runMitIndicator({source:example.source,dataset,mode:'indicator'});
+  assert.equal(result.execution,'passed',id+': '+result.error);
+  const last=result.plots[0].points.at(-1).value;
+  assert.ok(Number.isFinite(last),id);
+  if(id==='vix-zscore'){const x=raw.slice(-60).map(r=>r.close),mean=x.reduce((a,b)=>a+b,0)/60;assert.ok(Math.abs(last-(x.at(-1)-mean)/Math.sqrt(x.reduce((a,b)=>a+(b-mean)**2,0)/60))<1e-9)}
+  if(id==='vix-momentum')assert.ok(Math.abs(last-(raw.at(-1).close/raw.at(-6).close-1)*100)<1e-9);
+  if(id==='williams-vix-fix')assert.ok(Math.abs(last-100/199)<1e-9);
+ }
+});
+test('US CPI requests use the unadjusted BLS index and actual capture time',async()=>{
+ const {validateEconomicTimeline}=await import('../public/financial-symbols.mjs');
+ const start=Date.UTC(2025,0,1),base=Array.from({length:3},(_,i)=>({timestamp:start+i*DAY,open:100,high:101,low:99,close:100,volume:1000}));
+ const payload={series:{id:'BLS:CUUR0000SA0',frequency:'M',kind:'scalar'},source:'BLS',availability:'capture_only',points:[{availableAt:start+DAY+3600000,period:'2024-11',value:315.493,status:null}]};
+ const context=validateEconomicTimeline(payload,'US:CPI',start+4*DAY);
+ const {dataset}=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now:start+4*DAY,economicContexts:[context]});
+ const result=await runMitIndicator({source:'//@version=6\nindicator("CPI")\nplot(request.economic("US", "CPI"))',dataset,mode:'indicator'});
+ assert.equal(result.execution,'passed',result.error);assert.deepEqual(result.plots[0].points.map(p=>p.value),[null,315.493,315.493]);
+ assert.throws(()=>validateEconomicTimeline({...payload,series:{...payload.series,id:'BLS:CUSR0000SA0'}},'US:CPI',start+4*DAY));
 });

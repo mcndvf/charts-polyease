@@ -32,7 +32,7 @@ export function telegramRuleMessage(event,locale,id,coin){
  const provisional=ev?.evaluationMode==='provisional'
  const hasCandle=x=>x?.op==='pineAlert'||(x?.children?x.children.some(hasCandle):[x?.left,x?.right,x?.upper].some(v=>v?.period))
  function name(x,percent=false){if(!x)return '—';if(x.kind==='constant')return fmt(x.value,percent)+(x.unit&&!percent?' '+safe(x.unit,20):'')
-  const labels={close:w[provisional?3:2],volume:w[4],funding:w[5],openInterest:w[6],basis:w[7],drawing:w[8],indicator:safe(x.name,32)+'('+x.params?.map(p=>fmt(p)).join(',')+')'+(x.field&&x.field!=='p0'?' '+safe(x.field,12):''),stability:safe(x.field,32)}
+  const labels={financial:safe(x.series,40),close:w[provisional?3:2],volume:w[4],funding:w[5],openInterest:w[6],basis:w[7],drawing:w[8],indicator:safe(x.name,32)+'('+x.params?.map(p=>fmt(p)).join(',')+')'+(x.field&&x.field!=='p0'?' '+safe(x.field,12):''),stability:safe(x.field,32)}
   return [x.market,x.period,labels[x.kind]??w[28]].filter(Boolean).join(' ')+(x.input?' ['+name(x.input)+']':'')+(x.scale&&x.scale!==1?' × '+fmt(x.scale):'')
  }
  const hit=x=>x===true?'✓ '+w[11]:x===false?'✗ '+w[12]:'? '+w[13]

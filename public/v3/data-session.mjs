@@ -1,3 +1,4 @@
+import {createFinancialReferenceReader} from './financial-reference.mjs';
 // Private browser/worker cache. Rate budgets are deliberately below the exchange IP limit.
 // No request is made on cache hits; no historical availability is backdated.
 import {normalizeHistory,normalizeCandle,sameCandle} from '../market.mjs';
@@ -46,7 +47,8 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
  }
  return {fetcher:limited,stats};
 }
-export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000,sharedGateway=false,includeSpot=false,includeXYZ=false,includeHIP3=false}={}){
+export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=600,sleep=wait,cacheLimit=1000,sharedGateway=false,includeSpot=false,includeXYZ=false,includeHIP3=false,financialReader}={}){
+ const readFinancial=financialReader??createFinancialReferenceReader({fetcher,now});
  const rate=createWeightedFetcher({fetcher,now,budget,sleep,sharedGateway}),series=new Map(),inflight=new Map();
  let contexts=null,contextRequest=null;
  const stats={cacheHits:0,fullLoads:0,incrementalLoads:0,revisions:0,streamElapsed:0,streamForming:0,streamRejected:0};
@@ -95,10 +97,12 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
   }));
   if(Object.keys(referenceBars).length)references.BTC={asset:'BTC',bars:referenceBars,coverage:referenceCoverage,errors:referenceErrors,...(includeProvisional?{provisionalBars:referenceProvisional}:{})};
   if(signal?.aborted)throw Error('Scan canceled');
+  let financial={};
+  try{financial=await readFinancial(rule.expression)}catch(e){errors.push({source:'financial',error:e.message})}
   let current;
   try{const entries=await markets(false,signal);current=contexts?.entries===entries?contexts.byId.get(entry.market.id):entries.find(x=>x.market.id===entry.market.id)}catch(e){errors.push({source:'context',error:e.message})}
   const obs=(value,source)=>current?[{time:current.observedAt,availableAt:current.availableAt??current.observedAt,value,source}]:[];
-  return {bars,coverage,errors,references,...(includeProvisional?{provisionalBars}:{}),funding:obs(current?.funding??null,'Hyperliquid metaAndAssetCtxs (observed current rate)'),openInterest:obs(current?.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(current?.markPx>0&&current?.oraclePx>0?current.markPx/current.oraclePx-1:null,'Hyperliquid mark/oracle observed basis')};
+  return {bars,coverage,errors,references,...(Object.keys(financial).length?{financial}:{}),...(includeProvisional?{provisionalBars}:{}),funding:obs(current?.funding??null,'Hyperliquid metaAndAssetCtxs (observed current rate)'),openInterest:obs(current?.openInterest??null,'Hyperliquid metaAndAssetCtxs (base units)'),basis:obs(current?.markPx>0&&current?.oraclePx>0?current.markPx/current.oraclePx-1:null,'Hyperliquid mark/oracle observed basis')};
  }
  // Only update already seeded series. A pre-close observation never becomes elapsed merely
  // because the clock crossed the boundary. The exchange must deliver an elapsed observation.

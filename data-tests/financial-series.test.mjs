@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createFinancialSeries,standardAdapters,parseBlsSeries,parseCboeVix,resolveSeries} from '../services/data/financial-series.mjs';
 const HOUR=3600000,DAY=24*HOUR;
 const base=Date.UTC(2026,11,1,20);
-const blsIds=['CUSR0000SA0','LNS14000000','CES0000000001'];
+const blsIds=['CUSR0000SA0','LNS14000000','CES0000000001','CUUR0000SA0'];
 const bls=(value='4.1')=>({status:'REQUEST_SUCCEEDED',Results:{series:blsIds.map((seriesID,i)=>({seriesID,data:[{year:'2026',period:'M10',value:i===1?value:String(300+i)},{year:'2026',period:'M09',value:i===1?'4.2':String(299+i)}]}))}});
 const ecb=(value='1.08')=>'KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF\nEXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-11-30,'+value+',A,F\n';
 const mockFetch=({fail=false,value='4.1',calls})=>async(url,options)=>{
@@ -111,15 +111,41 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
   }
   assert.equal(res.status,200);
   const data=await res.json();assert.equal(data.rows.at(-1).close,22);
-  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,4);
+  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,5);
+  assert.deepEqual(await (await fetch(root+'catalog?utm_source=chatgpt.com')).json(),catalog);
+  assert.equal((await fetch(root+'catalog?unknown=1')).status,404);
+  assert.equal((await fetch(root+'history?id=CBOE%3AVIX&utm_source=chatgpt.com')).status,200);
+  assert.equal((await fetch(root+'timeline?id=FRED%3AUNRATE&utm_source=chatgpt.com')).status,200);
+  assert.equal((await fetch(root+'history?id=CBOE%3AVIX&id=CBOE%3AVIX&utm_source=chatgpt.com')).status,404);
+  assert.equal((await fetch(root+'history?id=CBOE%3AVVIX&utm_source=chatgpt.com')).status,404);
+
   const vix=catalog.symbols.find(x=>x.id==='CBOE:VIX');assert.equal(vix.tradable,false);assert.equal(vix.assetType,'index');
   assert.equal((await fetch(root+'history?id=FRED%3AUNRATE')).status,200);
   assert.equal((await fetch(root+'history?id=ECB%3AEURUSD')).status,404);
-  const timeline=await (await fetch(root+'timeline?id=FRED%3AUNRATE')).json();assert.equal(timeline.points.length,1);assert.equal(timeline.points[0].value,4.1);assert.ok(timeline.points[0].availableAt>Date.UTC(2026,9,31));
+  const timeline=await (await fetch(root+'timeline?id=FRED%3AUNRATE')).json();assert.equal(timeline.points.length,1);
+  const nfp=await (await fetch(root+'timeline?id=FRED%3APAYEMS&transform=monthly_change_persons')).json();assert.equal(nfp.unit,'persons');
+  const cpi=await (await fetch(root+'timeline?id=ECONOMICS%3AUSCPI')).json();assert.equal(cpi.series.id,'BLS:CUUR0000SA0');assert.equal(cpi.points[0].value,303);assert.equal(nfp.points[0].value,1000);
+  assert.equal((await fetch(root+'timeline?id=FRED%3AUNRATE&transform=monthly_change_persons')).status,404);assert.equal(timeline.points[0].value,4.1);assert.ok(timeline.points[0].availableAt>Date.UTC(2026,9,31));
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX3M')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&id=CBOE%3AVIX')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&limit=10001')).status,400);
   await Promise.all(Array.from({length:20},()=>fetch(root+'history?id=CBOE%3AVIX&limit=1').then(r=>r.json())));
   assert.equal(calls.length,3);
  }finally{await new Promise(r=>s.close(r))}
+});
+test('a newly registered BLS series is fetched once on startup despite a recent old job capture',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'financial-series-upgrade-')),database=join(dir,'series.sqlite');
+ let now=base,calls=[];
+ const opts={database,now:()=>now};
+ const jobs=standardAdapters({now:()=>now,fetcher:mockFetch({calls})});
+ const original=jobs[1],adapter=original.profile.adapter;
+ const old={...original,seriesIds:original.seriesIds.filter(id=>id!=='BLS:CUUR0000SA0'),profile:{...original.profile,adapter:async(...args)=>{const result=await adapter(...args);delete result.data['BLS:CUUR0000SA0'];return result}}};
+ let s=createFinancialSeries({...opts,jobs:[jobs[0],old,jobs[2]]});
+ try{
+  await s.poll();assert.equal(s.latest('BLS:CUUR0000SA0'),null);await s.close();now+=1000;
+  s=createFinancialSeries({...opts,jobs});
+  const result=await s.poll();assert.deepEqual(result.map(x=>x.status),['not_due','updated','not_due']);
+  assert.equal(s.latest('BLS:CUUR0000SA0').rows.value,303);assert.equal(calls.length,4);
+  await s.poll();assert.equal(calls.length,4);
+ }finally{await s.close();rmSync(dir,{recursive:true,force:true})}
 });

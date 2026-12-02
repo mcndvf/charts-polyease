@@ -69,7 +69,7 @@ const instructions='Read-only chart guides, website market routing snapshot, pub
 const serverInfo={name:'polyease-public-research',version:'1.4.1'};
 const allowedCoin=(value)=>{
  if(typeof value!=='string'||value.length>120)return null;
- const alias={'FRED:UNRATE':'BLS:LNS14000000','ECONOMICS:USUR':'BLS:LNS14000000','FRED:CPIAUCSL':'BLS:CUSR0000SA0','FRED:PAYEMS':'BLS:CES0000000001'};
+ const alias={'ECONOMICS:USCPI':'BLS:CUUR0000SA0','FRED:UNRATE':'BLS:LNS14000000','ECONOMICS:USUR':'BLS:LNS14000000','FRED:CPIAUCSL':'BLS:CUSR0000SA0','FRED:PAYEMS':'BLS:CES0000000001'};
  const coin=coinFromIdentity(Object.hasOwn(alias,value)?alias[value]:value);
  return coin&&(isSpotMarket(coin)||/^[A-Za-z0-9._-]{1,40}$/.test(coin)||/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{1,40}$/.test(coin)||isBinance(coin))?coin:null;
 };
