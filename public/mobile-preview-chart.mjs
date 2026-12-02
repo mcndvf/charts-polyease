@@ -116,7 +116,7 @@ export function mountMobilePreviewChart(canvas,readout){
   if(!g){ctx.clearRect(0,0,w,h);readout.hidden=true;return}
   const selected=draw(ctx,g,w,h,colors,interval,entries,cursor)
   readout.hidden=!selected
-  if(selected)readout.textContent=selected.scalar?new Date(selected.timestamp).toISOString().slice(0,7)+' · '+number(selected.close):fmtTime(selected.timestamp,interval,true)+' · O '+number(selected.open)+' H '+number(selected.high)+' L '+number(selected.low)+' C '+number(selected.close)+' VOL '+number(selected.volume)
+  if(selected)readout.textContent=selected.scalar?new Date(selected.timestamp).toISOString().slice(0,interval===31*86400000?7:10)+' · '+number(selected.close):fmtTime(selected.timestamp,interval,true)+' · O '+number(selected.open)+' H '+number(selected.high)+' L '+number(selected.low)+' C '+number(selected.close)+' VOL '+number(selected.volume)
  }
  function clearPress(){if(press)clearTimeout(press.timer);press=null;if(cursor){cursor=null;readout.hidden=true;schedule()}}
  function point(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}

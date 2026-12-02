@@ -721,7 +721,7 @@ function updateToolbar() {
   const reference=isFinancial(state.panes[active].coin),scalar=isScalarFinancial(state.panes[active].coin);
   for(const option of $('chart-type').options)option.disabled=scalar?option.value!=='line':reference&&(isObserved({type:option.value})||['volumecandles','heikin'].includes(option.value))
   $('layout').value = state.layout
-  $('desktop-alerts').disabled=isFinancial(state.panes[active].coin)||isBinance(state.panes[active].coin)||!!state.panes[active].customMinutes;
+  $('desktop-alerts').disabled=isBinance(state.panes[active].coin)||!!state.panes[active].customMinutes;
   $('sync-group').value=state.panes[active].syncGroup??'A'
   $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
   const spec=state.panes[active].chart
@@ -977,7 +977,7 @@ function readMobileAt(m,x,y){
  const idx=Number.isInteger(point?.dataIndex)?point.dataIndex:rows.findIndex(r=>r.timestamp===point?.timestamp),r=rows[idx]
  if(!r)return
  ch.executeAction('onCrosshairChange',{x:x-rect.left,y:y-rect.top,paneId:id})
- const values=r.scalar?[utc(r.timestamp).slice(0,7),uiText('最新值')+' '+mobileNumber(r.value)]:[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
+ const values=r.scalar?[utc(r.timestamp).slice(0,r.closeTime-r.timestamp>86400000?7:10),uiText('最新值')+' '+mobileNumber(r.value)]:[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
  if(r.rawCandle)values.push(uiText('原始 OHLC ')+[r.rawCandle.open,r.rawCandle.high,r.rawCandle.low,r.rawCandle.close].map(mobileNumber).join(' / '))
  for(const v of m.indicatorVisuals??[]){if(v.setting.visible===false)continue;const indicator=ch.getIndicatorByPaneId(v.id??'candle_pane',v.alias),result=indicator?.result?.[idx];values.push(v.setting.name+' '+(result?Object.values(result).filter(Number.isFinite).map(mobileNumber).join(' / ')||'—':'—'))}
  values.push(...comparisonReadout(m,r))
@@ -1070,7 +1070,7 @@ function updateAssetDetails(i,force=false){
  assetDetailAt=now
  if(isFinancial(coin)){
   const entry=marketEntry(coin),last=getFeed(pane)?.rows?.at(-1),key=JSON.stringify([coin,last?.timestamp,last?.close,entry.statsAt]);
-  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent=entry.ticker+' · '+financialSymbol(coin).source;p.textContent=isScalarFinancial(coin)?entry.names.find(n=>siteLocale.startsWith('zh')&&/[\u3400-\u9fff]/.test(n))??entry.names[0]:siteLocale==='zh-Hans'?'标普500未来30天预期波动率 · 只读日线指数':siteLocale==='zh-Hant'?'標普500未來30天預期波動率 · 唯讀日線指數':'S&P 500 30-day implied volatility · read-only daily index';v.textContent=uiText(isScalarFinancial(coin)?'最新值':'收盘价')+' '+(last?.close??entry.referencePrice??'—')+(isScalarFinancial(coin)?' '+financialSymbol(coin).unit:'')+' · '+(entry.observationDate??'');a.href=isScalarFinancial(coin)?'https://data.bls.gov/timeseries/'+coin.split(':')[1]:'https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent=financialSymbol(coin).source+' · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
+  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent=entry.ticker+' · '+financialSymbol(coin).source;p.textContent=isScalarFinancial(coin)?entry.names.find(n=>siteLocale.startsWith('zh')&&/[\u3400-\u9fff]/.test(n))??entry.names[0]:siteLocale==='zh-Hans'?'标普500未来30天预期波动率 · 只读日线指数':siteLocale==='zh-Hant'?'標普500未來30天預期波動率 · 唯讀日線指數':'S&P 500 30-day implied volatility · read-only daily index';v.textContent=uiText(isScalarFinancial(coin)?'最新值':'收盘价')+' '+(last?.close??entry.referencePrice??'—')+(isScalarFinancial(coin)?' '+financialSymbol(coin).unit:'')+' · '+(entry.observationDate??'');a.href=coin.startsWith('UST:')?'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve':coin==='ECB:EURUSD'?'https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A':isScalarFinancial(coin)?'https://data.bls.gov/timeseries/'+coin.split(':')[1]:'https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent=financialSymbol(coin).source+' · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
   return;
  }
  if(root.dataset.financialKey){delete root.dataset.financialKey;root.replaceChildren()}
@@ -4428,8 +4428,8 @@ addEventListener('pageshow', event => {
 
 
 function openPriceAlert(i=active,price=null){
- const pane=state.panes[i];if(!pane||isBinance(pane.coin)||isFinancial(pane.coin)||pane.customMinutes)return
- const params=new URLSearchParams({market:pane.coin,period:pane.period,template:'price'})
+ const pane=state.panes[i];if(!pane||isBinance(pane.coin)||pane.customMinutes)return
+ const params=new URLSearchParams({market:pane.coin,period:pane.period,template:isFinancial(pane.coin)?'financial':'price'})
  if(Number.isFinite(price)&&price>0)params.set('price',String(Number(price.toPrecision(10))))
  location.href='/v3/#'+params
 }
@@ -4654,7 +4654,7 @@ $('market-connection').hidden=false
 document.addEventListener('click',e=>{if(!topModal()&&document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open,dialog[open]')){e.preventDefault();e.stopImmediatePropagation();quickTrade.closeMobile()}},true)
 $('mobile-hub')?.addEventListener('click',hubEntry)
 $('mobile-chart-nav')?.addEventListener('click',()=>{accountHub.close();$('tab-chart').click();setMobileSidebar(null,{focus:false})})
-$('mobile-alerts')?.addEventListener('click',()=>{accountHub.close();const pane=state.panes[active];if(isFinancial(pane.coin)){notice(pineText('指数提醒尚未接入后台。','指數提醒尚未接入後台。','Background index alerts are not yet available.'));return}const coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
+$('mobile-alerts')?.addEventListener('click',()=>{accountHub.close();const pane=state.panes[active];if(isFinancial(pane.coin)){openPriceAlert(active,quotes.get(pane.coin)?.value??getFeed(pane)?.rows.at(-1)?.close);return}const coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
 // Public market data starts on first visit; an explicit disconnect persists.
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
 if(!marketDisconnected&&!pageSleeping())void ensureMarketConnection()

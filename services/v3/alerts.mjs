@@ -1,3 +1,4 @@
+import {isFinancial} from '../../public/financial-symbols.mjs';
 import {financialOperands,createFinancialReferenceReader} from '../../public/v3/financial-reference.mjs';
 import {isSpotMarket} from '../../public/market.mjs';
 import {attachChartsTelegram} from './telegram.mjs'
@@ -26,6 +27,11 @@ export function validateRule(rule,{localContext=false,allowProvisional=false,all
   if(['funding','openInterest','basis'].includes(x.kind)&&x.maxAge<1000)throw Error('invalid_context_age');
  }}
  check(rule.expression);return rule;
+}
+function validateFinancialSubject(coins,rule){
+ if(!coins.some(isFinancial))return;
+ const leaf=n=>n?.children?['and','or','not','timeWindow'].includes(n.op)&&n.children.every(leaf):['gt','gte','lt','lte','between'].includes(n?.op)&&[n.left,n.right,...(n.op==='between'?[n.upper]:[])].every(x=>x?.kind==='constant'||x?.kind==='financial'&&x.series===coins[0]);
+ if(coins.length!==1||!isFinancial(coins[0])||rule.evaluationMode!=='confirmed'||!leaf(rule.expression)||!financialOperands(rule.expression).includes(coins[0]))throw Error('financial_subject_requires_own_observation_rule');
 }
 export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  db.exec(`
@@ -74,6 +80,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
   validateRule(body?.rule,{allowProvisional,allowPine});const policy=normalizePolicy(body.policy,body.rule);
   const coins=body.coins;
   if(!Array.isArray(coins)||!coins.length||coins.length>4||new Set(coins).size!==coins.length||coins.some(c=>typeof c!=='string'||!(isSpotMarket(c)||/^[A-Za-z0-9._:-]{1,30}$/.test(c))))throw Error('invalid_coins');
+  validateFinancialSubject(coins,body.rule);
   if(coins.some(isSpotMarket)&&requiresPerpetual(body.rule.expression))throw Error('derivatives_not_applicable_to_spot');
   if(db.prepare('SELECT count(*) n FROM v3_rules WHERE owner=?').get(owner).n>=20)throw Error('rule_limit');
   const view=freezeChartView(body.rule.view,coins);
@@ -108,6 +115,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
    const mode=JSON.parse(current.spec).evaluationMode;
    if(JSON.parse(current.coins).some(isSpotMarket)&&requiresPerpetual(expression))throw Error('derivatives_not_applicable_to_spot');
    validateRule({evaluationMode:mode,expression},{allowProvisional,allowPine});
+   validateFinancialSubject(JSON.parse(current.coins),{evaluationMode:mode,expression});
    const view=freezeChartView(viewInput===undefined?JSON.parse(current.spec).view:viewInput,JSON.parse(current.coins));
    const next={id,revision:revision+1,evaluationMode:mode,expression,...(view?{view}:{})};
    const policy=normalizePolicy(policyInput??control(id).policy,next);
@@ -203,15 +211,18 @@ export function startV3Poll(store,{interval=60000,loadUniverse,loader,now=Date.n
   if(running||closed)return;running=true;
   try{
    const rules=store.active(now());if(!rules.length)return;
-   let entries;try{entries=await loadUniverse()}catch(e){for(const rule of rules)for(const coin of rule.coins)if(!closed)store.record(rule,coin,{},now(),{unavailable:'universe_unavailable'});return}
+   let entries=[],universeUnavailable=false;
+   if(rules.some(r=>r.coins.some(c=>!isFinancial(c))))try{entries=await loadUniverse()}catch{universeUnavailable=true}
+
    const cache=new Map(),byCoin=new Map();for(const entry of entries)if(!byCoin.has(entry.market.coin))byCoin.set(entry.market.coin,entry);
    for(const rule of rules)for(const coin of rule.coins){
     if(closed)return;
-    const entry=byCoin.get(coin);if(!entry){store.record(rule,coin,{},now(),{unavailable:'market_unavailable'});continue;}
+    const direct=isFinancial(coin),entry=byCoin.get(coin);if(!direct&&!entry){store.record(rule,coin,{},now(),{unavailable:universeUnavailable?'universe_unavailable':'market_unavailable'});continue;}
     const pine=isPineAlert(rule.spec.expression);
     const key=JSON.stringify([coin,requiredPeriods(rule.spec.expression).sort(),requiredPeriods(rule.spec.expression,'BTC').sort(),rule.spec.evaluationMode,financialOperands(rule.spec.expression),pine?['pine',rule.spec.expression.lookback]:candleOnly(rule.spec)]);
     try{
      if(!cache.has(key))cache.set(key,(async()=>{
+      if(direct)return {financial:await financialReader(rule.spec.expression),bars:{},coverage:{},errors:[]};
       const loaded=await loader(entry,rule.spec);
       const ids=financialOperands(rule.spec.expression);
       if(ids.length&&!loaded.financial)return {...loaded,financial:await financialReader(rule.spec.expression)};

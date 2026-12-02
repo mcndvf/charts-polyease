@@ -46,7 +46,7 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
    assert.ok(r.structuredContent.markets.some(m=>m.coin==='xyz:GOLD'));
    assert.ok((await c.callTool({name:'get_indicators',arguments:{coin:'BTC',period:'1h',indicator:'RSI',bars:[]}})).isError);
    assert.equal((await c.callTool({name:'list_indicators',arguments:{limit:2}})).structuredContent.total,503);
-   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2608);
+   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2612);
    assert.equal((await c.callTool({name:'get_indicator_info',arguments:{indicator:'ALMA'}})).structuredContent.defaults[1],.85);
    assert.equal((await c.callTool({name:'get_market_info',arguments:{coin:'@703'}})).structuredContent.catalog.ticker,'SPYX');
    const bars=Array.from({length:40},(_,i)=>({timestamp:Date.UTC(2025,0,1)+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
@@ -138,7 +138,7 @@ test('website routing catalog pagination, source filters and caller metadata',as
  for(let offset=0;offset<total;offset+=50){
   const p=parse(await publicHandler(rpc('list_markets',{offset,limit:50})));
   assert.equal(p.total,total);
-  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,m.coin==='CBOE:VIX'?/registered read-only daily index/:m.coin.startsWith('BLS:')?/registered read-only economic observation/:/not exchange-verified/);}
+  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,m.coin==='CBOE:VIX'?/registered read-only daily index/:/^(BLS|UST|ECB):/.test(m.coin)?/registered read-only economic observation/:/not exchange-verified/);}
  }
  assert.equal(seen.size,total);
  for(const query of ['SPYX','BTCUSDT','XAUUSD','英伟达','黄金']){

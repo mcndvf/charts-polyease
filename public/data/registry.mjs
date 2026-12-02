@@ -67,7 +67,7 @@ const entries = [
     status: "已有直连 · 服务端候选",
     access: "公开统计及 API，无需购买行情订阅。未核实通用请求配额。",
     rights: { direct: "allowed", localImport: "allowed", serverInternal: "allowed", serverPublic: "conditional", commercial: "conditional" },
-    note: "仅限已核验 ECB 发布的七种每日参考汇率原始 CSV，服务端可按条件分发，保留全部元数据和署名；其他用途仍需核实。",
+    note: "仅限已核验 ECB 发布的七种每日参考汇率原始 CSV，服务端可按条件分发，保留全部元数据和署名；已登记的 EUR/USD 标的仅显示原始观测数值及来源，完整元数据仍可通过原始 CSV 查看；非交易报价。",
     links: [
       ["参考汇率", "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"],
       ["API 文档", "https://data.ecb.europa.eu/help/api/data"],
@@ -140,6 +140,16 @@ const entries = [
     reviewedOn: "2026-12-01",
   },
   {
+    id: "us-treasury-yields", name: "US Treasury CMT", market: "美国国债收益率",
+    coverage: "美国财政部官方2年、10年和30年期每日固定期限收益率",
+    status: "官方公开参考数据",
+    access: "财政部年度 CSV，无需密钥。",
+    rights: { serverInternal: "allowed" },
+    note: "仅开放财政部自行公布的已登记收益率原值，保留来源；非实时可执行报价。",
+    links: [["官方数据", "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"], ["历史数据", "https://home.treasury.gov/interest-rates-data-csv-archive/"]],
+    reviewedOn: "2026-12-02",
+  },
+  {
     id: "cboe-volatility", name: "Cboe volatility indices", market: "波动率指数",
     coverage: "VIX 等官方历史数据",
     status: "VIX 日线 · 已确认可使用",
@@ -188,6 +198,14 @@ export function checkEntitlement(sourceId, purpose, scope) {
   if(sourceId === 'bls-public-series' && purpose === 'serverPublic' &&
       scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
       ['BLS:CUSR0000SA0','BLS:LNS14000000','BLS:CES0000000001','BLS:CUUR0000SA0'].includes(scope.params.id))
+    return {status:'allowed',allowed:true};
+  if(sourceId === 'us-treasury-yields' && purpose === 'serverPublic' &&
+      scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
+      ['UST:US02Y','UST:US10Y','UST:US30Y'].includes(scope.params.id))
+    return {status:'allowed',allowed:true};
+  if(sourceId === 'ecb-reference-fx' && purpose === 'serverPublic' &&
+      scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
+      scope.params.id === 'ECB:EURUSD')
     return {status:'allowed',allowed:true};
   // Only the reviewed ECB-published EXR daily reference CSV, unmodified with attribution.
   if (sourceId === 'ecb-reference-fx' && purpose === 'serverPublic' &&

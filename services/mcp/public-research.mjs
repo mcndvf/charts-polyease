@@ -161,7 +161,7 @@ async function callTool(name,a={},now=Date.now()){
    if(isScalarFinancial(coin)){
     if(op==='candles')return failure('unsupported_financial_period','Scalar economic data has no OHLCV. Use observations.');
     request={method:'GET',url:ORIGIN+(op==='observations'?'/gateway/financial/history?id='+encodeURIComponent(coin)+'&limit='+count:'/gateway/financial/catalog')};
-    normalization='BLS original official observations; value and period are not OHLCV. Keep missing and preliminary status, units, and capturedAt. Historical observation months do not establish release availability.';
+    normalization=financialSymbol(coin).source+' original official observations; value and period are not OHLCV. Keep missing and preliminary status, units, and capturedAt. Historical observation periods do not establish release availability.';
    }else if(isFinancial(coin)){
     if(op==='candles'&&period!=='1d')return failure('unsupported_financial_period','The gateway returns native daily observations only.');
     request={method:'GET',url:ORIGIN+(op==='candles'?'/gateway/financial/history?id='+encodeURIComponent(coin)+'&limit='+count:'/gateway/financial/catalog')};

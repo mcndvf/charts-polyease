@@ -55,3 +55,19 @@ test('backend alert store observes a new financial threshold match once; stale i
   clock+=M;stale=true;await poller.poll();assert.equal(store.list(1).events.length,1);assert.equal(store.list(1).rules[0].health[0].state,'degraded')
  }finally{poller.close();db.close()}
 })
+
+test('direct financial alert needs no exchange universe or market loader, rejects incompatible rules',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(1)')
+ const store=attachV3Alerts(db);let clock=T,value=19,calls=0
+ assert.throws(()=>store.add(1,{rule:{evaluationMode:'confirmed',expression:{op:'gt',left:{kind:'close',period:'1d'},right:{kind:'constant',value:20}}},coins:['CBOE:VIX']},clock),/financial_subject/)
+ const added=store.add(1,{rule,coins:['CBOE:VIX']},clock);store.setEnabled(1,added.id,true,clock)
+ const read=createFinancialReferenceReader({ttl:1,now:()=>clock,fetcher:async()=>{calls++;return new Response(JSON.stringify({symbols:[entry(value,clock)]}))}})
+ let exchangeCalls=0
+ const poller=startV3Poll(store,{now:()=>clock,interval:1000000,financialReader:read,loadUniverse:async()=>{exchangeCalls++;throw Error('offline exchange')},loader:async()=>{exchangeCalls++;throw Error('no exchange loader')}})
+ try{
+  for(let i=0;i<20&&!calls;i++)await new Promise(r=>setTimeout(r,5))
+  await new Promise(r=>setTimeout(r,10));assert.equal(store.list(1).events.length,0)
+  clock+=M;value=22;await poller.poll();const events=store.list(1).events;assert.equal(events.length,1);assert.equal(events[0].coin,'CBOE:VIX')
+  clock+=M;await poller.poll();assert.equal(store.list(1).events.length,1);assert.equal(exchangeCalls,0)
+ }finally{poller.close();db.close()}
+})

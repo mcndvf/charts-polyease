@@ -128,3 +128,11 @@ test('US CPI requests use the unadjusted BLS index and actual capture time',asyn
  assert.equal(result.execution,'passed',result.error);assert.deepEqual(result.plots[0].points.map(p=>p.value),[null,315.493,315.493]);
  assert.throws(()=>validateEconomicTimeline({...payload,series:{...payload.series,id:'BLS:CUSR0000SA0'}},'US:CPI',start+4*DAY));
 });
+
+test('daily scalar Treasury and ECB charts use original observations, not synthesized candles',()=>{
+ for(const id of ['UST:US10Y','ECB:EURUSD']){
+  const value=id.startsWith('UST:')?5.06:1.0856;
+  const payload={series:{id,kind:'scalar',frequency:'D'},capturedAt:now-1,rows:[{period:'2026-11-30',value},{period:'2026-12-01',value:null,status:'missing'}]};
+  const rows=financialRows(id,'1d',payload,{now});assert.equal(rows[0].close,value);assert.equal(rows[1].close,null);assert.equal(rows[0].closeTime,Date.UTC(2026,11,1)-1);assert.equal(rows[0].volume,null);assert.ok(!Object.hasOwn(rows[0],'open'));assert.equal(market(id).tradable,false);assert.equal(isPerpTradeCoin(id),false);
+ }
+});

@@ -1,7 +1,7 @@
 import {financialSymbol,isFinancial} from '../financial-symbols.mjs';
 // Shared read-only financial input. Observed data, not exchange candles.
 // The freshness bound is tied to the provider's registered polling cadence.
-export const financialMaxAge=id=>id==='CBOE:VIX'?12*3600000:48*3600000;
+export const financialMaxAge=id=>financialSymbol(id)?.nativePeriod==='1d'?12*3600000:48*3600000;
 export function financialOperands(expression){
  const out=new Set();
  function visit(n){if(n?.children)n.children.forEach(visit);else for(const x of [n?.left,n?.right,n?.upper])if(x?.kind==='financial'&&isFinancial(x.series))out.add(x.series)}
@@ -12,8 +12,8 @@ export function readFinancialObservation(entry,id,t){
  if(!spec||entry?.id!==id||entry.kind!==spec.kind||entry.tradable!==false||entry.available!==true||!Number.isSafeInteger(entry.capturedAt)||entry.capturedAt>t||t-entry.capturedAt>age||!r)return null;
  const value=spec.kind==='scalar'?r.value:r.close;
  if(!Number.isFinite(value)||value<0||r.status!==undefined&&r.status!=='preliminary')return null;
- const date=spec.kind==='scalar'?/^\d{4}-(0[1-9]|1[0-2])$/:/^\d{4}-\d{2}-\d{2}$/;
- if(!date.test(r.period)||r.period>new Date(entry.capturedAt).toISOString().slice(0,spec.kind==='scalar'?7:10))return null;
+ const date=spec.nativePeriod==='1M'?/^\d{4}-(0[1-9]|1[0-2])$/:/^\d{4}-\d{2}-\d{2}$/;
+ if(!date.test(r.period)||r.period>new Date(entry.capturedAt).toISOString().slice(0,spec.nativePeriod==='1M'?7:10))return null;
  return {series:id,value,period:r.period,availableAt:entry.capturedAt,source:spec.source,unit:spec.unit,status:r.status??null};
 }
 export function createFinancialReferenceReader({fetcher=fetch,now=Date.now,url='/gateway/financial/catalog',ttl=300000}={}){

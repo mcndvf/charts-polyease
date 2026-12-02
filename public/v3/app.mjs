@@ -1,3 +1,4 @@
+import {isFinancial} from '../financial-symbols.mjs';
 import {askModal} from '../modal-policy.mjs'
 import {readMigrationAlert,alertCoins} from '../migrate/alerts.mjs'
 import {mountStandaloneIdle,pageSleeping} from '../idle-session.mjs'
@@ -345,6 +346,14 @@ if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&(/^[A-
  $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('ruleTemplate').value='price';$('ruleTemplate').onchange();if(Number.isFinite(contextPrice)&&contextPrice>0)$('applyRuleTemplate').click();
 }
 
+if(isFinancial(contextMarket)&&mobileContext.get('template')==='financial'){
+ const expression={op:'gte',left:{kind:'financial',series:contextMarket},right:constant(Number.isFinite(contextPrice)&&contextPrice>0?contextPrice:0)};
+ $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;
+ $('customEnabled').checked=true;$('customRule').value=JSON.stringify(expression,null,2);loadVisual(expression);
+ $('customTitle').closest('details').open=true;$('ruleTemplate').value='custom';$('ruleTemplate').onchange();
+ $('provisionalMode').checked=false;$('provisionalNotice').hidden=true;loadPolicy({mode:'edge'});
+ $('monitorStatus').textContent=trMobile('金融观察值提醒草稿，修改阈值后保存并启用。','Financial observation alert draft. Set your threshold, then save and enable.','金融觀察值提醒草稿，修改閾值後儲存並啟用。');
+}
 templateCopy();
 if(matchMedia('(max-width:760px)').matches){
  for(const id of ['researchTitle','heatTitle']){

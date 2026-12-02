@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createFinancialSeries,standardAdapters,parseBlsSeries,parseCboeVix,resolveSeries} from '../services/data/financial-series.mjs';
+import {createFinancialSeries,standardAdapters as allAdapters,parseTreasuryYields,parseBlsSeries,parseCboeVix,resolveSeries} from '../services/data/financial-series.mjs';
+const standardAdapters=options=>allAdapters(options).filter(j=>j.sourceId!=='us-treasury-yields');
 const HOUR=3600000,DAY=24*HOUR;
 const base=Date.UTC(2026,11,1,20);
 const blsIds=['CUSR0000SA0','LNS14000000','CES0000000001','CUUR0000SA0'];
@@ -43,7 +44,7 @@ test('one shared adapter request per provider, due checks, aliases and CBOE VIX 
   assert.equal(s.history('FRED:UNRATE',{asOf:base-1}),null);
   assert.equal(s.publicHistory('CBOE:VIX').rows.at(-1).close,22);
   assert.equal(s.publicHistory('FRED:UNRATE').rows.at(-1).value,4.1);
-  assert.throws(()=>s.publicHistory('ECB:EURUSD'),/public entitlement pending/);
+  assert.equal(s.publicHistory('ECB:EURUSD').rows.at(-1).value,1.08);
   assert.equal(s.status()[2].enabled,true);
   now+=HOUR;
   assert.deepEqual((await s.poll()).map(x=>x.status),['not_due','not_due','not_due']);
@@ -111,7 +112,7 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
   }
   assert.equal(res.status,200);
   const data=await res.json();assert.equal(data.rows.at(-1).close,22);
-  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,5);
+  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,9);
   assert.deepEqual(await (await fetch(root+'catalog?utm_source=chatgpt.com')).json(),catalog);
   assert.equal((await fetch(root+'catalog?unknown=1')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&utm_source=chatgpt.com')).status,200);
@@ -121,7 +122,7 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
 
   const vix=catalog.symbols.find(x=>x.id==='CBOE:VIX');assert.equal(vix.tradable,false);assert.equal(vix.assetType,'index');
   assert.equal((await fetch(root+'history?id=FRED%3AUNRATE')).status,200);
-  assert.equal((await fetch(root+'history?id=ECB%3AEURUSD')).status,404);
+  assert.equal((await fetch(root+'history?id=ECB%3AEURUSD')).status,200);
   const timeline=await (await fetch(root+'timeline?id=FRED%3AUNRATE')).json();assert.equal(timeline.points.length,1);
   const nfp=await (await fetch(root+'timeline?id=FRED%3APAYEMS&transform=monthly_change_persons')).json();assert.equal(nfp.unit,'persons');
   const cpi=await (await fetch(root+'timeline?id=ECONOMICS%3AUSCPI')).json();assert.equal(cpi.series.id,'BLS:CUUR0000SA0');assert.equal(cpi.points[0].value,303);assert.equal(nfp.points[0].value,1000);
@@ -148,4 +149,18 @@ test('a newly registered BLS series is fetched once on startup despite a recent 
   assert.equal(s.latest('BLS:CUUR0000SA0').rows.value,303);assert.equal(calls.length,4);
   await s.poll();assert.equal(calls.length,4);
  }finally{await s.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('Treasury provider reads both annual archives in one shared scheduled job, with original yields and nulls',async()=>{
+ const csv=y=>'Date,2 Yr,10 Yr,30 Yr\n11/30/'+y+',4.74,4.93,5.31\n12/01/'+y+',4.84,5.06,5.41\n';
+ const calls=[],now=()=>base, jobs=allAdapters({now,fetcher:async url=>{calls.push(url);return new Response(csv(Number(url.match(/-(\d{4})\.csv$/)[1])))}}).filter(j=>j.sourceId==='us-treasury-yields');
+ const service=createFinancialSeries({now,jobs});
+ try{
+  assert.deepEqual((await service.poll()).map(r=>r.status),['updated']);
+  assert.equal(calls.length,2);assert.equal(service.publicHistory('UST:US10Y').rows.length,4);assert.equal(service.latest('UST:US10Y').rows.value,5.06);
+  assert.equal(service.publicTimeline('UST:US02Y').source,'U.S. Treasury');
+  await service.poll();assert.equal(calls.length,2);
+  assert.equal(parseTreasuryYields('Date,2 Yr,10 Yr,30 Yr\n12/01/2026,4.84,N/A,5.41\n',2026)['UST:US10Y'][0].value,null);
+  assert.throws(()=>parseTreasuryYields('Date,2 Yr,10 Yr\n12/01/2026,4.84,5.06\n',2026));
+ }finally{await service.close()}
 });

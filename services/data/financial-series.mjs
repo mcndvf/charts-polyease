@@ -5,7 +5,10 @@ import {checkEntitlement} from '../../public/data/registry.mjs';
 import {endpoint, observations, parseCSV} from '../../public/macro/data.mjs';
 
 const HOUR=3600000, DAY=24*HOUR, MAX=4*1024*1024;
+const TREASURY_COLUMNS=Object.freeze({'UST:US02Y':'2 Yr','UST:US10Y':'10 Yr','UST:US30Y':'30 Yr'});
+const TREASURY_BASE='https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/';
 const specs=[
+ ...Object.keys(TREASURY_COLUMNS).map(id=>[id,'us-treasury-yields','D','scalar','percent',[]]),
  ['ECB:EURUSD','ecb-reference-fx','D','scalar','USD/EUR',['ECB:EXR.D.USD.EUR.SP00.A']],
  ['BLS:CUUR0000SA0','bls-public-series','M','scalar','index 1982-84=100',['ECONOMICS:USCPI']],
  ['BLS:CUSR0000SA0','bls-public-series','M','scalar','index 1982-84=100',['FRED:CPIAUCSL']],
@@ -50,6 +53,22 @@ export function parseCboeVix(raw){
  });
  return normalize(resolveSeries('CBOE:VIX'),rows);
 }
+export function parseTreasuryYields(raw,year){
+ const data=Object.fromEntries(Object.keys(TREASURY_COLUMNS).map(id=>[id,[]]));
+ for(const row of parseCSV(raw)){
+  const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(row.Date??'');
+  if(!m||Number(m[3])!==year)throw Error('invalid Treasury date');
+  const period=m[3]+'-'+m[1]+'-'+m[2];
+  for(const [id,column] of Object.entries(TREASURY_COLUMNS)){
+   const v=row[column];
+   if(typeof v!=='string')throw Error('missing Treasury column');
+   if(v===''||v==='N/A')data[id].push({period,value:null,status:'missing'});
+   else if(!/^\d+(?:\.\d+)?$/.test(v)||Number(v)>100)throw Error('invalid Treasury rate');
+   else data[id].push({period,value:Number(v)});
+  }
+ }
+ return Object.fromEntries(Object.entries(data).map(([id,rows])=>[id,normalize(resolveSeries(id),rows)]));
+}
 const BLS=['CUSR0000SA0','LNS14000000','CES0000000001','CUUR0000SA0'];
 export function parseBlsSeries(raw){
  if(raw?.status!=='REQUEST_SUCCEEDED'||!Array.isArray(raw.Results?.series)||raw.Results.series.length!==BLS.length)throw Error('invalid BLS response');
@@ -91,6 +110,16 @@ export function standardAdapters({fetcher=fetch,now=Date.now}={}){
   {sourceId:'cboe-volatility',intervalMs:6*HOUR,seriesIds:['CBOE:VIX'],profile:profile(async()=>{
    const raw=await read(fetcher,'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv');
    return {sourceId:'cboe-volatility',visibility:'public',data:{'CBOE:VIX':parseCboeVix(raw)}};
+  })},
+  {sourceId:'us-treasury-yields',intervalMs:6*HOUR,seriesIds:Object.keys(TREASURY_COLUMNS),profile:profile(async()=>{
+   const year=new Date(now()).getUTCFullYear();
+   const data=Object.fromEntries(Object.keys(TREASURY_COLUMNS).map(id=>[id,[]]));
+   for(const y of [year-1,year]){
+    const raw=await read(fetcher,TREASURY_BASE+'par-yield-curve-rates-'+y+'.csv');
+    const batch=parseTreasuryYields(raw,y);
+    for(const id of Object.keys(data))data[id].push(...batch[id]);
+   }
+   return {sourceId:'us-treasury-yields',visibility:'public',data};
   })}
  ];
 }
@@ -168,7 +197,7 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
   const row=readCapture.get(spec.id,asOf);
   if(!row)return null;
   const rows=JSON.parse(row.body).filter(x=>(from==null||x.period>=from)&&(to==null||x.period<=to)).slice(-limit);
-  return {series:spec,capturedAt:row.captured,digest:row.digest,availability:'capture_only',rows};
+  return {series:spec,capturedAt:row.captured,digest:row.digest,availability:'capture_only',...(spec.sourceId==='ecb-reference-fx'?{source:'ECB statistics',originalDataUrl:'https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?format=csvdata&lastNObservations=365',normalization:'Original daily reference values, selected fields; not executable prices'}:spec.sourceId==='us-treasury-yields'?{source:'U.S. Treasury',originalDataUrl:'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve'}:{}),rows};
  }
  function publicHistory(id,options){
   const spec=resolveSeries(id);
@@ -200,7 +229,7 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
    if(!previous||previous.period!==row.period||previous.value!==row.value||previous.status!==(row.status??null))
     points.push({availableAt:c.captured,period:row.period,value:row.value,status:row.status??null});
   }
-  return {series:spec,source:'BLS',availability:'capture_only',...(transform?{transform,unit:'persons'}:{}),points};
+  return {series:spec,source:spec.sourceId==='ecb-reference-fx'?'ECB statistics':spec.sourceId==='us-treasury-yields'?'U.S. Treasury':'BLS',availability:'capture_only',...(transform?{transform,unit:'persons'}:{}),points};
  }
  function publicCatalog(){
   return FINANCIAL_SYMBOLS.filter(s=>entitled(s.sourceId,'serverPublic',[s.id]));

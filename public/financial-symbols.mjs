@@ -1,7 +1,11 @@
 // Read-only reference symbols are distinct from exchange products. Only
 // explicitly enabled public series may enter the workspace catalogue.
-const scalar=(id,ticker,names,unit)=>Object.freeze({id,ticker,names:Object.freeze(names),category:'economic',source:'BLS',unit,nativePeriod:'1M',periods:Object.freeze(['1M']),kind:'scalar',tradable:false,realtime:false});
+const scalar=(id,ticker,names,unit,source='BLS',nativePeriod='1M',category='economic')=>Object.freeze({id,ticker,names:Object.freeze(names),category,source,unit,nativePeriod,periods:Object.freeze([nativePeriod]),kind:'scalar',tradable:false,realtime:false});
 export const FINANCIAL_SYMBOLS=Object.freeze([
+ scalar('UST:US02Y','US02Y',['US Treasury 2-year CMT yield','美国2年期国债收益率','美國2年期國債收益率'],'percent','U.S. Treasury','1d'),
+ scalar('UST:US10Y','US10Y',['US Treasury 10-year CMT yield','美国10年期国债收益率','美國10年期國債收益率'],'percent','U.S. Treasury','1d'),
+ scalar('UST:US30Y','US30Y',['US Treasury 30-year CMT yield','美国30年期国债收益率','美國30年期國債收益率'],'percent','U.S. Treasury','1d'),
+ scalar('ECB:EURUSD','EUR/USD (ECB)',['ECB euro foreign exchange reference rate','欧元美元参考汇率','歐元美元參考匯率'],'USD/EUR','ECB statistics','1d','forex'),
  scalar('BLS:CUUR0000SA0','CPI (NSA)',['US Consumer Price Index, not seasonally adjusted','美国未季调CPI','美國未季調CPI','ECONOMICS:USCPI'],'index 1982-84=100'),
  scalar('BLS:CUSR0000SA0','CPI (SA)',['US Consumer Price Index, seasonally adjusted','美国季调CPI','美國季調CPI','FRED:CPIAUCSL'],'index 1982-84=100'),
  scalar('BLS:LNS14000000','UNRATE',['US Unemployment Rate','美国失业率','美國失業率','FRED:UNRATE','ECONOMICS:USUR'],'percent'),
@@ -45,16 +49,17 @@ function dayRow(r){
 }
 export function financialRows(id,period,payload,{now=Date.now(),limit=5000,before=Infinity}={}){
  const spec=financialSymbol(id);
- if(!financialPeriod(id,period)||payload?.series?.id!==id||payload.series.kind!==spec.kind||payload.series.frequency!==(spec.kind==='scalar'?'M':'D')||!Number.isSafeInteger(payload.capturedAt)||payload.capturedAt>now||!Array.isArray(payload.rows)||payload.rows.length>10000)throw Error('Invalid financial history');
+ if(!financialPeriod(id,period)||payload?.series?.id!==id||payload.series.kind!==spec.kind||payload.series.frequency!==(spec.nativePeriod==='1M'?'M':'D')||!Number.isSafeInteger(payload.capturedAt)||payload.capturedAt>now||!Array.isArray(payload.rows)||payload.rows.length>10000)throw Error('Invalid financial history');
  if(spec.kind==='scalar'){
-  const seen=new Set(),rows=[];
+  const seen=new Set(),rows=[],monthly=spec.nativePeriod==='1M',datePattern=monthly?/^\d{4}-(0[1-9]|1[0-2])$/:/^\d{4}-\d{2}-\d{2}$/;
   for(const r of payload.rows){
-   if(!r||!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.period)||seen.has(r.period)||r.period>new Date(payload.capturedAt).toISOString().slice(0,7)||r.value===null&&r.status!=='missing'||r.value!==null&&(!Number.isFinite(r.value)||r.value<0)||r.status!==undefined&&!['missing','preliminary'].includes(r.status))throw Error('Invalid scalar observation');
+   if(!r||!datePattern.test(r.period)||seen.has(r.period)||r.period>new Date(payload.capturedAt).toISOString().slice(0,monthly?7:10)||r.value===null&&r.status!=='missing'||r.value!==null&&(!Number.isFinite(r.value)||r.value<0)||r.status!==undefined&&!['missing','preliminary'].includes(r.status))throw Error('Invalid scalar observation');
    seen.add(r.period);
-   const timestamp=Date.parse(r.period+'-01T00:00:00Z');
+   const timestamp=Date.parse(r.period+(monthly?'-01':'')+'T00:00:00Z');
+   if(!Number.isSafeInteger(timestamp)||new Date(timestamp).toISOString().slice(0,monthly?7:10)!==r.period)throw Error('Invalid scalar observation date');
    // The chart's line renderer consumes close. Only a scalar value is
    // projected into that field; no OHLC or volume is constructed.
-   if(timestamp<before)rows.push({timestamp,closeTime:referencePeriodEnd(timestamp,'1M')-1,value:r.value,close:r.value,volume:null,scalar:true,status:r.status??null,capturedAt:payload.capturedAt});
+   if(timestamp<before)rows.push({timestamp,closeTime:referencePeriodEnd(timestamp,period)-1,value:r.value,close:r.value,volume:null,scalar:true,status:r.status??null,capturedAt:payload.capturedAt});
   }
   return rows.sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);
  }
