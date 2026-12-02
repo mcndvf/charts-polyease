@@ -130,6 +130,26 @@ const entries = [
     ],
   },
   {
+    id: "bls-public-series", name: "BLS public time series", market: "美国经济数据",
+    coverage: "官方 CPI、就业及失业率原始时间序列",
+    status: "金融时间序列内部适配器",
+    access: "BLS Public Data API v1，无需密钥；批量请求。",
+    rights: { serverInternal: "allowed" },
+    note: "BLS 公开统计为公有领域，来源署名；本框架尚不启用公网分发。",
+    links: [["API", "https://www.bls.gov/developers/"], ["版权说明", "https://www.bls.gov/opub/copyright-information.htm"]],
+    reviewedOn: "2026-12-01",
+  },
+  {
+    id: "cboe-volatility", name: "Cboe volatility indices", market: "波动率指数",
+    coverage: "VIX 等官方历史数据",
+    status: "VIX 日线 · 已确认可使用",
+    access: "官方历史 CSV 可下载；实时数据为独立行情服务。",
+    rights: {},
+    note: "按项目所有者确认，仅开放 CBOE:VIX 官方历史日线；不扩展至其他指数或实时行情。",
+    links: [["历史数据", "https://www.cboe.com/tradable-products/vix/vix-historical-data"], ["指数行情", "https://www.cboe.com/data/global-indices-feed"]],
+    reviewedOn: "2026-12-01",
+  },
+  {
     id: "dukascopy", name: "Dukascopy", market: "外汇及部分商品与金融工具",
     coverage: "Historical Data Export 历史买卖报价与成交量",
     status: "候选 · 手动导出",
@@ -146,7 +166,7 @@ const entries = [
 
 export const SOURCES = Object.freeze(entries.map(entry => Object.freeze({
   ...entry,
-  reviewedOn: REVIEWED_ON,
+  reviewedOn: entry.reviewedOn ?? REVIEWED_ON,
   rights: Object.freeze(Object.fromEntries(Object.keys(PURPOSES).map(purpose => [
     purpose, entry.rights[purpose] ?? "unknown",
   ]))),
@@ -161,6 +181,10 @@ export function getSource(sourceId) {
 
 // Documents conditional uses without treating their conditions as fulfilled.
 export function checkEntitlement(sourceId, purpose, scope) {
+  if(sourceId === 'cboe-volatility' && ['serverInternal','serverPublic'].includes(purpose) &&
+      scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
+      scope.params.id === 'CBOE:VIX') return {status:'allowed',allowed:true};
+
   // Only the reviewed ECB-published EXR daily reference CSV, unmodified with attribution.
   if (sourceId === 'ecb-reference-fx' && purpose === 'serverPublic' &&
       scope?.operation === 'referenceRatesCsv' && Object.keys(scope.params ?? {}).length === 1 &&
