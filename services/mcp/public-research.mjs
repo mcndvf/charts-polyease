@@ -137,7 +137,7 @@ async function callTool(name,a={},now=Date.now()){
    const keys=name==='open_chart'?['coin','period']:['coin'];
    if(!exact(a,keys)||!allowedCoin(a.coin)||name==='open_chart'&&!DEEPLINK_PERIODS.includes(a.period))return failure('invalid_market','Supply a valid exchange routing identity and supported period.');
    const coin=allowedCoin(a.coin);
-   if(isFinancial(coin)&&name==='open_chart'&&!financialPeriod(coin,a.period))return failure('unsupported_financial_period','VIX chart supports daily and weekly only.');
+   if(isFinancial(coin)&&name==='open_chart'&&!financialPeriod(coin,a.period))return failure('unsupported_financial_period','VIX chart supports daily, weekly and calendar monthly periods.');
    const e=routingSnapshot.get(coin);
    result={market:market(coin),availability:isFinancial(coin)?'registered read-only daily index; not a tradable contract or live quote':'checked by website; not exchange-verified',url:chartLink(coin,a.period??'1h'),...(name==='get_market_info'?{catalog:e?{ticker:e.ticker,pair:e.pair??null,category:e.category,names:e.names,catalogDate:e.catalogDate,source:e.catalogSource}:null}:{})};
   }

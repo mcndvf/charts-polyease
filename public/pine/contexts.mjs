@@ -1,4 +1,4 @@
-import {isFinancial} from '../financial-symbols.mjs'
+import {isFinancial,referenceFrameInterval} from '../financial-symbols.mjs'
 import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,foldStaticMinuteSelectors} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
@@ -96,16 +96,16 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false,histo
    const symbolNode=resin?normalizeFiniteSelector(n.arguments[0]):n.arguments[0],frameNode=resin?normalizeFiniteSelector(n.arguments[1]):n.arguments[1]
    const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
-    const resolved=symbol??market(baseCoin).id,derived=Object.hasOwn(derivedFrames,frame)&&resin&&historicalLookahead,period=derived?derivedFrames[frame]:frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=derived?Number(frame)*60000:intervals[period]
-    if(isFinancial(coin)&&(period!=='1d'||target<baseInterval||resin))throw Error('Financial Pine currently supports standard daily indicator contexts only')
+    const resolved=symbol??market(baseCoin).id,derived=Object.hasOwn(derivedFrames,frame)&&resin&&historicalLookahead,period=derived?derivedFrames[frame]:isFinancial(resolved)&&['M','1M'].includes(frame)?'1M':frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=derived?Number(frame)*60000:isFinancial(coin)?referenceFrameInterval(frame):intervals[period]
+    if(isFinancial(coin)&&(!target||resin||member(n.callee)==='request.security_lower_tf'))throw Error('Financial Pine supports standard indicator contexts only')
     if(derived&&(coin!==baseCoin||parent||frame==='720'&&(baseInterval>target||member(n.callee)!=='request.security')))throw Error('Unsupported derived period context')
     if(confirmedLookahead&&!(historicalLookahead?target>=baseInterval:target>baseInterval))throw Error('lookahead_on requires a strictly higher timeframe')
     // A supported synthetic chart period is already supplied by pineDataset.
     // It needs no native feed. Other markets still require a real native feed.
     if(resin&&coin===baseCoin&&frame==='30'&&baseInterval===1800000&&member(n.callee)==='request.security')continue
-    if((!resin&&(frame==='W'||frame==='1W'))||!period||!coin||Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval&&!(resin&&historicalLookahead&&coin===baseCoin&&target===baseInterval&&!parent))throw Error('Pine context unavailable: '+resolved+' '+frame)
+    if((!resin&&!isFinancial(coin)&&(frame==='W'||frame==='1W'))||!period||!coin||!isFinancial(coin)&&Math.max(target,baseInterval)%Math.min(target,baseInterval)||member(n.callee)==='request.security_lower_tf'&&target>=baseInterval&&!(resin&&historicalLookahead&&coin===baseCoin&&target===baseInterval&&!parent))throw Error('Pine context unavailable: '+resolved+' '+frame)
     const identity=resin&&coin===baseCoin?market(baseCoin).id:resolved
-    if(identity===market(baseCoin).id&&(resin?target===baseInterval||derived&&baseInterval===intervals[period]:target>=baseInterval))continue
+    if(identity===market(baseCoin).id&&(isFinancial(coin)?target===baseInterval:resin?target===baseInterval||derived&&baseInterval===intervals[period]:target>=baseInterval))continue
     const key=JSON.stringify([identity,period])
     specs.set(key,{symbol:identity,coin,period,interval:derived?intervals[period]:target})
     if(specs.size>4)throw Error('Pine context limit: four external datasets')

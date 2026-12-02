@@ -185,7 +185,7 @@ export function visibleTimes(chart, interval) {
   const rows = chart.getDataList()
   const { from, to } = chart.getVisibleRange()
   if (from >= to || !rows[from] || !rows[to - 1]) return null
-  return { start: rows[from].timestamp, end: chart.observed?(rows[to-1].endTime??rows[to-1].end??rows[to-1].timestamp)+1:rows[to - 1].timestamp + interval }
+  return { start: rows[from].timestamp, end: chart.observed?(rows[to-1].endTime??rows[to-1].end??rows[to-1].timestamp)+1:Number.isFinite(rows[to-1].closeTime)?rows[to-1].closeTime+1:rows[to - 1].timestamp + interval }
 }
 
 export function alignTimeRange(chart, interval, { start, end }) {

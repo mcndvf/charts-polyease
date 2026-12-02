@@ -1,3 +1,4 @@
+import {referencePeriodFromInterval,referencePeriodStart,referencePeriodEnd,referenceFrameInterval} from '../financial-symbols.mjs'
 import {WORKSPACE_HISTORY_ROWS} from './runtime-limits.mjs'
 // Independent, bounded numeric indicator interpreter. The MIT dependency is
 // used for AST parsing only. No generated JS, eval, PineTS or network access.
@@ -132,19 +133,20 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
  // Explicit offline external datasets only. Map the last fully available
  // context bar to the base bar's closing timestamp; never fetch data.
  function externalSeries(symbol,target,expression){
-  if(!Number.isSafeInteger(interval)||interval<=0||target<interval||target%interval||candles.some(r=>r.openTime%interval))fail('Unsupported external timeframe alignment')
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
   if(matches.length!==1)fail('External market context not supplied')
-  const rows=matches[0].candles,reference=matches[0].reference===true&&symbol==='CBOE:VIX'&&target===86400000
-  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&(reference?r.openTime<=rows[i-1].openTime:r.openTime!==rows[i-1].openTime+target)||(reference?fields.filter(f=>f!=='volume'):fields).some(f=>!finite(r[f]))))fail('Invalid external market context')
+  const rows=matches[0].candles,period=referencePeriodFromInterval(target),reference=matches[0].reference===true&&symbol==='CBOE:VIX'&&!!period
+  if(!Number.isSafeInteger(interval)||interval<=0||!reference&&(target<interval||target%interval||candles.some(r=>r.openTime%interval)))fail('Unsupported external timeframe alignment')
+  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||(reference?referencePeriodStart(r.openTime,period)!==r.openTime:r.openTime%target)||i&&(reference?r.openTime<=rows[i-1].openTime:r.openTime!==rows[i-1].openTime+target)||(reference?fields.filter(f=>f!=='volume'):fields).some(f=>!finite(r[f]))))fail('Invalid external market context')
   const code=higherExpression(expression),key='external:'+JSON.stringify([symbol,target,code])
   if(higher.has(key))return higher.get(key)
-  const elapsed=rows.filter(r=>r.openTime+target<=now)
+  const endOf=r=>reference?referencePeriodEnd(r.openTime,period):r.openTime+target
+  const elapsed=rows.filter(r=>endOf(r)<=now)
   const values=elapsed.length?evaluateMitIndicator('//@version='+version[1]+'\nindicator("External context")\nplot('+code+')',elapsed,{interval:target,now}).plots[0].points.map(p=>p.value===null?NaN:p.value):[]
   let j=-1
   const out=candles.map(r=>{
-   const end=Math.min(now,r.openTime+interval)
-   while(j+1<elapsed.length&&elapsed[j+1].openTime+target<=end)j++
+   const end=Math.min(now,r.endExclusive??r.openTime+interval)
+   while(j+1<elapsed.length&&endOf(elapsed[j+1])<=end)j++
    if(j<0||!reference&&end>=elapsed[j].openTime+2*target)return NaN
    return values[j]
   })
@@ -274,12 +276,13 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
    if(!stateful||scope!==vars||args.length!==3)fail('Only explicit offline numeric contexts with default lookahead_off are supported')
    const symbols=contextSelector(args[0],'symbol'),timeframes=contextSelector(args[1],'timeframe'),series=new Map()
    return symbols.map((symbol,i)=>{
-    const frame=timeframes[i];if(!Object.hasOwn(frames,frame))fail('Unsupported context timeframe')
+    const frame=timeframes[i];const refSymbol=symbol??baseSymbol;if(!Object.hasOwn(frames,frame)&&!(refSymbol==='CBOE:VIX'&&referenceFrameInterval(frame)))fail('Unsupported context timeframe')
     const key=JSON.stringify([symbol,frame])
     if(!series.has(key)){
      if(series.size>=4)fail('Context selector exceeds four contexts')
-     const target=frames[frame]
-     series.set(key,target<interval?lowerSeries(symbol??baseSymbol,target,args[2]).map(a=>a.length?a.at(-1):NaN):symbol===null||symbol===baseSymbol?(target===interval?(higherExpression(args[2]),child(args[2])):higherSeries(target,args[2])):externalSeries(symbol,target,args[2]))
+     const target=refSymbol==='CBOE:VIX'?referenceFrameInterval(frame):frames[frame]
+     if(refSymbol==='CBOE:VIX'&&target!==interval||refSymbol==='CBOE:VIX'&&refSymbol!==baseSymbol)series.set(key,externalSeries(refSymbol,target,args[2]))
+     else series.set(key,target<interval?lowerSeries(symbol??baseSymbol,target,args[2]).map(a=>a.length?a.at(-1):NaN):symbol===null||symbol===baseSymbol?(target===interval?(higherExpression(args[2]),child(args[2])):higherSeries(target,args[2])):externalSeries(symbol,target,args[2]))
     }
     return series.get(key)[i]
    })

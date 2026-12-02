@@ -1,4 +1,4 @@
-import {isFinancial} from './financial-symbols.mjs'
+import {isFinancial,financialPeriod} from './financial-symbols.mjs'
 import {LAYOUT_COUNTS,validGeometry,validGroupSettings} from './multilayout.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {validDrawingParameters} from './drawing-catalog.mjs'
@@ -72,7 +72,7 @@ export const validFrozenDrawingList=value=>drawingList(value);
 
 function paneSchema(pane) {
   if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','comparisonView','customMinutes','pine']) ||
-      (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !Object.hasOwn(intervals, pane.period) ||
+      (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !(isFinancial(pane.coin)?financialPeriod(pane.coin,pane.period):Object.hasOwn(intervals,pane.period)) ||
       !validIndicatorTemplate(pane.indicators)) return false
 
   if(Object.hasOwn(pane,'pine')&&(!list(pane.pine,8,validPineSetting)||new Set(pane.pine.map(x=>x.name)).size!==pane.pine.length))return false

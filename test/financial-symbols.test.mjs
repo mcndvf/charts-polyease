@@ -48,3 +48,20 @@ test('VIX data-dependent compatibility probe defers to standard workspace execut
  const result=await probePineCompatibility('//@version=6\nindicator("VIX")\nplot(request.security("CBOE:VIX", "D", close))',{run:async()=>{calls++;return {execution:'not run',error:'External market context not supplied'}}});
  assert.equal(result.recommended,'indicator');assert.equal(result.requiresActualContext,true);assert.equal(calls,1);
 });
+test('calendar monthly data and Pine align to actual UTC month end, not a fixed 30/31-day offset',async()=>{
+ const {REFERENCE_MONTH,referencePeriodEnd}=await import('../public/financial-symbols.mjs');
+ const sample={...data,rows:[row('2026-09-29',15),row('2026-09-30',16),row('2026-10-01',20),row('2026-10-30',21),row('2026-11-02',25),row('2026-11-30',24),row('2026-12-01',20)]};
+ const months=financialRows('CBOE:VIX','1M',sample,{now});assert.equal(months.length,3);assert.deepEqual(months.map(r=>r.close),[16,21,24]);
+ assert.equal(months[0].closeTime,Date.UTC(2026,9,1)-1);assert.equal(months[1].closeTime,Date.UTC(2026,10,1)-1);assert.equal(months[2].closeTime,Date.UTC(2026,11,1)-1);
+ assert.equal(referencePeriodEnd(Date.UTC(2024,1,1),'1M'),Date.UTC(2024,2,1));
+ const src='//@version=6\nindicator("VIX monthly")\nplot(request.security("CBOE:VIX", "M", close))';
+ const base=Array.from({length:4},(_,i)=>({timestamp:Date.UTC(2026,10,29+i),open:100,high:101,low:99,close:100,volume:1000}));
+ const specs=pineContextSpecs(src,new Set(['BTC','CBOE:VIX']),'BTC',DAY);
+ assert.equal(specs[0].period,'1M');assert.equal(specs[0].interval,REFERENCE_MONTH);
+ const dataset=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now,contexts:[{...specs[0],rows:months}]}).dataset;
+ const result=await runMitIndicator({source:src,dataset,mode:'indicator'});
+ assert.equal(result.execution,'passed',result.error);assert.deepEqual(result.plots[0].points.map(p=>p.value),[21,24,24,24]);
+ const native=pineDataset(months,{symbol:'CBOE:VIX',interval:REFERENCE_MONTH,now}).dataset;
+ const standalone=await runMitIndicator({source:'//@version=6\nindicator("VIX")\nplot(ta.sma(close, 2))',dataset:native,mode:'indicator'});
+ assert.equal(standalone.execution,'passed',standalone.error);assert.deepEqual(standalone.plots[0].points.map(p=>p.value),[null,18.5,22.5]);
+});

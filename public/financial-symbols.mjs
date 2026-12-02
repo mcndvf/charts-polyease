@@ -1,7 +1,7 @@
 // Read-only reference symbols are distinct from exchange products. Only
 // explicitly enabled public series may enter the workspace catalogue.
 export const FINANCIAL_SYMBOLS=Object.freeze([
- Object.freeze({id:'CBOE:VIX',ticker:'VIX',names:Object.freeze(['CBOE Volatility Index','恐慌指数','恐慌指數']),category:'index',source:'CBOE',unit:'index points',nativePeriod:'1d',periods:Object.freeze(['1d','1w']),tradable:false,realtime:false}),
+ Object.freeze({id:'CBOE:VIX',ticker:'VIX',names:Object.freeze(['CBOE Volatility Index','恐慌指数','恐慌指數']),category:'index',source:'CBOE',unit:'index points',nativePeriod:'1d',periods:Object.freeze(['1d','1w','1M']),tradable:false,realtime:false}),
 ]);
 const symbols=new Map(FINANCIAL_SYMBOLS.map(s=>[s.id,s]));
 export const financialSymbol=id=>symbols.get(id)??null;
@@ -13,6 +13,22 @@ export function describeFinancial(id,latest=null,previous=null,capturedAt=null){
  return {coin:id,dex:'',source:'financial',ticker:s.ticker,pair:s.ticker,names:[...s.names],category:s.category,tradable:false,realtime:false,volume:null,funding:null,openInterest:null,mark:null,referencePrice:latest?.close??null,change24h:Number.isFinite(latest?.close)&&previous?.close>0?(latest.close/previous.close-1)*100:null,statsAt:capturedAt,observationDate:latest?.period??null};
 }
 const DAY=86400000,WEEK=7*DAY,MONDAY=4*DAY;
+// The monthly duration is only a period identity / display hint. Calculations
+// and comparisons use the exact calendar bounds, never a 30-day month.
+export const REFERENCE_MONTH=31*DAY;
+export function referencePeriodStart(timestamp,period){
+ if(period==='1d')return Math.floor(timestamp/DAY)*DAY;
+ if(period==='1w')return Math.floor((timestamp-MONDAY)/WEEK)*WEEK+MONDAY;
+ if(period==='1M'){const d=new Date(timestamp);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)}
+ throw Error('Unsupported financial period');
+}
+export function referencePeriodEnd(timestamp,period){
+ const start=referencePeriodStart(timestamp,period);
+ if(period==='1M'){const d=new Date(start);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)}
+ return start+(period==='1w'?WEEK:DAY);
+}
+export const referencePeriodFromInterval=interval=>interval===DAY?'1d':interval===WEEK?'1w':interval===REFERENCE_MONTH?'1M':null;
+export const referenceFrameInterval=frame=>({D:DAY,'1D':DAY,W:WEEK,'1W':WEEK,M:REFERENCE_MONTH,'1M':REFERENCE_MONTH})[frame];
 const midnight=p=>typeof p==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p)?Date.parse(p+'T00:00:00Z'):NaN;
 function dayRow(r){
  const timestamp=midnight(r?.period),{open,high,low,close}=r??{};
@@ -22,24 +38,24 @@ function dayRow(r){
 }
 export function financialRows(id,period,payload,{now=Date.now(),limit=5000,before=Infinity}={}){
  if(!financialPeriod(id,period)||payload?.series?.id!==id||payload.series.kind!=='ohlc'||payload.series.frequency!=='D'||!Number.isSafeInteger(payload.capturedAt)||payload.capturedAt>now||!Array.isArray(payload.rows)||payload.rows.length>10000)throw Error('Invalid financial history');
- const dates=new Set(),days=[],badWeeks=new Set();
+ const dates=new Set(),days=[],badPeriods=new Set();
  for(const r of payload.rows){
   const t=midnight(r?.period);
   if(!Number.isSafeInteger(t)||dates.has(t))throw Error('Invalid financial observation date');
   dates.add(t);
   const row=dayRow(r);
-  if(!row){if(r.status!=='invalid_ohlc')throw Error('Invalid financial observation');badWeeks.add(Math.floor((t-MONDAY)/WEEK)*WEEK+MONDAY);continue}
+  if(!row){if(r.status!=='invalid_ohlc')throw Error('Invalid financial observation');badPeriods.add(referencePeriodStart(t,period));continue}
   if(row.closeTime<now)days.push(row);
  }
  days.sort((a,b)=>a.timestamp-b.timestamp);
  if(period==='1d')return days.filter(r=>r.timestamp<before).slice(-limit);
  const groups=new Map();
  for(const row of days){
-  const t=Math.floor((row.timestamp-MONDAY)/WEEK)*WEEK+MONDAY;
-  if(t+WEEK>now||t>=before||badWeeks.has(t))continue;
+  const t=referencePeriodStart(row.timestamp,period);
+  if(referencePeriodEnd(t,period)>now||t>=before||badPeriods.has(t))continue;
   const group=groups.get(t)??[];group.push(row);groups.set(t,group);
  }
- return [...groups].map(([timestamp,g])=>({timestamp,closeTime:timestamp+WEEK-1,open:g[0].open,high:Math.max(...g.map(r=>r.high)),low:Math.min(...g.map(r=>r.low)),close:g.at(-1).close,volume:null})).slice(-limit);
+ return [...groups].map(([timestamp,g])=>({timestamp,closeTime:referencePeriodEnd(timestamp,period)-1,open:g[0].open,high:Math.max(...g.map(r=>r.high)),low:Math.min(...g.map(r=>r.low)),close:g.at(-1).close,volume:null})).slice(-limit);
 }
 export function createFinancialClient({fetcher=fetch,now=Date.now,ttl=300000}={}){
  let cached=null,pending=null;

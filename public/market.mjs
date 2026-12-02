@@ -146,7 +146,7 @@ export function lowerBound(rows, timestamp) {
 export function containingIndex(rows, timestamp, interval) {
   const next = lowerBound(rows, timestamp)
   if (rows[next]?.timestamp === timestamp) return next
-  return next > 0 && timestamp < rows[next - 1].timestamp + interval ? next - 1 : -1
+  return next > 0 && timestamp < (Number.isFinite(rows[next - 1].closeTime)?rows[next - 1].closeTime+1:rows[next - 1].timestamp + interval) ? next - 1 : -1
 }
 
 export function mergeHistory(rows, live) {

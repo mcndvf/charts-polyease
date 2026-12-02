@@ -1,4 +1,4 @@
-import {isFinancial} from './financial-symbols.mjs'
+import {isFinancial,referencePeriodFromInterval,referencePeriodEnd,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {historyDepths} from './history-archive.mjs'
 import {WORKSPACE_HISTORY_BYTES} from './pine/runtime-limits.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
@@ -15,11 +15,12 @@ export function validPineSetting(s){
  (s.historyDepth===undefined||historyDepths.includes(s.historyDepth)&&(!['resin-live','resin-tick'].includes(s.mode)||s.historyDepth<=2000))&&
  (s.tickSize===undefined||Number.isFinite(s.tickSize)&&s.tickSize>=1e-8&&s.tickSize<=1e6)
 }
-const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W'}
+const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W',[REFERENCE_MONTH]:'1M'}
 export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],libraries=[],historyDepth=2000}){
  const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
- const reference=isFinancial(symbol);if(reference&&interval!==86400000)throw Error('Financial Pine currently supports native daily data only');
- const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-historyDepth)
+ const reference=isFinancial(symbol),referencePeriod=reference?referencePeriodFromInterval(interval):null;if(reference&&!referencePeriod||!reference&&interval===REFERENCE_MONTH)throw Error('Unsupported financial Pine timeframe');
+ const end=r=>reference?referencePeriodEnd(r.timestamp,referencePeriod):r.timestamp+interval;
+ const complete=rows.filter(r=>r.timestamp<=now&&(reference?end(r)<=now&&!r.provisional:includeForming||end(r)<=now&&!r.provisional)).slice(-historyDepth)
  if(!complete.length)throw Error(uiText('尚无已结束蜡烛'))
  // Never pass a discontinuous sequence as continuous indicator or strategy input.
  let start=0
@@ -31,7 +32,7 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  // history budget (16 MiB) then applies, as it does for deeper history.
  const bytes=new TextEncoder().encode(dataset).length
  if(bytes>WORKSPACE_HISTORY_BYTES)throw Error('Pine combined dataset exceeds 16 MiB')
- return {dataset,large:historyDepth>2000||bytes>524288,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:suffix.at(-1).timestamp+interval>now||!!suffix.at(-1).provisional}
+ return {dataset,large:historyDepth>2000||bytes>524288,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:end(suffix.at(-1))>now||!!suffix.at(-1).provisional}
 }
 export function alignPinePlots(rows,plots){
  const maps=plots.map(p=>new Map(p.points.filter(x=>Number.isSafeInteger(x.timestamp)&&Number.isFinite(x.value)).map(x=>[x.timestamp,x])))
