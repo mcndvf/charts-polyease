@@ -11,7 +11,7 @@ import {assetText} from './asset-detail-locale.mjs'
 import {sidebarText} from './asset-sidebar-locale.mjs'
 import {inspectPineDependencies,resolveLocalPineLibraries,resolvePineLibraryPacks,saveLocalPineLibrary} from './pine/dependencies.mjs'
 import {pineLiteralSymbols} from './migrate/pine.mjs'
-import {preparePineSource,prepareImportedPine,confirmPineMarkets,verifyPreparedResult,repairUsage} from './pine/import-compat.mjs'
+import {preparePineSource,prepareImportedPine,confirmPineMarkets,verifyPreparedResult,repairUsage,requirePineChartContext} from './pine/import-compat.mjs'
 import {createHistoryClient} from './history-client.mjs'
 import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
@@ -3475,7 +3475,7 @@ $('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
  if(pageSleeping()||!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
- try{await runPanePine(m,pane,setting,false)}catch(e){if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage,surface:'workspace'})});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,e.message);describe(charts.indexOf(m))}}
+ try{await runPanePine(m,pane,setting,false)}catch(e){if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage,surface:'workspace'})});if(charts.includes(m)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,/lookahead_on requires an explicit prior HTF OHLCV field|Observed replay currently supports indicators without external requests only/.test(e.message)?pineErrorHelp(e.message,e.pineExecution,e.pineStage)+' · '+e.message:e.message);describe(charts.indexOf(m))}}
 })
 // Resolve private source packs only for execution. They are not injected into
 // saved/account-synchronized workspace settings.
@@ -3830,7 +3830,7 @@ $('pine-workspace').onclick=()=>{
    if(!['resin-live','resin-tick'].includes(setting.mode))setting.historyDepth=Number(depth.value)
    else {delete setting.historyDepth;const size=marketCatalog.get(pane.coin)?.tickSize;if(setting.tickSize===undefined&&Number.isFinite(size))setting.tickSize=size}
    diagnosticStage='data'
-   if(!current())throw Error('Pine chart context changed')
+   requirePineChartContext(current)
    if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
    const live=['resin-live','resin-tick'].includes(setting.mode)
    const run=action.value==='run'||!!setting.auto
@@ -3839,10 +3839,13 @@ $('pine-workspace').onclick=()=>{
     notice(uiText('Pine 隔离执行中'))
     if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(feed?.rows.length>m.chart.getDataList().length&&current())showHistory(m,feed.rows)}
     const execute=async()=>{
+     requirePineChartContext(current)
      const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
      if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
+     requirePineChartContext(current)
      diagnosticStage='run'
      verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
+     requirePineChartContext(current)
     }
     await execute()
     // The standard engines reject some scripts only on real chart data. A
@@ -3852,7 +3855,7 @@ $('pine-workspace').onclick=()=>{
     if(first.execution!=='passed'&&['indicator','strategy'].includes(setting.mode)&&(['unsupported','mode'].includes(pineErrorKind(first.error,first.execution,first.stage))||m.interval===604800000&&/Invalid timeframe or row count/.test(first.error??''))&&setting.source.length<=65536&&(!setting.auto||await confirmUI(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?')))){
      const previous={mode:setting.mode,auto:setting.auto,execution:verifiedExecution,stage:diagnosticStage}
      setting.mode='resin-history';delete setting.auto;diagnosticStage='data'
-     try{await execute()}catch{verifiedExecution=previous.execution}
+     try{await execute()}catch(e){if(e.cancelled)throw e;verifiedExecution=previous.execution}
      if(verifiedExecution.result.execution==='passed'){const switched=pineText('已根据脚本内容改用“'+pineModeLabel(setting.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(setting.mode)+'」運行。','Switched to “'+pineModeLabel(setting.mode)+'” based on the script content.');hint(switched);notice(switched);mode.value=setting.mode;mode.onchange()}
      else{setting.mode=previous.mode;if(previous.auto!==undefined)setting.auto=previous.auto;verifiedExecution=previous.execution;diagnosticStage=previous.stage}
     }
@@ -3862,7 +3865,7 @@ $('pine-workspace').onclick=()=>{
     // actual first observed execution supplies the success evidence.
     if(!connected||(!isBinance(pane.coin)&&socket?.readyState!==1)||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
    }
-   if(!current())throw Error('Pine chart context changed')
+   requirePineChartContext(current)
   }catch(e){
    if(!e.cancelled){pineUsage(setting,'attempt');pineUsage(setting,'failure',{error:e.category??usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage??diagnosticStage,surface:'workspace',category:e.category,preflight:e.preflight})});if(repairRecorded)repairUsage(setting,'failure',e)}
    reopen(e);return

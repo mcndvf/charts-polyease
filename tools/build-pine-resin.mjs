@@ -3,7 +3,7 @@ import {expandLowerSeries,lowerExpression} from '../services/pine/resin-lower-ex
 import {specializeClockHelpers} from '../services/pine/resin-clock-specialize.mjs'
 import {patchTuplePlanner,patchTupleAnalyzer,patchTupleCodegen} from './resin-tuple-context-patch.mjs'
 import {pruneUnavailableHistoryTails} from './resin-history-reduction-patch.mjs'
-import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from '../public/pine/finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,foldStaticMinuteSelectors} from '../public/pine/finite-selector.mjs'
 import {inlineSameClockRequests,uncalledMainFunctions} from '../services/pine/resin-same-clock.mjs'
 import {expandDynamicInheritance} from '../services/pine/resin-dynamic-inherit.mjs'
 import {build} from 'esbuild'
@@ -671,11 +671,12 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
   };script=peExtrema(script);\n`;
  const link='  const link = linkLibraries(script, source, options?.libraries, limit);'
  if(source.split(link).length!==2)throw Error('Pinned same-clock request patch mismatch')
+ const staticMinutes=`  if((options as any)?.peClockSpecialize)script=(${foldStaticMinuteSelectors.toString()})( (${normalizeRequestArguments.toString()})(script),options?.chartTf);\n`
  const route=`  if((options as any)?.peClockRoute)script=(${lowerClockRoutes.toString()})( (${normalizeRequestArguments.toString()})(script),options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf,(${lowerExpression.toString()}));\n`
  const specialize=`  if((options as any)?.peClockSpecialize)script=(${specializeClockHelpers.toString()})( (${normalizeRequestArguments.toString()})(script), options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf);\n`
  const lowerSeries=`  if((options as any)?.peClockSpecialize)script=(${expandLowerSeries.toString()})(script,(${lowerExpression.toString()}));\n`
  const identity=`  script=(${inlineSameClockRequests.toString()})( (${normalizeRequestArguments.toString()})(script), options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf);\n`
- return {contents:source.replace('"maxSourceBytes", "libraries"];','"maxSourceBytes", "libraries", "peClockSpecialize", "peClockRoute"];').replace(link,namedExtrema+route+specialize+lowerSeries+identity+link).replace(a,rewrite+`
+ return {contents:source.replace('"maxSourceBytes", "libraries"];','"maxSourceBytes", "libraries", "peClockSpecialize", "peClockRoute"];').replace(link,namedExtrema+staticMinutes+route+specialize+lowerSeries+identity+link).replace(a,rewrite+`
   let peHistoryProof:ReturnType<typeof analyze>|undefined;
   const proveHistory=(left:any,right:any,series:string):boolean=>{
    // Match against a separately analyzed, untouched clone. The proof must

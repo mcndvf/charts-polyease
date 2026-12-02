@@ -632,3 +632,36 @@ test('Resin contextual named arguments retain parameter checks and reject malfor
   assert.equal((await run(script(5,body))).execution,'not run',body)
  }
 })
+
+
+test('historical static minute selectors use the exact dependency and target bar values',async()=>{
+ const base=rows(60,1),higher=rows(12,5).map((b,i)=>({...b,open:200+i,high:203+i,low:199+i,close:202+i}))
+ const d=dataset({rows:base,contexts:[{datasetId:'static-minute',source:'fixture',symbol:'BTC',timeframe:'5',rows:higher}]})
+ const history=(source,ds=d)=>runResinHistory({source,dataset:JSON.stringify(ds),mode:'resin-history',historicalLookahead:true})
+ const cases=[
+  'tf=input.int(5)\nplot(request.security(syminfo.tickerid,str.tostring(tf),close))',
+  'tf=str.tostring(timeframe.multiplier*5)\nplot(request.security(syminfo.tickerid,tf,close))',
+  'get()=>\n    tf="5"\n    request.security(syminfo.tickerid,tf,close)\nplot(get())',
+  'n=input.int(defval=5)\ntf=str.tostring(n)\nplot(request.security(syminfo.tickerid,tf,close))'
+ ]
+ for(const body of cases){
+  const source=script(6,body),r=await history(source)
+  assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.plots[0].points.map(x=>x.value),base.map((_,i)=>higher[Math.floor((i+1)/5)-1]?.close??null))
+  assert.deepEqual(pineContextSpecs(source,new Set(['BTC']),'BTC',minute,{resin:true,historicalLookahead:true}).map(x=>x.period),['5m'])
+  assert.equal((await history(source,{...d,contexts:[]})).execution,'not run')
+  assert.equal((await run(source,d)).execution,'not run')
+ }
+ const five=rows(12,5),fifteen=rows(4,15).map((b,i)=>({...b,open:300+i,high:303+i,low:299+i,close:302+i}))
+ const s=script(6,'tf=str.tostring(timeframe.multiplier*3)\nplot(request.security(syminfo.tickerid,tf,close))')
+ const r=await history(s,dataset({timeframe:'5',rows:five,contexts:[{datasetId:'minute-product',source:'fixture',symbol:'BTC',timeframe:'15',rows:fifteen}]}))
+ assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.plots[0].points.map(x=>x.value),five.map((_,i)=>fifteen[Math.floor((i+1)/3)-1]?.close??null))
+ assert.deepEqual(pineContextSpecs(s,new Set(['BTC']),'BTC',5*minute,{resin:true,historicalLookahead:true}).map(x=>x.period),['15m'])
+ for(const body of [
+  'tf=input.int(5)\ntf:=15\nplot(request.security(syminfo.tickerid,str.tostring(tf),close))',
+  'tf=close>open?5:15\nplot(request.security(syminfo.tickerid,str.tostring(tf),close))',
+  'get()=>\n    tf="5"\n    tf:="15"\n    request.security(syminfo.tickerid,tf,close)\nplot(get())',
+  'tf=str.tostring(timeframe.multiplier*7)\nplot(request.security(syminfo.tickerid,tf,close))'
+ ])assert.equal((await history(script(6,body))).execution,'not run',body)
+})

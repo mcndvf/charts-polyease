@@ -1,6 +1,7 @@
 import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
 import {locale} from '../i18n/runtime.mjs'
-import {pineVersionOf} from './mit-syntax.mjs'
+import {pineVersionOf,strictSubset} from './mit-syntax.mjs'
+import {normalizeRequestArguments} from './finite-selector.mjs'
 export const pineText=(zh,tw,en,lang=locale)=>baseLocale(lang)==='en'?translateEnglish(en,lang):lang==='zh-Hant'?tw:zh
 const t=pineText
 export const pineModeLabel=mode=>({
@@ -39,6 +40,22 @@ export function pineDeclaration(source){return /^(indicator|strategy|library)[ \
 // Default run mode from the script itself: the declaration decides between
 // indicator and strategy. Compatibility probing may then recommend Resin.
 export function suggestPineMode(source){return pineDeclaration(source)==='strategy'?'strategy':'indicator'}
+// Certify only a direct, unconditional request that the existing observed
+// engine will refuse. Unknown syntax/conditional or unused helpers keep the
+// engine's own validation. This never rewrites lookahead or changes mode.
+function directObservedLookahead(source){
+ try{
+  const body=normalizeRequestArguments(strictSubset(String(source??'')))
+  const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.property?.name:null
+  const visit=n=>{
+   if(!n||typeof n!=='object'||['FunctionDeclaration','IfStatement','ForStatement','WhileStatement','ConditionalExpression','SwitchExpression'].includes(n.type))return false
+   if(n.type==='CallExpression'&&member(n.callee)==='request.security'&&n.arguments.slice(3).some(a=>a.type==='AssignmentExpression'&&a.left?.name==='lookahead'&&member(a.right)==='barmerge.lookahead_on'))return true
+   return Object.values(n).some(v=>Array.isArray(v)?v.some(visit):visit(v))
+  }
+  return body.some(visit)
+ }catch{return false}
+}
+const observedLookaheadHelp=()=>t('实时观测暂不支持此类跨周期 lookahead_on 请求。可手动选择“复杂脚本与绘图（Resin）”运行历史数据；可能重绘，不能作为实时交易信号。系统不会自动改变 lookahead 或执行模式。','即時觀測暫不支援此類跨週期 lookahead_on 請求。可手動選擇「複雜腳本與繪圖（Resin）」執行歷史資料；可能重繪，不能作為即時交易訊號。系統不會自動改變 lookahead 或執行模式。','Live observations do not support this cross-timeframe lookahead_on request. Manually choose Complex scripts & drawings (Resin) for historical calculations; these may repaint and are not live trading signals. Lookahead and execution mode are never changed automatically.')
 // Problems that make a run certain to fail, found before any execution.
 export function pineSourceProblem(source,mode){
  const declaration=pineDeclaration(source),version=pineVersionOf(source)
@@ -53,6 +70,7 @@ export function pineSourceProblem(source,mode){
  if(version==='unknown'&&MIT_PINE_MODES.includes(mode))return {kind:'version',reason:'missing_version',message:t('脚本缺少版本声明。请在第一行加入 //@version=6（v5 脚本则加入 //@version=5）；这通常是复制时漏掉了第一行。','腳本缺少版本宣告。請在第一行加入 //@version=6（v5 腳本則加入 //@version=5）；這通常是複製時漏掉了第一行。','The version declaration is missing. Add //@version=6 (or //@version=5 for v5 scripts) as the first line; it is often lost when copying.')}
  if(declaration==='strategy'&&['indicator','alert-replay'].includes(mode))return {kind:'mode',reason:'strategy_mode',message:t('这是策略脚本（strategy）。请把“你想做什么”改为“策略回测”。','這是策略腳本（strategy）。請把「你想做什麼」改為「策略回測」。','This is a strategy script. Change “What do you want to do?” to a strategy backtest.')}
  if(declaration==='indicator'&&['strategy','advanced-strategy'].includes(mode))return {kind:'mode',reason:'indicator_mode',message:t('这是指标脚本（indicator），不是策略。请把“你想做什么”改为“普通指标”或“复杂脚本与绘图（Resin）”。','這是指標腳本（indicator），不是策略。請把「你想做什麼」改為「一般指標」或「複雜腳本與繪圖（Resin）」。','This is an indicator script, not a strategy. Choose a standard indicator or the complex script (Resin) mode.')}
+ if(['resin-live','resin-tick','resin-observed'].includes(mode)&&directObservedLookahead(source))return {kind:'unsupported',reason:'live_lookahead',message:observedLookaheadHelp()}
  return null
 }
 // Aggregate failure category. Only this category leaves the browser; the raw
@@ -84,6 +102,8 @@ export function pineLibraryHelp(ids){
 }
 export function pineErrorHelp(error,execution,stage){
  const raw=String(error??''),kind=pineErrorKind(raw,execution,stage)
+ if(/lookahead_on requires an explicit prior HTF OHLCV field/.test(raw))return t('此运行方式需要已确认的高周期历史字段（例如 close[1]）；实时观测暂不支持此类请求。可手动选择 Resin 历史模式进行可能重绘的分析，不自动改变脚本含义。','此執行方式需要已確認的高週期歷史欄位（例如 close[1]）；即時觀測暫不支援此類請求。可手動選擇 Resin 歷史模式進行可能重繪的分析，不自動改變程式含義。','This mode requires a confirmed prior higher-timeframe field (e.g. close[1]); live observations do not support this request. Choose Resin historical mode manually for analysis that may repaint. The script semantics are not changed automatically.')
+ if(/Observed replay currently supports indicators without external requests only/.test(raw))return t('实时观测暂不支持外部行情请求或策略。可手动选择 Resin 历史模式，系统不会模拟缺失的实时数据。','即時觀測暫不支援外部行情請求或策略。可手動選擇 Resin 歷史模式，系統不會模擬缺失的即時資料。','Live observations currently support indicators without external requests only. Choose Resin historical mode manually; missing live data will not be simulated.')
  const libraries=missingPineLibraries(raw)
  if(libraries.length)return pineLibraryHelp(libraries)
  if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return t('此脚本需要明确的最小报价单位。请在高级设置中填写适用于该数据的 tickSize（倒数必须为正整数，例如 0.01）。系统不会猜测报价单位。','此程式需要明確的最小報價單位。請在進階設定中填寫適用於該資料的 tickSize（倒數必須為正整數，例如 0.01）。系統不會猜測報價單位。','This script needs an explicit price increment. Set a tickSize appropriate for the data in advanced settings (its reciprocal must be a positive integer, e.g. 0.01). The price increment is never guessed.')

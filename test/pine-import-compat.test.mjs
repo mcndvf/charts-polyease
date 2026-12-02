@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {preparePineSource,prepareImportedPine,datasetPineCatalog,verifyPreparedResult} from '../public/pine/import-compat.mjs'
+import {preparePineSource,prepareImportedPine,datasetPineCatalog,verifyPreparedResult,requirePineChartContext} from '../public/pine/import-compat.mjs'
 import {market} from '../public/market.mjs'
 import {verifyPrivatePineImport} from '../services/v3/pine-alert.mjs'
 import {validUsage} from '../services/accounts/indicator-usage.mjs'
@@ -87,4 +87,33 @@ test('v5/v6 scripts declared with study() and text above the version line are re
  assert.equal(normalizePastedPine('RSI (14) by someone\n\n//@version=6\nindicator("x")\nplot(close)').source,'// RSI (14) by someone\n\n//@version=6\nindicator("x")\nplot(close)')
  // Lines that could be code are never commented out.
  for(const top of ['x = 1','plot(close)','if close > open','indicator("y")'])assert.equal(normalizePastedPine(top+'\n//@version=6\nindicator("x")\nplot(close)'),null,top)
+})
+
+
+test('changed chart cancels the editor operation without recording a script failure',()=>{
+ let current=true
+ assert.doesNotThrow(()=>requirePineChartContext(()=>current))
+ current=false
+ assert.throws(()=>requirePineChartContext(()=>current),e=>e.cancelled===true)
+})
+
+test('observed lookahead is diagnosed before starting a live session; no silent historical mode switch',async()=>{
+ const {pineSourceProblem,pineErrorHelp}=await import('../public/pine/ux.mjs')
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const prefix='//@version=6\nindicator("Test")\n'
+ for(const call of ['plot(request.security(syminfo.tickerid,"5",close,lookahead=barmerge.lookahead_on))','plot(request.security(syminfo.tickerid,"5",close,barmerge.gaps_off,barmerge.lookahead_on))']){
+  for(const mode of ['resin-live','resin-tick','resin-observed']){
+   const source=prefix+call,p=pineSourceProblem(source,mode)
+   assert.equal(p?.reason,'live_lookahead');assert.equal(p.kind,'unsupported')
+   await assert.rejects(prepareImportedPine(source,{mode}),e=>e.preflight==='live_lookahead'&&e.category==='unsupported')
+   const diagnostic=failureDiagnostic(p.message,{stage:'preflight',preflight:p.reason})
+   assert.equal(diagnostic.reason,'preflight_live_lookahead');assert.ok(validFailureDiagnostic(diagnostic))
+   assert.ok(validUsage({visitor:'b'.repeat(32),device:'desktop',locale:'en',test:true,events:[{kind:'pine_custom',id:'a'.repeat(32),trigger:'manual',mode:mode==='resin-observed'?'resin-live':mode,version:'6',count:1,event:'failure',error:'unsupported',diagnostic}]}))
+  }
+  assert.equal(pineSourceProblem(prefix+call,'resin-history'),null)
+ }
+ assert.equal(pineSourceProblem(prefix+'// request.security(syminfo.tickerid,"5",close,lookahead=barmerge.lookahead_on)\nplot(close)','resin-live'),null)
+ assert.equal(pineSourceProblem(prefix+'unused()=>request.security(syminfo.tickerid,"5",close,lookahead=barmerge.lookahead_on)\nplot(close)','resin-live'),null)
+ assert.equal(pineSourceProblem(prefix+'plot(close)','resin-live'),null)
+ assert.match(pineErrorHelp('lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]'),/close\[1\]/)
 })

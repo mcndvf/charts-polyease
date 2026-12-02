@@ -16,6 +16,10 @@ export function compatibilityRepair(original,prepared,mode,selected){
 export function repairUsage(setting,event,error){
  pineUsage(setting,'repair_'+event,{...(event==='failure'?{error:usageError(error,error?.pineExecution,error?.pineStage)}:{})})
 }
+// A changed target is a cancelled editor operation, never a failed script.
+export function requirePineChartContext(current){
+ if(!current())throw Object.assign(Error(pineText('图表已切换，本次 Pine 执行已取消，请在目标图表重新打开脚本。','圖表已切換，本次 Pine 執行已取消，請在目標圖表重新開啟程式。','Chart changed. This Pine run was cancelled; reopen the script on the target chart.')),{cancelled:true})
+}
 export function verifyPreparedResult(result){
  if(result.execution!=='passed')throw Object.assign(Error(result.error??result.execution),{pineExecution:result.execution,pineStage:result.stage})
  return result

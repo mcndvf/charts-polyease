@@ -132,3 +132,91 @@ export function normalizeRequestArguments(ast){
  walk(ast)
  return ast
 }
+
+
+// Resolve only proven immutable historical minute selectors. The browser
+// dependency planner and isolated compiler use the same AST transformation.
+// Never fold a chart-clock calculation inside a request's target expression,
+// a mutable binding, a shadowed namespace, or an unverified input override.
+export function foldStaticMinuteSelectors(ast,chartFrame){
+ const resin=!Array.isArray(ast),body=resin?ast.body:ast
+ if(!Array.isArray(body)||resin&&ast.imports?.length)return ast
+ const kind=n=>resin?n?.kind:n?.type
+ const member=n=>resin?n?.kind==='DotAccess'&&n.obj?.kind==='Identifier'?n.obj.name+'.'+n.attr:null:n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.property?.name:null
+ const id=n=>kind(n)==='Identifier'
+ const decl=n=>resin?n?.kind==='Assignment'&&n.operator==='='&&[null,undefined,'int','string'].includes(n.typeHint):n?.type==='VariableDeclaration'&&n.kind==='let'
+ const name=n=>resin?n.name:n.id?.name
+ const init=n=>resin?n.value:n.init
+ const call=n=>kind(n)===(resin?'CallExpr':'CallExpression')
+ const args=n=>resin?n.args:n.arguments
+ const literal=n=>resin?['StringLiteral','NumberLiteral'].includes(n?.kind):n?.type==='Literal'
+ const count=new Map();let visits=0
+ const add=k=>{if(typeof k==='string')count.set(k,(count.get(k)??0)+1)}
+ function scan(n){
+  if(!n||typeof n!=='object')return
+  if(++visits>32768)throw Error('Static minute selector complexity limit')
+  if(resin&&['Assignment','VarDecl','FuncDecl','MethodDecl','TypeDecl'].includes(n.kind))add(n.name)
+  if(resin&&n.kind==='TupleDestructure')n.names.forEach(add)
+  if(resin&&['ForStmt','ForInStmt'].includes(n.kind))[n.varName,n.indexName,n.valueName,n.name].forEach(add)
+  if(resin&&['FuncDecl','MethodDecl'].includes(n.kind))n.params.forEach(p=>add(p.name))
+  if(!resin&&['VariableDeclaration','FunctionDeclaration'].includes(n.type))add(n.id?.name)
+  if(!resin&&n.type==='FunctionDeclaration')n.params.forEach(p=>add(p.name??p.id?.name))
+  if(!resin&&n.type==='AssignmentExpression'&&id(n.left))add(n.left.name)
+  if(!resin&&n.type==='UpdateExpression'&&id(n.argument))add(n.argument.name)
+  if(n.alias) add(n.alias)
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(scan);else if(v&&typeof v==='object')scan(v)
+ }
+ scan(ast)
+ if(['request','str','timeframe','input'].some(k=>count.has(k)))return ast
+ const minute=/^\d+$/.test(chartFrame??'')?Number(chartFrame):undefined
+ const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=1440
+ function value(n,env,clock,depth=0){
+  if(!n||depth>8)return
+  if(literal(n))return n.value
+  if(id(n))return env.get(n.name)
+  if(clock&&member(n)==='timeframe.multiplier'&&positive(minute))return minute
+  if(kind(n)===(resin?'BinOp':'BinaryExpression')&&(resin?n.op:n.operator)==='*'){
+   const a=value(n.left,env,clock,depth+1),b=value(n.right,env,clock,depth+1)
+   if(positive(a)&&positive(b)&&positive(a*b))return a*b
+  }
+  if(call(n)&&member(n.callee)==='str.tostring'&&args(n).length===1&&(!resin||!n.kwargs.length)){
+   const v=value(args(n)[0],env,clock,depth+1)
+   if(positive(v))return String(v)
+  }
+ }
+ const globals=new Map()
+ const inputInt=n=>{
+  if(!call(n)||member(n.callee)!=='input.int')return
+  const first=args(n)[0],kw=resin?n.kwargs.find(k=>k.name==='defval')?.value:args(n).find(k=>k.type==='AssignmentExpression'&&k.left?.name==='defval')?.right
+  const v=kw??first
+  if(literal(v)&&positive(v.value))return v.value
+ }
+ const replacement=(n,v)=>resin?{kind:'StringLiteral',value:v,line:n.line,col:n.col}:{type:'Literal',value:v,kind:'string'}
+ function rewrite(n,env,clock){
+  if(!n||typeof n!=='object')return
+  if(call(n)&&['request.security','request.security_lower_tf'].includes(member(n.callee))){
+   const a=args(n),v=value(a[1],env,clock)
+   // Do not touch a request expression that is evaluated on the target clock.
+   if(typeof v==='string'&&v!==''&&(!literal(a[1])))a[1]=replacement(a[1],v)
+   return
+  }
+  if(['FuncDecl','MethodDecl','FunctionDeclaration','ForStmt','ForInStmt','ForStatement','WhileStmt','WhileStatement','IfStmt','IfStatement','SwitchStmt','SwitchStatement'].includes(kind(n)))return
+  for(const v of Object.values(n))if(Array.isArray(v))v.forEach(x=>rewrite(x,env,clock));else if(v&&typeof v==='object')rewrite(v,env,clock)
+ }
+ function block(stmts,env,clock,top){
+  for(const s of stmts){
+   if(top&&kind(s)===(resin?'FuncDecl':'FunctionDeclaration')){
+    // A function may be called on another clock. Only its own immutable
+    // literal local period is foldable; never import a chart-clock value.
+    block(resin?s.body:s.body?.body??[],new Map(),false,false);continue
+   }
+   const expr=decl(s)?init(s):kind(s)===(resin?'ExprStmt':'ExpressionStatement')?(resin?s.expr:s.expression):null
+   if(expr)rewrite(expr,env,clock)
+   if(!decl(s)||count.get(name(s))!==1)continue
+   const e=init(s),v=top?(inputInt(e)??value(e,env,clock)):literal(e)&&typeof e.value==='string'?e.value:undefined
+   if(typeof v==='string'&&v.length<=160||positive(v))env.set(name(s),v)
+  }
+ }
+ block(body,globals,true,true)
+ return ast
+}

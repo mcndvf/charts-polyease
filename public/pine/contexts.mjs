@@ -1,4 +1,4 @@
-import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from './finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,foldStaticMinuteSelectors} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
 import {market,intervals} from '../market.mjs'
@@ -64,7 +64,7 @@ export function candidateContextSpecs(source,baseCoin,baseInterval,{historicalLo
 function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false,historicalLookahead=false}={}){
  let visits=0
  const baseFrame=baseInterval===1800000?'30':Object.keys(frames).find(tf=>intervals[frames[tf]]===baseInterval)
- const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(normalizeRequestArguments(parsed)):parsed,inputs=new Map(),specs=new Map()
+ const parsed=strictSubset(splitPineImports(source).code),body=resin?expandNamedFiniteSelectors(historicalLookahead?foldStaticMinuteSelectors(normalizeRequestArguments(parsed),baseFrame):normalizeRequestArguments(parsed)):parsed,inputs=new Map(),specs=new Map()
  const read=(n,kind,depth=0)=>{
   if(!n||depth>12)throw Error('Unsupported Pine context selector')
   if(kind==='symbol'&&member(n)==='syminfo.tickerid')return [null]

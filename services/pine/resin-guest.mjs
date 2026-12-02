@@ -1,7 +1,7 @@
 import {lowerClockRoutes} from './resin-clock-route.mjs'
 import {specializeClockHelpers} from './resin-clock-specialize.mjs'
 import {RETAINED_BAR_CAPACITY,WORKSPACE_HISTORY_ROWS} from '../../public/pine/runtime-limits.mjs'
-import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments} from '../../public/pine/finite-selector.mjs'
+import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,foldStaticMinuteSelectors} from '../../public/pine/finite-selector.mjs'
 import {expandDynamicInheritance} from './resin-dynamic-inherit.mjs'
 import {inlineSameClockRequests,uncalledMainFunctions} from './resin-same-clock.mjs'
 // Executed only inside a fresh QuickJS guest, never in the host browser.
@@ -183,7 +183,7 @@ function execute(input){
  // dynamic-request and pure-condition gates before expanding branch selectors.
  // Only AST nodes produced by the finite-domain transformer carry this flag.
  const selectorCondition=n=>{if(n?.peFiniteBinding===true&&n.kind==='BinOp'&&n.op==='=='&&n.left?.kind==='Identifier'&&n.right?.kind==='StringLiteral')return;lowerExpression(n)}
- const asts=sources.map((s,i)=>expandDynamicInheritance(i===0&&!replay?inlineSameClockRequests(opts.peClockSpecialize?expandLowerSeries(specializeClockHelpers(lowerClockRoutes(normalizeRequestArguments(parse(s)),opts.peClockRoute?chartKey:null,timeframe,lowerExpression),chartKey,timeframe),lowerExpression):normalizeRequestArguments(parse(s)),chartKey,timeframe):parse(s),n=>{
+ const asts=sources.map((s,i)=>expandDynamicInheritance(i===0&&!replay?inlineSameClockRequests(opts.peClockSpecialize?expandLowerSeries(specializeClockHelpers(lowerClockRoutes(foldStaticMinuteSelectors(normalizeRequestArguments(parse(s)),timeframe),opts.peClockRoute?chartKey:null,timeframe,lowerExpression),chartKey,timeframe),lowerExpression):normalizeRequestArguments(parse(s)),chartKey,timeframe):parse(s),n=>{
   if(i!==0||!/^\s*\/\/@version\s*=\s*6\b/m.test(source)||/dynamic_requests\s*=\s*false/.test(source))stop('Dynamic inheritance requires v6 dynamic requests')
   const check=x=>{if(x.kind==='TernaryOp'){selectorCondition(x.condition);check(x.trueExpr);check(x.falseExpr)}}
   n.args.slice(0,2).forEach(check)

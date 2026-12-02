@@ -82,7 +82,7 @@ const patterns=[
  ['runtime_memory_limit',/out of memory|memory limit/i]
 ]
 // Fixed preflight reasons from pineSourceProblem; never derived from text.
-const preflightReasons=['folded_copy','legacy_study','no_declaration','library','legacy_version','missing_version','strategy_mode','indicator_mode']
+const preflightReasons=['folded_copy','legacy_study','no_declaration','library','legacy_version','missing_version','strategy_mode','indicator_mode','live_lookahead']
 const fallbacks=['unclassified','preflight_version','preflight_mode','preflight_other',...preflightReasons.map(r=>'preflight_'+r),'worker_load_timeout','worker_run_timeout','worker_transport']
 const stages=['preflight','data','load','run','render','unknown']
 const surfaces=['workspace','lab']
