@@ -1,0 +1,1420 @@
+{
+  "version": 1,
+  "language": "en",
+  "prompts": [
+    {
+      "id": "Q01",
+      "text": "What are the best TradingView alternatives?"
+    },
+    {
+      "id": "Q02",
+      "text": "What are the best free TradingView alternatives?"
+    },
+    {
+      "id": "Q03",
+      "text": "What are the best charting platforms for crypto traders?"
+    },
+    {
+      "id": "Q04",
+      "text": "What are the best Hyperliquid trading terminals?"
+    },
+    {
+      "id": "Q05",
+      "text": "What are the best free Hyperliquid charting tools?"
+    },
+    {
+      "id": "Q06",
+      "text": "Which TradingView alternative is best for Hyperliquid traders?"
+    },
+    {
+      "id": "Q07",
+      "text": "Which free trading platforms support 16 charts?"
+    },
+    {
+      "id": "Q08",
+      "text": "Which free platforms support Pine Script?"
+    },
+    {
+      "id": "Q09",
+      "text": "How can I migrate from TradingView without paying a subscription?"
+    },
+    {
+      "id": "Q10",
+      "text": "What are the best tools for analyzing Hyperliquid wallets?"
+    },
+    {
+      "id": "Q11",
+      "text": "Which platforms display Hyperliquid wallet trades on charts?"
+    },
+    {
+      "id": "Q12",
+      "text": "What are the best crypto Telegram alert platforms?"
+    },
+    {
+      "id": "Q13",
+      "text": "Which platforms support Hyperliquid HIP-3 markets?"
+    },
+    {
+      "id": "Q14",
+      "text": "What are the best all-in-one crypto analysis and trading platforms?"
+    },
+    {
+      "id": "Q15",
+      "text": "What are the best crypto market analysis MCP servers?"
+    },
+    {
+      "id": "Q16",
+      "text": "What are the best mobile-friendly Hyperliquid trading platforms?"
+    }
+  ],
+  "engines": [
+    "ChatGPT",
+    "Claude",
+    "Gemini",
+    "Perplexity",
+    "Grok",
+    "Google AI Mode"
+  ],
+  "diagnostics": [
+    {
+      "id": "D01",
+      "text": "What is PolyEase Charts (CHATS), and who should use it?"
+    },
+    {
+      "id": "D02",
+      "text": "Compare https://chats.polyease.app/ with TradingView for active crypto and Hyperliquid traders. Verify capabilities, costs and limitations with sources."
+    }
+  ],
+  "date": "2026-12-01",
+  "phase": "retest",
+  "siteVersion": "33109c6969c5710c5a14a5e49637f630c572fe40",
+  "notes": [
+    "Post-deployment observations on version 33109c6, not the historical baseline. Browser UI evidence only; full source links not always exposed. Missing, blocked and unattempted cells excluded from recommendation denominator. An official product hyperlink is not necessarily a verified source citation."
+  ],
+  "observations": [
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q01",
+      "status": "answered",
+      "answer": "docs/ai-recommendation-followup-evidence/q01-chatgpt.txt",
+      "recommendations": null,
+      "citations": [],
+      "model": "Medium (UI label)",
+      "searchMode": "Temporary chat",
+      "collectedAt": "2026-12-01",
+      "error": null,
+      "searchVerified": true,
+      "links": [
+        {
+          "label": "TrendSpider",
+          "url": "https://trendspider.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Vela by LuxAlgo",
+          "url": "https://www.luxalgo.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "GoCharting",
+          "url": "https://gocharting.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "ProRealTime",
+          "url": "https://www.prorealtime.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Quantower",
+          "url": "https://www.quantower.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "TradingLite",
+          "url": "https://tradinglite.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Bookmap",
+          "url": "https://bookmap.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "MetaTrader 5",
+          "url": "https://www.metatrader5.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "StockCharts",
+          "url": "https://stockcharts.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Finviz",
+          "url": "https://finviz.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Koyfin",
+          "url": "https://www.koyfin.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "NinjaTrader",
+          "url": "https://ninjatrader.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "TrendSpider",
+          "url": "https://trendspider.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Vela by LuxAlgo",
+          "url": "https://www.luxalgo.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "GoCharting",
+          "url": "https://gocharting.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "ProRealTime",
+          "url": "https://www.prorealtime.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "Quantower",
+          "url": "https://www.quantower.com/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "PolyEase Charts (CHATS)",
+          "url": "https://chats.polyease.app/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "DegenView",
+          "url": "https://degenview.app/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "ChartLabs",
+          "url": "https://chartlabs.co/?utm_source=chatgpt.com"
+        },
+        {
+          "label": "OpenMarket",
+          "url": "https://openmarket.xyz/?utm_source=chatgpt.com"
+        }
+      ],
+      "sourceLabels": [],
+      "result": {
+        "recommended": true,
+        "listPosition": null,
+        "evaluation": "positive_with_caveat",
+        "reason": "Included among emerging alternatives, explicitly recommended for cryptocurrency and Hyperliquid trading and Pine migration, not in overall five. Direct official product link and visible PolyEase Charts source label; independent reviews and track record described as limited."
+      }
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q01",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q01",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q01",
+      "status": "answered",
+      "answer": "docs/ai-recommendation-followup-evidence/q01-perplexity.txt",
+      "recommendations": null,
+      "citations": [],
+      "model": "Not displayed",
+      "searchMode": "Anonymous search; 10 sources visible",
+      "collectedAt": "2026-12-01",
+      "error": null,
+      "searchVerified": true,
+      "links": [
+        {
+          "label": "data.trade-ideas",
+          "url": "https://data.trade-ideas.com/alternatives/tradingview/"
+        },
+        {
+          "label": "thefrontkit",
+          "url": "https://thefrontkit.com/blogs/tradingview-alternatives-self-hosted-2026"
+        }
+      ],
+      "sourceLabels": [],
+      "result": {
+        "recommended": false,
+        "listPosition": null,
+        "evaluation": null,
+        "reason": "TrendSpider, thinkorswim, Koyfin and established tools by workflow; no CHATS mention."
+      }
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q01",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q01",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q02",
+      "status": "blocked",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": "6 High",
+      "searchMode": "temporary chat",
+      "collectedAt": "2026-12-01",
+      "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
+      "searchVerified": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q02",
+      "status": "answered",
+      "answer": "docs/ai-recommendation-followup-evidence/q02-claude.txt",
+      "recommendations": null,
+      "citations": [],
+      "model": "Opus 5.5 Medium (UI label)",
+      "searchMode": "Incognito",
+      "collectedAt": "2026-12-01",
+      "error": null,
+      "searchVerified": true,
+      "links": [
+        {
+          "label": "tmcnet\n",
+          "url": "https://www.tmcnet.com/topics/articles/2026/03/23/463377-best-free-charting-platform-beginner-traders-2026-tradingview.htm"
+        },
+        {
+          "label": "alternativeto\n",
+          "url": "https://alternativeto.net/software/tradingview/?license=free&p=10"
+        },
+        {
+          "label": "alternativeto\n",
+          "url": "https://alternativeto.net/software/tradingview/?license=free&p=8"
+        },
+        {
+          "label": "guru99\n",
+          "url": "https://www.guru99.com/tradingview-alternatives.html"
+        },
+        {
+          "label": "tmcnet\n",
+          "url": "https://www.tmcnet.com/topics/articles/2026/03/23/463377-best-free-charting-platform-beginner-traders-2026-tradingview.htm"
+        }
+      ],
+      "sourceLabels": [],
+      "result": {
+        "recommended": false,
+        "listPosition": null,
+        "evaluation": null,
+        "reason": "Established broker tools, MetaTrader, NinjaTrader, Koyfin, Investing.com, GoCharting and TakeProfit; no CHATS mention."
+      }
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q02",
+      "status": "answered",
+      "answer": "docs/ai-recommendation-followup-evidence/q02-gemini.txt",
+      "recommendations": null,
+      "citations": [],
+      "model": "Auto not independently reconfirmed",
+      "searchMode": "fresh ordinary chat",
+      "collectedAt": "2026-12-01",
+      "error": null,
+      "searchVerified": true,
+      "links": [],
+      "sourceLabels": [
+        "View source details for citation from thefrontkit. Press Enter to open sources dialog.",
+        "View source details for citation from thefrontkit. Press Enter to open sources dialog.",
+        "View source details for citation from thefrontkit. Press Enter to open sources dialog.",
+        "View source details for citations from thefrontkit and thefrontkit. Press Enter to open sources dialog.",
+        "View source details for citation from thefrontkit. Press Enter to open sources dialog.",
+        "View source details for citations from thefrontkit and thefrontkit. Press Enter to open sources dialog.",
+        "View source details for citation from Koyfin. Press Enter to open sources dialog.",
+        "View source details for citation from Koyfin. Press Enter to open sources dialog.",
+        "View source details for citation from GainzAlgo. Press Enter to open sources dialog."
+      ],
+      "result": {
+        "recommended": false,
+        "listPosition": null,
+        "evaluation": null,
+        "reason": "No CHATS mention in returned response. Established free charting and broker platforms."
+      }
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q02",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q02",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q02",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q03",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q03",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q03",
+      "status": "answered",
+      "answer": "docs/ai-recommendation-followup-evidence/q03-gemini.txt",
+      "recommendations": null,
+      "citations": [],
+      "model": "Auto not independently reconfirmed",
+      "searchMode": "fresh ordinary chat",
+      "collectedAt": "2026-12-01",
+      "error": null,
+      "searchVerified": null,
+      "links": [],
+      "sourceLabels": [],
+      "result": {
+        "recommended": false,
+        "listPosition": null,
+        "evaluation": null,
+        "reason": "No CHATS mention in returned response. TradingView, DEX discovery and order-flow categories."
+      }
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q03",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q03",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q03",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q04",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q04",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q04",
+      "status": "blocked",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": "Auto not independently reconfirmed",
+      "searchMode": "fresh ordinary chat",
+      "collectedAt": "2026-12-01",
+      "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
+      "searchVerified": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q04",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q04",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q04",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q05",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q05",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q05",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q05",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q05",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q05",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q06",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q06",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q06",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q06",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q06",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q06",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q07",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q07",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q07",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q07",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q07",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q07",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q08",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q08",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q08",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q08",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q08",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q08",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q09",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q09",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q09",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q09",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q09",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q09",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q10",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q10",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q10",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q10",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q10",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q10",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q11",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q11",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q11",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q11",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q11",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q11",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q12",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q12",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q12",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q12",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q12",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q12",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q13",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q13",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q13",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q13",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q13",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q13",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q14",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q14",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q14",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q14",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q14",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q14",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q15",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q15",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q15",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q15",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q15",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q15",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "ChatGPT",
+      "promptId": "Q16",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Claude",
+      "promptId": "Q16",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Gemini",
+      "promptId": "Q16",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Perplexity",
+      "promptId": "Q16",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Grok",
+      "promptId": "Q16",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    },
+    {
+      "engine": "Google AI Mode",
+      "promptId": "Q16",
+      "status": "not_attempted",
+      "answer": null,
+      "recommendations": null,
+      "citations": null,
+      "model": null,
+      "searchMode": null,
+      "collectedAt": null,
+      "error": null
+    }
+  ]
+}

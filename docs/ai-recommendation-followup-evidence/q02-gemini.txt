@@ -1,0 +1,82 @@
+Gemini said
+
+The best free alternative to TradingView depends heavily on whether you want a browser-based charting tool without opening a brokerage account, a full trading platform with institutional-grade charting, or fundamental and screener-focused tools.
+
+Quick Comparison
+Platform	Best For	Brokerage Account Required?	Key Free Features	Main Limitations
+GoCharting	Browser-based TradingView clone & order flow	No	Unlimited indicators, footprint/order flow charts, multi-asset	End-of-day US stock data on free tier; max 2 charts per tab
+thinkorswim	Active US stock, options & futures traders	Yes (Charles Schwab)	Multi-monitor layouts, custom scripting (thinkScript), paper trading	Steep learning curve; requires a Schwab account (US-focused)
+Webull	Multi-asset retail trading (stocks, options, crypto)	Yes (Webull)	Clean desktop/web UI, paper trading, 50+ indicators, drawing tools	Less customizable than TradingView; no forex
+Koyfin	Fundamental analysis & macro dashboards	No	Deep financial data, customizable dashboards, Wall St. estimates	Technical charting is secondary to fundamental data; historical data caps
+Finviz	Stock screening & quick pattern spotting	No	Fast screener, heatmaps, automatic chart pattern recognition	Delayed quotes on free tier; basic interactive charting
+MetaTrader 5	Forex, CFDs & algorithmic trading	Yes (any MT5 broker)	Automated trading (MQL5), custom indicators, multi-chart layouts	Dated interface; mainly geared toward forex/futures rather than equities
+Top Picks by Use Case
+1. Closest Web-Based Clone: GoCharting
+
+If you love TradingView’s browser-based interface and don't want to open a brokerage account, GoCharting is one of the closest direct substitutes.
+
+thefrontkit
+
+Why it stands out: Unlike TradingView’s free plan (which restricts you to two indicators per chart), GoCharting offers unlimited built-in indicators on its free tier, along with advanced order flow and footprint charts that normally require expensive add-ons elsewhere.
+
+The catch: Real-time data for US stocks and futures requires paid add-on feeds; the free plan uses end-of-day data for US equities.
+
+thefrontkit
+2. Best Institutional-Grade Charting: thinkorswim (by Charles Schwab)
+
+If you are willing to open a free brokerage account (no minimum deposit required), thinkorswim is arguably the most powerful free charting and analysis suite available.
+
+thefrontkit
+
+Why it stands out: You get multi-chart grids, hundreds of technical studies, custom scripting via thinkScript, real-time scanning, and a full paperMoney simulator.
+ Available on desktop, web, and mobile.
+
+The catch: Availability depends on your region (primarily US-focused, though Schwab serves select international jurisdictions), and the desktop interface can feel overwhelming at first.
+
+thefrontkit
++ 1
+3. Best Modern Retail App (Including Crypto): Webull
+
+For traders who want a sleek, modern interface similar to TradingView without paying monthly fees, Webull’s desktop and web platforms are strong contenders.
+
+thefrontkit
+
+Why it stands out: Supports stocks, ETFs, options, futures, and crypto in one place with customizable multi-widget workspaces, volume profile tools, and free paper trading.
+
+The catch: You need a Webull account to unlock the full desktop suite, and it lacks community-built custom scripts.
+
+thefrontkit
++ 1
+4. Best for Fundamentals & Macro Investors: Koyfin
+
+If you use TradingView to track macro trends, compare valuation ratios, or research company financials rather than day-trade candlestick patterns, Koyfin is a major upgrade.
+
+Koyfin
+
+Why it stands out: Combines solid technical price charts with Wall Street analyst estimates, earnings transcripts, custom financial dashboards, and global macro indicators.
+
+Koyfin
+
+The catch: The free tier limits how many years of historical financial data you can view and caps custom watchlists/dashboards.
+
+5. Best for Fast Screening & Pattern Recognition: Finviz
+
+If your workflow revolves around scanning the market for setups rather than drawing complex trendlines, Finviz’s free tier remains a staple.
+
+Why it stands out: Unmatched filtering speed across dozens of technical and fundamental criteria, market heatmaps, and automated trendline/pattern overlays on daily charts.
+
+The catch: Intraday real-time charts and deep backtesting require Finviz Elite.
+
+6. Best for Forex & Automated Strategies: MetaTrader 5 (MT5)
+
+If you primarily trade forex, commodities, or indices and rely on automated bots or custom indicators, MT5 is completely free to download and connect to a demo or live broker account.
+
+Why it stands out: Supports unlimited charts, built-in strategy backtesting, and a massive library of free community indicators built with MQL5.
+
+The catch: The interface looks dated compared to modern web platforms, and stock coverage is limited depending on your broker.
+
+(Honorable Mentions: Investing.com and Yahoo Finance also use TradingView-powered or comparable HTML5 charting engines for free in your browser—great if you just need quick multi-indicator charts without an account, though layout saving is limited.)
+
+GainzAlgo
+
+Which markets do you primarily trade (e.g., stocks, options, crypto, or forex), and are you looking for a standalone website or willing to use a free broker platform? I can help narrow down the best fit for your exact setup.

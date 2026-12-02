@@ -1,0 +1,74 @@
+The best TradingView alternative depends on what you use TradingView for: charting, screening, automation, fundamentals, or broker-integrated trading. For most traders, TrendSpider is the closest premium replacement; thinkorswim is the best free broker-based option; Koyfin is strongest for fundamentals and macro research.
+finder
++1
+
+Best by use case
+Need	Best alternative	Why it stands out
+Automated technical analysis	TrendSpider	Automatic trendlines, pattern detection, multi-timeframe analysis, and no-code backtesting.
+findalternative
++1
+
+Free professional charting/trading	thinkorswim	Schwab’s advanced desktop platform, especially strong for US stocks, options, and futures; requires a Schwab account.
+finder
++1
+
+Fundamentals and macro research	Koyfin	Combines charting with company fundamentals, financials, and macro data; a strong research-focused alternative.
+altfins
++1
+
+Stock screening	Finviz	Fast, simple stock screening; Finviz Elite adds more advanced filters, charts, and data.
+data.trade-ideas
++1
+
+Classic technical charts	StockCharts	Dedicated charting and scanning platform with no brokerage requirement; closest to a traditional charting tool.
+finder
++1
+
+Advanced global trading	Interactive Brokers TWS	Institutional-grade tools and broad market access, but with a steeper learning curve.
+finder
++1
+
+Forex/CFD automation	MetaTrader 5	Popular for forex and CFD traders, particularly for automated strategies and Expert Advisors.
+thefrontkit
++1
+
+Futures and order flow	NinjaTrader or GoCharting	NinjaTrader is often favored for futures; GoCharting is geared toward browser-based order-flow and footprint charts.
+investingintheweb
++1
+
+Automated scanning/signals	Trade Ideas	Live scanning, screening, signals, backtesting, and a trading room.
+data.trade-ideas
+Quick recommendations
+
+Best overall premium alternative: TrendSpider, if automation and backtesting matter more than TradingView’s social/community features.
+investingintheweb
++1
+
+Best free option: thinkorswim, provided you are comfortable using Schwab as your broker.
+finder
++1
+
+Best for investors, not day traders: Koyfin, because it emphasizes fundamentals alongside charts.
+investingintheweb
++1
+
+Best for finding trade candidates: Finviz, especially if screening is your main workflow.
+finder
++1
+
+Best for forex: MetaTrader 5.
+investingintheweb
++1
+
+Best for crypto across exchanges: Coinigy is commonly recommended for multi-exchange crypto charting.
+thefrontkit
+
+What TradingView still does best
+
+TradingView remains exceptionally strong for manual multi-asset charting, Pine Script indicators/strategies, community scripts, and cross-device alerts. No single alternative fully replicates that combination, so many traders use TradingView alongside a specialist tool rather than replacing it outright.
+findalternative
++1
+
+A practical setup: use TradingView for charts and ideas, Finviz or Trade Ideas for screening, and TrendSpider for automated analysis/backtests—or move entirely to thinkorswim if broker-integrated execution is your priority.
+finder
++1

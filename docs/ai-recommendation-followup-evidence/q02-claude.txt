@@ -1,0 +1,44 @@
+Claude responded: Most "best alternative" lists online are written by the platforms themselves, so here's a more neutral rundown of established tools with genuinely usable free …
+Searched the web
+
+Searched the web
+
+Most “best alternative” lists online are written by the platforms themselves, so here’s a more neutral rundown of established tools with genuinely usable free tiers.
+
+Why people switch: TradingView’s free version in 2026 is significantly more restricted than in earlier years. Free users get one chart per tab, delayed data, and no custom indicator alerts.
+tmcnet
+
+
+Good free options, by use case
+
+Broker platforms (often the best free deal): If you have a brokerage account, its desktop platform usually beats any free web tool. thinkorswim (Schwab) and Interactive Brokers’ Trader Workstation offer real-time data, advanced charting, and scripting at no extra cost. Availability depends on your country, so check which ones your broker offers.
+NinjaTrader: Free to use for charting, analysis, and simulated trading, and popular with futures traders.
+MetaTrader 4/5: The standard for forex and CFDs. It’s free through most forex brokers and has a huge library of custom indicators. AlternativeTo also lists MetaTrader, Protrader, Koyfin and eToro among free TradingView alternatives.
+alternativeto
+
+TC2000: Strong for US stock scanning and charting, with a limited free tier.
+Koyfin: Better for investors than traders. Its free plan has solid fundamentals, dashboards, and multi-asset charts, closer to a light Bloomberg than a day-trading tool.
+Investing.com: Free web charts covering almost every global asset, with news and economic calendars. The tradeoff is heavy ads. AlternativeTo ranks it the top free alternative to TradingView.
+alternativeto
+
+GoCharting: A browser-based tool that feels a lot like TradingView. Guru99 lists it with a lifetime free basic plan and a mobile app.
+guru99
+
+Newer ad-free options: TakeProfit shows up in several 2026 comparisons for beginners, next to Investing.com, TC2000, thinkorswim, and NinjaTrader. It’s worth a look, but it’s newer and less proven.
+tmcnet
+
+
+Quick picks
+
+Active stock or options trader with a broker: start with your broker’s platform.
+Forex: MetaTrader.
+Futures: NinjaTrader.
+Long-term investing and fundamentals: Koyfin.
+Just want free web charts without installing anything: Investing.com or GoCharting.
+
+If you tell me what you trade and what you’d miss most from TradingView (Pine Script, alerts, multi-chart layouts, screeners), I can narrow this down to one or two.
+
+
+
+
+just now

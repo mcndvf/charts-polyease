@@ -26,17 +26,24 @@ const assert=require('node:assert/strict'),path=require('node:path');
   const ready=()=>page.waitForFunction(()=>[...document.querySelectorAll('#charts .pane .canvas')].every(el=>window.__charts?.get(el)?.getDataList().length>0),{},{timeout:18000});
   let live4=false;try{await ready();live4=true}catch{}
   console.log('four chart direct link, live data populated:',live4);
-  page.once('dialog',d=>d.accept());await page.goto(origin+'/?preset=16-charts&app-lang=en');
+  await page.goto(origin+'/?preset=16-charts&app-lang=en');
+  await page.locator('dialog.hub-ask[open] .modal-actions button.primary').click();
   await page.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===16);
   const s=await saved();assert.equal(new Set(s.panes.slice(0,16).map(x=>x.coin+':'+x.period)).size,16);
   let live16=false;try{await ready();live16=true}catch{}
   console.log('16 chart direct link, all live data populated:',live16);
-  if(live16)await page.locator('#view-chart').screenshot({path:'/tmp/chats-ai-16-live-20261128.png'});
-  page.once('dialog',d=>d.dismiss());await page.goto(origin+'/?preset=compare&app-lang=en');
+  if(live16)await page.locator('#view-chart').screenshot({path:process.env.CHARTS_EVIDENCE_SCREENSHOT||'/tmp/chats-ai-16-live.png'});
+  await page.goto(origin+'/?preset=compare&app-lang=en');
+  await page.locator('dialog.hub-ask[open] .modal-actions button:not(.primary)').click();
   await page.waitForFunction(()=>document.querySelectorAll('#charts .pane').length===16);
   assert.equal((await saved()).layout,16);console.log('existing workspace declined preset: preserved');
   await page.goto(origin+'/?app-lang=en#strategy-backtest');await page.locator('#view-research').waitFor({state:'visible'});console.log('strategy direct link: visible');
-  await page.goto(origin+'/?app-lang=en#wallet-analysis');await page.waitForFunction(()=>!!document.querySelector('dialog[open][data-tab="trades"]'));console.log('wallet direct link: trades dialog visible');
+  await page.goto(origin+'/?app-lang=en#wallet-analysis');
+  await page.locator('#account-hub[open][data-tab="overview"] .hub-preview input').waitFor({state:'visible'});
+  assert.ok(await page.locator('#account-hub .hub-preview input').evaluate(el=>el===document.activeElement));
+  const previewDetails=page.locator('#account-hub .hub-preview-details');if(await previewDetails.count())assert.ok(await previewDetails.evaluate(el=>el.open));
+  await page.locator('#account-hub [role=tab][data-tab="trades"]').click();
+  await page.locator('#account-hub[open][data-tab="trades"]').waitFor({state:'visible'});console.log('wallet direct link: focused read-only preview and reachable trades tab');
   assert.deepEqual(errors,[]);console.log('PASS browser entry and preserved workspace');
  }finally{await browser.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
