@@ -1,4 +1,4 @@
-import {isFinancial,financialPeriod} from '../../public/financial-symbols.mjs';
+import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod} from '../../public/financial-symbols.mjs';
 // Isolated public MCP: static product facts, fixed public links, bounded
 // computation on caller-provided OHLCV. No accounts, credentials, wallet,
 // exchange API, private files, arbitrary URLs, persistent sessions or storage.
@@ -31,12 +31,12 @@ const supportedIndicators=indicatorNames;
 const indicatorName={type:'string',maxLength:64,description:'Shared indicator code; discover using list_indicators and get_indicator_info.'};
 const paramsSchema={type:'array',maxItems:8,items:{type:'number',minimum:-500,maximum:500}};
 const indicatorInput=obj({coin:identity,period:enumeration(periods),indicator:indicatorName,length:{type:'integer',minimum:2,maximum:200},params:paramsSchema,bars:{type:'array',minItems:2,maxItems:500,items:bar}},['coin','period','indicator','bars']);
-const dataAccessInput=obj({coin:identity,operation:enumeration(['catalog','quote','candles']),period:enumeration(periods),limit:{type:'integer',minimum:2,maximum:500}},['coin','operation']);
+const dataAccessInput=obj({coin:identity,operation:enumeration(['catalog','quote','candles','observations']),period:enumeration(periods),limit:{type:'integer',minimum:2,maximum:500}},['coin','operation']);
 const batchItem=obj({indicator:indicatorName,length:{type:'integer',minimum:2,maximum:200},params:paramsSchema},['indicator']);
 const batchInput=obj({coin:identity,period:enumeration(periods),bars:indicatorInput.properties.bars,indicators:{type:'array',minItems:1,maxItems:8,items:batchItem}});
-const catalogItem=obj({coin:identity,ticker:{type:'string',maxLength:40},pair:{type:'string',maxLength:80},category:enumeration(['crypto','stock','index','etf','commodity','forex','other']),names:{type:'array',maxItems:8,items:{type:'string',maxLength:80}}},['coin']);
+const catalogItem=obj({coin:identity,ticker:{type:'string',maxLength:40},pair:{type:'string',maxLength:80},category:enumeration(['crypto','stock','index','etf','commodity','forex','economic','other']),names:{type:'array',maxItems:8,items:{type:'string',maxLength:80}}},['coin']);
 const pageFields={offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:50}};
-const marketFilters={...pageFields,catalogMode:enumeration(['merge','caller_only']),query:{type:'string',maxLength:120},catalog:{type:'array',maxItems:500,items:catalogItem},category:enumeration(['all','crypto','stock','index','etf','commodity','forex','other']),type:enumeration(['all','spot','perp','reference']),provider:enumeration(['all','hyperliquid','binance-spot','binance-usdm','financial'])};
+const marketFilters={...pageFields,catalogMode:enumeration(['merge','caller_only']),query:{type:'string',maxLength:120},catalog:{type:'array',maxItems:500,items:catalogItem},category:enumeration(['all','crypto','stock','index','etf','commodity','forex','economic','other']),type:enumeration(['all','spot','perp','reference']),provider:enumeration(['all','hyperliquid','binance-spot','binance-usdm','financial'])};
 const searchInput=obj(marketFilters,['query']);
 const condition=obj({indicator:indicatorName,params:paramsSchema,field:{type:'string',maxLength:64},op:enumeration(['gte','lte','crossUp','crossDown']),threshold:number},['indicator','field','op','threshold']);
 const scanInput=obj({markets:{type:'array',minItems:1,maxItems:8,items:obj({coin:identity,period:enumeration(periods),bars:indicatorInput.properties.bars})},conditions:{type:'array',minItems:1,maxItems:4,items:condition},mode:enumeration(['all','any'])},['markets','conditions']);
@@ -69,10 +69,11 @@ const instructions='Read-only chart guides, website market routing snapshot, pub
 const serverInfo={name:'polyease-public-research',version:'1.4.1'};
 const allowedCoin=(value)=>{
  if(typeof value!=='string'||value.length>120)return null;
- const coin=coinFromIdentity(value);
+ const alias={'FRED:UNRATE':'BLS:LNS14000000','ECONOMICS:USUR':'BLS:LNS14000000','FRED:CPIAUCSL':'BLS:CUSR0000SA0','FRED:PAYEMS':'BLS:CES0000000001'};
+ const coin=coinFromIdentity(Object.hasOwn(alias,value)?alias[value]:value);
  return coin&&(isSpotMarket(coin)||/^[A-Za-z0-9._-]{1,40}$/.test(coin)||/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{1,40}$/.test(coin)||isBinance(coin))?coin:null;
 };
-const chartLink=(coin,period)=>{const u=new URL(buildDeepLink({coin,period:isFinancial(coin)&&!financialPeriod(coin,period)?'1d':period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');return u.href};
+const chartLink=(coin,period)=>{const u=new URL(buildDeepLink({coin,period:isFinancial(coin)&&!financialPeriod(coin,period)?financialSymbol(coin).nativePeriod:period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');return u.href};
 const permitted=(a,required,optional=[])=>a&&typeof a==='object'&&!Array.isArray(a)&&required.every(k=>Object.hasOwn(a,k))&&Object.keys(a).every(k=>required.includes(k)||optional.includes(k));
 const failureCodes=new WeakMap();
 const failure=(code,message)=>{const result={isError:true,content:[{type:'text',text:JSON.stringify({code,message})}]};failureCodes.set(result,code);return result};
@@ -131,15 +132,15 @@ async function callTool(name,a={},now=Date.now()){
     entries.set(coin,{...describeMarket(coin),...(e.ticker?{ticker:e.ticker}:{}),...(e.pair?{pair:e.pair}:{}),...(e.category?{category:e.category}:{}),...(e.names?{names:[...describeMarket(coin).names,...e.names]}:{}),catalogSource:'caller supplied; unverified'});
    }
    const {entries:page,...paging}=marketPage(entries,{...a,limit:a.limit??20});
-   result={scope:a.catalogMode==='caller_only'?'caller catalog only; not exchange-verified by MCP':'website routing snapshot plus optional caller catalog; not live listing',...paging,markets:page.map(e=>({coin:e.coin,marketId:market(e.coin).id,ticker:e.ticker,pair:e.pair??null,category:e.category,source:e.catalogSource,catalogDate:e.catalogDate??null,availability:isFinancial(e.coin)?'registered read-only daily index; verify snapshot at gateway':'not exchange-verified; check provider',url:chartLink(e.coin,'1h')}))};
+   result={scope:a.catalogMode==='caller_only'?'caller catalog only; not exchange-verified by MCP':'website routing snapshot plus optional caller catalog; not live listing',...paging,markets:page.map(e=>({coin:e.coin,marketId:market(e.coin).id,ticker:e.ticker,pair:e.pair??null,category:e.category,source:e.catalogSource,catalogDate:e.catalogDate??null,availability:isScalarFinancial(e.coin)?'registered read-only economic observation; verify snapshot at gateway':isFinancial(e.coin)?'registered read-only daily index; verify snapshot at gateway':'not exchange-verified; check provider',url:chartLink(e.coin,'1h')}))};
   }
   if(name==='get_market_info'||name==='open_chart'){
    const keys=name==='open_chart'?['coin','period']:['coin'];
    if(!exact(a,keys)||!allowedCoin(a.coin)||name==='open_chart'&&!DEEPLINK_PERIODS.includes(a.period))return failure('invalid_market','Supply a valid exchange routing identity and supported period.');
    const coin=allowedCoin(a.coin);
-   if(isFinancial(coin)&&name==='open_chart'&&!financialPeriod(coin,a.period))return failure('unsupported_financial_period','VIX chart supports daily, weekly and calendar monthly periods.');
+   if(isFinancial(coin)&&name==='open_chart'&&!financialPeriod(coin,a.period))return failure('unsupported_financial_period','Supported reference periods: '+financialSymbol(coin).periods.join(', ')+'.');
    const e=routingSnapshot.get(coin);
-   result={market:market(coin),availability:isFinancial(coin)?'registered read-only daily index; not a tradable contract or live quote':'checked by website; not exchange-verified',url:chartLink(coin,a.period??'1h'),...(name==='get_market_info'?{catalog:e?{ticker:e.ticker,pair:e.pair??null,category:e.category,names:e.names,catalogDate:e.catalogDate,source:e.catalogSource}:null}:{})};
+   result={market:market(coin),availability:isScalarFinancial(coin)?'registered read-only economic observation; not a tradable contract or live quote':isFinancial(coin)?'registered read-only daily index; not a tradable contract or live quote':'checked by website; not exchange-verified',url:chartLink(coin,a.period??'1h'),...(name==='get_market_info'?{catalog:e?{ticker:e.ticker,pair:e.pair??null,category:e.category,names:e.names,catalogDate:e.catalogDate,source:e.catalogSource}:null}:{})};
   }
   if(['get_indicators','get_indicators_batch','scan_markets'].includes(name)&&[a.coin,...(Array.isArray(a.markets)?a.markets.map(m=>m?.coin):[])].some(c=>isFinancial(allowedCoin(c))))return failure('financial_reference','Financial reference observations have no trade volume; use the financial history endpoint rather than OHLCV analysis tools.');
   if(name==='get_indicators'){
@@ -154,10 +155,14 @@ async function callTool(name,a={},now=Date.now()){
    result={source:'caller-supplied completed candles, not exchange-verified',asOf:snap.metadata.lastClose,asOfUtc:new Date(snap.metadata.lastClose).toISOString(),market:snap.metadata.market,period:a.period,indicator:a.indicator,params,length:a.length??null,value:values.p0??null,values,barCount:snap.rows.length,engineVersion:INDICATOR_VERSION,url:chartLink(allowedCoin(a.coin),a.period)};
   }
   if(name==='get_market_data_access'){
-   if(!permitted(a,['coin','operation'],['period','limit'])||!allowedCoin(a.coin)||!['catalog','quote','candles'].includes(a.operation)||a.operation==='candles'&&(!periods.includes(a.period)||a.limit!==undefined&&(!Number.isInteger(a.limit)||a.limit<2||a.limit>500))||a.operation!=='candles'&&(a.period!==undefined||a.limit!==undefined))return failure('invalid_data_access','Choose a routing identity and operation; candles requires period, optional limit 2–500.');
+   if(!permitted(a,['coin','operation'],['period','limit'])||!allowedCoin(a.coin)||!['catalog','quote','candles','observations'].includes(a.operation)||a.operation==='observations'&&(!isScalarFinancial(allowedCoin(a.coin))||a.period!==undefined||a.limit!==undefined&&(!Number.isInteger(a.limit)||a.limit<2||a.limit>500))||a.operation==='candles'&&(!periods.includes(a.period)||a.limit!==undefined&&(!Number.isInteger(a.limit)||a.limit<2||a.limit>500))||!['candles','observations'].includes(a.operation)&&(a.period!==undefined||a.limit!==undefined))return failure('invalid_data_access','Choose a routing identity and operation; candles requires period, optional limit 2–500.');
    const coin=allowedCoin(a.coin),period=a.period??'1h',count=a.limit??100,op=a.operation;
    let request,normalization;
-   if(isFinancial(coin)){
+   if(isScalarFinancial(coin)){
+    if(op==='candles')return failure('unsupported_financial_period','Scalar economic data has no OHLCV. Use observations.');
+    request={method:'GET',url:ORIGIN+(op==='observations'?'/gateway/financial/history?id='+encodeURIComponent(coin)+'&limit='+count:'/gateway/financial/catalog')};
+    normalization='BLS original official observations; value and period are not OHLCV. Keep missing and preliminary status, units, and capturedAt. Historical observation months do not establish release availability.';
+   }else if(isFinancial(coin)){
     if(op==='candles'&&period!=='1d')return failure('unsupported_financial_period','The gateway returns native daily observations only.');
     request={method:'GET',url:ORIGIN+(op==='candles'?'/gateway/financial/history?id='+encodeURIComponent(coin)+'&limit='+count:'/gateway/financial/catalog')};
     normalization='Read official CBOE historical observations, not executable prices. The catalogue returns latest and previous daily observations and capturedAt. No volume is supplied; invalid_ohlc rows must not be treated as valid candles.';

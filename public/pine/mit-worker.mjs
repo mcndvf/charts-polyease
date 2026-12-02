@@ -9,8 +9,8 @@ export async function runMitIndicator({source,dataset,mode,workspaceHistory=fals
  let input
  try{input=parseMitDataset(dataset,{workspaceHistory:workspaceHistory===true})}catch(e){return {parse:'not run',execution:'not run',error:String(e.message).slice(0,500)}}
  try{
-  if((input.reference||input.contexts.some(c=>c.reference))&&mode!=='indicator'&&mode!==undefined)throw Error('Financial history supports standard indicators only');
-  const opts={interval:input.interval,tickSize:input.identity.tickSize,alertReplay:mode==='alert-replay',advanced:mode==='advanced-strategy',contexts:input.contexts,symbol:input.identity.symbol,libraries:input.libraries,workspaceHistory:workspaceHistory===true}
+  if((input.reference||input.contexts.some(c=>c.reference)||input.economicContexts.length)&&mode!=='indicator'&&mode!==undefined)throw Error('Financial history supports standard indicators only');
+  const opts={interval:input.interval,tickSize:input.identity.tickSize,alertReplay:mode==='alert-replay',advanced:mode==='advanced-strategy',contexts:input.contexts,economicContexts:input.economicContexts,symbol:input.identity.symbol,libraries:input.libraries,workspaceHistory:workspaceHistory===true}
   const out=['strategy','advanced-strategy'].includes(mode)?evaluateMitStrategy(source,input.candles,opts):evaluateMitIndicator(source,input.candles,opts)
   parsed()
   return {...out,parse:'passed',execution:'passed',data:{...input.identity,sha256:await digest(dataset),rows:input.candles.length,firstOpen:input.candles[0].openTime,lastOpen:input.candles.at(-1).openTime}}

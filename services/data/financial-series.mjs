@@ -14,7 +14,7 @@ const specs=[
 ];
 export const SERIES=Object.freeze(specs.map(([id,sourceId,frequency,kind,unit,aliases])=>Object.freeze({id,sourceId,frequency,kind,unit,aliases:Object.freeze(aliases)})));
 export const FINANCIAL_SYMBOLS=Object.freeze(SERIES.map(s=>Object.freeze({...s,ticker:s.id.split(':').at(-1),assetType:s.id==='CBOE:VIX'?'index':s.id==='ECB:EURUSD'?'forex':'economic',category:s.id==='CBOE:VIX'?'volatility':s.id==='ECB:EURUSD'?'reference-rate':'macro',tradable:false,realtime:false,nativeTimeframe:s.frequency})));
-const scopeFor=(sourceId,ids=[])=>({operation:'financialSeries',params:sourceId==='cboe-volatility'&&ids.length===1?{id:ids[0]}:{}});
+const scopeFor=(sourceId,ids=[])=>({operation:'financialSeries',params:ids.length===1?{id:ids[0]}:{}});
 const entitled=(sourceId,purpose,ids)=>checkEntitlement(sourceId,purpose,scopeFor(sourceId,ids)).allowed;
 const lookup=new Map(SERIES.flatMap(s=>[s.id,...s.aliases].map(id=>[id,s])));
 export function resolveSeries(id){return typeof id==='string'?lookup.get(id.toUpperCase())??null:null}
@@ -112,6 +112,7 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
  const putBlob=db.prepare('INSERT INTO financial_series_blobs VALUES(?,?,?)');
  const putCapture=db.prepare('INSERT INTO financial_series_captures VALUES(?,?,?) ON CONFLICT(id,captured) DO UPDATE SET digest=excluded.digest');
  const readCapture=db.prepare('SELECT c.captured,c.digest,b.body FROM financial_series_captures c JOIN financial_series_blobs b ON c.digest=b.digest WHERE c.id=? AND c.captured<=? ORDER BY c.captured DESC LIMIT 1');
+ const readCaptures=db.prepare('SELECT c.captured,b.body FROM financial_series_captures c JOIN financial_series_blobs b ON c.digest=b.digest WHERE c.id=? AND c.captured<=? ORDER BY c.captured DESC LIMIT 5000');
  const total=db.prepare('SELECT COALESCE(SUM(bytes),0) AS n FROM financial_series_blobs');
  let polling=null,timer=null,drainTimer=null,stopped=false;
  function drain(){
@@ -172,7 +173,26 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
   if(!spec||!entitled(spec.sourceId,'serverPublic',[spec.id]))throw Error('series public entitlement pending');
   return history(spec.id,options);
  }
- return {poll,history,publicHistory,resolveSeries,latest(id,options){const h=history(id,{...options,limit:1});return h?{...h,rows:h.rows[0]??null}:null},
+ function publicTimeline(id,{asOf=now()}={}){
+  const spec=resolveSeries(id);
+  if(!spec||spec.kind!=='scalar'||!entitled(spec.sourceId,'serverPublic',[spec.id]))throw Error('series public entitlement pending');
+  if(!stamp(asOf)||asOf>now())throw Error('invalid history query');
+  // Each point represents the most recent observation actually captured at
+  // that instant, not the date of a retrospective release or revision.
+  const points=[];
+  for(const c of readCaptures.all(spec.id,asOf).reverse()){
+   const row=JSON.parse(c.body).at(-1);
+   if(!row)continue;
+   const previous=points.at(-1);
+   if(!previous||previous.period!==row.period||previous.value!==row.value||previous.status!==(row.status??null))
+    points.push({availableAt:c.captured,period:row.period,value:row.value,status:row.status??null});
+  }
+  return {series:spec,source:'BLS',availability:'capture_only',points};
+ }
+ function publicCatalog(){
+  return FINANCIAL_SYMBOLS.filter(s=>entitled(s.sourceId,'serverPublic',[s.id]));
+ }
+ return {poll,history,publicHistory,publicTimeline,publicCatalog,resolveSeries,latest(id,options){const h=history(id,{...options,limit:1});return h?{...h,rows:h.rows[0]??null}:null},
   status:()=>jobs.map(j=>({sourceId:j.sourceId,intervalMs:j.intervalMs,enabled:entitled(j.sourceId,'serverInternal',j.seriesIds),...readUpdate.get(j.sourceId)})),
   start({checkMs=60000}={}){if(stopped||timer||!Number.isSafeInteger(checkMs)||checkMs<1000)throw Error('invalid poll start');timer=setInterval(()=>void poll().catch(()=>{}),checkMs);timer.unref();return poll()},
   async close(){stopped=true;clearInterval(timer);await polling;clearTimeout(drainTimer);db.close()}

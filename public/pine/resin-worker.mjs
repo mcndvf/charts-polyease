@@ -14,7 +14,7 @@ export async function runResinHistory({source,dataset,mode,historicalLookahead=f
  try{
   if(!['resin-history','resin-observed'].includes(mode)||typeof source!=='string'||source.length>65536||!guestSource)throw Error('Invalid Resin historical request')
   const input=parseMitDataset(dataset,{allowSameSymbolContexts:true,allowObservedUpdates:mode==='resin-observed',allowWeekly:mode==='resin-history',workspaceHistory:workspaceHistory===true&&mode==='resin-history',historicalLibraries:mode==='resin-history'}),interval=frames[input.identity.timeframe],now=Date.now(),updates=JSON.parse(dataset).updates
-  if(input.reference||input.contexts.some(c=>c.reference))throw Error('Financial history is not verified for Resin');
+  if(input.reference||input.contexts.some(c=>c.reference)||input.economicContexts.length)throw Error('Financial history is not verified for Resin');
   const replay=mode==='resin-observed'
   const {libraries,used}=resolveBuiltinLibraries(source,input.libraries,{historical:!replay})
   if(replay&&used.length)throw Error('Observed built-in library replay is not certified')

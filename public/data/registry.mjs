@@ -132,10 +132,10 @@ const entries = [
   {
     id: "bls-public-series", name: "BLS public time series", market: "美国经济数据",
     coverage: "官方 CPI、就业及失业率原始时间序列",
-    status: "金融时间序列内部适配器",
+    status: "公开官方经济时间序列",
     access: "BLS Public Data API v1，无需密钥；批量请求。",
     rights: { serverInternal: "allowed" },
-    note: "BLS 公开统计为公有领域，来源署名；本框架尚不启用公网分发。",
+    note: "BLS 官方统计为公有领域；署名 BLS。仅开放已登记的三个原始序列，不将统计月份视为发布日期。",
     links: [["API", "https://www.bls.gov/developers/"], ["版权说明", "https://www.bls.gov/opub/copyright-information.htm"]],
     reviewedOn: "2026-12-01",
   },
@@ -185,6 +185,10 @@ export function checkEntitlement(sourceId, purpose, scope) {
       scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
       scope.params.id === 'CBOE:VIX') return {status:'allowed',allowed:true};
 
+  if(sourceId === 'bls-public-series' && purpose === 'serverPublic' &&
+      scope?.operation === 'financialSeries' && Object.keys(scope.params ?? {}).length === 1 &&
+      ['BLS:CUSR0000SA0','BLS:LNS14000000','BLS:CES0000000001'].includes(scope.params.id))
+    return {status:'allowed',allowed:true};
   // Only the reviewed ECB-published EXR daily reference CSV, unmodified with attribution.
   if (sourceId === 'ecb-reference-fx' && purpose === 'serverPublic' &&
       scope?.operation === 'referenceRatesCsv' && Object.keys(scope.params ?? {}).length === 1 &&

@@ -1,6 +1,6 @@
 // Local-only mobile overview rendering. No transport, subscriptions or chart-engine instances.
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
-const valid=r=>[r?.open,r?.high,r?.low,r?.close,r?.timestamp].every(Number.isFinite)&&r.high>=Math.max(r.open,r.close)&&r.low<=Math.min(r.open,r.close)
+const valid=r=>r?.scalar===true?Number.isFinite(r.close)&&Number.isFinite(r.timestamp):[r?.open,r?.high,r?.low,r?.close,r?.timestamp].every(Number.isFinite)&&r.high>=Math.max(r.open,r.close)&&r.low<=Math.min(r.open,r.close)
 const number=n=>Number.isFinite(n)?String(Number(n.toPrecision(8))):'—'
 const compact=new Intl.NumberFormat('en',{notation:'compact',maximumSignificantDigits:4})
 const axisNumber=(n,narrow)=>narrow&&Math.abs(n)>=1000?compact.format(n):number(n)
@@ -10,7 +10,7 @@ export function mobilePreviewGeometry(rows,width,height,count,axisWidth=54){
  const limit=clamp(Math.floor(plot/(count<=2?5:4)),8,density)
  const data=rows.slice(-limit).filter(valid)
  if(!data.length||width<50||height<42)return null
- const lo=Math.min(...data.map(r=>r.low)),hi=Math.max(...data.map(r=>r.high))
+ const scalar=data.every(r=>r.scalar===true),lo=Math.min(...data.map(r=>scalar?r.close:r.low)),hi=Math.max(...data.map(r=>scalar?r.close:r.high))
  const pad=Math.max((hi-lo)*.045,Math.abs(hi)*.000002,1e-12)
  const min=lo-pad,max=hi+pad
  const volume=count<=2&&height>=110&&data.some(r=>Number.isFinite(r.volume)&&r.volume>=0)
@@ -23,7 +23,7 @@ export function mobilePreviewGeometry(rows,width,height,count,axisWidth=54){
  const ticks=[]
  for(let t=Math.ceil(min/tickStep)*tickStep;t<=max&&ticks.length<8;t+=tickStep)ticks.push(t)
  if(ticks.length<2){ticks.length=0;ticks.push(min+(max-min)*.2,min+(max-min)*.8)}
- return {data,axis,plot:plot+3,top,bottom,priceBottom,min,max,step,body,x,y,ticks,volume,volumeMax:volume?Math.max(...data.map(r=>Number.isFinite(r.volume)?Math.max(0,r.volume):0)):0}
+ return {data,scalar,axis,plot:plot+3,top,bottom,priceBottom,min,max,step,body,x,y,ticks,volume,volumeMax:volume?Math.max(...data.map(r=>Number.isFinite(r.volume)?Math.max(0,r.volume):0)):0}
 }
 export function mobilePreviewEntries(positions){
  // Separate long/short weighted averages: never net opposite directions.
@@ -60,6 +60,11 @@ function draw(ctx,g,w,h,p,interval,entries,cursor){
  }
  line(plot,top,plot,bottom,p.border);line(3,bottom,plot,bottom,p.border);ctx.textAlign='right';ctx.fillStyle=p.muted;ctx.fillText('UTC',w-2,h-7,g.axis-3)
  if(volume){line(3,priceBottom+2,plot,priceBottom+2,p.grid);ctx.textAlign='left';ctx.fillStyle=p.muted;ctx.fillText('VOL',4,priceBottom+9)}
+ if(g.scalar){
+  ctx.beginPath();ctx.strokeStyle=p.up;ctx.lineWidth=1.5;
+  for(const [i,r] of data.entries()){if(!i)ctx.moveTo(x(i),y(r.close));else ctx.lineTo(x(i),y(r.close))}
+  ctx.stroke();
+ }else
  // Batch wicks by colour; no per-candle DOM nodes or individual stroke operations.
  for(const up of [true,false]){
   const col=up?p.up:p.down;ctx.beginPath();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1
@@ -79,7 +84,7 @@ function draw(ctx,g,w,h,p,interval,entries,cursor){
   const label=e.side+(e.price>max?' ↑':e.price<min?' ↓':'')+' '+axisNumber(e.price,narrow)
   ctx.textAlign='left';ctx.fillStyle=p.bg;ctx.fillRect(3,yy-6,Math.min(plot-4,ctx.measureText(label).width+5),12);ctx.fillStyle=col;ctx.fillText(label,5,yy,plot-6)
  }
- const col=last.close>=last.open?p.up:p.down
+ const col=g.scalar?p.up:last.close>=last.open?p.up:p.down
  line(3,actualY,plot,actualY,col,true);ctx.fillStyle=col;ctx.fillRect(plot,lastY-7,g.axis,14);ctx.textAlign='center';ctx.fillStyle=p.label;ctx.fillText(axisNumber(last.close,narrow),plot+g.axis/2,lastY,g.axis-3)
  if(cursor){const i=clamp(Math.floor((cursor.x-3)/g.step),0,data.length-1),r=data[i],yy=clamp(cursor.y,top,priceBottom)
   line(x(i),top,x(i),bottom,p.muted,true);line(3,yy,plot,yy,p.muted,true);return r
@@ -106,12 +111,12 @@ export function mountMobilePreviewChart(canvas,readout){
   const dpr=Math.min(2,window.devicePixelRatio||1),dw=Math.round(w*dpr),dh=Math.round(h*dpr)
   if(canvas.width!==dw||canvas.height!==dh){canvas.width=dw;canvas.height=dh}
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.font='10px system-ui,sans-serif'
-  const labels=data.filter(valid).flatMap(r=>[r.high,r.low]),maxLabel=labels.length?Math.max(ctx.measureText(axisNumber(Math.min(...labels),w<210)).width,ctx.measureText(axisNumber(Math.max(...labels),w<210)).width):0
+  const labels=data.filter(valid).flatMap(r=>r.scalar?[r.close]:[r.high,r.low]),maxLabel=labels.length?Math.max(ctx.measureText(axisNumber(Math.min(...labels),w<210)).width,ctx.measureText(axisNumber(Math.max(...labels),w<210)).width):0
   g=mobilePreviewGeometry(data,w,h,count,Math.ceil(maxLabel)+9)
   if(!g){ctx.clearRect(0,0,w,h);readout.hidden=true;return}
   const selected=draw(ctx,g,w,h,colors,interval,entries,cursor)
   readout.hidden=!selected
-  if(selected)readout.textContent=fmtTime(selected.timestamp,interval,true)+' · O '+number(selected.open)+' H '+number(selected.high)+' L '+number(selected.low)+' C '+number(selected.close)+' VOL '+number(selected.volume)
+  if(selected)readout.textContent=selected.scalar?new Date(selected.timestamp).toISOString().slice(0,7)+' · '+number(selected.close):fmtTime(selected.timestamp,interval,true)+' · O '+number(selected.open)+' H '+number(selected.high)+' L '+number(selected.low)+' C '+number(selected.close)+' VOL '+number(selected.volume)
  }
  function clearPress(){if(press)clearTimeout(press.timer);press=null;if(cursor){cursor=null;readout.hidden=true;schedule()}}
  function point(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}

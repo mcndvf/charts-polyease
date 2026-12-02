@@ -65,3 +65,28 @@ test('calendar monthly data and Pine align to actual UTC month end, not a fixed 
  const standalone=await runMitIndicator({source:'//@version=6\nindicator("VIX")\nplot(ta.sma(close, 2))',dataset:native,mode:'indicator'});
  assert.equal(standalone.execution,'passed',standalone.error);assert.deepEqual(standalone.plots[0].points.map(p=>p.value),[null,18.5,22.5]);
 });
+
+test('scalar economic charts preserve real observations and missing values without fake OHLCV',async()=>{
+ const {isScalarFinancial,describeFinancial}=await import('../public/financial-symbols.mjs');
+ const id='BLS:LNS14000000',sample={series:{id,kind:'scalar',frequency:'M'},capturedAt:now-1,rows:[{period:'2026-09',value:4.2},{period:'2026-10',value:null,status:'missing'},{period:'2026-11',value:4.1}]};
+ const rows=financialRows(id,'1M',sample,{now});assert.equal(isScalarFinancial(id),true);assert.equal(rows.length,3);
+ assert.deepEqual(rows.map(r=>r.value),[4.2,null,4.1]);assert.ok(rows.every(r=>r.scalar&&r.volume===null&&!Object.hasOwn(r,'open')&&!Object.hasOwn(r,'high')&&!Object.hasOwn(r,'low')));
+ assert.equal(market(id).tradable,false);assert.equal(market(id).priceType,'OBSERVATION');assert.equal(isPerpTradeCoin(id),false);
+ assert.equal(searchMarkets([describeFinancial(id)],{query:'UNRATE',category:'economic',type:'reference'})[0].coin,id);
+ const {mobilePreviewGeometry}=await import('../public/mobile-preview-chart.mjs');assert.equal(mobilePreviewGeometry(rows,350,220,2).scalar,true);
+});
+test('Pine economic requests use captured availability, not historical observation month or latest revision',async()=>{
+ const {economicContextFields}=await import('../public/pine/contexts.mjs');
+ const {createEconomicClient}=await import('../public/financial-symbols.mjs');
+ const start=Date.UTC(2025,0,1),base=Array.from({length:4},(_,i)=>({timestamp:start+i*DAY,open:100,high:101,low:99,close:100,volume:1000}));
+ const points=[{availableAt:start+DAY+3600000,period:'2024-11',value:4.1,status:null},{availableAt:start+3*DAY+3600000,period:'2024-11',value:4.2,status:null}];
+ const payload={series:{id:'BLS:LNS14000000',frequency:'M',kind:'scalar'},source:'BLS',availability:'capture_only',points};
+ const source='//@version=6\nindicator("Unemployment")\nplot(request.economic("US", "UR"))';
+ assert.deepEqual(economicContextFields(source),['US:UR']);assert.throws(()=>economicContextFields(source.replace('"UR"','"NFP"')),/Unsupported economic field/);
+ let calls=0;const c=createEconomicClient({now:()=>start+5*DAY,fetcher:async()=>{calls++;return new Response(JSON.stringify(payload))}});
+ const [context]=await Promise.all([c.timeline('US:UR'),c.timeline('US:UR')]);assert.equal(calls,1);
+ const {dataset}=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now:start+5*DAY,economicContexts:[context]});
+ const result=await runMitIndicator({source,dataset,mode:'indicator'});assert.equal(result.execution,'passed',result.error);assert.deepEqual(result.plots[0].points.map(p=>p.value),[null,4.1,4.1,4.2]);
+ const bad=JSON.parse(dataset);bad.economicContexts[0].points[0].availableAt=Date.now()+DAY;assert.throws(()=>parseMitDataset(JSON.stringify(bad)),/Invalid economic observation/);
+ const strategy=await runMitIndicator({source,dataset,mode:'advanced-strategy'});assert.notEqual(strategy.execution,'passed');
+});

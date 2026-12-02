@@ -1,4 +1,4 @@
-import {isFinancial,financialPeriod,createFinancialClient,REFERENCE_MONTH} from './financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {mountActionIcons,setActionIcon} from './ui-action-icons.mjs'
 import {normalizeWatchView,watchViewRows} from './asset-watch-view.mjs'
 import {protocolIdentity,validateProtocolMetrics} from './asset-protocol.mjs'
@@ -53,7 +53,7 @@ import {convertLegacyPine} from './pine/legacy-convert.mjs'
 import {normalizePastedPine} from './pine/paste-normalize.mjs'
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
-import {pineContextSpecs} from './pine/contexts.mjs'
+import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
 import {captureChart,snapshotShareOverlays,renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
@@ -113,7 +113,7 @@ let API = DIRECT_INFO, WS = DIRECT_WS
 let wsLastMessage=0,wsOpenedAt=0,wsLastData=0,wsConnectTimer=null
 const periods = Object.keys(intervals)
 const paneInterval=p=>p.customMinutes?p.customMinutes*60000:p.period==='1M'&&isFinancial(p.coin)?REFERENCE_MONTH:intervals[p.period]
-const panePeriods=p=>isFinancial(p.coin)?['1d','1w','1M']:periods
+const panePeriods=p=>isFinancial(p.coin)?financialSymbol(p.coin).periods:periods
 const periodLabel=p=>p.customMinutes?p.customMinutes+uiText('m（聚合）'):p.period
 const chartRows=(p,rows)=>p.customMinutes?aggregateChartMinutes(rows,p.customMinutes).rows:rows
 const layouts = LAYOUT_COUNTS
@@ -186,13 +186,13 @@ let watchCollapsed=false
 try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
 const known = new Set([...seedCoins, ...state.watch, ...state.panes.map(pane => pane.coin)])
-const financialClient=createFinancialClient()
+const financialClient=createFinancialClient(),economicClient=createEconomicClient()
 let financialCatalogAt=0,financialCatalogJob=null
 const marketCatalog=new Map(),catalogState={loaded:false,loading:null,failed:[],at:0,verified:new Set()}
 const catalogRefresh=createMobileCatalogRefresh()
 let recentMarkets=[]
 try{const saved=JSON.parse(localStorage.getItem('charts.market.recent')||'[]');if(Array.isArray(saved))recentMarkets=saved.filter(x=>typeof x==='string').slice(0,30)}catch{}
-const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',other:'其他'}
+const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',economic:'经济数据',other:'其他'}
 const binanceStats=new Map();let binanceStatsLoading=false
 const marketEntry=coin=>{const base=marketCatalog.get(coin)??describeMarket(coin);return isBinance(coin)?{...base,...binanceStats.get(coin)}:base}
 async function refreshBinanceStats(){
@@ -203,7 +203,7 @@ async function refreshBinanceStats(){
  try{await Promise.allSettled(binance.statsMany(due).map(async (job,i)=>{const data=await job;if(connected&&generation===connection)binanceStats.set(due[i],data)}));if(connected&&generation===connection)refreshWatchQuotes()}finally{binanceStatsLoading=false}
 }
 const marketDisplay=coin=>marketEntry(coin).pair??coin
-const marketVenue=coin=>isFinancial(coin)?'CBOE · '+uiText('指数')+' · '+uiText('历史快照'):isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
+const marketVenue=coin=>isFinancial(coin)?financialSymbol(coin).source+' · '+uiText(isScalarFinancial(coin)?'经济数据':'指数')+' · '+uiText('历史快照'):isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
 function marketDescription(coin){const e=marketEntry(coin);return [e.names[0],e.names.slice(1).find(x=>/[\u3400-\u9fff]/.test(x)),marketVenue(coin),uiText(categoryLabels[e.category])].filter(Boolean).join(' · ')}
 function catalogEntries(){return [...known].filter(c=>!catalogState.verified.has(marketSource(c))||marketCatalog.has(c)).map(marketEntry)}
 let marketCatalogRevision=0
@@ -718,8 +718,8 @@ function setSelect() {
 
 function updateToolbar() {
   setSelect();updateWatchSelection()
-  const reference=isFinancial(state.panes[active].coin);
-  for(const option of $('chart-type').options)option.disabled=reference&&(isObserved({type:option.value})||['volumecandles','heikin'].includes(option.value))
+  const reference=isFinancial(state.panes[active].coin),scalar=isScalarFinancial(state.panes[active].coin);
+  for(const option of $('chart-type').options)option.disabled=scalar?option.value!=='line':reference&&(isObserved({type:option.value})||['volumecandles','heikin'].includes(option.value))
   $('layout').value = state.layout
   $('desktop-alerts').disabled=isFinancial(state.panes[active].coin)||isBinance(state.panes[active].coin)||!!state.panes[active].customMinutes;
   $('sync-group').value=state.panes[active].syncGroup??'A'
@@ -729,13 +729,13 @@ function updateToolbar() {
   const picker=$('chart-visual-picker')
   setActionIcon(picker,'chart',CSS.supports('appearance','base-select')?undefined:CHART_TYPES[spec.type])
   updateDirectionControl(spec)
-  const observed=isObserved(spec),restricted=(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
+  const observed=isObserved(spec),restricted=scalar||(spec.type==='heikin'&&(!spec.haIndicators||spec.haIndicators==='off'))||observed
   $('indicator').disabled=$('indicator-catalog').disabled=restricted
   $('settings').disabled=restricted&&!state.panes[active].indicators.length
   $('indicator').title=restricted?uiText('原指标配置保留；当前显示暂不叠加；研究和提醒继续使用原始K线'):''
   $('compare-market').disabled=observed||spec.type==='heikin'||state.panes[active].period==='1M'
   $('compare-market').title=uiText('添加比较币种');$('compare-market').setAttribute('aria-label',uiText('比较市场'))
-  $('pine-workspace').disabled=observed
+  $('pine-workspace').disabled=observed||scalar
   $('observed-controls').hidden=!observed
   $('older-history').disabled=observed&&!candleProjection(spec)
   $('older-history').title=observed&&!candleProjection(spec)?uiText('事件图只使用实际观测成交；可载入已验证快照'):''
@@ -977,7 +977,7 @@ function readMobileAt(m,x,y){
  const idx=Number.isInteger(point?.dataIndex)?point.dataIndex:rows.findIndex(r=>r.timestamp===point?.timestamp),r=rows[idx]
  if(!r)return
  ch.executeAction('onCrosshairChange',{x:x-rect.left,y:y-rect.top,paneId:id})
- const values=[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
+ const values=r.scalar?[utc(r.timestamp).slice(0,7),uiText('最新值')+' '+mobileNumber(r.value)]:[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
  if(r.rawCandle)values.push(uiText('原始 OHLC ')+[r.rawCandle.open,r.rawCandle.high,r.rawCandle.low,r.rawCandle.close].map(mobileNumber).join(' / '))
  for(const v of m.indicatorVisuals??[]){if(v.setting.visible===false)continue;const indicator=ch.getIndicatorByPaneId(v.id??'candle_pane',v.alias),result=indicator?.result?.[idx];values.push(v.setting.name+' '+(result?Object.values(result).filter(Number.isFinite).map(mobileNumber).join(' / ')||'—':'—'))}
  values.push(...comparisonReadout(m,r))
@@ -1013,7 +1013,7 @@ function updatePaneMarketStats(i){
  const priceDirection=Number.isFinite(price)&&Number.isFinite(previousPrice)?(price>previousPrice?'up':price<previousPrice?'down':previousDirection):'flat'
  node.dataset.price=Number.isFinite(price)?String(price):'';node.dataset.priceDirection=priceDirection
  const fields=[['price',priceLabel,Number.isFinite(price)?statNumber.format(price):'—',priceDirection],['change',uiText('24小时涨跌'),statPct(entry.change24h),entry.change24h>0?'up':entry.change24h<0?'down':'flat'],['volume',uiText('24小时成交额'),Number.isFinite(entry.volume)?statCompact.format(entry.volume)+(entry.volumeUnit?' '+entry.volumeUnit:isBinance(coin)?(entry.pair?.includes('/')?' '+entry.pair.split('/').at(-1):''):' USD'):'—']]
- if(isFinancial(coin)){fields.splice(0,fields.length,['price',uiText('收盘价'),Number.isFinite(price)?statNumber.format(price):'—',priceDirection],['change',uiText('涨跌幅'),statPct(entry.change24h),entry.change24h>0?'up':entry.change24h<0?'down':'flat'],['date',uiText('历史快照'),entry.observationDate??'—'])}
+ if(isFinancial(coin)){fields.splice(0,fields.length,['price',uiText(isScalarFinancial(coin)?'最新值':'收盘价'),Number.isFinite(price)?statNumber.format(price)+(isScalarFinancial(coin)?' '+financialSymbol(coin).unit:''):'—',priceDirection],['change',uiText('涨跌幅'),statPct(entry.change24h),entry.change24h>0?'up':entry.change24h<0?'down':'flat'],['date',uiText('历史快照'),entry.observationDate??'—'])}
  else if(!spot)fields.push(['funding',uiText('资金费率'),Number.isFinite(entry.funding)?statPct(entry.funding*100,4):'—'],['countdown',uiText('下次结算'),countdown],['oi',uiText('持仓量'),Number.isFinite(entry.openInterest)?statCompact.format(entry.openInterest):'—'],['mark',uiText('标记价'),Number.isFinite(entry.mark)?statNumber.format(entry.mark):'—'])
  if(node.dataset.coin!==coin){node.replaceChildren();node.dataset.coin=coin}
  for(const [key,label,value,direction] of fields){
@@ -1070,7 +1070,7 @@ function updateAssetDetails(i,force=false){
  assetDetailAt=now
  if(isFinancial(coin)){
   const entry=marketEntry(coin),last=getFeed(pane)?.rows?.at(-1),key=JSON.stringify([coin,last?.timestamp,last?.close,entry.statsAt]);
-  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent='VIX · CBOE';p.textContent=siteLocale==='zh-Hans'?'标普500未来30天预期波动率 · 只读日线指数':siteLocale==='zh-Hant'?'標普500未來30天預期波動率 · 唯讀日線指數':'S&P 500 30-day implied volatility · read-only daily index';v.textContent=uiText('收盘价')+' '+(last?.close??entry.referencePrice??'—')+' · '+(entry.observationDate??'');a.href='https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='CBOE · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
+  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent=entry.ticker+' · '+financialSymbol(coin).source;p.textContent=isScalarFinancial(coin)?entry.names.find(n=>siteLocale.startsWith('zh')&&/[\u3400-\u9fff]/.test(n))??entry.names[0]:siteLocale==='zh-Hans'?'标普500未来30天预期波动率 · 只读日线指数':siteLocale==='zh-Hant'?'標普500未來30天預期波動率 · 唯讀日線指數':'S&P 500 30-day implied volatility · read-only daily index';v.textContent=uiText(isScalarFinancial(coin)?'最新值':'收盘价')+' '+(last?.close??entry.referencePrice??'—')+(isScalarFinancial(coin)?' '+financialSymbol(coin).unit:'')+' · '+(entry.observationDate??'');a.href=isScalarFinancial(coin)?'https://data.bls.gov/timeseries/'+coin.split(':')[1]:'https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent=financialSymbol(coin).source+' · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
   return;
  }
  if(root.dataset.financialKey){delete root.dataset.financialKey;root.replaceChildren()}
@@ -1305,7 +1305,7 @@ function describe(i) {
   const feed = getFeed(pane)
   const rows = feed?.rows ?? []
   const last = rows.at(-1)
-  if(i===active){const shown=mounted.chart.observed?(mounted.chart.hovered()??mounted.chart.getDataList().at(-1)):(mounted.hoverRow??mounted.chart.getDataList().at(-1)??last),host=$('data-primary');const label=shown?st(mounted.hoverRow?'Historical candle':shown.closeTime>=Date.now()?'Forming candle':'Current candle'):'';const key=JSON.stringify([pane.coin,pane.period,shown?.timestamp,shown?.open,shown?.high,shown?.low,shown?.close,shown?.volume,label]);if(host.dataset.key!==key){host.dataset.key=key;host.replaceChildren();if(!shown)host.textContent=uiText('尚未加载行情。');else{const title=document.createElement('small');title.textContent=label+' · '+periodLabel(pane)+' · '+utc(shown.timestamp);host.append(title);const grid=document.createElement('div');grid.className='asset-candle-grid';for(const [k,n] of [['O',shown.open],['H',shown.high],['L',shown.low],['C',shown.close],['VOL',shown.volume]]){const field=document.createElement('span');field.textContent=k+' '+(n===null?'—':mobileNumber(n));grid.append(field)}host.append(grid)}}}
+  if(i===active){const shown=mounted.chart.observed?(mounted.chart.hovered()??mounted.chart.getDataList().at(-1)):(mounted.hoverRow??mounted.chart.getDataList().at(-1)??last),host=$('data-primary');const label=shown?st(mounted.hoverRow?'Historical candle':shown.closeTime>=Date.now()?'Forming candle':'Current candle'):'';const key=JSON.stringify([pane.coin,pane.period,shown?.timestamp,shown?.open,shown?.high,shown?.low,shown?.close,shown?.volume,label]);if(host.dataset.key!==key){host.dataset.key=key;host.replaceChildren();if(!shown)host.textContent=uiText('尚未加载行情。');else{const title=document.createElement('small');title.textContent=label+' · '+periodLabel(pane)+' · '+utc(shown.timestamp);host.append(title);const grid=document.createElement('div');grid.className='asset-candle-grid';for(const [k,n] of shown.scalar?[[uiText('最新值'),shown.value]]:[['O',shown.open],['H',shown.high],['L',shown.low],['C',shown.close],['VOL',shown.volume]]){const field=document.createElement('span');field.textContent=k+' '+(n===null?'—':mobileNumber(n));grid.append(field)}host.append(grid)}}}
 
   const gaps = feed?.gaps ?? []
   const retrying=connected&&mounted.error&&mounted.historyRetryAt&&feed?.historyError
@@ -1331,7 +1331,7 @@ function describe(i) {
     setDetailLines([uiFormat`${market(pane.coin).id} · ${pane.period} · UTC。尚无蜡烛数据。`])
     return
   }
-  if(isFinancial(pane.coin)){setDetailLines([pane.coin+' · '+periodLabel(pane)+' · '+uiText('历史快照'),rows.length+' · '+utc(rows[0].timestamp)+' — '+utc(last.timestamp),uiText('收盘价')+' '+last.close+' · CBOE',...(mounted.pineReports??[]).map(r=>'Pine '+r.name+' · '+r.result.execution),...[...(mounted.pineErrors??[])].map(([name,error])=>'Pine '+name+' · '+error)]);return}
+  if(isFinancial(pane.coin)){setDetailLines([pane.coin+' · '+periodLabel(pane)+' · '+uiText('历史快照'),rows.length+' · '+utc(rows[0].timestamp)+' — '+utc(last.timestamp),uiText(isScalarFinancial(pane.coin)?'最新值':'收盘价')+' '+(last.close??'—')+' · '+financialSymbol(pane.coin).source,...(mounted.pineReports??[]).map(r=>'Pine '+r.name+' · '+r.result.execution),...[...(mounted.pineErrors??[])].map(([name,error])=>'Pine '+name+' · '+error)]);return}
   const lines = [
     uiFormat`${market(pane.coin).id} · ${pane.period} · 成交价`,
     uiFormat`${rows.length} 根 · 首根开盘 ${utc(rows[0].timestamp)}`,
@@ -1982,9 +1982,9 @@ function updateMobilePreview(i){
  const {name,group,priceNode,pct,clock,canvas,empty,controller}=card.previewParts
  setText(name,mobilePaneLabel(i));setText(group,p.syncGroup==='none'?uiText('独立'):p.syncGroup??'A')
  setText(priceNode,price&&Number.isFinite(Number(price))?statNumber.format(Number(price)):'—')
- setText(pct,statPct(change)+' · 24h');pct.dataset.direction=change>0?'up':change<0?'down':'flat';pct.title=uiText('24小时涨跌')
+ setText(pct,isScalarFinancial(p.coin)?entry.observationDate??'—':statPct(change)+(isFinancial(p.coin)?'':' · 24h'));pct.dataset.direction=change>0?'up':change<0?'down':'flat';pct.title=uiText('24小时涨跌')
  const last=data.at(-1),interval=paneInterval(p),count=state.layout
- const countdown=connected&&count<=2&&!m.replay&&!m.imported&&!m.chart.observed?mobilePreviewCountdown(last,interval,Date.now()):''
+ const countdown=!isFinancial(p.coin)&&connected&&count<=2&&!m.replay&&!m.imported&&!m.chart.observed?mobilePreviewCountdown(last,interval,Date.now()):''
  setText(clock,countdown);clock.hidden=!countdown
  const hasData=!!last;empty.hidden=hasData;canvas.hidden=!hasData
  // Account updates use the same local feed; never request a position for the preview.
@@ -2336,7 +2336,7 @@ function render(historyTargets=null,reuseCount=false) {
     if(targeted)charts[i]=mounted;else charts.push(mounted)
     if(!observed){
      installVerticalPan(chart,{allowed:()=>!mounted.mobileReading&&!mounted.cancelFreeDraw&&!drawings.hasDraft(),onChange:()=>{refreshCursor();scheduleWalletMarkers(mounted);scheduleComparisonRefresh(mounted)}})
-     syncMobileChartLegend(mounted)
+     syncMobileChartLegend(mounted);if(isScalarFinancial(pane.coin))chart.setStyles({candle:{tooltip:{showRule:'none'}}})
     }
     mountQuickTrade(mounted,i)
     if(!observed){
@@ -2391,7 +2391,7 @@ function render(historyTargets=null,reuseCount=false) {
       const shown=chart.getDataList()[event.realDataIndex],timestamp=shown?.timestamp
       if(!observed&&i===active&&shown){
        const raw=shown.rawCandle??chartRows(pane,getFeed(pane)?.rows??[]).find(r=>r.timestamp===timestamp)
-       const display=uiText('数据窗口 ')+utc(timestamp)+' · O '+shown.open+' H '+shown.high+' L '+shown.low+' C '+shown.close
+       const display=uiText('数据窗口 ')+utc(timestamp)+(isScalarFinancial(pane.coin)?' · '+(shown.value??'—')+' '+financialSymbol(pane.coin).unit:' · O '+shown.open+' H '+shown.high+' L '+shown.low+' C '+shown.close)
        const lines=[display]
        if(pane.chart.scale==='indexed100'){
         const label=n=>Number(index100(n,pane.chart.indexBase)?.toFixed(4))
@@ -2416,7 +2416,7 @@ function render(historyTargets=null,reuseCount=false) {
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
     chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)});chart.subscribeAction('onPaneDrag',()=>scheduleWalletMarkers(mounted))
-    if(!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
+    if(!isScalarFinancial(pane.coin)&&!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
     updateLayerBar(mounted);updateComparisonLegend(mounted)
     const feed = getFeed(pane)
     if(observed){if(candleProjection(pane.chart)){if(feed?.rows.length)showHistory(mounted,feed.rows)}else paintTradeFeed(pane.coin)}
@@ -2447,6 +2447,7 @@ function showHistory(mounted, rows) {
   if(mounted.customMinutes)rows=aggregateChartMinutes(rows,mounted.customMinutes).rows
   const decimals = rows.slice(-100).reduce((max, row) => {
     const digits = [row.open, row.high, row.low, row.close].map(value => {
+      if(!Number.isFinite(value))return 0;
       const [base, exponent = 0] = String(value).split('e')
       return (base.split('.')[1]?.length ?? 0) - Number(exponent)
     })
@@ -2651,8 +2652,9 @@ function refresh(force = false,targets=null,backgroundRecovery=false) {
 
 function prepareReferencePane(p){
  if(!isFinancial(p.coin)){if(!Object.hasOwn(intervals,p.period))p.period='1d';return;}
- if(!financialPeriod(p.coin,p.period))p.period='1d';
+ if(!financialPeriod(p.coin,p.period))p.period=financialSymbol(p.coin).nativePeriod;
  delete p.customMinutes;
+ if(isScalarFinancial(p.coin)){p.chart={...p.chart,type:'line',scale:'normal'};return}
  if(isObserved(p.chart)||['volumecandles','heikin'].includes(p.chart.type))p.chart={...p.chart,type:'candles'};
 }
 function changeCoin(coin) {
@@ -3355,8 +3357,8 @@ function openMarketSearch({watch=false,initial=''}={}){
   for(const [key,text] of options){const b=document.createElement('button');b.type='button';b.dataset.value=key;b.textContent=uiText(text);b.setAttribute('aria-pressed',String(key==='all'));b.onclick=()=>{for(const x of bar.children)x.setAttribute('aria-pressed',String(x===b));onChange(key)};bar.append(b)}
   return bar
  }
- const sourceFilter=filterButtons('Market source',[['all','全部'],['hyperliquid','Hyperliquid'],['binance','Binance'],['financial','CBOE']],key=>{source=key;highlight=0;requestPaint()})
- const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals'],['reference','指数']],key=>{type=key;highlight=0;requestPaint()})
+ const sourceFilter=filterButtons('Market source',[['all','全部'],['hyperliquid','Hyperliquid'],['binance','Binance'],['financial','金融数据']],key=>{source=key;highlight=0;requestPaint()})
+ const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals'],['reference','金融数据']],key=>{type=key;highlight=0;requestPaint()})
  const catalogUpdate=()=>{if(wrap.isConnected&&$('dialog').open)requestPaint()}
  document.addEventListener('market-catalog-progress',catalogUpdate);$('dialog').addEventListener('close',()=>{document.removeEventListener('market-catalog-progress',catalogUpdate);if(paintFrame)cancelAnimationFrame(paintFrame)},{once:true})
  input.oninput=()=>{highlight=0;requestPaint()}
@@ -3501,6 +3503,7 @@ function readRecentIndicators(){try{const a=JSON.parse(localStorage.getItem(indi
 function recordIndicatorUse(names){for(const name of names){builtinUsage(name,'add');builtinUsage(name,'save')}try{localStorage.setItem(indicatorRecentKey,JSON.stringify([...new Set([...names,...readRecentIndicators()])].slice(0,20)))}catch{}}
 function saveIndicatorFavorites(names){state.indicatorFavorites=names;persist();renderIndicatorMenu()}
 function openIndicatorCenter(focusName=null,focusSetting=null){
+ if(isScalarFinancial(state.panes[active].coin))return;
  if($('dialog').open||$('ux-picker').open||$('indicator').disabled)return
  const pane=state.panes[active],mounted=charts[active],index=active
  if(!mounted||!pane)return
@@ -3553,11 +3556,17 @@ function pineSpecs(pane,setting){
 }
 function pineFeedSpecs(targets=null){
  const out=new Map()
- for(const [i,pane] of displayedWorkspacePanes(state.panes,state.layout).entries())for(const setting of pane.pine??[])if(setting.auto){
+ for(const [i,pane] of displayedWorkspacePanes(state.panes,state.layout).entries())for(const setting of pane.pine??[])if(setting.auto&&!isScalarFinancial(pane.coin)){
   if(targets&&!targets.includes(i))continue
   try{for(const spec of pineSpecs(pane,setting)){const key=seriesKey(spec);out.set(key,{...spec,historyDepth:Math.max(out.get(key)?.historyDepth??500,setting.historyDepth??500)})}}catch{/* script reports its own error */}
  }
  return out
+}
+async function supplyEconomicContexts(setting,context){
+ const fields=economicContextFields(setting.source);
+ if(!fields.length)return;
+ if(setting.mode!=='indicator')throw Error('Economic capture history supports standard indicators only');
+ context.economicContexts=await Promise.all(fields.map(field=>economicClient.timeline(field)));
 }
 function pineInput(m,pane,setting){
  const raw=chartRows(pane,getFeed(pane)?.rows??[]),rows=setting.input==='displayed'?(m.spec.type==='heikin'?m.chart.getDataList():displayRows(raw,m.spec,m.interval)):raw
@@ -3620,7 +3629,7 @@ function observeLivePine(spec,row,receivedAt,confirmed){
  }
 }
 function queuePine(m,pane){
- if(pageSleeping()||m.chart.observed)return
+ if(pageSleeping()||m.chart.observed||isScalarFinancial(pane.coin))return
  for(const setting of pane.pine??[]){
   if(setting.runOnOpen&&!setting.auto){
    if(!connected||!m.chart.getDataList().length)continue
@@ -3729,6 +3738,7 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
   context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))
  }
+ await supplyEconomicContexts(setting,context)
  trace.stage='run'
  execution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
  }
@@ -3888,6 +3898,7 @@ $('pine-workspace').onclick=()=>{
    diagnosticStage='data'
    requirePineChartContext(current)
    if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
+   if(economicContextFields(setting.source).length&&setting.mode!=='indicator')throw Error('Economic capture history supports standard indicators only');
    const live=['resin-live','resin-tick'].includes(setting.mode)
    const run=action.value==='run'||!!setting.auto
    if(run&&repaired){repairUsage(setting,'attempt');repairRecorded=true}
@@ -3899,6 +3910,7 @@ $('pine-workspace').onclick=()=>{
      const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
      if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>getHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
      requirePineChartContext(current)
+     await supplyEconomicContexts(setting,context)
      diagnosticStage='run'
      verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
      requirePineChartContext(current)

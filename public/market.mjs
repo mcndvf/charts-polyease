@@ -9,7 +9,7 @@ export const seedCoins = Object.freeze(['BTC', 'ETH', 'SOL', 'HYPE'])
 export const isSpotMarket=coin=>typeof coin==='string'&&(/^@\d{1,12}$/.test(coin)||coin==='PURR/USDC')
 export const binanceMarket=coin=>typeof coin==='string'&&/^BINANCE:(SPOT|USDM):[\p{L}\p{N}]{2,30}$/u.test(coin)
 export function market(coin) {
-  const reference=financialSymbol(coin);if(reference)return {id:coin,coin,venue:reference.source,type:"REFERENCE",quote:null,priceType:"INDEX",tradable:false}
+  const reference=financialSymbol(coin);if(reference)return {id:coin,coin,venue:reference.source,type:"REFERENCE",quote:null,priceType:reference.kind==='scalar'?'OBSERVATION':"INDEX",tradable:false}
   if(binanceMarket(coin)){const [,kind,symbol]=coin.split(':');return {id:`BINANCE:${kind==='USDM'?'PERP':kind}:${symbol}:TRADE`,coin,venue:'Binance',type:kind==='SPOT'?'SPOT':'PERP',quote:null,priceType:'TRADE'}}
   if(isSpotMarket(coin))return {id:`HYPERLIQUID:SPOT:${coin}:TRADE`,coin,venue:'Hyperliquid',type:'SPOT',quote:coin.includes('/')?coin.split('/')[1]:null,priceType:'TRADE'}
   return { id: `HYPERLIQUID:PERP:${coin}:USD:TRADE`, coin, venue: 'Hyperliquid',

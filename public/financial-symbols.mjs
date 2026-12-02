@@ -1,16 +1,22 @@
 // Read-only reference symbols are distinct from exchange products. Only
 // explicitly enabled public series may enter the workspace catalogue.
+const scalar=(id,ticker,names,unit)=>Object.freeze({id,ticker,names:Object.freeze(names),category:'economic',source:'BLS',unit,nativePeriod:'1M',periods:Object.freeze(['1M']),kind:'scalar',tradable:false,realtime:false});
 export const FINANCIAL_SYMBOLS=Object.freeze([
- Object.freeze({id:'CBOE:VIX',ticker:'VIX',names:Object.freeze(['CBOE Volatility Index','恐慌指数','恐慌指數']),category:'index',source:'CBOE',unit:'index points',nativePeriod:'1d',periods:Object.freeze(['1d','1w','1M']),tradable:false,realtime:false}),
+ scalar('BLS:CUSR0000SA0','CPI (SA)',['US Consumer Price Index, seasonally adjusted','美国季调CPI','美國季調CPI','FRED:CPIAUCSL'],'index 1982-84=100'),
+ scalar('BLS:LNS14000000','UNRATE',['US Unemployment Rate','美国失业率','美國失業率','FRED:UNRATE','ECONOMICS:USUR'],'percent'),
+ scalar('BLS:CES0000000001','PAYEMS',['US Total Nonfarm Payroll Employment','美国非农就业总人数','美國非農就業總人數','FRED:PAYEMS'],'thousands of persons'),
+ Object.freeze({id:'CBOE:VIX',ticker:'VIX',names:Object.freeze(['CBOE Volatility Index','恐慌指数','恐慌指數']),category:'index',kind:'ohlc',source:'CBOE',unit:'index points',nativePeriod:'1d',periods:Object.freeze(['1d','1w','1M']),tradable:false,realtime:false}),
 ]);
 const symbols=new Map(FINANCIAL_SYMBOLS.map(s=>[s.id,s]));
 export const financialSymbol=id=>symbols.get(id)??null;
 export const isFinancial=id=>symbols.has(id);
+export const isScalarFinancial=id=>financialSymbol(id)?.kind==='scalar';
 export const financialPeriod=(id,period)=>financialSymbol(id)?.periods.includes(period)??false;
 export const financialMarketType=id=>isFinancial(id)?'reference':null;
 export function describeFinancial(id,latest=null,previous=null,capturedAt=null){
  const s=financialSymbol(id);if(!s)return null;
- return {coin:id,dex:'',source:'financial',ticker:s.ticker,pair:s.ticker,names:[...s.names],category:s.category,tradable:false,realtime:false,volume:null,funding:null,openInterest:null,mark:null,referencePrice:latest?.close??null,change24h:Number.isFinite(latest?.close)&&previous?.close>0?(latest.close/previous.close-1)*100:null,statsAt:capturedAt,observationDate:latest?.period??null};
+ const scalar=s.kind==='scalar',value=scalar?latest?.value:latest?.close,prior=scalar?previous?.value:previous?.close;
+ return {coin:id,dex:'',source:'financial',ticker:s.ticker,pair:s.ticker,names:[...s.names],category:s.category,tradable:false,realtime:false,volume:null,funding:null,openInterest:null,mark:null,referencePrice:value??null,change24h:scalar?null:Number.isFinite(value)&&prior>0?(value/prior-1)*100:null,statsAt:capturedAt,observationDate:latest?.period??null,unit:s.unit,referenceKind:s.kind};
 }
 const DAY=86400000,WEEK=7*DAY,MONDAY=4*DAY;
 // The monthly duration is only a period identity / display hint. Calculations
@@ -37,7 +43,20 @@ function dayRow(r){
  return {timestamp,closeTime:timestamp+DAY-1,open,high,low,close,volume:null};
 }
 export function financialRows(id,period,payload,{now=Date.now(),limit=5000,before=Infinity}={}){
- if(!financialPeriod(id,period)||payload?.series?.id!==id||payload.series.kind!=='ohlc'||payload.series.frequency!=='D'||!Number.isSafeInteger(payload.capturedAt)||payload.capturedAt>now||!Array.isArray(payload.rows)||payload.rows.length>10000)throw Error('Invalid financial history');
+ const spec=financialSymbol(id);
+ if(!financialPeriod(id,period)||payload?.series?.id!==id||payload.series.kind!==spec.kind||payload.series.frequency!==(spec.kind==='scalar'?'M':'D')||!Number.isSafeInteger(payload.capturedAt)||payload.capturedAt>now||!Array.isArray(payload.rows)||payload.rows.length>10000)throw Error('Invalid financial history');
+ if(spec.kind==='scalar'){
+  const seen=new Set(),rows=[];
+  for(const r of payload.rows){
+   if(!r||!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.period)||seen.has(r.period)||r.period>new Date(payload.capturedAt).toISOString().slice(0,7)||r.value===null&&r.status!=='missing'||r.value!==null&&(!Number.isFinite(r.value)||r.value<0)||r.status!==undefined&&!['missing','preliminary'].includes(r.status))throw Error('Invalid scalar observation');
+   seen.add(r.period);
+   const timestamp=Date.parse(r.period+'-01T00:00:00Z');
+   // The chart's line renderer consumes close. Only a scalar value is
+   // projected into that field; no OHLC or volume is constructed.
+   if(timestamp<before)rows.push({timestamp,closeTime:referencePeriodEnd(timestamp,'1M')-1,value:r.value,close:r.value,volume:null,scalar:true,status:r.status??null,capturedAt:payload.capturedAt});
+  }
+  return rows.sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);
+ }
  const dates=new Set(),days=[],badPeriods=new Set();
  for(const r of payload.rows){
   const t=midnight(r?.period);
@@ -58,22 +77,49 @@ export function financialRows(id,period,payload,{now=Date.now(),limit=5000,befor
  return [...groups].map(([timestamp,g])=>({timestamp,closeTime:referencePeriodEnd(timestamp,period)-1,open:g[0].open,high:Math.max(...g.map(r=>r.high)),low:Math.min(...g.map(r=>r.low)),close:g.at(-1).close,volume:null})).slice(-limit);
 }
 export function createFinancialClient({fetcher=fetch,now=Date.now,ttl=300000}={}){
- let cached=null,pending=null;
- async function load(){
-  if(cached&&now()-cached.at<ttl)return cached.data;
-  if(!pending)pending=(async()=>{
-   const r=await fetcher('/gateway/financial/history?id=CBOE%3AVIX&limit=10000',{signal:AbortSignal.timeout(15000)});
+ const cached=new Map(),pending=new Map();
+ async function load(id){
+  const saved=cached.get(id);if(saved&&now()-saved.at<ttl)return saved.data;
+  if(!pending.has(id))pending.set(id,(async()=>{
+   const r=await fetcher('/gateway/financial/history?id='+encodeURIComponent(id)+'&limit=10000',{signal:AbortSignal.timeout(15000)});
    if(!r.ok)throw Error('Financial data HTTP '+r.status);
-   const data=await r.json();financialRows('CBOE:VIX','1d',data,{now:now(),limit:1});
-   cached={at:now(),data};return data;
-  })().finally(()=>pending=null);
-  return pending;
+   const data=await r.json();financialRows(id,financialSymbol(id).nativePeriod,data,{now:now(),limit:1});
+   cached.set(id,{at:now(),data});return data;
+  })().finally(()=>pending.delete(id)));
+  return pending.get(id);
  }
- return {async history(id,period,options){if(!financialPeriod(id,period))throw Error('Unsupported financial timeframe');const d=await load();return {rows:financialRows(id,period,d,{now:now(),...options}),capturedAt:d.capturedAt}},async catalog(){
+ return {async history(id,period,options){if(!financialPeriod(id,period))throw Error('Unsupported financial timeframe');const d=await load(id);return {rows:financialRows(id,period,d,{now:now(),...options}),capturedAt:d.capturedAt}},async catalog(){
   const r=await fetcher('/gateway/financial/catalog',{signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('Financial catalog HTTP '+r.status);
   const d=await r.json();
   if(!Array.isArray(d.symbols))throw Error('Invalid financial catalog');
-  return d.symbols.flatMap(s=>isFinancial(s.id)&&s.tradable===false&&s.available&&Number.isFinite(s.latest?.close)?[describeFinancial(s.id,s.latest,s.previous,s.capturedAt)]:[]);
+  return d.symbols.flatMap(s=>isFinancial(s.id)&&s.tradable===false&&s.available&&Number.isFinite(isScalarFinancial(s.id)?s.latest?.value:s.latest?.close)?[describeFinancial(s.id,s.latest,s.previous,s.capturedAt)]:[]);
+ }};
+}
+
+// The CPI level in the BLS adapter is seasonally adjusted; TradingView's CPI
+// and NFP codes must not silently be mapped to a different definition.
+export const ECONOMIC_FIELDS=Object.freeze({'US:UR':'BLS:LNS14000000'});
+export function validateEconomicTimeline(payload,field,now=Date.now()){
+ const id=Object.hasOwn(ECONOMIC_FIELDS,field)?ECONOMIC_FIELDS[field]:null;
+ if(!id||payload?.series?.id!==id||payload.series.kind!=='scalar'||payload.series.frequency!=='M'||payload.source!=='BLS'||payload.availability!=='capture_only'||!Array.isArray(payload.points)||payload.points.length>5000)throw Error('Invalid economic timeline');
+ let prior=-1;
+ return {field,points:payload.points.map(p=>{
+  if(!Number.isSafeInteger(p.availableAt)||p.availableAt<=prior||p.availableAt>now||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period)||p.period>new Date(p.availableAt).toISOString().slice(0,7)||!['preliminary','missing',null].includes(p.status)||p.status==='missing'&&p.value!==null||p.status!=='missing'&&(!Number.isFinite(p.value)||p.value<0||p.value>100))throw Error('Invalid economic observation');
+  prior=p.availableAt;return {availableAt:p.availableAt,period:p.period,value:p.value,status:p.status};
+ })};
+}
+export function createEconomicClient({fetcher=fetch,now=Date.now,ttl=300000}={}){
+ const cache=new Map(),pending=new Map();
+ return {async timeline(field){
+  const id=Object.hasOwn(ECONOMIC_FIELDS,field)?ECONOMIC_FIELDS[field]:null;if(!id)throw Error('Unsupported economic field: '+field);
+  const saved=cache.get(field);if(saved&&now()-saved.at<ttl)return saved.data;
+  if(!pending.has(field))pending.set(field,(async()=>{
+   const response=await fetcher('/gateway/financial/timeline?id='+encodeURIComponent(id),{signal:AbortSignal.timeout(15000)});
+   if(!response.ok)throw Error('Economic timeline HTTP '+response.status);
+   const data=validateEconomicTimeline(await response.json(),field,now());
+   cache.set(field,{at:now(),data});return data;
+  })().finally(()=>pending.delete(field)));
+  return pending.get(field);
  }};
 }

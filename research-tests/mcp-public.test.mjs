@@ -46,7 +46,7 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
    assert.ok(r.structuredContent.markets.some(m=>m.coin==='xyz:GOLD'));
    assert.ok((await c.callTool({name:'get_indicators',arguments:{coin:'BTC',period:'1h',indicator:'RSI',bars:[]}})).isError);
    assert.equal((await c.callTool({name:'list_indicators',arguments:{limit:2}})).structuredContent.total,503);
-   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2604);
+   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2607);
    assert.equal((await c.callTool({name:'get_indicator_info',arguments:{indicator:'ALMA'}})).structuredContent.defaults[1],.85);
    assert.equal((await c.callTool({name:'get_market_info',arguments:{coin:'@703'}})).structuredContent.catalog.ticker,'SPYX');
    const bars=Array.from({length:40},(_,i)=>({timestamp:Date.UTC(2025,0,1)+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
@@ -138,7 +138,7 @@ test('website routing catalog pagination, source filters and caller metadata',as
  for(let offset=0;offset<total;offset+=50){
   const p=parse(await publicHandler(rpc('list_markets',{offset,limit:50})));
   assert.equal(p.total,total);
-  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,m.coin==='CBOE:VIX'?/registered read-only daily index/:/not exchange-verified/);}
+  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,m.coin==='CBOE:VIX'?/registered read-only daily index/:m.coin.startsWith('BLS:')?/registered read-only economic observation/:/not exchange-verified/);}
  }
  assert.equal(seen.size,total);
  for(const query of ['SPYX','BTCUSDT','XAUUSD','英伟达','黄金']){
@@ -225,4 +225,12 @@ test('registered financial index discovery and direct shared-data access never r
  assert.equal(r.request.method,'GET');assert.equal(r.request.url,'https://chats.polyease.app/gateway/financial/history?id=CBOE%3AVIX&limit=50');assert.match(r.mode,/shared financial snapshot/);
  const invalid=await publicHandler(rpc('get_market_data_access',{coin:'CBOE:VIX',operation:'candles',period:'1m',limit:50}));assert.equal(invalid.result.isError,true);
  const hl=parse(await publicHandler(rpc('search_markets',{query:'CBOE:VIX',provider:'hyperliquid'})));assert.ok(!hl.markets.some(m=>m.coin==='CBOE:VIX'));
+});
+
+test('BLS scalar symbols use explicit observation access, never an exchange candle request',async()=>{
+ const r=parse(await publicHandler(rpc('get_market_data_access',{coin:'FRED:UNRATE',operation:'observations',limit:24})));
+ assert.equal(r.market.coin,'BLS:LNS14000000');assert.equal(r.market.priceType,'OBSERVATION');
+ assert.equal(r.request.url,'https://chats.polyease.app/gateway/financial/history?id=BLS%3ALNS14000000&limit=24');
+ assert.equal(new URL(r.url).searchParams.get('period'),'1M');
+ assert.equal((await publicHandler(rpc('get_market_data_access',{coin:'BLS:LNS14000000',operation:'candles',period:'1d'}))).result.isError,true);
 });

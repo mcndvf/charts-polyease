@@ -1,6 +1,6 @@
 # Financial Series V1 — internal foundation
 
-This module extends the existing CHATS data registry and scheduler. The module has a production gateway integration for the explicitly confirmed CBOE:VIX daily history only. Other series remain internal. The workspace uses the registered VIX symbol as a read-only index; daily, elapsed weekly and calendar monthly chart views and standard Pine indicator contexts are supported.
+This module extends the existing CHATS data registry and scheduler. The production gateway exposes explicitly confirmed CBOE:VIX daily history and three public-domain BLS economic observation series. The ECB normalized series remains internal; the existing attributed ECB CSV gateway is separate. The workspace uses the registered VIX symbol as a read-only index; daily, elapsed weekly and calendar monthly chart views and standard Pine indicator contexts are supported.
 
 ## Contract
 
@@ -31,7 +31,7 @@ const status = series.status();
 | Provider | Data | Cadence | State |
 | --- | --- | --- | --- |
 | ECB | EUR/USD official reference rate, 365 observations | 6 hours | Internal enabled |
-| BLS public API v1 | CPI (SA), unemployment rate, nonfarm payroll level; one batched call, ten calendar years | 24 hours | Internal enabled |
+| BLS public API v1 | CPI (SA), unemployment rate, nonfarm payroll level; one batched call, ten calendar years | 24 hours | Public, attributed BLS series |
 | Cboe historical CSV | VIX daily OHLC | 6 hours | Enabled for VIX daily history only, as confirmed by the project owner |
 
 The BLS definitions correspond to FRED:CPIAUCSL, FRED:UNRATE and FRED:PAYEMS. The source remains BLS. The ECB rate is a reference series, not a tradeable FX candle. CBOE:VIX is an official-series identifier; TVC:VIX is intentionally not yet an alias.
@@ -49,20 +49,22 @@ References: [Cboe historical data](https://www.cboe.com/tradable-products/vix/vi
 
 ## Future CHATS consumers
 
-Pine must resolve verified original TradingView symbol identifiers through the data registry, then request the appropriate native series. Chart bars, scalar economic observations, data revisions, exchange calendars, availability timestamps and barmerge semantics must remain distinguishable. The V1 module does not implement Pine time alignment, a historical as-of release calendar, OHLC conversion of scalar data, weekly/monthly aggregation, arbitrary intraday requests or public distribution beyond the scoped VIX history route.
+Pine must resolve verified original TradingView symbol identifiers through the data registry, then request the appropriate native series. Chart bars, scalar economic observations, data revisions, exchange calendars, availability timestamps and barmerge semantics must remain distinguishable. A full historical release/vintage calendar is not reconstructed. Scalar data remains scalar, and arbitrary intraday index data is not supported.
 
 ## Gateway activation
 
 Set `CHARTS_FINANCIAL_ENABLED=1` and `CHARTS_FINANCIAL_DB` to a persistent private SQLite path in the gateway service environment. The host starts the periodic updater; read-only consumer requests do not cause upstream network calls.
 
-- GET `/gateway/financial/catalog`: registered public VIX analysis symbol, latest/previous observations and capture timestamp.
-- GET `/gateway/financial/history?id=CBOE%3AVIX&limit=10000`: native daily observations with explicit anomalies, source metadata, digest and capture timestamp. No other symbol is exposed.
-- Both routes return 503 until enabled; the history route also returns 503 before the first successful capture.
+- GET `/gateway/financial/catalog`: registered public analysis symbols, latest/previous observations and capture timestamp.
+- GET `/gateway/financial/history?id=CBOE%3AVIX&limit=10000`: native daily observations with explicit anomalies, source metadata, digest and capture timestamp. The same history route supports the three registered BLS series, with scalar observations, missing/preliminary status and the original source identity.
+- The catalog and history routes return 503 until enabled; the history route also returns 503 before the first successful capture.
 
 The user has confirmed VIX direct use in the context of the CHATS public data integration. This does not confer permission for other CBOE series, real-time feeds or other vendors.
 
 ## Workspace and MCP consumer limits
 
-The public symbol registry currently exposes only CBOE:VIX as an index analysis symbol. It has no exchange order route, live ticks, executable price or volume. Charts use valid official daily OHLC observations, preserve calendar gaps and omit rows marked invalid_ohlc; elapsed Monday-anchored weekly aggregation omits weeks containing flagged source rows. Weekly view uses only observed days, not fabricated weekend candles. Elapsed calendar months use real calendar boundaries, not a fixed duration. Intraday index data are not supported.
+The public symbol registry exposes CBOE:VIX as an index analysis symbol and BLS:CUSR0000SA0, BLS:LNS14000000, BLS:CES0000000001 as economic observations. It has no exchange order route, live ticks, executable price or volume. Charts use valid official daily OHLC observations, preserve calendar gaps and omit rows marked invalid_ohlc; elapsed Monday-anchored weekly aggregation omits weeks containing flagged source rows. Weekly view uses only observed days, not fabricated weekend candles. Elapsed calendar months use real calendar boundaries, not a fixed duration. Intraday index data are not supported.
 
-Standard indicator-mode Pine v5/v6 (including compatible legacy conversions) can request CBOE:VIX at daily, weekly or calendar monthly resolution with default lookahead-off and forward carry across non-observation days. The historical mapping uses the end of each UTC day as an approximation of historical availability, not a verified per-day CBOE publication timestamp. It does not establish exact TradingView parity. No volume is synthesized; volume is unavailable. Financial contexts in strategy, observed execution, and Resin are rejected until verified. Other request options and request.economic are not implemented by this adapter. MCP search and market data access return the registered reference identity and the existing shared public gateway URL, without new upstream requests from MCP.
+Standard indicator-mode Pine v5/v6 (including compatible legacy conversions) can request CBOE:VIX at daily, weekly or calendar monthly resolution with default lookahead-off and forward carry across non-observation days. The historical mapping uses the end of each UTC day as an approximation of historical availability, not a verified per-day CBOE publication timestamp. It does not establish exact TradingView parity. No volume is synthesized; volume is unavailable. Financial contexts in strategy, observed execution, and Resin are rejected until verified. Other request options are not implemented. The standard indicator runtime also supports literal request.economic("US", "UR") using only actually captured observations, with default gaps-off carry. No pre-capture values are supplied. CPI (seasonally adjusted) and total nonfarm payroll employment remain available by exact BLS/FRED-compatible data identifiers but are not automatically substituted for TradingView CPI or NFP fields. MCP search and market data access return the registered reference identity and the existing shared public gateway URL, without new upstream requests from MCP.
+
+BLS data are published as public-domain government statistics with BLS attribution. BLS chart views use monthly observation dates and scalar values (line only), not synthetic open/high/low/volume. The latest revised snapshot must not be used as point-in-time release history. GET `/gateway/financial/timeline?id=BLS%3ALNS14000000` returns the recorded capture-only availability timeline, deduplicated across unchanged captures. MCP supports the explicit `observations` operation for scalar series. Scalar charts do not run OHLCV-dependent built-in indicators, backtests, or Pine on fabricated candles.

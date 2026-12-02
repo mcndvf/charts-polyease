@@ -42,7 +42,8 @@ test('one shared adapter request per provider, due checks, aliases and CBOE VIX 
   assert.equal(s.latest('ECB:EURUSD').rows.value,1.08);
   assert.equal(s.history('FRED:UNRATE',{asOf:base-1}),null);
   assert.equal(s.publicHistory('CBOE:VIX').rows.at(-1).close,22);
-  assert.throws(()=>s.publicHistory('FRED:UNRATE'),/public entitlement pending/);
+  assert.equal(s.publicHistory('FRED:UNRATE').rows.at(-1).value,4.1);
+  assert.throws(()=>s.publicHistory('ECB:EURUSD'),/public entitlement pending/);
   assert.equal(s.status()[2].enabled,true);
   now+=HOUR;
   assert.deepEqual((await s.poll()).map(x=>x.status),['not_due','not_due','not_due']);
@@ -60,6 +61,8 @@ test('persistent revision captures and offline failure preserve last successful 
   now+=DAY;value='4.0';s=createFinancialSeries(opts);
   await s.poll();assert.equal(s.latest('FRED:UNRATE').rows.value,4.0);
   assert.equal(s.latest('FRED:UNRATE',{asOf:base}).rows.value,4.1);
+  assert.deepEqual(s.publicTimeline('FRED:UNRATE').points.map(x=>[x.availableAt,x.value]),[[base,4.1],[base+DAY,4.0]]);
+  assert.deepEqual(s.publicTimeline('FRED:UNRATE',{asOf:base-1}).points,[]);
   now+=DAY;fail=true;
   assert.deepEqual((await s.poll()).map(x=>x.status),['failed','failed','failed']);
   assert.equal(s.latest('FRED:UNRATE').rows.value,4.0);
@@ -108,9 +111,11 @@ test('public HTTP gateway serves only confirmed VIX and never triggers provider 
   }
   assert.equal(res.status,200);
   const data=await res.json();assert.equal(data.rows.at(-1).close,22);
-  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,1);
-  assert.equal(catalog.symbols[0].tradable,false);assert.equal(catalog.symbols[0].assetType,'index');
-  assert.equal((await fetch(root+'history?id=FRED%3AUNRATE')).status,404);
+  const catalog=await (await fetch(root+'catalog')).json();assert.equal(catalog.symbols.length,4);
+  const vix=catalog.symbols.find(x=>x.id==='CBOE:VIX');assert.equal(vix.tradable,false);assert.equal(vix.assetType,'index');
+  assert.equal((await fetch(root+'history?id=FRED%3AUNRATE')).status,200);
+  assert.equal((await fetch(root+'history?id=ECB%3AEURUSD')).status,404);
+  const timeline=await (await fetch(root+'timeline?id=FRED%3AUNRATE')).json();assert.equal(timeline.points.length,1);assert.equal(timeline.points[0].value,4.1);assert.ok(timeline.points[0].availableAt>Date.UTC(2026,9,31));
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX3M')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&id=CBOE%3AVIX')).status,404);
   assert.equal((await fetch(root+'history?id=CBOE%3AVIX&limit=10001')).status,400);

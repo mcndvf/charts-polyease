@@ -1,4 +1,4 @@
-import {isFinancial,describeFinancial} from './financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,describeFinancial} from './financial-symbols.mjs'
 // Exchange metadata is the authority for availability; aliases describe only
 // known instruments. Never manufacture a tradable symbol from a search term.
 import {isSpotMarket} from './market.mjs'
@@ -50,7 +50,7 @@ const venueGroups={
 }
 const venueCategory=(dex,ticker)=>dex==='xyz'?categoryByTicker.get(ticker):Object.entries(Object.hasOwn(venueGroups,dex)?venueGroups[dex]:{}).find(([,list])=>list.split(' ').includes(ticker))?.[0]
 const extraKnown={para:new Set(['10Y','2Y','30Y','ANTH']),mkts:new Set(['BVIV']),io:new Set(['OAI','ANTH'])}
-export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','other']
+export const marketCategories=['all','crypto','stock','index','etf','commodity','forex','economic','other']
 // Hyperliquid prices allow at most five significant figures and at most
 // maxDecimals-szDecimals decimals (6 for perps, 8 for spot); integer prices are
 // always valid. The tick at the current price level is therefore exact, and is
@@ -119,7 +119,7 @@ function additionalBinanceAliases(entry,category){
  return []
 }
 export function marketSearchFields(entry){
- if(isFinancial(entry.coin))return {id:entry.coin,ticker:entry.ticker,names:entry.names,tags:['CBOE','index','indices','指数','指數','reference','volatility','恐慌指数','恐慌指數']}
+ if(isFinancial(entry.coin))return {id:entry.coin,ticker:entry.ticker,names:entry.names,tags:isScalarFinancial(entry.coin)?['BLS','economic','macro','经济数据','經濟資料','reference']:['CBOE','index','indices','指数','指數','reference','volatility','恐慌指数','恐慌指數']}
  const coin=entry.coin,source=marketSource(coin),dex=marketDex(coin),spot=isSpotMarket(coin)||source==='binance-spot',binance=isBinance(coin),base=entry.ticker!=null&&entry.names!=null&&entry.category!=null?entry:describeMarket(coin),category=entry.category??base.category,pair=entry.pair??base.pair,quote=pair?.split('/')[1]
  return {id:coin,ticker:entry.ticker??base.ticker,names:[...(entry.names??base.names??[]),pair,...(binance?additionalBinanceAliases(base,category):[])],tags:[binance?'binance':'hyperliquid',binance?'币安':'Hyperliquid',binance?'幣安':'HL',dex,...(dex?['HIP-3','HIP3']:[]),...(spot?['spot','现货','現貨']:['perp','perps','perpetual','perpetuals','futures','永续','永續','合约','合約']),...(source==='binance-usdm'?['USDM','USD-M']:[]),...(categoryTerms[category]??[]),...localizedAliases(category),...localizedAliases(spot?'spot':'perp'),...currencyAliases(quote??(!spot&&!binance?'USD':''))]}
 }

@@ -63,7 +63,7 @@ export function createGatewayServer(options){
   if(req.method!=='GET')return send(405,{error:'GET only'});
   if(req.url==='/gateway/financial/catalog'){
    if(!financial)return send(503,{error:'Financial series disabled'});
-   const symbols=FINANCIAL_SYMBOLS.filter(x=>x.id==='CBOE:VIX').map(x=>{
+   const symbols=financial.publicCatalog().map(x=>{
     const h=financial.publicHistory(x.id,{limit:2}),last=h?.rows.at(-1),prev=h?.rows.at(-2);
     return {...x,available:!!last,capturedAt:h?.capturedAt??null,latest: last??null,previous:prev??null};
    });
@@ -72,12 +72,19 @@ export function createGatewayServer(options){
   if(req.url?.startsWith('/gateway/financial/history?')){
    if(!financial)return send(503,{error:'Financial series disabled'});
    const q=new URL(req.url,'http://localhost').searchParams;
-   if(q.get('id')!=='CBOE:VIX'||q.getAll('id').length!==1||q.getAll('limit').length>1||[...q.keys()].some(k=>!['id','limit'].includes(k)))return send(404,{error:'Unsupported or unauthorized series'});
+   if(!financial.publicCatalog().some(s=>s.id===financial.resolveSeries(q.get('id'))?.id)||q.getAll('id').length!==1||q.getAll('limit').length>1||[...q.keys()].some(k=>!['id','limit'].includes(k)))return send(404,{error:'Unsupported or unauthorized series'});
    const limit=Number(q.get('limit')??10000);
    if(!Number.isSafeInteger(limit)||limit<1||limit>10000)return send(400,{error:'Invalid limit'});
-   const h=financial.publicHistory('CBOE:VIX',{limit});
+   const h=financial.publicHistory(q.get('id'),{limit});
    if(!h)return send(503,{error:'Series not yet available'});
    res.setHeader('Cache-Control','public, max-age=300');return send(200,h);
+  }
+
+  if(req.url?.startsWith('/gateway/financial/timeline?')){
+   if(!financial)return send(503,{error:'Financial series disabled'});
+   const q=new URL(req.url,'http://localhost').searchParams;
+   if(q.getAll('id').length!==1||[...q.keys()].some(k=>k!=='id')||!financial.publicCatalog().some(s=>s.kind==='scalar'&&s.id===financial.resolveSeries(q.get('id'))?.id))return send(404,{error:'Unsupported or unauthorized scalar series'});
+   res.setHeader('Cache-Control','public, max-age=300');return send(200,financial.publicTimeline(q.get('id')));
   }
 
   if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats(),archive:archive?.stats()??null});

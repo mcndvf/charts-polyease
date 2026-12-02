@@ -1,4 +1,4 @@
-import {isFinancial,referenceFrameInterval} from '../financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,referenceFrameInterval,ECONOMIC_FIELDS} from '../financial-symbols.mjs'
 import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,foldStaticMinuteSelectors} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
@@ -97,6 +97,7 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false,histo
    const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,derived=Object.hasOwn(derivedFrames,frame)&&resin&&historicalLookahead,period=derived?derivedFrames[frame]:isFinancial(resolved)&&['M','1M'].includes(frame)?'1M':frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=derived?Number(frame)*60000:isFinancial(coin)?referenceFrameInterval(frame):intervals[period]
+    if(isScalarFinancial(coin))throw Error('Scalar economic data requires an economic request or observation-specific consumer');
     if(isFinancial(coin)&&(!target||resin||member(n.callee)==='request.security_lower_tf'))throw Error('Financial Pine supports standard indicator contexts only')
     if(derived&&(coin!==baseCoin||parent||frame==='720'&&(baseInterval>target||member(n.callee)!=='request.security')))throw Error('Unsupported derived period context')
     if(confirmedLookahead&&!(historicalLookahead?target>=baseInterval:target>baseInterval))throw Error('lookahead_on requires a strictly higher timeframe')
@@ -127,4 +128,22 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false,histo
   walk(stmt)
  }
  return [...specs.values()]
+}
+
+// Statically discover the supported literal economic requests. No guessed
+// aliases, remote URLs, or reconstruction of release dates.
+export function economicContextFields(source){
+ if(!/request\s*\.\s*economic\s*\(/.test(source))return [];
+ const fields=new Set(),body=strictSubset(splitPineImports(source).code);
+ function visit(n){
+  if(!n||typeof n!=='object')return;
+  if(n.type==='CallExpression'&&member(n.callee)==='request.economic'){
+   if(n.arguments.length!==2||n.arguments.some(a=>a.type!=='Literal'||typeof a.value!=='string'))throw Error('Economic requests require literal country and field with default gaps');
+   const field=n.arguments.map(a=>a.value).join(':');
+   if(!Object.hasOwn(ECONOMIC_FIELDS,field))throw Error('Unsupported economic field: '+field);
+   fields.add(field);
+  }
+  for(const x of Object.values(n))if(Array.isArray(x))x.forEach(visit);else if(x&&typeof x==='object')visit(x);
+ }
+ body.forEach(visit);return [...fields];
 }

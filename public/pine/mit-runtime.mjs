@@ -1,4 +1,4 @@
-import {referencePeriodFromInterval,referencePeriodStart,referencePeriodEnd,referenceFrameInterval} from '../financial-symbols.mjs'
+import {ECONOMIC_FIELDS,referencePeriodFromInterval,referencePeriodStart,referencePeriodEnd,referenceFrameInterval} from '../financial-symbols.mjs'
 import {WORKSPACE_HISTORY_ROWS} from './runtime-limits.mjs'
 // Independent, bounded numeric indicator interpreter. The MIT dependency is
 // used for AST parsing only. No generated JS, eval, PineTS or network access.
@@ -41,7 +41,7 @@ function smooth(values,n,kind){
  return out
 }
 const versionPattern=/^\/\/@version=(5|6)[ \t]*\n/
-export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false,contexts=[],symbol:baseSymbol,libraries=[],workspaceHistory=false}={}){
+export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),alertReplay=false,contexts=[],economicContexts=[],symbol:baseSymbol,libraries=[],workspaceHistory=false}={}){
  const maxRows=workspaceHistory?WORKSPACE_HISTORY_ROWS:2000
  if(typeof source!=='string'||source.length>16384||!Array.isArray(candles)||candles.length<1||candles.length>maxRows)fail('Invalid input size')
  if(!validPineLibraries(libraries))fail('Invalid Pine library source pack')
@@ -270,6 +270,19 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   }
   if(funcs.has(fn)){
    return invokeFunction(funcs.get(fn),args,{stateful,depth,scope,funcs,active},false)
+  }
+  if(fn==='request.economic'){
+   if(!stateful||scope!==vars||args.length!==2||args.some(a=>a.type!=='Literal'||typeof a.value!=='string'))fail('Economic requests require literal country and field with default gaps');
+   const field=args.map(a=>a.value).join(':');
+   if(!Object.hasOwn(ECONOMIC_FIELDS,field))fail('Unsupported economic field: '+field);
+   const matches=economicContexts.filter(c=>c.field===field);
+   if(matches.length!==1)fail('Economic context not supplied');
+   let j=-1;const points=matches[0].points;
+   return candles.map(r=>{
+    const end=Math.min(now,r.endExclusive??r.openTime+interval);
+    while(j+1<points.length&&points[j+1].availableAt<=end)j++;
+    return j<0||points[j].value===null?NaN:points[j].value;
+   });
   }
   if(fn==='request.security'){
    const frames=requestFrames
