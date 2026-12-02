@@ -41,3 +41,9 @@ test('every extended locale directly covers the entire shared UI catalog',async(
   }
  }
 })
+
+test('Hindi direct English aliases do not override localized catalog entries',async()=>{
+ await loadLocale('hi')
+ assert.equal(translate('Frequently asked questions','hi'),'अक्सर पूछे जाने वाले प्रश्न')
+ assert.equal(translate('Simulate','hi'),'सिमुलेट करें')
+})
