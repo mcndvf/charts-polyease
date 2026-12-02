@@ -37,3 +37,7 @@ test('foreign search aliases remain searchable but never concatenate into displa
  assert.match(financialVenue('CBOE:VVIX','en'),/Indices/)
  assert.match(financialVenue('ECB:EURUSD','en'),/Forex/)
 })
+test('financial chart headers, sidebar headings and guide links use current locale',async()=>{
+ const keys=['我的机会','标的详情','涨跌幅','TradingView 替代方案','功能对比','Hyperliquid 图表','迁移指南','功能总览','MCP 指南','产品与使用指南']
+ for(const lang of LOCALES){await loadLocale(lang);for(const key of keys){const value=translate(key,lang);assert.ok(value);if(!['zh-Hans','zh-Hant','ja'].includes(lang))assert.doesNotMatch(value,/\p{Script=Han}/u);if(!['zh-Hans','zh-Hant'].includes(lang))assert.notEqual(value,key,lang+' '+key)}}
+})

@@ -1,5 +1,16 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "我的机会":["My opportunities", "我的機會", "我的机会"],
+ "标的详情":["Asset details", "標的詳情", "标的详情"],
+ "涨跌幅":["Change", "漲跌幅", "涨跌幅"],
+ "TradingView 替代方案":["TradingView alternative", "TradingView 替代方案", "TradingView 替代方案"],
+ "功能对比":["Feature comparison", "功能比較", "功能对比"],
+ "Hyperliquid 图表":["Hyperliquid charts", "Hyperliquid 圖表", "Hyperliquid 图表"],
+ "迁移指南":["Migration guide", "遷移指南", "迁移指南"],
+ "功能总览":["Feature overview", "功能總覽", "功能总览"],
+ "MCP 指南":["MCP guide", "MCP 指南", "MCP 指南"],
+ "产品与使用指南":["Product and user guides", "產品與使用指南", "产品与使用指南"],
+
  "金融数据":["Financial data", "金融資料", "金融数据"],
  "经济数据":["Economic data", "經濟資料", "经济数据"],
  "Market source":["Market source", "市場來源", "市场来源"],
