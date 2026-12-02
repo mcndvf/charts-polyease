@@ -81,7 +81,9 @@ export function financialRows(id,period,payload,{now=Date.now(),limit=5000,befor
   dates.add(t);
   const row=dayRow(r);
   if(!row){if(r.status!=='invalid_ohlc')throw Error('Invalid financial observation');badPeriods.add(referencePeriodStart(t,period));continue}
-  if(row.closeTime<now)days.push(row);
+  // The source has published the official daily observation; display it immediately.
+  // Pine still uses the established conservative UTC day-end alignment.
+  if(row.timestamp<=now)days.push(row);
  }
  days.sort((a,b)=>a.timestamp-b.timestamp);
  if(period==='1d')return days.filter(r=>r.timestamp<before).slice(-limit);
@@ -93,10 +95,10 @@ export function financialRows(id,period,payload,{now=Date.now(),limit=5000,befor
  }
  return [...groups].map(([timestamp,g])=>({timestamp,closeTime:referencePeriodEnd(timestamp,period)-1,open:g[0].open,high:Math.max(...g.map(r=>r.high)),low:Math.min(...g.map(r=>r.low)),close:g.at(-1).close,volume:null})).slice(-limit);
 }
-export function createFinancialClient({fetcher=fetch,now=Date.now,ttl=300000}={}){
- const cached=new Map(),pending=new Map();
+export function createFinancialClient({fetcher=fetch,now=Date.now,ttl=15000}={}){
+ const cached=new Map(),pending=new Map(),digests=new Map();
  async function load(id){
-  const saved=cached.get(id);if(saved&&now()-saved.at<ttl)return saved.data;
+  const saved=cached.get(id);if(saved&&(digests.has(id)?saved.data.digest===digests.get(id):now()-saved.at<ttl))return saved.data;
   if(!pending.has(id))pending.set(id,(async()=>{
    const r=await fetcher('/gateway/financial/history?id='+encodeURIComponent(id)+'&limit=10000',{signal:AbortSignal.timeout(15000)});
    if(!r.ok)throw Error('Financial data HTTP '+r.status);
@@ -105,12 +107,13 @@ export function createFinancialClient({fetcher=fetch,now=Date.now,ttl=300000}={}
   })().finally(()=>pending.delete(id)));
   return pending.get(id);
  }
- return {async history(id,period,options){if(!financialPeriod(id,period))throw Error('Unsupported financial timeframe');const d=await load(id);return {rows:financialRows(id,period,d,{now:now(),...options}),capturedAt:d.capturedAt}},async catalog(){
+ return {async history(id,period,options){if(!financialPeriod(id,period))throw Error('Unsupported financial timeframe');const d=await load(id);return {rows:financialRows(id,period,d,{now:now(),...options}),capturedAt:d.capturedAt,digest:d.digest}},async catalog(){
   const r=await fetcher('/gateway/financial/catalog',{signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('Financial catalog HTTP '+r.status);
   const d=await r.json();
   if(!Array.isArray(d.symbols))throw Error('Invalid financial catalog');
-  return d.symbols.flatMap(s=>isFinancial(s.id)&&s.tradable===false&&s.available&&Number.isFinite(isScalarFinancial(s.id)?s.latest?.value:s.latest?.close)?[describeFinancial(s.id,s.latest,s.previous,s.capturedAt)]:[]);
+  for(const s of d.symbols)if(isFinancial(s.id)&&typeof s.digest==='string')digests.set(s.id,s.digest);
+  return d.symbols.flatMap(s=>isFinancial(s.id)&&s.tradable===false&&s.available&&Number.isFinite(isScalarFinancial(s.id)?s.latest?.value:s.latest?.close)?[{...describeFinancial(s.id,s.latest,s.previous,s.capturedAt),digest:s.digest??null}]:[]);
  }};
 }
 
@@ -136,9 +139,9 @@ export function validateEconomicTimeline(payload,field,now=Date.now()){
   prior=p.availableAt;return {availableAt:p.availableAt,period:p.period,value:p.value,status:p.status};
  })};
 }
-export function createEconomicClient({fetcher=fetch,now=Date.now,ttl=300000}={}){
+export function createEconomicClient({fetcher=fetch,now=Date.now,ttl=15000}={}){
  const cache=new Map(),pending=new Map();
- return {async timeline(field){
+ return {invalidate(){cache.clear()},async timeline(field){
   const id=Object.hasOwn(ECONOMIC_FIELDS,field)?ECONOMIC_FIELDS[field]:null;if(!id)throw Error('Unsupported economic field: '+field);
   const saved=cache.get(field);if(saved&&now()-saved.at<ttl)return saved.data;
   if(!pending.has(field))pending.set(field,(async()=>{

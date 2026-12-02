@@ -1,4 +1,4 @@
-import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,REFERENCE_MONTH} from './financial-symbols.mjs'
+import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,referencePeriodStart,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {mountActionIcons,setActionIcon} from './ui-action-icons.mjs'
 import {normalizeWatchView,watchViewRows} from './asset-watch-view.mjs'
 import {protocolIdentity,validateProtocolMetrics} from './asset-protocol.mjs'
@@ -210,11 +210,17 @@ let marketCatalogRevision=0
 function notifyMarketCatalog(){marketCatalogRevision++;document.dispatchEvent(new Event('market-catalog-progress'))}
 function recordMarket(coin){recentMarkets=[coin,...recentMarkets.filter(c=>c!==coin)].slice(0,30);try{localStorage.setItem('charts.market.recent',JSON.stringify(recentMarkets))}catch{}}
 async function loadFinancialCatalog(){
- if(pageSleeping()||financialCatalogJob||Date.now()-financialCatalogAt<300000)return financialCatalogJob;
+ if(pageSleeping()||financialCatalogJob||Date.now()-financialCatalogAt<15000)return financialCatalogJob;
  financialCatalogAt=Date.now();
  financialCatalogJob=financialClient.catalog().then(entries=>{
-  for(const e of entries){known.add(e.coin);marketCatalog.set(e.coin,e);if(Number.isFinite(e.referencePrice))quotes.set(e.coin,{value:e.referencePrice,receivedAt:e.statsAt,direction:'flat',stream:null})}
-  catalogState.verified.add('financial');notifyMarketCatalog();refreshWatchQuotes();setSelect();watchRender();if(connected){for(const [i,p] of state.panes.slice(0,state.layout).entries())if(isFinancial(p.coin))void loadPane(i,false);for(const spec of pineFeedSpecs().values())if(isFinancial(spec.coin))void getHistory(spec).then(()=>charts.forEach((m,i)=>queuePine(m,state.panes[i]))).catch(()=>{})}
+  const changed=new Set(),updated=new Set();for(const e of entries){const old=marketCatalog.get(e.coin);if(!old||old.digest!==e.digest||old.observationDate!==e.observationDate||old.referencePrice!==e.referencePrice)changed.add(e.coin);if(!old||old.statsAt!==e.statsAt||changed.has(e.coin))updated.add(e.coin);known.add(e.coin);marketCatalog.set(e.coin,e);if(Number.isFinite(e.referencePrice))quotes.set(e.coin,{value:e.referencePrice,receivedAt:e.statsAt,direction:'flat',stream:null})}
+  catalogState.verified.add('financial');if(updated.size){notifyMarketCatalog();refreshWatchQuotes();setSelect();watchRender()}
+  if(connected){
+   const due=p=>{if(!isFinancial(p.coin))return false;const f=getFeed(p),d=marketCatalog.get(p.coin)?.digest;return changed.has(p.coin)||!!f?.rows?.length&&((d&&f.digest!==d)||p.period!=='1d'&&referencePeriodStart(f.referenceCheckedAt??0,p.period)!==referencePeriodStart(Date.now(),p.period))};
+   for(const [i,p] of state.panes.slice(0,state.layout).entries())if(due(p))void loadPane(i,false);
+   for(const spec of pineFeedSpecs().values())if(due(spec))void getHistory(spec).then(()=>charts.forEach((m,i)=>queuePine(m,state.panes[i]))).catch(()=>{});
+   if([...changed].some(id=>id.startsWith('BLS:'))){economicClient.invalidate();for(const [i,m] of charts.entries()){const p=state.panes[i];if(p?.pine?.some(s=>s.auto&&s.mode==='indicator'&&/request\s*\.\s*economic\s*\(/.test(s.source))){m.pineJobs?.clear();queuePine(m,p)}}}
+  }
  }).catch(()=>{}).finally(()=>financialCatalogJob=null);
  return financialCatalogJob;
 }
@@ -2464,11 +2470,11 @@ async function getReferenceHistory(spec){
  feeds.set(key,feed);
  const depth=Math.max(500,spec.historyDepth??500),session=connection;
  if(feed.request){await feed.request;return (feed.requestedDepth??0)>=depth?feed:getReferenceHistory(spec)}
- if(feed.rows.length&&feed.requestedDepth>=depth&&Date.now()-feed.referenceCheckedAt<300000)return feed;
- feed.request=financialClient.history(spec.coin,spec.period,{limit:depth}).then(({rows,capturedAt})=>{
+ if(feed.rows.length&&feed.requestedDepth>=depth&&(spec.period==='1d'||referencePeriodStart(feed.referenceCheckedAt??0,spec.period)===referencePeriodStart(Date.now(),spec.period))&&(marketCatalog.get(spec.coin)?.digest?feed.digest===marketCatalog.get(spec.coin).digest:Date.now()-feed.referenceCheckedAt<15000))return feed;
+ feed.request=financialClient.history(spec.coin,spec.period,{limit:depth}).then(({rows,capturedAt,digest})=>{
   if(!connected||connection!==session||feeds.get(key)!==feed)return null;
   if(!rows.length)throw Error('No financial history');
-  feed.rows=rows;feed.requestedDepth=depth;feed.snapshotAt=capturedAt;feed.referenceCheckedAt=Date.now();feed.gaps=[];feed.historyError=null;feed.historyRetryAt=0;
+  feed.rows=rows;feed.requestedDepth=depth;feed.snapshotAt=capturedAt;feed.digest=digest;feed.referenceCheckedAt=Date.now();feed.gaps=[];feed.historyError=null;feed.historyRetryAt=0;
   return feed;
  }).catch(e=>{feed.historyError=e;feed.historyRetryAt=Date.now()+30000;throw e}).finally(()=>feed.request=null);
  return feed.request;

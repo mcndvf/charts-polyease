@@ -16,7 +16,7 @@ export function readFinancialObservation(entry,id,t){
  if(!date.test(r.period)||r.period>new Date(entry.capturedAt).toISOString().slice(0,spec.nativePeriod==='1M'?7:10))return null;
  return {series:id,value,period:r.period,availableAt:entry.capturedAt,source:spec.source,unit:spec.unit,status:r.status??null};
 }
-export function createFinancialReferenceReader({fetcher=fetch,now=Date.now,url='/gateway/financial/catalog',ttl=300000}={}){
+export function createFinancialReferenceReader({fetcher=fetch,now=Date.now,url='/gateway/financial/catalog',ttl=15000}={}){
  let cached=null,pending=null,attempt=-Infinity;
  async function load(){
   if(cached&&now()-cached.at<ttl)return cached.entries;

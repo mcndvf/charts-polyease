@@ -49,8 +49,8 @@ export function createGateway({database=':memory:',fetcher=fetch,now=Date.now,en
  return {rates,stats,close:()=>{clearTimeout(timer);db.close()}};
 }
 export function createGatewayServer(options){
- const financial=options?.financialEnabled?createFinancialSeries({database:options.financialDatabase??options.database, jobs:options.financialJobs,economicVintages:options.economicVintages??!options.financialJobs}):null;
- if(financial)void financial.start().catch(e=>console.warn('Financial series start:',e.message));
+ const financial=options?.financialEnabled?createFinancialSeries({database:options.financialDatabase??options.database, jobs:options.financialJobs,economicVintages:options.economicVintages??!options.financialJobs,lowLatency:options.financialLowLatency??!options.financialJobs,releaseCalendar:options.financialJobs?null:createBlsCalendar({lookbackMs:3600000})}):null;
+ if(financial)void financial.start({checkMs:options.financialJobs?60000:10000}).catch(e=>console.warn('Financial series start:',e.message));
  const protocol=createProtocolGateway({fetcher:options?.protocolFetcher}),results=createBlsResults({fetcher:options?.resultsFetcher}),news=createOfficialNewsGateway({fetcher:options?.newsFetcher}),cmc=createCmcGateway({key:options?.cmcKey,fetcher:options?.cmcFetcher}),bls=createBlsCalendar({fetcher:options?.blsFetcher}),planner=createPlanner({enabled:options?.aiEnabled}),gateway=createGateway(options),sec=createSecGateway({database:options?.database,enabled:options?.secEnabled,fetcher:options?.secFetcher,userAgent:options?.secUserAgent}),archive=options?.archiveEnabled?createReferenceArchive({database:options.database}):null,poll=archive?startArchivePoll(archive,gateway.rates):null,server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
@@ -71,11 +71,8 @@ export function createGatewayServer(options){
   if(financialPath==='/gateway/financial/catalog'){
    if([...financialQuery.keys()].length)return send(404,{error:'Unsupported financial catalog parameters'});
    if(!financial)return send(503,{error:'Financial series disabled'});
-   const symbols=financial.publicCatalog().map(x=>{
-    const h=financial.publicHistory(x.id,{limit:2}),last=h?.rows.at(-1),prev=h?.rows.at(-2);
-    return {...x,available:!!last,capturedAt:h?.capturedAt??null,latest: last??null,previous:prev??null};
-   });
-   res.setHeader('Cache-Control','public, max-age=300');return send(200,{symbols});
+   const symbols=financial.publicCatalogSnapshot();
+   res.setHeader('Cache-Control','public, max-age=15');return send(200,{symbols});
   }
   if(financialPath==='/gateway/financial/history'){
    if(!financial)return send(503,{error:'Financial series disabled'});
@@ -85,14 +82,14 @@ export function createGatewayServer(options){
    if(!Number.isSafeInteger(limit)||limit<1||limit>10000)return send(400,{error:'Invalid limit'});
    const h=financial.publicHistory(q.get('id'),{limit});
    if(!h)return send(503,{error:'Series not yet available'});
-   res.setHeader('Cache-Control','public, max-age=300');return send(200,h);
+   res.setHeader('Cache-Control','public, max-age=15');return send(200,h);
   }
 
   if(financialPath==='/gateway/financial/timeline'){
    if(!financial)return send(503,{error:'Financial series disabled'});
    const q=financialQuery;
    if(q.getAll('id').length!==1||q.getAll('transform').length>1||[...q.keys()].some(k=>!['id','transform'].includes(k))||q.has('transform')&&(q.get('transform')!=='monthly_change_persons'||financial.resolveSeries(q.get('id'))?.id!=='BLS:CES0000000001')||!financial.publicCatalog().some(s=>s.kind==='scalar'&&s.id===financial.resolveSeries(q.get('id'))?.id))return send(404,{error:'Unsupported or unauthorized scalar series'});
-   res.setHeader('Cache-Control','public, max-age=300');return send(200,financial.publicTimeline(q.get('id'),{transform:q.get('transform')??undefined}));
+   res.setHeader('Cache-Control','public, max-age=15');return send(200,financial.publicTimeline(q.get('id'),{transform:q.get('transform')??undefined}));
   }
 
   if(req.url==='/gateway/status')return send(200,{...gateway.stats(),sec:sec.stats(),archive:archive?.stats()??null});

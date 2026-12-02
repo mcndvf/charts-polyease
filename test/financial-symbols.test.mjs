@@ -158,3 +158,20 @@ test('CBOE term structure and daily scalar close contexts evaluate without inven
  const raw=JSON.parse(dataset);assert.ok(raw.contexts[0].rows.every(r=>!Object.hasOwn(r,'open')));
  assert.throws(()=>pineContextSpecs(source.replaceAll('"D"','"W"'),known,'BTC',DAY),/daily reference series/);
 });
+
+test('financial catalog digest avoids re-downloading unchanged history, refreshes on new observation',async()=>{
+ let clock=now,digest='a',historyCalls=0;
+ const client=createFinancialClient({now:()=>clock,fetcher:async url=>{
+  if(url.includes('/catalog'))return new Response(JSON.stringify({symbols:[{id:'CBOE:VIX',kind:'ohlc',tradable:false,available:true,capturedAt:data.capturedAt,digest,latest:data.rows.at(-1)}]}));
+  historyCalls++;return new Response(JSON.stringify({...data,digest}));
+ }});
+ await client.catalog();await client.history('CBOE:VIX','1d');clock+=60000;
+ await client.catalog();await client.history('CBOE:VIX','1w');assert.equal(historyCalls,1);
+ digest='b';await client.catalog();await client.history('CBOE:VIX','1d');assert.equal(historyCalls,2);
+});
+test('official same-day daily observation displays immediately without advancing Pine historical cutoff',()=>{
+ const capturedAt=Date.UTC(2026,11,2,22),payload={...data,capturedAt};
+ const rows=financialRows('CBOE:VIX','1d',payload,{now:capturedAt+1000});
+ assert.equal(rows.at(-1).timestamp,Date.UTC(2026,11,2));assert.equal(rows.at(-1).close,18);
+ assert.equal(rows.at(-1).closeTime,Date.UTC(2026,11,3)-1);
+});

@@ -1,3 +1,4 @@
+import {financialRefreshInterval,BLS_REFRESH_BUDGET} from './financial-refresh.mjs';
 import {readEconomicVintage,economicVintagePoints,VINTAGE_CLOCK} from './economic-vintages.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
@@ -113,10 +114,11 @@ export function standardAdapters({fetcher=fetch,now=Date.now}={}){
   // The project's confirmed scope is the six registered historical volatility series.
   {sourceId:'cboe-volatility',intervalMs:6*HOUR,seriesIds:[...CBOE_DAILY_IDS],profile:profile(async()=>{
    const data={};
-   for(const id of CBOE_DAILY_IDS){
+   // Bounded batches limit concurrent upstream requests; all files still commit atomically.
+   for(let i=0;i<CBOE_DAILY_IDS.length;i+=2)await Promise.all(CBOE_DAILY_IDS.slice(i,i+2).map(async id=>{
     const raw=await read(fetcher,'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/'+id.split(':')[1]+'_History.csv');
     data[id]=parseCboeVix(raw,id);
-   }
+   }));
    return {sourceId:'cboe-volatility',visibility:'public',data};
   })},
   {sourceId:'us-treasury-yields',intervalMs:6*HOUR,seriesIds:Object.keys(TREASURY_COLUMNS),profile:profile(async()=>{
@@ -132,27 +134,35 @@ export function standardAdapters({fetcher=fetch,now=Date.now}={}){
  ];
 }
 
-export function createFinancialSeries({database=':memory:',now=Date.now,jobs=standardAdapters({now}),maxBytes=128*1024*1024,economicVintages=false}={}){
+export function createFinancialSeries({database=':memory:',now=Date.now,jobs=standardAdapters({now}),maxBytes=128*1024*1024,economicVintages=false,lowLatency=false,releaseCalendar=null}={}){
  const db=new DatabaseSync(database);
  db.exec(`CREATE TABLE IF NOT EXISTS financial_series_blobs(digest TEXT PRIMARY KEY, body TEXT NOT NULL, bytes INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS financial_series_captures(id TEXT NOT NULL, captured INTEGER NOT NULL, digest TEXT NOT NULL REFERENCES financial_series_blobs(digest), PRIMARY KEY(id,captured)) STRICT;
- CREATE TABLE IF NOT EXISTS financial_series_updates(source TEXT PRIMARY KEY, attempted INTEGER NOT NULL, success INTEGER, error TEXT) STRICT;`);
+ CREATE TABLE IF NOT EXISTS financial_series_updates(source TEXT PRIMARY KEY, attempted INTEGER NOT NULL, success INTEGER, error TEXT) STRICT;
+ CREATE TABLE IF NOT EXISTS financial_series_attempts(source TEXT NOT NULL, attempted INTEGER NOT NULL, PRIMARY KEY(source,attempted)) STRICT;`);
  const sourceIds=new Set(),seriesIds=new Set();
  for(const j of jobs){
   if(sourceIds.has(j.sourceId)||!Number.isSafeInteger(j.intervalMs)||j.intervalMs<1000||!Array.isArray(j.seriesIds)||!j.seriesIds.length)throw Error('invalid adapter job');
   sourceIds.add(j.sourceId);
   for(const id of j.seriesIds){const s=resolveSeries(id);if(!s||s.id!==id||s.sourceId!==j.sourceId||seriesIds.has(id))throw Error('invalid adapter series');seriesIds.add(id)}
  }
+ const calendar=lowLatency&&releaseCalendar?releaseCalendar:null;
+ let releases=null,calendarAttempt=-Infinity,calendarPending=null;
+ function refreshCalendar(t){if(!calendar||calendarPending||t-calendarAttempt<3600000)return;calendarAttempt=t;calendarPending=calendar.load().then(x=>{releases=x.rows.filter(r=>['CPI','Employment situation'].includes(r.title)).map(r=>r.time)}).catch(()=>{releases=null}).finally(()=>calendarPending=null)}
  const scheduler=createScheduler({providers:Object.fromEntries(jobs.map(j=>[j.sourceId,j.profile]))});
+ const countAttempts=db.prepare('SELECT count(*) AS n FROM financial_series_attempts WHERE source=? AND attempted>?');
+ const insertAttempt=db.prepare('INSERT OR IGNORE INTO financial_series_attempts VALUES(?,?)');
+ const pruneAttempts=db.prepare('DELETE FROM financial_series_attempts WHERE attempted<=?');
  const readUpdate=db.prepare('SELECT attempted,success,error FROM financial_series_updates WHERE source=?');
  const putUpdate=db.prepare('INSERT INTO financial_series_updates VALUES(?,?,?,?) ON CONFLICT(source) DO UPDATE SET attempted=excluded.attempted,success=excluded.success,error=excluded.error');
  const getBlob=db.prepare('SELECT digest FROM financial_series_blobs WHERE digest=?');
  const putBlob=db.prepare('INSERT INTO financial_series_blobs VALUES(?,?,?)');
  const putCapture=db.prepare('INSERT INTO financial_series_captures VALUES(?,?,?) ON CONFLICT(id,captured) DO UPDATE SET digest=excluded.digest');
  const readCapture=db.prepare('SELECT c.captured,c.digest,b.body FROM financial_series_captures c JOIN financial_series_blobs b ON c.digest=b.digest WHERE c.id=? AND c.captured<=? ORDER BY c.captured DESC LIMIT 1');
- const readCaptures=db.prepare('SELECT c.captured,b.body FROM financial_series_captures c JOIN financial_series_blobs b ON c.digest=b.digest WHERE c.id=? AND c.captured<=? ORDER BY c.captured DESC LIMIT 5000');
+ const readCaptures=db.prepare('WITH c AS (SELECT captured,digest,LAG(digest) OVER(ORDER BY captured) AS previous FROM financial_series_captures WHERE id=? AND captured<=?) SELECT c.captured,b.body FROM c JOIN financial_series_blobs b ON c.digest=b.digest WHERE c.previous IS NULL OR c.previous<>c.digest ORDER BY c.captured DESC LIMIT 5000');
  const total=db.prepare('SELECT COALESCE(SUM(bytes),0) AS n FROM financial_series_blobs');
- let polling=null,timer=null,drainTimer=null,stopped=false;
+ let polling=null,timer=null,drainTimer=null,stopped=false,catalogSnapshot=null;
+ const periodsByJob=new Map();
  function drain(){
   clearTimeout(drainTimer);const {nextWakeAt,started}=scheduler.drain();
   for(const p of started)p.finally(drain);
@@ -172,7 +182,7 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
     if(!getBlob.get(x.digest)){if(total.get().n+x.bytes>maxBytes)throw Error('archive storage cap reached');putBlob.run(x.digest,x.body,x.bytes)}
     putCapture.run(x.id,captured,x.digest);
    }
-   db.exec('COMMIT');
+   db.exec('COMMIT');catalogSnapshot=null;periodsByJob.set(job.sourceId,items.map(x=>JSON.parse(x.body).at(-1)?.period));
   }catch(e){db.exec('ROLLBACK');throw e}
  }
  function poll(){
@@ -180,11 +190,20 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
   if(polling)return polling;
   polling=(async()=>{
    const result=[];
+   refreshCalendar(now());
    for(const j of jobs){
     if(!entitled(j.sourceId,'serverInternal',j.seriesIds)){result.push({sourceId:j.sourceId,status:'entitlement_pending'});continue}
     const t=now(),previous=readUpdate.get(j.sourceId);
-    const newSeries=previous?.success!=null&&!previous.error&&j.seriesIds.some(id=>!readCapture.get(id,t));
-    if(previous&&t-previous.attempted<j.intervalMs&&!newSeries){result.push({sourceId:j.sourceId,status:'not_due'});continue}
+    if(lowLatency&&!periodsByJob.has(j.sourceId))periodsByJob.set(j.sourceId,j.seriesIds.map(id=>{const r=readCapture.get(id,t);return r?JSON.parse(r.body).at(-1)?.period:null}));
+    const latestPeriods=periodsByJob.get(j.sourceId)??[];
+    const newSeries=previous?.success!=null&&!previous.error&&(lowLatency?latestPeriods.some(p=>!p):j.seriesIds.some(id=>!readCapture.get(id,t)));
+    const interval=lowLatency?financialRefreshInterval(j.sourceId,t,latestPeriods,previous?.error,releases):j.intervalMs;
+    // At a faster publication window use the current interval, not the old slow deadline.
+    if(previous&&t-previous.attempted<interval&&!newSeries){result.push({sourceId:j.sourceId,status:'not_due'});continue}
+    if(lowLatency&&j.sourceId==='bls-public-series'){
+     if(countAttempts.get(j.sourceId,t-DAY).n>=BLS_REFRESH_BUDGET){result.push({sourceId:j.sourceId,status:'budget_wait'});continue}
+     pruneAttempts.run(t-DAY);insertAttempt.run(j.sourceId,t);
+    }
     putUpdate.run(j.sourceId,t,previous?.success??null,null);
     try{
      const request=scheduler.request({sourceId:j.sourceId,purpose:'serverInternal',...scopeFor(j.sourceId,j.seriesIds)});drain();
@@ -244,9 +263,16 @@ export function createFinancialSeries({database=':memory:',now=Date.now,jobs=sta
  function publicCatalog(){
   return FINANCIAL_SYMBOLS.filter(s=>entitled(s.sourceId,'serverPublic',[s.id]));
  }
- return {poll,history,publicHistory,publicTimeline,publicCatalog,resolveSeries,latest(id,options){const h=history(id,{...options,limit:1});return h?{...h,rows:h.rows[0]??null}:null},
-  status:()=>jobs.map(j=>({sourceId:j.sourceId,intervalMs:j.intervalMs,enabled:entitled(j.sourceId,'serverInternal',j.seriesIds),...readUpdate.get(j.sourceId)})),
+ function publicCatalogSnapshot(){
+  if(!catalogSnapshot)catalogSnapshot=publicCatalog().map(x=>{
+   const h=publicHistory(x.id,{limit:2});
+   return {...x,available:!!h?.rows.at(-1),capturedAt:h?.capturedAt??null,digest:h?.digest??null,latest:h?.rows.at(-1)??null,previous:h?.rows.at(-2)??null};
+  });
+  return catalogSnapshot;
+ }
+ return {poll,history,publicHistory,publicTimeline,publicCatalog,publicCatalogSnapshot,resolveSeries,latest(id,options){const h=history(id,{...options,limit:1});return h?{...h,rows:h.rows[0]??null}:null},
+  status:()=>jobs.map(j=>({sourceId:j.sourceId,intervalMs:j.intervalMs,lowLatency,enabled:entitled(j.sourceId,'serverInternal',j.seriesIds),...readUpdate.get(j.sourceId)})),
   start({checkMs=60000}={}){if(stopped||timer||!Number.isSafeInteger(checkMs)||checkMs<1000)throw Error('invalid poll start');timer=setInterval(()=>void poll().catch(()=>{}),checkMs);timer.unref();return poll()},
-  async close(){stopped=true;clearInterval(timer);await polling;clearTimeout(drainTimer);db.close()}
+  async close(){stopped=true;clearInterval(timer);await polling;await calendarPending;clearTimeout(drainTimer);db.close()}
  };
 }
