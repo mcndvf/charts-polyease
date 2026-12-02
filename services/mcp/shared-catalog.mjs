@@ -1,3 +1,4 @@
+import {FINANCIAL_SYMBOLS,isFinancial} from '../../public/financial-symbols.mjs';
 // Reuse exactly the CHATS website's public routing/artwork snapshot and indicator metadata.
 // No provider calls, no private records, and no claim that a snapshot proves active listing.
 import {officialPerpIcons,officialSpotMarketTokens,officialSpotTokenIndex} from '../../public/asset-icon-official.mjs';
@@ -19,6 +20,7 @@ for(const [coin,entry] of Object.entries(binanceManifest.markets)){
  const ticker=entry.base,symbol=coin.split(':').at(-1),quote=symbol.startsWith(ticker)?symbol.slice(ticker.length):'';
  records.set(coin,{...describeBinanceMarket(coin,quote?{baseAsset:ticker,quoteAsset:quote}:undefined),catalogSource:'website routing snapshot',catalogDate:binanceManifest.date});
 }
+for(const {id} of FINANCIAL_SYMBOLS)records.set(id,{...describeMarket(id),catalogSource:'CHATS registered read-only financial series',catalogDate:'2026-12-01'});
 export const routingSnapshot=records;
 const prepared=new WeakMap([...records.values()].map(e=>[e,prepareSearchFields(marketSearchFields(e))]));
 export const indicatorNames=Object.freeze(Object.keys(indicatorDefinitions).filter(n=>indicatorFields(n,indicatorDefinitions[n].params).length>0));
@@ -46,7 +48,7 @@ export function reading(snap,name,params){
  return {indicator:name,params,values,status:Object.values(values).every(v=>v===null)?'no_finite_output':'ok'};
 }
 export function marketPage(entries,{query='',category='all',type='all',provider='all',offset=0,limit=25}){
- const selected=[...entries.values()].filter(e=>provider==='all'||(provider==='hyperliquid'?!e.coin.startsWith('BINANCE:'):marketSource(e.coin)===provider));
+ const selected=[...entries.values()].filter(e=>provider==='all'||(provider==='hyperliquid'?!isFinancial(e.coin)&&!e.coin.startsWith('BINANCE:'):marketSource(e.coin)===provider));
  const matched=searchMarkets(selected,{query,category,type,ranker:(q,e)=>q.compact?searchRankPrepared(q,prepared.get(e)??prepareSearchFields(marketSearchFields(e))):0});
  return {total:matched.length,offset,nextOffset:offset+limit<matched.length?offset+limit:null,entries:matched.slice(offset,offset+limit)};
 }

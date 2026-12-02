@@ -12,14 +12,15 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
  if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>maxRows)throw Error('Invalid timeframe or row count')
  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid tickSize')
  const interval=frames[timeframe]*60000
+ const reference=symbol==='CBOE:VIX'&&source==='CBOE daily historical index (UTC day-end availability approximation; volume unavailable)'&&timeframe==='1D';
  if(timeframe==='1W'&&rows.some(r=>(r.timestamp-345600000)%interval!==0))throw Error('Weekly candles must open Monday UTC')
  let prev
  const candles=rows.map(r=>{
   const {timestamp,open,high,low,close,volume}=r??{}
-  if(!Number.isSafeInteger(timestamp)||timestamp<0||timestamp+interval>8.64e15||prev!==undefined&&timestamp!==prev+interval||
-   ![open,high,low,close,volume].every(Number.isFinite)||high<Math.max(open,close,low)||low>Math.min(open,close)||volume<0)throw Error('Invalid or discontinuous OHLCV')
+  if(!Number.isSafeInteger(timestamp)||timestamp<0||timestamp+interval>8.64e15||(reference?(timestamp%interval!==0||prev!==undefined&&timestamp<=prev||volume!==null):prev!==undefined&&timestamp!==prev+interval)||
+   ![open,high,low,close].every(Number.isFinite)||!reference&&!Number.isFinite(volume)||high<Math.max(open,close,low)||low>Math.min(open,close)||volume<0)throw Error('Invalid or discontinuous OHLCV')
   prev=timestamp
-  return {openTime:timestamp,open,high,low,close,volume}
+  return {openTime:timestamp,open,high,low,close,volume:reference?NaN:volume}
  })
  const external=[]
  if(contexts!==undefined){
@@ -30,8 +31,8 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
    const parsed=parseMitDataset(JSON.stringify(ctx),{allowWeekly,workspaceHistory}),key=JSON.stringify([parsed.identity.symbol,parsed.identity.timeframe])
    if(keys.has(key)||parsed.identity.symbol===symbol&&(!allowSameSymbolContexts&&frames[parsed.identity.timeframe]*60000>=interval||frames[parsed.identity.timeframe]*60000===interval))throw Error('Duplicate or non-lower same-symbol external context')
    keys.add(key)
-   external.push({symbol:parsed.identity.symbol,interval:frames[parsed.identity.timeframe]*60000,candles:parsed.candles,identity:parsed.identity})
+   external.push({symbol:parsed.identity.symbol,reference:parsed.reference,interval:frames[parsed.identity.timeframe]*60000,candles:parsed.candles,identity:parsed.identity})
   }
  }
- return {identity:{datasetId,source,symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),...(external.length?{contexts:external.map(c=>c.identity)}:{})},candles,contexts:external,libraries}
+ return {identity:{datasetId,source,symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),...(external.length?{contexts:external.map(c=>c.identity)}:{})},candles,contexts:external,libraries,reference}
 }

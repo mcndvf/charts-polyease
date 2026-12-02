@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {financialRows,createFinancialClient,describeFinancial,isFinancial} from '../public/financial-symbols.mjs';
+import {market} from '../public/market.mjs';
+import {marketSource,marketDex,describeMarket,searchMarkets} from '../public/market-catalog.mjs';
+import {isPerpTradeCoin} from '../public/hl-exchange.mjs';
+import {pineDataset,executeWorkspacePine} from '../public/workspace-pine.mjs';
+import {pineContextSpecs} from '../public/pine/contexts.mjs';
+import {preparePineSource} from '../public/migrate/pine.mjs';
+import {parseMitDataset,runMitIndicator} from '../public/pine/mit-worker.mjs';
+const DAY=86400000, t=Date.UTC(2026,10,30),now=t+DAY*8;
+const row=(period,close)=>({period,open:close,high:close+1,low:close-1,close});
+const data={series:{id:'CBOE:VIX',frequency:'D',kind:'ohlc'},capturedAt:t+DAY*7,rows:[row('2026-11-26',21),row('2026-11-27',22),row('2026-11-30',24),row('2026-12-01',20),row('2026-12-02',18)]};
+test('VIX is a read-only index, never a Hyperliquid perpetual or HIP-3 namespace',()=>{
+ assert.equal(isFinancial('CBOE:VIX'),true);assert.equal(isFinancial('xyz:VIX'),false);
+ assert.equal(market('CBOE:VIX').id,'CBOE:VIX');assert.equal(market('CBOE:VIX').type,'REFERENCE');assert.equal(marketDex('CBOE:VIX'),'');assert.equal(marketSource('CBOE:VIX'),'financial');assert.equal(isPerpTradeCoin('CBOE:VIX'),false);
+ const e=describeMarket('CBOE:VIX');
+ for(const query of ['VIX','CBOE:VIX','恐慌指数'])assert.equal(searchMarkets([e],{query,category:'index',type:'reference'})[0]?.coin,e.coin);
+ assert.equal(searchMarkets([e],{type:'perp'}).length,0);assert.equal(searchMarkets([e],{type:'spot'}).length,0);
+});
+test('native daily and complete elapsed weekly chart rows do not invent weekend bars or volume',()=>{
+ const daily=financialRows('CBOE:VIX','1d',data,{now});assert.equal(daily.length,5);assert.equal(daily[2].timestamp-daily[1].timestamp,3*DAY);assert.ok(daily.every(r=>r.volume===null));
+ const weeks=financialRows('CBOE:VIX','1w',data,{now});assert.equal(weeks.length,2);assert.equal(weeks[1].close,18);assert.equal(weeks[1].volume,null);
+ assert.throws(()=>financialRows('CBOE:VIX','1m',data,{now}));
+ const bad=structuredClone(data);bad.rows[2].open=999;bad.rows[2].status='invalid_ohlc';assert.equal(financialRows('CBOE:VIX','1d',bad,{now}).length,4);assert.equal(financialRows('CBOE:VIX','1w',bad,{now}).length,1);
+ assert.throws(()=>financialRows('CBOE:VIX','1d',{...data,rows:[...data.rows,data.rows[0]]},{now}));
+});
+test('concurrent consumers share one financial history fetch',async()=>{
+ let n=0;const c=createFinancialClient({now:()=>now,fetcher:async()=>{n++;return new Response(JSON.stringify(data))}});
+ await Promise.all([c.history('CBOE:VIX','1d'),c.history('CBOE:VIX','1w')]);assert.equal(n,1);
+});
+test('unmodified TradingView VIX script calculates SMA in trading-day context and carries last elapsed observation across weekend',async()=>{
+ const source='//@version=6\nindicator("VIX context")\nvix = request.security("CBOE:VIX", "D", close)\nvma = request.security("CBOE:VIX", "D", ta.sma(close, 2))\nplot(vix)\nplot(vma)';
+ const known=new Set(['BTC','CBOE:VIX']),specs=pineContextSpecs(source,known,'BTC',DAY);
+ assert.equal(specs[0].symbol,'CBOE:VIX');assert.equal(preparePineSource(source,{catalog:[describeFinancial('CBOE:VIX')],nativeSymbols:[...known]}).source,source);
+ const base=Array.from({length:6},(_,i)=>({timestamp:t+(i-4)*DAY,open:100,high:101,low:99,close:100,volume:1000}));
+ const rows=financialRows('CBOE:VIX','1d',data,{now});
+ const dataset=pineDataset(base,{symbol:market('BTC').id,interval:DAY,now,contexts:[{...specs[0],rows}]}).dataset;
+ const parsed=parseMitDataset(dataset);assert.equal(parsed.contexts[0].candles.length,5);assert.ok(Number.isNaN(parsed.contexts[0].candles[0].volume));
+ const result=await runMitIndicator({source,dataset,mode:'indicator'});assert.equal(result.execution,'passed',result.error);
+ assert.deepEqual(result.plots[0].points.map(p=>p.value),[21,22,22,22,24,20]);assert.deepEqual(result.plots[1].points.map(p=>p.value),[null,21.5,21.5,21.5,23,22]);
+ const strategy=await runMitIndicator({source,dataset,mode:'advanced-strategy'});assert.notEqual(strategy.execution,'passed');
+ const invalid=JSON.parse(dataset);invalid.contexts[0].rows[0].volume=0;assert.throws(()=>parseMitDataset(JSON.stringify(invalid)));
+});
+test('VIX data-dependent compatibility probe defers to standard workspace execution',async()=>{
+ const {probePineCompatibility}=await import('../public/pine/client.mjs');
+ let calls=0;
+ const result=await probePineCompatibility('//@version=6\nindicator("VIX")\nplot(request.security("CBOE:VIX", "D", close))',{run:async()=>{calls++;return {execution:'not run',error:'External market context not supplied'}}});
+ assert.equal(result.recommended,'indicator');assert.equal(result.requiresActualContext,true);assert.equal(calls,1);
+});

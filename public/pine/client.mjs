@@ -107,6 +107,12 @@ export async function probePineCompatibility(source,{run=runInWorker,libraries:p
  // The standard engines accept 16 KiB of source; Resin accepts 64 KiB.
  const mit=source.length>STANDARD_SOURCE_LIMIT?{parse:'not run',execution:'not run',error:'Invalid input size'}:await run({source,dataset,mode:standard})
  if(mit.execution==='passed')return {recommended:standard,mit}
+ // The synthetic compatibility probe has no external financial observations.
+ // The standard engine supports the explicit VIX daily context. Defer its
+ // actual data-dependent validation to the workspace rather than routing it
+ // to Resin, where sparse reference data is deliberately not supported.
+ if(standard==='indicator'&&source.length<=STANDARD_SOURCE_LIMIT&&/["']CBOE:VIX["']/.test(source)&&/External market context not supplied/.test(mit.error??''))return {recommended:standard,mit,requiresActualContext:true}
+
  const kind=pineErrorKind(mit.error,mit.execution,mit.stage)
  if(['worker','timeout_load'].includes(kind))return {recommended:null,mit,kind}
  const resin=await run({source,dataset,mode:'resin-history',historicalLookahead:true})

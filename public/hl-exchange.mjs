@@ -1,3 +1,4 @@
+import {isFinancial} from './financial-symbols.mjs'
 // On-chart execution planning for Hyperliquid. Pure functions build the exact exchange actions;
 // nothing here signs or sends. A separate executor sends only after explicit user confirmation.
 export const MAX_BUILDER_FEE=100 // tenths of a basis point: 100 = 0.10%, the perp cap
@@ -30,7 +31,7 @@ export function formatSize(sz,szDecimals){
 
 // Resolve the venue from the full exchange symbol, never from its ticker.
 export const perpDexOf=coin=>typeof coin==='string'&&coin.includes(':')?coin.split(':')[0]:''
-export const isPerpTradeCoin=coin=>typeof coin==='string'&&/^(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_.-]+$/.test(coin)
+export const isPerpTradeCoin=coin=>!isFinancial(coin)&&typeof coin==='string'&&/^(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_.-]+$/.test(coin)
 export function perpDexIndex(rows,dex){
  if(!Array.isArray(rows)||rows[0]!==null||!dex)throw Error('asset_unavailable')
  const matches=rows.flatMap((x,i)=>i>0&&x?.name===dex?[i]:[])

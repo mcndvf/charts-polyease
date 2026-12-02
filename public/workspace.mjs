@@ -1,3 +1,4 @@
+import {isFinancial} from './financial-symbols.mjs'
 import {LAYOUT_COUNTS,validGeometry,validGroupSettings} from './multilayout.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {validDrawingParameters} from './drawing-catalog.mjs'
@@ -36,6 +37,7 @@ const list = (value, max, valid) => Array.isArray(value) && value.length <= max 
 const symbol = value => typeof value === 'string' && (isSpotMarket(value)||/^[\p{L}\p{N}_.:/-]{1,64}$/u.test(value))
 
 function marketId(id) {
+  if(isFinancial(id))return true
   if(/^BINANCE:(SPOT|PERP):[\p{L}\p{N}]{2,30}:TRADE$/u.test(id))return market(id.slice(0,-6).replace('BINANCE:PERP:','BINANCE:USDM:')).id===id
   const coin = /^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(id)?.[1]??/^HYPERLIQUID:SPOT:(.+):TRADE$/.exec(id)?.[1]
   return symbol(coin) && market(coin).id === id

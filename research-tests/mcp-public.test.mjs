@@ -46,7 +46,7 @@ test('SDK interoperability: both legacy and modern protocol, strict request vali
    assert.ok(r.structuredContent.markets.some(m=>m.coin==='xyz:GOLD'));
    assert.ok((await c.callTool({name:'get_indicators',arguments:{coin:'BTC',period:'1h',indicator:'RSI',bars:[]}})).isError);
    assert.equal((await c.callTool({name:'list_indicators',arguments:{limit:2}})).structuredContent.total,503);
-   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2603);
+   assert.equal((await c.callTool({name:'list_markets',arguments:{limit:2}})).structuredContent.total,2604);
    assert.equal((await c.callTool({name:'get_indicator_info',arguments:{indicator:'ALMA'}})).structuredContent.defaults[1],.85);
    assert.equal((await c.callTool({name:'get_market_info',arguments:{coin:'@703'}})).structuredContent.catalog.ticker,'SPYX');
    const bars=Array.from({length:40},(_,i)=>({timestamp:Date.UTC(2025,0,1)+i*3600000,open:10+i,high:11+i,low:9+i,close:10+i,volume:1}));
@@ -138,7 +138,7 @@ test('website routing catalog pagination, source filters and caller metadata',as
  for(let offset=0;offset<total;offset+=50){
   const p=parse(await publicHandler(rpc('list_markets',{offset,limit:50})));
   assert.equal(p.total,total);
-  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,/not exchange-verified/);}
+  for(const m of p.markets){assert.ok(!seen.has(m.coin));seen.add(m.coin);assert.equal(new URL(m.url).searchParams.get('coin'),m.coin);assert.match(m.availability,m.coin==='CBOE:VIX'?/registered read-only daily index/:/not exchange-verified/);}
  }
  assert.equal(seen.size,total);
  for(const query of ['SPYX','BTCUSDT','XAUUSD','英伟达','黄金']){
@@ -214,4 +214,15 @@ test('batch provider plan deduplicates same venue metadata and repeated complete
   assert.deepEqual(batch.items[i].market,single.market);assert.equal(batch.items[i].normalization,single.normalization);
  }
  for(const bad of [[],Array(17).fill(items[0]),[{coin:'BTC',operation:'quote',wallet:'dummy'}],[null],[{coin:'https://example.com',operation:'quote'}]])assert.ok((await publicHandler(rpc('get_market_data_access_batch',{items:bad}),now)).result.isError);
+});
+
+test('registered financial index discovery and direct shared-data access never route to exchange',async()=>{
+ const found=parse(await publicHandler(rpc('search_markets',{query:'VIX',category:'index',provider:'financial',type:'reference'})));
+ assert.equal(found.total,1);assert.equal(found.markets[0].coin,'CBOE:VIX');
+ assert.equal(new URL(found.markets[0].url).searchParams.get('period'),'1d');
+ const info=parse(await publicHandler(rpc('get_market_info',{coin:'CBOE:VIX'})));assert.equal(info.market.tradable,false);
+ const r=parse(await publicHandler(rpc('get_market_data_access',{coin:'CBOE:VIX',operation:'candles',period:'1d',limit:50})));
+ assert.equal(r.request.method,'GET');assert.equal(r.request.url,'https://chats.polyease.app/gateway/financial/history?id=CBOE%3AVIX&limit=50');assert.match(r.mode,/shared financial snapshot/);
+ const invalid=await publicHandler(rpc('get_market_data_access',{coin:'CBOE:VIX',operation:'candles',period:'1m',limit:50}));assert.equal(invalid.result.isError,true);
+ const hl=parse(await publicHandler(rpc('search_markets',{query:'CBOE:VIX',provider:'hyperliquid'})));assert.ok(!hl.markets.some(m=>m.coin==='CBOE:VIX'));
 });

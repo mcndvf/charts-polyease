@@ -1,3 +1,4 @@
+import {isFinancial} from './financial-symbols.mjs'
 import {historyDepths} from './history-archive.mjs'
 import {WORKSPACE_HISTORY_BYTES} from './pine/runtime-limits.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
@@ -17,14 +18,15 @@ export function validPineSetting(s){
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W'}
 export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],libraries=[],historyDepth=2000}){
  const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
+ const reference=isFinancial(symbol);if(reference&&interval!==86400000)throw Error('Financial Pine currently supports native daily data only');
  const complete=rows.filter(r=>r.timestamp<=now&&(includeForming||r.timestamp+interval<=now&&!r.provisional)).slice(-historyDepth)
  if(!complete.length)throw Error(uiText('尚无已结束蜡烛'))
  // Never pass a discontinuous sequence as continuous indicator or strategy input.
  let start=0
- for(let i=1;i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
+ for(let i=1;!reference&&i<complete.length;i++)if(complete[i].timestamp-complete[i-1].timestamp!==interval)start=i
  const suffix=complete.slice(start)
  const contextData=contexts.map(c=>JSON.parse(pineDataset(c.rows,{symbol:c.symbol,interval:c.interval,now,input:'raw',tickSize:c.tickSize,historyDepth}).dataset))
- const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
+ const dataset=JSON.stringify({datasetId:symbol+':'+suffix[0].timestamp+':'+suffix.at(-1).timestamp,source:reference?'CBOE daily historical index (UTC day-end availability approximation; volume unavailable)':input==='raw'?'workspace observed OHLCV':'workspace displayed OHLCV',symbol,timeframe,...(tickSize===undefined?{}:{tickSize}),rows:suffix.map(({timestamp,open,high,low,close,volume})=>({timestamp,open,high,low,close,volume})),...(contextData.length?{contexts:contextData}:{}),...(libraries.length?{libraries}:{})})
  // External contexts can push 2,000 chart bars past 512 KiB; the workspace
  // history budget (16 MiB) then applies, as it does for deeper history.
  const bytes=new TextEncoder().encode(dataset).length
@@ -37,6 +39,8 @@ export function alignPinePlots(rows,plots){
 }
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
+ const financial=isFinancial(context.symbol)||context.contexts?.some(c=>isFinancial(c.symbol));
+ if(financial&&setting.mode!=='indicator')throw Error('Financial daily history supports standard historical indicators only; strategy/observed/Resin execution is not verified');
  const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:setting.mode==='indicator'&&!!setting.auto})
  const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(input.large?{workspaceHistory:true}:{}),...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}

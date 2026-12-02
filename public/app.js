@@ -1,3 +1,4 @@
+import {isFinancial,financialPeriod,createFinancialClient} from './financial-symbols.mjs'
 import {mountActionIcons,setActionIcon} from './ui-action-icons.mjs'
 import {normalizeWatchView,watchViewRows} from './asset-watch-view.mjs'
 import {protocolIdentity,validateProtocolMetrics} from './asset-protocol.mjs'
@@ -184,6 +185,8 @@ let watchCollapsed=false
 try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
 const known = new Set([...seedCoins, ...state.watch, ...state.panes.map(pane => pane.coin)])
+const financialClient=createFinancialClient()
+let financialCatalogAt=0,financialCatalogJob=null
 const marketCatalog=new Map(),catalogState={loaded:false,loading:null,failed:[],at:0,verified:new Set()}
 const catalogRefresh=createMobileCatalogRefresh()
 let recentMarkets=[]
@@ -199,13 +202,23 @@ async function refreshBinanceStats(){
  try{await Promise.allSettled(binance.statsMany(due).map(async (job,i)=>{const data=await job;if(connected&&generation===connection)binanceStats.set(due[i],data)}));if(connected&&generation===connection)refreshWatchQuotes()}finally{binanceStatsLoading=false}
 }
 const marketDisplay=coin=>marketEntry(coin).pair??coin
-const marketVenue=coin=>isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
+const marketVenue=coin=>isFinancial(coin)?'CBOE · '+uiText('指数')+' · '+uiText('历史快照'):isBinance(coin)?'Binance · '+uiText(marketSource(coin)==='binance-spot'?'Spot':'Perpetuals'):marketSource(coin)==='spot'?'Hyperliquid · '+uiText('Spot'):marketDex(coin)?marketDex(coin).toUpperCase()+' · '+uiText('Perpetuals'):'Hyperliquid · '+uiText('Perpetuals')
 function marketDescription(coin){const e=marketEntry(coin);return [e.names[0],e.names.slice(1).find(x=>/[\u3400-\u9fff]/.test(x)),marketVenue(coin),uiText(categoryLabels[e.category])].filter(Boolean).join(' · ')}
 function catalogEntries(){return [...known].filter(c=>!catalogState.verified.has(marketSource(c))||marketCatalog.has(c)).map(marketEntry)}
 let marketCatalogRevision=0
 function notifyMarketCatalog(){marketCatalogRevision++;document.dispatchEvent(new Event('market-catalog-progress'))}
 function recordMarket(coin){recentMarkets=[coin,...recentMarkets.filter(c=>c!==coin)].slice(0,30);try{localStorage.setItem('charts.market.recent',JSON.stringify(recentMarkets))}catch{}}
+async function loadFinancialCatalog(){
+ if(pageSleeping()||financialCatalogJob||Date.now()-financialCatalogAt<300000)return financialCatalogJob;
+ financialCatalogAt=Date.now();
+ financialCatalogJob=financialClient.catalog().then(entries=>{
+  for(const e of entries){known.add(e.coin);marketCatalog.set(e.coin,e);if(Number.isFinite(e.referencePrice))quotes.set(e.coin,{value:e.referencePrice,receivedAt:e.statsAt,direction:'flat',stream:null})}
+  catalogState.verified.add('financial');notifyMarketCatalog();refreshWatchQuotes();setSelect();watchRender();if(connected){for(const [i,p] of state.panes.slice(0,state.layout).entries())if(isFinancial(p.coin))void loadPane(i,false);for(const spec of pineFeedSpecs().values())if(isFinancial(spec.coin))void getHistory(spec).then(()=>charts.forEach((m,i)=>queuePine(m,state.panes[i]))).catch(()=>{})}
+ }).catch(()=>{}).finally(()=>financialCatalogJob=null);
+ return financialCatalogJob;
+}
 async function loadMarketCatalog(){
+ void loadFinancialCatalog();
  if(catalogState.loading)return catalogState.loading
  if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000)&&!(mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))return
  const mobile=mobileWorkspace(),force=!catalogState.at,refreshOptions={mobile,force}
@@ -638,6 +651,7 @@ function notice(message, error = false) {
 
 async function api(body, bypass=false,priority=false,chartHistory=false) {
   if(pageSleeping())throw new DOMException("Workspace sleeping","AbortError")
+  if(isFinancial(body?.req?.coin??body?.coin))throw Error('Read-only financial reference cannot use Hyperliquid API');
   if(isBinance(body?.req?.coin??body?.coin))throw Error('Binance is read-only and cannot use Hyperliquid API')
   const weekly=body?.type==='candleSnapshot'&&body.req?.interval==='1w'
   if(weekly)body={...body,req:hyperliquidCandleRequest(body.req)}
@@ -703,9 +717,10 @@ function setSelect() {
 
 function updateToolbar() {
   setSelect();updateWatchSelection()
-  for(const option of $('chart-type').options)option.disabled=false
+  const reference=isFinancial(state.panes[active].coin);
+  for(const option of $('chart-type').options)option.disabled=reference&&(isObserved({type:option.value})||['volumecandles','heikin'].includes(option.value))
   $('layout').value = state.layout
-  $('desktop-alerts').disabled=isBinance(state.panes[active].coin)||!!state.panes[active].customMinutes;
+  $('desktop-alerts').disabled=isFinancial(state.panes[active].coin)||isBinance(state.panes[active].coin)||!!state.panes[active].customMinutes;
   $('sync-group').value=state.panes[active].syncGroup??'A'
   $('sync-menu').querySelector('summary').textContent=uiText('多图联动')+' · '+(state.panes[active].syncGroup==='none'?uiText('独立'):state.panes[active].syncGroup??'A')+' ⌄'
   const spec=state.panes[active].chart
@@ -723,7 +738,7 @@ function updateToolbar() {
   $('observed-controls').hidden=!observed
   $('older-history').disabled=observed&&!candleProjection(spec)
   $('older-history').title=observed&&!candleProjection(spec)?uiText('事件图只使用实际观测成交；可载入已验证快照'):''
-  for(const opt of $('draw-tool').options)opt.disabled=observed&&!!opt.value&&(!OBSERVED_DRAWINGS.has(opt.value)||candleProjection(spec)&&tradeDrawing(opt.value))
+  for(const opt of $('draw-tool').options)opt.disabled=reference&&tradeDrawing(opt.value)||observed&&!!opt.value&&(!OBSERVED_DRAWINGS.has(opt.value)||candleProjection(spec)&&tradeDrawing(opt.value))
   for(const button of document.querySelectorAll('[data-draw]'))button.disabled=[...$('draw-tool').options].find(o=>o.value===button.dataset.draw)?.disabled??false
   $('observed-segments').disabled=false
   $('observed-history').disabled=candleProjection(spec)
@@ -735,8 +750,10 @@ function updateToolbar() {
     $(option).checked = syncEnabled(state,state.panes[active],option)
     $(option).disabled=state.panes[active].syncGroup==='none'
   }
+  $('custom-period').disabled=reference;
   $('custom-period').textContent=state.panes[active].customMinutes?periodLabel(state.panes[active]):uiText('自定义周期')
   for (const button of $('periods').children) {
+    button.disabled=reference&&!financialPeriod(state.panes[active].coin,button.dataset.period);
     button.classList.toggle('active', !state.panes[active].customMinutes&&button.dataset.period === state.panes[active].period)
   }
   if(document.body.classList.contains('mobile-workspace')){
@@ -801,7 +818,7 @@ function mountWatchView(){
 let sharedWatchKey=null
 function sendSharedWatch(){
  if(WS_ENDPOINTS.includes(WS)||socket?.readyState!==1)return
- const coins=[...new Set(state.watch.filter(c=>!isBinance(c)))].sort(),key=JSON.stringify(coins)
+ const coins=[...new Set(state.watch.filter(c=>!isBinance(c)&&!isFinancial(c)))].sort(),key=JSON.stringify(coins)
  if(key!==sharedWatchKey){const message=JSON.stringify({method:'watch',coins});socket.send(coins.length<=500&&new TextEncoder().encode(message).length<=4096?message:JSON.stringify({method:'watch',coins:null}));sharedWatchKey=key}
 }
 // The sidebar shows the signed-in wallet's positions only, never a preview wallet.
@@ -994,7 +1011,8 @@ function updatePaneMarketStats(i){
  const priceDirection=Number.isFinite(price)&&Number.isFinite(previousPrice)?(price>previousPrice?'up':price<previousPrice?'down':previousDirection):'flat'
  node.dataset.price=Number.isFinite(price)?String(price):'';node.dataset.priceDirection=priceDirection
  const fields=[['price',priceLabel,Number.isFinite(price)?statNumber.format(price):'—',priceDirection],['change',uiText('24小时涨跌'),statPct(entry.change24h),entry.change24h>0?'up':entry.change24h<0?'down':'flat'],['volume',uiText('24小时成交额'),Number.isFinite(entry.volume)?statCompact.format(entry.volume)+(entry.volumeUnit?' '+entry.volumeUnit:isBinance(coin)?(entry.pair?.includes('/')?' '+entry.pair.split('/').at(-1):''):' USD'):'—']]
- if(!spot)fields.push(['funding',uiText('资金费率'),Number.isFinite(entry.funding)?statPct(entry.funding*100,4):'—'],['countdown',uiText('下次结算'),countdown],['oi',uiText('持仓量'),Number.isFinite(entry.openInterest)?statCompact.format(entry.openInterest):'—'],['mark',uiText('标记价'),Number.isFinite(entry.mark)?statNumber.format(entry.mark):'—'])
+ if(isFinancial(coin)){fields.splice(0,fields.length,['price',uiText('收盘价'),Number.isFinite(price)?statNumber.format(price):'—',priceDirection],['change',uiText('涨跌幅'),statPct(entry.change24h),entry.change24h>0?'up':entry.change24h<0?'down':'flat'],['date',uiText('历史快照'),entry.observationDate??'—'])}
+ else if(!spot)fields.push(['funding',uiText('资金费率'),Number.isFinite(entry.funding)?statPct(entry.funding*100,4):'—'],['countdown',uiText('下次结算'),countdown],['oi',uiText('持仓量'),Number.isFinite(entry.openInterest)?statCompact.format(entry.openInterest):'—'],['mark',uiText('标记价'),Number.isFinite(entry.mark)?statNumber.format(entry.mark):'—'])
  if(node.dataset.coin!==coin){node.replaceChildren();node.dataset.coin=coin}
  for(const [key,label,value,direction] of fields){
   let item=node.querySelector('[data-stat="'+key+'"]')
@@ -1048,6 +1066,12 @@ function updateAssetDetails(i,force=false){
  if(!connected||pageSleeping())assetBook=null
  if(!changed&&!force&&now-assetDetailAt<1000)return
  assetDetailAt=now
+ if(isFinancial(coin)){
+  const entry=marketEntry(coin),last=getFeed(pane)?.rows?.at(-1),key=JSON.stringify([coin,last?.timestamp,last?.close,entry.statsAt]);
+  if(root.dataset.financialKey!==key){root.dataset.financialKey=key;const h=document.createElement('h3'),p=document.createElement('p'),v=document.createElement('p'),a=document.createElement('a');h.textContent='VIX · CBOE';p.textContent=siteLocale==='zh-Hans'?'标普500未来30天预期波动率 · 只读日线指数':siteLocale==='zh-Hant'?'標普500未來30天預期波動率 · 唯讀日線指數':'S&P 500 30-day implied volatility · read-only daily index';v.textContent=uiText('收盘价')+' '+(last?.close??entry.referencePrice??'—')+' · '+(entry.observationDate??'');a.href='https://www.cboe.com/tradable-products/vix/vix-historical-data/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='CBOE · '+uiText('历史快照');root.replaceChildren(h,p,v,a)}
+  return;
+ }
+ if(root.dataset.financialKey){delete root.dataset.financialKey;root.replaceChildren()}
  const entry=marketEntry(coin),perp=market(coin).type==='PERP',isTraditional=['stock','etf','index','commodity','forex'].includes(entry.category),quoteUnit=isBinance(coin)?entry.pair?.split('/')[1]:perp?'USD':entry.pair?.split('/')[1]
  const fmt=n=>Number.isFinite(n)?statNumber.format(n):'—',compact=n=>Number.isFinite(n)?statCompact.format(n):'—',unit=n=>Number.isFinite(n)?compact(n)+(quoteUnit?' '+quoteUnit:''):'—'
  const text=(tag,value,cls)=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el}
@@ -1279,17 +1303,17 @@ function describe(i) {
   const feed = getFeed(pane)
   const rows = feed?.rows ?? []
   const last = rows.at(-1)
-  if(i===active){const shown=mounted.chart.observed?(mounted.chart.hovered()??mounted.chart.getDataList().at(-1)):(mounted.hoverRow??mounted.chart.getDataList().at(-1)??last),host=$('data-primary');const label=shown?st(mounted.hoverRow?'Historical candle':shown.closeTime>=Date.now()?'Forming candle':'Current candle'):'';const key=JSON.stringify([pane.coin,pane.period,shown?.timestamp,shown?.open,shown?.high,shown?.low,shown?.close,shown?.volume,label]);if(host.dataset.key!==key){host.dataset.key=key;host.replaceChildren();if(!shown)host.textContent=uiText('尚未加载行情。');else{const title=document.createElement('small');title.textContent=label+' · '+periodLabel(pane)+' · '+utc(shown.timestamp);host.append(title);const grid=document.createElement('div');grid.className='asset-candle-grid';for(const [k,n] of [['O',shown.open],['H',shown.high],['L',shown.low],['C',shown.close],['VOL',shown.volume]]){const field=document.createElement('span');field.textContent=k+' '+mobileNumber(n);grid.append(field)}host.append(grid)}}}
+  if(i===active){const shown=mounted.chart.observed?(mounted.chart.hovered()??mounted.chart.getDataList().at(-1)):(mounted.hoverRow??mounted.chart.getDataList().at(-1)??last),host=$('data-primary');const label=shown?st(mounted.hoverRow?'Historical candle':shown.closeTime>=Date.now()?'Forming candle':'Current candle'):'';const key=JSON.stringify([pane.coin,pane.period,shown?.timestamp,shown?.open,shown?.high,shown?.low,shown?.close,shown?.volume,label]);if(host.dataset.key!==key){host.dataset.key=key;host.replaceChildren();if(!shown)host.textContent=uiText('尚未加载行情。');else{const title=document.createElement('small');title.textContent=label+' · '+periodLabel(pane)+' · '+utc(shown.timestamp);host.append(title);const grid=document.createElement('div');grid.className='asset-candle-grid';for(const [k,n] of [['O',shown.open],['H',shown.high],['L',shown.low],['C',shown.close],['VOL',shown.volume]]){const field=document.createElement('span');field.textContent=k+' '+(n===null?'—':mobileNumber(n));grid.append(field)}host.append(grid)}}}
 
   const gaps = feed?.gaps ?? []
   const retrying=connected&&mounted.error&&mounted.historyRetryAt&&feed?.historyError
   const status = retrying ? uiFormat`历史行情等待重试 · ${Math.max(0,Math.ceil((mounted.historyRetryAt-Date.now())/1000))} 秒` : mounted.error ? uiFormat`历史请求失败 · ${mounted.error}` :
     mounted.loading ? uiText('加载历史') :
     !connected ? uiText('未连接') :
-    !isBinance(pane.coin)&&socket?.readyState !== 1 ? uiText('行情推送离线') :
+    !isFinancial(pane.coin)&&!isBinance(pane.coin)&&socket?.readyState !== 1 ? uiText('行情推送离线') :
     feed?.liveAt ? uiText('已接收推送') : uiText('历史快照')
   const finality = last && (candleState(last, Date.now()) === 'open' ? uiText('进行中') : uiText('区间已结束'))
-  const fullTitle=isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):uiFormat`${pane.coin} / USD · ${periodLabel(pane)} · ${candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`
+  const fullTitle=isFinancial(pane.coin)||isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):uiFormat`${pane.coin} / USD · ${periodLabel(pane)} · ${candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`
   setText(mounted.title,mobileWorkspace()?marketDisplay(pane.coin)+' · '+periodLabel(pane):fullTitle)
   mounted.title.title=uiText('选择市场')+' · '+fullTitle
   if(mounted.title.dataset.iconCoin!==pane.coin){mounted.title.dataset.iconCoin=pane.coin;mounted.title.parentElement?.querySelector('.pane-asset-icon')?.remove();const icon=createAssetIcon(marketEntry(pane.coin),state.layout>=9?14:18,{label:pane.coin});icon.classList.add('pane-asset-icon');mounted.title.before(icon)}
@@ -1305,6 +1329,7 @@ function describe(i) {
     setDetailLines([uiFormat`${market(pane.coin).id} · ${pane.period} · UTC。尚无蜡烛数据。`])
     return
   }
+  if(isFinancial(pane.coin)){setDetailLines([pane.coin+' · '+periodLabel(pane)+' · '+uiText('历史快照'),rows.length+' · '+utc(rows[0].timestamp)+' — '+utc(last.timestamp),uiText('收盘价')+' '+last.close+' · CBOE',...(mounted.pineReports??[]).map(r=>'Pine '+r.name+' · '+r.result.execution),...[...(mounted.pineErrors??[])].map(([name,error])=>'Pine '+name+' · '+error)]);return}
   const lines = [
     uiFormat`${market(pane.coin).id} · ${pane.period} · 成交价`,
     uiFormat`${rows.length} 根 · 首根开盘 ${utc(rows[0].timestamp)}`,
@@ -2193,6 +2218,7 @@ $('layout-designer').onclick=()=>{
  })
 }
 function render(historyTargets=null,reuseCount=false) {
+  for(const pane of state.panes)prepareReferencePane(pane);
   rendering=true
   const count=Number(state.layout),keep=reuseCount?Math.min(count,charts.length):0
   const targeted=!reuseCount&&count===charts.length&&Array.isArray(historyTargets)&&historyTargets.every(i=>charts[i]&&!charts[i].chart.observed&&!isObserved(state.panes[i].chart))
@@ -2430,7 +2456,22 @@ function showHistory(mounted, rows) {
   if(i>=0){refreshComparisons(mounted,state.panes[i]);queuePine(mounted,state.panes[i])}
 }
 
+async function getReferenceHistory(spec){
+ const key=seriesKey(spec),feed=feeds.get(key)??{rows:[],pending:new Map(),gaps:[],rejected:0,duplicates:0};
+ feeds.set(key,feed);
+ const depth=Math.max(500,spec.historyDepth??500),session=connection;
+ if(feed.request){await feed.request;return (feed.requestedDepth??0)>=depth?feed:getReferenceHistory(spec)}
+ if(feed.rows.length&&feed.requestedDepth>=depth&&Date.now()-feed.referenceCheckedAt<300000)return feed;
+ feed.request=financialClient.history(spec.coin,spec.period,{limit:depth}).then(({rows,capturedAt})=>{
+  if(!connected||connection!==session||feeds.get(key)!==feed)return null;
+  if(!rows.length)throw Error('No financial history');
+  feed.rows=rows;feed.requestedDepth=depth;feed.snapshotAt=capturedAt;feed.referenceCheckedAt=Date.now();feed.gaps=[];feed.historyError=null;feed.historyRetryAt=0;
+  return feed;
+ }).catch(e=>{feed.historyError=e;feed.historyRetryAt=Date.now()+30000;throw e}).finally(()=>feed.request=null);
+ return feed.request;
+}
 async function getHistory(spec, force = false, repair = false, priority = false) {
+ if(isFinancial(spec.coin))return getReferenceHistory(spec);
   const key = seriesKey(spec)
   const feed = feeds.get(key) ?? {
     rows: [], pending: new Map(), gaps: [], rejected: 0, duplicates: 0,
@@ -2488,6 +2529,13 @@ async function loadOlder(i) {
   if(feed.olderRequest)return feed.olderRequest
   if(feed.rows.length>=5000)throw Error(uiText('已达到本地 5000 根历史窗口上限'))
   const first=feed.rows[0].timestamp
+  if(isFinancial(spec.coin)){
+   const {rows}=await financialClient.history(spec.coin,spec.period,{before:first,limit:Math.min(500,5000-feed.rows.length)});
+   if(!rows.length)throw Error(uiText('无历史行情'));
+   feed.rows=[...rows,...feed.rows];feed.requestedDepth=feed.rows.length;
+   charts.forEach((m,j)=>{if(seriesKey(state.panes[j])===seriesKey(spec))showHistory(m,feed.rows)});
+   return rows.length;
+  }
   feed.olderRequest=(async()=>{
     const raw=isBinance(spec.coin)?await binance.request(spec.coin,spec.period,Math.max(0,first-500*interval),first-1):await api({type:'candleSnapshot',req:{coin:spec.coin,interval:spec.period,startTime:Math.max(0,first-500*interval),endTime:first-1}})
     if(!connected||session!==connection||getFeed(spec)!==feed)throw Error(uiText('连接已改变'))
@@ -2599,12 +2647,18 @@ function refresh(force = false,targets=null,backgroundRecovery=false) {
   subscriptions()
 }
 
+function prepareReferencePane(p){
+ if(!isFinancial(p.coin))return;
+ if(!financialPeriod(p.coin,p.period))p.period='1d';
+ delete p.customMinutes;
+ if(isObserved(p.chart)||['volumecandles','heikin'].includes(p.chart.type))p.chart={...p.chart,type:'candles'};
+}
 function changeCoin(coin) {
   if (!known.has(coin)) return
   recordMarket(coin)
   const targets=[]
   charts.forEach((_, i) => {
-    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin}
+    if (i === active || (syncEnabled(state,state.panes[active],'syncSymbol') && sameSyncGroup(state.panes[i],state.panes[active]))){if(state.panes[i].coin!==coin)targets.push(i);state.panes[i].coin=coin;prepareReferencePane(state.panes[i])}
   })
   if(targets.length)render(targets)
   else if(connected&&getFeed(state.panes[active])?.historyError)void loadPane(active,false)
@@ -2614,7 +2668,7 @@ function changeCoin(coin) {
 function changePeriod(period) {
   const targets=[]
   charts.forEach((_, i) => {
-    if (i === active || (syncEnabled(state,state.panes[active],'syncPeriod') && sameSyncGroup(state.panes[i],state.panes[active]))){const p=state.panes[i];if(p.period!==period||p.customMinutes)targets.push(i);p.period=period;delete p.customMinutes}
+    if (i === active || (syncEnabled(state,state.panes[active],'syncPeriod') && sameSyncGroup(state.panes[i],state.panes[active]))){const p=state.panes[i];if(isFinancial(p.coin)&&!financialPeriod(p.coin,period))return;if(p.period!==period||p.customMinutes)targets.push(i);p.period=period;delete p.customMinutes}
   })
   if(mobileWorkspace()){if(targets.length)render(targets)}
   else render()
@@ -2623,7 +2677,7 @@ function changePeriod(period) {
 function changeCustomPeriod(minutes){
  if(!validCustomMinutes(minutes)){notice(uiText('周期须为2–1440分钟'),true);return}
  const targets=[]
- charts.forEach((_,i)=>{if(i===active||syncEnabled(state,state.panes[active],'syncPeriod')&&sameSyncGroup(state.panes[i],state.panes[active])){const p=state.panes[i];if(p.period!=='1m'||p.customMinutes!==minutes)targets.push(i);p.period='1m';p.customMinutes=minutes}})
+ charts.forEach((_,i)=>{if(i===active||syncEnabled(state,state.panes[active],'syncPeriod')&&sameSyncGroup(state.panes[i],state.panes[active])){const p=state.panes[i];if(isFinancial(p.coin))return;if(p.period!=='1m'||p.customMinutes!==minutes)targets.push(i);p.period='1m';p.customMinutes=minutes}})
  if(mobileWorkspace()){if(targets.length)render(targets)}
  else render()
 }
@@ -2639,15 +2693,15 @@ function subscriptions() {
   const wanted = new Map(charts.map((_, i) => {
     const pane = state.panes[i]
     return candleSubscription(pane)
-  }).filter(([key,spec])=>!isBinance(spec.coin)))
+  }).filter(([key,spec])=>!isBinance(spec.coin)&&!isFinancial(spec.coin)))
   for(const [i,m] of charts.entries())if(m.chart.observed&&!candleProjection(m.spec)||!m.chart.observed&&m.drawings.hasProfiles()){
     const coin=state.panes[i].coin
-    if(!isBinance(coin))wanted.set('trades:'+coin,{type:'trades',coin})
+    if(!isBinance(coin)&&!isFinancial(coin))wanted.set('trades:'+coin,{type:'trades',coin})
   }
-  for(const [i,m] of charts.entries())if((state.panes[i].pine??[]).some(s=>s.mode==='resin-tick'&&m.pineLive?.has(s.name)&&!m.pineLive.get(s.name).stopped)){const coin=state.panes[i].coin;if(!isBinance(coin))wanted.set('trades:'+coin,{type:'trades',coin})}
-  for(const [key,spec] of comparisonSpecs())if(!isBinance(spec.coin))wanted.set(...candleSubscription(spec))
-  for(const [key,spec] of pineFeedSpecs())if(!isBinance(spec.coin))wanted.set(...candleSubscription(spec))
-  for(const dex of new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].filter(c=>!isBinance(c)).map(marketDex).filter(Boolean)))wanted.set('mids:'+dex,{type:'allMids',dex})
+  for(const [i,m] of charts.entries())if((state.panes[i].pine??[]).some(s=>s.mode==='resin-tick'&&m.pineLive?.has(s.name)&&!m.pineLive.get(s.name).stopped)){const coin=state.panes[i].coin;if(!isBinance(coin)&&!isFinancial(coin))wanted.set('trades:'+coin,{type:'trades',coin})}
+  for(const [key,spec] of comparisonSpecs())if(!isBinance(spec.coin)&&!isFinancial(spec.coin))wanted.set(...candleSubscription(spec))
+  for(const [key,spec] of pineFeedSpecs())if(!isBinance(spec.coin)&&!isFinancial(spec.coin))wanted.set(...candleSubscription(spec))
+  for(const dex of new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].filter(c=>!isBinance(c)&&!isFinancial(c)).map(marketDex).filter(Boolean)))wanted.set('mids:'+dex,{type:'allMids',dex})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
       socket.send(JSON.stringify({ method: 'unsubscribe', subscription }))
@@ -2872,7 +2926,7 @@ for(const [type,label] of Object.entries(CHART_TYPES)){
  $('chart-type').add(option)
 }
 $('chart-type').onchange=e=>{
- const pane=state.panes[active];pane.chart={...pane.chart,type:e.target.value};render()
+ const pane=state.panes[active];if(isFinancial(pane.coin)&&(isObserved({type:e.target.value})||['heikin','volumecandles'].includes(e.target.value)))return;pane.chart={...pane.chart,type:e.target.value};render()
 }
 $('chart-settings').onclick=()=>{
  const pane=state.panes[active],spec=pane.chart,wrap=document.createElement('div');
@@ -3265,7 +3319,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  const toggle=coin=>{if(waiting)return;const pos=list.scrollTop,keepRows=rendered;state.watch=state.watch.includes(coin)?state.watch.filter(c=>c!==coin):[...state.watch,coin];persist();watchRender();paint(keepRows);list.scrollTop=pos}
  function paint(keepRows=0){
   for(const a of directLinks)a.href=traditionalSetupHref(a.dataset.provider,input.value)
-  results=searchMarkets(catalogEntries().filter(e=>source==='all'||(source==='binance'?isBinance(e.coin):!isBinance(e.coin))),{query:input.value,category,type,favorites:state.watch,recent:recentMarkets})
+  results=searchMarkets(catalogEntries().filter(e=>source==='all'||(source==='financial'?isFinancial(e.coin):source==='binance'?isBinance(e.coin):!isBinance(e.coin)&&!isFinancial(e.coin))),{query:input.value,category,type,favorites:state.watch,recent:recentMarkets})
   highlight=Math.min(highlight,Math.max(0,results.length-1));list.replaceChildren();rendered=0;waiting=false
   appendRows(mobile?Math.max(batch,highlight+1,keepRows):results.length)
   $('confirm').disabled=false;list.setAttribute('aria-busy','false')
@@ -3299,8 +3353,8 @@ function openMarketSearch({watch=false,initial=''}={}){
   for(const [key,text] of options){const b=document.createElement('button');b.type='button';b.dataset.value=key;b.textContent=uiText(text);b.setAttribute('aria-pressed',String(key==='all'));b.onclick=()=>{for(const x of bar.children)x.setAttribute('aria-pressed',String(x===b));onChange(key)};bar.append(b)}
   return bar
  }
- const sourceFilter=filterButtons('Market source',[['all','全部'],['hyperliquid','Hyperliquid'],['binance','Binance']],key=>{source=key;highlight=0;requestPaint()})
- const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals']],key=>{type=key;highlight=0;requestPaint()})
+ const sourceFilter=filterButtons('Market source',[['all','全部'],['hyperliquid','Hyperliquid'],['binance','Binance'],['financial','CBOE']],key=>{source=key;highlight=0;requestPaint()})
+ const typeFilter=filterButtons('Market type',[['all','全部'],['spot','Spot'],['perp','Perpetuals'],['reference','指数']],key=>{type=key;highlight=0;requestPaint()})
  const catalogUpdate=()=>{if(wrap.isConnected&&$('dialog').open)requestPaint()}
  document.addEventListener('market-catalog-progress',catalogUpdate);$('dialog').addEventListener('close',()=>{document.removeEventListener('market-catalog-progress',catalogUpdate);if(paintFrame)cancelAnimationFrame(paintFrame)},{once:true})
  input.oninput=()=>{highlight=0;requestPaint()}
@@ -3605,7 +3659,7 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
  if(verifiedExecution)execution=verifiedExecution
  else if(['resin-live','resin-tick'].includes(setting.mode)){
   if(manual){
-   if(!connected||(!isBinance(pane.coin)&&socket?.readyState!==1)||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
+   if(!connected||isFinancial(pane.coin)||(!isBinance(pane.coin)&&socket?.readyState!==1)||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
    const rows=getFeed(pane)?.rows??[],interval=m.interval,frame=String(interval/60000),resolved=resolvedPineSetting(pane,setting)
    const options={symbol:market(pane.coin).id,timeframe:frame==='1440'?'1D':frame,interval,libraries:resolved.libraries??[],tickSize:resolved.tickSize},session=setting.mode==='resin-tick'?createTradeTickSession(rows,{...options,...(isBinance(pane.coin)?{source:'Binance '+(pane.coin.startsWith('BINANCE:SPOT:')?'Spot':'USD-M')+' individual trades; elapsed direct snapshot reconciliation'}:{}),closeSnapshot:t=>liveCloseSnapshot(pane,t)}):createLiveObservationSession(rows,options)
    // Closing or replacing a chart also destroys its retained isolated worker.
@@ -3817,7 +3871,7 @@ $('pine-workspace').onclick=()=>{
    // Apply pure compatibility fixes even when the user clicks Save before
    // the debounce/probe in the editor has finished.
    const initial=preparePineSource(setting.source,{inputValues,catalog:[...marketCatalog.values()],nativeSymbols:[...known]})
-   if(initial.unresolved.length)await loadMarketCatalog()
+   if(initial.unresolved.length){await Promise.all([loadMarketCatalog(),loadFinancialCatalog()])}
    const prepared=await prepareImportedPine(setting.source,{catalog:[...marketCatalog.values()],nativeSymbols:[...known],inputValues,libraries:setting.libraries??[],mode:setting.mode,autoMode:!modeChosen&&source.value!==loadedSource,choose:(symbols,catalog)=>confirmPineMarkets(symbols,catalog,{failed:catalogState.failed,retry:async()=>{catalogState.at=0;await loadMarketCatalog();return [...marketCatalog.values()]}})})
    repaired=convertedSource||prepared.repaired
    if(setting.auto&&prepared.mode!=='indicator'&&!await confirmUI(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?'))){if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}return}
@@ -3863,7 +3917,7 @@ $('pine-workspace').onclick=()=>{
    }else if(run&&live){
     // Do not simulate WebSocket ticks. Observed modes are saved inactive;
     // actual first observed execution supplies the success evidence.
-    if(!connected||(!isBinance(pane.coin)&&socket?.readyState!==1)||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
+    if(!connected||isFinancial(pane.coin)||(!isBinance(pane.coin)&&socket?.readyState!==1)||pane.customMinutes||m.chart.observed||!['1m','5m','15m','1h','4h','1d'].includes(pane.period))throw Error('Connect native candle feed before starting an observed session')
    }
    requirePineChartContext(current)
   }catch(e){
@@ -4322,6 +4376,7 @@ $('file').onchange = async event => {
 setInterval(() => {
   if(pageSleeping())return
   $('clock').textContent = utc(Date.now()).slice(11, 19) + ' UTC'
+  if(connected)void loadFinancialCatalog();
   if(connected&&catalogState.at&&(Date.now()-catalogState.at>=300000||mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))void loadMarketCatalog()
   if(connected&&Math.floor(Date.now()/1000)%30===0)void refreshBinanceStats()
   charts.forEach((_, i) => describe(i))
@@ -4341,7 +4396,7 @@ setInterval(async()=>{
   const displayed=displayedWorkspacePanes(state.panes,state.layout),coins=[...new Set([...state.watch,...displayed.map(p=>p.coin)])]
   const dexes=[...new Set(['',...coins.map(marketDex)].filter(x=>x!==null&&x!==undefined))]
   const current=()=>connected&&connection===generation&&!(socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)&&!pageSleeping()
-  const required=coins.filter(coin=>!isBinance(coin)&&marketCatalog.has(coin))
+  const required=coins.filter(coin=>!isBinance(coin)&&!isFinancial(coin)&&marketCatalog.has(coin))
   await readDegradedMids(dexes,{current,required,load:dex=>api({type:'allMids',...(dex?{dex}:{})}),apply:mids=>{
     const receivedAt=mids.sourceObservedAt??Date.now()
     for(const [coin,raw] of Object.entries(mids)){
@@ -4359,7 +4414,7 @@ addEventListener('pageshow', event => {
 
 
 function openPriceAlert(i=active,price=null){
- const pane=state.panes[i];if(!pane||isBinance(pane.coin)||pane.customMinutes)return
+ const pane=state.panes[i];if(!pane||isBinance(pane.coin)||isFinancial(pane.coin)||pane.customMinutes)return
  const params=new URLSearchParams({market:pane.coin,period:pane.period,template:'price'})
  if(Number.isFinite(price)&&price>0)params.set('price',String(Number(price.toPrecision(10))))
  location.href='/v3/#'+params
@@ -4378,7 +4433,7 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)
  const drawing=name=>action(DRAWING_TOOLS[name],()=>beginDrawing(name),!m.chart.getDataList().length||[...$('draw-tool').options].find(o=>o.value===name)?.disabled)
  if(d)return {title:DRAWING_TOOLS[d.name],items:[action('创建 V3 提醒',()=>{const p=state.panes[i];try{drawingOperand(d,p.period);const view=freezeChartView({coin:p.coin,period:p.period,drawings:m.drawings.list()},[p.coin]);location.href='/v3/#drawing='+encodeURIComponent(JSON.stringify({coin:p.coin,period:p.period,drawing:d,view}))}catch(e){notice(e.message,true)}},!['horizontalStraightLine','straightLine','rayLine','segment','horizontalRayLine','horizontalSegment'].includes(d.name)||!!state.panes[i].customMinutes),action('编辑绘图',()=>editDrawings(d.id)),action(d.lock?'解除锁定':'锁定',()=>m.drawings.update(d.id,{lock:!d.lock})),action('隐藏绘图',()=>m.drawings.update(d.id,{visible:false})),action('绘图管理',()=>editDrawings()),{separator:true},action('删除绘图',()=>m.drawings.remove(d.id),false,true),control('undo-draw','撤销绘图')]}
- return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[...(!isBinance(state.panes[i].coin)&&!state.panes[i].customMinutes?[{label:uiText('创建价格提醒')+(alertPrice===null?'':' · '+Number(alertPrice.toPrecision(8))),run:()=>openPriceAlert(i,alertPrice??getFeed(state.panes[i])?.rows.at(-1)?.close)}]:[]),control('symbol-search','选择市场'),action('周期',()=>{
+ return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[...(!isBinance(state.panes[i].coin)&&!isFinancial(state.panes[i].coin)&&!state.panes[i].customMinutes?[{label:uiText('创建价格提醒')+(alertPrice===null?'':' · '+Number(alertPrice.toPrecision(8))),run:()=>openPriceAlert(i,alertPrice??getFeed(state.panes[i])?.rows.at(-1)?.close)}]:[]),control('symbol-search','选择市场'),action('周期',()=>{
    const field=document.createElement('select')
    for(const p of periods)field.add(new Option(p,p))
    field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
@@ -4510,7 +4565,7 @@ function mountDeepLinkBar(link){
 async function applyDeepLink(link){
  if(!link)return
  const pane=state.panes[active]
- if(link.coin&&marketSource(link.coin)!==''&&!marketCatalog.has(link.coin)){try{await loadMarketCatalog()}catch{}}
+ if(link.coin&&marketSource(link.coin)!==''&&!marketCatalog.has(link.coin)){try{await (isFinancial(link.coin)?loadFinancialCatalog():loadMarketCatalog())}catch{}}
  if(link.coin&&(marketSource(link.coin)===''?known.has(link.coin):marketCatalog.has(link.coin)))pane.coin=link.coin
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes}
@@ -4556,12 +4611,12 @@ const accountHub=mountAccountHub({
 })
 function accountHubUpdate(){accountHub.update()}
 function mountQuickTrade(m,i){
- if(!quickTrade)return
+ if(!quickTrade||isFinancial(state.panes[i].coin))return
  const host=document.createElement('div');host.className='quick-trade-host';m.el.insertBefore(host,m.comparisonLegend)
  quickTrade.mount(host,state.panes[i].coin,i,rendering)
 }
  quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts().filter(a=>!a.provisional),master:()=>sessionAddress,preview:()=>!!previewAddr,
- marketSupported:coin=>!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
+ marketSupported:coin=>!isFinancial(coin)&&!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
  capacityEligible:(index,root)=>{const pane=charts[index];if(!pane||pane.el.hidden||!pane.mobilePreview?.hidden)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return root.classList.contains('mobile-trade-open')||index===active&&(ready||Date.now()-accountStartedAt>=2500)||!mobileWorkspace()&&ready},
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'capacity':false,
  capacity:(address,coin,slip,priority)=>accountHub.capacity(address,coin,slip,priority),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:(p,onNotice)=>accountHub.prepare('tpsl',p,{quick:true,onNotice}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
@@ -4585,7 +4640,7 @@ $('market-connection').hidden=false
 document.addEventListener('click',e=>{if(!topModal()&&document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open,dialog[open]')){e.preventDefault();e.stopImmediatePropagation();quickTrade.closeMobile()}},true)
 $('mobile-hub')?.addEventListener('click',hubEntry)
 $('mobile-chart-nav')?.addEventListener('click',()=>{accountHub.close();$('tab-chart').click();setMobileSidebar(null,{focus:false})})
-$('mobile-alerts')?.addEventListener('click',()=>{accountHub.close();const pane=state.panes[active],coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
+$('mobile-alerts')?.addEventListener('click',()=>{accountHub.close();const pane=state.panes[active];if(isFinancial(pane.coin)){notice(pineText('指数提醒尚未接入后台。','指數提醒尚未接入後台。','Background index alerts are not yet available.'));return}const coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template=price']]:[]),['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan'],['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()})
 // Public market data starts on first visit; an explicit disconnect persists.
 let marketDisconnected=false;try{marketDisconnected=localStorage.getItem('charts.market.explicitDisconnect')==='1'}catch{}
 if(!marketDisconnected&&!pageSleeping())void ensureMarketConnection()
@@ -4623,7 +4678,7 @@ void openScannerMarket()
 if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 let idleScanner=null
-function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),getPerpSocket:()=>connected&&!pageSleeping()&&WS_ENDPOINTS.includes(WS)?socket:null,activeMarket:()=>state.panes[active].coin,getWatch:()=>[...state.watch],activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
+function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),getPerpSocket:()=>connected&&!pageSleeping()&&WS_ENDPOINTS.includes(WS)?socket:null,activeMarket:()=>state.panes[active].coin,getWatch:()=>state.watch.filter(c=>!isFinancial(c)),activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{
  known.add(coin);changeCoin(coin);
  if(document.body.classList.contains('mobile-workspace')){setMobileSidebar(null,{focus:false})}
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})}

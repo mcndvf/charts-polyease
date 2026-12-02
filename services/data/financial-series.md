@@ -1,6 +1,6 @@
 # Financial Series V1 — internal foundation
 
-This module extends the existing CHATS data registry and scheduler. The module has a production gateway integration for the explicitly confirmed CBOE:VIX daily history only. Other series remain internal. It is not yet a chart or Pine adapter.
+This module extends the existing CHATS data registry and scheduler. The module has a production gateway integration for the explicitly confirmed CBOE:VIX daily history only. Other series remain internal. The workspace uses the registered VIX symbol as a read-only index; daily and elapsed weekly chart views and the standard daily Pine indicator context are supported.
 
 ## Contract
 
@@ -60,3 +60,9 @@ Set `CHARTS_FINANCIAL_ENABLED=1` and `CHARTS_FINANCIAL_DB` to a persistent priva
 - Both routes return 503 until enabled; the history route also returns 503 before the first successful capture.
 
 The user has confirmed VIX direct use in the context of the CHATS public data integration. This does not confer permission for other CBOE series, real-time feeds or other vendors.
+
+## Workspace and MCP consumer limits
+
+The public symbol registry currently exposes only CBOE:VIX as an index analysis symbol. It has no exchange order route, live ticks, executable price or volume. Charts use valid official daily OHLC observations, preserve calendar gaps and omit rows marked invalid_ohlc; elapsed Monday-anchored weekly aggregation omits weeks containing flagged source rows. Weekly view uses only observed days, not fabricated weekend candles. Monthly chart/Pine and intraday index data are not supported.
+
+Standard indicator-mode Pine v5/v6 (including compatible legacy conversions) can request CBOE:VIX at daily resolution with default lookahead-off and forward carry across non-observation days. The historical mapping uses the end of each UTC day as an approximation of historical availability, not a verified per-day CBOE publication timestamp. It does not establish exact TradingView parity. No volume is synthesized; volume is unavailable. Financial contexts in strategy, observed execution, and Resin are rejected until verified. Other request options and request.economic are not implemented by this adapter. MCP search and market data access return the registered reference identity and the existing shared public gateway URL, without new upstream requests from MCP.

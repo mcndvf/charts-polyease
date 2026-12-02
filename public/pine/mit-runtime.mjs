@@ -135,8 +135,8 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   if(!Number.isSafeInteger(interval)||interval<=0||target<interval||target%interval||candles.some(r=>r.openTime%interval))fail('Unsupported external timeframe alignment')
   const matches=contexts.filter(c=>c.symbol===symbol&&c.interval===target)
   if(matches.length!==1)fail('External market context not supplied')
-  const rows=matches[0].candles
-  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&r.openTime!==rows[i-1].openTime+target||fields.some(f=>!finite(r[f]))))fail('Invalid external market context')
+  const rows=matches[0].candles,reference=matches[0].reference===true&&symbol==='CBOE:VIX'&&target===86400000
+  if(!Array.isArray(rows)||!rows.length||rows.length>maxRows||rows.some((r,i)=>!Number.isSafeInteger(r.openTime)||r.openTime%target||i&&(reference?r.openTime<=rows[i-1].openTime:r.openTime!==rows[i-1].openTime+target)||(reference?fields.filter(f=>f!=='volume'):fields).some(f=>!finite(r[f]))))fail('Invalid external market context')
   const code=higherExpression(expression),key='external:'+JSON.stringify([symbol,target,code])
   if(higher.has(key))return higher.get(key)
   const elapsed=rows.filter(r=>r.openTime+target<=now)
@@ -145,7 +145,7 @@ export function evaluateMitIndicator(source,candles,{interval,now=Date.now(),ale
   const out=candles.map(r=>{
    const end=Math.min(now,r.openTime+interval)
    while(j+1<elapsed.length&&elapsed[j+1].openTime+target<=end)j++
-   if(j<0||end>=elapsed[j].openTime+2*target)return NaN
+   if(j<0||!reference&&end>=elapsed[j].openTime+2*target)return NaN
    return values[j]
   })
   higher.set(key,out);return out

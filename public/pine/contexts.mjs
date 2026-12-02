@@ -1,3 +1,4 @@
+import {isFinancial} from '../financial-symbols.mjs'
 import {normalizeFiniteSelector,expandNamedFiniteSelectors,normalizeRequestArguments,foldStaticMinuteSelectors} from './finite-selector.mjs'
 import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
@@ -96,6 +97,7 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false,histo
    const symbols=inherited(symbolNode,'symbol'),periods=inherited(frameNode,'timeframe')
    for(const symbol of symbols)for(const frame of periods){
     const resolved=symbol??market(baseCoin).id,derived=Object.hasOwn(derivedFrames,frame)&&resin&&historicalLookahead,period=derived?derivedFrames[frame]:frames[frame],coin=known.has(resolved)?resolved:[...known].find(c=>market(c).id===resolved),target=derived?Number(frame)*60000:intervals[period]
+    if(isFinancial(coin)&&(period!=='1d'||target<baseInterval||resin))throw Error('Financial Pine currently supports standard daily indicator contexts only')
     if(derived&&(coin!==baseCoin||parent||frame==='720'&&(baseInterval>target||member(n.callee)!=='request.security')))throw Error('Unsupported derived period context')
     if(confirmedLookahead&&!(historicalLookahead?target>=baseInterval:target>baseInterval))throw Error('lookahead_on requires a strictly higher timeframe')
     // A supported synthetic chart period is already supplied by pineDataset.

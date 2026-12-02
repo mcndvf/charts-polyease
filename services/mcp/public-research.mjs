@@ -1,3 +1,4 @@
+import {isFinancial,financialPeriod} from '../../public/financial-symbols.mjs';
 // Isolated public MCP: static product facts, fixed public links, bounded
 // computation on caller-provided OHLCV. No accounts, credentials, wallet,
 // exchange API, private files, arbitrary URLs, persistent sessions or storage.
@@ -35,7 +36,7 @@ const batchItem=obj({indicator:indicatorName,length:{type:'integer',minimum:2,ma
 const batchInput=obj({coin:identity,period:enumeration(periods),bars:indicatorInput.properties.bars,indicators:{type:'array',minItems:1,maxItems:8,items:batchItem}});
 const catalogItem=obj({coin:identity,ticker:{type:'string',maxLength:40},pair:{type:'string',maxLength:80},category:enumeration(['crypto','stock','index','etf','commodity','forex','other']),names:{type:'array',maxItems:8,items:{type:'string',maxLength:80}}},['coin']);
 const pageFields={offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:50}};
-const marketFilters={...pageFields,catalogMode:enumeration(['merge','caller_only']),query:{type:'string',maxLength:120},catalog:{type:'array',maxItems:500,items:catalogItem},category:enumeration(['all','crypto','stock','index','etf','commodity','forex','other']),type:enumeration(['all','spot','perp']),provider:enumeration(['all','hyperliquid','binance-spot','binance-usdm'])};
+const marketFilters={...pageFields,catalogMode:enumeration(['merge','caller_only']),query:{type:'string',maxLength:120},catalog:{type:'array',maxItems:500,items:catalogItem},category:enumeration(['all','crypto','stock','index','etf','commodity','forex','other']),type:enumeration(['all','spot','perp','reference']),provider:enumeration(['all','hyperliquid','binance-spot','binance-usdm','financial'])};
 const searchInput=obj(marketFilters,['query']);
 const condition=obj({indicator:indicatorName,params:paramsSchema,field:{type:'string',maxLength:64},op:enumeration(['gte','lte','crossUp','crossDown']),threshold:number},['indicator','field','op','threshold']);
 const scanInput=obj({markets:{type:'array',minItems:1,maxItems:8,items:obj({coin:identity,period:enumeration(periods),bars:indicatorInput.properties.bars})},conditions:{type:'array',minItems:1,maxItems:4,items:condition},mode:enumeration(['all','any'])},['markets','conditions']);
@@ -71,7 +72,7 @@ const allowedCoin=(value)=>{
  const coin=coinFromIdentity(value);
  return coin&&(isSpotMarket(coin)||/^[A-Za-z0-9._-]{1,40}$/.test(coin)||/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{1,40}$/.test(coin)||isBinance(coin))?coin:null;
 };
-const chartLink=(coin,period)=>{const u=new URL(buildDeepLink({coin,period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');return u.href};
+const chartLink=(coin,period)=>{const u=new URL(buildDeepLink({coin,period:isFinancial(coin)&&!financialPeriod(coin,period)?'1d':period,view:'live'}),ORIGIN);u.searchParams.set('utm_source','charts-mcp');return u.href};
 const permitted=(a,required,optional=[])=>a&&typeof a==='object'&&!Array.isArray(a)&&required.every(k=>Object.hasOwn(a,k))&&Object.keys(a).every(k=>required.includes(k)||optional.includes(k));
 const failureCodes=new WeakMap();
 const failure=(code,message)=>{const result={isError:true,content:[{type:'text',text:JSON.stringify({code,message})}]};failureCodes.set(result,code);return result};
@@ -97,6 +98,7 @@ async function callTool(name,a={},now=Date.now()){
  if(!tools.some(t=>t.name===name))return failure('unknown_tool','Unknown public tool');
  try{
   if(assetTools.some(t=>t.name===name)){
+   if([a.coin,...(Array.isArray(a.coins)?a.coins:[])].some(c=>isFinancial(allowedCoin(c))))return failure('financial_reference','Use get_market_info and get_market_data_access for registered financial references.');
    const r=await assetCall(name,a,now,{allowedCoin,chartLink});
    return r.error?failure(r.error.code,r.error.message):success(r);
   }
@@ -116,7 +118,7 @@ async function callTool(name,a={},now=Date.now()){
   if(name==='list_market_sources'){
    if(!exact(a,[]))return failure('invalid_input','No arguments expected.');
    const hl=body=>({method:'POST',url:DIRECT_INFO,headers:{'Content-Type':'application/json'},body});
-   result={mode:'caller_direct',sources:[{provider:'Hyperliquid',discovery:hl({type:'perpDexs'}),requests:[hl({type:'metaAndAssetCtxs'}),hl({type:'spotMetaAndAssetCtxs'})],hip3:'For each returned non-null dex name, request metaAndAssetCtxs with that dex. Use active universe and exact routing identities.'},{provider:'Binance Spot',request:{method:'GET',url:parts('BINANCE:SPOT:BTCUSDT').rest+'/exchangeInfo?showPermissionSets=false'}},{provider:'Binance USD-M',request:{method:'GET',url:parts('BINANCE:USDM:BTCUSDT').rest+'/exchangeInfo'}},{provider:'ECB',mode:'shared public gateway',tool:'get_reference_rates'},{provider:'OANDA / Alpaca',mode:'user-authorized browser only',url:ORIGIN+'/data/'}],note:'Cache and deduplicate direct calls under your own provider quota. For current provider listings, supply normalized entries with catalogMode=caller_only in batches of up to 500; page within each batch or merge results client-side. Never infer active listings from the static snapshot. Respect applicable rights; MCP does not relay exchange data or credentials.'};
+   result={mode:'caller_direct',sources:[{provider:'Hyperliquid',discovery:hl({type:'perpDexs'}),requests:[hl({type:'metaAndAssetCtxs'}),hl({type:'spotMetaAndAssetCtxs'})],hip3:'For each returned non-null dex name, request metaAndAssetCtxs with that dex. Use active universe and exact routing identities.'},{provider:'Binance Spot',request:{method:'GET',url:parts('BINANCE:SPOT:BTCUSDT').rest+'/exchangeInfo?showPermissionSets=false'}},{provider:'Binance USD-M',request:{method:'GET',url:parts('BINANCE:USDM:BTCUSDT').rest+'/exchangeInfo'}},{provider:'CBOE',mode:'shared public financial gateway',url:ORIGIN+'/gateway/financial/catalog'},{provider:'ECB',mode:'shared public gateway',tool:'get_reference_rates'},{provider:'OANDA / Alpaca',mode:'user-authorized browser only',url:ORIGIN+'/data/'}],note:'Cache and deduplicate direct calls under your own provider quota. For current provider listings, supply normalized entries with catalogMode=caller_only in batches of up to 500; page within each batch or merge results client-side. Never infer active listings from the static snapshot. Respect applicable rights; MCP does not relay exchange data or credentials.'};
   }
   if(name==='search_markets'||name==='list_markets'){
    if(!permitted(a,name==='search_markets'?['query']:[],['query','catalog','catalogMode','limit','offset','category','type','provider'])||!goodPage(a)||a.catalogMode!==undefined&&!['merge','caller_only'].includes(a.catalogMode)||a.catalogMode==='caller_only'&&!Array.isArray(a.catalog)||a.query!==undefined&&(typeof a.query!=='string'||a.query.length>120)||a.catalog!==undefined&&(!Array.isArray(a.catalog)||a.catalog.length>500)||a.category!==undefined&&!marketFilters.category.enum.includes(a.category)||a.type!==undefined&&!marketFilters.type.enum.includes(a.type)||a.provider!==undefined&&!marketFilters.provider.enum.includes(a.provider))return failure('invalid_search','Supply bounded filters and optional caller catalog.');
@@ -129,15 +131,17 @@ async function callTool(name,a={},now=Date.now()){
     entries.set(coin,{...describeMarket(coin),...(e.ticker?{ticker:e.ticker}:{}),...(e.pair?{pair:e.pair}:{}),...(e.category?{category:e.category}:{}),...(e.names?{names:[...describeMarket(coin).names,...e.names]}:{}),catalogSource:'caller supplied; unverified'});
    }
    const {entries:page,...paging}=marketPage(entries,{...a,limit:a.limit??20});
-   result={scope:a.catalogMode==='caller_only'?'caller catalog only; not exchange-verified by MCP':'website routing snapshot plus optional caller catalog; not live listing',...paging,markets:page.map(e=>({coin:e.coin,marketId:market(e.coin).id,ticker:e.ticker,pair:e.pair??null,category:e.category,source:e.catalogSource,catalogDate:e.catalogDate??null,availability:'not exchange-verified; check provider',url:chartLink(e.coin,'1h')}))};
+   result={scope:a.catalogMode==='caller_only'?'caller catalog only; not exchange-verified by MCP':'website routing snapshot plus optional caller catalog; not live listing',...paging,markets:page.map(e=>({coin:e.coin,marketId:market(e.coin).id,ticker:e.ticker,pair:e.pair??null,category:e.category,source:e.catalogSource,catalogDate:e.catalogDate??null,availability:isFinancial(e.coin)?'registered read-only daily index; verify snapshot at gateway':'not exchange-verified; check provider',url:chartLink(e.coin,'1h')}))};
   }
   if(name==='get_market_info'||name==='open_chart'){
    const keys=name==='open_chart'?['coin','period']:['coin'];
    if(!exact(a,keys)||!allowedCoin(a.coin)||name==='open_chart'&&!DEEPLINK_PERIODS.includes(a.period))return failure('invalid_market','Supply a valid exchange routing identity and supported period.');
    const coin=allowedCoin(a.coin);
+   if(isFinancial(coin)&&name==='open_chart'&&!financialPeriod(coin,a.period))return failure('unsupported_financial_period','VIX chart supports daily and weekly only.');
    const e=routingSnapshot.get(coin);
-   result={market:market(coin),availability:'checked by website; not exchange-verified',url:chartLink(coin,a.period??'1h'),...(name==='get_market_info'?{catalog:e?{ticker:e.ticker,pair:e.pair??null,category:e.category,names:e.names,catalogDate:e.catalogDate,source:e.catalogSource}:null}:{})};
+   result={market:market(coin),availability:isFinancial(coin)?'registered read-only daily index; not a tradable contract or live quote':'checked by website; not exchange-verified',url:chartLink(coin,a.period??'1h'),...(name==='get_market_info'?{catalog:e?{ticker:e.ticker,pair:e.pair??null,category:e.category,names:e.names,catalogDate:e.catalogDate,source:e.catalogSource}:null}:{})};
   }
+  if(['get_indicators','get_indicators_batch','scan_markets'].includes(name)&&[a.coin,...(Array.isArray(a.markets)?a.markets.map(m=>m?.coin):[])].some(c=>isFinancial(allowedCoin(c))))return failure('financial_reference','Financial reference observations have no trade volume; use the financial history endpoint rather than OHLCV analysis tools.');
   if(name==='get_indicators'){
    if(!permitted(a,['coin','period','indicator','bars'],['length','params'])||!allowedCoin(a.coin)||!periods.includes(a.period)||!supportedIndicators.includes(a.indicator)||a.length!==undefined&&(!Number.isInteger(a.length)||a.length<2||a.length>200)||!goodParams(a)||a.length!==undefined&&a.params!==undefined||!goodBars(a.bars))return failure('invalid_input','Supply valid bounded completed OHLCV; choose either length or params.');
    let params;try{params=prepareParams(a.indicator,a.params??(a.length===undefined?undefined:[a.length]))}catch{return failure('invalid_indicator_params','Parameters are not valid for the selected indicator.')}
@@ -153,7 +157,11 @@ async function callTool(name,a={},now=Date.now()){
    if(!permitted(a,['coin','operation'],['period','limit'])||!allowedCoin(a.coin)||!['catalog','quote','candles'].includes(a.operation)||a.operation==='candles'&&(!periods.includes(a.period)||a.limit!==undefined&&(!Number.isInteger(a.limit)||a.limit<2||a.limit>500))||a.operation!=='candles'&&(a.period!==undefined||a.limit!==undefined))return failure('invalid_data_access','Choose a routing identity and operation; candles requires period, optional limit 2–500.');
    const coin=allowedCoin(a.coin),period=a.period??'1h',count=a.limit??100,op=a.operation;
    let request,normalization;
-   if(isBinance(coin)){
+   if(isFinancial(coin)){
+    if(op==='candles'&&period!=='1d')return failure('unsupported_financial_period','The gateway returns native daily observations only.');
+    request={method:'GET',url:ORIGIN+(op==='candles'?'/gateway/financial/history?id='+encodeURIComponent(coin)+'&limit='+count:'/gateway/financial/catalog')};
+    normalization='Read official CBOE historical observations, not executable prices. The catalogue returns latest and previous daily observations and capturedAt. No volume is supplied; invalid_ohlc rows must not be treated as valid candles.';
+   }else if(isBinance(coin)){
     const {symbol,rest}=parts(coin);
     const url=new URL(rest+(op==='catalog'?'/exchangeInfo':op==='quote'?'/ticker/24hr':'/klines'));
     if(op!=='catalog')url.searchParams.set('symbol',symbol);else if(coin.startsWith('BINANCE:SPOT:'))url.searchParams.set('showPermissionSets','false');
@@ -166,7 +174,7 @@ async function callTool(name,a={},now=Date.now()){
     else{body=spot?{type:'spotMetaAndAssetCtxs'}:{type:'metaAndAssetCtxs',...(dex?{dex}:{})};normalization=spot?'Use universe tokens and matching context coin; retain exact spot routing ID, not a guessed ticker.':op==='catalog'?'Use active universe entries from the requested venue. For additional HIP-3 venues, use the provider documented perpDexs request.':'Match universe index to asset context; markPx is mark price, not last trade. Record retrieval time.';}
     request={method:'POST',url:DIRECT_INFO,headers:{'Content-Type':'application/json'},body};
    }
-   result={market:market(coin),operation:op,mode:'caller_direct; no server relay or exchange data returned',request,normalization,quota:'Use the caller network and applicable provider rights. Cache and deduplicate requests; respect provider weights, Retry-After and cooldown. Do not retry through other IPs to evade limits.',url:chartLink(coin,period)};
+   result={market:market(coin),operation:op,mode:isFinancial(coin)?'shared financial snapshot; caller reads CHATS gateway':'caller_direct; no server relay or exchange data returned',request,normalization,quota:'Use the caller network and applicable provider rights. Cache and deduplicate requests; respect provider weights, Retry-After and cooldown. Do not retry through other IPs to evade limits.',url:chartLink(coin,period)};
   }
   if(name==='get_market_data_access_batch'){
    if(!exact(a,['items'])||!Array.isArray(a.items)||a.items.length<1||a.items.length>16)return failure('invalid_batch','Supply 1–16 market data requests.');

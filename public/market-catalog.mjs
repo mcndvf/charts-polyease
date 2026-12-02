@@ -1,3 +1,4 @@
+import {isFinancial,describeFinancial} from './financial-symbols.mjs'
 // Exchange metadata is the authority for availability; aliases describe only
 // known instruments. Never manufacture a tradable symbol from a search term.
 import {isSpotMarket} from './market.mjs'
@@ -5,8 +6,8 @@ import {XYZ_REFERENCES} from './xyz-reference.mjs'
 import {searchQuery,searchRank} from './search-match.mjs'
 import {localizedAliases,currencyAliases} from './search-aliases.mjs'
 import {isBinance,describeBinanceMarket} from './binance-market.mjs'
-export const marketSource=coin=>isBinance(coin)?coin.split(':')[1]==='SPOT'?'binance-spot':'binance-usdm':isSpotMarket(coin)?'spot':marketDex(coin)
-export const marketDex=coin=>!isBinance(coin)&&typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
+export const marketSource=coin=>isFinancial(coin)?"financial":isBinance(coin)?coin.split(':')[1]==='SPOT'?'binance-spot':'binance-usdm':isSpotMarket(coin)?'spot':marketDex(coin)
+export const marketDex=coin=>!isFinancial(coin)&&!isBinance(coin)&&typeof coin==='string'&&coin.includes(':')?coin.split(':',1)[0]:''
 export const marketTicker=coin=>String(coin).split(':').at(-1)
 // Discovery is exchange-authoritative. Keep a bounded, validated namespace list.
 export function readPerpDexes(raw){
@@ -60,6 +61,7 @@ export function hyperliquidTickSize(price,szDecimals,maxDecimals=6){
  return Number('1e-'+decimals)
 }
 export function describeMarket(coin,context){
+ if(isFinancial(coin))return describeFinancial(coin)
  if(isBinance(coin))return describeBinanceMarket(coin)
  if(isSpotMarket(coin))return {coin,dex:'',source:'spot',ticker:coin,pair:coin,category:'other',names:[],volume:null}
  const dex=marketDex(coin),ticker=marketTicker(coin),official=Object.hasOwn(XYZ_REFERENCES,coin)?XYZ_REFERENCES[coin]:null,category=dex?(official?.[2]??venueCategory(dex,ticker)??'other'):'crypto'
@@ -117,6 +119,7 @@ function additionalBinanceAliases(entry,category){
  return []
 }
 export function marketSearchFields(entry){
+ if(isFinancial(entry.coin))return {id:entry.coin,ticker:entry.ticker,names:entry.names,tags:['CBOE','index','indices','指数','指數','reference','volatility','恐慌指数','恐慌指數']}
  const coin=entry.coin,source=marketSource(coin),dex=marketDex(coin),spot=isSpotMarket(coin)||source==='binance-spot',binance=isBinance(coin),base=entry.ticker!=null&&entry.names!=null&&entry.category!=null?entry:describeMarket(coin),category=entry.category??base.category,pair=entry.pair??base.pair,quote=pair?.split('/')[1]
  return {id:coin,ticker:entry.ticker??base.ticker,names:[...(entry.names??base.names??[]),pair,...(binance?additionalBinanceAliases(base,category):[])],tags:[binance?'binance':'hyperliquid',binance?'币安':'Hyperliquid',binance?'幣安':'HL',dex,...(dex?['HIP-3','HIP3']:[]),...(spot?['spot','现货','現貨']:['perp','perps','perpetual','perpetuals','futures','永续','永續','合约','合約']),...(source==='binance-usdm'?['USDM','USD-M']:[]),...(categoryTerms[category]??[]),...localizedAliases(category),...localizedAliases(spot?'spot':'perp'),...currencyAliases(quote??(!spot&&!binance?'USD':''))]}
 }
@@ -124,7 +127,7 @@ export function marketSearchFields(entry){
 export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[],ranker}={}){
  const q=searchQuery(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
-  if(!e||typeof e.coin!=='string'||omit.has(e.coin)||type!=='all'&&type!==(isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
+  if(!e||typeof e.coin!=='string'||omit.has(e.coin)||type!=='all'&&type!==(isFinancial(e.coin)?'reference':isSpotMarket(e.coin)||marketSource(e.coin)==='binance-spot'?'spot':'perp')||category!=='all'&&e.category!==category)return []
   const rank=ranker?ranker(q,e):q.compact?searchRank(q,marketSearchFields(e)):0
   if(rank===99)return []
   return [{...e,rank}]
