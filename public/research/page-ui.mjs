@@ -62,8 +62,9 @@ const words={
  observed:['结果基于所选已结束观察值，不是盘中极值或未来预测。','結果基於所選已結束觀察值，不是盤中極值或未來預測。','Results use selected completed observations, not intrabar extrema or forecasts.']
 };
 const $=id=>document.getElementById(id);
-function lang(){return baseLocale(page==='v3'?(document.querySelector('#language')?.value||locale):locale)==='en'?2:(page==='v3'?(document.querySelector('#language')?.value||locale):locale)==='zh-Hant'?1:0}
-const t=key=>lang()===2?translateEnglish(words[key]?.[2]??key,page==='v3'?(document.querySelector('#language')?.value||locale):locale):words[key]?.[lang()]??key;
+let activeLocale=locale;
+function lang(){return baseLocale(activeLocale)==='en'?2:activeLocale==='zh-Hant'?1:0}
+const t=key=>lang()===2?translateEnglish(words[key]?.[2]??key,activeLocale):words[key]?.[lang()]??key;
 function node(tag,cls,key){const e=document.createElement(tag);if(cls)e.className=cls;if(key){e.dataset.researchText=key;e.textContent=t(key)}return e}
 function localized(e,key){e.dataset.researchText=key;e.textContent=t(key);return e}
 function refreshText(){document.querySelectorAll('[data-research-text]').forEach(e=>e.textContent=t(e.dataset.researchText));updateThemeButton()}
@@ -84,7 +85,7 @@ function header(){
  h.prepend(brand,link('/','back','research-back'));h.append(themeButton())}
  const theme=$('research-theme');if(theme)theme.onclick=()=>{try{const state=JSON.parse(localStorage.getItem('charts-v1')||'null')??{};state.theme=currentTheme()==='light'?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(state));applyTheme()}catch{}};
  if(page==='guide'){for(const a of h.querySelectorAll('a[hreflang]'))a.addEventListener('click',()=>{try{localStorage.setItem('charts.locale.v1',a.hreflang)}catch{}})}
- if(page==='v3')$('language')?.addEventListener('change',()=>queueMicrotask(refreshText));
+ if(page==='v3')document.addEventListener('charts:locale-changed',e=>{activeLocale=e.detail;refreshText()});
 }
 function intro(){
  if(page==='guide')return;

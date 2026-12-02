@@ -31,3 +31,13 @@ test('drawing parameters validate by tool and determine actual fib price levels'
 })
 
 test('all 17 locales are selectable and new catalogs preserve interpolation tokens',async()=>{assert.equal(LOCALES.length,17);for(const l of LOCALES.slice(3)){await loadLocale(l);assert.notEqual(translate('图表设置',l),'图表设置',l);assert.equal(translate('unknown 用户标签',l),'unknown 用户标签');for(const source of Object.keys(catalog)){const tokens=x=>[...(x.match(/⟦\d+⟧/g)??[])].sort();assert.deepEqual(tokens(translate(source,l)),tokens(source),l+' '+source)}}})
+
+test('every extended locale directly covers the entire shared UI catalog',async()=>{
+ for(const locale of LOCALES.slice(3)){
+  const dictionary=(await import('../public/i18n/locales/'+locale+'.mjs')).default
+  for(const source of Object.keys(catalog)){
+   assert.ok(Object.hasOwn(dictionary,source),locale+' missing '+source)
+   assert.ok(typeof dictionary[source]==='string'&&dictionary[source].trim(),locale+' empty '+source)
+  }
+ }
+})

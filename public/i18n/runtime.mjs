@@ -18,7 +18,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=market-locale-20261202b'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=full-locale-20261202'
  const data=(await import(url)).default
  localized.set(language,data)
 }
@@ -43,11 +43,13 @@ export function formatTranslation(parts,values,language=locale){
  return translate(key,language).replace(/⟦(\d+)⟧/g,(_,i)=>String(values[Number(i)]))
 }
 export const tr=(parts,...values)=>formatTranslation(parts,values)
-function translateNode(node){
- const raw=node.nodeValue,clean=raw.trim()
- if(!clean)return
- const replacement=t(clean)
- if(replacement!==clean)node.nodeValue=raw.replace(clean,()=>replacement)
+// Capture only authored initial UI nodes. Never retranslate user/runtime data.
+function captureStaticLocaleUI(){
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(n){return n.parentElement?.closest('script,style,pre,code,textarea')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}})
+ const nodes=[],attrs=[];while(walker.nextNode()){const node=walker.currentNode,raw=node.nodeValue,clean=raw.trim();if(!clean)continue;const el=node.parentElement;if(el?.tagName==='OPTION'&&!el.hasAttribute('value'))el.setAttribute('value',el.value);nodes.push({node,raw,clean,last:raw})}
+ for(const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt],optgroup[label]'))for(const attr of ['title','aria-label','placeholder','alt','label'])if(el.hasAttribute(attr)){const raw=el.getAttribute(attr);attrs.push({el,attr,raw,last:raw})}
+ const originalTitle=document.title;let lastTitle=originalTitle
+ return language=>{document.documentElement.lang=language;document.documentElement.dir=language==='ar'?'rtl':'ltr';for(const x of nodes)if(x.node.isConnected&&x.node.nodeValue===x.last){x.last=x.raw.replace(x.clean,()=>translate(x.clean,language));x.node.nodeValue=x.last}for(const x of attrs)if(x.el.isConnected&&x.el.getAttribute(x.attr)===x.last){x.last=translate(x.raw,language);x.el.setAttribute(x.attr,x.last)}if(document.title===lastTitle){lastTitle=translate(originalTitle,language);document.title=lastTitle}}
 }
 // Save the signed-in account's notification language, not the Bot's client
 // language. No wallet or Telegram identity is accepted from the browser.
@@ -78,19 +80,8 @@ export function notificationLocaleError(language=locale){return translate('无�
 export const confirmUI=(message,opts={})=>askModal(message,{title:t('确认'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗'),...opts})
 export function initLocaleUI({showMenu=true}={}){
  if(typeof document==='undefined'||document.querySelector('#site-language'))return
- document.documentElement.lang=locale
- document.documentElement.dir=locale==='ar'?'rtl':'ltr'
- // Only initial static UI; no observation or mutation of user-supplied data.
- const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(n){return n.parentElement?.closest('script,style,pre,code,textarea')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}})
- const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode)
- for(const node of nodes){
-  const el=node.parentElement
-  if(el?.tagName==='OPTION'&&!el.hasAttribute('value'))el.setAttribute('value',el.value)
-  translateNode(node)
- }
- for(const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt],optgroup[label]'))for(const attr of ['title','aria-label','placeholder','alt','label'])if(el.hasAttribute(attr))el.setAttribute(attr,t(el.getAttribute(attr)))
- document.title=t(document.title)
- if(!showMenu)return
+ const applyStaticLocale=captureStaticLocaleUI();applyStaticLocale(locale)
+ if(!showMenu)return applyStaticLocale
  const label=document.createElement('div');label.className='locale-selector'
  const toggle=document.createElement('button');toggle.type='button';toggle.id='site-language';toggle.value=locale
  toggle.className='locale-toggle';toggle.title=t('语言');toggle.setAttribute('aria-label',t('语言'));toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','language-menu')

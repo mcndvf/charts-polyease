@@ -91,7 +91,7 @@ async function selectHistory(read, label) {
 
 $('history-files').addEventListener('change', event => {
   const files = Array.from(event.target.files)
-  if (files.length) void selectHistory(() => readFiles(files), 'Local files')
+  if (files.length) void selectHistory(() => readFiles(files), uiText('Local files'))
 })
 
 $('use-fixture').addEventListener('click', () => {
@@ -158,10 +158,10 @@ $('research-form').addEventListener('submit', event => {
 function renderPaper(state) {
   $('balances').replaceChildren(
     metric(uiText('Available cash'), dollars.format(state.cash)),
-    metric('Realized P/L', dollars.format(state.realized)),
+    metric(uiText('Realized P/L'), dollars.format(state.realized)),
   )
   table('holdings', Array.from(state.positions, ([coin, { quantity, basis }]) =>
-    row(coin+' · '+market(coin).type, units.format(quantity), dollars.format(basis), dollars.format(basis / quantity))), 4, 'No holdings')
+    row(coin+' · '+market(coin).type, units.format(quantity), dollars.format(basis), dollars.format(basis / quantity))), 4, uiText('No holdings'))
   table('fills', state.fills.slice().reverse().map(fill => row(
     time(fill.time), fill.coin+' · '+market(fill.coin).type, fill.side, units.format(fill.quantity), dollars.format(fill.price),
     dollars.format(fill.fee), dollars.format(fill.cash), dollars.format(fill.realized),

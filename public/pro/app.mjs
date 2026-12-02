@@ -291,7 +291,7 @@ function deltaStyle(node, value) {
 
 function renderFootprint(trades) {
   const result=footprint(trades,Number($('footprint-frame').value),5);
-  const header=document.createElement('tr');cell(header,'th','Price band');
+  const header=document.createElement('tr');cell(header,'th',uiText('Price band'));
   for(const frame of result.frames)cell(header,'th',new Date(frame.time).toISOString().slice(11,19)+' UTC');
   $('footprint-head').replaceChildren(header);
   $('footprint-rows').replaceChildren(...result.levels.map(level=>{

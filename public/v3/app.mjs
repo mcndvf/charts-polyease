@@ -41,9 +41,9 @@ const copy={
 let stabilitySnapshots=[],chartView=null;
 let lang=baseLocale(selectedLocale),controller,previous={},previousRule='',lastRows=[];
 for(const [value,name] of Object.entries(LOCALE_NAMES))if(!Array.from($('language').options).some(o=>o.value===value))$('language').add(new Option(name,value));$('language').value=selectedLocale;
-if(!['en','zh-Hans','zh-Hant'].includes(selectedLocale))initLocaleUI({showMenu:false});
+const applyStaticLocale=initLocaleUI({showMenu:false});
 const ids=['title','notice','ruleTitle','marketLabel','rsiLabel','ratioLabel','fundingLabel','crossLabel','run','stop','resultsTitle','evidenceTitle'];
-function translate(){lang=baseLocale($('language').value);$('regimeNotice').textContent=lang==='en'?translateEnglish('Default market filter: BTC daily close > EMA(200), shared across markets.', $('language').value):lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=$('language').value;document.documentElement.dir=$('language').value==='ar'?'rtl':'ltr';try{localStorage.setItem('charts.locale.v1',$('language').value)}catch{};ids.forEach((id,i)=>$(id).textContent=translateEnglish(copy[lang][i],$('language').value));render()}
+function translate(){lang=baseLocale($('language').value);applyStaticLocale?.($('language').value);$('regimeNotice').textContent=lang==='en'?translateEnglish('Default market filter: BTC daily close > EMA(200), shared across markets.', $('language').value):lang==='zh-Hant'?'預設市場條件：BTC 日線收盤價 > EMA(200)，所有標的共用。':'默认市场条件：BTC 日线收盘价 > EMA(200)，所有标的共用。';document.documentElement.lang=$('language').value;document.documentElement.dir=$('language').value==='ar'?'rtl':'ltr';try{localStorage.setItem('charts.locale.v1',$('language').value)}catch{};ids.forEach((id,i)=>$(id).textContent=translateEnglish(copy[lang][i],$('language').value));render();document.dispatchEvent(new CustomEvent('charts:locale-changed',{detail:$('language').value}))}
 $('language').onchange=async()=>{const select=$('language'),value=select.value,old=document.documentElement.lang,legacy=['en','zh-Hans','zh-Hant'],reload=!(legacy.includes(value)&&legacy.includes(old));if(reload&&!await confirmUI(uiTranslate('切换语言将重新加载页面，已保存工作区保留；本页未导出的研究和回放快照将清除。继续？',old))){select.value=old;return}select.disabled=true;try{await localeWrite.catch(()=>{});await saveNotificationLocale(value,binding||undefined);syncedTelegramLocale=value}catch{select.value=old;select.disabled=false;await askModal(notificationLocaleError(old),{title:uiTranslate('提示',old),confirm:uiTranslate('确认',old),close:uiTranslate('关闭弹窗',old),notice:true});return}try{localStorage.setItem('charts.locale.v1',value)}catch{select.value=old;select.disabled=false;return}if(reload){location.reload();return}recordSiteLanguage(value);translate();select.disabled=false};
 const constant=value=>({kind:'constant',value});
 function spec(forMonitor=false){
@@ -216,7 +216,7 @@ $('saveRule').onclick=async()=>{
 $('refreshRules').onclick=refreshMonitor;
 const pineTemplate=document.createElement('button');pineTemplate.id='pineAlertTemplate';pineTemplate.type='button';pineTemplate.hidden=true;
 function pineTemplateLabel(){pineTemplate.textContent=lang==='en'?translateEnglish('Private Pine alert template', $('language').value):lang==='zh-Hant'?'私有 Pine 提醒範本':'私有 Pine 提醒模板';}
-pineTemplateLabel();$('saveRule').after(pineTemplate);$('language').addEventListener('change',pineTemplateLabel);
+pineTemplateLabel();$('saveRule').after(pineTemplate);document.addEventListener('charts:locale-changed',pineTemplateLabel);
 pineTemplate.onclick=()=>{
  const example={op:'pineAlert',engine:'auto',period:'1m',lookback:100,title:'Up candle',source:'//@version=6\nindicator("Alert")\nalertcondition(close>open,"Up candle","Up candle")'};
  $('customEnabled').checked=true;$('customRule').value=JSON.stringify(example,null,2);$('customTitle').parentElement.open=true;
@@ -258,7 +258,7 @@ async function openEvent(id){
  }catch(e){eventError=e.message;$('eventLoading').hidden=false;$('snapshotSection').hidden=true;renderEventStatus(eventError)}
 }
 $('eventRetry').onclick=()=>{if(activeEvent)openEvent(activeEvent)};
-$('language').addEventListener('change',()=>{if(activeEvent){if(frozen){renderEvent();drawSnapshot()}else eventLabels()}});
+document.addEventListener('charts:locale-changed',()=>{if(activeEvent){if(frozen){renderEvent();drawSnapshot()}else eventLabels()}});
 let nativeSnapshot=null;
 function drawSnapshot(){
  nativeSnapshot?.dispose();nativeSnapshot=null;const nativeHost=$('snapshotNativeChart');nativeHost.hidden=true;$('snapshotChart').hidden=false;
@@ -295,7 +295,7 @@ window.addEventListener('resize',()=>{if(frozen&&!nativeSnapshot)drawSnapshot()}
 let snapshotLight=document.body.classList.contains('light');
 new MutationObserver(()=>{const light=document.body.classList.contains('light');if(light!==snapshotLight){snapshotLight=light;if(frozen&&activeEvent)drawSnapshot()}}).observe(document.body,{attributes:true,attributeFilter:['class']});
 
-$('language').addEventListener('change',monitorText);
+document.addEventListener('charts:locale-changed',monitorText);
 monitorText();
 const requestedEvent=new URL(location.href).searchParams.get('event');if(requestedEvent&&/^[a-f0-9-]{36}$/.test(requestedEvent))openEvent(requestedEvent);else refreshMonitor();
 
@@ -417,7 +417,7 @@ function extraText(){
  const labelsScope=en?[translateEnglish('Native perpetuals', $('language').value),translateEnglish('Spot', $('language').value),translateEnglish('All perpetuals', $('language').value),translateEnglish('All markets', $('language').value)]:tw?['原生永續','現貨','全部永續','全部市場']:['原生永续','现货','全部永续','全部市场'];[...scanType.options].forEach((o,i)=>o.textContent=labelsScope[i]);scanType.setAttribute('aria-label',en?translateEnglish('Market scope', $('language').value):tw?'市場範圍':'市场范围');
  $('matchedOnlyLabel').textContent=en?translateEnglish('Matched only', $('language').value):tw?'只顯示符合':'只显示符合';
 }
-$('language').addEventListener('change',extraText);extraText();
+document.addEventListener('charts:locale-changed',extraText);extraText();
 
 $('matchedOnly').onchange=render;
 $('provisionalMode').onchange=()=>{if(tracking||scanRunning)stopScan();$('provisionalNotice').hidden=!$('provisionalMode').checked;previous={};previousRule='';lastRows=[];render();$('evidence').replaceChildren()};
@@ -455,7 +455,7 @@ function researchText(){
  ['exitModeLabel','exitRuleLabel','equityLabel','sizeModeLabel','equityPctLabel','exitNotice'].forEach((id,i)=>$(id).textContent=extra[i]);$('sizeMode').options[0].textContent=en?translateEnglish('Fixed notional', $('language').value):tw?'固定名義金額':'固定名义金额';$('sizeMode').options[1].textContent=en?translateEnglish('Equity %', $('language').value):tw?'權益比例':'权益比例';
  const validationLabels=en?[translateEnglish('Rolling retrospective validation', $('language').value),translateEnglish('Number of windows', $('language').value),translateEnglish('Other maximum holding periods (comma separated)', $('language').value),translateEnglish('Export report', $('language').value)]:tw?['滾動回顧性驗證','分段數','其他最長持有期（逗號分隔）','匯出報告']:['滚动回顾性验证','分段数','其他最长持有期（逗号分隔）','导出报告'];['validateModeLabel','windowsLabel','variantsLabel','exportSimulation','exportResearch'].forEach((id,i)=>$(id).textContent=validationLabels[Math.min(i,3)])
 }
-$('language').addEventListener('change',researchText);researchText();
+document.addEventListener('charts:locale-changed',researchText);researchText();
 
 $('saveNote').onclick=async()=>{if(!openedEvent)return;try{const n=await api('v3-note',{id:openedEvent,revision:noteRevision,note:$('eventNote').value});noteRevision=n.revision;$('noteStatus').textContent=eventL('Note saved','筆記已儲存','笔记已保存')}catch(e){$('noteStatus').textContent=eventL('Could not save the note. Please retry.','未能儲存筆記，請重試。','未能保存笔记，请重试。')}};
 let replayData,replayRule,replayTimer,replayRaw,paper=null,paperStartIndex=0;
@@ -501,9 +501,9 @@ function paperText(){
  const en=lang==='en',tw=lang==='zh-Hant',labels=en?[translateEnglish('Paper trading practice', $('language').value),translateEnglish('Local simulation only. Uses the notional and costs above. Orders are evaluated at the next strictly later bar open, reported only after that candle closes and becomes available. Funding excluded; no real orders.', $('language').value),translateEnglish('Paper long', $('language').value),translateEnglish('Paper short', $('language').value),translateEnglish('Paper exit', $('language').value),translateEnglish('Cancel pending', $('language').value),translateEnglish('Reset simulation', $('language').value),translateEnglish('Export journal', $('language').value)]:tw?['模擬交易訓練','僅本機模擬，使用上方金額及成本；下一根嚴格晚於指令的K線開盤價，收盤且可用後才記錄成交。未扣資金費率，不送真單。','模擬做多','模擬做空','模擬平倉','取消待成交','重設模擬','匯出記錄']:['模拟交易训练','仅本机模拟，使用上方金额及成本；下一根严格晚于指令的K线开盘价，收盘且可用后才记录成交。未扣资金费率，不送真单。','模拟做多','模拟做空','模拟平仓','取消待成交','重置模拟','导出记录'];
  ['paperTitle','paperNotice','paperLong','paperShort','paperExit','paperCancel','paperReset','paperExport'].forEach((id,i)=>$(id).textContent=labels[i])
 }
-$('language').addEventListener('change',paperText);paperText();
+document.addEventListener('charts:locale-changed',paperText);paperText();
 function journalText(){const en=lang==='en',tw=lang==='zh-Hant';$('noteLabel').textContent=en?translateEnglish('Review note', $('language').value):tw?'復盤筆記':'复盘笔记';$('saveNote').textContent=en?translateEnglish('Save note', $('language').value):tw?'儲存筆記':'保存笔记';$('replayTitle').textContent=en?translateEnglish('Synchronized multi-timeframe replay', $('language').value):tw?'多週期同步回放':'多周期同步回放';$('replayPlay').textContent=en?translateEnglish('Play / Pause', $('language').value):tw?'播放 / 暫停':'播放 / 暂停'}
-$('language').addEventListener('change',journalText);journalText();
+document.addEventListener('charts:locale-changed',journalText);journalText();
 
 $('stabilityFile').onchange=async()=>{
  try{
@@ -517,7 +517,7 @@ function stabilityText(){
  $('stabilityTitle').textContent=en?translateEnglish('Stability Engine context (local only)', $('language').value):tw?'Stability Engine 資料（僅本機）':'Stability Engine 数据（仅本机）';
  $('stabilityNotice').textContent=en?translateEnglish('Import verified BTC/ETH/SOL snapshots. Binance and market-wide fields are distinct from Hyperliquid. No data upload; local scan only. Snapshot age limit: 1 hour.', $('language').value):tw?'匯入 BTC/ETH/SOL 驗證快照，Binance 與全市場欄位不替代 Hyperliquid；僅本機掃描，不上傳。快照時效上限 1 小時。':'导入 BTC/ETH/SOL 验证快照，Binance 与全市场字段不替代 Hyperliquid；仅本机扫描，不上传。快照时效上限 1 小时。';
 }
-$('language').addEventListener('change',stabilityText);stabilityText();
+document.addEventListener('charts:locale-changed',stabilityText);stabilityText();
 
 let currentList=null,requestedList=new URLSearchParams(location.hash.slice(1)).get('list');
 function listLabels(){return lang==='en'?[translateEnglish('Dynamic scan lists', $('language').value),translateEnglish('List name', $('language').value),translateEnglish('Save list', $('language').value),translateEnglish('New', $('language').value),translateEnglish('Refresh', $('language').value),translateEnglish('Load', $('language').value),translateEnglish('Delete', $('language').value),translateEnglish('Saved', $('language').value),translateEnglish('All native perpetuals', $('language').value)]:lang==='zh-Hant'?['動態掃描清單','清單名稱','儲存清單','新增','重新整理','載入','刪除','已儲存','全部原生永續合約']:['动态扫描列表','列表名称','保存列表','新建','刷新','载入','删除','已保存','全部原生永续合约']}
@@ -549,7 +549,7 @@ $('saveList').onclick=async()=>{try{
 }catch(e){$('listStatus').textContent=displayText(e.message)}};
 $('newList').onclick=()=>{currentList=null;$('listName').value='';$('listStatus').textContent=''};
 $('refreshLists').onclick=refreshLists;
-$('language').addEventListener('change',()=>{listText();refreshLists()});listText();refreshLists();
+document.addEventListener('charts:locale-changed',()=>{listText();refreshLists()});listText();refreshLists();
 
 let idleTracking=null
 mountStandaloneIdle({t:uiTranslate,sessionReader:readSessionSnapshot,onPause(){idleTracking=tracking;stopScan();if(replayTimer){clearInterval(replayTimer);replayTimer=null}},onResume(){if(idleTracking){const cfg=idleTracking;idleTracking=null;tracking=cfg;void runScan(cfg)}}})

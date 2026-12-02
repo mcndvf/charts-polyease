@@ -1,5 +1,5 @@
 import {FINANCIAL_SYMBOLS} from '../financial-symbols.mjs';
-import {baseLocale,translateEnglish} from '../i18n/runtime.mjs'
+import {baseLocale,translateEnglish,translate} from '../i18n/runtime.mjs'
 import {periods,validateExpression} from './rules.mjs';
 import {indicatorDefinitions,indicatorFields} from '../indicators.mjs';
 import {stabilityFields} from './stability.mjs';
@@ -27,15 +27,15 @@ export function mountRuleEditor(host,initial,locale=()=> 'zh-Hans'){
     fields.append(select,el('small',tr('Latest published observation, not a live quote.','最新已發佈觀察值，非即時行情。','最新已发布观察值，非实时行情。')));
     readCurrent=()=>({kind:'financial',series:select.value});return;
    }
-   if(x.kind==='constant'){const v=input(x.value??0,'Value','number'),unit=input(x.unit??'','Unit');fields.append(v,unit);readCurrent=()=>({kind:'constant',value:num(v),...(x.unit!==undefined||unit.value?{unit:x.unit===null&&!unit.value?null:unit.value}:{})});return}
+   if(x.kind==='constant'){const v=input(x.value??0,translate('数值',locale()),'number'),unit=input(x.unit??'',translate('单位',locale()));fields.append(v,unit);readCurrent=()=>({kind:'constant',value:num(v),...(x.unit!==undefined||unit.value?{unit:x.unit===null&&!unit.value?null:unit.value}:{})});return}
    if(['funding','openInterest','basis','stability'].includes(x.kind)){
     const age=input(x.maxAge??300000,'Max age (ms)','number'),f=choice(Object.keys(stabilityFields),x.field??Object.keys(stabilityFields)[0],'Stability field');
     if(x.kind==='stability')fields.append(f);fields.append(label('maxAge (ms)',age));readCurrent=()=>({kind:x.kind,maxAge:num(age),...(x.kind==='stability'?{field:f.value}:{})});return
    }
-   const p=choice(Object.keys(periods),x.period??'1h','Period'),m=choice(['Current market','BTC'],x.market??'Current market','Market'),scale=input(x.scale??1,'Scale','number');
+   const p=choice(Object.keys(periods),x.period??'1h',translate('周期',locale())),m=choice(['Current market','BTC'],x.market??'Current market',translate('市场',locale())),scale=input(x.scale??1,'Scale','number');
    fields.append(p,m,label('×',scale));let extra=()=>({});
    if(x.kind==='indicator'){
-    const name=choice(Object.keys(indicatorDefinitions),x.name??'RSI','Indicator'),params=input((x.params??indicatorDefinitions[name.value].params).join(','),'Parameters'),field=choice(indicatorFields(name.value,x.params??indicatorDefinitions[name.value].params),x.field??'p0','Output');
+    const name=choice(Object.keys(indicatorDefinitions),x.name??'RSI',translate('指标',locale())),params=input((x.params??indicatorDefinitions[name.value].params).join(','),translate('参数',locale())),field=choice(indicatorFields(name.value,x.params??indicatorDefinitions[name.value].params),x.field??'p0','Output');
     const readParams=()=>params.value.trim()?params.value.split(',').map(s=>Number(s.trim())):[];
     const outputs=()=>{const prev=field.value;try{const f=indicatorFields(name.value,readParams());field.replaceChildren(...f.map(v=>new Option(v,v)));field.value=f.includes(prev)?prev:f[0]}catch{field.replaceChildren()}};
     name.onchange=()=>{params.value=indicatorDefinitions[name.value].params.join(',');outputs()};params.onchange=outputs;fields.append(name,params,field);
