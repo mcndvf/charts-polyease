@@ -1,0 +1,25 @@
+Gemini said
+
+The best TradingView alternative depends on whether you prioritize order-flow analytics, fundamental screening, automated backtesting, or free multi-chart layouts.
+
+Platform	Best For	Key Strength	Starting Price
+TrendSpider	Automated technical analysis	AI-driven trendline detection, multi-timeframe alerts, and no-code strategy backtesting	~$54/mo
+Koyfin	Fundamental & macro research	Institutional-grade financial data, custom dashboards, and deep ETF/equity screeners	Free (Paid from ~$39/mo)
+GoCharting	Order flow & footprint charts	Free footprint, volume profile, and Market Profile (TPO) charts across stocks, futures, and crypto	Free (Paid from ~$25/mo)
+NinjaTrader	Futures & active day trading	Ultra-low-latency DOM (Depth of Market), tick-level backtesting, and direct broker execution	Free (Paid tiers for lower commissions)
+StockCharts	Swing & end-of-day analysis	Classic Point & Figure charts, Renko, and proprietary indicators like StockCharts Technical Rank (SCTR)	~$20/mo
+Thinkorswim	Options & active US equities	Free real-time Level 2 data, advanced options chains, and custom scripting via thinkScript	Free (with Schwab account)
+Top Picks by Trading Style
+
+Best for Automated Technicals (TrendSpider): Replaces manual chart markup by automatically plotting trendlines, Fibonacci retracements, and candlestick patterns. Its Strategy Tester lets you backtest multi-timeframe conditions without writing code like Pine Script.
+
+Best for Macro & Fundamental Investors (Koyfin): TradingView's fundamental tools are lightweight compared to Koyfin, which delivers Bloomberg-style financial statements, analyst estimates, valuation multiples, and customizable watchlists.
+
+Best for Futures & Order Flow (GoCharting & NinjaTrader): TradingView limits tick-by-tick order flow tools to high-tier plans. GoCharting offers web-based footprint and volume-profile charts at a fraction of the cost, while NinjaTrader provides a dedicated desktop terminal built for high-speed futures execution.
+
+Best Free All-Arounder (Thinkorswim): If you trade US stocks, ETFs, or options, Charles Schwab's Thinkorswim provides unlimited chart layouts, real-time data, and paper trading at zero subscription cost—eliminating TradingView's paywalls for multiple indicators and alerts.
+
+To narrow down the right platform for your setup:
+Compare charting tools for crypto and forex
+Compare Pine Script alternatives for custom indicators
+Find free alternatives with unlimited indicators

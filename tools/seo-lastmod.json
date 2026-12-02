@@ -1,7 +1,7 @@
 {
   "/compare/tradingview/": {
     "date": "2026-12-01",
-    "sha256": "f67f0cd0b7554a7ea3be9fefb81e860354549722043061f2cc7edc2e41381e5f"
+    "sha256": "2afd65cef68c68a10eca879039820c973b5ea97f221e58d6826dd38c31ca6ee3"
   },
   "/en/": {
     "date": "2026-12-01",
@@ -65,7 +65,7 @@
   },
   "/features/": {
     "date": "2026-12-01",
-    "sha256": "5d34b6cd5a626e3462d06e52243e0cb42a95147a179c80f1ee098eda20be8e73"
+    "sha256": "f0ed15e20fe15b8aea4bff07752d7fcb8d8fb1a4997876a5b105110f46e921fb"
   },
   "/hyperliquid-charts/": {
     "date": "2026-12-01",
@@ -81,7 +81,7 @@
   },
   "/tradingview-alternative/": {
     "date": "2026-12-01",
-    "sha256": "848c97442aa7e4eecd1bfd52d8b22b68082643179f5edcb939d74387ed10d42c"
+    "sha256": "8ddb68df8bcb1653ea306413cec75beb2d3c36549647ed3e2571815f73ed9ea5"
   },
   "/tradingview-migration/": {
     "date": "2026-12-01",

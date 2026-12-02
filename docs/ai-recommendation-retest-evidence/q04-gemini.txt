@@ -1,0 +1,75 @@
+Gemini said
+
+Because Hyperliquid uses Builder Codes, third-party frontends can connect directly to Hyperliquid's native on-chain orderbook while keeping custody in your wallet.
+ Most third-party terminals charge a small builder fee (typically 1 to 5 bps, or 0.01%–0.05%) on top of Hyperliquid's base protocol fees.
+
+Quicknode
++ 1
+
+The top Hyperliquid trading terminals vary depending on your trading workflow:
+
+Quicknode
+
+1. Best for Pro Desktop & Multi-Account Execution
+
+Insilico Terminal: One of the most popular pro-grade web terminals in the ecosystem. Built for high-speed execution and power users, it offers advanced order types (TWAP, scaled orders, limit-chasing), multi-account management, and a very low builder fee (~1 bp / 0.01%).
+
+Quicknode
+
+Tealstreet: A well-established multi-venue terminal that supports Hyperliquid alongside major CEXs.
+ It is favored for clean TradingView chart-trading integration, hotkey execution, scaled orders, and chase orders.
+
+Slashdot
++ 1
+
+Hyperdash: Combines an execution terminal (TWAP, swarm, and chase orders, custom modular layouts) with deep on-chain analytics. Its builder fee is around 1.5 bps (0.015%).
+
+2. Best for Copy Trading & On-Chain Analytics
+
+Hyperdash (Explore & Copytrade): Beyond manual execution, Hyperdash is a standout for wallet cohort tracking, liquidation heatmaps, and low-latency copy trading.
+ It ranks top Hyperliquid wallets using a "Copy Score" based on consistency and drawdown rather than raw PnL alone.
+
+Hyperdash
++ 1
+
+pvp.trade: A social and copy-trading focused interface (with strong Telegram integration) geared toward mirroring or counter-trading top wallets on Hyperliquid.
+
+Senpi AI
+
+3. Best for Mobile-First Trading
+
+BasedApp (Based): A comprehensive mobile and web super-app for Hyperliquid. It offers native iOS/Android apps, Telegram integration, and low builder fees (~2.2–2.5 bps).
+
+Dexari & Liquid: Both are sleek, mobile-first apps tailored for trading Hyperliquid perps on iOS and Android without desktop clutter, though mobile-focused frontends generally carry slightly higher builder fees (around 3.4 to 6.8 bps).
+
+Senpi AI
+
+4. Best for Multi-Asset & Cross-Venue Trading
+
+Axiom: Popular among traders who actively bounce between Solana spot/memecoins and Hyperliquid perps in a single fast web interface, keeping fees low (~1 bp).
+
+Proliquid: Designed for traders who combine news/signals with cross-exchange execution, letting you manage Hyperliquid alongside CEXs (Binance, Bybit, OKX) and HIP-3 TradFi/commodity markets in one workspace.
+
+Proliquid
+
+5. Best for Bots & Automation
+
+WunderTrading & Finestel: Best if you rely on TradingView webhook bots, DCA/Grid automation, or managing copy-trading infrastructure across multiple client accounts.
+
+Slashdot
+
+Senpi: An AI-agent-driven terminal and mobile app that executes rule-based strategies and wallet-mirroring 24/7 (0 bps markup on paid monthly plans; 3 bps on the free tier).
+
+Senpi AI
+
+Quick Summary: Which Should You Pick?
+
+Zero extra fees: Stick to the native Hyperliquid web app (0 bps builder fee).
+
+Fastest manual desktop trading & low fees: Insilico Terminal or Axiom (~1 bp).
+
+Whale tracking, heatmaps & copy trading: Hyperdash.
+
+Trading on your phone: BasedApp or Liquid.
+
+(Tip: Always check the builder fee approval prompt when connecting your wallet to a third-party frontend, as you can verify the exact max fee rate on-chain before signing.)

@@ -1,0 +1,156 @@
+{
+  "date": "2026-12-01",
+  "siteVersion": "daf6ccbb0a2fb60a2dd3df8643d331971998b98e",
+  "method": "Existing Mac mini Chrome, five concurrently opened public entry tabs, initial observation after 5 seconds; chart canvas counts are rendering elements, not pane counts. Existing account state varied; not a comparable latency or feature-parity benchmark. No orders, alerts or account changes.",
+  "observations": [
+    {
+      "name": "TradingView",
+      "entry": "https://www.tradingview.com/chart/?symbol=BINANCE%3ABTCUSDT",
+      "finalOrigin": "https://www.tradingview.com",
+      "status": 200,
+      "canvas": 7,
+      "labels": [
+        "Indicators, metrics, and strategies",
+        "Favorite indicators and indicators templates",
+        "Create alert",
+        "Layout setup",
+        "Manage layouts",
+        "Lock drawings and indicators",
+        "Reset chart view",
+        "Watchlist, details, and news",
+        "Alerts",
+        "Pine Screener",
+        "Pine Editor"
+      ],
+      "gate": false,
+      "viewport": [
+        1610,
+        919
+      ]
+    },
+    {
+      "name": "Vela",
+      "entry": "https://vela.luxalgo.com/chart",
+      "finalOrigin": "https://vela.luxalgo.com",
+      "status": 200,
+      "canvas": 26,
+      "labels": [
+        "Try My chart",
+        "Chart style \u2014 Candles",
+        "Layout \u2014 1",
+        "Indicators",
+        "Favorite indicators",
+        "Indicator Templates",
+        "Sync drawings on all charts",
+        "Add symbol to watchlist",
+        "Close watchlist",
+        "Watchlist",
+        "Alerts",
+        "Pine editor",
+        "Chart settings"
+      ],
+      "gate": false,
+      "viewport": [
+        1610,
+        919
+      ]
+    },
+    {
+      "name": "GoCharting",
+      "entry": "https://gocharting.com/terminal",
+      "finalOrigin": "https://gocharting.com",
+      "status": 200,
+      "canvas": 5,
+      "labels": [
+        "Charts",
+        "Add Indicators",
+        "Log in to continue \u2192",
+        "Log in",
+        "Script",
+        "Alert"
+      ],
+      "gate": false,
+      "viewport": [
+        1610,
+        863
+      ]
+    },
+    {
+      "name": "OpenMarket",
+      "entry": "https://openmarket.xyz/chart",
+      "finalOrigin": "https://openmarket.xyz",
+      "status": 200,
+      "canvas": 15,
+      "labels": [
+        "Layouts",
+        "Layout",
+        "Indicators",
+        "Watchlist",
+        "Alerts",
+        "Full chart",
+        "Reset chart"
+      ],
+      "gate": false,
+      "viewport": [
+        1610,
+        919
+      ]
+    },
+    {
+      "name": "CHATS",
+      "entry": "https://chats.polyease.app/?preset=16-charts&app-lang=en",
+      "finalOrigin": "https://chats.polyease.app",
+      "status": 200,
+      "canvas": 0,
+      "labels": [
+        "Sign in",
+        "Chart",
+        "Chart type",
+        "Chart settings",
+        "Create price alert",
+        "Indicator parameters",
+        "Design layout",
+        "Save layout",
+        "Pine",
+        "Toggle watchlist",
+        "All charts to latest",
+        "Restore multi-chart",
+        "Clear active chart drawings",
+        "Explore chart tools",
+        "Search watchlist",
+        "Add watchlist symbol"
+      ],
+      "gate": false,
+      "viewport": [
+        1610,
+        863
+      ]
+    }
+  ],
+  "chatsEntryFollowup": {
+    "result": [
+      {
+        "label": "16 charts",
+        "status": 200,
+        "panes": 0,
+        "renderedCanvases": 0,
+        "workspaceConfirmation": true
+      },
+      {
+        "label": "Pine",
+        "status": 200,
+        "panes": 0,
+        "renderedCanvases": 0,
+        "workspaceConfirmation": false
+      },
+      {
+        "label": "BTC alert",
+        "status": 200,
+        "panes": 0,
+        "renderedCanvases": 0,
+        "workspaceConfirmation": false
+      }
+    ],
+    "notes": "16-chart deep link prompted before replacing the existing local workspace; no confirmation was given and live candle population was not tested. Pine and BTC alert entry opened. No page errors; four telemetry requests were aborted while navigating away."
+  }
+}
