@@ -1,16 +1,380 @@
 {
-"es":{"language":"Español","menu":"Idioma","open":"Abrir gráficos","guides":"Más guías","data":"Fuentes de datos","licenses":"Licencias de software","disclaimer":"Solo para investigación; no constituye asesoramiento financiero.","pages":[["Gráficos de Hyperliquid y análisis técnico","Consulta mercados al contado y perpetuos de Hyperliquid sin conectar una billetera. Compara activos en varios gráficos, utiliza indicadores y herramientas de dibujo, revisa operaciones de tu billetera y configura alertas."],["Comparar BTC y ETH en varios gráficos","Abre el espacio de trabajo y selecciona un diseño con varios gráficos. Cada panel puede tener su propio mercado, intervalo e indicadores; sincroniza únicamente los ajustes que elijas."],["Ver operaciones de tu billetera Hyperliquid en el gráfico","Conecta una billetera compatible y elige un mercado en el que hayas operado. Consulta las compras y ventas recuperadas de la cuenta principal y de las subcuentas compatibles; los marcadores no representan órdenes sin ejecutar."],["Indicadores técnicos, herramientas de dibujo y reproducción histórica","Elige un mercado y un intervalo, añade indicadores como RSI o medias móviles y dibuja niveles o tendencias. Utiliza la reproducción para examinar datos históricos disponibles; el rendimiento pasado no garantiza resultados futuros."]]},
-"ko":{"language":"한국어","menu":"언어","open":"차트 열기","guides":"더 많은 가이드","data":"데이터 출처","licenses":"소프트웨어 라이선스","disclaimer":"연구 목적으로만 제공되며 투자 조언이 아닙니다.","pages":[["Hyperliquid 차트 및 기술적 분석","지갑을 연결하지 않고 Hyperliquid 현물과 무기한 선물 시장을 확인하세요. 여러 차트에서 자산을 비교하고 기술적 지표와 그리기 도구를 사용하며 지갑 거래 내역과 알림을 관리할 수 있습니다."],["여러 차트에서 BTC와 ETH 비교하기","작업 공간을 열고 멀티 차트 레이아웃을 선택하세요. 각 패널의 시장, 시간 간격, 지표를 독립적으로 설정하고 필요한 항목만 동기화할 수 있습니다."],["Hyperliquid 지갑 거래를 차트에서 확인하기","지원되는 지갑을 연결하고 거래한 시장을 선택하세요. 기본 계정과 지원되는 하위 계정의 조회된 매수·매도 체결 내역을 확인할 수 있으며 미체결 주문은 표시되지 않습니다."],["기술적 지표, 그리기 도구 및 과거 차트 재생","시장과 시간 간격을 선택하고 RSI 또는 이동평균 같은 지표와 추세선을 추가하세요. 이용 가능한 과거 데이터를 재생할 수 있지만 과거 성과는 미래 수익을 보장하지 않습니다."]]},
-"pt-BR":{"language":"Português (Brasil)","menu":"Idioma","open":"Abrir gráficos","guides":"Mais guias","data":"Fontes de dados","licenses":"Licenças de software","disclaimer":"Somente para pesquisa; não constitui recomendação de investimento.","pages":[["Gráficos da Hyperliquid e análise técnica","Acompanhe mercados à vista e perpétuos da Hyperliquid sem conectar uma carteira. Compare ativos em vários gráficos, use indicadores e ferramentas de desenho, consulte operações da sua carteira e configure alertas."],["Compare BTC e ETH em vários gráficos","Abra o espaço de trabalho e escolha um layout com vários gráficos. Cada painel pode ter seu próprio mercado, intervalo e indicadores; sincronize apenas as configurações desejadas."],["Veja as operações da sua carteira Hyperliquid no gráfico","Conecte uma carteira compatível e selecione um mercado em que negociou. Consulte as compras e vendas recuperadas da conta principal e das subcontas compatíveis; os marcadores não representam ordens não executadas."],["Indicadores técnicos, ferramentas de desenho e replay histórico","Escolha o mercado e o intervalo, adicione indicadores como RSI ou médias móveis e desenhe níveis ou tendências. Use o replay para examinar dados históricos disponíveis; resultados passados não garantem retornos futuros."]]},
-"tr":{"language":"Türkçe","menu":"Dil","open":"Grafikleri aç","guides":"Diğer rehberler","data":"Veri kaynakları","licenses":"Yazılım lisansları","disclaimer":"Yalnızca araştırma amaçlıdır; yatırım tavsiyesi değildir.","pages":[["Hyperliquid grafikleri ve teknik analiz","Cüzdan bağlamadan Hyperliquid spot ve sürekli vadeli işlem piyasalarını izleyin. Birden çok grafikte varlıkları karşılaştırın, göstergeleri ve çizim araçlarını kullanın, cüzdan işlemlerinizi inceleyin ve uyarılar oluşturun."],["BTC ve ETH'yi birden çok grafikte karşılaştırın","Çalışma alanını açın ve çoklu grafik düzenini seçin. Her panelin piyasası, zaman aralığı ve göstergeleri bağımsız olabilir; yalnızca seçtiğiniz ayarları eşitleyin."],["Hyperliquid cüzdan işlemlerinizi grafikte görün","Desteklenen bir cüzdanı bağlayıp işlem yaptığınız piyasayı seçin. Ana hesabın ve desteklenen alt hesapların alınabilen gerçekleşmiş alış ve satışlarını inceleyin; işaretler gerçekleşmemiş emirleri göstermez."],["Teknik göstergeler, çizim araçları ve geçmiş grafik oynatma","Piyasa ve zaman aralığını seçin, RSI veya hareketli ortalama gibi göstergeler ile trend çizgileri ekleyin. Mevcut geçmiş verileri incelemek için oynatma özelliğini kullanın; geçmiş performans gelecek getirileri garanti etmez."]]},
-"de":{"language":"Deutsch","menu":"Sprache","open":"Charts öffnen","guides":"Weitere Anleitungen","data":"Datenquellen","licenses":"Softwarelizenzen","disclaimer":"Nur zu Forschungszwecken; keine Anlageberatung.","pages":[["Hyperliquid-Charts und technische Analyse","Verfolge Spotmärkte und Perpetual-Kontrakte von Hyperliquid ohne Wallet-Verbindung. Vergleiche Märkte in mehreren Charts, nutze technische Indikatoren und Zeichenwerkzeuge, prüfe Wallet-Trades und richte Alarme ein."],["BTC und ETH in mehreren Charts vergleichen","Öffne den Arbeitsbereich und wähle ein Layout mit mehreren Charts. Jeder Bereich kann einen eigenen Markt, Zeitrahmen und eigene Indikatoren haben; synchronisiere nur die gewählten Einstellungen."],["Hyperliquid-Wallet-Trades im Chart ansehen","Verbinde eine unterstützte Wallet und wähle einen gehandelten Markt. Prüfe die abrufbaren ausgeführten Käufe und Verkäufe des Hauptkontos und unterstützter Unterkonten; die Markierungen zeigen keine offenen Aufträge."],["Technische Indikatoren, Zeichenwerkzeuge und historische Wiedergabe","Wähle einen Markt und Zeitrahmen, füge RSI oder gleitende Durchschnitte hinzu und zeichne Kursniveaus oder Trends ein. Prüfe verfügbare historische Daten in der Wiedergabe; vergangene Ergebnisse garantieren keine künftigen Renditen."]]},
-"ja":{"language":"日本語","menu":"言語","open":"チャートを開く","guides":"その他のガイド","data":"データソース","licenses":"ソフトウェアライセンス","disclaimer":"調査目的のみであり、投資助言ではありません。","pages":[["Hyperliquid チャートとテクニカル分析","ウォレットを接続せずに Hyperliquid の現物・無期限先物市場を確認できます。複数チャートで銘柄を比較し、指標や描画ツール、ウォレットの約定履歴、アラートを活用しましょう。"],["複数チャートで BTC と ETH を比較する","ワークスペースを開いて複数チャートのレイアウトを選択します。各パネルの銘柄、時間足、指標を個別に設定し、必要な項目だけ同期できます。"],["Hyperliquid ウォレットの取引をチャートで確認する","対応ウォレットを接続して取引した銘柄を選択します。メインアカウントおよび対応するサブアカウントの取得済み約定を確認できます。マーカーは未約定注文を示すものではありません。"],["テクニカル指標、描画ツール、過去チャートのリプレイ","銘柄と時間足を選び、RSI や移動平均線、トレンドラインなどを追加します。利用可能な過去データをリプレイで分析できますが、過去の成績は将来の収益を保証しません。"]]},
-"fr":{"language":"Français","menu":"Langue","open":"Ouvrir les graphiques","guides":"Autres guides","data":"Sources de données","licenses":"Licences logicielles","disclaimer":"À des fins de recherche uniquement, sans conseil en investissement.","pages":[["Graphiques Hyperliquid et analyse technique","Suivez les marchés au comptant et les contrats perpétuels de Hyperliquid sans connecter de portefeuille. Comparez les actifs sur plusieurs graphiques, utilisez des indicateurs et des outils de dessin, consultez vos transactions et configurez des alertes."],["Comparer BTC et ETH sur plusieurs graphiques","Ouvrez l’espace de travail et choisissez une disposition multigraphique. Chaque panneau peut avoir son propre marché, intervalle et ses indicateurs ; synchronisez uniquement les paramètres souhaités."],["Voir les transactions de votre portefeuille Hyperliquid sur le graphique","Connectez un portefeuille compatible et sélectionnez un marché négocié. Consultez les achats et ventes exécutés récupérés du compte principal et des sous-comptes compatibles ; les marqueurs ne représentent pas les ordres non exécutés."],["Indicateurs techniques, outils de dessin et relecture historique","Sélectionnez un marché et un intervalle, ajoutez le RSI ou des moyennes mobiles et tracez des niveaux ou des tendances. Examinez les données historiques disponibles ; les performances passées ne garantissent pas les rendements futurs."]]},
-"vi":{"language":"Tiếng Việt","menu":"Ngôn ngữ","open":"Mở biểu đồ","guides":"Hướng dẫn khác","data":"Nguồn dữ liệu","licenses":"Giấy phép phần mềm","disclaimer":"Chỉ dùng cho nghiên cứu, không phải lời khuyên đầu tư.","pages":[["Biểu đồ Hyperliquid và phân tích kỹ thuật","Theo dõi thị trường giao ngay và hợp đồng vĩnh cửu trên Hyperliquid mà không cần kết nối ví. So sánh tài sản trên nhiều biểu đồ, dùng chỉ báo và công cụ vẽ, xem giao dịch trong ví và thiết lập cảnh báo."],["So sánh BTC và ETH trên nhiều biểu đồ","Mở không gian làm việc và chọn bố cục nhiều biểu đồ. Mỗi khung có thể đặt riêng thị trường, khung thời gian và chỉ báo; chỉ đồng bộ những tùy chọn bạn chọn."],["Xem giao dịch ví Hyperliquid trên biểu đồ","Kết nối ví được hỗ trợ và chọn thị trường đã giao dịch. Xem các lệnh mua bán đã khớp được truy xuất từ tài khoản chính và tài khoản phụ được hỗ trợ; dấu trên biểu đồ không đại diện cho lệnh chưa khớp."],["Chỉ báo kỹ thuật, công cụ vẽ và phát lại lịch sử","Chọn thị trường và khung thời gian, thêm RSI hoặc đường trung bình động và vẽ các mức giá hoặc xu hướng. Dùng tính năng phát lại để xem dữ liệu lịch sử có sẵn; kết quả quá khứ không bảo đảm lợi nhuận tương lai."]]},
-"id":{"language":"Bahasa Indonesia","menu":"Bahasa","open":"Buka grafik","guides":"Panduan lainnya","data":"Sumber data","licenses":"Lisensi perangkat lunak","disclaimer":"Hanya untuk riset, bukan nasihat investasi.","pages":[["Grafik Hyperliquid dan analisis teknis","Pantau pasar spot dan kontrak perpetual Hyperliquid tanpa menghubungkan dompet. Bandingkan aset pada beberapa grafik, gunakan indikator dan alat gambar, lihat transaksi dompet, dan atur peringatan."],["Bandingkan BTC dan ETH pada beberapa grafik","Buka ruang kerja dan pilih tata letak multigrafik. Setiap panel dapat memiliki pasar, interval, dan indikator tersendiri; sinkronkan hanya pengaturan yang dipilih."],["Lihat transaksi dompet Hyperliquid pada grafik","Hubungkan dompet yang didukung dan pilih pasar tempat Anda pernah berdagang. Lihat transaksi beli dan jual yang tersedia dari akun utama dan subakun yang didukung; penanda bukan pesanan yang belum terlaksana."],["Indikator teknis, alat gambar, dan pemutaran ulang historis","Pilih pasar dan interval, tambahkan RSI atau rata-rata bergerak dan gambar level atau tren. Gunakan pemutaran ulang untuk memeriksa data historis yang tersedia; hasil masa lalu tidak menjamin keuntungan di masa depan."]]},
-"ru":{"language":"Русский","menu":"Язык","open":"Открыть графики","guides":"Другие руководства","data":"Источники данных","licenses":"Лицензии ПО","disclaimer":"Только для исследования, не инвестиционная рекомендация.","pages":[["Графики Hyperliquid и технический анализ","Следите за спотовыми рынками и бессрочными контрактами Hyperliquid без подключения кошелька. Сравнивайте активы на нескольких графиках, используйте индикаторы и инструменты рисования, просматривайте сделки кошелька и настраивайте уведомления."],["Сравнение BTC и ETH на нескольких графиках","Откройте рабочее пространство и выберите раскладку с несколькими графиками. Для каждой панели можно выбрать отдельный рынок, интервал и индикаторы; синхронизируйте только нужные настройки."],["Просмотр сделок кошелька Hyperliquid на графике","Подключите поддерживаемый кошелёк и выберите рынок, на котором торговали. Просматривайте доступные исполненные покупки и продажи основного аккаунта и поддерживаемых субаккаунтов; отметки не показывают неисполненные ордера."],["Технические индикаторы, рисование и воспроизведение истории","Выберите рынок и интервал, добавьте RSI или скользящие средние, отметьте уровни и тренды. Используйте воспроизведение доступных исторических данных; прошлые результаты не гарантируют будущую доходность."]]},
-"th":{"language":"ไทย","menu":"ภาษา","open":"เปิดกราฟ","guides":"คู่มืออื่น ๆ","data":"แหล่งข้อมูล","licenses":"สัญญาอนุญาตซอฟต์แวร์","disclaimer":"เพื่อการศึกษาและวิจัยเท่านั้น ไม่ใช่คำแนะนำการลงทุน","pages":[["กราฟ Hyperliquid และการวิเคราะห์ทางเทคนิค","ติดตามตลาดสปอตและสัญญาไม่มีกำหนดหมดอายุของ Hyperliquid โดยไม่ต้องเชื่อมกระเป๋าเงิน เปรียบเทียบสินทรัพย์หลายกราฟ ใช้ตัวชี้วัดและเครื่องมือวาด ดูธุรกรรมของกระเป๋าเงิน และตั้งการแจ้งเตือน"],["เปรียบเทียบ BTC และ ETH บนหลายกราฟ","เปิดพื้นที่ทำงานและเลือกรูปแบบหลายกราฟ แต่ละช่องสามารถกำหนดตลาด ช่วงเวลา และตัวชี้วัดแยกกันได้ เลือกซิงค์เฉพาะการตั้งค่าที่ต้องการ"],["ดูธุรกรรมกระเป๋าเงิน Hyperliquid บนกราฟ","เชื่อมกระเป๋าเงินที่รองรับและเลือกตลาดที่เคยซื้อขาย ดูรายการซื้อและขายที่จับคู่แล้วจากบัญชีหลักและบัญชีย่อยที่รองรับ เครื่องหมายไม่ใช่คำสั่งที่ยังไม่ได้จับคู่"],["ตัวชี้วัดทางเทคนิค เครื่องมือวาด และการเล่นกราฟย้อนหลัง","เลือกตลาดและช่วงเวลา เพิ่ม RSI หรือเส้นค่าเฉลี่ยเคลื่อนที่และวาดระดับราคาหรือแนวโน้ม ใช้การเล่นย้อนหลังเพื่อตรวจสอบข้อมูลในอดีตที่มีอยู่ ผลตอบแทนในอดีตไม่ได้รับประกันผลในอนาคต"]]},
-"hi":{"language":"हिन्दी","menu":"भाषा","open":"चार्ट खोलें","guides":"अन्य मार्गदर्शिकाएँ","data":"डेटा स्रोत","licenses":"सॉफ़्टवेयर लाइसेंस","disclaimer":"केवल शोध के लिए, निवेश सलाह नहीं।","pages":[["Hyperliquid चार्ट और तकनीकी विश्लेषण","वॉलेट जोड़े बिना Hyperliquid के स्पॉट और परपेचुअल बाज़ार देखें। कई चार्ट पर परिसंपत्तियों की तुलना करें, संकेतक और ड्रॉइंग टूल इस्तेमाल करें, वॉलेट के ट्रेड देखें और अलर्ट सेट करें।"],["कई चार्ट पर BTC और ETH की तुलना करें","वर्कस्पेस खोलें और मल्टी-चार्ट लेआउट चुनें। हर पैनल का बाज़ार, समय अंतराल और संकेतक अलग हो सकते हैं; केवल चुनी हुई सेटिंग को सिंक करें।"],["चार्ट पर Hyperliquid वॉलेट के ट्रेड देखें","समर्थित वॉलेट कनेक्ट करें और वह बाज़ार चुनें जिसमें आपने ट्रेड किया है। मुख्य खाते और समर्थित उपखातों के उपलब्ध पूर्ण खरीद-बिक्री ट्रेड देखें; निशान अधूरे ऑर्डर नहीं दिखाते।"],["तकनीकी संकेतक, ड्रॉइंग टूल और ऐतिहासिक रीप्ले","बाज़ार और समय अंतराल चुनें, RSI या मूविंग एवरेज जोड़ें और स्तर या ट्रेंड लाइन बनाएँ। उपलब्ध ऐतिहासिक डेटा का रीप्ले करें; पिछले परिणाम भविष्य के रिटर्न की गारंटी नहीं देते।"]]},
-"ar":{"language":"العربية","menu":"اللغة","open":"فتح الرسوم البيانية","guides":"أدلة أخرى","data":"مصادر البيانات","licenses":"تراخيص البرامج","disclaimer":"لأغراض البحث فقط، وليس نصيحة استثمارية.","pages":[["رسوم Hyperliquid البيانية والتحليل الفني","تابع أسواق التداول الفوري والعقود الدائمة في Hyperliquid دون ربط محفظة. قارن الأصول عبر عدة رسوم بيانية، واستخدم المؤشرات وأدوات الرسم، وراجع صفقات محفظتك واضبط التنبيهات."],["مقارنة BTC وETH عبر عدة رسوم بيانية","افتح مساحة العمل واختر تخطيطاً متعدد الرسوم البيانية. يمكن ضبط السوق والإطار الزمني والمؤشرات لكل لوحة بشكل مستقل، ومزامنة الإعدادات التي تختارها فقط."],["عرض صفقات محفظة Hyperliquid على الرسم البياني","اربط محفظة مدعومة واختر سوقاً تداولت فيه. راجع عمليات الشراء والبيع المنفذة المتاحة من الحساب الرئيسي والحسابات الفرعية المدعومة؛ لا تمثل العلامات الأوامر غير المنفذة."],["المؤشرات الفنية وأدوات الرسم وإعادة تشغيل البيانات التاريخية","اختر السوق والإطار الزمني وأضف مؤشرات مثل RSI أو المتوسطات المتحركة وارسم المستويات والاتجاهات. افحص البيانات التاريخية المتاحة بإعادة التشغيل؛ لا تضمن النتائج السابقة العوائد المستقبلية."]]},
-"uk":{"language":"Українська","menu":"Мова","open":"Відкрити графіки","guides":"Інші посібники","data":"Джерела даних","licenses":"Ліцензії ПЗ","disclaimer":"Лише для досліджень, не інвестиційна порада.","pages":[["Графіки Hyperliquid і технічний аналіз","Слідкуйте за спотовими ринками та безстроковими контрактами Hyperliquid без підключення гаманця. Порівнюйте активи на кількох графіках, використовуйте індикатори й інструменти малювання, переглядайте угоди гаманця та налаштовуйте сповіщення."],["Порівняння BTC та ETH на кількох графіках","Відкрийте робочий простір і виберіть розкладку з кількома графіками. Кожна панель може мати власний ринок, інтервал та індикатори; синхронізуйте лише вибрані налаштування."],["Перегляд угод гаманця Hyperliquid на графіку","Підключіть підтримуваний гаманець і виберіть ринок, на якому торгували. Перегляньте доступні виконані покупки й продажі основного акаунта та підтримуваних субакаунтів; позначки не показують невиконані ордери."],["Технічні індикатори, малювання та відтворення історії","Виберіть ринок та інтервал, додайте RSI або ковзні середні й позначте рівні та тренди. Використовуйте відтворення доступних історичних даних; минулі результати не гарантують майбутньої дохідності."]]}
+  "es": {
+    "language": "Español",
+    "menu": "Idioma",
+    "open": "Abrir gráficos",
+    "guides": "Más guías",
+    "data": "Fuentes de datos",
+    "licenses": "Licencias de software",
+    "disclaimer": "Solo para investigación; no constituye asesoramiento financiero.",
+    "pages": [
+      [
+        "Gráficos avanzados gratis y análisis multimercado",
+        "Analiza mercados compatibles de criptomonedas, activos vinculados a acciones, divisas, oro e índices financieros con hasta 16 gráficos sincronizados, indicadores Pine compatibles, backtesting, análisis de operaciones y alertas inteligentes."
+      ],
+      [
+        "Comparar BTC y ETH en varios gráficos",
+        "Abre el espacio de trabajo y selecciona un diseño con varios gráficos. Cada panel puede tener su propio mercado, intervalo e indicadores; sincroniza únicamente los ajustes que elijas."
+      ],
+      [
+        "Ver operaciones de tu billetera Hyperliquid en el gráfico",
+        "Conecta una billetera compatible y elige un mercado en el que hayas operado. Consulta las compras y ventas recuperadas de la cuenta principal y de las subcuentas compatibles; los marcadores no representan órdenes sin ejecutar."
+      ],
+      [
+        "Indicadores técnicos, herramientas de dibujo y reproducción histórica",
+        "Elige un mercado y un intervalo, añade indicadores como RSI o medias móviles y dibuja niveles o tendencias. Utiliza la reproducción para examinar datos históricos disponibles; el rendimiento pasado no garantiza resultados futuros."
+      ]
+    ]
+  },
+  "ko": {
+    "language": "한국어",
+    "menu": "언어",
+    "open": "차트 열기",
+    "guides": "더 많은 가이드",
+    "data": "데이터 출처",
+    "licenses": "소프트웨어 라이선스",
+    "disclaimer": "연구 목적으로만 제공되며 투자 조언이 아닙니다.",
+    "pages": [
+      [
+        "무료 전문 차트 및 멀티마켓 분석",
+        "지원되는 암호화폐, 주식 연계 상품, 외환, 금, 금융 지수를 최대 16개 연동 차트, 호환 Pine 지표, 백테스트, 지갑 거래 분석 및 스마트 알림으로 분석하세요."
+      ],
+      [
+        "여러 차트에서 BTC와 ETH 비교하기",
+        "작업 공간을 열고 멀티 차트 레이아웃을 선택하세요. 각 패널의 시장, 시간 간격, 지표를 독립적으로 설정하고 필요한 항목만 동기화할 수 있습니다."
+      ],
+      [
+        "Hyperliquid 지갑 거래를 차트에서 확인하기",
+        "지원되는 지갑을 연결하고 거래한 시장을 선택하세요. 기본 계정과 지원되는 하위 계정의 조회된 매수·매도 체결 내역을 확인할 수 있으며 미체결 주문은 표시되지 않습니다."
+      ],
+      [
+        "기술적 지표, 그리기 도구 및 과거 차트 재생",
+        "시장과 시간 간격을 선택하고 RSI 또는 이동평균 같은 지표와 추세선을 추가하세요. 이용 가능한 과거 데이터를 재생할 수 있지만 과거 성과는 미래 수익을 보장하지 않습니다."
+      ]
+    ]
+  },
+  "pt-BR": {
+    "language": "Português (Brasil)",
+    "menu": "Idioma",
+    "open": "Abrir gráficos",
+    "guides": "Mais guias",
+    "data": "Fontes de dados",
+    "licenses": "Licenças de software",
+    "disclaimer": "Somente para pesquisa; não constitui recomendação de investimento.",
+    "pages": [
+      [
+        "Gráficos avançados gratuitos e análise multimercado",
+        "Analise mercados compatíveis de criptoativos, ativos ligados a ações, câmbio, ouro e índices financeiros com até 16 gráficos sincronizados, indicadores Pine compatíveis, backtesting, análise de operações e alertas inteligentes."
+      ],
+      [
+        "Compare BTC e ETH em vários gráficos",
+        "Abra o espaço de trabalho e escolha um layout com vários gráficos. Cada painel pode ter seu próprio mercado, intervalo e indicadores; sincronize apenas as configurações desejadas."
+      ],
+      [
+        "Veja as operações da sua carteira Hyperliquid no gráfico",
+        "Conecte uma carteira compatível e selecione um mercado em que negociou. Consulte as compras e vendas recuperadas da conta principal e das subcontas compatíveis; os marcadores não representam ordens não executadas."
+      ],
+      [
+        "Indicadores técnicos, ferramentas de desenho e replay histórico",
+        "Escolha o mercado e o intervalo, adicione indicadores como RSI ou médias móveis e desenhe níveis ou tendências. Use o replay para examinar dados históricos disponíveis; resultados passados não garantem retornos futuros."
+      ]
+    ]
+  },
+  "tr": {
+    "language": "Türkçe",
+    "menu": "Dil",
+    "open": "Grafikleri aç",
+    "guides": "Diğer rehberler",
+    "data": "Veri kaynakları",
+    "licenses": "Yazılım lisansları",
+    "disclaimer": "Yalnızca araştırma amaçlıdır; yatırım tavsiyesi değildir.",
+    "pages": [
+      [
+        "Ücretsiz gelişmiş grafikler ve çoklu piyasa analizi",
+        "Desteklenen kripto, hisse bağlantılı varlık, döviz, altın ve finansal endeks piyasalarını 16 adede kadar eşzamanlı grafik, uyumlu Pine göstergeleri, geriye dönük test, işlem analizi ve akıllı uyarılarla inceleyin."
+      ],
+      [
+        "BTC ve ETH'yi birden çok grafikte karşılaştırın",
+        "Çalışma alanını açın ve çoklu grafik düzenini seçin. Her panelin piyasası, zaman aralığı ve göstergeleri bağımsız olabilir; yalnızca seçtiğiniz ayarları eşitleyin."
+      ],
+      [
+        "Hyperliquid cüzdan işlemlerinizi grafikte görün",
+        "Desteklenen bir cüzdanı bağlayıp işlem yaptığınız piyasayı seçin. Ana hesabın ve desteklenen alt hesapların alınabilen gerçekleşmiş alış ve satışlarını inceleyin; işaretler gerçekleşmemiş emirleri göstermez."
+      ],
+      [
+        "Teknik göstergeler, çizim araçları ve geçmiş grafik oynatma",
+        "Piyasa ve zaman aralığını seçin, RSI veya hareketli ortalama gibi göstergeler ile trend çizgileri ekleyin. Mevcut geçmiş verileri incelemek için oynatma özelliğini kullanın; geçmiş performans gelecek getirileri garanti etmez."
+      ]
+    ]
+  },
+  "de": {
+    "language": "Deutsch",
+    "menu": "Sprache",
+    "open": "Charts öffnen",
+    "guides": "Weitere Anleitungen",
+    "data": "Datenquellen",
+    "licenses": "Softwarelizenzen",
+    "disclaimer": "Nur zu Forschungszwecken; keine Anlageberatung.",
+    "pages": [
+      [
+        "Kostenlose Profi-Charts und marktübergreifende Analyse",
+        "Analysiere unterstützte Krypto-, aktienbezogene, Devisen-, Gold- und Finanzindexmärkte mit bis zu 16 synchronisierten Charts, kompatiblen Pine-Indikatoren, Backtests, Handelsanalyse und intelligenten Alarmen."
+      ],
+      [
+        "BTC und ETH in mehreren Charts vergleichen",
+        "Öffne den Arbeitsbereich und wähle ein Layout mit mehreren Charts. Jeder Bereich kann einen eigenen Markt, Zeitrahmen und eigene Indikatoren haben; synchronisiere nur die gewählten Einstellungen."
+      ],
+      [
+        "Hyperliquid-Wallet-Trades im Chart ansehen",
+        "Verbinde eine unterstützte Wallet und wähle einen gehandelten Markt. Prüfe die abrufbaren ausgeführten Käufe und Verkäufe des Hauptkontos und unterstützter Unterkonten; die Markierungen zeigen keine offenen Aufträge."
+      ],
+      [
+        "Technische Indikatoren, Zeichenwerkzeuge und historische Wiedergabe",
+        "Wähle einen Markt und Zeitrahmen, füge RSI oder gleitende Durchschnitte hinzu und zeichne Kursniveaus oder Trends ein. Prüfe verfügbare historische Daten in der Wiedergabe; vergangene Ergebnisse garantieren keine künftigen Renditen."
+      ]
+    ]
+  },
+  "ja": {
+    "language": "日本語",
+    "menu": "言語",
+    "open": "チャートを開く",
+    "guides": "その他のガイド",
+    "data": "データソース",
+    "licenses": "ソフトウェアライセンス",
+    "disclaimer": "調査目的のみであり、投資助言ではありません。",
+    "pages": [
+      [
+        "無料の高機能チャートとマルチ市場分析",
+        "対応する暗号資産、株式関連銘柄、外国為替、金、金融指数を最大16の連動チャート、対応 Pine 指標、バックテスト、取引分析、スマートアラートで分析できます。"
+      ],
+      [
+        "複数チャートで BTC と ETH を比較する",
+        "ワークスペースを開いて複数チャートのレイアウトを選択します。各パネルの銘柄、時間足、指標を個別に設定し、必要な項目だけ同期できます。"
+      ],
+      [
+        "Hyperliquid ウォレットの取引をチャートで確認する",
+        "対応ウォレットを接続して取引した銘柄を選択します。メインアカウントおよび対応するサブアカウントの取得済み約定を確認できます。マーカーは未約定注文を示すものではありません。"
+      ],
+      [
+        "テクニカル指標、描画ツール、過去チャートのリプレイ",
+        "銘柄と時間足を選び、RSI や移動平均線、トレンドラインなどを追加します。利用可能な過去データをリプレイで分析できますが、過去の成績は将来の収益を保証しません。"
+      ]
+    ]
+  },
+  "fr": {
+    "language": "Français",
+    "menu": "Langue",
+    "open": "Ouvrir les graphiques",
+    "guides": "Autres guides",
+    "data": "Sources de données",
+    "licenses": "Licences logicielles",
+    "disclaimer": "À des fins de recherche uniquement, sans conseil en investissement.",
+    "pages": [
+      [
+        "Graphiques avancés gratuits et analyse multimarché",
+        "Analysez les marchés pris en charge : cryptoactifs, actifs liés aux actions, devises, or et indices financiers, avec jusqu’à 16 graphiques synchronisés, indicateurs Pine compatibles, backtests, analyse des transactions et alertes intelligentes."
+      ],
+      [
+        "Comparer BTC et ETH sur plusieurs graphiques",
+        "Ouvrez l’espace de travail et choisissez une disposition multigraphique. Chaque panneau peut avoir son propre marché, intervalle et ses indicateurs ; synchronisez uniquement les paramètres souhaités."
+      ],
+      [
+        "Voir les transactions de votre portefeuille Hyperliquid sur le graphique",
+        "Connectez un portefeuille compatible et sélectionnez un marché négocié. Consultez les achats et ventes exécutés récupérés du compte principal et des sous-comptes compatibles ; les marqueurs ne représentent pas les ordres non exécutés."
+      ],
+      [
+        "Indicateurs techniques, outils de dessin et relecture historique",
+        "Sélectionnez un marché et un intervalle, ajoutez le RSI ou des moyennes mobiles et tracez des niveaux ou des tendances. Examinez les données historiques disponibles ; les performances passées ne garantissent pas les rendements futurs."
+      ]
+    ]
+  },
+  "vi": {
+    "language": "Tiếng Việt",
+    "menu": "Ngôn ngữ",
+    "open": "Mở biểu đồ",
+    "guides": "Hướng dẫn khác",
+    "data": "Nguồn dữ liệu",
+    "licenses": "Giấy phép phần mềm",
+    "disclaimer": "Chỉ dùng cho nghiên cứu, không phải lời khuyên đầu tư.",
+    "pages": [
+      [
+        "Biểu đồ nâng cao miễn phí và phân tích đa thị trường",
+        "Phân tích các thị trường được hỗ trợ gồm tiền mã hóa, tài sản liên kết cổ phiếu, ngoại hối, vàng và chỉ số tài chính với tối đa 16 biểu đồ đồng bộ, chỉ báo Pine tương thích, kiểm thử chiến lược, phân tích giao dịch và cảnh báo thông minh."
+      ],
+      [
+        "So sánh BTC và ETH trên nhiều biểu đồ",
+        "Mở không gian làm việc và chọn bố cục nhiều biểu đồ. Mỗi khung có thể đặt riêng thị trường, khung thời gian và chỉ báo; chỉ đồng bộ những tùy chọn bạn chọn."
+      ],
+      [
+        "Xem giao dịch ví Hyperliquid trên biểu đồ",
+        "Kết nối ví được hỗ trợ và chọn thị trường đã giao dịch. Xem các lệnh mua bán đã khớp được truy xuất từ tài khoản chính và tài khoản phụ được hỗ trợ; dấu trên biểu đồ không đại diện cho lệnh chưa khớp."
+      ],
+      [
+        "Chỉ báo kỹ thuật, công cụ vẽ và phát lại lịch sử",
+        "Chọn thị trường và khung thời gian, thêm RSI hoặc đường trung bình động và vẽ các mức giá hoặc xu hướng. Dùng tính năng phát lại để xem dữ liệu lịch sử có sẵn; kết quả quá khứ không bảo đảm lợi nhuận tương lai."
+      ]
+    ]
+  },
+  "id": {
+    "language": "Bahasa Indonesia",
+    "menu": "Bahasa",
+    "open": "Buka grafik",
+    "guides": "Panduan lainnya",
+    "data": "Sumber data",
+    "licenses": "Lisensi perangkat lunak",
+    "disclaimer": "Hanya untuk riset, bukan nasihat investasi.",
+    "pages": [
+      [
+        "Grafik canggih gratis dan analisis multimarket",
+        "Analisis pasar kripto, aset terkait saham, valuta asing, emas, dan indeks keuangan yang didukung dengan hingga 16 grafik tersinkronisasi, indikator Pine kompatibel, uji balik, analisis transaksi, dan peringatan pintar."
+      ],
+      [
+        "Bandingkan BTC dan ETH pada beberapa grafik",
+        "Buka ruang kerja dan pilih tata letak multigrafik. Setiap panel dapat memiliki pasar, interval, dan indikator tersendiri; sinkronkan hanya pengaturan yang dipilih."
+      ],
+      [
+        "Lihat transaksi dompet Hyperliquid pada grafik",
+        "Hubungkan dompet yang didukung dan pilih pasar tempat Anda pernah berdagang. Lihat transaksi beli dan jual yang tersedia dari akun utama dan subakun yang didukung; penanda bukan pesanan yang belum terlaksana."
+      ],
+      [
+        "Indikator teknis, alat gambar, dan pemutaran ulang historis",
+        "Pilih pasar dan interval, tambahkan RSI atau rata-rata bergerak dan gambar level atau tren. Gunakan pemutaran ulang untuk memeriksa data historis yang tersedia; hasil masa lalu tidak menjamin keuntungan di masa depan."
+      ]
+    ]
+  },
+  "ru": {
+    "language": "Русский",
+    "menu": "Язык",
+    "open": "Открыть графики",
+    "guides": "Другие руководства",
+    "data": "Источники данных",
+    "licenses": "Лицензии ПО",
+    "disclaimer": "Только для исследования, не инвестиционная рекомендация.",
+    "pages": [
+      [
+        "Бесплатные профессиональные графики и анализ рынков",
+        "Анализируйте поддерживаемые криптовалюты, активы, связанные с акциями, валюты, золото и финансовые индексы: до 16 синхронизированных графиков, совместимые индикаторы Pine, бэктесты, анализ сделок и умные уведомления."
+      ],
+      [
+        "Сравнение BTC и ETH на нескольких графиках",
+        "Откройте рабочее пространство и выберите раскладку с несколькими графиками. Для каждой панели можно выбрать отдельный рынок, интервал и индикаторы; синхронизируйте только нужные настройки."
+      ],
+      [
+        "Просмотр сделок кошелька Hyperliquid на графике",
+        "Подключите поддерживаемый кошелёк и выберите рынок, на котором торговали. Просматривайте доступные исполненные покупки и продажи основного аккаунта и поддерживаемых субаккаунтов; отметки не показывают неисполненные ордера."
+      ],
+      [
+        "Технические индикаторы, рисование и воспроизведение истории",
+        "Выберите рынок и интервал, добавьте RSI или скользящие средние, отметьте уровни и тренды. Используйте воспроизведение доступных исторических данных; прошлые результаты не гарантируют будущую доходность."
+      ]
+    ]
+  },
+  "th": {
+    "language": "ไทย",
+    "menu": "ภาษา",
+    "open": "เปิดกราฟ",
+    "guides": "คู่มืออื่น ๆ",
+    "data": "แหล่งข้อมูล",
+    "licenses": "สัญญาอนุญาตซอฟต์แวร์",
+    "disclaimer": "เพื่อการศึกษาและวิจัยเท่านั้น ไม่ใช่คำแนะนำการลงทุน",
+    "pages": [
+      [
+        "กราฟขั้นสูงฟรีและการวิเคราะห์หลายตลาด",
+        "วิเคราะห์ตลาดที่รองรับทั้งคริปโต สินทรัพย์อ้างอิงหุ้น เงินตราต่างประเทศ ทองคำ และดัชนีการเงิน ด้วยกราฟเชื่อมโยงสูงสุด 16 กราฟ ตัวชี้วัด Pine ที่รองรับ การทดสอบย้อนหลัง การวิเคราะห์ธุรกรรม และการแจ้งเตือนอัจฉริยะ"
+      ],
+      [
+        "เปรียบเทียบ BTC และ ETH บนหลายกราฟ",
+        "เปิดพื้นที่ทำงานและเลือกรูปแบบหลายกราฟ แต่ละช่องสามารถกำหนดตลาด ช่วงเวลา และตัวชี้วัดแยกกันได้ เลือกซิงค์เฉพาะการตั้งค่าที่ต้องการ"
+      ],
+      [
+        "ดูธุรกรรมกระเป๋าเงิน Hyperliquid บนกราฟ",
+        "เชื่อมกระเป๋าเงินที่รองรับและเลือกตลาดที่เคยซื้อขาย ดูรายการซื้อและขายที่จับคู่แล้วจากบัญชีหลักและบัญชีย่อยที่รองรับ เครื่องหมายไม่ใช่คำสั่งที่ยังไม่ได้จับคู่"
+      ],
+      [
+        "ตัวชี้วัดทางเทคนิค เครื่องมือวาด และการเล่นกราฟย้อนหลัง",
+        "เลือกตลาดและช่วงเวลา เพิ่ม RSI หรือเส้นค่าเฉลี่ยเคลื่อนที่และวาดระดับราคาหรือแนวโน้ม ใช้การเล่นย้อนหลังเพื่อตรวจสอบข้อมูลในอดีตที่มีอยู่ ผลตอบแทนในอดีตไม่ได้รับประกันผลในอนาคต"
+      ]
+    ]
+  },
+  "hi": {
+    "language": "हिन्दी",
+    "menu": "भाषा",
+    "open": "चार्ट खोलें",
+    "guides": "अन्य मार्गदर्शिकाएँ",
+    "data": "डेटा स्रोत",
+    "licenses": "सॉफ़्टवेयर लाइसेंस",
+    "disclaimer": "केवल शोध के लिए, निवेश सलाह नहीं।",
+    "pages": [
+      [
+        "मुफ़्त उन्नत चार्ट और बहु-बाज़ार विश्लेषण",
+        "समर्थित क्रिप्टो, शेयर-संबद्ध परिसंपत्तियों, विदेशी मुद्रा, सोने और वित्तीय सूचकांकों का विश्लेषण करें: 16 तक समन्वित चार्ट, संगत Pine संकेतक, बैकटेस्टिंग, ट्रेड विश्लेषण और स्मार्ट अलर्ट।"
+      ],
+      [
+        "कई चार्ट पर BTC और ETH की तुलना करें",
+        "वर्कस्पेस खोलें और मल्टी-चार्ट लेआउट चुनें। हर पैनल का बाज़ार, समय अंतराल और संकेतक अलग हो सकते हैं; केवल चुनी हुई सेटिंग को सिंक करें।"
+      ],
+      [
+        "चार्ट पर Hyperliquid वॉलेट के ट्रेड देखें",
+        "समर्थित वॉलेट कनेक्ट करें और वह बाज़ार चुनें जिसमें आपने ट्रेड किया है। मुख्य खाते और समर्थित उपखातों के उपलब्ध पूर्ण खरीद-बिक्री ट्रेड देखें; निशान अधूरे ऑर्डर नहीं दिखाते।"
+      ],
+      [
+        "तकनीकी संकेतक, ड्रॉइंग टूल और ऐतिहासिक रीप्ले",
+        "बाज़ार और समय अंतराल चुनें, RSI या मूविंग एवरेज जोड़ें और स्तर या ट्रेंड लाइन बनाएँ। उपलब्ध ऐतिहासिक डेटा का रीप्ले करें; पिछले परिणाम भविष्य के रिटर्न की गारंटी नहीं देते।"
+      ]
+    ]
+  },
+  "ar": {
+    "language": "العربية",
+    "menu": "اللغة",
+    "open": "فتح الرسوم البيانية",
+    "guides": "أدلة أخرى",
+    "data": "مصادر البيانات",
+    "licenses": "تراخيص البرامج",
+    "disclaimer": "لأغراض البحث فقط، وليس نصيحة استثمارية.",
+    "pages": [
+      [
+        "رسوم بيانية احترافية مجانية وتحليل متعدد الأسواق",
+        "حلّل الأسواق المدعومة للعملات الرقمية والأصول المرتبطة بالأسهم والعملات الأجنبية والذهب والمؤشرات المالية باستخدام ما يصل إلى 16 رسمًا متزامنًا ومؤشرات Pine المتوافقة والاختبار التاريخي وتحليل الصفقات والتنبيهات الذكية."
+      ],
+      [
+        "مقارنة BTC وETH عبر عدة رسوم بيانية",
+        "افتح مساحة العمل واختر تخطيطاً متعدد الرسوم البيانية. يمكن ضبط السوق والإطار الزمني والمؤشرات لكل لوحة بشكل مستقل، ومزامنة الإعدادات التي تختارها فقط."
+      ],
+      [
+        "عرض صفقات محفظة Hyperliquid على الرسم البياني",
+        "اربط محفظة مدعومة واختر سوقاً تداولت فيه. راجع عمليات الشراء والبيع المنفذة المتاحة من الحساب الرئيسي والحسابات الفرعية المدعومة؛ لا تمثل العلامات الأوامر غير المنفذة."
+      ],
+      [
+        "المؤشرات الفنية وأدوات الرسم وإعادة تشغيل البيانات التاريخية",
+        "اختر السوق والإطار الزمني وأضف مؤشرات مثل RSI أو المتوسطات المتحركة وارسم المستويات والاتجاهات. افحص البيانات التاريخية المتاحة بإعادة التشغيل؛ لا تضمن النتائج السابقة العوائد المستقبلية."
+      ]
+    ]
+  },
+  "uk": {
+    "language": "Українська",
+    "menu": "Мова",
+    "open": "Відкрити графіки",
+    "guides": "Інші посібники",
+    "data": "Джерела даних",
+    "licenses": "Ліцензії ПЗ",
+    "disclaimer": "Лише для досліджень, не інвестиційна порада.",
+    "pages": [
+      [
+        "Безкоштовні професійні графіки й аналіз ринків",
+        "Аналізуйте підтримувані криптовалюти, активи, пов’язані з акціями, валюти, золото й фінансові індекси: до 16 синхронізованих графіків, сумісні індикатори Pine, бектести, аналіз угод і розумні сповіщення."
+      ],
+      [
+        "Порівняння BTC та ETH на кількох графіках",
+        "Відкрийте робочий простір і виберіть розкладку з кількома графіками. Кожна панель може мати власний ринок, інтервал та індикатори; синхронізуйте лише вибрані налаштування."
+      ],
+      [
+        "Перегляд угод гаманця Hyperliquid на графіку",
+        "Підключіть підтримуваний гаманець і виберіть ринок, на якому торгували. Перегляньте доступні виконані покупки й продажі основного акаунта та підтримуваних субакаунтів; позначки не показують невиконані ордери."
+      ],
+      [
+        "Технічні індикатори, малювання та відтворення історії",
+        "Виберіть ринок та інтервал, додайте RSI або ковзні середні й позначте рівні та тренди. Використовуйте відтворення доступних історичних даних; минулі результати не гарантують майбутньої дохідності."
+      ]
+    ]
+  }
 }

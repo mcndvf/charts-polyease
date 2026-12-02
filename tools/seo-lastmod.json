@@ -1,11 +1,23 @@
 {
+  "/": {
+    "date": "2026-12-02",
+    "sha256": "9a343df60a33b3f001d32e1af4596647df2ebba1ce7717c9785e0944054428ed"
+  },
+  "/ar/": {
+    "date": "2026-12-02",
+    "sha256": "195d0a97208dbae77f90197f79ddfb385d8302b52fe81f0f9d0d3714a54597a3"
+  },
   "/compare/tradingview/": {
     "date": "2026-12-01",
     "sha256": "2afd65cef68c68a10eca879039820c973b5ea97f221e58d6826dd38c31ca6ee3"
   },
+  "/de/": {
+    "date": "2026-12-02",
+    "sha256": "6b423d23404603d328e9df42c2295f02a590ec0d7195022c29c25c5922da6bae"
+  },
   "/en/": {
-    "date": "2026-12-01",
-    "sha256": "b846a2653c75b0f815a7794c546880d61389fbcb0e777d27e5d04b30791987dd"
+    "date": "2026-12-02",
+    "sha256": "e16138fb47140bb18f562003a5a2b222a0a7b850a0152b47c05574c10fdbec24"
   },
   "/en/assets/btc/": {
     "date": "2026-12-01",
@@ -63,13 +75,37 @@
     "date": "2026-12-01",
     "sha256": "baee5c9234cd9a6808afd7382851464576fbbfe3202d730c65245ee86bb8aff2"
   },
+  "/es/": {
+    "date": "2026-12-02",
+    "sha256": "142f1cecb9aa92f339d0f4c038273007d658eaeaf46de39a97865da71c104946"
+  },
   "/features/": {
     "date": "2026-12-01",
     "sha256": "a39456b83e661f3f81534e9655cf3b4d6550155d3ede089e127d02625be27fbd"
   },
+  "/fr/": {
+    "date": "2026-12-02",
+    "sha256": "795d0e0f10555573b7943a356b4fb99b5a52b18e759478f637f876ff8e1d96e6"
+  },
+  "/hi/": {
+    "date": "2026-12-02",
+    "sha256": "cdac08dd16b261abace0a125d3259c1cc47fc8b5fa1d51ff6bde804858b0b613"
+  },
   "/hyperliquid-charts/": {
     "date": "2026-12-01",
     "sha256": "df5811e0288b51d51c325f6ae36e7491823f20d680000a8911132cc6840d8549"
+  },
+  "/id/": {
+    "date": "2026-12-02",
+    "sha256": "d89f2e172243b469480b57ed7462798100ef2536a8695cc5495754563dbba9e0"
+  },
+  "/ja/": {
+    "date": "2026-12-02",
+    "sha256": "136f3c2259a5b680e0044c958922a1e16f36a0e7ee21e195937007fe07b2beb5"
+  },
+  "/ko/": {
+    "date": "2026-12-02",
+    "sha256": "ae5c2e76ca2f34b2d42fd6875ff5bca4612caf333b7dcab01099fd1206f6c084"
   },
   "/mcp-guide/": {
     "date": "2026-12-01",
@@ -79,17 +115,41 @@
     "date": "2026-12-01",
     "sha256": "1af8c2fb0f42961c555aff3ad1f4ebce76e775b2c43b81ae2d06dec938f34300"
   },
+  "/pt-BR/": {
+    "date": "2026-12-02",
+    "sha256": "939c65a6f0056d6a9645c67804457c64789e3f45861f942ad49c0e1e05d9dc63"
+  },
+  "/ru/": {
+    "date": "2026-12-02",
+    "sha256": "257dd6a10309660e690f16be6fb1b8368eab430e85ad4d366e95a495ab845407"
+  },
+  "/th/": {
+    "date": "2026-12-02",
+    "sha256": "a6f407009f731435bbad243706e57500eb58675e580c8ff1efd649476978c46c"
+  },
+  "/tr/": {
+    "date": "2026-12-02",
+    "sha256": "4beb94d6c40f3f552a8eb2eda859baaa8aabc3cb67c1f8f407b3ec58c9a99cce"
+  },
   "/tradingview-alternative/": {
-    "date": "2026-12-01",
-    "sha256": "8ddb68df8bcb1653ea306413cec75beb2d3c36549647ed3e2571815f73ed9ea5"
+    "date": "2026-12-02",
+    "sha256": "8d695da57b2bb64a85b7e626ee925ea4ac0f864aeff03a1952e2df04969f5ea9"
   },
   "/tradingview-migration/": {
     "date": "2026-12-01",
     "sha256": "0ce7a4466aefb373a456f380e53fe91c67f80432df2d16000c17b3d8a56ff366"
   },
+  "/uk/": {
+    "date": "2026-12-02",
+    "sha256": "c7a010da28cae3e796d58cf0b17a4a7243a368c0c4f75c3edad8be9f3fe783b2"
+  },
+  "/vi/": {
+    "date": "2026-12-02",
+    "sha256": "f5625c02baa90b57815c3b6621ac0547fef0beec72053b763258cfc80a267f44"
+  },
   "/zh-Hans/": {
-    "date": "2026-12-01",
-    "sha256": "165ef7cc8c49c98ee6a0395dc9da8ac5bcb049f8f1f412a802b2b713ec19bf3a"
+    "date": "2026-12-02",
+    "sha256": "7a2ee24d6ba9ee3cc49791b9fdf218c95fd77ed33adb9f7668d3645f1814c064"
   },
   "/zh-Hans/assets/btc/": {
     "date": "2026-12-01",
@@ -142,5 +202,9 @@
   "/zh-Hans/assets/usd-jpy/": {
     "date": "2026-12-01",
     "sha256": "158b1391912d8cfbc3ee77904cde4bcc9e7f8cacadc383dafacd009ddf41d087"
+  },
+  "/zh-Hant/": {
+    "date": "2026-12-02",
+    "sha256": "a75112facb0c9d78a48b7e4e8c882a426c8b3d4871fae1c7987d29a9ee1c5ae5"
   }
 }

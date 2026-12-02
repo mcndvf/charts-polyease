@@ -18,7 +18,7 @@ def nav(s):return ' '.join(f'<a href="{url(l,s)}" hreflang="{l}" lang="{l}">{esc
 for l,d in data.items():
  for idx,s in enumerate(suffixes):
   title,desc=d['pages'][idx]; full=title+' | PolyEase Charts'
-  h=esc(full);de=esc(desc);u=url(l,s)
+  h=esc(full);de=esc(desc);u=url(l,s);social='social.png?v=multi-market-20261202' if idx==0 else 'social.png'
   ld=json.dumps({"@context":"https://schema.org","@type":"WebPage","name":full,"description":desc,"url":u,"inLanguage":l,"isPartOf":{"@type":"WebSite","name":"PolyEase Charts","url":origin+"/"}},ensure_ascii=False).replace('<','\\u003c')
   related=''.join(f'<li><a href="{url(l,other)}">{esc(d["pages"][j][0])}</a><p>{esc(d["pages"][j][1])}</p></li>' for j,other in enumerate(suffixes) if j!=idx)
   direction='rtl' if l=='ar' else 'ltr'
@@ -33,13 +33,13 @@ for l,d in data.items():
 <meta property="og:title" content="{h}">
 <meta property="og:description" content="{de}">
 <meta property="og:url" content="{u}">
-<meta property="og:image" content="{origin}/seo/social.png">
+<meta property="og:image" content="{origin}/seo/{social}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{h}">
 <meta name="twitter:description" content="{de}">
-<meta name="twitter:image" content="{origin}/seo/social.png">
+<meta name="twitter:image" content="{origin}/seo/{social}">
 {alternates(s)}
 <script type="application/ld+json">{ld}</script>
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/seo/guide.css"></head>

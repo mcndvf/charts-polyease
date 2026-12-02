@@ -15,7 +15,7 @@ test('SEO sitemap is unique and every URL has canonical metadata and social card
   assert.match(html,/<meta name="description" content="[^"]+"/)
   assert.match(html,/<meta name="robots" content="index,follow/)
   assert.match(html,/<meta name="twitter:card" content="summary_large_image"/)
-  assert.match(html,/<meta property="og:image" content="https:\/\/chats.polyease.app\/seo\/social.png"/)
+  assert.match(html,/<meta property="og:image" content="https:\/\/chats.polyease.app\/seo\/social.png(?:\?v=multi-market-20261202)?"/)
   for(const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs))JSON.parse(m[1])
  }
  const png=readFileSync(new URL('../public/seo/social.png',import.meta.url));assert.equal(png.readUInt32BE(16),1200);assert.equal(png.readUInt32BE(20),630)
@@ -112,4 +112,24 @@ test('lastmod is present only for explicitly reviewed matching content',async()=
   assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/)
   assert.ok(urls.includes(origin+path))
  }
+})
+
+test('product entry positioning matches all 17 locale titles, descriptions and social metadata',async()=>{
+ const copy=JSON.parse(readFileSync(new URL('../tools/reference/site-positioning.json',import.meta.url),'utf8'))
+ const {loadLocale,translate}=await import('../public/i18n/runtime.mjs')
+ const esc=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ assert.equal(Object.keys(copy).length,LOCALES.length)
+ const source=copy['zh-Hans'][0]+' | PolyEase Charts'
+ for(const l of LOCALES){
+  await loadLocale(l)
+  const title=copy[l][0]+' | PolyEase Charts',desc=copy[l][1]
+  assert.equal(translate(source,l),title,l)
+  for(const page of [l+'/index.html',...(l==='zh-Hans'?['index.html']:[])]){
+   const h=read(page)
+   assert.ok(h.includes('<title>'+esc(title)+'</title>'),page)
+   for(const key of ['og:title','twitter:title'])assert.ok(h.includes(key+'" content="'+esc(title)+'"'),page)
+   for(const key of ['description','og:description','twitter:description'])assert.ok(h.includes(key+'" content="'+esc(desc)+'"'),page)
+  }
+ }
+ assert.match(read('hyperliquid-charts/index.html'),/<title>Hyperliquid/)
 })

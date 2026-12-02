@@ -808,7 +808,7 @@ export default {
  "Google 登录暂未启用。":["Google sign-in is not enabled yet.","Google 登入暫未啟用。"],
  "Google 登录失败或已取消，请重试。":["Google sign-in failed or was cancelled. Please try again.","Google 登入失敗或已取消，請重試。"],
  "请选择登录方式。":["Choose a sign-in method.","請選擇登入方式。"],
- "Hyperliquid 实时行情与加密货币高级图表 | PolyEase Charts":["Hyperliquid Real-Time Crypto Charts & Technical Analysis | PolyEase Charts", "Hyperliquid 即時行情與加密貨幣進階圖表 | PolyEase Charts", "Hyperliquid 实时行情与加密货币高级图表 | PolyEase Charts"],
+ "免费专业图表与多市场交易分析平台 | PolyEase Charts":["Free Advanced Charts & Multi-Market Analysis | PolyEase Charts", "免費專業圖表與多市場交易分析平台 | PolyEase Charts", "免费专业图表与多市场交易分析平台 | PolyEase Charts"],
  "Crypto Order Flow &amp; Market Analysis | PolyEase Charts":["Crypto Order Flow & Market Analysis | PolyEase Charts", "加密貨幣訂單流與市場分析 | PolyEase Charts", "加密货币订单流与市场分析 | PolyEase Charts"],
  "ECB 欧元参考汇率与外汇数据 | PolyEase Charts":["ECB Euro Reference Exchange Rates & Forex Data | PolyEase Charts", "ECB 歐元參考匯率與外匯資料 | PolyEase Charts", "ECB 欧元参考汇率与外汇数据 | PolyEase Charts"],
  "Portfolio Backtesting &amp; Paper Trading | PolyEase Charts":["Portfolio Backtesting & Paper Trading | PolyEase Charts", "投資組合回測與模擬交易 | PolyEase Charts", "投资组合回测与模拟交易 | PolyEase Charts"],
