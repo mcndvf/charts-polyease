@@ -1,5 +1,9 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "持仓数量":["Position size", "持倉數量"],
+ "持仓成本":["Position cost", "持倉成本"],
+ "开仓均价":["Average entry price", "開倉均價"],
+
  "订单类型":["Order type", "訂單類型"],
  "市价单":["Market order", "市價單"],
  "限价":["Limit price", "限價"],

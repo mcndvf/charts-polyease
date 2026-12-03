@@ -99,10 +99,12 @@ export function summarizeAccounts(list){
 export function positionOverviewMetrics(p){
  const size=Number.isFinite(p.size)&&p.size!==0?Math.abs(p.size):null
  const value=Number.isFinite(p.positionValue)?Math.abs(p.positionValue):null
+ const entry=Number.isFinite(p.entryPx)&&p.entryPx>0?p.entryPx:null
+ const cost=size!==null&&entry!==null?fin(size*entry):null
  const mark=size&&value!==null&&value>0?fin(value/size):null
  const liq=Number.isFinite(p.liquidationPx)&&p.liquidationPx>0?p.liquidationPx:null
  const distance=mark&&liq!==null&&(p.side==='long'||p.side==='short')?fin((p.side==='long'?mark-liq:liq-mark)/mark*100):null
- return {size,value,mark,roe:Number.isFinite(p.roe)?fin(p.roe*100):null,margin:Number.isFinite(p.marginUsed)?p.marginUsed:null,
+ return {size,cost,entry,value,mark,roe:Number.isFinite(p.roe)?fin(p.roe*100):null,margin:Number.isFinite(p.marginUsed)?p.marginUsed:null,
   funding:Number.isFinite(p.fundingSinceOpen)?-p.fundingSinceOpen:null,liq,distance}
 }
 export function summarizePositionMetrics(list,complete){

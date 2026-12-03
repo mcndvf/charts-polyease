@@ -355,6 +355,24 @@ test('mode discovery is per account and REST and live spot snapshots update all 
  }finally{feed.close()}
 })
 
+test('position cost uses remaining signed Hyperliquid size and entry price, independent of mark and leverage',()=>{
+ const account={address:'0x'+'1'.repeat(40),name:null}
+ const {positions}=normalizePerpState(account,{assetPositions:[
+ {position:{coin:'xyz:XYZ100',szi:'-0.2098',entryPx:'27194.51',positionValue:'5662.29',marginUsed:'283.1146'}},
+ {position:{coin:'xyz:STRC',szi:'-11',entryPx:'96.98872',positionValue:'1045.39'}},
+ {position:{coin:'BTC',szi:'0.25',entryPx:'100000',positionValue:'26000'}},
+ {position:{coin:'ETH',szi:'1',entryPx:null,positionValue:'2000'}}
+ ]},'xyz')
+ const [xyz,strc,long,missing]=positions.map(positionOverviewMetrics)
+ assert.equal(xyz.size,0.2098);assert.equal(xyz.cost.toFixed(2),'5705.41');assert.equal(xyz.entry,27194.51)
+ assert.equal(strc.size,11);assert.equal(strc.cost.toFixed(2),'1066.88')
+ assert.equal(long.cost,25000);assert.equal(long.value,26000)
+ assert.equal(missing.cost,null);assert.equal(missing.entry,null)
+ for(const entryPx of [0,-1,NaN,Infinity])assert.equal(positionOverviewMetrics({...positions[0],entryPx}).cost,null)
+ assert.equal(positionOverviewMetrics({...positions[0],size:0}).cost,null)
+ assert.equal(positionOverviewMetrics({...positions[0],positionValue:null}).cost,xyz.cost)
+})
+
 test('position overview uses exchange mark and funding sign, and preserves missing data',()=>{
  const long={size:0.109,side:'long',positionValue:90.08,roe:1.017,marginUsed:9.01,fundingSinceOpen:-0.42,liquidationPx:null}
  const short={size:-6.4,side:'short',positionValue:337.216,roe:0.172,marginUsed:504.34,fundingSinceOpen:-0.05,liquidationPx:125.23}

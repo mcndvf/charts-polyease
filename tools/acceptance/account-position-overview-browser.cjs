@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    let spotSocket
    page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000)
    await page.exposeFunction('signFixture',message=>signer.signMessage({message}))
-   await page.addInitScript(({master})=>{window.SharedWorker=undefined;window.ethereum={request:async({method,params})=>method==='personal_sign'?window.signFixture(params[0]):['eth_accounts','eth_requestAccounts'].includes(method)?[master]:Promise.reject(Error(method))}},{master})
+   await page.addInitScript(({master})=>{window.SharedWorker=undefined;window.ethereum={request:async({method,params})=>method==='personal_sign'?window.signFixture(params[0]):['eth_accounts','eth_requestAccounts'].includes(method)?[master]:Promise.reject(Error(method))};window.addEventListener('eip6963:requestProvider',()=>window.dispatchEvent(new CustomEvent('eip6963:announceProvider',{detail:{info:{uuid:'fixture',name:'Fixture Wallet',rdns:'test.fixture'},provider:window.ethereum}})))},{master})
    const spot=(total='1751.56807184',hold='510.632089',available='1247.03736984')=>({balances:[{coin:'USDC',token:0,total,hold}],tokenToAvailableAfterMaintenance:[[0,available]]})
    await page.route(/^https:\/\/api(?:-ui)?\.hyperliquid\.xyz\/info$/,async r=>{
     const q=r.request().postDataJSON()
@@ -31,25 +31,32 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
     return r.fulfill({json:[]})
    })
    await page.routeWebSocket(/^wss:\/\/api(?:-ui)?\.hyperliquid\.xyz\/ws$/,ws=>ws.onMessage(raw=>{try{const q=JSON.parse(raw);if(q.method==='subscribe'&&q.subscription.type==='spotState'&&q.subscription.user===sub)spotSocket=ws}catch{}}))
+   await page.route(origin+'/',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('src="/app.js?v=workspace-source"','src="/workspace.bundle.js"')})})
    await page.goto(origin)
+   await page.waitForFunction(()=>typeof document.querySelector('#connect')?.onclick==='function')
    const tap=loc=>loc[mobile?'tap':'click']()
    await tap(page.locator('#connect'));await tap(page.locator('#connection-wallet-0'))
    await tap(page.locator(await page.locator('#mobile-hub').isVisible()?'#mobile-hub':'#account-hub-open'))
    await tap(page.locator('#account-hub [data-tab=overview]'))
-   await page.waitForFunction(()=>[...document.querySelectorAll('.hub-account')].some(e=>e.textContent.includes('Unified account')&&e.textContent.includes('1,247.03736984')))
+   await page.waitForFunction(()=>[...document.querySelectorAll('.hub-account')].some(e=>e.textContent.includes('Unified account')&&e.textContent.includes('$1,247.04'))).catch(async e=>{console.log('fixture diagnostic',await page.locator('#account-hub').innerText(),await page.locator('#connect').getAttribute('title'),errors);throw e})
    const card=page.locator('.hub-account').filter({hasText:'Unified account'})
-   const summary=page.locator('.hub-summary')
-   assert.match(await card.innerText(),/USDC total balance 1,751.56807184/)
-   assert.match(await card.innerText(),/USDC available balance 1,247.03736984/)
-   assert.match(await card.innerText(),/USDC held balance 510.632089/)
+   const summary=page.locator('.hub-main-summary')
+   assert.match(await card.innerText(),/USDC total balance[\s$]+1,751\.57/)
+   assert.match(await card.innerText(),/USDC available balance[\s$]+1,247\.04/)
+   assert.match(await card.innerText(),/USDC held balance[\s$]+510\.63/)
    assert.doesNotMatch(await card.innerText(),/Main-market perpetual equity|Margin used|Withdrawable/)
-   assert.match(await summary.innerText(),/Separate accounts: main-market perpetual equity 119.8/)
-   assert.match(await summary.innerText(),/USDC total balance 1,751.56807184/)
+   assert.match(await page.locator('.hub-overview-summary').first().innerText(),/Separate accounts: main-market perpetual equity 119.8/)
+   assert.match(await summary.innerText(),/USDC total balance[\s$]+1,751\.57/)
    await page.waitForFunction(()=>document.querySelectorAll('.hub-position-row').length===4)
    const row=coin=>page.locator('.hub-position-row').filter({has:page.locator('.hub-position-market button').filter({hasText:coin})})
    const soxs=row('xyz:SOXS'),skhx=row('xyz:SKHX'),init=row('INIT'),eth=row('ETH')
    const val=(r,key)=>r.locator('[data-field="'+key+'"] .hub-position-number').innerText()
    assert.match(await soxs.innerText(),/Short · 1x/)
+   assert.equal(await val(soxs,'size'),'6.4 SOXS')
+   assert.equal(await val(soxs,'cost'),'407.14 USDC')
+   assert.equal(await val(soxs,'entry'),'63.615')
+   assert.equal(await val(skhx,'size'),'0.109 SKHX')
+   assert.equal(await val(skhx,'cost'),'81.77 USDC')
    assert.equal(await val(soxs,'value'),'337.216 USDC')
    assert.equal(await val(soxs,'mark'),'52.69')
    assert.match(await soxs.locator('[data-field=pnl]').innerText(),/17.2%/)
@@ -63,8 +70,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.equal(await val(soxs,'liq'),'125.23')
    assert.ok(await soxs.locator('[data-field=funding] .pos').isVisible())
    assert.ok(await init.locator('[data-field=funding] .neg').isVisible())
-   assert.match(await page.locator('.hub-overview-summary').innerText(),/Open-position funding –/)
-   assert.match(await page.locator('.hub-overview-summary').innerText(),/Total position margin/)
+   assert.match(await page.locator('.hub-overview-summary').last().innerText(),/Open-position funding –/)
+   assert.match(await page.locator('.hub-overview-summary').last().innerText(),/Total position margin/)
    assert.ok(await soxs.getByRole('button',{name:'Close',exact:true}).isVisible())
    assert.ok(await soxs.getByRole('button',{name:'TP/SL',exact:true}).isVisible())
    assert.ok(await soxs.locator('.hub-protection').isVisible())
@@ -73,21 +80,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const cells=await page.evaluate(()=>{
     const row=document.querySelector('.hub-position-row[data-coin="xyz:SOXS"]');
     const rect=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,display:getComputedStyle(e).display}}
-    return {fields:[...row.querySelectorAll('td[data-field]')].map(rect),headers:[...row.closest('table').querySelectorAll('th')].slice(1,7).map(rect),row:rect(row)}
+    return {fields:[...row.querySelectorAll('td[data-field]')].map(rect),headers:[...row.closest('table').querySelectorAll('th')].slice(1,10).map(rect),row:rect(row)}
    })
    if(mobile){
-    for(let i=0;i<6;i++){const f=cells.fields[i];assert.equal(f.display,'block');assert.ok(f.w>0&&f.h>0);if(i%3)assert.ok(f.x>cells.fields[i-1].x&&Math.abs(f.y-cells.fields[i-1].y)<1)}
+    for(let i=0;i<9;i++){const f=cells.fields[i];assert.equal(f.display,'block');assert.ok(f.w>0&&f.h>0);if(i%3)assert.ok(f.x>cells.fields[i-1].x&&Math.abs(f.y-cells.fields[i-1].y)<1)}
     assert.ok(cells.fields[3].y>cells.fields[0].y)
    }else{
-    for(let i=0;i<6;i++){const f=cells.fields[i],h=cells.headers[i];assert.equal(f.display,'table-cell');assert.ok(Math.abs(f.x-h.x)<1&&Math.abs(f.w-h.w)<1&&Math.abs(f.y-cells.row.y)<1,JSON.stringify({i,f,h,row:cells.row}));if(i)assert.ok(f.x>cells.fields[i-1].x)}
+    for(let i=0;i<9;i++){const f=cells.fields[i],h=cells.headers[i];assert.equal(f.display,'table-cell');assert.ok(Math.abs(f.x-h.x)<1&&Math.abs(f.w-h.w)<1&&Math.abs(f.y-cells.row.y)<1,JSON.stringify({i,f,h,row:cells.row}));if(i)assert.ok(f.x>cells.fields[i-1].x)}
    }
    const geom=await card.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert.ok(geom.scroll<=geom.client+1,JSON.stringify(geom))
    await page.screenshot({path:'/tmp/chats-position-overview-'+(mobile?'mobile':'desktop')+'-'+width+'.png'})
    assert.ok(spotSocket)
    spotSocket.send(JSON.stringify({channel:'spotState',data:{user:sub,spotState:spot('1751.65636184','510.640918','1247.12124484')}}))
-   await page.waitForFunction(()=>document.querySelector('.hub-summary')?.textContent.includes('1,247.12124484'))
-   assert.match(await card.innerText(),/1,751.65636184/)
-   assert.match(await card.innerText(),/510.640918/)
+   await page.waitForFunction(()=>document.querySelector('.hub-main-summary')?.textContent.includes('$1,247.12'))
+   assert.match(await card.innerText(),/1,751\.66/)
+   assert.match(await card.innerText(),/510\.64/)
    assert.match(await card.locator('.hub-balance-time').innerText(),/Balance updated at/)
    assert.deepEqual(errors,[])
    console.log('PASS',width,height,mobile?'mobile':'desktop','position funding, mark, ROE, margin, liquidation, responsive layout, balances and live spot update')
