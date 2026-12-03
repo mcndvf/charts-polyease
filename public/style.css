@@ -864,7 +864,15 @@ body.mobile-workspace #ios-install-dialog{width:100%;max-width:100%;max-height:9
 @media(max-height:500px) and (pointer:coarse){body.mobile-workspace #ios-install-dialog{max-height:96dvh}}
 
 /* Pine beginner editor and readable reports; runtime settings remain unchanged. */
-dialog.pine-editor-dialog{width:min(680px,96vw)}
+dialog#dialog.pine-editor-dialog{width:min(680px,96vw);max-height:92dvh;overflow:hidden}
+dialog#dialog.pine-editor-dialog>form{display:flex;flex-direction:column;min-height:0;max-height:calc(92dvh - 42px)}
+dialog#dialog.pine-editor-dialog #dialogBody{flex:1;min-height:0;max-height:none;overflow-y:scroll;scrollbar-gutter:stable;overscroll-behavior:contain;padding-right:6px}
+.pine-editor-dialog .modal-head,.pine-editor-dialog .dialogActions{flex:none}
+.pine-editor-dialog .pine-code-jump{width:100%;text-align:left;color:var(--blue);min-height:36px}
+body.mobile-workspace dialog#dialog.pine-editor-dialog{max-height:100dvh}
+body.mobile-workspace dialog#dialog.pine-editor-dialog>form{max-height:none}
+.chart-layer[data-kind=pine] span.chart-layer-title{padding:2px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 #dialogBody .pine-beginner{min-width:0;overflow-wrap:anywhere}
 .pine-beginner h3{font-size:15px;margin:16px 0 8px}
 .pine-beginner .pine-help{color:var(--muted);font-size:12px;line-height:1.55;margin:6px 0 10px}
