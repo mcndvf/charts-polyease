@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as v from 'valibot'
 import {OrderRequest,ModifyRequest} from '@nktkas/hyperliquid/api/exchange'
-import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,verifiedLimitOrder,amendableLimitOrder,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
+import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,verifiedLimitOrder,amendableLimitOrder,snapChartLimitPrice,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
 const sig={r:'0x'+'1'.repeat(64),s:'0x'+'2'.repeat(64),v:27}
 const req=a=>({action:a.action,nonce:Date.now(),signature:sig,...(a.vaultAddress?{vaultAddress:a.vaultAddress}:{})})
 const btc={index:0,szDecimals:5}
@@ -274,4 +274,19 @@ test('quick limit mode uses limit price for quantity and capacity without mutati
  assert.ok(limit.max[0]<cap.max[0])
  assert.equal(cap.mark,100)
  assert.equal(orderModeCapacity(cap,'limit','99.123456'),null)
+})
+
+
+test('chart drag snaps approximate price to exact exchange precision, including small prices',()=>{
+ assert.equal(snapChartLimitPrice(60000.348,5),60000)
+ assert.equal(snapChartLimitPrice(99.123456,2),99.123)
+ assert.equal(snapChartLimitPrice(.00123456,0),.001235)
+ assert.equal(snapChartLimitPrice(.000123456,0),.000123)
+ assert.throws(()=>snapChartLimitPrice(0,5),/invalid_price/)
+ assert.throws(()=>snapChartLimitPrice(.000001,5),/invalid_price/)
+ const order={account:long.account,name:null,coin:'BTC',dex:'',oid:42,side:'B',price:60000,size:.01,orderType:'Limit',trigger:false,positionTpsl:false,reduceOnly:false,tif:'Gtc'}
+ const intent=planModify({order,asset:btc,price:snapChartLimitPrice(59500.48,5),size:order.size})
+ assert.equal(intent.action.order.s,'0.01')
+ assert.equal(intent.action.order.p,'59500')
+ v.parse(ModifyRequest,req(intent))
 })

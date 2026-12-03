@@ -35,7 +35,7 @@ import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
-import {builderConfig,isPerpTradeCoin,estimatePositionPnl} from './hl-exchange.mjs'
+import {builderConfig,isPerpTradeCoin,estimatePositionPnl,amendableLimitOrder} from './hl-exchange.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
@@ -337,7 +337,7 @@ function restoreAccountScope(owner,identity){
 let accountPaintFrame=0,paintedAccountMaster=null,accountStartedAt=0,accountCapacityTimer=null
 function paintAccountState(){
  accountPaintFrame=0;paintedAccountMaster=accountFeed.master
- for(const [i,m] of charts.entries()){if(!m.mobilePreview?.hidden)updateMobilePreview(i);if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove()}scheduleWalletMarkers(m)}
+ for(const [i,m] of charts.entries()){if(!m.mobilePreview?.hidden)updateMobilePreview(i);if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove();m.limitOrderLayer?.remove();m.limitOrderDrag=null}scheduleWalletMarkers(m)}
  renderPositionWatch();quickTrade?.refresh();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()
 }
 const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,startDelay:1000,deferHistory:()=>{const s=accountFeed.status();return s.discoveryPending||s.positionReady<s.accounts||accountFeed.accounts().some(a=>!a.ordersAt&&!a.ordersError)},onChange:()=>{
@@ -361,8 +361,8 @@ function openWalletFillDetails(m,group){
  fillDialogOwner=m;showDialog(uiText('钱包成交')+' · '+state.panes[charts.indexOf(m)].coin,wrap,()=>{});$('confirm').textContent=uiText('关闭弹窗')
 }
 function scheduleWalletMarkers(m){
- if(!m||m.chart.observed||!walletFillFeed.active||m.walletFrame||mobileWorkspace()&&(m.el.hidden||!m.mobilePreview?.hidden))return
- m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;if(mobileWorkspace()&&(m.el.hidden||!m.mobilePreview?.hidden))return;paintPositionStrip(m);paintPositionBadge(m);paintPositionProtection(m);paintWalletMarkers(m)})
+ if(!m||m.chart.observed||(!walletFillFeed.active&&!accountFeed.active)||m.walletFrame||mobileWorkspace()&&(m.el.hidden||!m.mobilePreview?.hidden))return
+ m.walletFrame=requestAnimationFrame(()=>{m.walletFrame=null;if(mobileWorkspace()&&(m.el.hidden||!m.mobilePreview?.hidden))return;paintPositionStrip(m);paintPositionBadge(m);paintPositionProtection(m);paintChartLimitOrders(m);paintWalletMarkers(m)})
 }
 const positionAmount=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8})
 const positionMoney=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -599,6 +599,105 @@ function bindProtectionPointer(m,el){
   target.addEventListener('lostpointercapture',e=>finish(e,true))
  }
  label.setAttribute('role','button');label.tabIndex=0;label.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}})
+}
+// Resting limit orders are exchange records, not saved chart drawings.
+function chartOrderKey(o){return JSON.stringify([o.account,o.dex,o.coin,o.oid])}
+function chartOrderText(o,px,off='',status='ready'){
+ return off+uiText(o.side==='B'?'买':'卖')+' · '+uiText('限价单')+' '+String(px)+' · '+String(o.size)+(status==='ready'?'':' · '+uiText('待确认'))
+}
+function paintChartLimitOrders(m){
+ const i=charts.indexOf(m),pane=state.panes[i],hide=()=>{m.limitOrderDrag=null;m.limitOrderLayer?.remove()}
+ if(!pane||!accountFeed.active||m.chart.observed||!isPerpTradeCoin(pane.coin))return hide()
+ const accounts=accountFeed.accounts(),orders=accounts.flatMap(a=>a.orders.filter(o=>o.coin===pane.coin&&amendableLimitOrder(o)).map(o=>({o,status:!a.provisional&&a.ordersAt&&!a.ordersError&&!a.ordersIncomplete?.includes(o.dex)?'ready':'pending'})))
+ const plot=m.chart.getDom('candle_pane','main')
+ if(!orders.length||!plot)return hide()
+ const bounds=plot.getBoundingClientRect(),outer=m.canvas.getBoundingClientRect()
+ if(!bounds.width||!bounds.height)return hide()
+ let layer=m.limitOrderLayer
+ if(!layer){layer=document.createElement('div');layer.className='chart-limit-order-layer';layer.setAttribute('aria-label',uiText('当前挂单'));m.limitOrderLayer=layer}
+ if(!layer.isConnected)m.canvas.append(layer)
+ Object.assign(layer.style,{left:bounds.left-outer.left+'px',top:bounds.top-outer.top+'px',width:bounds.width+'px',height:bounds.height+'px'})
+ // A refreshed account or partial fill must invalidate a drag snapshot.
+ if(m.limitOrderDrag){
+  const d=m.limitOrderDrag,live=orders.find(x=>chartOrderKey(x.o)===chartOrderKey(d.order))
+  if(live&&live.status==='ready'&&live.o.price===d.order.price&&live.o.size===d.order.size&&live.o.reduceOnly===d.order.reduceOnly&&d.owner===sessionAddress&&!previewAddr)return
+  m.limitOrderDrag=null
+ }
+ const colors=palette(pane.chart),old=new Map([...layer.children].map(e=>[e.dataset.key,e])),next=[]
+ const rows=orders.map(x=>({...x,y:m.chart.convertToPixel({value:x.o.price},{paneId:'candle_pane'})?.y})).filter(x=>Number.isFinite(x.y)).sort((a,b)=>a.y-b.y)
+ const h=mobileWorkspace()?44:25,maxY=Math.max(0,bounds.height-h)
+ const tops=rows.map(x=>Math.max(0,Math.min(maxY,x.y-h/2)))
+ for(let j=1;j<tops.length;j++)tops[j]=Math.max(tops[j],tops[j-1]+h)
+ if(tops.length&&tops.at(-1)>maxY){tops[tops.length-1]=maxY;for(let j=tops.length-2;j>=0;j--)tops[j]=Math.max(0,Math.min(tops[j],tops[j+1]-h))}
+ for(const [j,{o,status,y}] of rows.entries()){
+  const key=chartOrderKey(o),el=old.get(key)??document.createElement('div')
+  if(!old.has(key)){
+   el.className='chart-limit-order';el.dataset.key=key
+   const line=document.createElement('div'),tag=document.createElement('div'),label=document.createElement('button'),cancel=document.createElement('button')
+   line.className='chart-limit-order-line';tag.className='chart-limit-order-tag';label.type=cancel.type='button';label.className='chart-limit-order-label';cancel.className='chart-limit-order-cancel';cancel.textContent='×';tag.append(label,cancel);el.append(line,tag);bindChartOrderPointer(m,el)
+  }
+  const [line,tag]=el.children,[label,cancel]=tag.children,off=y<0||y>bounds.height
+  el.order=o;el.dataset.status=status
+  const editable=status==='ready'&&!previewAddr&&!!sessionAddress&&accountFeed.master===sessionAddress.toLowerCase()
+  el.dataset.editable=String(editable);label.disabled=cancel.disabled=!editable
+  cancel.hidden=!editable;cancel.title=uiText('撤单');cancel.setAttribute('aria-label',uiText('撤单')+' · '+o.coin+' #'+o.oid)
+  el.style.setProperty('--order-color',o.side==='B'?colors.up:colors.down)
+  line.hidden=off;line.style.top=y+'px';tag.style.top=tops[j]+'px'
+  const badge=m.positionBadge?.isConnected?m.positionBadge.getBoundingClientRect():null
+  const blocked=badge&&badge.width>0&&bounds.top+tops[j]<badge.bottom&&bounds.top+tops[j]+h>badge.top
+  tag.style.right=blocked&&badge.left-bounds.left>80?Math.max(5,bounds.right-badge.left+4)+'px':'5px'
+  tag.style.maxWidth=blocked&&badge.left-bounds.left>80?Math.max(70,badge.left-bounds.left-10)+'px':'calc(100% - 10px)'
+  const text=chartOrderText(o,o.price,off?(y<0?'↑ ':'↓ '):'',status),who=walletFillAccount(o)
+  const ownerLabel=o.name===null?uiText('主账户'):o.name||o.account.slice(-4)
+  setText(label,text+(accounts.length>1?' · '+ownerLabel:''))
+  label.title=text+' · '+who+' · #'+o.oid;label.setAttribute('aria-label',uiText('编辑')+' · '+label.title)
+  next.push(el)
+ }
+ if(next.length!==layer.children.length||next.some((e,j)=>e!==layer.children[j]))layer.replaceChildren(...next)
+}
+function bindChartOrderPointer(m,el){
+ const [line,tag]=el.children,[label,cancel]=tag.children
+ const enabled=()=>el.dataset.editable==='true'&&!previewAddr&&!!sessionAddress&&accountFeed.master===sessionAddress.toLowerCase()&&!accountHub.busy
+ function action(kind,order,draft=null,owner=sessionAddress){
+  const i=charts.indexOf(m)
+  if(!enabled()||owner!==sessionAddress||i<0||state.panes[i]?.coin!==order.coin)return
+  const a=accountFeed.accounts().find(x=>x.address===order.account)
+  const live=a?.orders.find(x=>chartOrderKey(x)===chartOrderKey(order))
+  if(!live||a.provisional||!a.ordersAt||a.ordersError||a.ordersIncomplete?.includes(order.dex)||live.price!==order.price||live.size!==order.size||live.reduceOnly!==order.reduceOnly)return
+  selectPane(i)
+  void accountHub.prepare(kind,live,{quick:true,limitDraft:draft})
+ }
+ for(const target of [line,label]){
+  target.addEventListener('pointerdown',e=>{
+   if(!enabled()||e.button!==0||!e.isPrimary||m.limitOrderDrag)return
+   e.preventDefault();e.stopPropagation();target.setPointerCapture(e.pointerId)
+   const rect=m.limitOrderLayer.getBoundingClientRect(),lineY=parseFloat(line.style.top)
+   const offset=Number.isFinite(lineY)&&lineY>=0&&lineY<=rect.height?e.clientY-rect.top-lineY:0
+   m.limitOrderDrag={target,id:e.pointerId,start:e.clientY,offset,order:{...el.order},owner:sessionAddress,moved:false,price:null}
+  })
+  target.addEventListener('pointermove',e=>{
+   const d=m.limitOrderDrag;if(d?.target!==target||d.id!==e.pointerId)return
+   e.preventDefault();e.stopPropagation()
+   if(!d.moved&&Math.abs(e.clientY-d.start)<5)return
+   d.moved=true
+   const rect=m.limitOrderLayer.getBoundingClientRect(),y=Math.max(0,Math.min(rect.height,e.clientY-rect.top-d.offset))
+   const px=m.chart.convertFromPixel([{x:0,y}],{paneId:'candle_pane'})?.[0]?.value
+   if(!(Number.isFinite(px)&&px>0)){d.price=null;return}
+   d.price=px;line.hidden=false;line.style.top=y+'px';tag.style.top=Math.max(0,Math.min(rect.height-tag.offsetHeight,y-tag.offsetHeight/2))+'px'
+   setText(label,chartOrderText(d.order,Number(px.toPrecision(8))))
+  })
+  const finish=(e,canceled=false)=>{
+   const d=m.limitOrderDrag;if(d?.target!==target||d.id!==e.pointerId)return
+   e.stopPropagation();m.limitOrderDrag=null;paintChartLimitOrders(m)
+   if(!canceled&&(!d.moved||d.price!==null))action('modify',d.order,d.moved?d.price:null,d.owner)
+  }
+  target.addEventListener('pointerup',e=>finish(e))
+  target.addEventListener('pointercancel',e=>finish(e,true))
+  target.addEventListener('lostpointercapture',e=>finish(e,true))
+  target.addEventListener('click',e=>{e.stopPropagation();if(e.detail===0&&target===label&&enabled())action('modify',el.order)})
+ }
+ cancel.addEventListener('pointerdown',e=>e.stopPropagation())
+ cancel.addEventListener('click',e=>{e.stopPropagation();if(enabled())action('cancel',el.order)})
 }
 // Keep empty space right of the last candle so the tag never covers it; restore when the position closes.
 function reservePositionOffset(m,width){

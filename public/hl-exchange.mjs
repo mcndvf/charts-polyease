@@ -30,6 +30,13 @@ export function exactLimitPrice(px,szDecimals){
  if(value.includes('.')&&value.replace('.','').replace(/^0+/,'').length>5)throw Error('invalid_price')
  return value
 }
+// A chart gesture supplies an approximate price, not a typed limit. Snap it
+// to exchange precision before showing the exact price in confirmation.
+export function snapChartLimitPrice(px,szDecimals){
+ if(!fin(px)||px<=0||!Number.isInteger(szDecimals)||szDecimals<0||szDecimals>6)throw Error('invalid_price')
+ const places=Math.max(0,Math.min(6-szDecimals,4-Math.floor(Math.log10(px))))
+ return Number(exactLimitPrice(Number(px.toFixed(places)),szDecimals))
+}
 export function formatSize(sz,szDecimals){
  if(!fin(sz)||sz<=0||!Number.isInteger(szDecimals)||szDecimals<0||szDecimals>8)throw Error('invalid_size')
  const f=10**szDecimals,v=Math.floor(sz*f+1e-9)/f

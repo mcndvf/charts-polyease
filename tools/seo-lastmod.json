@@ -1,11 +1,11 @@
 {
   "/": {
     "date": "2026-12-02",
-    "sha256": "b11466ad50a326285dd178eed65cacbc364763aaf477aeca5d8eff20ce964aba"
+    "sha256": "a450ca6de48f44edc15da841335ed3b3a03930e748d0ba3f6fb4b32bb2ae7a60"
   },
   "/ai/": {
     "date": "2026-12-02",
-    "sha256": "8af58e576557243a614805ea92c891500f2af73f2e9338972a5c6f28d12c3ae6"
+    "sha256": "1a7071205983ad33f06a852a9d05010684a57d078a4fa151b8fb84007070a76b"
   },
   "/ar/": {
     "date": "2026-12-02",
@@ -33,7 +33,7 @@
   },
   "/data/": {
     "date": "2026-12-02",
-    "sha256": "4e2951b0ff45aba428e470e417f2dea7b6d46816a98b7927d84d7bda2d088aba"
+    "sha256": "1a0b7f9b3b8b0e611103c5f180c4915879a4b38d28f6101ce27158d935def32e"
   },
   "/de/": {
     "date": "2026-12-02",
@@ -173,7 +173,7 @@
   },
   "/fundamentals/": {
     "date": "2026-12-02",
-    "sha256": "302d56765e9077be03c26278b82001179016964082126f0f403c01d3d359f321"
+    "sha256": "ff8941ddaea16ae3e84c8fa90e84379adcd7a19fac21d93afb1074e7606bb176"
   },
   "/hi/": {
     "date": "2026-12-02",
@@ -261,11 +261,11 @@
   },
   "/macro/": {
     "date": "2026-12-02",
-    "sha256": "649210fc7d1ca59935d4624295ee9fb09b2b26ecfafe4d36d49977e6597087cc"
+    "sha256": "bcc16453a7eaf2c133e8d825fbc1bab8d69165dc0bf3d84b5cc10959de76a964"
   },
   "/markets/": {
     "date": "2026-12-02",
-    "sha256": "0a6cb66f269ff42ad8c8904187152eb68e458c40091fbc0f1fc342e7eae637e4"
+    "sha256": "dec1210c09358868d454bc42f023e9da7d464e30452209808b1ae5aa73f2d01a"
   },
   "/mcp-guide/": {
     "date": "2026-12-01",
@@ -313,7 +313,7 @@
   },
   "/reference-history/": {
     "date": "2026-12-02",
-    "sha256": "1a881e07e2a8afb23f32e19e7589c18a6c3d887405fc63864604d7f435d1d788"
+    "sha256": "62bcd82102abeb5e0d1546a2c7c0c5a16e3c13c10dcad7b31c46e709a4064051"
   },
   "/ru/": {
     "date": "2026-12-02",

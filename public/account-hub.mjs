@@ -2,7 +2,7 @@ import {displayFills,fillNet,fillMarket,fillDirection,fillsCsv} from './fill-dis
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes,isSpotCoin} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
 import {isAddress,normalizeAddress,accountBalance,accountDisplaySnapshot,accountDisplayMoney,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus,positionOverviewMetrics,summarizePositionMetrics} from './hl-account.mjs'
-import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,amendableLimitOrder,verifiedLimitOrder,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,exactLimitPrice,formatPrice,limitOpenMax,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
+import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,amendableLimitOrder,verifiedLimitOrder,snapChartLimitPrice,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,exactLimitPrice,formatPrice,limitOpenMax,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 import {setActionIcon} from './ui-action-icons.mjs'
 import {createCapacityReads,CAPACITY_REFRESH_MS,capacityRetryDelay} from './hl-capacity-reads.mjs'
@@ -520,7 +520,7 @@ export function mountAccountHub(deps){
    deps.quickUpdate?.()
   }
  }
- async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null}={}){
+ async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null,limitDraft=null}={}){
   if(executing||deps.tradeAllowed?.()===false)return false
   executing=true;capacityReads.clear()
   try{
@@ -549,7 +549,7 @@ export function mountAccountHub(deps){
    intent.capacity={requested,side:subject.side,slippage:subject.slippage,max:(subject.orderMode==='limit'?limitOpenMax(cap,subject.limitPrice):cap.max)[subject.side==='long'?0:1],leverage:cap.leverage,mode:cap.leverageType}
    }else if(kind==='modify'){
     const current=await readModifyOrder(subject)
-    intent=await askModify(current,asset)
+    intent=limitDraft===null?await askModify(current,asset):planModify({order:current,asset,price:snapChartLimitPrice(limitDraft,asset.szDecimals),size:current.size})
     oneClick=false
    }else{
     const dex=perpDexOf(subject.coin),mark=kind==='cancel'?null:Number((await api({type:'allMids',...(dex?{dex}:{})},true,true))?.[subject.coin])

@@ -2297,17 +2297,27 @@ body.mobile-workspace .share-actions :is(a,button){border-radius:8px;font-size:1
 .quick-use-price,.hub-limit-input button{flex:none;white-space:nowrap;font-size:11px;padding:4px 6px}
 .hub-order-modes{margin:4px 0 8px;max-width:420px}
 .hub-order-modes button{font-size:13px;min-height:36px}
-#charts[data-count="1"] .quick-order-modes{order:-3;flex:0 1 175px}
-#charts[data-count="1"] .quick-limit-row{order:-2;flex:1 1 230px}
-body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-order-modes,
-body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-limit-row{grid-column:1/-1}
+/* Compact shared row: tabs and price are adjacent, not separate full-width rows. */
+.quick-order-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;min-width:0}
+.quick-order-bar .quick-order-modes{flex:0 0 auto;max-width:100%;gap:2px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.quick-order-bar .quick-order-modes button{flex:0 1 auto;white-space:nowrap;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--muted);font-weight:500}
+.quick-order-bar .quick-order-modes button[aria-pressed=true]{color:var(--ux-accent,var(--blue));background:var(--ux-active,var(--panel));border-color:color-mix(in srgb,var(--ux-accent,var(--blue)) 55%,transparent);font-weight:600}
+.quick-order-bar .quick-limit-row{flex:0 1 auto;max-width:100%;gap:5px}
+.quick-order-bar .quick-limit-price{flex:0 1 108px;min-width:58px;max-width:108px;width:108px!important;text-align:start}
+body:not(.mobile-workspace) .quick-order-bar :is(button,input){height:30px;min-height:30px;padding:3px 7px;font-size:11px}
+body:not(.mobile-workspace) .quick-order-bar .quick-order-modes button{height:24px;min-height:24px;padding:2px 7px}
+.quick-order-bar .quick-limit-tif{font-size:10px;white-space:nowrap}
+#charts[data-count="1"] .quick-order-bar{order:-3;flex:0 1 auto;max-width:100%}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-order-bar{grid-column:1/-1}
 @container (max-width:470px){
- body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-order-modes,
- body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-limit-row{display:none}
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-order-bar{display:none}
 }
 body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-mobile-entry{order:-5}
-body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-order-modes{order:-4;flex:1 0 100%}
-body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-limit-row{order:-3;flex:1 0 100%}
+body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-order-bar{order:-4;flex:1 0 100%;gap:5px 6px}
+body.mobile-workspace .quick-order-bar .quick-order-modes{flex:0 0 auto}
+body.mobile-workspace .quick-order-bar .quick-limit-row{flex:0 1 auto;max-width:100%;gap:4px}
+body.mobile-workspace .quick-order-bar .quick-limit-price{flex:0 1 88px;width:88px!important;min-width:54px;max-width:108px;min-height:44px}
+body.mobile-workspace .quick-order-bar .quick-use-price{min-height:44px;max-width:100%;padding-inline:6px}
 body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-trade-sub{order:-2;flex:1 0 100%}
 body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-trade-line{order:-1;flex:1 0 100%}
 body.mobile-workspace .quick-order-modes button,body.mobile-workspace .hub-order-modes button,body.mobile-workspace .quick-limit-price,body.mobile-workspace .hub-limit-input input,body.mobile-workspace .hub-limit-input button{min-height:44px;font-size:14px}
@@ -2315,3 +2325,25 @@ body.mobile-workspace .quick-order-modes button,body.mobile-workspace .hub-order
 .hub-order-item>.hub-order-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;flex:none}
 .hub-order-actions button{white-space:nowrap;min-height:32px}
 body.mobile-workspace .hub-order-actions button{min-height:44px}
+
+/* Exchange resting order overlays: exact line, separate controls, no chart-wide hitbox. */
+.chart-limit-order-layer{position:absolute;z-index:5;pointer-events:none;overflow:hidden}
+.chart-limit-order{position:absolute;inset:0;pointer-events:none}
+.chart-limit-order-line{position:absolute;width:100%;height:0;border-top:1px dashed var(--order-color)}
+.chart-limit-order-line[hidden]{display:none!important}
+.chart-limit-order-tag{position:absolute;right:5px;max-width:calc(100% - 10px);display:flex;align-items:center;height:25px;overflow:hidden;border:1px solid var(--order-color);border-radius:4px;background:var(--panel);color:var(--order-color);font-variant-numeric:tabular-nums}
+.chart-limit-order-tag button{border:0;border-radius:0;color:inherit;background:transparent;margin:0;min-width:0;min-height:0;height:100%;padding:0 5px;font-size:11px}
+.chart-limit-order-label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:ns-resize;touch-action:none;user-select:none}
+.chart-limit-order-cancel{flex:none;min-width:25px!important;border-inline-start:1px solid var(--order-color)!important;font-size:18px!important;cursor:pointer;touch-action:manipulation}
+.chart-limit-order-cancel[hidden]{display:none!important}
+.chart-limit-order[data-editable=true] .chart-limit-order-tag button{pointer-events:auto}
+.chart-limit-order[data-editable=true] .chart-limit-order-line{pointer-events:auto;height:9px;border:0;transform:translateY(-4px);cursor:ns-resize;touch-action:none}
+.chart-limit-order[data-editable=true] .chart-limit-order-line::before{content:"";position:absolute;inset:4px 0 auto;border-top:1px dashed var(--order-color)}
+.chart-limit-order[data-status=pending] .chart-limit-order-tag{opacity:.7}
+body.mobile-workspace .chart-limit-order-tag{height:44px;max-width:calc(100% - 10px)}
+body.mobile-workspace .chart-limit-order-tag button{font-size:12px;min-height:44px}
+body.mobile-workspace .chart-limit-order-cancel{min-width:44px!important}
+
+body.mobile-workspace .quick-order-bar .quick-limit-label{display:none}
+body.mobile-workspace .quick-order-bar .quick-order-modes button{padding-inline:8px}
+body.mobile-workspace .quick-order-bar .quick-limit-tif{font-size:11px}
