@@ -1,5 +1,13 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "订单类型":["Order type", "訂單類型"],
+ "市价单":["Market order", "市價單"],
+ "限价":["Limit price", "限價"],
+ "未成交部分保留在订单簿，直至成交或撤单。限价单可立即成交。":["Unfilled quantity stays on the order book until filled or canceled. A limit order may fill immediately.", "未成交部分保留在訂單簿，直至成交或撤單。限價單可立即成交。"],
+ "请输入有效限价（符合价格精度）":["Enter a valid limit price (matching price precision).", "請輸入有效限價（符合價格精度）"],
+ "全部成交后":["If fully filled", "全部成交後"],
+ "限价单不附带止盈止损":["Limit orders do not include attached TP/SL.", "限價單不附帶止盈止損"],
+
  "1 · 选择脚本":["1 · Select script", "1 · 選擇腳本"],
  "2 · 行情与运行":["2 · Market data and run", "2 · 市場資料與執行"],
  "3 · 查看结果":["3 · View results", "3 · 查看結果"],

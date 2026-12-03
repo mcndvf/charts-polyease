@@ -1,11 +1,11 @@
 {
   "/": {
     "date": "2026-12-02",
-    "sha256": "9a3e9792a5552a6e6490083de298befb10765149db3c31369efc7032ea00e612"
+    "sha256": "8fb3c16ceb86a9253ed0608b92da4e246b6d91948e9edfcfcb5cec020c7890b9"
   },
   "/ai/": {
     "date": "2026-12-02",
-    "sha256": "4c5e06fa69c3cfde5b969a178f48904d6fb8e2b19090b005e65859b83226b8c2"
+    "sha256": "d9cb7030a1faae2c516c41dc4dbb8d2a047e00bfeb7e2b1a344815a584125265"
   },
   "/ar/": {
     "date": "2026-12-02",
@@ -33,7 +33,7 @@
   },
   "/data/": {
     "date": "2026-12-02",
-    "sha256": "aef5a0db8559695d77409091b5694f3ae3225648d1aa0bb01e67379a30d8c7db"
+    "sha256": "c367153348dc3909f7ea9766d2a1c07e71de41052834700036ca6a6e1afe776e"
   },
   "/de/": {
     "date": "2026-12-02",
@@ -173,7 +173,7 @@
   },
   "/fundamentals/": {
     "date": "2026-12-02",
-    "sha256": "e6f617c9282fb72e11af2012c426542bc55813fd4ca627ace9f86fc3c206c4ca"
+    "sha256": "41f3cbee80ee82d5da56cc9bb15eac8b8d59857243a150ae2eaf6f068e331028"
   },
   "/hi/": {
     "date": "2026-12-02",
@@ -261,11 +261,11 @@
   },
   "/macro/": {
     "date": "2026-12-02",
-    "sha256": "835811392b7ad7ad17772473da014392e3b1f659ae1abf1ae681b8da8e6b7d7f"
+    "sha256": "3526cb438947273e0215f22415abea8cca84bdb1fddc8b94ad74132dda91a4bd"
   },
   "/markets/": {
     "date": "2026-12-02",
-    "sha256": "27585451d293ce923a1bce247f86ac35ac12347f7e14b805a95d3a38a984323a"
+    "sha256": "b83b681613142d521fe923b1af4566bc9baf7d40b3516477a5985f76d3d3ce27"
   },
   "/mcp-guide/": {
     "date": "2026-12-01",
@@ -281,15 +281,15 @@
   },
   "/pine/": {
     "date": "2026-12-02",
-    "sha256": "96a1212449358d2f5c37d8e69a691f770f36946ca0fa536961a0c81b515b85b9"
+    "sha256": "43025990f43a2dc38b126a6858417c375ad64955fc475145eb75af315189ebcf"
   },
   "/portfolio/": {
     "date": "2026-12-02",
-    "sha256": "965dae56667cbfff734284afafb5afad7fb33d925226bb7637910b4e978e39c1"
+    "sha256": "ce0ec102091a833dd3ee8856d0f843e852c163a5a81a65b1887d1c8c4406488c"
   },
   "/pro/": {
     "date": "2026-12-02",
-    "sha256": "574157668b4e77e319dc1a860e1731a6e2a94195c4954b4a35f71fcb9f0a8863"
+    "sha256": "8c265d5e5ff247bdbd53c26e4d35be3c29bc859124aab614eea9c87e6f94fb89"
   },
   "/pt-BR/": {
     "date": "2026-12-02",
@@ -313,7 +313,7 @@
   },
   "/reference-history/": {
     "date": "2026-12-02",
-    "sha256": "7752e48fc137d37abffe37ed2fc2e813acf03e353d768dc08ea7782d917cd92a"
+    "sha256": "a48f8221a96a08fa2c54db7334f5e44773896eb5a818694d91eeb4658e751522"
   },
   "/ru/": {
     "date": "2026-12-02",
@@ -405,7 +405,7 @@
   },
   "/v3/": {
     "date": "2026-12-02",
-    "sha256": "4a9a74aa4b4d3f6e14e4245c845afcec0841cc5842a99c1232473ad2b85b8737"
+    "sha256": "ac61bcfbd44595b700bbbed676149b902b96b4769f2834c6f3bef163c10a867f"
   },
   "/vi/": {
     "date": "2026-12-02",

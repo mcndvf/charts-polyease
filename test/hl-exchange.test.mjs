@@ -215,3 +215,26 @@ test('TP/SL replacement only cancels exact changed whole-position order and reta
  assert.equal(sent,false)
  await assert.rejects(executeProtectionReplacement(intent,{cancel:async()=>{throw Error('must not cancel')}},{confirmed:false}),/confirmation_required/)
 })
+
+test('GTC limit orders preserve exact user price, size at limit and SDK validity',async()=>{
+ const account={address:long.account,name:'sub'},args={account,asset:btc,coin:'BTC',side:'long',notional:120,mark:60000,orderMode:'limit',limitPrice:50000}
+ const intent=planOpen(args)
+ assert.deepEqual(intent.action.orders,[{a:0,b:true,p:'50000',s:'0.0024',r:false,t:{limit:{tif:'Gtc'}}}])
+ assert.ok(Math.abs(intent.summary.notional-120)<1e-9)
+ assert.equal(intent.vaultAddress,account.address)
+ v.parse(OrderRequest,req(intent))
+ const sell=planOpen({...args,side:'short',limitPrice:75000})
+ assert.equal(sell.action.orders[0].b,false);assert.equal(sell.action.orders[0].p,'75000')
+ assert.throws(()=>planOpen({...args,limitPrice:50000.1}),/invalid_price/)
+ assert.throws(()=>planOpen({...args,limitPrice:0}),/invalid_price/)
+ assert.throws(()=>planOpen({...args,tp:70000}),/limit_attached_triggers/)
+ const low=planOpen({...args,coin:'TEST',asset:{index:1,szDecimals:0},limitPrice:0.001234,mark:0.0013})
+ assert.equal(low.action.orders[0].p,'0.001234')
+ let sent
+ const result=await executeIntent(intent,{order:async(action,opts)=>{sent={action,opts};return {status:'ok',response:{data:{statuses:[{resting:{oid:123}}]}}}}},{confirmed:true})
+ assert.deepEqual(sent.action,intent.action.type==='order'?{orders:intent.action.orders,grouping:'na'}:null)
+ assert.equal(sent.opts.vaultAddress,account.address)
+ assert.equal(result.statuses[0].resting.oid,123)
+ const market=planOpen({...args,orderMode:'market'})
+ assert.equal(market.action.orders[0].t.limit.tif,'Ioc')
+})

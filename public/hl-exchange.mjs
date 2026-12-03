@@ -21,6 +21,15 @@ export function formatPrice(px,szDecimals){
  if(s.includes('.'))s=s.replace(/0+$/,'').replace(/\.$/,'')
  return s
 }
+// Explicit limit prices must never be silently rounded across the user's price.
+export function exactLimitPrice(px,szDecimals){
+ if(!fin(px)||px<=0||!Number.isInteger(szDecimals)||szDecimals<0||szDecimals>6)throw Error('invalid_price')
+ const raw=px.toFixed(6-szDecimals)
+ if(Number(raw)!==px||!/^[0-9]+(?:\.[0-9]+)?$/.test(raw))throw Error('invalid_price')
+ const value=raw.includes('.')?raw.replace(/0+$/,'').replace(/\.$/,''):raw
+ if(value.includes('.')&&value.replace('.','').replace(/^0+/,'').length>5)throw Error('invalid_price')
+ return value
+}
 export function formatSize(sz,szDecimals){
  if(!fin(sz)||sz<=0||!Number.isInteger(szDecimals)||szDecimals<0||szDecimals>8)throw Error('invalid_size')
  const f=10**szDecimals,v=Math.floor(sz*f+1e-9)/f
@@ -91,17 +100,20 @@ export function defaultOpenNotional(cap,preferred=50){
 
 // Market-style open (or add) from flat or existing position: IOC limit bounded by slippage, optional
 // attached TP/SL (normalTpsl: reduce-only triggers sized to the entry).
-export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp=null,sl=null,builder=null,leverage=null}){
+export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp=null,sl=null,builder=null,leverage=null,orderMode='market',limitPrice=null}){
  if(!account||!ADDR.test(account.address??''))throw Error('account_unavailable')
  needAsset(asset,coin)
  if(!['long','short'].includes(side))throw Error('invalid_side')
  if(!fin(mark)||mark<=0)throw Error('mark_unavailable')
  if(!fin(notional)||notional<MIN_NOTIONAL)throw Error('notional_too_small')
  if(!(slippage>0&&slippage<=0.1))throw Error('invalid_slippage')
- const long=side==='long',size=formatSize(notional/mark,asset.szDecimals)
- if(Number(size)*mark<MIN_NOTIONAL)throw Error('notional_too_small')
- const limit=formatPrice(long?mark*(1+slippage):mark*(1-slippage),asset.szDecimals)
- const orders=[{a:asset.index,b:long,p:limit,s:size,r:false,t:{limit:{tif:'Ioc'}}}]
+ if(!['market','limit'].includes(orderMode))throw Error('invalid_order_mode')
+ const isLimit=orderMode==='limit',long=side==='long'
+ if(isLimit&&(tp!==null||sl!==null))throw Error('limit_attached_triggers')
+ const limit=isLimit?exactLimitPrice(limitPrice,asset.szDecimals):formatPrice(long?mark*(1+slippage):mark*(1-slippage),asset.szDecimals)
+ const basis=isLimit?Number(limit):mark,size=formatSize(notional/basis,asset.szDecimals)
+ if(Number(size)*basis<MIN_NOTIONAL)throw Error('notional_too_small')
+ const orders=[{a:asset.index,b:long,p:limit,s:size,r:false,t:{limit:{tif:isLimit?'Gtc':'Ioc'}}}]
  const triggers={}
  for(const [kind,px] of [['tp',tp],['sl',sl]]){
   if(px===null)continue
@@ -113,7 +125,7 @@ export function planOpen({account,asset,coin,side,notional,mark,slippage=0.01,tp
  }
  const sub=account.name!==null&&account.name!==undefined
  return {action:{type:'order',orders,grouping:orders.length>1?'normalTpsl':'na',...(builder?{builder}:{})},vaultAddress:sub?account.address:undefined,
-  summary:{kind:'open',account:account.address,subAccount:sub,coin,dex:perpDexOf(coin),side,size,notional:Number(size)*mark,limitPrice:limit,mark,slippage,tp:triggers.tp??null,sl:triggers.sl??null,leverage,builder}}
+  summary:{kind:'open',account:account.address,subAccount:sub,coin,dex:perpDexOf(coin),side,size,notional:Number(size)*basis,limitPrice:limit,mark,slippage,...(isLimit?{orderMode}:{}),tp:triggers.tp??null,sl:triggers.sl??null,leverage,builder}}
 }
 
 // Gross price P&L for a full linear perpetual close, before fees and funding.
@@ -219,7 +231,7 @@ export function describeIntent(intent,{builderFeePct=null}={}){
  }else if(s.kind==='tpsl'){
   lines.push(['market',s.coin],['position',s.side+' '+s.positionSize],['take profit',s.tp??'-'],['stop loss',s.sl??'-'],['note','Market trigger on the whole position; fills at the then-current market price'])
  }else if(s.kind==='open'){
-  lines.push(['market',s.coin],['action',(s.side==='long'?'Open long ':'Open short ')+s.size+' (~$'+s.notional.toFixed(2)+', IOC, limit '+s.limitPrice+', mark '+s.mark+', slippage '+(s.slippage*100).toFixed(1)+'%)'])
+  lines.push(['market',s.coin],['action',(s.side==='long'?'Open long ':'Open short ')+s.size+' (~$'+s.notional.toFixed(2)+', '+(s.orderMode==='limit'?'GTC, limit '+s.limitPrice+', mark '+s.mark:'IOC, limit '+s.limitPrice+', mark '+s.mark+', slippage '+(s.slippage*100).toFixed(1)+'%')+')'])
   if(s.leverage)lines.push(['leverage',s.leverage])
   if(s.tp||s.sl)lines.push(['take profit',s.tp??'-'],['stop loss',s.sl??'-'])
  }else if(s.kind==='cancel'){
@@ -280,9 +292,13 @@ export function tradeCapacity(raw,{account,coin,slippage=0.01}){
  const max=sizes.map((sz,i)=>Math.floor(Math.min(sz*mark,available[i]*lev)/buffer*100)/100)
  return {account,coin,mark,leverage:lev,leverageType:raw.leverage.type,sizes,available,max,buffer}
 }
+export function limitOpenMax(cap,price){
+ if(!cap||!fin(price)||price<=0)return [0,0]
+ return cap.max.map((max,i)=>Math.floor(Math.min(max,cap.sizes[i]*price,max*cap.buffer*price/Math.max(cap.mark,price))*100)/100)
+}
 export function checkOpenCapacity(cap,side,notional,intent=null){
  const i=side==='long'?0:side==='short'?1:-1
  if(i<0||!cap||!Number.isFinite(notional)||notional<MIN_NOTIONAL||!Number.isFinite(cap.max[i]))throw Error('capacity_unavailable')
- if(notional>cap.max[i]||intent&&(Number(intent.summary.size)>cap.sizes[i]||Number(intent.summary.size)*Math.max(cap.mark,Number(intent.summary.limitPrice))>cap.max[i]*cap.buffer+1e-8))throw Error('insufficient_balance')
+ if(notional>(intent?.summary.orderMode==='limit'?limitOpenMax(cap,Number(intent.summary.limitPrice))[i]:cap.max[i])||intent&&(Number(intent.summary.size)>cap.sizes[i]||Number(intent.summary.size)*Math.max(cap.mark,Number(intent.summary.limitPrice))>cap.max[i]*cap.buffer+1e-8))throw Error('insufficient_balance')
  return cap.max[i]
 }

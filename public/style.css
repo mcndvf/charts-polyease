@@ -2279,3 +2279,8 @@ body.mobile-workspace #charts.mobile-landscape-dual{--mobile-pane-action-height:
 .chart-share-options label:has(input:disabled){opacity:.5;cursor:default}
 body.mobile-workspace .chart-share-options label{min-height:44px}
 body.mobile-workspace .share-actions :is(a,button){border-radius:8px;font-size:13px}
+
+.hub-ticket label[hidden]{display:none}
+
+.quick-limit-entry{white-space:nowrap;flex:none}
+.quick-trade-sub{flex-wrap:wrap}

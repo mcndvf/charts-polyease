@@ -10,7 +10,7 @@ const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractio
 const qty=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumSignificantDigits:8}):'—'
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function button(cls,text,fn){const e=el('button',cls,text);e.type='button';e.onclick=fn;return e}
-export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,capacityEligible=()=>true,capacityPriority=()=>false,execute,editLeverage,managePosition,activate,notify,busy,storage=localStorage}){
+export function createQuickTrade({t,accounts,master,preview,marketSupported,price,capacity,capacityEligible=()=>true,capacityPriority=()=>false,execute,editLeverage,managePosition,openLimitOrder,activate,notify,busy,storage=localStorage}){
  let wallet=null,preferences={},armed=false,running=false,views=new Map(),caps=new Map(),triggers=new Map(),receipts=new Map(),autoAccounts=new Map(),revision=0
  const validNumber=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
  function load(){
@@ -115,7 +115,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   const estimate=cap?estimatedMargin(p.amount,cap.leverage):null
   text(margin,cap?t('可用余额')+' '+money(Math.min(...cap.available))+' '+cap.collateral+' · '+t('预计初始保证金（不含费用）')+' '+(estimate===null?'—':money(estimate)+' '+cap.collateral):'')
   margin.title=margin.textContent
-  settings.disabled=working;mode.disabled=working;v.triggerLine.disabled=working
+  settings.disabled=working;mode.disabled=working;v.limitEntry.disabled=working||!a;v.triggerLine.disabled=working
   const ts=triggers.get(coin)??{};text(v.triggerLine,t('下单附带止盈止损')+' · '+(ts.tp||ts.sl?'TP '+(ts.tp??'—')+' / SL '+(ts.sl??'—'):t('未设置')));v.triggerLine.hidden=false;v.triggerLine.dataset.configured=String(!!(ts.tp||ts.sl));v.details.title=t('更多')+' · '+v.triggerLine.textContent
   mode.hidden=false;mode.textContent=t(armed?'一键交易已开启':'确认交易');mode.setAttribute('aria-pressed',String(armed));
   position.hidden=!pos
@@ -214,13 +214,14 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
    const a=accounts().find(x=>x.address===account.value),p=pref(coin)
    if(a)void editLeverage(a.address,coin,p.slippage,amount.dataset.notional===''?null:Number(amount.dataset.notional))
   }),margin=el('span','quick-margin')
-  sub.append(account,leverage,unit,percent,mode);const position=el('div','quick-position'),posText=el('span','quick-position-text'),frac=el('select','quick-reduce-fraction')
+  const limitEntry=button('quick-limit-entry',t('限价单'),()=>{load();if(!wallet||preview()||running||busy())return;activate(index);closeMobile();openLimitOrder?.()})
+  sub.append(account,leverage,unit,percent,mode,limitEntry);const position=el('div','quick-position'),posText=el('span','quick-position-text'),frac=el('select','quick-reduce-fraction')
   for(const n of [25,50,75,100])frac.add(new Option(n+'%',String(n)));frac.value='50';frac.setAttribute('aria-label',t('平仓比例'))
   const add=button('quick-add',t('加仓'),()=>{const a=accounts().find(x=>x.address===account.value),pos=a?.positions.find(x=>x.coin===coin);if(pos)void submit(v,'open',pos.side)})
   const reduce=button('quick-reduce',t('减仓'),()=>void submit(v,'close',null,Number(frac.value)/100))
   const close=button('quick-close',t('平仓'),()=>void submit(v,'close',null,1))
   const manage=button('quick-manage',t('止盈止损'),async()=>{load();if(running||busy()||!wallet||preview())return;const a=accounts().find(x=>same(x.address,account.value)),pos=a?.positions.find(x=>x.coin===coin);if(!pos)return;const owner=wallet;receipts.delete(coin);running=true;feedback(v,t('正在处理…'));activate(v.index);paintAll(false);try{await managePosition?.(pos,(msg,error)=>{if(master()===owner){receipts.set(coin,{msg,error});feedback(v,msg,error)}})}finally{running=false;const receipt=master()===owner?receipts.get(coin):null;for(const view of views.values())if(view.coin===coin)feedback(view,receipt?.msg,receipt?.error);paintAll(false)}});position.append(posText,add,frac,reduce,close,manage);const info=el('div','quick-trade-info');info.append(limit,margin);const triggerLine=button('quick-trigger-line','',()=>attachedDialog(v));root.append(line,chips,sub,triggerLine,info,position,validation,switchAccount,msg)
-  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,manage,leverage,margin,unit,percent,triggerLine,details})
+  Object.assign(v,{sell,buy,settings,limit,chips,mode,position,posText,frac,add,reduce,close,manage,leverage,margin,unit,percent,triggerLine,details,limitEntry})
   account.onchange=()=>{for(const view of views.values())if(view.coin===coin)feedback(view);triggers.delete(coin);receipts.delete(coin);save(coin,{account:account.value});paintAll()}
   amount.oninput=()=>{const a=selected(coin),cap=a&&capFor(a,coin,pref(coin)),raw=amount.value===''?0:Number(amount.value),n=unit.value==='margin'?raw*(cap?.leverage??0):unit.value==='size'?raw*(cap?.mark??0):raw
    if(Number.isFinite(n)&&n>=0&&n<=1e9){save(coin,{amount:n,amountMode:'fixed'});feedback(v);paintAll(false)}else{save(coin,{amount:0,amountMode:'fixed'});paintAll(false)}}
