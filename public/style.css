@@ -139,6 +139,8 @@ main{position:relative}
 .chart-welcome p{color:var(--muted);line-height:1.7;margin:0 0 18px}
 .chart-welcome small{display:block;color:var(--muted);margin-top:16px;font-size:11px}
 .welcome-kicker{font-size:10px;font-weight:700;letter-spacing:1.6px;color:var(--ux-accent)}
+h1.welcome-kicker{margin:0;line-height:1.4}
+.analysis-panel h2.panel-title{font-size:20px;margin:0 0 14px}
 #chart-welcome button{margin:3px;min-height:36px}
 dialog.ux-picker{width:min(680px,calc(100vw - 28px));padding:0;border-radius:14px;box-shadow:0 24px 100px #0006;max-height:85dvh;overflow:hidden}
 .picker-top{display:flex;align-items:center;justify-content:space-between;padding:15px 18px 10px}

@@ -133,3 +133,14 @@ test('product entry positioning matches all 17 locale titles, descriptions and s
  }
  assert.match(read('hyperliquid-charts/index.html'),/<title>Hyperliquid/)
 })
+
+test('homepage exposes one crawlable product H1 and organization entity without hiding the chart',()=>{
+ const home=read('index.html')
+ const h1=[...home.matchAll(/<h1[^>]*>([^<]*)<\/h1>/g)].map(m=>m[1])
+ assert.deepEqual(h1,['PolyEase Charts · 免费多市场专业图表与交易分析'])
+ assert.match(home,/<small class="welcome-facts">支持加密货币[^<]*16图联动[^<]*<\/small>/)
+ const ld=JSON.parse(home.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+ const org=ld['@graph'].find(n=>n['@type']==='Organization')
+ assert.ok(org&&org.sameAs.includes('https://x.com/polyease'))
+ assert.equal(ld['@graph'].find(n=>n['@type']==='WebApplication').publisher['@id'],org['@id'])
+})

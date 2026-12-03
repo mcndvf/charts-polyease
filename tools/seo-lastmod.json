@@ -1,19 +1,59 @@
 {
   "/": {
     "date": "2026-12-02",
-    "sha256": "9a343df60a33b3f001d32e1af4596647df2ebba1ce7717c9785e0944054428ed"
+    "sha256": "9a3e9792a5552a6e6490083de298befb10765149db3c31369efc7032ea00e612"
+  },
+  "/ai/": {
+    "date": "2026-12-02",
+    "sha256": "4c5e06fa69c3cfde5b969a178f48904d6fb8e2b19090b005e65859b83226b8c2"
   },
   "/ar/": {
     "date": "2026-12-02",
     "sha256": "195d0a97208dbae77f90197f79ddfb385d8302b52fe81f0f9d0d3714a54597a3"
   },
+  "/ar/help/": {
+    "date": "2026-11-28",
+    "sha256": "55e38d720e1cda988194f211b8290dbbb2de8f64e3dbcd7f3036b19a2420a87d"
+  },
+  "/ar/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "6de89825ce4f43b0a70881079615ba64a28b0137644da8bcc180260e490c29f0"
+  },
+  "/ar/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "e34cb52d33838d28ad6b058defc67a451921159f64041351b4510b5829abb70a"
+  },
+  "/ar/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "7ccdb871f0ba9db4f876b2113f4bec9f44237357d1895f6f00a7eb4d7ca23c0a"
+  },
   "/compare/tradingview/": {
-    "date": "2026-12-01",
-    "sha256": "2afd65cef68c68a10eca879039820c973b5ea97f221e58d6826dd38c31ca6ee3"
+    "date": "2026-12-02",
+    "sha256": "8ab920a0ab72020e84fb69cfefd83c5c4d99cee4b9daa6dc2edbe49d5dface87"
+  },
+  "/data/": {
+    "date": "2026-12-02",
+    "sha256": "aef5a0db8559695d77409091b5694f3ae3225648d1aa0bb01e67379a30d8c7db"
   },
   "/de/": {
     "date": "2026-12-02",
     "sha256": "6b423d23404603d328e9df42c2295f02a590ec0d7195022c29c25c5922da6bae"
+  },
+  "/de/help/": {
+    "date": "2026-11-28",
+    "sha256": "87d79633231130b2a9d5935ccb7e5b9865b63f4130c3aa3d9e4909a076d063b9"
+  },
+  "/de/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "1c02f9946dbd7cad850dfdf11d5ac94b37fc2811360ea1b5c114bd1d96711369"
+  },
+  "/de/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "bd9ff2bf9b24d6cf01f536d1c8779271f7de8908c2c82cbad0efbb393a7edc26"
+  },
+  "/de/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "6e8eb6feb071c58cde710b5ab3529a70642ed23e51ee31ba88292f5d739be6b1"
   },
   "/en/": {
     "date": "2026-12-02",
@@ -75,77 +115,317 @@
     "date": "2026-12-01",
     "sha256": "baee5c9234cd9a6808afd7382851464576fbbfe3202d730c65245ee86bb8aff2"
   },
+  "/en/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "970b2b77742e706b496942f4be4f422a489349019351042499981bb34e9bb80e"
+  },
+  "/en/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "4925279e007378953e22c5bc319b6dda6a67221843929d5901db69c58e811401"
+  },
+  "/en/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "018d74ba804f8b0a387a6caa07693d8e9c969df438daaecfe7270f709f4bb02d"
+  },
   "/es/": {
     "date": "2026-12-02",
     "sha256": "142f1cecb9aa92f339d0f4c038273007d658eaeaf46de39a97865da71c104946"
   },
+  "/es/help/": {
+    "date": "2026-11-28",
+    "sha256": "411dd23dc8dfe30dba52e25ee01a65bbfb1dac2fa3085c392cc93baed883a22e"
+  },
+  "/es/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "59bca87b1898f75a1e03ade3d8c1baac7ea74aef0387958980cc7b7b21d8c30d"
+  },
+  "/es/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "88d34fee8416ce17f52537080c55fc96a978ab724fe960247227540b0cb30245"
+  },
+  "/es/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "b7088192440b4c5065e810ed75af1817f5c6327854ca0453d91d6e0f45608b38"
+  },
   "/features/": {
-    "date": "2026-12-01",
-    "sha256": "a39456b83e661f3f81534e9655cf3b4d6550155d3ede089e127d02625be27fbd"
+    "date": "2026-12-02",
+    "sha256": "35f68acf955901a84f2608c0d9490bf295cbfe4ea53956e5c2884f0391c598dc"
   },
   "/fr/": {
     "date": "2026-12-02",
     "sha256": "795d0e0f10555573b7943a356b4fb99b5a52b18e759478f637f876ff8e1d96e6"
   },
+  "/fr/help/": {
+    "date": "2026-11-28",
+    "sha256": "e9245b8fcead133e2a30c7ff2423de90f0cd68a4cbbec4f5e6c08e3313960c34"
+  },
+  "/fr/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "e6097b95db3aae9a9ed937d693467e02a74636d73efcc8c1c93ab6005a943aa7"
+  },
+  "/fr/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "955f9ad566d4985ba8191571aa9d23b76c36fd1e0b8cc0b2ae59bafef5777cb2"
+  },
+  "/fr/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "3aa65f644a2626f697ef5647f315d65d1fd6c6eeea8f7686a0e0067d20a3a64a"
+  },
+  "/fundamentals/": {
+    "date": "2026-12-02",
+    "sha256": "e6f617c9282fb72e11af2012c426542bc55813fd4ca627ace9f86fc3c206c4ca"
+  },
   "/hi/": {
     "date": "2026-12-02",
     "sha256": "cdac08dd16b261abace0a125d3259c1cc47fc8b5fa1d51ff6bde804858b0b613"
   },
+  "/hi/help/": {
+    "date": "2026-11-28",
+    "sha256": "273dd32776e77025be5b03757dcbf70c939d67659397a6909fe4e5c21fead656"
+  },
+  "/hi/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "82521ff4c118c92d2ef9fcc084037d64ddf632f4341da9945cad4b8c058b65bc"
+  },
+  "/hi/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "115c5bb70ccbbf0afcda4691c1d87f091af9d2ae9d1a83447e23ef273b24f028"
+  },
+  "/hi/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "764b7c0b7a16eef099f03f172b968d00da5a08ce7460d03627ab8a199a2b0438"
+  },
   "/hyperliquid-charts/": {
-    "date": "2026-12-01",
-    "sha256": "df5811e0288b51d51c325f6ae36e7491823f20d680000a8911132cc6840d8549"
+    "date": "2026-12-02",
+    "sha256": "36836508ccb99f6749bd9da7fe1ff3bf030a39b8d122ca27a1858e2ea047ffb3"
   },
   "/id/": {
     "date": "2026-12-02",
     "sha256": "d89f2e172243b469480b57ed7462798100ef2536a8695cc5495754563dbba9e0"
   },
+  "/id/help/": {
+    "date": "2026-11-28",
+    "sha256": "844f20183f1988f553af25ef345a8ee1995ccb534c1b3392a6637ffbf6635c33"
+  },
+  "/id/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "04a773987a2991195b39b7bf204588629103e01e0ccfe5f01746fbcdf3dc8ad6"
+  },
+  "/id/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "5a46a0b0304ea17e8f59508b2e941a88032ec4cbe2ff5f44ee0e2cedee92e916"
+  },
+  "/id/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "d80ddc2da982fb3a8de3b2eb2310b555d06eac253b0e4c4357eb2a71ba34adb6"
+  },
   "/ja/": {
     "date": "2026-12-02",
     "sha256": "136f3c2259a5b680e0044c958922a1e16f36a0e7ee21e195937007fe07b2beb5"
+  },
+  "/ja/help/": {
+    "date": "2026-11-28",
+    "sha256": "61d1fa98e819e76bc68fecbf14612927e10715a6ba76745fd33461f0ff125e1e"
+  },
+  "/ja/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "8258b084ed44d082e9f6c00205b96696903765652d436afa58def995ea5c7cd5"
+  },
+  "/ja/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "d11ae52fd27cfbdd4431ae258b889b59b63d7f4dcd4e0e6cf8e1146e3400eae7"
+  },
+  "/ja/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "b099d9e2683795dff2bccf6afc21526e2e5b4c26aae0ac933128e4cb2badc6ef"
   },
   "/ko/": {
     "date": "2026-12-02",
     "sha256": "ae5c2e76ca2f34b2d42fd6875ff5bca4612caf333b7dcab01099fd1206f6c084"
   },
+  "/ko/help/": {
+    "date": "2026-11-28",
+    "sha256": "bacf3c6dd3d7651ac422d8a22588d1ccd1697fa91219b52791c162fa7d23ed47"
+  },
+  "/ko/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "c52e41eee7964e037cf6622af925e11a95e67305e6384005af76fecbcc5122e3"
+  },
+  "/ko/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "e11ab8b22cf7fdd992c27262e840010e33115f7bcf3ec2077fe834f5198defdc"
+  },
+  "/ko/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "bddfec130a15d1b7c562342b1d3f185ce4f53895a0e17837af97c244f01cb27b"
+  },
+  "/macro/": {
+    "date": "2026-12-02",
+    "sha256": "835811392b7ad7ad17772473da014392e3b1f659ae1abf1ae681b8da8e6b7d7f"
+  },
+  "/markets/": {
+    "date": "2026-12-02",
+    "sha256": "27585451d293ce923a1bce247f86ac35ac12347f7e14b805a95d3a38a984323a"
+  },
   "/mcp-guide/": {
     "date": "2026-12-01",
     "sha256": "ba0ea9bc36f1f6b8028b96b53c09cd2d7bfa4013f2fa9398409d7ecf0b3617ca"
   },
-  "/pine-script/": {
+  "/mcp-privacy/": {
     "date": "2026-12-01",
-    "sha256": "1af8c2fb0f42961c555aff3ad1f4ebce76e775b2c43b81ae2d06dec938f34300"
+    "sha256": "390f15c859bb505a329b13ed4fd87f5e31938dad194443b6398ec46b46a8824b"
+  },
+  "/pine-script/": {
+    "date": "2026-12-02",
+    "sha256": "2a0754edfde1434f79ba26b461851a22c4af71bcbc2978bacf93de8c4e7680eb"
+  },
+  "/pine/": {
+    "date": "2026-12-02",
+    "sha256": "96a1212449358d2f5c37d8e69a691f770f36946ca0fa536961a0c81b515b85b9"
+  },
+  "/portfolio/": {
+    "date": "2026-12-02",
+    "sha256": "965dae56667cbfff734284afafb5afad7fb33d925226bb7637910b4e978e39c1"
+  },
+  "/pro/": {
+    "date": "2026-12-02",
+    "sha256": "574157668b4e77e319dc1a860e1731a6e2a94195c4954b4a35f71fcb9f0a8863"
   },
   "/pt-BR/": {
     "date": "2026-12-02",
     "sha256": "939c65a6f0056d6a9645c67804457c64789e3f45861f942ad49c0e1e05d9dc63"
   },
+  "/pt-BR/help/": {
+    "date": "2026-11-28",
+    "sha256": "6ecf3e4f6d9d408e48bf71380885ea82450bd81709b65f8219cfb141eb785507"
+  },
+  "/pt-BR/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "0719b58eae9eae0b1e8ed2af97ec6a34e28e37f8683dbc90c8824247df3b961c"
+  },
+  "/pt-BR/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "b03a036f4e24701542e65d63002780ee93a9d292bf8d67c7a1d4bb78edfd4a83"
+  },
+  "/pt-BR/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "49c2ac70af75dd0e801f4991ef0a370f4679104bbf4aab48e068cf14a4b20e62"
+  },
+  "/reference-history/": {
+    "date": "2026-12-02",
+    "sha256": "7752e48fc137d37abffe37ed2fc2e813acf03e353d768dc08ea7782d917cd92a"
+  },
   "/ru/": {
     "date": "2026-12-02",
     "sha256": "257dd6a10309660e690f16be6fb1b8368eab430e85ad4d366e95a495ab845407"
+  },
+  "/ru/help/": {
+    "date": "2026-11-28",
+    "sha256": "dbaa9b33bc2879cdbf4680bde4085535174f104dcf7e9902371507bec58c2814"
+  },
+  "/ru/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "e101e7181a72e5f0dfec66e999ee2a80305d4f1eaecb7b18d953261d9e17800c"
+  },
+  "/ru/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "8067b9582101080846caeb94f4e6bd52b80e0361eae91d771e03743182a469c1"
+  },
+  "/ru/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "ccf7fcdb905502b1e8e218f7da4d056fa06b4d55e502fa004b39e1d36da515c6"
   },
   "/th/": {
     "date": "2026-12-02",
     "sha256": "a6f407009f731435bbad243706e57500eb58675e580c8ff1efd649476978c46c"
   },
+  "/th/help/": {
+    "date": "2026-11-28",
+    "sha256": "6b91bd6f3451f65f011adcec8e41e735077bcb20ed3a19b8bf5a87b974e0e05a"
+  },
+  "/th/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "31d7a6c2fb754149184d8faccfcaacd51dce7837d2f9be4237287c2cdd868104"
+  },
+  "/th/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "c968ad9df5fadc475ff5d6460554159a6302f3bcf8743d6950f7c132a22e4aad"
+  },
+  "/th/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "24fa755e9a91bd9364279b3bd4c4fcf6ee8acccf093b8fd2428ed229ebb3e135"
+  },
   "/tr/": {
     "date": "2026-12-02",
     "sha256": "4beb94d6c40f3f552a8eb2eda859baaa8aabc3cb67c1f8f407b3ec58c9a99cce"
+  },
+  "/tr/help/": {
+    "date": "2026-11-28",
+    "sha256": "78edf35117053c24bb34817993ab733c55c370d18d9bcd3ad66ce0ca2f89c8e1"
+  },
+  "/tr/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "54ef6b263cd88b46d4282f0aa3e42638a22e3d17332df781f03d2ba64f0a7d1d"
+  },
+  "/tr/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "783202af74670baa8124ed635fe36b40a91c4f9e80a3a82c5c18c6b82e11b131"
+  },
+  "/tr/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "f53c1a7768e782e6ebab3fd7ee32c603a6fe690e28688958e99481fe59fa0c5d"
   },
   "/tradingview-alternative/": {
     "date": "2026-12-02",
     "sha256": "8d695da57b2bb64a85b7e626ee925ea4ac0f864aeff03a1952e2df04969f5ea9"
   },
   "/tradingview-migration/": {
-    "date": "2026-12-01",
-    "sha256": "0ce7a4466aefb373a456f380e53fe91c67f80432df2d16000c17b3d8a56ff366"
+    "date": "2026-12-02",
+    "sha256": "75164a5533a47158c8a56d8d4e513adc35c982301bfcf8b89cfddd41775aa57c"
   },
   "/uk/": {
     "date": "2026-12-02",
     "sha256": "c7a010da28cae3e796d58cf0b17a4a7243a368c0c4f75c3edad8be9f3fe783b2"
   },
+  "/uk/help/": {
+    "date": "2026-11-28",
+    "sha256": "51ef1c19bcf2f75636f9635ea228ce3dd42923c2476fbd03dff18cc4aff66004"
+  },
+  "/uk/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "ac0c878984a4bae53989d60b69fb7726c95d4b3974b8019e4778c55c073877c2"
+  },
+  "/uk/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "18f4718784334a259164bdf6a7bd89bc40f0bc682a09126e8bb690ca62a11b03"
+  },
+  "/uk/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "0839d3149395e72a6cc59856683cc70528020516c05655fa363e9cce7de756cb"
+  },
+  "/v3/": {
+    "date": "2026-12-02",
+    "sha256": "4a9a74aa4b4d3f6e14e4245c845afcec0841cc5842a99c1232473ad2b85b8737"
+  },
   "/vi/": {
     "date": "2026-12-02",
     "sha256": "f5625c02baa90b57815c3b6621ac0547fef0beec72053b763258cfc80a267f44"
+  },
+  "/vi/help/": {
+    "date": "2026-11-28",
+    "sha256": "75b228355da162e8366178cff02d1caa1994b7681a2f57a3584e9d7e38fe64b2"
+  },
+  "/vi/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "4f0b96b4ef16d7af9228530ec7dab21370bfff8e6cca1cb78c843d3f704a8559"
+  },
+  "/vi/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "c88f90c671e98b7148e1e75fcd76402bdf59a90444da0a320f799760f7af75f7"
+  },
+  "/vi/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "9a8d1ed31225690e2faa7571f0053a2155b0348deac03f575c1cf3c65d75ab59"
   },
   "/zh-Hans/": {
     "date": "2026-12-02",
@@ -203,8 +483,40 @@
     "date": "2026-12-01",
     "sha256": "158b1391912d8cfbc3ee77904cde4bcc9e7f8cacadc383dafacd009ddf41d087"
   },
+  "/zh-Hans/help/": {
+    "date": "2026-11-28",
+    "sha256": "9f1958898672278e22a622986595749592cb31083d1ecc1ff03cbea15a95dd39"
+  },
+  "/zh-Hans/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "2eb48265489a9cdceb0c1b1733c79027a312a5c621c97f2f5ee1a4ed22ad639f"
+  },
+  "/zh-Hans/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "34501cf3b386877986a62feb5dd9001d31c4e2a1ef73b24fc2cd15b0bf3f3d15"
+  },
+  "/zh-Hans/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "29c9fd73f6b4ce928ea5247c4f868968f27379327dc4e47607b357c23006e2b5"
+  },
   "/zh-Hant/": {
     "date": "2026-12-02",
     "sha256": "a75112facb0c9d78a48b7e4e8c882a426c8b3d4871fae1c7987d29a9ee1c5ae5"
+  },
+  "/zh-Hant/help/": {
+    "date": "2026-11-28",
+    "sha256": "94deccdbc57810a2ac622c6cd50cb0685f3d587798bb68b3243041e70b85a5c9"
+  },
+  "/zh-Hant/learn/multi-chart-layout/": {
+    "date": "2026-11-28",
+    "sha256": "445edac19394b227df4be802fead6e0964c93eace10b5dc7071fcf5663d6aa04"
+  },
+  "/zh-Hant/learn/technical-analysis/": {
+    "date": "2026-11-28",
+    "sha256": "ff00944cbe86adcd5293ce2bdf39d0b3980ae3b392c55a9c7d71e1e43bf9b905"
+  },
+  "/zh-Hant/learn/wallet-trade-markers/": {
+    "date": "2026-11-28",
+    "sha256": "1908e35a5b66bdd0bbfe306e97c34b33bf7ce4e12fbaf5271e5a75c3e349926f"
   }
 }

@@ -7680,6 +7680,14 @@ export default {
   "Explore chart tools",
   "瀏覽圖表工具"
  ],
+ "PolyEase Charts · 免费多市场专业图表与交易分析": [
+  "PolyEase Charts · Free multi-market professional charts and trading analysis",
+  "PolyEase Charts · 免費多市場專業圖表與交易分析"
+ ],
+ "支持加密货币、股票相关标的、外汇、黄金及金融指数：最多16图联动、兼容的 Pine 指标、策略回测、钱包交易复盘与智能提醒。": [
+  "Supports crypto, stock-linked assets, forex, gold and financial indices: up to 16 linked charts, compatible Pine indicators, strategy backtesting, wallet trade review and smart alerts.",
+  "支援加密貨幣、股票相關標的、外匯、黃金及金融指數：最多16圖聯動、相容的 Pine 指標、策略回測、錢包交易覆盤與智慧提醒。"
+ ],
  "浏览器直接连接交易所，无需账户或钱包。": [
   "Direct browser connection to the exchange. No account or wallet required.",
   "瀏覽器直接連線交易所，無需帳戶或錢包。"
