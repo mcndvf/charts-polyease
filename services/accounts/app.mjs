@@ -131,12 +131,13 @@ $('logout').onclick = () => run(async () => {
 
 $('save').onclick = () => run(async () => {
   const owner=session
-  const {workspaceJSON,workspaceKey,workspaceLimit}=await import('/workspace.mjs')
+  const {workspaceJSON,workspaceKey,workspaceLimit,readWalletLayout,applyWalletLayout}=await import('/workspace.mjs')
   const raw = localStorage.getItem(workspaceKey)
   if (raw === null) return status(uiText('请先打开图表以建立浏览器工作区。'))
   if (new TextEncoder().encode(raw).length > workspaceLimit) throw new Error('workspace_too_large')
   let value
   try { value = JSON.parse(raw) } catch { throw new Error('invalid_workspace') }
+  const layout=readWalletLayout(localStorage,owner?.address);if(layout)applyWalletLayout(value,layout)
   workspaceJSON(value)
   if(session!==owner||walletChanged)throw Error('wallet_account_changed')
   if (conflict !== undefined && !await confirmUI(uiFormat`用浏览器工作区替换 ${session.username} 的版本 ${conflict}？`)) return
@@ -150,7 +151,7 @@ $('save').onclick = () => run(async () => {
 
 $('load').onclick = () => run(async () => {
   const owner=session
-  const {workspaceJSON,workspaceKey}=await import('/workspace.mjs')
+  const {workspaceJSON,workspaceKey,writeWalletLayout}=await import('/workspace.mjs')
   if(session!==owner||walletChanged)throw Error('wallet_account_changed')
   if (!await confirmUI(uiFormat`用 ${session.username} 的账户工作区替换此浏览器的图表工作区？`)) return
   if(session!==owner||walletChanged)throw Error('wallet_account_changed')
@@ -159,6 +160,7 @@ $('load').onclick = () => run(async () => {
   if (saved.workspace === null) return status(uiText('此账户还没有保存工作区。'))
   if (localStorage.getItem(workspaceKey) !== before) return status(uiText('浏览器工作区已在其他页面变更，请重新加载。'))
   localStorage.setItem(workspaceKey, workspaceJSON(saved.workspace))
+  writeWalletLayout(localStorage,owner?.address,saved.workspace)
   localStorage.setItem('charts.workspace.explicit-save.v1','1')
   revision = saved.revision
   conflict = undefined

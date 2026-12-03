@@ -128,6 +128,29 @@ export function coreWorkspace(value){
  if(!validCore(core))throw Error('invalid_workspace')
  return structuredClone(core)
 }
+// Chart layout is local to a verified wallet; the browser-wide workspace remains
+// the compatibility mirror for the other pages and signed-out chart use.
+const walletLayoutFields=['layout','layoutGeometry','panes','syncGroups',...syncKeys]
+export function walletLayoutKey(address){
+ return typeof address==='string'&&/^0x[0-9a-f]{40}$/i.test(address)?'charts.wallet-layout.v1:'+address.toLowerCase():null
+}
+export function walletLayoutSnapshot(value){
+ return Object.fromEntries(walletLayoutFields.filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]]))
+}
+export function readWalletLayout(storage,address){
+ const key=walletLayoutKey(address);if(!key)return null
+ try{const value=JSON.parse(storage.getItem(key)??'null');return fields(value,walletLayoutFields)&&validCore({...value,watch:[],theme:'dark'})?value:null}catch{return null}
+}
+export function writeWalletLayout(storage,address,value){
+ const key=walletLayoutKey(address);if(!key)return false
+ const snapshot=walletLayoutSnapshot(value),json=JSON.stringify(snapshot)
+ if(storage.getItem(key)!==json)storage.setItem(key,json)
+ return true
+}
+export function applyWalletLayout(state,layout){
+ for(const k of walletLayoutFields)delete state[k]
+ Object.assign(state,structuredClone(layout))
+}
 export function workspaceJSON(value) {
   if (!validWorkspace(value)) throw new Error('invalid_workspace')
   const json = JSON.stringify(value)

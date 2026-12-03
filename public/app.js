@@ -87,7 +87,7 @@ import {
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
-import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList } from './workspace.mjs'
+import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList,walletLayoutKey,walletLayoutSnapshot,readWalletLayout,writeWalletLayout,applyWalletLayout } from './workspace.mjs'
 import {migrationUsage,migrationFailure} from './migrate/usage.mjs'
 import {mountTradingViewMigration} from './migrate/ui.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
@@ -127,6 +127,7 @@ const defaultPane = () => ({
 
 const migrationMarkerKey='charts.workspace.migration.v1'
 const explicitWorkspaceKey='charts.workspace.explicit-save.v1'
+let walletLayoutOwner=null
 let appliedMigrationMarker=null
 try{appliedMigrationMarker=localStorage.getItem(migrationMarkerKey)}catch{}
 let saved
@@ -748,7 +749,7 @@ function paintWalletMarkers(m){
 addEventListener('storage',e=>{if(e.key===migrationMarkerKey&&e.newValue!==appliedMigrationMarker)location.reload()})
 function markExplicitWorkspace(){try{localStorage.setItem(explicitWorkspaceKey,'1')}catch{}}
 function persist() {
-  try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));return true } catch {
+  try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));if(walletLayoutOwner)writeWalletLayout(localStorage,walletLayoutOwner,state);return true } catch {
     notice(uiText('无法保存到此浏览器'), true);return false
   }
 }
@@ -3325,7 +3326,7 @@ async function restoreMigratedWorkspace(owner){
    // already-applied account. Explicit migration and account load remain separate.
    let prior;try{prior=JSON.parse(appliedMigrationMarker)}catch{}
    if(prior?.owner===migrationIdentity(owner)&&prior.id===d.migration.id)return
-   if(prior?.owner!==migrationIdentity(owner)&&(state.layoutGeometry||state.layout>1||state.savedLayouts?.length||localStorage.getItem(explicitWorkspaceKey)==='1'))return
+   if(prior?.owner!==migrationIdentity(owner)&&(state.layoutGeometry||state.layout>1||state.savedLayouts?.length||localStorage.getItem(explicitWorkspaceKey)==='1'||readWalletLayout(localStorage,owner.address)))return
    // Another account/device may have replaced its workspace. Never overwrite a pending confirmed migration.
    if($('dialog').open&&$('dialogBody').querySelector('.tv-migration'))return
    applyMigrationWorkspace(owner,{id:d.migration.id,revision:d.revision,workspace:d.workspace})
@@ -3336,9 +3337,27 @@ async function restoreMigratedWorkspace(owner){
  migrationRestoreJob={binding:owner.binding,job}
  return job
 }
+function activateWalletLayout(owner){
+ const address=walletLayoutKey(owner?.address)?owner.address.toLowerCase():null
+ if(address===walletLayoutOwner)return
+ if(!address){walletLayoutOwner=null;return}
+ // Flush the old mounted panes before changing the owner. Never store them
+ // under the newly authenticated address before reading its own snapshot.
+ flushDrawings()
+ const layout=readWalletLayout(localStorage,address)
+ walletLayoutOwner=address
+ if(!layout)return
+ if(JSON.stringify(walletLayoutSnapshot(state))!==JSON.stringify(layout)){
+  applyWalletLayout(state,layout);active=0;focusedPane=null
+  for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
+  render();watchRender()
+ }else persist()
+}
 async function migrationIdentityChanged(owner){
+ activateWalletLayout(owner)
  if(!owner)return
  await restoreMigratedWorkspace(owner)
+ if(walletLayoutOwner&&walletLayoutOwner===owner.address?.toLowerCase()&&personalConnection?.identity?.binding===owner.binding)persist()
  if(migrationLoginEntry&&personalConnection?.identity?.binding===owner.binding){
   const entry=migrationLoginEntry;migrationLoginEntry=null
   if(!$('dialog').open)void openTradingViewMigration(entry)
@@ -4695,7 +4714,7 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(!address)walletLayoutOwner=null;if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null,deepLinkInFlight=false
 function deepLinkBarUpdate(){

@@ -32,10 +32,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const bctx=await browser.newContext({viewport:{width:1440,height:900}}),b=await page(bctx,B),identity=await login(b,B)
   const migration=await bctx.request.post(origin+'/account/api/migration',{headers:{origin,'X-Charts-Session':identity.binding},data:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',revision:0,workspace:layout(1),alerts:[],enableAlerts:false}});assert.equal(migration.status(),200,await migration.text());await bctx.close()
   const ctx=await browser.newContext({viewport:{width:1440,height:900}}),p=await page(ctx,A);await login(p,A)
-  await p.locator('#layout').selectOption('8');await p.locator('#save').click();await assertLayout(p,8)
-  const switched=waitMigration(p);await p.evaluate(address=>window.fixtureSwitch(address),B.address);await p.waitForFunction(address=>document.querySelector('#connect').title.toLowerCase().includes(address),B.address.toLowerCase());await switched;await p.waitForTimeout(400);await assertLayout(p,8)
-  const refreshed=waitMigration(p);await p.reload();await refreshed;await p.waitForTimeout(400);await assertLayout(p,8)
-  console.log('PASS real Chrome: saved 8 panes, switched to wallet with 1-pane migration, refreshed, actual DOM and storage still 8')
+  await p.locator('#layout').selectOption('5');await p.locator('#save').click();await assertLayout(p,5)
+  const walletSaved=async(address,n)=>{const v=await p.evaluate(address=>JSON.parse(localStorage.getItem('charts.wallet-layout.v1:'+address.toLowerCase())),address);assert.equal(v.layout,n)}
+  await walletSaved(A.address,5)
+  async function switchTo(wallet,n){const switched=waitMigration(p);await p.evaluate(address=>window.fixtureSwitch(address),wallet.address);await p.waitForFunction(address=>document.querySelector('#connect').title.toLowerCase().includes(address),wallet.address.toLowerCase());await switched;await p.waitForTimeout(400);await assertLayout(p,n)}
+  await switchTo(B,5);await p.locator('#layout').selectOption('2');await p.locator('#save').click();await assertLayout(p,2);await walletSaved(A.address,5);await walletSaved(B.address,2)
+  await switchTo(A,5);const refreshed=waitMigration(p);await p.reload();await refreshed;await p.waitForTimeout(400);await assertLayout(p,5)
+  await walletSaved(A.address,5);await walletSaved(B.address,2);console.log('PASS real Chrome: A saved 5, B saved 2, back to A restores 5, refresh still 5')
+  await switchTo(B,2);const refreshedB=waitMigration(p);await p.reload();await refreshedB;await p.waitForTimeout(400);await assertLayout(p,2);await walletSaved(A.address,5);await walletSaved(B.address,2);console.log('PASS reverse: B restores 2 on switch and refresh, A remains 5')
   await ctx.close()
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})
