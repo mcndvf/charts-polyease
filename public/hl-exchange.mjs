@@ -174,6 +174,29 @@ export function planProtectionChanges({position,asset,mark,changes,existing,buil
  intent.replacements=replacements
  return intent
 }
+// Only amend a verified, still-open, ordinary limit order. Preserve the
+// original side, reduce-only flag, TIF, account and exchange asset ID.
+export function amendableLimitOrder(order){
+ return !!order&&order.orderType==='Limit'&&!order.trigger&&!order.positionTpsl&&Number.isSafeInteger(order.oid)&&order.oid>=0&&['B','A'].includes(order.side)&&fin(order.price)&&order.price>0&&fin(order.size)&&order.size>0
+}
+export function verifiedLimitOrder(subject,response){
+ const raw=response?.order?.order
+ if(response?.status!=='order'||response.order.status!=='open'||!raw||raw.oid!==subject.oid||raw.coin!==subject.coin||raw.side!==subject.side||raw.orderType!=='Limit'||raw.isTrigger!==false||raw.isPositionTpsl!==false||typeof raw.reduceOnly!=='boolean'||!Array.isArray(raw.children)||raw.children.length||!['Gtc','Alo'].includes(raw.tif))throw Error('order_changed')
+ const order={...subject,price:Number(raw.limitPx),size:Number(raw.sz),reduceOnly:raw.reduceOnly,tif:raw.tif,cloid:raw.cloid??null}
+ if(!amendableLimitOrder(order)||order.price!==subject.price||order.size!==subject.size||order.reduceOnly!==subject.reduceOnly||(subject.tif&&order.tif!==subject.tif)||(subject.cloid&&order.cloid!==subject.cloid))throw Error('order_changed')
+ return order
+}
+export function planModify({order,asset,price,size}){
+ if(!amendableLimitOrder(order)||!ADDR.test(order.account??'')||!['Gtc','Alo'].includes(order.tif)||typeof order.reduceOnly!=='boolean')throw Error('order_changed')
+ needAsset(asset,order.coin,order.dex??'')
+ const px=exactLimitPrice(price,asset.szDecimals),sz=formatSize(size,asset.szDecimals)
+ if(Number(sz)!==size)throw Error('invalid_size')
+ if(!order.reduceOnly&&Number(px)*Number(sz)<MIN_NOTIONAL)throw Error('notional_too_small')
+ if(price===order.price&&size===order.size)return null
+ const sub=order.name!==null&&order.name!==undefined
+ return {action:{type:'modify',oid:order.oid,order:{a:asset.index,b:order.side==='B',p:px,s:sz,r:order.reduceOnly,t:{limit:{tif:order.tif}},...(order.cloid?{c:order.cloid}:{})}},vaultAddress:sub?order.account:undefined,originalOrder:order,
+ summary:{kind:'modify',account:order.account,subAccount:sub,coin:order.coin,oid:order.oid,side:order.side==='B'?'long':'short',oldPrice:order.price,oldSize:order.size,limitPrice:px,size:sz,notional:Number(px)*Number(sz),tif:order.tif,reduceOnly:order.reduceOnly}}
+}
 export function planCancel({orders,assets}){
  if(!Array.isArray(orders)||!orders.length||orders.length>20)throw Error('invalid_orders')
  const account=orders[0].account
@@ -245,7 +268,7 @@ export function describeIntent(intent,{builderFeePct=null}={}){
 export async function executeIntent(intent,client,{confirmed}){
  if(confirmed!==true)throw Error('confirmation_required')
  const a=intent.action,opts=intent.vaultAddress?{vaultAddress:intent.vaultAddress}:{}
- const res=a.type==='cancel'?await client.cancel({cancels:a.cancels},opts):await client.order({orders:a.orders,grouping:a.grouping,...(a.builder?{builder:a.builder}:{})},opts)
+ const res=a.type==='modify'?await client.modify({oid:a.oid,order:a.order},opts):a.type==='cancel'?await client.cancel({cancels:a.cancels},opts):await client.order({orders:a.orders,grouping:a.grouping,...(a.builder?{builder:a.builder}:{})},opts)
  return parseExchangeResult(res)
 }
 export async function executeProtectionReplacement(intent,client,{confirmed,recheck}={}){

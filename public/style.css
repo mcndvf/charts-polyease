@@ -2282,5 +2282,36 @@ body.mobile-workspace .share-actions :is(a,button){border-radius:8px;font-size:1
 
 .hub-ticket label[hidden]{display:none}
 
-.quick-limit-entry{white-space:nowrap;flex:none}
 .quick-trade-sub{flex-wrap:wrap}
+
+/* One order-mode selector on desktop and mobile; limit price never consumes
+   chart space in Market mode. */
+.quick-order-modes,.hub-order-modes{display:flex;gap:3px;min-width:0}
+.quick-order-modes button,.hub-order-modes button{flex:1;min-width:0;white-space:normal;padding:4px 8px;font-size:11px}
+.quick-order-modes button[aria-pressed=true],.hub-order-modes button[aria-pressed=true]{color:var(--ux-accent,var(--blue));border-color:var(--ux-accent,var(--blue));background:var(--ux-active,var(--panel));font-weight:600}
+.quick-limit-row,.hub-limit-input{display:flex;align-items:center;gap:5px;min-width:0}
+.quick-limit-row[hidden],.quick-trade .quick-trigger-line[hidden]{display:none!important}
+.quick-limit-label,.quick-limit-tif{flex:none;color:var(--muted);font-size:11px}
+.quick-limit-price,.hub-limit-input input{flex:1;min-width:0;width:0!important;max-width:none}
+.quick-limit-price{font-variant-numeric:tabular-nums;padding:4px 6px}
+.quick-use-price,.hub-limit-input button{flex:none;white-space:nowrap;font-size:11px;padding:4px 6px}
+.hub-order-modes{margin:4px 0 8px;max-width:420px}
+.hub-order-modes button{font-size:13px;min-height:36px}
+#charts[data-count="1"] .quick-order-modes{order:-3;flex:0 1 175px}
+#charts[data-count="1"] .quick-limit-row{order:-2;flex:1 1 230px}
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-order-modes,
+body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-limit-row{grid-column:1/-1}
+@container (max-width:470px){
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-order-modes,
+ body:not(.mobile-workspace) #charts:not([data-count="1"]):not(.focused-grid) .quick-trade:not(.desktop-trade-expanded)>.quick-limit-row{display:none}
+}
+body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-mobile-entry{order:-5}
+body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-order-modes{order:-4;flex:1 0 100%}
+body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-limit-row{order:-3;flex:1 0 100%}
+body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-trade-sub{order:-2;flex:1 0 100%}
+body.mobile-workspace #charts .quick-trade.mobile-trade-open .quick-trade-line{order:-1;flex:1 0 100%}
+body.mobile-workspace .quick-order-modes button,body.mobile-workspace .hub-order-modes button,body.mobile-workspace .quick-limit-price,body.mobile-workspace .hub-limit-input input,body.mobile-workspace .hub-limit-input button{min-height:44px;font-size:14px}
+
+.hub-order-item>.hub-order-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;flex:none}
+.hub-order-actions button{white-space:nowrap;min-height:32px}
+body.mobile-workspace .hub-order-actions button{min-height:44px}

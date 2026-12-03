@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as v from 'valibot'
-import {OrderRequest} from '@nktkas/hyperliquid/api/exchange'
-import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
+import {OrderRequest,ModifyRequest} from '@nktkas/hyperliquid/api/exchange'
+import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,verifiedLimitOrder,amendableLimitOrder,formatPrice,formatSize,builderConfig,assetsFromMeta,describeIntent,executeIntent,parseExchangeResult} from '../public/hl-exchange.mjs'
 const sig={r:'0x'+'1'.repeat(64),s:'0x'+'2'.repeat(64),v:27}
 const req=a=>({action:a.action,nonce:Date.now(),signature:sig,...(a.vaultAddress?{vaultAddress:a.vaultAddress}:{})})
 const btc={index:0,szDecimals:5}
@@ -237,4 +237,41 @@ test('GTC limit orders preserve exact user price, size at limit and SDK validity
  assert.equal(result.statuses[0].resting.oid,123)
  const market=planOpen({...args,orderMode:'market'})
  assert.equal(market.action.orders[0].t.limit.tif,'Ioc')
+})
+
+
+test('modify a live limit order through the native SDK action without cancel/recreate',async()=>{
+ const order={account:long.account,name:'desk',coin:'BTC',dex:'',oid:42,side:'A',price:60000,size:.002,orderType:'Limit',trigger:false,positionTpsl:false,reduceOnly:true}
+ const raw={status:'order',order:{status:'open',order:{coin:'BTC',oid:42,side:'A',limitPx:'60000',sz:'0.002',orderType:'Limit',isTrigger:false,isPositionTpsl:false,children:[],reduceOnly:true,tif:'Alo',cloid:null}}}
+ assert.ok(amendableLimitOrder(order))
+ const verified=verifiedLimitOrder(order,raw)
+ const intent=planModify({order:verified,asset:btc,price:61000,size:.0015})
+ assert.deepEqual(intent.action,{type:'modify',oid:42,order:{a:0,b:false,p:'61000',s:'0.0015',r:true,t:{limit:{tif:'Alo'}}}})
+ assert.equal(intent.vaultAddress,order.account)
+ v.parse(ModifyRequest,req(intent))
+ assert.equal(planModify({order:verified,asset:btc,price:60000,size:.002}),null)
+ assert.throws(()=>planModify({order:verified,asset:btc,price:61000.1,size:.002}),/invalid_price/)
+ assert.throws(()=>planModify({order:verified,asset:btc,price:61000,size:.001501}),/invalid_size/)
+ assert.throws(()=>verifiedLimitOrder(order,{...raw,order:{...raw.order,status:'filled'}}),/order_changed/)
+ assert.throws(()=>verifiedLimitOrder(order,{...raw,order:{...raw.order,order:{...raw.order.order,sz:'0.001'}}}),/order_changed/)
+ assert.throws(()=>verifiedLimitOrder(order,{...raw,order:{...raw.order,order:{...raw.order.order,children:[{}]}}}),/order_changed/)
+ assert.throws(()=>verifiedLimitOrder(order,{...raw,order:{...raw.order,order:{...raw.order.order,tif:'Ioc'}}}),/order_changed/)
+ let calls=0
+ const client={modify:async(params,opts)=>{calls++;assert.deepEqual(params,{oid:42,order:intent.action.order});assert.equal(opts.vaultAddress,order.account);return {status:'ok',response:{type:'default'}}},cancel:()=>assert.fail('must not cancel'),order:()=>assert.fail('must not create another order')}
+ await assert.rejects(executeIntent(intent,client,{confirmed:false}),/confirmation_required/)
+ assert.equal(calls,0)
+ assert.equal((await executeIntent(intent,client,{confirmed:true})).ok,true)
+ assert.equal(calls,1)
+})
+
+test('quick limit mode uses limit price for quantity and capacity without mutating the market snapshot',async()=>{
+ const {orderModeCapacity,referenceLimitPrice}=await import('../public/quick-trade.mjs')
+ const cap={mark:100,szDecimals:2,max:[98,49],sizes:[1,.5],available:[100,50],buffer:1.012,minimum:10,leverage:5}
+ assert.equal(referenceLimitPrice(cap),'100')
+ assert.equal(orderModeCapacity(cap,'market','99'),cap)
+ const limit=orderModeCapacity(cap,'limit','50')
+ assert.equal(limit.quantityPrice,50)
+ assert.ok(limit.max[0]<cap.max[0])
+ assert.equal(cap.mark,100)
+ assert.equal(orderModeCapacity(cap,'limit','99.123456'),null)
 })
