@@ -126,6 +126,7 @@ const defaultPane = () => ({
 })
 
 const migrationMarkerKey='charts.workspace.migration.v1'
+const explicitWorkspaceKey='charts.workspace.explicit-save.v1'
 let appliedMigrationMarker=null
 try{appliedMigrationMarker=localStorage.getItem(migrationMarkerKey)}catch{}
 let saved
@@ -745,6 +746,7 @@ function paintWalletMarkers(m){
 
 
 addEventListener('storage',e=>{if(e.key===migrationMarkerKey&&e.newValue!==appliedMigrationMarker)location.reload()})
+function markExplicitWorkspace(){try{localStorage.setItem(explicitWorkspaceKey,'1')}catch{}}
 function persist() {
   try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));return true } catch {
     notice(uiText('无法保存到此浏览器'), true);return false
@@ -3267,8 +3269,7 @@ for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syn
 }
 $('save').onclick = () => {
   flushDrawings()
-  persist()
-  notice(uiText('工作区已保存在此浏览器'))
+  if(persist()){markExplicitWorkspace();notice(uiText('工作区已保存在此浏览器'))}
 }
 function namedDialog(key,title,getValue,applyValue,max){
  const wrap=document.createElement('div'),select=document.createElement('select'),name=document.createElement('input'),action=document.createElement('select')
@@ -3281,12 +3282,12 @@ function namedDialog(key,title,getValue,applyValue,max){
  showDialog(title,wrap,()=>{
   try{
    const entries=state[key]??[],selected=entries.find(x=>x.name===select.value)
-   if(action.value==='load'){if(!selected)throw Error(uiText('请选择已保存项目'));applyValue(structuredClone(selected.value));persist();return}
+   if(action.value==='load'){if(!selected)throw Error(uiText('请选择已保存项目'));applyValue(structuredClone(selected.value));if(persist()&&key==='savedLayouts')markExplicitWorkspace();return}
    if(action.value==='delete'){if(!selected)throw Error(uiText('请选择已保存项目'));state[key]=entries.filter(x=>x!==selected);persist();return}
    const n=name.value.trim();if(!n)throw Error(uiText('请输入名称'))
    const next=entries.filter(x=>x.name!==n);if(next.length>=max)throw Error(uiText('已达到保存数量上限'))
    flushDrawings();next.push({name:n,value:getValue()})
-   workspaceJSON({...state,[key]:next});state[key]=next;persist();notice(uiText('已保存 ')+n)
+   workspaceJSON({...state,[key]:next});state[key]=next;if(persist()){if(key==='savedLayouts')markExplicitWorkspace();notice(uiText('已保存 ')+n)}
   }catch(e){notice(e.message,true)}
  })
 }
@@ -3319,6 +3320,12 @@ async function restoreMigratedWorkspace(owner){
    if(!d.migration||!d.workspace||migrationApplying||personalConnection?.identity?.binding!==owner.binding)return
    const marker=migrationMarker(owner,{id:d.migration.id,revision:d.revision})
    if(appliedMigrationMarker===marker)return
+   // A wallet switch is not a request to replace a browser's chosen layout.
+   // Keep automatic recovery for a fresh browser and newer migrations of the
+   // already-applied account. Explicit migration and account load remain separate.
+   let prior;try{prior=JSON.parse(appliedMigrationMarker)}catch{}
+   if(prior?.owner===migrationIdentity(owner)&&prior.id===d.migration.id)return
+   if(prior?.owner!==migrationIdentity(owner)&&(state.layoutGeometry||state.layout>1||state.savedLayouts?.length||localStorage.getItem(explicitWorkspaceKey)==='1'))return
    // Another account/device may have replaced its workspace. Never overwrite a pending confirmed migration.
    if($('dialog').open&&$('dialogBody').querySelector('.tv-migration'))return
    applyMigrationWorkspace(owner,{id:d.migration.id,revision:d.revision,workspace:d.workspace})

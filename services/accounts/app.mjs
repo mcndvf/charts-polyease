@@ -159,6 +159,7 @@ $('load').onclick = () => run(async () => {
   if (saved.workspace === null) return status(uiText('此账户还没有保存工作区。'))
   if (localStorage.getItem(workspaceKey) !== before) return status(uiText('浏览器工作区已在其他页面变更，请重新加载。'))
   localStorage.setItem(workspaceKey, workspaceJSON(saved.workspace))
+  localStorage.setItem('charts.workspace.explicit-save.v1','1')
   revision = saved.revision
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')
