@@ -356,6 +356,7 @@ export const engineMessages=Object.freeze({"e_506ef31b":"12-hour context require
 "e_12afc0b9":"Pine context limit: four external datasets",
 "e_45d51fc2":"Pine context unavailable:…",
 "e_88efe7d1":"Pine dependency discovery complexity limit",
+"e_6e541137":"Pine history session changed",
 "e_74ed56c8":"Pine journal changed",
 "e_c349b3c2":"Pine journal checkpoint mismatch",
 "e_f52d2c71":"Pine journal initial result changed",

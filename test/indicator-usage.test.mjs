@@ -172,3 +172,38 @@ test('unexpected string tokens including multiline errors retain a fixed reason 
   assert.deepEqual(d,{reason:'syntax_unexpected_string',stage:'run',surface:'workspace'});assert.ok(validFailureDiagnostic(d))
  }
 })
+
+test('Pine data transport failures get fixed diagnostic codes without raw messages',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ for(const [message,reason] of [
+  ['HTTP 429','history_rate_limited'],
+  ['Financial data HTTP 503','history_http_unavailable'],
+  ['HTTP 403','history_http_rejected'],
+  ['Failed to fetch','history_network_failure'],
+  ['invalid_info_response','history_response_invalid'],
+  ['Pine history session changed','history_session_changed']
+ ]){
+  const diagnostic=failureDiagnostic(Error(message),{stage:'data'})
+  assert.deepEqual(diagnostic,{reason,stage:'data',surface:'workspace'})
+  assert.ok(validFailureDiagnostic(diagnostic))
+  assert.equal(usageError(Error(message),undefined,'data'),'data')
+ }
+ assert.equal(failureDiagnostic('HTTP 429',{stage:'run'}).reason,'unclassified')
+ assert.equal(failureDiagnostic('private unknown error',{stage:'data'}).reason,'unclassified')
+ assert.equal(failureDiagnostic('The operation timed out',{stage:'data'}).reason,'history_data_timeout')
+})
+
+test('assignment diagnostics distinguish declaration, reassignment and compound operators',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const {pineErrorHelp}=await import('../public/pine/ux.mjs')
+ for(const [message,reason] of [
+  ["unexpected ASSIGN '=' after the end of a statement (L4:1)",'syntax_unexpected_assignment'],
+  ["unexpected WALRUS ':=' after the end of a statement (L4:1)",'syntax_unexpected_reassignment'],
+  ["unexpected PLUS_ASSIGN '+=' after the end of a statement (L4:1)",'syntax_unexpected_compound_assignment']
+ ]){
+  const diagnostic=failureDiagnostic(message,{stage:'run'})
+  assert.equal(diagnostic.reason,reason);assert.ok(validFailureDiagnostic(diagnostic))
+  assert.equal(usageError(message,undefined,'run'),'syntax')
+  assert.match(pineErrorHelp(message),/array\.set\(\)/)
+ }
+})

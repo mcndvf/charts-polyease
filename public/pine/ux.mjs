@@ -88,6 +88,9 @@ export function pineSourceProblem(source,mode){
 // message never does. Order matters: specific causes before the broad ones.
 export function pineErrorKind(error,execution,stage){
  const raw=String(error?.message??error??'')
+ stage=error?.pineStage??stage
+ if(stage==='data'&&['dataset_timeframe_unsupported','dataset_setting_invalid'].includes(error?.pineReason))return 'data'
+ if(stage==='data'&&/^(?:(?:Financial data|Financial catalog|Economic timeline) )?HTTP [45][0-9]{2}$|^rate_limited$|^market_endpoint_unavailable$|^invalid_info_response$|^Failed to fetch$|^Load failed$|^NetworkError when attempting to fetch resource\.?$|^Network request failed$|^Pine history session changed$|^Invalid Pine workspace parameters$|^Unsupported Pine workspace timeframe$/i.test(raw))return 'data'
  if(execution==='timed out'||/timeout|deadline|timed out|time limit/i.test(raw))return stage==='load'?'timeout_load':'timeout'
  if(execution==='unavailable'||/worker.*(?:unavailable|failed|terminated)|transport lost|could not complete/i.test(raw))return 'worker'
  if(/explicit tickSize required|reciprocal-integer tick grid/i.test(raw))return 'data'
@@ -124,6 +127,7 @@ export function pineErrorHelp(error,execution,stage){
  if(kind==='mode')return t('运行方式与脚本类型不符：indicator 脚本请选“普通指标”或 Resin，strategy 脚本请选“策略回测”。','運行方式與腳本類型不符：indicator 腳本請選「一般指標」或 Resin，strategy 腳本請選「策略回測」。','The run mode does not match the script: choose a standard indicator or Resin for indicator(), or a strategy backtest for strategy().')
  if(kind==='no_output')return t('脚本已计算，但没有 plot(...) 等可显示的输出。请加入 plot(...)，或改用“复杂脚本与绘图（Resin）”。','腳本已計算，但沒有 plot(...) 等可顯示的輸出。請加入 plot(...)，或改用「複雜腳本與繪圖（Resin）」。','The script ran but has no displayable output such as plot(...). Add a plot, or try the complex script (Resin) mode.')
  if(kind==='unsupported')return t('“普通指标”只支持常用 Pine 语法的子集，这个脚本用到了尚不支持的函数或参数。请改用“复杂脚本与绘图（Resin）”运行。','「一般指標」只支援常用 Pine 語法的子集，這個腳本用到了尚不支援的函式或參數。請改用「複雜腳本與繪圖（Resin）」運行。','Standard indicator mode supports a subset of Pine and this script uses a function or option it does not support. Try the complex script (Resin) mode.')
+ if(/^unexpected (?:token )?(?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b/i.test(raw))return t('请检查错误行的赋值目标：新变量用 =，已声明的单个变量用 := 或复合赋值；元组只能用 = 声明新变量，数组元素用 array.set() 更新。系统不会自动改写赋值含义。','請檢查錯誤行的賦值目標：新變數用 =，已宣告的單一變數用 := 或複合賦值；元組只能用 = 宣告新變數，陣列元素用 array.set() 更新。系統不會自動改寫賦值含義。','Check the assignment target on the reported line: = declares variables; := or compound assignment updates an existing variable. Tuple declarations use = with new variables; update array elements with array.set(). Assignment semantics are never rewritten automatically.')
  if(kind==='syntax')return t('脚本无法解析：可能复制不完整、引用了未定义的变量，或写法与 Pine v5/v6 不符。错误信息中会注明相关名称。','腳本無法解析：可能複製不完整、引用了未定義的變數，或寫法與 Pine v5/v6 不符。錯誤訊息中會註明相關名稱。','The script could not be parsed: it may be incomplete, use an undefined name, or not match Pine v5/v6. The error message names the problem.')
  if(kind==='data')return t('请检查行情是否已连接、周期及所需历史数据是否齐全；独立实验页可先试用示例数据。','請檢查行情是否已連接、週期及所需歷史資料是否齊全；獨立實驗頁可先試用範例資料。','Check the connected market, timeframe and required data. In the lab you can try the sample data first.')
  return t('请检查脚本是否复制完整、运行方式是否匹配。复杂脚本可尝试 Resin 历史模式；部分 Pine 语法仍不支持。','請檢查腳本是否複製完整、運行方式是否匹配。複雜腳本可嘗試 Resin 歷史模式；部分 Pine 語法仍不支援。','Check that the whole script was copied and that the run mode matches it. Try Resin historical mode for complex scripts; some Pine syntax is not supported.')

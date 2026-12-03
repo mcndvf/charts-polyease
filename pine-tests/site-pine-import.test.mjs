@@ -686,3 +686,15 @@ test('v6 pasted triple quoted strings calculate exact literal content through th
  const invalid=await run(preparePineSource(script(6,'s="""unfinished\nplot(close)')).source)
  assert.equal(invalid.execution,'not run')
 })
+
+test('Pine v5 assignment guidance preserves valid assignments and still rejects tuple or index reassignment',async()=>{
+ const {failureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const valid=script(5,'var float a=0.0\nvar array<float> values=array.from(0.0)\n[x,y]=[close,open]\na:=x+y\narray.set(values,0,a)\nplot(array.get(values,0))')
+ const r=await run(valid);assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.plots[0].points.map(p=>p.value),rows(60,1).map(p=>p.close+p.open))
+ for(const body of ['float a=0.0\n[a,b] := [close,open]\nplot(a)','var array<float> a=array.from(1.0)\na[0] := array.from(close)\nplot(a.get(0))']){
+  const invalid=await run(script(5,body))
+  assert.equal(invalid.execution,'not run')
+  assert.equal(failureDiagnostic(invalid.error,{stage:'run'}).reason,'syntax_unexpected_reassignment')
+ }
+})

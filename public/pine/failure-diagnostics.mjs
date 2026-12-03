@@ -21,6 +21,15 @@ const patterns=[
  ['context_selector_dynamic',/computed request selector|finite string domain|explicit outer context|nonliteral branch/i],
  ['context_selector_limit',/selector.*(?:limit|complexity)|request argument complexity limit/i],
  ['context_closed_candles_required',/Resin (?:history|context) requires elapsed|missing closed candle|尚无已结束/i],
+ ['history_rate_limited',/^(?:(?:Financial data|Financial catalog|Economic timeline) )?HTTP 429$|^rate_limited$/i,'data'],
+ ['history_http_unavailable',/^(?:(?:Financial data|Financial catalog|Economic timeline) )?HTTP (?:408|5[0-9]{2})$|^market_endpoint_unavailable$/i,'data'],
+ ['history_http_rejected',/^(?:(?:Financial data|Financial catalog|Economic timeline) )?HTTP 4[0-9]{2}$/i,'data'],
+ ['history_data_timeout',/timeout|timed out|deadline/i,'data'],
+ ['history_network_failure',/^Failed to fetch$|^Load failed$|^NetworkError when attempting to fetch resource\.?$|^Network request failed$/i,'data'],
+ ['history_response_invalid',/^invalid_info_response$/i,'data'],
+ ['history_session_changed',/^Pine history session changed$/i,'data'],
+ ['dataset_setting_invalid',/^Invalid Pine workspace parameters$/i,'data'],
+ ['dataset_timeframe_unsupported',/^Unsupported Pine workspace timeframe$/i,'data'],
  ['history_gap',/missing continuous candle|invalid or discontinuous OHLCV/i],
  ['history_missing',/no historical|no matching elapsed|无(?:有效)?历史行情|無(?:有效)?歷史行情|history.*(?:missing|unavailable)/i],
  ['history_invalid',/invalid (?:closed )?history (?:data|range)/i],
@@ -64,6 +73,8 @@ const patterns=[
  ['syntax_unexpected_annotation',/^unexpected token ANNOTATION\b|^unexpected ANNOTATION\b.*after the end of a statement/i],
  ['syntax_keyword_argument',/^expected RPAREN to close call arguments, got ASSIGN\b/i],
  ['syntax_unclosed_parenthesis',/^expected RPAREN to close (?:call arguments|parenthesized expression), got (?:EOF|NEWLINE|DEDENT)\b/i],
+ ['syntax_unexpected_reassignment',/^unexpected (?:token )?WALRUS\b/i],
+ ['syntax_unexpected_compound_assignment',/^unexpected (?:token )?(?:PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b/i],
  ['syntax_unexpected_assignment',/^unexpected token (?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b|^unexpected (?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b.*after the end of a statement/i],
  ['syntax_unexpected_string',/^unexpected token STRING\b|^unexpected STRING\b[\s\S]*after the end of a statement|^expected [A-Z_]+ to close [^\n]*, got STRING\b/i],
  ['syntax_unexpected_token',/unexpected token|unexpected [A-Z_]+ .*after the end of a statement|expected [A-Z_]+ to close/i],
@@ -97,9 +108,10 @@ function engineMessageCode(raw){
 const reasons=new Set([...patterns.map(([code])=>code),...fallbacks,...Object.keys(engineMessages)])
 export function failureDiagnostic(error,{execution,stage,surface,category,preflight}={}){
  const raw=String(error?.message??error??'').slice(0,4096)
- stage=stages.includes(stage)?stage:'unknown'
+ stage=stages.includes(error?.pineStage)?error.pineStage:stages.includes(stage)?stage:'unknown'
  let reason='unclassified'
- if(stage==='preflight'&&preflightReasons.includes(preflight))reason='preflight_'+preflight
+ if(stage==='data'&&['dataset_timeframe_unsupported','dataset_setting_invalid'].includes(error?.pineReason))reason=error.pineReason
+ else if(stage==='preflight'&&preflightReasons.includes(preflight))reason='preflight_'+preflight
  else if(stage==='preflight'&&['version','mode'].includes(category))reason='preflight_'+category
  else if(execution==='timed out')reason=stage==='load'?'worker_load_timeout':'worker_run_timeout'
  else if(execution==='unavailable')reason='worker_transport'

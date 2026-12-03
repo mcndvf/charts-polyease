@@ -21,7 +21,7 @@ export function validPineSetting(s){
 }
 const frames={60000:'1',300000:'5',900000:'15',1800000:'30',3600000:'60',14400000:'240',86400000:'1D',604800000:'1W',[REFERENCE_MONTH]:'1M'}
 export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tickSize,includeForming=false,contexts=[],economicContexts=[],libraries=[],historyDepth=2000,external=false}){
- const timeframe=frames[interval];if(!timeframe)throw Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线'))
+ const timeframe=frames[interval];if(!timeframe)throw Object.assign(Error(uiText('现有 Pine 执行器不支持该周期；请选择 1/5/15/30/60/240 分钟或日线')),{pineStage:'data',pineReason:'dataset_timeframe_unsupported'})
  const scalar=isDailyScalarFinancial(symbol)&&external&&interval===86400000;
  if(isScalarFinancial(symbol)&&!scalar)throw Error('Scalar data has no standalone OHLC context');
  const reference=isFinancial(symbol),referencePeriod=reference?referencePeriodFromInterval(interval):null;if(reference&&!referencePeriod||!reference&&interval===REFERENCE_MONTH)throw Error('Unsupported financial Pine timeframe');
@@ -54,11 +54,23 @@ export function alignPinePlots(rows,plots){
  const maps=plots.map(pinePointMap)
  return rows.map(r=>Object.fromEntries(maps.flatMap((m,i)=>{const p=m.get(r.timestamp);return p?[['p'+i,p.value],...(Object.hasOwn(p,'color')?[['pc'+i,p.color]]:[])]:[]})))
 }
+// A history request can be cancelled by disconnect/reconnect. Do not execute
+// using a cached feed that belongs to the previous connection.
+export async function requirePineHistory(request){
+ const feed=await request
+ if(!feed)throw Object.assign(Error('Pine history session changed'),{pineStage:'data',cancelled:true})
+ return feed
+}
+export function pineRunCancelled(error,current=()=>true){
+ return !!error?.cancelled||!current()||error?.name==='AbortError'&&error?.message==='Workspace sleeping'
+}
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
- if(!validPineSetting(setting))throw Error(uiText('Pine 参数无效'))
+ if(!validPineSetting(setting))throw Object.assign(Error(uiText('Pine 参数无效')),{pineStage:'data',pineReason:'dataset_setting_invalid'})
  const financial=isFinancial(context.symbol)||context.contexts?.some(c=>isFinancial(c.symbol))||context.economicContexts?.length;
- if(financial&&setting.mode!=='indicator')throw Error('Financial daily history supports standard historical indicators only; strategy/observed/Resin execution is not verified');
- const input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:setting.mode==='indicator'&&!!setting.auto})
+ if(financial&&setting.mode!=='indicator')throw Object.assign(Error('Financial daily history supports standard historical indicators only; strategy/observed/Resin execution is not verified'),{pineStage:'data'});
+ let input
+ try{input=pineDataset(rows,{...context,input:setting.input,tickSize:setting.tickSize,libraries:setting.libraries??[],historyDepth:setting.historyDepth??2000,includeForming:setting.mode==='indicator'&&!!setting.auto})}
+ catch(e){if(e&&typeof e==='object')e.pineStage='data';throw e}
  const result=resinChartResult(await run({source:setting.source,dataset:input.dataset,mode:setting.mode,...(input.large?{workspaceHistory:true}:{}),...(setting.mode==='resin-history'?{historicalLookahead:true}:{})}))
  return {result,input:{count:input.count,excluded:input.excluded,first:input.first,last:input.last,forming:input.forming},dataset:input.dataset}
 }

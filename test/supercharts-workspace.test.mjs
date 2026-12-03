@@ -323,3 +323,34 @@ test('existing synthetic 30-minute chart supplies its own Resin default context'
  assert.equal(execution.result.execution,'passed',execution.result.error)
  assert.deepEqual(execution.result.plots.map(p=>p.points.map(x=>x.value)),[rows.map(x=>x.close),rows.map(x=>x.close)])
 })
+
+test('Pine data validation fails before starting a worker and retains the actual data stage',async()=>{
+ const {failureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const {usageError}=await import('../public/indicator-usage.mjs')
+ const setting={name:'SMA',source:'//@version=6\nindicator("SMA")\nplot(ta.sma(close,20))',mode:'indicator',placement:'main',input:'raw',auto:true}
+ const rows=[{timestamp:0,open:1,high:2,low:1,close:2,volume:1}]
+ let calls=0
+ const worker=async()=>{calls++;return {execution:'passed'}}
+ for(const [config,context,reason] of [[setting,{symbol:'BTC',interval:120000},'dataset_timeframe_unsupported'],[{...setting,tickSize:0},{symbol:'BTC',interval:60000},'dataset_setting_invalid']]){
+  await assert.rejects(executeWorkspacePine(config,rows,context,worker),e=>{
+   assert.equal(e.pineStage,'data')
+   assert.deepEqual(failureDiagnostic(e,{stage:'run',surface:'workspace'}),{reason,stage:'data',surface:'workspace'})
+   assert.equal(usageError(e,undefined,'run'),'data');return true
+  })
+ }
+ assert.equal(calls,0)
+ await executeWorkspacePine(setting,rows,{symbol:'BTC',interval:60000},worker)
+ assert.equal(calls,1)
+})
+
+test('Pine cancelled history and sleeping workspace do not become script failures',async()=>{
+ const {requirePineHistory,pineRunCancelled}=await import('../public/workspace-pine.mjs')
+ const feed={rows:[{timestamp:0}]}
+ assert.equal(await requirePineHistory(Promise.resolve(feed)),feed)
+ await assert.rejects(requirePineHistory(Promise.resolve(null)),e=>e.pineStage==='data'&&pineRunCancelled(e))
+ assert.equal(pineRunCancelled(new DOMException('Workspace sleeping','AbortError')),true)
+ assert.equal(pineRunCancelled(Error('HTTP 429'),()=>false),true)
+ assert.equal(pineRunCancelled(Error('HTTP 429')),false)
+ assert.equal(pineRunCancelled(new DOMException('Network aborted','AbortError')),false)
+ await assert.rejects(requirePineHistory(Promise.reject(Error('HTTP 429'))),/HTTP 429/)
+})
