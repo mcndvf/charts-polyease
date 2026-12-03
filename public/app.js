@@ -753,6 +753,11 @@ function paintWalletMarkers(m){
 
 addEventListener('storage',e=>{if(e.key===migrationMarkerKey&&e.newValue!==appliedMigrationMarker)location.reload()})
 function markExplicitWorkspace(){try{localStorage.setItem(explicitWorkspaceKey,'1')}catch{}}
+function saveExplicitWorkspace(message=uiText('工作区已保存在此浏览器')){
+ markExplicitWorkspace();notice(message)
+ const owner=personalConnection?.identity
+ if(owner?.binding)void saveAccountWorkspace(owner)
+}
 function persist() {
   try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));if(walletLayoutOwner)writeWalletLayout(localStorage,walletLayoutOwner,state);return true } catch {
     notice(uiText('无法保存到此浏览器'), true);return false
@@ -3286,7 +3291,7 @@ for (const option of ['syncSymbol', 'syncPeriod', 'syncCursor', 'syncRange','syn
 }
 $('save').onclick = () => {
   flushDrawings()
-  if(persist()){markExplicitWorkspace();notice(uiText('工作区已保存在此浏览器'))}
+  if(persist())saveExplicitWorkspace()
 }
 function namedDialog(key,title,getValue,applyValue,max){
  const wrap=document.createElement('div'),select=document.createElement('select'),name=document.createElement('input'),action=document.createElement('select')
@@ -3304,7 +3309,7 @@ function namedDialog(key,title,getValue,applyValue,max){
    const n=name.value.trim();if(!n)throw Error(uiText('请输入名称'))
    const next=entries.filter(x=>x.name!==n);if(next.length>=max)throw Error(uiText('已达到保存数量上限'))
    flushDrawings();next.push({name:n,value:getValue()})
-   workspaceJSON({...state,[key]:next});state[key]=next;if(persist()){if(key==='savedLayouts')markExplicitWorkspace();notice(uiText('已保存 ')+n)}
+   workspaceJSON({...state,[key]:next});state[key]=next;if(persist()){if(key==='savedLayouts')saveExplicitWorkspace(uiText('已保存 ')+n);else notice(uiText('已保存 ')+n)}
   }catch(e){notice(e.message,true)}
  })
 }
@@ -3328,12 +3333,12 @@ function applyMigrationWorkspace(owner,result){
  for(const coin of state.watch)known.add(coin)
  $('tab-chart').click();render();applyVisualTheme();watchRender()
 }
-async function restoreMigratedWorkspace(owner){
+async function restoreMigratedWorkspace(owner,cloud){
  if(!owner?.binding||migrationApplying)return
  if(migrationRestoreJob?.binding===owner.binding)return migrationRestoreJob.job
  const job=(async()=>{
   try{
-   const d=await migrationAPI('migration',owner)
+   const d=cloud??await migrationAPI('migration',owner)
    if(!d.migration||!d.workspace||migrationApplying||personalConnection?.identity?.binding!==owner.binding)return
    const marker=migrationMarker(owner,{id:d.migration.id,revision:d.revision})
    if(appliedMigrationMarker===marker)return
@@ -3369,10 +3374,109 @@ function activateWalletLayout(owner){
   render();watchRender()
  }else persist()
 }
+// Explicit workspace saves use the existing account revision API. Ordinary
+// local chart changes stay local and never overwrite a cloud workspace.
+const cloudWorkspaceKey='charts.workspace.cloud.v1'
+let cloudWorkspaceChecked=null,cloudWorkspaceGeneration=0,cloudWorkspaceSaving=null,cloudWorkspaceQueued=null
+const currentWorkspaceOwner=owner=>!!owner?.binding&&personalConnection?.identity?.binding===owner.binding
+function cloudWorkspaceMarker(){
+ try{return JSON.parse(localStorage.getItem(cloudWorkspaceKey)??'null')}catch{return null}
+}
+function rememberCloudWorkspace(owner,revision){
+ try{localStorage.setItem(cloudWorkspaceKey,JSON.stringify({owner:migrationIdentity(owner),revision}))}catch{}
+}
+async function accountWorkspaceAPI(owner,method='GET',body){
+ const r=await fetch('/account/api/workspace',{method,cache:'no-store',headers:{'X-Charts-Session':owner.binding,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)})
+ const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error??'request_failed'),{status:r.status,currentRevision:d.currentRevision});return d
+}
+async function saveAccountWorkspace(owner,snapshot=null){
+ if(!currentWorkspaceOwner(owner))return
+ if(owner.address&&walletLayoutOwner!==owner.address.toLowerCase()){
+  notice(uiText('工作区已保存在此浏览器')+' · '+uiText('未同步'),true);return
+ }
+ let workspace
+ try{workspace=snapshot??JSON.parse(workspaceJSON(state))}catch(e){
+  notice(uiText('工作区已保存在此浏览器')+' · '+uiText('未同步')+' · '+uiText(e.message==='workspace_too_large'?'工作区超过大小上限。':'工作区格式无效。'),true);return
+ }
+ if(cloudWorkspaceSaving){cloudWorkspaceQueued={owner,workspace};return}
+ const generation=++cloudWorkspaceGeneration
+ cloudWorkspaceSaving=owner.binding;cloudWorkspaceChecked=owner.binding
+ try{
+  const cloud=await accountWorkspaceAPI(owner)
+  if(!currentWorkspaceOwner(owner)||generation!==cloudWorkspaceGeneration)return
+  const marker=cloudWorkspaceMarker()
+  if(cloud.revision>0&&(marker?.owner!==migrationIdentity(owner)||marker.revision!==cloud.revision)){
+   if(!await confirmUI(uiFormat`用浏览器工作区替换 ${owner.username} 的版本 ${cloud.revision}？`)){
+    if(currentWorkspaceOwner(owner)&&generation===cloudWorkspaceGeneration)notice(uiText('工作区已保存在此浏览器')+' · '+uiText('未同步'));return
+   }
+   if(!currentWorkspaceOwner(owner)||generation!==cloudWorkspaceGeneration)return
+  }
+  // The chart layout save must not change the account's independent journal.
+  delete workspace.tradeJournal
+  if(cloud.workspace?.tradeJournal)workspace.tradeJournal=cloud.workspace.tradeJournal
+  workspaceJSON(workspace)
+  const saved=await accountWorkspaceAPI(owner,'PUT',{revision:cloud.revision,workspace})
+  if(!currentWorkspaceOwner(owner)||generation!==cloudWorkspaceGeneration)return
+  rememberCloudWorkspace(owner,saved.revision);cloudWorkspaceChecked=owner.binding
+  notice(uiText('账户工作区已同步'))
+ }catch(e){
+  if(currentWorkspaceOwner(owner)&&generation===cloudWorkspaceGeneration){
+   notice(uiText('工作区已保存在此浏览器')+' · '+uiText('未同步')+' · '+(e.message==='revision_conflict'?uiText('替换账户工作区'):e.message==='workspace_too_large'?uiText('工作区超过大小上限。'):uiText('操作失败，请检查本地服务和浏览器存储后重试。')),true)
+  }
+ }finally{
+  cloudWorkspaceSaving=null
+  const pending=cloudWorkspaceQueued;cloudWorkspaceQueued=null
+  if(pending&&currentWorkspaceOwner(pending.owner))void saveAccountWorkspace(pending.owner,pending.workspace)
+ }
+}
+function applyCloudWorkspace(owner,cloud){
+ const next=structuredClone(cloud.workspace);workspaceJSON(next)
+ // Keep the browser's separate journal and device-specific mobile view.
+ delete next.tradeJournal
+ if(state.tradeJournal)next.tradeJournal=state.tradeJournal
+ flushDrawings()
+ for(const k of Object.keys(state))delete state[k]
+ Object.assign(state,next);active=0;focusedPane=null
+ for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
+ for(const coin of state.watch)known.add(coin)
+ render();applyVisualTheme();watchRender()
+ if(!persist())return
+ rememberCloudWorkspace(owner,cloud.revision)
+ notice(uiText('您的工作区已恢复'))
+}
+async function restoreAccountWorkspace(owner){
+ if(!currentWorkspaceOwner(owner)||migrationApplying||cloudWorkspaceChecked===owner.binding||cloudWorkspaceSaving===owner.binding)return
+ cloudWorkspaceChecked=owner.binding
+ const generation=++cloudWorkspaceGeneration
+ try{
+  const cloud=await migrationAPI('migration',owner)
+  if(!currentWorkspaceOwner(owner)||generation!==cloudWorkspaceGeneration||migrationApplying)return
+  const marker=cloudWorkspaceMarker(),same=marker?.owner===migrationIdentity(owner)
+  if(marker&&!same){try{localStorage.removeItem(cloudWorkspaceKey)}catch{}}
+  if(!cloud.workspace)return
+  if(cloud.migration?.revision===cloud.revision){
+   // Preserve the existing explicit migration restore policy; an old migration
+   // must not replay over a later ordinary workspace save.
+   await restoreMigratedWorkspace(owner,cloud);return
+  }
+  if(same&&marker.revision===cloud.revision&&(!owner.address||readWalletLayout(localStorage,owner.address)))return
+  // On the first upgrade, keep a desktop's explicitly saved legacy local
+  // layout until its owner can publish it. Phones still restore the cloud.
+  if(!marker&&!mobileWorkspace()&&owner.address&&localStorage.getItem(explicitWorkspaceKey)==='1'&&readWalletLayout(localStorage,owner.address)){
+   notice(uiText('工作区已保存在此浏览器')+' · '+uiText('未同步'));return
+  }
+  applyCloudWorkspace(owner,cloud)
+ }catch(e){
+  if(currentWorkspaceOwner(owner)&&generation===cloudWorkspaceGeneration){
+   cloudWorkspaceChecked=null
+   if(e.status!==401&&e.status!==403)notice(uiText('账户工作区暂未恢复，请重试'),true)
+  }
+ }
+}
 async function migrationIdentityChanged(owner){
  activateWalletLayout(owner)
- if(!owner)return
- await restoreMigratedWorkspace(owner)
+ if(!owner){cloudWorkspaceChecked=null;++cloudWorkspaceGeneration;return}
+ await restoreAccountWorkspace(owner)
  if(walletLayoutOwner&&walletLayoutOwner===owner.address?.toLowerCase()&&personalConnection?.identity?.binding===owner.binding)persist()
  if(migrationLoginEntry&&personalConnection?.identity?.binding===owner.binding){
   const entry=migrationLoginEntry;migrationLoginEntry=null
