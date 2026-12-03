@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePastedPine} from '../public/pine/paste-normalize.mjs'
+import {normalizePastedPine,addSelectedPineVersion} from '../public/pine/paste-normalize.mjs'
 import {preparePineSource} from '../public/migrate/pine.mjs'
 import {pineSourceProblem} from '../public/pine/ux.mjs'
 import {pineVersionOf} from '../public/pine/mit-syntax.mjs'
@@ -48,4 +48,42 @@ test('unindented version comments and a single Markdown wrapper preserve a compl
  }
  const missing=preparePineSource('```pine\n//@version=5\nplot(close)\n```')
  assert.equal(pineSourceProblem(missing.source,'resin-history').reason,'no_declaration')
+})
+
+test('copy-damaged version annotations retain the explicit version and preserve other comments',()=>{
+ for(const header of ['//@version=6\u00a0','//\u00a0@version=6','//@version\u200b=6','//@version\u200b=5']){
+  const r=preparePineSource(header+'\n// unrelated\u00a0comment\nindicator("Copy")\nplot(close)')
+  assert.equal(pineVersionOf(r.source),header.includes('5')?'5':'6')
+  assert.ok(r.pasteFixes.includes('version_header_characters'))
+  assert.ok(r.source.includes('// unrelated\u00a0comment'))
+  assert.equal(pineSourceProblem(r.source,'indicator'),null)
+ }
+})
+
+test('missing version requires an explicit choice and never overwrites an existing declaration',()=>{
+ const source='indicator("Missing header")\nplot(close)'
+ assert.equal(pineSourceProblem(source,'indicator').reason,'missing_version')
+ assert.equal(preparePineSource(source).source,source)
+ for(const v of ['5','6']){
+  const fixed=addSelectedPineVersion(source,v)
+  assert.equal(fixed,'//@version='+v+'\n'+source)
+  assert.equal(pineSourceProblem(fixed,'indicator'),null)
+ }
+ for(const existing of ['//@version=6','//@version=4','//@version=7','//@version=','//\u00a0@version=6'])assert.equal(addSelectedPineVersion(existing+'\n'+source,'5'),null)
+ assert.equal(addSelectedPineVersion(source,'7'),null)
+ assert.equal(addSelectedPineVersion('plot(close)','6'),null)
+})
+
+test('v6 multiline string import preserves literal spaces, newlines, quotes and comments',()=>{
+ const raw='//@version=6\nindicator("Triple")\n// """ unchanged\ns="""first\n  "quoted"\nlast"""\nplot(str.length(s))'
+ const r=preparePineSource(raw)
+ assert.equal(r.source,'//@version=6\nindicator("Triple")\n// """ unchanged\ns="first\\n  \\"quoted\\"\\nlast"\nplot(str.length(s))')
+ assert.ok(r.pasteFixes.includes('v6_multiline_strings'))
+ assert.equal(preparePineSource(r.source).source,r.source)
+ const malformed='//@version=6\nindicator("X")\ns="""unfinished\nplot(close)'
+ assert.equal(normalizePastedPine(malformed),null)
+ const v5=raw.replace('version=6','version=5')
+ assert.equal(preparePineSource(v5).source,v5)
+ const comments='//@version=6\nindicator("X")\n// """ unchanged\nplot(close)'
+ assert.equal(normalizePastedPine(comments),null)
 })

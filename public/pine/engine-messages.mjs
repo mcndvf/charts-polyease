@@ -384,6 +384,7 @@ export const engineMessages=Object.freeze({"e_506ef31b":"12-hour context require
 "e_de9b1505":"Recorded bar limit reached",
 "e_08d97026":"Recorded data byte limit reached",
 "e_051274ee":"Recorded updates require observed replay mode",
+"e_70a26e7b":"Removed",
 "e_42cb6805":"Replaced",
 "e_90163ba4":"Request argument complexity limit",
 "e_6a3b0b7a":"Request selector complexity limit",

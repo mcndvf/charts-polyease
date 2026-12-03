@@ -164,3 +164,11 @@ test('usage transport serializes batches, honors shared 429 cooldown and retries
  assert.deepEqual(calls.map(x=>x.events[0].count),[7,7,3,1])
  status='network';send.enqueue({events:[{count:9}]});await settle();assert.equal(send.pending,0)
 })
+
+test('unexpected string tokens including multiline errors retain a fixed reason without exposing the literal',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ for(const raw of ["unexpected STRING 'PRIVATE\nTEXT' after the end of a statement (L3:5)",'expected RPAREN to close call arguments, got STRING (PRIVATE) (L3:21)','unexpected token STRING (PRIVATE) (L3:5)']){
+  const d=failureDiagnostic(raw,{stage:'run',surface:'workspace'})
+  assert.deepEqual(d,{reason:'syntax_unexpected_string',stage:'run',surface:'workspace'});assert.ok(validFailureDiagnostic(d))
+ }
+})

@@ -50,7 +50,7 @@ import {createTradeTickSession} from './pine/trade-tick-session.mjs'
 import {createLiveObservationSession} from './pine/live-observations.mjs'
 import {runInWorker,probePineCompatibility} from './pine/client.mjs'
 import {convertLegacyPine} from './pine/legacy-convert.mjs'
-import {normalizePastedPine} from './pine/paste-normalize.mjs'
+import {normalizePastedPine,addSelectedPineVersion} from './pine/paste-normalize.mjs'
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
@@ -3816,7 +3816,12 @@ $('pine-workspace').onclick=()=>{
  let loadedSource='',modeChosen=false,convertedSource=false
  const importedInputs=document.createElement('textarea');importedInputs.rows=3;importedInputs.placeholder='{"Length":20}'
  const sourceHint=document.createElement('p');sourceHint.className='pine-help';sourceHint.setAttribute('role','status');sourceHint.hidden=true
- function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);modeChosen=!!p;convertedSource=false;importedInputs.value='';depth.value=String(p?.historyDepth??2000);sourceHint.hidden=true;name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange()}
+ const versionChoice=document.createElement('div');versionChoice.className='pine-help';versionChoice.hidden=true
+ const updateVersionChoice=()=>{versionChoice.hidden=!addSelectedPineVersion(source.value,'5')}
+ versionChoice.append(document.createTextNode(t('确认原脚本版本后补上声明：','確認原程式版本後補上宣告：','Choose the original Pine version to add its missing declaration:')+' '))
+ for(const v of ['5','6']){const b=document.createElement('button');b.type='button';b.textContent='Pine v'+v;b.onclick=()=>{const fixed=addSelectedPineVersion(source.value,v);if(!fixed)return;source.value=fixed;convertedSource=true;updateVersionChoice();analyze(true)};versionChoice.append(b)}
+
+ function load(){const p=(pane.pine??[]).find(x=>x.name===saved.value);modeChosen=!!p;convertedSource=false;importedInputs.value='';depth.value=String(p?.historyDepth??2000);sourceHint.hidden=true;name.value=p?.name??'Workspace SMA';source.value=loadedSource=p?.source??pineSample;mode.value=p?.mode??'indicator';placement.value=p?.placement??'main';input.value=p?.input??'raw';tick.value=p?.tickSize??'';auto.checked=!!p?.auto;libraries.value=p?.libraries?.length?JSON.stringify(p.libraries,null,2):'';mode.onchange();updateVersionChoice()}
  saved.onchange=async()=>{if(source.value!==loadedSource&&!await confirmUI(t('切换会放弃未保存的代码修改，继续？','切換會放棄未儲存的程式碼修改，繼續？','Switch scripts and discard unsaved code edits?'))){saved.value=previousSaved;return}load();previousSaved=saved.value};let previousSaved=saved.value;load()
  const help=(value)=>{const p=document.createElement('p');p.className='pine-help';p.textContent=value;return p}
  const field=(label,node,parent=wrap)=>{const l=document.createElement('label');l.append(label+' ',node);parent.append(l);return l}
@@ -3827,9 +3832,9 @@ $('pine-workspace').onclick=()=>{
  const jump=document.createElement('button');jump.type='button';jump.className='pine-code-jump';jump.textContent='↓ '+t('Pine v5/v6 代码（可编辑）','Pine v5/v6 程式碼（可編輯）','Pine v5/v6 code (editable)');jump.onclick=()=>source.scrollIntoView({block:'center'});wrap.append(jump)
  const exampleDetails=document.createElement('details'),exampleSummary=document.createElement('summary');exampleDetails.className='pine-examples';exampleSummary.textContent=t('1 · 选一个示例，或粘贴代码','1 · 選一個範例，或貼上程式碼','1 · Choose an example or paste code');exampleDetails.append(exampleSummary)
  const examples=document.createElement('div');examples.className='pine-example-grid'
- for(const e of pineExamples(true)){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=async()=>{if(source.value!==loadedSource&&!await confirmUI(t('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your edited script?')))return;if(saved.value){saved.value='';previousSaved='';load()}name.value=e.name;source.value=loadedSource=e.source;mode.value=e.mode;placement.value=e.placement;mode.onchange();sourceHint.hidden=true;exampleDetails.open=false;source.scrollIntoView({block:'center'})};examples.append(b)}
+ for(const e of pineExamples(true)){const b=document.createElement('button'),title=document.createElement('strong'),desc=document.createElement('span');b.type='button';b.className='pine-example';b.dataset.example=e.id;title.textContent=e.label;desc.textContent=e.description;b.append(title,desc);b.onclick=async()=>{if(source.value!==loadedSource&&!await confirmUI(t('替换当前编辑的脚本？','取代目前編輯的腳本？','Replace your edited script?')))return;if(saved.value){saved.value='';previousSaved='';load()}name.value=e.name;source.value=loadedSource=e.source;mode.value=e.mode;placement.value=e.placement;mode.onchange();sourceHint.hidden=true;updateVersionChoice();exampleDetails.open=false;source.scrollIntoView({block:'center'})};examples.append(b)}
  exampleDetails.append(examples);wrap.append(exampleDetails)
- field(t('Pine v5/v6 代码（可编辑）','Pine v5/v6 程式碼（可編輯）','Pine v5/v6 code (editable)'),source);wrap.append(sourceHint)
+ field(t('Pine v5/v6 代码（可编辑）','Pine v5/v6 程式碼（可編輯）','Pine v5/v6 code (editable)'),source);wrap.append(sourceHint,versionChoice)
  field(t('名称（方便下次找到）','名稱（方便下次找到）','Name (find it later)'),name)
  field(t('你想做什么？','你想做什麼？','What do you want to do?'),mode);wrap.append(modeHelp)
  // Pick the run mode from the pasted script unless the user chose one. A
@@ -3837,7 +3842,7 @@ $('pine-workspace').onclick=()=>{
  // editor suggestion only, never an engine fallback during execution.
  mode.addEventListener('change',()=>{modeChosen=true;analyze(true)})
  let analyzeTimer=0,analyzed=''
- const hint=text=>{sourceHint.textContent=text??'';sourceHint.hidden=!text}
+ const hint=text=>{sourceHint.textContent=text??'';sourceHint.hidden=!text;updateVersionChoice()}
  function analyze(now=false){
   clearTimeout(analyzeTimer)
   analyzeTimer=setTimeout(async()=>{
@@ -3864,7 +3869,7 @@ $('pine-workspace').onclick=()=>{
    else hint(join(note,t('标准模式不支持此脚本中的部分语法，建议改用“复杂脚本与绘图（Resin）”。','標準模式不支援此腳本中的部分語法，建議改用「複雜腳本與繪圖（Resin）」。','The standard mode does not support some of this syntax; the complex script (Resin) mode is recommended.'),tickNote,libraryNote))
   },now?0:700)
  }
- source.addEventListener('input',()=>analyze())
+ source.addEventListener('input',()=>{updateVersionChoice();analyze()})
  const pineFile=document.createElement('input');pineFile.type='file';pineFile.accept='.pine,.txt';field(t('或导入 Pine 文件','或匯入 Pine 檔案','Or import a Pine file'),pineFile);pineFile.onchange=async()=>{const f=pineFile.files[0];if(!f)return;try{if(f.size>65536)throw Error('Invalid Pine source size');source.value=await f.text();convertedSource=false;modeChosen=false;analyze(true)}catch(e){hint(e.message)}}
  heading(t('2 · 决定显示位置','2 · 決定顯示位置','2 · Choose where to display it'))
  field(t('绘图位置','繪圖位置','Display location'),placement)

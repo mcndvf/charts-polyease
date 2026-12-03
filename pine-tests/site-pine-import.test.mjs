@@ -665,3 +665,24 @@ test('historical static minute selectors use the exact dependency and target bar
   'tf=str.tostring(timeframe.multiplier*7)\nplot(request.security(syminfo.tickerid,tf,close))'
  ])assert.equal((await history(script(6,body))).execution,'not run',body)
 })
+
+test('v6 pasted triple quoted strings calculate exact literal content through the workspace import boundary',async()=>{
+ const {preparePineSource}=await import('../public/migrate/pine.mjs')
+ for(const [value,expected] of [
+  ['"""hello world"""',11],
+  ['"""hello\n  world"""',13],
+  ["'''hello\nworld'''",11],
+  ['"""a\\"b\\nc\t d"""',8],
+  ['"""\n  "quote"\n"""',11]
+ ]){
+  const source=script(6,'s='+value+'\nplot(str.length(s))'),prepared=preparePineSource(source)
+  assert.ok(prepared.pasteFixes.includes('v6_multiline_strings'))
+  const r=await run(prepared.source)
+  assert.equal(r.execution,'passed',r.error)
+  assert.deepEqual(r.plots[0].points.map(p=>p.value),Array(60).fill(expected))
+ }
+ const titled=await run(preparePineSource(script(6,'plot(close,title="""My title""")')).source)
+ assert.equal(titled.execution,'passed',titled.error);assert.equal(titled.plots[0].title,'My title')
+ const invalid=await run(preparePineSource(script(6,'s="""unfinished\nplot(close)')).source)
+ assert.equal(invalid.execution,'not run')
+})
