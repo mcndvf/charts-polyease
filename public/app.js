@@ -87,7 +87,7 @@ import {
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
 import { chartIndicator, indicatorDefinitions, registerSharedIndicators,registerSharedInstance,instanceIndicatorRows } from './indicators.mjs'
 import { initResearch } from './research-ui.mjs'
-import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList,walletLayoutKey,walletLayoutSnapshot,readWalletLayout,writeWalletLayout,applyWalletLayout } from './workspace.mjs'
+import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList,walletLayoutKey,walletLayoutSnapshot,readWalletLayout,writeWalletLayout,applyWalletLayout,positionTagLocation,storePositionTagLocation,subplotKey,subplotHeight,storeSubplotHeight } from './workspace.mjs'
 import {migrationUsage,migrationFailure} from './migrate/usage.mjs'
 import {mountTradingViewMigration} from './migrate/ui.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
@@ -441,9 +441,10 @@ function installPositionTagDrag(m,tag){
   const g=positionTagBounds(m,tag);if(!g)return
   drag.moved=true;tag.classList.add('pt-manual','pt-dragging')
   m.positionTagLocation={x:g.w?clamp((e.clientX-drag.dx-g.bounds.left-2)/g.w):0,y:g.h?clamp((e.clientY-drag.dy-g.bounds.top-2)/g.h):0}
+  if(!previewAddr&&walletLayoutOwner&&accountFeed.master===walletLayoutOwner){const pane=state.panes[charts.indexOf(m)];storePositionTagLocation(pane,m.positionTagLocation)}
   placeManualPositionTag(m,tag,g)
  })
- const finish=e=>{if(!drag||drag.id!==e.pointerId)return;e.stopPropagation();drag=null;m.positionTagDragging=false;tag.classList.remove('pt-dragging');if(tag.hasPointerCapture(e.pointerId))tag.releasePointerCapture(e.pointerId)}
+ const finish=e=>{if(!drag||drag.id!==e.pointerId)return;e.stopPropagation();const moved=drag.moved;drag=null;m.positionTagDragging=false;tag.classList.remove('pt-dragging');if(tag.hasPointerCapture(e.pointerId))tag.releasePointerCapture(e.pointerId);if(moved&&!previewAddr&&walletLayoutOwner&&accountFeed.master===walletLayoutOwner&&charts.includes(m))persist()}
  tag.addEventListener('pointerup',finish);tag.addEventListener('pointercancel',finish);tag.addEventListener('lostpointercapture',finish)
  tag.addEventListener('click',e=>e.stopPropagation())
  tag.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation()})
@@ -451,6 +452,9 @@ function installPositionTagDrag(m,tag){
 // Live position tag initially pinned to the last price, plus a dashed average-entry line.
 function paintPositionBadge(m){
  const pane=state.panes[charts.indexOf(m)],price=pane&&getFeed(pane)?.rows.at(-1)?.close
+ // A preview wallet or a rebuilt pane must never leave a stale runtime card
+ // coordinate overriding the verified wallet's saved layout.
+ if(!m.positionTagDragging&&!previewAddr&&walletLayoutOwner&&accountFeed.master===walletLayoutOwner)m.positionTagLocation=positionTagLocation(pane)
  const hide=()=>{m.positionBadge?.remove();m.entryLine?.remove();restorePositionOffset(m)}
  if(!pane||!accountFeed.active||!(price>0)||m.chart.observed)return hide()
  const entry=marketEntry(pane.coin),spot=entry.source==='spot',quote=spot?entry.pair.split('/')[1]:'USD',usd=quote==='USD'||quote==='USDC'
@@ -478,6 +482,7 @@ function paintPositionBadge(m){
   installPositionTagDrag(m,tag)
   m.positionBadge=tag
  }
+ tag.classList.toggle('pt-manual',!!m.positionTagLocation)
  tag.dataset.shareCoin=pane.coin
  const money=n=>(usd?'$':'')+positionMoney.format(n)+(usd?'':' '+quote),signed=n=>(n<0?'−':n>0?'+':'')+money(Math.abs(n))
  const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
@@ -1614,9 +1619,19 @@ function addIndicator(mounted, setting,slot) {
  const spec={name:alias,calcParams:[...params],visible:setting.visible??true}
  const base=mounted.chart.getStyles().indicator,lines=base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})}))
  spec.styles={lines,...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}
- const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot})
+ const height=subplotHeight(state.panes[index],subplotKey(state.panes[index],setting));
+ const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true,...(height?{height}:{})});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot})
 }
 
+// The native separator changes both neighbouring pane heights. Capture all
+// existing indicator subpanes by persisted instance key, not ephemeral chart IDs.
+function captureSubplotHeights(m){
+ const i=charts.indexOf(m),pane=state.panes[i];if(i<0||!pane||m.chart.observed||m.landscapeVolume)return
+ const entries=[...(m.indicatorVisuals??[]).map(v=>({id:v.id,key:subplotKey(pane,v.setting)})),...(m.pineReports??[]).map(v=>({id:v.paneId,key:'pine:'+v.name}))]
+ let changed=false
+ for(const {id,key} of entries){if(!id||id==='candle_pane'||!key)continue;const height=m.chart.getSize(id)?.height;if(Number.isFinite(height)&&height>0&&Math.round(height)!==subplotHeight(pane,key))changed=storeSubplotHeight(pane,key,height)||changed}
+ if(changed){clearTimeout(m.subplotSaveTimer);m.subplotSaveTimer=setTimeout(()=>{if(charts.includes(m))persist()},120)}
+}
 // Use the chart library's actual plot bounds, excluding the price axis.
 const subplotLegendStyle={indicator:{tooltip:{offsetTop:36}}}
 function syncMobileChartLegend(m,force=false){
@@ -2357,6 +2372,7 @@ function render(historyTargets=null,reuseCount=false) {
   for (const mounted of disposed) {
     if(reuseCount||targeted)quickTrade?.unmount(Number(mounted.el.dataset.paneIndex))
     clearTimeout(mounted.historyRetryTimer)
+    clearTimeout(mounted.subplotSaveTimer)
     stopReplay(mounted)
     for(const session of mounted.pineLive?.values()??[])session.stop('Workspace changed')
     if(mounted.walletFrame)cancelAnimationFrame(mounted.walletFrame)
@@ -2457,7 +2473,7 @@ function render(historyTargets=null,reuseCount=false) {
     else records=pane.drawingsByMarket[market(pane.coin).id]??=[]
     const drawings = mountDrawings(chart, records, paneInterval(pane),()=>{persist();syncDrawingPeers(i);$('workspace-hint').textContent='';updateMobileDraft()},()=>({trades:chart.observed?chart.trades:tradeFeeds.get(pane.coin)?.trades??[],rows:chartRows(pane,getFeed(pane)?.rows??[])}),event=>{if(touchObjectProbe?.index===i){touchObjectProbe.id=event.overlay.id;return}lastObjectContext=chart.observed?null:{index:i};workspaceUX?.showContext(event.pageX-scrollX,event.pageY-scrollY,i,event.overlay.id)})
     const mobilePreview=createMobilePreview(i);el.append(mobilePreview)
-    const mounted = { mobilePreview, el, canvas, chart, observer, drawings, title, status, historyStatus, marketStats, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
+    const mounted = { positionTagLocation:positionTagLocation(pane), mobilePreview, el, canvas, chart, observer, drawings, title, status, historyStatus, marketStats, marker, axisRails, interval: paneInterval(pane),spec:pane.chart,customMinutes:pane.customMinutes,groupControl:group,focusControl:focus,reorderControl:handle,resizeHandle,layerBar,layerHeader,layerPanel,comparisonLegend }
     if(targeted)charts[i]=mounted;else charts.push(mounted)
     if(!observed){
      installVerticalPan(chart,{allowed:()=>!mounted.mobileReading&&!mounted.cancelFreeDraw&&!drawings.hasDraft(),onChange:()=>{refreshCursor();scheduleWalletMarkers(mounted);scheduleComparisonRefresh(mounted)}})
@@ -2550,7 +2566,7 @@ function render(historyTargets=null,reuseCount=false) {
     }
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
-    chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)});chart.subscribeAction('onPaneDrag',()=>scheduleWalletMarkers(mounted))
+    chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)});chart.subscribeAction('onPaneDrag',()=>{captureSubplotHeights(mounted);scheduleWalletMarkers(mounted)})
     if(!isScalarFinancial(pane.coin)&&!observed&&(pane.chart.type!=='heikin'||pane.chart.haIndicators&&pane.chart.haIndicators!=='off'))for(const [slot,setting] of pane.indicators.entries())addIndicator(mounted,setting,slot)
     updateLayerBar(mounted);updateComparisonLegend(mounted)
     const feed = getFeed(pane)
@@ -3915,7 +3931,7 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
  const compatible=prior?.paneId&&prior.placement===setting.placement&&JSON.stringify(prior.result.plots?.map(p=>[p.title,p.visual?.figure,p.visual?.baseValue]))===JSON.stringify(result.plots?.map(p=>[p.title,p.visual?.figure,p.visual?.baseValue]))
  const report={name:setting.name,...execution,auto:!!setting.auto||['resin-live','resin-tick'].includes(setting.mode),alias:compatible?prior.alias:'PE_PINE_'+crypto.randomUUID().replaceAll('-',''),placement:setting.placement}
  if(compatible){report.paneId=prior.paneId;m.chart.overrideIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},report.paneId)}
- else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[],result.precision);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true})}}
+ else {if(prior?.paneId)m.chart.removeIndicator(prior.paneId,prior.alias);if(result.plots?.length||result.drawings?.length){registerPinePlot(klinecharts,report.alias,setting.name,result.plots??[],result.precision);report.paneId=m.chart.createIndicator({name:report.alias,extendData:{plots:result.plots??[],drawings:result.drawings??[],fills:result.fills??[],...(result.retainedRuntime?{retainedRuntime:result.retainedRuntime,localJournal:result.localJournal}:{})}},setting.placement==='main',setting.placement==='main'?{id:'candle_pane'}:{dragEnabled:true,...(subplotHeight(pane,'pine:'+setting.name)?{height:subplotHeight(pane,'pine:'+setting.name)}:{})})}}
  if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'success');m.pineRepairs.delete(setting.name)}
  pineUsage(setting,'success',usage);pineUsage(setting,'use',{...usage,once:true});if(report.paneId)pineUsage(setting,'rendered',usage)
  m.pineReports=[...reports.filter(r=>r.name!==setting.name),report];m.el.dataset.pineRendered=JSON.stringify(m.pineReports.filter(r=>r.paneId).map(r=>r.name));m.el.dataset.pineExecuted=JSON.stringify(m.pineReports.map(r=>r.name));refreshPineBarColors(m);m.pineErrors?.delete(setting.name);updateLayerBar(m);describe(charts.indexOf(m))

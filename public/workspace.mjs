@@ -71,10 +71,12 @@ function drawingList(value, legacy = false,event = false) {
 export const validFrozenDrawingList=value=>drawingList(value);
 
 function paneSchema(pane) {
-  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','comparisonView','customMinutes','pine']) ||
+  if (!fields(pane, ['coin', 'period', 'indicators', 'drawings', 'drawingsByMarket','chart','syncGroup','eventDrawings','compares','comparisonView','customMinutes','pine','positionTagLocations','subplotHeights']) ||
       (Object.hasOwn(pane,'syncGroup')&&!['A','B','C','D','none'].includes(pane.syncGroup)) || (Object.hasOwn(pane,'chart')&&!validChartSpec(pane.chart)) || !symbol(pane.coin) || typeof pane.period !== 'string' || !(isFinancial(pane.coin)?financialPeriod(pane.coin,pane.period):Object.hasOwn(intervals,pane.period)) ||
       !validIndicatorTemplate(pane.indicators)) return false
 
+  if(pane.positionTagLocations!==undefined&&(!list(pane.positionTagLocations,64,x=>fields(x,['coin','x','y'])&&symbol(x.coin)&&[x.x,x.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1))||new Set(pane.positionTagLocations.map(x=>x.coin)).size!==pane.positionTagLocations.length))return false
+  if(pane.subplotHeights!==undefined&&(!list(pane.subplotHeights,64,x=>fields(x,['key','height'])&&typeof x.key==='string'&&x.key.length>0&&x.key.length<=100&&Number.isInteger(x.height)&&x.height>=1&&x.height<=4000)||new Set(pane.subplotHeights.map(x=>x.key)).size!==pane.subplotHeights.length))return false
   if(Object.hasOwn(pane,'pine')&&(!list(pane.pine,8,validPineSetting)||new Set(pane.pine.map(x=>x.name)).size!==pane.pine.length))return false
   if(Object.hasOwn(pane,'customMinutes')&&(!validCustomMinutes(pane.customMinutes)||pane.period!=='1m'))return false
   if(Object.hasOwn(pane,'compares')&&(!list(pane.compares,MAX_COMPARISONS,c=>fields(c,['coin','mode','anchor','color','localId','alignment','anchorPrices','visible','width','lineType'])&&(c.visible===undefined||typeof c.visible==='boolean')&&(c.width===undefined||Number.isInteger(c.width)&&c.width>=1&&c.width<=4)&&(c.lineType===undefined||['solid','dashed'].includes(c.lineType))&&symbol(c.coin)&&(c.localId===undefined||/^[a-f0-9]{64}$/.test(c.localId))&&(c.alignment===undefined||['exact','within'].includes(c.alignment))&&(c.anchorPrices===undefined||fields(c.anchorPrices,['timestamp','primary','secondary'])&&c.anchorPrices.timestamp===c.anchor&&[c.anchorPrices.primary,c.anchorPrices.secondary].every(v=>Number.isFinite(v)&&v>0))&&['return','price','axis'].includes(c.mode)&&(c.anchor===null||Number.isSafeInteger(c.anchor)&&c.anchor>=0)&&/^#[0-9a-f]{6}$/i.test(c.color))||new Set(pane.compares.map(c=>c.coin)).size!==pane.compares.length))return false
@@ -122,6 +124,21 @@ export function validWorkspace(value){
  (savedLayouts===undefined||named(savedLayouts,16,validCore))&&
  (chartTemplates===undefined||named(chartTemplates,32,validChartSpec))&&
  (indicatorTemplates===undefined||named(indicatorTemplates,32,validIndicatorTemplate))
+}
+// Layout-only coordinates: no account balances, position sizes or order data.
+export function positionTagLocation(pane){return pane?.positionTagLocations?.find(x=>x.coin===pane.coin)??null}
+export function storePositionTagLocation(pane,pos){
+ if(!pane||![pos?.x,pos?.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1))return false
+ pane.positionTagLocations=[...(pane.positionTagLocations??[]).filter(x=>x.coin!==pane.coin),{coin:pane.coin,x:pos.x,y:pos.y}].slice(-64);return true
+}
+export function subplotKey(pane,setting,kind='indicator'){
+ if(kind==='pine')return 'pine:'+setting.name
+ const at=pane.indicators.indexOf(setting);return at<0?null:'indicator:'+setting.name+':'+pane.indicators.slice(0,at).filter(x=>x.name===setting.name).length
+}
+export function subplotHeight(pane,key){return pane?.subplotHeights?.find(x=>x.key===key)?.height}
+export function storeSubplotHeight(pane,key,height){
+ if(!key||!Number.isFinite(height)||height<1||height>4000)return false
+ pane.subplotHeights=[...(pane.subplotHeights??[]).filter(x=>x.key!==key),{key,height:Math.round(height)}].slice(-64);return true
 }
 export function coreWorkspace(value){
  const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,tradeJournal,...core}=value
