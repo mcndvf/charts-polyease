@@ -71,7 +71,7 @@ import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,li
 import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
-import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset} from './workspace-pine.mjs'
+import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset,pineHoverValues,pineIndicatorRestoreMode,pineRestoreOnOpen,pineRestoreSignature} from './workspace-pine.mjs'
 import {registerTextAnnotation,normalizeAngle} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
 import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
@@ -961,6 +961,7 @@ function mobileReadout(m,lines){
  m.readout.hidden=false;m.readoutBody.replaceChildren(...lines.map(line=>{const el=document.createElement('div');el.textContent=line;return el}))
 }
 const mobileNumber=n=>Number.isFinite(n)?String(Number(n.toPrecision(8))):'—'
+const pineReadoutLine=v=>v.name+' · '+v.title+': '+(v.value===null?'—':String(v.value))
 function readMobileAt(m,x,y){
  if(!m.mobileReading)return
  const ch=m.chart,p=state.panes[charts.indexOf(m)]
@@ -987,6 +988,7 @@ function readMobileAt(m,x,y){
  const values=r.scalar?[utc(r.timestamp).slice(0,r.closeTime-r.timestamp>86400000?7:10),uiText('最新值')+' '+mobileNumber(r.value)]:[utc(r.timestamp),'O/H/L/C '+[r.open,r.high,r.low,r.close].map(mobileNumber).join(' / '),uiText('成交量')+' '+mobileNumber(r.volume)]
  if(r.rawCandle)values.push(uiText('原始 OHLC ')+[r.rawCandle.open,r.rawCandle.high,r.rawCandle.low,r.rawCandle.close].map(mobileNumber).join(' / '))
  for(const v of m.indicatorVisuals??[]){if(v.setting.visible===false)continue;const indicator=ch.getIndicatorByPaneId(v.id??'candle_pane',v.alias),result=indicator?.result?.[idx];values.push(v.setting.name+' '+(result?Object.values(result).filter(Number.isFinite).map(mobileNumber).join(' / ')||'—':'—'))}
+ values.push(...pineHoverValues(m.pineReports??[],r.timestamp).map(pineReadoutLine))
  values.push(...comparisonReadout(m,r))
  mobileReadout(m,values);cursor={source:charts.indexOf(m),timestamp:r.timestamp};refreshCursor()
 }
@@ -1591,7 +1593,7 @@ function removePanePine(m,setting){
  for(const report of m.pineReports??[])if(report.name===setting.name&&report.paneId)m.chart.removeIndicator(report.paneId,report.alias)
  m.pineReports=(m.pineReports??[]).filter(r=>r.name!==setting.name)
  m.el.dataset.pineRendered=JSON.stringify(m.pineReports.filter(r=>r.paneId).map(r=>r.name));m.el.dataset.pineExecuted=JSON.stringify(m.pineReports.map(r=>r.name))
- refreshPineBarColors(m);m.hoverData=null;persist();updateLayerBar(m);describe(i);if(connected)subscriptions()
+ refreshPineBarColors(m);if(m.pineHoverTip)m.pineHoverTip.hidden=true;m.hoverData=null;persist();updateLayerBar(m);describe(i);if(connected)subscriptions()
 }
 function updateLayerBar(m){
  const i=charts.indexOf(m);if(i<0)return
@@ -2363,7 +2365,7 @@ function render(historyTargets=null,reuseCount=false) {
     if(!observed){
      const tip=document.createElement('div');tip.className='pine-table-tooltip';tip.hidden=true;tip.setAttribute('role','tooltip')
      Object.assign(tip.style,{position:'absolute',zIndex:'20',pointerEvents:'none',maxWidth:'240px',whiteSpace:'pre-wrap',overflowWrap:'anywhere',background:'#202938',color:'#fff',borderRadius:'5px',padding:'6px 9px',fontSize:'12px',boxShadow:'0 2px 8px #0004'})
-     canvas.append(tip)
+     canvas.append(tip);mounted.pineHoverTip=tip
      canvas.addEventListener('pointermove',event=>{
       let value=''
       for(const [id,indicators] of chart.getIndicatorByPaneId()){
@@ -2373,7 +2375,17 @@ function render(historyTargets=null,reuseCount=false) {
         value=pineTableTooltipAt(indicator.extendData,event.clientX-rect.left,event.clientY-rect.top,rect.width,rect.height)
         if(value)break
        }
-       if(value)break
+       if(!value&&event.pointerType!=='touch'&&mounted.pineReports?.some(r=>r.paneId===id)){
+        const pt=chart.convertFromPixel([{x:event.clientX-rect.left}],{paneId:id})?.[0],row=chart.getDataList()[pt?.dataIndex]
+        if(row&&Number.isSafeInteger(row.timestamp)){
+         const values=pineHoverValues(mounted.pineReports,row.timestamp,id)
+         // Main-chart overlays only open a readout near an actual Pine point;
+         // a dedicated Pine subplot shows its values anywhere on that plot.
+         const near=id!=='candle_pane'||values.some(v=>v.value!==null&&Math.abs((chart.convertToPixel({dataIndex:pt.dataIndex,value:v.value},{paneId:id}).y??Infinity)-(event.clientY-rect.top))<=12)
+         if(near&&values.length)value=values.map(pineReadoutLine).join('\n')
+        }
+       }
+       break
       }
       tip.hidden=!value
       if(value){tip.textContent=value;const r=canvas.getBoundingClientRect();tip.style.left=Math.max(0,Math.min(event.clientX-r.left+12,r.width-tip.offsetWidth))+'px';tip.style.top=Math.max(0,Math.min(event.clientY-r.top+12,r.height-tip.offsetHeight))+'px'}
@@ -3652,9 +3664,9 @@ function observeLivePine(spec,row,receivedAt,confirmed){
 function queuePine(m,pane){
  if(pageSleeping()||m.chart.observed||isScalarFinancial(pane.coin))return
  for(const setting of pane.pine??[]){
-  if(setting.runOnOpen&&!setting.auto){
+  if(pineRestoreOnOpen(setting)&&!setting.auto){
    if(!connected||!m.chart.getDataList().length)continue
-   m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID();const key=m.pineKey+':'+setting.name,signature='migration:'+JSON.stringify(setting)
+   m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID();const key=m.pineKey+':'+setting.name,signature=pineRestoreSignature(setting)
    if(m.pineJobs.get(key)===signature)continue
    m.pineJobs.set(key,signature);pineQueue.push(key,{m,pane,setting,key,signature});continue
   }
@@ -3751,6 +3763,13 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
   execution={result,input,...(session.replayOnly?{dataset:d}:{})}
  }else{
  if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(!feed||!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return;if(feed.rows.length>m.chart.getDataList().length)showHistory(m,feed.rows)}
+ if(!manual&&pineRestoreOnOpen(setting)&&!setting.auto&&connected){
+  try{pineSpecs(pane,setting)}catch(e){
+   if(!/Pine context unavailable/.test(e.message))throw e
+   await Promise.all([loadMarketCatalog(),loadFinancialCatalog()])
+   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
+  }
+ }
  const {rows,context}=pineInput(m,pane,setting)
  const specs=pineSpecs(pane,setting)
  if(specs.length){
@@ -3960,6 +3979,7 @@ $('pine-workspace').onclick=()=>{
    if(!e.cancelled){pineUsage(setting,'attempt');pineUsage(setting,'failure',{error:e.category??usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage??diagnosticStage,surface:'workspace',category:e.category,preflight:e.preflight})});if(repairRecorded)repairUsage(setting,'failure',e)}
    reopen(e);return
   }finally{if(charts[active]===m)$('pine-workspace').disabled=false}
+  if(pineIndicatorRestoreMode(setting))setting.runOnOpen=action.value==='run'||!!setting.auto
   const next=[...(pane.pine??[]).filter(p=>p.name!==setting.name&&p.name!==saved.value),setting]
   if(next.length>8){reopen(Error(uiText('每图最多8个脚本')));return}
   try{workspaceJSON({...state,panes:state.panes.map(p=>p===pane?{...p,pine:next}:p)})}catch(e){reopen(e);return}
@@ -3971,6 +3991,7 @@ $('pine-workspace').onclick=()=>{
    m.pineRepairs?.delete(replaced);m.pineRuns?.delete(replaced);m.pineLive?.get(replaced)?.stop('Replaced');m.pineLive?.delete(replaced)
   }
   const old=(pane.pine??[]).find(p=>p.name===saved.value||p.name===setting.name);if(!old||old.source!==setting.source||JSON.stringify(old.libraries??[])!==JSON.stringify(setting.libraries??[])){pineUsage(setting,'import');if(!old)pineUsage(setting,'add')}
+  if(setting.runOnOpen&&!setting.auto){m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID();m.pineJobs.set(m.pineKey+':'+setting.name,pineRestoreSignature(setting))}
   pane.pine=next;if(persist())pineUsage(setting,'save');if(connected)subscriptions();if(connected&&setting.auto){try{for(const spec of pineSpecs(pane,setting))void getHistory(spec).then(()=>queuePine(m,pane)).catch(()=>{});subscriptions()}catch(e){notice(e.message,true)}}
   if(action.value==='save'&&!setting.auto){notice(t('已保存草稿，尚未运行','已儲存草稿，尚未運行','Draft saved; not executed'));return}
   if(repairRecorded&&!verifiedExecution){m.pineRepairs??=new Map();m.pineRepairs.set(setting.name,setting.source)}

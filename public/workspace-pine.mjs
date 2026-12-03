@@ -7,6 +7,10 @@ import {drawPineVisuals} from './pine/drawings.mjs'
 import {validPineLibraries} from './pine/libraries.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-replay','resin-history','resin-live','resin-tick']
+// Older workspace indicators did not distinguish applied scripts from drafts.
+export function pineIndicatorRestoreMode(setting){return setting.mode==='indicator'||setting.mode==='resin-history'&&/^\s*indicator[ \t]*\(/m.test(setting.source)}
+export function pineRestoreOnOpen(setting){return setting.runOnOpen??pineIndicatorRestoreMode(setting)}
+export function pineRestoreSignature(setting){return 'restore:'+JSON.stringify(setting)}
 export function validPineSetting(s){
  return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','runOnOpen','libraries','historyDepth'].includes(k))&&
  typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(['resin-history','resin-live','resin-tick'].includes(s.mode)?65536:16384)&&
@@ -36,8 +40,18 @@ export function pineDataset(rows,{symbol,interval,input='raw',now=Date.now(),tic
  if(bytes>WORKSPACE_HISTORY_BYTES)throw Error('Pine combined dataset exceeds 16 MiB')
  return {dataset,large:historyDepth>2000||bytes>524288,count:suffix.length,excluded:complete.length-suffix.length,first:suffix[0].timestamp,last:suffix.at(-1).timestamp,forming:end(suffix.at(-1))>now||!!suffix.at(-1).provisional}
 }
+const pinePointCache=new WeakMap()
+function pinePointMap(plot){
+ let map=pinePointCache.get(plot)
+ if(!map){map=new Map(plot.points.filter(x=>Number.isSafeInteger(x.timestamp)&&Number.isFinite(x.value)).map(x=>[x.timestamp,x]));pinePointCache.set(plot,map)}
+ return map
+}
+export function pineHoverValues(reports,timestamp,paneId){
+ if(!Number.isSafeInteger(timestamp))return []
+ return reports.filter(r=>r.paneId&&(paneId===undefined||r.paneId===paneId)).flatMap(r=>(r.result.plots??[]).map((p,i)=>({name:r.name,title:p.title||'Plot '+(i+1),value:pinePointMap(p).get(timestamp)?.value??null})))
+}
 export function alignPinePlots(rows,plots){
- const maps=plots.map(p=>new Map(p.points.filter(x=>Number.isSafeInteger(x.timestamp)&&Number.isFinite(x.value)).map(x=>[x.timestamp,x])))
+ const maps=plots.map(pinePointMap)
  return rows.map(r=>Object.fromEntries(maps.flatMap((m,i)=>{const p=m.get(r.timestamp);return p?[['p'+i,p.value],...(Object.hasOwn(p,'color')?[['pc'+i,p.color]]:[])]:[]})))
 }
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){

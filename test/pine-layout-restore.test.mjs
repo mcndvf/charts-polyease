@@ -1,0 +1,24 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+import {validPineSetting,pineRestoreOnOpen,pineIndicatorRestoreMode,pineRestoreSignature} from '../public/workspace-pine.mjs'
+import {coreWorkspace,workspaceJSON} from '../public/workspace.mjs'
+const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
+const setting={name:'WVF',source:'//@version=6\nindicator("WVF")\nplot(close)',mode:'indicator',placement:'separate',input:'raw'}
+test('layout serialization preserves applied and draft indicators; legacy indicators restore',()=>{
+ const applied={...setting,runOnOpen:true},draft={...setting,name:'Draft',runOnOpen:false},legacy={...setting,name:'Legacy'},resin={...setting,name:'Resin',mode:'resin-history'},live={...setting,name:'Live',mode:'resin-live'},strategy={...setting,name:'Strategy',mode:'strategy',source:'//@version=6\nstrategy("S")'}
+ for(const v of [applied,draft,legacy,resin,live,strategy])assert.ok(validPineSetting(v))
+ assert.deepEqual([applied,draft,legacy,resin,live,strategy].map(pineRestoreOnOpen),[true,false,true,true,false,false]);assert.equal(pineRestoreOnOpen({...strategy,runOnOpen:true}),true)
+ const core={layout:1,watch:['BTC'],panes:[{coin:'BTC',period:'1h',indicators:[],drawingsByMarket:{},pine:[applied,draft,legacy,resin]}],theme:'dark',syncSymbol:false,syncPeriod:false,syncCursor:false,syncRange:false}
+ const saved=JSON.parse(workspaceJSON({...core,savedLayouts:[{name:'saved',value:coreWorkspace(core)}]}));assert.deepEqual(saved.panes[0].pine,core.panes[0].pine);assert.deepEqual(saved.savedLayouts[0].value.panes[0].pine,core.panes[0].pine)
+})
+test('refresh queue restores applied and legacy indicators exactly once per mounted chart, not drafts',()=>{
+ const a={...setting,runOnOpen:true},b={...setting,name:'Draft',runOnOpen:false},c={...setting,name:'Legacy'},d={...setting,name:'Live',mode:'resin-live'},pane={coin:'BTC',pine:[a,b,c,d]},jobs=[]
+ const m={chart:{getDataList:()=>[{}]}}
+ const ctx={pane,m,pageSleeping:()=>false,isScalarFinancial:()=>false,connected:true,crypto:{randomUUID:()=> 'chart'},pineRestoreOnOpen,pineRestoreSignature,pineQueue:{push:(k,j)=>jobs.push(j.setting.name)}}
+ vm.runInNewContext(source.slice(source.indexOf('function queuePine('),source.indexOf('// Only the native main candle renderer'))+'\nqueuePine(m,pane);queuePine(m,pane)',ctx)
+ assert.deepEqual(jobs,['WVF','Legacy']);assert.equal(m.pineJobs.get('chart:WVF'),pineRestoreSignature(a))
+ const m2={chart:{getDataList:()=>[{}]}};ctx.m=m2;vm.runInNewContext(source.slice(source.indexOf('function queuePine('),source.indexOf('// Only the native main candle renderer'))+'\nqueuePine(m,pane)',ctx);assert.deepEqual(jobs,['WVF','Legacy','WVF','Legacy'])
+ assert.match(source,/setting\.runOnOpen=action\.value==='run'\|\|!!setting\.auto/);assert.match(source,/m\.pineJobs\.set\(m\.pineKey\+':'\+setting\.name,pineRestoreSignature\(setting\)\)/)
+})
