@@ -941,13 +941,17 @@ function paintLeaderChart(m){
  if(!layer){layer=document.createElement('div');layer.className='leader-chart-layer';layer.setAttribute('aria-label',leaderChartLabel('领头钱包图层','Leader wallet layer'));m.leaderLayer=layer}
  if(!layer.isConnected)m.canvas.append(layer)
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
- const items=[]
+ const items=[],previous=new Map([...layer.children].map(el=>[el.dataset.key,el])),lineKeys=new Map()
  const line=(price,label,draft=null)=>{
   if(!(price>0))return
   const y=ch.convertToPixel({value:price},{paneId:'candle_pane'})?.y
   if(!Number.isFinite(y)||y<0||y>r.height)return
-  const el=document.createElement('div');el.className='leader-chart-line';el.style.top=y+'px'
-  draft=positionResearch?draft:null;const tag=document.createElement(draft?'button':'span');tag.textContent='L · '+label+' '+positionAmount.format(price);if(draft){tag.type='button';tag.title=leaderChartLabel('点击跟单','Click to follow');tag.onclick=e=>{e.stopPropagation();openFollow(draft)}}el.append(tag);items.push(el)
+  draft=positionResearch?draft:null
+  const base=JSON.stringify(['line',pane.coin,price,label,draft?.kind??'',draft?.order?.oid??'']),n=lineKeys.get(base)??0;lineKeys.set(base,n+1)
+  const key=base+':'+n,el=previous.get(key)??document.createElement('div');el.dataset.key=key;el.className='leader-chart-line';el.style.top=y+'px'
+  let tag=el.firstElementChild
+  if(!tag){tag=document.createElement(draft?'button':'span');el.append(tag)}
+  setText(tag,'L · '+label+' '+positionAmount.format(price));if(draft){tag.type='button';tag.title=leaderChartLabel('点击跟单','Click to follow');tag.onclick=e=>{e.stopPropagation();openFollow(draft)}}items.push(el)
  }
  for(const p of leader.state==='pending'?[]:leader.positions)line(p.entryPx,uiText(p.size>0?'多':'空')+' · '+uiText('均价'),{kind:'position',coin:pane.coin})
  for(const a of leaderChart.accounts.accounts()){
@@ -975,14 +979,17 @@ function paintLeaderChart(m){
  for(const g of groups){
   const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
-  const b=document.createElement('button');b.type='button';b.className='wallet-fill-marker leader-fill-marker';const dirs=[...new Set(g.fills.map(f=>f.dir))]
+  const key=JSON.stringify(['fill',pane.coin,row.timestamp,g.side]),b=previous.get(key)??document.createElement('button');b.dataset.key=key;b.type='button';b.className='wallet-fill-marker leader-fill-marker';const dirs=[...new Set(g.fills.map(f=>f.dir))]
   const direction=dirs.length===1?({'Open Long':['开/加多','Open/add long'],'Open Short':['开/加空','Open/add short'],'Close Long':['减/平多','Reduce/close long'],'Close Short':['减/平空','Reduce/close short'],'Long > Short':['多转空','Long to short'],'Short > Long':['空转多','Short to long']}[dirs[0]]):null
   b.textContent='L '+(direction?leaderChartLabel(...direction):leaderChartLabel(g.side==='B'?'买':'卖',g.side==='B'?'Buy':'Sell'))+(g.fills.length>1?' '+g.fills.length:'')
   b.style.left=Math.max(18,Math.min(r.width-18,point.x))+'px';b.style.top=Math.max(13,Math.min(r.height-13,point.y+(g.side==='B'?35:-35)))+'px'
   b.title=leaderChartLabel('领头钱包成交','Leader wallet fill')+' · '+(direction?leaderChartLabel(...direction):dirs.join(' / '))+' · '+g.fills.length
   b.onclick=e=>{e.stopPropagation();selectPane(i);openWalletFillDetails(m,g,leaderChart.fills)};items.push(b)
  }
- layer.replaceChildren(...items)
+ // Preserve hit targets across realtime paints; remove only obsolete nodes and move only out-of-order nodes.
+ const keep=new Set(items)
+ for(const el of [...layer.children])if(!keep.has(el))el.remove()
+ for(let k=0;k<items.length;k++)if(layer.children[k]!==items[k])layer.insertBefore(items[k],layer.children[k]??null)
 }
 function paintWalletMarkers(m){
  const at=charts.indexOf(m),p=state.panes[at],ch=m.chart
