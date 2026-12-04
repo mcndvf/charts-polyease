@@ -416,7 +416,7 @@ function openLeaderVisibleFills(m,groups){
  for(const g of groups){
   const row=document.createElement('div'),b=document.createElement('button')
   b.type='button';b.textContent=utc(g.fills[0].time)+' · '+uiText(g.side==='B'?'买入':'卖出')+' · '+g.fills.length+' '+uiText('笔实际成交')
-  b.onclick=()=>{$('dialog').close();openWalletFillDetails(m,g,leaderChart.fills)}
+  b.onclick=()=>{const d=$('dialog');d.addEventListener('close',()=>openWalletFillDetails(m,g,leaderChart.fills),{once:true});d.close('cancel')}
   row.append(b);wrap.append(row)
  }
  fillDialogOwner=m;showDialog(leaderChartLabel('领头钱包 · 当前图中成交','Leader wallet · visible fills'),wrap,()=>{});$('confirm').textContent=uiText('关闭弹窗')
