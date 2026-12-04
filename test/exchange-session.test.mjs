@@ -46,3 +46,28 @@ test('approveAgent is signed through eth_signTypedData_v4 with the Hyperliquid t
   assert.ok(calls.includes('eth_signTypedData_v4'))
   assert.equal(sent.action.type,'approveAgent');assert.equal(sent.action.signatureChainId,'0x89');assert.match(sent.signature.r,/^0x[0-9a-f]{64}$/)
 })
+
+import {EXTENDED_AGENT_TTL,DEFAULT_AGENT_TTL,CHATS_AGENT_NAME} from '../public/exchange-session.mjs'
+test('extended agent duration is explicit and verified before storing the key',async()=>{
+ const st=store(),log=[],now=()=>1760000000000
+ const s=createExchangeSession({provider:{},address:master,loadSdk:async()=>sdk(log),storage:st,now})
+ await assert.rejects(()=>s.approveAgent({ttlMs:EXTENDED_AGENT_TTL}),/agent_expiry_unverified/)
+ assert.equal(log.length,0)
+ await s.approveAgent()
+ assert.equal(log[0][1].agentName,CHATS_AGENT_NAME)
+ assert.equal(s.expiresAt,now()+DEFAULT_AGENT_TTL)
+ await assert.rejects(()=>s.approveAgent({ttlMs:EXTENDED_AGENT_TTL,verify:async()=>false}),/agent_expiry_unverified/)
+ assert.equal(s.ready,false)
+ assert.equal(st.m.size,0)
+ const result=await s.approveAgent({ttlMs:EXTENDED_AGENT_TTL,verify:async expected=>{
+  assert.equal(st.m.size,0);assert.equal(expected.expiresAt,now()+EXTENDED_AGENT_TTL)
+  assert.equal(log.at(-1)[1].agentName,CHATS_AGENT_NAME+' valid_until '+expected.expiresAt)
+  return true
+ }})
+ assert.equal(s.expiresAt,result.expiresAt)
+ assert.equal(s.ready,true)
+ assert.equal(s.agentAddress,result.agent)
+ createExchangeSession({provider:{},address:'0x'+'d'.repeat(40),storage:st,now}).forget()
+ assert.equal(s.ready,true)
+ s.forget();assert.equal(s.ready,false)
+})

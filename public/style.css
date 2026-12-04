@@ -2371,3 +2371,15 @@ body.mobile-workspace #view-chart:has(.hub-opening[open]) #mobile-dock{display:n
 body.mobile-workspace .hub-opening .hub-body{padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
 body.mobile-workspace .hub-opening input,body.mobile-workspace .hub-opening select,body.mobile-workspace .hub-opening button{min-height:44px;font-size:16px}
 body.mobile-workspace .hub-opening-quotes strong{font-size:14px}
+
+/* Trading permissions and position-price alert: touch-friendly modal, scoped to these flows. */
+.trade-setup,.position-price-alert{max-height:calc(100dvh - 24px);overflow:auto}
+.trade-setup section{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:8px}
+.trade-setup section h4,.trade-setup p,.position-price-alert p{margin:0}
+.trade-setup label,.position-price-alert label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.trade-setup input[type=checkbox]{width:auto;min-width:20px;min-height:20px}
+.trade-setup select,.position-price-alert select,.position-price-alert input{width:auto;min-width:120px;flex:1}
+.trade-setup-address{overflow-wrap:anywhere}
+.trade-setup .hub-actions,.position-price-alert .hub-actions{position:static;flex-wrap:wrap}
+.trade-setup .hub-actions button,.position-price-alert .hub-actions button{min-height:44px;flex:1}
+@media(max-width:760px){.trade-setup select,.position-price-alert select,.position-price-alert input{min-height:44px;font-size:16px}.trade-setup label{min-height:44px}}

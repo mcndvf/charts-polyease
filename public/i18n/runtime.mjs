@@ -18,7 +18,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=wallet-opening-ux-20261203'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=phase3-trade-setup-20261203'
  const data=(await import(url)).default
  localized.set(language,data)
 }

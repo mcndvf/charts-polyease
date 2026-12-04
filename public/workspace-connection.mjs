@@ -7,7 +7,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openTradeSetup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -160,7 +160,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    if(!session){action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled);const p=document.createElement('p');p.className='muted';p.textContent=opening?t('Google 登录后仍需关联交易钱包。'):gt('Google 登录也可保存工作区和提醒。');body.append(p);action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})}
   }
   if(session){
-   if(session.address)referral.render(body)
+   if(session.address){referral.render(body);if(openTradeSetup)action('connection-trade-setup','交易授权',()=>{dialog.close();void openTradeSetup(session)},true)}
    action('connection-sync','账户与同步',()=>{flush();location.href='/account/'},!session.address&&!linking)
    action('connection-notifications','通知设置',()=>{flush();location.href='/account/#notifications'})
    action('connection-logout','退出',logout)

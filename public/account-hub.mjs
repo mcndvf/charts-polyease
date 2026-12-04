@@ -87,6 +87,19 @@ export function mountAccountHub(deps){
  const positionSize=(p,m)=>m.size===null?'–':n(m.size,6)+' '+p.coin.split(':').pop()
  const fundingAmount=x=>Number.isFinite(x)?signed(x,4)+' USDC':'–'
  const percent=(x,s=false)=>Number.isFinite(x)?(s?signed(x,2):n(x,2))+'%':'–'
+ function positionAlert(p){
+  if(!deps.positionPriceAlert||previewState()||!accountFeed.active||!isPerpTradeCoin(p.coin)||!currentAccount(p.account)||currentAccount(p.account).provisional)return
+  const owner=accountFeed.master,d=h('dialog',{class:'hub-ask position-price-alert','aria-label':t('持仓预警')})
+  const price=h('input',{type:'number',inputmode:'decimal',min:'0',step:'any',required:true,placeholder:t('输入触发价格'),'aria-label':t('触发价')})
+  const direction=h('select',{'aria-label':t('方向')},h('option',{value:'below',selected:p.side==='long'},t('低于或等于')),h('option',{value:'above',selected:p.side==='short'},t('高于或等于')))
+  const message=h('p',{class:'hub-note',role:'status'}),go=h('button',{type:'button',class:'primary',disabled:true},t('预览预警规则'))
+  const valid=()=>Number.isFinite(Number(price.value))&&Number(price.value)>0&&price.value!==''
+  price.oninput=()=>{go.disabled=!valid()}
+  go.onclick=()=>{if(!valid()||previewState()||accountFeed.master!==owner||!accountFeed.positions(p.coin).some(x=>sameAddress(x.account,p.account)&&x.side===p.side&&x.dex===p.dex)){message.textContent=t('持仓已变化，请重新确认订单。');return}deps.positionPriceAlert({coin:p.coin,direction:direction.value,price:Number(price.value)})}
+  const m=positionOverviewMetrics(p)
+  d.append(h('div',{class:'modal-head'},h('h3',{},t('持仓预警')+' · '+p.coin),modalCloseButton(d,t('关闭弹窗'))),h('p',{class:'hub-note'},t(p.side==='long'?'多':'空')+' · '+t('开仓均价')+' '+n(m.entry,6)+' · '+t('强平价')+' '+n(m.liq,6)),h('p',{class:'hub-note'},t('按自选价格创建收盘价预警；不随持仓变化自动调整，也不会下单。')),h('label',{},t('方向'),direction),h('label',{},t('触发价'),price),message,h('div',{class:'hub-actions'},h('button',{type:'button',onclick:()=>dismissModal(d)},t('取消')),go))
+  installModalPolicy(d);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()
+ }
  function positionRow(a,p){
   const m=positionOverviewMetrics(p),canAct=!previewState()&&isPerpTradeCoin(p.coin)
   const cell=(key,label,value,sub=null,color='')=>h('td',{class:'hub-overview-field hub-position-'+key,'data-field':key},
@@ -106,7 +119,7 @@ export function mountAccountHub(deps){
    cell('margin','保证金',amount(m.margin),h('small',{class:'hub-position-secondary'},mode)),
    cell('funding','资金费',fundingAmount(m.funding),null,cls(m.funding)),
    cell('liq','强平价',n(m.liq,6),secondary('距离强平',percent(m.distance),m.distance!==null&&m.distance<=0?'neg':'')),
-   h('td',{class:'hub-position-actions'},h('div',{class:'hub-actions'},canAct?[h('button',{type:'button',onclick:()=>prepare('close',p)},t('平仓')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('止盈止损'))]:null)))
+   h('td',{class:'hub-position-actions'},h('div',{class:'hub-actions'},canAct?[h('button',{type:'button',onclick:()=>prepare('close',p)},t('平仓')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('止盈止损')),...(deps.positionPriceAlert?[h('button',{type:'button',onclick:()=>positionAlert(p)},t('持仓预警'))]:[])]:null)))
  }
  function orderRows(a){
   return a.orders.map(o=>{
@@ -131,7 +144,7 @@ export function mountAccountHub(deps){
     ...rows.map(p=>h('div',{class:'hub-managed-position'},
      h('div',{class:'hub-managed-metrics'},...[['市场',p.coin],['方向',t(p.side==='long'?'多':'空')],['持仓数量',positionSize(p,positionOverviewMetrics(p))],['持仓成本',costAmount(positionOverviewMetrics(p).cost)],['开仓均价',n(positionOverviewMetrics(p).entry,6)],['未实现盈亏',accountDisplayMoney(p.unrealizedPnl,{signed:true})],['当前价',n(p.positionValue>0?Math.abs(p.positionValue/p.size):null,6)],['持仓名义',n(Math.abs(p.positionValue??NaN),2)+' USD'],['强平价',n(p.liquidationPx,6)],['杠杆',p.leverage?t(p.leverage.type==='cross'?'全仓':'逐仓')+' '+p.leverage.value+'x':'—']].map(([k,v])=>h('div',{},h('small',{},t(k)),h('strong',{class:k==='未实现盈亏'?cls(p.unrealizedPnl):''},v)))),
      h('div',{class:'hub-protection-card'},h('div',{class:'hub-managed-heading'},h('h4',{},t('止盈止损')),h('button',{type:'button',onclick:()=>prepare('tpsl',p)},t('修改止盈止损'))),protectionCell(a,p,true),h('p',{class:'hub-note'},t('预计盈亏按开仓价与触发价计算，不含手续费、资金费及实际成交滑点。'))),
-     h('div',{class:'hub-actions hub-managed-actions'},h('button',{type:'button',onclick:()=>{deps.selectTradeAccount?.(p.coin,p.account);if(activeCoin()!==p.coin)openCoin(p.coin);tab='order';orderView=null;render()}},t('加仓')),h('button',{type:'button',onclick:()=>prepare('close',p)},t('减仓')+' / '+t('平仓')))))))
+     h('div',{class:'hub-actions hub-managed-actions'},h('button',{type:'button',onclick:()=>{deps.selectTradeAccount?.(p.coin,p.account);if(activeCoin()!==p.coin)openCoin(p.coin);tab='order';orderView=null;render()}},t('加仓')),h('button',{type:'button',onclick:()=>prepare('close',p)},t('减仓')+' / '+t('平仓')),...(deps.positionPriceAlert?[h('button',{type:'button',onclick:()=>positionAlert(p)},t('持仓预警'))]:[]))))))
 
   }
   if(!positions.length)out.push(h('p',{class:'hub-note'},t(positionWatchStatus(accountFeed.status(),0).message)))

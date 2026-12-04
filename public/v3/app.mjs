@@ -1,3 +1,4 @@
+import {parsePositionPriceAlertDraft} from '../position-price-alert.mjs';
 import {isFinancial} from '../financial-symbols.mjs';
 import {askModal} from '../modal-policy.mjs'
 import {readMigrationAlert,alertCoins} from '../migrate/alerts.mjs'
@@ -344,6 +345,17 @@ $('applyRuleTemplate').onclick=()=>{const key=$('ruleTemplate').value;if(!key)re
 if(contextPeriod&&contextMarket&&mobileContext.get('template')==='scan')$('ruleTemplate').value='scan';
 if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&(/^[A-Za-z0-9._:-]{1,30}$/.test(contextMarket)||isSpotMarket(contextMarket))&&!contextMarket.startsWith('BINANCE:')){
  $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('ruleTemplate').value='price';$('ruleTemplate').onchange();if(Number.isFinite(contextPrice)&&contextPrice>0)$('applyRuleTemplate').click();
+}
+
+const positionPriceDraft=parsePositionPriceAlertDraft(location.hash.slice(1))
+if(positionPriceDraft){
+ const {coin,expression}=positionPriceDraft
+ validateExpression(expression);$('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=coin
+ $('customEnabled').checked=true;$('customRule').value=JSON.stringify(expression,null,2);loadVisual(expression)
+ $('customTitle').value=uiTranslate('持仓预警')+' · '+coin
+ $('customTitle').closest('details').open=true;$('ruleTemplate').value='custom';$('ruleTemplate').onchange()
+ $('provisionalMode').checked=false;$('provisionalNotice').hidden=true;loadPolicy({mode:'edge'})
+ $('monitorStatus').textContent=uiTranslate('预警草稿，请核对触发价后保存并启用。')
 }
 
 if(isFinancial(contextMarket)&&mobileContext.get('template')==='financial'){
