@@ -19,10 +19,10 @@ const button=text=>{const b=el('button',t(text));b.type='button';return b}
 const field=(title,input)=>{const l=el('label',t(title)+' ');l.append(input);return l}
 const select=(options,value)=>{const s=el('select');for(const [key,label] of options)s.add(new Option(label,key));if(options.some(([key])=>key===value))s.value=value;return s}
 const message=e=>t(({invalid_watchlist:'自选列表格式无效',watchlist_too_large:'每次最多导入1000个标的',invalid_migration_layout:'迁移布局无效',invalid_migration_pane:'图表配置无效',invalid_migration_name:'请输入名称',migration_name_exists:'已存在同名布局，请更换名称',migration_layout_limit:'已达到保存数量上限',workspace_too_large:'工作区容量不足',invalid_workspace:'工作区配置无效',storage_failed:'无法保存到此浏览器',revision_conflict:'账户工作区已在其他设备更新。本次未替换任何设置，请重新确认迁移。',invalid_migration_report:'迁移报告格式无效',payload_too_large:'工作区容量不足'})[e.message]??'迁移未完成，请重试')
-export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,syncReport,verifyAlert,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage}){
+export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,syncReport,verifyAlert,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage,onLogin=null,initialDraft=null}){
  const draftKey=migrationDraftKey+':'+identity
  const root=el('div'),help=el('p',t('导入 → 检查 → 确认。完成后自动打开新工作区，无需手动加载或同步。'))
- root.className='tv-migration';root.dataset.entry=entry;migrationUsage('started','open',{once:true})
+ root.className='tv-migration';root.dataset.entry=entry;if(onLogin)root.dataset.guest='true';migrationUsage('started','open',{once:true})
  const raw=el('textarea');raw.rows=5;raw.maxLength=65536;raw.placeholder='HYPERLIQUID:BTCUSD.P,BINANCE:BTCUSDT'
  const useCurrent=button('使用当前图表标的');const file=el('input');file.type='file';file.accept='.json,application/json'
  const watchFile=el('input');watchFile.type='file';watchFile.accept='.txt,.csv,text/plain,text/csv'
@@ -36,12 +36,12 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  const shapes=['grid','horizontal','vertical','main-left','main-top']
  const shapeLabels={'grid':'网格','horizontal':'横向','vertical':'纵向','main-left':'主图在左','main-top':'主图在上'}
  const shape=select([['grid',t('网格')]],'grid'),themeChoice=select([['dark',t('夜间模式')],['light',t('日间模式')]],theme),syncControls=Object.fromEntries(['syncSymbol','syncPeriod','syncCursor','syncRange','syncDrawings'].map(k=>{const c=el('input');c.type='checkbox';return [k,c]}))
- const preview=button('预览映射'),save=button('完成迁移'),clear=button('清除迁移草稿')
+ const preview=button('预览映射'),save=button(onLogin?'登录账户':'完成迁移'),clear=button('清除迁移草稿')
  save.disabled=true
  const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite')
  const results=el('div'),panes=el('div'),extensions=el('div'),report=el('div');panes.className='tv-migration-panes'
  let mapped=[],catalog=[],unmappedCount=0,unmapped=[],duplicateCount=0,paneDrafts=[],ready=false,request=0,busy=false,scriptDrafts=[],alertDrafts=[],lastReport=null,pineBusy=false,failedItems=[],lastFailure=null,packageDraft=null,packageOriginal=null,packageOmissions=[],packageGeometry=null,packageGroups=null,committing=false,manualInput=false,pendingRender=null,selections={},substitutions=[],catalogFailed=[],retryCatalog=false,nameDecisions={}
- try{const d=JSON.parse(storage.getItem(draftKey)||'null');if(d&&(!d.owner||d.owner===identity)&&typeof d.raw==='string'&&d.raw.length<=65536){raw.value=d.raw;name.value=typeof d.name==='string'?d.name.slice(0,64):name.value;if(Number.isInteger(d.count)&&d.count>=1&&d.count<=16)count.value=String(d.count);paneDrafts=Array.isArray(d.panes)?d.panes.slice(0,16):[];shape.dataset.preferred=shapes.includes(d.shape)?d.shape:'grid';scriptDrafts=Array.isArray(d.scripts)?d.scripts.slice(0,128):[];alertDrafts=Array.isArray(d.alerts)?d.alerts.slice(0,50):[];selections=d.selections&&typeof d.selections==='object'&&!Array.isArray(d.selections)?d.selections:{};nameDecisions=d.nameDecisions&&typeof d.nameDecisions==='object'&&!Array.isArray(d.nameDecisions)?d.nameDecisions:{};lastReport=d.report??null;pendingRender=d.pendingRender??null;packageDraft=d.packageDraft??null;packageOriginal=d.packageOriginal??null;packageOmissions=d.packageOmissions??[];packageGeometry=d.packageGeometry??null;packageGroups=d.packageGroups??null;lastFailure=typeof d.lastFailure==='string'?d.lastFailure:null;failedItems=Array.isArray(d.failedItems)?d.failedItems:[];if(['dark','light'].includes(d.theme))themeChoice.value=d.theme;for(const [k,c] of Object.entries(syncControls))c.checked=d.sync?.[k]===true}}catch{}
+ try{const d=initialDraft??JSON.parse(storage.getItem(draftKey)||'null');if(d&&(!d.owner||d.owner===identity)&&typeof d.raw==='string'&&d.raw.length<=65536){raw.value=d.raw;name.value=typeof d.name==='string'?d.name.slice(0,64):name.value;if(Number.isInteger(d.count)&&d.count>=1&&d.count<=16)count.value=String(d.count);paneDrafts=Array.isArray(d.panes)?d.panes.slice(0,16):[];shape.dataset.preferred=shapes.includes(d.shape)?d.shape:'grid';scriptDrafts=Array.isArray(d.scripts)?d.scripts.slice(0,128):[];alertDrafts=Array.isArray(d.alerts)?d.alerts.slice(0,50):[];selections=d.selections&&typeof d.selections==='object'&&!Array.isArray(d.selections)?d.selections:{};nameDecisions=d.nameDecisions&&typeof d.nameDecisions==='object'&&!Array.isArray(d.nameDecisions)?d.nameDecisions:{};lastReport=d.report??null;pendingRender=d.pendingRender??null;packageDraft=d.packageDraft??null;packageOriginal=d.packageOriginal??null;packageOmissions=d.packageOmissions??[];packageGeometry=d.packageGeometry??null;packageGroups=d.packageGroups??null;lastFailure=typeof d.lastFailure==='string'?d.lastFailure:null;failedItems=Array.isArray(d.failedItems)?d.failedItems:[];if(['dark','light'].includes(d.theme))themeChoice.value=d.theme;for(const [k,c] of Object.entries(syncControls))c.checked=d.sync?.[k]===true}}catch{}
  // Cloud reports are authoritative for the latest committed migration. Keep unrelated drafts local.
  const cloudReport=capabilities.migration?.report
  if(cloudReport){
@@ -195,7 +195,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   return valid
  }
  async function commit(core,nextReport,alerts,enableAlerts){
-  if(committing||!ready||busy||pineBusy||!mapped.length)return
+  if(onLogin||committing||!ready||busy||pineBusy||!mapped.length)return
   committing=true;save.disabled=true;migrationUsage('submit','attempt')
   const controls=[...root.querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled)
   for(const x of controls)x.disabled=true
@@ -246,6 +246,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    if(busy||pineBusy||committing)return
    if(!ready){await preview.onclick();if(!ready||!mapped.length)return}
    if(!mapped.length)return
+   if(onLogin){if(remember())onLogin();return}
    const core=migrationCore({watch:mapped.map(x=>x.coin),panes:paneDrafts.slice(0,Number(count.value)).map((p,i)=>({coin:p.coin,period:p.period,...(p.customMinutes?{customMinutes:p.customMinutes}:{}),chart:{...chartSpec(p.chart),type:p.type},drawingsByMarket:p.drawingsByMarket??{},syncGroup:p.syncGroup??'none',indicators:p.indicators??[],pine:scriptDrafts.filter(d=>d.pane===i&&verifiedFor(d,p)).map(d=>({...d.setting,runOnOpen:true}))})),shape:shape.value,theme:themeChoice.value,geometry:packageGeometry,syncGroups:packageGroups,sync:Object.fromEntries(Object.entries(syncControls).map(([k,c])=>[k,c.checked]))})
    const nextReport=plannedReport(core)
    const sourcePack=packageOriginal
@@ -387,7 +388,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  const uploadLabel=(title,input)=>{const l=el('label');l.className='tv-migration-file';l.append(el('span',t(title)),input);input.setAttribute('aria-label',t(title));return l}
  autoBox.append(el('h3',t('完整工作区导入')),el('p',t('TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择自选列表与指标导入。')),uploadLabel('选择 CHATS 迁移包',file),pasteBox,sample,el('p',t('示例仅用于了解格式，不包含您的 TradingView 数据。')))
  const advanced=el('details');advanced.className='tv-migration-advanced';advanced.open=entry==='pine'||entry==='layout';advanced.append(el('summary',t('补充或修改图表、指标、Pine 和提醒（可选）')),el('p',t('只有自选列表时，默认打开一个图表。可在此补充其他设置。')),field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions)
- const warning=el('p',t('确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
+ const warning=el('p',t(onLogin?'登录后才能保存并恢复工作区。':'确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
  const actions=el('div');actions.className='tv-migration-actions';save.classList.add('primary');actions.append(save,preview,clear)
  const inputBox=el('section');inputBox.className='tv-migration-manual'
  const openTV=el('a',t('打开 TradingView 自选列表'));openTV.href='https://www.tradingview.com/chart/';openTV.target='_blank';openTV.rel='noopener noreferrer'
@@ -402,7 +403,8 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  }
  if(raw.value.trim())save.disabled=false
  root.tabIndex=-1
- root.append(intro,back,autoBox,inputBox,workflow,el('p',t('当前账户')+' · '+identity),report)
+ root.append(intro,back,autoBox,inputBox,workflow)
+ if(onLogin){const login=button('登录账户');login.className='tv-migration-guest-login';login.onclick=()=>{if(remember())onLogin()};root.prepend(el('p',t('无需登录即可预检，登录后才能保存并恢复工作区。')),login)}else root.append(el('p',t('当前账户')+' · '+identity),report)
  if(entry==='report')root.prepend(report)
  choose(entry==='pine'||entry==='watchlist'||entry==='layout'?'manual':entry!=='report'&&raw.value.trim()&&!cloudReport?(packageOriginal?'package':'manual'):'',false)
  renderReport()

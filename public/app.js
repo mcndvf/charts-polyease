@@ -98,6 +98,7 @@ import { initResearch } from './research-ui.mjs'
 import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList,walletLayoutKey,walletLayoutSnapshot,readWalletLayout,writeWalletLayout,applyWalletLayout,positionTagLocation,storePositionTagLocation,subplotKey,subplotHeight,storeSubplotHeight } from './workspace.mjs'
 import {migrationUsage,migrationFailure} from './migrate/usage.mjs'
 import {mountTradingViewMigration} from './migrate/ui.mjs'
+import {migrationDraftKey} from './migrate/core.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
 import {normalizeTrades} from './pro/market.mjs'
@@ -3506,7 +3507,9 @@ function namedDialog(key,title,getValue,applyValue,max){
   }catch(e){notice(e.message,true)}
  })
 }
+const migrationGuestKey=migrationDraftKey+':guest',migrationResumeKey=migrationDraftKey+':resume'
 let migrationOpening=false,migrationApplying=false,migrationLoginEntry=null,migrationRestoreJob=null
+try{migrationLoginEntry=sessionStorage.getItem(migrationResumeKey)}catch{}
 const migrationIdentity=owner=>owner?.address??owner?.username
 async function migrationAPI(path='migration',owner=null,body){
  const r=await fetch('/account/api/'+path,{cache:'no-store',method:body===undefined?'GET':'POST',headers:{...(owner?{'X-Charts-Session':owner.binding}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
@@ -3698,12 +3701,25 @@ async function openTradingViewMigration(entry='overview'){
   let owner
   try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
   if(!owner?.binding){
-   migrationUsage('login_gate','open');const gate=document.createElement('div'),p=document.createElement('p'),login=document.createElement('button');p.textContent=uiText('请先登录账户，迁移完成后才能自动保存并恢复工作区。');login.type='button';login.className='primary';login.textContent=uiText('登录账户');login.onclick=()=>{migrationLoginEntry=entry;$('dialog').close('cancel');$('connect').click()};gate.append(p,login);showDialog(uiText('TradingView 迁移助手'),gate,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
+   const guest=mountTradingViewMigration({entry,identity:'guest',storage:sessionStorage,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context');return normalizeHistory(await closedHistory(spec,depth,now),spec).rows},onLogin:()=>{migrationUsage('login_gate','open');migrationLoginEntry=entry;try{sessionStorage.setItem(migrationResumeKey,entry)}catch{};$('dialog').close('cancel');$('connect').click()}})
+   showDialog(uiText('TradingView 迁移助手'),guest,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
   }
+  let initialDraft=null
+  try{
+   if(sessionStorage.getItem(migrationResumeKey)){
+    const draft=JSON.parse(sessionStorage.getItem(migrationGuestKey)||'null')
+    if(draft?.owner==='guest'&&typeof draft.raw==='string'&&(draft.raw.trim()||draft.packageOriginal||draft.scripts?.length||draft.alerts?.length)){
+     const identity=migrationIdentity(owner)
+     if(!localStorage.getItem(migrationDraftKey+':'+identity)||await confirmUI(uiText('用本次预检替换已有迁移草稿？已保存布局不会删除。'))){initialDraft={...draft,owner:identity};localStorage.setItem(migrationDraftKey+':'+identity,JSON.stringify(initialDraft));sessionStorage.removeItem(migrationGuestKey)}
+    }
+    sessionStorage.removeItem(migrationResumeKey)
+   }
+  }catch{}
+  migrationLoginEntry=null
   const cloud=await migrationAPI('migration',owner)
   if($('dialog').open)return
   migrationUsage('login_ready','success',{once:true})
-  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),capabilities:cloud,verifyAlert:async d=>({...d,expression:(await migrationAPI('v3-pine-check',owner,{expression:d.expression,coins:d.coins??[d.coin]})).expression}),theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{
+  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),initialDraft,capabilities:cloud,verifyAlert:async d=>({...d,expression:(await migrationAPI('v3-pine-check',owner,{expression:d.expression,coins:d.coins??[d.coin]})).expression}),theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{
    if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
    const raw=await closedHistory(spec,depth,now);return normalizeHistory(raw,spec).rows
   },replaceWorkspace:async(core,alerts,enableAlerts,report)=>{

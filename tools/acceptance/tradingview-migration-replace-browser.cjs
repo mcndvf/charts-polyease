@@ -49,14 +49,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const ctx=await browser.newContext({viewport,isMobile:viewport.width<760,hasTouch:viewport.width<760}),p=await ctx.newPage(),errors=[]
    const telemetry=[];p.on('response',r=>{if(r.url().endsWith('/account/api/indicator-usage')&&r.request().method()==='POST'){const b=r.request().postDataJSON();telemetry.push({status:r.status(),events:b.events.filter(e=>e.kind==='migration')})}});p.on('pageerror',e=>{errors.push(e.message);console.log('pageerror',e.message)});await configure(p)
    await p.goto(origin+'/',{waitUntil:'domcontentloaded'});if(!await p.locator('#tv-migration-nav').isVisible())await p.locator('#mobile-workspace-nav summary').click();await p.waitForFunction(()=>typeof document.querySelector('#tv-migration-nav')?.onclick==='function',{},{timeout:60000});await p.locator('#tv-migration-nav').click()
-   await p.getByText('请先登录账户，迁移完成后才能自动保存并恢复工作区。',{exact:true}).waitFor({timeout:12000}).catch(async e=>{console.log('gate diagnostics',await p.evaluate(()=>({url:location.href,lang:document.documentElement.lang,dialog:document.querySelector('#dialog')?.innerText,open:document.querySelector('#dialog')?.open,notices:document.body.innerText.slice(-2000),scripts:[...document.scripts].map(s=>s.src)})));throw e})
-   assert.equal(await p.locator('#dialog .tv-migration').count(),0)
+   const guest=p.locator('#dialog .tv-migration[data-guest=true]');await guest.waitFor()
+   await guest.getByRole('button',{name:'自选列表与指标导入',exact:true}).click()
+   await guest.getByRole('textbox',{name:'自选列表',exact:true}).fill('HYPERLIQUID:BTCUSD.P')
+   await guest.getByRole('button',{name:'检查自选品种',exact:true}).click()
+   await guest.getByText('已匹配 · 1',{exact:true}).waitFor()
+   await guest.locator('.tv-migration-actions').getByRole('button',{name:'登录账户',exact:true}).click()
    await p.waitForTimeout(3500);assert.ok(telemetry.some(r=>r.status===200&&r.events.some(e=>e.id==='login_gate'&&e.event==='open')),'login gate telemetry accepted before login')
    const user='migrate'+viewport.width,owner=await login(ctx,user,true)
    await ctx.request.put(origin+'/account/api/workspace',{headers:{origin,'X-Charts-Session':owner.binding},data:{revision:0,workspace:original}})
    await p.addInitScript(w=>{if(!localStorage.getItem('charts.workspace.migration.v1'))localStorage.setItem('charts-v1',JSON.stringify(w))},original)
-   await p.reload({waitUntil:'domcontentloaded'});if(!await p.locator('#tv-migration-nav').isVisible())await p.locator('#mobile-workspace-nav summary').click();await p.waitForFunction(()=>typeof document.querySelector('#tv-migration-nav')?.onclick==='function',{},{timeout:60000});await p.locator('#tv-migration-nav').click()
+   await p.reload({waitUntil:'domcontentloaded'});await p.locator('#dialog .tv-migration:not([data-guest=true])').waitFor({timeout:30000})
    const entry=p.locator('#dialog .tv-migration');await entry.waitFor();
+   assert.equal(await entry.getAttribute('data-mode'),'manual');{
+    assert.equal(await entry.getByRole('textbox',{name:'自选列表',exact:true}).inputValue(),'HYPERLIQUID:BTCUSD.P')
+    await entry.getByRole('button',{name:'返回选择迁移方式',exact:true}).click()
+   }
    const manual=entry.getByRole('button',{name:'自选列表与指标导入',exact:true}),packChoice=entry.getByRole('button',{name:'完整工作区导入',exact:true});
    await manual.waitFor();await packChoice.waitFor();assert.ok(await manual.isVisible()&&await packChoice.isVisible());
    assert.ok(await entry.getByText('登录 TradingView 后全自动获取设置的一键迁移尚未开放。',{exact:true}).isVisible());

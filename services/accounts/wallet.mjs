@@ -23,7 +23,8 @@ export function walletChoices(){
 }
 export function subscribeWallets(listener){listeners.add(listener);walletChoices();return ()=>listeners.delete(listener)}
 const addr=/^0x[0-9a-fA-F]{40}$/
-export async function signInWallet(provider,chainIds,request,{link=false,growth,onConnected=()=>{},address:switchedAddress}={}){
+export async function signInWallet(provider,chainIds,request,{link=false,growth,onConnected=()=>{},onStage=()=>{},address:switchedAddress}={}){
+ onStage('accounts')
  const accounts=switchedAddress?[switchedAddress]:await provider.request({method:'eth_requestAccounts'})
  const address=Array.isArray(accounts)?accounts[0]:null
  if(!addr.test(address??''))throw Error('invalid_wallet')
@@ -31,11 +32,13 @@ export async function signInWallet(provider,chainIds,request,{link=false,growth,
  // current chain. An EOA signature has no transaction or chain-switch side effect.
  const chainId=chainIds[0]
  if(!Number.isSafeInteger(chainId))throw Error('wallet_unavailable')
- onConnected();const prefix=link?'wallet-link-':'wallet-';const ch=await request(prefix+'challenge','POST',{address,chainId})
+ onConnected();onStage('challenge');const prefix=link?'wallet-link-':'wallet-';const ch=await request(prefix+'challenge','POST',{address,chainId})
  if(typeof ch.message!=='string')throw Error('wallet_auth_failed')
+ onStage('signature')
  const signature=await (phoneProviders.has(provider)?signPhoneWallet(provider,ch.message,address):provider.request({method:'personal_sign',params:[ch.message,address]}))
  const current=await provider.request({method:'eth_accounts'})
  if(!Array.isArray(current)||current[0]?.toLowerCase()!==address.toLowerCase())throw Error('wallet_account_changed')
+ onStage('verify')
  const session=await request(prefix+'verify','POST',{message:ch.message,signature,...(growth?{growth}:{})})
  if(session.address!==address.toLowerCase())throw Error('wallet_auth_failed')
  return session
@@ -83,7 +86,7 @@ const loadSDK=()=>{const url='/walletconnect.bundle.mjs';return import(url)}
 async function phoneProvider(){
  if(!walletConnectConfig)return null
  const {id,chains}=walletConnectConfig
- if(!wcPromise){let timer;const init=loadSDK().then(({EthereumProvider})=>EthereumProvider.init(walletConnectOptions(id,chains,location.origin)));const pending=Promise.race([init,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('wallet_unavailable')),15000)})]).finally(()=>clearTimeout(timer));wcPromise=pending;pending.catch(()=>{if(wcPromise===pending)wcPromise=null})}
+ if(!wcPromise){let timer;const init=loadSDK().then(({EthereumProvider})=>EthereumProvider.init(walletConnectOptions(id,chains,location.origin)));const pending=Promise.race([init,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('wallet_unavailable'),{name:'TimeoutError'})),15000)})]).finally(()=>clearTimeout(timer));wcPromise=pending;pending.catch(()=>{if(wcPromise===pending)wcPromise=null})}
  return wcPromise.then(p=>{if(p)phoneProviders.add(p);return p})
 }
 const labels={
@@ -121,7 +124,7 @@ export function mountMobileWalletHelp(root,locale,publicOrderLink=null){
  const copy=document.createElement('button');copy.type='button';copy.textContent=label('复制网页链接',locale);copy.onclick=async()=>{try{await navigator.clipboard.writeText(mobileWalletTarget(location.href,publicOrderLink));copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}};wrap.append(copy);root.append(wrap);return wrap
 }
 export function metaMaskPairingLink(uri){if(typeof uri!=='string'||!uri.startsWith('wc:'))throw Error('invalid_pairing_uri');return 'metamask://wc?uri='+encodeURIComponent(uri)}
-export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=document.body}={}){
+export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=document.body,onStage=()=>{}}={}){
  const d=document.createElement('dialog');d.className='charts-walletconnect';d.id='walletconnect-dialog';d.setAttribute('aria-labelledby','wc-title')
  const title=document.createElement('h2');title.id='wc-title';title.textContent=label('扫码或连接手机钱包',locale)
  const hint=document.createElement('p');hint.textContent=label('用支持 WalletConnect 的钱包扫描二维码，或在本机钱包中打开。',locale)
@@ -144,7 +147,8 @@ export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=doc
   d.showModal()
   provider=await Promise.race([Promise.resolve(providerPromise),cancelled])
   if(!provider)throw Error('wallet_unavailable')
-  timer=setTimeout(()=>abandon(Error('wallet_unavailable')),18000)
+  onStage('pairing')
+  timer=setTimeout(()=>abandon(Object.assign(Error('wallet_unavailable'),{name:'TimeoutError'})),18000)
   let linked=false
   linked=(await Promise.race([Promise.resolve().then(()=>provider.request({method:'eth_accounts'})).catch(()=>[]),cancelled]))?.length>0
   if(linked){finished=true;return provider}
@@ -188,14 +192,14 @@ async function signPhoneWallet(provider,message,address){
  const abort=()=>rejectCancel(Object.assign(Error('cancelled'),{code:4001}))
  cancel.onclick=abort;d.addEventListener('cancel',e=>{e.preventDefault();abort()})
  document.body.append(d)
- try{d.showModal();timer=setTimeout(()=>rejectCancel(Error('wallet_unavailable')),120000);return await Promise.race([Promise.resolve().then(()=>provider.request({method:'personal_sign',params:[message,address]})),cancelled])}
+ try{d.showModal();timer=setTimeout(()=>rejectCancel(Object.assign(Error('wallet_unavailable'),{name:'TimeoutError'})),120000);return await Promise.race([Promise.resolve().then(()=>provider.request({method:'personal_sign',params:[message,address]})),cancelled])}
  finally{clearTimeout(timer);if(d.open)d.close();d.remove()}
 }
-export async function resolveWallet(choice,{locale,restore=false}={}){
+export async function resolveWallet(choice,{locale,restore=false,onStage=()=>{}}={}){
  if(!choice)return null
  if(choice.id!==WALLETCONNECT_ID)return choice.provider
  if(restore){const p=await phoneProvider();return p?.session?p:null}
- return pairPhoneWallet(phoneProvider(),{locale})
+ onStage('sdk');return pairPhoneWallet(phoneProvider(),{locale,onStage})
 }
 export async function disconnectPhoneWallet(){const pending=wcPromise;wcPromise=null;if(pending)try{const p=await pending;if(p.session)await p.disconnect()}catch{}}
 

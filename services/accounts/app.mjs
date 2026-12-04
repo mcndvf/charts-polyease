@@ -1,3 +1,4 @@
+import {walletLoginTrace} from '../../public/wallet-diagnostics.mjs'
 import {mountStandaloneIdle} from '../../public/idle-session.mjs'
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
@@ -201,13 +202,14 @@ function observeWallet(provider,address){
 $('wallet-sign-in').onclick=()=>run(async()=>{
  const linking=session?.authType==='google'&&!session?.address;recordGrowth('click',session)
  const chosen=walletChoices().find(w=>w.id===$('wallet-choice').value)
- if(!chosen||!walletConfig)throw Error('wallet_unavailable')
+ const trace=walletLoginTrace(event=>recordGrowth(event,session));trace.stage('provider')
  try{
-  const provider=await resolveWallet(chosen,{locale});if(!provider)throw Error('wallet_unavailable')
-  const next=await signInWallet(provider,walletConfig.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session)})
-  setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(provider,next.address);status(uiText('已登录。'))
+  if(!chosen||!walletConfig)throw Error('wallet_unavailable')
+  const provider=await resolveWallet(chosen,{locale,onStage:trace.stage});if(!provider)throw Error('wallet_unavailable')
+  const next=await signInWallet(provider,walletConfig.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session),onStage:trace.stage})
+  trace.complete();setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(provider,next.address);status(uiText('已登录。'))
   refreshWalletChoices()
- }catch(e){if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
+ }catch(e){trace.fail(e);if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
 })
 $('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}
 walletBenefits($('wallet-benefits'));subscribeWallets(refreshWalletChoices)

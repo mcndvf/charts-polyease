@@ -1,3 +1,4 @@
+import {walletLoginTrace} from './wallet-diagnostics.mjs'
 import {buildWalletOpeningLink} from './deeplink.mjs'
 import {setActionIcon} from './ui-action-icons.mjs'
 import {sessionRetryDelay} from './v3/session-reader.mjs'
@@ -121,16 +122,17 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(busy||!wallets||!config)return
   const generation=++epoch;const linking=session?.authType==='google'&&!session?.address;busy=true;paint()
   recordGrowth(linking?'link_wallet_choice':'wallet_choice',session)
+  const trace=walletLoginTrace(event=>recordGrowth(event,session));trace.stage('provider')
   try{
-   const provider=await wallets.resolveWallet(chosen,{locale});if(!provider)throw Error('wallet_unavailable')
-   const next=await wallets.signInWallet(provider,config.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session)})
-   if(generation!==epoch)return
+   const provider=await wallets.resolveWallet(chosen,{locale,onStage:trace.stage});if(!provider)throw Error('wallet_unavailable')
+   const next=await wallets.signInWallet(provider,config.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session),onStage:trace.stage})
+   trace.complete();if(generation!==epoch)return
    if(linking)recordGrowth('wallet_linked',session)
    setSession(next);checked=true
    try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{}
    observe(provider,next);dialog.close();dismissed=false;try{localStorage.removeItem('charts.trades.tip.dismissed')}catch{};updateTrade();focusTrades()
    if(!isConnected())void connectMarket()
-  }catch(e){recordGrowth(e?.message==='wallet_unavailable'?'wallet_no_wallet':e?.code===4001?'wallet_rejected':'wallet_failed',session);notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
+  }catch(e){trace.fail(e);recordGrowth(e?.message==='wallet_unavailable'?'wallet_no_wallet':e?.code===4001?'wallet_rejected':'wallet_failed',session);notice(errorText(e),true);body.querySelector('.connection-feedback').textContent=errorText(e)}
   finally{busy=false;if(dialog.open)paint()}
  }
  async function logout(){
