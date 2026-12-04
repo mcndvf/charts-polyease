@@ -238,3 +238,20 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-quality-fields button{min-height:38px}
 .wallet-research .wr-quality-summary{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);line-height:1.5}
 @media(max-width:760px){.wallet-research .wr-quality-fields label{flex-basis:135px}.wallet-research .wr-quality-fields select{font-size:16px;min-height:44px}}
+
+.wallet-research .wr-discovery-modes{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+.wallet-research .wr-discovery-modes button{min-height:42px;padding:9px 16px;font-size:15px}
+.wallet-research .wr-discovery-modes button[aria-pressed=true]{background:var(--ux-active);border-color:var(--blue);color:var(--ux-accent);font-weight:650}
+.wallet-research :is(.wr-current-panel,.wr-quality-filters,.wr-top,section)[hidden]{display:none!important}
+.wallet-research .wr-current-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wallet-research .wr-current-card{padding:14px;display:grid;gap:10px;align-content:start;min-width:0}
+.wallet-research .wr-current-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.wallet-research .wr-current-position{display:grid;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.wallet-research .wr-current-data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wallet-research .wr-current-data span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.wallet-research .wr-current-data small{font-size:12px;color:var(--muted)}
+.wallet-research .wr-current-data b{font-size:14px;font-variant-numeric:tabular-nums}
+.wallet-research .wr-current-card .wr-action{width:100%;box-sizing:border-box}
+.wallet-research .wr-current-count{margin:10px 0}
+.wallet-research .wr-current-panel input{min-height:38px;flex:1 1 170px;min-width:0}
+@media(max-width:760px){.wallet-research .wr-current-list{grid-template-columns:1fr}.wallet-research .wr-current-panel input{min-height:44px;font-size:16px}.wallet-research .wr-current-card .wr-action{min-height:44px}}

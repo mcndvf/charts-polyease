@@ -779,8 +779,8 @@ function trackLeaderClosures(){
 function leaderQuote(coin){
  const q=quotes.get(coin)
  if(q?.value>0&&Date.now()-q.receivedAt<30000)return q.value
- const p=leaderChart?.accounts.positions(coin)[0]
- return p?.positionValue>0&&p.size?Math.abs(p.positionValue/p.size):null
+ const p=leaderChart?.accounts.positions(coin)[0],a=leaderChart?.accounts.accounts().find(x=>x.address===p?.account)
+ return a?.positionAt&&Date.now()-a.positionAt<=30000&&p?.positionValue>0&&p.size?Math.abs(p.positionValue/p.size):null
 }
 function leaderFollowDraft(draft){
  if(!leaderChart?.accounts.active||!positionResearch||!isPerpTradeCoin(draft?.coin)||!['position','order','fill','close','protection'].includes(draft?.kind))return null
@@ -843,7 +843,7 @@ function openFollow(raw){
  if(!draft){notice(leaderChartLabel('领头订单或仓位状态已变化，请重新选择。','Leader state changed. Select again.'),true);return}
  const i=state.panes.findIndex(p=>p.coin===draft.coin)
  if(i>=0){selectPane(i);if(mobileWorkspace()&&focusedPane!==null&&focusedPane!==i){focusedPane=i;applyGrid()}}
- openLeaderFollow({draft,leaderFeed:leaderChart.accounts,ownFeed:accountFeed,mark:leaderQuote,positionProtection,lang:siteLocale,connect:connectLeaderFollow,notify:notice,prepare:prepareLeaderFollow,capacity:(address,coin)=>accountHub.capacity(address,coin,quickTrade?.context(coin)?.slippage??.01,'capacity')})
+ openLeaderFollow({draft,leaderFeed:leaderChart.accounts,ownFeed:accountFeed,mark:leaderQuote,positionProtection,lang:siteLocale,connect:connectLeaderFollow,notify:notice,prepare:prepareLeaderFollow,capacity:(address,coin)=>accountHub.capacity(address,coin,quickTrade?.context(coin)?.slippage??.01,'capacity'),readBook:coin=>api({type:'l2Book',coin})})
 }
 async function prepareLeaderFollow(draft,plan,snapshot,collect=false,reviewHost=null){
  const owner=sessionAddress,address=snapshot.mine.a.address

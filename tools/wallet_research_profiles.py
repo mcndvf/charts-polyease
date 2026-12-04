@@ -29,7 +29,7 @@ def positions(raw,dex):
     for x in raw['assetPositions']:
         p=x['position'];size=number(p.get('szi'))
         if not size:continue
-        out.append({'coin':p['coin'],'dex':dex,'size':size,'entry':number(p.get('entryPx')),'notional':number(p.get('positionValue')),'pnl':number(p.get('unrealizedPnl')),'leverage':number(p.get('leverage',{}).get('value')),'liquidation':number(p.get('liquidationPx'))})
+        out.append({'coin':p['coin'],'dex':dex,'size':size,'entry':number(p.get('entryPx')),'notional':number(p.get('positionValue')),'pnl':number(p.get('unrealizedPnl')),'leverage':number(p.get('leverage',{}).get('value')),'liquidation':number(p.get('liquidationPx')),'margin_mode':p.get('leverage',{}).get('type'),'venue_equity':number(raw.get('marginSummary',{}).get('accountValue'))})
     return out
 def fills(raw,start,end):
     by={}
@@ -60,7 +60,20 @@ def collect(addr,previous):
         checked=[];failed=[];items=[]
         for dex in ['',*dexes]:
             try:
-                items.extend(positions(request({'type':'clearinghouseState','user':addr,**({'dex':dex} if dex else {})}),dex or 'main'))
+                params={'user':addr,**({'dex':dex} if dex else {})}
+                venue=positions(request({'type':'clearinghouseState',**params}),dex or 'main')
+                # Optional current order evidence; failure never invalidates positions.
+                if venue:
+                    try:
+                        orders=request({'type':'frontendOpenOrders',**params})
+                        if not isinstance(orders,list):raise ValueError('orders unavailable')
+                        observed=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+                        for p in venue:
+                            triggers=[o for o in orders if o.get('coin')==p['coin'] and o.get('isTrigger') is True and (o.get('reduceOnly') is True or o.get('isPositionTpsl') is True) and o.get('side')==('A' if p['size']>0 else 'B') and (number(o.get('triggerPx')) or 0)>0]
+                            p['protection']={'status':'ready' if all(o.get('orderType') in ('Take Profit Market','Take Profit Limit','Stop Market','Stop Limit') for o in triggers) else 'unknown','captured_at':observed,'tp':any(o.get('orderType') in ('Take Profit Market','Take Profit Limit') for o in triggers),'sl':any(o.get('orderType') in ('Stop Market','Stop Limit') for o in triggers)}
+                    except Exception:
+                        for p in venue:p['protection']={'status':'unknown'}
+                items.extend(venue)
                 checked.append(dex or 'main')
             except Exception:failed.append(dex or 'main')
         if not checked:raise ValueError('positions unavailable')
