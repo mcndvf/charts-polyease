@@ -26,7 +26,7 @@ import {validMigrationPlan,validMigrationIssues} from './migration-report.mjs'
 import { openStore } from './store.mjs'
 import {createGoogleLogin} from './google.mjs'
 import { startNotificationBridge } from '../v3/notification-bridge.mjs'
-import {readWalletOpenings} from '../v3/wallet-openings.mjs'
+import {readWalletOpenings,readWalletActivity} from '../v3/wallet-openings.mjs'
 import { startV3Poll } from '../v3/alerts.mjs'
 import { startReferencePoll } from './reference-alerts.mjs'
 
@@ -126,7 +126,7 @@ function sessionToken(req, cookieName) {
   return tokenPattern.test(token) ? token : null
 }
 
-export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, localCacheDatabase=null, marketFetcher=null, v3BridgeAvailable = false, legacyRegistration = !trustedProxy, walletChainIds = [137], walletConnectProjectId='', googleConfig={}, growthSecret="", relatedMarkets=createRelatedMarkets() }) {
+export function createAccountsHandler({ origin, database, sessionTTL = defaultTTL, now = Date.now, trustedProxy = false, referenceEnabled = false, v3Enabled = false, localCacheDatabase=null, marketFetcher=null, v3BridgeAvailable = false, exitAlerts = process.env.CHARTS_WALLET_EXIT_ALERTS === '1', legacyRegistration = !trustedProxy, walletChainIds = [137], walletConnectProjectId='', googleConfig={}, growthSecret="", relatedMarkets=createRelatedMarkets() }) {
   const { host, protocol,hostname } = new URL(origin)
   const localPine=!trustedProxy&&['localhost','127.0.0.1','[::1]'].includes(hostname)
   if(localCacheDatabase&&(!localPine||marketFetcher))throw Error('Private local cache is loopback-only and cannot fall back to a market API')
@@ -155,8 +155,9 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         if(openingClosed)break
         if(!universe.has(address))continue
         try{
-          const events=await readWalletOpenings(address,now())
-          if(!openingClosed)tg.enqueueWalletOpenings(address,events,now())
+          // Exit alerts need a Telegram bridge that accepts wallet-exit jobs; enable explicitly.
+          if(exitAlerts){const {openings,exits}=await readWalletActivity(address,now());if(!openingClosed){tg.enqueueWalletOpenings(address,openings,now());tg.enqueueWalletExits(address,exits,now())}}
+          else{const events=await readWalletOpenings(address,now());if(!openingClosed)tg.enqueueWalletOpenings(address,events,now())}
         }catch(e){if(!openingClosed)console.error('Wallet opening observation failed',e.message);if(e.message==='wallet_fills_http_429')break}
         if(!openingClosed)await new Promise(resolve=>setTimeout(resolve,1000))
       }

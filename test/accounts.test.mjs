@@ -612,6 +612,31 @@ test('wallet follows are account scoped and weekly Telegram requires explicit li
  assert.equal((await put(a,false,false)).status,200)
 })
 
+test('leader exit alerts reuse opening consent, dedupe closes per fill and reductions per bucket, and expire',async t=>{
+ let now=Date.now()
+ const {request,signIn,v3Alerts}=fixture(t,{now:()=>now,sessionTTL:30*86400000,v3BridgeAvailable:true})
+ const a=await signIn('exitalice'),b=await signIn('exitbob'),address='0x888e000c78b8f1aada5b3c99f880794907b76d77'
+ const tg=v3Alerts.telegram
+ tg.heartbeat('fixture_bot',now)
+ const token=new URL(tg.start(1,now).url).searchParams.get('start');assert.equal(tg.complete(token,'123456789','alice',now),true)
+ assert.equal((await request('wallet-follows',{method:'POST',auth:a,body:{address,follow:true,weekly:false,openings:true}})).status,200)
+ assert.equal((await request('wallet-follows',{method:'POST',auth:b,body:{address,follow:true,weekly:false}})).status,200)
+ now+=1000
+ const close={kind:'close',coin:'BTC',side:'long',tid:'900',time:now,price:91000,size:2}
+ const reduce={kind:'reduce',coin:'ETH',side:'short',tid:'901',time:now,price:3000,reducedPct:60,bucket:Math.floor(now/21600000)}
+ assert.equal(tg.enqueueWalletExits(address,[close,close,reduce],now),2)
+ assert.equal(tg.enqueueWalletExits(address,[close,{...reduce,tid:'902'}],now),0,'same fill and same reduce bucket deduplicated')
+ assert.equal(tg.enqueueWalletExits(address,[{...close,time:now-2000}],now),0,'before consent')
+ const jobs=[...tg.claim(now),...tg.claim(now)]
+ assert.equal(jobs.length,2);assert.ok(jobs.every(j=>j.chat==='123456789'&&j.id.startsWith('wallet-exit:')&&!j.test))
+ const c=jobs.find(j=>j.coin==='BTC'),u=new URL(c.message.url)
+ assert.equal(u.origin,'https://chats.polyease.app');assert.equal(u.searchParams.get('research_wallet'),address);assert.equal(u.searchParams.get('research_positions'),'BTC');assert.equal(u.searchParams.get('leader_closed'),'BTC')
+ assert.match(c.message.body,/不会自动下单|No order is sent automatically/)
+ const r=jobs.find(j=>j.coin==='ETH');assert.equal(new URL(r.message.url).searchParams.has('leader_closed'),false);assert.match(r.message.body,/60%/)
+ assert.equal(tg.enqueueWalletExits(address,[{...close,tid:'903'}],now),1)
+ now+=300001
+ assert.deepEqual(tg.claim(now),[],'stale exit alerts expire')
+})
 test('wallet opening alerts require separate consent, dedupe, cancel independently and expire',async t=>{
  let now=Date.now()
  const {request,signIn,v3Alerts}=fixture(t,{now:()=>now,sessionTTL:30*86400000,v3BridgeAvailable:true})

@@ -1,5 +1,6 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {buildWalletOpeningLink} from '../../public/deeplink.mjs'
+import {positionResearchLink} from '../../public/wallet-research/position-layout.mjs'
 import {OPENING_WINDOW} from './wallet-openings.mjs'
 import {telegramRuleMessage} from './telegram-message.mjs'
 const hash=s=>createHash('sha256').update(s).digest('hex')
@@ -140,6 +141,29 @@ export function attachChartsTelegram(db){
     return n
    })
   },
+  // Leader exits for followers who opted into position alerts (same consent as openings).
+  // Full closes link to the follow chart with the close prefilled; reductions link to the chart.
+  enqueueWalletExits(address,events,now=Date.now()){
+   return txn(()=>{
+    const follows=db.prepare('SELECT f.owner,f.open_since FROM charts_wallet_follows f JOIN charts_tg_links l ON l.owner=f.owner WHERE f.address=? AND f.open_since IS NOT NULL').all(address)
+    let n=0
+    for(const f of follows)for(const e of events){
+     if(e.time<f.open_since||e.time<now-OPENING_WINDOW||e.time>now||!['close','reduce'].includes(e.kind))continue
+     const lang=locale(f.owner),zh=lang==='zh-Hans'||lang==='zh-Hant',hant=lang==='zh-Hant'
+     const side=zh?(e.side==='long'?'多':'空'):(e.side==='long'?'Long':'Short')
+     const title=e.kind==='close'?(zh?(hant?'CHATS 關注錢包已平倉':'CHATS 关注钱包已平仓'):'CHATS · Followed wallet closed a position'):(zh?(hant?'CHATS 關注錢包大幅減倉':'CHATS 关注钱包大幅减仓'):'CHATS · Followed wallet cut a position')
+     const detail=e.kind==='close'?(zh?(hant?'已平倉 · 成交價 ':'已平仓 · 成交价 '):'Closed · fill price ')+e.price:(zh?(hant?'減倉 ':'减仓 '):'Reduced ')+e.reducedPct+'% · '+(zh?(hant?'成交價 ':'成交价 '):'fill price ')+e.price
+     const hint=zh?(hant?'如你也持有同向倉位，可打開圖表檢查並自行決定是否同步平倉；不會自動下單。':'如你也持有同向仓位，可打开图表检查并自行决定是否同步平仓；不会自动下单。'):'If you hold the same side, open the chart to review and decide whether to close. No order is sent automatically.'
+     const base=positionResearchLink(address,[e.coin]);if(!base)continue
+     const url='https://chats.polyease.app'+base+(e.kind==='close'?'&leader_closed='+encodeURIComponent(e.coin):'')
+     const message=[title,address,e.coin+' · '+side,detail,new Date(e.time).toISOString(),hint].join('\n')
+     const key=e.kind==='close'?'close:'+e.tid:'reduce:'+e.bucket
+     const id='wallet-exit:'+f.owner+':'+address+':'+e.coin+':'+key
+     n+=db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated,wallet_message,wallet_address,wallet_url) VALUES(?,?,NULL,?,?,'PENDING',?,?,?,?)").run(id,f.owner,e.coin,e.time,now,message,address,url).changes
+    }
+    return n
+   })
+  },
   enqueueWalletDigests(snapshot,now=Date.now()){
    if(snapshot?.schema!=='charts.public-wallet-research.v1'||!Array.isArray(snapshot.wallets)||!Number.isFinite(Date.parse(snapshot.captured_at))||now-Date.parse(snapshot.captured_at)>2*3600000||Date.parse(snapshot.captured_at)>now+60000)return 0
    const map=new Map(snapshot.wallets.map(w=>[w.address,w]))
@@ -190,7 +214,7 @@ export function attachChartsTelegram(db){
    // Telegram has no send idempotency key. Never retry an ambiguous claimed send.
    db.prepare("UPDATE charts_tg_queue SET status='UNKNOWN',updated=? WHERE status='SENDING' AND updated<?").run(now,now-60000)
    db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND created<?").run(now,now-86400000)
-   db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND id LIKE 'wallet-open:%' AND created<?").run(now,now-OPENING_WINDOW)
+   db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND (id LIKE 'wallet-open:%' OR id LIKE 'wallet-exit:%') AND created<?").run(now,now-OPENING_WINDOW)
    const rows=db.prepare("SELECT q.id,q.owner,q.coin,q.created,q.rule_id,q.wallet_message,q.wallet_address,q.wallet_url,l.chat FROM charts_tg_queue q JOIN charts_tg_links l ON l.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT 1").all()
    return rows.map(r=>{const language=locale(r.owner),job={id:r.id,chat:r.chat,coin:r.coin,created:r.created,test:r.rule_id===null&&r.wallet_message===null,locale:language};
     if(r.wallet_message!==null)job.message={title:'CHATS',body:r.wallet_message,url:r.wallet_url??('https://chats.polyease.app/wallet-research/'+r.wallet_address+'/')}

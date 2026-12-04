@@ -39,3 +39,15 @@
  .telegram-controls>button{flex:1 1 auto}
  .account-page .account-back{font-size:12px;padding:6px 9px}
 }
+/* My follows panel */
+#wallet-follow-list{display:grid;gap:12px}
+#wallet-follow-list .follow-card{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:8px}
+#wallet-follow-list .follow-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+#wallet-follow-list .follow-chips{display:flex;flex-wrap:wrap;gap:6px}
+#wallet-follow-list .chip{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+#wallet-follow-list .chip.on{color:var(--text,inherit);border-color:var(--accent,#3b82f6)}
+#wallet-follow-list .follow-table{width:100%;border-collapse:collapse;font-size:13px}
+#wallet-follow-list .follow-table th,#wallet-follow-list .follow-table td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+#wallet-follow-list .follow-table tr.leaderClosed td{color:var(--down,#f6465d)}
+#wallet-follow-list .follow-actions{display:flex;gap:8px;flex-wrap:wrap}
+#wallet-follow-list .muted{color:var(--muted);margin:0}

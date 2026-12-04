@@ -2,6 +2,7 @@ import {walletLoginTrace} from '../../public/wallet-diagnostics.mjs'
 import {mountStandaloneIdle} from '../../public/idle-session.mjs'
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
+import {mountFollowPanel} from './follow-panel.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale,confirmUI} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet,switchWalletSession,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
 
@@ -264,13 +265,7 @@ async function refreshWalletFollows(expected=session){
  if(!expected)return
  try{
   const d=await request('wallet-follows','GET',undefined,expected);if(session!==expected)return
-  for(const w of d.wallets){
-   const row=document.createElement('div'),a=document.createElement('a'),status=document.createElement('span'),b=document.createElement('button')
-   a.href='/wallet-research/'+w.address+'/';a.textContent=w.address.slice(0,10)+'…'+w.address.slice(-6);a.title=w.address
-   status.textContent=w.weekly?uiText('Telegram')+' · 7d':'';b.type='button';b.textContent=uiText('删除')
-   b.onclick=async()=>{b.disabled=true;try{await request('wallet-follows','POST',{address:w.address,follow:false,weekly:false},expected);if(session===expected)void refreshWalletFollows(expected)}catch{b.disabled=false}}
-   row.append(a,status,b);list.append(row)
-  }
-  if(!d.wallets.length)list.textContent=uiText('暂无数据')
+  // "My follows": alert status, replication and leader-vs-me positions per followed wallet.
+  await mountFollowPanel({root:list,wallets:d.wallets,me:expected.address??null,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),refresh:()=>refreshWalletFollows(expected)})
  }catch{if(session===expected)list.textContent=uiText('加载失败，请重试')}
 }

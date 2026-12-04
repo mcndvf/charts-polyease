@@ -20,7 +20,9 @@ export function readPositionResearch(search){
  if(!addressPattern.test(address??'')||!raw)return null
  const coins=raw.split(',')
  if(coins.length>MAX_RESEARCH_PANES||new Set(coins).size!==coins.length||coins.some(c=>!marketPattern.test(c)))return null
- return {address:address.toLowerCase(),coins}
+ // An exit alert may mark one of the opened markets as closed by the leader.
+ const closed=q.get('leader_closed')
+ return {address:address.toLowerCase(),coins,...(closed&&coins.includes(closed)?{closed}:{})}
 }
 export function applyPositionResearch(state,research,createPane){
  if(!research?.coins?.length)return false

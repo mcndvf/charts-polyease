@@ -27,3 +27,9 @@ test('published wallet 38 holdings launch top sixteen, not recent BTC',()=>{
  const href=html.match(/<a class="primary" href="([^"]+)">/)[1].replaceAll('&amp;','&')
  assert.deepEqual(readPositionResearch(new URL(href,'https://test.invalid').search).coins,coins.slice(0,16))
 })
+test('exit alert link marks only an opened market as leader-closed',()=>{
+ const a='0x'+'c'.repeat(40)
+ assert.equal(readPositionResearch('?research_wallet='+a+'&research_positions=BTC,ETH&leader_closed=ETH').closed,'ETH')
+ assert.equal(readPositionResearch('?research_wallet='+a+'&research_positions=BTC&leader_closed=ETH').closed,undefined)
+ assert.equal(readPositionResearch('?research_wallet='+a+'&research_positions=BTC').closed,undefined)
+})

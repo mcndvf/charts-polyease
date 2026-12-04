@@ -2467,3 +2467,13 @@ body.mobile-workspace .leader-watch-button{min-height:34px}
 .leader-follow-dialog .leader-late-entry label.leader-late-choice{display:grid!important;grid-template-columns:18px minmax(0,1fr);align-items:start;justify-items:start;gap:8px;text-align:left;width:100%;margin:0}
 .leader-follow-dialog .leader-late-entry .leader-late-choice input[type=radio]{width:16px!important;height:16px!important;min-width:0!important;min-height:0!important;margin:2px 0 0!important;padding:0!important;flex:none}
 .leader-follow-dialog .leader-late-entry .leader-late-choice span{text-align:left;line-height:1.45}
+/* New-user follow guide */
+.follow-onboarding{position:fixed;right:16px;bottom:44px;z-index:40;width:min(340px,calc(100vw - 32px));background:var(--panel,#151a22);border:1px solid var(--line,#2a2f3a);border-radius:10px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px}
+.follow-onboarding-head{display:flex;align-items:center;gap:8px}
+.follow-onboarding-head strong{flex:1}
+.follow-onboarding-head button{background:none;border:0;color:var(--muted,#9aa4b2);font-size:18px;cursor:pointer;padding:0 4px}
+.follow-onboarding ol{margin:8px 0 0;padding-left:18px;display:grid;gap:8px}
+.follow-onboarding li p{margin:2px 0;color:var(--muted,#9aa4b2);line-height:1.45}
+.follow-onboarding li.done b{color:var(--up,#16c784)}
+.follow-onboarding li a{color:var(--accent,#3b82f6)}
+body.mobile-workspace .follow-onboarding{bottom:72px}
