@@ -5,9 +5,10 @@ import {readFileSync,existsSync} from 'node:fs'
 const origin='https://chats.polyease.app'
 const read=p=>readFileSync(new URL('../public/'+p,import.meta.url),'utf8')
 const map=read('sitemap.xml')
+const INDEXED=JSON.parse(readFileSync(new URL('../tools/reference/seo-index-locales.json',import.meta.url),'utf8')).indexed
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
- assert.equal(urls.length,11+5*LOCALES.length+8+26+(1+JSON.parse(read("wallet-research/snapshot.json")).wallets.length)*(LOCALES.length+1));assert.equal(new Set(urls).size,urls.length)
+ assert.equal(urls.length,11+5*INDEXED.length+8+26+(1+JSON.parse(read("wallet-research/snapshot.json")).wallets.length)*(INDEXED.length+1));assert.equal(new Set(urls).size,urls.length)
  for(const u of urls){
   assert.ok(u.startsWith(origin+'/'))
   const html=read(u.slice(origin.length+1)+'index.html')
@@ -24,7 +25,7 @@ test('localized guides have reciprocal hreflang and a crawlable language switch'
  for(const u of urls.filter(u=>LOCALES.includes(u.slice(origin.length+1).split('/')[0]))){
   const html=read(u.slice(origin.length+1)+'index.html')
   const suffix=u.slice(origin.length+1).split('/').slice(1).join('/')
-  const locales=suffix.startsWith('assets/')?['en','zh-Hans']:[...LOCALES]
+  const locales=suffix.startsWith('assets/')?['en','zh-Hans']:[...INDEXED]
   for(const l of [...locales,'x-default']){
    const target=origin+'/'+(l==='x-default'?'en':l)+'/'+suffix
    assert.ok(urls.includes(target))
@@ -42,7 +43,7 @@ test('help center has searchable local questions and preserved guide URLs',()=>{
   assert.ok(html.includes('/?app-lang='+locale+'#tradingview-migration'))
   assert.ok(html.includes('/migrate/example.json'))
   assert.equal((html.match(/class="help-entry"/g)||[]).length,8)
-  assert.ok(html.includes('hreflang="x-default" href="'+origin+'/en/help/"'))
+  if(INDEXED.includes(locale))assert.ok(html.includes('hreflang="x-default" href="'+origin+'/en/help/"'))
   for(const suffix of ['','learn/multi-chart-layout/','learn/wallet-trade-markers/','learn/technical-analysis/'])assert.ok(existsSync(new URL('../public/'+locale+'/'+suffix+'index.html',import.meta.url)))
  }
  for(const page of ['index.html','v3/index.html','pine/index.html','alerts/index.html'])assert.match(read(page),/href="\/zh-Hans\/help\//)
@@ -143,4 +144,28 @@ test('homepage exposes one crawlable product H1 and organization entity without 
  const org=ld['@graph'].find(n=>n['@type']==='Organization')
  assert.ok(org&&org.sameAs.includes('https://x.com/polyease'))
  assert.equal(ld['@graph'].find(n=>n['@type']==='WebApplication').publisher['@id'],org['@id'])
+})
+
+test('only reviewed locales are indexable; other locales stay usable but noindex and outside hreflang clusters',()=>{
+ assert.deepEqual(INDEXED,['en','zh-Hans','zh-Hant'])
+ for(const u of urls){const first=u.slice(origin.length+1).split('/')[0];if(LOCALES.includes(first))assert.ok(INDEXED.includes(first),u)}
+ for(const l of LOCALES.filter(l=>!INDEXED.includes(l)))for(const suffix of ['','help/','learn/technical-analysis/','wallet-research/']){
+  const html=read(l+'/'+suffix+'index.html')
+  assert.match(html,/<meta name="robots" content="noindex,follow">/,l+'/'+suffix)
+  assert.doesNotMatch(html,/<link rel="alternate" hreflang=/,l+'/'+suffix)
+ }
+ for(const l of INDEXED){const html=read(l+'/help/index.html');for(const x of LOCALES.filter(x=>!INDEXED.includes(x)))assert.ok(!html.includes('<link rel="alternate" hreflang="'+x+'"'),l+' '+x)}
+ assert.doesNotMatch(map,/hreflang="(?:es|ko|pt-BR|tr|de|ja|fr|vi|id|ru|th|hi|ar|uk)"/)
+})
+
+test('wallet research detail pages carry server-rendered study facts, unique descriptions and dataset metadata',()=>{
+ const snap=JSON.parse(read('wallet-research/snapshot.json')),descs=new Set()
+ for(const w of snap.wallets)for(const l of INDEXED){
+  const html=read(l+'/wallet-research/'+w.address+'/index.html')
+  const desc=html.match(/<meta name="description" content="([^"]+)"/)[1];assert.ok(desc.includes(w.address.slice(0,10)),l);descs.add(desc)
+  const ld=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(m=>JSON.parse(m[1]))
+  assert.ok(ld.some(x=>x['@type']==='Dataset'&&x.url===origin+'/'+l+'/wallet-research/'+w.address+'/'))
+  assert.match(html,/<table>/);assert.match(html,/class="wr-facts"|wr-panel/)
+ }
+ assert.equal(descs.size,snap.wallets.length*INDEXED.length)
 })

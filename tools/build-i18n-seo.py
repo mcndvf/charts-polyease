@@ -5,6 +5,8 @@ ROOT=Path(__file__).resolve().parents[1]
 PUBLIC=ROOT/'public'
 origin='https://chats.polyease.app'
 data=json.loads((ROOT/'tools/reference/i18n-seo-copy.json').read_text())
+INDEXED=json.loads((ROOT/'tools/reference/seo-index-locales.json').read_text())['indexed']
+robots=lambda l:'index,follow,max-image-preview:large' if l in INDEXED else 'noindex,follow'
 names={'en':'English','zh-Hans':'简体中文','zh-Hant':'繁體中文',**{l:d['language'] for l,d in data.items()}}
 suffixes=['','learn/multi-chart-layout/','learn/wallet-trade-markers/','learn/technical-analysis/']
 help_copy=json.loads((ROOT/'tools/reference/help-center.json').read_text())
@@ -13,7 +15,7 @@ help_suffix='help/'
 migration_help=json.loads((ROOT/'tools/reference/help-center-migration.json').read_text())
 esc=lambda s:html.escape(s,quote=True)
 def url(l,s):return f'{origin}/{l}/{s}'
-def alternates(s):return '\n'.join(f'<link rel="alternate" hreflang="{l}" href="{url(l,s)}">' for l in names)+'\n'+f'<link rel="alternate" hreflang="x-default" href="{url("en",s)}">'
+def alternates(s):return '\n'.join(f'<link rel="alternate" hreflang="{l}" href="{url(l,s)}">' for l in names if l in INDEXED)+'\n'+f'<link rel="alternate" hreflang="x-default" href="{url("en",s)}">'
 def nav(s):return ' '.join(f'<a href="{url(l,s)}" hreflang="{l}" lang="{l}">{esc(n)}</a>' for l,n in names.items())
 for l,d in data.items():
  for idx,s in enumerate(suffixes):
@@ -27,7 +29,7 @@ for l,d in data.items():
 <title>{h}</title>
 <meta name="description" content="{de}">
 <link rel="canonical" href="{u}">
-<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="robots" content="{robots(l)}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PolyEase Charts">
 <meta property="og:title" content="{h}">
@@ -85,7 +87,7 @@ for l in names:
  entries=''.join(f'<section class="help-entry" id="q{i}"><h2>{esc(qa[i*2])}</h2>{answer(i)}{screenshot(i)}<p><a class="help-action" href="{targets.get(i,"/?app-lang="+l)}">{esc(data[l]['open'] if l in data else {'en':'Open charts','zh-Hans':'打开功能','zh-Hant':'開啟功能'}[l])} →</a></p></section>' for i in range(len(qa)//2))
  ld=json.dumps({'@context':'https://schema.org','@type':'FAQPage','inLanguage':l,'mainEntity':[{'@type':'Question','name':qa[i*2],'acceptedAnswer':{'@type':'Answer','text':qa[i*2+1]}} for i in range(len(qa)//2)]},ensure_ascii=False).replace('<','\\u003c')
  feature_link='<p><a href="/features/#product-facts">Product facts, access, fees and limits</a></p>' if l=='en' else ''
- page=f'''<!doctype html><html lang="{l}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(' · '.join(qa[6:12:2]))}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="{u}"><meta property="og:image" content="{origin}/seo/social.png"><meta name="twitter:card" content="summary_large_image">{alternates(help_suffix)}<script type="application/ld+json">{ld}</script><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/seo/guide.css"></head><body><header><a class="brand" href="/?app-lang={l}">PolyEase Charts</a><details class="guide-languages"><summary>{esc(names[l])}</summary><nav aria-label="Language">{nav(help_suffix)}</nav></details></header><main><h1>{esc(title)}</h1><label class="help-search">{esc(search)} <input type="search" id="help-search" placeholder="{esc(search)}" autocomplete="off"></label><p id="help-count" role="status"></p>{toc}{entries}{feature_link}<p><a href="/{l}/">{esc(data[l]['guides']) if l in data else esc(title)}</a> · <a href="/?app-lang={l}">{esc(data[l]['open']) if l in data else 'Charts'}</a></p></main><footer><a href="/data/">Data</a> · <a href="/source/">Licenses</a></footer><script src="/seo/help-search.js" defer></script></body></html>'''
+ page=f'''<!doctype html><html lang="{l}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(' · '.join(qa[6:12:2]))}"><meta name="robots" content="{robots(l)}"><link rel="canonical" href="{u}"><meta property="og:image" content="{origin}/seo/social.png"><meta name="twitter:card" content="summary_large_image">{alternates(help_suffix)}<script type="application/ld+json">{ld}</script><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/seo/guide.css"></head><body><header><a class="brand" href="/?app-lang={l}">PolyEase Charts</a><details class="guide-languages"><summary>{esc(names[l])}</summary><nav aria-label="Language">{nav(help_suffix)}</nav></details></header><main><h1>{esc(title)}</h1><label class="help-search">{esc(search)} <input type="search" id="help-search" placeholder="{esc(search)}" autocomplete="off"></label><p id="help-count" role="status"></p>{toc}{entries}{feature_link}<p><a href="/{l}/">{esc(data[l]['guides']) if l in data else esc(title)}</a> · <a href="/?app-lang={l}">{esc(data[l]['open']) if l in data else 'Charts'}</a></p></main><footer><a href="/data/">Data</a> · <a href="/source/">Licenses</a></footer><script src="/seo/help-search.js" defer></script></body></html>'''
  p=PUBLIC/l/help_suffix/'index.html';p.parent.mkdir(parents=True,exist_ok=True);p.write_text(page)
 # Existing pages retain their authored content; only extend the language alternatives and explicit launch links.
 for l in ['en','zh-Hans','zh-Hant']:
@@ -111,10 +113,10 @@ p=PUBLIC/'sitemap.xml';tree=ET.parse(p);r=tree.getroot()
 localized=re.compile(r'^'+re.escape(origin)+r'/('+'|'.join(re.escape(l) for l in names)+r')/')
 for el in list(r):
  if localized.match(el.findtext(f'{{{ns}}}loc') or '') and '/wallet-research/' not in (el.findtext(f'{{{ns}}}loc') or ''):r.remove(el)
-for l in names:
+for l in INDEXED:
  for s in suffixes+[help_suffix]:
   el=ET.SubElement(r,f'{{{ns}}}url');ET.SubElement(el,f'{{{ns}}}loc').text=url(l,s)
-  for a in [*names,'x-default']:ET.SubElement(el,f'{{{x}}}link',{'rel':'alternate','hreflang':a,'href':url('en' if a=='x-default' else a,s)})
+  for a in [*INDEXED,'x-default']:ET.SubElement(el,f'{{{x}}}link',{'rel':'alternate','hreflang':a,'href':url('en' if a=='x-default' else a,s)})
 tree.write(p,encoding='utf-8',xml_declaration=True)
 
 # Preserve acquisition telemetry on regenerated public guides.

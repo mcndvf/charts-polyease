@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "app.polyease.chats/charts",
+  "title": "PolyEase Charts",
+  "description": "Independent multi-market chart analysis: 503 indicators, market routing, asset research, direct data requests and ECB rates.",
+  "websiteUrl": "https://chats.polyease.app/mcp-guide/",
+  "version": "1.4.1",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://chats.polyease.app/mcp"
+    }
+  ],
+  "registry": "https://registry.modelcontextprotocol.io/v0/servers?search=app.polyease.chats/charts",
+  "documentation": "https://chats.polyease.app/mcp-guide/",
+  "privacy": "https://chats.polyease.app/mcp-privacy/",
+  "llms": "https://chats.polyease.app/llms.txt"
+}

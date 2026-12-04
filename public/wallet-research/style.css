@@ -255,3 +255,9 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-current-count{margin:10px 0}
 .wallet-research .wr-current-panel input{min-height:38px;flex:1 1 170px;min-width:0}
 @media(max-width:760px){.wallet-research .wr-current-list{grid-template-columns:1fr}.wallet-research .wr-current-panel input{min-height:44px;font-size:16px}.wallet-research .wr-current-card .wr-action{min-height:44px}}
+
+/* Static research facts (SEO pages) */
+.wr-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.wr-facts div{border:1px solid var(--line,#2a2f3a);border-radius:8px;padding:8px 10px}
+.wr-facts dt{font-size:12px;opacity:.7}
+.wr-facts dd{margin:4px 0 0;font-weight:600}

@@ -1,0 +1,4 @@
+{
+  "indexed": ["en", "zh-Hans", "zh-Hant"],
+  "note": "Locales whose static guide, help and wallet-research pages are indexable and listed in sitemap/hreflang. Other locales stay available to visitors with noindex,follow until their content is reviewed and substantive. Measured basis (2026-11-27..12-04): zh-Hans 1405, en 515, zh-Hant 144 of 2286 browsers; non-brand Google impressions for localized pages were zero."
+}

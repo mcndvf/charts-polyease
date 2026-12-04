@@ -13,6 +13,8 @@
 ## AI agent access
 - [Public MCP guide](https://chats.polyease.app/mcp-guide/): remote read-only Streamable HTTP endpoint https://chats.polyease.app/mcp; paged website market routing snapshots, dynamic direct-provider discovery, 503 shared indicators, batch and multi-market screening on caller-supplied OHLCV, and authorized ECB reference observations.
 - [MCP privacy](https://chats.polyease.app/mcp-privacy/): data handling and limitations.
+- MCP discovery: [server card](https://chats.polyease.app/.well-known/mcp.json) and official MCP Registry entry `app.polyease.chats/charts` (https://registry.modelcontextprotocol.io/v0/servers?search=app.polyease.chats/charts).
+- [Hyperliquid wallet research](https://chats.polyease.app/en/wallet-research/): public leaderboard wallets with 30-day trade-cycle study (win rate, largest-win concentration, drawdown, median hold) and 30s/5m delayed-copy simulations. Research only.
 
 - [Help center](https://chats.polyease.app/en/help/): setup, scanner, alerts and migration.
 - [Data sources](https://chats.polyease.app/data/): coverage and source limitations.

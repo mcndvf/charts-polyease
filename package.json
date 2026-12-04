@@ -4,11 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tools/build-walletconnect.mjs --check && node tools/build-referral-signing.mjs --check && node tools/build-indicator-vendor.mjs --check && node tools/build-talib-vendor.mjs --check && node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-asset-pages.mjs --check && node tools/build-pine-messages.mjs --check && node tools/build-pine-mit.mjs --check && node tools/build-pine-resin.mjs --check && node --test",
+    "test": "node tools/build-walletconnect.mjs --check && node tools/build-referral-signing.mjs --check && node tools/build-indicator-vendor.mjs --check && node tools/build-talib-vendor.mjs --check && node tools/patch-kline-touch.mjs --check && node tools/build-workspace.mjs --check && node tools/build-pages.mjs --check && node tools/build-asset-pages.mjs --check && python3 tools/apply-seo-index-policy.py --check && node tools/build-pine-messages.mjs --check && node tools/build-pine-mit.mjs --check && node tools/build-pine-resin.mjs --check && node --test",
     "build:workspace": "node tools/build-workspace.mjs",
     "build:pages": "node tools/build-pages.mjs && node tools/build-asset-pages.mjs",
     "build:pine-mit": "node tools/build-pine-mit.mjs",
-    "build:pine-resin": "node tools/build-pine-resin.mjs"
+    "build:pine-resin": "node tools/build-pine-resin.mjs",
+    "build:seo": "cd tools && python3 build-wallet-research-seo.py && cd .. && node tools/build-asset-pages.mjs && python3 tools/apply-seo-index-policy.py"
   },
   "keywords": [],
   "author": "",
