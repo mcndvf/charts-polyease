@@ -587,3 +587,27 @@ test('acquisition and telegram preserve existing rate limits with actual Retry-A
  for(let i=0;i<20;i++)assert.equal((await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'en'}})).status,200)
  const limited=await request('telegram',{method:'POST',auth:a,body:{action:'locale',locale:'en'}});assert.equal(limited.status,429);assert.ok(Number(limited.headers['Retry-After'])>0)
 })
+
+test('wallet follows are account scoped and weekly Telegram requires explicit linked consent',async t=>{
+ let now=Date.now()
+ const {request,signIn,v3Alerts}=fixture(t,{now:()=>now,sessionTTL:30*86400000,v3BridgeAvailable:true})
+ const a=await signIn('followalice'),b=await signIn('followbob')
+ const address='0x888e000c78b8f1aada5b3c99f880794907b76d77'
+ const put=(auth,follow,weekly)=>request('wallet-follows',{method:'POST',auth,body:{address,follow,weekly}})
+ assert.equal((await request('wallet-follows')).status,401)
+ assert.equal((await put(a,true,true)).status,409)
+ assert.equal((await put(a,true,false)).data.wallets.length,1)
+ assert.equal((await request('wallet-follows',{auth:b})).data.wallets.length,0)
+ const tg=v3Alerts.telegram;tg.heartbeat('fixture_bot',now)
+ const token=new URL(tg.start(1,now).url).searchParams.get('start');assert.equal(tg.complete(token,'123456789','alice',now),true)
+ assert.equal((await put(a,true,true)).data.wallets[0].weekly,1)
+ now+=7*86400000
+ const snapshot={schema:'charts.public-wallet-research.v1',captured_at:new Date(now).toISOString(),wallets:[{address,equity:1000,periods:{week:{pnl:10,roi:.02}}}]}
+ assert.equal(tg.enqueueWalletDigests(snapshot,now),1);assert.equal(tg.enqueueWalletDigests(snapshot,now),0)
+ const [job]=tg.claim(now);assert.equal(job.test,false);assert.equal(job.chat,'123456789');assert.match(job.message.body,/7d PnL/);assert.ok(job.message.url.endsWith(address+'/'))
+ assert.equal(tg.ack(job.id,'SENT',now),true)
+ assert.deepEqual(tg.claim(now),[])
+ tg.unlink(1);assert.equal(tg.walletFollows(1)[0].weekly,0)
+ assert.equal(tg.enqueueWalletDigests({...snapshot,captured_at:new Date(now+7*86400000).toISOString()},now+7*86400000),0)
+ assert.equal((await put(a,false,false)).status,200)
+})

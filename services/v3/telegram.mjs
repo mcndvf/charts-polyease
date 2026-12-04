@@ -14,6 +14,7 @@ export function attachChartsTelegram(db){
  CREATE TABLE IF NOT EXISTS charts_tg_reuse(owner INTEGER PRIMARY KEY REFERENCES accounts(id),id TEXT NOT NULL UNIQUE,wallet TEXT NOT NULL,expires INTEGER NOT NULL,chat TEXT,status TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_rules(rule_id TEXT PRIMARY KEY,owner INTEGER NOT NULL REFERENCES accounts(id)) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_queue(id TEXT PRIMARY KEY,owner INTEGER NOT NULL,rule_id TEXT,coin TEXT,created INTEGER NOT NULL,status TEXT NOT NULL,updated INTEGER NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS charts_wallet_follows(owner INTEGER NOT NULL REFERENCES accounts(id),address TEXT NOT NULL,weekly INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL,PRIMARY KEY(owner,address)) STRICT;
  CREATE TABLE IF NOT EXISTS charts_tg_worker(id INTEGER PRIMARY KEY CHECK(id=1),bot TEXT NOT NULL,seen INTEGER NOT NULL) STRICT;
  `)
  // Upgrade the old three-language CHECK constraint transactionally without changing other Telegram records.
@@ -28,12 +29,15 @@ export function attachChartsTelegram(db){
   }catch(e){db.exec('ROLLBACK');throw e}
  }
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='locale'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN locale TEXT')
+ if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_message'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_message TEXT')
+ if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_address'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_address TEXT')
  const locale=owner=>db.prepare('SELECT locale FROM charts_tg_locale WHERE owner=?').get(owner)?.locale??'zh-Hans'
  const link=owner=>db.prepare('SELECT * FROM charts_tg_links WHERE owner=?').get(owner)
  const pending=owner=>db.prepare('SELECT status,expires FROM charts_tg_reuse WHERE owner=?').get(owner)
  const worker=()=>db.prepare('SELECT * FROM charts_tg_worker WHERE id=1').get()
  const txn=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}
  const cancel=owner=>{
+  db.prepare('UPDATE charts_wallet_follows SET weekly=0 WHERE owner=?').run(owner)
   db.prepare("UPDATE charts_tg_queue SET status='CANCELED',updated=? WHERE owner=? AND status='PENDING'").run(Date.now(),owner)
   db.prepare('DELETE FROM charts_tg_rules WHERE owner=?').run(owner)
   db.prepare('DELETE FROM charts_tg_tokens WHERE owner=?').run(owner)
@@ -67,7 +71,7 @@ export function attachChartsTelegram(db){
   },
   status(owner,now=Date.now()){
    const l=link(owner),r=pending(owner),t=db.prepare('SELECT expires FROM charts_tg_tokens WHERE owner=?').get(owner)
-   const test=db.prepare("SELECT status,updated FROM charts_tg_queue WHERE owner=? AND rule_id IS NULL ORDER BY created DESC LIMIT 1").get(owner)
+   const test=db.prepare("SELECT status,updated FROM charts_tg_queue WHERE owner=? AND rule_id IS NULL AND wallet_message IS NULL ORDER BY created DESC LIMIT 1").get(owner)
    return {locale:locale(owner),configured:!!bot(now),linked:!!l,username:l?.username??null,pending:!!t&&t.expires>now,reuse:r&&r.expires>now?r.status:null,test:test??null}
   },
   heartbeat(username,now=Date.now()){
@@ -96,6 +100,41 @@ export function attachChartsTelegram(db){
   },
   confirmReuse(owner,now=Date.now()){return txn(()=>{const r=db.prepare("SELECT * FROM charts_tg_reuse WHERE owner=? AND expires>? AND status='AVAILABLE'").get(owner,now);if(!r||!bind(owner,r.chat,null,now))throw Error('reuse_unavailable');db.prepare('DELETE FROM charts_tg_reuse WHERE owner=?').run(owner);return true})},
   linked:owner=>!!link(owner),
+  walletFollows(owner){return db.prepare('SELECT address,weekly,next_at FROM charts_wallet_follows WHERE owner=? ORDER BY address').all(owner)},
+  setWalletFollow(owner,address,follow,weekly,now=Date.now()){
+   if(!/^0x[0-9a-f]{40}$/.test(address)||typeof follow!=='boolean'||typeof weekly!=='boolean'||(!follow&&weekly))throw Error('invalid_wallet_follow')
+   return txn(()=>{
+    const prior=db.prepare('SELECT weekly,next_at FROM charts_wallet_follows WHERE owner=? AND address=?').get(owner,address)
+    if(follow){
+     if(weekly&&!link(owner))throw Error('telegram_not_linked')
+     if(!prior&&db.prepare('SELECT count(*) AS n FROM charts_wallet_follows WHERE owner=?').get(owner).n>=20)throw Error('wallet_follow_limit')
+     db.prepare('INSERT INTO charts_wallet_follows VALUES(?,?,?,?) ON CONFLICT(owner,address) DO UPDATE SET weekly=excluded.weekly,next_at=excluded.next_at').run(owner,address,Number(weekly),prior?.weekly&&weekly?prior.next_at:now+7*86400000)
+    }else db.prepare('DELETE FROM charts_wallet_follows WHERE owner=? AND address=?').run(owner,address)
+    if(!follow||!weekly)db.prepare("UPDATE charts_tg_queue SET status='CANCELED',updated=? WHERE owner=? AND wallet_address=? AND status='PENDING'").run(now,owner,address)
+    return true
+   })
+  },
+  enqueueWalletDigests(snapshot,now=Date.now()){
+   if(snapshot?.schema!=='charts.public-wallet-research.v1'||!Array.isArray(snapshot.wallets)||!Number.isFinite(Date.parse(snapshot.captured_at))||now-Date.parse(snapshot.captured_at)>2*3600000||Date.parse(snapshot.captured_at)>now+60000)return 0
+   const map=new Map(snapshot.wallets.map(w=>[w.address,w]))
+   return txn(()=>{
+    const due=db.prepare('SELECT f.* FROM charts_wallet_follows f JOIN charts_tg_links l ON l.owner=f.owner WHERE f.weekly=1 AND f.next_at<=? ORDER BY f.next_at LIMIT 100').all(now)
+    let n=0
+    for(const f of due){
+     const w=map.get(f.address),p=w?.periods?.week
+     if(!Number.isFinite(p?.pnl)||!Number.isFinite(p?.roi))continue
+     const lang=locale(f.owner),zh=lang==='zh-Hans'||lang==='zh-Hant',hant=lang==='zh-Hant'
+     const title=zh?(hant?'CHATS 錢包每週觀察':'CHATS 钱包每周观察'):'CHATS · Weekly wallet research'
+     const disclaimer=zh?(hant?'僅供研究，歷史表現不代表未來收益。':'仅供研究，历史表现不代表未来收益。'):'For research only. Past performance does not predict future returns.'
+     const money=v=>(v<0?'-':'')+'$'+Math.abs(v).toFixed(2)
+     const message=[title,f.address,'7d PnL: '+money(p.pnl),'7d ROI: '+(p.roi*100).toFixed(2)+'%','Equity: '+(Number.isFinite(w.equity)?money(w.equity):'—'),snapshot.captured_at,'https://chats.polyease.app/wallet-research/'+f.address+'/',disclaimer].join('\n')
+     const id='wallet-week:'+f.owner+':'+f.address+':'+f.next_at
+     n+=db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated,wallet_message,wallet_address) VALUES(?,?,NULL,NULL,?,'PENDING',?,?,?)").run(id,f.owner,now,now,message,f.address).changes
+     db.prepare('UPDATE charts_wallet_follows SET next_at=? WHERE owner=? AND address=?').run(now+7*86400000,f.owner,f.address)
+    }
+    return n
+   })
+  },
   consent(owner,id,enabled){
    if(!db.prepare('SELECT 1 FROM v3_rules WHERE id=? AND owner=?').get(id,owner))return false
    if(enabled&&!link(owner))throw Error('telegram_not_linked')
@@ -118,16 +157,17 @@ export function attachChartsTelegram(db){
   },
   test(owner,now=Date.now()){
    if(!link(owner)||!bot(now))throw Error('telegram_not_linked')
-   if(db.prepare("SELECT 1 FROM charts_tg_queue WHERE owner=? AND rule_id IS NULL AND created>?").get(owner,now-60000))throw Error('test_rate_limited')
+   if(db.prepare("SELECT 1 FROM charts_tg_queue WHERE owner=? AND rule_id IS NULL AND wallet_message IS NULL AND created>?").get(owner,now-60000))throw Error('test_rate_limited')
    const id=randomUUID();db.prepare("INSERT INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated) VALUES(?,?,NULL,NULL,?,'PENDING',?)").run(id,owner,now,now);return id
   },
   claim(now=Date.now()){return txn(()=>{
    // Telegram has no send idempotency key. Never retry an ambiguous claimed send.
    db.prepare("UPDATE charts_tg_queue SET status='UNKNOWN',updated=? WHERE status='SENDING' AND updated<?").run(now,now-60000)
    db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND created<?").run(now,now-86400000)
-   const rows=db.prepare("SELECT q.id,q.owner,q.coin,q.created,q.rule_id,l.chat FROM charts_tg_queue q JOIN charts_tg_links l ON l.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT 1").all()
-   return rows.map(r=>{const language=locale(r.owner),job={id:r.id,chat:r.chat,coin:r.coin,created:r.created,test:r.rule_id===null,locale:language};
-    if(r.rule_id!==null){const row=db.prepare('SELECT evidence FROM v3_events WHERE id=? AND owner=? AND rule_id=?').get(r.id,r.owner,r.rule_id);if(row)job.message=telegramRuleMessage(JSON.parse(row.evidence),language,r.id,r.coin)}
+   const rows=db.prepare("SELECT q.id,q.owner,q.coin,q.created,q.rule_id,q.wallet_message,q.wallet_address,l.chat FROM charts_tg_queue q JOIN charts_tg_links l ON l.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT 1").all()
+   return rows.map(r=>{const language=locale(r.owner),job={id:r.id,chat:r.chat,coin:r.coin,created:r.created,test:r.rule_id===null&&r.wallet_message===null,locale:language};
+    if(r.wallet_message!==null)job.message={title:'CHATS',body:r.wallet_message,url:'https://chats.polyease.app/wallet-research/'+r.wallet_address+'/'}
+    else if(r.rule_id!==null){const row=db.prepare('SELECT evidence FROM v3_events WHERE id=? AND owner=? AND rule_id=?').get(r.id,r.owner,r.rule_id);if(row)job.message=telegramRuleMessage(JSON.parse(row.evidence),language,r.id,r.coin)}
     db.prepare("UPDATE charts_tg_queue SET status='SENDING',updated=?,locale=? WHERE id=? AND status='PENDING'").run(now,language,r.id);return job})
   })},
   ack(id,status,now=Date.now()){if(!['SENT','FAILED','UNKNOWN'].includes(status))throw Error('invalid_delivery_status');return db.prepare("UPDATE charts_tg_queue SET status=?,updated=? WHERE id=? AND status='SENDING'").run(status,now,id).changes===1}

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 export const SOURCES=new Set(['google','bing','other_search','x','telegram','reddit','polyease','referral','direct','unknown','chatgpt','gemini','claude','perplexity','grok','copilot','deepseek','other_ai'])
 const DAY=86400000
 const sitemap=readFileSync(new URL('../../public/sitemap.xml',import.meta.url),'utf8')
-const landings=new Set(['/other/','/wallet-research/','/wallet-research/detail/',...Array.from(sitemap.matchAll(/<loc>https:\/\/chats\.polyease\.app([^<]*)<\/loc>/g),m=>m[1])])
+const landings=new Set(['/other/','/wallet-research/','/wallet-research/detail/',...Array.from(sitemap.matchAll(/<loc>https:\/\/chats\.polyease\.app([^<]*)<\/loc>/g),m=>m[1]).filter(p=>!p.includes('/wallet-research/'))])
 const isLanding=p=>typeof p==='string'&&landings.has(p)
 export const validEntry=x=>typeof x==='string'&&/^Q(?:0[1-9]|1[0-6])$/.test(x)
 export function validAcquisition(b){return b&&Object.keys(b).length===(Object.hasOwn(b,'entry')?4:3)&&/^[a-f0-9]{32}$/.test(b.visitor??'')&&SOURCES.has(b.source)&&isLanding(b.landing)&&(!Object.hasOwn(b,'entry')||validEntry(b.entry))}

@@ -110,7 +110,7 @@ ET.register_namespace('',ns);ET.register_namespace('xhtml',x)
 p=PUBLIC/'sitemap.xml';tree=ET.parse(p);r=tree.getroot()
 localized=re.compile(r'^'+re.escape(origin)+r'/('+'|'.join(re.escape(l) for l in names)+r')/')
 for el in list(r):
- if localized.match(el.findtext(f'{{{ns}}}loc') or ''):r.remove(el)
+ if localized.match(el.findtext(f'{{{ns}}}loc') or '') and '/wallet-research/' not in (el.findtext(f'{{{ns}}}loc') or ''):r.remove(el)
 for l in names:
  for s in suffixes+[help_suffix]:
   el=ET.SubElement(r,f'{{{ns}}}url');ET.SubElement(el,f'{{{ns}}}loc').text=url(l,s)

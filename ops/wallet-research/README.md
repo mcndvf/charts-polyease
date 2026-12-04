@@ -9,3 +9,35 @@ Uses only the published address universe in the committed snapshot and official 
 - The local shadow process is not used for ongoing updates. Changes to membership of the 29-address published universe require updating the committed snapshot; existing wallet rankings and simulations remain independently refreshable on the VPS.
 
 Profile refresh: install and enable charts-wallet-profiles.timer alongside the existing timers. It reads official public portfolio, recent fills and clearinghouse state for the published wallet universe and atomically writes profiles.json. Hourly refresh retains a section's previous timestamped data if an upstream call fails. The main perpetual account and HIP-3 venues identified from the recent top markets are queried; no completeness claim for other venues or subaccounts. Recent fills are a 24-hour sample with API cap (2,000), latest 50 displayed. The pre-rendered initial curves and packaged JSON remain accessible if the runtime snapshot is unavailable.
+
+### Public trade research and daily delay comparisons
+
+- Install and enable `charts-wallet-study.timer` with its service. It publishes
+  `study.json` daily from the same published address universe, independently
+  of the local shadow database. On first deployment seed the runtime file
+  from the committed real study snapshot; the collector retains a prior
+  successful wallet section when its next request fails.
+- Replace the existing `charts-wallet-delay.service` with the new unit. It
+  publishes aligned daily experiments and rolling 1/7/30-day arithmetic sums
+  in `delay-windows.json`; actual official PnL sampling endpoints are rounded
+  down to minute boundaries for candles (less than one minute difference).
+  The model adds the configured 1bp builder charge to the existing fee,
+  slippage and funding assumptions. Days with no new positions and missing
+  or noncontiguous samples are distinguished. Longer windows require
+  contiguous valid observed days, not estimates. The committed same-model
+  daily seed can initialize the history without re-querying that day.
+- Position cycles start at zero and finish at zero; flips split the actual
+  fill and fee. Unknown openings, ambiguous markets and API coverage gaps
+  are excluded or marked as partial samples. Cycle PnL deducts trading
+  fees but not funding. Monthly PnL uses the last actual sample before each
+  month boundary (up to eight days earlier). Equity drawdown is sampled
+  account equity and includes the effect of external cash flows.
+- `observation.json` is an exported public research observation-start
+  snapshot only, not the first-ever qualification date or a copy rating.
+  It contains no shadow strategy, eligibility flags or sizing configuration.
+- Follow preferences are private account data. Weekly messages require an
+  explicit subscription and existing Telegram link, and use the existing
+  account notification queue. Unlinking Telegram disables weekly consent.
+- Regenerate public research pages with `tools/public_wallet_research.py`
+  and static localized summaries with `tools/build-wallet-research-seo.py`.
+  The static copies show timestamped public data and link to live research.

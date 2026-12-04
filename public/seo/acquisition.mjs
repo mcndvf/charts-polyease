@@ -27,8 +27,8 @@ export function classifySource(referrer,locationHref){
 }
 export function publicLanding(path){
  if(path==='/')return '/'
- if(path==='/wallet-research/')return path
- if(/^\/wallet-research\/0x[0-9a-f]{40}\/$/i.test(path))return '/wallet-research/detail/'
+ if(/^(?:\/(?:en|zh-Hans|zh-Hant|es|ko|pt-BR|tr|de|ja|fr|vi|id|ru|th|hi|ar|uk))?\/wallet-research\/$/.test(path))return '/wallet-research/'
+ if(/^(?:\/(?:en|zh-Hans|zh-Hant|es|ko|pt-BR|tr|de|ja|fr|vi|id|ru|th|hi|ar|uk))?\/wallet-research\/0x[0-9a-f]{40}\/$/i.test(path))return '/wallet-research/detail/'
  if(['/tradingview-alternative/','/compare/tradingview/','/hyperliquid-charts/','/pine-script/','/tradingview-migration/','/features/'].includes(path))return path
  if(/^\/(?:pro|v3|pine|markets|data|macro|portfolio|fundamentals|ai|reference-history)\/$/.test(path))return path
  if(/^\/(?:en|zh-Hans|zh-Hant|es|ko|pt-BR|tr|de|ja|fr|vi|id|ru|th|hi|ar|uk)\/(?:[a-z0-9-]+\/){0,3}$/.test(path))return path

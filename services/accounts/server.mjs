@@ -42,7 +42,7 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['trade-handoff','GET'], ['related-market','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['acquisition','POST'], ['indicator-usage','POST'], ['google-start','GET'], ['google-callback','GET'],
-  ['telegram','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['telegram','GET POST'], ['wallet-follows','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'seo/acquisition.mjs', 'i18n/catalog.bundle.js', 'vendor/ta-lib-6435b2ad.bundle.js',
@@ -135,6 +135,12 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const google=createGoogleLogin({origin,now,...googleConfig})
   const realtimeAvailable=Boolean(v3Enabled&&localCacheDatabase&&localPine)
   const store = openStore(database,{allowProvisional:realtimeAvailable,allowPine:realtimeAvailable})
+  const walletSnapshot=new URL('../../public/wallet-research/snapshot.json',import.meta.url)
+  const liveWalletSnapshot=new URL('../../public/wallet-research/live/snapshot.json',import.meta.url)
+  async function readWalletSnapshot(){try{return JSON.parse(await readFile(liveWalletSnapshot,'utf8'))}catch{return JSON.parse(await readFile(walletSnapshot,'utf8'))}}
+  let digestBusy=false
+  const digestTick=async()=>{if(digestBusy)return;digestBusy=true;try{store.v3Alerts.telegram.enqueueWalletDigests(await readWalletSnapshot(),now())}catch(e){console.error('Wallet digest failed',e.message)}finally{digestBusy=false}}
+  const digestTimer=v3BridgeAvailable?setInterval(()=>void digestTick(),15*60000):null;digestTimer?.unref()
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
   const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now,allowPine:realtimeAvailable}:{marketFetcher}):null
   // Separate IP and account budgets: the number of active account keys must not consume IP slots.
@@ -389,6 +395,17 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       store.endSession(hash(token))
       return respond(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
     }
+    if(route==='wallet-follows'){
+      const tg=store.v3Alerts.telegram
+      if(req.method==='GET')return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})
+      const body=await readJSON(req,1024)
+      if(!keys(body,['address','follow','weekly'])||!/^0x[0-9a-f]{40}$/.test(body.address??'')||typeof body.follow!=='boolean'||typeof body.weekly!=='boolean')return failure(res,400,'invalid_wallet_follow')
+      const universe=await readWalletSnapshot()
+      if(body.follow&&!universe.wallets.some(w=>w.address===body.address))return failure(res,400,'unknown_research_wallet')
+      if(body.weekly&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
+      if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+      try{tg.setWalletFollow(account.id,body.address,body.follow,body.weekly,now());return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})}catch(e){return failure(res,409,e.message)}
+    }
     if(route==='telegram'){
       const tg=store.v3Alerts.telegram;
       if(req.method==='GET')return respond(res,200,{...tg.status(account.id,now()),canReuse:!!account.address})
@@ -492,7 +509,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       console.error('Account service request failed:', error)
       failure(res, 500, 'server_error', { Connection: 'close' })
     })
-  return { listener, v3Alerts:store.v3Alerts, close: () => {poller?.close();v3Poller?.close();store.close()} }
+  return { listener, v3Alerts:store.v3Alerts, close: () => {clearInterval(digestTimer);poller?.close();v3Poller?.close();store.close()} }
 }
 
 export async function startAccounts({

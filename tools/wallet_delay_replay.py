@@ -79,7 +79,7 @@ def load_market(coin,start,end):
     if not isinstance(funding,list) or len(funding)>=500:raise ValueError('funding history incomplete')
     rates=[(int(r['time']),finite(r['fundingRate'])) for r in funding if start<=int(r['time'])<end]
     return sorted(bars),bars,rates
-def simulate(events,markets,ratio,start,end,delay):
+def simulate(events,markets,ratio,start,end,delay,builder_bps=0):
     timeline=[];pending=0
     for t,c,q in events:
         when=t+delay
@@ -101,7 +101,7 @@ def simulate(events,markets,ratio,start,end,delay):
             continue
         d=v-q
         if near(d,0):continue
-        fee_rate=.0009 if ':' in c else .00045
+        fee_rate=(.0009 if ':' in c else .00045)+builder_bps/10000
         slip=.001 if ':' in c else .0005
         px*=1+(1 if d>0 else -1)*slip
         fee=abs(d)*px*fee_rate
@@ -112,33 +112,50 @@ def simulate(events,markets,ratio,start,end,delay):
         if end-MINUTE not in bars:raise ValueError('missing end mark')
         cash+=q*bars[end-MINUTE][1]
     return {'return_pct':round((cash/CAPITAL-1)*100,4),'pnl_usd':round(cash-CAPITAL,2),'trades':trades,'fees_usd':round(fees,2),'funding_usd':round(funding,2),'pending':pending}
-def collect(snapshot):
-    end=int(time.time()*1000)//MINUTE*MINUTE;start=end-DAY
+def sampled_window(pf,start,end):
+    eqs={int(t):finite(v) for t,v in pf.get('week',{}).get('accountValueHistory',[])}
+    pnls={int(t):finite(v) for t,v in pf.get('week',{}).get('pnlHistory',[])}
+    points=sorted(set(eqs)&set(pnls))
+    def before(t):
+        i=bisect.bisect_right(points,t)-1
+        return points[i] if i>=0 and t-points[i]<=4*3600000 else None
+    a,b=before(start),before(end)
+    if a is None or b is None or a>=b or eqs[a]<=0:return None
+    return a,b,eqs[a],(pnls[b]-pnls[a])/eqs[a]*100
+def collect(snapshot,end=None,builder_bps=0,aligned=False):
+    end=end or int(time.time()*1000)//MINUTE*MINUTE;start=end-DAY
     cache={};out={}
     for row in snapshot['wallets']:
         addr=row['address']
         try:
-            fills=fills_for(addr,start,end)
-            events=targets(fills)
-            if not events:
-                out[addr]={'status':'no_new_positions','fills':len(fills)}
+            pf=dict(request({'type':'portfolio','user':addr}))
+            sample=sampled_window(pf,start,end) if aligned else None
+            if aligned and sample is None:raise ValueError('official sampled boundary unavailable')
+            lo,hi=start,end
+            actual=None
+            if sample:
+                a,b,equity,actual=sample;lo=a//MINUTE*MINUTE;hi=b//MINUTE*MINUTE
             else:
-                pf=dict(request({'type':'portfolio','user':addr}))
                 eq=[(int(t),finite(v)) for t,v in pf['week']['accountValueHistory'] if int(t)<=start and finite(v)>0]
                 if not eq:raise ValueError('historical starting equity missing')
                 _,equity=max(eq)
-                coins={c for _,c,_ in events}
+            fills=fills_for(addr,lo,hi);events=targets(fills)
+            if not events:out[addr]={'status':'no_new_positions','fills':len(fills)}
+            else:
+                coins={c for _,c,_ in events};markets={}
                 for c in sorted(coins):
-                    if c not in cache:
-                        try:cache[c]=load_market(c,start,end)
-                        except Exception as e:cache[c]=e
-                    if isinstance(cache[c],Exception):raise ValueError('market data unavailable: '+c)
-                markets={c:cache[c] for c in coins}
-                out[addr]={'status':'available','fills':len(fills),'30s':simulate(events,markets,CAPITAL/equity,start,end,30000),'5m':simulate(events,markets,CAPITAL/equity,start,end,300000)}
+                    key=(c,lo,hi)
+                    if key not in cache:
+                        try:cache[key]=load_market(c,lo,hi)
+                        except Exception as e:cache[key]=e
+                    if isinstance(cache[key],Exception):raise ValueError('market data unavailable: '+c)
+                    markets[c]=cache[key]
+                out[addr]={'status':'available','fills':len(fills),'30s':simulate(events,markets,CAPITAL/equity,lo,hi,30000,builder_bps),'5m':simulate(events,markets,CAPITAL/equity,lo,hi,300000,builder_bps)}
+            out[addr].update(start_ms=lo,end_ms=hi,wallet_return_pct=actual,wallet_start_ms=sample[0] if sample else None,wallet_end_ms=sample[1] if sample else None)
         except Exception as e:
             out[addr]={'status':'unavailable','reason':str(e)[:160]}
         print(addr[:10],out[addr]['status'],out[addr].get('reason',''),flush=True)
-    return {'schema':'charts.wallet-delay.v1','source':INFO,'start_ms':start,'end_ms':end,'capital_usd':CAPITAL,'price_model':'first 1m open at or after delay (0-59.999s additional rounding); final completed 1m close','sizing':'fixed proportional size using last public starting equity; new perpetual positions only; no leverage/liquidation/minimum-size execution model','costs':'assumed main taker 4.5bp + 5bp slippage, HIP-3 9bp + 10bp slippage; official funding; no builder fee','results':out}
+    return {'schema':'charts.wallet-delay.v1','source':INFO,'start_ms':start,'end_ms':end,'capital_usd':CAPITAL,'price_model':'first 1m open at or after delay (0-59.999s additional rounding); final completed 1m close','sizing':'fixed proportional size using last public starting equity; new perpetual positions only; no leverage/liquidation/minimum-size execution model','costs':f'assumed main taker 4.5bp + 5bp slippage, HIP-3 9bp + 10bp slippage; official funding; builder {builder_bps:g}bp','builder_bps':builder_bps,'aligned':aligned,'results':out}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);a=p.parse_args()
     result=collect(json.loads(a.snapshot.read_text()))

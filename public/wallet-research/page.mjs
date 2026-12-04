@@ -1,3 +1,4 @@
+import {studyWords} from './study.mjs?v=1'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -7,7 +8,7 @@ import {chartPalette,paletteTone} from '../chart-palette.mjs'
 import {locale,translateEnglish} from '../i18n/runtime.mjs'
 import {walletRankingLabel} from './labels.mjs'
 const $=id=>document.getElementById(id)
-const words={...experienceWords,
+const words={...experienceWords,...studyWords,
  charts:['图表','圖表','Charts'],ranking:['钱包排行','錢包排行','Wallets'],back:['返回图表','返回圖表','Back to charts'],
  disclaimer:['仅供研究和学习 · 历史表现不代表未来收益','僅供研究和學習 · 歷史表現不代表未來收益','For research and learning only · Past performance does not predict future returns'],
  title:['Hyperliquid 钱包排行榜','Hyperliquid 錢包排行榜','Hyperliquid wallet rankings'],
@@ -21,7 +22,7 @@ const words={...experienceWords,
  period:['区间','區間','Period'],officialPnl:['官方 PnL','官方 PnL','Official PnL'],officialRoi:['官方 ROI','官方 ROI','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
  delay:['延迟收益模拟','延遲收益模擬','Delayed return simulation'],delayNote:['收益采用交易所排行榜口径，不代表跟单收益。以下模拟仅供研究。','收益採用交易所排行榜口徑，不代表跟單收益。以下模擬僅供研究。','Exchange leaderboard returns are not follower returns. Simulations are for research only.'],delayTime:['延迟','延遲','Delay'],simReturn:['模拟收益率','模擬收益率','Simulated return'],'30s':['30秒','30秒','30 seconds'],'5m':['5分钟','5分鐘','5 minutes'],
  window:['延迟模拟窗口','延遲模擬窗口','Simulation window'],method:['数据与模拟说明','資料與模擬說明','Data and methodology'],
- methodText:['假设初始资金 $1,000，按窗口起点钱包权益固定比例，仅跟随窗口内新开永续仓位。采用延迟后首个1分钟开盘价（额外0–59.999秒取整误差），按窗口末完成K线收盘价估值。计入假设吃单费、滑点及官方资金费率；不模拟最小订单、杠杆限制、强平或 Builder Fee。无新开仓不代表盈利或亏损。','假設初始資金 $1,000，按窗口起點錢包權益固定比例，僅跟隨窗口內新開永續倉位。採用延遲後首個1分鐘開盤價（額外0–59.999秒取整誤差），按窗口末完成K線收盤價估值。計入假設吃單費、滑點及官方資金費率；不模擬最小訂單、槓桿限制、強平或 Builder Fee。無新開倉不代表盈利或虧損。','Hypothetical $1,000 capital, fixed proportional sizing from starting equity, new perpetual positions only. Execution uses the first 1-minute open after the delay (0–59.999s extra rounding); valuation uses the last completed close. Assumed taker fees and slippage plus official funding; excludes minimum order sizes, leverage limits, liquidations and Builder Fee. No new positions does not indicate profit or loss.'],
+ methodText:['假设初始资金 $1,000，按窗口起点钱包权益固定比例，仅跟随窗口内新开永续仓位。采用延迟后首个1分钟开盘价（额外0–59.999秒取整误差），按窗口末完成K线收盘价估值。计入假设吃单费、滑点及官方资金费率；不模拟最小订单、杠杆限制、强平；费用以快照口径为准。无新开仓不代表盈利或亏损。','假設初始資金 $1,000，按窗口起點錢包權益固定比例，僅跟隨窗口內新開永續倉位。採用延遲後首個1分鐘開盤價（額外0–59.999秒取整誤差），按窗口末完成K線收盤價估值。計入假設吃單費、滑點及官方資金費率；不模擬最小訂單、槓桿限制、強平；费用以快照口径为准。無新開倉不代表盈利或虧損。','Hypothetical $1,000 capital, fixed proportional sizing from starting equity, new perpetual positions only. Execution uses the first 1-minute open after the delay (0–59.999s extra rounding); valuation uses the last completed close. Assumed taker fees and slippage plus official funding; excludes minimum order sizes, leverage limits, liquidations and Builder Fee. No new positions does not indicate profit or loss.'],
  noPositions:['无新开仓','無新開倉','No new positions'],unavailable:['暂无可用数据','暫無可用資料','Unavailable'],theme:['切换主题','切換主題','Switch theme']
 }
 const t=k=>k==='ranking'?walletRankingLabel(locale):words[k]?(locale==='zh-Hans'?words[k][0]:locale==='zh-Hant'?words[k][1]:translateEnglish(words[k][2],locale)):k
@@ -72,7 +73,7 @@ function applyDelay(data){
   const v=r?.[el.dataset.wrDelay]?.return_pct
   setNumber(el,v,r?.status==='available'&&finite(v)?percent(v,1,4):t(r?.status==='no_new_positions'?'noPositions':'unavailable'))
  }
- for(const el of document.querySelectorAll('[data-wr-window]'))el.textContent=new Date(data[el.dataset.wrWindow==='start'?'start_ms':'end_ms']).toISOString().slice(0,16)+'Z'
+ for(const el of document.querySelectorAll('[data-wr-window]')){const key=el.dataset.wrWindow==='start'?'start_ms':'end_ms',r=detail&&data.results[detail.dataset.walletDetail];el.textContent=new Date(r?.[key]??data[key]).toISOString().slice(0,16)+'Z'}
  if(rows)renderRanking()
 }
 async function load(name,apply){

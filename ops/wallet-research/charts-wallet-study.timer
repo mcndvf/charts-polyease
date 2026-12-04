@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily wallet research trade-cycle refresh
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+[Install]
+WantedBy=timers.target

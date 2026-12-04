@@ -28,6 +28,8 @@ test('wallet research acquisition uses coarse landing without collecting wallet 
  assert.equal(publicLanding(path),'/wallet-research/detail/')
  assert.ok(validAcquisition({visitor,source:'chatgpt',landing:publicLanding(path)}))
  assert.equal(validAcquisition({visitor,source:'chatgpt',landing:path}),false)
+ assert.equal(publicLanding('/en'+path),'/wallet-research/detail/')
+ assert.equal(validAcquisition({visitor,source:'chatgpt',landing:'/en'+path}),false)
 })
 test('every public wallet has an explicit delay data status; missing is not fabricated profit',()=>{
  const replay=JSON.parse(readFileSync(new URL('../public/wallet-research/delay.json',import.meta.url),'utf8'))

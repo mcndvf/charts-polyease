@@ -178,3 +178,21 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research th[aria-sort="ascending"] .wr-sort-arrow,.wallet-research th[aria-sort="descending"] .wr-sort-arrow{color:var(--blue)}
 .wallet-research .wr-sort-header:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .wallet-research #wr-sort-direction{min-width:36px;font-weight:700;color:var(--blue)}
+.wallet-research .wr-study{padding:16px;margin:14px 0}
+.wallet-research #wr-study-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.wallet-research .wr-study-metric{display:grid;gap:7px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:12px}
+.wallet-research .wr-study-metric small,.wallet-research .wr-compare-value small{color:var(--muted)}
+.wallet-research .wr-study-metric strong{font-size:18px;overflow-wrap:anywhere}
+.wallet-research .wr-feature-tags,.wallet-research .wr-monthly,.wallet-research .wr-follow-state{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wallet-research .wr-feature-tag,.wallet-research .wr-month{padding:7px 10px;border:1px solid var(--line);border-radius:6px}
+.wallet-research .wr-month{display:grid;gap:4px}
+.wallet-research .wr-month[data-direction=up] strong{color:var(--market-up)}
+.wallet-research .wr-month[data-direction=down] strong{color:var(--market-down)}
+.wallet-research #wr-delay-windows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.wallet-research .wr-compare-window{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:6px}
+.wallet-research .wr-compare-value{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.wallet-research .wr-compare-compact{display:grid;gap:4px;min-width:136px;font-size:11px;text-align:left}
+.wallet-research .wr-compare-compact .wr-compare-value{gap:8px}
+.wallet-research .wr-follow-state[hidden]{display:none}
+.wallet-research #wr-follow-state{margin-bottom:8px}
+@media(max-width:760px){.wallet-research #wr-study-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-research #wr-delay-windows{grid-template-columns:1fr}.wallet-research .wr-delay-compare-cell{min-width:126px}}

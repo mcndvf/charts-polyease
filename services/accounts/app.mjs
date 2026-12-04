@@ -65,8 +65,10 @@ function setSession(next) {
   workspace.hidden = !session
   $('reference-panel').hidden=true
   telegramSettings.reset()
+  if(session&&location.hash==='#wallet-follows')requestAnimationFrame(()=>$('wallet-follows').scrollIntoView({block:'nearest'}))
   if(session&&location.hash==='#notifications')requestAnimationFrame(()=>$('notifications').scrollIntoView({block:'nearest'}))
   if(session) void refreshReference(session)
+  void refreshWalletFollows(session)
   $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
 }
 
@@ -249,3 +251,24 @@ $('reference-form').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object
 $('reference-refresh').onclick=()=>run(async()=>refreshReference())
 
 idleClock=mountStandaloneIdle({t:uiText,sessionLookup:false,wallet:!!session?.address,canPause:()=>!busy&&!switching,onResume(){if(session)void refreshReference(session)}})
+
+async function refreshWalletFollows(expected=session){
+ const root=$('wallet-follows'),list=$('wallet-follow-list'),back=$('wallet-follow-return');if(!root||!list||!back)return
+ list.replaceChildren()
+ let dest;try{dest=sessionStorage.getItem('charts.wallet.follow.return')}catch{}
+ const valid=typeof dest==='string'&&/^\/wallet-research\/0x[0-9a-f]{40}\/(?:\?[^#]*)?$/.test(dest)
+ back.hidden=!valid;if(valid)back.href=dest
+ root.hidden=!expected&&!valid
+ if(!expected)return
+ try{
+  const d=await request('wallet-follows','GET',undefined,expected);if(session!==expected)return
+  for(const w of d.wallets){
+   const row=document.createElement('div'),a=document.createElement('a'),status=document.createElement('span'),b=document.createElement('button')
+   a.href='/wallet-research/'+w.address+'/';a.textContent=w.address.slice(0,10)+'…'+w.address.slice(-6);a.title=w.address
+   status.textContent=w.weekly?uiText('Telegram')+' · 7d':'';b.type='button';b.textContent=uiText('删除')
+   b.onclick=async()=>{b.disabled=true;try{await request('wallet-follows','POST',{address:w.address,follow:false,weekly:false},expected);if(session===expected)void refreshWalletFollows(expected)}catch{b.disabled=false}}
+   row.append(a,status,b);list.append(row)
+  }
+  if(!d.wallets.length)list.textContent=uiText('暂无数据')
+ }catch{if(session===expected)list.textContent=uiText('加载失败，请重试')}
+}
