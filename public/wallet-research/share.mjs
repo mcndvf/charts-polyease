@@ -1,16 +1,41 @@
-import {chartShareFile} from '../chart-share.mjs'
-const button=document.getElementById('share-image')
-button?.addEventListener('click',()=>{
- const card=document.getElementById('share-card'),canvas=document.createElement('canvas')
- canvas.width=1200;canvas.height=630
- const c=canvas.getContext('2d'),theme=getComputedStyle(document.body),color=k=>theme.getPropertyValue('--'+k).trim();c.fillStyle=color('bg');c.fillRect(0,0,1200,630)
- c.fillStyle=color('blue');c.font='bold 28px system-ui';c.fillText('PolyEase Charts · 钱包研究',48,65)
- c.fillStyle=color('text');c.font='23px monospace';c.fillText(button.dataset.wallet,48,114)
- c.font='22px system-ui';c.fillText(card.querySelector('p').textContent,48,164)
- const lines=[...card.querySelectorAll('tr')].map(r=>[...r.cells].map(x=>x.textContent))
- lines.forEach((r,i)=>{c.font=i?'26px system-ui':'bold 24px system-ui';c.fillStyle=i?color('text'):color('muted');r.forEach((s,j)=>c.fillText(s,[48,360,850][j],220+i*58,440))})
- c.fillStyle=color('muted');c.font='21px system-ui';c.fillText(card.querySelector('p:last-child').textContent,48,545)
- c.fillText('Hyperliquid 官方数据 · 历史表现不代表未来收益 · chats.polyease.app',48,590,1100)
- const file=chartShareFile(canvas,'wallet-'+button.dataset.wallet.slice(0,10)+'.png')
- const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
-})
+import {createChartShareDialog} from '../chart-share-dialog.mjs'
+import {geometry} from './experience.mjs'
+import {t as uiText} from '../i18n/runtime.mjs'
+import {SHARE_URL} from '../chart-share.mjs'
+const dialog=document.getElementById('chart-share-dialog')
+let show
+if(dialog){
+ // Use the same localized strings, dialog and controller as the workspace.
+ const walker=document.createTreeWalker(dialog,NodeFilter.SHOW_TEXT)
+ while(walker.nextNode()){const n=walker.currentNode,raw=n.nodeValue;if(raw.trim())n.nodeValue=raw.replace(raw.trim(),()=>uiText(raw.trim()))}
+ for(const el of dialog.querySelectorAll('[title],[aria-label],[alt]'))for(const attr of ['title','aria-label','alt'])if(el.hasAttribute(attr))el.setAttribute(attr,uiText(el.getAttribute(attr)))
+ show=createChartShareDialog({t:uiText,mobileWorkspace:()=>matchMedia('(max-width: 760px), (max-width: 900px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)').matches})
+}
+export function showWalletShare({address,period,curveLabel,series,pnl,roi,equity,captured,profileCaptured,t}){
+ if(!show)return
+ try{
+  const g=geometry(series,1060,260,12)
+  if(!g)throw Error('NO_CHART')
+  const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=630
+  const c=canvas.getContext('2d'),theme=getComputedStyle(document.body),color=k=>theme.getPropertyValue('--'+k).trim()
+  c.fillStyle=color('bg');c.fillRect(0,0,1200,630)
+  c.fillStyle=color('panel');c.fillRect(0,0,1200,105);c.fillRect(0,561,1200,69)
+  c.fillStyle=color('text');c.font='600 32px system-ui';c.fillText('CHATS · Hyperliquid '+t('wallet'),45,45,1110)
+  c.fillStyle=color('muted');c.font='22px monospace';c.fillText(address,45,80)
+  c.font='22px system-ui';c.fillText(period+' · '+t('officialPnl'),45,145);c.fillText(period+' · ROI',470,145);c.fillText(t('equity'),820,145)
+  c.font='600 37px system-ui'
+  c.fillStyle=color(pnl.startsWith('-')?'market-down':'market-up');c.fillText(pnl,45,191,410)
+  c.fillStyle=color(roi.startsWith('-')?'market-down':'market-up');c.fillText(roi,470,191,320)
+  c.fillStyle=color('text');c.fillText(equity,820,191,335)
+  c.font='600 21px system-ui';c.fillText(period+' · '+curveLabel,45,236)
+  c.save();c.translate(70,249)
+  c.strokeStyle=color('line');c.lineWidth=1
+  for(let i=0;i<=4;i++){const y=12+236*i/4;c.beginPath();c.moveTo(12,y);c.lineTo(1048,y);c.stroke()}
+  c.strokeStyle=color(g.data.at(-1)[1]>=g.data[0][1]?'market-up':'market-down');c.lineWidth=4;c.beginPath();g.points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()
+  c.restore();c.fillStyle=color('muted');c.font='20px system-ui'
+  c.fillText(new Date(g.start).toISOString().slice(0,10),70,535);c.textAlign='right';c.fillText(new Date(g.end).toISOString().slice(0,10),1130,535);c.textAlign='left'
+  c.font='15px system-ui';c.fillText(t('source')+' · '+(captured??'—'),45,583,1110)
+  c.fillText(t('profileSource')+' · '+(profileCaptured??'—'),45,606,850);c.textAlign='right';c.fillText('chats.polyease.app',1155,606);c.textAlign='left'
+  show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+SHARE_URL+'/wallet-research/'+address+'/',null)
+ }catch{const b=document.getElementById('share-image');if(b)b.title=uiText('生成分享图片失败，请重试。')}
+}

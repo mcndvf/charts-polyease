@@ -1,3 +1,5 @@
+import {loadProfileFillEvidence,withProfileFillEvidence} from './wallet-research/fill-evidence.mjs'
+import {createChartShareDialog} from './chart-share-dialog.mjs'
 import {walletRankingLabel} from './wallet-research/labels.mjs'
 import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,referencePeriodStart,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {mountActionIcons,setActionIcon} from './ui-action-icons.mjs'
@@ -55,7 +57,7 @@ import {normalizePastedPine,addSelectedPineVersion} from './pine/paste-normalize
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
-import {captureChart,snapshotShareOverlays,renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent,SHARE_URL} from './chart-share.mjs'
+import {captureChart,snapshotShareOverlays,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {mobileViews,mobileLayout,deferMobileRecovery,displayedWorkspacePanes} from './mobile-multilayout.mjs'
@@ -313,7 +315,7 @@ let cursor
 let workspaceUX,quickTrade,idleClock=null,restoringAccount=false,resumeMarket=false
 let lastObjectContext=null
 let touchObjectProbe=null
-let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null
+let fillDialogOwner=null,personalConnection=null,sessionAddress=null,previewAddr=null,researchFillEvidence=[]
 const fillArchive=createFillArchive()
 const accountDiscovery=createAccountDiscovery()
 let accountScopeStorage;try{accountScopeStorage=sessionStorage}catch{}
@@ -729,7 +731,8 @@ function paintWalletMarkers(m){
  if(!layer){layer=document.createElement('div');layer.className='wallet-fill-layer';layer.setAttribute('aria-label',uiText('钱包成交'));m.canvas.append(layer);m.walletMarkers=layer}
  layer.dataset.shareCoin=p.coin
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
- const groups=groupWalletFills(rows,m.interval,p.coin,walletFillFeed.fills(p.coin),range)
+ const fills=walletFillFeed.fills(p.coin),evidence=previewAddr?researchFillEvidence.filter(f=>f.account===previewAddr&&f.coin===p.coin):[]
+ const groups=groupWalletFills(rows,m.interval,p.coin,withProfileFillEvidence(fills,evidence),range)
  const old=new Map([...layer.children].map(b=>[b.dataset.key,b])),next=[]
  const colors=effectiveColors(p.chart,palette(p.chart))
  for(const g of groups){
@@ -1810,73 +1813,7 @@ function updateLayerBar(m){
  }
 }
 
-// Sharing is user initiated. The OS chooses the installed app; a web intent
-// cannot attach a local PNG, so non-supporting browsers get a real file.
-let shareObjectUrl=null
-// Web Intent accepts text, not binary attachments. Copy the actual PNG
-// before opening X so the user only needs to paste in the native composer.
-function copyChartImage(file){
- if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')return Promise.reject(Error('clipboard_unavailable'))
- try{return navigator.clipboard.write([new ClipboardItem({'image/png':file})])}catch(e){return Promise.reject(e)}
-}
-function showChartShare(base,overlays,filename,text,colors){
- const d=$('chart-share-dialog'),preview=$('chart-share-preview'),input=$('chart-share-text'),status=$('chart-share-status')
- const save=$('chart-share-save'),native=$('chart-share-native'),copy=$('chart-share-copy'),open=$('chart-share-open'),confirm=$('chart-share-confirm'),cancel=$('chart-share-cancel'),instructions=$('chart-share-instructions')
- const markers=$('chart-share-markers'),amounts=$('chart-share-amounts'),mobile=mobileWorkspace()
- let file=null
- const labels={buy:uiText('买入'),sell:uiText('卖出'),tradeValue:uiText('成交金额'),notional:uiText('持仓名义'),pnl:uiText('未实现盈亏')}
- const setFile=()=>{
-  const canvas=renderShareOptions(base,overlays,{markers:markers.checked,amounts:amounts.checked,palette:colors,labels})
-  const next=chartShareFile(canvas,filename),url=URL.createObjectURL(next)
-  if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
-  file=next;shareObjectUrl=url;preview.src=url;save.href=url;save.download=file.name
-  native.hidden=!mobile||!supportsFileShare(navigator,file)
- }
- const fallback=message=>{
-  instructions.hidden=true;confirm.hidden=true;cancel.hidden=false
-  save.hidden=false;open.hidden=false;native.hidden=!mobile||!supportsFileShare(navigator,file)
-  copy.hidden=!(navigator.clipboard?.write&&typeof ClipboardItem==='function')
-  status.textContent=uiText(message)
- }
- const initial=()=>{
-  instructions.hidden=false;confirm.hidden=false;cancel.hidden=false;confirm.disabled=false
-  save.hidden=!mobile;open.hidden=!mobile;copy.hidden=true
-  status.textContent=''
- }
- markers.checked=amounts.checked=false
- markers.disabled=!overlays.markers.length;amounts.disabled=!overlays.markers.length&&!overlays.position
- input.value=text;open.href=xIntent(text);input.oninput=()=>open.href=xIntent(input.value)
- initial();setFile()
- markers.onchange=amounts.onchange=()=>{
-  try{setFile();initial()}catch{markers.checked=amounts.checked=false;try{setFile()}catch{file=null;confirm.disabled=true;native.hidden=save.hidden=copy.hidden=open.hidden=true}status.textContent=uiText('生成分享图片失败，请重试。')}
- }
- native.onclick=()=>{
-  const current=shareObjectUrl
-  if(!file)return
-  try{navigator.share(sharePayload(file,input.value)).then(()=>{if(d.open&&shareObjectUrl===current)d.close()}).catch(e=>{if(d.open&&shareObjectUrl===current&&e.name!=='AbortError')fallback('无法打开系统分享，请保存图片后发布。')})}catch{fallback('无法打开系统分享，请保存图片后发布。')}
- }
- copy.onclick=async()=>{const current=shareObjectUrl;try{await copyChartImage(file);if(d.open&&shareObjectUrl===current)status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{if(d.open&&shareObjectUrl===current)status.textContent=uiText('复制失败，请保存图片后上传。')}}
- cancel.onclick=()=>d.close('cancel')
- confirm.onclick=()=>{
-  if(!file)return
-  confirm.disabled=true;markers.disabled=amounts.disabled=true
-  const current=shareObjectUrl,draft=input.value
-  const unlock=()=>{markers.disabled=!overlays.markers.length;amounts.disabled=!overlays.markers.length&&!overlays.position}
-  copyChartImage(file).then(()=>{
-   if(!d.open||shareObjectUrl!==current)return
-   let tab
-   try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.location.replace(xIntent(draft));d.close();return}}catch{tab?.close()}
-   unlock();fallback('图片已复制，请点击打开 X 后粘贴。')
-  },()=>{if(d.open&&shareObjectUrl===current){unlock();fallback('复制失败，请保存图片后上传。')}})
- }
- if(!d.open){installModalPolicy(d);d.showModal()}
-}
-$('chart-share-dialog').addEventListener('close',()=>{
- if(shareObjectUrl){URL.revokeObjectURL(shareObjectUrl);shareObjectUrl=null}
- $('chart-share-preview').removeAttribute('src');$('chart-share-save').removeAttribute('href')
- for(const id of ['chart-share-markers','chart-share-amounts']){$(id).checked=false;$(id).onchange=null}
- for(const id of ['chart-share-confirm','chart-share-native','chart-share-copy','chart-share-cancel'])$(id).onclick=null
-})
+const showChartShare=createChartShareDialog({t:uiText,mobileWorkspace})
 function shareChart(i){
  const m=charts[i],p=state.panes[i]
  if(!m?.chart.getDataList().length){notice(uiText('请先加载图表行情'),true);return}
@@ -4842,6 +4779,8 @@ function deepLinkBarUpdate(){
  const bar=$('deeplink-bar');if(!bar||!deepLinkState)return
  const p=state.panes[active],pos=accountFeed.positions(p.coin)
  const text=bar.querySelector('.deeplink-position')
+ const snapshot=accountFeed.status(),research=bar.dataset.research==='true'
+ if(research&&(!snapshot.accounts||snapshot.discoveryPending||snapshot.positionReady<snapshot.accounts)){text.textContent=uiText('正在读取成交历史…');return}
  text.textContent=pos.length?pos.map(x=>(x.side==='long'?uiText('多'):uiText('空'))+' '+Math.abs(x.size)+' @ '+x.entryPx+' · uPnL '+x.unrealizedPnl).join(' | '):(accountFeed.active?uiText('该市场当前无持仓'):'')
 }
 async function deepLinkShow(view){
@@ -4867,7 +4806,12 @@ function mountDeepLinkBar(link){
  const mk=(view,text)=>{const b=document.createElement('button');b.type='button';b.dataset.view=view;b.textContent=text;b.onclick=()=>void deepLinkShow(view);return b}
  const pos=document.createElement('span');pos.className='deeplink-position'
  const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭弹窗'));close.onclick=()=>{bar.remove();deepLinkState=null}
- bar.append(label,...(link.t?[mk('trigger',uiText('触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
+ const wallet=new URLSearchParams(location.search).get('research_wallet')
+ if(/^0x[0-9a-f]{40}$/i.test(wallet??'')){
+  bar.dataset.research='true';label.textContent=uiText('只读预览')+' · '+wallet.slice(0,6)+'…'+wallet.slice(-4)+(link.t?' · '+utc(link.t):'')
+  const back=document.createElement('a');back.href='/wallet-research/'+wallet.toLowerCase()+'/';back.textContent='‹ '+walletRankingLabel(siteLocale);bar.append(back)
+ }
+ bar.append(label,...(link.t?[mk('trigger',uiText(bar.dataset.research==='true'?'成交时间':'触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
  document.body.append(bar);deepLinkBarUpdate()
 }
 async function applyDeepLink(link){
@@ -4878,10 +4822,10 @@ async function applyDeepLink(link){
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes}
  render()
- if(link.ref||link.t)mountDeepLinkBar(link);recordGrowth('deeplink_open')
+ if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);recordGrowth('deeplink_open')
  for(let n=0;n<60&&!charts[active].chart.getDataList().length;n++)await new Promise(r=>setTimeout(r,250))
  if(link.ref||link.t)await deepLinkShow(link.view==='live'?'live':'trigger')
- try{history.replaceState(null,'',location.pathname)}catch{}
+ try{const q=new URLSearchParams(location.search),wallet=q.get('research_wallet');if(!/^0x[0-9a-f]{40}$/i.test(wallet??''))history.replaceState(null,'',location.pathname)}catch{}
 }
 const pendingDeepLink=parseDeepLink(location.search)
 function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkInFlight||deepLinkState)return;deepLinkInFlight=true;void applyDeepLink(pendingDeepLink).catch(e=>notice(String(e.message),true))}
@@ -4917,7 +4861,7 @@ const accountHub=mountAccountHub({
  archive:{enabled:()=>archiveEnabled(),set:on=>setArchiveEnabled(on),clear:()=>fillArchive.clear()},
  track:name=>{try{recordGrowth?.(name)}catch{}}
 })
-function previewResearchWallet(addr){previewAddr=addr;const a=addr??sessionAddress;if(accountFeed.master!==a?.toLowerCase())accountDiscovery.reset();accountFeed.setWallet(a);walletFillFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()}
+function previewResearchWallet(addr){if(previewAddr!==addr)researchFillEvidence=[];previewAddr=addr;const a=addr??sessionAddress;if(accountFeed.master!==a?.toLowerCase())accountDiscovery.reset();accountFeed.setWallet(a);walletFillFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()}
 function accountHubUpdate(){accountHub.update()}
 function mountQuickTrade(m,i){
  if(!quickTrade||isFinancial(state.panes[i].coin))return
@@ -4989,7 +4933,15 @@ async function openScannerMarket(){
 void openScannerMarket()
 
 const researchWallet=new URLSearchParams(location.search).get('research_wallet')
-if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){previewResearchWallet(researchWallet.toLowerCase());accountHub.open('trades')}
+if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
+ const addr=researchWallet.toLowerCase();previewResearchWallet(addr)
+ if(!pendingDeepLink?.coin&&!new URLSearchParams(location.hash.slice(1)).get('v3Market'))accountHub.open('trades')
+ if(pendingDeepLink?.coin&&pendingDeepLink.t&&pendingDeepLink.ref==='trade')void loadProfileFillEvidence(addr,pendingDeepLink.coin,pendingDeepLink.t).then(fills=>{
+  if(previewAddr!==addr)return
+  researchFillEvidence=fills
+  for(const m of charts)scheduleWalletMarkers(m)
+ })
+}
 else if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 let idleScanner=null

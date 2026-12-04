@@ -167,3 +167,7 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
  .wallet-research [data-wallet-detail] .wr-heading p{margin:5px 0}
  .wallet-research [data-wallet-detail] .wr-curve{min-height:155px}
 }
+.wallet-research #share-image{display:inline-flex;align-items:center;gap:7px;min-height:36px}
+.wallet-research #share-image svg{fill:currentColor;stroke:none;width:16px;height:16px}
+.wallet-research #chart-share-dialog .chart-share-options[hidden]{display:none}
+@media(max-width:760px){.wallet-research #chart-share-dialog .share-actions a,.wallet-research #chart-share-dialog .share-actions button{min-height:44px}}

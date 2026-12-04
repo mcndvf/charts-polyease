@@ -4,3 +4,6 @@
 .desktop-compact #wallet-research-nav{min-height:32px;padding:4px 8px}
 body.mobile-workspace #mobile-workspace-nav #wallet-research-nav{min-height:44px;justify-content:flex-start;border:1px solid var(--line);border-radius:6px;padding:8px}
 #mobile-wallet-research .ui-action-icon{color:var(--ux-accent)}
+
+.deeplink-bar[data-research=true] a{color:var(--ux-accent);text-decoration:none;font-weight:600;white-space:nowrap}
+@media(max-width:760px){body.mobile-workspace .deeplink-bar[data-research=true]{bottom:calc(65px + env(safe-area-inset-bottom));width:max-content;max-width:94vw;border-radius:8px;gap:5px;padding:6px 8px;font-size:11px}body.mobile-workspace .deeplink-bar[data-research=true] button{min-height:32px}body.mobile-workspace .deeplink-bar[data-research=true] .deeplink-position{max-width:100%;overflow-wrap:anywhere}}

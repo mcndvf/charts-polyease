@@ -1,3 +1,5 @@
+import {buildDeepLink} from '../deeplink.mjs'
+import {showWalletShare} from './share.mjs?v=4'
 import {experienceWords} from './experience-labels.mjs'
 import {rankWallets,rankingValue,geometry} from './experience.mjs'
 import {chartPalette,paletteTone} from '../chart-palette.mjs'
@@ -14,7 +16,7 @@ const words={...experienceWords,
  snapshot:['数据快照','資料快照','Data snapshot'],fresh:['最近更新','最近更新','Recently updated'],cached:['最近可用快照','最近可用快照','Last available snapshot'],
  wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天 PnL','30天 PnL','30d PnL'],monthRoi:['30天 ROI','30天 ROI','30d ROI'],weekPnl:['7天 PnL','7天 PnL','7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
  delay30:['30秒延迟模拟','30秒延遲模擬','30s simulation'],delay5:['5分钟延迟模拟','5分鐘延遲模擬','5m simulation'],chartTrade:['图表','圖表','Chart'],search:['搜索钱包地址','搜尋錢包地址','Search wallet address'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
- detail:['钱包交易研究','錢包交易研究','Wallet research'],openChart:['在 CHATS 图表查看交易记录','在 CHATS 圖表查看交易紀錄','View trades in CHATS'],share:['保存分享图片','儲存分享圖片','Save share image'],history:['公开历史表现','公開歷史表現','Public performance'],
+ detail:['钱包交易研究','錢包交易研究','Wallet research'],openChart:['在 CHATS 图表查看交易记录','在 CHATS 圖表查看交易紀錄','View trades in CHATS'],share:['分享到 X','分享到 X','Share to X'],history:['公开历史表现','公開歷史表現','Public performance'],
  period:['区间','區間','Period'],officialPnl:['官方 PnL','官方 PnL','Official PnL'],officialRoi:['官方 ROI','官方 ROI','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
  delay:['延迟收益模拟','延遲收益模擬','Delayed return simulation'],delayNote:['收益采用交易所排行榜口径，不代表跟单收益。以下模拟仅供研究。','收益採用交易所排行榜口徑，不代表跟單收益。以下模擬僅供研究。','Exchange leaderboard returns are not follower returns. Simulations are for research only.'],delayTime:['延迟','延遲','Delay'],simReturn:['模拟收益率','模擬收益率','Simulated return'],'30s':['30秒','30秒','30 seconds'],'5m':['5分钟','5分鐘','5 minutes'],
  window:['延迟模拟窗口','延遲模擬窗口','Simulation window'],method:['数据与模拟说明','資料與模擬說明','Data and methodology'],
@@ -91,7 +93,7 @@ function profileFor(a){return profiles[a]}
 function seriesFor(a){return profileFor(a)?.portfolio?.data?.[selectedPeriod]}
 function curveSvg(series,width=180,height=48,large=false){
  const g=geometry(series,width,height,large?30:3);if(!g)return node('span',t('noCurve'),'wr-no-curve muted')
- const svg=svgNode('svg',{viewBox:'0 0 '+width+' '+height,class:large?'wr-full-curve':'wr-spark',role:'img','aria-label':t('chartSample')})
+ const svg=svgNode('svg',{viewBox:'0 0 '+width+' '+height,class:large?'wr-full-curve':'wr-spark',role:'img','aria-label':large?t(selectedCurve==='pnl'?'pnlCurve':'equityCurve'):t('chartSample')})
  const color=dir(g.data.at(-1)[1]-g.data[0][1])
  svg.dataset.direction=color
  const xy=g.points.map(p=>p.join(',')).join(' '),floor=height-(large?30:3)
@@ -109,9 +111,11 @@ function curveSvg(series,width=180,height=48,large=false){
  }
  return svg
 }
-function chartLink(addr,coin,label=t('chartTrade')){
+function chartLink(addr,coin,label=t('chartTrade'),time){
  const a=node('a',label,'wr-action')
- a.href='/?research_wallet='+addr+(coin?'#v3Market='+encodeURIComponent(coin):'');return a
+ const path=buildDeepLink({coin,period:time?'15m':undefined,t:time,ref:time?'trade':undefined,view:time?'trigger':undefined})
+ a.href=path+(path.includes('?')?'&':'?')+'research_wallet='+addr
+ return a
 }
 function periodValue(r,field){
  const [k,f]=field.split('.');return field==='equity'?r.equity:r.periods?.[k]?.[f]
@@ -159,9 +163,17 @@ function sideLabel(s){return ({'Open Long':'开多','Close Long':'平多','Open 
 function renderDetail(){
  if(!detail)return
  const a=detail.dataset.walletDetail,r=board?.wallets.find(x=>x.address===a),p=profileFor(a)
- if(r)updateFields(detail,r)
+ if(r){
+  updateFields(detail,r)
+  for(const [metric,fmt] of [['pnl',money],['roi',percent]]){
+   const el=detail.querySelector('.wr-metrics [data-wr-field="month.'+metric+'"]'),v=r.periods?.[selectedPeriod]?.[metric]
+   if(el){setNumber(el,v,fmt(v));el.previousElementSibling.textContent=t(selectedPeriod)+' '+metric.toUpperCase()}
+  }
+ }
  const history=p?.portfolio?.data?.[selectedPeriod],f=p?.fills?.data,pos=p?.positions?.data
  const cta=detail.querySelector('.actions a.primary'),market=f?.markets?.[0]?.coin;if(cta&&market){cta.href=chartLink(a,market).href;cta.textContent=t('explore')+' · '+market}
+ const share=$('share-image')
+ if(share){share.disabled=!r||!history?.[selectedCurve]?.length;share.onclick=()=>showWalletShare({address:a,period:t(selectedPeriod),curveLabel:t(selectedCurve==='pnl'?'pnlCurve':'equityCurve'),series:history?.[selectedCurve],pnl:money(r?.periods?.[selectedPeriod]?.pnl),roi:percent(r?.periods?.[selectedPeriod]?.roi),equity:money(r?.equity),captured:board?.captured_at,profileCaptured:p?.portfolio?.captured_at,t})}
  if($('wr-profile-date'))$('wr-profile-date').textContent=p?.portfolio?t('profileSource')+' · '+p.portfolio.captured_at:'—'
  $('wr-curve-value').textContent='—';$('wr-curve-time').textContent=''
  $('wr-curve').replaceChildren(curveSvg(history?.[selectedCurve],760,270,true))
@@ -174,7 +186,7 @@ function renderDetail(){
  const markets=$('wr-markets');markets.replaceChildren()
  if(f?.markets?.length){const max=Math.max(...f.markets.map(x=>x.notional));for(const x of f.markets){const item=node('div',undefined,'wr-market-bar'),head=node('div',undefined,'wr-market-head');head.append(chartLink(a,x.coin,x.coin),node('b',compactMoney(x.notional)));const track=node('div',undefined,'wr-bar-track'),bar=node('div',undefined,'wr-bar-fill');bar.style.width=(max>0?x.notional/max*100:0)+'%';track.append(bar);item.append(head,track);markets.append(item)}}else markets.append(node('p',f?t('noFills'):t('unavailable'),'muted'))
  $('wr-fill-coverage').textContent=f?t('sample')+(f.possibly_capped?' '+t('capped'):''):'—'
- tableRows($('wr-fills'),f?.recent,f?t('noFills'):t('unavailable'),7,x=>[dateLabel(x.time),x.coin,sideLabel(x.direction),numeric(x.price),numeric(x.size),signed(x.pnl),chartLink(a,x.coin,t('chartTrade'))])
+ tableRows($('wr-fills'),f?.recent,f?t('noFills'):t('unavailable'),7,x=>[dateLabel(x.time),x.coin,sideLabel(x.direction),numeric(x.price),numeric(x.size),signed(x.pnl),chartLink(a,x.coin,t('chartTrade'),x.time)])
 }
 function applyProfiles(data){
  if(data?.schema!=='charts.wallet-profiles.v1'||!data.wallets||typeof data.wallets!=='object')throw Error('invalid profiles')
