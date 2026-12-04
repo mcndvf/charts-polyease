@@ -65,7 +65,9 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
    throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t)})
   }
   const debit={at:t,weight:maxWeight};spent.push(debit)
-  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher)
+  // Fills draw the entries/exits the visitor opened this view for: use the chart lane,
+  // not the background lane that catalogue refreshes and hidden work exhaust.
+  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:'chart'})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;cooldownUntil=now()+delay;throw Object.assign(Error('budget_wait'),{retryMs:delay})}

@@ -5438,25 +5438,30 @@ const scannerHost=$('v3-workspace-panel');if(scannerHost.open)ensureScanner();el
 scannerHost.addEventListener('toggle',()=>{if(scannerHost.open&&!idleScanner){const panel=ensureScanner();void panel.refresh()}})
 
 idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!personalConnection?.busy&&accountHub.canIdle(),
- onPause(){
+ onPause(why){
+  // why==='hidden': the tab is in the background (no dialog open); keep the
+  // user's tickets, dialogs and replay, and stay quiet. Only network work stops.
+  const hidden=why==='hidden'
   resumeMarket=connected||!!marketConnectJob
   personalConnection?.pause()
   flushDrawings();persist()
   if(connected)void connect();else{++connection;clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)}
   for(const feed of feeds.values())if(feed.rows.length)feed.resumeFrom=feed.rows.at(-1).timestamp
-  accountFeed.pause();walletFillFeed.pause();leaderChart?.pause();document.querySelector('.leader-follow-dialog[open]')?.close()
-  quickTrade.reset();document.getElementById("account-hub")?.close();idleRelated.pause();idleScanner?.pause();idleResearch?.pause()
+  accountFeed.pause();walletFillFeed.pause();leaderChart?.pause();if(!hidden)document.querySelector('.leader-follow-dialog[open]')?.close()
+  if(!hidden){quickTrade.reset();document.getElementById("account-hub")?.close()}
+  idleRelated.pause();idleScanner?.pause();idleResearch?.pause()
   clearTimeout(tradeRenderTimer);tradeRenderTimer=null
   pineQueue.clear()
-  for(const m of charts){clearTimeout(m.historyRetryTimer);clearTimeout(m.comparisonTimer);m.comparisonTimer=null;stopReplay(m);for(const session of m.pineLive?.values()??[])session.retained?.close('Workspace sleeping');m.pineJobs?.clear();m.pineRuns?.clear()}
-  notice(uiText('工作区已休眠'))
+  for(const m of charts){clearTimeout(m.historyRetryTimer);clearTimeout(m.comparisonTimer);m.comparisonTimer=null;if(!hidden)stopReplay(m);for(const session of m.pineLive?.values()??[])session.retained?.close('Workspace sleeping');m.pineJobs?.clear();m.pineRuns?.clear()}
+  if(!hidden)notice(uiText('工作区已休眠'))
  },
- onResume(){
+ onResume(why){
+  const hidden=why==='hidden'
   restoringAccount=!!(sessionAddress&&!previewAddr)
   accountDiscovery.reset();accountFeed.resume();walletFillFeed.resume();leaderChart?.resume()
-  quickTrade.reset();idleRelated.resume()
+  if(!hidden)quickTrade.reset();idleRelated.resume()
   if(resumeMarket)void (marketConnectJob??Promise.resolve()).then(()=>ensureMarketConnection())
-  if(restoringAccount)notice(uiText('正在恢复账户同步…'))
+  if(restoringAccount&&!hidden)notice(uiText('正在恢复账户同步…'))
   void personalConnection?.restore()
  }
 })

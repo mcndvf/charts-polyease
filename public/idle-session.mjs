@@ -1,14 +1,20 @@
 import {installModalPolicy} from './modal-policy.mjs'
 // Tab-local inactivity, never driven by programmatic activity or market updates.
 export const idleLimit=wallet=> (wallet?30:20)*60000
-export function createIdleClock({now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout,wallet=false,canPause=()=>true,onPause=()=>{},onResume=()=>{}}={}){
- let last=now(),sleeping=false,timer=null,closed=false,checking=false
+// A hidden tab keeps polling the shared per-browser Hyperliquid budget. After
+// hiddenDelay it pauses the same way as idle sleep, without the dialog, and
+// resumes by itself as soon as the tab is visible again.
+export const HIDDEN_PAUSE_MS=120000
+export function createIdleClock({now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout,wallet=false,canPause=()=>true,onPause=()=>{},onResume=()=>{},hiddenDelay=HIDDEN_PAUSE_MS,canHide=()=>typeof document==='undefined'||!document.querySelector('dialog[open]')}={}){
+ let last=now(),sleeping=false,timer=null,closed=false,checking=false,reason=null,hiddenTimer=null
  const arm=(delay)=>{clearTimer(timer);if(!closed&&!sleeping)timer=setTimer(check,Math.max(0,delay))}
- function check(){if(closed||sleeping||checking)return;const remaining=last+idleLimit(wallet)-now();if(remaining>0)return arm(remaining);checking=true;let allowed;try{allowed=canPause()}finally{checking=false}if(!allowed)return arm(1000);sleeping=true;clearTimer(timer);onPause(idleLimit(wallet)/60000)}
+ function check(){if(closed||sleeping||checking)return;const remaining=last+idleLimit(wallet)-now();if(remaining>0)return arm(remaining);checking=true;let allowed;try{allowed=canPause()}finally{checking=false}if(!allowed)return arm(1000);sleeping=true;reason='idle';clearTimer(timer);onPause(idleLimit(wallet)/60000,'idle')}
+ function hiddenCheck(){hiddenTimer=null;if(closed||sleeping)return;let allowed;try{allowed=canPause()&&canHide()}catch{allowed=false}if(!allowed){hiddenTimer=setTimer(hiddenCheck,30000);return}sleeping=true;reason='hidden';clearTimer(timer);onPause(idleLimit(wallet)/60000,'hidden')}
+ function visibility(hidden){if(closed)return;if(hidden){if(!sleeping&&hiddenTimer===null)hiddenTimer=setTimer(hiddenCheck,hiddenDelay);return}clearTimer(hiddenTimer);hiddenTimer=null;if(sleeping&&reason==='hidden')resume()}
  function activity(){if(closed||sleeping)return;check();if(!sleeping){last=now();arm(idleLimit(wallet))}}
- function resume(){if(closed||!sleeping)return false;sleeping=false;last=now();arm(idleLimit(wallet));onResume();return true}
+ function resume(){if(closed||!sleeping)return false;const was=reason;sleeping=false;reason=null;last=now();arm(idleLimit(wallet));onResume(was);return true}
  arm(idleLimit(wallet))
- return {check,activity,resume,setWallet(value){wallet=!!value;check()},get sleeping(){return sleeping},close(){closed=true;clearTimer(timer)}}
+ return {check,activity,resume,visibility,setWallet(value){wallet=!!value;check()},get sleeping(){return sleeping},get reason(){return reason},close(){closed=true;clearTimer(timer);clearTimer(hiddenTimer)}}
 }
 // One network gate per browser document. The gate runs before the other
 // modules capture fetch. Abort pending reads, never replay signed writes.
@@ -44,18 +50,19 @@ export function mountIdleSession({t,canPause,onPause,onResume,wallet=false}){
  Object.assign(desc.style,{fontSize:'14px',lineHeight:'1.6',margin:'12px 0'})
  Object.assign(note.style,{fontSize:'12px',lineHeight:'1.6',color:'var(--muted, #a4afbf)'})
  Object.assign(button.style,{width:'100%',minHeight:'44px',border:'0',borderRadius:'8px',background:'#2466cc',color:'white',fontWeight:'600',marginTop:'12px'})
- const clock=createIdleClock({wallet,canPause,onPause:minutes=>{
-  pausePageNetwork();document.documentElement.dataset.chartsIdle='true'
+ const clock=createIdleClock({wallet,canPause,onPause:(minutes,why)=>{
+  pausePageNetwork();document.documentElement.dataset.chartsIdle=why==='hidden'?'hidden':'true'
+  if(why==='hidden'){onPause?.('hidden');return}
   title.textContent=t('工作区已休眠');desc.textContent=t('连续无操作，实时行情及账户更新已暂停。')+' ('+minutes+' '+t('分钟')+')'
   note.textContent=t('图表设置已保留；交易所已有订单及服务端提醒不受影响。')
   button.textContent=t('恢复实时行情');onPause?.();installModalPolicy(d,{outside:false,escape:false,canCancel:()=>false});d.showModal();button.focus()
- },onResume:()=>{resumePageNetwork();delete document.documentElement.dataset.chartsIdle;d.close();onResume?.()}})
+ },onResume:why=>{resumePageNetwork();delete document.documentElement.dataset.chartsIdle;if(d.open)d.close();onResume?.(why)}})
  d.addEventListener('cancel',e=>e.preventDefault())
  d.addEventListener('close',()=>{if(clock.sleeping&&!d.open){installModalPolicy(d,{outside:false,escape:false,canCancel:()=>false});d.showModal()}})
  button.addEventListener('click',e=>{if(e.isTrusted)clock.resume()})
  const activity=e=>{if(e.isTrusted){clock.activity();if(clock.sleeping&&!d.contains(e.target)){e.preventDefault();e.stopImmediatePropagation()}}}
  for(const type of ['pointerdown','pointermove','wheel','keydown','touchstart','input','click'])document.addEventListener(type,activity,{capture:true,passive:false})
- checkIdle=clock.check;document.addEventListener('visibilitychange',clock.check,true);window.addEventListener('focus',clock.check,true);window.addEventListener('pageshow',clock.check,true)
+ checkIdle=clock.check;document.addEventListener('visibilitychange',()=>{clock.visibility(document.hidden);clock.check()},true);if(document.hidden)clock.visibility(true);window.addEventListener('focus',clock.check,true);window.addEventListener('pageshow',clock.check,true)
  return clock
 }
 
