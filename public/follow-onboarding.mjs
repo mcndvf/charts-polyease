@@ -18,8 +18,8 @@ export async function mountFollowOnboarding({owner,zh,storage=localStorage,fetch
  if(!shouldShowOnboarding(steps,state))return null
  const t=(a,b)=>zh?a:b,el=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
  const copy={pick:[t('挑一个值得跟的钱包','Pick a wallet worth following'),t('看胜率、回撤和"跟单复现"，选延迟跟单后仍盈利的钱包。','Check win rate, drawdown and copy replication; prefer wallets that stay profitable with delay.'),'/wallet-research/',t('打开钱包排行','Open ranking')],
-  alerts:[t('开启开平仓提醒','Turn on position alerts'),t('绑定 Telegram 后，领头新开仓和平仓都会第一时间通知你，不用追已经涨完的仓位。','Link Telegram to hear about the next opening and every exit, instead of chasing old positions.'),'/account/#wallet-follows',t('去开启','Turn on')],
-  first:[t('用最低金额跟一笔','Follow once with the minimum'),t('默认 5× 杠杆上限和止损，先用约 $11 熟悉流程。','Defaults cap leverage at 5× with a stop; start with about $11.'),'/wallet-research/',t('选择钱包跟单','Choose and follow')]}
+  alerts:[t('开平仓提醒（可选）','Position alerts (optional)'),t('可直接在跟踪图表中跟单，无需开启提醒。若想接收新开仓和平仓消息，可配置站内或 Telegram 提醒。','Trade directly on tracking charts without alerts. Optionally enable in-app or Telegram opening and exit notifications.'),'/account/#wallet-follows',t('去开启','Turn on')],
+  first:[t('在图表中跟单','Follow on the chart'),t('在图表核对领头仓位与实时价格，设置金额、杠杆和止损后预览订单。','Check the leader position and live price on the chart, set size, leverage and stop, then preview.'),'/wallet-research/',t('选择钱包跟单','Choose and follow')]}
  const card=el('aside','','follow-onboarding'),head=el('div','','follow-onboarding-head')
  const close=el('button','×');close.type='button';close.setAttribute('aria-label',t('不再显示','Dismiss'))
  close.onclick=()=>{state.dismissed=true;try{storage.setItem(ONBOARDING_KEY,JSON.stringify(state))}catch{};card.remove()}
