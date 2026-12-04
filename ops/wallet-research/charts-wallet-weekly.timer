@@ -1,0 +1,10 @@
+[Unit]
+Description=Prepare CHATS wallet research weekly report for editorial review
+
+[Timer]
+OnCalendar=Mon *-*-* 03:30:00 UTC
+Persistent=true
+Unit=charts-wallet-weekly.service
+
+[Install]
+WantedBy=timers.target
