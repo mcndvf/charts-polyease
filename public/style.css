@@ -2347,3 +2347,27 @@ body.mobile-workspace .chart-limit-order-cancel{min-width:44px!important}
 body.mobile-workspace .quick-order-bar .quick-limit-label{display:none}
 body.mobile-workspace .quick-order-bar .quick-order-modes button{padding-inline:8px}
 body.mobile-workspace .quick-order-bar .quick-limit-tif{font-size:11px}
+
+/* Wallet-opening order: desktop dock keeps the chart; mobile has an isolated touch-first ticket. */
+.deeplink-bar[data-opening=true]{bottom:14px;max-width:calc(100vw - 32px)}
+body:has(.account-hub.hub-opening[open]) .deeplink-bar[data-opening=true]{display:none}
+.hub-opening-summary{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.hub-opening-summary h3,.hub-opening-summary p{margin:0}
+.hub-opening-quotes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hub-opening-quotes>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.hub-opening-quotes small{color:var(--muted);font-size:12px}
+.hub-opening-balance{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hub-opening-advanced{border:1px solid var(--line);border-radius:8px;padding:8px}
+.hub-opening-advanced summary{cursor:pointer;padding:4px}
+.hub-opening-advanced[open] summary{margin-bottom:8px}
+.hub-opening-action{position:sticky;bottom:0;background:var(--panel);padding:8px 0;z-index:3}
+.hub-opening-action button{width:100%;min-height:44px}
+.hub-opening .hub-tab-list,.hub-opening .hub-order-entry{display:none}
+body:not(.mobile-workspace) .hub-opening .hub-body{padding:10px 16px}
+body.mobile-workspace .deeplink-bar[data-opening=true]{left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:none;border-radius:12px}
+body.mobile-workspace .deeplink-bar[data-opening=true] button{min-height:44px}
+body.mobile-workspace .account-hub.hub-opening[open]{inset:0 0 0 0;z-index:82;height:100dvh;max-height:100dvh;border-radius:0}
+body.mobile-workspace #view-chart:has(.hub-opening[open]) #mobile-dock{display:none!important}
+body.mobile-workspace .hub-opening .hub-body{padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+body.mobile-workspace .hub-opening input,body.mobile-workspace .hub-opening select,body.mobile-workspace .hub-opening button{min-height:44px;font-size:16px}
+body.mobile-workspace .hub-opening-quotes strong{font-size:14px}

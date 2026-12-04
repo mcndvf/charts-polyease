@@ -100,17 +100,22 @@ const labels={
  '未发现浏览器钱包？在手机钱包内打开 Charts：':['No browser wallet detected? Open Charts in your phone wallet:','未發現瀏覽器錢包？在手機錢包內開啟 Charts：']
 }
 const label=(key,locale)=>baseLocale(locale)==='en'?translateEnglish(labels[key]?.[0]??key,locale):labels[key]?.[locale==='zh-Hant'?1:2]??key
-export function mobileWalletLinks(href){
+function mobileWalletTarget(href,publicOrderLink=null){
  const u=new URL(href);if(!['https:','http:'].includes(u.protocol))throw Error('invalid_wallet_url')
  // Do not pass account/session query parameters to a third-party wallet app.
- const target=u.origin+(u.pathname==='/account/'?'/account/':'/'),hostPath=target.replace(/^https?:\/\//,'')
+ const order=publicOrderLink?new URL(publicOrderLink,u.origin):null
+ const validOrder=order&&order.origin===u.origin&&order.pathname==='/'&&!order.username&&!order.password&&!order.hash&&[...order.searchParams.keys()].length===7&&new Set(order.searchParams.keys()).size===7&&/^0x[0-9a-f]{40}$/.test(order.searchParams.get('wallet_open')??'')&&/^[A-Za-z0-9_.:-]{1,40}$/.test(order.searchParams.get('coin')??'')&&/^\d{12,13}$/.test(order.searchParams.get('t')??'')&&['long','short'].includes(order.searchParams.get('side'))&&order.searchParams.get('ref')==='trade'&&order.searchParams.get('view')==='live'&&order.searchParams.get('period')==='5m'
+ return (validOrder?order.href:null)??u.origin+(u.pathname==='/account/'?'/account/':'/')
+}
+export function mobileWalletLinks(href,publicOrderLink=null){
+ const target=mobileWalletTarget(href,publicOrderLink),hostPath=target.replace(/^https?:\/\//,'')
  return [{name:'MetaMask',url:'https://metamask.app.link/dapp/'+hostPath},{name:'Coinbase Wallet',url:'https://go.cb-w.com/dapp?cb_url='+encodeURIComponent(target)},{name:'Trust Wallet',url:'https://link.trustwallet.com/open_url?coin_id=60&url='+encodeURIComponent(target)}]
 }
-export function mountMobileWalletHelp(root,locale){
+export function mountMobileWalletHelp(root,locale,publicOrderLink=null){
  const wrap=document.createElement('div');wrap.className='wallet-mobile-help'
  const hint=document.createElement('p');hint.className='muted';hint.textContent=label('未发现浏览器钱包？在手机钱包内打开 Charts：',locale);wrap.append(hint)
- for(const item of mobileWalletLinks(location.href)){const a=document.createElement('a');a.href=item.url;a.rel='noopener noreferrer';a.textContent=item.name;wrap.append(a)}
- const copy=document.createElement('button');copy.type='button';copy.textContent=label('复制网页链接',locale);copy.onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+(location.pathname==='/account/'?'/account/':'/'));copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}};wrap.append(copy);root.append(wrap);return wrap
+ for(const item of mobileWalletLinks(location.href,publicOrderLink)){const a=document.createElement('a');a.href=item.url;a.rel='noopener noreferrer';a.textContent=item.name;wrap.append(a)}
+ const copy=document.createElement('button');copy.type='button';copy.textContent=label('复制网页链接',locale);copy.onclick=async()=>{try{await navigator.clipboard.writeText(mobileWalletTarget(location.href,publicOrderLink));copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}};wrap.append(copy);root.append(wrap);return wrap
 }
 export function metaMaskPairingLink(uri){if(typeof uri!=='string'||!uri.startsWith('wc:'))throw Error('invalid_pairing_uri');return 'metamask://wc?uri='+encodeURIComponent(uri)}
 export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=document.body}={}){

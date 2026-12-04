@@ -32,14 +32,14 @@ import {guideFor,guideText} from './indicator-guide.mjs'
 import {createAccountDiscovery,createAccountScopeHint,accountScopeDigest} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
-import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink} from './deeplink.mjs'
+import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink,buildWalletOpeningLink,walletOpeningResume,rememberWalletOpening,openingFillPrice} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal} from './modal-policy.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
 import {mountRelatedMarket} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
-import {builderConfig,isPerpTradeCoin,estimatePositionPnl,amendableLimitOrder} from './hl-exchange.mjs'
+import {builderConfig,isPerpTradeCoin,perpDexOf,estimatePositionPnl,amendableLimitOrder} from './hl-exchange.mjs'
 import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
@@ -4799,7 +4799,8 @@ mountIOSInstall(document.documentElement.lang)
 applyVisualTheme()
 watchRender()
 render()
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>void migrationIdentityChanged(owner),prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(!address)walletLayoutOwner=null;if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+let openingDraft=null,openingAwaiting=false,openingIdentityJob=Promise.resolve(),openingPriceJob=null
+personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>{openingIdentityJob=Promise.resolve(migrationIdentityChanged(owner)).then(()=>{if(openingAwaiting&&owner?.address&&personalConnection?.identity?.binding===owner.binding)resumeOpeningOrder()});void openingIdentityJob.catch(()=>{})},openingContext:()=>openingAwaiting?openingDraft:null,prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(!address)walletLayoutOwner=null;if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null,deepLinkInFlight=false
 function deepLinkBarUpdate(){
@@ -4826,25 +4827,52 @@ async function deepLinkShow(view){
  mounted.chart.scrollToDataIndex(index)
  notice(uiText('已定位触发时刻 ')+utc(rows[index].timestamp))
 }
+function clearOpeningOrder(){
+ openingAwaiting=false;openingDraft=null
+ rememberWalletOpening(sessionStorage,null)
+ if(parseWalletOpeningLink(location.search))history.replaceState(null,'',location.pathname)
+}
+function resumeOpeningOrder(){
+ const draft=openingDraft
+ if(!draft||previewAddr||!isPerpTradeCoin(draft.coin)||!known.has(draft.coin))return
+ openingAwaiting=false
+ rememberWalletOpening(sessionStorage,null)
+ if(state.panes[active]?.coin!==draft.coin){state.panes[active].coin=draft.coin;state.panes[active].period='5m';delete state.panes[active].customMinutes;render()}
+ accountHub.open('order',{openingSide:draft.side,opening:draft})
+ if(!openingPriceJob||openingPriceJob.draft!==draft){
+  const job={draft};openingPriceJob=job
+  void api({type:'userFillsByTime',user:draft.wallet,startTime:draft.time-1,endTime:draft.time+1,aggregateByTime:false},true).then(rows=>{
+   if(openingDraft!==draft)return
+   draft.fillPrice=openingFillPrice(rows,draft);draft.fillChecked=true;accountHub.update()
+  }).catch(()=>{if(openingDraft===draft){draft.fillChecked=true;accountHub.update()}})
+  const dex=perpDexOf(draft.coin)
+  void api({type:'allMids',...(dex?{dex}:{})}).then(mids=>{
+   if(openingDraft!==draft)return
+   const price=Number(mids?.[draft.coin])
+   if(Number.isFinite(price)&&price>0){draft.currentPrice=price;accountHub.update()}
+  }).catch(()=>{})
+ }
+}
 function mountDeepLinkBar(link){
  deepLinkState=link;$('deeplink-bar')?.remove()
  const bar=document.createElement('div');bar.id='deeplink-bar';bar.className='deeplink-bar';bar.setAttribute('role','group');bar.setAttribute('aria-label',uiText('提醒定位'))
  const label=document.createElement('span');label.textContent=(link.ref==='trade'?uiText('来自交易复盘'):uiText('来自提醒'))+' · '+(link.t?utc(link.t):'')
  const mk=(view,text)=>{const b=document.createElement('button');b.type='button';b.dataset.view=view;b.textContent=text;b.onclick=()=>void deepLinkShow(view);return b}
  const pos=document.createElement('span');pos.className='deeplink-position'
- const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭弹窗'));close.onclick=()=>{bar.remove();deepLinkState=null}
+ const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭弹窗'));close.onclick=()=>{bar.remove();deepLinkState=null;if(openingDraft){clearOpeningOrder();accountHub.close()}}
  const wallet=new URLSearchParams(location.search).get('research_wallet')
  if(/^0x[0-9a-f]{40}$/i.test(wallet??'')){
   bar.dataset.research='true';label.textContent=uiText('只读预览')+' · '+wallet.slice(0,6)+'…'+wallet.slice(-4)+(positionResearch?' · '+positionResearch.coins.length+' '+uiText('图表'):link.t?' · '+utc(link.t):'')
   const back=document.createElement('a');back.href='/wallet-research/'+wallet.toLowerCase()+'/';back.textContent='‹ '+walletRankingLabel(siteLocale);bar.append(back)
  }
- const opening=parseWalletOpeningLink(location.search)
+ const opening=openingDraft
  if(opening&&opening.coin===link.coin){
+  bar.dataset.opening='true';label.textContent=opening.coin+' · '+uiText(opening.side==='long'?'买入 / 做多':'卖出 / 做空')
   const back=document.createElement('a');back.href='/wallet-research/'+opening.wallet+'/';back.textContent=opening.wallet.slice(0,6)+'…'+opening.wallet.slice(-4);bar.append(back)
   const prepare=document.createElement('button');prepare.type='button';prepare.textContent=uiText('下单')+' · '+uiText(opening.side==='long'?'买入 / 做多':'卖出 / 做空')
   prepare.onclick=()=>{
-   if(previewAddr||state.panes[active]?.coin!==opening.coin||!isPerpTradeCoin(opening.coin)){notice(uiText('该市场暂不支持在图上执行'),true);return}
-   accountHub.open('order',{openingSide:opening.side})
+   if(previewAddr||!isPerpTradeCoin(opening.coin)){notice(uiText('该市场暂不支持在图上执行'),true);return}
+   openingDraft=opening;resumeOpeningOrder()
   }
   bar.append(prepare)
  }
@@ -4860,12 +4888,15 @@ async function applyDeepLink(link){
  if(link.period){pane.period=link.period;delete pane.customMinutes}
  render()
  if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);recordGrowth('deeplink_open')
+ if(openingDraft){resumeOpeningOrder();return}
  for(let n=0;n<60&&!charts[active].chart.getDataList().length;n++)await new Promise(r=>setTimeout(r,250))
  if(link.ref||link.t)await deepLinkShow(link.view==='live'?'live':'trigger')
  try{const q=new URLSearchParams(location.search),wallet=q.get('research_wallet');if(!/^0x[0-9a-f]{40}$/i.test(wallet??''))history.replaceState(null,'',location.pathname)}catch{}
 }
-const pendingDeepLink=positionResearch?null:parseDeepLink(location.search)
-function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkInFlight||deepLinkState)return;deepLinkInFlight=true;void applyDeepLink(pendingDeepLink).catch(e=>notice(String(e.message),true))}
+openingDraft=positionResearch?null:walletOpeningResume(location.search,sessionStorage)
+if(!openingDraft)rememberWalletOpening(sessionStorage,null)
+const pendingDeepLink=positionResearch?null:openingDraft?parseDeepLink(buildWalletOpeningLink(openingDraft).slice(1)):parseDeepLink(location.search)
+function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkInFlight||deepLinkState)return;deepLinkInFlight=true;void (async()=>{if(openingDraft){await personalConnection?.restore();await openingIdentityJob}await applyDeepLink(pendingDeepLink)})().catch(e=>notice(String(e.message),true))}
 if(pendingDeepLink)void ensureMarketConnection()
 // ---- account hub: overview / my trades / journal / on-chart execution ----
 const builderMeta=(document.querySelector('meta[name="hl-builder"]')?.content??'').split(':')
@@ -4890,6 +4921,15 @@ const accountHub=mountAccountHub({
   if(!connected)void ensureMarketConnection()
  },
  getSigner:()=>personalConnection?.signer?.()??null,
+ openingIdentity:()=>personalConnection?.identity??null,
+ openingConnect:draft=>{
+  if(openingDraft!==draft)return
+  openingAwaiting=true;rememberWalletOpening(sessionStorage,draft)
+  $('connect')?.click()
+ },
+ openingDismiss:draft=>{if(openingDraft===draft&&!openingAwaiting)clearOpeningOrder()},
+ openingResume:()=>resumeOpeningOrder(),
+
  api:(body,bypass,priority)=>api(body,bypass,priority),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
@@ -4900,6 +4940,11 @@ const accountHub=mountAccountHub({
 })
 function previewResearchWallet(addr){if(previewAddr!==addr)researchFillEvidence=[];previewAddr=addr;const a=addr??sessionAddress;if(accountFeed.master!==a?.toLowerCase())accountDiscovery.reset();accountFeed.setWallet(a);walletFillFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()}
 function accountHubUpdate(){accountHub.update()}
+$('connection-dialog')?.addEventListener('close',()=>{
+ // A cancelled connection returns to the same ticket. A successful wallet
+ // connection waits for the existing account workspace restoration.
+ if(openingAwaiting&&!personalConnection?.identity?.address)resumeOpeningOrder()
+})
 function mountQuickTrade(m,i){
  if(!quickTrade||isFinancial(state.panes[i].coin))return
  const host=document.createElement('div');host.className='quick-trade-host';m.el.insertBefore(host,m.comparisonLegend)

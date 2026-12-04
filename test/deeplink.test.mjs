@@ -50,3 +50,26 @@ test('wallet opening route carries only market, direction and historical timesta
  assert.equal(buildWalletOpeningLink({...draft,coin:'@123'}),null)
  assert.equal(buildWalletOpeningLink({...draft,side:'buy'}),null)
 })
+
+import {walletOpeningResume,rememberWalletOpening,openingFillPrice,WALLET_OPENING_RESUME_KEY} from '../public/deeplink.mjs'
+test('wallet opening continuation stores only the canonical public reference',()=>{
+ const storage=new Map();const store={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}
+ const draft={wallet:'0x'+'b'.repeat(40),coin:'BTC',side:'short',time:1760000000000}
+ rememberWalletOpening(store,{...draft,amount:1000,leverage:10,authorization:'secret'})
+ assert.deepEqual(walletOpeningResume('',store),draft)
+ assert.deepEqual(walletOpeningResume('?google_login=failed',store),draft)
+ assert.equal(walletOpeningResume('?coin=ETH',store),null)
+ assert.deepEqual(walletOpeningResume(buildWalletOpeningLink({...draft,side:'long'}).slice(1),store),{...draft,side:'long'})
+ assert.equal(storage.get(WALLET_OPENING_RESUME_KEY).includes('secret'),false)
+ rememberWalletOpening(store,null)
+ assert.equal(walletOpeningResume('',store),null)
+})
+test('opening reference price only uses an exact unambiguous public opening fill',()=>{
+ const draft={wallet:'0x'+'a'.repeat(40),coin:'BTC',side:'long',time:1760000000000}
+ const fill={coin:'BTC',side:'B',dir:'Open Long',time:draft.time,startPosition:'0',px:'100.25'}
+ assert.equal(openingFillPrice([fill],draft),100.25)
+ assert.equal(openingFillPrice([{...fill,startPosition:'1'}],draft),null)
+ assert.equal(openingFillPrice([{...fill,time:draft.time+1}],draft),null)
+ assert.equal(openingFillPrice([fill,{...fill,px:'101'}],draft),null)
+ assert.equal(openingFillPrice([{...fill,side:'A'}],draft),null)
+})

@@ -17,3 +17,12 @@ test('MetaMask pairing uses native wallet scheme and preserves the exact WalletC
  assert.equal(link.protocol,'metamask:');assert.equal(link.host,'wc');assert.equal(link.searchParams.get('uri'),uri)
  assert.throws(()=>metaMaskPairingLink('https://example.com/'))
 })
+
+test('phone wallet links preserve only the explicit public order continuation',()=>{
+ const order=origin+'/?coin=BTC&period=5m&t=1760000000000&ref=trade&view=live&wallet_open=0x'+'a'.repeat(40)+'&side=short'
+ const links=mobileWalletLinks(origin+'/?session=secret',order)
+ assert.equal(new URL(links[1].url).searchParams.get('cb_url'),order)
+ assert.equal(new URL(links[2].url).searchParams.get('url'),order)
+ assert.equal(new URL(mobileWalletLinks(origin,order+'&token=secret')[1].url).searchParams.get('cb_url'),origin+'/')
+ assert.equal(new URL(mobileWalletLinks(origin,order.replace(origin,'https://example.org'))[1].url).searchParams.get('cb_url'),origin+'/')
+})

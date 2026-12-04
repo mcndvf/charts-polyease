@@ -68,3 +68,21 @@ export function parseWalletOpeningLink(search){
  if(q.has('research_wallet')||q.getAll('coin').length!==1||q.getAll('wallet_open').length!==1||q.getAll('side').length!==1||link?.ref!=='trade'||!link.t||!buildWalletOpeningLink({wallet,coin:link.coin,side,time:link.t}))return null
  return {wallet,coin:link.coin,side,time:link.t}
 }
+
+export const WALLET_OPENING_RESUME_KEY='charts.wallet-opening.resume.v1'
+export function walletOpeningResume(search,storage){
+ const explicit=parseWalletOpeningLink(search)
+ if(explicit)return explicit
+ const q=new URLSearchParams(search)
+ if([...q.keys()].some(k=>k!=='google_login'))return null
+ try{return parseWalletOpeningLink(storage.getItem(WALLET_OPENING_RESUME_KEY)??'')}catch{return null}
+}
+export function rememberWalletOpening(storage,opening){
+ try{if(opening){const url=buildWalletOpeningLink(opening);if(url)storage.setItem(WALLET_OPENING_RESUME_KEY,url.slice(1))}else storage.removeItem(WALLET_OPENING_RESUME_KEY)}catch{}
+}
+export function openingFillPrice(rows,opening){
+ if(!Array.isArray(rows))return null
+ const matches=rows.filter(r=>r?.coin===opening.coin&&Number(r.time)===opening.time&&Number(r.startPosition)===0&&r.startPosition!==null&&r.startPosition!==''&&r.dir===(opening.side==='long'?'Open Long':'Open Short')&&r.side===(opening.side==='long'?'B':'A'))
+ const prices=[...new Set(matches.map(r=>Number(r.px)))]
+ return prices.length===1&&Number.isFinite(prices[0])&&prices[0]>0?prices[0]:null
+}

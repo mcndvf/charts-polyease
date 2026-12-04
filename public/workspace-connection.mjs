@@ -1,3 +1,4 @@
+import {buildWalletOpeningLink} from './deeplink.mjs'
 import {setActionIcon} from './ui-action-icons.mjs'
 import {sessionRetryDelay} from './v3/session-reader.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
@@ -6,7 +7,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -148,15 +149,15 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    const b=document.createElement('button');b.type='button';b.id=id;b.textContent=gt(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;body.append(b);return b
   }
   const linking=session?.authType==='google'&&!session?.address
-  if(!session)walletBenefits(body)
-  if(linking){const h=document.createElement('strong');h.className='connection-link-headline';h.textContent=gt('关联 HL 钱包，查看我的历史成交');const p=document.createElement('p');p.textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。');body.append(h,p);recordGrowth('link_prompt_shown',session)}
+  const opening=openingContext();if(opening){const title=document.createElement('strong');title.textContent=opening.coin+' · '+t(opening.side==='long'?'买入 / 做多':'卖出 / 做空');const p=document.createElement('p');p.textContent=t('连接成功后自动恢复此订单，不会自动下单。');body.append(title,p)}else if(!session)walletBenefits(body)
+  if(linking){const h=document.createElement('strong');h.className='connection-link-headline';h.textContent=opening?t('关联钱包并继续'):gt('关联 HL 钱包，查看我的历史成交');const p=document.createElement('p');p.textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。');body.append(h,p);recordGrowth('link_prompt_shown',session)}
   if(!session||linking){
    const choices=wallets?.walletChoices()??[]
    if(wallets&&config&&!choices.some(w=>w.provider))recordGrowth('wallet_no_injected',session)
    if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),true,!config)}
    else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
-   if(wallets&&config&&!choices.some(w=>w.provider)){if(linking){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');body.append(p)}else if(matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))wallets.mountMobileWalletHelp(body,locale)}
-   if(!session){action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled);const p=document.createElement('p');p.className='muted';p.textContent=gt('Google 登录也可保存工作区和提醒。');body.append(p);action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})}
+   if(wallets&&config&&!choices.some(w=>w.provider)){if(linking){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');body.append(p)}else if(matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))wallets.mountMobileWalletHelp(body,locale,opening?buildWalletOpeningLink({...opening,base:location.origin+'/'}):null)}
+   if(!session){action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled);const p=document.createElement('p');p.className='muted';p.textContent=opening?t('Google 登录后仍需关联交易钱包。'):gt('Google 登录也可保存工作区和提醒。');body.append(p);action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})}
   }
   if(session){
    if(session.address)referral.render(body)
