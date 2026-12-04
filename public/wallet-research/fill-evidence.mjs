@@ -26,3 +26,17 @@ export async function loadProfileFillEvidence(address,coin,time,fetcher=fetch){
  }
  return []
 }
+
+export async function loadPositionFillEvidence(address,coins,fetcher=fetch){
+ for(const path of ['/wallet-research/live/profiles.json','/wallet-research/profiles.json']){
+  try{
+   const r=await fetcher(path,{cache:'no-cache',signal:AbortSignal.timeout(7000)});if(!r.ok)continue
+   const profile=await r.json(),section=profile.wallets?.[address]?.fills
+   if(!Array.isArray(section?.data?.recent))continue
+   const targets=new Map()
+   for(const f of section.data.recent)if(coins.includes(f.coin))targets.set(JSON.stringify([f.coin,f.time]),f)
+   return [...targets.values()].flatMap(f=>profileFillEvidence(profile,address,f.coin,f.time))
+  }catch{}
+ }
+ return []
+}

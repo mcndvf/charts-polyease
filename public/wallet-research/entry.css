@@ -7,3 +7,5 @@ body.mobile-workspace #mobile-workspace-nav #wallet-research-nav{min-height:44px
 
 .deeplink-bar[data-research=true] a{color:var(--ux-accent);text-decoration:none;font-weight:600;white-space:nowrap}
 @media(max-width:760px){body.mobile-workspace .deeplink-bar[data-research=true]{bottom:calc(65px + env(safe-area-inset-bottom));width:max-content;max-width:94vw;border-radius:8px;gap:5px;padding:6px 8px;font-size:11px}body.mobile-workspace .deeplink-bar[data-research=true] button{min-height:32px}body.mobile-workspace .deeplink-bar[data-research=true] .deeplink-position{max-width:100%;overflow-wrap:anywhere}}
+
+.research-fill-hint{flex:none;font-size:11px;color:var(--muted);padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

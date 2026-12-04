@@ -171,3 +171,10 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research #share-image svg{fill:currentColor;stroke:none;width:16px;height:16px}
 .wallet-research #chart-share-dialog .chart-share-options[hidden]{display:none}
 @media(max-width:760px){.wallet-research #chart-share-dialog .share-actions a,.wallet-research #chart-share-dialog .share-actions button{min-height:44px}}
+
+.wallet-research .wr-sort-header{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:inherit;font:inherit;font-weight:600;padding:4px 0;cursor:pointer;white-space:nowrap}
+.wallet-research .wr-sort-arrow{font-size:12px;color:var(--muted);min-width:10px;text-align:center}
+.wallet-research th[aria-sort="ascending"] .wr-sort-header,.wallet-research th[aria-sort="descending"] .wr-sort-header,.wallet-research .wr-sort-header:hover{color:var(--blue)}
+.wallet-research th[aria-sort="ascending"] .wr-sort-arrow,.wallet-research th[aria-sort="descending"] .wr-sort-arrow{color:var(--blue)}
+.wallet-research .wr-sort-header:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.wallet-research #wr-sort-direction{min-width:36px;font-weight:700;color:var(--blue)}

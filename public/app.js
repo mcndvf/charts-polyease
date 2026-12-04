@@ -1,4 +1,5 @@
-import {loadProfileFillEvidence,withProfileFillEvidence} from './wallet-research/fill-evidence.mjs'
+import {readPositionResearch,applyPositionResearch} from './wallet-research/position-layout.mjs'
+import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence} from './wallet-research/fill-evidence.mjs'
 import {createChartShareDialog} from './chart-share-dialog.mjs'
 import {walletRankingLabel} from './wallet-research/labels.mjs'
 import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,referencePeriodStart,REFERENCE_MONTH} from './financial-symbols.mjs'
@@ -152,7 +153,9 @@ try {
   }
 } catch {}
 const confirmUI=(message,opts={})=>askModal(message,{title:uiText('确认'),confirm:uiText('确认'),cancel:uiText('取消'),close:uiText('关闭弹窗'),...opts})
-const launchPreset=readPublicPreset(location.search)
+const positionResearch=readPositionResearch(location.search)
+if(positionResearch)applyPositionResearch(state,positionResearch,defaultPane)
+const launchPreset=positionResearch?null:readPublicPreset(location.search)
 if(launchPreset){
  // Existing saved workspaces retain their drawings/indicators; ask before changing visible panes.
  let accepted=!saved
@@ -184,10 +187,11 @@ let focusedPane=null
 let layoutViewMode='fit'
 let mobileView='auto',mobileRestoreScroll=0
 try{const saved=localStorage.getItem('charts.mobile.layout.view');if(mobileViews.includes(saved))mobileView=saved}catch{}
+if(positionResearch)mobileView='scroll'
 const mobileWorkspace=()=>document.body.classList.contains('mobile-workspace')
 const mobileLandscape=()=>mobileWorkspace()&&innerWidth>innerHeight
 let landscapeExpanded=false
-const saveMobileView=value=>{mobileView=mobileViews.includes(value)?value:'auto';try{localStorage.setItem('charts.mobile.layout.view',mobileView)}catch{}}
+const saveMobileView=value=>{mobileView=mobileViews.includes(value)?value:'auto';if(positionResearch)return;try{localStorage.setItem('charts.mobile.layout.view',mobileView)}catch{}}
 let watchCollapsed=false
 try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
@@ -732,7 +736,24 @@ function paintWalletMarkers(m){
  layer.dataset.shareCoin=p.coin
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
  const fills=walletFillFeed.fills(p.coin),evidence=previewAddr?researchFillEvidence.filter(f=>f.account===previewAddr&&f.coin===p.coin):[]
- const groups=groupWalletFills(rows,m.interval,p.coin,withProfileFillEvidence(fills,evidence),range)
+ const observedFills=withProfileFillEvidence(fills,evidence)
+ let groups=groupWalletFills(rows,m.interval,p.coin,observedFills,range)
+ if(positionResearch&&previewAddr===positionResearch.address){
+  // The first time actual fills for this pane arrive, show their most recent
+  // loaded candle if the default viewport would otherwise hide every marker.
+  if(!m.researchFillAligned&&observedFills.length){
+   const loaded=groupWalletFills(rows,m.interval,p.coin,observedFills)
+   if(loaded.length){
+    m.researchFillAligned=true
+    if(!groups.length){ch.scrollToDataIndex(loaded.at(-1).index);groups=groupWalletFills(rows,m.interval,p.coin,observedFills,ch.getVisibleRange())}
+   }
+  }
+  let hint=m.researchFillHint
+  if(!hint){hint=document.createElement('div');hint.className='research-fill-hint';m.marketStats.after(hint);m.researchFillHint=hint}
+  const fs=walletFillFeed.status(),pending=!fs.ready||fs.discoveryPending
+  setText(hint,uiText('钱包成交')+' · '+(observedFills.length?observedFills.length+' · '+(groups.length?groups.reduce((n,g)=>n+g.fills.length,0)+' '+uiText('笔实际成交'):uiText('当前图表范围内暂无成交')):pending?uiText('正在读取成交历史…'):uiText('已加载历史中暂无成交'))+(fs.partial?' · '+uiText('历史受接口上限限制'):''))
+  hint.title=hint.textContent
+ }
  const old=new Map([...layer.children].map(b=>[b.dataset.key,b])),next=[]
  const colors=effectiveColors(p.chart,palette(p.chart))
  for(const g of groups){
@@ -758,11 +779,13 @@ function paintWalletMarkers(m){
 addEventListener('storage',e=>{if(e.key===migrationMarkerKey&&e.newValue!==appliedMigrationMarker)location.reload()})
 function markExplicitWorkspace(){try{localStorage.setItem(explicitWorkspaceKey,'1')}catch{}}
 function saveExplicitWorkspace(message=uiText('工作区已保存在此浏览器')){
+ if(positionResearch){notice(uiText('只读预览'));return}
  markExplicitWorkspace();notice(message)
  const owner=personalConnection?.identity
  if(owner?.binding)void saveAccountWorkspace(owner)
 }
 function persist() {
+  if(positionResearch)return true
   try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));if(walletLayoutOwner)writeWalletLayout(localStorage,walletLayoutOwner,state);return true } catch {
     notice(uiText('无法保存到此浏览器'), true);return false
   }
@@ -1614,7 +1637,7 @@ function selectPane(i,{gridReady=false}={}) {
   workspaceUX?.update()
   if(!gridReady&&layoutViewMode==='tabs'&&focusedPane===null)applyGrid()
   else if(mobileWorkspace())updateMobileNavigation()
-  describe(i);quickTrade?.refresh()
+  describe(i);quickTrade?.refresh();if(positionResearch&&$('deeplink-bar'))deepLinkBarUpdate()
 }
 
 function addIndicator(mounted, setting,slot) {
@@ -3272,6 +3295,7 @@ function applyMigrationWorkspace(owner,result){
  $('tab-chart').click();render();applyVisualTheme();watchRender()
 }
 async function restoreMigratedWorkspace(owner,cloud){
+ if(positionResearch)return
  if(!owner?.binding||migrationApplying)return
  if(migrationRestoreJob?.binding===owner.binding)return migrationRestoreJob.job
  const job=(async()=>{
@@ -3297,6 +3321,7 @@ async function restoreMigratedWorkspace(owner,cloud){
  return job
 }
 function activateWalletLayout(owner){
+ if(positionResearch)return
  const address=walletLayoutKey(owner?.address)?owner.address.toLowerCase():null
  if(address===walletLayoutOwner)return
  if(!address){walletLayoutOwner=null;return}
@@ -3328,6 +3353,7 @@ async function accountWorkspaceAPI(owner,method='GET',body){
  const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error??'request_failed'),{status:r.status,currentRevision:d.currentRevision});return d
 }
 async function saveAccountWorkspace(owner,snapshot=null){
+ if(positionResearch)return
  if(!currentWorkspaceOwner(owner))return
  if(owner.address&&walletLayoutOwner!==owner.address.toLowerCase()){
   notice(uiText('工作区已保存在此浏览器')+' · '+uiText('未同步'),true);return
@@ -3383,6 +3409,7 @@ function applyCloudWorkspace(owner,cloud){
  notice(uiText('您的工作区已恢复'))
 }
 async function restoreAccountWorkspace(owner){
+ if(positionResearch)return
  if(!currentWorkspaceOwner(owner)||migrationApplying||cloudWorkspaceChecked===owner.binding||cloudWorkspaceSaving===owner.binding)return
  cloudWorkspaceChecked=owner.binding
  const generation=++cloudWorkspaceGeneration
@@ -4654,7 +4681,7 @@ setInterval(async()=>{
 },15000)
 addEventListener('pagehide', flushDrawings)
 addEventListener('pageshow', event => {
- if(event.persisted&&localStorage.getItem(workspaceKey)!==JSON.stringify(state))location.reload()
+ if(!positionResearch&&event.persisted&&localStorage.getItem(workspaceKey)!==JSON.stringify(state))location.reload()
 })
 
 
@@ -4808,7 +4835,7 @@ function mountDeepLinkBar(link){
  const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label',uiText('关闭弹窗'));close.onclick=()=>{bar.remove();deepLinkState=null}
  const wallet=new URLSearchParams(location.search).get('research_wallet')
  if(/^0x[0-9a-f]{40}$/i.test(wallet??'')){
-  bar.dataset.research='true';label.textContent=uiText('只读预览')+' · '+wallet.slice(0,6)+'…'+wallet.slice(-4)+(link.t?' · '+utc(link.t):'')
+  bar.dataset.research='true';label.textContent=uiText('只读预览')+' · '+wallet.slice(0,6)+'…'+wallet.slice(-4)+(positionResearch?' · '+positionResearch.coins.length+' '+uiText('图表'):link.t?' · '+utc(link.t):'')
   const back=document.createElement('a');back.href='/wallet-research/'+wallet.toLowerCase()+'/';back.textContent='‹ '+walletRankingLabel(siteLocale);bar.append(back)
  }
  bar.append(label,...(link.t?[mk('trigger',uiText(bar.dataset.research==='true'?'成交时间':'触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
@@ -4827,7 +4854,7 @@ async function applyDeepLink(link){
  if(link.ref||link.t)await deepLinkShow(link.view==='live'?'live':'trigger')
  try{const q=new URLSearchParams(location.search),wallet=q.get('research_wallet');if(!/^0x[0-9a-f]{40}$/i.test(wallet??''))history.replaceState(null,'',location.pathname)}catch{}
 }
-const pendingDeepLink=parseDeepLink(location.search)
+const pendingDeepLink=positionResearch?null:parseDeepLink(location.search)
 function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkInFlight||deepLinkState)return;deepLinkInFlight=true;void applyDeepLink(pendingDeepLink).catch(e=>notice(String(e.message),true))}
 if(pendingDeepLink)void ensureMarketConnection()
 // ---- account hub: overview / my trades / journal / on-chart execution ----
@@ -4935,7 +4962,11 @@ void openScannerMarket()
 const researchWallet=new URLSearchParams(location.search).get('research_wallet')
 if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
  const addr=researchWallet.toLowerCase();previewResearchWallet(addr)
- if(!pendingDeepLink?.coin&&!new URLSearchParams(location.hash.slice(1)).get('v3Market'))accountHub.open('trades')
+ if(positionResearch){
+  mountDeepLinkBar({coin:positionResearch.coins[0]});void ensureMarketConnection()
+  void loadPositionFillEvidence(addr,positionResearch.coins).then(fills=>{if(previewAddr!==addr)return;researchFillEvidence=fills;for(const m of charts)scheduleWalletMarkers(m)})
+ }
+ else if(!pendingDeepLink?.coin&&!new URLSearchParams(location.hash.slice(1)).get('v3Market'))accountHub.open('trades')
  if(pendingDeepLink?.coin&&pendingDeepLink.t&&pendingDeepLink.ref==='trade')void loadProfileFillEvidence(addr,pendingDeepLink.coin,pendingDeepLink.t).then(fills=>{
   if(previewAddr!==addr)return
   researchFillEvidence=fills

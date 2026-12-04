@@ -37,3 +37,12 @@ test('VPS profile refresh uses only the published wallet list and public state',
  assert.match(service,/--out \/var\/lib\/charts-wallet-research\/profiles.json/)
  assert.doesNotMatch(service,/candidate_pool|10\.0\.0\.|hyperliquid_bot/)
 })
+test('all numeric columns support ascending and descending, with missing values last',()=>{
+ const r=[{address:'a',equity:5,periods:{month:{pnl:20,roi:.1}}},{address:'b',equity:10,periods:{month:{pnl:-4,roi:.2}}},{address:'c',equity:null,periods:{}}]
+ const p={a:{portfolio:{data:{month:{volume:20,drawdown_usd:4}}}},b:{portfolio:{data:{month:{volume:10,drawdown_usd:1}}}}}
+ const d={a:{status:'available','30s':{return_pct:2},'5m':{return_pct:-1}},b:{status:'available','30s':{return_pct:-3},'5m':{return_pct:5}},c:{status:'no_new_positions'}}
+ for(const [m,desc] of [['pnl','ab'],['roi','ba'],['equity','ba'],['volume','ab'],['drawdown','ab'],['delay30','ab'],['delay5','ba']]){
+  assert.equal(rankWallets(r,p,'month',m,'desc',d).map(x=>x.address).join(''),desc+'c')
+  assert.equal(rankWallets(r,p,'month',m,'asc',d).map(x=>x.address).join(''),desc.split('').reverse().join('')+'c')
+ }
+})

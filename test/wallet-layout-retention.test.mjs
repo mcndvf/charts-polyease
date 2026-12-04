@@ -8,9 +8,9 @@ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
 const key='charts.workspace.explicit-save.v1', markerKey='charts.workspace.migration.v1',workspaceKey='charts-v1'
 const layout=n=>({layout:n,layoutGeometry:defaultGeometry(n),watch:['BTC'],panes:Array.from({length:n},()=>({coin:'BTC',period:'1h',indicators:[],drawingsByMarket:{}})),theme:'dark',syncSymbol:false,syncPeriod:false})
 const owner=address=>({address,binding:address+'-session'})
-function setup({state,prior=null,saved=false,cloud=layout(1),migration={id:'old',revision:1},revision=1}){
+function setup({state,prior=null,saved=false,positionResearch=null,cloud=layout(1),migration={id:'old',revision:1},revision=1}){
  const storage=new Map([[workspaceKey,JSON.stringify(state)]]);if(prior)storage.set(markerKey,JSON.stringify(prior));if(saved)storage.set(key,'1')
- const ctx={walletLayoutOwner:null,readWalletLayout,writeWalletLayout,state:structuredClone(state),appliedMigrationMarker:storage.get(markerKey)??null,migrationApplying:false,migrationRestoreJob:null,explicitWorkspaceKey:key,migrationMarkerKey:markerKey,workspaceKey,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},personalConnection:{identity:null},migrationIdentity:o=>o.address??o.username,migrationAPI:async()=>({migration,workspace:cloud,revision}),applyMigrationWorkspace:(o,result)=>{ctx.state=structuredClone(result.workspace);ctx.appliedMigrationMarker=JSON.stringify({owner:o.address,id:result.id,revision:result.revision});storage.set(markerKey,ctx.appliedMigrationMarker);storage.set(workspaceKey,JSON.stringify(ctx.state))},$:()=>({open:false}),ensureMarketConnection:()=>{},migrationUsage:()=>{},notice:()=>{},uiText:s=>s,location:{reload:()=>assert.fail('unexpected reload')},flushDrawings:()=>{}}
+ const ctx={positionResearch,walletLayoutOwner:null,readWalletLayout,writeWalletLayout,state:structuredClone(state),appliedMigrationMarker:storage.get(markerKey)??null,migrationApplying:false,migrationRestoreJob:null,explicitWorkspaceKey:key,migrationMarkerKey:markerKey,workspaceKey,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},personalConnection:{identity:null},migrationIdentity:o=>o.address??o.username,migrationAPI:async()=>({migration,workspace:cloud,revision}),applyMigrationWorkspace:(o,result)=>{ctx.state=structuredClone(result.workspace);ctx.appliedMigrationMarker=JSON.stringify({owner:o.address,id:result.id,revision:result.revision});storage.set(markerKey,ctx.appliedMigrationMarker);storage.set(workspaceKey,JSON.stringify(ctx.state))},$:()=>({open:false}),ensureMarketConnection:()=>{},migrationUsage:()=>{},notice:()=>{},uiText:s=>s,location:{reload:()=>assert.fail('unexpected reload')},flushDrawings:()=>{}}
  const saveButton={};ctx.$=id=>id==='save'?saveButton:{open:false};vm.createContext(ctx)
  vm.runInContext(source.slice(source.indexOf('function markExplicitWorkspace()'),source.indexOf('function notice('))+'\n'+source.slice(source.indexOf("$('save').onclick ="),source.indexOf('function namedDialog('))+'\n'+source.slice(source.indexOf('function migrationMarker('),source.indexOf('function applyMigrationWorkspace('))+'\n'+source.slice(source.indexOf('async function restoreMigratedWorkspace('),source.indexOf('async function migrationIdentityChanged(')),ctx)
  return {ctx,storage,save:()=>saveButton.onclick(),restore:async address=>{ctx.personalConnection.identity=owner(address);await ctx.restoreMigratedWorkspace(ctx.personalConnection.identity)}}
@@ -37,4 +37,11 @@ test('persist records only the active verified wallet, not the disconnected or p
  const a=setup({state:layout(5)});a.ctx.walletLayoutOwner=A;a.save();assert.equal(readWalletLayout(a.ctx.localStorage,A).layout,5)
  a.ctx.walletLayoutOwner=null;a.ctx.state=layout(2);a.save();assert.equal(readWalletLayout(a.ctx.localStorage,A).layout,5);assert.equal(readWalletLayout(a.ctx.localStorage,B),null)
  a.ctx.walletLayoutOwner=B;a.save();assert.equal(readWalletLayout(a.ctx.localStorage,B).layout,2);assert.equal(readWalletLayout(a.ctx.localStorage,A).layout,5)
+})
+
+test('temporary wallet research cannot overwrite saved workspace or trigger account migration',async()=>{
+ const a=setup({state:layout(2),positionResearch:{coins:['BTC','ETH']},cloud:layout(4)})
+ const prior=a.storage.get(workspaceKey);a.ctx.state=layout(16);a.save()
+ assert.equal(a.storage.get(workspaceKey),prior);assert.equal(a.storage.get(key),undefined)
+ await a.restore(A);assert.equal(a.ctx.state.layout,16);assert.equal(a.storage.get(workspaceKey),prior)
 })
