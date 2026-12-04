@@ -196,3 +196,35 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-follow-state[hidden]{display:none}
 .wallet-research #wr-follow-state{margin-bottom:8px}
 @media(max-width:760px){.wallet-research #wr-study-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-research #wr-delay-windows{grid-template-columns:1fr}.wallet-research .wr-delay-compare-cell{min-width:126px}}
+
+/* Ranking typography follows the 14px CHATS research-page body scale.
+   Explicit small sizing avoids the browser's nested <small> shrinkage. */
+.wallet-research:has(#wr-rows){font-size:14px}
+.wallet-research:has(#wr-rows) .wr-heading p{font-size:15px}
+.wallet-research:has(#wr-rows) .wr-eyebrow,
+.wallet-research:has(#wr-rows) .wr-source,
+.wallet-research:has(#wr-rows) .wr-top-rank,
+.wallet-research:has(#wr-rows) .wr-address-short,
+.wallet-research:has(#wr-rows) .wr-top-card small,
+.wallet-research:has(#wr-rows) .wr-market-line,
+.wallet-research:has(#wr-rows) .wr-sort-arrow,
+.wallet-research:has(#wr-rows) >footer,
+.wallet-research:has(#wr-rows) .wr-mobile-nav a{font-size:13px;line-height:1.45}
+.wallet-research:has(#wr-rows) .wr-top-sub{font-size:14px;line-height:1.45}
+.wallet-research:has(#wr-rows) .wr-top-sub span{font-size:16px;font-weight:600}
+.wallet-research:has(#wr-rows) .wr-top-cta,
+.wallet-research:has(#wr-rows) .wr-toolbar button,
+.wallet-research:has(#wr-rows) .wr-toolbar input,
+.wallet-research:has(#wr-rows) .wr-toolbar select,
+.wallet-research:has(#wr-rows) #wr-rows td,
+.wallet-research:has(#wr-rows) thead th{font-size:14px;line-height:1.4}
+.wallet-research:has(#wr-rows) .wr-delay-compare-cell small,
+.wallet-research:has(#wr-rows) .wr-compare-compact small{font-size:13px;line-height:1.4}
+.wallet-research:has(#wr-rows) .wr-compare-compact{font-size:14px;line-height:1.4;min-width:154px}
+.wallet-research:has(#wr-rows) .wr-compare-compact strong{font-size:14px;font-weight:600}
+.wallet-research:has(#wr-rows) #wr-rows [data-wr-field="month.pnl"],
+.wallet-research:has(#wr-rows) #wr-rows [data-wr-field="month.roi"]{font-weight:600}
+@media(max-width:760px){
+ .wallet-research:has(#wr-rows) .wr-top{grid-template-columns:repeat(3,minmax(280px,1fr))}
+ .wallet-research:has(#wr-rows) .wr-toolbar input{min-width:0;font-size:16px}
+}
