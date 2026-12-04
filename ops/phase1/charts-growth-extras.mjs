@@ -1,0 +1,21 @@
+// Private aggregate only; returns no identifiers. Browser-day outcomes are observations, not order totals.
+const pct=(n,d)=>d?Math.round(n/d*10000)/100:null;
+export function growthExtras({visitors,cohort,first,eligible,attrs,growth,inWindow,testBrowsers,excluded}){
+ // Explicit, allowlisted entry codes; source-less and untagged visits stay unknown.
+ const entryKey=r=>/^Q(?:0[1-9]|1[0-6])$/.test(r?.entry??'')?r.entry:'unknown';
+ const entries=new Map();
+ const entryRow=k=>{if(!entries.has(k))entries.set(k,{key:k,visitors:0,firstVisitors:0,registrations:0,registrationVisitors:new Set()});return entries.get(k)};
+ for(const v of visitors)entryRow(entryKey(first.get(v))).visitors++;
+ for(const v of cohort)entryRow(entryKey(first.get(v))).firstVisitors++;
+ for(const a of eligible.values())if(inWindow(a.created_at)){
+  const r=entryRow(entryKey(attrs.get(a.id)));r.registrations++;
+  const v=attrs.get(a.id)?.visitor;if(v&&cohort.has(v))r.registrationVisitors.add(v)
+ }
+ const questionEntries=[...entries.values()].map(({registrationVisitors,...r})=>({...r,registrationPct:pct(registrationVisitors.size,r.firstVisitors)})).sort((a,b)=>a.key.localeCompare(b.key));
+ // Existing telemetry is deduplicated per browser/day, not per order. Both flags may occur on one day.
+ const selected=growth.filter(r=>inWindow(r.first_at)&&!testBrowsers.has(r.visitor)&&!excluded.has(r.account_id));
+ const pairs=e=>new Set(selected.filter(r=>r.event===e).map(r=>r.visitor+'|'+new Date(r.first_at).toISOString().slice(0,10)));
+ const attached=pairs('builder_fill_attached'),missing=pairs('builder_fill_missing'),observed=new Set([...attached,...missing]);
+ const builderLeakage={observedFillBrowserDays:observed.size,attachedBrowserDays:attached.size,missingBrowserDays:missing.size,missingSharePct:pct(missing.size,observed.size),approvedBrowserDays:pairs('builder_approved').size,skippedBrowserDays:pairs('builder_skipped').size,rejectedBrowserDays:pairs('builder_rejected').size,deniedBrowserDays:pairs('builder_approval_denied').size,unavailableBrowserDays:pairs('builder_unavailable').size,definition:'Browser-day observations of immediate filled order responses only; not exact orders or revenue; resting orders and future fills excluded.'};
+ return {questionEntries,builderLeakage};
+}

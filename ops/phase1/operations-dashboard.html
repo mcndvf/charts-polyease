@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>PolyEase · 营运管理中心</title>
+<link rel="stylesheet" href="/operations-dashboard.css">
+<script src="/operations-ui.js" defer></script>
+<script src="/verified-wallets-ui.js" defer></script>
+</head>
+<body>
+<div class="layout">
+<header class="header">
+  <div><div class="eyebrow">POLYEASE / OPERATIONS V1</div><h1>营运管理中心</h1><p class="muted">正式站业务数据 · 私有 SSH 访问 · 只读</p></div>
+  <div class="topstatus"><span class="pill" id="connection">正在读取</span><span class="muted small" id="timestamp"></span></div>
+</header>
+<main>
+<div class="toolbar" role="group" aria-label="统计时间">
+  <span class="muted">统计范围</span>
+  <button type="button" data-days="1">24 小时</button>
+  <button type="button" data-days="7" class="selected">7 天</button>
+  <button type="button" data-days="30">30 天</button>
+  <button type="button" id="reload" class="right">刷新</button>
+  <a id="json" href="/api/report?days=7" download="polyease-ops-report.json">导出 JSON</a>
+  <a id="ai" href="/api/ai-review?days=7" download="polyease-ai-review.json">AI 审核数据</a>
+</div>
+<div id="error" class="error" role="alert" hidden></div>
+<div class="notice" id="error-baseline">正在读取错误统计基线</div>
+<div class="notice">白名单中的交易钱包统一定义为 TEST_WALLET，正式增长、成交与收入统计排除测试活动。已确认成交仅计入 VPS 订单 ID 与 Polymarket 官方归因记录精确匹配的 Taker；Builder 费额不等于到账收入。</div>
+<section aria-labelledby="summary">
+  <div class="sectiontop"><h2 id="summary">经营概览</h2><span class="muted small">累计指标与所选时间窗口分别注明</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">可核验 Taker 成交钱包 · 窗口内</div><div class="value" data-value="trading.transactingWallets">—</div><div class="hint">VPS 订单 ID 与官方归因记录精确匹配，排除测试钱包</div></div>
+    <div class="stat"><div class="label">订单执行尝试钱包 · 窗口内</div><div class="value" data-value="trading.attemptingWallets">—</div><div class="hint">交易采用代理指标，非真实成交钱包</div></div>
+    <div class="stat"><div class="label">已验证持有者钱包 · 累计</div><div class="value" data-value="users.verifiedOwnerWallets">—</div><div class="hint">可继续使用已有钱包的账户规模</div></div>
+    <div class="stat"><div class="label">官方报告应计 Builder 费 · 窗口内</div><div class="value" data-value="revenue.builderReportedAccruedFeeUsd" data-money="true" data-money-precise="true">—</div><div class="hint">仅已核验订单的源记录费用，非到账</div></div>
+  </div>
+</section>
+<section class="panel" aria-labelledby="seo-growth">
+  <div class="sectiontop"><h2 id="seo-growth">PolyEase · SEO 与 AI Agent 访问证据</h2></div>
+  <p class="footnote">Google 按太平洋日历日（可能补录）；源站统计为请求，非人数；机器人身份和同源浏览器标识只是声明，未知请求不视为 Agent。Cloudflare 边缘与 GA4 未导入时显示未接入。</p>
+  <div class="table-wrap"><table><thead><tr><th>来源/指标</th><th>当前窗口</th><th>上一等长窗口</th><th>数据状态</th></tr></thead><tbody id="seo-growth-rows"></tbody></table></div>
+</section>
+<section class="panel" aria-labelledby="ai-growth">
+  <div class="sectiontop"><h2 id="ai-growth">PolyEase · AI 搜索来源与交易归因</h2><span id="ai-growth-window" class="muted small">正在读取</span></div>
+  <p class="footnote">按首次来源归因；外部到站为浏览器日去重，非独立访客。钱包与成交排除已分类测试；费用为精确匹配正式站成交的应计 Builder 费，非实际到账。无来源信息不推断为 AI。</p>
+  <div class="table-wrap"><table><thead><tr><th>AI 来源</th><th>外部到站（浏览器日）</th><th>连接尝试（浏览器日）</th><th>首次登录用户</th><th>新增已核验钱包</th><th>已核验成交钱包</th><th>成交额</th><th>应计 Builder 费</th></tr></thead><tbody id="ai-growth-rows"></tbody></table></div>
+</section>
+<section class="panel" aria-labelledby="charts-growth">
+  <div class="sectiontop"><h2 id="charts-growth">Charts · 注册与交易转化</h2><span id="charts-growth-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">注册账户 · 累计</div><div class="value" data-charts="total.accounts">—</div><div class="hint">含未绑定钱包的注册用户；排除已识别测试账户</div></div>
+    <div class="stat"><div class="label">签名钱包 · 累计去重</div><div class="value" data-charts="total.wallets">—</div><div class="hint">仅 Charts 钱包签名身份</div></div>
+    <div class="stat"><div class="label">已归因 PolyEase 账户 · 累计</div><div class="value" data-charts="total.linkedAccounts">—</div><div class="hint">不同 Charts 注册账户的有效跨站凭证</div></div>
+    <div class="stat"><div class="label">首次导流队列 · 真实成交账户</div><div class="value" data-charts="window.confirmedTradingAccounts">—</div><div class="hint">实际官方确认成交，非挂单或跳转</div></div>
+  </div>
+  <div class="two-col"><div><h3>注册与来源</h3>
+    <div class="metric"><span>新增注册（窗口内已知日期）</span><strong data-charts="window.registrations">—</strong></div>
+    <div class="metric"><span>新增签名钱包 / Google 账户</span><strong><span data-charts="window.newWallets">—</span> / <span data-charts="window.newGoogle">—</span></strong></div>
+    <div class="metric"><span>原始注册账户（含已知测试）</span><strong data-charts="total.rawAccounts">—</strong></div>
+    <div class="metric"><span>Google 注册账户（累计）</span><strong data-charts="total.google">—</strong></div>
+    <div class="metric"><span>首次导流账户（累计）</span><strong data-charts="total.handoffAccounts">—</strong></div>
+    <div class="metric"><span>注册 → 首次导流 / 登录归因（累计）</span><strong><span data-charts="total.registrationToHandoffPct" data-percent="true">—</span> / <span data-charts="total.registrationToLoginPct" data-percent="true">—</span></strong></div>
+    <div class="metric"><span>窗口内点击交易账户（含回访）</span><strong data-charts="window.activeHandoffAccounts">—</strong></div>
+    <div class="metric"><span>PolyEase Charts 首触归因（窗口内）</span><strong data-charts="window.sourceFirstTouchUsers">—</strong></div>
+    <div class="metric"><span>两站验证钱包交集（非引流证明）</span><strong data-charts="total.overlapWallets">—</strong></div>
+    <div class="metric"><span>注册日期未知 / 已排除测试账户</span><strong><span data-charts="total.unknownRegistrationDate">—</span> / <span data-charts="total.excludedKnownTests">—</span></strong></div>
+  </div><div><h3>首次导流队列 · 按所选时间</h3>
+    <div class="metric"><span>① 首次点击交易的 Charts 账户</span><strong data-charts="window.handoffAccounts">—</strong></div>
+    <div class="metric"><span>② 完成 PolyEase 登录归因的 Charts 账户</span><strong data-charts="window.linkedAccounts">—</strong></div>
+    <div class="metric"><span>新注册 / 已有 PolyEase 用户</span><strong><span data-charts="window.newPolyUsers">—</span> / <span data-charts="window.existingPolyUsers">—</span></strong></div>
+    <div class="metric"><span>③ 已验证交易钱包的 Charts 账户</span><strong data-charts="window.verifiedChartsAccounts">—</strong></div>
+    <div class="metric"><span>已验证交易钱包（其中归因后新验证）</span><strong><span data-charts="window.verifiedTradingWallets">—</span> (<span data-charts="window.newVerifiedTradingWallets">—</span>)</strong></div>
+    <div class="metric"><span>④ 确认成交账户 / 钱包 / 笔数</span><strong><span data-charts="window.confirmedTradingAccounts">—</span> / <span data-charts="window.confirmedTradingWallets">—</span> / <span data-charts="window.confirmedFills">—</span></strong></div>
+    <div class="metric"><span>点击 → 登录 / 点击 → 成交</span><strong><span data-charts="window.handoffToLoginPct" data-percent="true">—</span> / <span data-charts="window.handoffToTradePct" data-percent="true">—</span></strong></div>
+    <div class="metric"><span>已核验成交额 / 官方应计 Builder 费</span><strong><span data-charts="window.notionalUsd" data-money="true">—</span> / <span data-charts="window.builderFeeUsd" data-money="true" data-money-precise="true">—</span></strong></div>
+  </div></div>
+  <h3>全部已归因账户 · 窗口内真实交易（含历史导流队列）</h3>
+  <div class="metric"><span>成交 Charts 账户 / 交易钱包 / 成交笔数</span><strong><span data-charts="window.allTrading.accounts">—</span> / <span data-charts="window.allTrading.wallets">—</span> / <span data-charts="window.allTrading.fills">—</span></strong></div>
+  <div class="metric"><span>真实成交额 / 官方应计 Builder 费</span><strong><span data-charts="window.allTrading.notionalUsd" data-money="true">—</span> / <span data-charts="window.allTrading.builderFeeUsd" data-money="true" data-money-precise="true">—</span></strong></div>
+  <h3>每日增长（UTC）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>新增注册</th><th>首次导流</th><th>首次登录归因</th></tr></thead><tbody id="charts-growth-daily"></tbody></table></div>
+  <p class="footnote">来源归因以签名跨站凭证为准，适用于 Google 与钱包登录；队列按首次导流日期，后续登录和成交累计至查询时。已确认成交仅统计归因后新建订单与官方 Taker 哈希精确匹配。旧账户注册时间不可回填；未标记的测试账户无法识别。来源首触及钱包交集不并入凭证转化率。</p>
+</section>
+<section class="panel" aria-labelledby="charts-acquisition">
+  <div class="sectiontop"><h2 id="charts-acquisition">Charts · AI、搜索来源与交易转化</h2><span id="acquisition-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">Google 搜索曝光</div><div class="value" data-acq="google.impressions">—</div><div class="hint">Search Console · 搜索结果曝光</div></div>
+    <div class="stat"><div class="label">Google 搜索点击</div><div class="value" data-acq="google.clicks">—</div><div class="hint">与独立浏览器访问分开统计</div></div>
+    <div class="stat"><div class="label">Google CTR / 平均排名</div><div class="value"><span data-acq="google.ctrPct" data-percent="true">—</span> / <span data-acq="google.position">—</span></div></div>
+    <div class="stat"><div class="label">已采集来源的访问浏览器</div><div class="value" data-acq="activeVisitors">—</div><div class="hint">按浏览器去重；旧记录不回填</div></div>
+  </div>
+  <p class="footnote" id="acquisition-google-status">Google 数据等待读取</p><h3>官方免费 AI 可见性数据</h3><div class="table-wrap"><table><thead><tr><th>官方来源</th><th>统计窗口</th><th>曝光</th><th>引用</th><th>引用页面</th><th>爬虫请求</th><th>引荐请求</th><th>数据状态</th></tr></thead><tbody id="acquisition-ai-visibility"></tbody></table></div><p class="footnote">仅导入官方页面或导出文件中的 CHATS 域名汇总数据，不使用外部账号凭证。曝光、引用和爬虫请求不是独立访客。未导入显示暂无数据。</p>
+  <h3>独立 AI 推荐实测 · 固定问题</h3><div class="table-wrap"><table><thead><tr><th>轮次 / 版本</th><th>平台</th><th>有效 / 计划</th><th>确认联网</th><th>未获答案 / 未执行</th><th>推荐率</th><th>明确前三率</th><th>正面评价率</th><th>官网引用率</th><th>事实准确率</th></tr></thead><tbody id="acquisition-recommendations"></tbody></table></div><p class="footnote">固定 16 个非品牌问题 × 6 平台，每轮独立于上方流量时间窗。无回答、阻塞、未执行不计为未推荐；前三仅统计回答中明确排序的推荐；评价、引用、事实准确率仅采用已核验分母。基线与复测样本覆盖不同不能直接推断增长。测试访问不是自然流量。</p>
+  <div class="metric"><span>新增首次访问浏览器 / 已归因新增注册 / 来源未知新增注册</span><strong><span data-acq="newFirstVisitors">—</span> / <span data-acq="attributedRegistrations">—</span> / <span data-acq="unknownRegistrations">—</span></strong></div>
+  <h3>首次来源及转化</h3>
+  <div class="table-wrap"><table><thead><tr><th>来源</th><th>访问浏览器</th><th>首次访问</th><th>钱包连接浏览器</th><th>新增注册账户</th><th>新增注册中签名钱包</th><th>首访注册率</th><th>首次导流</th><th>PolyEase 登录归因</th><th>官方确认成交账户 / 笔数</th><th>成交额 USDC</th><th>应计 Builder 费 USD</th></tr></thead><tbody id="acquisition-sources"></tbody></table></div>
+  <h3>首次入口页面及转化</h3>
+  <div class="table-wrap"><table><thead><tr><th>入口页面</th><th>访问浏览器</th><th>首次访问</th><th>钱包连接浏览器</th><th>新增注册账户</th><th>新增注册中签名钱包</th><th>首访注册率</th><th>首次导流</th><th>PolyEase 登录归因</th><th>官方确认成交账户 / 笔数</th><th>成交额 USDC</th><th>应计 Builder 费 USD</th></tr></thead><tbody id="acquisition-landings"></tbody></table></div>
+  <h3>固定问题入口及转化</h3>
+  <div class="table-wrap"><table><thead><tr><th>入口编号</th><th>访问浏览器</th><th>首次访问</th><th>新增注册</th><th>首访注册率</th></tr></thead><tbody id="acquisition-questions"></tbody></table></div><p class="footnote">只记录明确携带 Q01–Q16 的入口；普通 AI 引荐不能推断原始问题，记为未知。</p>
+  <h3>Hyperliquid Builder Fee 流失观察</h3>
+  <div class="metric"><span>有即时成交回执的浏览器日 / 含 Builder / 至少一次未含 Builder</span><strong><span data-acq="builderLeakage.observedFillBrowserDays">—</span> / <span data-acq="builderLeakage.attachedBrowserDays">—</span> / <span data-acq="builderLeakage.missingBrowserDays">—</span></strong></div>
+  <div class="metric"><span>未含 Builder 成交浏览器日占比</span><strong data-acq="builderLeakage.missingSharePct" data-percent="true">—</strong></div>
+  <div class="metric"><span>授权成功 / 跳过 / 拒绝或回退 / 用户拒绝 / 查询不可用（浏览器日）</span><strong><span data-acq="builderLeakage.approvedBrowserDays">—</span> / <span data-acq="builderLeakage.skippedBrowserDays">—</span> / <span data-acq="builderLeakage.rejectedBrowserDays">—</span> / <span data-acq="builderLeakage.deniedBrowserDays">—</span> / <span data-acq="builderLeakage.unavailableBrowserDays">—</span></strong></div>
+  <p class="footnote">同一浏览器日可同时包含带费与不带费成交。只统计即时成交回执，未成交挂单及以后成交不计入。不是实际订单笔数、已收手续费或美元损失；无样本不表示没有流失。</p>
+  <h3>Google 搜索入口页面</h3><div class="table-wrap"><table><thead><tr><th>页面</th><th>曝光</th><th>点击</th><th>CTR</th><th>平均排名</th></tr></thead><tbody id="acquisition-pages"></tbody></table></div>
+  <h3>Google 搜索关键词</h3><div class="table-wrap"><table><thead><tr><th>关键词</th><th>曝光</th><th>点击</th><th>CTR</th><th>平均排名</th></tr></thead><tbody id="acquisition-queries"></tbody></table></div>
+  <p class="footnote">AI 来源按浏览器引荐域名或 UTM 分类，未带来源的访问仍记为直接/未知；自动爬虫请求不作为浏览器归因。来源为浏览器首次触达，Google 来源不等同于已核实的自然搜索。首访注册率仅使用同一首次访问队列的去重浏览器。注册、导流、登录与成交按各自发生时间统计；并非同一漏斗分母。真实成交沿用 PolyEase 已归因订单与官方确认成交，不含仅提交订单。已识别测试账户排除，未识别测试可能存在。</p>
+</section>
+<section class="panel" aria-labelledby="charts-wallet-growth">
+  <div class="sectiontop"><h2 id="charts-wallet-growth">Charts · 钱包激活与转化漏斗</h2><span id="wallet-growth-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">钱包身份覆盖率 · 累计</div><div class="value" data-wg="total.walletCoverage" data-percent="true">—</div><div class="hint">已验证钱包账户 / 不重复注册账户</div></div>
+    <div class="stat"><div class="label">新增注册时选钱包比例</div><div class="value" data-wg="registration.walletAtRegistrationShare" data-percent="true">—</div><div class="hint">建议经营目标 ≥50%</div></div>
+    <div class="stat"><div class="label">连接后签名成功率</div><div class="value" data-wg="funnel.all.signatureSuccessPct" data-percent="true">—</div><div class="hint">已连接且服务端验证签名 / 已连接浏览器；目标 ≥85%</div></div>
+    <div class="stat"><div class="label">钱包用户 7 天复访率</div><div class="value" data-wg="retention.pct" data-percent="true">—</div><div class="hint">完整观察期队列；建议目标 ≥30%</div></div>
+  </div>
+  <div class="two-col"><div>
+    <div class="metric"><span>累计账户 / 已验证钱包 / Google</span><strong><span data-wg="total.accounts">—</span> / <span data-wg="total.wallets">—</span> / <span data-wg="total.google">—</span></strong></div>
+    <div class="metric"><span>Google 已关联钱包（累计 / 窗口新增）</span><strong><span data-wg="total.googleLinked">—</span> / <span data-wg="registration.googleWalletLinks">—</span></strong></div>
+    <div class="metric"><span>窗口新增注册 / 新增钱包身份</span><strong><span data-wg="registration.registrations">—</span> / <span data-wg="registration.newWalletIdentities">—</span></strong></div>
+    <div class="metric"><span>7 日复访样本 / 返回</span><strong><span data-wg="retention.cohort">—</span> / <span data-wg="retention.returned">—</span></strong></div>
+  </div><div>
+    <div class="metric"><span>官方 CHATS 下级（累计 / 窗口新增）</span><strong><span data-wg="official.count">—</span> / <span data-wg="official.windowNewBindings">—</span></strong></div>
+    <div class="metric"><span>官方下级与已验证 Chats 钱包交集</span><strong data-wg="official.registeredWallets">—</strong></div>
+    <div class="metric"><span>已发生交易的官方下级（累计）</span><strong data-wg="official.active">—</strong></div>
+    <div class="metric"><span>候选用户官方已绑定比例（建议目标 ≥60%）</span><strong data-wg="funnel.all.confirmedCandidateBindingPct" data-percent="true">—</strong></div>
+  </div></div>
+  <h3>按设备观察（所选时间窗口）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>全部</th><th>手机</th><th>电脑</th></tr></thead><tbody id="wallet-growth-funnel"></tbody></table></div>
+  <p class="footnote">浏览器独立访客不是独立自然人；访问、曝光、连接等为第一方浏览器上报，签名通过由服务端记录。激活指已完成近期成交同步（包含真实无成交），候选资格是保守预筛而非官方保证；官方绑定和收入取独立官方数据，不能将交集当作站内引流证明。阶段采用窗口内各自去重而非同批严格漏斗；设备组不能直接相加。已识别测试钱包及相关浏览器排除；未知测试与未上报数据不回填。7 天复访按首个可观测钱包活动后的 UTC D+1 至 D+7，已满观察期队列。无可靠数据或分母为零显示不可核验。</p>
+</section>
+<section class="panel" aria-labelledby="charts-indicator-usage">
+  <div class="sectiontop"><h2 id="charts-indicator-usage">Charts · 指标使用分析</h2><span id="indicator-usage-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">指标使用浏览器</div><div class="value" data-iu="total.users">—</div><div class="hint">实际成功计算后去重</div></div>
+    <div class="stat"><div class="label">自定义 Pine 尝试 / 成功浏览器</div><div class="value"><span data-iu="custom.attemptUsers">—</span> / <span data-iu="custom.users">—</span></div><div class="hint">非内置示例；成功指至少一次执行成功</div></div>
+    <div class="stat"><div class="label">自定义 Pine 主动执行成功率</div><div class="value" data-iu="custom.successPct" data-percent="true">—</div><div class="hint">成功 / 已返回成功或失败，不含自动刷新</div></div>
+    <div class="stat"><div class="label">指标 7 日复用率</div><div class="value" data-iu="retention.pct" data-percent="true">—</div><div class="hint">已满观察期的浏览器×指标队列</div></div>
+  </div>
+  <h3>使用分类</h3><div class="table-wrap"><table><thead><tr><th>类型</th><th>尝试 / 成功浏览器</th><th>添加</th><th>提交脚本</th><th>保存</th><th>删除</th><th>主动成功 / 失败</th><th>自动观察成功 / 失败</th><th>手机 / 电脑</th><th>多日复用浏览器</th></tr></thead><tbody id="indicator-usage-types"></tbody></table></div>
+  <h3>TradingView 迁移（各阶段分别去重）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>独立浏览器</th><th>事件次数</th></tr></thead><tbody id="indicator-usage-migration"></tbody></table></div>
+  <h3>自定义 Pine 使用漏斗（阶段分别去重）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>独立浏览器</th></tr></thead><tbody id="indicator-usage-funnel"></tbody></table></div>
+  <div class="metric"><span>自定义 Pine 7 日复用 · 队列 / 返回 / 比例</span><strong><span data-iu="customRetention.cohort">—</span> / <span data-iu="customRetention.returned">—</span> / <span data-iu="customRetention.pct" data-percent="true">—</span></strong></div>
+  <div class="metric"><span>使用指标关联账户 / 已验证钱包 / 主动领取推荐 / 官方已绑定</span><strong><span data-iu="conversion.linkedAccounts">—</span> / <span data-iu="conversion.verifiedWalletAccounts">—</span> / <span data-iu="conversion.referralClaimAccounts">—</span> / <span data-iu="conversion.confirmedReferralAccounts">—</span></strong></div>
+  <h3>内置指标排行</h3><div class="table-wrap"><table><thead><tr><th>指标</th><th>使用浏览器</th><th>添加</th><th>保存</th><th>删除</th><th>计算成功 / 失败</th><th>使用天数</th><th>多日复用</th></tr></thead><tbody id="indicator-usage-rank"></tbody></table></div>
+  <h3>Pine 执行模式、版本与失败分类</h3><div class="table-wrap"><table><thead><tr><th>维度</th><th>分类</th><th>尝试 / 成功浏览器</th><th>主动成功 / 失败</th><th>自动观察成功 / 失败</th></tr></thead><tbody id="indicator-usage-details"></tbody></table></div>
+  <h3>Pine 执行失败原因追踪</h3><p id="indicator-usage-diagnostics-status">等待数据</p><div class="table-wrap"><table><thead><tr><th>最近接收 (UTC)</th><th>具体原因 / 错误分类</th><th>入口 / 阶段</th><th>执行模式 / 版本</th><th>触发方式</th><th>设备 / 语言</th><th>次数</th></tr></thead><tbody id="indicator-usage-diagnostics"></tbody></table></div>
+
+  <h3>用户界面语言分布（17 种支持语言）</h3>
+  <div class="metric"><span>所选窗口独立访问浏览器</span><strong data-iu="siteVisitors">—</strong></div>
+  <div class="table-wrap"><table><thead><tr><th>语言</th><th>访问浏览器</th><th>访问账户</th><th>手机 / 电脑</th><th>指标使用浏览器</th><th>自定义 Pine 尝试 / 成功浏览器</th><th>主动成功 / 失败</th><th>Pine 成功率</th></tr></thead><tbody id="indicator-usage-languages"></tbody></table></div>
+  <p class="footnote">语言采用网站实际选定的界面语言（含首次自动匹配），非 IP、国籍或母语。切换语言的访客可以出现在多个语言组中；各语言人数不可直接相加。</p>
+  <h3>每日使用（UTC）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>指标使用浏览器</th><th>自定义 Pine 使用浏览器</th></tr></thead><tbody id="indicator-usage-daily"></tbody></table></div>
+  <p class="footnote">自采集上线起统计 UTC 自然日，历史不回填。浏览器不是自然人；已标记测试及已知测试钱包浏览器排除。自动计算每页面、指标及结果类型去重，不等于逐 tick 次数。Pine 图表挂载指图表组件已成功接收结果，不等于物理屏幕像素验证。“尝试”指提交执行（含执行前已拦截的确定性失败），“成功”指至少一次计算成功；只尝试未成功的浏览器只计入前者。失败分类由前端按原因归类：拆分上线前的 runtime 包含版本、解析、模式等多种原因，不能与上线后直接比较。自定义按非示例代码识别，无法证明来源是 TradingView。匿名脚本标识按浏览器隔离，后台仅显示聚合；不采集源码、名称、参数或原始错误。钱包及推荐数据为关联交集而非因果归因。上报为尽力送达，数据不等于独立审计。</p>
+</section>
+<section class="panel" aria-labelledby="charts-telegram-usage">
+  <div class="sectiontop"><h2 id="charts-telegram-usage">Charts · Telegram 提醒使用分析</h2><span id="telegram-usage-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">已绑定账户（当前）</div><div class="value" data-tu="linkedAccounts">—</div></div>
+    <div class="stat"><div class="label">活跃监控账户 / 规则（当前）</div><div class="value"><span data-tu="activeAccounts">—</span> / <span data-tu="activeRules">—</span></div></div>
+    <div class="stat"><div class="label">真实提醒发送成功 / 接收账户</div><div class="value"><span data-tu="production.sent">—</span> / <span data-tu="production.recipients">—</span></div></div>
+    <div class="stat"><div class="label">多日收到提醒的账户</div><div class="value" data-tu="production.repeatRecipients">—</div><div class="hint">不代表已阅读或主动回访</div></div>
+  </div>
+  <div class="metric"><span>新增后台规则 / 创建账户</span><strong><span data-tu="createdRules">—</span> / <span data-tu="creatingAccounts">—</span></strong></div>
+  <div class="metric"><span>成功率 / 中位投递耗时（秒）</span><strong><span data-tu="production.sentPct" data-percent="true">—</span> / <span data-tu="production.medianLatencySeconds">—</span></strong></div>
+  <div class="metric"><span>真实提醒入队 / 失败 / 未知 / 待处理 / 取消 / 过期</span><strong><span data-tu="production.queued">—</span> / <span data-tu="production.failed">—</span> / <span data-tu="production.unknown">—</span> / <span data-tu="production.pending">—</span> / <span data-tu="production.canceled">—</span> / <span data-tu="production.expired">—</span></strong></div>
+  <div class="metric"><span>测试消息与测试钱包（独立统计）入队 / 成功 / 失败 / 未知</span><strong><span data-tu="tests.queued">—</span> / <span data-tu="tests.sent">—</span> / <span data-tu="tests.failed">—</span> / <span data-tu="tests.unknown">—</span></strong></div>
+  <h3>提醒类型与发送语言</h3><div class="table-wrap"><table><thead><tr><th>维度</th><th>分类</th><th>入队</th><th>成功</th><th>失败 / 未知</th><th>成功接收账户</th><th>多日接收账户</th></tr></thead><tbody id="telegram-usage-breakdown"></tbody></table></div>
+  <h3>每日发送（新基线启用时按结果更新 UTC 日，否则按入队日）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>入队</th><th>成功</th><th>失败 / 未知</th><th>成功接收账户</th></tr></thead><tbody id="telegram-usage-daily"></tbody></table></div>
+  <p class="footnote">按所选 UTC 自然日入队的独立 Telegram 任务统计最终状态；SENT 为 Telegram 发送确认，不表示已阅读。成功率为 SENT / (SENT + FAILED + UNKNOWN)，待处理、取消和过期单列。账户按账户 ID 去重，测试钱包和设置页测试消息不计入真实使用；历史发送语言未记录时标为未知，不按现有偏好回填。当前绑定和规则为快照。多日接收仅反映提醒覆盖与持续触发，不证明用户依赖。旧版转交通道 ACCEPTED 不代表 Telegram 已送达，不计入此处。</p>
+</section>
+<section class="panel" aria-labelledby="charts-hl-referral">
+  <div class="sectiontop"><h2 id="charts-hl-referral">Charts · Hyperliquid 营运收入</h2><span id="hl-referral-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">Builder 构建者收益 · USDC</div><div class="value" id="hl-referral-builder">—</div><div class="hint">官方 Builder 钱包累计奖励，含测试成交</div></div>
+    <div class="stat"><div class="label">推荐佣金 · USDC</div><div class="value" id="hl-referral-commission">—</div><div class="hint">CHATS 推荐码累计佣金</div></div>
+    <div class="stat"><div class="label">两项累计收益合计 · USDC</div><div class="value" id="hl-referral-combined">—</div><div class="hint">Builder + 推荐佣金，名单完整才计算</div></div>
+  </div>
+  <div class="metric"><span>Builder 与推荐奖励收款钱包</span><strong id="hl-referral-owner">—</strong></div>
+  <div class="metric"><span>钱包已领取奖励（USDC，两类共享）</span><strong id="hl-referral-claimed">—</strong></div>
+  <div class="metric"><span>钱包待领取奖励（USDC，两类共享）</span><strong id="hl-referral-unclaimed">—</strong></div>
+  <h3>推荐收入明细</h3>
+  <div class="metric"><span>当前邀请码</span><strong>CHATS</strong></div>
+  <div class="metric"><span>官方邀请链接</span><strong><a href="https://app.hyperliquid.xyz/join/CHATS" target="_blank" rel="noopener noreferrer">https://app.hyperliquid.xyz/join/CHATS</a></strong></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">已邀请下级 · 累计</div><div class="value" id="hl-referral-count">—</div><div class="hint">官方推荐码绑定数量</div></div>
+    <div class="stat"><div class="label">已有交易的下级 · 累计</div><div class="value" id="hl-referral-active">—</div><div class="hint">官方返回名单内</div></div>
+    <div class="stat"><div class="label">下级累计交易量 · USDC</div><div class="value" id="hl-referral-volume">—</div><div class="hint">官方下级交易量，不是推荐人交易量</div></div>
+  </div>
+  <h3>已邀请的下级钱包</h3><div class="table-wrap"><table><thead><tr><th>钱包地址</th><th>绑定时间（UTC）</th><th>交易量（USDC）</th><th>下级计奖手续费（USDC）</th><th>推荐佣金（USDC）</th><th>其他计价资产</th></tr></thead><tbody id="hl-referral-rows"></tbody></table></div>
+  <h3>其他计价资产 · 累计（按官方资产 ID 分列）</h3><div class="table-wrap"><table><thead><tr><th>资产 ID</th><th>交易量（该资产）</th><th>推荐佣金（该资产）</th></tr></thead><tbody id="hl-referral-tokens"></tbody></table></div>
+  <p class="footnote">来源：Hyperliquid 官方 referral API；Builder 为当前配置收款钱包的官方 builderRewards，非仅正式用户收入；推荐佣金按 CHATS 推荐码统计。两项均为累计值，独立于页面 24 小时 / 7 天 / 30 天筛选。包含该码全部官方下级（不等同于 Chats 注册或仅站内引流）。钱包已领取及待领取为官方钱包级奖励，不代表独立的 Builder 到账金额，不再计入两项收益合计。非 USDC 资产不跨币种相加；官方名单不完整时显示已列部分下限，无法核验不视为零。</p>
+</section>
+<div class="two-col">
+<section class="panel" aria-labelledby="acquisition">
+  <h2 id="acquisition">钱包采用与回访</h2>
+  <div class="metric"><span>新增用户（窗口内）</span><strong data-value="users.new">—</strong></div>
+  <div class="metric"><span>新验证的交易账户（窗口内）</span><strong data-value="users.newlyVerifiedOwnerAccounts">—</strong></div>
+  <div class="metric"><span>已验证持有者用户（累计）</span><strong data-value="users.verifiedOwnerUsers">—</strong></div>
+  <div class="metric"><span>会话活跃用户（窗口内，仅代理）</span><strong data-value="users.observedSessionUsers">—</strong></div>
+  <div class="metric"><span>重复提交订单尝试的钱包比例（代理）</span><strong data-value="trading.repeatAttemptRatePct" data-percent="true">—</strong></div>
+  <p class="footnote">会话记录不等于页面 DAU；重复下单尝试不代表实际成交留存，更不能证明用户已经完全迁移。</p>
+</section>
+<section class="panel" aria-labelledby="trades">
+  <h2 id="trades">交易体验与执行</h2>
+  <div class="metric"><span>创建订单意图</span><strong data-value="trading.intents">—</strong></div>
+  <div class="metric"><span>执行尝试</span><strong data-value="trading.attempts">—</strong></div>
+  <div class="metric"><span>已提交至交易端</span><strong data-value="trading.venueSubmitted">—</strong></div>
+  <div class="metric"><span>结果未知</span><strong data-value="trading.unknown">—</strong></div>
+  <div class="metric"><span>拒绝</span><strong data-value="trading.rejected">—</strong></div>
+  <div class="metric"><span>已核验的 Taker 成交笔数</span><strong data-value="trading.confirmedFills">—</strong></div>
+  <div class="metric"><span>已核验 Taker 成交额（USDC）</span><strong data-value="trading.tradedNotionalUsd" data-money="true">—</strong></div>
+  <p class="footnote">仅统计与 VPS 正式订单哈希精确匹配的官方 Taker 成交；无法归因的 Maker/其他成交单列，不冒充正式站交易量。</p>
+</section>
+</div>
+<section aria-labelledby="value">
+  <div class="sectiontop"><h2 id="value">四项产品价值 · 可验证程度</h2><span class="muted small">明确区分现有数据与未接入数据</span></div>
+  <div class="valuegrid">
+    <div class="panel"><div class="eyebrow">01 / 更容易交易</div><h3>交易意图 → 真正成交</h3><div class="mini" data-value="valueMetrics.intentToFillRatePct" data-percent="true">—</div><p class="footnote">分母为窗口执行尝试；分子为当期新建且确有官方匹配成交的不同订单</p></div>
+    <div class="panel"><div class="eyebrow">02 / 更方便管理持仓</div><h3>持仓概览成功加载率</h3><div class="mini" data-value="valueMetrics.portfolioTaskCompletionRatePct" data-percent="true">—</div><p class="footnote">已登录用户的持仓页面查看→成功加载；不代表卖出完成</p></div>
+    <div class="panel"><div class="eyebrow">03 / 更容易发现机会</div><h3>首页有效市场发现率</h3><div class="mini" data-value="valueMetrics.meaningfulDiscoveryRatePct" data-percent="true">—</div><p class="footnote">登录用户：首页点击市场后继续可见浏览至少 8 秒</p><p class="footnote">搜索结果页→30分钟内打开搜索市场：<strong data-value="valueMetrics.searchToMarketRatePct" data-percent="true">—</strong></p></div>
+    <div class="panel"><div class="eyebrow">04 / 更容易切换客户端</div><h3>新验证钱包当期 Taker 成交率</h3><div class="mini" data-value="valueMetrics.walletMigrationRatePct" data-percent="true">—</div><p class="footnote">当期新验证钱包中有确认成交的比例；不证明弃用原客户端</p></div>
+  </div>
+</section>
+<div class="two-col">
+<section class="panel" aria-labelledby="automation">
+  <h2 id="automation">自动交易 · 当前状态</h2>
+  <div class="metric"><span>已开启账户</span><strong data-value="automation.enabled">—</strong></div>
+  <div class="metric"><span>等待启用</span><strong data-value="automation.enabling">—</strong></div>
+  <div class="metric"><span>暂停中</span><strong data-value="automation.paused">—</strong></div>
+  <div class="metric"><span>15 分钟未检查（开启中）</span><strong data-value="automation.stale">—</strong></div>
+  <div class="metric"><span>生效预算与设置不一致</span><strong data-value="automation.budgetMismatch">—</strong></div>
+  <p class="footnote">启用状态不代表实际成交，自动交易的独立真实成交量尚未接入。</p>
+</section>
+<section class="panel" aria-labelledby="notification">
+  <h2 id="notification">智能通知</h2>
+  <div class="metric"><span>已开启通知用户（当前）</span><strong data-value="notifications.enabledUsers">—</strong></div>
+  <div class="metric"><span>产生通知（窗口内）</span><strong data-value="notifications.generated">—</strong></div>
+  <div class="metric"><span>外部投递成功</span><strong data-value="notifications.sent">—</strong></div>
+  <div class="metric"><span>外部投递失败（业务窗口）</span><strong data-value="notifications.failed">—</strong></div>
+  <div class="metric"><span>外部投递死信（业务窗口）</span><strong data-value="notifications.dead">—</strong></div>
+  <p class="footnote">外部投递成功不代表用户看到、点击通知或进行交易。</p>
+</section>
+</div>
+<div class="two-col">
+<section class="panel" aria-labelledby="finance">
+  <h2 id="finance">收入核验 · Builder</h2>
+  <div class="metric"><span>官方归因 Builder 费用（全部来源，非到账）</span><strong data-value="builder.attributedAll.reportedBuilderFeeUsd" data-money="true" data-money-precise="true">—</strong></div>
+  <div class="metric"><span>正式站订单精确匹配 · 应计费用</span><strong data-value="revenue.builderReportedAccruedFeeUsd" data-money="true" data-money-precise="true">—</strong></div>
+  <div class="metric"><span>已分类测试交易 · 排除</span><strong data-value="builder.testClassified.reportedBuilderFeeUsd" data-money="true" data-money-precise="true">—</strong></div>
+  <div class="metric"><span>来源未核实 · 不计正式营收</span><strong data-value="builder.unverifiedOrigin.reportedBuilderFeeUsd" data-money="true" data-money-precise="true">—</strong></div>
+  <div class="metric"><span>Builder 已结算收入</span><strong data-value="revenue.builderConfirmedUsd" data-money="true" data-money-precise="true">—</strong></div>
+  <div class="metric"><span>Builder 已到账收入</span><strong data-value="revenue.builderReceivedUsd" data-money="true" data-money-precise="true">—</strong></div>
+  <p class="footnote" id="builder-evidence">官方归因费用已记录；尚无独立结算与收款流水可证明实际到账。</p>
+  <p class="footnote" id="builder-payout-evidence">结算／到账凭证核验状态：正在读取</p>
+  <div class="metric"><span>会员非模拟开通发票</span><strong data-value="revenue.nonSimulatedEntitledInvoices">—</strong></div>
+  <div class="metric"><span>会员非模拟发票收款</span><strong data-value="revenue.nonSimulatedInvoiceReceiptsUsd" data-money="true">—</strong></div>
+  <div class="metric"><span>已排除模拟发票</span><strong data-value="revenue.excludedSimulatedInvoices">—</strong></div>
+  <p class="footnote">金额取自官方 CLOB 的 builderFee，最多保留 6 位小数，不把平台 feeUsdc 计作 Builder 收入。Builder 费用按 UTC 日核对；官方每日发放门槛为 $0.10，但达到门槛不等于已到账。会员收入与 Builder 费用分别统计，不合并冒充净利润。</p>
+  <div class="builder-daily-scroll">
+    <table class="builder-daily" aria-label="按 UTC 日期核对 Builder 官方归因费用">
+      <thead><tr><th scope="col">UTC 日期</th><th scope="col">官方合计</th><th scope="col">正式核验</th><th scope="col">测试排除</th><th scope="col">来源未核实</th></tr></thead>
+      <tbody id="builder-daily-rows"><tr><td colspan="5">正在读取</td></tr></tbody>
+    </table>
+  </div>
+</section>
+<section class="panel" aria-labelledby="service">
+  <h2 id="service">系统与数据完整性</h2>
+  <div class="metric"><span>网站 Ready</span><strong id="webready">—</strong></div>
+  <div class="metric"><span>业务队列待处理</span><strong data-value="operations.queue.pending">—</strong></div>
+  <div class="metric"><span>业务队列新增死信</span><strong data-value="operations.queue.dead">—</strong></div>
+  <div class="metric"><span>业务队列新增阻塞</span><strong data-value="operations.queue.blocked">—</strong></div>
+  <div class="metric"><span>历史队列死信 / 阻塞（保留，不计入新增）</span><strong><span data-value="operations.queue.historicalDead">—</span> / <span data-value="operations.queue.historicalBlocked">—</span></strong></div>
+  <p class="footnote">数据按 UTC 窗口统计，正式数据库与隔离交易服务可观测范围不同。</p>
+</section>
+</div>
+<section class="panel" aria-labelledby="verified-wallets">
+  <div class="sectiontop"><h2 id="verified-wallets">已验证钱包详情 · 用户使用行为</h2><span class="muted small">产品目标：接入 → 发现与持仓 → 首次尝试交易 → 复访 → 日常交易</span></div>
+  <p class="footnote">仅显示所有权已验证且未移除的钱包。默认正式用户；测试钱包单独查看。订单提交不代表成交，用户级访问数据不能归属为某个钱包独立发生的行为。</p>
+  <div class="verified-filters">
+    <label for="verified-scope">钱包分类</label>
+    <select id="verified-scope"><option value="production">正式钱包</option><option value="test">测试钱包</option></select>
+    <label for="verified-search">按钱包地址查找</label>
+    <input id="verified-search" type="search" maxlength="42" placeholder="0x 钱包地址或登录钱包地址" autocomplete="off" spellcheck="false" />
+    <button type="button" id="verified-find">查找</button>
+  </div>
+  <p class="footnote" id="verified-info" role="status" aria-live="polite">正在读取已验证钱包……</p>
+  <div id="verified-list" aria-label="已验证钱包列表"></div>
+  <div class="verified-pages">
+    <button type="button" id="verified-prev" disabled>上一页</button>
+    <span id="verified-page">—</span>
+    <button type="button" id="verified-next" disabled>下一页</button>
+  </div>
+  <section id="verified-detail" hidden aria-label="已验证钱包使用详情">
+    <div class="sectiontop"><h3 id="verified-detail-title">钱包使用详情</h3><button type="button" id="verified-close">收起详情</button></div>
+    <p id="verified-detail-state" class="footnote" role="status"></p>
+    <div id="verified-detail-body"></div>
+  </section>
+</section>
+<section class="panel" aria-labelledby="testwallets">
+  <div class="sectiontop"><h2 id="testwallets">测试钱包 · TEST_WALLET（完全独立统计）</h2><span class="muted small">不参与正式用户、成交与应计手续费</span></div>
+  <div class="metric"><span>白名单测试钱包</span><strong data-value="testing.configuredWallets">—</strong></div>
+  <div class="metric"><span>正式数据库匹配的测试账户</span><strong data-value="testing.linkedAccounts">—</strong></div>
+  <div class="metric"><span>剔除的订单执行尝试</span><strong data-value="testing.excludedOrderAttempts">—</strong></div>
+  <div class="metric"><span>剔除的通知记录</span><strong data-value="testing.excludedNotifications">—</strong></div>
+  <div class="metric"><span>官方可识别的测试成交边</span><strong data-value="builder.testClassified.fills">—</strong></div>
+  <div class="metric"><span>无法确定来自正式站或测试站的 Builder 成交边</span><strong data-value="builder.unverifiedOrigin.fills">—</strong></div>
+  <p class="footnote">共用 Builder Code 不足以判定站点来源。未能按正式站订单哈希精确匹配的成交，不能计入正式收入；相反方向的交易对手钱包也不能用来判定用户身份。</p>
+  <div class="divider" style="margin-top:1rem;margin-bottom:1rem;border-top:1px solid var(--border, #d1d5db)"></div>
+  <h3>测试钱包管理</h3>
+  <p class="footnote">只控制营运统计的 TEST_WALLET 分类，不修改用户的钱包绑定、交易白名单或下单权限。已有 Session Key 内测白名单钱包为固定测试项，不能从此处删除。</p>
+  <form id="test-wallet-form" class="test-wallet-form">
+    <label for="test-wallet-kind">输入地址类型（必选）</label>
+    <select id="test-wallet-kind" name="kind" required>
+      <option value="DEPOSIT_WALLET">Deposit Wallet · Polymarket 交易／持仓地址</option>
+      <option value="SIGNER_EOA">登录钱包地址 · EOA 签名者地址</option>
+    </select>
+    <label for="test-wallet-address">对应钱包地址（0x 开头，42 位）</label>
+    <input id="test-wallet-address" name="address" type="text" maxlength="42" minlength="42" pattern="0x[a-fA-F0-9]{40}" spellcheck="false" autocomplete="off" placeholder="0x…" required />
+    <p id="test-wallet-help" class="footnote">Deposit Wallet：填 Polymarket 的实际交易钱包地址，不要填登录用的 EOA 地址。</p>
+    <button type="submit" id="test-wallet-add">新增测试钱包</button>
+    <span id="test-wallet-result" role="status" aria-live="polite"></span>
+  </form>
+  <div id="test-wallet-list" aria-label="已配置测试钱包">正在读取测试钱包……</div>
+</section>
+<section class="panel" aria-labelledby="trends">
+  <h2 id="trends">可观测业务活动趋势</h2>
+  <div class="chartgrid">
+    <div><h3>新用户</h3><div class="bars" id="users-bars"></div></div>
+    <div><h3>订单意图</h3><div class="bars" id="orders-bars"></div></div>
+    <div><h3>通知事件</h3><div class="bars" id="alerts-bars"></div></div>
+  </div>
+  <p class="footnote">趋势为实际记录数量，不是交易成交额或收入曲线。</p>
+</section>
+<section class="panel" aria-labelledby="audit">
+  <div class="sectiontop"><h2 id="audit">AI / 人工审核证据</h2><span class="muted small">规则提示，不是模型结论</span></div>
+  <div id="findings" class="findings" aria-live="polite">正在读取可复核事实……</div>
+  <p class="footnote">下载「AI 审核数据」可获取与本页相同的聚合指标、定义、时间窗口、数据缺口及告警证据。不会包含钱包私钥或用户明细。</p>
+</section>
+</main>
+<footer>PolyEase Operations V1 · read-only · localhost over SSH · 请勿将此端口公开到互联网</footer>
+</div>
+</body>
+</html>

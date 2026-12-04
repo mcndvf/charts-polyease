@@ -4911,11 +4911,12 @@ const accountHub=mountAccountHub({
  api:(body,bypass,priority)=>api(body,bypass,priority),
  builder:hubBuilder,builderMaxRate:hubBuilderRate,activeCoin:()=>state.panes[active]?.coin??null,
  exchangeSession:async signer=>{const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session},
- previewAddress:addr=>{previewAddr=addr;const a=addr??sessionAddress;if(accountFeed.master!==a?.toLowerCase())accountDiscovery.reset();accountFeed.setWallet(a);walletFillFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()},
+ previewAddress:previewResearchWallet,
  previewState:()=>previewAddr,
  archive:{enabled:()=>archiveEnabled(),set:on=>setArchiveEnabled(on),clear:()=>fillArchive.clear()},
  track:name=>{try{recordGrowth?.(name)}catch{}}
 })
+function previewResearchWallet(addr){previewAddr=addr;const a=addr??sessionAddress;if(accountFeed.master!==a?.toLowerCase())accountDiscovery.reset();accountFeed.setWallet(a);walletFillFeed.setWallet(a);renderPositionWatch();quickTrade?.refresh();accountHubUpdate()}
 function accountHubUpdate(){accountHub.update()}
 function mountQuickTrade(m,i){
  if(!quickTrade||isFinancial(state.panes[i].coin))return
@@ -4982,7 +4983,9 @@ async function openScannerMarket(){
 }
 void openScannerMarket()
 
-if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
+const researchWallet=new URLSearchParams(location.search).get('research_wallet')
+if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){previewResearchWallet(researchWallet.toLowerCase());accountHub.open('trades')}
+else if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 let idleScanner=null
 function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-workspace-panel'),getPerpSocket:()=>connected&&!pageSleeping()&&WS_ENDPOINTS.includes(WS)?socket:null,activeMarket:()=>state.panes[active].coin,getWatch:()=>state.watch.filter(c=>!isFinancial(c)),activePeriod:()=>state.panes[active].customMinutes?'custom':state.panes[active].period,openMarket:coin=>{

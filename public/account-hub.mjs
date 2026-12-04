@@ -383,7 +383,7 @@ export function mountAccountHub(deps){
    const u=builderUsable({builder:builderConfig,builderEquity,approvedMax})
    if(!u.use){track('builder_skipped');return {builder:null,needsApproval:false}}
    return {builder:builderConfig,needsApproval:u.needsApproval}
-  }catch{return {builder:null,needsApproval:false}}
+  }catch{track('builder_unavailable');return {builder:null,needsApproval:false}}
  }
  let executing=false
  const dexAssets=new Map(),dexJobs=new Map();let dexCatalog=null,dexCatalogJob=null
@@ -759,7 +759,7 @@ export function mountAccountHub(deps){
   if(intent.summary.builder&&intent.needsBuilderApproval){
    if(!allowApproval)throw Error('confirmation_required')
    status(t('请在钱包中批准构建者费用上限…'))
-   let ok=false;try{const r=await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});ok=!r||r.status==='ok'}catch(err){if(isRateLimit(err)||err?.code===4001||/reject|denied/i.test(String(err?.message)))throw err}
+   let ok=false;try{const r=await session.approveBuilder({builder:intent.summary.builder,maxFeeRate:deps.builderMaxRate});ok=!r||r.status==='ok'}catch(err){if(isRateLimit(err)||err?.code===4001||/reject|denied/i.test(String(err?.message))){if(!isRateLimit(err))track('builder_approval_denied');throw err}}
    if(ok){intent.needsBuilderApproval=false;track('builder_approved')}else{track('builder_rejected');builderEquity=0;const {builder:_x,...rest}=intent.action;intent={...intent,action:rest,summary:{...intent.summary,builder:null}};status(t('构建者费用暂不可用，本单不收取界面费用。'))}
   }
   let positionBefore=null
@@ -791,7 +791,7 @@ export function mountAccountHub(deps){
   await recheck()
   const client=await session.client();assertSession(signer,address)
   stage='order';status(t('正在发送…'))
-  let res
+  let res,submittedBuilder=!!intent.action.builder
   if(intent.replacements?.length){
    const s=intent.summary,dex=perpDexOf(s.coin)
    try{res=await executeProtectionReplacement(intent,client,{confirmed:true,recheck:async replacement=>{
@@ -808,8 +808,9 @@ export function mountAccountHub(deps){
   }else res=await executeIntent(intent,client,{confirmed:true})
   if(!intent.replacements?.length&&!res.ok&&intent.action.builder&&res.errors.some(e=>/builder/i.test(e))&&res.statuses.every(x=>x&&typeof x==='object'&&'error' in x)){
    track('builder_rejected');builderEquity=0;const {builder:_b,...rest}=intent.action
-   stage='recheck';await recheck();stage='order';res=await executeIntent({...intent,action:rest},client,{confirmed:true})
+   stage='recheck';await recheck();stage='order';res=await executeIntent({...intent,action:rest},client,{confirmed:true});submittedBuilder=false
   }
+  if(builderConfig&&intent.action.type==='order'&&res.statuses.some(x=>x?.filled))track(submittedBuilder?'builder_fill_attached':'builder_fill_missing')
   track(res.ok?'exec_ok':'exec_fail')
   if(!res.ok){if(res.statuses.some(x=>x?.filled||x?.resting)){accountFeed.refresh({funding:false,account:address,orders:true});throw Error('partial_order_result')}throw Error(res.errors.join('; '))}
   settle(intent,res,positionBefore);deps.quickNotice?.(message)

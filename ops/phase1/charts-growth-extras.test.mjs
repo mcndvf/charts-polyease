@@ -1,0 +1,26 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {growthExtras} from './charts-growth-extras.mjs'
+test('first question attribution and browser-day leakage exclude known tests; missing and attached may overlap',()=>{
+ const now=Date.UTC(2026,11,3)
+ const first=new Map([['a',{entry:'Q10'}],['b',{}]])
+ const eligible=new Map([[1,{id:1,created_at:now}],[2,{id:2,created_at:now}]])
+ const attrs=new Map([[1,{entry:'Q10',visitor:'a'}]])
+ const growth=[
+  {visitor:'a',event:'builder_fill_attached',first_at:now,account_id:1},
+  {visitor:'a',event:'builder_fill_missing',first_at:now,account_id:1},
+  {visitor:'a',event:'builder_fill_missing',first_at:now+50,account_id:1},
+  {visitor:'b',event:'builder_fill_attached',first_at:now,account_id:2},
+  {visitor:'test',event:'builder_fill_missing',first_at:now,account_id:3},
+ ]
+ const r=growthExtras({visitors:new Set(['a','b']),cohort:new Set(['a','b']),first,eligible,attrs,growth,inWindow:t=>t>=now&&t<now+86400000,testBrowsers:new Set(['test']),excluded:new Set([3])})
+ assert.deepEqual(r.questionEntries,[{key:'Q10',visitors:1,firstVisitors:1,registrations:1,registrationPct:100},{key:'unknown',visitors:1,firstVisitors:1,registrations:1,registrationPct:0}])
+ assert.equal(r.builderLeakage.observedFillBrowserDays,2)
+ assert.equal(r.builderLeakage.attachedBrowserDays,2)
+ assert.equal(r.builderLeakage.missingBrowserDays,1)
+ assert.equal(r.builderLeakage.missingSharePct,50)
+})
+test('zero observed filled browser days means unknown leakage rate',()=>{
+ const r=growthExtras({visitors:new Set(),cohort:new Set(),first:new Map(),eligible:new Map(),attrs:new Map(),growth:[],inWindow:()=>true,testBrowsers:new Set(),excluded:new Set()})
+ assert.equal(r.builderLeakage.missingSharePct,null)
+})

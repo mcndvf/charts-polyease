@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Independent read-only research replay, not the live copy strategy.
+Official fills, 1m candle opens and historical funding only. No HyperX.
+"""
+import argparse, bisect, collections, datetime, json, math, pathlib, time, urllib.request, urllib.error
+INFO='https://api.hyperliquid.xyz/info'
+MINUTE=60000
+DAY=86400000
+CAPITAL=1000.
+DELAYS=(30000,300000)
+def finite(x):
+    n=float(x)
+    if not math.isfinite(n): raise ValueError('nonfinite')
+    return n
+def request(payload):
+    req=urllib.request.Request(INFO,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','User-Agent':'PolyEase-Charts-Research/1.0'})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req,timeout=20) as r:
+                data=json.load(r)
+            time.sleep(.15)
+            return data
+        except urllib.error.HTTPError as e:
+            if e.code!=429 or attempt==2:raise
+            time.sleep(min(20,max(2,int(e.headers.get('Retry-After') or 3))))
+    raise RuntimeError('unavailable')
+def fills_for(user,start,end):
+    rows=[]; cursor=start
+    # Official endpoint returns a maximum of 2,000 rows per request and 10,000 recent fills.
+    while cursor<end:
+        page=request({'type':'userFillsByTime','user':user,'startTime':cursor,'endTime':end-1,'aggregateByTime':False})
+        if not isinstance(page,list):raise ValueError('invalid fills')
+        rows.extend(page)
+        if len(rows)>=10000:raise ValueError('fill history capacity reached')
+        if len(page)<2000:break
+        boundary=max(int(f['time']) for f in page)
+        # Re-query the boundary to avoid losing other fills sharing its timestamp.
+        edge=request({'type':'userFillsByTime','user':user,'startTime':boundary,'endTime':boundary,'aggregateByTime':False})
+        if len(edge)>=2000 or boundary<cursor:raise ValueError('fill boundary incomplete')
+        rows.extend(edge);cursor=boundary+1
+    unique={(f['coin'],str(f['tid'])):f for f in rows if start<=int(f['time'])<end}
+    return list(unique.values())
+def perp(c):return isinstance(c,str) and not c.startswith('@') and '/' not in c and c!='PURR'
+def after(f):return finite(f['startPosition'])+(1 if f['side']=='B' else -1)*finite(f['sz'])
+def near(a,b):return abs(a-b)<=1e-8*max(1,abs(a),abs(b))
+def targets(fills):
+    """Net same-ms fills via position continuity; skip preexisting exposure."""
+    groups=collections.defaultdict(list)
+    for f in fills:
+        if perp(f['coin']):groups[(int(f['time']),f['coin'])].append(f)
+    state={};active=set();out=[]
+    for (t,coin),fs in sorted(groups.items()):
+        remaining=list(fs)
+        if coin in state:before=state[coin]
+        else:
+            candidates=[finite(f['startPosition']) for f in fs if not any(g is not f and near(after(g),finite(f['startPosition'])) for g in fs)]
+            if len(candidates)!=1:
+                # If a cycle has identical start/end, no defensible order from time alone.
+                if len(fs)==1:candidates=[finite(fs[0]['startPosition'])]
+                else:raise ValueError('ambiguous same-ms initial fills')
+            before=candidates[0]
+        pos=before
+        while remaining:
+            matched=[f for f in remaining if near(finite(f['startPosition']),pos)]
+            if len(matched)!=1:raise ValueError('fill continuity incomplete')
+            f=matched[0];remaining.remove(f);new=after(f)
+            if near(pos,0) or pos*new<0:active.add(coin)
+            pos=new
+        state[coin]=pos
+        if coin in active:
+            out.append((t,coin,pos))
+            if near(pos,0):active.discard(coin)
+    return out
+def load_market(coin,start,end):
+    raw=request({'type':'candleSnapshot','req':{'coin':coin,'interval':'1m','startTime':start,'endTime':end-1}})
+    bars={int(r['t']):(finite(r['o']),finite(r['c'])) for r in raw if start<=int(r['t'])<end and int(r['T'])<end}
+    if not bars:raise ValueError('no candle coverage')
+    funding=request({'type':'fundingHistory','coin':coin,'startTime':start,'endTime':end-1})
+    if not isinstance(funding,list) or len(funding)>=500:raise ValueError('funding history incomplete')
+    rates=[(int(r['time']),finite(r['fundingRate'])) for r in funding if start<=int(r['time'])<end]
+    return sorted(bars),bars,rates
+def simulate(events,markets,ratio,start,end,delay):
+    timeline=[];pending=0
+    for t,c,q in events:
+        when=t+delay
+        if when>=end:pending+=1;continue
+        ts,bars,_=markets[c];i=bisect.bisect_left(ts,when)
+        if i==len(ts) or ts[i]-when>=MINUTE:raise ValueError('missing delayed candle')
+        timeline.append((ts[i],1,c,q*ratio,bars[ts[i]][0]))
+    for c,(ts,bars,rates) in markets.items():
+        for t,rate in rates:
+            timeline.append((t,0,c,rate,None))
+    cash=CAPITAL;positions=collections.defaultdict(float);fees=0.;funding=0.;trades=0
+    for t,kind,c,v,px in sorted(timeline,key=lambda r:(r[0],r[1])):
+        ts,bars,_=markets[c];q=positions[c]
+        if kind==0:
+            if not q:continue
+            k=t//MINUTE*MINUTE
+            if k not in bars:raise ValueError('missing funding candle')
+            amount=q*bars[k][0]*v;cash-=amount;funding-=amount
+            continue
+        d=v-q
+        if near(d,0):continue
+        fee_rate=.0009 if ':' in c else .00045
+        slip=.001 if ':' in c else .0005
+        px*=1+(1 if d>0 else -1)*slip
+        fee=abs(d)*px*fee_rate
+        cash-=d*px+fee;fees+=fee;positions[c]=v;trades+=1
+    for c,q in positions.items():
+        if near(q,0):continue
+        ts,bars,_=markets[c]
+        if end-MINUTE not in bars:raise ValueError('missing end mark')
+        cash+=q*bars[end-MINUTE][1]
+    return {'return_pct':round((cash/CAPITAL-1)*100,4),'pnl_usd':round(cash-CAPITAL,2),'trades':trades,'fees_usd':round(fees,2),'funding_usd':round(funding,2),'pending':pending}
+def collect(snapshot):
+    end=int(time.time()*1000)//MINUTE*MINUTE;start=end-DAY
+    cache={};out={}
+    for row in snapshot['wallets']:
+        addr=row['address']
+        try:
+            fills=fills_for(addr,start,end)
+            events=targets(fills)
+            if not events:
+                out[addr]={'status':'no_new_positions','fills':len(fills)}
+            else:
+                pf=dict(request({'type':'portfolio','user':addr}))
+                eq=[(int(t),finite(v)) for t,v in pf['week']['accountValueHistory'] if int(t)<=start and finite(v)>0]
+                if not eq:raise ValueError('historical starting equity missing')
+                _,equity=max(eq)
+                coins={c for _,c,_ in events}
+                for c in sorted(coins):
+                    if c not in cache:
+                        try:cache[c]=load_market(c,start,end)
+                        except Exception as e:cache[c]=e
+                    if isinstance(cache[c],Exception):raise ValueError('market data unavailable: '+c)
+                markets={c:cache[c] for c in coins}
+                out[addr]={'status':'available','fills':len(fills),'30s':simulate(events,markets,CAPITAL/equity,start,end,30000),'5m':simulate(events,markets,CAPITAL/equity,start,end,300000)}
+        except Exception as e:
+            out[addr]={'status':'unavailable','reason':str(e)[:160]}
+        print(addr[:10],out[addr]['status'],out[addr].get('reason',''),flush=True)
+    return {'schema':'charts.wallet-delay.v1','source':INFO,'start_ms':start,'end_ms':end,'capital_usd':CAPITAL,'price_model':'first 1m open at or after delay (0-59.999s additional rounding); final completed 1m close','sizing':'fixed proportional size using last public starting equity; new perpetual positions only; no leverage/liquidation/minimum-size execution model','costs':'assumed main taker 4.5bp + 5bp slippage, HIP-3 9bp + 10bp slippage; official funding; no builder fee','results':out}
+def main():
+    p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);a=p.parse_args()
+    result=collect(json.loads(a.snapshot.read_text()))
+    a.out.write_text(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
+    print(collections.Counter(r['status'] for r in result['results'].values()),flush=True)
+if __name__=='__main__':main()

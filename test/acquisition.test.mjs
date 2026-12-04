@@ -54,3 +54,20 @@ test('daily acknowledged acquisition is reused across reloads while new session 
  send=createAcquisitionSender(opts);assert.equal(await send(b),false);assert.equal(calls.length,4)
  clock+=60000;status=200;assert.equal(await send(b),true);assert.equal(calls.length,5)
 })
+
+test('explicit question ID survives first-touch and registration; raw query text rejected',async()=>{
+ const {classifyEntry}=await import('../public/seo/acquisition.mjs')
+ assert.equal(classifyEntry(origin+'?entry=q10'),'Q10')
+ for(const query of ['Q00','Q17','personal question','0x1234','Q01&entry=Q02']){
+  if(query.includes('&')){assert.equal(classifyEntry(origin+'?entry='+query),null);continue}
+  assert.equal(classifyEntry(origin+'?entry='+encodeURIComponent(query)),null)
+ }
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY,created_at INTEGER);CREATE TABLE growth_acquisition_first(visitor TEXT PRIMARY KEY,source TEXT NOT NULL,landing TEXT NOT NULL,first_at INTEGER NOT NULL) STRICT;CREATE TABLE growth_acquisition_accounts(account_id INTEGER PRIMARY KEY,visitor TEXT NOT NULL,source TEXT NOT NULL,landing TEXT NOT NULL,first_at INTEGER NOT NULL,linked_at INTEGER NOT NULL) STRICT;')
+ const t=Date.UTC(2026,11,3),a=attachAcquisition(db),visitor='b'.repeat(32),body={visitor,source:'chatgpt',landing:'/wallet-research/',entry:'Q10'}
+ assert.equal(validAcquisition({...body,entry:'private text'}),false)
+ assert.equal(a.record(body,null,t),true)
+ db.prepare('INSERT INTO accounts VALUES (?,?)').run(9,t+10)
+ assert.equal(a.record({...body,entry:'Q01'},9,t+20),true)
+ assert.equal(db.prepare('SELECT entry FROM growth_acquisition_accounts WHERE account_id=9').get().entry,'Q10')
+ db.close()
+})
