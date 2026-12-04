@@ -1,8 +1,10 @@
+import {experienceWords} from './experience-labels.mjs'
+import {rankWallets,rankingValue,geometry} from './experience.mjs'
 import {chartPalette,paletteTone} from '../chart-palette.mjs'
 import {locale,translateEnglish} from '../i18n/runtime.mjs'
 import {walletRankingLabel} from './labels.mjs'
 const $=id=>document.getElementById(id)
-const words={
+const words={...experienceWords,
  charts:['图表','圖表','Charts'],ranking:['钱包排行','錢包排行','Wallets'],back:['返回图表','返回圖表','Back to charts'],
  disclaimer:['仅供研究和学习 · 历史表现不代表未来收益','僅供研究和學習 · 歷史表現不代表未來收益','For research and learning only · Past performance does not predict future returns'],
  title:['Hyperliquid 钱包排行榜','Hyperliquid 錢包排行榜','Hyperliquid wallet rankings'],
@@ -36,6 +38,7 @@ document.querySelectorAll('[data-wr-text]').forEach(el=>el.textContent=t(el.data
 const search=$('wr-search')
 if(search){search.placeholder=t('search');search.setAttribute('aria-label',t('search'))}
 const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')
+let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedCurve='pnl'
 const addressSet=new Set(rows?[...rows.children].map(r=>r.dataset.wallet):[detail?.dataset.walletDetail].filter(Boolean))
 const value=(r,field)=>{if(field==='equity')return r.equity;const [period,key]=field.split('.');return r.periods?.[period]?.[key]}
 const finite=v=>typeof v==='number'&&Number.isFinite(v)
@@ -51,13 +54,9 @@ function validate(data){
  return map
 }
 function applyBoard(data){
- const map=validate(data)
- const apply=(el,r)=>{for(const cell of el.querySelectorAll('[data-wr-field]')){const f=cell.dataset.wrField,v=value(r,f);setNumber(cell,v,f.endsWith('.roi')?percent(v):money(v))}}
- if(rows){
-  const byAddress=new Map([...rows.children].map(r=>[r.dataset.wallet,r]))
-  for(const [i,r] of data.wallets.entries()){const row=byAddress.get(r.address);if(!row)continue;row.querySelector('[data-wr-rank]').textContent=i+1;apply(row,r);rows.append(row)}
-  filter()
- }else if(detail)apply(detail,map.get(detail.dataset.walletDetail))
+ validate(data);board=data
+ if(rows&&Object.keys(profiles).length)renderRanking()
+ else if(detail){const r=board.wallets.find(x=>x.address===detail.dataset.walletDetail);if(r)updateFields(detail,r);if(Object.keys(profiles).length)renderDetail()}
  for(const el of document.querySelectorAll('[data-wr-captured]'))el.textContent=data.captured_at
  const age=Date.now()-Date.parse(data.captured_at),fresh=age>=-60000&&age<2*3600000
  const status=$('wr-status');status.dataset.fresh=String(fresh);status.textContent=t(fresh?'fresh':'cached')
@@ -78,4 +77,112 @@ async function load(name,apply){
  }
 }
 void load('snapshot',applyBoard)
+void load('profiles',applyProfiles)
 void load('delay',applyDelay)
+
+const NS='http://www.w3.org/2000/svg'
+function svgNode(name,attrs={}){const el=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el}
+function node(tag,txt,cls){const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;if(cls)el.className=cls;return el}
+function dir(v){return finite(v)?v>0?'up':v<0?'down':'':''}
+function numeric(v){return finite(v)?v.toLocaleString('en-US',{maximumFractionDigits:8}):'—'}
+function compactMoney(v){if(!finite(v))return '—';const a=Math.abs(v);return a<1000?money(v):(v<0?'-':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':(a/1e3).toFixed(1)+'K')}
+function dateLabel(ms){return finite(ms)?new Date(ms).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—'}
+function profileFor(a){return profiles[a]}
+function seriesFor(a){return profileFor(a)?.portfolio?.data?.[selectedPeriod]}
+function curveSvg(series,width=180,height=48,large=false){
+ const g=geometry(series,width,height,large?30:3);if(!g)return node('span',t('noCurve'),'wr-no-curve muted')
+ const svg=svgNode('svg',{viewBox:'0 0 '+width+' '+height,class:large?'wr-full-curve':'wr-spark',role:'img','aria-label':t('chartSample')})
+ const color=dir(g.data.at(-1)[1]-g.data[0][1])
+ svg.dataset.direction=color
+ const xy=g.points.map(p=>p.join(',')).join(' '),floor=height-(large?30:3)
+ if(large){
+  for(let i=0;i<=4;i++){const y=30+(height-60)*i/4;svg.append(svgNode('line',{x1:30,y1:y,x2:width-30,y2:y,class:'wr-grid'}));const label=svgNode('text',{x:35,y:y-5,class:'wr-axis'});label.textContent=compactMoney(g.max-(g.max-g.min)*i/4);svg.append(label)}
+  for(let i=0;i<=2;i++){const x=30+(width-60)*i/2;const label=svgNode('text',{x,y:height-6,'text-anchor':i===0?'start':i===2?'end':'middle',class:'wr-axis'});label.textContent=new Date(g.start+(g.end-g.start)*i/2).toLocaleDateString(locale,{month:'short',day:'numeric'});svg.append(label)}
+ }
+ const area=svgNode('polygon',{points:g.points[0][0]+','+floor+' '+xy+' '+g.points.at(-1)[0]+','+floor,fill:'currentColor','fill-opacity':'.10'})
+ svg.append(area,svgNode('polyline',{points:xy,fill:'none',stroke:'currentColor','stroke-width':large?2.5:2,'stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke'}))
+ if(large){
+  const cross=svgNode('line',{y1:30,y2:height-30,stroke:'currentColor','stroke-opacity':'.45','stroke-dasharray':'4 3',visibility:'hidden'}),dot=svgNode('circle',{r:4,fill:'currentColor',visibility:'hidden'});svg.append(cross,dot)
+  const show=i=>{const [x,y]=g.points[i];cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.setAttribute('visibility','visible');dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('visibility','visible');$('wr-curve-value').textContent=money(g.data[i][1]);$('wr-curve-time').textContent=dateLabel(g.data[i][0])}
+  svg.addEventListener('pointermove',e=>{const rect=svg.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*width;let best=0;for(let i=1;i<g.points.length;i++)if(Math.abs(g.points[i][0]-x)<Math.abs(g.points[best][0]-x))best=i;show(best)})
+  svg.addEventListener('pointerleave',()=>show(g.data.length-1));show(g.data.length-1)
+ }
+ return svg
+}
+function chartLink(addr,coin,label=t('chartTrade')){
+ const a=node('a',label,'wr-action')
+ a.href='/?research_wallet='+addr+(coin?'#v3Market='+encodeURIComponent(coin):'');return a
+}
+function periodValue(r,field){
+ const [k,f]=field.split('.');return field==='equity'?r.equity:r.periods?.[k]?.[f]
+}
+function updateFields(root,r){
+ for(const cell of root.querySelectorAll('[data-wr-field]')){const f=cell.dataset.wrField,v=periodValue(r,f);setNumber(cell,v,f.endsWith('.roi')?percent(v):money(v));if(f==='equity')cell.dataset.direction=''}
+}
+function renderRanking(){
+ if(!board||!rows)return
+ const byAddress=new Map([...rows.children].map(r=>[r.dataset.wallet,r])),ranked=rankWallets(board.wallets,profiles,selectedPeriod,selectedMetric)
+ for(const [i,r] of ranked.entries()){
+  const row=byAddress.get(r.address);if(!row)continue
+  row.querySelector('[data-wr-rank]').textContent=i+1
+  const perf=r.periods?.[selectedPeriod]??{},p=seriesFor(r.address)
+  for(const [field,v,fmt] of [['month.pnl',perf.pnl,money],['month.roi',perf.roi,percent],['equity',r.equity,money]]){const el=row.querySelector('[data-wr-field="'+field+'"]');setNumber(el,v,fmt(v));if(field==='equity')el.dataset.direction=''}
+  for(const [key,v] of [['volume',p?.volume],['drawdown',p?.drawdown_usd]]){const el=row.querySelector('[data-wr-profile="'+key+'"]');el.textContent=money(v)}
+  row.querySelector('[data-wr-trend]')?.replaceChildren(curveSvg(p?.pnl,112,32))
+  rows.append(row)
+ }
+ $('wr-pnl-head').textContent=t(selectedPeriod)+' PnL';$('wr-roi-head').textContent=t(selectedPeriod)+' ROI'
+ const top=$('wr-top');if(top){
+  top.replaceChildren()
+  for(const [i,r] of ranked.filter(r=>finite(rankingValue(r,profiles,selectedPeriod,selectedMetric))).slice(0,3).entries()){
+   const card=node('a',undefined,'wr-top-card wr-panel');card.href='/wallet-research/'+r.address+'/'
+   const head=node('div',undefined,'wr-top-head');head.append(node('span','#'+(i+1),'wr-top-rank'),node('span',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-address-short'));card.append(head)
+   const p=r.periods?.[selectedPeriod]??{},score=rankingValue(r,profiles,selectedPeriod,selectedMetric),metricKey={pnl:'sortPnl',roi:'sortRoi',equity:'equity',volume:'volume',drawdown:'drawdown'}[selectedMetric]
+   card.append(node('small',t(selectedPeriod)+' · '+t(metricKey),'muted'))
+   const big=node('strong',selectedMetric==='roi'?percent(score):money(score),'wr-top-value');if(['pnl','roi'].includes(selectedMetric))big.dataset.direction=dir(score);card.append(big)
+   const sub=node('div',undefined,'wr-top-sub'),profit=node('span',money(p.pnl));profit.dataset.direction=dir(p.pnl);const roi=node('span',percent(p.roi));roi.dataset.direction=dir(p.roi);if(selectedMetric!=='pnl')sub.append(node('span',t('sortPnl')+' '),profit);if(selectedMetric!=='roi')sub.append(node('span',selectedMetric==='pnl'?'ROI ':' · ROI '),roi);card.append(sub)
+   card.append(curveSvg(seriesFor(r.address)?.pnl,300,86))
+   const markets=profileFor(r.address)?.fills?.data?.markets?.slice(0,3).map(x=>x.coin)??[]
+   if(markets.length)card.append(node('small',t('sampleMarkets')+' · '+markets.join(' / '),'muted wr-market-line'))
+   const cta=node('span',t('details')+' →','wr-top-cta');card.append(cta);top.append(card)
+  }
+ }
+ filter()
+}
+function tableRows(root,items,empty,cols,build){
+ root.replaceChildren()
+ if(!Array.isArray(items)||!items.length){const tr=node('tr'),td=node('td',empty);td.colSpan=cols;tr.append(td);root.append(tr);return}
+ for(const r of items){const tr=node('tr');for(const x of build(r)){const td=node('td');if(x instanceof Node)td.append(x);else td.textContent=x??'—';tr.append(td)}root.append(tr)}
+}
+function signed(v){const el=node('span',money(v));el.dataset.direction=dir(v);return el}
+function sideLabel(s){return ({'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多','Buy':'买入','Sell':'卖出'}[s]&&locale==='zh-Hans')?({'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多','Buy':'买入','Sell':'卖出'}[s]):s??'—'}
+function renderDetail(){
+ if(!detail)return
+ const a=detail.dataset.walletDetail,r=board?.wallets.find(x=>x.address===a),p=profileFor(a)
+ if(r)updateFields(detail,r)
+ const history=p?.portfolio?.data?.[selectedPeriod],f=p?.fills?.data,pos=p?.positions?.data
+ const cta=detail.querySelector('.actions a.primary'),market=f?.markets?.[0]?.coin;if(cta&&market){cta.href=chartLink(a,market).href;cta.textContent=t('explore')+' · '+market}
+ if($('wr-profile-date'))$('wr-profile-date').textContent=p?.portfolio?t('profileSource')+' · '+p.portfolio.captured_at:'—'
+ $('wr-curve-value').textContent='—';$('wr-curve-time').textContent=''
+ $('wr-curve').replaceChildren(curveSvg(history?.[selectedCurve],760,270,true))
+ $('wr-dd').textContent=money(history?.drawdown_usd);$('wr-volume').textContent=money(history?.volume)
+ $('wr-fill-count').textContent=finite(f?.sample_count)?numeric(f.sample_count)+(f.possibly_capped?'+':''):'—'
+ $('wr-pos-date').textContent=p?.positions?.captured_at??'—';$('wr-fills-date').textContent=p?.fills?.captured_at??'—'
+ $('wr-pos-coverage').textContent=pos?t('coverage')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):''):t('unavailable')
+ tableRows($('wr-positions'),pos?.positions,pos?t('noPositionsFound'):t('unavailable'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';return [chartLink(a,x.coin,x.coin),side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
+ $('wr-market-coverage').textContent=t('topMarketsNote')+(f?.possibly_capped?' '+t('capped'):'')
+ const markets=$('wr-markets');markets.replaceChildren()
+ if(f?.markets?.length){const max=Math.max(...f.markets.map(x=>x.notional));for(const x of f.markets){const item=node('div',undefined,'wr-market-bar'),head=node('div',undefined,'wr-market-head');head.append(chartLink(a,x.coin,x.coin),node('b',compactMoney(x.notional)));const track=node('div',undefined,'wr-bar-track'),bar=node('div',undefined,'wr-bar-fill');bar.style.width=(max>0?x.notional/max*100:0)+'%';track.append(bar);item.append(head,track);markets.append(item)}}else markets.append(node('p',f?t('noFills'):t('unavailable'),'muted'))
+ $('wr-fill-coverage').textContent=f?t('sample')+(f.possibly_capped?' '+t('capped'):''):'—'
+ tableRows($('wr-fills'),f?.recent,f?t('noFills'):t('unavailable'),7,x=>[dateLabel(x.time),x.coin,sideLabel(x.direction),numeric(x.price),numeric(x.size),signed(x.pnl),chartLink(a,x.coin,t('chartTrade'))])
+}
+function applyProfiles(data){
+ if(data?.schema!=='charts.wallet-profiles.v1'||!data.wallets||typeof data.wallets!=='object')throw Error('invalid profiles')
+ profiles=data.wallets
+ if(rows)renderRanking();else if(detail)renderDetail()
+}
+for(const b of document.querySelectorAll('[data-period]'))b.onclick=()=>{selectedPeriod=b.dataset.period;for(const other of document.querySelectorAll('[data-period]'))other.setAttribute('aria-pressed',String(other===b));if(rows)renderRanking();else renderDetail()}
+for(const b of document.querySelectorAll('[data-curve]'))b.onclick=()=>{selectedCurve=b.dataset.curve;for(const other of document.querySelectorAll('[data-curve]'))other.setAttribute('aria-pressed',String(other===b));renderDetail()}
+if($('wr-sort'))$('wr-sort').onchange=e=>{selectedMetric=e.target.value;renderRanking()}
+if($('wr-more-metrics'))$('wr-more-metrics').onclick=e=>{const b=e.currentTarget,show=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(show));document.body.classList.toggle('wr-show-advanced',show)}
+if($('wr-copy-address'))$('wr-copy-address').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(b.dataset.address);b.textContent=t('copied')}catch{}}

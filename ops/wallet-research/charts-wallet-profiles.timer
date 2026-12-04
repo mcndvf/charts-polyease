@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly independent public wallet profile refresh
+
+[Timer]
+OnCalendar=*-*-* *:10:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=charts-wallet-profiles.service
+
+[Install]
+WantedBy=timers.target
