@@ -2383,3 +2383,51 @@ body.mobile-workspace .hub-opening-quotes strong{font-size:14px}
 .trade-setup .hub-actions,.position-price-alert .hub-actions{position:static;flex-wrap:wrap}
 .trade-setup .hub-actions button,.position-price-alert .hub-actions button{min-height:44px;flex:1}
 @media(max-width:760px){.trade-setup select,.position-price-alert select,.position-price-alert input{min-height:44px;font-size:16px}.trade-setup label{min-height:44px}}
+
+/* Public leader reference is visually and functionally independent of personal orders. */
+.leader-compare-strip{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;padding:4px 7px;border-bottom:1px solid var(--line);font-size:11px;line-height:1.4;flex:none}
+.leader-compare-strip>span:first-child,.leader-mobile-summary{color:#a888ec;font-weight:600}
+.leader-compare-strip>span:last-child{margin-inline-start:auto;color:var(--muted)}
+.leader-compare-strip[data-relation="same"]>span:last-child{color:#16a780}
+.leader-compare-strip[data-relation="opposite"]>span:last-child{color:#df5b61}
+.leader-chart-layer{position:absolute;z-index:4;pointer-events:none;overflow:hidden}
+.leader-chart-line{position:absolute;inset-inline:0;border-top:1px dashed #a888ec;color:#a888ec;pointer-events:none}
+.leader-chart-line>span{position:absolute;inset-inline-start:4px;top:1px;background:var(--bg);padding:1px 3px;font-size:10px;white-space:nowrap}
+.leader-fill-marker{border:1.5px solid #a888ec;background:var(--bg);color:#a888ec}
+.leader-mobile-summary{display:block;white-space:normal;text-align:start;padding:4px 6px;font-size:11px}
+.leader-compare-strip>span:nth-child(3){margin-inline-start:auto;color:var(--muted)}
+.leader-compare-strip[data-relation="same"]>span:nth-child(3){color:#16a780}
+.leader-compare-strip[data-relation="opposite"]>span:nth-child(3){color:#df5b61}
+.leader-compare-strip[data-relation="closed"]>span:nth-child(3){color:#bc8b2e}
+.leader-follow-button{color:#a888ec;border:1px solid #a888ec;background:transparent;border-radius:4px;padding:3px 6px;font-size:inherit}
+.leader-chart-line>button{position:absolute;inset-inline-start:4px;top:1px;background:var(--bg);color:#a888ec;border:1px solid #a888ec;border-radius:3px;padding:1px 3px;font-size:10px;white-space:nowrap;pointer-events:auto}
+.leader-follow-dialog{max-width:min(440px,95vw);width:440px}
+.leader-follow-summary{display:grid;gap:6px;margin:10px 0}
+.leader-follow-summary>div{display:flex;justify-content:space-between;gap:12px}
+.leader-follow-settings{margin:10px 0}
+body.mobile-workspace .leader-follow-dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:16px 16px 0 0;max-height:85dvh;overflow:auto}
+body.mobile-workspace .leader-follow-button{min-height:34px}
+.leader-workspace-tabs{display:flex;align-items:center;gap:5px;overflow-x:auto;white-space:nowrap;flex:none;padding:4px 7px;border-bottom:1px solid var(--line);font-size:12px}
+.leader-workspace-tabs>span{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:4px}
+.leader-workspace-tabs a{padding:4px 6px;text-decoration:none;color:var(--text)}
+.leader-workspace-tabs a[aria-current="true"],.pane-leader-toggle[aria-pressed="true"]{color:#a888ec;font-weight:700}
+.leader-workspace-tabs button{min-height:24px;padding:2px 6px}
+.leader-overview-summary{display:flex;gap:4px;flex-wrap:wrap}
+.deeplink-bar[data-research=true]{bottom:auto;top:12%;max-width:calc(100vw - 24px);border-radius:10px}
+body.mobile-workspace .deeplink-bar[data-research=true]{left:6px;right:6px;transform:none;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));width:auto;font-size:11px}
+.leader-batch-choice{padding:6px 0;border-bottom:1px solid var(--line)}
+.leader-batch-choice label{display:flex;align-items:center;gap:8px}
+.leader-batch-result{border-bottom:1px solid var(--line);padding:8px 0}
+.deeplink-bar[data-tracking=true]{position:relative;inset:auto;transform:none;width:auto;max-width:none;box-shadow:none;border-radius:0;flex:none;gap:5px;padding:4px 7px;font-size:11px}
+body.mobile-workspace .deeplink-bar[data-tracking=true]{position:relative;inset:auto;width:auto;max-width:none;border-radius:0;font-size:11px;padding:4px 6px}
+.deeplink-bar[data-tracking=true]>label{display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
+.hide-leader-layer .leader-chart-layer{display:none}
+.hide-own-layer .wallet-fill-layer,.hide-own-layer .position-price-badge,.hide-own-layer .position-tag,.hide-own-layer .position-entry-line,.hide-own-layer .chart-limit-order-layer,.hide-own-layer .position-protection-layer{display:none}
+/* Keep the tracking summary in a single scrollable row on phones so the
+   candle pane retains space even when the personal trading strip is visible. */
+body.mobile-workspace .deeplink-bar[data-tracking=true]{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin;justify-content:flex-start;min-height:32px}
+body.mobile-workspace .deeplink-bar[data-tracking=true]>*,body.mobile-workspace .leader-overview-summary>*{flex:none}
+body.mobile-workspace .deeplink-bar[data-tracking=true] button{min-height:28px;padding:2px 5px;font-size:11px}
+body.mobile-workspace .leader-overview-summary{flex-wrap:nowrap}
+body.mobile-workspace .leader-workspace-tabs{min-height:28px;padding:2px 5px}
+body.mobile-workspace .leader-compare-strip{gap:3px 6px;padding:2px 5px}

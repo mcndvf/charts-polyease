@@ -68,16 +68,17 @@ function need(asset,position){
 const meta=(kind,position,asset,extra)=>({kind,account:position.account,subAccount:position.name!==null&&position.name!==undefined,coin:position.coin,dex:perpDexOf(position.coin),side:position.size>0?'long':'short',positionSize:Math.abs(position.size),...extra})
 
 // Reduce-only IOC at a bounded price around the mark: a "market" close with explicit slippage protection.
-export function planClose({position,asset,mark,fraction=1,slippage=0.03,builder=null}){
+export function planClose({position,asset,mark,fraction=1,slippage=0.03,builder=null,orderMode='market',limitPrice=null}){
  need(asset,position)
  if(!fin(mark)||mark<=0)throw Error('mark_unavailable')
  if(!(fraction>0&&fraction<=1))throw Error('invalid_fraction')
  if(!(slippage>0&&slippage<=0.1))throw Error('invalid_slippage')
  const long=position.size>0,size=formatSize(Math.abs(position.size)*fraction,asset.szDecimals)
- const limit=formatPrice(long?mark*(1-slippage):mark*(1+slippage),asset.szDecimals)
- const action={type:'order',orders:[{a:asset.index,b:!long,p:limit,s:size,r:true,t:{limit:{tif:'Ioc'}}}],grouping:'na',...(builder?{builder}:{})}
+ if(!['market','limit'].includes(orderMode))throw Error('invalid_order_mode')
+ const limit=orderMode==='limit'?exactLimitPrice(limitPrice,asset.szDecimals):formatPrice(long?mark*(1-slippage):mark*(1+slippage),asset.szDecimals)
+ const action={type:'order',orders:[{a:asset.index,b:!long,p:limit,s:size,r:true,t:{limit:{tif:orderMode==='limit'?'Gtc':'Ioc'}}}],grouping:'na',...(builder?{builder}:{})}
  return {action,vaultAddress:position.name!==null&&position.name!==undefined?position.account:undefined,
-  summary:meta('close',position,asset,{size,limitPrice:limit,mark,slippage,builder})}
+  summary:meta('close',position,asset,{size,limitPrice:limit,mark,slippage,builder,...(orderMode==='limit'?{orderMode}:{})})}
 }
 
 export const MIN_NOTIONAL=10

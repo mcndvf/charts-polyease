@@ -86,3 +86,33 @@ export function openingFillPrice(rows,opening){
  const prices=[...new Set(matches.map(r=>Number(r.px)))]
  return prices.length===1&&Number.isFinite(prices[0])&&prices[0]>0?prices[0]:null
 }
+
+// Wallet-app handoff contains public reference identifiers only. Never carry
+// a user account, quantity, equity, price, leverage, authorization or token.
+const TRACKING_ADDRESS=/^0x[0-9a-f]{40}$/
+const TRACKING_COIN=/^(?:[A-Za-z0-9_-]{1,32}:)?[A-Za-z0-9_.-]{1,40}$/
+export function buildLeaderFollowLink({wallet,coins,coin,kind,source,oid,time,tid,base='/'}={}){
+ if(!TRACKING_ADDRESS.test(wallet??'')||!TRACKING_COIN.test(coin??'')||!['position','order','protection','fill'].includes(kind))return null
+ if(!Array.isArray(coins)||coins.some(c=>!TRACKING_COIN.test(c)))return null
+ const markets=[...new Set([coin,...coins])].slice(0,16)
+ const q=new URLSearchParams({research_wallet:wallet,research_positions:markets.join(','),follow_kind:kind,follow_coin:coin})
+ if(kind!=='position'){
+  if(!TRACKING_ADDRESS.test(source??''))return null
+  q.set('follow_source',source)
+  if(kind==='fill'){
+   if(!Number.isSafeInteger(time)||time<1e11||time>4e12||!/^\d{1,24}$/.test(String(tid??'')))return null
+   q.set('follow_time',String(time));q.set('follow_tid',String(tid))
+  }else{
+   if(!Number.isSafeInteger(oid)||oid<0)return null
+   q.set('follow_oid',String(oid))
+  }
+ }
+ return base+'?'+q
+}
+export function parseLeaderFollowLink(search){
+ const q=new URLSearchParams(search),wallet=q.get('research_wallet'),coins=(q.get('research_positions')??'').split(','),kind=q.get('follow_kind'),coin=q.get('follow_coin')
+ const expected=['research_wallet','research_positions','follow_kind','follow_coin',...(kind==='position'?[]:kind==='fill'?['follow_source','follow_time','follow_tid']:['follow_source','follow_oid'])]
+ if([...q.keys()].length!==expected.length||expected.some(k=>q.getAll(k).length!==1)||coins.length>16||new Set(coins).size!==coins.length||!coins.includes(coin))return null
+ const result={wallet,coins,coin,kind,...(kind==='position'?{}:{source:q.get('follow_source')}),...(kind==='fill'?{time:Number(q.get('follow_time')),tid:q.get('follow_tid')}:['order','protection'].includes(kind)?{oid:Number(q.get('follow_oid'))}:{})}
+ return buildLeaderFollowLink(result)?result:null
+}

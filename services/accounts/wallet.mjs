@@ -105,7 +105,10 @@ function mobileWalletTarget(href,publicOrderLink=null){
  // Do not pass account/session query parameters to a third-party wallet app.
  const order=publicOrderLink?new URL(publicOrderLink,u.origin):null
  const validOrder=order&&order.origin===u.origin&&order.pathname==='/'&&!order.username&&!order.password&&!order.hash&&[...order.searchParams.keys()].length===7&&new Set(order.searchParams.keys()).size===7&&/^0x[0-9a-f]{40}$/.test(order.searchParams.get('wallet_open')??'')&&/^[A-Za-z0-9_.:-]{1,40}$/.test(order.searchParams.get('coin')??'')&&/^\d{12,13}$/.test(order.searchParams.get('t')??'')&&['long','short'].includes(order.searchParams.get('side'))&&order.searchParams.get('ref')==='trade'&&order.searchParams.get('view')==='live'&&order.searchParams.get('period')==='5m'
- return (validOrder?order.href:null)??u.origin+(u.pathname==='/account/'?'/account/':'/')
+ const q=order?.searchParams,kind=q?.get('follow_kind'),coin=q?.get('follow_coin'),markets=(q?.get('research_positions')??'').split(','),address=v=>/^0x[0-9a-f]{40}$/.test(v??''),market=v=>/^(?:[A-Za-z0-9_-]{1,32}:)?[A-Za-z0-9_.-]{1,40}$/.test(v??'')
+ const keys=['research_wallet','research_positions','follow_kind','follow_coin',...(kind==='position'?[]:kind==='fill'?['follow_source','follow_time','follow_tid']:['follow_source','follow_oid'])]
+ const validFollow=order&&order.origin===u.origin&&order.pathname==='/'&&!order.username&&!order.password&&!order.hash&&['position','order','protection','fill'].includes(kind)&&[...q.keys()].length===keys.length&&keys.every(k=>q.getAll(k).length===1)&&address(q.get('research_wallet'))&&market(coin)&&markets.length<=16&&new Set(markets).size===markets.length&&markets.includes(coin)&&markets.every(market)&&(kind==='position'||address(q.get('follow_source'))&&(kind==='fill'?/^\d{12,13}$/.test(q.get('follow_time'))&&/^\d{1,24}$/.test(q.get('follow_tid')):/^\d{1,16}$/.test(q.get('follow_oid'))&&Number.isSafeInteger(Number(q.get('follow_oid')))))
+ return (validOrder||validFollow?order.href:null)??u.origin+(u.pathname==='/account/'?'/account/':'/')
 }
 export function mobileWalletLinks(href,publicOrderLink=null){
  const target=mobileWalletTarget(href,publicOrderLink),hostPath=target.replace(/^https?:\/\//,'')
