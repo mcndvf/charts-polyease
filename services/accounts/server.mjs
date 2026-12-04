@@ -142,23 +142,29 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   let digestBusy=false
   const digestTick=async()=>{if(digestBusy)return;digestBusy=true;try{store.v3Alerts.telegram.enqueueWalletDigests(await readWalletSnapshot(),now())}catch(e){console.error('Wallet digest failed',e.message)}finally{digestBusy=false}}
   const digestTimer=v3BridgeAvailable?setInterval(()=>void digestTick(),15*60000):null;digestTimer?.unref()
-  let openingBusy=false,openingClosed=false
+  let openingBusy=false,openingClosed=false,openingCursor=0,openingCooldownUntil=0
+  // Hyperliquid allows 1200 /info weight per minute per IP, shared with the research jobs.
+  // Each fills read costs 20 plus 1 per 20 fills, so poll a rotating slice per minute.
+  const openingPerTick=Math.max(1,Number(process.env.CHARTS_WALLET_OPENINGS_PER_MINUTE)||15)
   const openingTick=async()=>{
-    if(openingBusy||openingClosed)return;openingBusy=true
+    if(openingBusy||openingClosed||now()<openingCooldownUntil)return;openingBusy=true
     try{
-      const tg=store.v3Alerts.telegram,addresses=tg.openingWallets()
-      if(!addresses.length)return
+      const tg=store.v3Alerts.telegram
       const snapshot=await readWalletSnapshot()
       if(snapshot.schema!=='charts.public-wallet-research.v1'||!Array.isArray(snapshot.wallets))return
       const universe=new Set(snapshot.wallets.map(w=>w.address))
-      for(const address of addresses){
+      const followed=tg.openingWallets().filter(address=>universe.has(address))
+      if(!followed.length)return
+      const count=Math.min(followed.length,openingPerTick),start=openingCursor%followed.length
+      openingCursor=(start+count)%followed.length
+      for(let i=0;i<count;i++){
+        const address=followed[(start+i)%followed.length]
         if(openingClosed)break
-        if(!universe.has(address))continue
         try{
           // Exit alerts need a Telegram bridge that accepts wallet-exit jobs; enable explicitly.
           if(exitAlerts){const {openings,exits}=await readWalletActivity(address,now());if(!openingClosed){tg.enqueueWalletOpenings(address,openings,now());tg.enqueueWalletExits(address,exits,now())}}
           else{const events=await readWalletOpenings(address,now());if(!openingClosed)tg.enqueueWalletOpenings(address,events,now())}
-        }catch(e){if(!openingClosed)console.error('Wallet opening observation failed',e.message);if(e.message==='wallet_fills_http_429')break}
+        }catch(e){if(!openingClosed)console.error('Wallet opening observation failed',e.message);if(e.message==='wallet_fills_http_429'){openingCooldownUntil=now()+120000;break}}
         if(!openingClosed)await new Promise(resolve=>setTimeout(resolve,1000))
       }
     }catch(e){if(!openingClosed)console.error('Wallet opening poll failed',e.message)}finally{openingBusy=false}

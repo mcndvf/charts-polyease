@@ -37,7 +37,6 @@ def bar_open(cache,coin,when,now=None):
     start=when-when%size
     key=f'{coin}|{name}|{start}'
     if key not in cache and not (name=='1m' and f'{coin}|{start}' in cache):
-        time.sleep(0.9)
         raw=request({'type':'candleSnapshot','req':{'coin':coin,'interval':name,'startTime':start,'endTime':start+(7 if name=='1m' else 3)*size-1}})
         for r in raw or []:cache[f'{coin}|{name}|{int(r["t"])}']=finite(r['o'])
         cache.setdefault(key,None)

@@ -3,6 +3,7 @@
 Official fills, 1m candle opens and historical funding only. No HyperX.
 """
 import argparse, bisect, collections, datetime, json, math, pathlib, time, urllib.request, urllib.error
+import hl_budget
 INFO='https://api.hyperliquid.xyz/info'
 MINUTE=60000
 DAY=86400000
@@ -12,18 +13,28 @@ def finite(x):
     n=float(x)
     if not math.isfinite(n): raise ValueError('nonfinite')
     return n
-def request(payload):
+def request(payload,budget=None):
+    """POST /info through the host-wide weight budget; 429 and transient errors retry with a shared cooldown."""
+    budget=budget or hl_budget.shared()
     req=urllib.request.Request(INFO,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','User-Agent':'PolyEase-Charts-Research/1.0'})
-    for attempt in range(3):
+    last=None
+    for attempt in range(6):
+        budget.acquire(hl_budget.base_weight(payload))
         try:
-            with urllib.request.urlopen(req,timeout=20) as r:
+            with urllib.request.urlopen(req,timeout=30) as r:
                 data=json.load(r)
-            time.sleep(.15)
+            budget.charge(hl_budget.extra_weight(payload,data));budget.ok()
             return data
         except urllib.error.HTTPError as e:
-            if e.code!=429 or attempt==2:raise
-            time.sleep(min(20,max(2,int(e.headers.get('Retry-After') or 3))))
-    raise RuntimeError('unavailable')
+            last=e
+            if e.code==429:
+                retry=e.headers.get('Retry-After') if e.headers else None
+                budget.limited(float(retry) if retry and retry.replace('.','',1).isdigit() else None);continue
+            if e.code<500:raise
+        except (urllib.error.URLError,TimeoutError,ConnectionError) as e:
+            last=e
+        time.sleep(min(30,2*2**attempt))
+    raise last or RuntimeError('unavailable')
 def fills_for(user,start,end):
     rows=[]; cursor=start
     # Official endpoint returns a maximum of 2,000 rows per request and 10,000 recent fills.
