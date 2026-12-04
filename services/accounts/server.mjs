@@ -26,6 +26,7 @@ import {validMigrationPlan,validMigrationIssues} from './migration-report.mjs'
 import { openStore } from './store.mjs'
 import {createGoogleLogin} from './google.mjs'
 import { startNotificationBridge } from '../v3/notification-bridge.mjs'
+import {readWalletOpenings} from '../v3/wallet-openings.mjs'
 import { startV3Poll } from '../v3/alerts.mjs'
 import { startReferencePoll } from './reference-alerts.mjs'
 
@@ -141,6 +142,28 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   let digestBusy=false
   const digestTick=async()=>{if(digestBusy)return;digestBusy=true;try{store.v3Alerts.telegram.enqueueWalletDigests(await readWalletSnapshot(),now())}catch(e){console.error('Wallet digest failed',e.message)}finally{digestBusy=false}}
   const digestTimer=v3BridgeAvailable?setInterval(()=>void digestTick(),15*60000):null;digestTimer?.unref()
+  let openingBusy=false,openingClosed=false
+  const openingTick=async()=>{
+    if(openingBusy||openingClosed)return;openingBusy=true
+    try{
+      const tg=store.v3Alerts.telegram,addresses=tg.openingWallets()
+      if(!addresses.length)return
+      const snapshot=await readWalletSnapshot()
+      if(snapshot.schema!=='charts.public-wallet-research.v1'||!Array.isArray(snapshot.wallets))return
+      const universe=new Set(snapshot.wallets.map(w=>w.address))
+      for(const address of addresses){
+        if(openingClosed)break
+        if(!universe.has(address))continue
+        try{
+          const events=await readWalletOpenings(address,now())
+          if(!openingClosed)tg.enqueueWalletOpenings(address,events,now())
+        }catch(e){if(!openingClosed)console.error('Wallet opening observation failed',e.message);if(e.message==='wallet_fills_http_429')break}
+        if(!openingClosed)await new Promise(resolve=>setTimeout(resolve,1000))
+      }
+    }catch(e){if(!openingClosed)console.error('Wallet opening poll failed',e.message)}finally{openingBusy=false}
+  }
+  const openingTimer=v3BridgeAvailable?setInterval(()=>void openingTick(),60000):null;openingTimer?.unref()
+
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
   const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now,allowPine:realtimeAvailable}:{marketFetcher}):null
   // Separate IP and account budgets: the number of active account keys must not consume IP slots.
@@ -399,12 +422,12 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       const tg=store.v3Alerts.telegram
       if(req.method==='GET')return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})
       const body=await readJSON(req,1024)
-      if(!keys(body,['address','follow','weekly'])||!/^0x[0-9a-f]{40}$/.test(body.address??'')||typeof body.follow!=='boolean'||typeof body.weekly!=='boolean')return failure(res,400,'invalid_wallet_follow')
+      if((!keys(body,['address','follow','weekly'])&&!keys(body,['address','follow','weekly','openings']))||(Object.hasOwn(body,'openings')&&typeof body.openings!=='boolean')||!/^0x[0-9a-f]{40}$/.test(body.address??'')||typeof body.follow!=='boolean'||typeof body.weekly!=='boolean')return failure(res,400,'invalid_wallet_follow')
       const universe=await readWalletSnapshot()
       if(body.follow&&!universe.wallets.some(w=>w.address===body.address))return failure(res,400,'unknown_research_wallet')
-      if(body.weekly&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
+      if((body.weekly||body.openings)&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
-      try{tg.setWalletFollow(account.id,body.address,body.follow,body.weekly,now());return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})}catch(e){return failure(res,409,e.message)}
+      try{tg.setWalletFollow(account.id,body.address,body.follow,body.weekly,now(),body.openings);return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})}catch(e){return failure(res,409,e.message)}
     }
     if(route==='telegram'){
       const tg=store.v3Alerts.telegram;
@@ -509,7 +532,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       console.error('Account service request failed:', error)
       failure(res, 500, 'server_error', { Connection: 'close' })
     })
-  return { listener, v3Alerts:store.v3Alerts, close: () => {clearInterval(digestTimer);poller?.close();v3Poller?.close();store.close()} }
+  return { listener, v3Alerts:store.v3Alerts, close: () => {openingClosed=true;clearInterval(openingTimer);clearInterval(digestTimer);poller?.close();v3Poller?.close();store.close()} }
 }
 
 export async function startAccounts({

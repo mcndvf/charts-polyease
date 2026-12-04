@@ -611,3 +611,38 @@ test('wallet follows are account scoped and weekly Telegram requires explicit li
  assert.equal(tg.enqueueWalletDigests({...snapshot,captured_at:new Date(now+7*86400000).toISOString()},now+7*86400000),0)
  assert.equal((await put(a,false,false)).status,200)
 })
+
+test('wallet opening alerts require separate consent, dedupe, cancel independently and expire',async t=>{
+ let now=Date.now()
+ const {request,signIn,v3Alerts}=fixture(t,{now:()=>now,sessionTTL:30*86400000,v3BridgeAvailable:true})
+ const a=await signIn('openalice'),b=await signIn('openbob'),address='0x888e000c78b8f1aada5b3c99f880794907b76d77'
+ const put=(auth,follow,weekly,openings)=>request('wallet-follows',{method:'POST',auth,body:{address,follow,weekly,...(openings===undefined?{}:{openings})}})
+ const tg=v3Alerts.telegram
+ assert.equal((await put(a,true,false,true)).status,409)
+ assert.equal((await put(a,true,false)).status,200)
+ assert.deepEqual(tg.openingWallets(),[])
+ tg.heartbeat('fixture_bot',now)
+ const token=new URL(tg.start(1,now).url).searchParams.get('start');assert.equal(tg.complete(token,'123456789','alice',now),true)
+ assert.equal((await put(a,true,true,true)).data.wallets[0].open_since,now)
+ assert.equal((await put(b,true,false)).status,200)
+ assert.deepEqual(tg.openingWallets(),[address])
+ const event={coin:'BTC',side:'long',tid:'123',price:90000,size:.01,time:now-1}
+ assert.equal(tg.enqueueWalletOpenings(address,[event],now),0)
+ now+=1000;event.time=now
+ assert.equal(tg.enqueueWalletOpenings(address,[event,event],now),1)
+ assert.equal(tg.enqueueWalletOpenings(address,[event],now),0)
+ assert.equal((await put(a,true,false)).data.wallets[0].open_since,now-1000)
+ const [job]=tg.claim(now);assert.equal(job.chat,'123456789');assert.equal(job.test,false);assert.match(job.message.body,/BTC/);assert.equal(tg.ack(job.id,'SENT',now),true)
+ assert.deepEqual(tg.claim(now),[])
+ assert.equal(tg.enqueueWalletOpenings(address,[{...event,tid:'124'}],now),1)
+ assert.equal((await put(a,true,true,false)).data.wallets[0].weekly,1)
+ assert.deepEqual(tg.claim(now),[])
+ assert.deepEqual(tg.openingWallets(),[])
+ assert.equal((await put(a,true,true,true)).status,200)
+ assert.equal(tg.enqueueWalletOpenings(address,[{...event,tid:'125'}],now),1)
+ now+=300001
+ assert.deepEqual(tg.claim(now),[])
+ tg.unlink(1)
+ assert.equal(tg.walletFollows(1)[0].open_since,null)
+ assert.equal(tg.walletFollows(1)[0].weekly,0)
+})
