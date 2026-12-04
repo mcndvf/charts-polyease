@@ -41,3 +41,15 @@ Profile refresh: install and enable charts-wallet-profiles.timer alongside the e
 - Regenerate public research pages with `tools/public_wallet_research.py`
   and static localized summaries with `tools/build-wallet-research-seo.py`.
   The static copies show timestamped public data and link to live research.
+
+### Copy replication
+
+- Install and enable `charts-wallet-replication.timer` with its service (daily
+  03:20 UTC, after the 02:30 study). It reads the live `study.json`, takes up to
+  the 30 most recent closed cycles per wallet and writes `replication.json` to the
+  state directory atomically. The candle cache `replication-candles.json` lives in
+  the same directory so each run only fetches new cycles. Hyperliquid serves the
+  latest 5,000 bars per interval, so 1m is used for about 3.4 days and 5m/15m
+  before that; the resolution is recorded per cycle. A partial run (rate limits,
+  budget) keeps the previous complete file. Seed with the committed
+  `public/wallet-research/replication.json` and an existing cache if available.

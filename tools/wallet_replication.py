@@ -50,11 +50,11 @@ def cycle_return(side,entry,exit_,coin):
     gross=(exit_/entry-1)*(1 if side=='long' else -1)
     return gross-2*cost_bps(coin)/1e4
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--budget',type=float,default=150);ap.add_argument('--max-cycles',type=int,default=30);ap.add_argument('--cache',default=str(pathlib.Path.home()/'.cache/chats-replication-candles.json'))
+    ap=argparse.ArgumentParser();ap.add_argument('--budget',type=float,default=150);ap.add_argument('--max-cycles',type=int,default=30);ap.add_argument('--study',default=str(W/'study.json'));ap.add_argument('--out',default=str(W/'replication.json'));ap.add_argument('--cache',default=str(pathlib.Path.home()/'.cache/chats-replication-candles.json'))
     a=ap.parse_args();deadline=time.time()+a.budget
     cache_path=pathlib.Path(a.cache);cache_path.parent.mkdir(parents=True,exist_ok=True)
     cache=json.loads(cache_path.read_text()) if cache_path.exists() else {}
-    study=json.loads((W/'study.json').read_text())
+    study=json.loads(pathlib.Path(a.study).read_text())
     if study.get('schema')!='charts.wallet-study.v1':raise SystemExit('unexpected study schema')
     out={};complete=True
     for address,w in study['wallets'].items():
@@ -92,6 +92,14 @@ def main():
     doc={'schema':'charts.wallet-replication.v1','complete':complete,'pending':[a for a in study['wallets'] if a not in out],'source':'https://api.hyperliquid.xyz/info','study_captured':study.get('captured_at'),'generated_ms':int(time.time()*1000),
          'method':'Most recent completed leader cycles (up to max_cycles per wallet); follower opens/closes at the first bar open (1m within ~3.4 days, else 5m or 15m; see resolution) at or after leader first open/final close + delay; per-unit unlevered; costs main 4.5bp+5bp, HIP-3 9bp+10bp per side plus 1bp builder; funding excluded on both sides; scaled legs approximated by first open and final close.',
          'delays_ms':DELAYS,'max_cycles':a.max_cycles,'wallets':out}
-    (W/'replication.json').write_text(json.dumps(doc,separators=(',',':')))
-    print(('complete: ' if complete else 'partial (run again to resume): ')+f'{len(out)}/{len(study["wallets"])} wallets ->',W/'replication.json')
+    out_path=pathlib.Path(a.out)
+    # A partial run never replaces a previous complete result; its cache is kept for the next run.
+    try:prev=json.loads(out_path.read_text())
+    except Exception:prev=None
+    if not complete and prev and prev.get('complete'):
+        print(f'partial ({len(out)}/{len(study["wallets"])}); kept previous complete result');return
+    # Atomic replace: readers never see a partial file.
+    tmp=out_path.with_name(out_path.name+'.tmp');tmp.write_text(json.dumps(doc,separators=(',',':')));tmp.replace(out_path)
+    tmp_cache=cache_path.with_name(cache_path.name+'.tmp');tmp_cache.write_text(json.dumps(cache));tmp_cache.replace(cache_path)
+    print(('complete: ' if complete else 'partial (run again to resume): ')+f'{len(out)}/{len(study["wallets"])} wallets ->',out_path)
 if __name__=='__main__':main()
