@@ -86,6 +86,11 @@ def main():
     suffixes=['']+[w['address']+'/' for w in wallets]
     for l,(title,desc,action,detail,source) in COPY.items():
         dest=P/l/'wallet-research';dest.mkdir(parents=True,exist_ok=True)
+        hub=P/l/'index.html'
+        if hub.exists():
+            # The interactive ranking follows the site language, so each locale guide hub carries the crawlable entry instead.
+            markup=re.sub(r'<p class="guide-research-link">.*?</p>','',hub.read_text())
+            hub.write_text(markup.replace('</main>',f'<p class="guide-research-link"><a href="/{l}/wallet-research/">{esc(title)}</a></p></main>',1))
         rows=[]
         for i,w in enumerate(wallets,1):
             a=w['address'];m=w['periods'].get('month',{});series=profiles.get(a,{}).get('portfolio',{}).get('data',{}).get('month',{}).get('pnl',[])

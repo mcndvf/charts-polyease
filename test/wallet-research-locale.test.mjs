@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {pick,useTable} from '../public/wallet-research/i18n.mjs'
+
+const dir=new URL('../public/wallet-research/locales/',import.meta.url)
+const locales=['ar','de','es','fr','hi','id','ja','ko','pt-BR','ru','th','tr','uk','vi']
+
+test('wallet research has no page-level language switcher and follows the site language',()=>{
+ const html=fs.readFileSync(new URL('../public/wallet-research/index.html',import.meta.url),'utf8')
+ assert.doesNotMatch(html,/aria-label="Languages"/)
+ const source=fs.readFileSync(new URL('../tools/public_wallet_research.py',import.meta.url),'utf8')
+ assert.doesNotMatch(source,/aria-label="Languages"/)
+})
+
+test('every extended locale covers the same wallet research strings with intact placeholders',async()=>{
+ const ja=(await import(new URL('ja.mjs',dir))).default
+ const keys=Object.keys(ja)
+ assert.ok(keys.length>=170)
+ for(const l of locales){
+  const data=(await import(new URL(l+'.mjs',dir))).default
+  assert.deepEqual(Object.keys(data).sort(),[...keys].sort(),l)
+  for(const k of keys){
+   assert.equal(typeof data[k],'string',l+' '+k);assert.ok(data[k].trim(),l+' '+k)
+   const tokens=s=>[...s.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort()
+   assert.deepEqual(tokens(data[k]),tokens(k),l+' '+k)
+  }
+ }
+})
+
+test('pick uses the active locale table, then Traditional Chinese, then English',async()=>{
+ useTable((await import(new URL('ja.mjs',dir))).default)
+ assert.equal(pick('清除筛选','Clear filters',undefined,'ja'),'絞り込みを解除')
+ assert.equal(pick('清除筛选','Clear filters',undefined,'zh-Hans'),'清除筛选')
+ assert.equal(pick('清除筛选','Clear filters',undefined,'en'),'Clear filters')
+ useTable((await import(new URL('zh-Hant.mjs',dir))).default)
+ assert.equal(pick('清除筛选','Clear filters',undefined,'zh-Hant'),'清除篩選')
+ useTable({})
+})
