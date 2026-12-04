@@ -2495,3 +2495,12 @@ body.mobile-workspace .follow-onboarding{bottom:72px}
 .wallet-lookup-row button{min-height:40px;padding:0 16px;border-radius:9px}
 .wallet-lookup-status{margin:6px 0 0;font-size:12px}
 @media(max-width:760px){.first-visit{position:fixed;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));left:8px;right:8px;width:auto;transform:none;max-height:72dvh;overflow:auto;z-index:30;padding:16px 14px 12px}.first-visit h2{font-size:17px}.first-visit-actions>*{flex:1 1 100%}.wallet-lookup-row input{font-size:16px}}
+
+/* Mobile leader research stays in normal document flow, with finger-sized primary actions. */
+body.mobile-workspace .deeplink-bar[data-tracking=true][data-research=true]{inset:auto;left:auto;right:auto;top:auto;bottom:auto;width:100%;max-width:100%;box-sizing:border-box;z-index:auto}
+body.mobile-workspace .leader-compare-strip :is(.leader-follow-button,.leader-watch-button){min-height:44px}
+body.mobile-workspace .leader-compare-strip .leader-follow-button{padding-inline:14px}
+body.mobile-workspace .leader-chart-line>button{min-height:34px;max-width:calc(100% - 8px);font-size:11px}
+body.mobile-workspace .leader-fills-access{min-height:44px;flex:none;text-align:start;padding:4px 8px;font-size:12px;color:#a888ec;white-space:normal}
+body.mobile-workspace .wallet-fill-details button{min-height:44px}
+body.mobile-workspace .leader-follow-dialog .hub-actions button{min-height:44px}

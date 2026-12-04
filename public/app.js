@@ -410,6 +410,17 @@ function openWalletFillDetails(m,group,source=walletFillFeed){
  }
  fillDialogOwner=m;showDialog((source===leaderChart?.fills?'L · ':'')+uiText('钱包成交')+' · '+state.panes[charts.indexOf(m)].coin,wrap,()=>{});$('confirm').textContent=uiText('关闭弹窗')
 }
+function openLeaderVisibleFills(m,groups){
+ if(!leaderChart?.fills.active||!charts.includes(m)||$('dialog').open)return
+ const wrap=document.createElement('div');wrap.className='wallet-fill-details'
+ for(const g of groups){
+  const row=document.createElement('div'),b=document.createElement('button')
+  b.type='button';b.textContent=utc(g.fills[0].time)+' · '+uiText(g.side==='B'?'买入':'卖出')+' · '+g.fills.length+' '+uiText('笔实际成交')
+  b.onclick=()=>{$('dialog').close();openWalletFillDetails(m,g,leaderChart.fills)}
+  row.append(b);wrap.append(row)
+ }
+ fillDialogOwner=m;showDialog(leaderChartLabel('领头钱包 · 当前图中成交','Leader wallet · visible fills'),wrap,()=>{});$('confirm').textContent=uiText('关闭弹窗')
+}
 function scheduleWalletMarkers(m){
  if(m?.chart.observed){m.leaderStrip?.remove();m.leaderLayer?.remove()}
  if(!m||m.chart.observed||(!walletFillFeed.active&&!accountFeed.active&&!leaderChart?.accounts.active)||m.walletFrame||mobileWorkspace()&&(m.el.hidden||!m.mobilePreview?.hidden))return
@@ -912,8 +923,8 @@ async function prepareLeaderFollow(draft,plan,snapshot,collect=false,reviewHost=
 }
 function paintLeaderChart(m){
  const i=charts.indexOf(m),pane=state.panes[i],ch=m.chart
- if(!leaderChart||(!positionResearch&&!personalLeaderMarkets.has(pane?.coin))||previewAddr){m.leaderStrip?.remove();m.leaderLayer?.remove();m.researchFillHint?.remove();return}
- if(!pane||ch.observed||m.replay||m.imported||!isPerpTradeCoin(pane.coin)){m.leaderStrip?.remove();m.leaderLayer?.remove();m.researchFillHint?.remove();return}
+ if(!leaderChart||(!positionResearch&&!personalLeaderMarkets.has(pane?.coin))||previewAddr){m.leaderStrip?.remove();m.leaderLayer?.remove();m.researchFillHint?.remove();m.leaderFillsAccess?.remove();return}
+ if(!pane||ch.observed||m.replay||m.imported||!isPerpTradeCoin(pane.coin)){m.leaderStrip?.remove();m.leaderLayer?.remove();m.researchFillHint?.remove();m.leaderFillsAccess?.remove();return}
  const leader=trackingPosition(leaderChart.accounts,pane.coin),mine=trackingPosition(previewAddr?null:accountFeed,pane.coin)
  const relation=trackingRelation(leader,mine),labels={pending:['待同步','Pending'],mixed:['多空并存','Mixed'],flat:['双方无仓','Both flat'],ownOnly:['仅我持仓','Only mine'],unfollowed:['未跟','Not following'],same:['同向','Same side'],opposite:['反向','Opposite']}
  let strip=m.leaderStrip
@@ -976,6 +987,14 @@ function paintLeaderChart(m){
  if(jump)setText(hint,hint.textContent+' · '+leaderChartLabel('跳到领头最近成交 →','Jump to latest leader fill →'))
  hint.classList.toggle('research-fill-jump',jump);hint.onclick=jump?()=>{ch.scrollToDataIndex(m.researchFillLast);paintLeaderChart(m)}:null
  hint.title=hint.textContent
+ // A phone user must also be able to inspect fills whose chart markers overlap.
+ if(mobileWorkspace()&&positionResearch&&groups.length){
+  let access=m.leaderFillsAccess
+  if(!access){access=document.createElement('button');access.type='button';access.className='leader-fills-access';m.leaderFillsAccess=access}
+  setText(access,leaderChartLabel('查看当前图中成交','View fills on this chart')+' · '+groups.reduce((n,g)=>n+g.fills.length,0))
+  access.onclick=()=>openLeaderVisibleFills(m,groups)
+  if(!access.isConnected)hint.after(access)
+ }else m.leaderFillsAccess?.remove()
  for(const g of groups){
   const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
