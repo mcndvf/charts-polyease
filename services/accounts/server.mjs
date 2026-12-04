@@ -66,7 +66,7 @@ const publicFiles = [
   // Content-hashed workspace chunks emitted by tools/build-workspace.mjs.
   ...(()=>{try{return readdirSync(new URL('../../public/chunks/',import.meta.url)).filter(f=>/^workspace-[A-Za-z0-9]+\.js$/.test(f)).map(f=>'chunks/'+f)}catch{return []}})(),
   // Lazily imported page modules.
-  'asset-icon-binance.mjs','first-visit.mjs','first-visit-copy.mjs','wallet-lookup.mjs',
+  'asset-icon-binance.mjs','first-visit.mjs','first-visit-day.mjs','first-visit-copy.mjs','wallet-lookup.mjs',
 ]
 const files = new Map(publicFiles.map(path => [
   '/' + path.replace(/\/index\.html$/, '/'), new URL('../../public/' + path, import.meta.url),

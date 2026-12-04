@@ -1,3 +1,4 @@
+import {firstVisitDay} from './first-visit-day.mjs'
 // Reuse only identical in-flight reads; preserve the existing five-minute
 // success/HTTP-negative cache and retry network failures on the next visit.
 export function createRelatedMarketLookup(fetcher=fetch,now=Date.now){
@@ -12,15 +13,13 @@ export function createRelatedMarketLookup(fetcher=fetch,now=Date.now){
   pending.set(c,job);return job
  }
 }
-const firstVisitKey='charts.first-visit-day',dismissKey='charts.pm-related.dismissed-until'
+const dismissKey='charts.pm-related.dismissed-until'
 // The prediction-market card is a cross-sell, not the reason anyone opened Charts:
 // keep it off a visitor's first day and honour a dismissal for two weeks.
 export function relatedMarketEligible(storage,now=Date.now()){
  try{
   const today=new Date(now).toISOString().slice(0,10)
-  let first=storage?.getItem(firstVisitKey)
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(first??'')){first=today;storage?.setItem(firstVisitKey,today)}
-  if(first>=today)return false
+  if(!storage||firstVisitDay(storage,now)>=today)return false
   return !(Number(storage?.getItem(dismissKey))>now)
  }catch{return false}
 }

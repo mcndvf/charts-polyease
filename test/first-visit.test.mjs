@@ -74,3 +74,12 @@ test('one-tap Telegram link opens only a bot start URL from the account API',asy
  const w2={closed:false,location:{href:''},close(){this.closed=true}}
  await assert.rejects(openTelegramLink('bind',{fetcher:bad,open:()=>w2}),/telegram_link_invalid/);assert.equal(w2.closed,true)
 })
+
+test('browsers that visited before the first-visit key existed are not treated as new',async()=>{
+ const {firstVisitDay}=await import('../public/first-visit-day.mjs')
+ const s=mem(),now=Date.parse('2026-12-04T09:00:00Z')
+ s.setItem('charts.acquisition.first.v1',JSON.stringify({visitor:'a'.repeat(32),at:Date.parse('2026-11-29T06:00:00Z')}))
+ assert.equal(firstVisitDay(s,now),'2026-11-29')
+ assert.equal(shouldShowIntro(s,'',now),false)
+ const fresh=mem();assert.equal(firstVisitDay(fresh,now),'2026-12-04')
+})

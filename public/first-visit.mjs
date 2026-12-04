@@ -2,16 +2,15 @@
 // Shown on a visitor's first day only, never over a deep link, and closable for good.
 import {firstVisitText} from './first-visit-copy.mjs'
 import {mountWalletLookup} from './wallet-lookup.mjs'
-export const INTRO_KEY='charts.intro.v1',FIRST_VISIT_KEY='charts.first-visit-day'
+import {firstVisitDay,FIRST_VISIT_KEY} from './first-visit-day.mjs'
+export const INTRO_KEY='charts.intro.v1'
+export {FIRST_VISIT_KEY}
 export function shouldShowIntro(storage,search,now=Date.now()){
  try{
   const q=new URLSearchParams(search??'')
   if(['research_wallet','coin','ref','tracking','migrate'].some(k=>q.has(k)))return false
   if(storage.getItem(INTRO_KEY)==='dismissed')return false
-  const today=new Date(now).toISOString().slice(0,10)
-  let first=storage.getItem(FIRST_VISIT_KEY)
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(first??'')){first=today;storage.setItem(FIRST_VISIT_KEY,today)}
-  return first===today
+  return firstVisitDay(storage,now)===new Date(now).toISOString().slice(0,10)
  }catch{return false}
 }
 export function mountFirstVisit({host,locale,storage=localStorage,search=location.search,read,onCharts=()=>{},onMigrate=()=>{},walletsHref='/wallet-research/',track=()=>{}}){

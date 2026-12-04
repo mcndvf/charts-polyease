@@ -5436,4 +5436,5 @@ idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!perso
 })
 // Explicit ESM entry; locale loading uses top-level await.
 export {}
-async function readInfo(body){const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});if(!r.ok)throw Object.assign(Error('info_http_'+r.status),{status:r.status});return r.json()}
+// User-initiated reads (wallet lookup) use the foreground share of the browser's weight budget.
+async function readInfo(body){const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'},fetch,{priority:true});if(!r.ok)throw Object.assign(Error('info_http_'+r.status),{status:r.status});return r.json()}
