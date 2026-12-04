@@ -45,6 +45,8 @@ if(search){search.placeholder=t('search');search.setAttribute('aria-label',t('se
 const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')
 let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedDirection='desc',delayResults={},selectedCurve='pnl'
 let copySelect=null
+// Declared before any top-level call reaches loadFollows (avoids a temporal dead zone).
+let followSession=null,followState=null
 const rankKey='charts.wallet.rank.filters.v1',zh=locale.startsWith('zh'),say=(a,b)=>zh?a:b
 let remembered={};try{remembered=JSON.parse(sessionStorage.getItem(rankKey)??'{}')??{}}catch{}
 if(['day','week','month','allTime'].includes(remembered.period))selectedPeriod=remembered.period
@@ -245,7 +247,6 @@ function updateCopyAvailability(){
  copySelect.title=off?say('所选周期的延迟模拟数据尚未满期，满期后开放筛选。可切换到 1天 查看已有结果。','Not enough days for this window yet; switch to 1D to see available results.'):''
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
-let followSession,followState
 async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
 async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}renderWatchButtons()}
 function renderWatchButtons(){
