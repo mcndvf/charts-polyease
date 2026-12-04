@@ -142,6 +142,11 @@ def collect(snapshot):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);a=p.parse_args()
     result=collect(json.loads(a.snapshot.read_text()))
-    a.out.write_text(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
+    if all(r['status']=='unavailable' for r in result['results'].values()):
+        raise SystemExit('All research data unavailable; keep last successful snapshot')
+    a.out.parent.mkdir(parents=True,exist_ok=True)
+    tmp=a.out.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
+    tmp.replace(a.out)
     print(collections.Counter(r['status'] for r in result['results'].values()),flush=True)
 if __name__=='__main__':main()

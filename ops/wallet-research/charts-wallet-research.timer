@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly independent Hyperliquid wallet ranking refresh
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=90
+Unit=charts-wallet-research.service
+
+[Install]
+WantedBy=timers.target

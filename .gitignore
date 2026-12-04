@@ -10,3 +10,5 @@ charts-accounts.sqlite*
 charts-gateway.sqlite*
 
 /private-source-archives/
+
+/public/wallet-research/live

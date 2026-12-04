@@ -40,3 +40,23 @@ test('every public wallet has an explicit delay data status; missing is not fabr
   else assert.equal(r['30s'],undefined)
  }
 })
+test('wallet rankings have first-level desktop and mobile entries and the shared CHATS theme',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8')
+ const page=readFileSync(new URL('../public/wallet-research/index.html',import.meta.url),'utf8')
+ const script=readFileSync(new URL('../public/wallet-research/page.mjs',import.meta.url),'utf8')
+ assert.match(html,/id="wallet-research-nav" href="\/wallet-research\/"/)
+ assert.match(html,/id="mobile-wallet-research"/)
+ assert.match(page,/href="\/style.css"/)
+ assert.match(page,/class="wr-mobile-nav"/)
+ assert.match(script,/chartPalette/)
+ assert.match(script,/\/wallet-research\/live\//)
+ assert.match(script,/\/wallet-research\/'\+name/)
+})
+test('VPS services use the published universe and run without a local-machine database',()=>{
+ const service=readFileSync(new URL('../ops/wallet-research/charts-wallet-research.service',import.meta.url),'utf8')
+ const delay=readFileSync(new URL('../ops/wallet-research/charts-wallet-delay.service',import.meta.url),'utf8')
+ assert.match(service,/--universe public\/wallet-research\/snapshot.json --data-only/)
+ assert.match(service,/StateDirectory=charts-wallet-research/)
+ assert.match(delay,/--snapshot public\/wallet-research\/snapshot.json/)
+ for(const s of [service,delay])assert.doesNotMatch(s,/candidate_pool|10\.0\.0\.|hyperliquid_bot/)
+})

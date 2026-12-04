@@ -1,0 +1,6 @@
+/* Entry links use the workspace's own typography and theme. */
+#wallet-research-nav{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;color:var(--text);text-decoration:none;padding:7px 12px;min-height:36px;border-bottom:2px solid transparent;font-weight:550}
+#wallet-research-nav:hover,#wallet-research-nav[aria-current=page]{color:var(--ux-accent);border-bottom-color:var(--blue);background:var(--ux-hover)}
+.desktop-compact #wallet-research-nav{min-height:32px;padding:4px 8px}
+body.mobile-workspace #mobile-workspace-nav #wallet-research-nav{min-height:44px;justify-content:flex-start;border:1px solid var(--line);border-radius:6px;padding:8px}
+#mobile-wallet-research .ui-action-icon{color:var(--ux-accent)}
