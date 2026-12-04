@@ -122,7 +122,7 @@ def sampled_window(pf,start,end):
     a,b=before(start),before(end)
     if a is None or b is None or a>=b or eqs[a]<=0:return None
     return a,b,eqs[a],(pnls[b]-pnls[a])/eqs[a]*100
-def collect(snapshot,end=None,builder_bps=0,aligned=False):
+def collect(snapshot,end=None,builder_bps=0,aligned=False,coverage_end=None):
     end=end or int(time.time()*1000)//MINUTE*MINUTE;start=end-DAY
     cache={};out={}
     for row in snapshot['wallets']:
@@ -139,7 +139,7 @@ def collect(snapshot,end=None,builder_bps=0,aligned=False):
                 eq=[(int(t),finite(v)) for t,v in pf['week']['accountValueHistory'] if int(t)<=start and finite(v)>0]
                 if not eq:raise ValueError('historical starting equity missing')
                 _,equity=max(eq)
-            fills=fills_for(addr,lo,hi);events=targets(fills)
+            fills=fills_for(addr,lo,max(hi,coverage_end or hi));fills=[f for f in fills if lo<=int(f['time'])<hi];events=targets(fills)
             if not events:out[addr]={'status':'no_new_positions','fills':len(fills)}
             else:
                 coins={c for _,c,_ in events};markets={}

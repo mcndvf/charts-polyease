@@ -2431,3 +2431,20 @@ body.mobile-workspace .deeplink-bar[data-tracking=true] button{min-height:28px;p
 body.mobile-workspace .leader-overview-summary{flex-wrap:nowrap}
 body.mobile-workspace .leader-workspace-tabs{min-height:28px;padding:2px 5px}
 body.mobile-workspace .leader-compare-strip{gap:3px 6px;padding:2px 5px}
+
+/* One editable follow ticket, with the exact exchange review in the same dialog. */
+.leader-follow-editor[hidden]{display:none!important}
+.leader-follow-dialog .leader-follow-editor{display:grid;gap:9px}
+.leader-follow-dialog .leader-sizing{border:1px solid var(--line);border-radius:7px;padding:9px;gap:7px}
+.leader-follow-dialog .leader-sizing label[hidden],.leader-follow-dialog .leader-sizing button[hidden]{display:none!important}
+.leader-follow-dialog .leader-follow-summary{margin:4px 0;gap:5px}
+.leader-follow-dialog .leader-follow-summary>div{font-size:13px}
+.leader-follow-dialog .hub-position-error:not(:empty){background:color-mix(in srgb,var(--bg) 85%,#d99035);padding:8px;border-radius:5px;line-height:1.45}
+.leader-follow-dialog .leader-inline-confirm{display:grid;gap:9px}
+.leader-tracking-workspace .leader-follow-button{background:color-mix(in srgb,#a888ec 18%,var(--bg));font-weight:650;padding:5px 9px}
+.leader-tracking-workspace #charts[data-count="1"] .leader-compare-strip{font-size:13px;padding:6px 9px}
+.leader-tracking-workspace #charts[data-count="1"] .leader-compare-strip>span:first-child{font-size:13px}
+.leader-manual-trade{flex:none;border-bottom:1px solid var(--line)}
+.leader-manual-trade>summary{padding:4px 8px;font-size:12px;color:var(--muted);cursor:pointer}
+.leader-manual-trade[open]>summary{color:var(--text)}
+.leader-tracking-workspace .leader-compare-strip{order:0}

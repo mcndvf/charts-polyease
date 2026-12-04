@@ -1,10 +1,11 @@
+import {minimumOpenNotional,exactLimitPrice,snapChartLimitPrice,limitOpenMax,formatSize} from './hl-exchange.mjs'
 import {followSettings,FOLLOW_DEFAULTS,followAccount,followPlan,adverseDeviation,classifyLeaderFill,trackingPosition,completePositions} from './leader-chart.mjs'
 import {installModalPolicy} from './modal-policy.mjs'
 const h=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 const fmt=n=>Number.isFinite(n)?Number(n.toPrecision(8)).toLocaleString(undefined,{maximumFractionDigits:8}):'—'
 const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
 const key='charts.leader.follow.settings.v1'
-export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,connect,lang,storage=localStorage,notify,positionProtection}){
+export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,connect,lang,storage=localStorage,notify,positionProtection,capacity}){
  const t=(zh,en)=>lang?.startsWith('zh')?zh:en
  if(document.querySelector('.leader-follow-dialog[open]'))return
  const dialog=h('dialog','','leader-follow-dialog hub-ask hub-position-editor')
@@ -31,6 +32,10 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
   const number=(label,k)=>{const el=h('input');el.type='number';el.step='any';el.min='0';el.value=settings[k];field(label,el);return el}
   const multiple=number(t('比例倍数','Ratio multiplier'),'multiple'),fixed=number(t('固定金额 USD','Fixed USD'),'fixed'),max=number(t('单笔名义上限（0 不限）','Order notional cap (0 off)'),'maxNotional'),lev=number(t('杠杆上限（0 不限）','Leverage cap (0 off)'),'maxLeverage'),dev=number(t('最大默认不利偏离 %','Default adverse deviation %'),'deviation')
   details.append(fields)
+  // Sizing is a primary decision, not an advanced setting.
+  const sizing=h('div','','hub-ticket leader-sizing');for(const input of [mode,multiple,fixed])sizing.append(input.parentElement)
+  const minimum=h('button',t('使用最低下单金额','Use minimum order amount'));minimum.type='button';minimum.hidden=true
+  sizing.append(minimum);dialog.append(sizing)
   const kind=h('select');for(const [v,txt] of [['market',t('市价（IOC）','Market (IOC)')],['limit',t('限价（GTC）','Limit (GTC)')]]){const o=h('option',txt);o.value=v;kind.append(o)}
   const px=h('input');px.type='number';px.min='0';px.step='any'
   const orderField=h('label',t('订单类型','Order type'));orderField.append(kind)
@@ -41,16 +46,28 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
   for(const n of [25,50,75,100]){const o=h('option',n+'%');o.value=String(n/100);fraction.append(o)}fraction.value='1';fractionField.append(fraction);fractionField.hidden=draft.kind!=='close';dialog.append(fractionField)
   const actions=h('div','','hub-actions');const cancel=h('button',t('取消','Cancel'));cancel.type='button';cancel.onclick=()=>dialog.close();actions.append(cancel,go)
   dialog.append(summary,controls,details,err,actions)
-  let editedMode=false,editedPrice=false,plan=null,snapshot=null
+  const editor=h('div','','leader-follow-editor');editor.append(...dialog.children);dialog.append(editor)
+  let editedMode=false,editedPrice=false,plan=null,snapshot=null,cap=null,capAccount=null,capAt=0,capBusy=false,capError='',submitting=false
+  let attemptAt=0,retryAt=0,lastFailure='',temporaryMinimum=false
+  async function loadCapacity(){
+   const address=select.value
+   if(!address||!capacity||capBusy||submitting||!dialog.open||Date.now()<retryAt||Date.now()-attemptAt<3000)return
+   if(capAccount===address&&cap&&Date.now()-capAt<15000)return
+   capBusy=true;attemptAt=Date.now()
+   try{const value=await capacity(address,draft.coin);if(select.value!==address)return;cap=value;capAccount=address;capAt=Date.now();retryAt=0;capError=''}
+   catch(e){if(select.value===address){cap=null;capError=e.message;const retry=Number(e.retryAfter);retryAt=Date.now()+Math.max(5000,e.status===429?(Number.isFinite(retry)&&retry>0?retry*1000:60000):5000)}}
+   finally{capBusy=false;if(dialog.open&&!submitting)render()}
+  }
   const read=()=>followSettings({mode:mode.value,multiple:Number(multiple.value),fixed:Number(fixed.value),maxNotional:Number(max.value),maxLeverage:Number(lev.value),deviation:Number(dev.value)})
-  const explain=e=>({follow_sync_pending:t('账户或仓位仍在同步，请稍候重试。','Account or position is still syncing. Retry shortly.'),follow_pending_orders:t('该账户该市场有未成交挂单，请先检查挂单，避免重复跟单。','Existing resting orders: review them first to avoid duplicate exposure.'),follow_equity_unavailable:t('权益快照尚未更新，无法按比例计算。','A fresh equity snapshot is required for ratio sizing.'),follow_no_leader_position:t('领头当前无仓位。','Leader has no current position.'),follow_fill_not_open:t('此成交不是开仓或加仓，不能作为反向开仓信号。','This fill is not an opening/addition.'),follow_order_unsupported:t('此订单类型暂不能直接复制。','This order type cannot be copied directly.'),no_position:t('没有可操作的对应仓位。','No matching position.')})[e.message]??e.message
+  const explain=e=>({follow_sync_pending:t('正在同步账户、仓位及挂单，数据就绪后自动更新。','Syncing account, positions and resting orders. This ticket updates automatically.'),follow_pending_orders:t('该账户该市场有未成交挂单，请先检查挂单，避免重复跟单。','Existing resting orders: review them first to avoid duplicate exposure.'),follow_equity_unavailable:t('正在同步权益快照，可等待自动更新或主动选择固定金额。','Syncing equity. Wait for the automatic update or explicitly choose a fixed amount.'),follow_no_leader_position:t('领头当前无仓位。','Leader has no current position.'),follow_fill_not_open:t('此成交不是开仓或加仓，不能作为反向开仓信号。','This fill is not an opening/addition.'),follow_order_unsupported:t('此订单类型暂不能直接复制。','This order type cannot be copied directly.'),no_position:t('没有可操作的对应仓位。','No matching position.')})[e.message]??e.message
   const render=()=>{
-   plan=null;snapshot=null;go.disabled=true;err.textContent=''
+   if(submitting)return
+   plan=null;snapshot=null;go.disabled=true;err.textContent=lastFailure;minimum.hidden=true
    try{
     if(ownFeed.master!==owner)throw Error(t('交易钱包已切换，请重新打开。','Trading wallet changed. Open the ticket again.'))
     const accounts=ownFeed.accounts().filter(a=>!a.provisional),prior=select.value,k=JSON.stringify(accounts.map(a=>[a.address,a.name]))
     if(select.dataset.key!==k){select.replaceChildren(...accounts.map(a=>{const o=h('option',(a.name||t('主账户','Main account'))+' · '+a.address.slice(0,6)+'…'+a.address.slice(-4));o.value=a.address;return o}));select.dataset.key=k;if(accounts.some(a=>a.address===prior))select.value=prior;else if(accounts.some(a=>a.address===draft.account))select.value=draft.account}
-    const cfg=read(),leader=trackingPosition(leaderFeed,draft.coin),mine=followAccount(ownFeed,select.value,draft.coin),quote=mark(draft.coin)
+    const cfg=read();multiple.parentElement.hidden=cfg.mode!=='ratio';fixed.parentElement.hidden=cfg.mode!=='fixed';const leader=trackingPosition(leaderFeed,draft.coin),mine=followAccount(ownFeed,select.value,draft.coin),quote=mark(draft.coin)
     if(['order','fill'].includes(draft.kind)&&(draft.order?.account||draft.fill?.account)){const a=leaderFeed.accounts().find(x=>x.address===(draft.order?.account||draft.fill?.account));leader.equity=a?.portfolio?.value;leader.equityAt=a?.portfolio?.at}
     if(draft.kind==='protection'){
      const o=draft.order,p=mine.p
@@ -62,7 +79,13 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
      plan=followPlan({leader,mine,settings:cfg,mark:quote,kind:draft.kind,order:draft.order,fill:draft.fill})
      if(draft.kind==='close'&&plan.action==='close'){plan.delta*=Number(fraction.value);plan.target=mine.size+plan.delta;plan.fraction*=Number(fraction.value)}
      if(!editedMode)kind.value=plan.mode??'market'
-     if(!editedPrice)px.value=String(plan.price??plan.reference??quote)
+     const basisCap=capAccount===select.value?cap:null
+     if(!editedPrice){const raw=plan.price??plan.reference??quote;px.value=String(basisCap&&draft.kind!=='order'?snapChartLimitPrice(raw,basisCap.szDecimals):raw)}
+     if(cfg.mode==='fixed'&&draft.kind==='position'&&kind.value==='limit'&&Number(px.value)>0){
+      const dir=leader.state==='long'?1:-1;plan.target=dir*cfg.fixed/Number(px.value);plan.delta=plan.target-mine.size
+      plan.side=plan.delta>0?'long':'short';plan.action=Math.abs(plan.delta)<1e-10?'aligned':mine.size*plan.delta<0&&Math.abs(plan.delta)<=Math.abs(mine.size)?'close':'open'
+      plan.fraction=plan.action==='close'?Math.abs(plan.delta/mine.size):null
+     }
      priceField.hidden=kind.value!=='limit'
      if(draft.kind==='order'){kind.disabled=true;px.readOnly=true}
      if(kind.value==='limit'&&!(Number(px.value)>0))throw Error('invalid_price')
@@ -71,26 +94,45 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
      plan.mode=kind.value;plan.price=kind.value==='limit'?Number(px.value):null
     }
     snapshot={cfg,leader,mine,quote}
-    const rows=[[t('领头仓位','Leader position'),leader.state+' · '+(leader.ratio===null?'—':fmt(leader.ratio)+'%')],[t('我的当前仓位','My current position'),fmt(mine.size)+' '+draft.coin],[t('预计目标仓位','Expected target'),fmt(plan.target)+' '+draft.coin],[t('本次操作','Action'),plan.action==='aligned'?t('已对齐','Aligned'):plan.action==='tpsl'?t('同步止盈止损','Copy protection'):(plan.action==='close'?t('只减仓','Reduce only'):plan.side==='long'?t('买入','Buy'):t('卖出','Sell'))+' '+fmt(Math.abs(plan.delta))],[t('本次名义价值','Order notional'),money(Math.abs(plan.delta)*(plan.price??quote))]]
-    if(plan.reference)rows.push([t('参考价格','Reference price'),fmt(plan.reference)],[t('不利偏离 %（负数更有利）','Adverse deviation % (negative favorable)'),fmt(adverseDeviation(plan.side,plan.reference,quote))])
+    const rows=[[t('领头仓位','Leader position'),({long:t('多','Long'),short:t('空','Short'),flat:t('无仓','Flat'),mixed:t('多空并存','Mixed'),pending:t('同步中','Syncing')})[leader.state]+' · '+(leader.ratio===null?'—':fmt(leader.ratio)+'%')],[t('我的当前仓位','My current position'),fmt(mine.size)+' '+draft.coin],[t('预计目标仓位','Expected target'),fmt(plan.target)+' '+draft.coin],[t('本次操作','Action'),plan.action==='aligned'?t('已对齐','Aligned'):plan.action==='tpsl'?t('同步止盈止损','Copy protection'):(plan.action==='close'?t('只减仓','Reduce only'):plan.side==='long'?t('买入','Buy'):t('卖出','Sell'))+' '+fmt(Math.abs(plan.delta))],[t('本次名义价值','Order notional'),money(Math.abs(plan.delta)*(plan.price??quote))]]
+    if(plan.reference)rows.push([t('参考价格','Reference price'),fmt(plan.reference)],[t('当前价格','Current price'),fmt(quote)],[t('不利偏离（负数更有利）','Adverse deviation (negative favorable)'),Number(adverseDeviation(plan.side,plan.reference,quote)).toFixed(2)+'%'])
     if(plan.trigger)rows.push([plan.trigger.kind.toUpperCase(),fmt(plan.trigger.price)])
     summary.replaceChildren(...rows.map(([label,value])=>{const r=h('div');r.append(h('span',label),h('strong',value));return r}))
+    if(plan.action==='open'||plan.action==='close'){
+     if(!cap||capAccount!==select.value||Date.now()-capAt>30000){err.textContent=capError?t('暂时无法获取交易额度，正在重试。','Trading capacity unavailable. Retrying.'):t('正在同步交易额度及价格精度…','Checking capacity and price precision…');void loadCapacity();return}
+     const basis=plan.price??cap.mark
+     if(plan.mode==='limit')exactLimitPrice(plan.price,cap.szDecimals)
+     if(plan.action==='open'){
+      const min=minimumOpenNotional(basis,cap.szDecimals),sideIndex=plan.side==='long'?0:1,ceiling=(plan.mode==='limit'?limitOpenMax(cap,basis):cap.max)[sideIndex]
+      const amount=Math.abs(plan.delta)*basis
+      const add=(label,value)=>{const r=h('div');r.append(h('span',label),h('strong',value));summary.append(r)}
+      add(t('最低下单金额','Minimum order'),money(min));add(t('可交易上限','Trading ceiling'),money(ceiling));add(t('杠杆','Leverage'),cap.leverage+'×')
+      add(t('预计保证金（不含费用）','Estimated margin (before fees)'),money(amount/cap.leverage))
+      let rounded=0;try{rounded=Number(formatSize(Math.abs(plan.delta),cap.szDecimals))*basis}catch{}
+      if(amount<min||rounded<10){err.textContent=t('本次金额低于最低下单要求。请调整比例或金额，系统不会自动提高仓位。','Below minimum order. Adjust size; exposure is never increased automatically.');minimum.hidden=!(draft.kind==='position'&&!mine.size&&ceiling>=min&&(!cfg.maxNotional||cfg.maxNotional>=min));minimum.onclick=()=>{temporaryMinimum=true;mode.value='fixed';fixed.value=String(Math.ceil(min*100)/100);render()};return}
+      if(amount>ceiling){err.textContent=t('金额超过可交易上限，请减少金额。','Amount exceeds trading capacity. Reduce size.');return}
+      if(cfg.maxLeverage&&cap.leverage>cfg.maxLeverage){err.textContent=t('当前杠杆超过设置上限。','Current leverage exceeds your cap.');return}
+     }
+    }
     go.disabled=plan.action==='aligned'
-   }catch(e){err.textContent=explain(e);summary.replaceChildren()}
+   }catch(e){err.textContent=e.message==='invalid_price'?t('限价不符合交易所价格精度，请修改。','Limit price does not match exchange precision.'):explain(e);summary.replaceChildren()}
   }
-  const reset=()=>{editedMode=editedPrice=false;render()}
-  select.onchange=reset;details.oninput=reset;fraction.onchange=reset;kind.onchange=()=>{editedMode=true;render()};px.oninput=()=>{editedPrice=true;render()}
+  const reset=()=>{lastFailure='';editedMode=editedPrice=false;render()}
+  select.onchange=()=>{cap=null;capAccount=null;attemptAt=0;retryAt=0;reset();void loadCapacity()};details.oninput=()=>{lastFailure='';render()};sizing.oninput=()=>{lastFailure='';temporaryMinimum=false;render()};fraction.onchange=reset;kind.onchange=()=>{lastFailure='';editedMode=true;render()};px.oninput=()=>{lastFailure='';editedPrice=true;render()}
   go.onclick=async()=>{
    if(!plan||!snapshot||go.disabled)return
-   const p={...plan},s=snapshot
-   try{storage.setItem(key,JSON.stringify(s.cfg))}catch{}
-   dialog.close()
-   const ok=await prepare(draft,p,s)
-   if(ok)notify(t('订单已提交，核对账户更新。','Order submitted. Check the account update.'))
+   const p={...plan},s=snapshot;lastFailure=''
+   if(!temporaryMinimum)try{storage.setItem(key,JSON.stringify(s.cfg))}catch{}
+   submitting=true;go.disabled=true;cancel.disabled=true;close.disabled=true;err.textContent=t('正在核对订单…','Checking order…')
+   dialog.setAttribute('data-modal-busy','')
+   let failure=''
+   try{const ok=await prepare(draft,p,s,false,{dialog,editor,backLabel:t('返回修改','Back to edit'),onError:msg=>{failure=msg}});if(ok&&dialog.open)dialog.close()}
+   catch(e){failure=String(e.message)}
+   finally{submitting=false;dialog.removeAttribute('data-modal-busy');cancel.disabled=close.disabled=false;if(dialog.open){render();if(failure){lastFailure=failure;err.textContent=failure}}}
   }
-  const timer=setInterval(()=>{if(!dialog.open)return;if(!dialog.contains(document.activeElement)||!['INPUT','SELECT'].includes(document.activeElement?.tagName))render()},1500)
+  const timer=setInterval(()=>{if(!dialog.open||submitting)return;void loadCapacity();render()},1500)
   dialog.addEventListener('close',()=>clearInterval(timer),{once:true})
-  render()
+  render();queueMicrotask(()=>void loadCapacity())
  }
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});installModalPolicy(dialog);document.body.append(dialog);dialog.showModal()
 }

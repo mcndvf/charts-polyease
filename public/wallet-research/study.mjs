@@ -16,6 +16,8 @@ const duration=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=36
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 let study={},windows={},observation={},profileData={}
 async function load(name,apply){for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json'])try{const r=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(8000)});if(!r.ok)continue;apply(await r.json());return}catch{}}
+export const researchEvidence=()=>({study,windows})
+const evidenceChanged=()=>document.dispatchEvent(new Event('wr-evidence-changed'))
 const detail=document.querySelector('[data-wallet-detail]'),address=detail?.dataset.walletDetail
 function selectWindow(a,n){return windows[a]?.[String(n)]}
 function comparison(a,n,compact=false){
@@ -72,6 +74,8 @@ async function followUI(){
  try{session=await request('session');state=await request('wallet-follows')}catch{session=null}
  render()
 }
-if(detail){renderStudy();void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy()});void load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()});void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()});void followUI()}
-renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;renderComparisons()})
+void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()})
+if(detail){renderStudy();void load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()});void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()});void followUI()}
+renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;renderComparisons();evidenceChanged()})
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>queueMicrotask(renderComparisons)))
+document.addEventListener('wr-period-changed',renderComparisons)

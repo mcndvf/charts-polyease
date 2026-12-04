@@ -210,7 +210,7 @@ let focusedPane=null
 let layoutViewMode='fit'
 let mobileView='auto',mobileRestoreScroll=0
 try{const saved=localStorage.getItem('charts.mobile.layout.view');if(mobileViews.includes(saved))mobileView=saved}catch{}
-if(positionResearch)mobileView='tabs'
+if(positionResearch){mobileView='tabs';document.body.classList.add('leader-tracking-workspace')}
 const mobileWorkspace=()=>document.body.classList.contains('mobile-workspace')
 const mobileLandscape=()=>mobileWorkspace()&&innerWidth>innerHeight
 let landscapeExpanded=false
@@ -843,9 +843,9 @@ function openFollow(raw){
  if(!draft){notice(leaderChartLabel('领头订单或仓位状态已变化，请重新选择。','Leader state changed. Select again.'),true);return}
  const i=state.panes.findIndex(p=>p.coin===draft.coin)
  if(i>=0){selectPane(i);if(mobileWorkspace()&&focusedPane!==null&&focusedPane!==i){focusedPane=i;applyGrid()}}
- openLeaderFollow({draft,leaderFeed:leaderChart.accounts,ownFeed:accountFeed,mark:leaderQuote,positionProtection,lang:siteLocale,connect:connectLeaderFollow,notify:notice,prepare:prepareLeaderFollow})
+ openLeaderFollow({draft,leaderFeed:leaderChart.accounts,ownFeed:accountFeed,mark:leaderQuote,positionProtection,lang:siteLocale,connect:connectLeaderFollow,notify:notice,prepare:prepareLeaderFollow,capacity:(address,coin)=>accountHub.capacity(address,coin,quickTrade?.context(coin)?.slippage??.01,'capacity')})
 }
-async function prepareLeaderFollow(draft,plan,snapshot,collect=false){
+async function prepareLeaderFollow(draft,plan,snapshot,collect=false,reviewHost=null){
  const owner=sessionAddress,address=snapshot.mine.a.address
  const fail=()=>{throw Error(leaderChartLabel('仓位、挂单或领头参考已变化，请重新预览。','Position, orders or leader reference changed. Review again.'))}
  const guard=async()=>{
@@ -889,11 +889,11 @@ async function prepareLeaderFollow(draft,plan,snapshot,collect=false){
  }
  try{
   await guard()
-  const opts={openingReview:true,collect,followGuard:guard,onNotice:(msg,error)=>notice(msg,error)}
+  const opts={openingReview:true,collect,reviewHost,followGuard:guard,onNotice:(msg,error)=>{if(error&&reviewHost)reviewHost.onError(msg);else notice(msg,error)}}
   if(plan.action==='tpsl')return await accountHub.prepare('tpsl',snapshot.mine.p,{...opts,triggerDraft:plan.trigger})
   if(plan.action==='close')return await accountHub.prepare('close',{...snapshot.mine.p,orderMode:plan.mode,limitPrice:plan.price},{...opts,fraction:plan.fraction})
   if(plan.action==='open')return await accountHub.prepare('open',{account:snapshot.mine.a,coin:draft.coin,side:plan.side,followSize:Math.abs(plan.delta),notional:Math.abs(plan.delta)*(plan.price??snapshot.quote),orderMode:plan.mode,limitPrice:plan.price,slippage:quickTrade?.context(draft.coin)?.slippage??.01,tp:null,sl:null,maxNotional:snapshot.cfg.maxNotional,maxLeverage:snapshot.cfg.maxLeverage},opts)
- }catch(e){notice(String(e.message),true)}
+ }catch(e){if(reviewHost)reviewHost.onError(String(e.message));else notice(String(e.message),true)}
  return false
 }
 function paintLeaderChart(m){
@@ -904,11 +904,11 @@ function paintLeaderChart(m){
  const relation=trackingRelation(leader,mine),labels={pending:['待同步','Pending'],mixed:['多空并存','Mixed'],flat:['双方无仓','Both flat'],ownOnly:['仅我持仓','Only mine'],unfollowed:['未跟','Not following'],same:['同向','Same side'],opposite:['反向','Opposite']}
  let strip=m.leaderStrip
  if(!strip){strip=document.createElement('div');strip.className='leader-compare-strip';strip.append(...Array.from({length:3},()=>document.createElement('span')));const b=document.createElement('button');b.type='button';b.className='leader-follow-button';strip.append(b);m.leaderStrip=strip}
- setText(strip.children[0],'L · '+leaderPositionText(leader))
+ setText(strip.children[0],leaderChartLabel('领头','Leader')+' · '+leaderPositionText(leader)+(leader.positions.length===1?' · '+leaderChartLabel('成本','Entry')+' '+positionAmount.format(leader.positions[0].entryPx):''))
  setText(strip.children[1],leaderChartLabel('我','Me')+' · '+(walletAmountsHidden?'••••':leaderPositionText(mine)))
  const closed=leaderClosedMarkets.has(pane.coin)&&leader.state==='flat'&&['long','short'].includes(mine.state)
  setText(strip.children[2],closed?leaderChartLabel('领头已平仓','Leader closed'):leaderChartLabel(...labels[relation]));strip.dataset.relation=closed?'closed':relation
- const b=strip.children[3];b.hidden=!positionResearch||!closed&&!['long','short'].includes(leader.state);b.textContent=closed?leaderChartLabel('同步平仓','Close with leader'):leaderChartLabel('跟仓','Follow position')
+ const b=strip.children[3];b.hidden=!positionResearch||!closed&&!['long','short'].includes(leader.state);b.textContent=closed?leaderChartLabel('同步平仓','Close with leader'):leaderChartLabel('跟单交易','Follow trade')
  b.onclick=()=>openFollow({kind:closed?'close':'position',coin:pane.coin})
  if(relation==='same'&&leader.ratio!==null&&mine.ratio!==null){const d=mine.ratio-leader.ratio;setText(strip.children[2],leaderChartLabel('同向','Same side')+' · '+(Math.abs(d)<.01?leaderChartLabel('比例接近','Ratio close'):d<0?leaderChartLabel('比例不足','Below ratio'):leaderChartLabel('比例较高','Above ratio')))}
  strip.children[0].title=leader.equityAt?leaderChartLabel('权益快照','Equity snapshot')+' '+new Date(leader.equityAt).toLocaleString():''
@@ -952,9 +952,11 @@ function paintLeaderChart(m){
  for(const g of groups){
   const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
-  const b=document.createElement('button');b.type='button';b.className='wallet-fill-marker leader-fill-marker';b.textContent='L '+(g.side==='B'?'B':'S')+(g.fills.length>1?g.fills.length:'')
+  const b=document.createElement('button');b.type='button';b.className='wallet-fill-marker leader-fill-marker';const dirs=[...new Set(g.fills.map(f=>f.dir))]
+  const direction=dirs.length===1?({'Open Long':['开/加多','Open/add long'],'Open Short':['开/加空','Open/add short'],'Close Long':['减/平多','Reduce/close long'],'Close Short':['减/平空','Reduce/close short'],'Long > Short':['多转空','Long to short'],'Short > Long':['空转多','Short to long']}[dirs[0]]):null
+  b.textContent='L '+(direction?leaderChartLabel(...direction):leaderChartLabel(g.side==='B'?'买':'卖',g.side==='B'?'Buy':'Sell'))+(g.fills.length>1?' '+g.fills.length:'')
   b.style.left=Math.max(18,Math.min(r.width-18,point.x))+'px';b.style.top=Math.max(13,Math.min(r.height-13,point.y+(g.side==='B'?35:-35)))+'px'
-  b.title=leaderChartLabel('领头钱包成交','Leader wallet fill')+' · '+g.fills.length
+  b.title=leaderChartLabel('领头钱包成交','Leader wallet fill')+' · '+(direction?leaderChartLabel(...direction):dirs.join(' / '))+' · '+g.fills.length
   b.onclick=e=>{e.stopPropagation();selectPane(i);openWalletFillDetails(m,g,leaderChart.fills)};items.push(b)
  }
  layer.replaceChildren(...items)
@@ -5153,8 +5155,8 @@ function mountDeepLinkBar(link){
  const wallet=positionResearch?.address??new URLSearchParams(location.search).get('research_wallet')
  if(/^0x[0-9a-f]{40}$/i.test(wallet??'')){
   bar.dataset.research='true';label.textContent=(positionResearch?leaderChartLabel('跟踪','Tracking'):uiText('只读预览'))+' · '+wallet.slice(0,6)+'…'+wallet.slice(-4)+(positionResearch?' · '+positionResearch.coins.length+' '+uiText('图表'):link.t?' · '+utc(link.t):'')
-  const back=document.createElement('a');back.href='/wallet-research/'+wallet.toLowerCase()+'/';back.textContent='‹ '+walletRankingLabel(siteLocale);bar.append(back)
-  if(positionResearch){const own=document.createElement('a');own.href='/';own.textContent=leaderChartLabel('我的布局','My layout');bar.append(own)
+  const back=document.createElement('a');back.href='/wallet-research/'+wallet.toLowerCase()+'/';back.textContent='‹ '+leaderChartLabel('钱包详情','Wallet details');bar.append(back)
+  if(positionResearch){
    const align=document.createElement('button');align.type='button';align.textContent=leaderChartLabel('对齐全部','Align all');align.onclick=()=>{
     if(!completePositions(leaderChart.accounts.status()))return notice(leaderChartLabel('领头仓位同步中','Leader positions syncing'),true)
     const current=[...new Set(leaderChart.accounts.positions().map(p=>p.coin))].filter(isPerpTradeCoin)
@@ -5251,12 +5253,14 @@ $('connection-dialog')?.addEventListener('close',()=>{
 })
 function mountQuickTrade(m,i){
  if(!quickTrade||isFinancial(state.panes[i].coin))return
- const host=document.createElement('div');host.className='quick-trade-host';m.el.insertBefore(host,m.comparisonLegend)
+ const host=document.createElement('div');host.className='quick-trade-host'
+ if(positionResearch){const disclosure=document.createElement('details');disclosure.className='leader-manual-trade';const title=document.createElement('summary');title.textContent=leaderChartLabel('自主交易','Manual trade');disclosure.append(title,host);m.el.insertBefore(disclosure,m.comparisonLegend)}
+ else m.el.insertBefore(host,m.comparisonLegend)
  quickTrade.mount(host,state.panes[i].coin,i,rendering)
 }
  quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts().filter(a=>!a.provisional),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:coin=>!isFinancial(coin)&&!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
- capacityEligible:(index,root)=>{const pane=charts[index];if(!pane||pane.el.hidden||!pane.mobilePreview?.hidden)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return root.classList.contains('mobile-trade-open')||index===active&&(ready||Date.now()-accountStartedAt>=2500)||!mobileWorkspace()&&ready},
+ capacityEligible:(index,root)=>{const pane=charts[index];if(!pane||pane.el.hidden||!pane.mobilePreview?.hidden||positionResearch&&!root.closest('.leader-manual-trade')?.open)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return root.classList.contains('mobile-trade-open')||index===active&&(ready||Date.now()-accountStartedAt>=2500)||!mobileWorkspace()&&ready},
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'capacity':false,
  capacity:(address,coin,slip,priority)=>accountHub.capacity(address,coin,slip,priority),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:(p,onNotice)=>accountHub.prepare('tpsl',p,{quick:true,onNotice}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)

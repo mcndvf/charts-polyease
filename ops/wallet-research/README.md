@@ -25,7 +25,7 @@ Profile refresh: install and enable charts-wallet-profiles.timer alongside the e
   slippage and funding assumptions. Days with no new positions and missing
   or noncontiguous samples are distinguished. Longer windows require
   contiguous valid observed days, not estimates. The committed same-model
-  daily seed can initialize the history without re-querying that day.
+  daily seed can initialize the history without re-querying that day. The collector attempts at most two recent missing days using the same model and verifies the fill-history horizon through the current time. Missing historical candles, capped fills and unavailable equity boundaries remain insufficient samples.
 - Position cycles start at zero and finish at zero; flips split the actual
   fill and fee. Unknown openings, ambiguous markets and API coverage gaps
   are excluded or marked as partial samples. Cycle PnL deducts trading

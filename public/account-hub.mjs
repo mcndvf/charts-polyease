@@ -553,8 +553,8 @@ export function mountAccountHub(deps){
    deps.quickUpdate?.()
   }
  }
- async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null,limitDraft=null,openingReview=false,followGuard=null,collect=false}={}){
-  if(executing||deps.tradeAllowed?.()===false)return false
+ async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null,limitDraft=null,openingReview=false,followGuard=null,collect=false,reviewHost=null}={}){
+  if(executing||deps.tradeAllowed?.()===false){if(reviewHost)onNotice?.(t('正在处理…'),true);return false}
   executing=true;capacityReads.clear()
   try{
    const signer=await signerAvailable();if(!signer)throw Error(t('请先登录钱包，才能在图上执行'))
@@ -573,6 +573,7 @@ export function mountAccountHub(deps){
     // A dynamic minimum is an explicit selection. If it has risen since the
     // click, show the updated order for confirmation even in one-click mode.
     if(subject.minimumMode===true&&requested>subject.notional)oneClick=false
+    if(followGuard&&requested<minimumOpenNotional(subject.orderMode==='limit'?subject.limitPrice:cap.mark,asset.szDecimals)){const e=Error('notional_too_small');e.minimum=minimumOpenNotional(subject.orderMode==='limit'?subject.limitPrice:cap.mark,asset.szDecimals);throw e}
     checkOpenCapacity(cap,subject.side,requested)
     try{intent=planOpen({...subject,notional:requested,account,asset,mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})}
     catch(e){if(e.message==='notional_too_small'||e.message==='invalid_size'&&requested<cap.minimum){const err=Error('notional_too_small');err.minimum=cap.minimum;throw err}throw e}
@@ -608,7 +609,7 @@ export function mountAccountHub(deps){
    if(oneClick&&session.ready&&!fee.needsApproval){
     await sendIntent(intent,signer,()=>{},false);onNotice?.(message,false);return true
    }
-   const confirmed=await confirmIntent(intent,signer,openingReview);if(confirmed)onNotice?.(message,false);return confirmed
+   const confirmed=await confirmIntent(intent,signer,openingReview,reviewHost);if(confirmed)onNotice?.(message,false);return confirmed
   }catch(e){if(quick){const msg=isRateLimit(e)?stageLabel(e.tradeStage)+' · '+t('交易所请求限流（HTTP 429）')+' · '+(e.tradeStage==='order'?t('请先核对成交记录，勿重复提交。'):t('订单尚未发送。'))+(e.tradeStage==='order'?'':' · '+rateDelay(e)+'s '+t('后可重试')):errorText(t,e);deps.quickNotice?.(msg,true);onNotice?.(msg,true)}else if(onNotice)onNotice(errorText(t,e),true);else say(errorText(t,e),true);return false}
   finally{capacityReads.clear();executing=false;deps.quickUpdate?.()}
  }
@@ -882,18 +883,21 @@ export function mountAccountHub(deps){
  function isRateLimit(e){return e?.status===429||e?.response?.status===429||/^(?:HTTP )?429(?:\b|$)/.test(String(e?.message))}
  function rateDelay(e){const raw=e.retryAfter??e.response?.headers?.get('Retry-After');const n=Number(raw);return Math.max(1,raw&&Number.isFinite(n)?n:raw&&Number.isFinite(Date.parse(raw))?Math.ceil((Date.parse(raw)-Date.now())/1000):60)}
  function stageLabel(stage){return t(({agent:'代理密钥授权',builder:'构建者费用授权',recheck:'余额复核',order:'订单发送'})[stage]??'下单')}
- function confirmIntent(intent,signer,openingReview=false){
+ function confirmIntent(intent,signer,openingReview=false,reviewHost=null){
   return new Promise(resolve=>{
    const lines=localLines(intent)
    const labels={account:t('账户'),market:t('市场'),position:t('持仓'),action:t('操作'),'take profit':t('止盈'),'stop loss':t('止损'),note:t('说明'),leverage:t('杠杆'),'builder fee':t('构建者费用')}
    const status=h('p',{class:'hub-note',role:'status'})
-   const d=h('dialog',{class:'hub-confirm','aria-label':t('确认下单')})
-   const go=h('button',{type:'button',class:'primary','data-modal-confirm':true},t(openingReview?'确认并提交订单':'确认并签名发送')),cancel=h('button',{type:'button','data-modal-cancel':true,onclick:()=>dismissModal(d)},t('取消'))
+   const d=reviewHost?.dialog??h('dialog',{class:'hub-confirm','aria-label':t('确认下单')})
+   const editor=reviewHost?.editor,content=editor?h('section',{class:'leader-inline-confirm'}):d
+   const go=h('button',{type:'button',class:'primary','data-modal-confirm':true},t(openingReview?'确认并提交订单':'确认并签名发送')),cancel=h('button',{type:'button','data-modal-cancel':true,onclick:()=>dismissModal(d)},editor?reviewHost.backLabel:t('取消'))
    const heading=h('div',{class:'modal-head'},h('h3',{},marketIcon(intent.summary.coin??intent.summary.coins?.[0],t('请核对后确认'),28)),modalCloseButton(d,t('关闭弹窗')))
-   d.append(heading,h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
+   content.append(heading,h('dl',{class:'hub-breakdown'},...lines.flatMap(([k,v])=>[h('dt',{},k),h('dd',{},String(v))])),
     h('p',{class:'hub-warn'},t('这会向 Hyperliquid 发送真实订单。订单由本标签页内的临时代理密钥签名，关闭页面即失效；你的主钱包私钥不会离开钱包。')),...(openingReview?[h('p',{class:'hub-note'},t('确认后，如需授权，请在钱包中依次确认交易授权和费用授权，然后返回本页查看订单结果。'))]:[]),...(intent.replacements?.length?[h('p',{class:'hub-warn'},t('将撤销原挂单并重新创建整仓保护，期间可能暂时无保护；若失败请检查挂单状态。'))]:[]),status,h('div',{class:'hub-actions'},cancel,go))
-   let cooldownTimer=null,inFlight=false,completed=false
-   installModalPolicy(d,{outside:false,onCancel:()=>d.close(),canCancel:()=>!inFlight})
+   let cooldownTimer=null,inFlight=false,completed=false,finished=false,orderUncertain=false
+   const finish=()=>{if(finished)return;finished=true;idleDismiss=null;clearInterval(cooldownTimer);d.removeEventListener('close',finish);if(editor){content.remove();editor.hidden=false;d.classList.remove('hub-confirm');if(d.open){installModalPolicy(d);if(completed||orderUncertain)d.close()}}else d.remove();resolve(completed)}
+   const back=()=>{if(inFlight)return;if(editor)finish();else d.close()}
+   installModalPolicy(d,{outside:false,onCancel:back,canCancel:()=>!inFlight})
    idleDismiss=()=>{if(inFlight)return false;d.close();return true}
    go.onclick=async()=>{
     if(inFlight||go.disabled||deps.tradeAllowed?.()===false)return
@@ -902,7 +906,7 @@ export function mountAccountHub(deps){
      await sendIntent(intent,signer,text=>{status.textContent=text},true)
      completed=true;d.close()
     }catch(e){
-     const stage=e.tradeStage;cancel.disabled=false
+     const stage=e.tradeStage;orderUncertain=stage==='order';cancel.disabled=false;if(orderUncertain)cancel.textContent=t('关闭弹窗')
      if(isRateLimit(e)){
       const until=Date.now()+rateDelay(e)*1000
       const tick=()=>{const left=Math.max(0,Math.ceil((until-Date.now())/1000))
@@ -914,8 +918,10 @@ export function mountAccountHub(deps){
      track(/sign the typed data/i.test(String(e?.message))?'exec_sign_failed':'exec_fail')
     }finally{inFlight=false;heading.querySelector('.modal-close').disabled=false}
    }
-   d.oncancel=e=>{if(inFlight)e.preventDefault()};d.onclose=()=>{idleDismiss=null;clearInterval(cooldownTimer);d.remove();resolve(completed)}
-   document.body.append(d);d.showModal();track('exec_confirm_open')
+   d.addEventListener('close',finish,{once:true})
+   if(editor){d.removeAttribute('data-modal-busy');editor.hidden=true;d.classList.add('hub-confirm');d.append(content);content.querySelector('button')?.focus({preventScroll:true})}
+   else{document.body.append(d);d.showModal()}
+   track('exec_confirm_open')
   })
  }
  // Wallet errors arrive wrapped; show the innermost reason, its code and which wallet answered so failures can be diagnosed.

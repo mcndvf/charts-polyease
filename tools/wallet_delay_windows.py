@@ -20,7 +20,7 @@ def aggregate(days,end,wallets):
 def write(path,data):
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,allow_nan=False,separators=(',',':'))+'\n');tmp.replace(path)
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--history',type=pathlib.Path,required=True);p.add_argument('--builder-bps',type=float,default=1);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--history',type=pathlib.Path,required=True);p.add_argument('--builder-bps',type=float,default=1);p.add_argument('--backfill-days',type=int,choices=range(3),default=2);a=p.parse_args()
     snapshot=json.loads(a.snapshot.read_text());end=int(time.time()*1000)//DAY*DAY;days={}
     if a.history.exists():days=json.loads(a.history.read_text()).get('days',{})
     # Preserve only the same model; missing days remain missing.
@@ -37,6 +37,18 @@ def main():
         today=collect(snapshot,end,a.builder_bps,aligned=True)
         if all(r['status']=='unavailable' for r in today['results'].values()):raise SystemExit('no available daily research')
         days[str(end)]=today
+    # Recover at most two recent UTC days using the same price and cost model.
+    # Keep verified data; unavailable historical minute bars never become estimates.
+    for offset in range(1,a.backfill_days+1):
+        boundary=end-offset*DAY
+        key=str(boundary)
+        existing=days.get(key)
+        old=existing.get('results',{}) if existing else {}
+        missing=[w for w in snapshot['wallets'] if old.get(w['address'],{}).get('status') not in ('available','no_new_positions')]
+        if not missing:continue
+        recovered=collect({**snapshot,'wallets':missing},boundary,a.builder_bps,aligned=True,coverage_end=int(time.time()*1000))
+        valid={k:v for k,v in recovered['results'].items() if v['status'] in ('available','no_new_positions')}
+        if valid:days[key]={**(existing or recovered),'results':{**old,**valid}}
     a.out.parent.mkdir(parents=True,exist_ok=True);a.history.parent.mkdir(parents=True,exist_ok=True)
     write(a.history,{'days':days})
     write(a.out,{'schema':'charts.wallet-delay-windows.v1','source':'https://api.hyperliquid.xyz/info','builder_bps':a.builder_bps,'end_ms':end,'wallets':aggregate(days,end,[w['address'] for w in snapshot['wallets']])})
