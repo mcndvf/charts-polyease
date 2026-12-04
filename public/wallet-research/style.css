@@ -279,3 +279,15 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-current-head .wr-watch{min-height:36px;flex:0 0 auto}
 @media(min-width:1000px){.wallet-research .wr-current-list{grid-template-columns:1fr;gap:6px}.wallet-research .wr-current-card{padding:9px 12px;gap:5px}.wallet-research .wr-current-position{grid-template-columns:100px minmax(0,1fr) 116px;align-items:center;padding:7px 0}.wallet-research .wr-current-data{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.wallet-research .wr-current-card>.wr-action{width:auto;justify-self:end}}
 .wallet-research .follow-notice-link{color:var(--blue);white-space:nowrap;font-size:13px}
+
+/* Mobile follow actions and the signed-in inbox must not depend on desktop navigation
+   or the optional advanced-metrics columns. */
+.wallet-research .wr-mobile-actions{display:none}
+@media(max-width:760px){
+ .wallet-research .wr-header-nav:has(.follow-notice-link:not([hidden])){display:flex;min-width:0;justify-content:flex-end}
+ .wallet-research .wr-header-nav>a:not(.follow-notice-link){display:none}
+ .wallet-research .wr-header-nav>.follow-notice-link:not([hidden]){display:inline-flex;align-items:center;min-height:44px;padding:4px 8px;box-sizing:border-box}
+ .wallet-research #wr-rows .wr-mobile-actions{display:grid;gap:5px;margin-top:6px}
+ .wallet-research .wr-mobile-actions .wr-action,.wallet-research .wr-mobile-actions .wr-watch{min-height:44px;box-sizing:border-box;font-size:13px;white-space:normal;padding:6px 8px}
+ .wallet-research.wr-show-advanced .wr-action-cell{display:none}
+}

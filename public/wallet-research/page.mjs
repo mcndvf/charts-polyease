@@ -259,7 +259,7 @@ async function loadFollows(){try{followSession=await followAPI('session');follow
  renderWatchButtons();void noticeLink?.update()}
 function renderWatchButtons(){
  if(!rows)return
- for(const row of rows.children){const cell=row.querySelector('.wr-action-cell');if(cell)renderWatchButton(cell,row.dataset.wallet)}
+ for(const row of rows.children){for(const cell of row.querySelectorAll('.wr-action-cell,.wr-mobile-actions'))renderWatchButton(cell,row.dataset.wallet)}
  for(const card of currentPanel?.querySelectorAll('.wr-current-card')??[]){const cell=card.querySelector('.wr-current-head');if(cell)renderWatchButton(cell,card.dataset.wallet)}
 }
 function renderWatchButton(cell,a){
@@ -284,7 +284,7 @@ function renderRanking(){
   const row=byAddress.get(r.address);if(!row)continue
   row.querySelector('[data-wr-rank]').textContent=i+1
   const perf=r.periods?.[selectedPeriod]??{},p=seriesFor(r.address)
-  const chart=row.querySelector('.wr-action'),markets=rankedPositionMarkets(profileFor(r.address)?.positions?.data?.positions),link=positionResearchLink(r.address,markets.slice(0,4))
+  const chart=row.querySelector('.wr-action-cell .wr-action'),markets=rankedPositionMarkets(profileFor(r.address)?.positions?.data?.positions),link=positionResearchLink(r.address,markets.slice(0,4))
   if(chart&&link){chart.href=link;chart.textContent=say('图表跟单','Chart trading')}
   for(const [field,v,fmt] of [['month.pnl',perf.pnl,money],['month.roi',perf.roi,percent],['equity',r.equity,money]]){const el=row.querySelector('[data-wr-field="'+field+'"]');setNumber(el,v,fmt(v));if(field==='equity')el.dataset.direction=''}
   for(const [key,v] of [['volume',p?.volume],['drawdown',p?.drawdown_usd]]){const el=row.querySelector('[data-wr-profile="'+key+'"]');el.textContent=money(v)}
@@ -292,6 +292,14 @@ function renderRanking(){
   // Quality at a glance under the address: sample win rate and 30d sampled drawdown.
   {const e=researchEvidence().study?.[r.address],m=e?.metrics,cell=row.querySelector('td:nth-child(2)');if(cell){let q=cell.querySelector('.wr-quality');if(!q){q=node('small','','wr-quality muted');cell.append(q)}
    q.textContent=(Number.isFinite(m?.win_rate)?say('胜率 ','Win ')+Math.round(m.win_rate*100)+'%':'')+(Number.isFinite(e?.equity_drawdown)?' · '+say('回撤 ','DD ')+Math.round(e.equity_drawdown*100)+'%':'')+(Number.isFinite(m?.closed)?' · '+m.closed+say(' 笔',' cycles'):'')}}
+  // Keep primary follow actions beside the address on a phone, independent of optional metrics.
+  const walletCell=row.querySelector('td:nth-child(2)')
+  if(walletCell&&chart){
+   let mobile=walletCell.querySelector('.wr-mobile-actions')
+   if(!mobile){mobile=node('div',undefined,'wr-mobile-actions');mobile.append(node('a',undefined,'wr-action'));walletCell.append(mobile)}
+   const action=mobile.querySelector('.wr-action');action.href=chart.href;action.textContent=say('图表跟单','Chart trading')
+   renderWatchButton(mobile,r.address)
+  }
   rows.append(row)
  }
  const titles={pnl:t(selectedPeriod)+' PnL',roi:t(selectedPeriod)+' ROI',equity:t('equity'),volume:t('volume'),drawdown:t('drawdown'),delay30:t('delay30'),delay5:t('delay5')}
