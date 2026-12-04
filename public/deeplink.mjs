@@ -56,3 +56,15 @@ export function applyPublicPreset(state,preset,createPane){
  state.layout=rows.length;delete state.layoutGeometry
  return true
 }
+
+// Wallet research opening links carry only a historical market and direction.
+// Amount, leverage, account and any transaction authorization are never accepted from a URL.
+export function buildWalletOpeningLink({wallet,coin,side,time,base='/'}={}){
+ if(!/^0x[0-9a-f]{40}$/.test(wallet??'')||!['long','short'].includes(side)||!Number.isSafeInteger(time)||time<1e11||time>4e12||! /^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)?$/.test(coin??'')||coin.length>40)return null
+ return buildDeepLink({coin,period:'5m',t:time,ref:'trade',view:'live',base})+'&wallet_open='+wallet+'&side='+side
+}
+export function parseWalletOpeningLink(search){
+ const q=new URLSearchParams(search),link=parseDeepLink(search),wallet=q.get('wallet_open'),side=q.get('side')
+ if(q.has('research_wallet')||q.getAll('coin').length!==1||q.getAll('wallet_open').length!==1||q.getAll('side').length!==1||link?.ref!=='trade'||!link.t||!buildWalletOpeningLink({wallet,coin:link.coin,side,time:link.t}))return null
+ return {wallet,coin:link.coin,side,time:link.t}
+}

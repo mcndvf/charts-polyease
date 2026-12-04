@@ -632,7 +632,7 @@ test('wallet opening alerts require separate consent, dedupe, cancel independent
  assert.equal(tg.enqueueWalletOpenings(address,[event,event],now),1)
  assert.equal(tg.enqueueWalletOpenings(address,[event],now),0)
  assert.equal((await put(a,true,false)).data.wallets[0].open_since,now-1000)
- const [job]=tg.claim(now);assert.equal(job.chat,'123456789');assert.equal(job.test,false);assert.match(job.message.body,/BTC/);assert.equal(tg.ack(job.id,'SENT',now),true)
+ const [job]=tg.claim(now);assert.equal(job.chat,'123456789');assert.equal(job.test,false);assert.match(job.message.body,/BTC/);const url=new URL(job.message.url);assert.equal(url.origin,'https://chats.polyease.app');assert.equal(url.searchParams.get('wallet_open'),address);assert.equal(url.searchParams.get('side'),'long');assert.equal(url.searchParams.get('coin'),'BTC');assert.equal(url.searchParams.get('t'),String(event.time));assert.equal(tg.ack(job.id,'SENT',now),true)
  assert.deepEqual(tg.claim(now),[])
  assert.equal(tg.enqueueWalletOpenings(address,[{...event,tid:'124'}],now),1)
  assert.equal((await put(a,true,true,false)).data.wallets[0].weekly,1)

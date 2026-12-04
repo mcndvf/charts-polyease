@@ -1,4 +1,5 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
+import {buildWalletOpeningLink} from '../../public/deeplink.mjs'
 import {OPENING_WINDOW} from './wallet-openings.mjs'
 import {telegramRuleMessage} from './telegram-message.mjs'
 const hash=s=>createHash('sha256').update(s).digest('hex')
@@ -32,6 +33,7 @@ export function attachChartsTelegram(db){
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='locale'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN locale TEXT')
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_message'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_message TEXT')
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_address'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_address TEXT')
+ if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_url'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_url TEXT')
  if(!db.prepare('PRAGMA table_info(charts_wallet_follows)').all().some(c=>c.name==='open_since'))db.exec('ALTER TABLE charts_wallet_follows ADD COLUMN open_since INTEGER')
  const locale=owner=>db.prepare('SELECT locale FROM charts_tg_locale WHERE owner=?').get(owner)?.locale??'zh-Hans'
  const link=owner=>db.prepare('SELECT * FROM charts_tg_links WHERE owner=?').get(owner)
@@ -129,9 +131,11 @@ export function attachChartsTelegram(db){
      const title=zh?(hant?'CHATS 關注錢包新開倉':'CHATS 关注钱包新开仓'):'CHATS · Followed wallet opened a position'
      const side=zh?(e.side==='long'?'多':'空'):(e.side==='long'?'Long':'Short')
      const notice=zh?(hant?'歷史成交提醒，非即時報價或交易指令。':'历史成交提醒，非实时报价或交易指令。'):'Observed fill, not a live quote or trade instruction.'
-     const message=[title,address,e.coin+' · '+side,'Fill price: '+e.price,'Fill size: '+e.size,new Date(e.time).toISOString(),notice].join('\n')
+     const url=buildWalletOpeningLink({wallet:address,coin:e.coin,side:e.side,time:e.time,base:'https://chats.polyease.app/'})
+     if(!url)continue
+     const message=[title,address,e.coin+' · '+side,'Fill price: '+e.price,'Fill size: '+e.size,new Date(e.time).toISOString(),notice,'https://chats.polyease.app/wallet-research/'+address+'/'].join('\n')
      const id='wallet-open:'+f.owner+':'+address+':'+e.coin+':'+e.tid
-     n+=db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated,wallet_message,wallet_address) VALUES(?,?,NULL,?,?,'PENDING',?,?,?)").run(id,f.owner,e.coin,e.time,now,message,address).changes
+     n+=db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated,wallet_message,wallet_address,wallet_url) VALUES(?,?,NULL,?,?,'PENDING',?,?,?,?)").run(id,f.owner,e.coin,e.time,now,message,address,url).changes
     }
     return n
    })
@@ -187,9 +191,9 @@ export function attachChartsTelegram(db){
    db.prepare("UPDATE charts_tg_queue SET status='UNKNOWN',updated=? WHERE status='SENDING' AND updated<?").run(now,now-60000)
    db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND created<?").run(now,now-86400000)
    db.prepare("UPDATE charts_tg_queue SET status='EXPIRED',updated=? WHERE status='PENDING' AND id LIKE 'wallet-open:%' AND created<?").run(now,now-OPENING_WINDOW)
-   const rows=db.prepare("SELECT q.id,q.owner,q.coin,q.created,q.rule_id,q.wallet_message,q.wallet_address,l.chat FROM charts_tg_queue q JOIN charts_tg_links l ON l.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT 1").all()
+   const rows=db.prepare("SELECT q.id,q.owner,q.coin,q.created,q.rule_id,q.wallet_message,q.wallet_address,q.wallet_url,l.chat FROM charts_tg_queue q JOIN charts_tg_links l ON l.owner=q.owner WHERE q.status='PENDING' ORDER BY q.created LIMIT 1").all()
    return rows.map(r=>{const language=locale(r.owner),job={id:r.id,chat:r.chat,coin:r.coin,created:r.created,test:r.rule_id===null&&r.wallet_message===null,locale:language};
-    if(r.wallet_message!==null)job.message={title:'CHATS',body:r.wallet_message,url:'https://chats.polyease.app/wallet-research/'+r.wallet_address+'/'}
+    if(r.wallet_message!==null)job.message={title:'CHATS',body:r.wallet_message,url:r.wallet_url??('https://chats.polyease.app/wallet-research/'+r.wallet_address+'/')}
     else if(r.rule_id!==null){const row=db.prepare('SELECT evidence FROM v3_events WHERE id=? AND owner=? AND rule_id=?').get(r.id,r.owner,r.rule_id);if(row)job.message=telegramRuleMessage(JSON.parse(row.evidence),language,r.id,r.coin)}
     db.prepare("UPDATE charts_tg_queue SET status='SENDING',updated=?,locale=? WHERE id=? AND status='PENDING'").run(now,language,r.id);return job})
   })},

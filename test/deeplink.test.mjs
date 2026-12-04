@@ -39,3 +39,14 @@ test('public presets have fixed bounded layouts and preserve existing pane data'
 })
 
 test('spot routing deep links preserve exchange routing ids',()=>{for(const coin of ['@703','PURR/USDC'])assert.equal(parseDeepLink(buildDeepLink({coin,period:'1h'}).slice(1)).coin,coin)})
+
+import {buildWalletOpeningLink,parseWalletOpeningLink} from '../public/deeplink.mjs'
+test('wallet opening route carries only market, direction and historical timestamp',()=>{
+ const draft={wallet:'0x'+'a'.repeat(40),coin:'xyz:XYZ100',side:'short',time:1760000000000}
+ const url=buildWalletOpeningLink(draft)
+ assert.deepEqual(parseWalletOpeningLink(url.slice(1)+'&amount=50000&leverage=50&oneClick=true'),draft)
+ assert.equal(parseWalletOpeningLink(url.slice(1)+'&research_wallet='+draft.wallet),null)
+ assert.equal(parseWalletOpeningLink(url.slice(1)+'&side=long'),null)
+ assert.equal(buildWalletOpeningLink({...draft,coin:'@123'}),null)
+ assert.equal(buildWalletOpeningLink({...draft,side:'buy'}),null)
+})

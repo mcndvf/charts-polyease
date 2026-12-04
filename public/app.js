@@ -32,7 +32,7 @@ import {guideFor,guideText} from './indicator-guide.mjs'
 import {createAccountDiscovery,createAccountScopeHint,accountScopeDigest} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills} from './wallet-fills.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
-import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink} from './deeplink.mjs'
+import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal} from './modal-policy.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
@@ -4837,6 +4837,16 @@ function mountDeepLinkBar(link){
  if(/^0x[0-9a-f]{40}$/i.test(wallet??'')){
   bar.dataset.research='true';label.textContent=uiText('只读预览')+' · '+wallet.slice(0,6)+'…'+wallet.slice(-4)+(positionResearch?' · '+positionResearch.coins.length+' '+uiText('图表'):link.t?' · '+utc(link.t):'')
   const back=document.createElement('a');back.href='/wallet-research/'+wallet.toLowerCase()+'/';back.textContent='‹ '+walletRankingLabel(siteLocale);bar.append(back)
+ }
+ const opening=parseWalletOpeningLink(location.search)
+ if(opening&&opening.coin===link.coin){
+  const back=document.createElement('a');back.href='/wallet-research/'+opening.wallet+'/';back.textContent=opening.wallet.slice(0,6)+'…'+opening.wallet.slice(-4);bar.append(back)
+  const prepare=document.createElement('button');prepare.type='button';prepare.textContent=uiText('下单')+' · '+uiText(opening.side==='long'?'买入 / 做多':'卖出 / 做空')
+  prepare.onclick=()=>{
+   if(previewAddr||state.panes[active]?.coin!==opening.coin||!isPerpTradeCoin(opening.coin)){notice(uiText('该市场暂不支持在图上执行'),true);return}
+   accountHub.open('order',{openingSide:opening.side})
+  }
+  bar.append(prepare)
  }
  bar.append(label,...(link.t?[mk('trigger',uiText(bar.dataset.research==='true'?'成交时间':'触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
  document.body.append(bar);deepLinkBarUpdate()
