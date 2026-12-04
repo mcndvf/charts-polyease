@@ -1,3 +1,5 @@
+import {attachFollowOrders} from './follow-orders.mjs'
+import {attachFollowNotifications} from './follow-notifications.mjs'
 import {attachAcquisition} from './acquisition.mjs'
 import {attachIndicatorUsage} from './indicator-usage.mjs'
 import {attachHlRateLimits} from './hl-rate-limit.mjs'
@@ -68,6 +70,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
   const challengeCount=db.prepare('SELECT count(*) AS n FROM wallet_challenges')
   const referenceAlerts=attachReferenceAlerts(db)
   const v3Alerts=attachV3Alerts(db,{allowProvisional,allowPine})
+  const followNotifications=attachFollowNotifications(db),followOrders=attachFollowOrders(db)
   db.exec(`CREATE TABLE IF NOT EXISTS workspace_migrations (
     owner INTEGER NOT NULL REFERENCES accounts(id), id TEXT NOT NULL, revision INTEGER NOT NULL,
     digest TEXT NOT NULL, created INTEGER NOT NULL, backup TEXT NOT NULL, result TEXT NOT NULL,
@@ -83,7 +86,7 @@ export function openStore(path,{allowProvisional=false,allowPine=false}={}) {
     recordHandoff: (account, at, nonce) => {const day=new Date(at).toISOString().slice(0,10);recordHandoff.run(account,day,at,nonce);return getHandoff.get(account,day)},
     growth,indicatorUsage,hlRateLimits,acquisition,
     referenceAlerts,
-    v3Alerts,
+    v3Alerts,followNotifications,followOrders,
     migration(account){
       const row=getWorkspace.get(account)
       const last=latestMigration.get(account);return {revision:row?.revision??0,workspace:row?JSON.parse(row.json):null,migration:last?{id:last.id,revision:last.revision,rules:JSON.parse(last.result).rules,lists:JSON.parse(last.result).lists??[],report:reportFor(account,last)}:null}

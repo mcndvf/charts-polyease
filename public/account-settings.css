@@ -51,3 +51,7 @@
 #wallet-follow-list .follow-table tr.leaderClosed td{color:var(--down,#f6465d)}
 #wallet-follow-list .follow-actions{display:flex;gap:8px;flex-wrap:wrap}
 #wallet-follow-list .muted{color:var(--muted);margin:0}
+
+#wallet-follow-inbox{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
+#wallet-follow-inbox .follow-notice-unread{font-weight:650}
+#wallet-follow-inbox p{overflow-wrap:anywhere}

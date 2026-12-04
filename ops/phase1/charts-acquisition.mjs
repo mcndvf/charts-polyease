@@ -65,6 +65,14 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
   }).sort((a,b)=>(b.visitors??0)-(a.visitors??0)||b.registrations-a.registrations||a.key.localeCompare(b.key));
  }
  const {questionEntries,builderLeakage,followFunnel}=growthExtras({visitors,cohort,first,eligible,attrs,growth,inWindow,testBrowsers,excluded});
+ const verifiedFollowRetention=has(db,'charts_follow_orders')&&has(db,'charts_follow_fills')?(()=>{
+  const accounts=new Map();for(const r of db.prepare("SELECT o.owner,o.cloid,min(f.filled_at) AS first_fill FROM charts_follow_orders o JOIN charts_follow_fills f ON f.cloid=o.cloid WHERE o.kind IN ('open','close') GROUP BY o.owner,o.cloid").all()){
+   const a=eligible.get(r.owner);if(!a||!inWindow(a.created_at)||r.first_fill<a.created_at||r.first_fill>=a.created_at+14*DAY||r.first_fill>=now)continue
+   accounts.set(r.owner,(accounts.get(r.owner)??0)+1)
+  }
+  return {newAccountsWithTwoVerifiedFollows:[...accounts.values()].filter(n=>n>=2).length,cohortNewAccounts:[...eligible.values()].filter(a=>inWindow(a.created_at)).length,definition:'Distinct exchange-verified explicit follow orders filled within 14 days of account creation; registration cohort in reporting window; not backfilled before tagging.'}
+ })():null;
+ followFunnel.verifiedRetention=verifiedFollowRetention;
  const firstAt=raw.length?raw.reduce((a,r)=>Math.min(a,r.first_at),Infinity):null;
  return {telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&!attrs.has(a.id)).length,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,builderLeakage,followFunnel};
 }

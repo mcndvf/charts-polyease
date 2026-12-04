@@ -197,8 +197,8 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
     try{
      if(!watchWallet){location.href='/wallet-research/'+draft.wallet+'/#wr-follow';return}
      const r=await watchWallet(draft.wallet);track('follow_watch')
-     if(r?.telegramLinked)notify?.(t('已关注，新开仓时会通过 Telegram 提醒你。','Watching. New openings will be sent to Telegram.'),false)
-     else notify?.(t('已关注。绑定 Telegram 后即可收到新开仓提醒（账户 → 通知）。','Watching. Link Telegram in Account → Notifications to receive opening alerts.'),false)
+     if(r?.telegramLinked)notify?.(t('已关注，新开仓时会通过站内通知及 Telegram 提醒你。','Watching. New openings appear in-app and on Telegram.'),false)
+     else notify?.(t('已关注。新开仓将显示在站内钱包提醒中。','Watching. New openings will appear in wallet alerts.'),false)
      dialog.close()
     }catch(e){err.textContent=t('关注失败，请稍后重试。','Could not watch this wallet. Try again.');go.disabled=false}
     return
@@ -259,6 +259,6 @@ export function openLeaderBatch({drafts,leaderFeed,ownFeed,mark,prepare,confirmB
   for(const {draft,plan,snapshot} of selected){status.textContent=draft.coin;const result=await prepare(draft,plan,snapshot,true);if(!result){status.textContent=t('有订单无法通过检查，未发送任何订单。','An order did not pass review. No orders were sent.');go.disabled=cancel.disabled=select.disabled=false;return}intents.push(result)}
   d.close();await confirmBatch(intents)
  }
- d.append(title,h('p',t('仅处理领头当前持仓和本次跟踪中已确认平仓的市场。默认不勾选，逐项选择。','Only current leader positions and observed leader closures. Select each market explicitly.')),select,list,status,h('div','','hub-actions'));d.lastChild.append(cancel,go)
+ d.append(title,h('p',t('仅处理领头当前持仓和本次跟踪中已确认平仓的市场。默认不勾选，逐项选择。市价开仓使用已保存的止损设置，最终确认逐笔显示止损。','Only current leader positions and observed leader closures. Select each market explicitly. Market entries use your saved stop setting; each stop is shown in final review.')),select,list,status,h('div','','hub-actions'));d.lastChild.append(cancel,go)
  d.onclose=()=>d.remove();installModalPolicy(d);document.body.append(d);render();d.showModal()
 }

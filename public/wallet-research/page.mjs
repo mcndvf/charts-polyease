@@ -1,5 +1,6 @@
+import {mountFollowNoticeLink,rememberPendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=9'
+import {studyWords,researchEvidence} from './study.mjs?v=10'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -46,7 +47,7 @@ const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')
 let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedDirection='desc',delayResults={},selectedCurve='pnl'
 let copySelect=null
 // Declared before any top-level call reaches loadFollows (avoids a temporal dead zone).
-let followSession=null,followState=null
+let followSession=null,followState=null,noticeLink=null
 const rankKey='charts.wallet.rank.filters.v1',say=(a,b)=>pick(a,b)
 let remembered={};try{remembered=JSON.parse(sessionStorage.getItem(rankKey)??'{}')??{}}catch{}
 if(['day','week','month','allTime'].includes(remembered.period))selectedPeriod=remembered.period
@@ -153,7 +154,8 @@ void load('snapshot',applyBoard)
 void load('profiles',applyProfiles)
 if(rows){queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
 void load('delay',applyDelay)
-if(rows)void loadFollows()
+if(rows||detail)void loadFollows()
+noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh')})
 
 const NS='http://www.w3.org/2000/svg'
 function svgNode(name,attrs={}){const el=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el}
@@ -217,7 +219,7 @@ function renderCurrent(){
  for(const r of entries){
   const card=node('article',undefined,'wr-panel wr-current-card'),head=node('div',undefined,'wr-current-head'),a=node('a',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-link');a.href='/wallet-research/'+r.address+'/';head.append(a)
   const stamp=Number.isFinite(r.at)?new Date(r.at).toLocaleString(locale):'—'
-  head.append(node('small',(r.known?(r.partial?say('部分场所','Partial venues'):say('仓位快照','Position snapshot')):say('仓位数据待更新','Position data pending'))+' · '+stamp,'muted'));card.append(head)
+  head.append(node('small',(r.known?(r.partial?say('部分场所','Partial venues'):say('仓位快照','Position snapshot')):say('仓位数据待更新','Position data pending'))+' · '+stamp,'muted'));card.append(head);card.dataset.wallet=r.address
   const markets=rankedPositionMarkets(r.positions)
   const show=r.known?(Object.values(currentCriteria).some(Boolean)?r.matches:r.positions):[]
   for(const p of show.slice(0,4)){
@@ -230,7 +232,7 @@ function renderCurrent(){
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
   if(!show.length)card.append(node('p',r.known?say('已查询场所暂无持仓，可进入跟踪图表继续查看。','No positions in queried venues. Open tracking charts to check.'):say('缺失或过期的仓位快照不限制跟踪。','Missing or stale position snapshots do not restrict tracking.'),'muted'))
-  const action=node('a',say('进入跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);list.append(card)
+  const action=node('a',say('进入跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);list.append(card);renderWatchButton(head,r.address)
  }
  if(!entries.length)list.append(node('p',say('没有匹配的仓位，清除筛选可查看全部钱包。','No matching positions. Clear filters to view all wallets.'),'muted'))
 }
@@ -240,7 +242,7 @@ function updateCopyAvailability(){
  if(!copySelect)return
  const {windows,replication}=researchEvidence(),k=selectedPeriod==='day'?'1':selectedPeriod==='week'?'7':'30'
  const ws=Object.values(windows??{}).map(w=>w?.[k]).filter(Boolean),ready=ws.filter(w=>w.status==='available').length
- const sample=ws.reduce((best,w)=>!best||(w.valid_days??0)>(best.valid_days??0)?w:best,null),off=ws.length>0&&ready===0&&!Object.values(replication??{}).some(r=>r?.evaluated>=5)
+ const sample=ws.reduce((best,w)=>!best||(w.valid_days??0)>(best.valid_days??0)?w:best,null),off=ready===0&&!Object.values(replication??{}).some(r=>r?.evaluated>=5)
  copySelect.disabled=off;if(off&&criteria.copy){criteria.copy='';copySelect.value='';persistRanking()}
  const progress=(sample?.valid_days??0)+'/'+(sample?.required_days??Number(k))
  const label=copySelect.parentElement?.firstChild;if(label?.nodeType===3)label.textContent=off?say('延迟模拟收益（数据积累中 '+progress+' 天）','Delayed simulation (accumulating '+progress+' days)'):say('延迟模拟收益','Delayed simulation return')
@@ -248,26 +250,25 @@ function updateCopyAvailability(){
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
 async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
-async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}renderWatchButtons()}
+async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}renderWatchButtons();void noticeLink?.update()}
 function renderWatchButtons(){
  if(!rows)return
- for(const row of rows.children){
-  const cell=row.querySelector('.wr-action-cell');if(!cell)continue
+ for(const row of rows.children){const cell=row.querySelector('.wr-action-cell');if(cell)renderWatchButton(cell,row.dataset.wallet)}
+ for(const card of currentPanel?.querySelectorAll('.wr-current-card')??[]){const cell=card.querySelector('.wr-current-head');if(cell)renderWatchButton(cell,card.dataset.wallet)}
+}
+function renderWatchButton(cell,a){
   let b=cell.querySelector('.wr-watch');if(!b){b=node('button','','wr-watch');b.type='button';cell.append(b)}
-  const a=row.dataset.wallet,current=followState?.wallets?.find(w=>w.address===a),on=!!current&&current.open_since!=null
+  const current=followState?.wallets?.find(w=>w.address===a),on=!!current&&(current.site_since!=null||current.open_since!=null)
   b.dataset.state=on?'on':current?'follow':'off'
-  const needsTelegram=!!current&&!on&&followState&&!followState.telegram?.linked
-  b.textContent=on?say('已关注新开仓','Watching'):needsTelegram?say('已关注 · 绑定 Telegram 收提醒','Following · link Telegram'):say('关注新开仓','Watch openings')
-  b.title=followState&&!followState.telegram?.linked?say('关注后绑定 Telegram 即可收到新开仓提醒','Link Telegram to receive opening alerts'):''
+  b.textContent=on?say('已关注新开仓','Watching'):say('关注新开仓','Watch openings')
+  b.title=on?say('关闭此钱包开平仓提醒','Turn off wallet position alerts'):say('开启站内开平仓提醒；已绑定 Telegram 时同时开启 Telegram 提醒','Enable in-app position alerts and Telegram if linked')
   b.onclick=async()=>{
-   if(!followSession?.binding){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#wallet-follows';return}
-   if(needsTelegram){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#notifications';return}
+   if(!followSession?.binding){rememberPendingFollow(a);location.href='/account/#wallet-follows';return}
    b.disabled=true
-   try{const linked=!!followState?.telegram?.linked;followState=await followAPI('wallet-follows',{address:a,follow:!on,weekly:!!current?.weekly,...(linked?{openings:!on}:{})})}
+   try{const linked=!!followState?.telegram?.linked;followState=await followAPI('wallet-follows',{address:a,follow:true,weekly:!!current?.weekly,site:!on,...(linked?{openings:!on}:{})})}
    catch{b.textContent=say('操作失败，请重试','Failed, retry')}
    finally{b.disabled=false;renderWatchButtons()}
   }
- }
 }
 function renderRanking(){
  if(!board||!rows)return

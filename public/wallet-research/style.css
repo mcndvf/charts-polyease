@@ -274,3 +274,8 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-replication-line strong[data-direction="up"]{color:var(--up,#16c784)}
 .wallet-research .wr-replication-line strong[data-direction="down"]{color:var(--down,#f6465d)}
 .wallet-research:has(#wr-rows) #wr-rows td{padding-top:8px;padding-bottom:8px}
+
+/* Compact opportunity rows preserve position-only discovery and mobile readability. */
+.wallet-research .wr-current-head .wr-watch{min-height:36px;flex:0 0 auto}
+@media(min-width:1000px){.wallet-research .wr-current-list{grid-template-columns:1fr;gap:6px}.wallet-research .wr-current-card{padding:9px 12px;gap:5px}.wallet-research .wr-current-position{grid-template-columns:100px minmax(0,1fr) 116px;align-items:center;padding:7px 0}.wallet-research .wr-current-data{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.wallet-research .wr-current-card>.wr-action{width:auto;justify-self:end}}
+.wallet-research .follow-notice-link{color:var(--blue);white-space:nowrap;font-size:13px}

@@ -4,6 +4,8 @@ import {nativeIcons,dexIcons,spotIcons} from '../../public/asset-icon-registry.m
 import {LOCALES,LEGACY_LOCALES,isLocale} from '../../public/i18n/locales.mjs'
 import {validUsage} from './indicator-usage.mjs'
 import {validHlRateLimit} from './hl-rate-limit.mjs'
+import {validFollowOrder,verifyFollowAccount,reconcileFollowOrders} from './follow-orders.mjs'
+import {createFollowPush} from './follow-notifications.mjs'
 import {growthContext,browserEvents,accountEvents} from './growth.mjs'
 import {createRelatedMarkets,SLUG as MARKET_SLUG,RELATED_QUERIES} from './related-market.mjs'
 import {polyEaseWalletConnectProjectId} from './walletconnect-config.mjs'
@@ -44,14 +46,14 @@ const dummyPassword = randomBytes(64)
 
 const routes = new Map([
   ['trade-handoff','GET'], ['related-market','GET'], ['register', 'POST'], ['login', 'POST'], ['logout', 'POST'], ['wallet-challenge','POST'], ['wallet-verify','POST'], ['wallet-config','GET'], ['wallet-link-challenge','POST'], ['wallet-link-verify','POST'], ['growth-event','POST'], ['acquisition','POST'], ['indicator-usage','POST'], ['hl-rate-limit','POST'], ['google-start','GET'], ['google-callback','GET'],
-  ['telegram','GET POST'], ['wallet-follows','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
+  ['telegram','GET POST'], ['wallet-follows','GET POST'], ['wallet-notifications','GET POST'], ['wallet-push','GET POST'], ['follow-orders','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
   'seo/acquisition.mjs', 'i18n/catalog.bundle.js', 'vendor/ta-lib-6435b2ad.bundle.js',
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'public-market-worker.js', 'public-market-ws.mjs', 'wallet-event-ws.mjs', 'ai/task-router.mjs', 'v3/ai-draft.mjs',
-  'app.js', 'wallet-diagnostics.mjs', 'modal-policy.mjs', 'modal-ui.css', 'ui-action-icons.mjs', 'asset-details.mjs', 'asset-events.mjs', 'asset-news.mjs', 'asset-news-locale.mjs', 'asset-sidebar-locale.mjs', 'asset-protocol.mjs', 'asset-watch-view.mjs', 'asset-issuer.mjs', 'asset-research.mjs', 'asset-sec-identities.mjs', 'asset-detail-locale.mjs', 'xyz-reference.mjs', 'xyz-contract-specs.mjs', 'chart-vertical-pan.mjs', 'idle-session.mjs', 'deeplink.mjs', 'trade-setup.mjs', 'position-price-alert.mjs', 'trade-ledger.mjs', 'fill-display.mjs', 'hl-account.mjs', 'startup-reads.mjs', 'trade-journal.mjs', 'hl-exchange.mjs', 'exchange-session.mjs', 'exchange.bundle.mjs', 'fill-archive.mjs', 'account-hub.mjs', 'quick-trade.mjs', 'pm-related.mjs', 'market-transport.mjs', 'binance-market.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'asset-icon.mjs', 'asset-icon-registry.mjs', 'asset-icon-official.mjs', 'asset-icon-binance.mjs', ...[...new Set([...Object.values(officialPerpIcons),...Object.values(officialSpotIcons),...Object.values(binanceIcons)])].map(x=>'assets/asset-icons/'+x), ...[...new Set([...Object.values(nativeIcons),...Object.values(dexIcons),...Object.values(spotIcons)])].map(x=>'assets/asset-icons/'+x+'.svg'), 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'financial-symbols.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
+  'app.js', 'follow-notifications.mjs', 'wallet-diagnostics.mjs', 'modal-policy.mjs', 'modal-ui.css', 'ui-action-icons.mjs', 'asset-details.mjs', 'asset-events.mjs', 'asset-news.mjs', 'asset-news-locale.mjs', 'asset-sidebar-locale.mjs', 'asset-protocol.mjs', 'asset-watch-view.mjs', 'asset-issuer.mjs', 'asset-research.mjs', 'asset-sec-identities.mjs', 'asset-detail-locale.mjs', 'xyz-reference.mjs', 'xyz-contract-specs.mjs', 'chart-vertical-pan.mjs', 'idle-session.mjs', 'deeplink.mjs', 'trade-setup.mjs', 'position-price-alert.mjs', 'trade-ledger.mjs', 'fill-display.mjs', 'hl-account.mjs', 'startup-reads.mjs', 'trade-journal.mjs', 'hl-exchange.mjs', 'exchange-session.mjs', 'exchange.bundle.mjs', 'fill-archive.mjs', 'account-hub.mjs', 'quick-trade.mjs', 'pm-related.mjs', 'market-transport.mjs', 'binance-market.mjs', 'market-catalog.mjs', 'market-picker.mjs', 'asset-icon.mjs', 'asset-icon-registry.mjs', 'asset-icon-official.mjs', 'asset-icon-binance.mjs', ...[...new Set([...Object.values(officialPerpIcons),...Object.values(officialSpotIcons),...Object.values(binanceIcons)])].map(x=>'assets/asset-icons/'+x), ...[...new Set([...Object.values(nativeIcons),...Object.values(dexIcons),...Object.values(spotIcons)])].map(x=>'assets/asset-icons/'+x+'.svg'), 'ios-install.mjs', 'install-meta.js', 'manifest-en.json', 'manifest-zh-Hans.json', 'manifest-zh-Hant.json', 'apple-touch-icon.png', 'apple-touch-icon-240x240.png', 'workspace-connection.mjs', 'wallet-growth.mjs', 'walletconnect.bundle.mjs', 'hl-referral.mjs', 'referral-signing.bundle.mjs', 'wallet-fills.mjs', 'workspace.bundle.js', 'style.css', 'icon.svg', 'i18n/runtime.mjs', 'i18n/catalog.mjs', 'source/index.html', 'source/app.mjs', 'chart-style-preview.mjs', 'chart-behavior.mjs', 'text-annotation.mjs', 'chart-types.mjs', 'market.mjs', 'financial-symbols.mjs', 'indicators.mjs', 'indicator-extension.mjs', 'indicator-math.mjs', 'indicator-guide.mjs', 'indicator-guide-data.mjs', 'indicator-names.mjs', 'indicator-center.mjs', 'indicator-parameters.mjs', 'vendor/QuanTAlib-LICENSE', 'vendor/pandas-ta-classic-LICENSE', 'vendor/ixjb94-indicators.mjs', 'vendor/ta-lib-6435b2ad.mjs',
   'history-archive.mjs', 'history-client.mjs', 'migrate/core.mjs', 'migrate/ui.mjs', 'migrate/pine.mjs', 'migrate/pine-inputs.mjs', 'migrate/alerts.mjs', 'migrate/usage.mjs', 'v3/pine-alert-expression.mjs',
   'indicator-usage.mjs', 'usage-transport.mjs', 'hl-rate-telemetry.mjs', 'hl-rate-types.mjs', 'workspace.mjs', 'workspace-ux.mjs', 'multilayout.mjs', 'mobile-multilayout.mjs', 'mobile-preview-chart.mjs', 'chart-palette.mjs', 'chart-share.mjs', 'workspace-pine.mjs', 'pine/client.mjs', 'pine/import-compat.mjs', 'pine/dependencies.mjs', 'pine/library-registry.mjs', 'pine/builtin-library-metadata.json', 'pine/library-registry/index.json', 'pine/dependency-errors.mjs', 'pine/ux.mjs', 'pine/browser-journal.mjs', 'pine/drawings.mjs', 'pine/contexts.mjs', 'pine/finite-selector.mjs', 'pine/legacy-convert.mjs', 'pine/paste-normalize.mjs', 'pine/failure-diagnostics.mjs', 'pine/engine-messages.mjs', 'pine/message-code.mjs', 'pine/mit-syntax.mjs', 'pine/libraries.mjs', 'pine/resin-visuals.mjs', 'pine/live-observations.mjs', 'pine/runtime-limits.mjs', 'pine/trade-tick-session.mjs', 'chart-compare.mjs', 'market-calendar.mjs', 'projection-history.mjs', 'local-market-store.mjs', 'local-trade-history.mjs', 'markets/engine.mjs', 'markets/index.html', 'markets/app.mjs', 'markets/style.css', 'markets/aggregation.mjs', 'markets/adapters.mjs', 'custom-period.mjs', 'drawing-shapes.mjs', 'drawing-catalog.mjs', 'profile-session.mjs', 'time-renderer.mjs', 'archive/engine.mjs', 'observed-view.mjs', 'supercharts-trades.mjs', 'conditions.mjs', 'condition-form.mjs', 'research-ui.mjs', 'research.mjs', 'vendor/klinecharts.min.js',
   'pro/index.html', 'pro/app.mjs', 'pro/market.mjs', 'pro/style.css',
@@ -143,10 +145,14 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   let digestBusy=false
   const digestTick=async()=>{if(digestBusy)return;digestBusy=true;try{store.v3Alerts.telegram.enqueueWalletDigests(await readWalletSnapshot(),now())}catch(e){console.error('Wallet digest failed',e.message)}finally{digestBusy=false}}
   const digestTimer=v3BridgeAvailable?setInterval(()=>void digestTick(),15*60000):null;digestTimer?.unref()
-  let openingBusy=false,openingClosed=false,openingCursor=0,openingCooldownUntil=0
   // Hyperliquid allows 1200 /info weight per minute per IP, shared with the research jobs.
   // Each fills read costs 20 plus 1 per 20 fills, so poll a rotating slice per minute.
   const openingPerTick=Math.max(1,Number(process.env.CHARTS_WALLET_OPENINGS_PER_MINUTE)||15)
+  const pushPromise=createFollowPush().catch(e=>{console.error('Wallet push configuration failed',e.name);return null})
+  let openingBusy=false,openingClosed=false,openingCursor=0,openingCooldownUntil=0,pushBusy=false,followOrderBusy=false
+  const followOrderTimer=setInterval(async()=>{if(followOrderBusy||openingClosed)return;followOrderBusy=true;try{await reconcileFollowOrders(store.followOrders,now(),undefined,()=>!openingClosed)}catch(e){if(!openingClosed)console.error('Follow reconciliation failed',e.name)}finally{followOrderBusy=false}},60000);followOrderTimer.unref()
+  const pushTick=async()=>{if(pushBusy||openingClosed)return;pushBusy=true;try{const push=await pushPromise;if(!push||openingClosed)return;for(const job of store.followNotifications.jobs(now())){if(openingClosed)break;const code=await push.send(job);if(!openingClosed)store.followNotifications.finish(job,now(),code)}if(!openingClosed)store.followNotifications.prune(now())}finally{pushBusy=false}}
+  const pushTimer=setInterval(()=>void pushTick().catch(e=>console.error('Wallet push tick failed',e.name)),30000);pushTimer.unref()
   const openingTick=async()=>{
     if(openingBusy||openingClosed||now()<openingCooldownUntil)return;openingBusy=true
     try{
@@ -163,14 +169,14 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         if(openingClosed)break
         try{
           // Exit alerts need a Telegram bridge that accepts wallet-exit jobs; enable explicitly.
-          if(exitAlerts){const {openings,exits}=await readWalletActivity(address,now());if(!openingClosed){tg.enqueueWalletOpenings(address,openings,now());tg.enqueueWalletExits(address,exits,now())}}
-          else{const events=await readWalletOpenings(address,now());if(!openingClosed)tg.enqueueWalletOpenings(address,events,now())}
+          if(exitAlerts){const {openings,exits}=await readWalletActivity(address,now());if(!openingClosed){if(v3BridgeAvailable){tg.enqueueWalletOpenings(address,openings,now());tg.enqueueWalletExits(address,exits,now())};store.followNotifications.enqueue(address,[...openings,...exits],now())}}
+          else{const events=await readWalletOpenings(address,now());if(!openingClosed){if(v3BridgeAvailable)tg.enqueueWalletOpenings(address,events,now());store.followNotifications.enqueue(address,events,now())}}
         }catch(e){if(!openingClosed)console.error('Wallet opening observation failed',e.message);if(e.message==='wallet_fills_http_429'){openingCooldownUntil=now()+120000;break}}
         if(!openingClosed)await new Promise(resolve=>setTimeout(resolve,1000))
       }
     }catch(e){if(!openingClosed)console.error('Wallet opening poll failed',e.message)}finally{openingBusy=false}
   }
-  const openingTimer=v3BridgeAvailable?setInterval(()=>void openingTick(),60000):null;openingTimer?.unref()
+  const openingTimer=setInterval(()=>void openingTick(),60000);openingTimer.unref()
 
   const poller=referenceEnabled?startReferencePoll(store.referenceAlerts):null
   const v3Poller=v3Enabled?startV3Poll(store.v3Alerts,localCacheDatabase?{...createLocalCacheAlertSource({database:localCacheDatabase,now}),now,allowPine:realtimeAvailable}:{marketFetcher}):null
@@ -431,12 +437,37 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       const tg=store.v3Alerts.telegram
       if(req.method==='GET')return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})
       const body=await readJSON(req,1024)
-      if((!keys(body,['address','follow','weekly'])&&!keys(body,['address','follow','weekly','openings']))||(Object.hasOwn(body,'openings')&&typeof body.openings!=='boolean')||!/^0x[0-9a-f]{40}$/.test(body.address??'')||typeof body.follow!=='boolean'||typeof body.weekly!=='boolean')return failure(res,400,'invalid_wallet_follow')
+      if(!body||!['address','follow','weekly'].every(k=>Object.hasOwn(body,k))||Object.keys(body).some(k=>!['address','follow','weekly','openings','site'].includes(k))||(['openings','site'].some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))||!/^0x[0-9a-f]{40}$/.test(body.address??'')||typeof body.follow!=='boolean'||typeof body.weekly!=='boolean')return failure(res,400,'invalid_wallet_follow')
       const universe=await readWalletSnapshot()
       if(body.follow&&!universe.wallets.some(w=>w.address===body.address))return failure(res,400,'unknown_research_wallet')
       if((body.weekly||body.openings)&&!v3BridgeAvailable)return failure(res,409,'notification_bridge_disabled')
       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
-      try{tg.setWalletFollow(account.id,body.address,body.follow,body.weekly,now(),body.openings);return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})}catch(e){return failure(res,409,e.message)}
+      try{tg.setWalletFollow(account.id,body.address,body.follow,body.weekly,now(),body.openings,body.site);return respond(res,200,{wallets:tg.walletFollows(account.id),telegram:tg.status(account.id,now())})}catch(e){return failure(res,409,e.message)}
+    }
+    if(route==='follow-orders'){
+      if(req.method==='GET')return respond(res,200,{leaders:store.followOrders.summary(account.id)})
+      const body=await readJSON(req,1024)
+      if(!keys(body,['leader','wallet','coin','side','kind','protect'])||!validFollowOrder(body)||!account.address)return failure(res,400,'invalid_follow_order')
+      try{
+       if(!(await readWalletSnapshot()).wallets.some(w=>w.address===body.leader))return failure(res,400,'unknown_research_wallet')
+       if(!await verifyFollowAccount(account.address.toLowerCase(),body.wallet))return failure(res,403,'wallet_not_owned')
+       if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
+       return respond(res,200,store.followOrders.register(account.id,body,now()))
+      }catch(e){return failure(res,409,e.message)}
+    }
+    if(route==='wallet-notifications'){
+      const n=store.followNotifications
+      if(req.method==='POST'){const body=await readJSON(req,256);if(!keys(body,['action'])||body.action!=='read')return failure(res,400,'invalid_action');n.read(account.id,now())}
+      return respond(res,200,{events:n.list(account.id),unread:n.unread(account.id)})
+    }
+    if(route==='wallet-push'){
+      const push=await pushPromise
+      if(req.method==='GET')return respond(res,200,{publicKey:push?.publicKey??null})
+      const body=await readJSON(req,4096)
+      try{if(body?.action==='unsubscribe'&&keys(body,['action','endpoint']))store.followNotifications.unsubscribe(account.id,body.endpoint)
+      else if(body?.action==='subscribe'&&keys(body,['action','subscription'])&&push)store.followNotifications.subscribe(account.id,body.subscription,now())
+      else return failure(res,400,'invalid_push_action')
+      return respond(res,200,{ok:true})}catch(e){return failure(res,400,e.message)}
     }
     if(route==='telegram'){
       const tg=store.v3Alerts.telegram;
@@ -541,7 +572,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       console.error('Account service request failed:', error)
       failure(res, 500, 'server_error', { Connection: 'close' })
     })
-  return { listener, v3Alerts:store.v3Alerts, close: () => {openingClosed=true;clearInterval(openingTimer);clearInterval(digestTimer);poller?.close();v3Poller?.close();store.close()} }
+  return { listener, v3Alerts:store.v3Alerts, close: () => {openingClosed=true;clearInterval(openingTimer);clearInterval(digestTimer);clearInterval(pushTimer);clearInterval(followOrderTimer);poller?.close();v3Poller?.close();store.close()} }
 }
 
 export async function startAccounts({

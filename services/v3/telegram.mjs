@@ -36,6 +36,7 @@ export function attachChartsTelegram(db){
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_address'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_address TEXT')
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_url'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_url TEXT')
  if(!db.prepare('PRAGMA table_info(charts_wallet_follows)').all().some(c=>c.name==='open_since'))db.exec('ALTER TABLE charts_wallet_follows ADD COLUMN open_since INTEGER')
+ if(!db.prepare('PRAGMA table_info(charts_wallet_follows)').all().some(c=>c.name==='site_since'))db.exec('ALTER TABLE charts_wallet_follows ADD COLUMN site_since INTEGER')
  const locale=owner=>db.prepare('SELECT locale FROM charts_tg_locale WHERE owner=?').get(owner)?.locale??'zh-Hans'
  const link=owner=>db.prepare('SELECT * FROM charts_tg_links WHERE owner=?').get(owner)
  const pending=owner=>db.prepare('SELECT status,expires FROM charts_tg_reuse WHERE owner=?').get(owner)
@@ -105,23 +106,24 @@ export function attachChartsTelegram(db){
   },
   confirmReuse(owner,now=Date.now()){return txn(()=>{const r=db.prepare("SELECT * FROM charts_tg_reuse WHERE owner=? AND expires>? AND status='AVAILABLE'").get(owner,now);if(!r||!bind(owner,r.chat,null,now))throw Error('reuse_unavailable');db.prepare('DELETE FROM charts_tg_reuse WHERE owner=?').run(owner);return true})},
   linked:owner=>!!link(owner),
-  walletFollows(owner){return db.prepare('SELECT address,weekly,next_at,open_since FROM charts_wallet_follows WHERE owner=? ORDER BY address').all(owner)},
-  setWalletFollow(owner,address,follow,weekly,now=Date.now(),openings=undefined){
-   if(!/^0x[0-9a-f]{40}$/.test(address)||typeof follow!=='boolean'||typeof weekly!=='boolean'||(!follow&&(weekly||openings))||(openings!==undefined&&typeof openings!=='boolean'))throw Error('invalid_wallet_follow')
+  walletFollows(owner){return db.prepare('SELECT address,weekly,next_at,open_since,site_since FROM charts_wallet_follows WHERE owner=? ORDER BY address').all(owner)},
+  setWalletFollow(owner,address,follow,weekly,now=Date.now(),openings=undefined,site=undefined){
+   if(!/^0x[0-9a-f]{40}$/.test(address)||typeof follow!=='boolean'||typeof weekly!=='boolean'||(!follow&&(weekly||openings||site))||(openings!==undefined&&typeof openings!=='boolean')||(site!==undefined&&typeof site!=='boolean'))throw Error('invalid_wallet_follow')
    return txn(()=>{
-    const prior=db.prepare('SELECT weekly,next_at,open_since FROM charts_wallet_follows WHERE owner=? AND address=?').get(owner,address)
+    const prior=db.prepare('SELECT weekly,next_at,open_since,site_since FROM charts_wallet_follows WHERE owner=? AND address=?').get(owner,address)
     if(follow){
      if((weekly||openings)&&!link(owner))throw Error('telegram_not_linked')
      if(!prior&&db.prepare('SELECT count(*) AS n FROM charts_wallet_follows WHERE owner=?').get(owner).n>=20)throw Error('wallet_follow_limit')
      const since=openings===false?null:openings===true?(prior?.open_since??now):(prior?.open_since??null)
-     db.prepare('INSERT INTO charts_wallet_follows(owner,address,weekly,next_at,open_since) VALUES(?,?,?,?,?) ON CONFLICT(owner,address) DO UPDATE SET weekly=excluded.weekly,next_at=excluded.next_at,open_since=excluded.open_since').run(owner,address,Number(weekly),prior?.weekly&&weekly?prior.next_at:now+7*86400000,since)
+     const siteSince=site===false?null:site===true?(prior?.site_since??now):(prior?.site_since??null)
+     db.prepare('INSERT INTO charts_wallet_follows(owner,address,weekly,next_at,open_since,site_since) VALUES(?,?,?,?,?,?) ON CONFLICT(owner,address) DO UPDATE SET weekly=excluded.weekly,next_at=excluded.next_at,open_since=excluded.open_since,site_since=excluded.site_since').run(owner,address,Number(weekly),prior?.weekly&&weekly?prior.next_at:now+7*86400000,since,siteSince)
     }else db.prepare('DELETE FROM charts_wallet_follows WHERE owner=? AND address=?').run(owner,address)
     if(!follow||!weekly)db.prepare("UPDATE charts_tg_queue SET status='CANCELED',updated=? WHERE owner=? AND wallet_address=? AND status='PENDING' AND id LIKE 'wallet-week:%'").run(now,owner,address)
-    if(!follow||openings===false)db.prepare("UPDATE charts_tg_queue SET status='CANCELED',updated=? WHERE owner=? AND wallet_address=? AND status='PENDING' AND id LIKE 'wallet-open:%'").run(now,owner,address)
+    if(!follow||openings===false)db.prepare("UPDATE charts_tg_queue SET status='CANCELED',updated=? WHERE owner=? AND wallet_address=? AND status='PENDING' AND (id LIKE 'wallet-open:%' OR id LIKE 'wallet-exit:%')").run(now,owner,address)
     return true
    })
   },
-  openingWallets(){return db.prepare('SELECT DISTINCT f.address FROM charts_wallet_follows f JOIN charts_tg_links l ON l.owner=f.owner WHERE f.open_since IS NOT NULL ORDER BY f.address').all().map(r=>r.address)},
+  openingWallets(){return db.prepare('SELECT DISTINCT f.address FROM charts_wallet_follows f LEFT JOIN charts_tg_links l ON l.owner=f.owner WHERE f.site_since IS NOT NULL OR (f.open_since IS NOT NULL AND l.owner IS NOT NULL) ORDER BY f.address').all().map(r=>r.address)},
   enqueueWalletOpenings(address,events,now=Date.now()){
    return txn(()=>{
     const follows=db.prepare('SELECT f.owner,f.open_since FROM charts_wallet_follows f JOIN charts_tg_links l ON l.owner=f.owner WHERE f.address=? AND f.open_since IS NOT NULL').all(address)

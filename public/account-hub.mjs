@@ -4,6 +4,7 @@ import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJourn
 import {isAddress,normalizeAddress,accountBalance,accountDisplaySnapshot,accountDisplayMoney,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus,positionOverviewMetrics,summarizePositionMetrics} from './hl-account.mjs'
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,amendableLimitOrder,verifiedLimitOrder,snapChartLimitPrice,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,exactLimitPrice,formatPrice,limitOpenMax,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
+import {followStopPercent,followStopPrice} from './leader-chart.mjs'
 import {setActionIcon} from './ui-action-icons.mjs'
 import {createCapacityReads,CAPACITY_REFRESH_MS,capacityRetryDelay} from './hl-capacity-reads.mjs'
 import {describeMarket} from './market-catalog.mjs'
@@ -553,7 +554,7 @@ export function mountAccountHub(deps){
    deps.quickUpdate?.()
   }
  }
- async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null,limitDraft=null,openingReview=false,followGuard=null,collect=false,reviewHost=null}={}){
+ async function prepare(kind,subject,{oneClick=false,quick=false,fraction=null,onNotice,triggerDraft=null,limitDraft=null,openingReview=false,followGuard=null,collect=false,reviewHost=null,followWallet=null}={}){
   if(executing||deps.tradeAllowed?.()===false){if(reviewHost)onNotice?.(t('正在处理…'),true);return false}
   executing=true;capacityReads.clear()
   try{
@@ -575,7 +576,8 @@ export function mountAccountHub(deps){
     if(subject.minimumMode===true&&requested>subject.notional)oneClick=false
     if(followGuard&&requested<minimumOpenNotional(subject.orderMode==='limit'?subject.limitPrice:cap.mark,asset.szDecimals)){const e=Error('notional_too_small');e.minimum=minimumOpenNotional(subject.orderMode==='limit'?subject.limitPrice:cap.mark,asset.szDecimals);throw e}
     checkOpenCapacity(cap,subject.side,requested)
-    try{intent=planOpen({...subject,notional:requested,account,asset,mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})}
+    const sl=followGuard&&subject.orderMode==='market'&&Number.isFinite(subject.followStopLoss)?followStopPrice(subject.side,cap.mark,followStopPercent({stopLoss:subject.followStopLoss},cap.leverage)):subject.sl
+    try{intent=planOpen({...subject,sl,notional:requested,account,asset,mark:cap.mark,builder:fee.builder,leverage:cap.leverageType+' '+cap.leverage+'x'})}
     catch(e){if(e.message==='notional_too_small'||e.message==='invalid_size'&&requested<cap.minimum){const err=Error('notional_too_small');err.minimum=cap.minimum;throw err}throw e}
     checkOpenCapacity(cap,subject.side,requested,intent)
     const pos=accountFeed.positions(subject.coin).find(p=>sameAddress(p.account,address)&&p.dex===perpDexOf(subject.coin))
@@ -601,7 +603,7 @@ export function mountAccountHub(deps){
     else {intent=planCancel({orders:[subject],assets:{[subject.coin]:asset}});intent.summary.orderDetails=[subject]}
    }
    if(!intent)return false
-   if(followGuard){await followGuard();intent.followGuard=followGuard;oneClick=false}
+   if(followGuard){await followGuard();intent.followGuard=followGuard;oneClick=false;if(followWallet&&['open','close'].includes(kind))intent.followWallet=followWallet}
    intent.needsBuilderApproval=fee.needsApproval
    intent.summary.collateral=asset.collateral
    if(collect)return {intent,signer}
@@ -820,6 +822,15 @@ export function mountAccountHub(deps){
      if(!r||r.status!=='ready'||protectionKey(r)!==intent.protectionKey)throw Error('protection_unconfirmed')
     }
    }
+   assertSession(signer,address)
+  }
+  // Only after user confirmation, tag the actual exchange order for verifiable
+  // follow attribution. Analytics failure must never prevent a valid trade.
+  if(intent.followWallet&&intent.action.type==='order'&&deps.registerFollowOrder&&['open','close'].includes(intent.summary.kind)){
+   const first=intent.action.orders[0],stop=intent.action.orders.find(o=>o.t?.trigger?.tpsl==='sl')
+   try{const ids=await deps.registerFollowOrder({leader:intent.followWallet,wallet:address.toLowerCase(),coin:intent.summary.coin,side:first.b?'B':'A',kind:intent.summary.kind,protect:!!stop})
+    if(/^0x[0-9a-f]{32}$/.test(ids?.cloid??'')){first.c=ids.cloid;if(stop&&/^0x[0-9a-f]{32}$/.test(ids.stopCloid??''))stop.c=ids.stopCloid}
+   }catch{}
    assertSession(signer,address)
   }
   stage='recheck';status(t('正在复核账户余额…'))

@@ -2477,3 +2477,7 @@ body.mobile-workspace .leader-watch-button{min-height:34px}
 .follow-onboarding li.done b{color:var(--up,#16c784)}
 .follow-onboarding li a{color:var(--accent,#3b82f6)}
 body.mobile-workspace .follow-onboarding{bottom:72px}
+
+/* Follow review is a right-hand sheet on desktop; phone keeps the bottom sheet. */
+@media(min-width:761px){body:not(.mobile-workspace) .leader-follow-dialog{margin:0 0 0 auto;height:100dvh;max-height:100dvh;max-width:min(440px,45vw);border-radius:12px 0 0 12px;overflow-y:auto}body:not(.mobile-workspace) .leader-follow-dialog::backdrop{background:rgba(0,0,0,.12)}}
+.follow-notice-link{font-size:12px;white-space:nowrap;color:var(--blue);padding:4px 6px}

@@ -93,6 +93,8 @@ async function followUI(){
   if(!current)return
   const label=node('label'),check=node('input');check.type='checkbox';check.checked=!!current.weekly;check.disabled=!state.telegram.linked
   label.append(check,document.createTextNode(' '+tr('weekly')));root.append(label)
+  const siteLabel=node('label'),siteCheck=node('input');siteCheck.type='checkbox';siteCheck.checked=current.site_since!=null;siteLabel.append(siteCheck,document.createTextNode(' '+pick('站内开平仓提醒','In-app position alerts','站內開平倉提醒')));root.append(siteLabel)
+  siteCheck.onchange=async()=>{siteCheck.disabled=true;try{state=await request('wallet-follows',{address,follow:true,weekly:!!current.weekly,site:siteCheck.checked});render()}catch{render();root.append(node('span',tr('followError')))}}
   const openingLabel=node('label'),openingCheck=node('input');openingCheck.type='checkbox';openingCheck.checked=current.open_since!=null;openingCheck.disabled=!state.telegram.linked
   openingLabel.append(openingCheck,document.createTextNode(' '+tr('openings')));root.append(openingLabel)
   openingCheck.onchange=async()=>{openingCheck.disabled=check.disabled=true;try{state=await request('wallet-follows',{address,follow:true,weekly:!!current.weekly,openings:openingCheck.checked});render()}catch{render();root.append(node('span',tr('followError')))}}

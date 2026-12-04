@@ -671,3 +671,20 @@ test('wallet opening alerts require separate consent, dedupe, cancel independent
  assert.equal(tg.walletFollows(1)[0].open_since,null)
  assert.equal(tg.walletFollows(1)[0].weekly,0)
 })
+
+test('in-app wallet alerts opt in independently of Telegram; owner isolation and read state',async t=>{
+ let now=Date.now()
+ const {request,signIn,v3Alerts}=fixture(t,{now:()=>now})
+ const a=await signIn('sitealice'),b=await signIn('sitebob'),address='0x888e000c78b8f1aada5b3c99f880794907b76d77'
+ const put=(auth,site)=>request('wallet-follows',{method:'POST',auth,body:{address,follow:true,weekly:false,site}})
+ assert.equal((await put(a,true)).data.wallets[0].site_since,now)
+ assert.deepEqual(v3Alerts.telegram.openingWallets(),[address])
+ assert.equal((await request('wallet-follows',{auth:b})).data.wallets.length,0)
+ assert.equal((await request('wallet-notifications',{auth:a})).data.unread,0)
+ assert.equal((await request('wallet-notifications')).status,401)
+ assert.equal((await request('wallet-notifications',{auth:b,method:'POST',body:{action:'read'}})).status,200)
+ assert.equal((await put(a,false)).data.wallets[0].site_since,null)
+ assert.deepEqual(v3Alerts.telegram.openingWallets(),[])
+ assert.equal((await request('follow-orders',{auth:a})).data.leaders.length,0)
+ assert.equal((await request('follow-orders',{auth:a,method:'POST',body:{leader:address,wallet:address,coin:'BTC',side:'B',kind:'open',protect:false}})).status,400,'no verified wallet, no registration')
+})

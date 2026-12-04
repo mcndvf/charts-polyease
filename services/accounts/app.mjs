@@ -2,6 +2,7 @@ import {walletLoginTrace} from '../../public/wallet-diagnostics.mjs'
 import {mountStandaloneIdle} from '../../public/idle-session.mjs'
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
 import {mountTelegramSettings} from './telegram-ui.mjs'
+import {mountFollowInbox,disableFollowPush,resumePendingFollow} from '../../public/follow-notifications.mjs'
 import {mountFollowPanel} from './follow-panel.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale,confirmUI} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet,switchWalletSession,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
@@ -127,6 +128,7 @@ form.addEventListener('submit', event => {
 })
 
 $('logout').onclick = () => run(async () => {
+  try{await disableFollowPush((path,method,body)=>request(path,method,body))}catch{}
   await request('logout', 'POST')
   setSession(null)
   try{if(sessionStorage.getItem('charts.wallet.provider')===WALLETCONNECT_ID){sessionStorage.removeItem('charts.wallet.provider');void disconnectPhoneWallet()}}catch{}
@@ -257,14 +259,16 @@ idleClock=mountStandaloneIdle({t:uiText,sessionLookup:false,wallet:!!session?.ad
 
 async function refreshWalletFollows(expected=session){
  const root=$('wallet-follows'),list=$('wallet-follow-list'),back=$('wallet-follow-return');if(!root||!list||!back)return
- list.replaceChildren()
+ list.replaceChildren();$('wallet-follow-inbox')?.replaceChildren()
  let dest;try{dest=sessionStorage.getItem('charts.wallet.follow.return')}catch{}
- const valid=typeof dest==='string'&&/^\/wallet-research\/0x[0-9a-f]{40}\/(?:\?[^#]*)?$/.test(dest)
+ const valid=typeof dest==='string'&&/^\/wallet-research\/(?:0x[0-9a-f]{40}\/)?(?:\?[^#]*)?$/.test(dest)
  back.hidden=!valid;if(valid)back.href=dest
  root.hidden=!expected&&!valid
  if(!expected)return
  try{
+  await resumePendingFollow((path,method,body)=>request(path,method,body,expected));if(session!==expected)return
   const d=await request('wallet-follows','GET',undefined,expected);if(session!==expected)return
+  void mountFollowInbox({root:$('wallet-follow-inbox'),zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),active:()=>session===expected})
   // "My follows": alert status, replication and leader-vs-me positions per followed wallet.
   await mountFollowPanel({root:list,wallets:d.wallets,me:expected.address??null,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),refresh:()=>refreshWalletFollows(expected)})
  }catch{if(session===expected)list.textContent=uiText('加载失败，请重试')}
