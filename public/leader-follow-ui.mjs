@@ -80,14 +80,34 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
   // First screen: only what decides the trade; every other figure stays one click away.
   const keyRows=new Set([t('本次操作','Action'),t('本次名义价值','Notional'),t('本次名义价值','Order notional'),t('入场价格对比（非盈利预测）','Entry comparison (not profit forecast)'),t('杠杆','Leverage'),t('预计保证金（不含费用）','Estimated margin (before fees)'),t('止损（随开仓提交）','Stop loss (sent with the order)'),t('止损','Stop loss'),t('盘口预估滑点','Estimated book slippage')])
   let allOpen=false
-  const compactSummary=()=>{
-   const rest=[...summary.children].filter(r=>r.tagName==='DIV'&&!keyRows.has(r.firstChild?.textContent))
+  const compactSummary=target=>{
+   const rest=[...target.children].filter(r=>r.tagName==='DIV'&&!keyRows.has(r.firstChild?.textContent))
    if(!rest.length)return
-   const more=h('details','','leader-follow-more');more.open=allOpen;more.ontoggle=()=>{allOpen=more.open}
-   more.append(h('summary',t('全部参数','All details')+' ('+rest.length+')'),...rest);summary.append(more)
+   const more=h('details','','leader-follow-more')
+   more.append(h('summary',t('全部参数','All details')+' ('+rest.length+')'),...rest);target.append(more)
+  }
+  // Keep live rows and the expandable details node stable while updating their values.
+  const syncRows=(host,next)=>{
+   const key=el=>el.tagName==='DETAILS'?'details':el.tagName==='SUMMARY'?'heading':el.firstChild?.textContent
+   const prior=new Map([...host.children].map(el=>[key(el),el]))
+   const items=[...next.children].map(n=>{
+    const old=prior.get(key(n))
+    if(!old){
+     if(n.tagName==='DETAILS'){n.open=allOpen;n.ontoggle=()=>{allOpen=n.open}}
+     return n
+    }
+    if(n.tagName==='DETAILS')syncRows(old,n)
+    else if(n.tagName==='SUMMARY'){if(old.textContent!==n.textContent)old.textContent=n.textContent}
+    else if(old.lastChild.textContent!==n.lastChild.textContent)old.lastChild.textContent=n.lastChild.textContent
+    return old
+   })
+   const keep=new Set(items)
+   for(const el of [...host.children])if(!keep.has(el))el.remove()
+   for(let i=0;i<items.length;i++)if(host.children[i]!==items[i])host.insertBefore(items[i],host.children[i]??null)
   }
   const render=()=>{
    if(submitting)return
+   const nextSummary=h('div')
    plan=null;snapshot=null;go.disabled=true;err.textContent=lastFailure;minimum.hidden=true;levFix.hidden=true
    try{
     if(ownFeed.master!==owner)throw Error(t('交易钱包已切换，请重新打开。','Trading wallet changed. Open the ticket again.'))
@@ -112,7 +132,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
       choices.leader.nextElementSibling.textContent=t('在领头入场价挂单等待','Rest an order at the leader entry')+' · '+t('距现价 ','')+Math.abs(plan.deviation).toFixed(2)+'%'+t('，可能长期不成交',' from price; may never fill')
      }else if(entry==='watch')entry=null
      if(plan.late&&entry==='watch'){
-      summary.replaceChildren();controls.hidden=true;details.hidden=true;sizing.hidden=true
+      nextSummary.replaceChildren();controls.hidden=true;details.hidden=true;sizing.hidden=true
       go.textContent=watchWallet?t('关注该钱包的新开仓','Watch new openings'):t('打开钱包研究页关注','Open wallet research to watch')
       go.disabled=false;plan={action:'watch'};snapshot=null;return
      }
@@ -150,7 +170,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
      for(const [k,label] of [['tp',t('领头止盈','Leader take profit')],['sl',t('领头止损','Leader stop loss')]])rows.push([label,verified?(risk[k].length?pxText(risk[k]):t('未发现对应挂单','None observed')):t('待核对','Unknown')])
     }
     if(plan.trigger)rows.push([plan.trigger.kind.toUpperCase(),fmt(plan.trigger.price)])
-    summary.replaceChildren(...rows.map(([label,value])=>{const r=h('div');r.append(h('span',label),h('strong',value));return r}))
+    nextSummary.replaceChildren(...rows.map(([label,value])=>{const r=h('div');r.append(h('span',label),h('strong',value));return r}))
     if(plan.action==='open'||plan.action==='close'){
      if(!cap||capAccount!==select.value||Date.now()-capAt>30000){err.textContent=capError?t('暂时无法获取交易额度，正在重试。','Trading capacity unavailable. Retrying.'):t('正在同步交易额度及价格精度…','Checking capacity and price precision…');void loadCapacity();return}
      const basis=plan.price??cap.mark
@@ -158,7 +178,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
      if(plan.action==='open'){
       const min=minimumOpenNotional(basis,cap.szDecimals),sideIndex=plan.side==='long'?0:1,ceiling=(plan.mode==='limit'?limitOpenMax(cap,basis):cap.max)[sideIndex]
       const amount=Math.abs(plan.delta)*basis
-      const add=(label,value)=>{const r=h('div');r.append(h('span',label),h('strong',value));summary.append(r)}
+      const add=(label,value)=>{const r=h('div');r.append(h('span',label),h('strong',value));nextSummary.append(r)}
       add(t('最低下单金额','Minimum order'),money(min));add(t('可交易上限','Trading ceiling'),money(ceiling));add(t('杠杆','Leverage'),cap.leverage+'×')
       add(t('预计保证金（不含费用）','Estimated margin (before fees)'),money(amount/cap.leverage))
       plan.sl=null
@@ -186,8 +206,8 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
      }
     }
     go.disabled=plan.action==='aligned'
-    compactSummary()
-   }catch(e){err.textContent=e.message==='invalid_price'?t('限价不符合交易所价格精度，请修改。','Limit price does not match exchange precision.'):explain(e);summary.replaceChildren()}
+    compactSummary(nextSummary)
+   }catch(e){err.textContent=e.message==='invalid_price'?t('限价不符合交易所价格精度，请修改。','Limit price does not match exchange precision.'):explain(e);nextSummary.replaceChildren()}finally{syncRows(summary,nextSummary)}
   }
   const reset=()=>{lastFailure='';editedMode=editedPrice=false;render()}
   select.onchange=()=>{cap=null;capAccount=null;attemptAt=0;retryAt=0;reset();void loadCapacity()};details.oninput=()=>{lastFailure='';render()};sizing.oninput=()=>{lastFailure='';temporaryMinimum=false;render()};fraction.onchange=reset;kind.onchange=()=>{lastFailure='';editedMode=true;render()};px.oninput=()=>{lastFailure='';editedPrice=true;render()}
