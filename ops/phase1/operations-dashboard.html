@@ -129,12 +129,12 @@
     <div class="metric"><span>窗口新增注册 / 新增钱包身份</span><strong><span data-wg="registration.registrations">—</span> / <span data-wg="registration.newWalletIdentities">—</span></strong></div>
     <div class="metric"><span>7 日复访样本 / 返回</span><strong><span data-wg="retention.cohort">—</span> / <span data-wg="retention.returned">—</span></strong></div>
   </div><div>
-    <div class="metric"><span>官方 CHATS 下级（累计 / 窗口新增）</span><strong><span data-wg="official.count">—</span> / <span data-wg="official.windowNewBindings">—</span></strong></div>
+    <div class="metric"><span>正式 CHATS 下级（累计 / 窗口新增）</span><strong><span data-wg="official.formalCount">—</span> / <span data-wg="official.formalWindowNewBindings">—</span></strong><small>官方总数 <span data-wg="official.count">—</span> · 测试 <span data-wg="official.testCount">—</span></small></div>
     <div class="metric"><span>官方下级与已验证 Chats 钱包交集</span><strong data-wg="official.registeredWallets">—</strong></div>
     <div class="metric"><span>已发生交易的官方下级（累计）</span><strong data-wg="official.active">—</strong></div>
     <div class="metric"><span>候选用户官方已绑定比例（建议目标 ≥60%）</span><strong data-wg="funnel.all.confirmedCandidateBindingPct" data-percent="true">—</strong></div>
   </div></div>
-  <h3>按设备观察（所选时间窗口）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>全部</th><th>手机</th><th>电脑</th></tr></thead><tbody id="wallet-growth-funnel"></tbody></table></div>
+  <h3>按设备观察（所选时间窗口）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>全部</th><th>手机</th><th>电脑</th></tr></thead><tbody id="wallet-growth-funnel"></tbody></table></div><h3>手机钱包连接分步诊断（独立浏览器）</h3><p class="muted small" id="wallet-diagnostic-status">尚无新采集样本；历史不回填。</p><div class="table-wrap"><table><thead><tr><th>阶段</th><th>开始</th><th>成功</th><th>失败原因（浏览器数）</th></tr></thead><tbody id="wallet-diagnostic-rows"></tbody></table></div>
   <p class="footnote">浏览器独立访客不是独立自然人；访问、曝光、连接等为第一方浏览器上报，签名通过由服务端记录。激活指已完成近期成交同步（包含真实无成交），候选资格是保守预筛而非官方保证；官方绑定和收入取独立官方数据，不能将交集当作站内引流证明。阶段采用窗口内各自去重而非同批严格漏斗；设备组不能直接相加。已识别测试钱包及相关浏览器排除；未知测试与未上报数据不回填。7 天复访按首个可观测钱包活动后的 UTC D+1 至 D+7，已满观察期队列。无可靠数据或分母为零显示不可核验。</p>
 </section>
 <section class="panel" aria-labelledby="charts-indicator-usage">
@@ -177,6 +177,19 @@
   <h3>每日发送（新基线启用时按结果更新 UTC 日，否则按入队日）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>入队</th><th>成功</th><th>失败 / 未知</th><th>成功接收账户</th></tr></thead><tbody id="telegram-usage-daily"></tbody></table></div>
   <p class="footnote">按所选 UTC 自然日入队的独立 Telegram 任务统计最终状态；SENT 为 Telegram 发送确认，不表示已阅读。成功率为 SENT / (SENT + FAILED + UNKNOWN)，待处理、取消和过期单列。账户按账户 ID 去重，测试钱包和设置页测试消息不计入真实使用；历史发送语言未记录时标为未知，不按现有偏好回填。当前绑定和规则为快照。多日接收仅反映提醒覆盖与持续触发，不证明用户依赖。旧版转交通道 ACCEPTED 不代表 Telegram 已送达，不计入此处。</p>
 </section>
+<section class="panel" aria-labelledby="charts-hl-rate-limits">
+  <div class="sectiontop"><h2 id="charts-hl-rate-limits">Charts · Hyperliquid API 限流（用户浏览器）</h2><span id="hl-rate-status" class="muted small" role="status">正在读取</span></div>
+  <div class="kpis">
+    <div class="stat"><div class="label">Hyperliquid 返回 429 次数 / 访客</div><div class="value"><span data-hlr="production.upstream.events">—</span> / <span data-hlr="production.upstream.visitors">—</span></div><div class="hint">真实上游限流错误</div></div>
+    <div class="stat"><div class="label">429 后冷却期内暂缓 / 访客</div><div class="value"><span data-hlr="production.cooldown.events">—</span> / <span data-hlr="production.cooldown.visitors">—</span></div><div class="hint">未发出请求</div></div>
+    <div class="stat"><div class="label">浏览器自身额度暂缓 / 访客</div><div class="value"><span data-hlr="production.browser_budget.events">—</span> / <span data-hlr="production.browser_budget.visitors">—</span></div><div class="hint">未发出请求</div></div>
+    <div class="stat"><div class="label">受影响访客（去重）</div><div class="value" data-hlr="production.visitors">—</div></div>
+  </div>
+  <div class="metric"><span>测试访客（独立统计）429 / 冷却 / 额度暂缓</span><strong><span data-hlr="tests.upstream.events">—</span> / <span data-hlr="tests.cooldown.events">—</span> / <span data-hlr="tests.browser_budget.events">—</span></strong></div>
+  <h3>按请求类型</h3><div class="table-wrap"><table><thead><tr><th>请求类型</th><th>429 次数</th><th>429 访客</th><th>冷却暂缓</th><th>额度暂缓</th><th>最近发生 UTC</th></tr></thead><tbody id="hl-rate-types"></tbody></table></div>
+  <h3>每日（UTC）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>429 次数</th><th>429 访客</th><th>冷却暂缓</th><th>额度暂缓</th><th>受影响访客</th></tr></thead><tbody id="hl-rate-daily"></tbody></table></div>
+  <p class="footnote">行情、持仓和订单数据由用户浏览器直接向 Hyperliquid 请求，使用用户自己的 IP 额度。页面匿名上报：请求类型、来源和次数，与指标统计共用匿名访客 ID 和设备类型，不含钱包、网址、IP 或请求内容。“429”是 Hyperliquid 实际返回的限流；“冷却暂缓”和“额度暂缓”是页面为避免限流主动推迟、未发出的请求。每页约 30 秒汇总一次，关闭页面时补发；离线或被拦截的上报会丢失，数字为下限。服务器端研究任务的限流见服务日志。</p>
+</section>
 <section class="panel" aria-labelledby="charts-hl-referral">
   <div class="sectiontop"><h2 id="charts-hl-referral">Charts · Hyperliquid 营运收入</h2><span id="hl-referral-status" class="muted small" role="status">正在读取</span></div>
   <div class="kpis">
@@ -191,7 +204,7 @@
   <div class="metric"><span>当前邀请码</span><strong>CHATS</strong></div>
   <div class="metric"><span>官方邀请链接</span><strong><a href="https://app.hyperliquid.xyz/join/CHATS" target="_blank" rel="noopener noreferrer">https://app.hyperliquid.xyz/join/CHATS</a></strong></div>
   <div class="kpis">
-    <div class="stat"><div class="label">已邀请下级 · 累计</div><div class="value" id="hl-referral-count">—</div><div class="hint">官方推荐码绑定数量</div></div>
+    <div class="stat"><div class="label">已邀请下级 · 累计</div><div class="value" id="hl-referral-count">—</div><div class="hint">官方推荐码绑定数量；TEST_WALLET 单独标注</div></div>
     <div class="stat"><div class="label">已有交易的下级 · 累计</div><div class="value" id="hl-referral-active">—</div><div class="hint">官方返回名单内</div></div>
     <div class="stat"><div class="label">下级累计交易量 · USDC</div><div class="value" id="hl-referral-volume">—</div><div class="hint">官方下级交易量，不是推荐人交易量</div></div>
   </div>

@@ -232,14 +232,30 @@
   let walletGrowthRequest=0;
   async function loadWalletGrowth(){
     const request=++walletGrowthRequest,status=document.getElementById("wallet-growth-status"),root=document.getElementById("wallet-growth-funnel");if(!status||!root)return;
-    const fields=document.querySelectorAll("[data-wg]");fields.forEach(el=>el.textContent="—");root.replaceChildren();status.textContent="正在读取";
+    const fields=document.querySelectorAll("[data-wg]");fields.forEach(el=>el.textContent="—");root.replaceChildren();status.textContent="正在读取";const diagnosticRoot=document.getElementById("wallet-diagnostic-rows"),diagnosticStatus=document.getElementById("wallet-diagnostic-status");diagnosticRoot?.replaceChildren();if(diagnosticStatus)diagnosticStatus.textContent="正在读取";
     try{const response=await fetch("/api/charts-wallet-growth?days="+days,{cache:"no-store"});if(!response.ok)throw Error("HTTP "+response.status);const d=await response.json();if(request!==walletGrowthRequest)return;if(d.schema!=="polyease.charts-wallet-growth.v1")throw Error("Invalid data");
       fields.forEach(el=>{const v=field(d,el.dataset.wg);el.textContent=v==null?"暂无可核验样本":label(v,el)});
       for(const [key,title] of [["visitors","独立浏览器访问"],["exposed","钱包入口曝光"],["clicked","点击钱包入口"],["connected","连接成功"],["signed","服务端签名通过"],["activated","个人成交同步账户"],["referralChecked","优惠检查账户"],["referralCandidates","优惠预筛候选账户"],["referralClaims","主动领取账户"],["confirmedCandidateBindings","候选中官方确认绑定"],["walletVisitors","钱包身份访问账户"]]){const row=document.createElement("tr");for(const value of [title,...["all","mobile","desktop"].map(g=>d.funnel?.[g]?.[key]??"暂无数据")]){const td=document.createElement("td");td.textContent=String(value);row.append(td)}root.append(row)}
+      if(diagnosticStatus){diagnosticStatus.textContent=d.diagnostics?"本窗口已采集；每阶段按独立浏览器去重，开始未结束不推断为失败。":"尚无新采集样本；历史不回填。";const names={provider:"选择钱包",sdk:"WalletConnect SDK 初始化",pairing:"钱包配对",accounts:"读取账户",challenge:"获取登录挑战",signature:"用户签名",verify:"服务端验证"},reasons={rejected:"用户取消",timeout:"超时",unavailable:"钱包不可用",rate_limited:"限流",network:"网络/服务错误",invalid:"账户或认证无效",error:"其他错误"};for(const stage of d.diagnostics?.stages??[]){const row=document.createElement("tr");for(const value of [names[stage.stage]??stage.stage,stage.started,stage.succeeded,Object.entries(stage.failures??{}).filter(([,n])=>n>0).map(([k,n])=>(reasons[k]??k)+" "+n).join(" · ")||"—"]){const td=document.createElement("td");td.textContent=String(value);row.append(td)}diagnosticRoot?.append(row)}}
       status.textContent=d.telemetry!=="AVAILABLE"?"采集尚未上线；历史行为不回填":d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无行为样本";
-    }catch(e){if(request!==walletGrowthRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="钱包转化数据暂不可用"}
+    }catch(e){if(request!==walletGrowthRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="钱包转化数据暂不可用";if(diagnosticStatus)diagnosticStatus.textContent="诊断数据暂不可用"}
   }
 
+  let hlRateRequest=0;
+  async function loadHlRateLimits(){
+    const request=++hlRateRequest,status=document.getElementById("hl-rate-status");if(!status)return;
+    const fields=document.querySelectorAll("[data-hlr]"),types=document.getElementById("hl-rate-types"),daily=document.getElementById("hl-rate-daily");
+    types.replaceChildren();daily.replaceChildren();fields.forEach(e=>e.textContent="—");status.textContent="正在读取";
+    const pick=(o,p)=>p.split(".").reduce((x,k)=>x==null?x:x[k],o);
+    function row(root,values){const tr=document.createElement("tr");for(const v of values){const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)}root.append(tr)}
+    try{const res=await fetch("/api/charts-hl-rate-limits?days="+days,{cache:"no-store"});if(!res.ok)throw Error("HTTP "+res.status);const d=await res.json();if(request!==hlRateRequest)return;if(d.schema!=="polyease.charts-hl-rate-limits.v1")throw Error("Invalid data");if(d.telemetry!=="AVAILABLE"){status.textContent="采集尚未上线";return}
+      fields.forEach(el=>{const v=pick(d,el.dataset.hlr);el.textContent=v==null?"0":Number(v).toLocaleString("zh-CN")});
+      for(const r of d.types)row(types,[r.key==="other"?"其他":r.key,r.upstream.events,r.upstream.visitors,r.cooldown.events,r.browser_budget.events,r.lastAt.slice(0,19).replace("T"," ")]);
+      for(const r of d.daily)row(daily,[r.key,r.upstream.events,r.upstream.visitors,r.cooldown.events,r.browser_budget.events,r.visitors]);
+      if(!d.types.length)row(types,["所选时间内无记录","","","","",""]);
+      status.textContent=d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无限流记录";
+    }catch(e){if(request!==hlRateRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="限流数据暂不可用"}
+  }
   let telegramUsageRequest=0;
   async function loadTelegramUsage(){
     const request=++telegramUsageRequest,status=document.getElementById("telegram-usage-status");if(!status)return;
@@ -312,11 +328,12 @@
     try{
       const response=await fetch("/api/charts-hl-referrals",{cache:"no-store"});if(!response.ok)throw Error("HTTP "+response.status);
       const d=await response.json();if(request!==hlReferralRequest)return;if(d.code!=="CHATS"||!Array.isArray(d.rows)||!Array.isArray(d.tokens))throw Error("Invalid data");
-      const lower=d.complete?"":"≥ ";el("owner").textContent=d.owner;el("count").textContent=d.count??"暂不可核验";
-      el("active").textContent=d.active==null?"暂不可核验":lower+d.active;
+      const lower=d.complete?"":"≥ ";el("owner").textContent=d.owner;const f=d.formal,split=(all,formal)=>all==null?"暂不可核验":f&&f.testListed?`${all}（正式 ${formal??"暂不可核验"} · 测试 ${f.testListed}）`:String(all);
+      el("count").textContent=split(d.count,f?.count);
+      el("active").textContent=d.active==null?"暂不可核验":lower+split(d.active,f?.active);
       for(const k of ["volume","commission"])el(k).textContent=d[k]==null?"暂不可核验":lower+number(d[k]);
       for(const k of ["claimed","unclaimed","builder","combined"])el(k).textContent=number(d[k]);
-      for(const r of d.rows)row(rows,[r.wallet,r.joinedAt?.slice(0,19).replace("T"," "),number(r.volume),number(r.rewardedFees),number(r.commission),r.tokens.map(t=>`ID ${t.token}: 量 ${number(t.volume)} / 佣 ${number(t.commission)}`).join("；")||"—"]);
+      for(const r of d.rows)row(rows,[r.test?r.wallet+" · TEST_WALLET":r.wallet,r.joinedAt?.slice(0,19).replace("T"," "),number(r.volume),number(r.rewardedFees),number(r.commission),r.tokens.map(t=>`ID ${t.token}: 量 ${number(t.volume)} / 佣 ${number(t.commission)}`).join("；")||"—"]);
       if(!d.rows.length)empty(rows,6,d.complete?"官方确认当前尚无下级钱包":"官方未返回下级明细");
       for(const t of d.tokens)row(tokens,[String(t.token),t.volume==null?null:lower+number(t.volume),t.commission==null?null:lower+number(t.commission)]);
       if(!d.tokens.length)empty(tokens,3,"官方返回名单内暂无其他计价资产记录");
@@ -355,6 +372,7 @@
   async function load() {
     void loadTelegramUsage();
     void loadIndicatorUsage();
+    void loadHlRateLimits();
     void loadWalletGrowth();
     void loadHLReferral();
     void loadCharts();

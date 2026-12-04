@@ -1,3 +1,4 @@
+import {recordHlRateLimit} from './hl-rate-telemetry.mjs'
 // Market data is fetched by the user's browser, never by a public relay.
 // Only allowlisted public snapshots are cached in this browser's origin.
 import {intervals,normalizeCandle} from './market.mjs'
@@ -128,7 +129,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
    const reservedWeight=estimatedInfoWeight(q),debit=await budget.reserve(reservedWeight,priority)
-   if(!debit.id)return limitedResponse(debit.until,debit.source)
+   if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget');return limitedResponse(debit.until,debit.source)}
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
    const probe=health[i].failures>0;if(probe)probing.add(i)
    try{
@@ -153,7 +154,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     last=r;const raw=r.headers.get('retry-after'),seconds=Number(raw),retry=raw?(Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(raw)-now())):0
     fail(i,r.status,Number.isFinite(retry)?retry:0)
     // Both hosts may share the IP quota. Do not retry a real 429 on the alternate host.
-    if(r.status===429){await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
+    if(r.status===429){recordHlRateLimit(q.type,'upstream');await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
    }catch(e){if(opts.signal?.aborted)throw opts.signal.reason;fail(i,503)}finally{if(probe)probing.delete(i)}
   }
   const limited=health.filter(h=>h.until>now()&&h.status===429)

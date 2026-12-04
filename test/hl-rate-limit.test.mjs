@@ -1,0 +1,57 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {validHlRateLimit,attachHlRateLimits} from '../services/accounts/hl-rate-limit.mjs'
+import {hlRateEvent} from '../public/hl-rate-telemetry.mjs'
+import {HL_RATE_SOURCES} from '../public/hl-rate-types.mjs'
+import {createInfoRotator} from '../public/market-transport.mjs'
+
+const visitor='a'.repeat(32)
+const body=(events,extra={})=>({visitor,device:'desktop',locale:'ja',test:false,events,...extra})
+
+test('only anonymous type, source and count are accepted',()=>{
+ assert.ok(validHlRateLimit(body([{type:'l2Book',source:'upstream',count:3}])))
+ assert.ok(validHlRateLimit(body([{type:'other',source:'browser_budget',count:1},{type:'other',source:'cooldown',count:1}])))
+ assert.equal(validHlRateLimit(body([{type:'l2Book',source:'upstream',count:1,user:'0x1'}])),false)
+ assert.equal(validHlRateLimit(body([{type:'free text',source:'upstream',count:1}])),false)
+ assert.equal(validHlRateLimit(body([{type:'l2Book',source:'server',count:1}])),false)
+ assert.equal(validHlRateLimit(body([{type:'l2Book',source:'upstream',count:0}])),false)
+ assert.equal(validHlRateLimit(body([{type:'l2Book',source:'upstream',count:1},{type:'l2Book',source:'upstream',count:1}])),false)
+ assert.equal(validHlRateLimit(body([],{})),false)
+ assert.equal(validHlRateLimit({...body([{type:'l2Book',source:'upstream',count:1}]),wallet:'0x1'}),false)
+})
+
+test('daily rows aggregate by type and source and keep unknown locales generic',()=>{
+ const db=new DatabaseSync(':memory:'),store=attachHlRateLimits(db),now=Date.parse('2026-12-04T10:00:00Z')
+ store.record(body([{type:'l2Book',source:'upstream',count:2}]),null,now)
+ store.record(body([{type:'l2Book',source:'upstream',count:5}]),7,now+1000)
+ store.record(body([{type:'portfolio',source:'cooldown',count:1}],{locale:'xx'}),null,now)
+ const rows=db.prepare('SELECT type,source,locale,count,account_id FROM charts_hl_rate_limit_daily ORDER BY type').all().map(r=>({...r}))
+ assert.deepEqual(rows,[{type:'l2Book',source:'upstream',locale:'ja',count:7,account_id:7},{type:'portfolio',source:'cooldown',locale:'unknown',count:1,account_id:null}])
+})
+
+test('client events never carry free-form request types or sources',()=>{
+ assert.deepEqual(hlRateEvent('l2Book','upstream'),{type:'l2Book',source:'upstream'})
+ assert.deepEqual(hlRateEvent('someNewType','x'),{type:'other',source:'browser_budget'})
+ assert.deepEqual(HL_RATE_SOURCES,['upstream','cooldown','browser_budget'])
+})
+
+test('the info rotator still returns a 429 to callers after recording it',async()=>{
+ const fetcher=async()=>new Response('{}',{status:429,headers:{'Retry-After':'7'}})
+ const r=createInfoRotator({fetcher,endpoints:['https://api.hyperliquid.xyz/info']})
+ const res=await r.request('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'l2Book',coin:'BTC'})})
+ assert.equal(res.status,429)
+})
+
+test('operations summary separates Hyperliquid 429s from requests held back in the browser',async()=>{
+ const {collectHlRateLimits}=await import('../ops/phase1/charts-hl-rate-limits.mjs')
+ const db=new DatabaseSync(':memory:'),store=attachHlRateLimits(db),now=Date.parse('2026-12-04T10:00:00Z')
+ assert.equal(collectHlRateLimits(new DatabaseSync(':memory:'),{days:1,now}).telemetry,'NOT_INSTALLED')
+ store.record(body([{type:'l2Book',source:'upstream',count:2},{type:'l2Book',source:'cooldown',count:9}]),null,now)
+ store.record({...body([{type:'portfolio',source:'browser_budget',count:4}]),visitor:'b'.repeat(32)},null,now)
+ store.record(body([{type:'l2Book',source:'upstream',count:50}],{test:true}),null,now)
+ const d=collectHlRateLimits(db,{days:1,now})
+ assert.equal(d.production.upstream.events,2);assert.equal(d.production.cooldown.events,9);assert.equal(d.production.browser_budget.events,4)
+ assert.equal(d.production.visitors,2);assert.equal(d.tests.upstream.events,50)
+ assert.equal(d.types[0].key,'l2Book');assert.equal(d.daily[0].key,'2026-12-04')
+})
