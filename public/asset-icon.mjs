@@ -2,7 +2,9 @@
 const preferenceKey='charts.asset-icons.enabled'
 import {nativeIcons,dexIcons,spotIcons,spotMarketTokens} from './asset-icon-registry.mjs'
 import {officialPerpIcons,officialSpotIcons,officialSpotMarketTokens,officialSpotTokenIndex} from './asset-icon-official.mjs'
-import {binanceIcons} from './asset-icon-binance.mjs'
+// The Binance icon map is large and only needed for Binance markets: load it on first use.
+let binanceIcons=null,binanceJob=null
+export function loadBinanceIcons(){return binanceJob??=import('./asset-icon-binance.mjs').then(m=>{binanceIcons=m.binanceIcons;return binanceIcons},e=>{binanceJob=null;throw e})}
 const own=(map,key)=>typeof key==='string'&&Object.hasOwn(map,key)?map[key]:null
 const valid=identity=>identity?.venue==='hyperliquid'&&(!identity.network||identity.network==='mainnet')
 const isSpotRoute=coin=>typeof coin==='string'&&(/^@\d+$/.test(coin)||coin==='PURR/USDC')
@@ -33,7 +35,7 @@ export function iconAsset(identity){
 export function officialIconFile(identity){
  if(identity?.venue==='binance'&&identity.network==='mainnet'){
   const kind=identity.source==='binance-spot'?'SPOT':identity.source==='binance-usdm'?'USDM':null
-  return kind&&typeof identity.coin==='string'&&identity.coin.startsWith('BINANCE:'+kind+':')?own(binanceIcons,identity.coin):null
+  return kind&&binanceIcons&&typeof identity.coin==='string'&&identity.coin.startsWith('BINANCE:'+kind+':')?own(binanceIcons,identity.coin):null
  }
  if(!valid(identity))return null
  if(identity.source==='perp'&&validPerp(identity))return own(officialPerpIcons,identity.coin)
@@ -60,7 +62,7 @@ function style(){
 }
 export function createAssetIcon(entry,size=18,{label='',lazy=true}={}){
  style();const el=document.createElement('span');el.className='asset-icon';el.style.setProperty('--asset-icon-size',size+'px');el.setAttribute('aria-hidden','true')
- const files=iconFiles(iconIdentity(entry))
+ const identity=iconIdentity(entry),files=iconFiles(identity)
  const placeholder=()=>{el.textContent=initials(entry?.ticker||entry?.coin||label)}
  const show=i=>{
   const file=files[i];if(!file){placeholder();return}
@@ -69,6 +71,7 @@ export function createAssetIcon(entry,size=18,{label='',lazy=true}={}){
   img.src='/assets/asset-icons/'+file+'?v=1';el.append(img)
  }
  show(0)
+ if(identity?.venue==='binance'&&!binanceIcons)void loadBinanceIcons().then(()=>{const next=iconFiles(identity);if(!next.length||el.querySelector('img'))return;files.splice(0,files.length,...next);el.textContent='';show(0)}).catch(()=>{})
  return el
 }
 export function initials(value){const clean=String(value??'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();return (clean.split(/\s+/).length>1?clean.split(/\s+/).slice(0,2).map(x=>x[0]).join(''):clean.slice(0,2)).toUpperCase()||'·'}

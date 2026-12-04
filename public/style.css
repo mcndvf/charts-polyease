@@ -2481,3 +2481,17 @@ body.mobile-workspace .follow-onboarding{bottom:72px}
 /* Follow review is a right-hand sheet on desktop; phone keeps the bottom sheet. */
 @media(min-width:761px){body:not(.mobile-workspace) .leader-follow-dialog{margin:0 0 0 auto;height:100dvh;max-height:100dvh;max-width:min(440px,45vw);border-radius:12px 0 0 12px;overflow-y:auto}body:not(.mobile-workspace) .leader-follow-dialog::backdrop{background:rgba(0,0,0,.12)}}
 .follow-notice-link{font-size:12px;white-space:nowrap;color:var(--blue);padding:4px 6px}
+.first-visit{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:6;width:min(520px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 14px;box-shadow:0 14px 40px #0004}
+.first-visit h2{font-size:19px;letter-spacing:-.2px;margin:0 28px 6px 0;line-height:1.3}
+.first-visit p{color:var(--muted);line-height:1.6;margin:0 0 14px}
+.first-visit-close{position:absolute;top:8px;right:8px;width:32px;height:32px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer}
+.first-visit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.first-visit-actions>*{flex:1 1 140px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center;border-radius:9px}
+.first-visit-link{border:1px solid var(--line);color:var(--text);text-decoration:none;padding:0 10px}
+.wallet-lookup{border-top:1px solid var(--line);padding-top:12px}
+.wallet-lookup-label{display:block;font-weight:600;margin-bottom:6px}
+.wallet-lookup-row{display:flex;gap:8px}
+.wallet-lookup-row input{flex:1;min-width:0;min-height:40px;padding:0 10px;border-radius:9px;font-family:ui-monospace,monospace;font-size:13px}
+.wallet-lookup-row button{min-height:40px;padding:0 16px;border-radius:9px}
+.wallet-lookup-status{margin:6px 0 0;font-size:12px}
+@media(max-width:760px){.first-visit{position:fixed;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));left:8px;right:8px;width:auto;transform:none;max-height:72dvh;overflow:auto;z-index:30;padding:16px 14px 12px}.first-visit h2{font-size:17px}.first-visit-actions>*{flex:1 1 100%}.wallet-lookup-row input{font-size:16px}}

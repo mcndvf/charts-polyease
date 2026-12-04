@@ -8,6 +8,7 @@ import {intervals,market,isSpotMarket} from '../market.mjs'
 import {CHART_TYPES,chartSpec} from '../chart-types.mjs'
 import {allowedShape} from '../multilayout.mjs'
 import {t,locale} from '../i18n/runtime.mjs'
+import {firstVisitText} from '../first-visit-copy.mjs'
 import {prepareMigrationPine,verifyMigrationPine,migrationPineError,preparePineSource,pineLiteralSymbols} from './pine.mjs'
 import {migrationAlert,migrationAlertKey,packageMigrationAlert,migrationScanner,alertCoins} from './alerts.mjs'
 import {validIndicatorTemplate,workspaceJSON} from '../workspace.mjs'
@@ -19,7 +20,9 @@ const button=text=>{const b=el('button',t(text));b.type='button';return b}
 const field=(title,input)=>{const l=el('label',t(title)+' ');l.append(input);return l}
 const select=(options,value)=>{const s=el('select');for(const [key,label] of options)s.add(new Option(label,key));if(options.some(([key])=>key===value))s.value=value;return s}
 const message=e=>t(({invalid_watchlist:'自选列表格式无效',watchlist_too_large:'每次最多导入1000个标的',invalid_migration_layout:'迁移布局无效',invalid_migration_pane:'图表配置无效',invalid_migration_name:'请输入名称',migration_name_exists:'已存在同名布局，请更换名称',migration_layout_limit:'已达到保存数量上限',workspace_too_large:'工作区容量不足',invalid_workspace:'工作区配置无效',storage_failed:'无法保存到此浏览器',revision_conflict:'账户工作区已在其他设备更新。本次未替换任何设置，请重新确认迁移。',invalid_migration_report:'迁移报告格式无效',payload_too_large:'工作区容量不足'})[e.message]??'迁移未完成，请重试')
-export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,syncReport,verifyAlert,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage,onLogin=null,initialDraft=null}){
+export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterReplace,syncReport,verifyAlert,capabilities={},identity,history,theme,currentMarket,currentPeriod,entry='overview',storage=localStorage,onLogin=null,applyLocal=null,initialDraft=null}){
+ // A guest can keep the migrated layout on this device; alerts and cloud sync still need an account.
+ const guestLocal=!!(onLogin&&applyLocal)
  const draftKey=migrationDraftKey+':'+identity
  const root=el('div'),help=el('p',t('导入 → 检查 → 确认。完成后自动打开新工作区，无需手动加载或同步。'))
  root.className='tv-migration';root.dataset.entry=entry;if(onLogin)root.dataset.guest='true';migrationUsage('started','open',{once:true})
@@ -36,7 +39,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  const shapes=['grid','horizontal','vertical','main-left','main-top']
  const shapeLabels={'grid':'网格','horizontal':'横向','vertical':'纵向','main-left':'主图在左','main-top':'主图在上'}
  const shape=select([['grid',t('网格')]],'grid'),themeChoice=select([['dark',t('夜间模式')],['light',t('日间模式')]],theme),syncControls=Object.fromEntries(['syncSymbol','syncPeriod','syncCursor','syncRange','syncDrawings'].map(k=>{const c=el('input');c.type='checkbox';return [k,c]}))
- const preview=button('预览映射'),save=button(onLogin?'登录账户':'完成迁移'),clear=button('清除迁移草稿')
+ const preview=button('预览映射'),save=button(guestLocal?firstVisitText('guestApply',locale):onLogin?'登录账户':'完成迁移'),clear=button('清除迁移草稿')
  save.disabled=true
  const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite')
  const results=el('div'),panes=el('div'),extensions=el('div'),report=el('div');panes.className='tv-migration-panes'
@@ -224,6 +227,18 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   }catch(e){const category=migrationFailure(e);migrationUsage('submit','failure',{error:category});recordFailure(message(e),category)}
   finally{committing=false;parent?.removeEventListener('cancel',block);parent?.removeAttribute('data-modal-busy');for(const b of parentButtons)b.disabled=false;for(const x of controls)x.disabled=false;save.disabled=!ready}
  }
+ async function commitLocal(core,nextReport){
+  if(committing||!mapped.length)return
+  if(!await askModal(t('迁移将替换当前账户全部图表、指标、自选列表、模板、绘图、主题、联动及分析提醒设置。原设置自动备份；资产、持仓、挂单和历史成交不受影响。'),{title:t('确认迁移 TradingView 工作区'),confirm:t('确认并开始迁移'),cancel:t('暂不迁移，保留进度'),close:t('关闭弹窗')}))return
+  committing=true;save.disabled=true;migrationUsage('submit','attempt')
+  try{
+   if(!remember())throw Error('storage_failed')
+   await applyLocal(core,nextReport)
+   migrationUsage('apply','success');migrationUsage('watchlist','import');migrationUsage('layout','save')
+   status.textContent=firstVisitText('guestDone',locale)
+  }catch(e){const category=migrationFailure(e);migrationUsage('submit','failure',{error:category});recordFailure(message(e),category)}
+  finally{committing=false;save.disabled=!ready}
+ }
  function confirmReplacement(core,nextReport,alerts){
   const partial=nextReport.outcome==='partial';migrationUsage(partial?'confirm_partial':'confirm_full','open')
   const dialog=el('dialog'),heading=el('h3',t(partial?'部分内容无法迁移':'确认迁移 TradingView 工作区'));dialog.className='tv-migration-confirm';heading.id='tv-partial-title';dialog.setAttribute('aria-labelledby',heading.id)
@@ -246,7 +261,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
    if(busy||pineBusy||committing)return
    if(!ready){await preview.onclick();if(!ready||!mapped.length)return}
    if(!mapped.length)return
-   if(onLogin){if(remember())onLogin();return}
+   if(onLogin&&!guestLocal){if(remember())onLogin();return}
    const core=migrationCore({watch:mapped.map(x=>x.coin),panes:paneDrafts.slice(0,Number(count.value)).map((p,i)=>({coin:p.coin,period:p.period,...(p.customMinutes?{customMinutes:p.customMinutes}:{}),chart:{...chartSpec(p.chart),type:p.type},drawingsByMarket:p.drawingsByMarket??{},syncGroup:p.syncGroup??'none',indicators:p.indicators??[],pine:scriptDrafts.filter(d=>d.pane===i&&verifiedFor(d,p)).map(d=>({...d.setting,runOnOpen:true}))})),shape:shape.value,theme:themeChoice.value,geometry:packageGeometry,syncGroups:packageGroups,sync:Object.fromEntries(Object.entries(syncControls).map(([k,c])=>[k,c.checked]))})
    const nextReport=plannedReport(core)
    const sourcePack=packageOriginal
@@ -259,6 +274,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
     }
    }
 
+   if(guestLocal){await commitLocal(core,nextReport);return}
    const alerts=eligibleAlerts(core,nextReport);confirmReplacement(core,nextReport,alerts)
   }catch(e){const category=migrationFailure(e,'invalid_config');migrationUsage('pane_check','failure',{error:category});recordFailure(message(e),category)}
  }
@@ -388,7 +404,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  const uploadLabel=(title,input)=>{const l=el('label');l.className='tv-migration-file';l.append(el('span',t(title)),input);input.setAttribute('aria-label',t(title));return l}
  autoBox.append(el('h3',t('完整工作区导入')),el('p',t('TradingView 不会直接生成 CHATS 格式的迁移包。没有迁移包时，请返回选择自选列表与指标导入。')),uploadLabel('选择 CHATS 迁移包',file),pasteBox,sample,el('p',t('示例仅用于了解格式，不包含您的 TradingView 数据。')))
  const advanced=el('details');advanced.className='tv-migration-advanced';advanced.open=entry==='pine'||entry==='layout';advanced.append(el('summary',t('补充或修改图表、指标、Pine 和提醒（可选）')),el('p',t('只有自选列表时，默认打开一个图表。可在此补充其他设置。')),field('布局',count),field('布局样式',shape),field('主题',themeChoice),...Object.entries({'syncSymbol':'标的联动','syncPeriod':'周期联动','syncCursor':'光标联动','syncRange':'范围联动','syncDrawings':'绘图联动'}).map(([k,label])=>field(label,syncControls[k])),panes,extensions)
- const warning=el('p',t(onLogin?'登录后才能保存并恢复工作区。':'确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
+ const warning=el('p',guestLocal?firstVisitText('guestIntro',locale):t(onLogin?'登录后才能保存并恢复工作区。':'确认后，当前账户的旧工作区及分析提醒将被替换。资产、持仓和订单不受影响。'));warning.className='tv-migration-warning'
  const actions=el('div');actions.className='tv-migration-actions';save.classList.add('primary');actions.append(save,preview,clear)
  const inputBox=el('section');inputBox.className='tv-migration-manual'
  const openTV=el('a',t('打开 TradingView 自选列表'));openTV.href='https://www.tradingview.com/chart/';openTV.target='_blank';openTV.rel='noopener noreferrer'
@@ -404,7 +420,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
  if(raw.value.trim())save.disabled=false
  root.tabIndex=-1
  root.append(intro,back,autoBox,inputBox,workflow)
- if(onLogin){const login=button('登录账户');login.className='tv-migration-guest-login';login.onclick=()=>{if(remember())onLogin()};root.prepend(el('p',t('无需登录即可预检，登录后才能保存并恢复工作区。')),login)}else root.append(el('p',t('当前账户')+' · '+identity),report)
+ if(onLogin){const login=button(guestLocal?firstVisitText('guestSync',locale):'登录账户');login.className='tv-migration-guest-login';login.onclick=()=>{if(remember())onLogin()};root.prepend(el('p',guestLocal?firstVisitText('guestIntro',locale):t('无需登录即可预检，登录后才能保存并恢复工作区。')),login)}else root.append(el('p',t('当前账户')+' · '+identity),report)
  if(entry==='report')root.prepend(report)
  choose(entry==='pine'||entry==='watchlist'||entry==='layout'?'manual':entry!=='report'&&raw.value.trim()&&!cloudReport?(packageOriginal?'package':'manual'):'',false)
  renderReport()

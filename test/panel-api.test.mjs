@@ -36,3 +36,15 @@ test('related market fast switching shares pending work, preserves cache expiry 
  assert.deepEqual(await lookup('BTC'),{slug:'btc'});assert.equal(calls,2)
  now+=300000;const fresh=lookup('BTC');await tick();assert.equal(calls,3);jobs[2].resolve(response(null,false));assert.equal(await fresh,null);assert.equal(await lookup('BTC'),null);assert.equal(calls,3)
 })
+
+test('prediction-market card stays off a first visit and respects a two-week dismissal',async()=>{
+ const {relatedMarketEligible,dismissRelatedMarket}=await import('../public/pm-related.mjs')
+ const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v))}
+ const day=Date.parse('2026-12-04T10:00:00Z')
+ assert.equal(relatedMarketEligible(storage,day),false)
+ assert.equal(relatedMarketEligible(storage,day+3600000),false)
+ assert.equal(relatedMarketEligible(storage,day+86400000),true)
+ dismissRelatedMarket(storage,day+86400000)
+ assert.equal(relatedMarketEligible(storage,day+2*86400000),false)
+ assert.equal(relatedMarketEligible(storage,day+16*86400000),true)
+})

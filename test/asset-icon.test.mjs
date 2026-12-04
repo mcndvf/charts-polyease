@@ -66,6 +66,7 @@ test('wallet spot icons require an exact index and raw name',()=>{
 
 test('Binance artwork is keyed by verified exact market identity, never another venue or ticker',async()=>{
  const {binanceIcons}=await import('../public/asset-icon-binance.mjs')
+ const {loadBinanceIcons}=await import('../public/asset-icon.mjs');await loadBinanceIcons()
  const spot=iconIdentity(describeMarket('BINANCE:SPOT:BTCUSDT')),perp=iconIdentity(describeMarket('BINANCE:USDM:BTCUSDT'))
  assert.equal(spot.venue,'binance');assert.match(officialIconFile(spot),/^bn-[a-f0-9]{24}\.webp$/)
  assert.match(officialIconFile(perp),/^bn-[a-f0-9]{24}\.webp$/)

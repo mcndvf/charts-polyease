@@ -289,8 +289,8 @@ test('Google OAuth verifies state, PKCE, signed identity and isolates account wo
  }
  const {request,signIn}=fixture(t,{secure:true,googleConfig:{clientId,clientSecret,fetcher}})
  const legacy=await signIn('legacy')
- async function begin(){
-  const r=await request('google-start');assert.equal(r.status,302);authorization=new URL(r.headers.Location)
+ async function begin(query=''){
+  const r=await request('google-start'+query);assert.equal(r.status,302);authorization=new URL(r.headers.Location)
   assert.equal(authorization.searchParams.get('scope'),'openid email');assert.equal(authorization.searchParams.get('code_challenge_method'),'S256')
   assert.match(r.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Lax/)
   return {state:authorization.searchParams.get('state'),cookie:r.headers['Set-Cookie'].split(';')[0]}
@@ -331,6 +331,11 @@ test('Google OAuth verifies state, PKCE, signed identity and isolates account wo
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:Array(33).fill('visit')}})).status,400)
  assert.equal((await request('logout',{method:'POST',auth:second})).status,200)
  assert.equal((await request('session',{auth:second})).status,401)
+ // Sign-in returns only to allowlisted same-site research or account paths.
+ {const back=await begin('?return='+encodeURIComponent('/wallet-research/'));assert.equal((await callback(back)).headers.Location,'/wallet-research/')}
+ {const detail='/wallet-research/0x'+'ab'.repeat(20)+'/';const back=await begin('?return='+encodeURIComponent(detail));assert.equal((await callback(back)).headers.Location,detail)}
+ {const offsite=await begin('?return='+encodeURIComponent('//evil.example/'));assert.equal((await callback(offsite)).headers.Location,'/')}
+ {const other=await begin('?return='+encodeURIComponent('/v3/'));assert.equal((await callback(other)).headers.Location,'/')}
 })
 
 test('account hub tab telemetry accepts all six visible tabs without rejecting a batch', async t => {

@@ -1,6 +1,6 @@
-import {mountFollowNoticeLink,rememberPendingFollow} from '../follow-notifications.mjs?v=1'
+import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=10'
+import {studyWords,researchEvidence} from './study.mjs?v=11'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -9,6 +9,9 @@ import {rankWallets,rankingValue,geometry} from './experience.mjs'
 import {chartPalette,paletteTone} from '../chart-palette.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
 import {walletRankingLabel} from './labels.mjs'
+import {signInURL} from './follow-intent.mjs?v=1'
+import {mountWalletLookup} from '../wallet-lookup.mjs?v=1'
+import {firstVisitText} from '../first-visit-copy.mjs?v=1'
 const $=id=>document.getElementById(id)
 const words={...experienceWords,...studyWords,
  charts:['图表','圖表','Charts'],ranking:['钱包排行','錢包排行','Wallets'],back:['返回图表','返回圖表','Back to charts'],
@@ -250,7 +253,10 @@ function updateCopyAvailability(){
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
 async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
-async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}renderWatchButtons();void noticeLink?.update()}
+async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}
+ // Back from sign-in with a pending follow: complete it here instead of on the homepage.
+ if(followSession?.binding){try{if(await resumePendingFollow((path,_method,body)=>followAPI(path,body)))followState=await followAPI('wallet-follows')}catch{}}
+ renderWatchButtons();void noticeLink?.update()}
 function renderWatchButtons(){
  if(!rows)return
  for(const row of rows.children){const cell=row.querySelector('.wr-action-cell');if(cell)renderWatchButton(cell,row.dataset.wallet)}
@@ -263,7 +269,7 @@ function renderWatchButton(cell,a){
   b.textContent=on?say('已关注新开仓','Watching'):say('关注新开仓','Watch openings')
   b.title=on?say('关闭此钱包开平仓提醒','Turn off wallet position alerts'):say('开启站内开平仓提醒；已绑定 Telegram 时同时开启 Telegram 提醒','Enable in-app position alerts and Telegram if linked')
   b.onclick=async()=>{
-   if(!followSession?.binding){rememberPendingFollow(a);location.href='/account/#wallet-follows';return}
+   if(!followSession?.binding){rememberPendingFollow(a);location.href=signInURL(location.pathname);return}
    b.disabled=true
    try{const linked=!!followState?.telegram?.linked;followState=await followAPI('wallet-follows',{address:a,follow:true,weekly:!!current?.weekly,site:!on,...(linked?{openings:!on}:{})})}
    catch{b.textContent=say('操作失败，请重试','Failed, retry')}
@@ -382,3 +388,5 @@ if(detail){const performance=detail.querySelector('.wr-performance'),studySectio
  if(performance&&studySection&&studySection!==performance)performance.before(studySection)
  if(performance&&compare&&compare!==performance&&compare!==studySection)performance.before(compare)
 }
+// Any public address, not only the ranked ones: open its positions or recent markets on the chart.
+{const heading=document.querySelector('.wr-heading>div');if(heading&&!heading.querySelector('.wallet-lookup'))mountWalletLookup(heading,{text:k=>firstVisitText(k,locale),compact:true,read:async body=>{const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}})}

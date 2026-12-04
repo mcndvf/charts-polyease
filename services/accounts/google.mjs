@@ -23,12 +23,14 @@ export function createGoogleLogin({origin,clientId,clientSecret,fetcher=fetch,no
   if(!key)throw Error('google_invalid_identity')
   return createPublicKey({key,format:'jwk'})
  }
- function begin(){
+ // Only same-site research and account pages may be returned to after sign-in.
+ const returnPattern=/^\/(?:wallet-research\/(?:0x[0-9a-f]{40}\/)?|account\/)(?:\?[A-Za-z0-9_=&%.,:-]{0,200})?$/
+ function begin(returnTo=null){
   if(!enabled)throw Error('google_unavailable')
   for(const [k,v] of attempts)if(v.expires<=now())attempts.delete(k)
   if(attempts.size>=4096)throw Error('rate_limited')
   const state=random(),nonce=random(),verifier=random()
-  attempts.set(state,{nonce,verifier,expires:now()+ttl})
+  attempts.set(state,{nonce,verifier,expires:now()+ttl,returnTo:typeof returnTo==='string'&&returnPattern.test(returnTo)?returnTo:null})
   const url=new URL(authURL)
   url.search=new URLSearchParams({client_id:clientId,redirect_uri:redirectURI,response_type:'code',scope:'openid email',state,nonce,code_challenge:digest(verifier),code_challenge_method:'S256',prompt:'select_account'}).toString()
   return {url:url.toString(),cookie:stateCookie(state,ttl/1000)}
@@ -53,7 +55,7 @@ export function createGoogleLogin({origin,clientId,clientSecret,fetcher=fetch,no
   const sec=Math.floor(now()/1000)
   if(!['https://accounts.google.com','accounts.google.com'].includes(claims.iss)||claims.aud!==clientId||(claims.azp!==undefined&&claims.azp!==clientId)||!Number.isSafeInteger(claims.exp)||claims.exp<=sec||!Number.isSafeInteger(claims.iat)||claims.iat>sec+60||!same(claims.nonce,attempt.nonce)||typeof claims.sub!=='string'||!claims.sub||claims.sub.length>255)throw Error('google_invalid_identity')
   const email=claims.email_verified===true&&typeof claims.email==='string'&&claims.email.length<=254?claims.email:null
-  return {subject:claims.sub,email}
+  return {subject:claims.sub,email,returnTo:attempt.returnTo??null}
  }
  return {enabled,begin,finish,clearCookie:()=>stateCookie('',0)}
 }

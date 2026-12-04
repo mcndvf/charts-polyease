@@ -1,5 +1,7 @@
 import {buildDeepLink} from '../deeplink.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
+import {signInURL,openTelegramLink} from './follow-intent.mjs?v=1'
+import {rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 export const studyWords={
  studyTitle:['交易表现研究','交易表現研究','Trading performance research'],follow:['关注钱包','關注錢包','Follow wallet'],following:['已关注 · 取消','已關注 · 取消','Following · Unfollow'],weekly:['每周 Telegram 更新','每週 Telegram 更新','Weekly Telegram update'],openings:['Telegram 新开仓及平仓提醒（约每分钟检查，不自动下单）','Telegram 新開倉及平倉提醒（約每分鐘檢查，不自動下單）','Telegram opening and closing alerts (checked about every minute; no automatic orders)'],signInFollow:['登录后关注','登入後關注','Sign in to follow'],linkTelegram:['连接 Telegram','連接 Telegram','Connect Telegram'],followError:['操作未完成，请重试','操作未完成，請重試','Could not complete. Try again.'],followLimit:['最多关注20个钱包','最多關注20個錢包','Follow up to 20 wallets'],
  replication:['跟单复现','跟單複現','Copy replication'],replicationCycles:['近 {n} 个已平仓周期','近 {n} 個已平倉週期','Last {n} closed cycles'],replicationResolution:['1 分钟 K 线占 {p}%，其余为 5/15 分钟（实际延迟更长）','1 分鐘 K 線占 {p}%，其餘為 5/15 分鐘（實際延遲更長）','{p}% at 1-minute bars; older cycles use 5/15-minute bars (longer effective delay)'],leaderCycles:['领头逐笔','領頭逐筆','Leader per-cycle'],replicationWinShort:['盈利周期','獲利週期','profitable'],replicationWin:['30秒跟单仍盈利的周期','30秒跟單仍獲利的週期','Cycles still profitable at 30s'],replicationCapture:['30秒复现率','30秒複現率','30s capture'],replicationNote:['按领头每个已平仓周期的首次开仓和最终平仓时间，假设跟单者延迟 30 秒或 5 分钟在下一根 K 线开盘价进出（近 3 天用 1 分钟，较早用 5/15 分钟），同方向、不加杠杆的收益率相加；已扣吃单手续费、滑点和 1bp Builder Fee，双方都不含资金费。分批加减仓按首次开仓和最终平仓近似。仅供研究，不代表未来收益。','依領頭每個已平倉週期的首次開倉與最終平倉時間，假設跟單者延遲 30 秒或 5 分鐘於下一根 K 線開盤價進出（近 3 天用 1 分鐘，較早用 5/15 分鐘），同方向、不加槓桿的報酬率相加；已扣吃單手續費、滑價與 1bp Builder Fee，雙方均不含資金費。分批加減倉以首次開倉與最終平倉近似。僅供研究，不代表未來報酬。','For each closed leader cycle, a follower enters and exits at the next bar open (1-minute for the last ~3 days, 5/15-minute before that) 30 seconds or 5 minutes after the leader’s first open and final close; unlevered returns are summed after taker fees, slippage and the 1bp builder fee, with funding excluded on both sides. Scaled entries are approximated. Research only; not a forecast.'],
@@ -89,7 +91,7 @@ async function followUI(){
   button.disabled=false;root.hidden=false;root.replaceChildren()
   const current=state?.wallets.find(w=>w.address===address)
   button.textContent=tr(!session?'signInFollow':current?'following':'follow')
-  button.onclick=async()=>{if(!session){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#wallet-follows';return}button.disabled=true;try{state=await request('wallet-follows',{address,follow:!current,weekly:false});render()}catch{button.disabled=false;root.textContent=tr('followError')}}
+  button.onclick=async()=>{if(!session){rememberPendingFollow(address);location.href=signInURL(location.pathname);return}button.disabled=true;try{state=await request('wallet-follows',{address,follow:!current,weekly:false});render()}catch{button.disabled=false;root.textContent=tr('followError')}}
   if(!current)return
   const label=node('label'),check=node('input');check.type='checkbox';check.checked=!!current.weekly;check.disabled=!state.telegram.linked
   label.append(check,document.createTextNode(' '+tr('weekly')));root.append(label)
@@ -98,10 +100,11 @@ async function followUI(){
   const openingLabel=node('label'),openingCheck=node('input');openingCheck.type='checkbox';openingCheck.checked=current.open_since!=null;openingCheck.disabled=!state.telegram.linked
   openingLabel.append(openingCheck,document.createTextNode(' '+tr('openings')));root.append(openingLabel)
   openingCheck.onchange=async()=>{openingCheck.disabled=check.disabled=true;try{state=await request('wallet-follows',{address,follow:true,weekly:!!current.weekly,openings:openingCheck.checked});render()}catch{render();root.append(node('span',tr('followError')))}}
-  if(!state.telegram.linked){const a=node('a',tr('linkTelegram'));a.href='/account/#notifications';a.onclick=()=>{try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{}};root.append(a)}
+  if(!state.telegram.linked){const a=node('button',tr('linkTelegram'));a.type='button';a.className='wr-link-telegram';a.onclick=async()=>{a.disabled=true;try{await openTelegramLink(session.binding)}catch{root.append(node('span',tr('followError')))}finally{a.disabled=false}};root.append(a)}
   check.onchange=async()=>{check.disabled=openingCheck.disabled=true;try{state=await request('wallet-follows',{address,follow:true,weekly:check.checked});render()}catch{render();root.append(node('span',tr('followError')))}}
  }
  try{session=await request('session');state=await request('wallet-follows')}catch{session=null}
+ if(session?.binding){try{if(await resumePendingFollow((path,_method,body)=>request(path,body)))state=await request('wallet-follows')}catch{}}
  render()
 }
 void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()})

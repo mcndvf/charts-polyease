@@ -8,7 +8,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,mountLookup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -151,7 +151,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    const b=document.createElement('button');b.type='button';b.id=id;b.textContent=gt(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;body.append(b);return b
   }
   const linking=session?.authType==='google'&&!session?.address
-  const opening=openingContext();if(opening){const title=document.createElement('strong');title.textContent=opening.coin+' · '+t(opening.side==='long'?'买入 / 做多':'卖出 / 做空');const p=document.createElement('p');p.textContent=t('连接成功后自动恢复此订单，不会自动下单。');body.append(title,p)}else if(!session)walletBenefits(body)
+  const opening=openingContext();if(opening){const title=document.createElement('strong');title.textContent=opening.coin+' · '+t(opening.side==='long'?'买入 / 做多':'卖出 / 做空');const p=document.createElement('p');p.textContent=t('连接成功后自动恢复此订单，不会自动下单。');body.append(title,p)}else if(!session){walletBenefits(body);mountLookup?.(body)}
   if(linking){const h=document.createElement('strong');h.className='connection-link-headline';h.textContent=opening?t('关联钱包并继续'):gt('关联 HL 钱包，查看我的历史成交');const p=document.createElement('p');p.textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。');body.append(h,p);recordGrowth('link_prompt_shown',session)}
   if(!session||linking){
    const choices=wallets?.walletChoices()??[]

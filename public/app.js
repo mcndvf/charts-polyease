@@ -39,7 +39,7 @@ import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWall
 import {mountAccountHub} from './account-hub.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal} from './modal-policy.mjs'
 import {createQuickTrade} from './quick-trade.mjs'
-import {mountRelatedMarket} from './pm-related.mjs'
+import {mountRelatedMarket,relatedMarketEligible} from './pm-related.mjs'
 import {createFillArchive,archiveEnabled,setArchiveEnabled} from './fill-archive.mjs'
 import {createExchangeSession} from './exchange-session.mjs'
 import {openTradeSetup} from './trade-setup.mjs'
@@ -51,7 +51,10 @@ import {mountFollowOnboarding,markFollowSubmitted} from './follow-onboarding.mjs
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
-import {marketTransport,marketFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
+import {marketTransport,marketFetch,infoFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
+import {mountFirstVisit} from './first-visit.mjs'
+import {mountWalletLookup} from './wallet-lookup.mjs'
+import {firstVisitText} from './first-visit-copy.mjs'
 import {combinePerpCatalogs,readPerpContexts,settleCatalogSources,createMobileCatalogRefresh} from './hl-catalog-batch.mjs'
 import {createDegradedMidsReader} from './hl-degraded-mids.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
@@ -99,7 +102,6 @@ import { chartIndicator, indicatorDefinitions, registerSharedIndicators,register
 import { initResearch } from './research-ui.mjs'
 import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList,walletLayoutKey,walletLayoutSnapshot,readWalletLayout,writeWalletLayout,applyWalletLayout,positionTagLocation,storePositionTagLocation,subplotKey,subplotHeight,storeSubplotHeight } from './workspace.mjs'
 import {migrationUsage,migrationFailure} from './migrate/usage.mjs'
-import {mountTradingViewMigration} from './migrate/ui.mjs'
 import {migrationDraftKey} from './migrate/core.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
@@ -3549,6 +3551,19 @@ function applyMigrationWorkspace(owner,result){
  for(const coin of state.watch)known.add(coin)
  $('tab-chart').click();render();applyVisualTheme();watchRender()
 }
+// Guest migration: replace only this device's workspace (backed up first). Nothing is sent to the server.
+function applyGuestMigration(core){
+ flushDrawings()
+ const next={savedLayouts:[],chartTemplates:[],indicatorTemplates:[],indicatorFavorites:[],...core,...(state.tradeJournal?{tradeJournal:state.tradeJournal}:{})}
+ const json=workspaceJSON(next)
+ localStorage.setItem('charts.workspace.pre-migration:guest',workspaceJSON(state))
+ localStorage.setItem(workspaceKey,json);localStorage.setItem('charts.symbol-sync-opt-in.v1','1')
+ for(const k of Object.keys(state))delete state[k]
+ Object.assign(state,JSON.parse(json));active=0;focusedPane=null
+ for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={};known.add(p.coin)}
+ for(const coin of state.watch)known.add(coin)
+ $('tab-chart').click();render();applyVisualTheme();watchRender()
+}
 async function restoreMigratedWorkspace(owner,cloud){
  if(positionResearch)return
  if(!owner?.binding||migrationApplying)return
@@ -3718,10 +3733,12 @@ async function openTradingViewMigration(entry='overview'){
  migrationOpening=true;migrationUsage('entry','open',{once:true})
  for(const id of ['desktop-more-tools','template-menu','mobile-workspace-nav'])$(id).open=false
  try{
+  // Loaded on first use; the assistant is not part of the first screen.
+  const {mountTradingViewMigration}=await import('./migrate/ui.mjs')
   let owner
   try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
   if(!owner?.binding){
-   const guest=mountTradingViewMigration({entry,identity:'guest',storage:sessionStorage,theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context');return normalizeHistory(await closedHistory(spec,depth,now),spec).rows},onLogin:()=>{migrationUsage('login_gate','open');migrationLoginEntry=entry;try{sessionStorage.setItem(migrationResumeKey,entry)}catch{};$('dialog').close('cancel');$('connect').click()}})
+   const guest=mountTradingViewMigration({entry,identity:'guest',storage:sessionStorage,applyLocal:async core=>{applyGuestMigration(core);recordGrowth('migration_guest_local')},theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context');return normalizeHistory(await closedHistory(spec,depth,now),spec).rows},onLogin:()=>{migrationUsage('login_gate','open');migrationLoginEntry=entry;try{sessionStorage.setItem(migrationResumeKey,entry)}catch{};$('dialog').close('cancel');$('connect').click()}})
    showDialog(uiText('TradingView 迁移助手'),guest,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
   }
   let initialDraft=null
@@ -5068,7 +5085,7 @@ applyVisualTheme()
 watchRender()
 render()
 let openingDraft=null,openingAwaiting=false,openingIdentityJob=Promise.resolve(),openingPriceJob=null
-personalConnection=mountConnection({isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>{if(owner?.binding)void resumePendingFollow((path,_method,body)=>migrationAPI(path,owner,body)).then(ok=>{if(ok)notice(leaderChartLabel('已关注新开仓','Watching new openings'))});if(owner?.address&&!previewAddr)void mountFollowOnboarding({owner,zh:String(siteLocale).startsWith('zh')}).catch(()=>{});openingIdentityJob=Promise.resolve(migrationIdentityChanged(owner)).then(()=>{if(openingAwaiting&&owner?.address&&personalConnection?.identity?.binding===owner.binding)resumeOpeningOrder();if(owner?.address)resumeLeaderFollow()});void openingIdentityJob.catch(()=>{})},openingContext:()=>openingAwaiting?openingDraft:leaderFollowPending?{coin:leaderFollowPending.coin,side:leaderFollowPending.fill?.dir==='Open Short'?'short':'long'}:null,openingURL:()=>followHandoffURL(leaderFollowPending),openTradeSetup:async identity=>{try{if(previewAddr||accountHub.busy)return;const signer=await personalConnection.signer();if(!signer||personalConnection.identity?.binding!==identity.binding||signer.address.toLowerCase()!==identity.address?.toLowerCase()){notice(uiText('请先登录钱包，才能在图上执行'),true);return}const session=await exchangeSession(signer);await openTradeSetup({t:uiText,signer,session,builder:hubBuilder,maxFeeRate:hubBuilderRate,api,active:()=>!previewAddr&&!accountHub.busy&&!pageSleeping()&&personalConnection.identity?.binding===identity.binding&&personalConnection.identity?.address===identity.address,confirm:message=>confirmUI(message),onChange:()=>{quickTrade?.refresh();personalConnection?.update()}})}catch(e){notice(uiText('操作失败，请重试。')+' · '+String(e.message),true)}},prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(!address)walletLayoutOwner=null;if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>positionResearch?notice(leaderChartLabel('请退出跟踪工作区后再打开只读预览','Exit tracking before opening another read-only preview')):accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
+personalConnection=mountConnection({mountLookup:host=>mountWalletLookup(host,{text:k=>firstVisitText(k,siteLocale),read:readInfo,compact:true,track:name=>recordGrowth(name)}),isConnected:()=>connected,connectMarket:ensureMarketConnection,disconnectMarket:stopMarketConnection,flush:flushDrawings,notice,isSleeping:pageSleeping,onIdentity:owner=>{if(owner?.binding)void resumePendingFollow((path,_method,body)=>migrationAPI(path,owner,body)).then(ok=>{if(ok)notice(leaderChartLabel('已关注新开仓','Watching new openings'))});if(owner?.address&&!previewAddr)void mountFollowOnboarding({owner,zh:String(siteLocale).startsWith('zh')}).catch(()=>{});openingIdentityJob=Promise.resolve(migrationIdentityChanged(owner)).then(()=>{if(openingAwaiting&&owner?.address&&personalConnection?.identity?.binding===owner.binding)resumeOpeningOrder();if(owner?.address)resumeLeaderFollow()});void openingIdentityJob.catch(()=>{})},openingContext:()=>openingAwaiting?openingDraft:leaderFollowPending?{coin:leaderFollowPending.coin,side:leaderFollowPending.fill?.dir==='Open Short'?'short':'long'}:null,openingURL:()=>followHandoffURL(leaderFollowPending),openTradeSetup:async identity=>{try{if(previewAddr||accountHub.busy)return;const signer=await personalConnection.signer();if(!signer||personalConnection.identity?.binding!==identity.binding||signer.address.toLowerCase()!==identity.address?.toLowerCase()){notice(uiText('请先登录钱包，才能在图上执行'),true);return}const session=await exchangeSession(signer);await openTradeSetup({t:uiText,signer,session,builder:hubBuilder,maxFeeRate:hubBuilderRate,api,active:()=>!previewAddr&&!accountHub.busy&&!pageSleeping()&&personalConnection.identity?.binding===identity.binding&&personalConnection.identity?.address===identity.address,confirm:message=>confirmUI(message),onChange:()=>{quickTrade?.refresh();personalConnection?.update()}})}catch(e){notice(uiText('操作失败，请重试。')+' · '+String(e.message),true)}},prepareWalletRestore:()=>api({type:'perpDexs'},false,'position'),onSession:(address,identity)=>{if(!address)walletLayoutOwner=null;if(sessionAddress!==address){accountDiscovery.reset();accountStartedAt=Date.now();clearTimeout(accountCapacityTimer);if(address)accountCapacityTimer=setTimeout(()=>{if(sessionAddress===address&&!pageSleeping())quickTrade?.refresh()},2500)}sessionAddress=address;restoreAccountScope(address,identity);if(!address)restoringAccount=false;idleClock?.setWallet(!!address);if(!previewAddr){accountFeed.setWallet(address);walletFillFeed.setWallet(address)}},getTradeState:()=>({active:walletFillFeed.active,status:walletFillFeed.status(),marketCount:walletFillFeed.fills(state.panes[active]?.coin).length,total:walletFillFeed.total(),markets:walletFillFeed.markets()}),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),openReadOnly:()=>positionResearch?notice(leaderChartLabel('请退出跟踪工作区后再打开只读预览','Exit tracking before opening another read-only preview')):accountHub.open('overview',{focusPreview:true}),openTradeMarket:async coin=>{if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!marketCatalog.has(coin))await loadMarketCatalog().catch(()=>{});if(!walletFillFeed.active||!walletFillFeed.fills(coin).length)return false;if(!known.has(coin)||catalogState.verified.has(marketSource(coin))&&!marketCatalog.has(coin)){notice(uiText('标的列表获取失败：')+coin,true);return false}changeCoin(coin);return true},focusTrades:()=>{$('tab-chart').click();personalConnection?.updateTrade()}})
 mountFollowNoticeLink({root:document.querySelector('.leader-notice-anchor')??document.getElementById('connect')?.parentElement,getSession:()=>personalConnection?.identity,request:(s,path)=>migrationAPI(path,s),zh:()=>String(siteLocale).startsWith('zh')})
 // ---- alert / trade deep link (?coin=&period=&t=&view=) ----
 let deepLinkState=null,deepLinkInFlight=false
@@ -5302,7 +5319,8 @@ function mountQuickTrade(m,i){
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'capacity':false,
  capacity:(address,coin,slip,priority)=>accountHub.capacity(address,coin,slip,priority),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:(p,onNotice)=>accountHub.prepare('tpsl',p,{quick:true,onNotice}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)
-const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:1800,getCoin:()=>positionResearch?null:state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
+if(!positionResearch)mountFirstVisit({host:$('view-chart'),locale:siteLocale,read:readInfo,onMigrate:()=>void openTradingViewMigration(),track:name=>recordGrowth(name)})
+const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:30000,storage:localStorage,eligible:()=>relatedMarketEligible(localStorage),getCoin:()=>positionResearch?null:state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
 setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'))
@@ -5418,3 +5436,4 @@ idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!perso
 })
 // Explicit ESM entry; locale loading uses top-level await.
 export {}
+async function readInfo(body){const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});if(!r.ok)throw Object.assign(Error('info_http_'+r.status),{status:r.status});return r.json()}

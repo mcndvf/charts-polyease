@@ -12,14 +12,28 @@ export function createRelatedMarketLookup(fetcher=fetch,now=Date.now){
   pending.set(c,job);return job
  }
 }
+const firstVisitKey='charts.first-visit-day',dismissKey='charts.pm-related.dismissed-until'
+// The prediction-market card is a cross-sell, not the reason anyone opened Charts:
+// keep it off a visitor's first day and honour a dismissal for two weeks.
+export function relatedMarketEligible(storage,now=Date.now()){
+ try{
+  const today=new Date(now).toISOString().slice(0,10)
+  let first=storage?.getItem(firstVisitKey)
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(first??'')){first=today;storage?.setItem(firstVisitKey,today)}
+  if(first>=today)return false
+  return !(Number(storage?.getItem(dismissKey))>now)
+ }catch{return false}
+}
+export function dismissRelatedMarket(storage,now=Date.now()){try{storage?.setItem(dismissKey,String(now+14*86400000))}catch{}}
 // Chart coin -> one live related prediction market on PolyEase. Shows nothing when there is no match.
-export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,interval=1500,startDelay=0}){
+export function mountRelatedMarket({el,getCoin,t,track=()=>{},fetcher=fetch,interval=1500,startDelay=0,storage=null,eligible=()=>true}){
  if(!el)return {update(){}}
+ if(!eligible()){el.hidden=true;return {update(){},pause(){},resume(){}}}
  const lookup=createRelatedMarketLookup(fetcher);let coin=null,dismissed=false,seq=0,timer=null,paused=false
  const link=document.createElement('a'),close=document.createElement('button')
  link.target='_blank';link.rel='noopener';link.className='pm-related-link'
  close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'))
- close.onclick=()=>{dismissed=true;el.hidden=true;track('pm_market_dismiss')}
+ close.onclick=()=>{dismissed=true;el.hidden=true;dismissRelatedMarket(storage);track('pm_market_dismiss')}
  link.onclick=()=>track('pm_market_click')
  el.append(link,close)
  async function update(){

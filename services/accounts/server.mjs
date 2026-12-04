@@ -17,6 +17,7 @@ import {verifyPrivatePineImport} from '../v3/pine-alert.mjs'
 import {isPineAlert} from '../../public/v3/pine-alert-expression.mjs'
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { readdirSync } from 'node:fs'
 import { createServer as httpServer } from 'node:http'
 import { createServer as httpsServer } from 'node:https'
 import { pathToFileURL } from 'node:url'
@@ -62,6 +63,10 @@ const publicFiles = [
   'v3/index.html', 'v3/app.mjs', 'v3/style.css', 'v3/event.css', 'v3/event-view.mjs', 'v3/rules.mjs', 'v3/market-data.mjs', 'v3/scanner.mjs', 'v3/research.mjs', 'v3/heatmap.mjs', 'v3/stability.mjs', 'v3/data-session.mjs', 'v3/frozen-view.mjs', 'v3/paper-replay.mjs', 'v3/native-snapshot.mjs', 'v3/workspace-panel.mjs', 'v3/session-reader.mjs', 'v3/sidebar-presets.mjs', 'v3/rule-editor.mjs', 'v3/live-scan.mjs', 'v3/migration.mjs',
   'alerts/index.html', 'alerts/app.mjs', 'alerts/style.css',
   'pine/index.html', 'pine/app.bundle.js', 'pine/style.css', 'pine/fixture.json', 'pine/builtin-libraries.json',
+  // Content-hashed workspace chunks emitted by tools/build-workspace.mjs.
+  ...(()=>{try{return readdirSync(new URL('../../public/chunks/',import.meta.url)).filter(f=>/^workspace-[A-Za-z0-9]+\.js$/.test(f)).map(f=>'chunks/'+f)}catch{return []}})(),
+  // Lazily imported page modules.
+  'asset-icon-binance.mjs','first-visit.mjs','first-visit-copy.mjs','wallet-lookup.mjs',
 ]
 const files = new Map(publicFiles.map(path => [
   '/' + path.replace(/\/index\.html$/, '/'), new URL('../../public/' + path, import.meta.url),
@@ -277,7 +282,9 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
     }
     const path = req.url
     const callback=path.startsWith(apiPath+'google-callback?')
-    let route = callback?'google-callback':path.startsWith(apiPath) ? path.slice(apiPath.length) : ''
+    // google-start may carry one return path; google.begin validates it against an allowlist.
+    const googleStart=/^google-start\?return=[A-Za-z0-9_%.\-]{1,400}$/.test(path.startsWith(apiPath)?path.slice(apiPath.length):'')
+    let route = callback?'google-callback':googleStart?'google-start':path.startsWith(apiPath) ? path.slice(apiPath.length) : ''
     // Two public GET routes carry one validated query value; every other API path stays exact.
     let routeArg=null
     {const m=/^(trade-handoff)\?market=([a-z0-9-]{3,181})$/.exec(route)??/^(related-market)\?coin=([A-Z]{2,8})$/.exec(route);if(m){route=m[1];routeArg=m[2]}}
@@ -349,7 +356,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if(!google.enabled)return failure(res,503,'google_unavailable')
       if(!authLimit('google-ip:'+ip,30,now()))return failure(res,429,'rate_limited')
       if(route==='google-start'){
-        try{const attempt=google.begin();res.writeHead(302,{'Location':attempt.url,'Set-Cookie':attempt.cookie});return res.end()}catch{return failure(res,429,'rate_limited')}
+        try{const attempt=google.begin(new URL(path,origin).searchParams.get('return'));res.writeHead(302,{'Location':attempt.url,'Set-Cookie':attempt.cookie});return res.end()}catch{return failure(res,429,'rate_limited')}
       }
       const clear=google.clearCookie()
       try{
@@ -357,7 +364,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         const id=store.googleAccount(identity.subject,'google:'+hash(identity.subject),identity.email,randomBytes(16),randomBytes(64))
         const previous=sessionToken(req,cookieName);if(previous)store.endSession(hash(previous))
         const token=randomBytes(32).toString('base64url');store.startSession(hash(token),id,now(),sessionTTL,'google')
-        res.writeHead(303,{'Location':'/','Set-Cookie':[clear,cookie(token,Math.ceil(sessionTTL/1000))]});return res.end()
+        res.writeHead(303,{'Location':identity.returnTo??'/','Set-Cookie':[clear,cookie(token,Math.ceil(sessionTTL/1000))]});return res.end()
       }catch{res.writeHead(303,{'Location':'/?google_login=failed','Set-Cookie':clear});return res.end()}
     }
     if(['wallet-challenge','wallet-verify','wallet-link-challenge','wallet-link-verify'].includes(route))return walletAuthenticate(req,res,route,ip)
