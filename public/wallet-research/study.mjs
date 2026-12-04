@@ -49,7 +49,7 @@ function replicationBox(a,compact=false){
   return box
  }
  box.append(node('b',tr(compact?'replicationCycles':'replication').replace('{n}',r.evaluated)))
- for(const [label,v] of [[tr('walletActual'),r.leader_sum_pct],[tr('delay30Short'),d30?.sum_pct],[tr('delay5Short'),d5?.sum_pct]]){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
+ for(const [label,v] of [[tr('leaderCycles'),r.leader_sum_pct],[tr('delay30Short'),d30?.sum_pct],[tr('delay5Short'),d5?.sum_pct]]){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
  const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
  box.append(node('small',tr('replicationWin')+' '+share+(finite(d30?.capture)?' · '+tr('replicationCapture')+' '+Math.round(d30.capture*100)+'%':''),'muted'))
  if(!compact){box.append(node('small',tr('replicationCycles').replace('{n}',r.evaluated)+(r.sampled<r.cycles?' / '+r.cycles:'')+(finite(r.one_minute_share)?' · '+tr('replicationResolution').replace('{p}',Math.round(r.one_minute_share*100)):''),'muted'),node('p',tr('replicationNote'),'muted wr-replication-note'))}

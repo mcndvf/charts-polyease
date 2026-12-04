@@ -2463,3 +2463,7 @@ body.mobile-workspace .leader-watch-button{min-height:34px}
 .leader-follow-dialog .leader-follow-more{grid-column:1/-1;margin-top:4px}
 .leader-follow-dialog .leader-follow-more>summary{cursor:pointer;color:var(--muted,#9aa4b2);font-size:12px;padding:4px 0}
 .leader-follow-dialog .leader-follow-more>div{display:flex;justify-content:space-between;gap:12px}
+/* Late-entry choices: override generic dialog label/input sizing. */
+.leader-follow-dialog .leader-late-entry label.leader-late-choice{display:grid!important;grid-template-columns:18px minmax(0,1fr);align-items:start;justify-items:start;gap:8px;text-align:left;width:100%;margin:0}
+.leader-follow-dialog .leader-late-entry .leader-late-choice input[type=radio]{width:16px!important;height:16px!important;min-width:0!important;min-height:0!important;margin:2px 0 0!important;padding:0!important;flex:none}
+.leader-follow-dialog .leader-late-entry .leader-late-choice span{text-align:left;line-height:1.45}
