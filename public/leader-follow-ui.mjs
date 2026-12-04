@@ -77,6 +77,15 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
   }
   const read=()=>followSettings({mode:mode.value,multiple:Number(multiple.value),fixed:Number(fixed.value),maxNotional:Number(max.value),maxLeverage:Number(lev.value),deviation:Number(dev.value),stopLoss:Number(stop.value)})
   const explain=e=>({follow_sync_pending:t('正在同步账户、仓位及挂单，数据就绪后自动更新。','Syncing account, positions and resting orders. This ticket updates automatically.'),follow_pending_orders:t('该账户该市场有未成交挂单，请先检查挂单，避免重复跟单。','Existing resting orders: review them first to avoid duplicate exposure.'),follow_equity_unavailable:t('正在同步权益快照，可等待自动更新或主动选择固定金额。','Syncing equity. Wait for the automatic update or explicitly choose a fixed amount.'),follow_no_leader_position:t('领头当前无仓位。','Leader has no current position.'),follow_fill_not_open:t('此成交不是开仓或加仓，不能作为反向开仓信号。','This fill is not an opening/addition.'),follow_order_unsupported:t('此订单类型暂不能直接复制。','This order type cannot be copied directly.'),no_position:t('没有可操作的对应仓位。','No matching position.')})[e.message]??e.message
+  // First screen: only what decides the trade; every other figure stays one click away.
+  const keyRows=new Set([t('本次操作','Action'),t('本次名义价值','Notional'),t('本次名义价值','Order notional'),t('入场价格对比（非盈利预测）','Entry comparison (not profit forecast)'),t('杠杆','Leverage'),t('预计保证金（不含费用）','Estimated margin (before fees)'),t('止损（随开仓提交）','Stop loss (sent with the order)'),t('止损','Stop loss'),t('盘口预估滑点','Estimated book slippage')])
+  let allOpen=false
+  const compactSummary=()=>{
+   const rest=[...summary.children].filter(r=>r.tagName==='DIV'&&!keyRows.has(r.firstChild?.textContent))
+   if(!rest.length)return
+   const more=h('details','','leader-follow-more');more.open=allOpen;more.ontoggle=()=>{allOpen=more.open}
+   more.append(h('summary',t('全部参数','All details')+' ('+rest.length+')'),...rest);summary.append(more)
+  }
   const render=()=>{
    if(submitting)return
    plan=null;snapshot=null;go.disabled=true;err.textContent=lastFailure;minimum.hidden=true;levFix.hidden=true
@@ -177,6 +186,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
      }
     }
     go.disabled=plan.action==='aligned'
+    compactSummary()
    }catch(e){err.textContent=e.message==='invalid_price'?t('限价不符合交易所价格精度，请修改。','Limit price does not match exchange precision.'):explain(e);summary.replaceChildren()}
   }
   const reset=()=>{lastFailure='';editedMode=editedPrice=false;render()}

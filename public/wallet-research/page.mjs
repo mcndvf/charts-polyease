@@ -1,5 +1,5 @@
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=3'
+import {studyWords,researchEvidence} from './study.mjs?v=6'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -57,14 +57,15 @@ let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 const persistRanking=()=>{if(rows)try{sessionStorage.setItem(rankKey,JSON.stringify({discoveryMode,currentCriteria,period:selectedPeriod,metric:selectedMetric,direction:selectedDirection,criteria,query:search?.value??'',advanced:document.body.classList.contains('wr-show-advanced')}))}catch{}}
 if(rows&&search)search.value=typeof remembered.query==='string'?remembered.query:''
 function eligible(r){
- const q=(search?.value??'').trim().toLowerCase(),{study,windows}=researchEvidence(),e=study[r.address],m=e?.metrics,w=windows[r.address]?.[selectedPeriod==='day'?'1':selectedPeriod==='week'?'7':'30']
+ const q=(search?.value??'').trim().toLowerCase(),{study,windows,replication}=researchEvidence(),rp=replication?.[r.address],e=study[r.address],m=e?.metrics,w=windows[r.address]?.[selectedPeriod==='day'?'1':selectedPeriod==='week'?'7':'30']
  if(!r.address.includes(q))return false
  const check=(v,test)=>Number.isFinite(v)&&test(v)
  return (!criteria.roi||check(r.periods?.[selectedPeriod]?.roi,v=>v*100>=Number(criteria.roi)))&&
  (!criteria.dd||check(e?.equity_drawdown,v=>v*100<=Number(criteria.dd)))&&
  (!criteria.hold||check(m?.median_hold_ms,v=>v>=Number(criteria.hold)*60000))&&
  (!criteria.quality||check(m?.closed,v=>v>=10)&&check(m?.ex_largest_win,v=>v>0))&&
- (!criteria.copy||w?.status==='available'&&check(w['30s'],v=>v>0)&&(criteria.copy!=='both'||check(w['5m'],v=>v>0)))
+ // Prefer completed-cycle replication; fall back to forward delay windows.
+ (!criteria.copy||(rp?.evaluated>=5?check(rp.delays?.['30s']?.sum_pct,v=>v>0)&&(criteria.copy!=='both'||check(rp.delays?.['5m']?.sum_pct,v=>v>0)):w?.status==='available'&&check(w['30s'],v=>v>0)&&(criteria.copy!=='both'||check(w['5m'],v=>v>0))))
 }
 if(rows){
  const bar=node('section',undefined,'wr-panel wr-quality-filters'),title=node('strong',say('按交易质量筛选','Filter by trading quality')),group=node('div',undefined,'wr-quality-fields')
@@ -150,6 +151,7 @@ void load('snapshot',applyBoard)
 void load('profiles',applyProfiles)
 if(rows){queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
 void load('delay',applyDelay)
+if(rows)void loadFollows()
 
 const NS='http://www.w3.org/2000/svg'
 function svgNode(name,attrs={}){const el=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el}
@@ -234,13 +236,37 @@ function renderCurrent(){
 // only ever return an empty list; show its accumulation progress instead.
 function updateCopyAvailability(){
  if(!copySelect)return
- const {windows}=researchEvidence(),k=selectedPeriod==='day'?'1':selectedPeriod==='week'?'7':'30'
+ const {windows,replication}=researchEvidence(),k=selectedPeriod==='day'?'1':selectedPeriod==='week'?'7':'30'
  const ws=Object.values(windows??{}).map(w=>w?.[k]).filter(Boolean),ready=ws.filter(w=>w.status==='available').length
- const sample=ws.reduce((best,w)=>!best||(w.valid_days??0)>(best.valid_days??0)?w:best,null),off=ws.length>0&&ready===0
+ const sample=ws.reduce((best,w)=>!best||(w.valid_days??0)>(best.valid_days??0)?w:best,null),off=ws.length>0&&ready===0&&!Object.values(replication??{}).some(r=>r?.evaluated>=5)
  copySelect.disabled=off;if(off&&criteria.copy){criteria.copy='';copySelect.value='';persistRanking()}
  const progress=(sample?.valid_days??0)+'/'+(sample?.required_days??Number(k))
  const label=copySelect.parentElement?.firstChild;if(label?.nodeType===3)label.textContent=off?say('延迟模拟收益（数据积累中 '+progress+' 天）','Delayed simulation (accumulating '+progress+' days)'):say('延迟模拟收益','Delayed simulation return')
  copySelect.title=off?say('所选周期的延迟模拟数据尚未满期，满期后开放筛选。可切换到 1天 查看已有结果。','Not enough days for this window yet; switch to 1D to see available results.'):''
+}
+// One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
+let followSession,followState
+async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
+async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}renderWatchButtons()}
+function renderWatchButtons(){
+ if(!rows)return
+ for(const row of rows.children){
+  const cell=row.querySelector('.wr-action-cell');if(!cell)continue
+  let b=cell.querySelector('.wr-watch');if(!b){b=node('button','','wr-watch');b.type='button';cell.append(b)}
+  const a=row.dataset.wallet,current=followState?.wallets?.find(w=>w.address===a),on=!!current&&current.open_since!=null
+  b.dataset.state=on?'on':current?'follow':'off'
+  const needsTelegram=!!current&&!on&&followState&&!followState.telegram?.linked
+  b.textContent=on?say('已关注新开仓','Watching'):needsTelegram?say('已关注 · 绑定 Telegram 收提醒','Following · link Telegram'):say('关注新开仓','Watch openings')
+  b.title=followState&&!followState.telegram?.linked?say('关注后绑定 Telegram 即可收到新开仓提醒','Link Telegram to receive opening alerts'):''
+  b.onclick=async()=>{
+   if(!followSession?.binding){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#wallet-follows';return}
+   if(needsTelegram){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#notifications';return}
+   b.disabled=true
+   try{const linked=!!followState?.telegram?.linked;followState=await followAPI('wallet-follows',{address:a,follow:!on,weekly:!!current?.weekly,...(linked?{openings:!on}:{})})}
+   catch{b.textContent=say('操作失败，请重试','Failed, retry')}
+   finally{b.disabled=false;renderWatchButtons()}
+  }
+ }
 }
 function renderRanking(){
  if(!board||!rows)return
@@ -255,6 +281,9 @@ function renderRanking(){
   for(const [field,v,fmt] of [['month.pnl',perf.pnl,money],['month.roi',perf.roi,percent],['equity',r.equity,money]]){const el=row.querySelector('[data-wr-field="'+field+'"]');setNumber(el,v,fmt(v));if(field==='equity')el.dataset.direction=''}
   for(const [key,v] of [['volume',p?.volume],['drawdown',p?.drawdown_usd]]){const el=row.querySelector('[data-wr-profile="'+key+'"]');el.textContent=money(v)}
   row.querySelector('[data-wr-trend]')?.replaceChildren(curveSvg(p?.pnl,112,32))
+  // Quality at a glance under the address: sample win rate and 30d sampled drawdown.
+  {const e=researchEvidence().study?.[r.address],m=e?.metrics,cell=row.querySelector('td:nth-child(2)');if(cell){let q=cell.querySelector('.wr-quality');if(!q){q=node('small','','wr-quality muted');cell.append(q)}
+   q.textContent=(Number.isFinite(m?.win_rate)?say('胜率 ','Win ')+Math.round(m.win_rate*100)+'%':'')+(Number.isFinite(e?.equity_drawdown)?' · '+say('回撤 ','DD ')+Math.round(e.equity_drawdown*100)+'%':'')+(Number.isFinite(m?.closed)?' · '+m.closed+say(' 笔',' cycles'):'')}}
   rows.append(row)
  }
  const titles={pnl:t(selectedPeriod)+' PnL',roi:t(selectedPeriod)+' ROI',equity:t('equity'),volume:t('volume'),drawdown:t('drawdown'),delay30:t('delay30'),delay5:t('delay5')}

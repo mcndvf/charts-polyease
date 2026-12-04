@@ -20,6 +20,6 @@ export function growthExtras({visitors,cohort,first,eligible,attrs,growth,inWind
  // Follow-trade funnel: distinct browser-days per stage (not orders). Fills are verified separately.
  const stage=e=>pairs(e).size;
  const opened=stage('follow_open'),submitted=stage('follow_submit');
- const followFunnel={openBrowserDays:opened,lateWatchChoice:stage('follow_choice_watch'),lateMarketChoice:stage('follow_choice_market'),lateLeaderChoice:stage('follow_choice_leader'),leverageFix:stage('follow_leverage_fix'),previewBrowserDays:stage('follow_preview'),submitBrowserDays:submitted,watchBrowserDays:stage('follow_watch'),openToSubmitPct:pct(submitted,opened),definition:'Browser-day observations per stage; submit means the user confirmed the order review, not an exchange fill.'};
+ const followFunnel={openBrowserDays:opened,lateWatchChoice:stage('follow_choice_watch'),lateMarketChoice:stage('follow_choice_market'),lateLeaderChoice:stage('follow_choice_leader'),leverageFix:stage('follow_leverage_fix'),previewBrowserDays:stage('follow_preview'),submitBrowserDays:submitted,watchBrowserDays:new Set([...pairs('follow_watch'),...pairs('follow_watch_strip')]).size,openToSubmitPct:pct(submitted,opened),definition:'Browser-day observations per stage; submit means the user confirmed the order review, not an exchange fill.'};
  return {questionEntries,builderLeakage,followFunnel};
 }

@@ -2,6 +2,7 @@ import {buildDeepLink} from '../deeplink.mjs'
 import {locale,translateEnglish} from '../i18n/runtime.mjs'
 export const studyWords={
  studyTitle:['交易表现研究','交易表現研究','Trading performance research'],follow:['关注钱包','關注錢包','Follow wallet'],following:['已关注 · 取消','已關注 · 取消','Following · Unfollow'],weekly:['每周 Telegram 更新','每週 Telegram 更新','Weekly Telegram update'],openings:['Telegram 新开仓提醒（约每分钟检查，不自动下单）','Telegram 新開倉提醒（約每分鐘檢查，不自動下單）','Telegram new-position alerts (checked about every minute; no automatic orders)'],signInFollow:['登录后关注','登入後關注','Sign in to follow'],linkTelegram:['连接 Telegram','連接 Telegram','Connect Telegram'],followError:['操作未完成，请重试','操作未完成，請重試','Could not complete. Try again.'],followLimit:['最多关注20个钱包','最多關注20個錢包','Follow up to 20 wallets'],
+ replication:['跟单复现','跟單複現','Copy replication'],replicationCycles:['近 {n} 个已平仓周期','近 {n} 個已平倉週期','Last {n} closed cycles'],replicationResolution:['1 分钟 K 线占 {p}%，其余为 5/15 分钟（实际延迟更长）','1 分鐘 K 線占 {p}%，其餘為 5/15 分鐘（實際延遲更長）','{p}% at 1-minute bars; older cycles use 5/15-minute bars (longer effective delay)'],leaderCycles:['领头逐笔','領頭逐筆','Leader per-cycle'],replicationWinShort:['盈利周期','獲利週期','profitable'],replicationWin:['30秒跟单仍盈利的周期','30秒跟單仍獲利的週期','Cycles still profitable at 30s'],replicationCapture:['30秒复现率','30秒複現率','30s capture'],replicationNote:['按领头每个已平仓周期的首次开仓和最终平仓时间，假设跟单者延迟 30 秒或 5 分钟在下一根 K 线开盘价进出（近 3 天用 1 分钟，较早用 5/15 分钟），同方向、不加杠杆的收益率相加；已扣吃单手续费、滑点和 1bp Builder Fee，双方都不含资金费。分批加减仓按首次开仓和最终平仓近似。仅供研究，不代表未来收益。','依領頭每個已平倉週期的首次開倉與最終平倉時間，假設跟單者延遲 30 秒或 5 分鐘於下一根 K 線開盤價進出（近 3 天用 1 分鐘，較早用 5/15 分鐘），同方向、不加槓桿的報酬率相加；已扣吃單手續費、滑價與 1bp Builder Fee，雙方均不含資金費。分批加減倉以首次開倉與最終平倉近似。僅供研究，不代表未來報酬。','For each closed leader cycle, a follower enters and exits at the next bar open (1-minute for the last ~3 days, 5/15-minute before that) 30 seconds or 5 minutes after the leader’s first open and final close; unlevered returns are summed after taker fees, slippage and the 1bp builder fee, with funding excluded on both sides. Scaled entries are approximated. Research only; not a forecast.'],
  delayComparison:['同期收益对比','同期收益對比','Same-window return comparison'],delayComparisonNote:['延迟模拟是独立每日新仓实验的收益率相加，不是连续复利跟单；钱包收益包含全账户表现。钱包日收益为同期官方 PnL 差÷起点权益；官方边界采样与分钟K线相差不足1分钟；模型含1bp Builder Fee。','延遲模擬是獨立每日新倉實驗的報酬率相加，不是連續複利跟單；錢包報酬包含全帳戶表現。錢包日報酬為同期官方 PnL 差÷起點權益；官方邊界採樣與分鐘K線相差不足1分鐘；模型含1bp Builder Fee。','Sum of independent daily new-position experiments, not continuous compounded copying. Wallet return covers the whole account. Wallet daily return is the change in official PnL divided by starting equity. Sample boundaries are rounded down by less than a minute for candles. Includes 1bp builder fee.'],
  cycleTitle:['完整平仓记录','完整平倉紀錄','Completed position cycles'],cycleNote:['从零仓到平仓；净盈亏已扣成交费用，不含资金费。仅显示可还原的完整周期，最多100笔。','從零倉到平倉；淨盈虧已扣成交費用，不含資金費。僅顯示可還原的完整週期，最多100筆。','Flat-to-flat cycles, after trading fees, excluding funding. Only reconstructable complete cycles, up to 100 shown.'],opened:['开仓','開倉','Opened'],closed:['平仓','平倉','Closed'],duration:['持仓时长','持倉時長','Holding time'],avgExit:['平仓均价','平倉均價','Average exit'],cycleNet:['净盈亏（不含资金费）','淨盈虧（不含資金費）','Net PnL (excl. funding)'],positiveMonths:['盈利采样月','獲利採樣月','Positive sampled months'],oldestFill:['最早可见成交','最早可見成交','Oldest observed fill'],excludedMarkets:['无法还原标的','無法還原標的','Excluded markets'],monthlyPnl:['月度采样收益','月度採樣報酬','Monthly sampled PnL'],closedCount:['已平仓周期','已平倉週期','Closed cycles'],winRate:['样本胜率','樣本勝率','Sample win rate'],exLargest:['去除最大盈利周期后净盈亏','去除最大獲利週期後淨盈虧','PnL excluding largest win'],concentration:['最大盈利占总盈利','最大獲利占總獲利','Largest win / gross wins'],equityDD:['30天采样权益最大回撤','30天採樣權益最大回撤','30d sampled equity max drawdown'],medianHold:['中位持仓时间','中位持倉時間','Median holding time'],
  completeSample:['可用样本','可用樣本','Available sample'],partialSample:['部分样本 · 接口上限或成交顺序缺口','部分樣本 · 介面上限或成交順序缺口','Partial sample · API limit or fill continuity gaps'],studyScope:['主账户永续；权益回撤含出入金影响，不是纯策略回撤；月度收益使用月界前最近的官方样本（最多偏离8天），并非精确自然月。','主帳戶永續；權益回撤含出入金影響，不是純策略回撤；月度報酬使用月界前最近的官方樣本（最多偏離8天），並非精確自然月。','Main-account perps. Equity drawdown includes deposits/withdrawals. Monthly PnL uses the last observed samples before month boundaries (up to 8 days earlier), not exact calendar-month PnL.'],observedFrom:['本次观察起点','本次觀察起點','Current observation start'],observedPnl:['观察后可用官方采样 PnL','觀察後可用官方採樣 PnL','Observed-period sampled PnL'],observedNote:['观察起点可能因历史中断重置，不代表首次入选。','觀察起點可能因歷史中斷重置，不代表首次入選。','Observation start may reset after gaps; not first-ever selection.'],
@@ -16,9 +17,9 @@ const share=v=>finite(v)?v.toFixed(2)+'%':'—'
 const date=t=>finite(t)?new Date(t).toISOString().replace('T',' ').slice(0,16)+' UTC':'—'
 const duration=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-let study={},windows={},observation={},profileData={}
+let study={},windows={},observation={},profileData={},replication={}
 async function load(name,apply){for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json'])try{const r=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(8000)});if(!r.ok)continue;apply(await r.json());return}catch{}}
-export const researchEvidence=()=>({study,windows})
+export const researchEvidence=()=>({study,windows,replication})
 const evidenceChanged=()=>document.dispatchEvent(new Event('wr-evidence-changed'))
 const detail=document.querySelector('[data-wallet-detail]'),address=detail?.dataset.walletDetail
 function selectWindow(a,n){return windows[a]?.[String(n)]}
@@ -32,8 +33,33 @@ function comparison(a,n,compact=false){
  if(!compact&&finite(x.actual_start_ms)&&finite(x.actual_end_ms))box.append(node('small',date(x.actual_start_ms)+' → '+date(x.actual_end_ms),'muted'))
  return box
 }
+// Copy replication over the leader's recent closed cycles: available without waiting
+// for the forward delay windows to accumulate.
+function replicationBox(a,compact=false){
+ // Fewer than five comparable cycles is not evidence either way; fall back.
+ const r=replication[a];if(!(r?.evaluated>=5))return null
+ const box=node('div',undefined,compact?'wr-compare-compact wr-replication':'wr-compare-window wr-replication'),d30=r.delays?.['30s'],d5=r.delays?.['5m']
+
+ if(compact){
+  // Two lines keep ranking rows dense: follower results first, leader and hit rate second.
+  const line=node('span',undefined,'wr-replication-line')
+  for(const [label,v] of [['30s',d30?.sum_pct],['5m',d5?.sum_pct]]){const s=node('strong',label+' '+(finite(v)?pct(v):'—'));s.dataset.direction=finite(v)?v>=0?'up':'down':'';line.append(s)}
+  const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
+  box.append(line,node('small',tr('leaderCycles')+' '+(finite(r.leader_sum_pct)?pct(r.leader_sum_pct):'—')+' · '+tr('replicationWinShort')+' '+share+' · n='+r.evaluated,'muted'))
+  return box
+ }
+ box.append(node('b',tr(compact?'replicationCycles':'replication').replace('{n}',r.evaluated)))
+ for(const [label,v] of [[tr('walletActual'),r.leader_sum_pct],[tr('delay30Short'),d30?.sum_pct],[tr('delay5Short'),d5?.sum_pct]]){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
+ const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
+ box.append(node('small',tr('replicationWin')+' '+share+(finite(d30?.capture)?' · '+tr('replicationCapture')+' '+Math.round(d30.capture*100)+'%':''),'muted'))
+ if(!compact){box.append(node('small',tr('replicationCycles').replace('{n}',r.evaluated)+(r.sampled<r.cycles?' / '+r.cycles:'')+(finite(r.one_minute_share)?' · '+tr('replicationResolution').replace('{p}',Math.round(r.one_minute_share*100)):''),'muted'),node('p',tr('replicationNote'),'muted wr-replication-note'))}
+ return box
+}
 function renderComparisons(){
- for(const el of document.querySelectorAll('[data-wr-compare]')){const a=el.closest('[data-wallet]')?.dataset.wallet;const selected=document.querySelector('[data-period][aria-pressed=true]')?.dataset.period,n=selected==='day'?1:selected==='week'?7:30;el.replaceChildren(comparison(a,n,true))}
+ const hasReplication=Object.keys(replication).length>0
+ const head=document.querySelector('th.wr-delay-compare-cell');if(head&&hasReplication){head.replaceChildren(node('span',tr('replication')),node('small',' 30s / 5m'))}
+ for(const el of document.querySelectorAll('[data-wr-compare]')){const a=el.closest('[data-wallet]')?.dataset.wallet;const selected=document.querySelector('[data-period][aria-pressed=true]')?.dataset.period,n=selected==='day'?1:selected==='week'?7:30;el.replaceChildren(replicationBox(a,true)??comparison(a,n,true))}
+ const holder=$('wr-delay-windows');if(holder&&address){let box=$('wr-replication');const r=replicationBox(address);if(r){if(!box){box=node('div');box.id='wr-replication';holder.before(box)}box.replaceChildren(r)}}
  if($('wr-delay-windows'))$('wr-delay-windows').replaceChildren(...[1,7,30].map(n=>comparison(address,n)))
 }
 function renderStudy(){
@@ -78,6 +104,7 @@ async function followUI(){
 }
 void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()})
 if(detail){renderStudy();void load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()});void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()});void followUI()}
+void load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};renderComparisons();evidenceChanged()})
 renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;renderComparisons();evidenceChanged()})
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>queueMicrotask(renderComparisons)))
 document.addEventListener('wr-period-changed',renderComparisons)

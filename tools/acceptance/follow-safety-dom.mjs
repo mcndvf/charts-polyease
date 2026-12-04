@@ -49,6 +49,7 @@ await fix.onclick();await wait(3200)
 assert.deepEqual(calls.lev[0].slice(0,2),[A,'BTC']);assert.equal(calls.lev[0][3],5)
 // 3. With 5x the stop is sent with the market order (short: above price) and the loss is shown.
 assert.match(text(),/止损（随开仓提交）57,?200 · -10\.00%/)
+const more=dlg().querySelector('.leader-follow-more');assert.ok(more&&!more.open,'details collapsed');assert.match(more.textContent,/可交易上限/);assert.ok(!more.textContent.includes('止损（随开仓提交）'))
 assert.equal(go().disabled,false,'review enabled');await go().onclick();await wait(20)
 const p=calls.prepare.at(-1);assert.equal(p.mode,'market');assert.ok(Math.abs(p.sl-57200)<1e-6,'stop '+p.sl);assert.equal(p.side,'short')
 // 4. Resting at the leader entry: GTC at 58400.7, no attached stop.

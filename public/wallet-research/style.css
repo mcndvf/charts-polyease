@@ -264,3 +264,13 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 /* Detail tables need their P&L, leverage and chart columns visible without horizontal
    scrolling: stack the cycle history and current positions at full width. */
 .wallet-research .wr-detail-grid{grid-template-columns:minmax(0,1fr)}
+.wallet-research .wr-replication-note{font-size:12px;line-height:1.5;margin:6px 0 0}
+.wallet-research #wr-replication{margin:0 0 12px}
+.wallet-research .wr-action-cell .wr-watch{margin-left:6px}
+.wallet-research .wr-watch[data-state="on"]{border-color:var(--accent,#3b82f6);color:var(--accent,#3b82f6)}
+.wallet-research .wr-quality{display:block;font-size:12px;line-height:1.4;margin-top:2px;white-space:nowrap}
+.wallet-research .wr-replication.wr-compare-compact{gap:2px;min-width:150px}
+.wallet-research .wr-replication-line{display:flex;gap:10px;font-size:14px}
+.wallet-research .wr-replication-line strong[data-direction="up"]{color:var(--up,#16c784)}
+.wallet-research .wr-replication-line strong[data-direction="down"]{color:var(--down,#f6465d)}
+.wallet-research:has(#wr-rows) #wr-rows td{padding-top:8px;padding-bottom:8px}

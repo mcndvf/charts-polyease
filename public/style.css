@@ -2457,3 +2457,9 @@ body.mobile-workspace .leader-compare-strip{gap:3px 6px;padding:2px 5px}
 .leader-follow-dialog .leader-late-choice input{margin-top:3px}
 .leader-follow-dialog .leader-leverage-fix{justify-self:start}
 .research-fill-jump{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.leader-watch-button{color:var(--muted,#9aa4b2);border:1px solid var(--line,#2a2f3a);background:transparent;border-radius:4px;padding:3px 6px;font-size:inherit;margin-left:4px}
+.leader-watch-button[hidden]{display:none}
+body.mobile-workspace .leader-watch-button{min-height:34px}
+.leader-follow-dialog .leader-follow-more{grid-column:1/-1;margin-top:4px}
+.leader-follow-dialog .leader-follow-more>summary{cursor:pointer;color:var(--muted,#9aa4b2);font-size:12px;padding:4px 0}
+.leader-follow-dialog .leader-follow-more>div{display:flex;justify-content:space-between;gap:12px}
