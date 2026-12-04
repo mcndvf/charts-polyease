@@ -850,7 +850,7 @@ function openFollow(raw){
 // Follow a research wallet's future openings instead of chasing a moved position.
 async function watchLeaderWallet(address){
  const owner=personalConnection?.identity
- if(!owner?.binding){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#wallet-follows';throw Error('sign_in_required')}
+ if(!owner?.binding){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#wallet-follows';throw Object.assign(new Error(),{code:'sign_in_required'})}
  const current=await migrationAPI('wallet-follows',owner),linked=!!current?.telegram?.linked,existing=current?.wallets?.find(w=>w.address===address)
  await migrationAPI('wallet-follows',owner,{address,follow:true,weekly:!!existing?.weekly,...(linked?{openings:true}:{})})
  return {telegramLinked:linked}
@@ -924,7 +924,7 @@ function paintLeaderChart(m){
  let w=strip.querySelector('.leader-watch-button')
  if(!w){w=document.createElement('button');w.type='button';w.className='leader-watch-button';strip.append(w)}
  w.hidden=!positionResearch;w.textContent=leaderChartLabel('关注新开仓','Watch openings')
- w.onclick=async()=>{w.disabled=true;try{recordGrowth('follow_watch_strip',personalConnection?.identity);const r=await watchLeaderWallet(positionResearch.address);notice(r.telegramLinked?leaderChartLabel('已关注，新开仓时通过 Telegram 提醒。','Watching; new openings go to Telegram.'):leaderChartLabel('已关注。绑定 Telegram 后可收到新开仓提醒（账户 → 通知）。','Watching. Link Telegram in Account → Notifications for alerts.'))}catch(e){if(e.message!=='sign_in_required')notice(leaderChartLabel('关注失败，请稍后重试。','Could not watch this wallet.'),true)}finally{w.disabled=false}}
+ w.onclick=async()=>{w.disabled=true;try{recordGrowth('follow_watch_strip',personalConnection?.identity);const r=await watchLeaderWallet(positionResearch.address);notice(r.telegramLinked?leaderChartLabel('已关注，新开仓时通过 Telegram 提醒。','Watching; new openings go to Telegram.'):leaderChartLabel('已关注。绑定 Telegram 后可收到新开仓提醒（账户 → 通知）。','Watching. Link Telegram in Account → Notifications for alerts.'))}catch(e){if(e.code!=='sign_in_required')notice(leaderChartLabel('关注失败，请稍后重试。','Could not watch this wallet.'),true)}finally{w.disabled=false}}
  if(relation==='same'&&leader.ratio!==null&&mine.ratio!==null){const d=mine.ratio-leader.ratio;setText(strip.children[2],leaderChartLabel('同向','Same side')+' · '+(Math.abs(d)<.01?leaderChartLabel('比例接近','Ratio close'):d<0?leaderChartLabel('比例不足','Below ratio'):leaderChartLabel('比例较高','Above ratio')))}
  strip.children[0].title=leader.equityAt?leaderChartLabel('权益快照','Equity snapshot')+' '+new Date(leader.equityAt).toLocaleString():''
  strip.children[1].title=!walletAmountsHidden&&mine.equityAt?leaderChartLabel('权益快照','Equity snapshot')+' '+new Date(mine.equityAt).toLocaleString():''
