@@ -2448,3 +2448,12 @@ body.mobile-workspace .leader-compare-strip{gap:3px 6px;padding:2px 5px}
 .leader-manual-trade>summary{padding:4px 8px;font-size:12px;color:var(--muted);cursor:pointer}
 .leader-manual-trade[open]>summary{color:var(--text)}
 .leader-tracking-workspace .leader-compare-strip{order:0}
+/* Follow safety: late-entry choice, leverage fix, jump-to-leader-fill */
+.leader-follow-dialog .leader-late-entry{border:1px solid color-mix(in srgb,var(--down,#f6465d) 45%,var(--line));border-radius:7px;padding:9px 10px;margin:8px 0;display:grid;gap:6px}
+.leader-follow-dialog .leader-late-entry[hidden]{display:none!important}
+.leader-follow-dialog .leader-late-entry legend{font-weight:700;color:var(--down,#f6465d);padding:0 4px}
+.leader-follow-dialog .leader-late-entry .hub-note{margin:0}
+.leader-follow-dialog .leader-late-choice{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.leader-follow-dialog .leader-late-choice input{margin-top:3px}
+.leader-follow-dialog .leader-leverage-fix{justify-self:start}
+.research-fill-jump{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}

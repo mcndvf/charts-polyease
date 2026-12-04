@@ -33,10 +33,30 @@ export function trackingRelation(leader,mine){
 }
 
 const positive=x=>Number.isFinite(x)&&x>0
-export const FOLLOW_DEFAULTS=Object.freeze({mode:'ratio',multiple:1,fixed:50,maxNotional:0,maxLeverage:0,deviation:1})
+// Safe-by-default follow settings: leverage capped at 5x and a protective stop.
+// stopLoss is an adverse price move in percent (0 = off), always bounded by leverage.
+export const FOLLOW_DEFAULTS=Object.freeze({mode:'ratio',multiple:1,fixed:50,maxNotional:0,maxLeverage:5,deviation:1,stopLoss:10})
+export const FOLLOW_SETTINGS_KEY='charts.leader.follow.settings.v2'
+const LEGACY_FOLLOW_SETTINGS_KEY='charts.leader.follow.settings.v1'
+// v1 stored the old "no leverage cap" default; it was never an explicit user choice.
+export function storedFollowSettings(storage){
+ try{const v2=storage.getItem(FOLLOW_SETTINGS_KEY);if(v2)return followSettings(JSON.parse(v2))}catch{}
+ try{const v1=JSON.parse(storage.getItem(LEGACY_FOLLOW_SETTINGS_KEY)??'null');if(v1&&typeof v1==='object')return followSettings({...v1,maxLeverage:v1.maxLeverage>0?v1.maxLeverage:FOLLOW_DEFAULTS.maxLeverage,stopLoss:FOLLOW_DEFAULTS.stopLoss})}catch{}
+ return FOLLOW_DEFAULTS
+}
+// The stop never sits beyond roughly half the liquidation distance of the chosen leverage.
+export function followStopPercent(cfg,leverage){
+ if(!(cfg.stopLoss>0))return null
+ const bound=Number.isFinite(leverage)&&leverage>0?50/leverage:cfg.stopLoss
+ return Math.max(.1,Math.min(cfg.stopLoss,bound))
+}
+export function followStopPrice(side,mark,percent){
+ if(!positive(mark)||!(percent>0))return null
+ return side==='long'?mark*(1-percent/100):mark*(1+percent/100)
+}
 export function followSettings(raw={}){
  const x={...FOLLOW_DEFAULTS,...raw}
- if(!['ratio','fixed'].includes(x.mode)||!positive(x.multiple)||!positive(x.fixed)||!Number.isFinite(x.maxNotional)||x.maxNotional<0||!Number.isFinite(x.maxLeverage)||x.maxLeverage<0||!Number.isFinite(x.deviation)||x.deviation<0||x.deviation>100)throw Error('invalid_follow_settings')
+ if(!['ratio','fixed'].includes(x.mode)||!positive(x.multiple)||!positive(x.fixed)||!Number.isFinite(x.maxNotional)||x.maxNotional<0||!Number.isFinite(x.maxLeverage)||x.maxLeverage<0||!Number.isFinite(x.deviation)||x.deviation<0||x.deviation>100||!Number.isFinite(x.stopLoss)||x.stopLoss<0||x.stopLoss>90)throw Error('invalid_follow_settings')
  return x
 }
 export function adverseDeviation(side,reference,mark){
@@ -60,7 +80,9 @@ export function followAccount(feed,address,coin,now=Date.now()){
  const value=positive(equity?.value)&&Number.isFinite(equity.at)&&now-equity.at<=300000&&equity.at<=now+60000?equity.value:null
  return {a,p,size:p?.size??0,equity:value,orders:a.orders.filter(o=>o.coin===coin&&!o.trigger)}
 }
-export function followPlan({leader,mine,settings,mark,kind='position',reference=null,order=null,fill=null}){
+// entry: 'market' (default) or 'leader' (GTC at the leader's entry). A late entry is
+// never silently converted into a resting order; the caller asks the user (plan.late).
+export function followPlan({leader,mine,settings,mark,kind='position',reference=null,order=null,fill=null,entry='market'}){
  const cfg=followSettings(settings)
  if(!positive(mark))throw Error('mark_unavailable')
  if(mine.orders.length)throw Error('follow_pending_orders')
@@ -94,12 +116,13 @@ export function followPlan({leader,mine,settings,mark,kind='position',reference=
  if(Math.abs(delta)<1e-10)return {action:'aligned',target:mine.size,delta:0}
  side=delta>0?'long':'short'
  let reducing=mine.size!==0&&Math.sign(delta)!==Math.sign(mine.size)&&Math.abs(delta)<=Math.abs(mine.size)+1e-10
- if(kind==='position'&&!reducing&&adverseDeviation(side,reference,mark)>cfg.deviation){mode='limit';price=reference}
+ const late=kind==='position'&&!reducing&&adverseDeviation(side,reference,mark)>cfg.deviation
+ if(kind==='position'&&!reducing&&entry==='leader'&&positive(reference)){mode='limit';price=reference}
  if(cfg.maxNotional>0&&Math.abs(delta)*(price??mark)>cfg.maxNotional){
   delta=Math.sign(delta)*cfg.maxNotional/(price??mark);target=mine.size+delta
   reducing=mine.size!==0&&Math.sign(delta)!==Math.sign(mine.size)&&Math.abs(delta)<=Math.abs(mine.size)+1e-10
  }
- return {action:reducing?'close':'open',side,delta,target,mode,price,reference,deviation:adverseDeviation(side,reference,mark),fraction:reducing?Math.min(1,Math.abs(delta/mine.size)):null}
+ return {action:reducing?'close':'open',side,delta,target,mode,price,reference,late,deviation:adverseDeviation(side,reference,mark),fraction:reducing?Math.min(1,Math.abs(delta/mine.size)):null}
 }
 
 export const TRACKING_TABS_KEY='charts.leader.tabs.v1'

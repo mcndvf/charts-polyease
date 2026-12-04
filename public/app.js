@@ -768,7 +768,8 @@ function leaderPositionText(p){
  const label=leaderChartLabel(...labels[p.state])
  if(!['long','short','mixed'].includes(p.state))return label
  const quantity=p.positions.reduce((n,x)=>n+Math.abs(x.size),0)
- return label+' '+positionAmount.format(quantity)+(p.ratio===null?'':' · '+positionAmount.format(p.ratio)+'%')
+ // Gross notional over equity, i.e. effective exposure; not a return.
+ return label+' '+positionAmount.format(quantity)+(p.ratio===null?'':' · '+leaderChartLabel('仓位占权益 ','Exposure ')+Math.round(p.ratio)+'%')
 }
 function trackLeaderClosures(){
  if(!leaderChart?.accounts.active||!completePositions(leaderChart.accounts.status())||leaderChart.accounts.accounts().some(a=>a.provisional))return
@@ -844,7 +845,15 @@ function openFollow(raw){
  if(!draft){notice(leaderChartLabel('领头订单或仓位状态已变化，请重新选择。','Leader state changed. Select again.'),true);return}
  const i=state.panes.findIndex(p=>p.coin===draft.coin)
  if(i>=0){selectPane(i);if(mobileWorkspace()&&focusedPane!==null&&focusedPane!==i){focusedPane=i;applyGrid()}}
- openLeaderFollow({draft,leaderFeed:leaderChart.accounts,ownFeed:accountFeed,mark:leaderQuote,positionProtection,lang:siteLocale,connect:connectLeaderFollow,notify:notice,prepare:prepareLeaderFollow,capacity:(address,coin)=>accountHub.capacity(address,coin,quickTrade?.context(coin)?.slippage??.01,'capacity'),readBook:coin=>api({type:'l2Book',coin})})
+ openLeaderFollow({draft,leaderFeed:leaderChart.accounts,ownFeed:accountFeed,mark:leaderQuote,positionProtection,lang:siteLocale,connect:connectLeaderFollow,notify:notice,prepare:prepareLeaderFollow,capacity:(address,coin)=>accountHub.capacity(address,coin,quickTrade?.context(coin)?.slippage??.01,'capacity'),readBook:coin=>api({type:'l2Book',coin}),adjustLeverage:(address,coin,notional,preset)=>accountHub.editLeverage(address,coin,quickTrade?.context(coin)?.slippage??.01,notional,preset),watchWallet:watchLeaderWallet,track:event=>recordGrowth(event,personalConnection?.identity)})
+}
+// Follow a research wallet's future openings instead of chasing a moved position.
+async function watchLeaderWallet(address){
+ const owner=personalConnection?.identity
+ if(!owner?.binding){try{sessionStorage.setItem('charts.wallet.follow.return',location.pathname+location.search)}catch{};location.href='/account/#wallet-follows';throw Error('sign_in_required')}
+ const current=await migrationAPI('wallet-follows',owner),linked=!!current?.telegram?.linked,existing=current?.wallets?.find(w=>w.address===address)
+ await migrationAPI('wallet-follows',owner,{address,follow:true,weekly:!!existing?.weekly,...(linked?{openings:true}:{})})
+ return {telegramLinked:linked}
 }
 async function prepareLeaderFollow(draft,plan,snapshot,collect=false,reviewHost=null){
  const owner=sessionAddress,address=snapshot.mine.a.address
@@ -893,7 +902,7 @@ async function prepareLeaderFollow(draft,plan,snapshot,collect=false,reviewHost=
   const opts={openingReview:true,collect,reviewHost,followGuard:guard,onNotice:(msg,error)=>{if(error&&reviewHost)reviewHost.onError(msg);else notice(msg,error)}}
   if(plan.action==='tpsl')return await accountHub.prepare('tpsl',snapshot.mine.p,{...opts,triggerDraft:plan.trigger})
   if(plan.action==='close')return await accountHub.prepare('close',{...snapshot.mine.p,orderMode:plan.mode,limitPrice:plan.price},{...opts,fraction:plan.fraction})
-  if(plan.action==='open')return await accountHub.prepare('open',{account:snapshot.mine.a,coin:draft.coin,side:plan.side,followSize:Math.abs(plan.delta),notional:Math.abs(plan.delta)*(plan.price??snapshot.quote),orderMode:plan.mode,limitPrice:plan.price,slippage:quickTrade?.context(draft.coin)?.slippage??.01,tp:null,sl:null,maxNotional:snapshot.cfg.maxNotional,maxLeverage:snapshot.cfg.maxLeverage},opts)
+  if(plan.action==='open')return await accountHub.prepare('open',{account:snapshot.mine.a,coin:draft.coin,side:plan.side,followSize:Math.abs(plan.delta),notional:Math.abs(plan.delta)*(plan.price??snapshot.quote),orderMode:plan.mode,limitPrice:plan.price,slippage:quickTrade?.context(draft.coin)?.slippage??.01,tp:null,sl:plan.mode==='market'&&Number.isFinite(plan.sl)?plan.sl:null,maxNotional:snapshot.cfg.maxNotional,maxLeverage:snapshot.cfg.maxLeverage},opts)
  }catch(e){if(reviewHost)reviewHost.onError(String(e.message));else notice(String(e.message),true)}
  return false
 }
@@ -943,12 +952,16 @@ function paintLeaderChart(m){
  let groups=groupWalletFills(rows,m.interval,pane.coin,fills,ch.getVisibleRange())
  if(positionResearch&&!m.researchFillAligned&&fills.length){
   const loaded=groupWalletFills(rows,m.interval,pane.coin,fills)
-  if(loaded.length){m.researchFillAligned=true;if(!groups.length){ch.scrollToDataIndex(loaded.at(-1).index);groups=groupWalletFills(rows,m.interval,pane.coin,fills,ch.getVisibleRange())}}
+  // Keep the chart on the latest bar (current price); the leader's last fill is one click away.
+  if(loaded.length){m.researchFillAligned=true;m.researchFillLast=loaded.at(-1).index}
  }
  let hint=m.researchFillHint
  if(!hint){hint=document.createElement('div');hint.className='research-fill-hint';m.researchFillHint=hint}if(!hint.isConnected)m.marketStats.after(hint)
  const fs=leaderChart.fills.status()
  setText(hint,'L · '+leaderChartLabel('成交','Fills')+' · '+(fills.length?String(fills.length)+(groups.length?' · '+groups.reduce((n,g)=>n+g.fills.length,0)+leaderChartLabel(' 笔可见',' visible'):leaderChartLabel(' · 当前范围无成交',' · none in viewport')):!fs.ready||fs.discoveryPending?leaderChartLabel('同步中','Syncing'):leaderChartLabel('已加载历史中暂无成交','No fills in loaded history'))+(fs.partial?leaderChartLabel(' · 历史受限',' · history limited'):''))
+ const jump=!groups.length&&Number.isInteger(m.researchFillLast)
+ if(jump)setText(hint,hint.textContent+' · '+leaderChartLabel('跳到领头最近成交 →','Jump to latest leader fill →'))
+ hint.classList.toggle('research-fill-jump',jump);hint.onclick=jump?()=>{ch.scrollToDataIndex(m.researchFillLast);paintLeaderChart(m)}:null
  hint.title=hint.textContent
  for(const g of groups){
   const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
@@ -5057,7 +5070,7 @@ function deepLinkBarUpdate(){
  const text=bar.querySelector('.deeplink-position')
  const snapshot=source.status(),research=bar.dataset.research==='true'
  if(research&&(!snapshot.accounts||snapshot.discoveryPending||snapshot.catalogError||snapshot.positionErrors||snapshot.positionReady<snapshot.accounts)){text.textContent=uiText('正在读取成交历史…');return}
- text.textContent=pos.length?pos.map(x=>(x.side==='long'?uiText('多'):uiText('空'))+' '+Math.abs(x.size)+' @ '+x.entryPx+' · uPnL '+x.unrealizedPnl).join(' | '):(source.active?uiText('该市场当前无持仓'):'')
+ text.textContent=pos.length?pos.map(x=>(x.side==='long'?uiText('多'):uiText('空'))+' '+positionAmount.format(Math.abs(x.size))+' @ '+positionAmount.format(x.entryPx)+' · uPnL '+(Number.isFinite(x.unrealizedPnl)?(x.unrealizedPnl<0?'-$':'+$')+Math.abs(x.unrealizedPnl).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—')).join(' | '):(source.active?uiText('该市场当前无持仓'):'')
 }
 async function deepLinkShow(view){
  const link=deepLinkState;if(!link)return
@@ -5280,7 +5293,7 @@ function mountQuickTrade(m,i){
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'capacity':false,
  capacity:(address,coin,slip,priority)=>accountHub.capacity(address,coin,slip,priority),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:(p,onNotice)=>accountHub.prepare('tpsl',p,{quick:true,onNotice}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)
-const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:1800,getCoin:()=>state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
+const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:1800,getCoin:()=>positionResearch?null:state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
 setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'))

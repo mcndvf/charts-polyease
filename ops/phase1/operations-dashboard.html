@@ -105,6 +105,12 @@
   <div class="metric"><span>未含 Builder 成交浏览器日占比</span><strong data-acq="builderLeakage.missingSharePct" data-percent="true">—</strong></div>
   <div class="metric"><span>授权成功 / 跳过 / 拒绝或回退 / 用户拒绝 / 查询不可用（浏览器日）</span><strong><span data-acq="builderLeakage.approvedBrowserDays">—</span> / <span data-acq="builderLeakage.skippedBrowserDays">—</span> / <span data-acq="builderLeakage.rejectedBrowserDays">—</span> / <span data-acq="builderLeakage.deniedBrowserDays">—</span> / <span data-acq="builderLeakage.unavailableBrowserDays">—</span></strong></div>
   <p class="footnote">同一浏览器日可同时包含带费与不带费成交。只统计即时成交回执，未成交挂单及以后成交不计入。不是实际订单笔数、已收手续费或美元损失；无样本不表示没有流失。</p>
+  <h3>跟单漏斗（浏览器日）</h3>
+  <div class="metric"><span>打开跟单 / 预览订单 / 确认提交</span><strong><span data-acq="followFunnel.openBrowserDays">—</span> / <span data-acq="followFunnel.previewBrowserDays">—</span> / <span data-acq="followFunnel.submitBrowserDays">—</span></strong></div>
+  <div class="metric"><span>打开 → 确认提交</span><strong data-acq="followFunnel.openToSubmitPct" data-percent="true">—</strong></div>
+  <div class="metric"><span>晚于领头时选择：只关注 / 市价跟进 / 挂领头价</span><strong><span data-acq="followFunnel.lateWatchChoice">—</span> / <span data-acq="followFunnel.lateMarketChoice">—</span> / <span data-acq="followFunnel.lateLeaderChoice">—</span></strong></div>
+  <div class="metric"><span>一键调低杠杆 / 开启新开仓关注</span><strong><span data-acq="followFunnel.leverageFix">—</span> / <span data-acq="followFunnel.watchBrowserDays">—</span></strong></div>
+  <p class="footnote">按浏览器日去重的阶段观察，不是订单笔数；"确认提交"表示用户在复核页确认，不等于交易所成交。成交以官方成交记录核验。</p>
   <h3>Google 搜索入口页面</h3><div class="table-wrap"><table><thead><tr><th>页面</th><th>曝光</th><th>点击</th><th>CTR</th><th>平均排名</th></tr></thead><tbody id="acquisition-pages"></tbody></table></div>
   <h3>Google 搜索关键词</h3><div class="table-wrap"><table><thead><tr><th>关键词</th><th>曝光</th><th>点击</th><th>CTR</th><th>平均排名</th></tr></thead><tbody id="acquisition-queries"></tbody></table></div>
   <p class="footnote">AI 来源按浏览器引荐域名或 UTM 分类，未带来源的访问仍记为直接/未知；自动爬虫请求不作为浏览器归因。来源为浏览器首次触达，Google 来源不等同于已核实的自然搜索。首访注册率仅使用同一首次访问队列的去重浏览器。注册、导流、登录与成交按各自发生时间统计；并非同一漏斗分母。真实成交沿用 PolyEase 已归因订单与官方确认成交，不含仅提交订单。已识别测试账户排除，未识别测试可能存在。</p>

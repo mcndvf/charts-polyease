@@ -48,7 +48,7 @@ test('tracking routes separate read-only feed while trade modules keep personal 
  assert.doesNotMatch(overlay,/accountHub\.(prepare|editLeverage)|exchangeSession|\.signer\(/)
 })
 
-import {followPlan,followSettings,adverseDeviation,classifyLeaderFill,followAccount} from '../public/leader-chart.mjs'
+import {followPlan,followSettings,adverseDeviation,classifyLeaderFill,followAccount,FOLLOW_DEFAULTS,storedFollowSettings,followStopPercent,followStopPrice} from '../public/leader-chart.mjs'
 import {planClose} from '../public/hl-exchange.mjs'
 const leader=(state='long',ratio=21)=>({state,ratio,equity:100000,equityAt:Date.now(),positions:[{entryPx:100,size:state==='short'?-210:210}]})
 const mine=(size=0,orders=[])=>({size,equity:2000,orders})
@@ -64,8 +64,13 @@ test('follow target is a signed position difference; aligned is a no-op',()=>{
 test('adverse versus favorable deviation differs for both directions',()=>{
  assert.equal(adverseDeviation('long',100,98)<0,true)
  assert.equal(adverseDeviation('short',100,102)<0,true)
- assert.equal(followPlan({leader:leader(),mine:mine(),mark:102}).mode,'limit')
+ // A late entry is flagged for an explicit choice, never silently turned into a resting order.
+ const late=followPlan({leader:leader(),mine:mine(),mark:102})
+ assert.equal(late.late,true);assert.equal(late.mode,'market');assert.equal(late.price,null)
+ const resting=followPlan({leader:leader(),mine:mine(),mark:102,entry:'leader'})
+ assert.equal(resting.mode,'limit');assert.equal(resting.price,100)
  assert.equal(followPlan({leader:leader('short'),mine:mine(),mark:102}).mode,'market')
+ assert.equal(followPlan({leader:leader('short'),mine:mine(),mark:102}).late,false)
 })
 test('pending orders and stale equity prevent duplicate or unknown ratio sizing',()=>{
  assert.throws(()=>followPlan({leader:leader(),mine:mine(0,[{}]),mark:100}),/follow_pending_orders/)
@@ -112,4 +117,19 @@ test('external phone wallet carries only the public tracking reference, not trad
  const links=mobileWalletLinks('https://chats.polyease.app/?token=secret',q.href)
  assert.equal(new URL(links[1].url).searchParams.get('cb_url'),q.href)
  assert.equal(new URL(mobileWalletLinks('https://chats.polyease.app/',q.href+'&token=secret')[1].url).searchParams.get('cb_url'),'https://chats.polyease.app/')
+})
+
+test('follow defaults cap leverage at 5x with a stop bounded by liquidation distance; legacy no-cap setting migrates',()=>{
+ assert.equal(FOLLOW_DEFAULTS.maxLeverage,5);assert.equal(FOLLOW_DEFAULTS.stopLoss,10)
+ assert.equal(followStopPercent(FOLLOW_DEFAULTS,5),10)
+ assert.ok(Math.abs(followStopPercent(FOLLOW_DEFAULTS,18)-50/18)<1e-9)
+ assert.equal(followStopPercent({...FOLLOW_DEFAULTS,stopLoss:0},5),null)
+ assert.equal(followStopPrice('long',100,10),90);assert.ok(Math.abs(followStopPrice('short',100,10)-110)<1e-9)
+ const mem=new Map(),storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)}
+ mem.set('charts.leader.follow.settings.v1',JSON.stringify({mode:'fixed',multiple:1,fixed:20,maxNotional:0,maxLeverage:0,deviation:1}))
+ const migrated=storedFollowSettings(storage)
+ assert.equal(migrated.maxLeverage,5);assert.equal(migrated.fixed,20);assert.equal(migrated.stopLoss,10)
+ mem.set('charts.leader.follow.settings.v2',JSON.stringify({...migrated,maxLeverage:3,stopLoss:0}))
+ assert.equal(storedFollowSettings(storage).maxLeverage,3);assert.equal(storedFollowSettings(storage).stopLoss,0)
+ assert.throws(()=>followSettings({stopLoss:95}))
 })

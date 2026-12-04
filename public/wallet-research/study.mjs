@@ -11,6 +11,8 @@ const tr=k=>{const v=studyWords[k];return v?(locale==='zh-Hans'?v[0]:locale==='z
 const $=id=>document.getElementById(id),finite=Number.isFinite
 const money=v=>finite(v)?(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{maximumFractionDigits:2,minimumFractionDigits:2}):'—'
 const pct=v=>finite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'—'
+// Rates, shares and drawdowns are magnitudes, not returns: no sign.
+const share=v=>finite(v)?v.toFixed(2)+'%':'—'
 const date=t=>finite(t)?new Date(t).toISOString().replace('T',' ').slice(0,16)+' UTC':'—'
 const duration=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
@@ -40,7 +42,7 @@ function renderStudy(){
  const grid=$('wr-study-metrics');if(!grid)return
  grid.replaceChildren()
  const m=r?.metrics
- for(const [k,v] of [['closedCount',m?.closed??'—'],['winRate',finite(m?.win_rate)?pct(m.win_rate*100):'—'],['exLargest',money(m?.ex_largest_win)],['concentration',finite(m?.largest_win_share)?pct(m.largest_win_share*100):'—'],['equityDD',finite(r?.equity_drawdown)?pct(r.equity_drawdown*100):'—'],['medianHold',duration(m?.median_hold_ms)]]){
+ for(const [k,v] of [['closedCount',m?.closed??'—'],['winRate',finite(m?.win_rate)?share(m.win_rate*100):'—'],['exLargest',money(m?.ex_largest_win)],['concentration',finite(m?.largest_win_share)?share(m.largest_win_share*100):'—'],['equityDD',finite(r?.equity_drawdown)?share(r.equity_drawdown*100):'—'],['medianHold',duration(m?.median_hold_ms)]]){
   const cell=node('div',undefined,'wr-study-metric');cell.append(node('small',tr(k)),node('strong',String(v)));grid.append(cell)
  }
  $('wr-study-coverage').textContent=(r?(r.complete?tr('completeSample'):tr('partialSample'))+' · '+date(r.start_ms)+' → '+date(r.end_ms)+' · '+tr('sampleFills')+' '+r.fill_count+' · '+tr('sampleOrders')+' '+r.order_count+' · '+tr('oldestFill')+' '+date(r.oldest_fill_ms)+(r.excluded_markets?.length?' · '+tr('excludedMarkets')+' '+r.excluded_markets.join(', '):'')+'. ':tr('unavailable')+'. ')+tr('studyScope')

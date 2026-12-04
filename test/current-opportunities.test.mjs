@@ -24,5 +24,7 @@ test('unknown or stale protection is not represented as absence, nor required by
 })
 test('fixed amount follow uses current position, not historical returns or portfolio performance',()=>{
  const p=followPlan({leader:{state:'short',positions:[{entryPx:100}],ratio:null,equityAt:null},mine:{size:0,equity:null,orders:[]},settings:{mode:'fixed',fixed:50},mark:90})
- assert.equal(p.action,'open');assert.equal(p.mode,'limit');assert.equal(p.price,100)
+ assert.equal(p.action,'open');assert.equal(p.late,true);assert.equal(p.mode,'market')
+ const resting=followPlan({leader:{state:'short',positions:[{entryPx:100}],ratio:null,equityAt:null},mine:{size:0,equity:null,orders:[]},settings:{mode:'fixed',fixed:50},mark:90,entry:'leader'})
+ assert.equal(resting.mode,'limit');assert.equal(resting.price,100)
 })

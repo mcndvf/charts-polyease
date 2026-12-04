@@ -24,3 +24,14 @@ test('zero observed filled browser days means unknown leakage rate',()=>{
  const r=growthExtras({visitors:new Set(),cohort:new Set(),first:new Map(),eligible:new Map(),attrs:new Map(),growth:[],inWindow:()=>true,testBrowsers:new Set(),excluded:new Set()})
  assert.equal(r.builderLeakage.missingSharePct,null)
 })
+test('follow funnel counts browser-days per stage and excludes tests',()=>{
+ const now=Date.UTC(2026,11,4)
+ const growth=[
+  {visitor:'a',event:'follow_open',first_at:now,account_id:1},{visitor:'a',event:'follow_choice_watch',first_at:now,account_id:1},{visitor:'a',event:'follow_watch',first_at:now,account_id:1},
+  {visitor:'b',event:'follow_open',first_at:now,account_id:2},{visitor:'b',event:'follow_preview',first_at:now,account_id:2},{visitor:'b',event:'follow_submit',first_at:now,account_id:2},
+  {visitor:'test',event:'follow_submit',first_at:now,account_id:3},
+ ]
+ const r=growthExtras({visitors:new Set(),cohort:new Set(),first:new Map(),eligible:new Map(),attrs:new Map(),growth,inWindow:t=>t>=now&&t<now+86400000,testBrowsers:new Set(['test']),excluded:new Set([3])})
+ assert.equal(r.followFunnel.openBrowserDays,2);assert.equal(r.followFunnel.submitBrowserDays,1);assert.equal(r.followFunnel.openToSubmitPct,50)
+ assert.equal(r.followFunnel.lateWatchChoice,1);assert.equal(r.followFunnel.watchBrowserDays,1)
+})

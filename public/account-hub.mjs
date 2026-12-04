@@ -466,7 +466,7 @@ export function mountAccountHub(deps){
  }
  // Shared leverage editor for the chart and advanced ticket. Always bind
  // the confirmed write to the selected wallet, account and full market ID.
- async function editLeverage(account,coin,slippage,notional){
+ async function editLeverage(account,coin,slippage,notional,preset=null){
   if(executing||previewState()||deps.tradeAllowed?.()===false)return
   executing=true;capacityReads.clear();deps.quickUpdate?.()
   let attempted=false,signer,d
@@ -483,7 +483,7 @@ export function mountAccountHub(deps){
     h('div',{class:'hub-leverage-mode-grid'},h('label',{},cross,h('span',{},h('strong',{},t('全仓')),h('small',{},t('共享可用保证金')))),
      h('label',{},isolated,h('span',{},h('strong',{},t('逐仓')),h('small',{},t('保证金独立分配'))))))
    const modeValue=()=>cross.checked?'cross':'isolated'
-   const slider=h('input',{type:'range',min:1,max:asset.maxLeverage,step:1,value:Math.min(cap.leverage,asset.maxLeverage),'aria-label':t('杠杆')})
+   const slider=h('input',{type:'range',min:1,max:asset.maxLeverage,step:1,value:Math.min(Number.isSafeInteger(preset)&&preset>=1?preset:cap.leverage,asset.maxLeverage),'aria-label':t('杠杆')})
    const number=h('input',{type:'number',min:1,max:asset.maxLeverage,step:1,value:slider.value,'aria-label':t('杠杆倍数')})
    const status=h('p',{role:'status',class:'hub-note hub-leverage-status'}),estimate=h('strong',{class:'hub-leverage-estimate-value','aria-live':'polite'})
    const go=h('button',{type:'button',class:'hub-leverage-submit'},t('确认修改')),cancel=h('button',{type:'button'},t('取消'))

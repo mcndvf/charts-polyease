@@ -261,3 +261,6 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wr-facts div{border:1px solid var(--line,#2a2f3a);border-radius:8px;padding:8px 10px}
 .wr-facts dt{font-size:12px;opacity:.7}
 .wr-facts dd{margin:4px 0 0;font-weight:600}
+/* Detail tables need their P&L, leverage and chart columns visible without horizontal
+   scrolling: stack the cycle history and current positions at full width. */
+.wallet-research .wr-detail-grid{grid-template-columns:minmax(0,1fr)}

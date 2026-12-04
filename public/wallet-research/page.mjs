@@ -1,5 +1,5 @@
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=2'
+import {studyWords,researchEvidence} from './study.mjs?v=3'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -44,6 +44,7 @@ const search=$('wr-search')
 if(search){search.placeholder=t('search');search.setAttribute('aria-label',t('search'))}
 const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')
 let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedDirection='desc',delayResults={},selectedCurve='pnl'
+let copySelect=null
 const rankKey='charts.wallet.rank.filters.v1',zh=locale.startsWith('zh'),say=(a,b)=>zh?a:b
 let remembered={};try{remembered=JSON.parse(sessionStorage.getItem(rankKey)??'{}')??{}}catch{}
 if(['day','week','month','allTime'].includes(remembered.period))selectedPeriod=remembered.period
@@ -76,6 +77,7 @@ if(rows){
  selectFilter('hold',say('中位持仓时长','Median holding time'),[['',any],['30',say('≥ 30分钟','≥ 30 min')],['60','≥ 1h'],['240','≥ 4h'],['1440','≥ 1d']]),
  selectFilter('quality',say('盈利样本质量','Profit sample quality'),[['',any],['1',say('≥10周期且去除最大盈利仍为正','≥10 cycles; positive ex-largest win')]]),
  selectFilter('copy',say('延迟模拟收益','Delayed simulation return'),[['',any],['30',say('30秒模拟为正','30s positive')],['both',say('30秒及5分钟均为正','30s and 5m positive')]])]
+ copySelect=controls[4]
  const clear=node('button',say('清除筛选','Clear filters'));clear.type='button';clear.onclick=()=>{for(const k of Object.keys(criteria))criteria[k]='';controls.forEach(c=>c.value='');if(search)search.value='';persistRanking();renderRanking()};group.append(clear)
  const top=$('wr-top')
  historyBar=bar;historyTable=rows.closest('section')
@@ -111,7 +113,7 @@ const finite=v=>typeof v==='number'&&Number.isFinite(v)
 const money=v=>!finite(v)?'—':(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 const percent=(v,scale=100,digits=2)=>!finite(v)?'—':(v>=0?'+':'')+(v*scale).toFixed(digits)+'%'
 function setNumber(el,v,text){el.textContent=text;el.dataset.direction=finite(v)?v>0?'up':v<0?'down':'':''}
-function filter(){if(!rows)return;const map=new Map((board?.wallets??[]).map(r=>[r.address,r]));let n=0;for(const row of rows.children){row.hidden=map.has(row.dataset.wallet)?!eligible(map.get(row.dataset.wallet)):!(row.dataset.wallet.includes((search?.value??'').trim().toLowerCase()));if(!row.hidden)n++}$('wr-count').textContent=n;$('wr-empty').hidden=n!==0}
+function filter(){if(!rows)return;const map=new Map((board?.wallets??[]).map(r=>[r.address,r]));let n=0;for(const row of rows.children){row.hidden=map.has(row.dataset.wallet)?!eligible(map.get(row.dataset.wallet)):!(row.dataset.wallet.includes((search?.value??'').trim().toLowerCase()));if(!row.hidden){n++;const rank=row.querySelector('[data-wr-rank]');if(rank)rank.textContent=n}}$('wr-count').textContent=n;$('wr-empty').hidden=n!==0}
 search?.addEventListener('input',()=>{persistRanking();if(board)renderRanking();else filter()})
 function validate(data){
  if(data?.schema!=='charts.public-wallet-research.v1'||!Array.isArray(data.wallets)||!Number.isFinite(Date.parse(data.captured_at)))throw Error('invalid snapshot')
@@ -228,8 +230,21 @@ function renderCurrent(){
  }
  if(!entries.length)list.append(node('p',say('没有匹配的仓位，清除筛选可查看全部钱包。','No matching positions. Clear filters to view all wallets.'),'muted'))
 }
+// Until enough delayed-simulation days exist for the selected window, the filter would
+// only ever return an empty list; show its accumulation progress instead.
+function updateCopyAvailability(){
+ if(!copySelect)return
+ const {windows}=researchEvidence(),k=selectedPeriod==='day'?'1':selectedPeriod==='week'?'7':'30'
+ const ws=Object.values(windows??{}).map(w=>w?.[k]).filter(Boolean),ready=ws.filter(w=>w.status==='available').length
+ const sample=ws.reduce((best,w)=>!best||(w.valid_days??0)>(best.valid_days??0)?w:best,null),off=ws.length>0&&ready===0
+ copySelect.disabled=off;if(off&&criteria.copy){criteria.copy='';copySelect.value='';persistRanking()}
+ const progress=(sample?.valid_days??0)+'/'+(sample?.required_days??Number(k))
+ const label=copySelect.parentElement?.firstChild;if(label?.nodeType===3)label.textContent=off?say('延迟模拟收益（数据积累中 '+progress+' 天）','Delayed simulation (accumulating '+progress+' days)'):say('延迟模拟收益','Delayed simulation return')
+ copySelect.title=off?say('所选周期的延迟模拟数据尚未满期，满期后开放筛选。可切换到 1天 查看已有结果。','Not enough days for this window yet; switch to 1D to see available results.'):''
+}
 function renderRanking(){
  if(!board||!rows)return
+ updateCopyAvailability()
  const byAddress=new Map([...rows.children].map(r=>[r.dataset.wallet,r])),ranked=rankWallets(board.wallets,profiles,selectedPeriod,selectedMetric,selectedDirection,delayResults)
  for(const [i,r] of ranked.entries()){
   const row=byAddress.get(r.address);if(!row)continue
