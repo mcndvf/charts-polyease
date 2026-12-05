@@ -24,7 +24,9 @@ export function parseMitDataset(text,{allowSameSymbolContexts=false,allowObserve
  const reference=scalar||isFinancial(symbol)&&!isScalarFinancial(symbol)&&source===REFERENCE_PINE_SOURCE&&['1D','1W','1M'].includes(timeframe);
  if(isFinancial(symbol)&&!reference)throw Error('Invalid financial Pine source or period');
  const frames=reference?{...standardFrames,'1W':10080,'1M':44640}:standardFrames;
- if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe)||!Array.isArray(rows)||!rows.length||rows.length>maxRows)throw Error('Invalid timeframe or row count')
+ if(typeof timeframe!=='string'||!Object.hasOwn(frames,timeframe))throw Error('Unsupported Pine dataset timeframe')
+ if(!Array.isArray(rows)||!rows.length)throw Error('Pine dataset has no candle rows')
+ if(rows.length>maxRows)throw Error('Pine dataset row count exceeds limit')
  if(tickSize!==undefined&&(!Number.isFinite(tickSize)||tickSize<1e-8||tickSize>1e6))throw Error('Invalid tickSize')
  const interval=frames[timeframe]*60000
  const period=reference?referencePeriodFromInterval(interval):null;

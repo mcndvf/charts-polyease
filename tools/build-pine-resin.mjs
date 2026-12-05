@@ -646,7 +646,7 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
   };
   script=expand((${expandDynamicInheritance.toString()})(script,()=>{},(${normalizeFiniteSelector.toString()}),(${expandNamedFiniteSelectors.toString()}),(${normalizeRequestArguments.toString()}),[options?.syminfo?.prefix?options.syminfo.prefix+":"+options.syminfo.ticker:options?.syminfo?.ticker,options?.chartTf]));
 `;
- // Pine's math.min/max variadic arguments have the documented number0,
+ // Pine's math.min/max/avg variadic arguments have the documented number0,
  // number1... names. Bind only a contiguous, in-order suffix. Preserve
  // evaluation order and leave all invalid/ambiguous calls for strict validation.
  const namedExtrema=`  const peExtrema=(root:any)=>{
@@ -662,7 +662,7 @@ const finiteDynamic={name:'resin-finite-dynamic-security',setup(b){b.onLoad({fil
    visits=0;
    walk(root,n=>{
     const c=n.callee;
-    if(n.kind!=="CallExpr"||c?.kind!=="DotAccess"||c.obj?.kind!=="Identifier"||c.obj.name!=="math"||!["max","min"].includes(c.attr)||!n.kwargs.length)return;
+    if(n.kind!=="CallExpr"||c?.kind!=="DotAccess"||c.obj?.kind!=="Identifier"||c.obj.name!=="math"||!["max","min","avg"].includes(c.attr)||!n.kwargs.length)return;
     if(n.kwargs.every((k:any,i:number)=>k.name==="number"+(n.args.length+i))){
      n.args=[...n.args,...n.kwargs.map((k:any)=>k.value)];n.kwargs=[];
     }

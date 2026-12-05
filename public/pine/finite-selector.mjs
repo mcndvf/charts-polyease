@@ -179,6 +179,22 @@ export function foldStaticMinuteSelectors(ast,chartFrame){
    const a=value(n.left,env,clock,depth+1),b=value(n.right,env,clock,depth+1)
    if(positive(a)&&positive(b)&&positive(a*b))return a*b
   }
+  // Exact whole-minute conversions only; do not guess the rounding rules
+  // for seconds, days, weeks, or nonconstant series.
+  if(call(n)&&member(n.callee)==='timeframe.from_seconds'&&args(n).length===1&&(!resin||!n.kwargs.length)){
+   const seconds=(x,d=0)=>{
+    if(!x||d>8)return
+    if(call(x)&&member(x.callee)==='timeframe.in_seconds'&&!args(x).length&&(!resin||!x.kwargs.length)&&clock&&positive(minute))return minute*60
+    if(kind(x)===(resin?'BinOp':'BinaryExpression')&&(resin?x.op:x.operator)==='*'){
+     const a=seconds(x.left,d+1),b=seconds(x.right,d+1)
+     if(Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>0&&a*b<86400)return a*b
+    }
+    if(literal(x)&&Number.isSafeInteger(x.value)&&x.value>0&&x.value<86400)return x.value
+    if(id(x)&&positive(env.get(x.name)))return env.get(x.name)
+   }
+   const v=seconds(args(n)[0])
+   if(Number.isSafeInteger(v)&&v>=60&&v<86400&&v%60===0)return String(v/60)
+  }
   if(call(n)&&member(n.callee)==='str.tostring'&&args(n).length===1&&(!resin||!n.kwargs.length)){
    const v=value(args(n)[0],env,clock,depth+1)
    if(positive(v))return String(v)

@@ -4,7 +4,7 @@ import {strictSubset} from './mit-syntax.mjs'
 import {splitPineImports} from './libraries.mjs'
 import {market,intervals} from '../market.mjs'
 const frames={'1':'1m','5':'5m','15':'15m','60':'1h','240':'4h','D':'1d','1D':'1d','W':'1w','1W':'1w'}
-const derivedFrames={'3':'1m','10':'5m','30':'15m','120':'1h','480':'4h','720':'4h','1440':'4h'}
+const derivedFrames={'2':'1m','3':'1m','10':'5m','30':'15m','120':'1h','480':'4h','720':'4h','1440':'4h'}
 const member=n=>n?.type==='MemberExpression'&&!n.computed?n.object?.name+'.'+n.property?.name:null
 // Static dependency discovery does not execute source. Dynamic selectors can
 // choose only from their statically known literal leaves or input defaults.
@@ -32,16 +32,16 @@ export function candidateContextSpecs(source,baseCoin,baseInterval,{historicalLo
  // one. Restrict lower-period discovery to the request's actual second
  // argument (literal or named input default), not arbitrary numeric strings.
  const lower=new Set(),namedFrames=new Map()
- for(const m of code.matchAll(/^\s*(?:string\s+)?([A-Za-z_]\w*)\s*=\s*input\s*\.\s*timeframe\s*\(\s*(?:defval\s*=\s*)?["'](1|3|5|10|15|30|60|120|240|480|720|1440|D|1D|W|1W)["']/gm)){
+ for(const m of code.matchAll(/^\s*(?:string\s+)?([A-Za-z_]\w*)\s*=\s*input\s*\.\s*timeframe\s*\(\s*(?:defval\s*=\s*)?["'](1|2|3|5|10|15|30|60|120|240|480|720|1440|D|1D|W|1W)["']/gm)){
   if(namedFrames.has(m[1]))namedFrames.set(m[1],null);else namedFrames.set(m[1],m[2])
  }
- const arg=/request\s*\.\s*security(?:_lower_tf)?\s*\(\s*(?:symbol\s*=\s*)?(?:syminfo\s*\.\s*tickerid|ticker\s*\.\s*(?:heikinashi|standard)\s*\(\s*syminfo\s*\.\s*tickerid\s*\)|["']{2})\s*,\s*(?:timeframe\s*=\s*)?(?:["'](1|3|5|10|15|30|60|120|240|480|720|1440|D|1D|W|1W)["']|([A-Za-z_]\w*))\s*,/g
+ const arg=/request\s*\.\s*security(?:_lower_tf)?\s*\(\s*(?:symbol\s*=\s*)?(?:syminfo\s*\.\s*tickerid|ticker\s*\.\s*(?:heikinashi|standard)\s*\(\s*syminfo\s*\.\s*tickerid\s*\)|["']{2})\s*,\s*(?:timeframe\s*=\s*)?(?:["'](1|2|3|5|10|15|30|60|120|240|480|720|1440|D|1D|W|1W)["']|([A-Za-z_]\w*))\s*,/g
  for(const m of code.matchAll(arg)){
   const tf=m[1]??namedFrames.get(m[2]);if(tf)lower.add(tf)
  }
  // Named standard-ticker bindings may hide a lower-period dependency.
  const standardNames=new Set([...code.matchAll(/^\s*([A-Za-z_]\w*)\s*=\s*ticker\s*\.\s*standard\s*\(\s*syminfo\s*\.\s*tickerid\s*\)/gm)].map(m=>m[1]))
- for(const m of code.matchAll(/request\s*\.\s*security\s*\(\s*([A-Za-z_]\w*)\s*,\s*(?:["'](1|3|5|10|15|30|60|120|240|480|720|1440|D|1D|W|1W)["']|([A-Za-z_]\w*))\s*,/g)){
+ for(const m of code.matchAll(/request\s*\.\s*security\s*\(\s*([A-Za-z_]\w*)\s*,\s*(?:["'](1|2|3|5|10|15|30|60|120|240|480|720|1440|D|1D|W|1W)["']|([A-Za-z_]\w*))\s*,/g)){
   if(standardNames.has(m[1])){const tf=m[2]??namedFrames.get(m[3]);if(tf)lower.add(tf)}
  }
  // Candidate-only discovery of direct helper call-site timeframes.

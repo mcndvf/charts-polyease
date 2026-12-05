@@ -7,7 +7,7 @@ const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('S
 export async function runMitIndicator({source,dataset,mode,workspaceHistory=false},parsed=()=>{}){
  if(mode!==undefined&&!['indicator','alert-replay','strategy','advanced-strategy'].includes(mode))return {parse:'not run',execution:'unavailable',error:'Unsupported Pine execution mode.'}
  let input
- try{input=parseMitDataset(dataset,{workspaceHistory:workspaceHistory===true})}catch(e){return {parse:'not run',execution:'not run',error:String(e.message).slice(0,500)}}
+ try{input=parseMitDataset(dataset,{workspaceHistory:workspaceHistory===true})}catch(e){return {parse:'not run',execution:'not run',stage:'data',error:String(e.message).slice(0,500)}}
  try{
   if((input.reference||input.contexts.some(c=>c.reference)||input.economicContexts.length)&&mode!=='indicator'&&mode!==undefined)throw Error('Financial history supports standard indicators only');
   const opts={interval:input.interval,tickSize:input.identity.tickSize,alertReplay:mode==='alert-replay',advanced:mode==='advanced-strategy',contexts:input.contexts,economicContexts:input.economicContexts,symbol:input.identity.symbol,libraries:input.libraries,workspaceHistory:workspaceHistory===true}

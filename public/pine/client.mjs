@@ -41,7 +41,7 @@ export async function runInWorker(input, createWorker = () => new Worker(['resin
       channel.port1.onmessage = ({ data }) => {
         if (data.type === 'loaded') stage = 'run'
         if (data.type === 'parsed') parse = 'passed'
-        if (data.type === 'result') finish({ ...data.result, stage: 'run' })
+        if (data.type === 'result') finish({ ...data.result, stage: data.result?.stage==='data'?'data':'run' })
       }
       timer = setTimeout(() => finish({
         parse, stage, execution: 'timed out', error: 'The Worker was terminated at the five-second deadline.',

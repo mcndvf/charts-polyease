@@ -718,3 +718,58 @@ test('manual dependency planner retry uses actual higher candles with complex va
  assert.equal(halted.execution,'not run')
  assert.match(halted.error,/^PineScript runtime error: wrong timeframe/)
 })
+
+test('historical minute conversion resolves exact target feeds and leaves dynamic or mutable selectors unsupported',async()=>{
+ const base=rows(60,1),higher=rows(12,5).map((b,i)=>({...b,open:200+i,high:203+i,low:199+i,close:202+i}))
+ const d=dataset({rows:base,contexts:[{datasetId:'exact-minute',source:'fixture',symbol:'BTC',timeframe:'5',rows:higher}]})
+ const history=(source,ds=d)=>runResinHistory({source,dataset:JSON.stringify(ds),mode:'resin-history',historicalLookahead:true})
+ for(const v of [5,6])for(const expr of ['timeframe.from_seconds(300)','timeframe.from_seconds(timeframe.in_seconds()*5)']){
+  const source=script(v,'tf='+expr+'\nplot(request.security(syminfo.tickerid,tf,close))')
+  assert.deepEqual(pineContextSpecs(source,new Set(['BTC']),'BTC',minute,{resin:true,historicalLookahead:true}).map(x=>x.period),['5m'])
+  const result=await history(source)
+  assert.equal(result.execution,'passed',result.error)
+  assert.deepEqual(result.plots[0].points.map(p=>p.value),base.map((_,i)=>higher[Math.floor((i+1)/5)-1]?.close??null))
+  assert.equal((await history(source,{...d,contexts:[]})).execution,'not run')
+ }
+ for(const body of ['tf=timeframe.from_seconds(301)\nplot(request.security(syminfo.tickerid,tf,close))','tf=timeframe.from_seconds(300)\ntf:="15"\nplot(request.security(syminfo.tickerid,tf,close))','tf=timeframe.from_seconds(int(close)*60)\nplot(request.security(syminfo.tickerid,tf,close))']){
+  assert.equal((await history(script(6,body))).execution,'not run',body)
+ }
+})
+
+test('2-minute historical request aggregates complete raw candle pairs without future data',async()=>{
+ const base=rows(61,1),source=script(5,'plot(request.security(syminfo.tickerid,"2",close))\nplot(request.security(syminfo.tickerid,"2",volume))')
+ const history=d=>runResinHistory({source,dataset:JSON.stringify(d),mode:'resin-history',historicalLookahead:true})
+ const d=dataset({rows:base}),r=await history(d)
+ assert.equal(r.execution,'passed',r.error)
+ assert.deepEqual(r.plots[0].points.map(p=>p.value),base.map((_,i)=>base[Math.floor((i+1)/2)*2-1]?.close??null))
+ assert.deepEqual(r.plots[1].points.map(p=>p.value),base.map((_,i)=>{const end=Math.floor((i+1)/2)*2;return end?base[end-2].volume+base[end-1].volume:null}))
+ assert.deepEqual(pineContextSpecs(source,new Set(['BTC']),'BTC',minute,{resin:true,historicalLookahead:true}),[])
+ assert.equal((await run(source,d)).execution,'not run')
+ assert.equal((await history({...d,source:'workspace displayed OHLCV'})).execution,'not run')
+})
+
+test('bounded historical helpers preserve direct target clock results and never enable live lookahead',async()=>{
+ const higher=rows(12,5).map((b,i)=>({...b,open:200+i,high:203+i,low:199+i,close:202+i}))
+ const d=dataset({contexts:[{datasetId:'htf',source:'fixture',symbol:'BTC',timeframe:'5',rows:higher}]})
+ const history=(s,ds=d)=>runResinHistory({source:s,dataset:JSON.stringify(ds),mode:'resin-history',historicalLookahead:true})
+ for(const v of [5,6])for(const expr of ['ta.ema(close,2)','ta.rsi(close,2)','open+close','[open,close]']){
+  const request='request.security(syminfo.tickerid,"5",'+expr+',lookahead=barmerge.lookahead_on)'
+  const tuple=expr.startsWith('['),helper=script(v,'get()=>'+request+'\n'+(tuple?'[o,c]=get()\nplot(o+c)':'plot(get())'))
+  const direct=script(v,tuple?'[o,c]='+request+'\nplot(o+c)':'plot('+request+')')
+  const [a,b]=await Promise.all([history(helper),history(direct)])
+  assert.equal(a.execution,'passed',a.error);assert.equal(b.execution,'passed',b.error)
+  assert.deepEqual(a.plots[0].points.map(p=>p.value),b.plots[0].points.map(p=>p.value),expr)
+  assert.equal(a.historicalLookahead,true)
+  assert.equal((await run(helper,d)).execution,'not run')
+  assert.equal((await history(helper,{...d,contexts:[]})).execution,'not run')
+ }
+})
+
+test('math.avg named arguments match positional results and preserve strict rejection',async()=>{
+ for(const v of [5,6]){
+  const a=await run(script(v,'plot(math.avg(number0=close,number1=open))'))
+  assert.equal(a.execution,'passed',a.error)
+  assert.deepEqual(a.plots[0].points.map(p=>p.value),rows(60,1).map(b=>(b.open+b.close)/2))
+  assert.equal((await run(script(v,'plot(math.avg(number1=close,number2=open))'))).execution,'not run')
+ }
+})

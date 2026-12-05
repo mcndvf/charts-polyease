@@ -223,3 +223,13 @@ test('script-requested runtime halts cannot be reclassified by arbitrary user me
  assert.equal(failureDiagnostic(tuple,{stage:'run'}).reason,'syntax_tuple_arity')
  assert.equal(usageError(tuple,undefined,'run'),'syntax')
 })
+
+test('Pine worker dataset reasons remain distinct and generic keyword error is not a financial dependency diagnostic',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ for(const [error,reason] of [['Unsupported Pine dataset timeframe','dataset_worker_timeframe'],['Pine dataset has no candle rows','dataset_rows_missing'],['Pine dataset row count exceeds limit','dataset_row_count']]){
+  const d=failureDiagnostic(error,{stage:'data'})
+  assert.deepEqual(d,{reason,stage:'data',surface:'workspace'})
+  assert.ok(validFailureDiagnostic(d))
+ }
+ assert.equal(failureDiagnostic("keyword arguments ('condition=...') are only supported in 'request.financial(...)' calls",{stage:'run'}).reason,'resin_keyword_arguments')
+})

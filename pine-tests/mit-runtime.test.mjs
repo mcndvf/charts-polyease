@@ -607,3 +607,17 @@ test('context requests recompute named immutable source definitions in the reque
  near(out.plots[0].points.map(p=>p.value),[4,5])
  assert.throws(()=>evaluateMitIndicator(source.replace('change=ta.change(s)','var float change=0\nchange+=close'),long,{interval:60000,now:20*60000}))
 })
+
+test('standard dataset rejects unsupported timeframes, empty rows and excessive rows separately at data stage',async()=>{
+ const d=JSON.parse(await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'))
+ for(const [changes,error] of [
+  [{timeframe:'1W'},'Unsupported Pine dataset timeframe'],
+  [{rows:[]},'Pine dataset has no candle rows'],
+  [{rows:Array(2001).fill(d.rows[0])},'Pine dataset row count exceeds limit']
+ ]){
+  const result=await runMitIndicator({source:fixtureScript,dataset:JSON.stringify({...d,...changes}),mode:'indicator'})
+  assert.equal(result.execution,'not run')
+  assert.equal(result.stage,'data')
+  assert.equal(result.error,error)
+ }
+})
