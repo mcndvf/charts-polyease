@@ -207,3 +207,19 @@ test('assignment diagnostics distinguish declaration, reassignment and compound 
   assert.match(pineErrorHelp(message),/array\.set\(\)/)
  }
 })
+
+test('script-requested runtime halts cannot be reclassified by arbitrary user message contents',async()=>{
+ const {failureDiagnostic,validFailureDiagnostic}=await import('../public/pine/failure-diagnostics.mjs')
+ const {pineErrorHelp}=await import('../public/pine/ux.mjs')
+ for(const message of ['wrong timeframe','unsupported syntax','missing library source','dataset size limit','timeout','unexpected token ASSIGN']){
+  const raw='PineScript runtime error: '+message
+  const d=failureDiagnostic(raw,{stage:'run'})
+  assert.deepEqual(d,{reason:'runtime_script_error',stage:'run',surface:'workspace'})
+  assert.ok(validFailureDiagnostic(d))
+  assert.equal(usageError(raw,undefined,'run'),'runtime')
+  assert.match(pineErrorHelp(raw),/runtime\.error\(\)/)
+ }
+ const tuple='tuple destructure arity mismatch: 2 targets, function returns 3 (L4:1)'
+ assert.equal(failureDiagnostic(tuple,{stage:'run'}).reason,'syntax_tuple_arity')
+ assert.equal(usageError(tuple,undefined,'run'),'syntax')
+})

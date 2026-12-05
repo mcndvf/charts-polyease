@@ -88,6 +88,8 @@ export function pineSourceProblem(source,mode){
 // message never does. Order matters: specific causes before the broad ones.
 export function pineErrorKind(error,execution,stage){
  const raw=String(error?.message??error??'')
+ if(/^PineScript runtime error:/i.test(raw)&&!['timed out','unavailable'].includes(execution))return 'runtime'
+ if(/^tuple destructure arity mismatch: \d+ targets, function returns \d+/i.test(raw))return 'syntax'
  stage=error?.pineStage??stage
  if(stage==='data'&&['dataset_timeframe_unsupported','dataset_setting_invalid'].includes(error?.pineReason))return 'data'
  if(stage==='data'&&/^(?:(?:Financial data|Financial catalog|Economic timeline) )?HTTP [45][0-9]{2}$|^rate_limited$|^market_endpoint_unavailable$|^invalid_info_response$|^Failed to fetch$|^Load failed$|^NetworkError when attempting to fetch resource\.?$|^Network request failed$|^Pine history session changed$|^Invalid Pine workspace parameters$|^Unsupported Pine workspace timeframe$/i.test(raw))return 'data'
@@ -116,6 +118,9 @@ export function pineLibraryHelp(ids){
 }
 export function pineErrorHelp(error,execution,stage){
  const raw=String(error??''),kind=pineErrorKind(raw,execution,stage)
+ if(/^PineScript runtime error:/i.test(raw))return t('脚本主动调用 runtime.error() 停止计算。请根据下方原始提示检查周期、市场、输入参数或脚本限制；系统不会绕过脚本的停止条件。','程式主動呼叫 runtime.error() 停止計算。請根據下方原始提示檢查週期、市場、輸入參數或程式限制；系統不會繞過程式的停止條件。','The script stopped itself with runtime.error(). Check the original message for its timeframe, market, inputs or script restrictions. The stop condition is not bypassed.')
+ if(/^tuple destructure arity mismatch:/i.test(raw))return t('元组接收的变量数量与函数返回值数量不一致。请按函数签名调整左侧变量数量，不需要的返回值可用 _ 接收。','元組接收的變數數量與函式回傳值數量不一致。請按函式簽名調整左側變數數量，不需要的回傳值可用 _ 接收。','The number of tuple targets does not match the function return values. Match the function signature; use _ for unused values.')
+
  if(/lookahead_on requires an explicit prior HTF OHLCV field/.test(raw))return t('此运行方式需要已确认的高周期历史字段（例如 close[1]）；实时观测暂不支持此类请求。可手动选择 Resin 历史模式进行可能重绘的分析，不自动改变脚本含义。','此執行方式需要已確認的高週期歷史欄位（例如 close[1]）；即時觀測暫不支援此類請求。可手動選擇 Resin 歷史模式進行可能重繪的分析，不自動改變程式含義。','This mode requires a confirmed prior higher-timeframe field (e.g. close[1]); live observations do not support this request. Choose Resin historical mode manually for analysis that may repaint. The script semantics are not changed automatically.')
  if(/Observed replay currently supports indicators without external requests only/.test(raw))return t('实时观测暂不支持外部行情请求或策略。可手动选择 Resin 历史模式，系统不会模拟缺失的实时数据。','即時觀測暫不支援外部行情請求或策略。可手動選擇 Resin 歷史模式，系統不會模擬缺失的即時資料。','Live observations currently support indicators without external requests only. Choose Resin historical mode manually; missing live data will not be simulated.')
  const libraries=missingPineLibraries(raw)

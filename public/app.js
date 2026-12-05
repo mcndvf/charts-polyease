@@ -16,7 +16,7 @@ import {assetText} from './asset-detail-locale.mjs'
 import {sidebarText} from './asset-sidebar-locale.mjs'
 import {inspectPineDependencies,resolveLocalPineLibraries,resolvePineLibraryPacks,saveLocalPineLibrary} from './pine/dependencies.mjs'
 import {pineLiteralSymbols} from './migrate/pine.mjs'
-import {preparePineSource,prepareImportedPine,confirmPineMarkets,verifyPreparedResult,repairUsage,requirePineChartContext} from './pine/import-compat.mjs'
+import {preparePineSource,prepareImportedPine,confirmPineMarkets,verifyPreparedResult,repairUsage,requirePineChartContext,recoverStandardContextFailure} from './pine/import-compat.mjs'
 import {createHistoryClient} from './history-client.mjs'
 import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
@@ -4442,7 +4442,7 @@ $('pine-workspace').onclick=()=>{
   const chartIdentity=JSON.stringify([pane.coin,pane.period,pane.customMinutes??null])
   const current=()=>charts[active]===m&&state.panes[active]===pane&&JSON.stringify([pane.coin,pane.period,pane.customMinutes??null])===chartIdentity
   let verifiedExecution=null,repaired=false,repairRecorded=false,diagnosticStage='preflight'
-  const reopen=error=>{notice(error.message,true);hint(/^unexpected (?:token )?(?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b/i.test(error.message)?pineErrorHelp(error.message,error.pineExecution,error.pineStage)+' · '+error.message:error.message);if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}}
+  const reopen=error=>{notice(error.message,true);hint(/^(?:PineScript runtime error:|tuple destructure arity mismatch:|unexpected (?:token )?(?:ASSIGN|WALRUS|PLUS_ASSIGN|MINUS_ASSIGN|STAR_ASSIGN|SLASH_ASSIGN|PERCENT_ASSIGN)\b)/i.test(error.message)?pineErrorHelp(error.message,error.pineExecution,error.pineStage)+' · '+error.message:error.message);if(current()&&!$('dialog').open){showDialog(uiText('主工作区 Pine'),wrap,savePine);actionLabel()}}
   $('pine-workspace').disabled=true
   try{
    if(libraries.value.trim())setting.libraries=JSON.parse(libraries.value)
@@ -4482,7 +4482,16 @@ $('pine-workspace').onclick=()=>{
      verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
      requirePineChartContext(current)
     }
-    await execute()
+    try{await execute()}catch(e){
+     if(diagnosticStage!=='data'||pineRunCancelled(e,current))throw e
+     verifiedExecution=await recoverStandardContextFailure(setting,e,{
+      execute:async()=>{diagnosticStage='data';await execute();return verifiedExecution},
+      confirm:()=>confirmUI(pineText('此脚本需要切换执行模式，切换后将不再随行情自动更新。是否继续？','此程式需要切換執行模式，切換後將不再隨行情自動更新。是否繼續？','This script needs a different execution mode. It will no longer update automatically as prices change. Continue?')),
+      checkCurrent:()=>requirePineChartContext(current),cancelled:e=>pineRunCancelled(e,current)
+     }).catch(error=>{diagnosticStage='data';throw error})
+     const switched=pineText('已根据脚本内容改用“'+pineModeLabel(setting.mode)+'”运行。','已根據腳本內容改用「'+pineModeLabel(setting.mode)+'」運行。','Switched to “'+pineModeLabel(setting.mode)+'” based on the script content.')
+     hint(switched);notice(switched);mode.value=setting.mode;mode.onchange()
+    }
     // The standard engines reject some scripts only on real chart data. A
     // capability limit cannot pass on any data, so rerun once with Resin.
     const first=verifiedExecution.result

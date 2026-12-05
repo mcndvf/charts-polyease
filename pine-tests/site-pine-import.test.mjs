@@ -698,3 +698,23 @@ test('Pine v5 assignment guidance preserves valid assignments and still rejects 
   assert.equal(failureDiagnostic(invalid.error,{stage:'run'}).reason,'syntax_unexpected_reassignment')
  }
 })
+
+test('manual dependency planner retry uses actual higher candles with complex valid source and preserves script stops',async()=>{
+ const {recoverStandardContextFailure}=await import('../public/pine/import-compat.mjs')
+ const source=script(6,'plot(request.security(syminfo.tickerid,"5",close))\nfor i=0 to 2\n    if i>0\n        continue')
+ const setting={source,mode:'indicator'}
+ const base=rows(60,1),higher=rows(12,5).map((b,i)=>({...b,open:200+i,high:203+i,low:199+i,close:202+i}))
+ const d=dataset({rows:base,contexts:[{datasetId:'exact-htf',source:'fixture',symbol:'BTC',timeframe:'5',rows:higher}]})
+ const plan=()=>pineContextSpecs(source,new Set(['BTC']),'BTC',minute,{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'})
+ let error;try{plan()}catch(e){error=e}
+ assert.equal(error.message,'Unsupported or invalid Pine subset syntax')
+ const result=await recoverStandardContextFailure(setting,error,{confirm:async()=>{throw Error('manual run needs no confirmation')},execute:async()=>{
+  assert.deepEqual(plan().map(x=>x.period),['5m'])
+  return {result:await runResinHistory({source,dataset:JSON.stringify(d),mode:'resin-history',historicalLookahead:true})}
+ }})
+ assert.equal(result.result.execution,'passed')
+ assert.deepEqual(result.result.plots[0].points.map(p=>p.value),base.map((_,i)=>higher[Math.floor((i+1)/5)-1]?.close??null))
+ const halted=await run(script(5,'if barstate.isfirst\n    runtime.error("wrong timeframe")\nplot(close)'))
+ assert.equal(halted.execution,'not run')
+ assert.match(halted.error,/^PineScript runtime error: wrong timeframe/)
+})

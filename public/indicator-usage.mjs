@@ -16,7 +16,7 @@ export function pineKind(source){
 }
 // Categories, not messages: version, mode, syntax, unsupported, no_output,
 // data, timeout, timeout_load, worker and runtime (genuine execution errors).
-export function usageError(error,execution,stage){return ['timed out','unavailable'].includes(execution)?pineErrorKind(error,execution,stage):dependencyError(error)??pineErrorKind(error,execution,stage)}
+export function usageError(error,execution,stage){return ['timed out','unavailable'].includes(execution)||/^PineScript runtime error:/i.test(String(error?.message??error??''))?pineErrorKind(error,execution,stage):dependencyError(error)??pineErrorKind(error,execution,stage)}
 export function pineUsage(setting,event,{trigger='manual',once=false,error='none',diagnostic}={}){
  // Hash is salted per browser, so identical private scripts cannot be linked between users.
  // Hashing and classification stay on the client. No user script names are transmitted.

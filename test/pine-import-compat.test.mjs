@@ -117,3 +117,26 @@ test('observed lookahead is diagnosed before starting a live session; no silent 
  assert.equal(pineSourceProblem(prefix+'plot(close)','resin-live'),null)
  assert.match(pineErrorHelp('lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]'),/close\[1\]/)
 })
+
+test('manual standard context parser failures retry only with verified Resin results and user consent',async()=>{
+ const {recoverStandardContextFailure}=await import('../public/pine/import-compat.mjs')
+ const {pineContextSpecs}=await import('../public/pine/contexts.mjs')
+ const source='//@version=6\nindicator("Probe")\nplot(request.security(syminfo.tickerid,"5",close))\nfor i=0 to 2\n    if i>0\n        continue'
+ const setting={source,mode:'indicator',auto:true}
+ const plan=()=>pineContextSpecs(source,new Set(['BTC']),'BTC',60000,{resin:setting.mode==='resin-history',historicalLookahead:setting.mode==='resin-history'})
+ let original;try{plan()}catch(e){original=e}
+ assert.equal(original.message,'Unsupported or invalid Pine subset syntax')
+ let confirms=0,executes=0
+ const options={confirm:async()=>{confirms++;return false},execute:async()=>{executes++;return {result:{execution:'passed'}}}}
+ await assert.rejects(recoverStandardContextFailure(setting,original,options),e=>e===original)
+ assert.equal(confirms,1);assert.equal(executes,0);assert.equal(setting.auto,true);assert.equal(setting.mode,'indicator')
+ await assert.rejects(recoverStandardContextFailure(setting,Error('HTTP 429'),options),/HTTP 429/)
+ assert.equal(confirms,1);assert.equal(executes,0)
+ await assert.rejects(recoverStandardContextFailure(setting,original,{...options,confirm:async()=>true,execute:async()=>({result:{execution:'not run'}})}),e=>e===original)
+ assert.equal(setting.auto,true);assert.equal(setting.mode,'indicator')
+ const cancelled=Object.assign(Error('cancelled'),{cancelled:true})
+ await assert.rejects(recoverStandardContextFailure(setting,original,{...options,confirm:async()=>true,execute:async()=>{throw cancelled}}),e=>e===cancelled)
+ assert.equal(setting.auto,true);assert.equal(setting.mode,'indicator')
+ const result=await recoverStandardContextFailure(setting,original,{...options,confirm:async()=>true,execute:async()=>{assert.deepEqual(plan().map(s=>s.period),['5m']);return {result:{execution:'passed'}}}})
+ assert.equal(result.result.execution,'passed');assert.equal(setting.mode,'resin-history');assert.equal(setting.auto,undefined)
+})

@@ -2,6 +2,8 @@ import {engineMessages} from './engine-messages.mjs'
 // Only fixed diagnostic codes leave the browser. Never send raw error text,
 // script, dataset, symbol, identifiers, parameters or arbitrary stack frames.
 const patterns=[
+ // The script-provided halt message is arbitrary text, never a classifier.
+ ['runtime_script_error',/^PineScript runtime error:/i],
  ['worker_load_timeout',/five-second deadline|timed out|timeout|deadline/i,'load'],
  ['worker_run_timeout',/five-second deadline|timed out|timeout|deadline/i,'run'],
  ['worker_transport',/isolated Pine Worker could not complete|worker.*(?:unavailable|failed|terminated)|transport lost/i],
@@ -80,7 +82,7 @@ const patterns=[
  ['syntax_unexpected_token',/unexpected token|unexpected [A-Z_]+ .*after the end of a statement|expected [A-Z_]+ to close/i],
  ['syntax_unknown_argument',/unknown argument name/i],
  ['resin_semantics_unsupported',/is only supported at|only support |\[signature\]|resin does not know|can only be used on an already-declared/i],
- ['runtime_script_error',/PineScript runtime error/i],
+ ['syntax_tuple_arity',/^tuple destructure arity mismatch: \d+ targets, function returns \d+/i],
  ['syntax_unknown_identifier',/unknown identifier|undefined argument|argument name not found|enum member not found/i],
  ['unsupported_function',/unknown (?:function|method)|unsupported.*(?:function|builtin)|Resin semantic warnings/i],
  ['unsupported_parameter',/unsupported.*(?:option|parameter|argument)|unknown.*parameter/i],

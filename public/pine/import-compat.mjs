@@ -20,6 +20,24 @@ export function repairUsage(setting,event,error){
 export function requirePineChartContext(current){
  if(!current())throw Object.assign(Error(pineText('图表已切换，本次 Pine 执行已取消，请在目标图表重新打开脚本。','圖表已切換，本次 Pine 執行已取消，請在目標圖表重新開啟程式。','Chart changed. This Pine run was cancelled; reopen the script on the target chart.')),{cancelled:true})
 }
+// The standard dependency parser can reject a script before its worker
+// starts. Retry only that exact capability failure, using the same historical
+// Resin path as a standard worker rejection. Never retry a data/feed failure.
+export async function recoverStandardContextFailure(setting,error,{execute,confirm,checkCurrent=()=>{},cancelled=e=>!!e?.cancelled}){
+ if(!['indicator','strategy'].includes(setting.mode)||error?.message!=='Unsupported or invalid Pine subset syntax'||setting.source.length>65536)throw error
+ if(setting.auto&&!await confirm())throw error
+ checkCurrent()
+ const previous={mode:setting.mode,auto:setting.auto}
+ setting.mode='resin-history';delete setting.auto
+ let passed=false
+ try{
+  const execution=await execute()
+  checkCurrent()
+  if(execution?.result?.execution!=='passed')throw error
+  passed=true;return execution
+ }catch(e){if(cancelled(e))throw e;throw error}
+ finally{if(!passed){setting.mode=previous.mode;if(previous.auto!==undefined)setting.auto=previous.auto}}
+}
 export function verifyPreparedResult(result){
  if(result.execution!=='passed')throw Object.assign(Error(result.error??result.execution),{pineExecution:result.execution,pineStage:result.stage})
  return result
