@@ -2585,3 +2585,14 @@ body.mobile-workspace #mobile-tools-body .ia-mobile-group .nav-menu .ia-menu-gro
 body.mobile-workspace #mobile-tools-body .ia-mobile-group .nav-menu .ia-menu-group>strong{grid-column:1/-1}
 @media(min-width:1280px){.desktop-compact>header>.quick-search{min-width:94px}.desktop-compact>header>.quick-search>span:nth-child(2){display:inline;font-size:12px}.desktop-compact>header>.quick-search kbd{display:none}}
 @media(max-width:360px){body.mobile-workspace .chart-toolbar #mobile-indicators{max-width:52px}body.mobile-workspace .chart-toolbar #mobile-asset-research{min-width:38px;max-width:38px}}
+
+/* UX audit: an inline first-visit hint never overlays the chart. */
+#view-chart>.first-visit{position:relative;inset:auto;transform:none;width:auto;max-height:none;min-height:32px;margin:0;padding:2px 8px 2px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;z-index:auto;flex:none;overflow:hidden;font-size:12px;color:var(--muted)}
+#view-chart>.first-visit>#first-visit-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view-chart>.first-visit>.first-visit-close{position:static;flex:none;width:44px;height:32px;padding:0;line-height:1}
+.ux-return-chart{display:none}body.mobile-workspace .ux-return-chart{display:block;position:sticky;top:0;z-index:4;width:100%;min-height:44px;text-align:start;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;margin-bottom:8px}
+#ia-market-search{display:none}body.mobile-workspace #watch-sidebar[data-mobile-view=watch] #ia-market-search{display:block;width:calc(100% - 16px);min-height:44px;margin:6px 8px;text-align:start;color:var(--muted)}
+body.mobile-workspace #watch-sidebar[data-mobile-view=watch] #mobile-sidebar-head #ia-all-markets{display:block;margin:0;min-width:0;flex:1;min-height:44px}
+
+/* Appearance remains accessible in the existing overflow at narrow desktop widths. */
+#desktop-extra-tools #desktop-appearance .menu-content{position:static;box-shadow:none;min-width:0;max-width:100%}

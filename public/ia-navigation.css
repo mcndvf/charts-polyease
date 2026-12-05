@@ -20,3 +20,5 @@
  .ia-site-phone>a{min-height:48px;min-width:0;flex-direction:column;gap:2px;font-size:11px;padding:3px 1px;text-align:center;overflow-wrap:anywhere}
  .ia-section-links a{flex:1;min-height:44px;text-align:center}
 }
+
+@media(max-width:520px){.wallet-research .wr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-research .wr-metric:last-child{grid-column:1/-1}.wallet-research .wr-metric strong{white-space:nowrap;overflow-wrap:normal;font-size:clamp(13px,3.9vw,17px)}.wallet-research .wr-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-research .wr-stat-grid strong{overflow-wrap:normal;white-space:nowrap}}

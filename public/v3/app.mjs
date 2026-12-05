@@ -149,6 +149,7 @@ function policyVisibility(){$('triggerPeriodRow').hidden=$('triggerMode').value!
 function loadPolicy(p){$('triggerMode').value=p?.mode??'edge';$('triggerPeriod').value=p?.period??'1h';$('repeatMinutes').value=(p?.intervalMs||3600000)/60000;$('cooldownMinutes').value=(p?.cooldownMs??0)/60000;$('ruleExpires').value=p?.expiresAt?new Date(p.expiresAt).toISOString().slice(0,16):'';policyVisibility()}
 $('triggerMode').onchange=policyVisibility;
 function monitorText(){
+ if($('ux-my-alerts')){const l=$('language').value;const zh=l==='zh-Hans'||l==='zh-CN',tw=l==='zh-Hant'||l==='zh-TW';$('ux-my-alerts').textContent=zh?'我的提醒':tw?'我的提醒':uiTranslate('提醒',l);$('ux-create-alert').textContent=zh?'新建提醒':tw?'新增提醒':uiTranslate('创建提醒',l);$('ux-alert-settings-label').textContent=zh?'提醒设置':tw?'提醒設定':uiTranslate('后台监控',l)}
  const c=monitorCopy[lang];['monitorTitle','saveRule','refreshRules','inboxTitle','snapshotTitle'].forEach((id,i)=>{if(id!=='snapshotTitle'||!document.body.classList.contains('event-page'))$(id).textContent=c[i]});
  const en=lang==='en',tw=lang==='zh-Hant';
  const labels=en?[translateEnglish('Trigger mode', $('language').value),translateEnglish('Trigger period', $('language').value),translateEnglish('Repeat interval (min)', $('language').value),translateEnglish('Cooldown (min)', $('language').value),translateEnglish('Expires (UTC, optional)', $('language').value),translateEnglish('Edge: new entry after a known false; once: first match per market and revision; once per bar: first match for each selected confirmed bar; repeat: while matched.', $('language').value)]:tw?['觸發方式','觸發週期','重複間隔（分鐘）','冷卻（分鐘）','到期時間（UTC，選填）','進入：已知不符合後首次符合；一次：每標的每版本首次符合；每根K線：指定已確認K線首次符合；重複：持續符合時按間隔。']:['触发方式','触发周期','重复间隔（分钟）','冷却（分钟）','到期时间（UTC，可选）','进入：已知不符合后首次符合；一次：每标的每版本首次符合；每根K线：指定已确认K线首次符合；重复：持续符合时按间隔。'];
@@ -177,7 +178,7 @@ function renderMonitor(){
  const load=document.createElement('button'),revise=document.createElement('button');
  load.textContent=lang==='en'?translateEnglish('Load rule', $('language').value):lang==='zh-Hant'?'載入規則':'载入规则';
  revise.textContent=lang==='en'?translateEnglish('Save as new revision', $('language').value):lang==='zh-Hant'?'儲存新版本':'保存新版本';
- load.onclick=()=>{chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('provisionalMode').checked=r.spec.evaluationMode==='provisional';$('provisionalMode').onchange();$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
+ load.onclick=()=>{if($('ux-alert-settings'))$('ux-alert-settings').open=true;chartView=r.spec.view??null;showChartView();loadPolicy(r.policy);$('provisionalMode').checked=r.spec.evaluationMode==='provisional';$('provisionalMode').onchange();$('coins').value=r.coins.join(',');$('allMarkets').checked=false;$('allMarkets').onchange();$('customRule').value=JSON.stringify(r.spec.expression,null,2);$('customEnabled').checked=true;$('customTitle').parentElement.open=true};
  revise.onclick=async()=>{if(!await confirmUI(lang==='en'?translateEnglish('Save current expression as new paused revision?', $('language').value):'将当前条件保存为新版本并暂停监控？'))return;try{await saveVerifiedRule('v3-revise',{id:r.id,revision:r.revision,expression:spec(true).expression,policy:monitorPolicy(),view:freezeChartView(chartView,r.coins)});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
  const external=document.createElement('button');
  external.textContent=r.external_enabled?(lang==='en'?translateEnglish('Disable Telegram', $('language').value):lang==='zh-Hant'?'關閉 Telegram 提醒':'关闭 Telegram 提醒'):(lang==='en'?translateEnglish('Enable Telegram', $('language').value):lang==='zh-Hant'?'啟用 Telegram 提醒':'启用 Telegram 提醒');
@@ -578,3 +579,7 @@ document.addEventListener('charts:locale-changed',()=>{listText();refreshLists()
 
 let idleTracking=null
 mountStandaloneIdle({t:uiTranslate,sessionReader:readSessionSnapshot,onPause(){idleTracking=tracking;stopScan();if(replayTimer){clearInterval(replayTimer);replayTimer=null}},onResume(){if(idleTracking){const cfg=idleTracking;idleTracking=null;tracking=cfg;void runScan(cfg)}}})
+
+// The bell opens the read-first overview. Explicit chart/template links retain authoring controls.
+if(location.hash==='#monitorTitle')document.getElementById('ux-alert-settings')?.removeAttribute('open');
+document.getElementById('ux-create-alert')?.addEventListener('click',()=>{const settings=document.getElementById('ux-alert-settings');if(settings)settings.open=true});

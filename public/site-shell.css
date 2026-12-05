@@ -215,3 +215,5 @@ body.ia-secondary-page h1#title{font:650 24px/1.25 var(--site-font)}
  body.mobile-workspace .chart-toolbar #quick-search{display:none}
  .site-shared-footer{margin-bottom:64px}
 }
+
+body.site-shell-document main{font-size:16px;line-height:1.65}body.site-shell-document main h1{font-size:24px}body.site-shell-document main h2{font-size:18px}@media(max-width:760px){body.ia-secondary-page .site-public-actions :is(button,a){min-height:44px}}

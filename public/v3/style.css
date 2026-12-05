@@ -9,3 +9,5 @@
 @media(min-width:761px){.mobile-rule-start{display:none}}
 
 @media(max-width:760px){#mobileRuleMarkets,#mobileRuleThreshold{display:flex;flex-wrap:wrap;gap:6px}#mobileRuleMarkets button,#mobileRuleThreshold button{flex:1;min-width:44px;min-height:44px}#mobileRuleThreshold button[aria-pressed=true]{outline:2px solid #518dfa}main>details>summary{padding:10px;cursor:pointer}main>details>summary h2{display:inline;font-size:16px}}
+
+.ux-alert-overview{display:grid;gap:10px;margin:12px 0}.ux-alert-overview h3{margin:0;font-size:18px}.ux-alert-new{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:7px;color:var(--text);background:var(--panel);text-decoration:none}.ux-alert-overview #refreshRules{min-height:44px}#ux-alert-settings{padding:8px;border:1px solid var(--line);border-radius:8px}#ux-alert-settings>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}

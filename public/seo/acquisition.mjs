@@ -80,6 +80,7 @@ export function createAcquisitionSender({fetcher=fetch,storage,sessionStorage,no
  }
 }
 if(typeof window!=='undefined'){
+ if(/^\/[a-z]{2}(?:-[A-Za-z]+)?\/(?:assets|wallet-research)\//.test(location.pathname))void import('/ia-navigation.mjs?v=ux-audit-20261205').then(({mountIANavigation})=>mountIANavigation()).catch(()=>{});
  let local=null,session=null
  try{local=window.localStorage;session=window.sessionStorage}catch{}
  const send=createAcquisitionSender({storage:local,sessionStorage:session})
