@@ -145,7 +145,7 @@ export default {
  "官方历史 CSV 可下载；实时数据为独立行情服务。":["Official historical CSVs can be downloaded; real-time data is a separate market-data service.", "官方歷史 CSV 可下載；即時資料為獨立市場資料服務。"],
  "官方数据":["Official data", "官方資料"],
  "实际可用标的取决于授权账户；未授予服务端公开再分发权限。":["Available instruments depend on the authorized account; public server-side redistribution rights have not been granted.", "實際可用標的取決於授權帳戶；未授予伺服器端公開再分發權限。"],
- "导入多市场历史行情":["Import historical data from multiple markets", "導入多市場歷史市場資料"],
+ "导入多市场历史行情":["Import historical data", "匯入多市場歷史行情"],
  "导入实际采集时间的冻结数据；不会把当前下载的历史行情当作当时已知数据。":["Import frozen data with its actual collection time; currently downloaded historical data will not be treated as known at that past time.", "導入實際採集時間的凍結資料；不會把當前下載的歷史市場資料當作當時已知資料。"],
  "导入自己的历史行情":["Import your own historical market data", "導入自己的歷史市場資料"],
  "导入自选":["Import watchlist", "導入自選"],
@@ -156,7 +156,7 @@ export default {
  "尚未确认绑定，请通过官方邀请页检查或稍后重试。":["Binding is not yet confirmed. Check through the official invitation page or try again later.", "尚未確認綁定，請通過官方邀請頁檢查或稍後重試。"],
  "已有直连 · 需要账户":["Direct connection available · account required", "已有直連 · 需要帳戶"],
  "已记录行情逐次回放（Resin）":["Recorded market data tick-by-tick replay (Resin)", "已記錄市場資料逐次回放（Resin）"],
- "帮助中心":["Help Center", "幫助中心"],
+ "帮助中心":["Help center", "幫助中心"],
  "常见问题":["Frequently asked questions", "常見問題"],
  "应用到新草稿":["Apply to new draft", "應用到新草稿"],
  "当前图表":["Current chart", "當前圖表"],
@@ -724,7 +724,7 @@ export default {
  "已清除本机成交历史":["Local fill history cleared","已清除本機成交歷史"],
  "按标签筛选":["Filter by tag","按標籤篩選"],
  "全部标签":["All tags","全部標籤"],
- "交易":["Trades","交易"],
+ "交易":["Trade", "交易"],
  "胜":["Wins","勝"],
  "负":["Losses","負"],
  "笔数据不完整":["trades with incomplete data","筆資料不完整"],
@@ -2155,10 +2155,7 @@ export default {
   "Abort backtest",
   "中止回測"
  ],
- "中间价 · 最新接收": [
-  "Mid price · Latest received",
-  "中間價 · 最新接收"
- ],
+ "中间价 · 最新接收": ["Mid price", "中間價 · 最新接收"],
  "中间价 · 离线": [
   "Mid price · Offline",
   "中間價 · 離線"
@@ -3012,10 +3009,7 @@ export default {
   "Name (save or overwrite)",
   "名稱（保存或覆蓋）"
  ],
- "后台提醒": [
-  "Background alerts",
-  "後台提醒"
- ],
+ "后台提醒": ["Alerts", "後台提醒"],
  "后台提醒 · Charts": [
   "Background alerts · Charts",
   "後台提醒 · Charts"
@@ -3568,10 +3562,7 @@ export default {
   "Current chart captured",
   "已捕獲當前圖表"
  ],
- "已接收推送": [
-  "Live update received",
-  "已接收推送"
- ],
+ "已接收推送": ["Live", "已接收推送"],
  "已断开 · 保留最近收到的数据": [
   "Disconnected · Latest received data retained",
   "已斷開 · 保留最近收到的資料"
@@ -7611,11 +7602,7 @@ export default {
   "導入 2–8 個單資產 JSON 檔案，或一個包含",
   "导入 2–8 个单资产 JSON 文件，或一个包含"
  ],
- "Use synthetic fixture": [
-  "Use synthetic fixture",
-  "使用合成測試樣本",
-  "使用合成测试样本"
- ],
+ "Use synthetic fixture": ["Try with sample data", "使用範例資料", "使用合成测试样本"],
  "UTC minute coverage": [
   "UTC minute coverage",
   "UTC 分鐘覆蓋範圍",
@@ -8423,4 +8410,11 @@ export default {
  "常数":["Constant", "常數"],
  "当前市场":["Current market", "目前市場"],
  "正在加载钱包仓位…":["Loading wallet positions…", "正在載入錢包倉位…"],
+ "提醒 | PolyEase Charts":["Alerts | PolyEase Charts", "提醒 | PolyEase Charts"],
+ "账户与同步 | PolyEase Charts":["Account and sync | PolyEase Charts", "帳戶與同步 | PolyEase Charts"],
+ "TradingView 迁移助手 | PolyEase Charts":["TradingView Migration Assistant | PolyEase Charts", "TradingView 遷移助手 | PolyEase Charts"],
+ "美股、外汇与黄金 | PolyEase Charts":["US stocks, Forex & gold | PolyEase Charts", "美股、外匯與黃金 | PolyEase Charts"],
+ "智能扫描 | PolyEase Charts":["Smart Scan | PolyEase Charts", "智慧掃描 | PolyEase Charts"],
+ "钱包排行":["Wallets", "錢包排行"],
+ "仅供研究，不构成投资建议。":["Research only, not investment advice.", "僅供研究，不構成投資建議。"]
 }

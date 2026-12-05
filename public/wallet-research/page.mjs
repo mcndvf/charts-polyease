@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=user-workflow-20261204'
+import {mountIANavigation} from '../ia-navigation.mjs?v=ui-consistency-20261205'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
@@ -59,7 +59,7 @@ if(['day','week','month','allTime'].includes(remembered.period))selectedPeriod=r
 if(['pnl','roi','equity','volume','drawdown','delay30','delay5'].includes(remembered.metric))selectedMetric=remembered.metric
 if(['asc','desc'].includes(remembered.direction))selectedDirection=remembered.direction
 for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===selectedPeriod))
-let discoveryMode=remembered.discoveryMode==='history'?'history':'current',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
+let discoveryMode=remembered.discoveryMode==='current'?'current':'history',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
 let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
 let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 const persistRanking=()=>{if(rows)try{sessionStorage.setItem(rankKey,JSON.stringify({discoveryMode,currentCriteria,period:selectedPeriod,metric:selectedMetric,direction:selectedDirection,criteria,query:search?.value??'',advanced:document.body.classList.contains('wr-show-advanced')}))}catch{}}
@@ -93,13 +93,13 @@ if(rows){
  const top=$('wr-top')
  historyBar=bar;historyTable=rows.closest('section')
  const modes=node('div',undefined,'wr-discovery-modes')
- for(const [value,label] of [['current',say('当前仓位机会','Current positions')],['history',say('历史交易表现','Historical performance')]]){
+ for(const [value,label] of [['history',say('收益排行','Performance ranking')],['current',say('当前持仓','Current positions')]]){
   const b=node('button',label);b.type='button';b.dataset.mode=value;b.onclick=()=>{discoveryMode=value;persistRanking();renderDiscovery()};modes.append(b);modeButtons.push(b)
  }
  top?.before(modes,bar)
  currentPanel=node('section',undefined,'wr-current-panel')
  const intro=node('div',undefined,'wr-panel wr-quality-filters')
- intro.append(node('strong',say('不依赖历史收益，按当前仓位寻找交易机会','Find positions without historical returns')),node('small',say('列表为带时间戳的仓位快照，按已知场所数据筛选；进入图表实时核对仓位、价格和挂单。价格优势不代表盈利概率。缺少历史收益不会限制查看或跟单。','Timestamped position snapshots cover known venues. Open charts to verify live positions, prices and orders. Better entry price does not imply profit. Missing historical returns never restrict access.'),'muted'))
+ intro.append(node('strong',say('按当前持仓查找','Browse current positions')),node('small',say('列表为带时间戳的仓位快照，按已知场所数据筛选；进入图表实时核对仓位、价格和挂单。价格优势不代表盈利概率。缺少历史收益不会限制查看或跟单。','Timestamped position snapshots cover known venues. Open charts to verify live positions, prices and orders. Better entry price does not imply profit. Missing historical returns never restrict access.'),'muted'))
  const cg=node('div',undefined,'wr-quality-fields');intro.append(cg)
  currentSearch=node('input');currentSearch.type='search';currentSearch.placeholder=t('search');currentSearch.setAttribute('aria-label',t('search'));currentSearch.value=search?.value??'';currentSearch.oninput=()=>{if(search)search.value=currentSearch.value;persistRanking();renderCurrent()};cg.append(currentSearch)
  const liveControls=[]
@@ -108,7 +108,7 @@ if(rows){
  currentFilter('advantage',say('入场价格','Entry price'),[['',any],['1',say('优于领头成本','Better than leader entry')]])
  currentFilter('side',say('方向','Direction'),[['',any],['long',say('多','Long')],['short',say('空','Short')]])
  currentFilter('leverage',say('最大杠杆','Max leverage'),[['',any],['3','≤ 3×'],['5','≤ 5×'],['10','≤ 10×']])
- currentFilter('ratio',say('单仓/场所权益','Position / venue equity'),[['',any],['10','≤ 10%'],['25','≤ 25%'],['50','≤ 50%']])
+ currentFilter('ratio',say('仓位占账户权益','Position % of equity'),[['',any],['10','≤ 10%'],['25','≤ 25%'],['50','≤ 50%']])
  currentFilter('stop',say('止损状态','Stop loss'),[['',any],['1',say('已发现止损单','Stop order observed')]])
  const clearCurrent=node('button',say('清除筛选','Clear filters'));clearCurrent.type='button';clearCurrent.onclick=()=>{for(const k of Object.keys(currentCriteria))currentCriteria[k]='';liveControls.forEach(c=>c.value='');currentSearch.value='';if(search)search.value='';persistRanking();renderCurrent()};cg.append(clearCurrent)
  const filterBox=fold(intro,cg,currentSearch)
@@ -229,7 +229,7 @@ function renderCurrent(){
  // Stable order by evidence status and address, not PnL or ROI.
  entries.sort((a,b)=>Number(b.known&&b.positions.length>0)-Number(a.known&&a.positions.length>0)||a.address.localeCompare(b.address))
  list.replaceChildren()
- count.textContent=entries.length+' '+say('个钱包 · 历史收益不参与本视图','wallets · historical returns not used')
+ count.textContent=entries.length+' '+say('个钱包','wallets')
  count.setAttribute('role','status');list.setAttribute('aria-busy',String(profilesLoading))
  const pending=entries.filter(r=>!r.known),pendingGroup=node('details',undefined,'wr-pending-wallets')
  pendingGroup.append(node('summary',say('仓位数据待更新','Position data pending')+' · '+pending.length))
@@ -244,7 +244,7 @@ function renderCurrent(){
    const line=node('div',undefined,'wr-current-position'),coin=node('strong',p.coin+' · '+(p.size>0?say('多','Long'):say('空','Short')))
    coin.dataset.direction=p.size>0?'up':'down';line.append(coin)
    const data=node('div',undefined,'wr-current-data')
-   for(const [label,value] of [[say('领头成本','Leader entry'),numeric(p.entry)],[say('快照标记价','Snapshot mark'),numeric(p.mark)],[say('价格优势','Entry advantage'),Number.isFinite(p.advantage)?(p.advantage>0?'+':'')+p.advantage.toFixed(2)+'%':'—'],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('单仓/场所权益','Position / venue equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%':'—'],[say('止损','Stop loss'),p.protectionKnown?(p.stop?say('已发现','Observed'):say('未发现','None observed')):say('待核对','Unknown')]]){
+   for(const [label,value] of [[say('领头成本','Leader entry'),numeric(p.entry)],[say('标记价','Mark price'),numeric(p.mark)],[say('现价较领头成本','Price vs leader entry'),Number.isFinite(p.advantage)?(p.advantage>0?'+':'')+p.advantage.toFixed(2)+'%':'—'],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('仓位占账户权益','Position % of equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%':'—'],[say('止损','Stop loss'),p.protectionKnown?(p.stop?say('已发现','Observed'):say('未发现','None observed')):say('待核对','Unknown')]]){
     const cell=node('span');cell.append(node('small',label),node('b',value));data.append(cell)
    }
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
@@ -427,8 +427,9 @@ if(detail){const performance=detail.querySelector('.wr-performance'),studySectio
 // make them a prerequisite to reaching the first result.
 {
  const head=document.querySelector('.wr-heading>div')
- if(head&&rows){const h=head.querySelector('h1');if(h)h.textContent=translate('钱包研究',locale);const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
+ if(head&&rows){const h=head.querySelector('h1');if(h)h.textContent=t('ranking');const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
  if(head&&detail){const form=head.querySelector('.wallet-lookup');if(form){const d=node('details',undefined,'wr-ia-other-wallet');d.append(node('summary',firstVisitText('查看任意钱包',locale)),form);head.append(d)}}
 }
 
 mountIANavigation()
+{const short=detail?.dataset.walletDetail;document.title=(rows?t('ranking'):t('detail')+(short?' · '+short.slice(0,6)+'…'+short.slice(-4):''))+' | PolyEase Charts'}

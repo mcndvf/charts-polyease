@@ -5042,12 +5042,12 @@ function initMobileWorkspace(){
  researchMenu.querySelector('summary').textContent=uiText('市场研究')+' ⌄'
  researchLinks.replaceChildren()
  menuGroup(researchLinks,'市场研究',['/v3/','/pro/','/macro/','/fundamentals/','/ai/'].map(byHref));byHref('/v3/').textContent=uiText('智能扫描')
- menuGroup(researchLinks,'数据与连接',['/markets/','/traditional/','/data/'].map(byHref));byHref('/traditional/').textContent=uiText('美股、外汇与黄金')
+ menuGroup(researchLinks,'数据与连接',['/markets/','/traditional/'].map(byHref));byHref('/traditional/').textContent=uiText('美股、外汇与黄金');byHref('/markets/').textContent=uiText('导入多市场历史行情')
  const originalResearch=$('tab-research'),originalReplay=$('tab-replay');originalResearch.textContent=uiText('历史研究')
- menuGroup(strategyLinks,'策略工具',[originalResearch,originalReplay,byHref('/portfolio/'),menuLink('/pine/','Pine 脚本实验室')])
+ menuGroup(strategyLinks,'策略工具',[originalResearch,originalReplay,byHref('/portfolio/'),menuLink('/pine/','Pine 脚本实验室'),migration])
  rootNav.insertBefore(strategy,researchMenu.nextSibling);strategy.addEventListener('click',e=>{if(e.target.closest('button,a')){strategy.open=false;$('mobile-tools-sheet').hidden=true;$('mobile-tools-scrim').hidden=true;$('mobile-more').setAttribute('aria-expanded','false')}})
  const helpMenu=document.createElement('details');helpMenu.className='nav-menu ux-menu ia-support';const hs=document.createElement('summary');hs.textContent=uiText('帮助与支持')+' ⌄';const hc=document.createElement('div');hc.className='menu-content';helpMenu.append(hs,hc)
- menuGroup(hc,'帮助与支持',[menuLink('/account/','账户与同步'),menuLink('/v3/#monitorTitle','提醒管理'),migration,menuLink('/'+siteLocale+'/help/','帮助中心'),menuLink('/source/','软件许可'),byHref('/zh-Hans/'),byHref('/en/'),byHref('/zh-Hant/'),...oldLinks.filter(a=>a.href.includes('x.com/'))]);rootNav.append(helpMenu);hc.append(document.querySelector('.charts-trade-link'))
+ menuGroup(hc,'帮助与支持',[menuLink('/'+siteLocale+'/help/','帮助中心'),byHref('/data/'),menuLink('/source/','软件许可'),byHref('/zh-Hans/'),byHref('/en/'),byHref('/zh-Hant/'),...oldLinks.filter(a=>a.href.includes('x.com/'))]);rootNav.append(helpMenu);hc.append(document.querySelector('.charts-trade-link'))
  // Keep every original destination, including external handoff, available.
  for(const a of oldLinks)if(!a.isConnected&&a.getAttribute('href')!=='/alerts/')hc.append(a)
 
@@ -5403,9 +5403,9 @@ $('market-connection').hidden=false
 document.addEventListener('click',e=>{if(!topModal()&&document.body.classList.contains('mobile-trade-sheet-open')&&!e.target.closest('.quick-trade.mobile-trade-open,dialog[open]')){e.preventDefault();e.stopImmediatePropagation();quickTrade.closeMobile()}},true)
 $('mobile-hub')?.addEventListener('click',hubEntry)
 // Same-origin research page remains independent of market connection and account login.
-for(const id of ['wallet-research-nav','wallet-research-history']){const el=$(id);if(el)el.textContent=id==='wallet-research-nav'?uiText('钱包研究'):walletRankingLabel(siteLocale)}
+for(const id of ['wallet-research-nav','wallet-research-history']){const el=$(id);if(el)el.textContent=walletRankingLabel(siteLocale)}
 const mobileWalletResearch=$('mobile-wallet-research')
-if(mobileWalletResearch){const textNode=[...mobileWalletResearch.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(textNode)textNode.textContent=uiText('钱包');mobileWalletResearch.onclick=()=>location.assign('/wallet-research/')}
+if(mobileWalletResearch){const textNode=[...mobileWalletResearch.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(textNode)textNode.textContent=walletRankingLabel(siteLocale);mobileWalletResearch.onclick=()=>location.assign('/wallet-research/')}
 $('mobile-chart-nav')?.addEventListener('click',()=>{accountHub.close();$('tab-chart').click();setMobileSidebar(null,{focus:false})})
 function openChartAlertHub(){accountHub.close();const pane=state.panes[active];const financial=isFinancial(pane.coin);const coin=encodeURIComponent(pane.coin),period=encodeURIComponent(pane.period),mid=quotes.get(pane.coin)?.value,lastClose=getFeed(pane)?.rows.at(-1)?.close,mark=Number.isFinite(mid)&&mid>0?mid:lastClose,context='#market='+coin+'&period='+period+(Number.isFinite(mark)&&mark>0?'&price='+encodeURIComponent(mark):'')+'&watch='+encodeURIComponent(state.watch.slice(0,16).join(','));const dialog=document.createElement('dialog');dialog.className='mobile-alert-hub';dialog.setAttribute('aria-label',uiText('提醒'));const title=document.createElement('h2');title.textContent=uiText('提醒');const links=[...(!isBinance(pane.coin)&&!pane.customMinutes?[['创建价格提醒','/v3/'+context+'&template='+(financial?'financial':'price')]]:[]),...(!financial?[['创建价格、RSI、成交量或资金费提醒','/v3/'+context],['智能扫描和后台监控','/v3/'+context+'&template=scan']]:[]),['后台提醒和触发记录','/alerts/?coin='+coin+'&period='+period]];const list=document.createElement('div');for(const [label,url] of links){const a=document.createElement('a');a.textContent=uiText(label);a.href=url;list.append(a)}const close=document.createElement('button');close.type='button';close.textContent=uiText('关闭弹窗');close.onclick=()=>dialog.close();dialog.append(modalHeading(dialog,title,uiText('关闭弹窗')),list,close);dialog.onclose=()=>dialog.remove();document.body.append(dialog);installModalPolicy(dialog);dialog.showModal()}
 $('mobile-alerts').onclick=()=>{location.href='/v3/#monitorTitle'}

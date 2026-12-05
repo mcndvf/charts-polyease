@@ -188,3 +188,30 @@ body.site-workflow #mobileRuleThreshold{display:flex;gap:6px;align-items:center;
 body.site-workflow>header .site-public-actions{gap:8px}
 @media(min-width:761px) and (max-width:1000px){body.site-workflow>header .site-public-actions{gap:4px}}
 @media(max-width:760px){body.site-workflow>header .site-public-actions{gap:5px}}
+
+/* UI consistency (2026-12-05): one-line navigation, readable minimum sizes, shared footer. */
+@media(min-width:761px){
+ body.site-workflow>header .site-primary-nav{display:flex;flex:0 1 auto;gap:2px}
+ body.site-workflow>header .site-primary-nav>:is(button,a,details){width:auto;flex:none}
+ body.site-workflow>header .site-primary-nav>:is(button,a),body.site-workflow>header .site-primary-nav>details>summary{white-space:nowrap;overflow-wrap:normal;padding:3px 10px}
+ body.site-workflow .chart-toolbar #quick-search{white-space:nowrap}
+}
+@media(min-width:761px) and (max-width:1320px){
+ body.site-workflow>header .site-primary-nav>:is(button,a),body.site-workflow>header .site-primary-nav>details>summary{padding:3px 6px}
+ body.site-workflow .chart-toolbar #quick-search span:not([aria-hidden]){display:none}
+}
+.pane-market-stats small,.watchRow small,.paneHeader span,.watch-list-columns,.watch-list-columns span{font-size:11px}
+body.site-workflow footer{font-size:11px}
+body.ia-secondary-page h1#title{font:650 24px/1.25 var(--site-font)}
+.site-shared-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;margin-top:32px;padding:14px var(--site-content-pad,24px);border-top:1px solid var(--line);color:var(--muted);font:12px/1.4 var(--site-font)}
+.site-shared-footer a{color:var(--muted);text-decoration:none}
+.site-shared-footer a:hover{color:var(--text);text-decoration:underline}
+.site-shared-footer svg{display:none}
+@media(max-width:760px){
+ body.site-workflow>header :is(#connect,.site-account-link){width:auto;max-width:104px;flex-basis:auto}
+ body.mobile-workspace:not(.mobile-landscape) .workspace>.chart-toolbar>.period-tools{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+ body.mobile-workspace:not(.mobile-landscape) .workspace>.chart-toolbar>.period-tools :is(#periods,button){flex:none;flex-wrap:nowrap}
+ body.mobile-workspace #mobile-asset-research>span{display:none}
+ body.mobile-workspace .chart-toolbar #quick-search{display:none}
+ .site-shared-footer{margin-bottom:64px}
+}

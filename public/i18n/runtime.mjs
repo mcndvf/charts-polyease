@@ -10,7 +10,8 @@ try{if(typeof window!=='undefined')stored=window.localStorage.getItem(localeKey)
 if(typeof window!=='undefined'){
  const params=new URLSearchParams(window.location.search),launch=params.get('app-lang')
  if(isLocale(launch)){stored=launch;try{window.localStorage.setItem(localeKey,launch);params.delete('app-lang');window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params:'')+window.location.hash)}catch{}}
- if(!isLocale(stored))stored=(navigator.languages??[]).map(matchBrowserLocale).find(Boolean)
+ // First visit: follow the browser/system language; an unsupported language falls back to English.
+ if(!isLocale(stored)){const langs=navigator.languages?.length?navigator.languages:[navigator.language].filter(Boolean);stored=langs.map(matchBrowserLocale).find(Boolean)??(langs.length?'en':undefined)}
 }
 export const locale=resolveLocale(stored)
 if(typeof window!=='undefined')recordSiteLanguage(locale)
@@ -18,7 +19,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=user-workflow-20261204'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=ui-consistency-20261205'
  const data=(await import(url)).default
  localized.set(language,data)
 }

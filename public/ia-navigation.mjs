@@ -3,9 +3,9 @@ import {translate,locale,initLocaleUI} from './i18n/runtime.mjs'
 import {chartPalette,paletteTone} from './chart-palette.mjs'
 import {actionIcon} from './ui-action-icons.mjs'
 const research=[['智能扫描','/v3/'],['专业订单流','/pro/'],['外汇参考','/macro/'],['基本面','/fundamentals/'],['AI 研究','/ai/']]
-const strategy=[['历史研究','/?nav=research'],['回放与回测','/?nav=replay'],['组合回测','/portfolio/'],['Pine 脚本实验室','/pine/']]
-const data=[['多市场','/markets/'],['美股、外汇与黄金','/traditional/'],['数据源','/data/']]
-const support=[['账户与同步','/account/'],['提醒管理','/v3/#monitorTitle'],['TradingView 迁移助手','/migrate/'],['帮助中心','help'],['软件许可','/source/'],['使用指南','/zh-Hans/'],['English guides','/en/'],['繁體指南','/zh-Hant/'],['X @polyease','https://x.com/polyease'],['PolyEase 交易 ↗','/account/api/trade-handoff']]
+const strategy=[['历史研究','/?nav=research'],['回放与回测','/?nav=replay'],['组合回测','/portfolio/'],['Pine 脚本实验室','/pine/'],['TradingView 迁移助手','/migrate/']]
+const data=[['导入多市场历史行情','/markets/'],['美股、外汇与黄金','/traditional/']]
+const support=[['帮助中心','help'],['数据源','/data/'],['软件许可','/source/'],['使用指南','/zh-Hans/'],['English guides','/en/'],['繁體指南','/zh-Hant/'],['X @polyease','https://x.com/polyease'],['PolyEase 交易 ↗','/account/api/trade-handoff']]
 export function mountIANavigation(){
  if(document.querySelector('.ia-site-nav')||document.getElementById('view-chart'))return
  let activeLocale=location.pathname.includes('/help/')?document.documentElement.lang:locale;const lang=()=>activeLocale
@@ -16,13 +16,13 @@ export function mountIANavigation(){
  const phone=document.createElement('div');phone.className='ia-site-phone'
  const link=(label,url,icon=null,alternate=null)=>{const a=document.createElement('a');a.href=url==='help'?'/'+lang()+'/help/':url;a.dataset.iaLabel=alternate||label;if(url.startsWith('https://')||url==='/account/api/trade-handoff'){a.target='_blank';a.rel='noopener noreferrer'};if(url==='help')a.dataset.iaHelp='true';if(icon)a.append(actionIcon(icon));const span=document.createElement('span');span.textContent=t(alternate||label);a.append(span);if((wallet&&url==='/wallet-research/')||(!url.includes('?')&&url!=='/'&&path===url))a.setAttribute('aria-current','page');return a}
  const group=(heading,rows,extra=[])=>{const d=document.createElement('details'),s=document.createElement('summary'),box=document.createElement('div');s.dataset.iaLabel=heading;s.textContent=t(heading)+' ⌄';box.className='ia-site-menu';for(const [title,items] of [[heading,rows],...extra]){const section=document.createElement('div');section.className='ia-menu-group';const h=document.createElement('strong');h.textContent=t(title);h.dataset.iaGroupLabel=title;section.append(h);for(const [k,u,alt] of items)section.append(link(k,u,null,alt));box.append(section)}d.append(s,box);if(box.querySelector('[aria-current=page]'))s.setAttribute('aria-current','page');return d}
- desk.append(link('图表','/'),link('钱包研究','/wallet-research/'),link('交易','/?nav=trade','trade'),group('市场研究',research,[['数据与连接',data]]),group('策略工具',strategy),group('帮助与支持',support))
- for(const [label,url,icon] of [['行情','/?nav=markets','watch'],['图表','/','chart'],['钱包','/wallet-research/','wallet'],['交易','/?nav=trade','trade'],['更多','/?nav=more','more']])phone.append(link(label,url,icon))
+ desk.append(link('图表','/'),link('钱包排行','/wallet-research/'),link('交易','/?nav=trade','trade'),group('市场研究',research,[['数据与连接',data]]),group('策略工具',strategy),group('帮助与支持',support))
+ for(const [label,url,icon] of [['行情','/?nav=markets','watch'],['图表','/','chart'],['钱包排行','/wallet-research/','wallet'],['交易','/?nav=trade','trade'],['更多','/?nav=more','more']])phone.append(link(label,url,icon))
  nav.append(phone)
  const more=phone.querySelector('a[href="/?nav=more"]')
  if(more){more.href='#site-more';more.setAttribute('aria-haspopup','dialog');more.onclick=e=>{e.preventDefault();openSiteMore()}}
 
- const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=user-workflow-20261204';document.head.append(style)
+ const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=ui-consistency-20261205';document.head.append(style)
  const header=document.querySelector('body>header')
  if(header){
   const original=header.querySelector(':scope>.brand,:scope>.research-brand')
@@ -31,7 +31,7 @@ export function mountIANavigation(){
   if(original){original.classList.add('site-shell-original-brand');original.hidden=true}
   header.prepend(brand);brand.after(desk);header.after(nav);header.classList.add('site-shell-header','site-unified-header')
  }else {nav.prepend(desk);document.body.prepend(nav)}
- const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=user-workflow-20261204';document.head.append(shellStyle)
+ const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=ui-consistency-20261205';document.head.append(shellStyle)
  if(document.querySelector('link[href*="/seo/guide.css"]'))document.body.classList.add('site-shell-document')
  if(location.pathname==='/traditional/')document.body.classList.add('site-shell-traditional')
  const applyPalette=()=>{const light=document.body.classList.contains('light'),p=chartPalette(light?'light':'dark',localStorage.getItem('charts.direction.v1')||'standard',paletteTone());document.documentElement.classList.toggle('site-shell-light',light);document.documentElement.style.backgroundColor=p.bg;for(const [k,v] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,accent:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,risk:p.risk,reward:p.reward}))document.body.style.setProperty('--'+k,v)}
@@ -45,12 +45,18 @@ export function mountIANavigation(){
  new MutationObserver(applyPalette).observe(document.body,{attributes:true,attributeFilter:['class']})
 
  document.body.classList.add('ia-secondary-page','site-workflow')
+ if(!document.querySelector('body>footer')){
+  // One shared footer for feature pages: help, data, licences and the research notice.
+  const f=document.createElement('footer');f.className='site-shared-footer'
+  for(const [label,url] of [['帮助中心','help'],['数据源','/data/'],['软件许可','/source/'],['X @polyease','https://x.com/polyease']])f.append(link(label,url))
+  const note=document.createElement('span');note.dataset.iaLabel='仅供研究，不构成投资建议。';note.textContent=t('仅供研究，不构成投资建议。');f.append(note);document.body.append(f)
+ }
  if(header){
   const brand=header.querySelector('.site-shell-brand')
   // Retain feature-specific controls in their existing page. Reuse its theme
   // button; the common account link never creates or signs orders.
   const utility=document.createElement('div');utility.className='site-public-actions'
-  const bell=link('提醒管理','/v3/#monitorTitle','alert');bell.className='site-icon-link';bell.title=t('提醒管理');bell.setAttribute('aria-label',t('提醒管理'))
+  const bell=link('提醒','/v3/#monitorTitle','alert');bell.className='site-icon-link';bell.title=t('提醒');bell.setAttribute('aria-label',t('提醒'))
   const account=link('登录','/account/','account');account.className='site-account-link';account.setAttribute('aria-label',t('账户与同步'));account.title=t('账户与同步')
   // Read only the existing session, without wallet prompts.
   fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)return;const session=await r.json();if(!session?.binding)return;account.querySelector('span').textContent=session.address?session.address.slice(0,6)+'…'+session.address.slice(-4):t('账户');account.classList.add('site-signed-in')}).catch(()=>{})

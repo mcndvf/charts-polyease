@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=user-workflow-20261204'
+import {mountIANavigation} from '../ia-navigation.mjs?v=ui-consistency-20261205'
 import {askModal} from '../modal-policy.mjs'
 import {translate as uiTranslate} from '../i18n/runtime.mjs'
 import {createDirectMarket} from './client.mjs'
@@ -12,7 +12,7 @@ let stored
 try{stored=localStorage.getItem(localeKey)}catch{}
 const params=new URLSearchParams(location.search),launch=params.get('app-lang')
 if(isLocale(launch)){stored=launch;try{localStorage.setItem(localeKey,launch);params.delete('app-lang');history.replaceState(history.state,'',location.pathname+(params.size?'?'+params:'')+location.hash)}catch{}}
-const locale=isLocale(stored)?stored:(navigator.languages??[]).map(matchBrowserLocale).find(Boolean)??'zh-Hans'
+const browserLanguages=navigator.languages?.length?navigator.languages:[navigator.language].filter(Boolean),locale=isLocale(stored)?stored:browserLanguages.map(matchBrowserLocale).find(Boolean)??(browserLanguages.length?'en':'zh-Hans')
 const initialProvider=PROVIDERS.includes(params.get('provider'))?params.get('provider'):null
 const initialQuery=initialProvider?cleanSearch(params.get('symbol')):''
 const words=STRINGS[locale],t=k=>words[k]??words.error
@@ -20,7 +20,7 @@ let client=null,entries=[],epoch=0,chart=null,busy=false,timer=null,selection=0,
 function status(key,detail=''){statusKey=key;$('status').textContent=t(key)+(detail?' · '+detail:'')}
 function translate(){
  document.documentElement.lang=locale;document.documentElement.dir=locale==='ar'?'rtl':'ltr'
- document.title=t('title')+' · PolyEase Charts'
+ document.title=t('title')+' | PolyEase Charts'
  for(const el of document.querySelectorAll('[data-t]'))el.textContent=t(el.dataset.t)
  for(const el of document.querySelectorAll('[data-aria-t]'))el.setAttribute('aria-label',t(el.dataset.ariaT))
  $('lang').replaceChildren(...LOCALES.map(code=>{const opt=new Option(LOCALE_NAMES[code],code);opt.lang=code;return opt}))
