@@ -291,3 +291,8 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
  .wallet-research .wr-mobile-actions .wr-action,.wallet-research .wr-mobile-actions .wr-watch{min-height:44px;box-sizing:border-box;font-size:13px;white-space:normal;padding:6px 8px}
  .wallet-research.wr-show-advanced .wr-action-cell{display:none}
 }
+
+/* Keep explanatory wallet metrics readable at both desktop and phone sizes. */
+.wallet-research .wr-small,.wallet-research .wr-no-curve,.wallet-research .wr-section-head .muted{font-size:13px;line-height:1.45}
+.wallet-research .wr-source,.wallet-research #wr-profile-date,.wallet-research .wr-stat-grid small,.wallet-research .wr-top-sub,.wallet-research .wr-compare-compact{font-size:12px}
+.wallet-research .wr-mobile-nav a{overflow-wrap:anywhere;white-space:normal;min-width:0}

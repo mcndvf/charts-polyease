@@ -2,6 +2,7 @@
 // read-only comparison of the leader's current perp positions with the user's own.
 // Public Hyperliquid info only; main venue; no order is placed from this panel.
 import {positionResearchLink} from '../../public/wallet-research/position-layout.mjs'
+import {t as localized} from '../../public/i18n/runtime.mjs'
 const INFO='https://api.hyperliquid.xyz/info'
 export function perpPositions(state){
  if(!Array.isArray(state?.assetPositions))return null
@@ -17,7 +18,7 @@ export function followRows(leader,mine,recent=[]){
 }
 async function info(body,fetcher){const r=await fetcher(INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}
 export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetcher=fetch}){
- const t=(a,b)=>zh?a:b,el=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+ const t=(a,b)=>localized(a),el=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
  const money=v=>Number.isFinite(v)?(v<0?'-$':'+$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
  const pct=v=>Number.isFinite(v)?(v>=0?'+':'')+v.toFixed(1)+'%':'—'
  root.replaceChildren()

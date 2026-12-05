@@ -1,3 +1,4 @@
+import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
 import {studyWords,researchEvidence} from './study.mjs?v=11'
@@ -339,7 +340,7 @@ function tableRows(root,items,empty,cols,build){
  for(const r of items){const tr=node('tr');for(const x of build(r)){const td=node('td');if(x instanceof Node)td.append(x);else td.textContent=x??'—';tr.append(td)}root.append(tr)}
 }
 function signed(v){const el=node('span',money(v));el.dataset.direction=dir(v);return el}
-function sideLabel(s){return ({'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多','Buy':'买入','Sell':'卖出'}[s]&&locale==='zh-Hans')?({'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多','Buy':'买入','Sell':'卖出'}[s]):s??'—'}
+function sideLabel(s){const key={'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多','Buy':'买入','Sell':'卖出'}[s];return key?translate(key,locale):s??'—'}
 function renderDetail(){
  if(!detail)return
  const a=detail.dataset.walletDetail,r=board?.wallets.find(x=>x.address===a),p=profileFor(a)

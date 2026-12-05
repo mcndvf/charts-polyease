@@ -37,7 +37,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(isSleeping()||session!==expected||busy||!expected?.address||!disconnected&&accounts?.[0]?.toLowerCase()===expected.address)return
   ++epoch;busy=true
   // Invalidate the old wallet locally before any asynchronous logout/signature.
-  setSession(null);checked=true;paint()
+  setSession(null);checked=true;if(dialog.open)paint()
   notice(disconnected?t('已退出。'):t('请在钱包中确认登录签名。'))
   try{
    await loadWallets()
@@ -155,8 +155,8 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    if(lookupForm)body.append(lookupForm)
    const heading=document.createElement('strong');heading.className='connection-login-heading';heading.textContent=t('登录账户');body.append(heading)
   }
-  function action(id,label,run,primary=false,disabled=false){
-   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=gt(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;body.append(b);return b
+  function action(id,label,run,primary=false,disabled=false,parent=body){
+   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=gt(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;parent.append(b);return b
   }
   const linking=session?.authType==='google'&&!session?.address
   if(opening){const title=document.createElement('strong');title.textContent=opening.coin+' · '+t(opening.side==='long'?'买入 / 做多':'卖出 / 做空');const p=document.createElement('p');p.textContent=t('连接成功后自动恢复此订单，不会自动下单。');body.append(title,p)}
@@ -170,10 +170,9 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
     toggle.setAttribute('aria-controls','connection-wallet-options')
    }
    const options=document.createElement('div');options.id='connection-wallet-options';options.className='connection-wallet-options';options.hidden=guest&&!walletExpanded;body.append(options)
-   if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),!guest,!config)}
-   else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
-   if(wallets&&config&&!choices.some(w=>w.provider)){if(linking){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');body.append(p)}else if(matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))wallets.mountMobileWalletHelp(body,locale,openingURL()??(opening?buildWalletOpeningLink({...opening,base:location.origin+'/'}):null))}
-   for(const el of [...body.children].slice([...body.children].indexOf(options)+1))options.append(el)
+   if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),!guest,!config,options)}
+   else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets,options)
+   if(wallets&&config&&!choices.some(w=>w.provider)){if(linking){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');options.append(p)}else if(matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))wallets.mountMobileWalletHelp(options,locale,openingURL()??(opening?buildWalletOpeningLink({...opening,base:location.origin+'/'}):null))}
    if(!session){action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled);const p=document.createElement('p');p.className='muted';p.textContent=opening?t('Google 登录后仍需关联交易钱包。'):gt('Google 登录也可保存工作区和提醒。');body.append(p);action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})}
   }
   if(session){

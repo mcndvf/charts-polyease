@@ -5,3 +5,11 @@
 .help-toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:24px 0}.help-toc a{padding:12px;border:1px solid currentColor;border-radius:8px;text-decoration:none}.help-entry{scroll-margin-top:20px}.help-figure{margin:24px 0}.help-figure img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #8390a333}.help-figure figcaption{margin-top:8px;color:inherit;font-size:.9em;opacity:.8}.help-action{font-weight:600}.guide-help-link{margin:24px 0}
 
 .facts-scroll{max-width:100%;overflow-x:auto}.facts-table{width:100%;border-collapse:collapse;font-size:.92rem;line-height:1.55}.facts-table th,.facts-table td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #8390a355;overflow-wrap:anywhere}.facts-table thead th{font-weight:700;border-bottom:2px solid #8390a388}.facts-table tbody th{min-width:112px}@media(max-width:520px){.facts-table{min-width:560px}}
+
+/* Prevent long endpoint URLs and code samples from expanding mobile viewport. */
+header,main,footer,article,section{min-width:0;max-inline-size:100%}
+header,main,footer{width:min(100%,850px)}
+main p,main li,main a,footer a{overflow-wrap:anywhere}
+pre{max-inline-size:100%;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+code{overflow-wrap:anywhere}
+@media(max-width:520px){header,main,footer{padding:16px}h1{font-size:24px}h2{font-size:18px}.intro{font-size:15px}}

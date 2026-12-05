@@ -24,13 +24,13 @@ const hlLinks = [
 
 const entries = [
   {
-    id:'binance-spot',name:'Binance Spot public market data',market:'现货',coverage:'活跃交易对、K 线和公开成交',status:'浏览器直连候选 · 发布待条款与地域核验',
+    id:'binance-spot',name:'Binance 现货公开市场数据',market:'现货',coverage:'活跃交易对、K 线和公开成交',status:'浏览器直连候选 · 发布待条款与地域核验',
     access:'公开 REST / WebSocket，无需 API key；由浏览器独立限流。',rights:{direct:'conditional'},
     note:'仅用于用户浏览器直接读取。条款、地域、展示及再分发权待核验；服务端公开分发未授权。',
     links:[['Spot API','https://developers.binance.com/en/docs/products/spot/rest-api'],['Spot streams','https://developers.binance.com/en/docs/products/spot/web-socket-streams']],
   },
   {
-    id:'binance-usdm',name:'Binance USD-M Futures public market data',market:'USD-M 永续',coverage:'活跃永续合约、K 线和公开成交',status:'浏览器直连候选 · 发布待条款与地域核验',
+    id:'binance-usdm',name:'Binance USD-M 永续合约公开市场数据',market:'USD-M 永续',coverage:'活跃永续合约、K 线和公开成交',status:'浏览器直连候选 · 发布待条款与地域核验',
     access:'公开 REST / WebSocket，无需 API key；由浏览器独立限流。',rights:{direct:'conditional'},
     note:'仅用于用户浏览器直接读取。条款、地域、展示及再分发权待核验；服务端公开分发未授权。',
     links:[['USD-M REST','https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/market-data/rest-api/Exchange-Information'],['USD-M streams','https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Live-Subscribing-Unsubscribing-to-streams']],

@@ -2524,3 +2524,25 @@ body.mobile-workspace .leader-follow-dialog .hub-actions button{min-height:44px}
  #connection-body .wallet-lookup-row{grid-template-columns:minmax(0,1fr)}
  #connection-body .wallet-lookup-row button{width:100%}
 }
+
+/* User-facing labels and explanations share a readable type scale; dense
+   chart axes, exchange data and technical codes retain their existing scale. */
+:root{--ui-title-font:24px;--ui-section-font:18px;--ui-action-font:14px;--ui-explanation-font:13px;--ui-caption-font:12px;--ui-control-radius:8px}
+#draw .rail-main small{display:none}
+#draw .rail-main{min-height:44px}
+.picker-footer{font-size:var(--ui-caption-font)}
+.picker-touch-hint{display:none}
+body.mobile-workspace .picker-keyboard-hint{display:none}
+body.mobile-workspace .picker-touch-hint{display:inline}
+.ic-row-description,.ic-caption,.ic-muted,.ic-question small,.hub-leverage-mode-grid small,.hub-position-secondary{font-size:var(--ui-explanation-font)}
+.ic-row-description{-webkit-line-clamp:3}
+.ic-row-open small,.ic-english,.ic-meta,.hub-mobile-field-label,.hub-fill-mobile-label{font-size:var(--ui-caption-font)}
+#mobile-dock button .ui-action-label{overflow-wrap:anywhere;white-space:normal;max-width:100%;text-align:center}
+body.mobile-workspace #mobile-dock>button{min-height:44px;min-width:0}
+.market-advanced-filters{min-width:0;border:1px solid var(--line);border-radius:var(--ui-control-radius);padding:0 8px}
+.market-advanced-filters summary{min-height:36px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);font-size:var(--ui-action-font)}
+.market-advanced-filters summary::before{content:"+";font-weight:600;color:var(--muted)}
+.market-advanced-filters[open] summary::before{content:"−"}
+.market-advanced-filters[open]{display:grid;gap:7px;padding-bottom:8px}
+body.mobile-workspace .market-advanced-filters summary{min-height:44px}
+#mobile-sidebar-head>div>button{white-space:normal;overflow-wrap:anywhere;min-width:0}

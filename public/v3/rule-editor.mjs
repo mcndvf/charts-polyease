@@ -51,7 +51,7 @@ export function mountRuleEditor(host,initial,locale=()=> 'zh-Hans'){
  }
  const groupOps=['and','or','not','consecutive','timeWindow'];
  function node(initial,depth=0){
-  const root=el('div');root.className='v3-expression-node';const op=choice(['gt','gte','lt','lte','crossUp','crossDown','between',...groupOps],initial.op,'Operator'),content=el('div');let readCurrent;
+  const root=el('div');root.className='v3-expression-node';const op=choice(['gt','gte','lt','lte','crossUp','crossDown','between',...groupOps],initial.op,translate('运算符',locale())),content=el('div');let readCurrent;
   function render(n){
    content.replaceChildren();
    if(groupOps.includes(n.op)){

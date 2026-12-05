@@ -777,7 +777,7 @@ function restorePositionOffset(m){
  if(m.baseOffsetRight===undefined||m.offsetRightSet===undefined)return
  m.chart.setOffsetRightDistance?.(m.baseOffsetRight);m.offsetRightSet=undefined;m.lastPnl=undefined
 }
-function leaderChartLabel(zh,en){return siteLocale?.startsWith('zh')?zh:en}
+function leaderChartLabel(zh,en){return uiText(zh)}
 function leaderPositionText(p){
  const labels={pending:['同步中','Syncing'],disconnected:['未连接钱包','Wallet not connected'],flat:['无持仓','Flat'],mixed:['多空并存','Mixed'],long:['多','Long'],short:['空','Short']}
  const label=leaderChartLabel(...labels[p.state])
@@ -3917,7 +3917,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  document.addEventListener('market-catalog-progress',catalogUpdate);$('dialog').addEventListener('close',()=>{document.removeEventListener('market-catalog-progress',catalogUpdate);if(paintFrame)cancelAnimationFrame(paintFrame)},{once:true})
  input.oninput=()=>{highlight=0;requestPaint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('dialog').close('cancel');return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(waiting)return;highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));if(highlight>=rendered)appendRows(highlight+batch);list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(!waiting&&results[highlight])choose(results[highlight].coin)}}
- wrap.append(input,sourceFilter,...(watch?[]:[directEntries]),typeFilter,filters,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!waiting&&!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
+ const advanced=document.createElement('details'),filterTitle=document.createElement('summary');advanced.className='market-advanced-filters';filterTitle.textContent=uiText('筛选');advanced.append(filterTitle,sourceFilter,typeFilter,...(watch?[]:[directEntries]));wrap.append(input,filters,advanced,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,()=>{if(!waiting&&!watch&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'完成':'打开图表')
  input.focus();if(mobile){status.textContent=uiText('正在加载市场目录');requestPaint({first:true});if(!catalogState.loaded||Date.now()-catalogState.at>=300000||catalogRefresh.expired())void loadMarketCatalog().then(()=>{if(wrap.isConnected)requestPaint()})}else{paint();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}}
 }
 $('symbol-search').onclick=()=>openMarketSearch()

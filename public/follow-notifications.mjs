@@ -1,5 +1,6 @@
 // In-app unread indicator and a user-controlled, account-scoped notification inbox.
-const label=(zh,a,b)=>zh?a:b
+import {t as localized} from './i18n/runtime.mjs'
+const label=(zh,a,b)=>localized(a)
 const make=(tag,text)=>{const x=document.createElement(tag);if(text)x.textContent=text;return x}
 const scope='/wallet-research/',worker=scope+'follow-push-sw.js'
 export function mountFollowNoticeLink({root,getSession,request,zh}){

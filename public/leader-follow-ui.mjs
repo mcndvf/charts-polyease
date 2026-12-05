@@ -2,16 +2,18 @@ import {bookDetails,bookExecution} from './asset-details.mjs'
 import {minimumOpenNotional,exactLimitPrice,snapChartLimitPrice,limitOpenMax,formatSize} from './hl-exchange.mjs'
 import {followSettings,FOLLOW_DEFAULTS,FOLLOW_SETTINGS_KEY,storedFollowSettings,followStopPercent,followStopPrice,followAccount,followPlan,adverseDeviation,classifyLeaderFill,trackingPosition,completePositions} from './leader-chart.mjs'
 import {installModalPolicy} from './modal-policy.mjs'
+import {translate} from './i18n/runtime.mjs'
 const h=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 const fmt=n=>Number.isFinite(n)?Number(n.toPrecision(8)).toLocaleString(undefined,{maximumFractionDigits:8}):'—'
 const money=n=>Number.isFinite(n)?'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
 const key=FOLLOW_SETTINGS_KEY
+function explainFollowError(e,t){return ({follow_sync_pending:t('正在同步账户、仓位及挂单，数据就绪后自动更新。','Syncing account, positions and resting orders. This ticket updates automatically.'),follow_pending_orders:t('该账户该市场有未成交挂单，请先检查挂单，避免重复跟单。','Existing resting orders: review them first to avoid duplicate exposure.'),follow_equity_unavailable:t('正在同步权益快照，可等待自动更新或主动选择固定金额。','Syncing equity. Wait for the automatic update or explicitly choose a fixed amount.'),follow_no_leader_position:t('领头当前无仓位。','Leader has no current position.'),follow_fill_not_open:t('此成交不是开仓或加仓，不能作为反向开仓信号。','This fill is not an opening/addition.'),follow_order_unsupported:t('此订单类型暂不能直接复制。','This order type cannot be copied directly.'),no_position:t('没有可操作的对应仓位。','No matching position.'),follow_mixed:t('多空并存','Mixed'),mark_unavailable:t('当前市场价格暂不可用，请稍后重试。','Market price unavailable. Try again shortly.'),invalid_follow_settings:t('跟单参数无效，请检查金额、比例和止损设置。','Invalid follow settings. Check amount, ratio and stop loss.'),wallet_changed:t('交易钱包已切换，请重新打开。','Trading wallet changed. Open the ticket again.')})[e.message]??e.message}
 export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,connect,lang,storage=localStorage,notify,positionProtection,capacity,readBook,adjustLeverage=null,watchWallet=null,track=()=>{}}){
- const t=(zh,en)=>lang?.startsWith('zh')?zh:en
+ const t=(zh,en)=>translate(zh,lang)
  if(document.querySelector('.leader-follow-dialog[open]'))return
  const dialog=h('dialog','','leader-follow-dialog hub-ask hub-position-editor')
  const title=h('h3',t('领头钱包跟单','Follow wallet')+' · '+draft.coin)
- const close=h('button','×');close.type='button';close.className='hub-position-dismiss';close.setAttribute('aria-label',t('关闭','Close'));close.onclick=()=>dialog.close()
+ const close=h('button','×');close.type='button';close.className='hub-position-dismiss';close.setAttribute('aria-label',t('关闭弹窗','Close dialog'));close.onclick=()=>dialog.close()
  const head=h('div','','hub-position-heading');head.append(title,close)
  const info=h('p',t('参考钱包','Reference wallet')+' '+draft.wallet.slice(0,6)+'…'+draft.wallet.slice(-4),'hub-note')
  dialog.append(head,info)
@@ -76,7 +78,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
    finally{capBusy=false;if(dialog.open&&!submitting)render()}
   }
   const read=()=>followSettings({mode:mode.value,multiple:Number(multiple.value),fixed:Number(fixed.value),maxNotional:Number(max.value),maxLeverage:Number(lev.value),deviation:Number(dev.value),stopLoss:Number(stop.value)})
-  const explain=e=>({follow_sync_pending:t('正在同步账户、仓位及挂单，数据就绪后自动更新。','Syncing account, positions and resting orders. This ticket updates automatically.'),follow_pending_orders:t('该账户该市场有未成交挂单，请先检查挂单，避免重复跟单。','Existing resting orders: review them first to avoid duplicate exposure.'),follow_equity_unavailable:t('正在同步权益快照，可等待自动更新或主动选择固定金额。','Syncing equity. Wait for the automatic update or explicitly choose a fixed amount.'),follow_no_leader_position:t('领头当前无仓位。','Leader has no current position.'),follow_fill_not_open:t('此成交不是开仓或加仓，不能作为反向开仓信号。','This fill is not an opening/addition.'),follow_order_unsupported:t('此订单类型暂不能直接复制。','This order type cannot be copied directly.'),no_position:t('没有可操作的对应仓位。','No matching position.')})[e.message]??e.message
+  const explain=e=>explainFollowError(e,t)
   // First screen: only what decides the trade; every other figure stays one click away.
   const keyRows=new Set([t('本次操作','Action'),t('本次名义价值','Notional'),t('本次名义价值','Order notional'),t('入场价格对比（非盈利预测）','Entry comparison (not profit forecast)'),t('杠杆','Leverage'),t('预计保证金（不含费用）','Estimated margin (before fees)'),t('止损（随开仓提交）','Stop loss (sent with the order)'),t('止损','Stop loss'),t('盘口预估滑点','Estimated book slippage')])
   let allOpen=false
@@ -243,7 +245,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
 export function followFillButton(f){return classifyLeaderFill(f)!==null}
 
 export function openLeaderBatch({drafts,leaderFeed,ownFeed,mark,prepare,confirmBatch,connect,lang,notify,storage=localStorage}){
- const t=(zh,en)=>lang?.startsWith('zh')?zh:en
+ const t=(zh,en)=>translate(zh,lang)
  if(!ownFeed.active){notify(t('请先连接交易钱包','Connect your trading wallet first'),true);return}
  if(document.querySelector('.leader-follow-dialog[open]'))return
  const d=h('dialog','','leader-follow-dialog hub-ask hub-position-editor'),owner=ownFeed.master
@@ -265,7 +267,7 @@ export function openLeaderBatch({drafts,leaderFeed,ownFeed,mark,prepare,confirmB
     plans.set(draft.coin,{draft,plan,snapshot:{cfg,leader,mine,quote}})
     check.checked=chosen.has(draft.coin);check.onchange=()=>{if(check.checked)chosen.add(draft.coin);else chosen.delete(draft.coin);go.disabled=![...chosen].some(k=>plans.has(k))}
     label.append(check,document.createTextNode(draft.coin+' · '+fmt(mine.size)+' → '+fmt(plan.target)+' · '+money(Math.abs(plan.delta)*(plan.price??quote))+' · '+(plan.mode==='limit'?'GTC':'IOC')))
-   }catch(e){check.disabled=true;label.append(check,document.createTextNode(draft.coin+' · '+e.message))}
+   }catch(e){check.disabled=true;label.append(check,document.createTextNode(draft.coin+' · '+explainFollowError(e,t)))}
    row.append(label);list.append(row)
   }
   go.disabled=![...chosen].some(k=>plans.has(k))
