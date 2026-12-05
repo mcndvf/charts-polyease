@@ -2,8 +2,9 @@
 """Independent read-only research replay, not the live copy strategy.
 Official fills, 1m candle opens and historical funding only. No HyperX.
 """
-import argparse, bisect, collections, datetime, json, math, pathlib, time, urllib.request, urllib.error
+import argparse, bisect, collections, datetime, json, math, os, pathlib, time, urllib.request, urllib.error
 import hl_budget
+import wallet_research_cache as cache_store
 INFO='https://api.hyperliquid.xyz/info'
 MINUTE=60000
 DAY=86400000
@@ -13,29 +14,53 @@ def finite(x):
     n=float(x)
     if not math.isfinite(n): raise ValueError('nonfinite')
     return n
-def request(payload,budget=None):
+def raw_request(payload,budget=None):
     """POST /info through the host-wide weight budget; 429 and transient errors retry with a shared cooldown."""
+    if os.environ.get("CHARTS_RESEARCH_LOCAL_ONLY")=="1":raise ValueError("verified local data unavailable")
     budget=budget or hl_budget.shared()
     req=urllib.request.Request(INFO,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','User-Agent':'PolyEase-Charts-Research/1.0'})
     last=None
     for attempt in range(6):
-        budget.acquire(hl_budget.base_weight(payload))
+        base=hl_budget.base_weight(payload); reserved=hl_budget.reserve_weight(payload)
+        budget.acquire(reserved)
         try:
             with urllib.request.urlopen(req,timeout=30) as r:
                 data=json.load(r)
-            budget.charge(hl_budget.extra_weight(payload,data));budget.ok()
+            weight=base+hl_budget.extra_weight(payload,data)
+            budget.charge(weight-reserved);budget.ok()
+            if cache_store.enabled():cache_store.shared().metric(payload.get("type","unknown"),requests=1,items=len(data) if isinstance(data,list) else 0,weight=weight)
             return data
         except urllib.error.HTTPError as e:
             last=e
+            if cache_store.enabled():cache_store.shared().metric(payload.get("type","unknown"),requests=1,weight=base,limited=int(e.code==429))
+            budget.charge(base-reserved)
             if e.code==429:
                 retry=e.headers.get('Retry-After') if e.headers else None
                 budget.limited(float(retry) if retry and retry.replace('.','',1).isdigit() else None);continue
             if e.code<500:raise
         except (urllib.error.URLError,TimeoutError,ConnectionError) as e:
             last=e
+            if cache_store.enabled():cache_store.shared().metric(payload.get("type","unknown"),requests=1,weight=base)
+            budget.charge(base-reserved)
         time.sleep(min(30,2*2**attempt))
     raise last or RuntimeError('unavailable')
+def request(payload,budget=None):
+    if budget is not None or not cache_store.enabled():return raw_request(payload,budget)
+    store=cache_store.shared();kind=payload.get('type')
+    if kind=='portfolio':return store.portfolio(payload['user'],raw_request)
+    if kind=='candleSnapshot':
+        r=payload['req'];interval=r['interval']
+        if interval in cache_store.INTERVALS:
+            return store.market('candle',r['coin']+'|'+interval,r['startTime'],r['endTime']+1,raw_request,interval)
+    if kind=='fundingHistory':return store.market('funding',payload['coin'],payload['startTime'],payload['endTime']+1,raw_request)
+    return raw_request(payload)
+
 def fills_for(user,start,end):
+    if cache_store.enabled():
+        rows,complete=cache_store.shared().fills(user,start,end,raw_request)
+        if not complete:raise ValueError('fill history capacity or coverage incomplete')
+        return rows
+
     rows=[]; cursor=start
     # Official endpoint returns a maximum of 2,000 rows per request and 10,000 recent fills.
     while cursor<end:
@@ -82,7 +107,27 @@ def targets(fills):
             out.append((t,coin,pos))
             if near(pos,0):active.discard(coin)
     return out
-def load_market(coin,start,end):
+def load_market(coin,start,end,events=None):
+    if events is not None and cache_store.enabled():
+        funding=request({'type':'fundingHistory','coin':coin,'startTime':start,'endTime':end-1})
+        rates=[(int(r['time']),finite(r['fundingRate'])) for r in funding if start<=int(r['time'])<end]
+        needed={end-MINUTE,*[t//MINUTE*MINUTE for t,_ in rates]}
+        for t,c,_ in events:
+            if c==coin:
+                for delay in DELAYS:
+                    bar=(t+delay+MINUTE-1)//MINUTE*MINUTE
+                    if bar<end:needed.add(bar)
+        # Merge gaps when the weight of extra candles is below another base request.
+        # Already cached ranges are removed by the shared store before requesting.
+        spans=[]
+        for t in sorted(x for x in needed if start<=x<end):
+            if spans and t-spans[-1][1]<=1200*MINUTE:spans[-1][1]=t+MINUTE
+            else:spans.append([t,t+MINUTE])
+        bars={}
+        for lo,hi in spans:
+            raw=request({'type':'candleSnapshot','req':{'coin':coin,'interval':'1m','startTime':lo,'endTime':hi-1}})
+            bars.update({int(r['t']):(finite(r['o']),finite(r['c'])) for r in raw if start<=int(r['t'])<end and int(r['T'])<end})
+        return sorted(bars),bars,rates
     raw=request({'type':'candleSnapshot','req':{'coin':coin,'interval':'1m','startTime':start,'endTime':end-1}})
     bars={int(r['t']):(finite(r['o']),finite(r['c'])) for r in raw if start<=int(r['t'])<end and int(r['T'])<end}
     if not bars:raise ValueError('no candle coverage')
@@ -123,24 +168,36 @@ def simulate(events,markets,ratio,start,end,delay,builder_bps=0):
         if end-MINUTE not in bars:raise ValueError('missing end mark')
         cash+=q*bars[end-MINUTE][1]
     return {'return_pct':round((cash/CAPITAL-1)*100,4),'pnl_usd':round(cash-CAPITAL,2),'trades':trades,'fees_usd':round(fees,2),'funding_usd':round(funding,2),'pending':pending}
-def sampled_window(pf,start,end):
+def sampled_window(pf,start,end,user=None):
     eqs={int(t):finite(v) for t,v in pf.get('week',{}).get('accountValueHistory',[])}
     pnls={int(t):finite(v) for t,v in pf.get('week',{}).get('pnlHistory',[])}
     points=sorted(set(eqs)&set(pnls))
     def before(t):
         i=bisect.bisect_right(points,t)-1
         return points[i] if i>=0 and t-points[i]<=4*3600000 else None
-    a,b=before(start),before(end)
-    if a is None or b is None or a>=b or eqs[a]<=0:return None
-    return a,b,eqs[a],(pnls[b]-pnls[a])/eqs[a]*100
-def collect(snapshot,end=None,builder_bps=0,aligned=False,coverage_end=None):
+    def point(boundary):
+        store=cache_store.shared() if user and cache_store.enabled() else None
+        if store:
+            old=store.boundary(user,boundary)
+            if old:return old
+        t=before(boundary)
+        if t is None:return None
+        value=(t,eqs[t],pnls[t])
+        return store.boundary(user,boundary,value) if store else value
+    a,b=point(start),point(end)
+    if a is None or b is None or a[0]>=b[0] or a[1]<=0:return None
+    return a[0],b[0],a[1],(b[2]-a[2])/a[1]*100
+def collect(snapshot,end=None,builder_bps=0,aligned=False,coverage_end=None,on_result=None):
     end=end or int(time.time()*1000)//MINUTE*MINUTE;start=end-DAY
     cache={};out={}
     for row in snapshot['wallets']:
         addr=row['address']
         try:
-            pf=dict(request({'type':'portfolio','user':addr}))
-            sample=sampled_window(pf,start,end) if aligned else None
+            sample=sampled_window({},start,end,addr) if aligned and cache_store.enabled() else None
+            pf={}
+            if not sample:
+                pf=dict(request({'type':'portfolio','user':addr}))
+                sample=sampled_window(pf,start,end,addr) if aligned else None
             if aligned and sample is None:raise ValueError('official sampled boundary unavailable')
             lo,hi=start,end
             actual=None
@@ -150,14 +207,14 @@ def collect(snapshot,end=None,builder_bps=0,aligned=False,coverage_end=None):
                 eq=[(int(t),finite(v)) for t,v in pf['week']['accountValueHistory'] if int(t)<=start and finite(v)>0]
                 if not eq:raise ValueError('historical starting equity missing')
                 _,equity=max(eq)
-            fills=fills_for(addr,lo,max(hi,coverage_end or hi));fills=[f for f in fills if lo<=int(f['time'])<hi];events=targets(fills)
+            fills=fills_for(addr,lo,hi if cache_store.enabled() else max(hi,coverage_end or hi));fills=[f for f in fills if lo<=int(f['time'])<hi];events=targets(fills)
             if not events:out[addr]={'status':'no_new_positions','fills':len(fills)}
             else:
                 coins={c for _,c,_ in events};markets={}
                 for c in sorted(coins):
                     key=(c,lo,hi)
-                    if key not in cache:
-                        try:cache[key]=load_market(c,lo,hi)
+                    if cache_store.enabled() or key not in cache:
+                        try:cache[key]=load_market(c,lo,hi,events)
                         except Exception as e:cache[key]=e
                     if isinstance(cache[key],Exception):raise ValueError('market data unavailable: '+c)
                     markets[c]=cache[key]
@@ -166,6 +223,7 @@ def collect(snapshot,end=None,builder_bps=0,aligned=False,coverage_end=None):
         except Exception as e:
             out[addr]={'status':'unavailable','reason':str(e)[:160]}
         print(addr[:10],out[addr]['status'],out[addr].get('reason',''),flush=True)
+        if on_result:on_result(addr,out[addr])
     return {'schema':'charts.wallet-delay.v1','source':INFO,'start_ms':start,'end_ms':end,'capital_usd':CAPITAL,'price_model':'first 1m open at or after delay (0-59.999s additional rounding); final completed 1m close','sizing':'fixed proportional size using last public starting equity; new perpetual positions only; no leverage/liquidation/minimum-size execution model','costs':f'assumed main taker 4.5bp + 5bp slippage, HIP-3 9bp + 10bp slippage; official funding; builder {builder_bps:g}bp','builder_bps':builder_bps,'aligned':aligned,'results':out}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);a=p.parse_args()

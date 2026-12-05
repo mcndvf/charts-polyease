@@ -53,3 +53,18 @@ Profile refresh: install and enable charts-wallet-profiles.timer alongside the e
   before that; the resolution is recorded per cycle. A partial run (rate limits,
   budget) keeps the previous complete file. Seed with the committed
   `public/wallet-research/replication.json` and an existing cache if available.
+
+### Incremental research data (VPS)
+The research jobs share `/var/lib/charts-wallet-research/.raw/research.sqlite3`
+(private directory, SQLite WAL). Verified coverage intervals, fills, closed
+candles, funding rates and canonical daily portfolio boundaries survive process
+restarts. The active-wallet timer protects high-volume wallets from the upstream
+10,000-fill horizon. Delay and replication timers resume incomplete wallets
+hourly; historical requests use the same shared weight budget with a reserve for
+live ingestion. Delay recovery older than the recent backfill window uses
+verified local data only; it does not repeatedly request expired 1m history.
+No synthetic fills or candles are created. The 30-day continuity requirement
+remains unchanged. The existing public JSON formats remain compatible, with
+additional pending/failed coverage fields. Per-day request, returned item,
+estimated API weight, cache-hit and 429 counters are in the private database
+`metrics` table. Raw records are retained for 35 days.

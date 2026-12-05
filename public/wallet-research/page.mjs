@@ -2,7 +2,7 @@ import {mountIANavigation} from '../ia-navigation.mjs?v=ui-consistency-20261205'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=11'
+import {studyWords,researchEvidence} from './study.mjs?v=12'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -85,7 +85,7 @@ if(rows){
  selectFilter('dd',say('最大权益回撤','Max equity drawdown'),[['',any],['10','≤ 10%'],['20','≤ 20%'],['35','≤ 35%']]),
  selectFilter('hold',say('中位持仓时长','Median holding time'),[['',any],['30',say('≥ 30分钟','≥ 30 min')],['60','≥ 1h'],['240','≥ 4h'],['1440','≥ 1d']]),
  selectFilter('quality',say('盈利样本质量','Profit sample quality'),[['',any],['1',say('≥10周期且去除最大盈利仍为正','≥10 cycles; positive ex-largest win')]]),
- selectFilter('copy',say('延迟模拟收益','Delayed simulation return'),[['',any],['30',say('30秒模拟为正','30s positive')],['both',say('30秒及5分钟均为正','30s and 5m positive')]])]
+ selectFilter('copy',say('跟单研究收益（复现优先）','Copy research return (replication first)'),[['',any],['30',say('30秒模拟为正','30s positive')],['both',say('30秒及5分钟均为正','30s and 5m positive')]])]
  copySelect=controls[4]
  const clear=node('button',say('清除筛选','Clear filters'));clear.type='button';clear.onclick=()=>{for(const k of Object.keys(criteria))criteria[k]='';controls.forEach(c=>c.value='');if(search)search.value='';persistRanking();renderRanking()};group.append(clear)
  const fold=(host,fields,searchField=null)=>{const d=node('details',undefined,'wr-ia-filter');const summary=node('summary',translate('筛选',locale));d.append(summary);if(searchField)host.insertBefore(searchField,fields);fields.before(d);d.append(fields);const media=matchMedia('(min-width:761px)');const sync=()=>{d.open=media.matches};media.addEventListener('change',sync);sync();return d}
@@ -264,7 +264,7 @@ function updateCopyAvailability(){
  const sample=ws.reduce((best,w)=>!best||(w.valid_days??0)>(best.valid_days??0)?w:best,null),off=ready===0&&!Object.values(replication??{}).some(r=>r?.evaluated>=5)
  copySelect.disabled=off;if(off&&criteria.copy){criteria.copy='';copySelect.value='';persistRanking()}
  const progress=(sample?.valid_days??0)+'/'+(sample?.required_days??Number(k))
- const label=copySelect.parentElement?.firstChild;if(label?.nodeType===3)label.textContent=off?say('延迟模拟收益（数据积累中 '+progress+' 天）','Delayed simulation (accumulating '+progress+' days)'):say('延迟模拟收益','Delayed simulation return')
+ const label=copySelect.parentElement?.firstChild;if(label?.nodeType===3)label.textContent=off?say('延迟模拟收益（数据积累中 '+progress+' 天）','Delayed simulation (accumulating '+progress+' days)'):say('跟单研究收益（复现优先）','Copy research return (replication first)')
  copySelect.title=off?say('所选周期的延迟模拟数据尚未满期，满期后开放筛选。可切换到 1天 查看已有结果。','Not enough days for this window yet; switch to 1D to see available results.'):''
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).

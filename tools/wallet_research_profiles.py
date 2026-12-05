@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Public, timestamped wallet research details from official Hyperliquid APIs."""
 import argparse, collections, datetime, json, math, pathlib, time
-from wallet_delay_replay import request
+from wallet_delay_replay import request, raw_request
+import wallet_research_cache as cache_store
 from public_wallet_research import number
 DAY=86400000
 PERIODS=('day','week','month','allTime')
@@ -50,8 +51,17 @@ def collect(addr,previous):
             if previous.get(key):out[key]=previous[key]
             print(addr[:10],key,'unavailable',type(e).__name__,flush=True)
     section('portfolio',lambda:portfolio(request({'type':'portfolio','user':addr})))
+    if cache_store.enabled() and 'portfolio' in out:
+        captured=cache_store.shared().db.execute('SELECT at,body FROM portfolio WHERE k=?',(addr,)).fetchone()
+        if captured and out['portfolio'].get('data')==portfolio(json.loads(captured[1])):out['portfolio']['captured_at']=datetime.datetime.fromtimestamp(captured[0]/1000,datetime.timezone.utc).isoformat(timespec='seconds')
     end=int(time.time()*1000);start=end-DAY
-    section('fills',lambda:fills(request({'type':'userFillsByTime','user':addr,'startTime':start,'endTime':end-1,'aggregateByTime':False}),start,end))
+    def recent():
+        if not cache_store.enabled():return fills(request({'type':'userFillsByTime','user':addr,'startTime':start,'endTime':end-1,'aggregateByTime':False}),start,end)
+        raw,complete=cache_store.shared().fills(addr,start,end,raw_request,partial=True)
+        if not raw and not complete:raise ValueError('fill coverage unavailable')
+        result=fills(raw,start,end);result['possibly_capped']=not complete
+        return result
+    section('fills',recent)
     # Main perpetuals plus HIP-3 DEXes observed in the recent sample.
     # Not a claim of all venues/subaccounts; show each queried DEX and failures.
     def pos():
@@ -87,10 +97,16 @@ def main():
     if a.out.exists():
         try:old=json.loads(a.out.read_text()).get('wallets',{})
         except Exception:pass
-    rows={}
+    rows={addr:old[addr] for addr in universe if addr in old}
+    a.out.parent.mkdir(parents=True,exist_ok=True)
+    def publish():
+        tmp=a.out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'schema':'charts.wallet-profiles.v1','source':'https://api.hyperliquid.xyz/info','wallets':rows},allow_nan=False,separators=(',',':'))+'\n')
+        tmp.replace(a.out)
     for addr in universe:
         rows[addr]=collect(addr,old.get(addr,{}))
         print(addr[:10],','.join(rows[addr]),flush=True)
+        publish()
         time.sleep(1.5)
     if not any(rows.values()):raise SystemExit('No available public profiles')
     data={'schema':'charts.wallet-profiles.v1','source':'https://api.hyperliquid.xyz/info','wallets':rows}

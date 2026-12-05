@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily independent wallet delayed research refresh
+Description=Resume daily independent wallet delayed research hourly
 
 [Timer]
-OnCalendar=*-*-* 01:15:00 UTC
+OnCalendar=*-*-* *:35:00 UTC
 Persistent=true
 RandomizedDelaySec=120
 Unit=charts-wallet-delay.service

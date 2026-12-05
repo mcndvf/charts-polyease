@@ -37,6 +37,16 @@ def base_weight(payload):
     return 20
 
 
+def reserve_weight(payload):
+    kind=payload.get('type')
+    base=base_weight(payload)
+    if kind in ('userFills','userFillsByTime'):return base+100
+    if kind=='candleSnapshot':
+        r=payload.get('req',{});size={'1m':60000,'5m':300000,'15m':900000}.get(r.get('interval'))
+        return base+(min(5000,max(0,(r.get('endTime',0)-r.get('startTime',0))//size+1))//60 if size else 83)
+    if kind=='fundingHistory':return base+25
+    return base
+
 def extra_weight(payload, data):
     kind = payload.get('type') if isinstance(payload, dict) else None
     if not isinstance(data, list):
@@ -80,14 +90,16 @@ class Budget:
     def acquire(self, weight):
         """Block until `weight` fits in the shared bucket, then charge it."""
         weight = min(float(weight), self.per_min)
+        # Opportunistic historical jobs leave a small shared reserve for live ingestion.
+        reserve=min(self.per_min*.2,max(0,self.per_min-weight)) if os.environ.get('CHARTS_HL_PRIORITY')=='low' else 0
         while True:
             def take(st, now):
                 if st['cooldown_until'] > now:
                     return st['cooldown_until'] - now
-                if st['tokens'] >= weight:
+                if st['tokens'] >= weight+reserve:
                     st['tokens'] -= weight
                     return 0.0
-                return (weight - st['tokens']) * 60.0 / self.per_min
+                return (weight + reserve - st['tokens']) * 60.0 / self.per_min
             wait = self._update(take)
             if wait <= 0:
                 return
@@ -95,8 +107,8 @@ class Budget:
 
     def charge(self, weight):
         """Charge a surcharge learned after the response (may go negative)."""
-        if weight > 0:
-            self._update(lambda st, now: st.__setitem__('tokens', st['tokens'] - weight))
+        if weight:
+            self._update(lambda st, now: st.__setitem__('tokens', min(self.per_min,st['tokens'] - weight)))
 
     def limited(self, retry_after=None):
         """Record a 429 for every job on this host and return the cooldown in seconds."""

@@ -13,7 +13,7 @@ Scaled entries and exits are approximated by the first open and final close;
 legs > 1 are reported. Candles are cached so the run can resume in chunks:
   python3 tools/wallet_replication.py --budget 150   # repeat until "complete"
 """
-import argparse, json, pathlib, statistics, sys, time, urllib.error
+import argparse, hashlib, json, pathlib, statistics, sys, time, urllib.error
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 from wallet_delay_replay import request, finite, MINUTE
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -35,16 +35,19 @@ def bar_open(cache,coin,when,now=None):
     name,size=interval_for(when,now)
     if name is None:return None,None,None
     start=when-when%size
-    key=f'{coin}|{name}|{start}'
-    if key not in cache and not (name=='1m' and f'{coin}|{start}' in cache):
-        raw=request({'type':'candleSnapshot','req':{'coin':coin,'interval':name,'startTime':start,'endTime':start+(7 if name=='1m' else 3)*size-1}})
-        for r in raw or []:cache[f'{coin}|{name}|{int(r["t"])}']=finite(r['o'])
-        cache.setdefault(key,None)
-    for b in (start,start+size):
+    def value(b):
         v=cache.get(f'{coin}|{name}|{b}')
-        if v is None and name=='1m':v=cache.get(f'{coin}|{b}')  # legacy 1m cache keys
-        if b>=when and v is not None:return v,b,name
+        if v is None and name=='1m':v=cache.get(f'{coin}|{b}')
+        return v
+    candidates=[b for b in (start,start+size) if b>=when]
+    # Exact candle only. A missing candle is not a permanent negative cache.
+    if candidates and value(candidates[0]) is not None:return value(candidates[0]),candidates[0],name
+    raw=request({'type':'candleSnapshot','req':{'coin':coin,'interval':name,'startTime':start,'endTime':start+(7 if name=='1m' else 3)*size-1}})
+    for r in raw or []:cache[f'{coin}|{name}|{int(r["t"])}']=finite(r['o'])
+    for b in candidates:
+        if value(b) is not None:return value(b),b,name
     return None,None,name
+
 def cycle_return(side,entry,exit_,coin):
     gross=(exit_/entry-1)*(1 if side=='long' else -1)
     return gross-2*cost_bps(coin)/1e4
@@ -55,50 +58,65 @@ def main():
     cache=json.loads(cache_path.read_text()) if cache_path.exists() else {}
     study=json.loads(pathlib.Path(a.study).read_text())
     if study.get('schema')!='charts.wallet-study.v1':raise SystemExit('unexpected study schema')
-    out={};complete=True
+    out_path=pathlib.Path(a.out)
+    try:prev=json.loads(out_path.read_text())
+    except Exception:prev={}
+    previous=prev.get('wallets',{})
+    # Reuse only the same input and interval choices, not arbitrary previous results.
+    out={addr:r for addr,r in previous.items() if addr in study['wallets']}
+    pending=set(study['wallets'])
+    def atomic(path,doc):
+        tmp=path.with_name(path.name+'.tmp');tmp.write_text(json.dumps(doc,separators=(',',':')));tmp.replace(path)
+    def publish():
+        doc={'schema':'charts.wallet-replication.v1','complete':not pending,'pending':sorted(pending),'source':'https://api.hyperliquid.xyz/info','study_captured':study.get('captured_at'),'generated_ms':int(time.time()*1000),
+             'method':'Most recent completed leader cycles (up to max_cycles per wallet); follower opens/closes at the first bar open (1m within ~3.4 days, else 5m or 15m; see resolution) at or after leader first open/final close + delay; per-unit unlevered; costs main 4.5bp+5bp, HIP-3 9bp+10bp per side plus 1bp builder; funding excluded on both sides; scaled legs approximated by first open and final close.',
+             'delays_ms':DELAYS,'max_cycles':a.max_cycles,'wallets':out}
+        atomic(out_path,doc)
+        atomic(cache_path,cache)
+    now=int(time.time()*1000)
+    inputs={}
     for address,w in study['wallets'].items():
-        rows=[]
-        # Most recent completed cycles first; a bounded, recent sample per wallet.
         trades=sorted(w.get('trades') or [],key=lambda c:c['closed_at'],reverse=True)[:a.max_cycles]
+        intervals=[interval_for(c[t]+d,now)[0] for c in trades for t in ('opened_at','closed_at') for d in DELAYS.values()]
+        fingerprint=hashlib.sha256(json.dumps([trades,intervals,len(w.get('trades') or []),bool(w.get('complete')),BUILDER_BPS],sort_keys=True).encode()).hexdigest()
+        inputs[address]=(trades,fingerprint)
+        if out.get(address,{}).get('input_fingerprint')==fingerprint and not out[address].get('retry_needed'):pending.discard(address)
+    publish()
+    for address in sorted(pending,key=lambda addr:out.get(addr,{}).get('attempted_ms',0)):
+        w=study['wallets'][address]
+        if out.get(address,{}).get('retry_needed') and now-out[address].get('attempted_ms',0)<3600000:continue
+        if time.time()>deadline:break
+        trades,fingerprint=inputs[address];rows=[];retry=False
         for c in trades:
-            if time.time()>deadline:complete=False;break
+            if time.time()>deadline:retry=True;break
             coin,side=c['coin'],c['side']
             if side not in('long','short') or not c.get('entry_value'):continue
             leader=c['net_before_funding']/c['entry_value']
             r={'coin':coin,'side':side,'opened_at':c['opened_at'],'closed_at':c['closed_at'],'legs':c.get('legs'),'leader_pct':leader*100}
-            for k,d in DELAYS.items():
-                while True:
-                    try:e,et,ei=bar_open(cache,coin,c['opened_at']+d);x,xt,xi=bar_open(cache,coin,c['closed_at']+d);break
-                    except urllib.error.HTTPError as err:
-                        if err.code!=429:raise
-                        if time.time()+35>deadline:complete=False;break
-                        cache_path.write_text(json.dumps(cache));time.sleep(30)
-                if not complete:break
-                r[k]=None if e is None or x is None or xt<=et else cycle_return(side,e,x,coin)*100
-                r['resolution']=ei if ei==xi else f'{ei}/{xi}'
-            if not complete:break
+            try:
+                for k,d in DELAYS.items():
+                    e,et,ei=bar_open(cache,coin,c['opened_at']+d,now);x,xt,xi=bar_open(cache,coin,c['closed_at']+d,now)
+                    r[k]=None if e is None or x is None or xt<=et else cycle_return(side,e,x,coin)*100
+                    r['resolution']=ei if ei==xi else f'{ei}/{xi}'
+            except (urllib.error.URLError,TimeoutError,ConnectionError,ValueError) as err:
+                retry=True
+                print(address[:10],coin,'unavailable',str(err)[:100],flush=True)
+                continue
             rows.append(r)
-        if not complete:break
+        if retry and address in previous:
+            # Keep the timestamped last good wallet while this input awaits retry.
+            out[address]={**previous[address],'retry_needed':True,'attempted_ms':int(time.time()*1000)}
+            publish();continue
         ev=[r for r in rows if r['30s'] is not None and r['5m'] is not None]
         lead=sum(r['leader_pct'] for r in ev)
         def agg(k):
             s=sum(r[k] for r in ev)
             return {'sum_pct':s,'capture':(s/lead if lead>0 else None),'profitable_share':(sum(r[k]>0 for r in ev)/len(ev) if ev else None),'median_pct':(statistics.median(r[k] for r in ev) if ev else None)}
         out[address]={'cycles':len(w.get('trades') or []),'sampled':len(trades),'evaluated':len(ev),'complete_sample':bool(w.get('complete')),'leader_sum_pct':lead,'leader_profitable_share':(sum(r['leader_pct']>0 for r in ev)/len(ev) if ev else None),
-            'delays':{k:agg(k) for k in DELAYS},'one_minute_share':(sum(r.get('resolution')=='1m' for r in ev)/len(ev) if ev else None),'cycles_detail':[{k:r.get(k) for k in ('coin','side','opened_at','closed_at','leader_pct','30s','5m','resolution')} for r in ev]}
-    cache_path.write_text(json.dumps(cache))
-    # A partial file is still useful: wallets not yet computed simply fall back in the UI.
-    doc={'schema':'charts.wallet-replication.v1','complete':complete,'pending':[a for a in study['wallets'] if a not in out],'source':'https://api.hyperliquid.xyz/info','study_captured':study.get('captured_at'),'generated_ms':int(time.time()*1000),
-         'method':'Most recent completed leader cycles (up to max_cycles per wallet); follower opens/closes at the first bar open (1m within ~3.4 days, else 5m or 15m; see resolution) at or after leader first open/final close + delay; per-unit unlevered; costs main 4.5bp+5bp, HIP-3 9bp+10bp per side plus 1bp builder; funding excluded on both sides; scaled legs approximated by first open and final close.',
-         'delays_ms':DELAYS,'max_cycles':a.max_cycles,'wallets':out}
-    out_path=pathlib.Path(a.out)
-    # A partial run never replaces a previous complete result; its cache is kept for the next run.
-    try:prev=json.loads(out_path.read_text())
-    except Exception:prev=None
-    if not complete and prev and prev.get('complete'):
-        print(f'partial ({len(out)}/{len(study["wallets"])}); kept previous complete result');return
-    # Atomic replace: readers never see a partial file.
-    tmp=out_path.with_name(out_path.name+'.tmp');tmp.write_text(json.dumps(doc,separators=(',',':')));tmp.replace(out_path)
-    tmp_cache=cache_path.with_name(cache_path.name+'.tmp');tmp_cache.write_text(json.dumps(cache));tmp_cache.replace(cache_path)
-    print(('complete: ' if complete else 'partial (run again to resume): ')+f'{len(out)}/{len(study["wallets"])} wallets ->',out_path)
+            'delays':{k:agg(k) for k in DELAYS},'one_minute_share':(sum(r.get('resolution')=='1m' for r in ev)/len(ev) if ev else None),'cycles_detail':[{k:r.get(k) for k in ('coin','side','opened_at','closed_at','leader_pct','30s','5m','resolution')} for r in ev],
+            'input_fingerprint':fingerprint,'generated_ms':int(time.time()*1000),'retry_needed':retry,'attempted_ms':int(time.time()*1000)}
+        if not retry:pending.discard(address)
+        publish()
+    publish()
+    print(('complete: ' if not pending else 'pending retries: ')+f'{len(study["wallets"])-len(pending)}/{len(study["wallets"])} wallets ->',out_path)
 if __name__=='__main__':main()

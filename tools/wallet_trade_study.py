@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Observed public main-account perpetual trade cycles, not a copy recommendation."""
 import argparse, collections, datetime as dt, json, math, pathlib, statistics, time
-from wallet_delay_replay import request, fills_for, perp, finite, after, near, DAY
+from wallet_delay_replay import request, raw_request, fills_for, perp, finite, after, near, DAY
+import wallet_research_cache as cache_store
 def safe_fills(addr,start,end):
+    if cache_store.enabled():
+        raw,complete=cache_store.shared().fills(addr,start,end,raw_request,partial=True)
+        if not raw and not complete:raise ValueError('fill coverage unavailable')
+        return raw,complete
+
     try:return fills_for(addr,start,end),True
     except ValueError:
         # The exchange's newest-fill limit can hide early history. Report only a sample.
@@ -99,7 +105,12 @@ def main():
     if a.out.exists():
         try:old=json.loads(a.out.read_text())['wallets']
         except Exception:pass
-    end=int(time.time()*1000)//60000*60000;out={}
+    end=int(time.time()*1000)//60000*60000
+    universe={w['address'] for w in json.loads(a.snapshot.read_text())['wallets']}
+    out={k:v for k,v in old.items() if k in universe}
+    a.out.parent.mkdir(parents=True,exist_ok=True)
+    def publish():
+        tmp=a.out.with_suffix('.tmp');tmp.write_text(json.dumps({'schema':'charts.wallet-study.v1','source':'https://api.hyperliquid.xyz/info','wallets':out},allow_nan=False,separators=(',',':'))+'\n');tmp.replace(a.out)
     for w in json.loads(a.snapshot.read_text())['wallets']:
         addr=w['address']
         if a.only_missing and addr in old:out[addr]=old[addr];continue
@@ -107,8 +118,8 @@ def main():
         except Exception as e:
             if addr in old:out[addr]=old[addr]
             print(addr[:10],'unavailable',str(e)[:100],flush=True)
+        publish()
         time.sleep(1.2)
     if not out:raise SystemExit('no available study')
-    a.out.parent.mkdir(parents=True,exist_ok=True);tmp=a.out.with_suffix('.tmp')
-    tmp.write_text(json.dumps({'schema':'charts.wallet-study.v1','source':'https://api.hyperliquid.xyz/info','wallets':out},allow_nan=False,separators=(',',':'))+'\n');tmp.replace(a.out)
+    publish()
 if __name__=='__main__':main()

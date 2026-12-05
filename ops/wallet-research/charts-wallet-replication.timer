@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily wallet copy-replication refresh (after the trade-cycle study)
+Description=Resume wallet copy-replication hourly from shared study
 
 [Timer]
-OnCalendar=*-*-* 03:20:00 UTC
+OnCalendar=*-*-* *:50:00 UTC
 Persistent=true
 RandomizedDelaySec=300
 

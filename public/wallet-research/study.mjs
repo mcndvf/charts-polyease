@@ -19,7 +19,7 @@ const share=v=>finite(v)?v.toFixed(2)+'%':'—'
 const date=t=>finite(t)?new Date(t).toISOString().replace('T',' ').slice(0,16)+' UTC':'—'
 const duration=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-let study={},windows={},observation={},profileData={},replication={}
+let study={},windows={},observation={},profileData={},replication={},replicationPending=new Set(),windowsLoaded=false
 async function load(name,apply){for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json'])try{const r=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(8000)});if(!r.ok)continue;apply(await r.json());return}catch{}}
 export const researchEvidence=()=>({study,windows,replication})
 const evidenceChanged=()=>document.dispatchEvent(new Event('wr-evidence-changed'))
@@ -28,10 +28,13 @@ function selectWindow(a,n){return windows[a]?.[String(n)]}
 function comparison(a,n,compact=false){
  const x=selectWindow(a,n),box=node('div',undefined,compact?'wr-compare-compact':'wr-compare-window')
  box.append(node('b',n+' '+tr('day')))
- if(!x){box.append(node('span',tr('insufficient'),'muted'));return box}
+ if(!x){box.append(node('span',windowsLoaded?pick('尚未计算','Not calculated','尚未計算'):pick('加载中','Loading','載入中'),'muted'));return box}
  const entries=[[tr('walletActual'),x.wallet_return_pct],[tr('delay30Short'),x['30s']],[tr('delay5Short'),x['5m']]]
  for(const [label,v] of entries){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
- if(x.status!=='available')box.append(node('small',tr(x.status==='no_new_positions'?'noNewPositions':'insufficient')+' · '+x.valid_days+'/'+x.required_days+' '+tr('daysCovered'),'muted'))
+ if(x.status!=='available'){
+  const label=x.status==='no_new_positions'?tr('noNewPositions'):x.latest_status==='unavailable'?pick('最新日数据暂不可用','Latest day unavailable','最新日資料暫不可用'):x.latest_status==='pending'?pick('等待计算','Awaiting calculation','等待計算'):x.continuity_gap?pick('样本时间不连续','Discontinuous samples','樣本時間不連續'):x.failed_days>0?pick('部分数据暂不可用','Some data unavailable','部分資料暫不可用'):pick('数据积累中','Accumulating data','資料累積中');
+  box.append(node('small',label+' · '+x.valid_days+'/'+x.required_days+' '+tr('daysCovered'),'muted'));
+ }
  if(!compact&&finite(x.actual_start_ms)&&finite(x.actual_end_ms))box.append(node('small',date(x.actual_start_ms)+' → '+date(x.actual_end_ms),'muted'))
  return box
 }
@@ -47,10 +50,10 @@ function replicationBox(a,compact=false){
   const line=node('span',undefined,'wr-replication-line')
   for(const [label,v] of [['30s',d30?.sum_pct],['5m',d5?.sum_pct]]){const s=node('strong',label+' '+(finite(v)?pct(v):'—'));s.dataset.direction=finite(v)?v>=0?'up':'down':'';line.append(s)}
   const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
-  box.append(line,node('small',tr('leaderCycles')+' '+(finite(r.leader_sum_pct)?pct(r.leader_sum_pct):'—')+' · '+tr('replicationWinShort')+' '+share+' · n='+r.evaluated,'muted'))
+  box.append(node('small',tr('replication')+(replicationPending.has(a)?' · '+pick('待更新','Update pending','待更新'):''),'muted'),line,node('small',tr('leaderCycles')+' '+(finite(r.leader_sum_pct)?pct(r.leader_sum_pct):'—')+' · '+tr('replicationWinShort')+' '+share+' · n='+r.evaluated,'muted'))
   return box
  }
- box.append(node('b',tr(compact?'replicationCycles':'replication').replace('{n}',r.evaluated)))
+ box.append(node('b',tr(compact?'replicationCycles':'replication').replace('{n}',r.evaluated)+(replicationPending.has(a)?' · '+pick('待更新','Update pending','待更新'):'')))
  for(const [label,v] of [[tr('leaderCycles'),r.leader_sum_pct],[tr('delay30Short'),d30?.sum_pct],[tr('delay5Short'),d5?.sum_pct]]){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
  const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
  box.append(node('small',tr('replicationWin')+' '+share+(finite(d30?.capture)?' · '+tr('replicationCapture')+' '+Math.round(d30.capture*100)+'%':''),'muted'))
@@ -59,8 +62,8 @@ function replicationBox(a,compact=false){
 }
 function renderComparisons(){
  const hasReplication=Object.keys(replication).length>0
- const head=document.querySelector('th.wr-delay-compare-cell');if(head&&hasReplication){head.replaceChildren(node('span',tr('replication')),node('small',' 30s / 5m'))}
- for(const el of document.querySelectorAll('[data-wr-compare]')){const a=el.closest('[data-wallet]')?.dataset.wallet;const selected=document.querySelector('[data-period][aria-pressed=true]')?.dataset.period,n=selected==='day'?1:selected==='week'?7:30;el.replaceChildren(replicationBox(a,true)??comparison(a,n,true))}
+ const head=document.querySelector('th.wr-delay-compare-cell');if(head){head.replaceChildren(node('span',pick('跟单研究','Copy research','跟單研究')),node('small',' 30s / 5m'))}
+ for(const el of document.querySelectorAll('[data-wr-compare]')){const a=el.closest('[data-wallet]')?.dataset.wallet;const selected=document.querySelector('[data-period][aria-pressed=true]')?.dataset.period,n=selected==='day'?1:selected==='week'?7:30;const r=replicationBox(a,true);el.replaceChildren(comparison(a,n,true));if(r)el.append(r)}
  const holder=$('wr-delay-windows');if(holder&&address){let box=$('wr-replication');const r=replicationBox(address);if(r){if(!box){box=node('div');box.id='wr-replication';holder.before(box)}box.replaceChildren(r)}}
  if($('wr-delay-windows'))$('wr-delay-windows').replaceChildren(...[1,7,30].map(n=>comparison(address,n)))
 }
@@ -109,7 +112,7 @@ async function followUI(){
 }
 void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()})
 if(detail){renderStudy();void load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()});void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()});void followUI()}
-void load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};renderComparisons();evidenceChanged()})
-renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;renderComparisons();evidenceChanged()})
+void load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};replicationPending=new Set(d.pending??[]);renderComparisons();evidenceChanged()})
+renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;windowsLoaded=true;renderComparisons();evidenceChanged()})
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>queueMicrotask(renderComparisons)))
 document.addEventListener('wr-period-changed',renderComparisons)
