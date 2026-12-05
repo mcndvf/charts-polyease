@@ -160,7 +160,7 @@ function applyDelay(data){
 async function load(name,apply){
  // VPS runtime first. Committed snapshot remains available if runtime or upstream is unavailable.
  for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json']){
-  try{const response=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(7000)});if(!response.ok)throw Error('HTTP '+response.status);apply(await response.json());return true}catch{}
+  try{const early=path.includes('/live/')?globalThis.__wrEarly?.[name]:undefined;if(early)delete globalThis.__wrEarly[name];const response=await(early??fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(7000)}));if(!response.ok)throw Error('HTTP '+response.status);apply(await response.json());return true}catch{}
  }
  return false
 }
