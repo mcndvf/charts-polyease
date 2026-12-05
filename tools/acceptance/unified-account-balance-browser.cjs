@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts')
@@ -29,7 +30,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await page.routeWebSocket(/^wss:\/\/api(?:-ui)?\.hyperliquid\.xyz\/ws$/,ws=>ws.onMessage(raw=>{try{const q=JSON.parse(raw);if(q.method==='subscribe'&&q.subscription.type==='spotState'&&q.subscription.user===sub)spotSocket=ws}catch{}}))
    await page.goto(origin)
    const tap=loc=>loc[mobile?'tap':'click']()
-   await tap(page.locator('#connect'));await tap(page.locator('#connection-wallet-0'))
+   await tap(page.locator('#connect'));await tap((await walletChoice(page)))
    await tap(page.locator(mobile?'#mobile-hub':'#account-hub-open'))
    await tap(page.locator('#account-hub [data-tab=overview]'))
    await page.waitForFunction(()=>[...document.querySelectorAll('.hub-account')].some(e=>e.textContent.includes('Unified account')&&e.textContent.includes('1,247.03736984')))

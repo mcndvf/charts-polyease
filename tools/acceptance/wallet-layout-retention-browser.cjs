@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 // Local Chrome + actual account API and SIWE signatures; no real wallet or orders.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict')
 ;(async()=>{
@@ -24,7 +25,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   },signer.address)
   return p
  }
- async function login(p,signer){await p.goto(origin);await p.waitForFunction(()=>typeof document.querySelector('#connect')?.onclick==='function');await p.locator('#connect').click();await p.locator('#connection-wallet-0').click().catch(async e=>{console.log(await p.evaluate(()=>({dialog:document.querySelector('#connection-dialog')?.open,body:document.querySelector('#connection-body')?.innerText,status:document.querySelector('#status')?.innerText,lang:document.documentElement.lang})));throw e});await p.waitForFunction(address=>document.querySelector('#connect').title.toLowerCase().includes(address),signer.address.toLowerCase());return p.evaluate(async()=>await (await fetch('/account/api/session')).json())}
+ async function login(p,signer){await p.goto(origin);await p.waitForFunction(()=>typeof document.querySelector('#connect')?.onclick==='function');await p.locator('#connect').click();await (await walletChoice(p)).click().catch(async e=>{console.log(await p.evaluate(()=>({dialog:document.querySelector('#connection-dialog')?.open,body:document.querySelector('#connection-body')?.innerText,status:document.querySelector('#status')?.innerText,lang:document.documentElement.lang})));throw e});await p.waitForFunction(address=>document.querySelector('#connect').title.toLowerCase().includes(address),signer.address.toLowerCase());return p.evaluate(async()=>await (await fetch('/account/api/session')).json())}
  const assertLayout=async(p,n)=>{await p.waitForFunction(n=>Number(document.querySelector('#layout').value)===n&&document.querySelectorAll('#charts .pane').length===n&&JSON.parse(localStorage.getItem('charts-v1')).layout===n,n);assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('charts-v1')).layout),n)}
  const waitMigration=p=>p.waitForResponse(r=>r.url().endsWith('/account/api/migration')&&r.request().method()==='GET'&&r.status()===200)
  try{

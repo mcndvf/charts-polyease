@@ -2504,3 +2504,23 @@ body.mobile-workspace .leader-chart-line>button{min-height:34px;max-width:calc(1
 body.mobile-workspace .leader-fills-access{min-height:44px;flex:none;text-align:start;padding:4px 8px;font-size:12px;color:#a888ec;white-space:normal}
 body.mobile-workspace .wallet-fill-details button{min-height:44px}
 body.mobile-workspace .leader-follow-dialog .hub-actions button{min-height:44px}
+
+/* Login dialog: public research is separate from authentication. */
+#connection-body .wallet-lookup{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+#connection-body .wallet-lookup-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#connection-body .wallet-lookup-row input{width:100%;box-sizing:border-box;min-width:0}
+#connection-body .wallet-lookup-row button{width:auto;min-width:68px;white-space:nowrap;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+#connection-body .connection-login-heading{margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
+#connection-body .connection-wallet-options{display:grid;gap:6px}
+#connection-body .connection-wallet-options[hidden]{display:none}
+#connection-body #connection-wallet-toggle::after{content:"⌄";margin-inline-start:8px}
+#connection-body #connection-wallet-toggle[aria-expanded=true]::after{content:"⌃"}
+#connection-body .connection-benefits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;color:var(--muted);font-size:12px;line-height:1.35}
+#connection-body .connection-benefits span{overflow-wrap:anywhere}
+#connection-body #connection-account{background:transparent;border:0;color:var(--muted);text-decoration:underline;font-size:13px}
+#connection-body .connection-security{text-align:center}
+#connection-body .connection-feedback:empty{display:none}
+@media(max-width:760px){
+ #connection-body .wallet-lookup-row{grid-template-columns:minmax(0,1fr)}
+ #connection-body .wallet-lookup-row button{width:100%}
+}

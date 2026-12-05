@@ -3,14 +3,14 @@ import {buildWalletOpeningLink} from './deeplink.mjs'
 import {setActionIcon} from './ui-action-icons.mjs'
 import {sessionRetryDelay} from './v3/session-reader.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
-import {gt,walletBenefits,tradeSummary,createReferralPanel,recordGrowth,growthContext} from './wallet-growth.mjs'
+import {gt,tradeSummary,createReferralPanel,recordGrowth,growthContext} from './wallet-growth.mjs'
 import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
 export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,mountLookup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
- let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
+ let walletExpanded=false,lookupForm=null;let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
   const headers={...(expected?.binding?{'X-Charts-Session':expected.binding}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})}
   const r=await fetch('/account/api/'+path,{method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
@@ -50,7 +50,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   }catch(e){
    const message=errorText(e);notice(message,true)
    if(!disconnected&&!dialog.open){installModalPolicy(dialog);dialog.showModal()}
-   if(dialog.open){paint();body.querySelector('.connection-feedback').textContent=message}
+   if(dialog.open){walletExpanded=true;paint();body.querySelector('.connection-feedback').textContent=message}
   }finally{busy=false;if(dialog.open)paint()}
  }
  function observe(provider,expected){
@@ -146,19 +146,34 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   const feedback=body.querySelector('.connection-feedback')?.textContent??''
   const status=document.createElement('p');status.className='connection-feedback';status.setAttribute('role','status');status.textContent=feedback
   const text=document.createElement('p');text.className='muted';text.textContent=session?(session.address??session.username):gt('钱包签名仅验证身份，不授权资金或交易。')
-  body.replaceChildren(text)
+  const opening=openingContext(),guest=!session&&!opening
+  const focused=document.activeElement,restoreLookup=lookupForm?.contains(focused)
+  body.replaceChildren()
+  if(!guest)body.append(text)
+  if(guest){
+   if(!lookupForm&&mountLookup){mountLookup(body);lookupForm=body.querySelector('.wallet-lookup')}
+   if(lookupForm)body.append(lookupForm)
+   const heading=document.createElement('strong');heading.className='connection-login-heading';heading.textContent=t('登录账户');body.append(heading)
+  }
   function action(id,label,run,primary=false,disabled=false){
    const b=document.createElement('button');b.type='button';b.id=id;b.textContent=gt(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;body.append(b);return b
   }
   const linking=session?.authType==='google'&&!session?.address
-  const opening=openingContext();if(opening){const title=document.createElement('strong');title.textContent=opening.coin+' · '+t(opening.side==='long'?'买入 / 做多':'卖出 / 做空');const p=document.createElement('p');p.textContent=t('连接成功后自动恢复此订单，不会自动下单。');body.append(title,p)}else if(!session){walletBenefits(body);mountLookup?.(body)}
+  if(opening){const title=document.createElement('strong');title.textContent=opening.coin+' · '+t(opening.side==='long'?'买入 / 做多':'卖出 / 做空');const p=document.createElement('p');p.textContent=t('连接成功后自动恢复此订单，不会自动下单。');body.append(title,p)}
   if(linking){const h=document.createElement('strong');h.className='connection-link-headline';h.textContent=opening?t('关联钱包并继续'):gt('关联 HL 钱包，查看我的历史成交');const p=document.createElement('p');p.textContent=gt('关联钱包后保留现有 Google 账户、图表和提醒。');body.append(h,p);recordGrowth('link_prompt_shown',session)}
   if(!session||linking){
    const choices=wallets?.walletChoices()??[]
    if(wallets&&config&&!choices.some(w=>w.provider))recordGrowth('wallet_no_injected',session)
-   if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),true,!config)}
+   if(guest){
+    const toggle=action('connection-wallet-toggle','连接钱包',()=>{walletExpanded=!walletExpanded;paint();body.querySelector('#connection-wallet-toggle')?.focus()},true)
+    toggle.setAttribute('aria-expanded',String(walletExpanded))
+    toggle.setAttribute('aria-controls','connection-wallet-options')
+   }
+   const options=document.createElement('div');options.id='connection-wallet-options';options.className='connection-wallet-options';options.hidden=guest&&!walletExpanded;body.append(options)
+   if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),!guest,!config)}
    else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets)
    if(wallets&&config&&!choices.some(w=>w.provider)){if(linking){const p=document.createElement('p');p.textContent=gt('使用 WalletConnect 关联现有账户；钱包内置浏览器可能不共享当前 Google 会话。');body.append(p)}else if(matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))wallets.mountMobileWalletHelp(body,locale,openingURL()??(opening?buildWalletOpeningLink({...opening,base:location.origin+'/'}):null))}
+   for(const el of [...body.children].slice([...body.children].indexOf(options)+1))options.append(el)
    if(!session){action('connection-google','使用 Google 账号登录',()=>{flush();location.href='/account/api/google-start'},false,!config?.googleEnabled);const p=document.createElement('p');p.className='muted';p.textContent=opening?t('Google 登录后仍需关联交易钱包。'):gt('Google 登录也可保存工作区和提醒。');body.append(p);action('connection-account','已有 Charts 密码账户',()=>{flush();location.href='/account/'})}
   }
   if(session){
@@ -167,11 +182,18 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    action('connection-notifications','通知设置',()=>{flush();location.href='/account/#notifications'})
    action('connection-logout','退出',logout)
   }
+  if(guest){
+   const benefits=document.createElement('div');benefits.className='connection-benefits'
+   for(const k of ['真实买卖记录（主账户及子账户）','云端工作区同步','全天候智能提醒（需配置）','符合条件可享 Hyperliquid 手续费 4% 优惠']){const item=document.createElement('span');item.textContent='✓ '+gt(k);benefits.append(item)}
+   const account=body.querySelector('#connection-account');body.insertBefore(benefits,account);body.append(text)
+   text.classList.add('connection-security')
+   if(restoreLookup&&focused?.isConnected)focused.focus({preventScroll:true})
+  }
   body.append(status)
  }
  button.onclick=()=>{
   if(dialog.open){dialog.close();return}
-  if(!session?.address)recordGrowth('click',session);paint();const rect=button.getBoundingClientRect();dialog.style.setProperty('--identity-top',Math.round(rect.bottom+6)+'px');dialog.style.setProperty('--identity-left',Math.max(6,Math.min(rect.right-360,innerWidth-366))+'px');installModalPolicy(dialog);dialog.showModal()
+  walletExpanded=false;lookupForm=null;if(!session?.address)recordGrowth('click',session);paint();const rect=button.getBoundingClientRect();dialog.style.setProperty('--identity-top',Math.round(rect.bottom+6)+'px');dialog.style.setProperty('--identity-left',Math.max(6,Math.min(rect.right-360,innerWidth-366))+'px');installModalPolicy(dialog);dialog.showModal()
   if((!session||session.authType==='google'&&!session.address)&&!config)void loadWallets()
   if(!session&&!busy)void restore({force:true})
  }

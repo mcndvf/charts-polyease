@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts')
@@ -27,8 +28,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const original=await stored(a)
  async function homeLogin(p,touch=false){
   const tap=loc=>loc[touch?'tap':'click']()
-  await tap(p.locator('#connect'));await p.locator('#connection-wallet-0').waitFor()
-  await tap(p.locator('#connection-wallet-0'));await p.waitForFunction(()=>document.querySelector('#connect').dataset.authenticated==='true')
+  await tap(p.locator('#connect'));await (await walletChoice(p)).waitFor()
+  await tap((await walletChoice(p)));await p.waitForFunction(()=>document.querySelector('#connect').dataset.authenticated==='true')
   await p.waitForFunction(()=>document.querySelector('#chart-welcome').hidden)
   assert.equal(await p.locator('#account-link').count(),0)
   assert.deepEqual(await p.evaluate(()=>window.fixtureMethods),['eth_requestAccounts','personal_sign','eth_accounts'])
@@ -69,7 +70,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await a.evaluate(address=>window.fixtureSwitch(address,{reject:true}),other.address)
  await a.waitForFunction(()=>document.querySelector('#connect').dataset.authenticated==='false'&&document.querySelector('#connection-dialog').open)
  await a.waitForFunction(async()=> (await fetch('/account/api/session')).status===401)
- await a.locator('#connection-wallet-0').click()
+ await (await walletChoice(a)).click()
  await a.waitForFunction(address=>document.querySelector('#connect').title.toLowerCase().includes(address),other.address.toLowerCase())
  const beforeDisconnect=await a.evaluate(()=>window.fixtureMethods.filter(x=>x==='personal_sign').length)
  await a.evaluate(()=>window.fixtureDisconnect());await a.waitForFunction(async()=> (await fetch('/account/api/session')).status===401)

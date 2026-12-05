@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40),other='0x'+'3'.repeat(40)
@@ -40,7 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();const body=await res.text();await r.fulfill({response:res,body:body+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
    await p.goto(origin)
    assert.equal(await p.locator('.quick-trade').first().getAttribute('hidden'),'')
-   await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
+   await tap(p.locator('#connect'));await tap((await walletChoice(p)))
    await tap(p.locator(mobile?'#mobile-hub':'#account-hub-open'))
    await tap(p.locator('#account-hub [data-tab=overview]'))
    await p.waitForFunction(expected=>document.querySelector('.hub-cash-balance')?.textContent.includes(expected),mobile?'26.550261':'21.550261')

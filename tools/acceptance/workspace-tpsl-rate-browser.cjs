@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40),other='0x'+'3'.repeat(40)
@@ -45,7 +46,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.route(origin+'/',async r=>{const html=fs.readFileSync('public/index.html','utf8');await r.fulfill({contentType:'text/html',body:html})})
    await p.route(origin+'/workspace.bundle.js?*',async r=>r.fulfill({contentType:'text/javascript',path:path.resolve('public/workspace.bundle.js')}))
    await p.goto(origin)
-   await tap(p.locator('#connect'));try{await tap(p.locator('#connection-wallet-0'))}catch(e){console.log('WALLET FIXTURE',await p.locator('#connection-body').innerText(),errors);throw e}
+   await tap(p.locator('#connect'));try{await tap((await walletChoice(p)))}catch(e){console.log('WALLET FIXTURE',await p.locator('#connection-body').innerText(),errors);throw e}
    await p.waitForFunction(()=>document.querySelectorAll('#position-watch-list .position-watch-row').length===4)
    if(mobile){await tap(p.locator('#mobile-hub'));const close=p.locator('#account-hub .hub-close');const geometry=await close.evaluate(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,viewport:innerWidth,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e}});console.log('mobile close geometry',geometry);assert.ok(geometry.width>=44&&geometry.height>=44&&geometry.hit);await tap(close);await p.waitForFunction(()=>!document.querySelector('#account-hub').open)}
    const pane=p.locator('.pane.selected'),bar=pane.locator('.quick-trade'),manage=bar.locator('.quick-manage')

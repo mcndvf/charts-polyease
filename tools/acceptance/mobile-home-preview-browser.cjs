@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40),other='0x'+'3'.repeat(40)
@@ -62,7 +63,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    assert.ok(first.every(x=>x.labels.some(t=>/^\d+(\.\d+)?$/.test(t))))
    assert.ok((await previews.first().innerText()).includes('24h'))
    if(authenticated){
-    await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
+    await tap(p.locator('#connect'));await tap((await walletChoice(p)))
     await p.waitForFunction(()=>[...document.querySelectorAll('.mobile-preview-canvas')].some(c=>window.__previewPaints.get(c)?.labels.some(t=>t.startsWith('L ')||t.startsWith('S '))),{},{timeout:20000})
     const owned=await rendered();assert.ok(owned[0].labels.some(t=>/^L .*100/.test(t)),JSON.stringify(owned[0]))
     assert.ok(owned[1].labels.some(t=>/^S .*100/.test(t)),JSON.stringify(owned[1]))

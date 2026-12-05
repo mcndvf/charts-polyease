@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core')
 const assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
@@ -76,8 +77,8 @@ const assert=require('node:assert/strict'),path=require('node:path')
      await click(ticket.getByRole('button',{name:'关联钱包并继续',exact:true}))
      await auth.waitFor()
     }
-    await auth.locator('#connection-wallet-0').waitFor()
-    await click(auth.locator('#connection-wallet-0'))
+    await (await walletChoice(auth)).waitFor()
+    await click((await walletChoice(auth)))
     await ticket.waitFor()
     assert.ok(authCalls.includes(scenario==='guest'?'wallet-verify':'wallet-link-verify'))
    }

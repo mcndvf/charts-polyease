@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40),other='0x'+'3'.repeat(40)
@@ -24,7 +25,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>ws.onMessage(()=>{}))
    const tap=loc=>loc[mobile?'tap':'click']()
    await p.goto(origin);assert.equal(calls.filter(q=>q.type==='userFills'||q.type==='subAccounts').length,0)
-   await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
+   await tap(p.locator('#connect'));await tap((await walletChoice(p)))
    await p.waitForFunction(()=>document.querySelectorAll('.wallet-fill-marker').length===2)
    const buy=p.locator('.wallet-fill-marker[data-side=B]'),sell=p.locator('.wallet-fill-marker[data-side=A]')
    assert.equal(await buy.textContent(),'B');assert.equal(await sell.textContent(),'S2')

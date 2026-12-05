@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts')
@@ -33,7 +34,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await page.goto(origin)
    if(scenario==='background-quota')await page.evaluate(()=>localStorage.setItem('charts.hl.info.budget.v1',JSON.stringify({spent:[{id:'fixture:background',at:Date.now(),weight:900,priority:false}],until:0})))
    const tap=loc=>loc[mobile?'tap':'click']()
-   await tap(page.locator('#connect'));await tap(page.locator('#connection-wallet-0'))
+   await tap(page.locator('#connect'));await tap((await walletChoice(page)))
    const count=page.locator('#position-watch-count'),status=page.locator('#position-watch-status')
    if(scenario==='unknown'){
     await page.waitForFunction(()=>document.querySelector('#position-watch-status')?.textContent.includes('failed'))

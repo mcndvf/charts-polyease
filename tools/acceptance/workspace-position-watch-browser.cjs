@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40),other='0x'+'3'.repeat(40)
@@ -32,7 +33,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.goto(origin)
    assert.equal(await p.locator('#position-watch').getAttribute('hidden'),'')
    assert.equal(calls.filter(q=>q.type==='userFills'||q.type==='subAccounts').length,0)
-   await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
+   await tap(p.locator('#connect'));await tap((await walletChoice(p)))
    await p.waitForFunction(()=>document.querySelectorAll('#position-watch-list .position-watch-row').length===4)
    if(!mobile){
     await p.locator('#layout').selectOption('4')

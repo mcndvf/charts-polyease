@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40)
@@ -34,7 +35,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwrig
    const tap=loc=>loc[mobile?'tap':'click']()
    const entry=p.locator(mobile?'#mobile-hub':'#account-hub-open')
    await tap(entry);assert.equal(await p.locator('#account-hub').getAttribute('open'),'');assert.ok(await p.locator('.hub-preview input').isVisible())
-   await tap(p.locator('.hub-close'));await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'))
+   await tap(p.locator('.hub-close'));await tap(p.locator('#connect'));await tap((await walletChoice(p)))
    await p.waitForFunction(()=>document.querySelector('#connect')?.dataset.wallet==='true'&&document.querySelectorAll('#position-watch-list .position-watch-row').length===2,{},{timeout:60000})
    assert.ok((await p.locator('#connect').innerText()).includes('…'))
    if(!mobile){

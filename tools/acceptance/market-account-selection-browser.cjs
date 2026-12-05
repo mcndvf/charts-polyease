@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40),other='0x'+'3'.repeat(40)
@@ -38,7 +39,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const tap=loc=>loc[mobile?'tap':'click']()
    await p.route('**/vendor/klinecharts.min.js*',async r=>{const res=await r.fetch();const body=await res.text();await r.fulfill({response:res,body:body+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})})
    await p.goto(origin)
-   await tap(p.locator('#connect'));await tap(p.locator('#connection-wallet-0'));
+   await tap(p.locator('#connect'));await tap((await walletChoice(p)));
    const bar=p.locator('.pane.selected .quick-trade'),account=bar.locator('.quick-account');
    await p.waitForFunction(sub=>document.querySelector('.pane.selected .quick-account')?.value===sub,sub);
    if(mobile)await bar.locator('.quick-open-trade').tap();

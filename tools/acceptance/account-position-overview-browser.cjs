@@ -1,3 +1,4 @@
+const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts')
@@ -35,7 +36,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await page.goto(origin)
    await page.waitForFunction(()=>typeof document.querySelector('#connect')?.onclick==='function')
    const tap=loc=>loc[mobile?'tap':'click']()
-   await tap(page.locator('#connect'));await tap(page.locator('#connection-wallet-0'))
+   await tap(page.locator('#connect'));await tap((await walletChoice(page)))
    await tap(page.locator(await page.locator('#mobile-hub').isVisible()?'#mobile-hub':'#account-hub-open'))
    await tap(page.locator('#account-hub [data-tab=overview]'))
    await page.waitForFunction(()=>[...document.querySelectorAll('.hub-account')].some(e=>e.textContent.includes('Unified account')&&e.textContent.includes('$1,247.04'))).catch(async e=>{console.log('fixture diagnostic',await page.locator('#account-hub').innerText(),await page.locator('#connect').getAttribute('title'),errors);throw e})
