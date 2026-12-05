@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,separateCollateral,positionOverviewMetrics,summarizePositionMetrics} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,accountDisplaySnapshot,separateCollateral,positionOverviewMetrics,summarizePositionMetrics} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -411,16 +411,19 @@ test('wallet switch commits confirmed subaccounts before a deferred venue catalo
    return Response.json(feed.master===second?[null,{name:'xyz'},{name:'flx'}]:[null,{name:'xyz'}])
   }
   if(q.type==='clearinghouseState')return Response.json(q.user===sub?state(q.dex?q.dex+':ETH':'INIT',q.dex==='flx'?1:q.dex?2:-72):state('BTC',q.user===old&&!q.dex?1:0))
-  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:q.user===old?'999':q.user===second?'125':'25',hold:'5'}]})
   if(q.type==='frontendOpenOrders')return Response.json([])
   if(q.type==='userAbstraction')return Response.json('default')
   throw Error(q.type)
  }})
  try{
   feed.setWallet(old);await until(()=>feed.status().ready===1);assert.equal(feed.positions()[0].coin,'BTC')
-  feed.setWallet(second);assert.equal(feed.positions().length,0)
+  feed.setWallet(second);assert.equal(feed.positions().length,0);assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,null)
   await until(()=>feed.positions().some(p=>p.coin==='INIT')&&feed.positions().some(p=>p.coin==='xyz:ETH'))
   assert.equal(feed.status().catalogError,false);assert.equal(feed.status().discoveryPending,true)
+  await until(()=>accountDisplaySnapshot(feed.accounts(),feed.status()).balances.at)
+  assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,150)
+  assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).pnl,null)
   assert.ok(feed.positions().every(p=>p.account===sub))
   defer=false;clock+=2000
   await until(()=>!feed.status().discoveryPending&&feed.positions().some(p=>p.coin==='flx:ETH'))
@@ -554,4 +557,12 @@ test('orders honor their own longer retry deadline when another account job fail
   await until(()=>reads===2);await until(()=>feed.accounts()[0]?.ordersAt)
   assert.equal(feed.accounts()[0].ordersRetryAt,0)
  }finally{feed.close()}
+})
+
+ test('cash scope is independent of the public venue catalogue but never incomplete wallet discovery',()=>{
+ const a={...normalizeSpotAccount({balances:[{coin:'USDC',total:'125',hold:'5'}]}),mode:'disabled',spotAt:123,positions:[]}
+ const status={accounts:1,positionReady:0,positionErrors:0,discoveryPending:true,catalogError:true,accountDiscoveryPending:false,accountCatalogError:false}
+ const d=accountDisplaySnapshot([a],status);assert.equal(d.balances.total,125);assert.equal(d.balances.available,120);assert.equal(d.pnl,null)
+ assert.equal(accountDisplaySnapshot([a],{...status,accountDiscoveryPending:true}).balances.total,null)
+ assert.equal(accountDisplaySnapshot([a],{...status,accountCatalogError:true}).balances.total,null)
 })

@@ -171,7 +171,7 @@ export function mountAccountHub(deps){
   if(equity||!previewState()&&!mobile())out.push(h('p',{class:'hub-note hub-equity-snapshot'},t('钱包总权益')+' · '+t('权益快照')+' ',h('strong',{title:accountDisplayMoney(equity?.value,{full:true})},accountDisplayMoney(equity?.value)),h('span',{class:'hub-equity-time'},equity?' · '+new Date(equity.at).toLocaleString():' · '+t('权益同步中'))))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{class:'hub-hold-balance',title:accountDisplayMoney(balances.hold,{full:true})},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
-  out.push(h('p',{class:'hub-note hub-balance-time'},(!scopeReady?t('正在汇总全部账户余额'):balanceTime(balances.at))+balanceStale(balances.at)))
+  out.push(h('p',{class:'hub-note hub-balance-time'},(status.accountDiscoveryPending||status.accountCatalogError?t('正在汇总全部账户余额'):balanceTime(balances.at))+balanceStale(balances.at)))
   // Only the presentation is filtered; the summary above always covers all accounts.
   const scope=String(accountFeed.master??'')+'|'+String(!!previewState())
   if(accountScope!==scope){accountScope=scope;accountSelection='';accountExpansion.clear()}
