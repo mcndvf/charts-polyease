@@ -108,7 +108,7 @@ test('mobile partial retry reads only failed or stale venues without renewing su
  assert.equal(state.expired(),true)
  assert.deepEqual(venues.filter(s=>state.due(s,mobile)),venues.filter(s=>s!=='flx'))
  assert.deepEqual(venues.filter(s=>state.due(s,{mobile:true,force:true})),venues)
- assert.deepEqual(venues.filter(s=>state.due(s,{mobile:false})),venues)
+ assert.deepEqual(venues.filter(s=>state.due(s,{mobile:false})),venues.filter(s=>s!=='flx'))
 })
 
 test('expired removed venues cannot cause continuous mobile catalog refresh; failed venues retain normal retry pacing',async()=>{
@@ -117,4 +117,12 @@ test('expired removed venues cannot cause continuous mobile catalog refresh; fai
  state.success('old');state.success('xyz');state.failure('xyz')
  clock+=300000;assert.equal(state.expired(),true)
  state.retain(['xyz']);assert.equal(state.expired(),false);assert.equal(state.due('xyz',{mobile:true}),true)
+})
+
+test('desktop partial refresh preserves successful venues and honors rate-limit retry time',async()=>{
+ const {createMobileCatalogRefresh}=await import('../public/hl-catalog-batch.mjs')
+ let t=1000;const c=createMobileCatalogRefresh({now:()=>t})
+ c.success('');c.failure('xyz',t+60000)
+ t+=30000;assert.equal(c.due('',{mobile:false}),false);assert.equal(c.due('xyz',{mobile:false}),false)
+ t+=30000;assert.equal(c.due('xyz',{mobile:false}),true);assert.equal(c.due('',{mobile:false}),false)
 })

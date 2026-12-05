@@ -56,7 +56,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   version++;onChange()
  }
  function schedule(ms){clearTimeout(timer);if(master&&!paused)timer=setTimeout(()=>void run(),Math.max(0,ms))}
- async function query(body,maxWeight,signal){
+ async function query(body,maxWeight,signal,priority='chart'){
   const t=now();spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
   if(spent.reduce((n,x)=>n+x.weight,0)+maxWeight>weightLimit){
@@ -67,7 +67,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   const debit={at:t,weight:maxWeight};spent.push(debit)
   // Fills draw the entries/exits the visitor opened this view for: use the chart lane,
   // not the background lane that catalogue refreshes and hidden work exhaust.
-  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:'chart'})
+  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;cooldownUntil=now()+delay;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
@@ -90,7 +90,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
  // Page backwards from the oldest known fill until the API runs out or the 10,000-fill window is full.
  async function backfill(a,signal,gen){
   for(let i=0;i<4&&a.backfillEnd!==undefined&&a.fills.size<cap();i++){
-   const raw=await query({type:'userFillsByTime',user:a.address,startTime:0,endTime:a.backfillEnd,aggregateByTime:false},120,signal);if(gen!==epoch)return
+   const raw=await query({type:'userFillsByTime',user:a.address,startTime:0,endTime:a.backfillEnd,aggregateByTime:false},120,signal,'history');if(gen!==epoch)return
    const before=a.fills.size
    for(const x of raw){const f=normalizeWalletFill(a,x);if(f)a.fills.set(f.key,f)}
    const oldest=Math.min(...raw.map(x=>Number(x.time)).filter(Number.isFinite))

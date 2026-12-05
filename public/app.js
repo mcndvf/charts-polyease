@@ -283,7 +283,7 @@ async function loadMarketCatalog(){
    if(raw)try{data=decode(raw);observedAt=combinedAt||observedAt}catch{}
    if(!data){
     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
-    if(!response.ok)throw Error('HTTP '+response.status)
+    if(!response.ok)throw Object.assign(Error('HTTP '+response.status),{status:response.status,retryAfter:response.headers.get('Retry-After')})
     observedAt=sourceObservedAt(response);data=decode(await response.json())
    }
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
@@ -296,21 +296,27 @@ async function loadMarketCatalog(){
   // Spot is independent. A failed/incomplete batch uses the original REST
   // for the missing venues; discovery and error reporting are unchanged.
   const batchSocket=socket
-  let combined=new Map(),spotJob=null,combinedAt=0
+  let combined=new Map(),spotJob=null,combinedAt=0,batchLimit=null
   if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&batchSocket?.readyState===1&&WS_ENDPOINTS.includes(WS)){
    if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
    try{
-    const [metas,snapshot]=await Promise.all([marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(1500)}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}),readPerpContexts(batchSocket)])
+    const [metas,snapshot]=await Promise.all([marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()}),readPerpContexts(batchSocket,{timeoutMs:4000})])
     if(socket===batchSocket&&batchSocket.readyState===1){combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'));combinedAt=snapshot?.receivedAt??0}
-   }catch{}
+   }catch(e){if(e.status===429)batchLimit=e}
   }
-  const hlResults=await settleCatalogSources(sources,dex=>fetchVenue(dex,combined.get(dex)),spotJob)
+  const hlResults=await settleCatalogSources(sources,dex=>{if(batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
   const results=[...hlResults,...await binanceResults],attempted=[...sources,...binanceKinds.map(kind=>kind==='SPOT'?'binance-spot':'binance-usdm')]
-  catalogState.failed=results.flatMap((r,i)=>{
+  const sourceLabel=source=>source==='binance-spot'?'Binance Spot':source==='binance-usdm'?'Binance USD-M':source?source.toUpperCase():'Hyperliquid'
+  const knownLabels=new Set([...allSources,'binance-spot','binance-usdm'].map(sourceLabel))
+  const failedSources=new Set(catalogState.failed.filter(label=>discoveryFailed||knownLabels.has(label)))
+  for(const source of attempted)failedSources.delete(sourceLabel(source))
+  failedSources.delete('HIP-3')
+  for(const label of results.flatMap((r,i)=>{
    if(r.status!=='rejected')return []
-   const source=attempted[i];catalogRefresh.failure(source)
-   return [source==='binance-spot'?'Binance Spot':source==='binance-usdm'?'Binance USD-M':source?source.toUpperCase():'Hyperliquid']
-  })
+   const source=attempted[i];catalogRefresh.failure(source,Date.now()+(historyRetryDelay(r.reason)??30000))
+   return [sourceLabel(source)]
+  }))failedSources.add(label)
+  catalogState.failed=[...failedSources]
   if(discoveryFailed)catalogState.failed.push('HIP-3');catalogState.loaded=!catalogState.failed.length;catalogState.at=Date.now();setSelect();watchRender();charts.forEach((_,i)=>describe(i))
  })().finally(()=>{catalogState.loading=null})
  return catalogState.loading
@@ -2872,6 +2878,16 @@ async function getReferenceHistory(spec){
  }).catch(e=>{feed.historyError=e;feed.historyRetryAt=Date.now()+30000;throw e}).finally(()=>feed.request=null);
  return feed.request;
 }
+let activeHistoryJobs=0
+const historyQueue=[]
+function scheduleHistoryRead(read,priority){
+ return new Promise((resolve,reject)=>{
+  const job={read,resolve,reject,priority};if(priority)historyQueue.unshift(job);else historyQueue.push(job);drainHistoryReads()
+ })
+}
+function drainHistoryReads(){
+ while(activeHistoryJobs<3&&historyQueue.length){const j=historyQueue.shift();activeHistoryJobs++;Promise.resolve().then(j.read).then(j.resolve,j.reject).finally(()=>{activeHistoryJobs--;drainHistoryReads()})}
+}
 async function getHistory(spec, force = false, repair = false, priority = false) {
  if(isFinancial(spec.coin))return getReferenceHistory(spec);
   const key = seriesKey(spec)
@@ -2894,10 +2910,11 @@ async function getHistory(spec, force = false, repair = false, priority = false)
   const historyStart=incremental?Math.max(0,resumeStart-interval):spec.historyDepth>500?Math.max(0,Math.floor((now-anchor)/interval)*interval+anchor-requestCount*interval):now-requestCount*interval
   const archiveDepth=spec.historyDepth>500?spec.historyDepth:feed.archiveDepth
   if(archiveDepth)feed.archiveDepth=Math.max(feed.archiveDepth??0,archiveDepth)
-  feed.request = (archiveDepth?closedHistory(spec,feed.archiveDepth,now,priority):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
+  const read=()=>{if(!connected||session!==connection)throw new DOMException('Connection changed','AbortError');return (archiveDepth?closedHistory(spec,feed.archiveDepth,now,priority):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: historyStart, endTime: now },
-  },repair,priority,true)).then(raw => {
+  },repair,priority,true))}
+  feed.request = (isBinance(spec.coin)?read():scheduleHistoryRead(read,priority)).then(raw => {
     if (!connected || session !== connection) return null
     const { rows, rejected, duplicates } = normalizeHistory(raw, spec)
     if (!rows.length) throw new Error(uiText('无历史行情'))
@@ -4970,7 +4987,7 @@ setInterval(() => {
   if(pageSleeping())return
   $('clock').textContent = utc(Date.now()).slice(11, 19) + ' UTC'
   if(connected)void loadFinancialCatalog();
-  if(connected&&catalogState.at&&(Date.now()-catalogState.at>=300000||mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))void loadMarketCatalog()
+  if(connected&&catalogState.at&&(Date.now()-catalogState.at>=(catalogState.loaded?300000:30000)||mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))void loadMarketCatalog()
   if(connected&&Math.floor(Date.now()/1000)%30===0)void refreshBinanceStats()
   charts.forEach((_, i) => describe(i))
   if(connected&&socket?.readyState===1&&(Date.now()-wsLastMessage>65000||Date.now()-(wsLastData||wsOpenedAt)>45000))socket.close()

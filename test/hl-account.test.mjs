@@ -510,3 +510,24 @@ test('locally interrupted venue reconciliation resumes only missing venues withi
   assert.equal(calls.filter(x=>x==='xyz').length,2)
  }finally{feed.close()}
 })
+
+test('healthy open-order stream suppresses periodic rich REST and invalidates on actual change',async()=>{
+ let clock=1800000000000,events,reads=0
+ const feed=createAccountFeed({now:()=>clock,pollMs:20,ordersMs:30,discoveryMs:1000000,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>true}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({...perp,time:clock})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders'){reads++;return Response.json([])}
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.accounts()[0]?.ordersAt)
+  events.onEvent(master,'openOrders',{orders:[]});await until(()=>reads===2)
+  clock+=1000;await wait(70);assert.equal(reads,2)
+  events.onEvent(master,'openOrders',{orders:[{oid:7}]});await until(()=>reads===3)
+  assert.ok(feed.accounts()[0].ordersAt)
+ }finally{feed.close()}
+})

@@ -1,19 +1,19 @@
 import {isFinancial,isScalarFinancial,financialSymbol} from './financial-symbols.mjs'
 import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource,discoverPerpDexes,isEmptyHip3Catalog} from './market-catalog.mjs'
-import {marketFetch,marketTransport} from './market-transport.mjs'
+import {marketFetch,marketTransport,historyRetryDelay} from './market-transport.mjs'
 import {combinePerpCatalogs,readPerpContexts,settleCatalogSources} from './hl-catalog-batch.mjs'
 import {seedCoins,isSpotMarket} from './market.mjs'
 import {t} from './i18n/runtime.mjs'
 export const typeLabel=coin=>t(financialSymbol(coin)?.category==='index'?'指数':isScalarFinancial(coin)?'经济数据':isFinancial(coin)?'指数':isSpotMarket(coin)?'Spot':'Perpetuals')
 export const entryLabel=e=>(e.pair??e.coin)+' · '+typeLabel(e.coin)
 export const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',economic:'经济数据',other:'其他'}
-export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket}={}){
+export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,reuseVenues}={}){
  const transport=await marketTransport()
  const {dexes,failed:discoveryFailed}=await discoverPerpDexes(async()=>{
   const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'perpDexs'}),signal:AbortSignal.timeout(12000)},fetcher)
   if(!res.ok)throw Error('HTTP '+res.status);return res.json()
  })
- const sources=['',...dexes,'spot'],sourceLabel=dex=>dex==='spot'?'Spot':dex?dex.toUpperCase():'Hyperliquid'
+ const allSources=['',...dexes,'spot'],reused=new Map(allSources.flatMap(dex=>{const entry=reuseVenues?.get(dex);return entry&&Date.now()-entry.at>=0&&Date.now()-entry.at<300000?[[dex,entry.rows]]:[]})),sources=allSources.filter(dex=>!reused.has(dex)),sourceLabel=dex=>dex==='spot'?'Spot':dex?dex.toUpperCase():'Hyperliquid'
  const decode=(raw,dex)=>{
   const entries=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
   if(!entries.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
@@ -25,29 +25,31 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket}={
   if(!entries){
    const q=dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}
    const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher)
-   if(!res.ok)throw Error('HTTP '+res.status)
+   if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('Retry-After')})
    entries=decode(await res.json(),dex)
   }
   onVenue?.(dex,entries)
   return entries
  }
- let combined=new Map(),spotJob=null
+ let combined=new Map(),spotJob=null,batchLimit=null
  // Only the workspace can supply its already-connected public market
  // socket. Standalone pickers and scanner evidence retain their REST path.
  const socket=getPerpSocket?.()
- if(!discoveryFailed&&dexes.length&&socket?.readyState===1){
-  spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+ if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&socket?.readyState===1){
+  if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
   try{
    const [metas,snapshot]=await Promise.all([
-    marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(1500)},fetcher).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}),
-    readPerpContexts(socket)
+    marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)},fetcher).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()}),
+    readPerpContexts(socket,{timeoutMs:4000})
    ])
    if(socket===getPerpSocket?.()&&socket.readyState===1)combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'))
-  }catch{}
+  }catch(e){if(e.status===429)batchLimit=e}
  }
- const results=await settleCatalogSources(sources,dex=>fetchVenue(dex,combined.get(dex)),spotJob)
- const entries=results.flatMap(r=>r.status==='fulfilled'?r.value:[])
- return {entries,failed:[...(discoveryFailed?['HIP-3']:[]),...results.flatMap((r,i)=>r.status==='rejected'?[sourceLabel(sources[i])]:[])]}
+ const results=await settleCatalogSources(sources,dex=>{if(batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
+ const completed=new Map(sources.flatMap((dex,i)=>results[i].status==='fulfilled'?[[dex,results[i].value]]:[]))
+ const entries=allSources.flatMap(dex=>reused.get(dex)??completed.get(dex)??[])
+ const retryMs=Math.max(0,...results.map(r=>r.status==='rejected'&&r.reason?.status===429?historyRetryDelay(r.reason)??0:0))
+ return {entries,...(retryMs?{retryMs}:{}),failed:[...(discoveryFailed?['HIP-3']:[]),...results.flatMap((r,i)=>r.status==='rejected'?[sourceLabel(sources[i])]:[])]}
 }
 export function marketTypeControl(onChange){
  const el=document.createElement('select');el.setAttribute('aria-label',t('Market type'))
@@ -63,7 +65,8 @@ export function mountMarketPicker(target,{multiple=false,onPick=null,getPerpSock
  search.type='search';search.placeholder=t('搜索市场');search.setAttribute('aria-label',t('搜索市场'));
  const select=input?document.createElement('select'):target
  const original=select.value
- let entries=seedCoins.map(c=>describeMarket(c)),loaded=false,job=null
+ let entries=seedCoins.map(c=>describeMarket(c)),loaded=false,job=null,retryAt=0
+ const reuseVenues=new Map()
  const paint=()=>{
   const old=select.value,filtered=searchMarkets(entries,{query:search.value,type:kind.value,category:category.value})
   select.replaceChildren(...filtered.map(e=>new Option(entryLabel(e),e.coin)))
@@ -76,9 +79,9 @@ export function mountMarketPicker(target,{multiple=false,onPick=null,getPerpSock
  category.setAttribute('aria-label',t('资产类别'));for(const key of marketCategories)category.add(new Option(t(categoryLabels[key]),key))
  category.onchange=()=>{paint();void load()}
  async function load(){
-  if(loaded||job)return job
+  if(loaded||job||Date.now()<retryAt)return job
   status.textContent=t('正在加载市场目录')
-  job=fetchMarketCatalog(fetch,{getPerpSocket,onVenue:(dex,data)=>{entries=[...entries.filter(e=>marketSource(e.coin)!==dex),...data];if(search.value.trim())paint()}}).then(({entries:data,failed})=>{const merged=new Map(entries.filter(e=>failed.includes(marketSource(e.coin)==='spot'?'Spot':marketSource(e.coin)?marketSource(e.coin).toUpperCase():'Hyperliquid')||failed.includes('HIP-3')&&!!e.dex).map(e=>[e.coin,e]));for(const e of data)merged.set(e.coin,e);entries=[...merged.values()];loaded=!failed.length;status.textContent=failed.length?t('部分市场目录不可用')+' '+failed.join(', '):'';paint()}).catch(e=>status.textContent=e.message).finally(()=>job=null)
+  job=fetchMarketCatalog(fetch,{getPerpSocket,reuseVenues,onVenue:(dex,data)=>{reuseVenues.set(dex,{rows:data,at:Date.now()});entries=[...entries.filter(e=>marketSource(e.coin)!==dex),...data];if(search.value.trim())paint()}}).then(({entries:data,failed,retryMs})=>{const merged=new Map(entries.filter(e=>failed.includes(marketSource(e.coin)==='spot'?'Spot':marketSource(e.coin)?marketSource(e.coin).toUpperCase():'Hyperliquid')||failed.includes('HIP-3')&&!!e.dex).map(e=>[e.coin,e]));for(const e of data)merged.set(e.coin,e);entries=[...merged.values()];loaded=!failed.length;if(!loaded)retryAt=Date.now()+Math.max(30000,retryMs??0);status.textContent=failed.length?t('部分市场目录不可用')+' '+failed.join(', '):'';paint()}).catch(e=>{retryAt=Date.now()+30000;status.textContent=e.message}).finally(()=>job=null)
   return job
  }
  wrap.className='shared-market-picker';target.before(wrap);wrap.append(search,kind,category,select,status)

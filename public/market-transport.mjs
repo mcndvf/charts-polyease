@@ -66,10 +66,11 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    const nonTrade=tradeLimit-reserve,headroom=Math.max(0,nonTrade-backgroundLimit)
    const chartReserve=Math.min(40,headroom),positionReserve=Math.min(100,headroom,nonTrade-chartReserve)
    const capacityReserve=Math.min(40,headroom,Math.max(0,nonTrade-chartReserve-positionReserve))
-   let total=0,background=0,chart=0,position=0,capacity=0
+   let total=0,background=0,chart=0,position=0,capacity=0,history=0
    const account=(x,sign)=>{
     const w=sign*x.weight;total+=w
-    if(!x.priority)background+=w
+    if(!x.priority||x.priority==='history')background+=w
+    if(x.priority==='history')history+=w
     if(x.priority==='chart')chart+=w
     if(x.priority==='position')position+=w
     if(x.priority==='capacity')capacity+=w
@@ -77,7 +78,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    for(const x of s.spent)account(x,1)
    const fits=()=>{
     const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))-(priority==='capacity'?0:Math.max(0,capacityReserve-capacity))
-    return total+weight<=ceiling&&(!!priority||background+weight<=backgroundLimit)
+    return total+weight<=ceiling&&((!!priority&&priority!=='history')||background+weight<=backgroundLimit)&&(priority!=='history'||history+weight<=Math.max(weight,Math.floor(backgroundLimit*0.4)))
    }
    if(!fits()){
     // Expiring the oldest debit may release no usable capacity for this

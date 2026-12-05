@@ -200,3 +200,16 @@ test('foreground capacity reserve survives background saturation without borrowi
  t+=30001
  assert.ok((await budget.reserve(20,'capacity')).id)
 })
+
+test('historical backfill cannot consume the full shared ordinary budget; actual settlement releases unused weight',async()=>{
+ let t=1000;const b=createInfoBudget({now:()=>t})
+ const a=await b.reserve(120,'history');assert.ok(a.id)
+ assert.ok((await b.reserve(120,'history')).id)
+ assert.ok((await b.reserve(120,'history')).id)
+ assert.equal((await b.reserve(120,'history')).source,'local')
+ await b.settle(a.id,20)
+ assert.ok((await b.reserve(100,'history')).id)
+ assert.ok((await b.reserve(20,'position')).id)
+ assert.ok((await b.reserve(40,'chart')).id)
+ assert.ok((await b.reserve(100,true)).id)
+})

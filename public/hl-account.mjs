@@ -150,7 +150,7 @@ export function accountDisplayMoney(value,{signed=false,full=false}={}){
  return (value<0?'−':signed&&value>0?'+':'')+'$'+Math.abs(value).toLocaleString(undefined,digits)
 }
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
- let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,refreshPending=false,cooldownUntil=0,version=0
+ let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,refreshPending=false,cooldownUntil=0,version=0,runRetryAt=0
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),fundingJob=null,fundingRetryAt=0,dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map()
  const venueTimes=new Map(),orderSignatures=new Map(),restProgress=new WeakMap()
@@ -159,16 +159,20 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const venueVersion=key=>venueVersions.get(key)??0
  const bump=key=>venueVersions.set(key,venueVersion(key)+1)
  const publish=()=>{version++;onChange()}
- const schedule=ms=>{clearTimeout(timer);if(master&&!paused)timer=setTimeout(()=>void run(),Math.max(0,ms))}
+ const schedule=ms=>{clearTimeout(timer);if(master&&!paused)timer=setTimeout(()=>void run(),Math.max(0,ms,runRetryAt-now()))}
  const requestRefresh=()=>{if(running)refreshPending=true;else schedule(0)}
  async function query(body,weight,signal,priority=false){
   if(paused||signal?.aborted)throw new DOMException("Workspace sleeping","AbortError")
   const t=now();spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
-  if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit)throw Error('budget_wait')
+  if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit){
+   let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
+   for(const x of spent){total-=x.weight;if(total+weight<=weightLimit){until=x.at+60000;break}}
+   throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t)})
+  }
   const debit={at:t,weight};spent.push(debit)
   const positionRead=['subAccounts','perpDexs','clearinghouseState'].includes(body.type),accountRead=['spotClearinghouseState','userAbstraction','frontendOpenOrders'].includes(body.type)
-  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:priority?true:positionRead?'position':accountRead?'account':false})
+  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:priority?true:positionRead?'position':accountRead?'account':body.type==='userFunding'?'history':false})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
@@ -212,7 +216,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     // Use rich frontendOpenOrders for trigger/TP-SL metadata. A changed stream
     // snapshot invalidates that REST snapshot, never creates invented fields.
     const sig=JSON.stringify(data.orders),prior=orderSignatures.get(addr);orderSignatures.set(addr,sig)
-    if(prior!==undefined&&prior!==sig){a.ordersAt=0;a.ordersVersion++;publish();schedule(0)}
+    if((prior!==undefined&&prior!==sig)||(prior===undefined&&a.ordersAt)){a.ordersAt=0;a.ordersVersion++;publish();schedule(0)}
     return
    }else return
    updateState(a)
@@ -320,7 +324,8 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   finally{if(positionJobs.get(key)===job){positionJobs.delete(key);bump(key)}}
  }
  async function refreshOrders(a,signal,gen,positionsReady){
-  const due=a.positions.length?ordersMs:idleOrdersMs
+  const streamReady=orderSignatures.has(a.address)&&events?.healthy(a.address,'openOrders',Infinity)
+  const due=streamReady?Math.max(120000,idleOrdersMs):a.positions.length?ordersMs:idleOrdersMs
   if(a.ordersAt&&now()-a.ordersAt<due)return
   // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
   // each order's venue from the fully qualified symbol.
@@ -481,7 +486,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     })().finally(()=>{if(fundingJob===job)fundingJob=null})
    }
    nextDelay=Math.min(pollMs,5000,catalogRetryAt>now()?catalogRetryAt-now():Infinity,dexRetryAt>now()?dexRetryAt-now():Infinity)
-  }catch(e){failed=true;nextDelay=Math.max(50,Math.min(5000,e.retryMs??5000))}
+  }catch(e){failed=true;nextDelay=Math.max(50,e.retryMs??5000);if(e.retryMs)runRetryAt=Math.max(runRetryAt,now()+nextDelay)}
   finally{
    releasePositions?.(false)
    await Promise.allSettled([dexJob,modeJob,ordersJob,spotJob,earlyPositions].filter(Boolean))
@@ -490,7 +495,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function setWallet(next){
   next=address(next);if(next===master)return
-  ++epoch;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogRetryAt=0;catalogError=false;dexCatalogAt=0;dexRetryAt=0;dexCatalogError=false;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map();fundingJob=null;fundingRetryAt=0
+  ++epoch;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;runRetryAt=0;accounts=new Map();dexes=['xyz'];catalogAt=0;catalogRetryAt=0;catalogError=false;dexCatalogAt=0;dexRetryAt=0;dexCatalogError=false;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map();fundingJob=null;fundingRetryAt=0
   if(master)accounts.set(master,fresh({address:master,name:null}))
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }

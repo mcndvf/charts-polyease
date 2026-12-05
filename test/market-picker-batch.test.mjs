@@ -27,3 +27,25 @@ test('incomplete or disconnected aggregate falls back to original venue REST wit
  const fallback=[],other=await fetchMarketCatalog(fetcher(fallback),{getPerpSocket:()=>null})
  assert.deepEqual(result,other);assert.equal(fallback.length,5)
 })
+
+test('batch 429 does not fan out into per-venue REST and preserves retry time',async()=>{
+ const calls=[],ws=new Socket([['',[ctx]],['xyz',[ctx]],['flx',[ctx]]]),base=fetcher(calls)
+ const result=await fetchMarketCatalog(async(u,o)=>{
+  if(JSON.parse(o.body).type==='allPerpMetas'){calls.push(['allPerpMetas','']);return new Response('',{status:429,headers:{'Retry-After':'60'}})}
+  return base(u,o)
+ },{getPerpSocket:()=>ws})
+ assert.equal(calls.filter(x=>x[0]==='metaAndAssetCtxs').length,0)
+ assert.equal(result.retryMs,60000);assert.equal(result.entries.length,1);assert.deepEqual(result.failed,['Hyperliquid','XYZ','FLX'])
+})
+test('partial picker retry reuses successful venue rows and only requests missing markets',async()=>{
+ const calls=[],reuseVenues=new Map(),base=fetcher(calls)
+ const initial=await fetchMarketCatalog(async(u,o)=>{
+  if(JSON.parse(o.body).dex==='flx')return new Response('',{status:503})
+  return base(u,o)
+ },{onVenue:(dex,rows)=>reuseVenues.set(dex,{rows,at:Date.now()})})
+ assert.deepEqual(initial.failed,['FLX'])
+ calls.length=0
+ const repaired=await fetchMarketCatalog(base,{reuseVenues})
+ assert.deepEqual(repaired.failed,[]);assert.equal(repaired.entries.length,4)
+ assert.deepEqual(calls,[['perpDexs',''],['metaAndAssetCtxs','flx']])
+})
