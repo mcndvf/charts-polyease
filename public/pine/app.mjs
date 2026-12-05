@@ -1,3 +1,4 @@
+import {mountIANavigation} from '../ia-navigation.mjs'
 import {pineUsage,usageError,failureDiagnostic} from '../indicator-usage.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,confirmUI} from '../i18n/runtime.mjs';
 initLocaleUI();
@@ -187,3 +188,5 @@ download.addEventListener('click', () => {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1_000)
 })
+
+mountIANavigation()

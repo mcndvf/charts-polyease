@@ -5033,7 +5033,7 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
  }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),action('分享到 X',()=>shareChart(i),!m.chart.getDataList().length),control('resetView','回到最新'),...(!m.chart.observed?[action('自动适应',()=>resetPanePrice(m)),...(document.body.classList.contains('mobile-workspace')?[action('数据窗口',()=>openMobileChartData(m),!m.chart.getDataList().length)]:[])]:[]),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
- const rootNav=document.querySelector('body>nav.toolbar'),researchMenu=rootNav.querySelector('.nav-menu'),researchLinks=researchMenu.querySelector('.menu-content')
+ const rootNav=document.querySelector('body>nav.toolbar');rootNav.classList.add('site-primary-nav');const researchMenu=rootNav.querySelector('.nav-menu'),researchLinks=researchMenu.querySelector('.menu-content')
  const oldLinks=[...researchLinks.querySelectorAll('a')],byHref=href=>oldLinks.find(a=>a.getAttribute('href')===href)
  const menuGroup=(parent,label,items)=>{const section=document.createElement('div');section.className='ia-menu-group';const title=document.createElement('strong');title.textContent=uiText(label);section.append(title,...items.filter(Boolean));parent.append(section);return section}
  const menuLink=(href,label)=>{const a=document.createElement('a');a.href=href;a.textContent=uiText(label);return a}
@@ -5041,12 +5041,12 @@ function initMobileWorkspace(){
  researchMenu.querySelector('summary').textContent=uiText('市场研究')+' ⌄'
  researchLinks.replaceChildren()
  menuGroup(researchLinks,'市场研究',['/v3/','/pro/','/macro/','/fundamentals/','/ai/'].map(byHref))
- menuGroup(researchLinks,'数据与连接',['/markets/','/traditional/','/data/'].map(byHref))
+ menuGroup(researchLinks,'数据与连接',['/markets/','/traditional/','/data/'].map(byHref));byHref('/traditional/').textContent=uiText('美股、外汇与黄金')
  const originalResearch=$('tab-research'),originalReplay=$('tab-replay');originalResearch.textContent=uiText('历史研究')
  menuGroup(strategyLinks,'策略工具',[originalResearch,originalReplay,byHref('/portfolio/'),menuLink('/pine/','Pine 脚本实验室')])
  rootNav.insertBefore(strategy,researchMenu.nextSibling);strategy.addEventListener('click',e=>{if(e.target.closest('button,a')){strategy.open=false;$('mobile-tools-sheet').hidden=true;$('mobile-tools-scrim').hidden=true;$('mobile-more').setAttribute('aria-expanded','false')}})
  const helpMenu=document.createElement('details');helpMenu.className='nav-menu ux-menu ia-support';const hs=document.createElement('summary');hs.textContent=uiText('帮助与支持')+' ⌄';const hc=document.createElement('div');hc.className='menu-content';helpMenu.append(hs,hc)
- menuGroup(hc,'帮助与支持',[migration,byHref('/zh-Hans/'),byHref('/en/'),byHref('/zh-Hant/'),...oldLinks.filter(a=>a.href.includes('x.com/'))]);rootNav.append(helpMenu);hc.append(document.querySelector('.charts-trade-link'))
+ menuGroup(hc,'帮助与支持',[menuLink('/account/','账户与同步'),menuLink('/?nav=alerts','提醒管理'),migration,menuLink('/'+siteLocale+'/help/','帮助中心'),menuLink('/source/','软件许可'),byHref('/zh-Hans/'),byHref('/en/'),byHref('/zh-Hant/'),...oldLinks.filter(a=>a.href.includes('x.com/'))]);rootNav.append(helpMenu);hc.append(document.querySelector('.charts-trade-link'))
  // Keep every original destination, including external handoff, available.
  for(const a of oldLinks)if(!a.isConnected&&a.getAttribute('href')!=='/alerts/')hc.append(a)
 
@@ -5091,9 +5091,8 @@ function initMobileWorkspace(){
   [$('draw-manager'),extra],[$('settings'),extra],[$('chart-settings'),extra],
   [$('layout-designer'),extra],[$('save'),extra],[$('custom-period'),extra],[$('chart-visual-picker'),extra],[$('chart-fullscreen'),extra],
   [$('workspace-hint'),$('view-chart')],[$('focus-restore'),document.querySelector('.layout-tools')],
-  [nav,header],[$('account-hub-open'),nav], [document.querySelector('.charts-trade-link'),hc]
+  [$('account-hub-open'),nav],[$('quick-search'),nav], [document.querySelector('.charts-trade-link'),hc]
  ].map(([el,target])=>{const anchor=document.createComment('compact desktop original');el.before(anchor);return {el,target,anchor}})
- const wide=matchMedia('(min-width: 1280px)')
  const restoreDesktop=()=>{desktopTools.open=false;appearance.open=false;for(const {el,anchor} of [...desktopMoves].reverse())anchor.after(el);desktopTools.hidden=appearance.hidden=true}
  const moveById=new Map(desktopMoves.map(m=>[m.el.id,m]))
  const fits=el=>el.scrollWidth<=el.clientWidth+1
@@ -5108,8 +5107,7 @@ function initMobileWorkspace(){
   direct('chart-fullscreen');direct('pine-workspace')
   for(const id of ['chart-fullscreen','pine-workspace'])if(!fits(primary))overflow(id)
   for(const id of optional){direct(id);if(!fits(primary))overflow(id)}
-  if(wide.matches){header.querySelector('.brand').after(nav);if(!fits(header))desktopMoves.find(m=>m.el===nav).anchor.after(nav)}
-  else desktopMoves.find(m=>m.el===nav).anchor.after(nav)
+  // The primary navigation never moves between rows.
  }
  const applyDesktop=()=>{
   desktopTools.hidden=appearance.hidden=false
@@ -5119,7 +5117,7 @@ function initMobileWorkspace(){
    if(el===$('workspace-hint'))primary.after(el)
    else target.append(el)
   }
-  $('wallet-research-nav').after($('account-hub-open'));fitDesktop()
+  $('wallet-research-nav').after($('account-hub-open'));nav.append($('quick-search'));fitDesktop()
  }
  let resizeFrame=0
  const refit=()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!mq.matches&&!desktopTools.open)fitDesktop()})}
@@ -5135,7 +5133,7 @@ function initMobileWorkspace(){
   const groups=[['图表工具',['.mobile-chart-actions','.mobile-destinations','#save','#chart-fullscreen','#layout-designer','.chart-secondary','#undo-draw','#redo-draw','#clearDraw']],['市场研究',['.nav-menu:not(.ia-strategy):not(.ia-support)','#ia-strategy-menu']],['帮助与支持',['.ia-support','.help-sheet-link','#ios-install-menu','#market-connection','#color-tone','#color-palette']]]
   for(const [label,selectors] of groups){let group=body.querySelector('[data-ia-group="'+label+'"]');if(!group){group=document.createElement('section');group.dataset.iaGroup=label;group.className='ia-mobile-group';const title=document.createElement('strong');title.textContent=uiText(label);group.append(title);body.append(group)}for(const selector of selectors){const el=body.querySelector(selector);if(el&&el!==group)group.append(el)}}
  }else{for(const group of body.querySelectorAll('.ia-mobile-group')){for(const el of [...group.children].slice(1))body.append(el);group.remove()}}if(mobile&&landscape.matches)primary.append(multiNav);else multiAnchor.after(multiNav);document.body.classList.toggle('mobile-landscape',mobile&&landscape.matches);if(!mobile){applyDesktop();setMobileSidebar(null,{focus:false})}if(charts.length)applyGrid()}
- mq.addEventListener('change',sync);landscape.addEventListener('change',sync);wide.addEventListener('change',sync);sync()
+ mq.addEventListener('change',sync);landscape.addEventListener('change',sync);sync()
  new MutationObserver(updateMobileDraft).observe($('workspace-hint'),{childList:true,characterData:true,subtree:true})
 }
 initMobileWorkspace()

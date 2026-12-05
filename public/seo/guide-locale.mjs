@@ -1,3 +1,4 @@
+import {mountIANavigation} from '../ia-navigation.mjs?v=stable-shell-20261204'
 // Keep the crawlable English source, but honor the application language on entry.
 import {locale,translate} from '../i18n/runtime.mjs'
 if(locale!=='en'){
@@ -15,3 +16,5 @@ if(locale!=='en'){
  const main=document.querySelector('main'),headings=[...document.querySelectorAll('main h2')];
  if(main&&headings.length>2){const d=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('nav');d.className='guide-contents';summary.textContent=translate('页面目录',locale);d.append(summary,list);headings.forEach((heading,i)=>{if(!heading.id)heading.id='guide-section-'+(i+1);const a=document.createElement('a');a.href='#'+heading.id;a.textContent=heading.textContent;list.append(a)});const first=headings[0];const section=first.closest('section');if(section&&section.parentElement===main)section.before(d);else main.prepend(d);d.open=matchMedia('(min-width:761px)').matches}
 }
+
+mountIANavigation()

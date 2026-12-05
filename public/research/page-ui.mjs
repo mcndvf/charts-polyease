@@ -147,8 +147,8 @@ function init(){
  if(page==='alerts')setupAlerts();
  if(page==='data')setupData();
  if(page==='v3')setupV3();
+ mountIANavigation()
  if(page!=='guide'){
-  mountIANavigation()
   const main=document.querySelector('body>main,body>section')
   const jump=(host,entries)=>mountSectionLinks(host,entries.map(([key,id])=>[translate(key,locale),document.getElementById(id)]))
   if(page==='v3')jump(main,[['规则','ruleTitle'],['扫描','run'],['Results','resultsTitle'],['后台监控','monitorTitle'],['触发记录','inboxTitle'],['历史信号验证','researchTitle']])

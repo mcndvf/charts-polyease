@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=20261204'
+import {mountIANavigation} from '../ia-navigation.mjs?v=stable-shell-20261204'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'

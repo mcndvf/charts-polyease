@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=20261204'
+import {mountIANavigation} from '../ia-navigation.mjs?v=stable-shell-20261204'
 import {askModal} from '../modal-policy.mjs'
 import {translate as uiTranslate} from '../i18n/runtime.mjs'
 import {createDirectMarket} from './client.mjs'

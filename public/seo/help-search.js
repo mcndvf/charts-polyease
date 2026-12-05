@@ -6,3 +6,5 @@ input?.addEventListener('input',()=>{
  for(const entry of entries){const match=entry.textContent.toLocaleLowerCase().includes(query);entry.hidden=!match;if(match)shown++}
  count.textContent=query?String(shown)+' / '+entries.length:'';
 });
+
+import('/ia-navigation.mjs?v=stable-shell-20261204').then(({mountIANavigation})=>mountIANavigation())

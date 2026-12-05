@@ -45,9 +45,9 @@ export function formatTranslation(parts,values,language=locale){
 export const tr=(parts,...values)=>formatTranslation(parts,values)
 // Capture only authored initial UI nodes. Never retranslate user/runtime data.
 function captureStaticLocaleUI(){
- const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(n){return n.parentElement?.closest('script,style,pre,code,textarea')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}})
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(n){return n.parentElement?.closest('script,style,pre,code,textarea,.ia-site-nav')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}})
  const nodes=[],attrs=[];while(walker.nextNode()){const node=walker.currentNode,raw=node.nodeValue,clean=raw.trim();if(!clean)continue;const el=node.parentElement;if(el?.tagName==='OPTION'&&!el.hasAttribute('value'))el.setAttribute('value',el.value);nodes.push({node,raw,clean,last:raw})}
- for(const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt],optgroup[label]'))for(const attr of ['title','aria-label','placeholder','alt','label'])if(el.hasAttribute(attr)){const raw=el.getAttribute(attr);attrs.push({el,attr,raw,last:raw})}
+ for(const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt],optgroup[label]'))for(const attr of ['title','aria-label','placeholder','alt','label'])if(!el.closest('.ia-site-nav')&&el.hasAttribute(attr)){const raw=el.getAttribute(attr);attrs.push({el,attr,raw,last:raw})}
  const originalTitle=document.title;let lastTitle=originalTitle
  return language=>{document.documentElement.lang=language;document.documentElement.dir=language==='ar'?'rtl':'ltr';for(const x of nodes)if(x.node.isConnected&&x.node.nodeValue===x.last){x.last=x.raw.replace(x.clean,()=>translate(x.clean,language));x.node.nodeValue=x.last}for(const x of attrs)if(x.el.isConnected&&x.el.getAttribute(x.attr)===x.last){x.last=translate(x.raw,language);x.el.setAttribute(x.attr,x.last)}if(document.title===lastTitle){lastTitle=translate(originalTitle,language);document.title=lastTitle}}
 }
