@@ -89,16 +89,16 @@
       RECEIPT_UNVERIFIED: "付款交易未完成链上核验；已结算采用导入的官方账单，到账金额暂不可核实。",
       PAYOUT_RECEIPTS_INCOMPLETE: "已导入官方结算记录，但部分付款缺少交易哈希；已到账保持未知。",
       VERIFICATION_UNAVAILABLE: "链上付款验证暂时不可用；仅可显示已导入的结算记录，到账金额保持未知。",
-      NO_VERIFIED_RECEIPTS_IN_WINDOW: "已验证的两笔收款不在所选时间段；当前没有完整付款流水，不能当作零收入。"
+      NO_VERIFIED_RECEIPTS_IN_WINDOW: "已验证的收款不在所选时间段；当前没有完整付款流水，不能当作零收入。"
     };
     if (evidence?.status === "VERIFIED_OBSERVED_RECEIPTS") {
-      root.textContent="已核实 "+evidence.verifiedPayouts+" 笔 Builder pUSD 链上收款（Deposit Wallet："+evidence.receivingWallet+"）；两项金额均为已核实下界，不代表所选期间完整结算／到账总额。";
+      root.textContent="已核实 "+evidence.verifiedPayouts+" 笔已知付款方的 pUSD 链上收款（经营者确认 "+(evidence.ownerConfirmedPayouts??evidence.verifiedPayouts)+" 笔，独立扫描 "+(evidence.independentlyScannedPayouts??0)+" 笔）。结算下界仅采用经营者确认付款；独立扫描不等于官方结算清单。";
       for (const proof of evidence.proofs ?? []) {
         const link=document.createElement("a");
         link.href="https://polygonscan.com/tx/"+proof.txHash;
         link.target="_blank";
         link.rel="noopener noreferrer";
-        link.textContent="核对 "+proof.receivedAt.slice(0,10)+" · $"+preciseMoney.format(proof.amountUsd);
+        link.textContent=(proof.provenance==="MATCHED_CHAIN_SCAN"?"链上匹配 ":"核对 ")+proof.receivedAt.slice(0,10)+" · $"+preciseMoney.format(proof.amountUsd);
         root.append(" ",link);
       }
       return;
@@ -232,13 +232,14 @@
   let walletGrowthRequest=0;
   async function loadWalletGrowth(){
     const request=++walletGrowthRequest,status=document.getElementById("wallet-growth-status"),root=document.getElementById("wallet-growth-funnel");if(!status||!root)return;
-    const fields=document.querySelectorAll("[data-wg]");fields.forEach(el=>el.textContent="—");root.replaceChildren();status.textContent="正在读取";const diagnosticRoot=document.getElementById("wallet-diagnostic-rows"),diagnosticStatus=document.getElementById("wallet-diagnostic-status");diagnosticRoot?.replaceChildren();if(diagnosticStatus)diagnosticStatus.textContent="正在读取";
+    const fields=document.querySelectorAll("[data-wg]");fields.forEach(el=>el.textContent="—");root.replaceChildren();status.textContent="正在读取";const diagnosticRoot=document.getElementById("wallet-diagnostic-rows"),diagnosticStatus=document.getElementById("wallet-diagnostic-status");diagnosticRoot?.replaceChildren();const referralStatus=document.getElementById("wallet-referral-status"),referralRows=document.getElementById("wallet-referral-status-rows");referralRows?.replaceChildren();if(referralStatus)referralStatus.textContent="正在读取";if(diagnosticStatus)diagnosticStatus.textContent="正在读取";
     try{const response=await fetch("/api/charts-wallet-growth?days="+days,{cache:"no-store"});if(!response.ok)throw Error("HTTP "+response.status);const d=await response.json();if(request!==walletGrowthRequest)return;if(d.schema!=="polyease.charts-wallet-growth.v1")throw Error("Invalid data");
       fields.forEach(el=>{const v=field(d,el.dataset.wg);el.textContent=v==null?"暂无可核验样本":label(v,el)});
       for(const [key,title] of [["visitors","独立浏览器访问"],["exposed","钱包入口曝光"],["clicked","点击钱包入口"],["connected","连接成功"],["signed","服务端签名通过"],["activated","个人成交同步账户"],["referralChecked","优惠检查账户"],["referralCandidates","优惠预筛候选账户"],["referralClaims","主动领取账户"],["confirmedCandidateBindings","候选中官方确认绑定"],["walletVisitors","钱包身份访问账户"]]){const row=document.createElement("tr");for(const value of [title,...["all","mobile","desktop"].map(g=>d.funnel?.[g]?.[key]??"暂无数据")]){const td=document.createElement("td");td.textContent=String(value);row.append(td)}root.append(row)}
-      if(diagnosticStatus){diagnosticStatus.textContent=d.diagnostics?"本窗口已采集；每阶段按独立浏览器去重，开始未结束不推断为失败。":"尚无新采集样本；历史不回填。";const names={provider:"选择钱包",sdk:"WalletConnect SDK 初始化",pairing:"钱包配对",accounts:"读取账户",challenge:"获取登录挑战",signature:"用户签名",verify:"服务端验证"},reasons={rejected:"用户取消",timeout:"超时",unavailable:"钱包不可用",rate_limited:"限流",network:"网络/服务错误",invalid:"账户或认证无效",error:"其他错误"};for(const stage of d.diagnostics?.stages??[]){const row=document.createElement("tr");for(const value of [names[stage.stage]??stage.stage,stage.started,stage.succeeded,Object.entries(stage.failures??{}).filter(([,n])=>n>0).map(([k,n])=>(reasons[k]??k)+" "+n).join(" · ")||"—"]){const td=document.createElement("td");td.textContent=String(value);row.append(td)}diagnosticRoot?.append(row)}}
+      if(diagnosticStatus){diagnosticStatus.textContent=(d.diagnosticsByDevice?.mobile||d.diagnosticsByDevice?.desktop||d.diagnostics)?"本窗口已采集；每阶段按独立浏览器去重，开始未结束不推断为失败。":"尚无新采集样本；历史不回填。";const names={provider:"选择钱包",sdk:"WalletConnect SDK 初始化",pairing:"钱包配对",accounts:"读取账户",challenge:"获取登录挑战",signature:"用户签名",verify:"服务端验证"},reasons={rejected:"用户取消",timeout:"超时",unavailable:"钱包不可用",rate_limited:"限流",network:"网络/服务错误",invalid:"账户或认证无效",error:"其他错误"};for(const [device,diag] of Object.entries(d.diagnosticsByDevice??{mobile:d.diagnostics}))for(const stage of diag?.stages??[]){const row=document.createElement("tr");for(const value of [(device==="mobile"?"手机":"电脑")+" · "+(names[stage.stage]??stage.stage),stage.started,stage.succeeded,Object.entries(stage.failures??{}).filter(([,n])=>n>0).map(([k,n])=>(reasons[k]??k)+" "+n).join(" · ")||"—"]){const td=document.createElement("td");td.textContent=String(value);row.append(td)}diagnosticRoot?.append(row)}}
+      if(referralStatus){const data=d.referralStatus;referralStatus.textContent=data?"已观测 "+data.accounts+" 个账户；各状态独立去重，同一账户可出现多个状态。":"尚无新采集样本；历史不回填。";const names={eligible:"可尝试领取",bound:"已绑定 CHATS",existing:"已有其他推荐人",inactive:"未激活",uncertain:"需官方确认",ineligible:"不符合条件",unknown:"暂不可核实"};for(const [key,value] of Object.entries(data?.states??{})){const tr=document.createElement("tr");for(const item of [names[key]??key,value]){const td=document.createElement("td");td.textContent=String(item);tr.append(td)}referralRows?.append(tr)}}
       status.textContent=d.telemetry!=="AVAILABLE"?"采集尚未上线；历史行为不回填":d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无行为样本";
-    }catch(e){if(request!==walletGrowthRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="钱包转化数据暂不可用";if(diagnosticStatus)diagnosticStatus.textContent="诊断数据暂不可用"}
+    }catch(e){if(request!==walletGrowthRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="钱包转化数据暂不可用";if(diagnosticStatus)diagnosticStatus.textContent="诊断数据暂不可用";if(referralStatus)referralStatus.textContent="资格状态暂不可用"}
   }
 
   let hlRateRequest=0;
@@ -280,7 +281,7 @@
     try{
       const response=await fetch("/api/charts-indicator-usage?days="+days,{cache:"no-store"});if(!response.ok)throw Error("HTTP "+response.status);const d=await response.json();if(request!==indicatorUsageRequest)return;if(d.schema!=="polyease.charts-indicator-usage.v1")throw Error("Invalid data");
       fields.forEach(el=>{const v=field(d,el.dataset.iu);el.textContent=v==null?"暂无样本":label(v,el)});
-      const tried=r=>r.attemptUsers==null?r.users:pair(r.attemptUsers,r.users);
+      const tried=r=>pair(r.attemptUsers??"暂无数据",r.successUsers??"暂无数据");
       // Categories from charts-accounts. Before the cause split, unmatched errors were all "runtime".
       const errorNames={version:"缺少或无效版本声明",mode:"运行方式与脚本类型不符",syntax:"语法或解析错误",unsupported:"该模式不支持的语法",no_output:"没有可显示输出",data:"行情或数据条件",timeout:"计算超时",timeout_load:"计算模块载入超时",worker:"隔离计算不可用",runtime:"计算过程错误（拆分前含多种原因）"};
       for(const [title,r] of [["内置指标",d.builtin],["内置 Pine 示例",d.example],["自定义 Pine",d.custom]])row("types",[title,tried(r),r.added,r.imports,r.saved,r.removed,pair(r.manualSuccess,r.manualFailure),pair(r.automaticSuccess,r.automaticFailure),pair(r.device.mobile,r.device.desktop),r.reuseUsers]);
@@ -295,7 +296,7 @@
         for(const [title,k] of [["已迁移图表","panes"],["自选品种","symbols"],["内置指标","indicators"],["Pine 脚本","pine"],["提醒规则","alerts"],["已明确启用提醒","enabledAlerts"]])row("migration",[title+"（云端累计项目）","—",m.commitAvailable?c[k]:"未上线"]);
         for(const r of m.stages)row("migration",[migrationNames[r.key]??r.key,r.browsers+" / "+r.accounts+"（账户）",r.count]);
         row("migration",["页面完整恢复率（仅有恢复结果的事件）","—",m.restored.fullPct==null?"暂无样本":m.restored.fullPct+"%"]);
-        const stages={entry:"入口",input_file:"文件导入",preview:"兼容性预检",market_check:"市场映射检查",pane_check:"图表配置",indicator_check:"指标配置",alert_check:"提醒配置",pine_draft:"Pine 草稿",pine:"Pine 历史执行",submit:"云端提交",apply:"工作区应用",render_market:"行情渲染",render_pine:"Pine 渲染",restore_failed:"页面恢复",reopen:"账户自动加载",omitted_market:"迁移省略：市场",omitted_pine:"迁移省略：Pine",omitted_indicator:"迁移省略：指标",omitted_alert:"迁移省略：提醒",omitted_chart:"迁移省略：其他配置"};
+        const stages={entry:"入口",input_file:"文件导入",preview:"兼容性预检",catalog_load:"目录加载失败（按预检）",market_check:"市场映射检查",pane_check:"图表配置",indicator_check:"指标配置",alert_check:"提醒配置",pine_draft:"Pine 草稿",pine:"Pine 历史执行",submit:"云端提交",apply:"工作区应用",render_market:"行情渲染",render_pine:"Pine 渲染",restore_failed:"页面恢复",reopen:"账户自动加载",omitted_market:"迁移省略：市场",omitted_pine:"迁移省略：Pine",omitted_indicator:"迁移省略：指标",omitted_alert:"迁移省略：提醒",omitted_chart:"迁移省略：其他配置"};
         const reasons={...errorNames,missing_library:"缺少函数库",missing_export:"缺少库函数",missing_market:"缺少市场",missing_history:"历史数据不足",missing_metadata:"缺少市场元数据",missing_data_source:"特殊数据源缺失",unsupported_function:"不支持的函数",unsupported_parameter:"不支持的参数",dataset_limit:"数据容量限制",sign_in_required:"需要登录",session_changed:"登录会话变化",rate_limited:"请求限额",revision_conflict:"账户版本冲突",workspace_capacity:"工作区容量不足",storage_failed:"浏览器存储失败",monitoring_unavailable:"监控不可用",invalid_config:"配置无效或未通过检查",network:"网络或服务异常",invalid_file:"文件格式或读取失败",unsupported_market:"市场项未恢复",workspace_changed:"工作区已变更",render_missing:"未检测到渲染输出"};
         for(const r of m.problems)row("migration",["问题 · "+(stages[r.stage]??r.stage)+" · "+(reasons[r.error]??r.error),r.browsers,r.count]);
         for(const r of m.daily)row("migration",[r.day+" UTC · 云端提交 / 页面完整 / 部分 / 失败",r.opened,[r.commits,r.full,r.partial,r.failed].join(" / ")]);
@@ -312,7 +313,7 @@
       if(diagStatus)diagStatus.textContent=!diag?.installed?"诊断采集尚未上线":("已采集 "+diag.observed+" 次失败；仅展示新增诊断，历史分类无法回填。时间为服务端接收时间；测试浏览器已排除。");
       for(const r of diag?.groups??[])row("diagnostics",[new Date(r.lastAt).toISOString().slice(0,19).replace("T"," "), (reasonNames[r.reason]??(r.message?"引擎消息："+r.message:r.reason))+" · "+r.reason+" / "+r.error,(r.surface==="workspace"?"图表工作区":"Pine 实验页")+" / "+(stageNames[r.stage]??r.stage),r.mode+" / v"+r.version,r.trigger==="auto"?"自动":"主动",r.device+" / "+r.locale,r.count]);
 
-      for(const r of d.languages)row("languages",[r.name+" · "+r.key,r.visitors,r.accounts,pair(r.mobileVisitors,r.desktopVisitors),r.indicatorUsers,r.customAttemptUsers==null?r.customUsers:pair(r.customAttemptUsers,r.customUsers),pair(r.customSuccess,r.customFailure),r.customSuccessPct==null?"暂无样本":r.customSuccessPct+"%"]);
+      for(const r of d.languages)row("languages",[r.name+" · "+r.key,r.visitors,r.accounts,pair(r.mobileVisitors,r.desktopVisitors),r.indicatorUsers,pair(r.customAttemptUsers??"暂无数据",r.customSuccessUsers??"暂无数据"),pair(r.customSuccess,r.customFailure),r.customSuccessPct==null?"暂无样本":r.customSuccessPct+"%"]);
       for(const r of d.daily)row("daily",[r.day,r.users,r.customUsers]);
       status.textContent=d.errorBaselineAt?"指标与迁移统计自 UTC "+d.errorFrom.slice(0,19).replace("T"," ")+" · 网站访问与历史留存按原窗口":d.telemetry!=="AVAILABLE"?"采集尚未上线":d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," ")+" · 排除测试浏览器 "+d.excludedTestBrowsers:"采集已启用，暂无生产行为样本 · 排除测试浏览器 "+d.excludedTestBrowsers;if(d.pineErrorBaselineAt)status.textContent+=" · Pine 执行结果自 UTC "+d.pineErrorFrom.slice(0,19).replace("T"," ");
     }catch(e){if(request!==indicatorUsageRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="指标使用数据暂不可用"}

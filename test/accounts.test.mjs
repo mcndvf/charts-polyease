@@ -325,6 +325,12 @@ test('Google OAuth verifies state, PKCE, signed identity and isolates account wo
  const wc=await request('wallet-challenge',{method:'POST',body:{address:wallet.address,chainId:137}});const signed=await request('wallet-verify',{method:'POST',body:{message:wc.data.message,signature:await wallet.signMessage({message:wc.data.message}),growth:ctx}});assert.equal(signed.data.googleLinked,true);const walletAuth={cookie:signed.headers['Set-Cookie'].split(';')[0],binding:signed.data.binding};assert.equal((await request('workspace',{auth:walletAuth})).data.revision,1)
  subject='google-test-1';const logged=await begin(),callbackResult=await callback(logged),googleCookie=callbackResult.headers['Set-Cookie'][1].split(';')[0],googleSession=await request('session',{headers:{cookie:googleCookie}});assert.equal(googleSession.data.authType,'google');assert.equal(googleSession.data.address,wallet.address.toLowerCase());assert.equal(googleSession.data.googleLinked,true);assert.equal((await request('workspace',{auth:{cookie:googleCookie,binding:googleSession.data.binding}})).data.revision,1)
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'visit'}})).status,200);assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'wallet_login'}})).status,400);assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event:'activated'}})).status,403);assert.equal((await request('growth-event',{method:'POST',auth:walletAuth,body:{...ctx,event:'activated'}})).status,200)
+ for(const state of ['eligible','bound','existing','inactive','uncertain','ineligible','unknown']){
+  const event='referral_state_'+state
+  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,event}})).status,403)
+  assert.equal((await request('growth-event',{method:'POST',auth:walletAuth,body:{...ctx,event}})).status,200)
+ }
+ assert.equal((await request('growth-event',{method:'POST',auth:walletAuth,body:{...ctx,event:'referral_state_private'}})).status,400)
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['visit','exposure']}})).status,200)
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['visit','activated']}})).status,403)
  assert.equal((await request('growth-event',{method:'POST',body:{...ctx,events:['visit','wallet_login']}})).status,400)
@@ -441,6 +447,9 @@ test('indicator usage accepts bounded metadata only, never raw Pine or parameter
  const body={visitor:'a'.repeat(32),device:'desktop',locale:'en',test:false,events:[event]}
  const post=b=>request('indicator-usage',{method:'POST',body:b})
  assert.equal((await post(body)).status,200)
+ const catalogFailure={...event,kind:'migration',id:'catalog_load',event:'failure',error:'catalog_unavailable',mode:'none',version:'none'}
+ assert.equal((await post({...body,events:[catalogFailure]})).status,200)
+ assert.equal((await post({...body,events:[{...catalogFailure,id:'catalog_load_private_name'}]})).status,400)
  assert.equal((await post({...body,test:true,events:[{...event,event:'failure',error:'syntax'},{...event,kind:'builtin',id:'RSI',mode:'none',version:'none'}]})).status,200)
  for(const b of [{...body,locale:'unknown-language'},{...body,source:'private'},{...body,events:[{...event,source:'private'}]},{...body,events:[{...event,id:'private Pine title'}]},{...body,events:[{...event,error:'private error text'}]},{...body,events:[{...event,count:101}]},{...body,events:[{...event,kind:'builtin',mode:'none',version:'none',id:'UNKNOWN'}]},{...body,events:Array(33).fill(event)}])assert.equal((await post(b)).status,400)
  assert.equal((await request('indicator-usage')).status,405)

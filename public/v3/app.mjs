@@ -163,6 +163,9 @@ function renderMonitor(){
  $('telegramSetup').textContent=d.telegram?.linked?(lang==='en'?translateEnglish('Telegram settings', $('language').value):lang==='zh-Hant'?'Telegram 設定':'Telegram 设置'):(lang==='en'?translateEnglish('Connect Telegram', $('language').value):lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram');
  $('telegramOnSave').disabled=!d.telegram?.linked||!d.externalAvailable;if($('telegramOnSave').disabled)$('telegramOnSave').checked=false;
  $('telegramOnSaveLabel').textContent=lang==='en'?translateEnglish('Send this rule to Telegram', $('language').value):lang==='zh-Hant'?'透過 Telegram 接收此規則提醒':'通过 Telegram 接收此规则提醒';
+ const tgHint=$('telegramDeliveryHint');
+ if(tgHint)tgHint.textContent=uiTranslate(!d.telegram?.linked?'先绑定 Telegram，再为此规则选择投递。':!d.externalAvailable?'Telegram 投递暂不可用；规则仍可保存。':'Telegram 已绑定。勾选上方选项授权此规则投递；保存后仍须启用后台监控。');
+
  $('savedRules').replaceChildren();$('inbox').replaceChildren();
  for(const r of d.rules){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
@@ -211,7 +214,7 @@ $('saveRule').onclick=async()=>{
  const coins=[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if(coins.some(isSpotMarket)&&requiresPerpetual(spec(true).expression))throw Error('Derivatives conditions are not applicable to spot');
  if($('provisionalMode').checked&&!monitorData?.realtimeAvailable)throw Error(lang==='en'?translateEnglish('Realtime background rules are unavailable; turn off forming-candle preview to save a confirmed rule.', $('language').value):lang==='zh-Hant'?'即時背景規則尚未啟用；請關閉未收盤預覽以儲存收盤規則。':'实时后台规则尚未启用；请关闭未收盘预览以保存收盘规则。');
- const view=freezeChartView(chartView,coins);const saved=await saveVerifiedRule('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}await refreshMonitor();$('monitorStatus').textContent=lang==='en'?translateEnglish('Rule saved paused. Click Enable in the saved rules list to start background monitoring.', $('language').value):lang==='zh-Hant'?'規則已暫停儲存。點擊已儲存規則中的「啟用」以開始背景監控。':'规则已暂停保存。点击已保存规则中的“启用”开始后台监控。';
+ const view=freezeChartView(chartView,coins);const saved=await saveVerifiedRule('v3-rules',{rule:{...spec(true),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed',...(view?{view}:{})},coins,policy:monitorPolicy()});if($('telegramOnSave').checked){try{await syncTelegramLocale();await api('v3-external',{id:saved.id,enabled:true})}catch(e){await refreshMonitor();$('monitorStatus').textContent=uiTranslate('规则已保存（暂停），但 Telegram 授权未确认。请在已保存规则中重试授权，避免重复创建规则。')+' · '+displayText(e.message);return}}await refreshMonitor();$('monitorStatus').textContent=lang==='en'?translateEnglish('Rule saved paused. Click Enable in the saved rules list to start background monitoring.', $('language').value):lang==='zh-Hant'?'規則已暫停儲存。點擊已儲存規則中的「啟用」以開始背景監控。':'规则已暂停保存。点击已保存规则中的“启用”开始后台监控。';
  }catch(e){monitorError(e)}
 };
 $('refreshRules').onclick=refreshMonitor;

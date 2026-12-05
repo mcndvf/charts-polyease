@@ -74,7 +74,11 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
  })():null;
  followFunnel.verifiedRetention=verifiedFollowRetention;
  const firstAt=raw.length?raw.reduce((a,r)=>Math.min(a,r.first_at),Infinity):null;
- return {telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&!attrs.has(a.id)).length,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,builderLeakage,followFunnel};
+ const unknown=[...eligible.values()].filter(a=>inWindow(a.created_at)&&!attrs.has(a.id));
+ const unknownBeforeFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at<firstAt).length;
+ const unknownSinceFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at>=firstAt).length;
+
+ return {telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,builderLeakage,followFunnel};
 }
 export async function collectAcquisition(db,pg,classification,days,now=new Date(),fetchTrades=builderTradeWindow){
  if(!validWindow(days))throw Error('INVALID_WINDOW');

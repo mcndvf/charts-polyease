@@ -49,8 +49,17 @@ export function migrationProvider(input){
  return /^OANDA:/.test(u)?'oanda':/^(?:NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|IEX|SIP|ALPACA):/.test(u)?'alpaca':null
 }
 export function migrationMarketError(input,catalog,failed=[]){
- if(failed.length)return 'catalog_unavailable'
  if(!/^[\p{L}\p{N}:._/-]+$/u.test(input))return 'invalid_symbol'
+ const u=upper(input),missing=new Set(failed.map(upper))
+ // Only an unavailable source that could contain this exact instrument is relevant.
+ const bn=/^BINANCE:/.test(u),hl=/^HYPERLIQUID:/.test(u)
+ const perpetual=/(?:\.P|PERP)$/.test(u)||/^(?:HYPERLIQUID:PERP:|BINANCE:(?:PERP|USDM):)/.test(u)
+ const canonical=/^HYPERLIQUID:PERP:(.+):USD:TRADE$/.exec(u)
+ const native=/^HYPERLIQUID:(.+)USD\.P$/.exec(u)
+ const symbol=canonical?.[1]??native?.[1]??''
+ const hip=symbol.includes(':')?symbol.split(':')[0]:null
+ if(bn&&missing.has(perpetual?'BINANCE USD-M':'BINANCE SPOT'))return 'catalog_unavailable'
+ if(hl&&(hip?(missing.has(hip)||missing.has('HIP-3')):missing.has(perpetual?'HYPERLIQUID':'SPOT')))return 'catalog_unavailable'
  if(migrationProvider(input))return 'provider_setup_required'
  if(migrationCandidates(input,catalog).length)return 'ambiguous_market'
  return /^(?:BINANCE|HYPERLIQUID):/i.test(input)?'missing_market':'unsupported_market'

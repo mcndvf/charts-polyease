@@ -50,6 +50,8 @@ const routes = new Map([
   ['telegram','GET POST'], ['wallet-follows','GET POST'], ['wallet-notifications','GET POST'], ['wallet-push','GET POST'], ['follow-orders','GET POST'], ['v3-lists','GET POST'], ['v3-list-delete','POST'], ['v3-rules','GET POST'], ['v3-pine-check','POST'], ['v3-enable','POST'], ['v3-external','POST'], ['v3-event','POST'], ['v3-revise','POST'], ['v3-note','POST'], ['session', 'GET'], ['workspace', 'GET PUT'], ['migration', 'GET POST'], ['migration-report','POST'], ['reference-alerts','GET POST'], ['reference-cancel','POST'],
 ])
 const publicFiles = [
+  'data/registry.mjs', 'hl-capacity-reads.mjs', 'search-match.mjs', 'search-aliases.mjs', 'v3/financial-reference.mjs', 'v3/panel-api.mjs', 'smc.mjs', 'migrate/name-map.mjs',
+  'wallet-research/entry.css', 'seo/help-entry.css', 'site-shell.css', 'seo/help-links.js', 'ia-navigation.mjs', 'wallet-research/position-layout.mjs', 'wallet-research/fill-evidence.mjs', 'chart-share-dialog.mjs', 'wallet-research/labels.mjs', 'leader-chart.mjs', 'leader-follow-ui.mjs', 'follow-onboarding.mjs', 'hl-catalog-batch.mjs', 'hl-degraded-mids.mjs', 'market-display-locale.mjs', 'traditional/titles.mjs', 'traditional/search-entry.mjs',
   'seo/acquisition.mjs', 'i18n/catalog.bundle.js', 'vendor/ta-lib-6435b2ad.bundle.js',
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',

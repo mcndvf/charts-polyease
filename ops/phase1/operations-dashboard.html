@@ -93,7 +93,7 @@
   </div>
   <p class="footnote" id="acquisition-google-status">Google 数据等待读取</p><h3>官方免费 AI 可见性数据</h3><div class="table-wrap"><table><thead><tr><th>官方来源</th><th>统计窗口</th><th>曝光</th><th>引用</th><th>引用页面</th><th>爬虫请求</th><th>引荐请求</th><th>数据状态</th></tr></thead><tbody id="acquisition-ai-visibility"></tbody></table></div><p class="footnote">仅导入官方页面或导出文件中的 CHATS 域名汇总数据，不使用外部账号凭证。曝光、引用和爬虫请求不是独立访客。未导入显示暂无数据。</p>
   <h3>独立 AI 推荐实测 · 固定问题</h3><div class="table-wrap"><table><thead><tr><th>轮次 / 版本</th><th>平台</th><th>有效 / 计划</th><th>确认联网</th><th>未获答案 / 未执行</th><th>推荐率</th><th>明确前三率</th><th>正面评价率</th><th>官网引用率</th><th>事实准确率</th></tr></thead><tbody id="acquisition-recommendations"></tbody></table></div><p class="footnote">固定 16 个非品牌问题 × 6 平台，每轮独立于上方流量时间窗。无回答、阻塞、未执行不计为未推荐；前三仅统计回答中明确排序的推荐；评价、引用、事实准确率仅采用已核验分母。基线与复测样本覆盖不同不能直接推断增长。测试访问不是自然流量。</p>
-  <div class="metric"><span>新增首次访问浏览器 / 已归因新增注册 / 来源未知新增注册</span><strong><span data-acq="newFirstVisitors">—</span> / <span data-acq="attributedRegistrations">—</span> / <span data-acq="unknownRegistrations">—</span></strong></div>
+  <div class="metric"><span>新增首次访问浏览器 / 已归因新增注册 / 来源未知新增注册</span><strong><span data-acq="newFirstVisitors">—</span> / <span data-acq="attributedRegistrations">—</span> / <span data-acq="unknownRegistrations">—</span></strong></div><div class="metric"><span>来源未知：首次观测前 / 首次观测后</span><strong><span data-acq="unknownBeforeFirstObserved">—</span> / <span data-acq="unknownSinceFirstObserved">—</span></strong></div>
   <h3>首次来源及转化</h3>
   <div class="table-wrap"><table><thead><tr><th>来源</th><th>访问浏览器</th><th>首次访问</th><th>钱包连接浏览器</th><th>新增注册账户</th><th>新增注册中签名钱包</th><th>首访注册率</th><th>首次导流</th><th>PolyEase 登录归因</th><th>官方确认成交账户 / 笔数</th><th>成交额 USDC</th><th>应计 Builder 费 USD</th></tr></thead><tbody id="acquisition-sources"></tbody></table></div>
   <h3>首次入口页面及转化</h3>
@@ -106,7 +106,7 @@
   <div class="metric"><span>授权成功 / 跳过 / 拒绝或回退 / 用户拒绝 / 查询不可用（浏览器日）</span><strong><span data-acq="builderLeakage.approvedBrowserDays">—</span> / <span data-acq="builderLeakage.skippedBrowserDays">—</span> / <span data-acq="builderLeakage.rejectedBrowserDays">—</span> / <span data-acq="builderLeakage.deniedBrowserDays">—</span> / <span data-acq="builderLeakage.unavailableBrowserDays">—</span></strong></div>
   <p class="footnote">同一浏览器日可同时包含带费与不带费成交。只统计即时成交回执，未成交挂单及以后成交不计入。不是实际订单笔数、已收手续费或美元损失；无样本不表示没有流失。</p>
   <h3>跟单漏斗（浏览器日）</h3>
-  <div class="metric"><span>新账户14天内至少2笔已核验跟单成交</span><strong><span data-acq="followFunnel.verifiedRetention.newAccountsWithTwoVerifiedFollows">—</span> / <span data-acq="followFunnel.verifiedRetention.cohortNewAccounts">—</span></strong></div>
+  <div class="metric"><span>新账户注册后14天内至少2笔已核验跟单成交（截至当前，含未满14天账户）</span><strong><span data-acq="followFunnel.verifiedRetention.newAccountsWithTwoVerifiedFollows">—</span> / <span data-acq="followFunnel.verifiedRetention.cohortNewAccounts">—</span></strong></div>
   <div class="metric"><span>打开跟单 / 预览订单 / 确认提交</span><strong><span data-acq="followFunnel.openBrowserDays">—</span> / <span data-acq="followFunnel.previewBrowserDays">—</span> / <span data-acq="followFunnel.submitBrowserDays">—</span></strong></div>
   <div class="metric"><span>打开 → 确认提交</span><strong data-acq="followFunnel.openToSubmitPct" data-percent="true">—</strong></div>
   <div class="metric"><span>晚于领头时选择：只关注 / 市价跟进 / 挂领头价</span><strong><span data-acq="followFunnel.lateWatchChoice">—</span> / <span data-acq="followFunnel.lateMarketChoice">—</span> / <span data-acq="followFunnel.lateLeaderChoice">—</span></strong></div>
@@ -135,14 +135,14 @@
     <div class="metric"><span>已发生交易的官方下级（累计）</span><strong data-wg="official.active">—</strong></div>
     <div class="metric"><span>候选用户官方已绑定比例（建议目标 ≥60%）</span><strong data-wg="funnel.all.confirmedCandidateBindingPct" data-percent="true">—</strong></div>
   </div></div>
-  <h3>按设备观察（所选时间窗口）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>全部</th><th>手机</th><th>电脑</th></tr></thead><tbody id="wallet-growth-funnel"></tbody></table></div><h3>手机钱包连接分步诊断（独立浏览器）</h3><p class="muted small" id="wallet-diagnostic-status">尚无新采集样本；历史不回填。</p><div class="table-wrap"><table><thead><tr><th>阶段</th><th>开始</th><th>成功</th><th>失败原因（浏览器数）</th></tr></thead><tbody id="wallet-diagnostic-rows"></tbody></table></div>
+  <h3>按设备观察（所选时间窗口）</h3><div class="table-wrap"><table><thead><tr><th>阶段</th><th>全部</th><th>手机</th><th>电脑</th></tr></thead><tbody id="wallet-growth-funnel"></tbody></table></div><h3>钱包连接分步诊断（独立浏览器）</h3><p class="muted small" id="wallet-diagnostic-status">尚无新采集样本；历史不回填。</p><div class="table-wrap"><table><thead><tr><th>设备 / 阶段</th><th>开始</th><th>成功</th><th>失败原因（浏览器数）</th></tr></thead><tbody id="wallet-diagnostic-rows"></tbody></table></div><h3>Hyperliquid 推荐资格状态（正式账户）</h3><p id="wallet-referral-status" class="muted small">尚无新采集样本；历史不回填。</p><div class="table-wrap"><table><thead><tr><th>资格状态</th><th>独立账户</th></tr></thead><tbody id="wallet-referral-status-rows"></tbody></table></div>
   <p class="footnote">浏览器独立访客不是独立自然人；访问、曝光、连接等为第一方浏览器上报，签名通过由服务端记录。激活指已完成近期成交同步（包含真实无成交），候选资格是保守预筛而非官方保证；官方绑定和收入取独立官方数据，不能将交集当作站内引流证明。阶段采用窗口内各自去重而非同批严格漏斗；设备组不能直接相加。已识别测试钱包及相关浏览器排除；未知测试与未上报数据不回填。7 天复访按首个可观测钱包活动后的 UTC D+1 至 D+7，已满观察期队列。无可靠数据或分母为零显示不可核验。</p>
 </section>
 <section class="panel" aria-labelledby="charts-indicator-usage">
   <div class="sectiontop"><h2 id="charts-indicator-usage">Charts · 指标使用分析</h2><span id="indicator-usage-status" class="muted small" role="status">正在读取</span></div>
   <div class="kpis">
     <div class="stat"><div class="label">指标使用浏览器</div><div class="value" data-iu="total.users">—</div><div class="hint">实际成功计算后去重</div></div>
-    <div class="stat"><div class="label">自定义 Pine 尝试 / 成功浏览器</div><div class="value"><span data-iu="custom.attemptUsers">—</span> / <span data-iu="custom.users">—</span></div><div class="hint">非内置示例；成功指至少一次执行成功</div></div>
+    <div class="stat"><div class="label">自定义 Pine 尝试 / 成功浏览器</div><div class="value"><span data-iu="custom.attemptUsers">—</span> / <span data-iu="custom.successUsers">—</span></div><div class="hint">非内置示例；尝试与成功均按 Pine 执行基线统计</div></div>
     <div class="stat"><div class="label">自定义 Pine 主动执行成功率</div><div class="value" data-iu="custom.successPct" data-percent="true">—</div><div class="hint">成功 / 已返回成功或失败，不含自动刷新</div></div>
     <div class="stat"><div class="label">指标 7 日复用率</div><div class="value" data-iu="retention.pct" data-percent="true">—</div><div class="hint">已满观察期的浏览器×指标队列</div></div>
   </div>
@@ -160,7 +160,7 @@
   <div class="table-wrap"><table><thead><tr><th>语言</th><th>访问浏览器</th><th>访问账户</th><th>手机 / 电脑</th><th>指标使用浏览器</th><th>自定义 Pine 尝试 / 成功浏览器</th><th>主动成功 / 失败</th><th>Pine 成功率</th></tr></thead><tbody id="indicator-usage-languages"></tbody></table></div>
   <p class="footnote">语言采用网站实际选定的界面语言（含首次自动匹配），非 IP、国籍或母语。切换语言的访客可以出现在多个语言组中；各语言人数不可直接相加。</p>
   <h3>每日使用（UTC）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>指标使用浏览器</th><th>自定义 Pine 使用浏览器</th></tr></thead><tbody id="indicator-usage-daily"></tbody></table></div>
-  <p class="footnote">自采集上线起统计 UTC 自然日，历史不回填。浏览器不是自然人；已标记测试及已知测试钱包浏览器排除。自动计算每页面、指标及结果类型去重，不等于逐 tick 次数。Pine 图表挂载指图表组件已成功接收结果，不等于物理屏幕像素验证。“尝试”指提交执行（含执行前已拦截的确定性失败），“成功”指至少一次计算成功；只尝试未成功的浏览器只计入前者。失败分类由前端按原因归类：拆分上线前的 runtime 包含版本、解析、模式等多种原因，不能与上线后直接比较。自定义按非示例代码识别，无法证明来源是 TradingView。匿名脚本标识按浏览器隔离，后台仅显示聚合；不采集源码、名称、参数或原始错误。钱包及推荐数据为关联交集而非因果归因。上报为尽力送达，数据不等于独立审计。</p>
+  <p class="footnote">自采集上线起统计 UTC 自然日，历史不回填。浏览器不是自然人；已标记测试及已知测试钱包浏览器排除。自动计算每页面、指标及结果类型去重，不等于逐 tick 次数。Pine 图表挂载指图表组件已成功接收结果，不等于物理屏幕像素验证。“尝试”指提交执行（含执行前已拦截的确定性失败），“成功”指至少一次执行成功事件；尝试与成功采用同一执行统计基线，独立去重。使用、挂载及复用行为按各自统计窗口，不等同于新基线执行成功。失败分类由前端按原因归类：拆分上线前的 runtime 包含版本、解析、模式等多种原因，不能与上线后直接比较。自定义按非示例代码识别，无法证明来源是 TradingView。匿名脚本标识按浏览器隔离，后台仅显示聚合；不采集源码、名称、参数或原始错误。钱包及推荐数据为关联交集而非因果归因。上报为尽力送达，数据不等于独立审计。</p>
 </section>
 <section class="panel" aria-labelledby="charts-telegram-usage">
   <div class="sectiontop"><h2 id="charts-telegram-usage">Charts · Telegram 提醒使用分析</h2><span id="telegram-usage-status" class="muted small" role="status">正在读取</span></div>

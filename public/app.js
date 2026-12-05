@@ -263,10 +263,10 @@ async function loadFinancialCatalog(){
  }).catch(()=>{}).finally(()=>financialCatalogJob=null);
  return financialCatalogJob;
 }
-async function loadMarketCatalog(){
+async function loadMarketCatalog({retry=false}={}){
  void loadFinancialCatalog();
  if(catalogState.loading)return catalogState.loading
- if(catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000)&&!(mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))return
+ if(!retry&&catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000)&&!(mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))return
  const mobile=mobileWorkspace(),force=!catalogState.at,refreshOptions={mobile,force}
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
@@ -3782,7 +3782,7 @@ async function openTradingViewMigration(entry='overview'){
   let owner
   try{owner=await migrationAPI('session')}catch(e){if(e.status!==401)throw e}
   if(!owner?.binding){
-   const guest=mountTradingViewMigration({entry,identity:'guest',storage:sessionStorage,applyLocal:async core=>{applyGuestMigration(core);recordGrowth('migration_guest_local')},theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context');return normalizeHistory(await closedHistory(spec,depth,now),spec).rows},onLogin:()=>{migrationUsage('login_gate','open');migrationLoginEntry=entry;try{sessionStorage.setItem(migrationResumeKey,entry)}catch{};$('dialog').close('cancel');$('connect').click()}})
+   const guest=mountTradingViewMigration({entry,identity:'guest',storage:sessionStorage,applyLocal:async core=>{applyGuestMigration(core);recordGrowth('migration_guest_local')},theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{await loadMarketCatalog({retry});return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context');return normalizeHistory(await closedHistory(spec,depth,now),spec).rows},onLogin:()=>{migrationUsage('login_gate','open');migrationLoginEntry=entry;try{sessionStorage.setItem(migrationResumeKey,entry)}catch{};$('dialog').close('cancel');$('connect').click()}})
    showDialog(uiText('TradingView 迁移助手'),guest,()=>{});$('confirm').textContent=uiText('关闭弹窗');return
   }
   let initialDraft=null
@@ -3800,7 +3800,7 @@ async function openTradingViewMigration(entry='overview'){
   const cloud=await migrationAPI('migration',owner)
   if($('dialog').open)return
   migrationUsage('login_ready','success',{once:true})
-  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),initialDraft,capabilities:cloud,verifyAlert:async d=>({...d,expression:(await migrationAPI('v3-pine-check',owner,{expression:d.expression,coins:d.coins??[d.coin]})).expression}),theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{if(retry)catalogState.at=0;await loadMarketCatalog();return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{
+  const root=mountTradingViewMigration({entry,identity:migrationIdentity(owner),initialDraft,capabilities:cloud,verifyAlert:async d=>({...d,expression:(await migrationAPI('v3-pine-check',owner,{expression:d.expression,coins:d.coins??[d.coin]})).expression}),theme:state.theme,currentMarket:state.panes[active]?.coin,currentPeriod:state.panes[active]?.period,loadCatalog:async({retry=false}={})=>{await loadMarketCatalog({retry});return {entries:[...marketCatalog.values()],failed:[...catalogState.failed]}},history:async(spec,now,depth)=>{
    if(!marketCatalog.has(spec.coin))throw Error('Missing verified market context')
    const raw=await closedHistory(spec,depth,now);return normalizeHistory(raw,spec).rows
   },replaceWorkspace:async(core,alerts,enableAlerts,report)=>{

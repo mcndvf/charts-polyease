@@ -99,6 +99,7 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
     const list=el('ul');for(const item of rows)list.append(el('li',item.input+(item.coin?' → '+market(item.coin).id:'')));details.append(list);results.append(details)
    }
    if(catalogFailed.length){
+    migrationUsage('catalog_load','failure',{error:'catalog_unavailable'})
     const retry=button('重新加载市场目录');retry.onclick=()=>{retryCatalog=true;preview.click()}
     results.append(el('p',t('部分市场目录不可用')+' · '+catalogFailed.join(', ')),retry)
    }
@@ -163,13 +164,13 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
       }catch(e){if(id!==request)return;scriptDrafts.push({...d,status:'failed',category:e.category??migrationPineError(e),error:e.message});migrationUsage('pine','failure',{error:e.category??migrationPineError(e)})}
      }
     }
-    if(!paneDrafts.length){ready=false;mapped=[];const code=catalogFailed.length?'catalog_unavailable':'invalid_config';migrationUsage('preview','failure',{error:code});recordFailure(t('没有已验证的可导入市场'),code);return}
+    if(!paneDrafts.length){ready=false;mapped=[];const code=r.unsupported.some(x=>migrationMarketError(x.input,catalog,catalogFailed)==='catalog_unavailable')?'catalog_unavailable':'invalid_config';migrationUsage('preview','failure',{error:code});recordFailure(t('没有已验证的可导入市场'),code);return}
     count.value=String(paneDrafts.length);if(paneDrafts.length!==pack.panes.length)packageGeometry=null;setShapes()
     for(const a of pack.alerts??[]){try{if(a?.scope==='watchlist'&&(pack.watchlist??[]).some(s=>!previewTradingViewWatchlist(s,catalog,selections).mapped.length))throw Error('Watchlist contains unsupported monitoring markets');const watch=a?.scope==='watchlist'?previewTradingViewWatchlist(pack.watchlist.join(','),catalog,selections).mapped.map(x=>x.coin):mapped.map(x=>x.coin);let draft=packageMigrationAlert(a,catalog,paneDrafts,watch,selections,nameDecisions);if(draft.expression.op==='pineAlert'){if(!capabilities.pineAlertsAvailable)throw Error('private_pine_alert_unavailable');if(verifyAlert)draft=await verifyAlert(draft)}if(id!==request)return;alertDrafts.push(draft)}catch(e){packageOmissions.push({kind:'alert',label:String(a?.title??a?.name??a?.symbol??'Alert'),error:e.message});migrationUsage('alert_check','failure',{error:migrationFailure(e,'invalid_config')})}}
     packageDraft=null
    }
    status.textContent=mapped.length?t('检查完成。可直接完成迁移，或展开选项补充配置。'):t('没有已验证的可导入市场')
-   if(!mapped.length){const code=catalogFailed.length?'catalog_unavailable':r.unsupported.length?migrationMarketError(r.unsupported[0].input,catalog):'missing_market';migrationUsage('preview','failure',{error:code});recordFailure(t('没有已验证的可导入市场'),code)}else migrationUsage('preview','success')
+   if(!mapped.length){const code=r.unsupported.some(x=>migrationMarketError(x.input,catalog,catalogFailed)==='catalog_unavailable')?'catalog_unavailable':r.unsupported.length?migrationMarketError(r.unsupported[0].input,catalog,catalogFailed):'missing_market';migrationUsage('preview','failure',{error:code});recordFailure(t('没有已验证的可导入市场'),code)}else migrationUsage('preview','success')
    remember()
   }catch(e){if(id===request){const category=migrationFailure(e,'data');migrationUsage('preview','failure',{error:category});recordFailure(message(e),category)}}
   finally{if(id===request){busy=false;preview.disabled=false;renderPanes()}}
