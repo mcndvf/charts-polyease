@@ -1,3 +1,4 @@
+import {mountIANavigation} from '../ia-navigation.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {verifyEvidence} from './evidence.mjs';
@@ -29,3 +30,5 @@ try{
 }catch(e){$('status').textContent=e.message;if(chart)klinecharts.dispose($('trigger-chart'));chart=null}
 $('download').onclick=()=>{if(!event)return;const url=URL.createObjectURL(new Blob([JSON.stringify(event,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='alert-trigger-evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 addEventListener('resize',()=>chart?.resize());
+
+mountIANavigation()

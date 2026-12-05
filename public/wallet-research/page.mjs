@@ -1,3 +1,4 @@
+import {mountIANavigation} from '../ia-navigation.mjs?v=20261204'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
@@ -87,6 +88,8 @@ if(rows){
  selectFilter('copy',say('延迟模拟收益','Delayed simulation return'),[['',any],['30',say('30秒模拟为正','30s positive')],['both',say('30秒及5分钟均为正','30s and 5m positive')]])]
  copySelect=controls[4]
  const clear=node('button',say('清除筛选','Clear filters'));clear.type='button';clear.onclick=()=>{for(const k of Object.keys(criteria))criteria[k]='';controls.forEach(c=>c.value='');if(search)search.value='';persistRanking();renderRanking()};group.append(clear)
+ const fold=(host,fields,searchField=null)=>{const d=node('details',undefined,'wr-ia-filter');const summary=node('summary',translate('筛选',locale));d.append(summary);if(searchField)host.insertBefore(searchField,fields);fields.before(d);d.append(fields);const media=matchMedia('(min-width:761px)');const sync=()=>{d.open=media.matches};media.addEventListener('change',sync);sync();return d}
+ fold(bar,group)
  const top=$('wr-top')
  historyBar=bar;historyTable=rows.closest('section')
  const modes=node('div',undefined,'wr-discovery-modes')
@@ -108,6 +111,12 @@ if(rows){
  currentFilter('ratio',say('单仓/场所权益','Position / venue equity'),[['',any],['10','≤ 10%'],['25','≤ 25%'],['50','≤ 50%']])
  currentFilter('stop',say('止损状态','Stop loss'),[['',any],['1',say('已发现止损单','Stop order observed')]])
  const clearCurrent=node('button',say('清除筛选','Clear filters'));clearCurrent.type='button';clearCurrent.onclick=()=>{for(const k of Object.keys(currentCriteria))currentCriteria[k]='';liveControls.forEach(c=>c.value='');currentSearch.value='';if(search)search.value='';persistRanking();renderCurrent()};cg.append(clearCurrent)
+ const filterBox=fold(intro,cg,currentSearch)
+ // The arbitrary-address lookup above serves as the primary search on phones.
+ // A second, ranking-only filter is retained inside the filter disclosure.
+ const smallScreen=matchMedia('(max-width:760px)'),moveSearch=()=>{if(smallScreen.matches)cg.prepend(currentSearch);else intro.insertBefore(currentSearch,filterBox)}
+ smallScreen.addEventListener('change',moveSearch);moveSearch()
+ const description=intro.querySelector('small');if(description){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',translate('说明',locale)),description);intro.insertBefore(d,filterBox)}
  const count=node('p',undefined,'wr-current-count muted'),list=node('div',undefined,'wr-current-list');currentPanel.append(intro,count,list);top?.before(currentPanel)
  queueMicrotask(renderDiscovery)
 
@@ -396,6 +405,24 @@ if($('wr-copy-address'))$('wr-copy-address').onclick=async e=>{const b=e.current
 if(detail){const performance=detail.querySelector('.wr-performance'),studySection=$('wr-study-metrics')?.closest('section'),compare=$('wr-delay-windows')?.closest('section')
  if(performance&&studySection&&studySection!==performance)performance.before(studySection)
  if(performance&&compare&&compare!==performance&&compare!==studySection)performance.before(compare)
+ const positions=$('wr-positions')?.closest('section'),fills=$('wr-fills')?.closest('section'),nav=node('nav',undefined,'wr-detail-nav')
+ const history=studySection??performance
+ if(positions&&history&&fills){
+  positions.id='wr-current-holdings';history.id=history.id||'wr-history-performance';fills.id='wr-trade-records'
+  for(const [label,target] of [['当前持仓',positions],['历史表现',history],['成交记录',fills]]){const a=node('a',translate(label,locale));a.href='#'+target.id;nav.append(a)}
+  history.before(nav,positions)
+ }
+
 }
 // Any public address, not only the ranked ones: open its positions or recent markets on the chart.
 {const heading=document.querySelector('.wr-heading>div');if(heading&&!heading.querySelector('.wallet-lookup'))mountWalletLookup(heading,{text:k=>firstVisitText(k,locale),compact:true,read:async body=>{const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}})}
+
+// Information architecture: keep data/source qualifications available, but don't
+// make them a prerequisite to reaching the first result.
+{
+ const head=document.querySelector('.wr-heading>div')
+ if(head&&rows){const h=head.querySelector('h1');if(h)h.textContent=translate('钱包研究',locale);const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
+ if(head&&detail){const form=head.querySelector('.wallet-lookup');if(form){const d=node('details',undefined,'wr-ia-other-wallet');d.append(node('summary',firstVisitText('查看任意钱包',locale)),form);head.append(d)}}
+}
+
+mountIANavigation()

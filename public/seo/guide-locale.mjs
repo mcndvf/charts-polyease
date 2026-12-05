@@ -1,5 +1,5 @@
 // Keep the crawlable English source, but honor the application language on entry.
-import {locale} from '../i18n/runtime.mjs'
+import {locale,translate} from '../i18n/runtime.mjs'
 if(locale!=='en'){
  const table=(await import('./guide-locales/'+locale+'.mjs?v=20261204')).default
  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement?.closest('script,style,pre,code,[lang]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT})
@@ -9,4 +9,9 @@ if(locale!=='en'){
  for(const img of document.querySelectorAll('img[src^="/seo/help-screens/en-"]'))img.src=img.getAttribute('src').replace('/en-','/'+locale+'-')
  document.documentElement.lang=locale;document.documentElement.dir=locale==='ar'?'rtl':'ltr'
  const heading=document.querySelector('h1');if(heading)document.title=heading.textContent+' | PolyEase Charts'
+}
+
+{
+ const main=document.querySelector('main'),headings=[...document.querySelectorAll('main h2')];
+ if(main&&headings.length>2){const d=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('nav');d.className='guide-contents';summary.textContent=translate('页面目录',locale);d.append(summary,list);headings.forEach((heading,i)=>{if(!heading.id)heading.id='guide-section-'+(i+1);const a=document.createElement('a');a.href='#'+heading.id;a.textContent=heading.textContent;list.append(a)});const first=headings[0];const section=first.closest('section');if(section&&section.parentElement===main)section.before(d);else main.prepend(d);d.open=matchMedia('(min-width:761px)').matches}
 }

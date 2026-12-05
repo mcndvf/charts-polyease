@@ -296,3 +296,37 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-small,.wallet-research .wr-no-curve,.wallet-research .wr-section-head .muted{font-size:13px;line-height:1.45}
 .wallet-research .wr-source,.wallet-research #wr-profile-date,.wallet-research .wr-stat-grid small,.wallet-research .wr-top-sub,.wallet-research .wr-compare-compact{font-size:12px}
 .wallet-research .wr-mobile-nav a{overflow-wrap:anywhere;white-space:normal;min-width:0}
+
+/* Results first on phones; preserve original data and filtering. */
+.wallet-research .wr-ia-filter{min-width:0;margin:0}
+.wallet-research .wr-ia-filter>summary,.wallet-research .wr-ia-notes>summary,.wallet-research .wr-ia-other-wallet>summary{cursor:pointer;color:var(--blue);padding:7px 0;font-size:13px}
+.wallet-research .wr-detail-nav{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0;position:sticky;top:58px;z-index:3;background:var(--bg);padding:6px 0}
+.wallet-research .wr-detail-nav a{flex:1;text-align:center;min-height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;font-size:13px;overflow-wrap:anywhere}
+.wallet-research :is(#wr-current-holdings,#wr-study-summary,#wr-history-performance,#wr-trade-records){scroll-margin-top:124px}
+.wallet-research .wr-ia-notes{margin:4px 0}
+@media(max-width:760px){
+ .wallet-research:has(#wr-rows) .wr-heading h1{font-size:22px;margin:4px 0}
+ .wallet-research:has(#wr-rows) .wr-heading .wr-eyebrow{font-size:12px}
+ .wallet-research:has(#wr-rows) .wr-heading{margin-bottom:8px}
+ .wallet-research .wr-quality-filters{padding:8px 10px;gap:5px;margin-bottom:6px}
+ .wallet-research .wr-quality-filters>small{font-size:12px;line-height:1.3}
+ .wallet-research .wr-quality-filters>strong{font-size:13px}
+ .wallet-research .wr-ia-filter>summary,.wallet-research .wr-detail-nav a{min-height:44px}
+ .wallet-research .wr-ia-filter:not([open]){padding:0}
+ .wallet-research .wr-discovery-modes{margin:6px 0}
+ .wallet-research .wr-detail-nav{top:50px}
+}
+.wallet-research .wr-ia-notes small{display:block;font-size:13px;line-height:1.45;color:var(--muted)}
+.wallet-research.ia-secondary-page{padding-bottom:0}
+.wallet-research .wr-detail-nav{top:0}
+@media(max-width:760px){
+ .wallet-research.ia-secondary-page>main{padding-bottom:68px}
+ .wallet-research:has(#wr-rows) .wr-heading p{font-size:12px;line-height:1.35;margin:4px 0}
+ .wallet-research:has(#wr-rows) .wr-heading .wr-source{gap:4px}
+ .wallet-research .wr-ia-notes>summary{min-height:28px;padding:4px 0}
+ .wallet-research .wr-ia-filter>summary{min-height:38px;padding:5px 0}
+ .wallet-research .wr-quality-filters{margin-bottom:4px}
+ .wallet-research .wr-quality-filters>strong{font-size:12px;line-height:1.3}
+ .wallet-research .wr-current-count{margin:5px 0}
+ .wallet-research .wr-detail-nav{top:0}
+}

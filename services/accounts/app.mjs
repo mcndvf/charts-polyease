@@ -1,3 +1,4 @@
+import {mountIANavigation} from '../../public/ia-navigation.mjs'
 import {walletLoginTrace} from '../../public/wallet-diagnostics.mjs'
 import {mountStandaloneIdle} from '../../public/idle-session.mjs'
 import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '../../public/wallet-growth.mjs'
@@ -273,3 +274,6 @@ async function refreshWalletFollows(expected=session){
   await mountFollowPanel({root:list,wallets:d.wallets,me:expected.address??null,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),refresh:()=>refreshWalletFollows(expected)})
  }catch{if(session===expected)list.textContent=uiText('加载失败，请重试')}
 }
+
+// Keep both authentication methods above the wallet-provider explanation.
+{const google=document.getElementById('google-login'),wallet=document.getElementById('wallet-login');if(google&&wallet)wallet.before(google);mountIANavigation()}

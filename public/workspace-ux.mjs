@@ -205,9 +205,9 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,loadMar
   const q=query.value.trim().toLowerCase(),rank=x=>prefs.favorites.includes(x.key)?0:prefs.recent.includes(x.key)?1:common.includes(x.value)?2:3
   const marketHits=new Map(q&&(category==='all'||category==='market')?searchMarkets(getMarkets(),{query:q}).map(e=>[e.coin,e.rank]):[])
   const rows=items().filter(x=>(category==='all'||x.kind===category)&&(q?x.kind==='market'?marketHits.has(x.value):q.split(/\s+/).every(w=>[x.label,x.value,x.detail,x.group,keywords[x.value],x.kind==='indicator'?guideFor(x.value)?.keywords:'',translate(x.label,'en')].filter(Boolean).join(' ').toLowerCase().includes(w)):category!=='all'||rank(x)<=2)).sort((a,b)=>a.kind==='market'&&b.kind==='market'&&q?(marketHits.get(a.value)-marketHits.get(b.value)||rank(a)-rank(b)):rank(a)-rank(b))
-  if(category==='drawing'&&!q)rows.sort((a,b)=>Number(b.value==='simpleAnnotation')-Number(a.value==='simpleAnnotation'))
+  if(category==='drawing'&&!q){const order=['segment','horizontalStraightLine','rayLine','PE_Rectangle','fibonacciLine','PE_PriceRange','parallelStraightLine','simpleAnnotation','verticalStraightLine'];const index=x=>{const i=order.indexOf(x.value);return i<0?999:i};rows.sort((a,b)=>rank(a)-rank(b)||index(a)-index(b))}
   const grouped=new Map()
-  for(const x of rows){const g=rank(x)===0?t('收藏'):rank(x)===1?t('最近使用'):category==='all'?t(names[x.kind]):x.group;if(!grouped.has(g))grouped.set(g,[]);grouped.get(g).push(x)}
+  for(const x of rows){const g=rank(x)===0?t('收藏'):rank(x)===1?t('最近使用'):category==='all'?t(names[x.kind]):category==='drawing'&&!q&&rank(x)===2?t('常用工具'):x.group;if(!grouped.has(g))grouped.set(g,[]);grouped.get(g).push(x)}
   results.replaceChildren()
   if(!rows.length){const p=document.createElement('p');p.className='ux-group';p.textContent=t('没有匹配功能。试试其他关键词。');results.append(p)}
   for(const [g,list] of grouped){const h=document.createElement('div');h.className='ux-group';h.textContent=g;results.append(h)

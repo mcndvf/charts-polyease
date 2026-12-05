@@ -2546,3 +2546,42 @@ body.mobile-workspace #mobile-dock>button{min-height:44px;min-width:0}
 .market-advanced-filters[open]{display:grid;gap:7px;padding-bottom:8px}
 body.mobile-workspace .market-advanced-filters summary{min-height:44px}
 #mobile-sidebar-head>div>button{white-space:normal;overflow-wrap:anywhere;min-width:0}
+
+/* Navigation is separated from chart-local operations. */
+.ia-menu-group{display:grid;gap:4px;min-width:0;padding:5px 2px}
+.ia-menu-group+.ia-menu-group{border-top:1px solid var(--line)}
+.ia-menu-group>strong,.ia-mobile-group>strong{font-size:12px;color:var(--muted);padding:4px 6px;display:block}
+.nav-menu .menu-content:has(.ia-menu-group){display:block;min-width:210px;width:max-content;max-width:min(390px,95vw)}
+.ia-menu-group>a,.ia-menu-group>button{display:block;text-align:start;white-space:normal;min-height:36px;padding:8px 10px}
+body.mobile-workspace #mobile-workspace-nav{display:none}
+body.mobile-workspace:has(#view-chart[hidden]) #mobile-workspace-nav{display:block}
+body.mobile-workspace>header>#mobile-alerts{display:inline-flex;align-items:center;justify-content:center;min-width:34px;max-width:65px;min-height:36px;gap:3px;padding:4px;font-size:11px}
+body.mobile-workspace>header>#mobile-alerts svg{flex:none;width:18px;height:18px}
+body:not(.mobile-workspace)>header>#mobile-alerts{display:none}
+body.mobile-workspace .chart-toolbar #mobile-indicators{display:inline-flex;align-items:center;justify-content:center;order:2;min-height:38px;min-width:44px;padding:3px 5px;font-size:12px}
+body.mobile-workspace .chart-toolbar #mobile-asset-research{max-width:72px;min-width:0}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group{display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;padding:8px 0;border-top:1px solid var(--line)}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group>strong{width:100%}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group>.nav-menu{width:100%;min-width:0}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group>.nav-menu>.menu-content{position:static;width:100%;max-width:none;box-shadow:none}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group>.nav-menu[open]>.menu-content{display:block}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group>.nav-menu:not([open])>.menu-content{display:none}
+body.mobile-workspace .ia-menu-group>a,body.mobile-workspace .ia-menu-group>button{min-height:44px}
+@media(max-width:360px){body.mobile-workspace>header>#mobile-alerts{font-size:0;min-width:32px}body.mobile-workspace .chart-toolbar #mobile-asset-research{max-width:44px}body.mobile-workspace .chart-toolbar #mobile-asset-research span{display:none}}
+#ia-all-markets{display:none}
+body.mobile-workspace #watch-sidebar[data-mobile-view=watch] #ia-all-markets{display:block;margin:7px 10px;min-height:44px;color:var(--ux-accent)}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group :is(.mobile-destinations,.chart-secondary){width:100%}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group .menu-content a{min-height:44px}
+body.mobile-workspace .chart-toolbar #mobile-indicators{order:1}
+/* Narrow localized text must not widen the workspace; the accessible header
+   alert name remains present even though the header uses the bell symbol. */
+body.mobile-workspace>header>#mobile-alerts{width:36px;min-width:36px;max-width:36px;flex:none;padding:0}
+body.mobile-workspace .chart-toolbar #mobile-indicators{max-width:72px;min-width:44px;overflow-wrap:anywhere;white-space:normal;line-height:1.15}
+body.mobile-workspace .chart-toolbar{max-width:100%;min-width:0}
+body.mobile-workspace .chart-toolbar .tool-group{min-width:0}
+
+body.mobile-workspace .ia-mobile-group .nav-menu>.menu-content{padding:5px}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group .nav-menu .ia-menu-group{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.mobile-workspace #mobile-tools-body .ia-mobile-group .nav-menu .ia-menu-group>strong{grid-column:1/-1}
+@media(min-width:1280px){.desktop-compact>header>.quick-search{min-width:94px}.desktop-compact>header>.quick-search>span:nth-child(2){display:inline;font-size:12px}.desktop-compact>header>.quick-search kbd{display:none}}
+@media(max-width:360px){body.mobile-workspace .chart-toolbar #mobile-indicators{max-width:52px}body.mobile-workspace .chart-toolbar #mobile-asset-research{min-width:38px;max-width:38px}}

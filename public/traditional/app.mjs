@@ -1,3 +1,4 @@
+import {mountIANavigation} from '../ia-navigation.mjs?v=20261204'
 import {askModal} from '../modal-policy.mjs'
 import {translate as uiTranslate} from '../i18n/runtime.mjs'
 import {createDirectMarket} from './client.mjs'
@@ -104,3 +105,5 @@ window.addEventListener('pagehide',()=>reset(false))
 window.addEventListener('resize',()=>chart?.resize())
 if(initialProvider)$('provider').value=initialProvider
 providerUI();translate();await prepareChartLocale()
+
+{const connection=document.getElementById('connection'),guide=document.getElementById('setup-guide');if(connection&&guide){const d=document.createElement('details'),summary=document.createElement('summary');summary.textContent=guide.querySelector('h2')?.textContent||uiTranslate('使用指南');guide.before(d);d.append(summary,guide);d.open=false}mountIANavigation()}

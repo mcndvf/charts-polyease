@@ -13,3 +13,5 @@ main p,main li,main a,footer a{overflow-wrap:anywhere}
 pre{max-inline-size:100%;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 code{overflow-wrap:anywhere}
 @media(max-width:520px){header,main,footer{padding:16px}h1{font-size:24px}h2{font-size:18px}.intro{font-size:15px}}
+
+.guide-contents{border:1px solid var(--line,#46505c);border-radius:8px;padding:10px 14px;margin:12px 0}.guide-contents summary{cursor:pointer;font-weight:600}.guide-contents nav{display:grid;gap:4px;margin-top:8px}.guide-contents a{overflow-wrap:anywhere;padding:5px 0}.guide-contents~section h2{scroll-margin-top:24px}

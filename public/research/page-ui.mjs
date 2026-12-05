@@ -1,4 +1,5 @@
-import {baseLocale,translateEnglish,locale} from '../i18n/runtime.mjs'
+import {mountIANavigation,mountSectionLinks} from '../ia-navigation.mjs'
+import {baseLocale,translateEnglish,translate,locale} from '../i18n/runtime.mjs'
 // Presentation only. Existing research engines and request contracts stay unchanged.
 const page=document.body.dataset.research;
 const words={
@@ -126,6 +127,8 @@ function setupAlerts(){
  }
 }
 function setupData(){
+ const cards=[...document.querySelectorAll('.source-card')]
+ if(cards.length){const box=document.createElement('input');box.type='search';box.placeholder=translate('搜索',locale)+' · '+translate('数据来源',locale);box.setAttribute('aria-label',box.placeholder);box.className='ia-source-search';cards[0].parentElement.before(box);box.addEventListener('input',()=>{const q=box.value.trim().toLocaleLowerCase();for(const card of cards)card.hidden=!!q&&!card.textContent.toLocaleLowerCase().includes(q)})}
  for(const card of document.querySelectorAll('.source-card')){const dl=card.querySelector('.source-rights');if(!dl)continue;const rest=[dl,...Array.from(card.children).slice([...card.children].indexOf(dl)+1)];const d=detail('rights');card.append(d);d.append(...rest)}
 }
 function setupV3(){
@@ -144,6 +147,20 @@ function init(){
  if(page==='alerts')setupAlerts();
  if(page==='data')setupData();
  if(page==='v3')setupV3();
+ if(page!=='guide'){
+  mountIANavigation()
+  const main=document.querySelector('body>main,body>section')
+  const jump=(host,entries)=>mountSectionLinks(host,entries.map(([key,id])=>[translate(key,locale),document.getElementById(id)]))
+  if(page==='v3')jump(main,[['规则','ruleTitle'],['扫描','run'],['Results','resultsTitle'],['后台监控','monitorTitle'],['触发记录','inboxTitle'],['历史信号验证','researchTitle']])
+  if(page==='pro')jump(main,[['Market context','context-title'],['Observed volume footprint & CVD','footprint-title'],['Volume profile & TPO','flow-title'],['Order book','book-title']])
+  if(page==='portfolio')jump(main,[['Walk-forward research','research'],['运行回测','run'],['Paper ledger','paper']])
+  if(page==='pine'){
+   jump(main,[['脚本代码（可编辑）','run'],['运行脚本','submit'],['Results','results']])
+   const intro=document.querySelector('.pine-intro');if(intro){const h=intro.querySelector('h1');const children=[...intro.children].filter(e=>e!==h&&!e.contains(h));if(h&&children.length){const d=document.createElement('details'),summary=document.createElement('summary');summary.textContent=translate('使用指南',locale);d.append(summary,...children);intro.append(d);d.open=matchMedia('(min-width:761px)').matches}}
+  }
+  if(page==='v3'){const run=$('run'),stop=$('stop');if(run&&stop){const actions=node('div','ia-run-actions');run.before(actions);actions.append(run,stop)}}
+  if(page==='portfolio'){const run=$('run');if(run)run.classList.add('ia-primary-run')}
+ }
  wrapTables();refreshText();window.addEventListener('storage',e=>{if(e.key==='charts-v1')applyTheme()});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

@@ -1,0 +1,22 @@
+.ia-site-nav{min-width:0;max-width:100%;flex:0 1 auto}
+.ia-site-desktop{display:flex;gap:4px;align-items:center;flex-wrap:wrap;min-width:0}
+.ia-site-phone{display:none}
+.ia-site-nav a,.ia-site-nav summary{display:flex;align-items:center;justify-content:center;gap:4px;color:var(--text,#dce3ef);text-decoration:none;padding:6px 9px;min-height:36px;font-size:13px;border-radius:6px;cursor:pointer}
+.ia-site-nav a[aria-current=page]{color:var(--blue,var(--accent,#5998ff));font-weight:650;background:var(--panel,#202936)}
+.ia-site-nav svg{width:17px;height:17px;flex:none}
+.ia-site-nav details{position:relative;margin:0}
+.ia-site-nav .ia-site-menu{position:absolute;top:100%;inset-inline-start:0;z-index:30;min-width:190px;max-width:min(300px,90vw);padding:6px;background:var(--panel,#181d25);border:1px solid var(--line,#39414c);border-radius:8px}
+.ia-site-nav .ia-site-menu a{justify-content:flex-start;white-space:normal;min-height:38px}
+.ia-section-links{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 12px}
+.ia-section-links a{display:flex;align-items:center;justify-content:center;border:1px solid var(--line,#45505e);border-radius:7px;min-height:38px;text-decoration:none;padding:6px 10px;color:var(--text,#dce3ef)}
+.ia-section-target{scroll-margin-top:125px}
+.wallet-research.ia-secondary-page .wr-header-nav>a:not(.follow-notice-link){display:none}
+@media(max-width:760px){
+ body.ia-secondary-page{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+ .ia-secondary-page .wr-mobile-nav{display:none!important}
+ .ia-site-nav{position:fixed;z-index:9;bottom:0;inset-inline:0;padding:4px 3px max(4px,env(safe-area-inset-bottom));background:var(--panel,#181d25);border-top:1px solid var(--line,#39414c);display:block!important}
+ .ia-site-desktop{display:none!important}
+ .ia-site-phone{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+ .ia-site-phone>a{min-height:48px;min-width:0;flex-direction:column;gap:2px;font-size:11px;padding:3px 1px;text-align:center;overflow-wrap:anywhere}
+ .ia-section-links a{flex:1;min-height:44px;text-align:center}
+}
