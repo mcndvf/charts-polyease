@@ -213,3 +213,16 @@ test('historical backfill cannot consume the full shared ordinary budget; actual
  assert.ok((await b.reserve(40,'chart')).id)
  assert.ok((await b.reserve(100,true)).id)
 })
+
+test('foreground-safe deferred admission waits for a variable reservation refund without increasing caps',async()=>{
+ let release,calls=0
+ const rotator=createInfoRotator({backgroundLimit:150,tradeLimit:200,fetcher:async(_,o)=>{calls++;if(JSON.parse(o.body).type==='userFills'&&calls===1)return new Promise(r=>release=r);return Response.json([])}})
+ const q={...opts,body:JSON.stringify({type:'userFills'})}
+ const a=rotator.request(DIRECT_INFO,q);while(!release)await new Promise(r=>setTimeout(r,1))
+ const b=rotator.request(DIRECT_INFO,q,{waitForRefund:true});await new Promise(r=>setTimeout(r,10));assert.equal(calls,1)
+ release(Response.json([]));assert.equal((await a).status,200);assert.equal((await b).status,200);assert.equal(calls,2)
+})
+test('denial reports actual used and lane-specific remaining weights',async()=>{
+ const b=createInfoBudget();for(let i=0;i<41;i++)assert.ok((await b.reserve(20)).id)
+ const r=await b.reserve(20);assert.equal(r.used,820);assert.equal(r.remaining,0)
+})

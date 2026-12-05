@@ -245,16 +245,18 @@
   let hlRateRequest=0;
   async function loadHlRateLimits(){
     const request=++hlRateRequest,status=document.getElementById("hl-rate-status");if(!status)return;
-    const fields=document.querySelectorAll("[data-hlr]"),types=document.getElementById("hl-rate-types"),daily=document.getElementById("hl-rate-daily");
-    types.replaceChildren();daily.replaceChildren();fields.forEach(e=>e.textContent="—");status.textContent="正在读取";
+    const fields=document.querySelectorAll("[data-hlr]"),types=document.getElementById("hl-rate-types"),daily=document.getElementById("hl-rate-daily"),details=document.getElementById("hl-rate-details");
+    types.replaceChildren();daily.replaceChildren();details?.replaceChildren();fields.forEach(e=>e.textContent="—");status.textContent="正在读取";
     const pick=(o,p)=>p.split(".").reduce((x,k)=>x==null?x:x[k],o);
     function row(root,values){const tr=document.createElement("tr");for(const v of values){const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)}root.append(tr)}
     try{const res=await fetch("/api/charts-hl-rate-limits?days="+days,{cache:"no-store"});if(!res.ok)throw Error("HTTP "+res.status);const d=await res.json();if(request!==hlRateRequest)return;if(d.schema!=="polyease.charts-hl-rate-limits.v1")throw Error("Invalid data");if(d.telemetry!=="AVAILABLE"){status.textContent="采集尚未上线";return}
       fields.forEach(el=>{const v=pick(d,el.dataset.hlr);el.textContent=v==null?"0":Number(v).toLocaleString("zh-CN")});
       for(const r of d.types)row(types,[r.key==="other"?"其他":r.key,r.upstream.events,r.upstream.visitors,r.cooldown.events,r.browser_budget.events,r.lastAt.slice(0,19).replace("T"," ")]);
       for(const r of d.daily)row(daily,[r.key,r.upstream.events,r.upstream.visitors,r.cooldown.events,r.browser_budget.events,r.visitors]);
+      const utc=t=>t?new Date(t).toISOString().slice(0,19).replace("T"," "):"—";
+      if(details){for(const r of d.details??[])row(details,[r.type,r.source,r.module,r.version,r.count,[r.weight,r.used,r.remaining].map(v=>v??"—").join(" / "),utc(r.lastEventAt),utc(r.lastReportAt)]);if(!d.details?.length)row(details,["暂无详细记录","","","","","","",""])}
       if(!d.types.length)row(types,["所选时间内无记录","","","","",""]);
-      status.textContent=d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无限流记录";
+      status.textContent=(d.resetAt?"重置基线 UTC "+utc(d.resetAt)+" · ":"")+(d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无限流记录");
     }catch(e){if(request!==hlRateRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="限流数据暂不可用"}
   }
   let telegramUsageRequest=0;

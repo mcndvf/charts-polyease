@@ -39,7 +39,7 @@ export function groupWalletFills(rows,interval,coin,fills,range={from:0,to:rows.
 // Hyperliquid only exposes the newest 10,000 fills per address. `archive` is an optional, opt-in browser-local store
 // ({load(address)->fills[], save(address,fills)}) that keeps what this browser has already seen, so history survives beyond that window.
 export const FILL_WINDOW=10000
-export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=30000,discoveryMs=300000,weightLimit=480,archive=null,archiveLimit=50000,discoverAccounts=(address,read)=>read(),startDelay=0,deferHistory=()=>false,eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
+export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=30000,discoveryMs=300000,weightLimit=480,archive=null,archiveLimit=50000,discoverAccounts=(address,read)=>read(),startDelay=0,deferHistory=()=>false,telemetryModule='wallet-fills',eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0
  let byCoin=new Map(),version=0,startupAt=null
  const events=eventFactory?.({channels:['userFills'],onDisconnect:()=>schedule(0),onEvent:(addr,channel,data)=>{
@@ -48,7 +48,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   for(const raw of data.fills){const f=normalizeWalletFill(a,raw);if(f&&f.time<=now()+5000){const prior=a.fills.get(f.key);if(!prior){a.fills.set(f.key,f);changed=true}}}
   if(changed){trim(a);publish();if(archive&&a.archiveLoaded)void persist(a)}
  }})
- const syncInterval=a=>events?.healthy(a.address,'userFills',Infinity)?Math.max(60000,pollMs):pollMs
+ const syncInterval=a=>events?.healthy(a.address,'userFills',Infinity)?Math.max(120000,pollMs):pollMs
  function publish(){
   byCoin=new Map()
   for(const a of accounts.values())for(const f of a.fills.values()){const list=byCoin.get(f.coin)??[];list.push(f);byCoin.set(f.coin,list)}
@@ -67,7 +67,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   const debit={at:t,weight:maxWeight};spent.push(debit)
   // Fills draw the entries/exits the visitor opened this view for: use the chart lane,
   // not the background lane that catalogue refreshes and hidden work exhaust.
-  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority})
+  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority,module:telemetryModule,waitForRefund:true})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;cooldownUntil=now()+delay;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
@@ -89,7 +89,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
  async function persist(a){if(saving.has(a.address))return;saving.add(a.address);try{await archive.save(a.address,[...a.fills.values()])}catch{}finally{saving.delete(a.address)}}
  // Page backwards from the oldest known fill until the API runs out or the 10,000-fill window is full.
  async function backfill(a,signal,gen){
-  for(let i=0;i<4&&a.backfillEnd!==undefined&&a.fills.size<cap();i++){
+  for(let i=0;i<2&&a.backfillEnd!==undefined&&a.fills.size<cap();i++){
    const raw=await query({type:'userFillsByTime',user:a.address,startTime:0,endTime:a.backfillEnd,aggregateByTime:false},120,signal,'history');if(gen!==epoch)return
    const before=a.fills.size
    for(const x of raw){const f=normalizeWalletFill(a,x);if(f)a.fills.set(f.key,f)}
@@ -103,7 +103,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
  }
  async function run(){
   if(!master||running||paused)return
-  if(startupAt!==null&&now()-startupAt<5000&&deferHistory()){schedule(250);return}
+  if(startupAt!==null&&now()-startupAt<15000&&deferHistory()){schedule(250);return}
   startupAt=null
   const gen=epoch,signal=controller.signal
   running=true
@@ -126,7 +126,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
       try{for(const f of await archive.load(a.address)??[]){if(f&&f.account===a.address&&typeof f.key==='string'&&Number.isSafeInteger(f.time)){a.fills.set(f.key,f);a.archived++}}}catch{}
       a.archiveLoaded=true;if(gen!==epoch)return
      }
-     const raw=await query(q,120,signal);if(gen!==epoch)return
+     const raw=await query(q,120,signal,a.at?'history':'chart');if(gen!==epoch)return
      for(const x of raw){const f=normalizeWalletFill(a,x);if(f&&f.time<=t+5000)a.fills.set(f.key,f)}
      if(!q.startTime&&raw.length>=2000){a.partial=true;a.complete=false;a.backfillEnd=Math.min(...raw.map(x=>Number(x.time)).filter(Number.isFinite))}
      else if(!q.startTime&&raw.length<2000){a.partial=false;a.complete=true;a.backfillEnd=undefined}

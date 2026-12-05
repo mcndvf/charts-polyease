@@ -62,3 +62,8 @@ test('REST catalogue stops launching additional venues after first 429',async()=
  assert.deepEqual(result.failed,['Hyperliquid','XYZ','FLX','Spot'])
  assert.equal(result.retryMs,60000)
 })
+
+test('a discovery 429 must not launch fallback catalog reads',async()=>{
+ const calls=[];const r=await fetchMarketCatalog(async(_,o)=>{calls.push(JSON.parse(o.body).type);return new Response('',{status:429,headers:{'Retry-After':'60'}})})
+ assert.deepEqual(calls,['perpDexs']);assert.equal(r.retryMs,60000);assert.ok(r.failed.includes('HIP-3'))
+})

@@ -15,7 +15,7 @@ export function readPerpDexes(raw){
  return [...new Set(raw.slice(1).filter(Boolean).map(x=>x.name))]
 }
 export async function discoverPerpDexes(load){
- try{return {dexes:readPerpDexes(await load()),failed:false}}catch{return {dexes:['xyz'],failed:true}}
+ try{return {dexes:readPerpDexes(await load()),failed:false}}catch(e){return {dexes:['xyz'],failed:true,...(e?.status===429?{rateLimit:e}:{})}}
 }
 const aliases={
  BTC:['Bitcoin','比特币','比特幣'],ETH:['Ethereum','以太坊'],SOL:['Solana','索拉纳','索拉納'],HYPE:['Hyperliquid'],DOGE:['Dogecoin','狗狗币','狗狗幣'],BNB:['BNB','币安币','幣安幣'],XRP:['XRP','瑞波币','瑞波幣'],

@@ -270,21 +270,21 @@ async function loadMarketCatalog({retry=false}={}){
  const mobile=mobileWorkspace(),force=!catalogState.at,refreshOptions={mobile,force}
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
-  const {dexes,failed:discoveryFailed}=await discoverPerpDexes(()=>api({type:'perpDexs'}))
+  const rateGate=createCatalogRateGate()
+  const {dexes,failed:discoveryFailed,rateLimit:discoveryLimit}=await discoverPerpDexes(()=>rateGate(()=>api({type:'perpDexs'})))
   const discovered=['',...new Set(dexes),'spot']
   const initial=[...new Set([marketSource(state.panes[active].coin),...state.panes.slice(0,state.layout).map(p=>marketSource(p.coin))])].filter(d=>discovered.includes(d))
   const allSources=[...initial,...discovered.filter(d=>!initial.includes(d))]
   if(!discoveryFailed)catalogRefresh.retain([...allSources,'binance-spot','binance-usdm'])
   const sources=allSources.filter(source=>catalogRefresh.due(source,refreshOptions))
   // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
-  const rateGate=createCatalogRateGate()
   const fetchVenue=async (dex,raw)=>{
    const decode=value=>{const data=dex==='spot'?readSpotCatalog(value):readCatalog(value,dex);if(!data.length&&!isEmptyHip3Catalog(value,dex))throw Error('empty catalog');return data}
    let data,observedAt=Date.now()
    if(raw)try{data=decode(raw);observedAt=combinedAt||observedAt}catch{}
    if(!data){
     data=await rateGate(async()=>{
-     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
+     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)},fetch,{module:'catalog',waitForRefund:true})
      if(!response.ok)throw Object.assign(Error('HTTP '+response.status),{status:response.status,retryAfter:response.headers.get('Retry-After')})
      observedAt=sourceObservedAt(response);return decode(await response.json())
     })
@@ -299,15 +299,15 @@ async function loadMarketCatalog({retry=false}={}){
   // Spot is independent. A failed/incomplete batch uses the original REST
   // for the missing venues; discovery and error reporting are unchanged.
   const batchSocket=socket
-  let combined=new Map(),spotJob=null,combinedAt=0,batchLimit=null
+  let combined=new Map(),spotJob=null,combinedAt=0,batchLimit=discoveryLimit??null
   if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&batchSocket?.readyState===1&&WS_ENDPOINTS.includes(WS)){
    if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
    try{
-    const [metas,snapshot]=await Promise.all([marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()}),readPerpContexts(batchSocket,{timeoutMs:4000})])
+    const [metas,snapshot]=await Promise.all([rateGate(()=>marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)},fetch,{module:'catalog',waitForRefund:true}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()})),readPerpContexts(batchSocket,{timeoutMs:4000})])
     if(socket===batchSocket&&batchSocket.readyState===1){combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'));combinedAt=snapshot?.receivedAt??0}
    }catch(e){if(e.status===429)batchLimit=e}
   }
-  const hlResults=await settleCatalogSources(sources,dex=>{if(batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
+  const hlResults=await settleCatalogSources(sources,dex=>{if(discoveryLimit||batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
   const results=[...hlResults,...await binanceResults],attempted=[...sources,...binanceKinds.map(kind=>kind==='SPOT'?'binance-spot':'binance-usdm')]
   const sourceLabel=source=>source==='binance-spot'?'Binance Spot':source==='binance-usdm'?'Binance USD-M':source?source.toUpperCase():'Hyperliquid'
   const knownLabels=new Set([...allSources,'binance-spot','binance-usdm'].map(sourceLabel))
@@ -387,7 +387,7 @@ function paintAccountState(){
  for(const [i,m] of charts.entries()){if(!m.mobilePreview?.hidden)updateMobilePreview(i);if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove();m.limitOrderLayer?.remove();m.limitOrderDrag=null}scheduleWalletMarkers(m)}
  renderPositionWatch();quickTrade?.refresh();if(positionResearch)updateTrackingSummary();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()
 }
-const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,startDelay:1000,deferHistory:()=>{const s=accountFeed.status();return s.discoveryPending||s.positionReady<s.accounts||accountFeed.accounts().some(a=>!a.ordersAt&&!a.ordersError)},onChange:()=>{
+const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,startDelay:1000,deferHistory:()=>{const s=accountFeed.status();return s.discoveryPending||s.positionReady<s.accounts||accountFeed.accounts().some(a=>!a.spotAt||!a.ordersAt&&!a.ordersError)},onChange:()=>{
  if(!walletFillFeed.active&&fillDialogOwner){$('dialog').close('cancel');fillDialogOwner=null;$('dialogBody').replaceChildren()}
  for(const m of charts){scheduleWalletMarkers(m);if(!walletFillFeed.active)m.walletMarkers?.replaceChildren()}
  if(charts[active])describe(active)
@@ -1085,7 +1085,7 @@ async function api(body, bypass=false,priority=false,chartHistory=false) {
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-  },fetch,{bypass,priority,chartHistory})
+  },fetch,{bypass,priority,chartHistory,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');e.rateLimitSource=response.headers.get('X-Charts-Rate-Limit');throw e}
   let raw=await response.json()
   if(weekly&&Array.isArray(raw)){rememberWeekDays(raw);raw=hyperliquidWeeksFromDays(raw)}
@@ -2889,7 +2889,7 @@ function scheduleHistoryRead(read,priority){
  })
 }
 function drainHistoryReads(){
- while(activeHistoryJobs<3&&historyQueue.length){const j=historyQueue.shift();activeHistoryJobs++;Promise.resolve().then(j.read).then(j.resolve,j.reject).finally(()=>{activeHistoryJobs--;drainHistoryReads()})}
+ while(activeHistoryJobs<(historyQueue[0]?.priority?3:2)&&historyQueue.length){const j=historyQueue.shift();activeHistoryJobs++;Promise.resolve().then(j.read).then(j.resolve,j.reject).finally(()=>{activeHistoryJobs--;drainHistoryReads()})}
 }
 async function getHistory(spec, force = false, repair = false, priority = false) {
  if(isFinancial(spec.coin))return getReferenceHistory(spec);

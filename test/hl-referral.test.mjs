@@ -33,3 +33,7 @@ test('ok response without actual attribution is not success; API error is not su
  let f=fixture({after:unbound});assert.equal(await bindReferral({...f,address}),'unconfirmed')
  f=fixture({response:{status:'err'}});await assert.rejects(bindReferral({...f,address}),/referral_rejected/)
 })
+
+test('referral read preserves actual retry metadata without making a second request',async()=>{
+ let calls=0;await assert.rejects(referralState(address,async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'65','X-Charts-Rate-Limit':'local'}})}),e=>e.status===429&&e.retryAfter==='65'&&e.rateLimitSource==='local');assert.equal(calls,1)
+})

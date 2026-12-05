@@ -187,9 +187,10 @@
     <div class="stat"><div class="label">受影响访客（去重）</div><div class="value" data-hlr="production.visitors">—</div></div>
   </div>
   <div class="metric"><span>测试访客（独立统计）429 / 冷却 / 额度暂缓</span><strong><span data-hlr="tests.upstream.events">—</span> / <span data-hlr="tests.cooldown.events">—</span> / <span data-hlr="tests.browser_budget.events">—</span></strong></div>
-  <h3>按请求类型</h3><div class="table-wrap"><table><thead><tr><th>请求类型</th><th>429 次数</th><th>429 访客</th><th>冷却暂缓</th><th>额度暂缓</th><th>最近发生 UTC</th></tr></thead><tbody id="hl-rate-types"></tbody></table></div>
+  <h3>按请求类型</h3><div class="table-wrap"><table><thead><tr><th>请求类型</th><th>429 次数</th><th>429 访客</th><th>冷却暂缓</th><th>额度暂缓</th><th>最近上报 UTC</th></tr></thead><tbody id="hl-rate-types"></tbody></table></div>
+  <h3>限流诊断 · 按版本及功能模块</h3><div class="table-wrap"><table><thead><tr><th>请求类型</th><th>来源</th><th>功能模块</th><th>前端版本</th><th>次数</th><th>最近请求权重 / 已用 / 可用</th><th>最近实际发生 UTC</th><th>最近上报 UTC</th></tr></thead><tbody id="hl-rate-details"></tbody></table></div>
   <h3>每日（UTC）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>429 次数</th><th>429 访客</th><th>冷却暂缓</th><th>额度暂缓</th><th>受影响访客</th></tr></thead><tbody id="hl-rate-daily"></tbody></table></div>
-  <p class="footnote">行情、持仓和订单数据由用户浏览器直接向 Hyperliquid 请求，使用用户自己的 IP 额度。页面匿名上报：请求类型、来源和次数，与指标统计共用匿名访客 ID 和设备类型，不含钱包、网址、IP 或请求内容。“429”是 Hyperliquid 实际返回的限流；“冷却暂缓”和“额度暂缓”是页面为避免限流主动推迟、未发出的请求。每页约 30 秒汇总一次，关闭页面时补发；离线或被拦截的上报会丢失，数字为下限。服务器端研究任务的限流见服务日志。</p>
+  <p class="footnote">行情、持仓和订单数据由用户浏览器直接向 Hyperliquid 请求，使用用户自己的 IP 额度。页面匿名上报：请求类型、来源、次数、前端版本、固定功能分类、权重及事件时间，与指标统计共用匿名访客 ID 和设备类型，不含钱包、网址、IP 或请求内容。“429”是 Hyperliquid 实际返回的限流；“冷却暂缓”和“额度暂缓”是页面为避免限流主动推迟、未发出的请求。每页约 30 秒汇总一次，关闭页面时补发；离线或被拦截的上报会丢失，数字为下限。服务器端研究任务的限流见服务日志。</p>
 </section>
 <section class="panel" aria-labelledby="charts-hl-referral">
   <div class="sectiontop"><h2 id="charts-hl-referral">Charts · Hyperliquid 营运收入</h2><span id="hl-referral-status" class="muted small" role="status">正在读取</span></div>

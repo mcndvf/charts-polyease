@@ -57,7 +57,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
  }
  return {
   reserve(weight,priority=false){return access((s,t)=>{
-   if(s.until>t)return {until:s.until,source:'upstream'}
+   if(s.until>t)return {until:s.until,source:'upstream',used:s.spent.reduce((n,x)=>n+x.weight,0),remaining:0}
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
    // Protect the active chart, current holdings and foreground capacity from repeated
    // workspace startup/background reads. Count each lane's already-spent
@@ -76,11 +76,12 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
     if(x.priority==='capacity')capacity+=w
    }
    for(const x of s.spent)account(x,1)
+   const ceiling=()=>priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))-(priority==='capacity'?0:Math.max(0,capacityReserve-capacity))
    const fits=()=>{
-    const ceiling=priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))-(priority==='capacity'?0:Math.max(0,capacityReserve-capacity))
-    return total+weight<=ceiling&&((!!priority&&priority!=='history')||background+weight<=backgroundLimit)&&(priority!=='history'||history+weight<=Math.max(weight,Math.floor(backgroundLimit*0.4)))
+    return total+weight<=ceiling()&&((!!priority&&priority!=='history')||background+weight<=backgroundLimit)&&(priority!=='history'||history+weight<=Math.max(weight,Math.floor(backgroundLimit*0.4)))
    }
    if(!fits()){
+    const used=total,remaining=Math.max(0,Math.min(ceiling()-total,(!priority||priority==='history')?backgroundLimit-background:Infinity,priority==='history'?Math.max(weight,Math.floor(backgroundLimit*0.4))-history:Infinity))
     // Expiring the oldest debit may release no usable capacity for this
     // lane. Predict the first sufficient expiry under the SAME limits,
     // accounting for protected headroom returning as its debits expire.
@@ -92,7 +93,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
      do{account(ordered[i++],-1)}while(i<ordered.length&&ordered[i].at===at)
      if(fits()){until=at+60000;break}
     }
-    return {until,source:'local'}
+    return {until,source:'local',used,remaining}
    }
    const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
   })},
@@ -111,14 +112,14 @@ export function historyRetryDelay(error,attempt=1,now=Date.now()){
  return Math.max(Number.isFinite(retry)?retry:0,Math.min(300000,base*2**Math.min(8,Math.max(0,attempt-1))))
 }
 export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100,budget=createInfoBudget({now,backgroundLimit,tradeLimit})}={}){
- const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set();let preferred=0
+ const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set(),settling=new Set();let preferred=0
  const limitedResponse=(until,source='upstream')=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000))),'X-Charts-Rate-Limit':source}})
  const fail=(i,status,retryAfter=0)=>{
   const h=health[i];h.failures++;h.status=status
   h.until=now()+Math.max(retryAfter,Math.min(300000,(status===429?60000:15000)*2**Math.min(4,h.failures-1)))
   if(preferred===i)preferred=(i+1)%endpoints.length
  }
- async function request(url,opts,{priority=false}={}){
+ async function request(url,opts,{priority=false,module,waitForRefund=false}={}){
   if(!INFO_ENDPOINTS.includes(url)||opts?.method!=='POST'||opts.credentials==='include'||new Headers(opts.headers).has('authorization'))return fetcher(url,opts)
   let q;try{q=JSON.parse(opts.body)}catch{return fetcher(url,opts)}
   if(typeof q?.type!=='string'||q.action||q.signature)return fetcher(url,opts)
@@ -129,10 +130,18 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
   for(const i of order){
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
-   const reservedWeight=estimatedInfoWeight(q),debit=await budget.reserve(reservedWeight,priority)
-   if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget');return limitedResponse(debit.until,debit.source)}
+   const reservedWeight=estimatedInfoWeight(q);let debit=await budget.reserve(reservedWeight,priority)
+   // A large in-flight reservation may settle at its much smaller actual weight.
+   // Wait briefly for that settlement, never overspend or borrow the trade reserve.
+   if(!debit.id&&debit.source==='local'&&waitForRefund&&priority!==true&&settling.size){
+    let timer;try{await abortable(Promise.race([Promise.race([...settling]),new Promise(resolve=>timer=setTimeout(resolve,1200))]),opts.signal)}finally{clearTimeout(timer)}
+    if(opts.signal?.aborted)throw opts.signal.reason
+    debit=await budget.reserve(reservedWeight,priority)
+   }
+   if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget',{module,priority,weight:reservedWeight,used:debit.used,remaining:debit.remaining});return limitedResponse(debit.until,debit.source)}
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
    const probe=health[i].failures>0;if(probe)probing.add(i)
+   let release,settlement;if(itemWeighted.has(q.type)||q.type==='candleSnapshot'){settlement=new Promise(r=>release=r);settling.add(settlement)}
    try{
     const signal=opts.signal?AbortSignal.any([opts.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)
     const r=await fetcher(endpoints[i],{...opts,signal,redirect:'error'})
@@ -155,11 +164,11 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     last=r;const raw=r.headers.get('retry-after'),seconds=Number(raw),retry=raw?(Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(raw)-now())):0
     fail(i,r.status,Number.isFinite(retry)?retry:0)
     // Both hosts may share the IP quota. Do not retry a real 429 on the alternate host.
-    if(r.status===429){recordHlRateLimit(q.type,'upstream');await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
-   }catch(e){if(opts.signal?.aborted)throw opts.signal.reason;fail(i,503)}finally{if(probe)probing.delete(i)}
+    if(r.status===429){recordHlRateLimit(q.type,'upstream',{module,priority,weight:reservedWeight});await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
+   }catch(e){if(opts.signal?.aborted)throw opts.signal.reason;fail(i,503)}finally{if(probe)probing.delete(i);if(settlement){settling.delete(settlement);release()}}
   }
   const limited=health.filter(h=>h.until>now()&&h.status===429)
-  if(limited.length)return limitedResponse(Math.min(...health.filter(h=>h.until>now()).map(h=>h.until)))
+  if(limited.length){recordHlRateLimit(q.type,'cooldown',{module,priority,weight:estimatedInfoWeight(q)});return limitedResponse(Math.min(...limited.map(h=>h.until)))}
   if(last)return last
   return new Response(JSON.stringify({error:'market_endpoint_unavailable'}),{status:503,headers:{'Content-Type':'application/json'}})
  }

@@ -55,3 +55,13 @@ test('operations summary separates Hyperliquid 429s from requests held back in t
  assert.equal(d.production.visitors,2);assert.equal(d.tests.upstream.events,50)
  assert.equal(d.types[0].key,'l2Book');assert.equal(d.daily[0].key,'2026-12-04')
 })
+
+test('detailed anonymous telemetry preserves version, module, weights and occurrence vs report time; reset rejects older detailed events',async()=>{
+ const {collectHlRateLimits}=await import('../ops/phase1/charts-hl-rate-limits.mjs'),db=new DatabaseSync(':memory:'),store=attachHlRateLimits(db),now=Date.parse('2026-12-05T20:00:00Z')
+ const e={type:'activeAssetData',source:'browser_budget',count:2,module:'capacity',version:'a'.repeat(20),firstAt:now-3000,lastAt:now-1000,weight:20,used:820,remaining:0}
+ assert.equal(validHlRateLimit(body([e])),true);assert.equal(validHlRateLimit(body([{...e,module:'wallet address'}])),false)
+ store.record(body([e]),null,now);store.record(body([{...e,firstAt:now+1000,lastAt:now+2000,count:1,used:900}]),null,now+3000)
+ let d=collectHlRateLimits(db,{days:1,now:now+3000});assert.equal(d.production.browser_budget.events,3);assert.equal(d.details[0].count,3);assert.equal(d.details[0].firstEventAt,now-3000);assert.equal(d.details[0].lastEventAt,now+2000);assert.equal(d.details[0].lastReportAt,now+3000);assert.equal(d.details[0].used,900);assert.equal(d.details[0].remaining,0)
+ db.exec('DELETE FROM charts_hl_rate_limit_daily; DELETE FROM charts_hl_rate_limit_detail;');db.prepare('INSERT INTO charts_hl_rate_limit_baseline VALUES(1,?)').run(now+4000)
+ store.record(body([e]),null,now+5000);d=collectHlRateLimits(db,{days:1,now:now+5000});assert.equal(d.production.browser_budget.events,0);assert.equal(d.resetAt,now+4000)
+})

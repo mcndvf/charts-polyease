@@ -126,3 +126,11 @@ test('desktop partial refresh preserves successful venues and honors rate-limit 
  t+=30000;assert.equal(c.due('',{mobile:false}),false);assert.equal(c.due('xyz',{mobile:false}),false)
  t+=30000;assert.equal(c.due('xyz',{mobile:false}),true);assert.equal(c.due('',{mobile:false}),false)
 })
+
+test('shared catalogue retry deadline prevents independent picker and workspace fallback storms',async()=>{
+ const {createCatalogRateGate}=await import('../public/hl-catalog-batch.mjs');let t=Date.now(),calls=0
+ const gate=()=>createCatalogRateGate({shared:true,now:()=>t}),read=()=>{calls++;throw Object.assign(Error('limited'),{status:429,retryAfter:'60'})}
+ await assert.rejects(gate()(read),e=>e.status===429);t+=1000
+ await assert.rejects(gate()(read),e=>e.status===429&&e.retryAfter==='59');assert.equal(calls,1)
+ t+=60000;assert.equal(await gate()(()=>++calls),2)
+})

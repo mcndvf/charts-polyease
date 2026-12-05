@@ -1,3 +1,4 @@
+import {historyRetryDelay} from './market-transport.mjs'
 // Public display snapshots only. The provider's all-DEX context arrays are
 // in universe order within each named venue. Never infer identity by DEX
 // array position or by an unqualified ticker. A missing/malformed venue
@@ -54,11 +55,13 @@ export function readPerpContexts(socket,{timeoutMs=1500,now=Date.now}={}){
 }
 // A 429 is a shared quota signal, not a venue failure. Stop launching new
 // REST reads in this catalogue batch; already in-flight reads may complete.
-export function createCatalogRateGate(){
+let sharedLimit=null,sharedUntil=0
+export function createCatalogRateGate({shared=typeof window!=='undefined',now=Date.now}={}){
  let limit=null
  return async fn=>{
   if(limit)throw limit
-  try{return await fn()}catch(e){if(e?.status===429)limit=e;throw e}
+  if(shared&&sharedUntil>now())throw Object.assign(Error('HTTP 429'),{status:429,retryAfter:String(Math.ceil((sharedUntil-now())/1000)),rateLimitSource:sharedLimit?.rateLimitSource})
+  try{return await fn()}catch(e){if(e?.status===429){limit=e;if(shared){sharedLimit=e;sharedUntil=Math.max(sharedUntil,now()+historyRetryDelay(e,1,now()))}}throw e}
  }
 }
 // Work-conserving concurrency, preserving input/result ordering and the

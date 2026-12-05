@@ -1,5 +1,5 @@
 import {installModalPolicy,modalCloseButton,dismissModal} from './modal-policy.mjs'
-import {infoFetch} from './market-transport.mjs'
+import {infoFetch,historyRetryDelay} from './market-transport.mjs'
 import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 export const REFERRAL_CODE='CHATS'
 export const REFERRAL_URL='https://app.hyperliquid.xyz/join/CHATS'
@@ -30,14 +30,24 @@ export function onboardingLink(locale){
 const addressPattern=/^0x[0-9a-f]{40}$/i
 const sameAddress=(a,b)=>typeof a==='string'&&a.toLowerCase()===b.toLowerCase()
 const endpoint='https://api.hyperliquid.xyz'
+const referralRetry=new Map(),referralPending=new Map()
 async function post(path,body,fetcher){
+ const key=path==='/info'&&fetcher===globalThis.fetch?body.type+'|'+body.user?.toLowerCase():null
+ const deadline=key?referralRetry.get(key):null
+ if(deadline&&deadline>Date.now())throw Object.assign(Error('referral_unavailable'),{status:429,retryAfter:String(Math.ceil((deadline-Date.now())/1000))})
  const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)}
- const response=await (path==='/info'?infoFetch(endpoint+path,options,fetcher):fetcher(endpoint+path,options))
- if(!response.ok)throw Error('referral_unavailable')
+ const response=await (path==='/info'?infoFetch(endpoint+path,options,fetcher,{module:'referral',waitForRefund:true}):fetcher(endpoint+path,options))
+ if(!response.ok){const e=Object.assign(Error('referral_unavailable'),{status:response.status,retryAfter:response.headers?.get('Retry-After'),rateLimitSource:response.headers?.get('X-Charts-Rate-Limit')});if(key&&e.status===429){if(referralRetry.size>=128)referralRetry.clear();referralRetry.set(key,Date.now()+historyRetryDelay(e))}throw e}
  return response.json()
 }
 const confirmed=r=>r?.referredBy?.code===REFERRAL_CODE&&addressPattern.test(r.referredBy.referrer??'')
 export async function referralState(address,fetcher=fetch){
+ const key=fetcher===globalThis.fetch&&typeof address==='string'?address.toLowerCase():null
+ if(key&&referralPending.has(key))return referralPending.get(key)
+ const job=readReferralState(address,fetcher);if(key)referralPending.set(key,job)
+ try{return await job}finally{if(key&&referralPending.get(key)===job)referralPending.delete(key)}
+}
+async function readReferralState(address,fetcher){
  if(!addressPattern.test(address))throw Error('invalid_wallet')
  const r=await post('/info',{type:'referral',user:address},fetcher)
  if(confirmed(r))return 'bound'

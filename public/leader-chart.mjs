@@ -6,8 +6,8 @@ import {createAccountDiscovery} from './startup-reads.mjs'
 export function createLeaderChartFeeds({onChange=()=>{},accountFactory=createAccountFeed,fillFactory=createWalletFillFeed}={}){
  const discovery=createAccountDiscovery()
  const discoverAccounts=(owner,read)=>discovery.read(owner,read)
- const accounts=accountFactory({discoverAccounts,enableEquity:()=>true,onChange})
- const fills=fillFactory({discoverAccounts,startDelay:1000,onChange,deferHistory:()=>{const s=accounts.status();return s.discoveryPending||s.positionReady<s.accounts}})
+ const accounts=accountFactory({discoverAccounts,telemetryModule:'leader-account',enableEquity:()=>true,onChange})
+ const fills=fillFactory({discoverAccounts,startDelay:1000,telemetryModule:'leader-fills',onChange,deferHistory:()=>{const s=accounts.status();return s.discoveryPending||s.positionReady<s.accounts}})
  return {accounts,fills,setWallet(address){discovery.reset();accounts.setWallet(address);fills.setWallet(address)},pause(){accounts.pause();fills.pause()},resume(){discovery.reset();accounts.resume();fills.resume()}}
 }
 export function completePositions(status){

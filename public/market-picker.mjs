@@ -9,24 +9,24 @@ export const entryLabel=e=>(e.pair??e.coin)+' · '+typeLabel(e.coin)
 export const categoryLabels={all:'全部',crypto:'加密货币',stock:'股票',index:'指数',etf:'ETF',commodity:'商品',forex:'外汇',economic:'经济数据',other:'其他'}
 export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,reuseVenues}={}){
  const transport=await marketTransport()
- const {dexes,failed:discoveryFailed}=await discoverPerpDexes(async()=>{
+ const rateGate=createCatalogRateGate()
+ const {dexes,failed:discoveryFailed,rateLimit:discoveryLimit}=await discoverPerpDexes(()=>rateGate(async()=>{
   const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'perpDexs'}),signal:AbortSignal.timeout(12000)},fetcher)
-  if(!res.ok)throw Error('HTTP '+res.status);return res.json()
- })
+  if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('Retry-After')});return res.json()
+ }))
  const allSources=['',...dexes,'spot'],reused=new Map(allSources.flatMap(dex=>{const entry=reuseVenues?.get(dex);return entry&&Date.now()-entry.at>=0&&Date.now()-entry.at<300000?[[dex,entry.rows]]:[]})),sources=allSources.filter(dex=>!reused.has(dex)),sourceLabel=dex=>dex==='spot'?'Spot':dex?dex.toUpperCase():'Hyperliquid'
  const decode=(raw,dex)=>{
   const entries=dex==='spot'?readSpotCatalog(raw):readCatalog(raw,dex)
   if(!entries.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
   return entries
  }
- const rateGate=createCatalogRateGate()
  const fetchVenue=async (dex,raw)=>{
   let entries
   if(raw)try{entries=decode(raw,dex)}catch{/* Original REST fallback */}
   if(!entries){
    const q=dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}
    entries=await rateGate(async()=>{
-    const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher)
+    const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher,{module:'catalog',waitForRefund:true})
     if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('Retry-After')})
     return decode(await res.json(),dex)
    })
@@ -34,7 +34,7 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,re
   onVenue?.(dex,entries)
   return entries
  }
- let combined=new Map(),spotJob=null,batchLimit=null
+ let combined=new Map(),spotJob=null,batchLimit=discoveryLimit??null
  // Only the workspace can supply its already-connected public market
  // socket. Standalone pickers and scanner evidence retain their REST path.
  const socket=getPerpSocket?.()
@@ -42,16 +42,16 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,re
   if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
   try{
    const [metas,snapshot]=await Promise.all([
-    marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)},fetcher).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()}),
+    rateGate(()=>marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)},fetcher,{module:'catalog',waitForRefund:true}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()})),
     readPerpContexts(socket,{timeoutMs:4000})
    ])
    if(socket===getPerpSocket?.()&&socket.readyState===1)combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'))
   }catch(e){if(e.status===429)batchLimit=e}
  }
- const results=await settleCatalogSources(sources,dex=>{if(batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
+ const results=await settleCatalogSources(sources,dex=>{if(discoveryLimit||batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
  const completed=new Map(sources.flatMap((dex,i)=>results[i].status==='fulfilled'?[[dex,results[i].value]]:[]))
  const entries=allSources.flatMap(dex=>reused.get(dex)??completed.get(dex)??[])
- const retryMs=Math.max(0,...results.map(r=>r.status==='rejected'&&r.reason?.status===429?historyRetryDelay(r.reason)??0:0))
+ const retryMs=Math.max(discoveryLimit?historyRetryDelay(discoveryLimit)??0:0,...results.map(r=>r.status==='rejected'&&r.reason?.status===429?historyRetryDelay(r.reason)??0:0))
  return {entries,...(retryMs?{retryMs}:{}),failed:[...(discoveryFailed?['HIP-3']:[]),...results.flatMap((r,i)=>r.status==='rejected'?[sourceLabel(sources[i])]:[])]}
 }
 export function marketTypeControl(onChange){

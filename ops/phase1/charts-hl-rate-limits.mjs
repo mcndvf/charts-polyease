@@ -20,7 +20,9 @@ export function collectHlRateLimits(db,{days=7,now=Date.now()}={}){
  const production=all.filter(r=>!r.is_test),tests=all.filter(r=>r.is_test)
  const types=grouped(production,r=>r.type).sort((a,b)=>b.upstream.events-a.upstream.events||(b.cooldown.events+b.browser_budget.events)-(a.cooldown.events+a.browser_budget.events))
  const daily=grouped(production,r=>r.day).sort((a,b)=>b.key.localeCompare(a.key))
- return {schema:'polyease.charts-hl-rate-limits.v1',telemetry:'AVAILABLE',days,from,firstObservedAt:first?new Date(first).toISOString():null,production:tally(production),tests:tally(tests),types,daily}
+ const details=has(db,'charts_hl_rate_limit_detail')?db.prepare('SELECT type,source,version,module,sum(count) count,min(nullif(first_event_at,0)) firstEventAt,max(nullif(last_event_at,0)) lastEventAt,max(last_report_at) lastReportAt FROM charts_hl_rate_limit_detail WHERE day>=? AND is_test=0 GROUP BY type,source,version,module ORDER BY count DESC').all(from).map(r=>{const last=db.prepare('SELECT weight,used,remaining FROM charts_hl_rate_limit_detail WHERE day>=? AND is_test=0 AND type=? AND source=? AND version=? AND module=? ORDER BY last_event_at DESC,last_report_at DESC LIMIT 1').get(from,r.type,r.source,r.version,r.module);return {...r,...last}}):[]
+ const resetAt=has(db,'charts_hl_rate_limit_baseline')?db.prepare('SELECT reset_at FROM charts_hl_rate_limit_baseline WHERE id=1').get()?.reset_at??null:null
+ return {schema:'polyease.charts-hl-rate-limits.v1',telemetry:'AVAILABLE',resetAt,details,days,from,firstObservedAt:first?new Date(first).toISOString():null,production:tally(production),tests:tally(tests),types,daily}
 }
 async function main(){const days=Number(process.argv[2]);if(![1,7,30].includes(days))throw Error('INVALID_WINDOW');const db=new DatabaseSync('/var/lib/private/charts-accounts/accounts.sqlite',{readOnly:true});try{console.log(JSON.stringify(collectHlRateLimits(db,{days})))}finally{db.close()}}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('CHARTS_HL_RATE_LIMITS_UNAVAILABLE',e.name,e.code??'');process.exitCode=1})
