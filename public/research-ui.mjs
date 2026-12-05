@@ -146,6 +146,7 @@ export function initResearch(app) {
         number(result.sma), number(result.rsi), number(result.volume), result.gapCount, match.value===null?uiText('—（缺失）'):number(match.value), button)
     }))
     if (current) $('snapshot').value = current.id
+    $('replay-start-actions').hidden=snapshots.size>0
   }
 
   async function capture(spec, feed) {
@@ -163,6 +164,11 @@ export function initResearch(app) {
     setSnapshot(items.at(-1).id)
   }
 
+  $('replay-capture-current').onclick=async()=>{
+    try{const spec=app.activeSpec();addSnapshots([await capture(spec,app.getFeed(spec))]);status('replay-start-status',uiText('已捕获当前图表'))}
+    catch(error){status('replay-start-status',error.message,true)}
+  }
+  $('replay-import-history').onclick=()=>$('import-history').click()
   $('capture').onclick = async () => {
     try {
       const spec = app.activeSpec()
@@ -214,9 +220,9 @@ export function initResearch(app) {
         throw new Error(uiText('需要包含 coin、period、rows 的 JSON，最多 5,000 根蜡烛'))
       }
       addSnapshots([await createSnapshot(data, data.rows, { capturedAt: Date.now(), source: 'file' })])
-      status('research-status', uiFormat`已导入 ${file.name}`)
+      status($('view-replay').hidden?'research-status':'replay-start-status', uiFormat`已导入 ${file.name}`)
     } catch (error) {
-      status('research-status', error.message, true)
+      status($('view-replay').hidden?'research-status':'replay-start-status', error.message, true)
     }
   }
 

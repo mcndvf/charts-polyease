@@ -318,7 +318,7 @@ const trMobile=(zh,en,tw=zh)=>lang==='en'?translateEnglish(en,$('language').valu
 const marketChoice=(id,values,label)=>{const b=$(id);b.hidden=!values.length;b.textContent=label;b.onclick=()=>{$('allMarkets').checked=false;$('coins').value=values.join(',');$('coins').dispatchEvent(new Event('change'))}};
 marketChoice('useChartMarket',contextMarket&&/^[A-Za-z0-9._:@-]{1,30}$/.test(contextMarket)?[contextMarket]:[],trMobile('当前图表','Current chart','目前圖表'));
 marketChoice('useChartWatch',contextWatch,trMobile('自选列表','Watchlist','自選列表'));
-let mobileThreshold=null;
+let mobileThreshold=null,mobileTemplatePeriod=null;
 const simpleTemplates={
  price:{op:'gte',left:{kind:'close',period:'1h'},right:constant(100)},
  rsi:{op:'lte',left:{kind:'indicator',period:'4h',name:'RSI',params:[14],field:'p0'},right:constant(30)},
@@ -328,20 +328,30 @@ const simpleTemplates={
 function mobileTemplateExpression(key){
  const expression=structuredClone(simpleTemplates[key]);if(contextPeriod&&['price','rsi','volume'].includes(key)){expression.left.period=contextPeriod;if(key==='volume')expression.right.period=contextPeriod}
  if(key==='price'&&Number.isFinite(contextPrice)&&contextPrice>0)expression.right.value=contextPrice;
+ if(mobileTemplatePeriod&&['price','rsi','volume'].includes(key)){expression.left.period=mobileTemplatePeriod;if(key==='volume')expression.right.period=mobileTemplatePeriod}
  if(mobileThreshold!==null){if(key==='volume')expression.right.scale=mobileThreshold;else expression.right.value=mobileThreshold}
  return expression
 }
 function renderMobileThreshold(key){
- mobileThreshold=null;const host=$('mobileRuleThreshold');host.replaceChildren();
+ mobileThreshold=null;mobileTemplatePeriod=null;const host=$('mobileRuleThreshold');host.replaceChildren()
+ if(simpleTemplates[key]){
+  const expression=mobileTemplateExpression(key),row=document.createElement('div');row.className='template-simple-inputs'
+  if(['price','rsi','volume'].includes(key)){const label=document.createElement('label'),select=document.createElement('select');label.append(document.createTextNode(uiTranslate('周期',$('language').value)+' '),select);for(const p of Object.keys(periods))select.add(new Option(p,p));select.value=expression.left.period;select.onchange=()=>{mobileTemplatePeriod=select.value;$('ruleTemplateSummary').textContent=templateSummary(key)};row.append(label)}
+  const label=document.createElement('label'),input=document.createElement('input');input.type='number';input.step='any';input.id='template-threshold-value';input.required=true;input.value=String(key==='volume'?expression.right.scale:key==='funding'?expression.right.value*100:expression.right.value)
+  if(key==='price'||key==='volume')input.min='0.00000001';if(key==='rsi'){input.min='0';input.max='100'}
+  label.append(document.createTextNode(uiTranslate('数值',$('language').value)+(key==='funding'?' (%)':key==='volume'?' (×)':'')+' '),input);row.append(label);host.append(row)
+  input.oninput=()=>{if(input.validity.valid&&input.value!==''){mobileThreshold=Number(input.value)/(key==='funding'?100:1);$('ruleTemplateSummary').textContent=templateSummary(key)}}
+ }
+
  let values=key==='price'&&contextPrice>0&&Number.isFinite(contextPrice)?[.99,1,1.01,1.03,1.05].map(x=>Number((contextPrice*x).toPrecision(7))):key==='rsi'?[20,25,30,35,40]:key==='volume'?[1.5,2,3,5]:key==='funding'?[-.0001,0,.0001]:[];
- for(const v of values){const b=document.createElement('button');b.type='button';b.textContent=key==='volume'?v+'×':key==='funding'?(v*100).toFixed(2)+'%':String(v);b.onclick=()=>{mobileThreshold=v;for(const x of host.children)x.setAttribute('aria-pressed',String(x===b));$('ruleTemplateSummary').textContent=templateSummary(key)};host.append(b)}
+ for(const v of values){const b=document.createElement('button');b.type='button';b.textContent=key==='volume'?v+'×':key==='funding'?(v*100).toFixed(2)+'%':String(v);b.onclick=()=>{mobileThreshold=v;const input=$('template-threshold-value');if(input)input.value=String(key==='funding'?v*100:v);for(const x of host.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));$('ruleTemplateSummary').textContent=templateSummary(key)};host.append(b)}
 }
 const templateSummary=key=>{
  if(simpleTemplates[key]){const x=mobileTemplateExpression(key),p=x.left.period??'';return key==='price'?p+' '+trMobile('收盘价','Close','收盤價')+' ≥ '+x.right.value:key==='rsi'?p+' RSI(14) ≤ '+x.right.value:key==='volume'?p+' '+trMobile('成交量','Volume')+' ≥ '+x.right.scale+' × VOL(20)':trMobile('当前资金费率','Current funding','目前資金費率')+' ≤ '+(x.right.value*100).toFixed(4)+'%'}
  return key==='scan'?trMobile('组合扫描：使用下方已显示的条件','Combined scan: use the displayed conditions','組合掃描：使用下方已顯示的條件'):trMobile('使用可视化条件编辑器','Use the visual rule editor','使用視覺化條件編輯器')
 };
 $('ruleTemplate').onchange=()=>{const key=$('ruleTemplate').value;renderMobileThreshold(key);$('ruleTemplateSummary').textContent=key?templateSummary(key):templateText[lang]?.[9]||templateText.en[9]};
-$('applyRuleTemplate').onclick=()=>{const key=$('ruleTemplate').value;if(!key)return;if(key==='custom'){$('customTitle').closest('details').open=true;$('visualRules').scrollIntoView({block:'nearest'});return}if(key==='scan'){$('customEnabled').checked=false;$('ruleTemplateSummary').textContent=templateSummary(key);return}const expression=mobileTemplateExpression(key);validateExpression(expression);loadVisual(expression);$('customRule').value=JSON.stringify(expression,null,2);$('customEnabled').checked=true;$('customTitle').closest('details').open=true;$('ruleTemplateSummary').textContent=templateSummary(key);$('visualRules').scrollIntoView({block:'nearest'})};
+$('applyRuleTemplate').onclick=()=>{const key=$('ruleTemplate').value;if(!key)return;if(key==='custom'){$('customTitle').closest('details').open=true;$('visualRules').scrollIntoView({block:'nearest'});return}if(key==='scan'){$('customEnabled').checked=false;$('customTitle').closest('details').open=false;$('ruleTemplateSummary').textContent=templateSummary(key);return}const input=$('template-threshold-value');if(input&&!input.reportValidity())return;const expression=mobileTemplateExpression(key);validateExpression(expression);loadVisual(expression);$('customRule').value=JSON.stringify(expression,null,2);$('customEnabled').checked=true;$('customTitle').closest('details').open=false;$('ruleTemplateSummary').textContent=templateSummary(key)};
 if(contextPeriod&&contextMarket&&mobileContext.get('template')==='scan')$('ruleTemplate').value='scan';
 if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&(/^[A-Za-z0-9._:-]{1,30}$/.test(contextMarket)||isSpotMarket(contextMarket))&&!contextMarket.startsWith('BINANCE:')){
  $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('ruleTemplate').value='price';$('ruleTemplate').onchange();if(Number.isFinite(contextPrice)&&contextPrice>0)$('applyRuleTemplate').click();

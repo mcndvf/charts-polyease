@@ -7,4 +7,4 @@ input?.addEventListener('input',()=>{
  count.textContent=query?String(shown)+' / '+entries.length:'';
 });
 
-import('/ia-navigation.mjs?v=stable-shell-20261204').then(({mountIANavigation})=>mountIANavigation())
+import('/ia-navigation.mjs?v=user-workflow-20261204').then(({mountIANavigation})=>mountIANavigation())

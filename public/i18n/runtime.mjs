@@ -18,7 +18,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=navigation-ia-20261204'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=user-workflow-20261204'
  const data=(await import(url)).default
  localized.set(language,data)
 }
@@ -78,13 +78,15 @@ export async function saveNotificationLocale(value,binding){
 }
 export function notificationLocaleError(language=locale){return translate('无法同步通知语言，请重试。',language)}
 export const confirmUI=(message,opts={})=>askModal(message,{title:t('确认'),confirm:t('确认'),cancel:t('取消'),close:t('关闭弹窗'),...opts})
-export function initLocaleUI({showMenu=true}={}){
- if(typeof document==='undefined'||document.querySelector('#site-language'))return
- const applyStaticLocale=captureStaticLocaleUI();applyStaticLocale(locale)
+export function initLocaleUI({showMenu=true,translateStatic=true}={}){
+ if(typeof document==='undefined')return
+ const existing=document.querySelector('#site-language')
+ if(existing){if(translateStatic&&existing.dataset.shellOnly==='true'){captureStaticLocaleUI()(locale);delete existing.dataset.shellOnly}return}
+ const applyStaticLocale=translateStatic?captureStaticLocaleUI():()=>{};applyStaticLocale(locale)
  if(!showMenu)return applyStaticLocale
  const label=document.createElement('div');label.className='locale-selector'
  const toggle=document.createElement('button');toggle.type='button';toggle.id='site-language';toggle.value=locale
- toggle.className='locale-toggle';toggle.title=t('语言');toggle.setAttribute('aria-label',t('语言'));toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','language-menu')
+ if(!translateStatic)toggle.dataset.shellOnly='true';toggle.className='locale-toggle';toggle.title=t('语言');toggle.setAttribute('aria-label',t('语言'));toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','language-menu')
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg')
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('aria-hidden','true')
  const globe=document.createElementNS(ns,'circle');globe.setAttribute('cx','12');globe.setAttribute('cy','12');globe.setAttribute('r','9')

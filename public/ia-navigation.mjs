@@ -1,11 +1,11 @@
 // Shared navigation for secondary workspaces. Only navigates; never signs or submits orders.
-import {translate,locale} from './i18n/runtime.mjs'
+import {translate,locale,initLocaleUI} from './i18n/runtime.mjs'
 import {chartPalette,paletteTone} from './chart-palette.mjs'
 import {actionIcon} from './ui-action-icons.mjs'
-const research=[['智能扫描预览','/v3/'],['专业订单流','/pro/'],['外汇参考','/macro/'],['基本面','/fundamentals/'],['AI 研究','/ai/']]
+const research=[['智能扫描','/v3/'],['专业订单流','/pro/'],['外汇参考','/macro/'],['基本面','/fundamentals/'],['AI 研究','/ai/']]
 const strategy=[['历史研究','/?nav=research'],['回放与回测','/?nav=replay'],['组合回测','/portfolio/'],['Pine 脚本实验室','/pine/']]
 const data=[['多市场','/markets/'],['美股、外汇与黄金','/traditional/'],['数据源','/data/']]
-const support=[['账户与同步','/account/'],['提醒管理','/?nav=alerts'],['TradingView 迁移助手','/migrate/'],['帮助中心','help'],['软件许可','/source/'],['使用指南','/zh-Hans/'],['English guides','/en/'],['繁體指南','/zh-Hant/'],['X @polyease','https://x.com/polyease'],['PolyEase 交易 ↗','/account/api/trade-handoff']]
+const support=[['账户与同步','/account/'],['提醒管理','/v3/#monitorTitle'],['TradingView 迁移助手','/migrate/'],['帮助中心','help'],['软件许可','/source/'],['使用指南','/zh-Hans/'],['English guides','/en/'],['繁體指南','/zh-Hant/'],['X @polyease','https://x.com/polyease'],['PolyEase 交易 ↗','/account/api/trade-handoff']]
 export function mountIANavigation(){
  if(document.querySelector('.ia-site-nav')||document.getElementById('view-chart'))return
  let activeLocale=location.pathname.includes('/help/')?document.documentElement.lang:locale;const lang=()=>activeLocale
@@ -16,19 +16,22 @@ export function mountIANavigation(){
  const phone=document.createElement('div');phone.className='ia-site-phone'
  const link=(label,url,icon=null,alternate=null)=>{const a=document.createElement('a');a.href=url==='help'?'/'+lang()+'/help/':url;a.dataset.iaLabel=alternate||label;if(url.startsWith('https://')||url==='/account/api/trade-handoff'){a.target='_blank';a.rel='noopener noreferrer'};if(url==='help')a.dataset.iaHelp='true';if(icon)a.append(actionIcon(icon));const span=document.createElement('span');span.textContent=t(alternate||label);a.append(span);if((wallet&&url==='/wallet-research/')||(!url.includes('?')&&url!=='/'&&path===url))a.setAttribute('aria-current','page');return a}
  const group=(heading,rows,extra=[])=>{const d=document.createElement('details'),s=document.createElement('summary'),box=document.createElement('div');s.dataset.iaLabel=heading;s.textContent=t(heading)+' ⌄';box.className='ia-site-menu';for(const [title,items] of [[heading,rows],...extra]){const section=document.createElement('div');section.className='ia-menu-group';const h=document.createElement('strong');h.textContent=t(title);h.dataset.iaGroupLabel=title;section.append(h);for(const [k,u,alt] of items)section.append(link(k,u,null,alt));box.append(section)}d.append(s,box);if(box.querySelector('[aria-current=page]'))s.setAttribute('aria-current','page');return d}
- desk.append(link('图表','/'),link('钱包研究','/wallet-research/'),link('交易','/?nav=trade','trade'),group('市场研究',research,[['数据与连接',data]]),group('策略工具',strategy),group('帮助与支持',support),link('查找功能','/?nav=search','search'))
+ desk.append(link('图表','/'),link('钱包研究','/wallet-research/'),link('交易','/?nav=trade','trade'),group('市场研究',research,[['数据与连接',data]]),group('策略工具',strategy),group('帮助与支持',support))
  for(const [label,url,icon] of [['行情','/?nav=markets','watch'],['图表','/','chart'],['钱包','/wallet-research/','wallet'],['交易','/?nav=trade','trade'],['更多','/?nav=more','more']])phone.append(link(label,url,icon))
- nav.append(desk,phone)
- const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=stable-shell-20261204';document.head.append(style)
+ nav.append(phone)
+ const more=phone.querySelector('a[href="/?nav=more"]')
+ if(more){more.href='#site-more';more.setAttribute('aria-haspopup','dialog');more.onclick=e=>{e.preventDefault();openSiteMore()}}
+
+ const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=user-workflow-20261204';document.head.append(style)
  const header=document.querySelector('body>header')
  if(header){
   const original=header.querySelector(':scope>.brand,:scope>.research-brand')
   const brand=document.createElement('a');brand.className='site-shell-brand';brand.href='/';brand.setAttribute('aria-label','PolyEase Charts')
   const image=document.createElement('img');image.src='/icon.svg';image.alt='';brand.append(image,document.createTextNode('Charts'))
   if(original){original.classList.add('site-shell-original-brand');original.hidden=true}
-  header.prepend(brand);header.after(nav);header.classList.add('site-shell-header')
- }else document.body.prepend(nav)
- const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=stable-shell-20261204';document.head.append(shellStyle)
+  header.prepend(brand);brand.after(desk);header.after(nav);header.classList.add('site-shell-header','site-unified-header')
+ }else {nav.prepend(desk);document.body.prepend(nav)}
+ const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=user-workflow-20261204';document.head.append(shellStyle)
  if(document.querySelector('link[href*="/seo/guide.css"]'))document.body.classList.add('site-shell-document')
  if(location.pathname==='/traditional/')document.body.classList.add('site-shell-traditional')
  const applyPalette=()=>{const light=document.body.classList.contains('light'),p=chartPalette(light?'light':'dark',localStorage.getItem('charts.direction.v1')||'standard',paletteTone());document.documentElement.classList.toggle('site-shell-light',light);document.documentElement.style.backgroundColor=p.bg;for(const [k,v] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,accent:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,risk:p.risk,reward:p.reward}))document.body.style.setProperty('--'+k,v)}
@@ -41,14 +44,52 @@ export function mountIANavigation(){
  }
  new MutationObserver(applyPalette).observe(document.body,{attributes:true,attributeFilter:['class']})
 
- document.body.classList.add('ia-secondary-page')
+ document.body.classList.add('ia-secondary-page','site-workflow')
+ if(header){
+  const brand=header.querySelector('.site-shell-brand')
+  // Retain feature-specific controls in their existing page. Reuse its theme
+  // button; the common account link never creates or signs orders.
+  const utility=document.createElement('div');utility.className='site-public-actions'
+  const bell=link('提醒管理','/v3/#monitorTitle','alert');bell.className='site-icon-link';bell.title=t('提醒管理');bell.setAttribute('aria-label',t('提醒管理'))
+  const account=link('登录','/account/','account');account.className='site-account-link';account.setAttribute('aria-label',t('账户与同步'));account.title=t('账户与同步')
+  // Read only the existing session, without wallet prompts.
+  fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)return;const session=await r.json();if(!session?.binding)return;account.querySelector('span').textContent=session.address?session.address.slice(0,6)+'…'+session.address.slice(-4):t('账户');account.classList.add('site-signed-in')}).catch(()=>{})
+  const theme=header.querySelector('#wr-theme,#research-theme,#pine-theme,#theme,.site-shell-theme')
+  const nativeLanguage=header.querySelector('select#language')
+  // Use the shared globe entry; keep the original feature's select and its event
+  // handlers available to the feature, but don't display two language controls.
+  if(nativeLanguage){const label=nativeLanguage.closest('label');(label?.parentElement===header?label:nativeLanguage).classList.add('site-context-hidden')}
+  if(!header.querySelector('#site-language'))initLocaleUI({translateStatic:false})
+  const language=header.querySelector('.locale-selector')
+  // Page-specific header actions stay accessible in a contextual strip.
+  const context=document.createElement('div');context.className='site-context-strip'
+  const follow=header.querySelector('.follow-notice-link')
+  if(follow){context.append(follow)}
+  for(const child of [...header.children])if(child!==brand&&child!==desk&&child!==theme&&child!==language&&child!==utility&&child!==nativeLanguage&&!(nativeLanguage&&child.contains(nativeLanguage))&&!child.hidden&&!child.matches('.site-shell-original-brand')){if(child.matches('a')&&!child.matches('.research-back,.account-back,#back,.help-entry-link')&&!/^(\/|\/[^/]+\/help\/)$/.test(child.getAttribute('href')||''))context.append(child);else if(child.matches('button')&&child.id&&!child.matches('#wr-theme,#research-theme,#pine-theme,#theme'))context.append(child);else child.classList.add('site-context-hidden')}
+  utility.prepend(bell);if(language)utility.append(language);if(theme)utility.append(theme);utility.append(account);header.append(utility)
+  if(context.childElementCount){const main=document.querySelector('body>main,body>section');const intro=main?.querySelector(':scope>.research-intro,:scope>.wr-heading,:scope>.intro,:scope>.pine-intro,:scope>h1');if(intro)intro.after(context);else if(main)main.prepend(context);else nav.after(context)}
+ }
+
  document.addEventListener('click',e=>{for(const d of desk.querySelectorAll('details[open]'))if(!d.contains(e.target))d.open=false})
  document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of desk.querySelectorAll('details[open]')){d.open=false;d.querySelector('summary').focus()}})
- document.addEventListener('charts:locale-changed',e=>{activeLocale=e.detail||document.documentElement.lang||locale;for(const h of nav.querySelectorAll('[data-ia-group-label]'))h.textContent=t(h.dataset.iaGroupLabel);for(const el of nav.querySelectorAll('[data-ia-label]')){const label=t(el.dataset.iaLabel);if(el.dataset.iaHelp)el.href='/'+lang()+'/help/';if(el.tagName==='SUMMARY')el.textContent=label+' ⌄';else {const span=el.querySelector('span');if(span)span.textContent=label;else el.textContent=label}}})
+ document.addEventListener('charts:locale-changed',e=>{activeLocale=e.detail||document.documentElement.lang||locale;for(const h of desk.querySelectorAll('[data-ia-group-label]'))h.textContent=t(h.dataset.iaGroupLabel);for(const el of [...desk.querySelectorAll('[data-ia-label]'),...phone.querySelectorAll('[data-ia-label]')]){const label=t(el.dataset.iaLabel);if(el.dataset.iaHelp)el.href='/'+lang()+'/help/';if(el.tagName==='SUMMARY')el.textContent=label+' ⌄';else {const span=el.querySelector('span');if(span)span.textContent=label;else el.textContent=label}}})
+}
+export function openSiteMore({navigate}={}){
+ const existing=document.querySelector('#site-more-dialog');if(existing?.open)return
+ const d=document.createElement('dialog');d.id='site-more-dialog';d.className='site-more-dialog'
+ const t=k=>translate(k,locale),head=document.createElement('div'),title=document.createElement('h2'),close=document.createElement('button')
+ title.textContent=t('更多功能');close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'));close.onclick=()=>d.close();head.className='site-more-head';head.append(title,close);d.append(head)
+ for(const [name,items] of [['市场研究',research],['策略工具',strategy],['数据与连接',data],['帮助与支持',support]]){
+  const section=document.createElement('section'),h=document.createElement('h3');h.textContent=t(name);section.append(h)
+  const list=document.createElement('div');list.className='site-more-list'
+  for(const [label,url] of items){const a=document.createElement('a');a.textContent=t(label);a.href=url==='help'?'/'+locale+'/help/':url;if(url.startsWith('https://')||url==='/account/api/trade-handoff'){a.target='_blank';a.rel='noopener noreferrer'}a.onclick=e=>{if(navigate?.(url)){e.preventDefault();d.close()}};list.append(a)}
+  section.append(list);d.append(section)
+ }
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()
 }
 export function mountSectionLinks(host,entries){
  if(!host||host.querySelector(':scope>.ia-section-links'))return
  const nav=document.createElement('nav');nav.className='ia-section-links'
  for(const [label,target] of entries){if(!target||!label)continue;const a=document.createElement('a');a.textContent=label;a.href='#'+target.id;nav.append(a);target.classList.add('ia-section-target')}
- if(nav.childElementCount)host.prepend(nav)
+ if(nav.childElementCount){const intro=host.querySelector(':scope>.research-intro,:scope>.pine-intro,:scope>h1,:scope>h2');if(intro)intro.after(nav);else host.prepend(nav)}
 }

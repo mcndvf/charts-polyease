@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=stable-shell-20261204'
+import {mountIANavigation} from '../ia-navigation.mjs?v=user-workflow-20261204'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
@@ -49,7 +49,7 @@ document.querySelectorAll('[data-wr-text]').forEach(el=>el.textContent=t(el.data
 const search=$('wr-search')
 if(search){search.placeholder=t('search');search.setAttribute('aria-label',t('search'))}
 const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')
-let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedDirection='desc',delayResults={},selectedCurve='pnl'
+let profilesLoading=true;let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedDirection='desc',delayResults={},selectedCurve='pnl'
 let copySelect=null
 // Declared before any top-level call reaches loadFollows (avoids a temporal dead zone).
 let followSession=null,followState=null,noticeLink=null
@@ -160,11 +160,12 @@ function applyDelay(data){
 async function load(name,apply){
  // VPS runtime first. Committed snapshot remains available if runtime or upstream is unavailable.
  for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json']){
-  try{const response=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(7000)});if(!response.ok)throw Error('HTTP '+response.status);apply(await response.json());return}catch{}
+  try{const response=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(7000)});if(!response.ok)throw Error('HTTP '+response.status);apply(await response.json());return true}catch{}
  }
+ return false
 }
 void load('snapshot',applyBoard)
-void load('profiles',applyProfiles)
+void load('profiles',applyProfiles).finally(()=>{profilesLoading=false;if(rows)renderCurrent()})
 if(rows){queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
 void load('delay',applyDelay)
 if(rows||detail)void loadFollows()
@@ -229,6 +230,10 @@ function renderCurrent(){
  entries.sort((a,b)=>Number(b.known&&b.positions.length>0)-Number(a.known&&a.positions.length>0)||a.address.localeCompare(b.address))
  list.replaceChildren()
  count.textContent=entries.length+' '+say('个钱包 · 历史收益不参与本视图','wallets · historical returns not used')
+ count.setAttribute('role','status');list.setAttribute('aria-busy',String(profilesLoading))
+ const pending=entries.filter(r=>!r.known),pendingGroup=node('details',undefined,'wr-pending-wallets')
+ pendingGroup.append(node('summary',say('仓位数据待更新','Position data pending')+' · '+pending.length))
+ if(profilesLoading&&pending.length){const status=node('p',translate('正在加载钱包仓位…',locale),'muted');status.setAttribute('role','status');list.append(status)}
  for(const r of entries){
   const card=node('article',undefined,'wr-panel wr-current-card'),head=node('div',undefined,'wr-current-head'),a=node('a',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-link');a.href='/wallet-research/'+r.address+'/';head.append(a)
   const stamp=Number.isFinite(r.at)?new Date(r.at).toLocaleString(locale):'—'
@@ -245,8 +250,9 @@ function renderCurrent(){
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
   if(!show.length)card.append(node('p',r.known?say('已查询场所暂无持仓，可进入跟踪图表继续查看。','No positions in queried venues. Open tracking charts to check.'):say('缺失或过期的仓位快照不限制跟踪。','Missing or stale position snapshots do not restrict tracking.'),'muted'))
-  const action=node('a',say('进入跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);list.append(card);renderWatchButton(head,r.address)
+  const action=node('a',say('进入跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
  }
+ if(pending.length){pendingGroup.open=!entries.some(r=>r.known)&&!profilesLoading;list.append(pendingGroup)}
  if(!entries.length)list.append(node('p',say('没有匹配的仓位，清除筛选可查看全部钱包。','No matching positions. Clear filters to view all wallets.'),'muted'))
 }
 // Until enough delayed-simulation days exist for the selected window, the filter would

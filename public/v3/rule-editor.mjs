@@ -9,7 +9,7 @@ export function mountRuleEditor(host,initial,locale=()=> 'zh-Hans'){
  const tr=(en,tw,cn)=>baseLocale(locale())==='en'?translateEnglish(en,locale()):locale()==='zh-Hant'?tw:cn;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
  const button=(text,action)=>{const e=el('button',text);e.type='button';e.onclick=action;return e};
- const choice=(values,value,label)=>{const e=el('select');for(const v of values)e.add(new Option(v,v));e.value=value;e.setAttribute('aria-label',label);return e};
+ const choices={gt:'大于',gte:'大于等于',lt:'小于',lte:'小于等于',crossUp:'上穿',crossDown:'下穿',between:'区间内',and:'且',or:'或',not:'非',consecutive:'连续',timeWindow:'时间窗口',close:'收盘价',volume:'成交量',indicator:'指标',funding:'资金费率',openInterest:'未平仓量',basis:'基差',stability:'稳定性',financial:'金融数据',constant:'常数',drawing:'绘图','Current market':'当前市场'};const choice=(values,value,label)=>{const e=el('select');for(const v of values)e.add(new Option(choices[v]?translate(choices[v],locale()):v,v));e.value=value;e.setAttribute('aria-label',label);return e};
  const input=(value,label,type='text')=>{const e=el('input');e.type=type;e.value=String(value);e.setAttribute('aria-label',label);if(type==='number')e.step='any';return e};
  const label=(name,control)=>{const e=el('label');e.append(el('span',name),control);return e};
  const num=e=>{if(!e.value||!Number.isFinite(Number(e.value)))throw Error('Invalid number');return Number(e.value)};

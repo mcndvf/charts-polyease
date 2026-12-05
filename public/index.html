@@ -33,9 +33,9 @@
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
   <link rel="stylesheet" href="/style.css?v=cb4285609bc079b138a7">
   <script defer src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=0e26bec200982da4de3a"></script>
+  <script type="module" src="/workspace.bundle.js?v=27839bd52c6c25e0b72f"></script>
 <link rel="stylesheet" href="/wallet-research/entry.css?v=3"><link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script><meta name="msvalidate.01" content="58DC431C99CD9D73ABBAD0F6D0591951">
-<link rel="stylesheet" href="/modal-ui.css?v=d539179762c863684b0a"><link rel="stylesheet" href="/site-shell.css?v=stable-shell-20261204"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=20752748e7fc7516bdd3"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"><link rel="modulepreload" href="/chunks/workspace-LSHWLTNR.js"></head>
+<link rel="stylesheet" href="/modal-ui.css?v=d539179762c863684b0a"><link rel="stylesheet" href="/site-shell.css?v=user-workflow-20261204"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=f11963b35925ec734ffe"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"><link rel="modulepreload" href="/chunks/workspace-E6KA4NPW.js"></head>
 <body>
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
@@ -154,7 +154,7 @@
   </section>
   <section id="view-replay" class="analysis-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
     <h2 class="panel-title">回放与回测</h2>
-    <label>历史快照 <select id="snapshot"><option value="">请先在研究页添加快照</option></select></label>
+    <div id="replay-start-actions"><button class="primary" id="replay-capture-current" type="button">捕获当前图表</button><button id="replay-import-history" type="button">导入本地 OHLCV</button><p id="replay-start-status" role="status"></p></div><label>历史快照 <select id="snapshot"><option value="">请先在研究页添加快照</option></select></label>
     <p id="snapshot-meta" class="muted"></p>
     <div class="controls replay-controls">
       <button id="replay-reset" disabled>回到首根</button>
