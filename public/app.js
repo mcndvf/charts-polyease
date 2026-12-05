@@ -56,7 +56,7 @@ import {marketTransport,marketFetch,infoFetch,sourceObservedAt,historyRetryDelay
 import {mountFirstVisit} from './first-visit.mjs'
 import {mountWalletLookup} from './wallet-lookup.mjs'
 import {firstVisitText} from './first-visit-copy.mjs'
-import {combinePerpCatalogs,readPerpContexts,settleCatalogSources,createMobileCatalogRefresh} from './hl-catalog-batch.mjs'
+import {combinePerpCatalogs,readPerpContexts,settleCatalogSources,createCatalogRateGate,createMobileCatalogRefresh} from './hl-catalog-batch.mjs'
 import {createDegradedMidsReader} from './hl-degraded-mids.mjs'
 import {openPublicMarketSocket} from './public-market-ws.mjs'
 import {createBinanceClient,isBinance} from './binance-market.mjs'
@@ -277,14 +277,17 @@ async function loadMarketCatalog({retry=false}={}){
   if(!discoveryFailed)catalogRefresh.retain([...allSources,'binance-spot','binance-usdm'])
   const sources=allSources.filter(source=>catalogRefresh.due(source,refreshOptions))
   // Bound HIP-3 catalog fan-out so a browser does not burst every venue request together.
+  const rateGate=createCatalogRateGate()
   const fetchVenue=async (dex,raw)=>{
    const decode=value=>{const data=dex==='spot'?readSpotCatalog(value):readCatalog(value,dex);if(!data.length&&!isEmptyHip3Catalog(value,dex))throw Error('empty catalog');return data}
    let data,observedAt=Date.now()
    if(raw)try{data=decode(raw);observedAt=combinedAt||observedAt}catch{}
    if(!data){
-    const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
-    if(!response.ok)throw Object.assign(Error('HTTP '+response.status),{status:response.status,retryAfter:response.headers.get('Retry-After')})
-    observedAt=sourceObservedAt(response);data=decode(await response.json())
+    data=await rateGate(async()=>{
+     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)})
+     if(!response.ok)throw Object.assign(Error('HTTP '+response.status),{status:response.status,retryAfter:response.headers.get('Retry-After')})
+     observedAt=sourceObservedAt(response);return decode(await response.json())
+    })
    }
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}

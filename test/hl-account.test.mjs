@@ -531,3 +531,27 @@ test('healthy open-order stream suppresses periodic rich REST and invalidates on
   assert.ok(feed.accounts()[0].ordersAt)
  }finally{feed.close()}
 })
+
+test('orders honor their own longer retry deadline when another account job fails first',async()=>{
+ let clock=1800000000000,reads=0,positionReads=0
+ const limited=seconds=>new Response('',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':String(seconds)}})
+ const feed=createAccountFeed({now:()=>clock,pollMs:20,eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState'){positionReads++;return positionReads===1?limited(1):Response.json({...perp,time:clock})}
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders'){reads++;return reads===1?limited(60):Response.json([])}
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.accounts()[0]?.ordersRetryAt===clock+60000)
+  await wait(20);clock+=2000;feed.refresh({funding:false,orders:true})
+  await until(()=>positionReads>=2)
+  assert.equal(reads,1)
+  clock+=60000;feed.refresh({funding:false,orders:true})
+  await until(()=>reads===2);await until(()=>feed.accounts()[0]?.ordersAt)
+  assert.equal(feed.accounts()[0].ordersRetryAt,0)
+ }finally{feed.close()}
+})

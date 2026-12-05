@@ -182,7 +182,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
   return raw
  }
- const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const saveVenueSummary=(a,dex,state)=>{
   const {accountValue,notional,marginUsed,withdrawable}=state
   const summary={accountValue,notional,marginUsed,withdrawable}
@@ -326,7 +326,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  async function refreshOrders(a,signal,gen,positionsReady){
   const streamReady=orderSignatures.has(a.address)&&events?.healthy(a.address,'openOrders',Infinity)
   const due=streamReady?Math.max(120000,idleOrdersMs):a.positions.length?ordersMs:idleOrdersMs
-  if(a.ordersAt&&now()-a.ordersAt<due)return
+  if(now()<a.ordersRetryAt||a.ordersAt&&now()-a.ordersAt<due)return
   // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
   // each order's venue from the fully qualified symbol.
   let orders;const incomplete=[],version=a.ordersVersion
@@ -343,7 +343,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }
   }
   if(gen!==epoch||a.ordersVersion!==version)return
-  a.orders=orders;a.ordersAt=now();a.ordersError=false;a.ordersIncomplete=incomplete
+  a.orders=orders;a.ordersAt=now();a.ordersRetryAt=0;a.ordersError=false;a.ordersIncomplete=incomplete
  }
  const fundingDue=(a,from=fundingStart(a.address))=>from!=null&&(!fundingAt.has(a.address)||now()-fundingAt.get(a.address)>=fundingMs||fundingFrom[a.address]===undefined||fundingFrom[a.address]>from)
  async function refreshFunding(a,signal,gen){
@@ -441,7 +441,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    ordersJob=inBatches(due,2,async a=>{
     if(gen!==epoch)return
     try{await refreshOrders(a,signal,gen,positionsReady);if(gen===epoch)publish()}
-    catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
+    catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
    }).then(()=>null,e=>e)
    // Spot balances are independent of venue position reconciliation. Start
    // after the foreground position/order/mode admissions, not after completion.

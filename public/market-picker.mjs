@@ -1,7 +1,7 @@
 import {isFinancial,isScalarFinancial,financialSymbol} from './financial-symbols.mjs'
 import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource,discoverPerpDexes,isEmptyHip3Catalog} from './market-catalog.mjs'
 import {marketFetch,marketTransport,historyRetryDelay} from './market-transport.mjs'
-import {combinePerpCatalogs,readPerpContexts,settleCatalogSources} from './hl-catalog-batch.mjs'
+import {combinePerpCatalogs,readPerpContexts,settleCatalogSources,createCatalogRateGate} from './hl-catalog-batch.mjs'
 import {seedCoins,isSpotMarket} from './market.mjs'
 import {t} from './i18n/runtime.mjs'
 export const typeLabel=coin=>t(financialSymbol(coin)?.category==='index'?'指数':isScalarFinancial(coin)?'经济数据':isFinancial(coin)?'指数':isSpotMarket(coin)?'Spot':'Perpetuals')
@@ -19,14 +19,17 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,re
   if(!entries.length&&!isEmptyHip3Catalog(raw,dex))throw Error('empty catalog')
   return entries
  }
+ const rateGate=createCatalogRateGate()
  const fetchVenue=async (dex,raw)=>{
   let entries
   if(raw)try{entries=decode(raw,dex)}catch{/* Original REST fallback */}
   if(!entries){
    const q=dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}
-   const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher)
-   if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('Retry-After')})
-   entries=decode(await res.json(),dex)
+   entries=await rateGate(async()=>{
+    const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher)
+    if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('Retry-After')})
+    return decode(await res.json(),dex)
+   })
   }
   onVenue?.(dex,entries)
   return entries

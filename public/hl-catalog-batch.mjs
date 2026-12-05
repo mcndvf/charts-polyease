@@ -52,6 +52,15 @@ export function readPerpContexts(socket,{timeoutMs=1500,now=Date.now}={}){
  pendingContexts.set(socket,job)
  return job
 }
+// A 429 is a shared quota signal, not a venue failure. Stop launching new
+// REST reads in this catalogue batch; already in-flight reads may complete.
+export function createCatalogRateGate(){
+ let limit=null
+ return async fn=>{
+  if(limit)throw limit
+  try{return await fn()}catch(e){if(e?.status===429)limit=e;throw e}
+ }
+}
 // Work-conserving concurrency, preserving input/result ordering and the
 // previous two-request ceiling. Slow venues do not block the other lane.
 export async function settleBounded(items,width,fn){

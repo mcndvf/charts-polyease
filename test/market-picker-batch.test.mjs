@@ -49,3 +49,16 @@ test('partial picker retry reuses successful venue rows and only requests missin
  assert.deepEqual(repaired.failed,[]);assert.equal(repaired.entries.length,4)
  assert.deepEqual(calls,[['perpDexs',''],['metaAndAssetCtxs','flx']])
 })
+
+test('REST catalogue stops launching additional venues after first 429',async()=>{
+ const calls=[],base=fetcher(calls)
+ const result=await fetchMarketCatalog(async(u,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='metaAndAssetCtxs'){calls.push([q.type,q.dex??'']);return new Response('',{status:429,headers:{'Retry-After':'60'}})}
+  return base(u,o)
+ })
+ assert.equal(calls.filter(x=>x[0]==='metaAndAssetCtxs').length,2)
+ assert.equal(calls.filter(x=>x[0]==='spotMetaAndAssetCtxs').length,0)
+ assert.deepEqual(result.failed,['Hyperliquid','XYZ','FLX','Spot'])
+ assert.equal(result.retryMs,60000)
+})
