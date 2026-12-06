@@ -67,7 +67,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   const debit={at:t,weight:maxWeight};spent.push(debit)
   // Fills draw the entries/exits the visitor opened this view for: use the chart lane,
   // not the background lane that catalogue refreshes and hidden work exhaust.
-  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority,module:telemetryModule,waitForRefund:true})
+  const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:body.type!=='subAccounts'&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority,module:telemetryModule,waitForRefund:true,waitForBudget:body.type!=='subAccounts'})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;cooldownUntil=now()+delay;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
@@ -77,7 +77,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   const raw=await r.json()
   if(body.type==='subAccounts')return raw
   if(!Array.isArray(raw)||raw.length>2000)throw Error('invalid_fills')
-  debit.weight=20+Math.ceil(raw.length/20)
+  spent=spent.filter(x=>x!==debit);debit.at=now();debit.weight=20+Math.ceil(raw.length/20);spent.push(debit)
   return raw
  }
  const cap=()=>archive?archiveLimit:FILL_WINDOW
@@ -127,7 +127,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
       a.archiveLoaded=true;if(gen!==epoch)return
      }
      const raw=await query(q,120,signal,a.at?'history':'chart');if(gen!==epoch)return
-     for(const x of raw){const f=normalizeWalletFill(a,x);if(f&&f.time<=t+5000)a.fills.set(f.key,f)}
+     for(const x of raw){const f=normalizeWalletFill(a,x);if(f&&f.time<=(q.type==='userFills'?now():t)+5000)a.fills.set(f.key,f)}
      if(!q.startTime&&raw.length>=2000){a.partial=true;a.complete=false;a.backfillEnd=Math.min(...raw.map(x=>Number(x.time)).filter(Number.isFinite))}
      else if(!q.startTime&&raw.length<2000){a.partial=false;a.complete=true;a.backfillEnd=undefined}
      trim(a);a.at=t;a.error=false;a.retry=0;publish();if(archive)void persist(a)

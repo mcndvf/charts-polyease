@@ -247,3 +247,17 @@ test('admission waits for multiple in-flight refunds within one bounded wait, wi
  while(releases.length<3)await new Promise(r=>setTimeout(r,1))
  releases[2](Response.json([]));assert.equal((await third).status,200);assert.equal(calls,3)
 })
+
+test('wallet history waits for a real shared slot, then sends exactly once',async()=>{
+ let calls=0,tries=0;const budget={reserve:async()=>++tries===1?{source:'local',until:Date.now()+20,used:960,remaining:0}:{id:'1'},settle:async()=>{}}
+ const r=createInfoRotator({budget,fetcher:async()=>{calls++;return Response.json([])}})
+ const pending=r.request(DIRECT_INFO,{...opts,body:JSON.stringify({type:'userFills'})},{priority:'chart',waitForBudget:true})
+ await new Promise(r=>setTimeout(r,5));assert.equal(calls,0);assert.equal((await pending).status,200);assert.equal(calls,1);assert.equal(tries,2)
+})
+test('queued wallet history is cancelled on session change, and upstream cooldown is not queued',async()=>{
+ let calls=0,source='local';const budget={reserve:async()=>({source,until:Date.now()+60000,used:900,remaining:0})}
+ const r=createInfoRotator({budget,fetcher:async()=>{calls++;return Response.json([])}}),controller=new AbortController()
+ const q={...opts,body:JSON.stringify({type:'userFunding'}),signal:controller.signal}
+ const pending=r.request(DIRECT_INFO,q,{priority:'history',waitForBudget:true});await new Promise(r=>setTimeout(r,5));controller.abort();await assert.rejects(pending,e=>e.name==='AbortError');assert.equal(calls,0)
+ source='upstream';assert.equal((await r.request(DIRECT_INFO,{...q,signal:undefined},{priority:'history',waitForBudget:true})).status,429);assert.equal(calls,0)
+})

@@ -566,3 +566,18 @@ test('orders honor their own longer retry deadline when another account job fail
  assert.equal(accountDisplaySnapshot([a],{...status,accountDiscoveryPending:true}).balances.total,null)
  assert.equal(accountDisplaySnapshot([a],{...status,accountCatalogError:true}).balances.total,null)
 })
+
+test('older fills extend funding coverage by fetching only the missing prefix',async()=>{
+ const t=Date.now(),day=86400000;let oldest=t-day;const reads=[]
+ const feed=createAccountFeed({pollMs:20,weightLimit:100000,discoveryMs:100000,fundingStart:()=>oldest,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json(perp)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userFunding'){reads.push(q);return Response.json([])}
+  return Response.json({})
+ }})
+ try{feed.setWallet(master);await until(()=>feed.fundingFrom()[master]!==undefined);const first=reads[0];oldest=t-3*day;await until(()=>feed.fundingFrom()[master]===oldest-3600000);assert.equal(reads.length,2);assert.equal(reads[1].startTime,oldest-3600000);assert.equal(reads[1].endTime,first.startTime);assert.equal(feed.fundingTo()[master],first.endTime)}finally{feed.close()}
+})

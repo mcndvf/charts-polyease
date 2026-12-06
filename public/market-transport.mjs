@@ -119,7 +119,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
   h.until=now()+Math.max(retryAfter,Math.min(300000,(status===429?60000:15000)*2**Math.min(4,h.failures-1)))
   if(preferred===i)preferred=(i+1)%endpoints.length
  }
- async function request(url,opts,{priority=false,module,waitForRefund=false}={}){
+ async function request(url,opts,{priority=false,module,waitForRefund=false,waitForBudget=false}={}){
   if(!INFO_ENDPOINTS.includes(url)||opts?.method!=='POST'||opts.credentials==='include'||new Headers(opts.headers).has('authorization'))return fetcher(url,opts)
   let q;try{q=JSON.parse(opts.body)}catch{return fetcher(url,opts)}
   if(typeof q?.type!=='string'||q.action||q.signature)return fetcher(url,opts)
@@ -145,6 +145,18 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
       debit=await budget.reserve(reservedWeight,priority)
      }
     }finally{clearTimeout(timer)}
+   }
+   // Historical account reads can wait for a real rolling-window slot instead
+   // of failing immediately. The caller's session signal cancels this queue;
+   // every wake repeats atomic admission and never consumes trade headroom.
+   if(waitForBudget&&priority!==true&&!debit.id&&debit.source==='local'){
+    const end=now()+60000
+    while(!debit.id&&debit.source==='local'&&now()<end){
+     const ms=Math.max(1,Math.min(end-now(),debit.until-now()))
+     let timer;try{await abortable(new Promise(resolve=>timer=setTimeout(resolve,ms)),opts.signal)}finally{clearTimeout(timer)}
+     if(opts.signal?.aborted)throw opts.signal.reason
+     debit=await budget.reserve(reservedWeight,priority)
+    }
    }
    if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget',{module,priority,weight:reservedWeight,used:debit.used,remaining:debit.remaining});return limitedResponse(debit.until,debit.source)}
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}

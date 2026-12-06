@@ -1,4 +1,4 @@
-import {DIRECT_INFO,infoFetch,marketFetch,historyRetryDelay} from './market-transport.mjs'
+import {DIRECT_INFO,infoFetch,marketFetch,historyRetryDelay,estimatedInfoWeight} from './market-transport.mjs'
 import {inBatches} from './startup-reads.mjs'
 import {walletAccounts} from './wallet-fills.mjs'
 import {perpDexOf} from './hl-exchange.mjs'
@@ -165,23 +165,23 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const requestRefresh=()=>{if(running)refreshPending=true;else schedule(0)}
  async function query(body,weight,signal,priority=false){
   if(paused||signal?.aborted)throw new DOMException("Workspace sleeping","AbortError")
-  const t=now();spent=spent.filter(x=>t-x.at<60000)
+  const t=now(),reserved=body.type==='userFunding'?estimatedInfoWeight(body):weight;spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
-  if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+weight>weightLimit){
+  if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+reserved>weightLimit){
    let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
-   for(const x of spent){total-=x.weight;if(total+weight<=weightLimit){until=x.at+60000;break}}
+   for(const x of spent){total-=x.weight;if(total+reserved<=weightLimit){until=x.at+60000;break}}
    throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t)})
   }
-  const debit={at:t,weight};spent.push(debit)
+  const debit={at:t,weight:reserved};spent.push(debit)
   const positionRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction'].includes(body.type),accountRead=body.type==='frontendOpenOrders'
-  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{priority:priority?true:positionRead?'position':accountRead?'account':body.type==='userFunding'?'history':false,module:telemetryModule,waitForRefund:!priority})
+  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:body.type==='userFunding'&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{waitForBudget:body.type==='userFunding',priority:priority?true:positionRead?'position':accountRead?'account':body.type==='userFunding'?'history':false,module:telemetryModule,waitForRefund:!priority})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
    cooldownUntil=now()+delay;throw Object.assign(Error('rate_limited'),{retryMs:delay})
   }
   if(!r.ok)throw Error('account_data_unavailable')
-  const raw=await r.json();if(Array.isArray(raw))debit.weight=weight+Math.ceil(raw.length/20)
+  const raw=await r.json();if(Array.isArray(raw)){debit.weight=weight+Math.ceil(raw.length/20);if(body.type==='userFunding'){spent=spent.filter(x=>x!==debit);debit.at=now();spent.push(debit)}}
   return raw
  }
  const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
@@ -353,10 +353,12 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(!fundingDue(a,from))return
   const requestedFrom=Math.max(0,from-3600000),coveredFrom=fundingFrom[a.address],coveredTo=fundingTo[a.address]
   let job=fundingCursor.get(a.address)
-  // If the fills feed backfills an older opening, restart from that boundary.
-  if(!job||requestedFrom<job.from){
-   const start=coveredFrom!==undefined&&coveredFrom<=requestedFrom&&coveredTo!==undefined?Math.max(coveredFrom,coveredTo-3600000):requestedFrom
-   job={from:requestedFrom,start,end:now()};fundingCursor.set(a.address,job)
+  // Finish the current contiguous range before extending it. An older fill
+  // only requires the missing prefix, not a second read of the covered range.
+  if(!job){
+   const older=coveredFrom!==undefined&&requestedFrom<coveredFrom
+   const start=coveredFrom!==undefined&&!older&&coveredTo!==undefined?Math.max(coveredFrom,coveredTo-3600000):requestedFrom
+   job={from:requestedFrom,start,end:older?coveredFrom:now()};fundingCursor.set(a.address,job)
   }
   for(let pages=0;pages<20;pages++){
    const raw=await query({type:'userFunding',user:a.address,startTime:job.start,endTime:job.end},20,signal);if(gen!==epoch)return
@@ -365,7 +367,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    if(raw.length<500){
     fundingFrom[a.address]=Math.min(coveredFrom??job.from,job.from)
     fundingTo[a.address]=Math.max(coveredTo??job.end,job.end)
-    fundingCursor.delete(a.address);if(fundingAt===completion)fundingAt.set(a.address,now());return
+    fundingCursor.delete(a.address);if(fundingAt===completion&&job.end>=now()-fundingMs)fundingAt.set(a.address,now());return
    }
    const last=rows.at(-1)?.time
    if(!Number.isSafeInteger(last)||last<=job.start)throw Error('funding_page_stalled')
