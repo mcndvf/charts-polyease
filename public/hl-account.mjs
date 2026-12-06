@@ -174,7 +174,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   }
   const debit={at:t,weight:reserved};spent.push(debit)
   const positionRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction'].includes(body.type),accountRead=body.type==='frontendOpenOrders'
-  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:body.type==='userFunding'&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{waitForBudget:body.type==='userFunding',priority:priority?true:positionRead?'position':accountRead?'account':body.type==='userFunding'?'history':false,module:telemetryModule,waitForRefund:!priority})
+  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:body.type==='userFunding'&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{waitForBudget:body.type==='userFunding'?true:!priority&&['subAccounts','userAbstraction','frontendOpenOrders'].includes(body.type)?8000:false,priority:priority?true:positionRead&&telemetryModule!=='leader-account'?'position':positionRead||accountRead?'account':body.type==='userFunding'?'history':false,module:telemetryModule,waitForRefund:!priority})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;throw Object.assign(Error('budget_wait'),{retryMs:delay})}

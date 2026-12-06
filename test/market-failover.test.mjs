@@ -261,3 +261,25 @@ test('queued wallet history is cancelled on session change, and upstream cooldow
  const pending=r.request(DIRECT_INFO,q,{priority:'history',waitForBudget:true});await new Promise(r=>setTimeout(r,5));controller.abort();await assert.rejects(pending,e=>e.name==='AbortError');assert.equal(calls,0)
  source='upstream';assert.equal((await r.request(DIRECT_INFO,{...q,signal:undefined},{priority:'history',waitForBudget:true})).status,429);assert.equal(calls,0)
 })
+
+test('dispatch gate prevents queued requests from reaching either host after an upstream 429',async()=>{
+ let calls=0,release;const r=createInfoRotator({dispatchWidth:1,dispatchGap:0,fetcher:async()=>{calls++;return new Promise(resolve=>release=resolve)}})
+ const q={...opts,body:JSON.stringify({type:'meta'})};const first=r.request(DIRECT_INFO,q)
+ while(!release)await new Promise(r=>setTimeout(r,1))
+ const queued=[r.request(DIRECT_INFO,{...q,body:JSON.stringify({type:'subAccounts'})}),r.request(DIRECT_INFO,{...q,body:JSON.stringify({type:'candleSnapshot'})})]
+ await new Promise(r=>setTimeout(r,5));assert.equal(calls,1);release(new Response('',{status:429,headers:{'Retry-After':'60'}}))
+ assert.equal((await first).status,429);for(const p of queued)assert.equal((await p).status,429);assert.equal(calls,1)
+})
+test('ordinary dispatch is bounded and cancellation releases an unsent debit; trade validation remains independent',async()=>{
+ let calls=0,active=0,peak=0;const releases=[];const r=createInfoRotator({dispatchWidth:2,dispatchGap:0,fetcher:async(_,o)=>{calls++;active++;peak=Math.max(peak,active);return new Promise(resolve=>releases.push(()=>{active--;resolve(Response.json({ok:true}))}))}})
+ const a=r.request(DIRECT_INFO,opts),b=r.request(DIRECT_INFO,opts);while(releases.length<2)await new Promise(r=>setTimeout(r,1))
+ const c=new AbortController(),queued=r.request(DIRECT_INFO,{...opts,signal:c.signal});await new Promise(r=>setTimeout(r,5));assert.equal(calls,2);c.abort();await assert.rejects(queued,e=>e.name==='AbortError')
+ const trade=r.request(DIRECT_INFO,opts,{priority:true});while(releases.length<3)await new Promise(r=>setTimeout(r,1));assert.equal(peak,3);releases.forEach(fn=>fn());await Promise.all([a,b,trade]);assert.equal(calls,3)
+})
+
+test('queued dispatch respects cooldown imposed by a different budget client',async()=>{
+ let stored=null,tail=Promise.resolve(),calls=0,release;const storage={getItem:()=>stored,setItem:(_,v)=>stored=v},locks={request:(_,fn)=>{const p=tail.then(fn);tail=p.catch(()=>{});return p}}
+ const budget=createInfoBudget({storage,locks}),other=createInfoBudget({storage,locks})
+ const r=createInfoRotator({budget,dispatchWidth:1,dispatchGap:0,fetcher:async()=>{calls++;return new Promise(resolve=>release=resolve)}})
+ const first=r.request(DIRECT_INFO,opts);while(!release)await new Promise(r=>setTimeout(r,1));const second=r.request(DIRECT_INFO,opts);await new Promise(r=>setTimeout(r,5));await other.cooldown(Date.now()+60000);release(Response.json({ok:true}));assert.equal((await first).status,200);assert.equal((await second).status,429);assert.equal(calls,1)
+})

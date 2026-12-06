@@ -36,7 +36,7 @@ async function post(path,body,fetcher){
  const deadline=key?referralRetry.get(key):null
  if(deadline&&deadline>Date.now())throw Object.assign(Error('referral_unavailable'),{status:429,retryAfter:String(Math.ceil((deadline-Date.now())/1000))})
  const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)}
- const response=await (path==='/info'?infoFetch(endpoint+path,options,fetcher,{module:'referral',waitForRefund:true}):fetcher(endpoint+path,options))
+ const response=await (path==='/info'?infoFetch(endpoint+path,options,fetcher,{module:'referral',waitForRefund:true,waitForBudget:4000}):fetcher(endpoint+path,options))
  if(!response.ok){const e=Object.assign(Error('referral_unavailable'),{status:response.status,retryAfter:response.headers?.get('Retry-After'),rateLimitSource:response.headers?.get('X-Charts-Rate-Limit')});if(key&&e.status===429){if(referralRetry.size>=128)referralRetry.clear();referralRetry.set(key,Date.now()+historyRetryDelay(e))}throw e}
  return response.json()
 }

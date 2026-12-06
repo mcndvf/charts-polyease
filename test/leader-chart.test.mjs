@@ -133,3 +133,10 @@ test('follow defaults cap leverage at 5x with a stop bounded by liquidation dist
  assert.equal(storedFollowSettings(storage).maxLeverage,3);assert.equal(storedFollowSettings(storage).stopLoss,0)
  assert.throws(()=>followSettings({stopLoss:95}))
 })
+
+test('reselecting the same leader preserves in-flight discovery and does not reload account feeds',async()=>{
+ const leader=createLeaderChartFeeds({accountFactory:makeFeed,fillFactory:makeFeed});let calls=0
+ leader.setWallet(A);const a=await leader.accounts.opts.discoverAccounts(A,async()=>++calls)
+ leader.setWallet(A.toUpperCase().replace('0X','0x'));const b=await leader.fills.opts.discoverAccounts(A,async()=>++calls)
+ assert.equal(a,b);assert.equal(calls,1)
+})

@@ -41,7 +41,7 @@ export function estimatedInfoWeight(q){
 export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroundLimit=900,tradeLimit=1100}={}){
  const key='charts.hl.info.budget.v1';let state={spent:[],until:0},serial=Promise.resolve(),seq=0
  const owner=Math.random().toString(36).slice(2)
- function access(fn){
+ function access(fn,write=true){
   const run=()=>{
    if(storage&&locks)try{
     const v=JSON.parse(storage.getItem(key)||'null')
@@ -49,7 +49,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    }catch{}
    const t=now();state.spent=state.spent.filter(x=>x&&typeof x.id==='string'&&Number.isFinite(x.weight)&&x.weight>=0&&x.at>t-60000&&x.at<=t)
    const value=fn(state,t)
-   if(storage&&locks)try{storage.setItem(key,JSON.stringify(state))}catch{}
+   if(write&&storage&&locks)try{storage.setItem(key,JSON.stringify(state))}catch{}
    return value
   }
   if(locks)return locks.request(key,run)
@@ -97,6 +97,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    }
    const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority});return {id}
   })},
+  check(id){return access((s,t)=>({until:s.until>t?s.until:0,valid:s.spent.some(x=>x.id===id)}),false)},
   settle(id,weight){return access(s=>{const x=s.spent.find(x=>x.id===id);if(x)x.weight=weight})},
   cooldown(until){return access(s=>{s.until=Math.max(s.until,until)})}
  }
@@ -111,8 +112,30 @@ export function historyRetryDelay(error,attempt=1,now=Date.now()){
  const base=status===429?(Number.isFinite(retry)?1000:60000):2000
  return Math.max(Number.isFinite(retry)?retry:0,Math.min(300000,base*2**Math.min(8,Math.max(0,attempt-1))))
 }
-export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100,budget=createInfoBudget({now,backgroundLimit,tradeLimit})}={}){
- const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set(),settling=new Set();let preferred=0
+// Browser-local dispatch gate: bound bursts across independent feed modules.
+// Trade validation is not queued behind background reads, but still obeys
+// the same shared weighted budget and upstream cooldown.
+function createReadDispatch({width,gap}){
+ let active=0,nextAt=0,timer=null;const queue=[]
+ function pump(){
+  clearTimeout(timer);timer=null
+  if(active>=width||!queue.length)return
+  const delay=nextAt-Date.now();if(delay>0){timer=setTimeout(pump,delay);return}
+  const job=queue.shift();job.signal?.removeEventListener('abort',job.abort)
+  if(job.signal?.aborted){job.reject(job.signal.reason);pump();return}
+  active++;nextAt=Date.now()+gap
+  let released=false;job.resolve(()=>{if(released)return;released=true;active--;pump()});pump()
+ }
+ return (signal,priority)=>new Promise((resolve,reject)=>{
+  if(signal?.aborted){reject(signal.reason);return}
+  const job={signal,resolve,reject,priority,abort(){const i=queue.indexOf(job);if(i>=0)queue.splice(i,1);reject(signal.reason);pump()}}
+  signal?.addEventListener('abort',job.abort,{once:true})
+  const i=priority?queue.findIndex(x=>!x.priority):-1;if(i>=0)queue.splice(i,0,job);else queue.push(job);pump()
+ })
+}
+export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Date.now,timeoutMs=5000,backgroundLimit=900,tradeLimit=1100,budget=createInfoBudget({now,backgroundLimit,tradeLimit}),dispatchWidth=0,dispatchGap=80}={}){
+ const health=endpoints.map(()=>({until:0,failures:0,status:503})),probing=new Set(),settling=new Set();let preferred=0,localCooldownUntil=0
+ const dispatch=dispatchWidth>0?createReadDispatch({width:dispatchWidth,gap:dispatchGap}):null
  const limitedResponse=(until,source='upstream')=>new Response(JSON.stringify({error:'rate_limited'}),{status:429,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((until-now())/1000))),'X-Charts-Rate-Limit':source}})
  const fail=(i,status,retryAfter=0)=>{
   const h=health[i];h.failures++;h.status=status
@@ -150,8 +173,8 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
    // of failing immediately. The caller's session signal cancels this queue;
    // every wake repeats atomic admission and never consumes trade headroom.
    if(waitForBudget&&priority!==true&&!debit.id&&debit.source==='local'){
-    const end=now()+60000
-    while(!debit.id&&debit.source==='local'&&now()<end){
+    const end=now()+(typeof waitForBudget==='number'?waitForBudget:60000)
+    while(!debit.id&&debit.source==='local'&&now()<end&&debit.until<=end){
      const ms=Math.max(1,Math.min(end-now(),debit.until-now()))
      let timer;try{await abortable(new Promise(resolve=>timer=setTimeout(resolve,ms)),opts.signal)}finally{clearTimeout(timer)}
      if(opts.signal?.aborted)throw opts.signal.reason
@@ -160,11 +183,23 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
    }
    if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget',{module,priority,weight:reservedWeight,used:debit.used,remaining:debit.remaining});return limitedResponse(debit.until,debit.source)}
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
-   const probe=health[i].failures>0;if(probe)probing.add(i)
+   let probe=false,releaseDispatch=null,sent=false
    let release,settlement;if(itemWeighted.has(q.type)||q.type==='candleSnapshot'){settlement=new Promise(r=>release=r);settling.add(settlement)}
    try{
+    if(dispatch&&priority!==true)releaseDispatch=await dispatch(opts.signal,priority==='position'||priority==='chart'||priority==='capacity')
+    // A concurrent 429 can arrive while this request is waiting to send.
+    // Recheck the shared ledger, including other tabs, before using its debit.
+    const current=dispatch&&priority!==true&&budget.check?await budget.check(debit.id):{valid:true,until:0}
+    const blockedUntil=Math.max(localCooldownUntil,current.until??0)
+    if(blockedUntil>now()){
+     await budget.settle(debit.id,0);recordHlRateLimit(q.type,'cooldown',{module,priority,weight:reservedWeight});return limitedResponse(blockedUntil)
+    }
+    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
+    if(!current.valid){await budget.settle(debit.id,0);const replacement=await budget.reserve(reservedWeight,priority);if(!replacement.id){recordHlRateLimit(q.type,replacement.source==='upstream'?'cooldown':'browser_budget',{module,priority,weight:reservedWeight,used:replacement.used,remaining:replacement.remaining});return limitedResponse(replacement.until,replacement.source)}debit=replacement}
+    if(health[i].until>now()||probing.has(i)){await budget.settle(debit.id,0);continue}
+    probe=health[i].failures>0;if(probe)probing.add(i)
     const signal=opts.signal?AbortSignal.any([opts.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)
-    const r=await fetcher(endpoints[i],{...opts,signal,redirect:'error'})
+    sent=true;const r=await fetcher(endpoints[i],{...opts,signal,redirect:'error'})
     if(r.ok){
      // A proxy returning HTML or a JSON-RPC error is not a valid HyperCore response.
      const decoded=await decodePayload(r),data=decoded.data
@@ -184,11 +219,11 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     last=r;const raw=r.headers.get('retry-after'),seconds=Number(raw),retry=raw?(Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(raw)-now())):0
     fail(i,r.status,Number.isFinite(retry)?retry:0)
     // Both hosts may share the IP quota. Do not retry a real 429 on the alternate host.
-    if(r.status===429){recordHlRateLimit(q.type,'upstream',{module,priority,weight:reservedWeight});await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
-   }catch(e){if(opts.signal?.aborted)throw opts.signal.reason;fail(i,503)}finally{if(probe)probing.delete(i);if(settlement){settling.delete(settlement);release()}}
+    if(r.status===429){localCooldownUntil=Math.max(localCooldownUntil,health[i].until);recordHlRateLimit(q.type,'upstream',{module,priority,weight:reservedWeight});await budget.cooldown(health[i].until);return limitedResponse(health[i].until)}
+   }catch(e){if(opts.signal?.aborted){if(!sent)await budget.settle(debit.id,0);throw opts.signal.reason}fail(i,503)}finally{releaseDispatch?.();if(probe)probing.delete(i);if(settlement){settling.delete(settlement);release()}}
   }
   const limited=health.filter(h=>h.until>now()&&h.status===429)
-  if(limited.length){recordHlRateLimit(q.type,'cooldown',{module,priority,weight:estimatedInfoWeight(q)});return limitedResponse(Math.min(...limited.map(h=>h.until)))}
+  if(localCooldownUntil>now()||limited.length){recordHlRateLimit(q.type,'cooldown',{module,priority,weight:estimatedInfoWeight(q)});return limitedResponse(Math.max(localCooldownUntil,...limited.map(h=>h.until)))}
   if(last)return last
   return new Response(JSON.stringify({error:'market_endpoint_unavailable'}),{status:503,headers:{'Content-Type':'application/json'}})
  }
@@ -205,7 +240,7 @@ export function infoFetch(url,options,fetcher=fetch,config){
  // cooldown and in-flight settlements even when Web Locks are unavailable.
  const browser=typeof window!=='undefined'?browserTransportState():null
  let rotator=browser?browser.rotator:infoRotator
- if(!rotator){let storage,locks;try{if(browser){storage=window.localStorage;locks=navigator.locks}}catch{}rotator=createInfoRotator({fetcher,budget:createInfoBudget({storage,locks})});if(browser)browser.rotator=rotator;else infoRotator=rotator}
+ if(!rotator){let storage,locks;try{if(browser){storage=window.localStorage;locks=navigator.locks}}catch{}rotator=createInfoRotator({fetcher,budget:createInfoBudget({storage,locks}),dispatchWidth:browser?3:0});if(browser)browser.rotator=rotator;else infoRotator=rotator}
  return rotator.request(url,options,config)
 }
 const direct=Object.freeze({mode:'direct',info:DIRECT_INFO,ws:DIRECT_WS})

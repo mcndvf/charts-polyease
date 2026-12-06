@@ -8,7 +8,8 @@ export function createLeaderChartFeeds({onChange=()=>{},accountFactory=createAcc
  const discoverAccounts=(owner,read)=>discovery.read(owner,read)
  const accounts=accountFactory({discoverAccounts,telemetryModule:'leader-account',enableEquity:()=>true,onChange})
  const fills=fillFactory({discoverAccounts,startDelay:1000,telemetryModule:'leader-fills',onChange,deferHistory:()=>{const s=accounts.status();return s.discoveryPending||s.positionReady<s.accounts}})
- return {accounts,fills,setWallet(address){discovery.reset();accounts.setWallet(address);fills.setWallet(address)},pause(){accounts.pause();fills.pause()},resume(){discovery.reset();accounts.resume();fills.resume()}}
+ let current=null
+ return {accounts,fills,setWallet(address){const next=typeof address==='string'?address.toLowerCase():null;if(next===current)return;current=next;discovery.reset();accounts.setWallet(next);fills.setWallet(next)},pause(){accounts.pause();fills.pause()},resume(){discovery.reset();accounts.resume();fills.resume()}}
 }
 export function completePositions(status){
  return !!status.accounts&&!status.discoveryPending&&!status.catalogError&&!status.positionErrors&&status.positionReady===status.accounts
