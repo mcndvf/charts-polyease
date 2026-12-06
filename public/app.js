@@ -957,6 +957,7 @@ function paintLeaderChart(m){
  w.hidden=!positionResearch;w.textContent=leaderChartLabel('关注新开仓','Watch openings')
  w.onclick=async()=>{w.disabled=true;try{recordGrowth('follow_watch_strip',personalConnection?.identity);const r=await watchLeaderWallet(positionResearch.address);notice(r.telegramLinked?leaderChartLabel('已关注，新开仓时通过站内通知及 Telegram 提醒。','Watching; new openings appear in-app and on Telegram.'):leaderChartLabel('已关注。新开仓将显示在站内钱包提醒中。','Watching. New openings will appear in wallet alerts.'))}catch(e){if(e.code!=='sign_in_required')notice(leaderChartLabel('关注失败，请稍后重试。','Could not watch this wallet.'),true)}finally{w.disabled=false}}
  if(relation==='same'&&leader.ratio!==null&&mine.ratio!==null){const d=mine.ratio-leader.ratio;setText(strip.children[2],leaderChartLabel('同向','Same side')+' · '+(Math.abs(d)<.01?leaderChartLabel('比例接近','Ratio close'):d<0?leaderChartLabel('比例不足','Below ratio'):leaderChartLabel('比例较高','Above ratio')))}
+ strip.children[0].dataset.compactPosition=leaderChartLabel('领头','Leader')+' · '+(['long','short'].includes(leader.state)?uiText(leader.state==='long'?'多':'空')+(leader.positions.length===1?' '+positionAmount.format(leader.positions[0].entryPx):''):leaderPositionText(leader))
  strip.children[0].title=leader.equityAt?leaderChartLabel('权益快照','Equity snapshot')+' '+new Date(leader.equityAt).toLocaleString():''
  strip.children[1].title=!walletAmountsHidden&&mine.equityAt?leaderChartLabel('权益快照','Equity snapshot')+' '+new Date(mine.equityAt).toLocaleString():''
  if(!strip.isConnected)m.comparisonLegend.before(strip)
@@ -1767,7 +1768,9 @@ function describe(i) {
   const receivedAt=Math.max(feed?.liveAt??0,feed?.snapshotAt??0)
   const receipt=Number.isFinite(receivedAt)&&receivedAt>0?' · '+uiText('接收时间')+' '+utc(receivedAt).slice(0,16).replace('T',' ')+' UTC':''
   const contractNote=!isFinancial(pane.coin)&&!['spot','binance-spot'].includes(marketSource(pane.coin))&&['stock','etf'].includes(marketEntry(pane.coin).category)?' · '+pineText('非股票所有权','非股票所有權','Not share ownership'):''
+  const compactIdentity=marketVenue(pane.coin)+' · '+status+contractNote
   const marketIdentity=marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+marketVenue(pane.coin)+' · '+status+receipt+contractNote
+  mounted.identity.dataset.compactIdentity=compactIdentity
   setText(mounted.identity,marketIdentity);mounted.identity.title=fullTitle+' · '+marketIdentity
   mounted.identity.hidden=false
   // Narrow panes hide their header status. Never leave an uninitialized chart
@@ -5331,6 +5334,36 @@ function updateTrackingSummary(){
   showDialog(b.textContent,wrap,()=>{const selected=choices.filter(x=>x[1].checked).map(x=>x[0]);if(state.layout+selected.length>16){notice(leaderChartLabel('最多 16 个窗口','Maximum 16 charts'),true);return}state.panes=state.panes.slice(0,state.layout);for(const c of selected){known.add(c);state.panes.push({...defaultPane(),coin:c,period:'1h',syncGroup:'none'})}state.layout=state.panes.length;state.layoutGeometry=defaultGeometry(state.layout);render();updateTrackingSummary()})
  };el.append(b)}
 }
+function openCompactTrackingTools(bar,trigger){
+ const m=charts[active];if(!m)return
+ const d=document.createElement('dialog');d.className='compact-tracking-tools';d.setAttribute('aria-label',leaderChartLabel('跟踪设置','Tracking settings'))
+ const heading=document.createElement('h3');heading.textContent=leaderChartLabel('跟踪设置','Tracking settings')
+ const head=document.createElement('div');head.className='modal-head';head.append(heading,modalCloseButton(d,uiText('关闭弹窗')))
+ const content=document.createElement('div');content.className='compact-tracking-content';d.append(head,content)
+ const section=(title)=>{const box=document.createElement('section'),h=document.createElement('h4');h.textContent=title;box.append(h);content.append(box);return box}
+ const moved=[]
+ const move=(node,target)=>{if(!node?.isConnected)return;const a=document.createComment('tracking tool location');node.before(a);moved.push([node,a]);target.append(node)}
+ const restore=()=>{for(const [node,a] of moved){if(a.isConnected){if(node.isConnected)a.after(node);a.remove()}}}
+ const close=()=>{if(d.open)d.close();restore();d.remove()}
+ d.addEventListener('close',()=>{restore();d.remove();if(trigger.isConnected)trigger.focus()},{once:true})
+ const identity=section(uiText('市场数据'));const info=document.createElement('p');info.textContent=m.identity.textContent;identity.append(info)
+ const stats=document.createElement('p');stats.textContent=[...m.marketStats.querySelectorAll('[data-stat]')].map(el=>el.textContent).join(' · ');identity.append(stats)
+ const positions=section(leaderChartLabel('仓位与成交','Positions and fills'))
+ for(const span of m.leaderStrip?.querySelectorAll(':scope > span:not([hidden])')??[]){const p=document.createElement('p');p.textContent=span.textContent;positions.append(p)}
+ if(m.researchFillHint){const p=document.createElement('p');p.textContent=m.researchFillHint.textContent;positions.append(p)}
+ const proxy=(target,node,label)=>{if(!node)return;const b=document.createElement('button');b.type='button';b.textContent=label??node.textContent;b.disabled=node.disabled;b.onclick=()=>{close();node.click()};target.append(b)}
+ if(m.researchFillHint?.onclick)proxy(positions,m.researchFillHint,leaderChartLabel('跳到领头最近成交','Jump to latest leader fill'))
+ if(m.leaderFillsAccess?.isConnected)proxy(positions,m.leaderFillsAccess)
+ const manual=m.el.querySelector('.leader-manual-trade');const manualWasOpen=manual?.open;if(manual){move(manual,positions);manual.open=false;d.addEventListener('close',()=>{manual.open=manualWasOpen},{once:true})}
+ const tracking=section(leaderChartLabel('跟踪布局','Tracking layouts'));move($('leader-workspace-tabs'),tracking)
+ const controls=bar.querySelector('.leader-tracking-controls');move(controls,tracking)
+ const overview=bar.querySelector('.leader-overview-summary');move(overview,tracking)
+ // These are the existing actions, not alternate trading or layout paths.
+ const tools=section(uiText('图表工具'))
+ for(const [id,label] of [['symbol-search',uiText('搜索市场')],['compare-market',uiText('比较市场')],['mobile-draw',uiText('绘图')],['mobile-indicators',uiText('添加指标')],['mobile-asset-research',uiText('标的详情')],['mobile-layout-entry',uiText('布局')],['mobile-chart-more',uiText('更多')]])proxy(tools,$(id),label)
+ d.addEventListener('click',e=>{if(e.target.closest('button')&&(controls?.contains(e.target)||overview?.contains(e.target)||$('leader-workspace-tabs')?.contains(e.target)))close()},{capture:true})
+ bar.append(d);installModalPolicy(d);d.showModal()
+}
 function mountDeepLinkBar(link){
  deepLinkState=link;$('deeplink-bar')?.remove()
  const bar=document.createElement('div');bar.id='deeplink-bar';bar.className='deeplink-bar';bar.setAttribute('role','group');bar.setAttribute('aria-label',uiText('提醒定位'))
@@ -5366,7 +5399,7 @@ function mountDeepLinkBar(link){
   bar.append(prepare)
  }
  bar.append(label,...(link.t?[mk('trigger',uiText(bar.dataset.research==='true'?'成交时间':'触发时刻'))]:[]),mk('live',uiText('当前行情')),pos,close)
- if(positionResearch){bar.dataset.tracking='true';const fold=document.createElement('details'),summary=document.createElement('summary'),controls=document.createElement('div');fold.className='leader-tracking-options';controls.className='leader-tracking-controls';summary.textContent=leaderChartLabel('跟踪设置','Tracking settings');fold.open=!mobileWorkspace();for(const item of [...bar.children])if(item.tagName==='LABEL'||item.tagName==='BUTTON'&&item!==close||item===pos)controls.append(item);fold.append(summary,controls);bar.insertBefore(fold,close);$('view-chart').prepend(bar)}else document.body.append(bar);deepLinkBarUpdate()
+ if(positionResearch){bar.dataset.tracking='true';const fold=document.createElement('details'),summary=document.createElement('summary'),controls=document.createElement('div');fold.className='leader-tracking-options';controls.className='leader-tracking-controls';summary.textContent=leaderChartLabel('跟踪设置','Tracking settings');fold.open=!mobileWorkspace();for(const item of [...bar.children])if(item.tagName==='LABEL'||item.tagName==='BUTTON'&&item!==close||item===pos)controls.append(item);fold.append(summary,controls);bar.insertBefore(fold,close);const compact=document.createElement('button');compact.type='button';compact.className='compact-tracking-trigger';compact.textContent=leaderChartLabel('跟踪设置','Tracking settings');compact.onclick=()=>openCompactTrackingTools(bar,compact);bar.insertBefore(compact,close);$('view-chart').prepend(bar)}else document.body.append(bar);deepLinkBarUpdate()
 }
 async function applyDeepLink(link){
  if(!link)return
