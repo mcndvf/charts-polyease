@@ -8,7 +8,12 @@ const map=read('sitemap.xml')
 const INDEXED=JSON.parse(readFileSync(new URL('../tools/reference/seo-index-locales.json',import.meta.url),'utf8')).indexed
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
- assert.equal(urls.length,11+5*INDEXED.length+8+26+(1+JSON.parse(read("wallet-research/snapshot.json")).wallets.length)*(INDEXED.length+1));assert.equal(new Set(urls).size,urls.length)
+ const study=JSON.parse(read('wallet-research/study.json')).wallets
+ const eligible=JSON.parse(read('wallet-research/snapshot.json')).wallets.filter(w=>study[w.address]?.complete===true && study[w.address]?.metrics?.closed>0)
+ assert.equal(urls.length,11+5*INDEXED.length+8+26+INDEXED.length+1+eligible.length*INDEXED.length);
+ for(const w of eligible)for(const l of INDEXED)assert.ok(urls.includes(origin+'/'+l+'/wallet-research/'+w.address+'/'));
+ assert.ok(!urls.some(u=>/^https:\/\/chats\.polyease\.app\/wallet-research\/0x/.test(u)));
+ assert.equal(new Set(urls).size,urls.length)
  for(const u of urls){
   assert.ok(u.startsWith(origin+'/'))
   const html=read(u.slice(origin.length+1)+'index.html')

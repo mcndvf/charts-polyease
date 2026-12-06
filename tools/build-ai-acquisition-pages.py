@@ -99,6 +99,8 @@ def render(slug,v):
   body+='<p><a href="/en/help/#q7">Migration guide</a> · <a href="/migrate/example.json" download>Example import file</a></p>'
  if slug in ('tradingview-alternative/','hyperliquid-charts/','pine-script/','tradingview-migration/'):
   body+='<section><h2>Access, costs and limitations</h2><p>See the <a href="/features/#product-facts">reviewed product facts</a> for chart limits, supported indicator and alert quotas, wallet eligibility, trading fees and data rights. Choose a workflow that matches your markets rather than assuming full TradingView parity.</p></section>'
+ if slug in ('tradingview-alternative/','compare/tradingview/','hyperliquid-charts/','pine-script/','features/'):
+  body+='<section><h2>Research real wallet trades</h2><p>Use the <a href="/en/wallet-research/">public Hyperliquid wallet research</a> to compare reported returns, closed position cycles and trade markers. Open the interactive research workspace to inspect the underlying trades; incomplete samples are identified and historical performance is not a forecast.</p></section>'
  if slug in links:
   body+='<section><h2>Continue with a specific workflow</h2><ul>'+''.join('<li><a href="'+esc(u)+'">'+esc(t)+'</a></li>' for u,t in links[slug])+'</ul></section>'
  related=''.join('<li><a href="/'+esc(k)+'">'+esc(w[0])+'</a></li>' for k,w in pages.items() if k!=slug)

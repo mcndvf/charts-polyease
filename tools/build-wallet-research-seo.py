@@ -80,10 +80,16 @@ def research_html(l,a,w,study,windows):
     return out
 def dataset_ld(l,a,w,stamp):
     return '<script type="application/ld+json">'+json.dumps({'@context':'https://schema.org','@type':'Dataset','name':f'Hyperliquid wallet {a} trading performance','description':'Public Hyperliquid leaderboard, fills and portfolio data summarized by PolyEase Charts for research.','url':uri(l,a+'/'),'inLanguage':l,'dateModified':stamp,'creator':{'@type':'Organization','name':'PolyEase Charts','alternateName':'CHATS','url':ORIGIN+'/'},'isBasedOn':'https://api.hyperliquid.xyz/info','license':ORIGIN+'/data/','variableMeasured':['PnL','ROI','equity','win rate','max drawdown','delayed copy return']},ensure_ascii=False).replace('<','\\u003c')+'</script>'
+def eligible_detail(wallet, study):
+    # Publish a discovery URL only when the static research contains completed cycles.
+    # All interactive and localized detail pages remain available regardless of coverage.
+    row=(study.get('wallets') or {}).get(wallet['address']) or {}
+    return row.get('complete') is True and (row.get('metrics') or {}).get('closed',0)>0
+
 def main():
     study=json.loads((W/'study.json').read_text()) if (W/'study.json').exists() else {};windows=json.loads((W/'delay-windows.json').read_text()) if (W/'delay-windows.json').exists() else {}
     board=json.loads((W/'snapshot.json').read_text());profiles=json.loads((W/'profiles.json').read_text())['wallets'];wallets=board['wallets'];stamp=board['captured_at']
-    suffixes=['']+[w['address']+'/' for w in wallets]
+    suffixes=['']+[w['address']+'/' for w in wallets if eligible_detail(w,study)]
     for l,(title,desc,action,detail,source) in COPY.items():
         dest=P/l/'wallet-research';dest.mkdir(parents=True,exist_ok=True)
         hub=P/l/'index.html'
@@ -105,10 +111,11 @@ def main():
     for el in list(root):
         if '/wallet-research/' in (el.findtext(f'{{{ns}}}loc') or ''):root.remove(el)
     for suffix in suffixes:
-        e=ET.SubElement(root,f'{{{ns}}}url');ET.SubElement(e,f'{{{ns}}}loc').text=ORIGIN+'/wallet-research/'+suffix
+        if not suffix:
+            e=ET.SubElement(root,f'{{{ns}}}url');ET.SubElement(e,f'{{{ns}}}loc').text=ORIGIN+'/wallet-research/'
         for l in INDEXED:
             e=ET.SubElement(root,f'{{{ns}}}url');ET.SubElement(e,f'{{{ns}}}loc').text=uri(l,suffix)
             for alt in [*INDEXED,'x-default']:ET.SubElement(e,f'{{{x}}}link',{'rel':'alternate','hreflang':alt,'href':uri('en' if alt=='x-default' else alt,suffix)})
     tree.write(path,encoding='utf-8',xml_declaration=True)
-    print('Wallet SEO pages',len(suffixes)*(len(COPY)+1))
+    print('Wallet localized pages generated', (len(wallets)+1)*len(COPY), 'wallet sitemap URLs', 1+len(suffixes)*len(INDEXED))
 if __name__=='__main__':main()

@@ -21,7 +21,7 @@ export function readSearchSnapshot(days,path=process.env.CHARTS_GSC_SNAPSHOT_PAT
   if(![...w.date,...w.page,...w.query].every(valid)||!w.page.every(r=>r.keys[0].startsWith(data.filter)))throw Error('invalid_row');
   const impressions=w.date.reduce((a,r)=>a+r.impressions,0),clicks=w.date.reduce((a,r)=>a+r.clicks,0),position=impressions?w.date.reduce((a,r)=>a+r.position*r.impressions,0)/impressions:null;
   const age=Math.max(0,Math.floor((now-Date.parse(data.retrievedAt))/DAY));
-  return {status:age>3?'STALE_SNAPSHOT':'SNAPSHOT',retrievedAt:data.retrievedAt,start:w.start,end:w.end,clicks,impressions,ctrPct:pct(clicks,impressions),position:position==null?null:Math.round(position*100)/100,mayBeIncomplete:true,days:w.date.map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),pages:w.page.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queries:w.query.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queryHasMore:!!w.queryHasMore,pageHasMore:!!w.pageHasMore};
+  return {status:age>3?'STALE_SNAPSHOT':'SNAPSHOT',retrievedAt:data.retrievedAt,start:w.start,end:w.end,clicks,impressions,ctrPct:pct(clicks,impressions),position:position==null?null:Math.round(position*100)/100,mayBeIncomplete:true,daily:(data.windows['7']?.date??[]).filter(valid).slice().sort((a,b)=>a.keys[0].localeCompare(b.keys[0])).slice(-4).map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),days:w.date.map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),pages:w.page.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queries:w.query.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queryHasMore:!!w.queryHasMore,pageHasMore:!!w.pageHasMore};
  }catch{return {status:'UNAVAILABLE',clicks:null,impressions:null,ctrPct:null,position:null,days:[],pages:[],queries:[]}}
 }
 export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=null,fillStatus='UNAVAILABLE'}){
@@ -74,11 +74,22 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
  })():null;
  followFunnel.verifiedRetention=verifiedFollowRetention;
  const firstAt=raw.length?raw.reduce((a,r)=>Math.min(a,r.first_at),Infinity):null;
+ // Independent completed UTC calendar days, preserving first-touch and test exclusions.
+ const dayEnd=Math.floor(now/DAY)*DAY;
+ const dailyTraffic=[dayEnd-2*DAY,dayEnd-DAY].map(start=>{
+  const end=start+DAY,covered=ready&&firstAt!=null&&firstAt<=start;
+  const counts=Object.fromEntries(sources.map(source=>[source,{visitors:0,firstVisitors:0,registrations:0}]));
+  const dailyVisits=ready?db.prepare('SELECT DISTINCT visitor FROM growth_acquisition_visits WHERE first_at>=? AND first_at<?').all(start,end):[];
+  for(const {visitor} of dailyVisits)if(first.has(visitor)){const k=browserGroup(visitor,'source');(counts[k]??= {visitors:0,firstVisitors:0,registrations:0}).visitors++;}
+  for(const r of first.values())if(r.first_at>=start&&r.first_at<end)(counts[r.source]??={visitors:0,firstVisitors:0,registrations:0}).firstVisitors++;
+  for(const a of eligible.values())if(a.created_at>=start&&a.created_at<end)(counts[accountGroup(a.id,'source')]??={visitors:0,firstVisitors:0,registrations:0}).registrations++;
+  return {date:new Date(start).toISOString().slice(0,10),covered,sources:covered?counts:null};
+ });
  const unknown=[...eligible.values()].filter(a=>inWindow(a.created_at)&&!attrs.has(a.id));
  const unknownBeforeFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at<firstAt).length;
  const unknownSinceFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at>=firstAt).length;
 
- return {telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,builderLeakage,followFunnel};
+ return {dailyTraffic,telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,builderLeakage,followFunnel};
 }
 export async function collectAcquisition(db,pg,classification,days,now=new Date(),fetchTrades=builderTradeWindow){
  if(!validWindow(days))throw Error('INVALID_WINDOW');

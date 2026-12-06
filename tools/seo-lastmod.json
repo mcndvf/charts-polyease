@@ -8,8 +8,8 @@
     "sha256": "1a7071205983ad33f06a852a9d05010684a57d078a4fa151b8fb84007070a76b"
   },
   "/compare/tradingview/": {
-    "date": "2026-12-02",
-    "sha256": "8ab920a0ab72020e84fb69cfefd83c5c4d99cee4b9daa6dc2edbe49d5dface87"
+    "date": "2026-12-06",
+    "sha256": "bce9b883546f205529600d0cdbba689f726f14061091962b29d576e9ea52c572"
   },
   "/data/": {
     "date": "2026-12-02",
@@ -88,16 +88,16 @@
     "sha256": "441497f44941618c18ca495efda4ec8836be09614eee89947ec41ecfe008eaff"
   },
   "/features/": {
-    "date": "2026-12-02",
-    "sha256": "35f68acf955901a84f2608c0d9490bf295cbfe4ea53956e5c2884f0391c598dc"
+    "date": "2026-12-06",
+    "sha256": "fed5870690338aa74dbb2d8f6b6d54815694bb8d8c8d58bed59857d091434552"
   },
   "/fundamentals/": {
     "date": "2026-12-02",
     "sha256": "ff8941ddaea16ae3e84c8fa90e84379adcd7a19fac21d93afb1074e7606bb176"
   },
   "/hyperliquid-charts/": {
-    "date": "2026-12-02",
-    "sha256": "36836508ccb99f6749bd9da7fe1ff3bf030a39b8d122ca27a1858e2ea047ffb3"
+    "date": "2026-12-06",
+    "sha256": "b4c77a43571f1ab79bf0c402e9bb21064b4079a51fc7c20fe638d0f8ca9210fb"
   },
   "/macro/": {
     "date": "2026-12-02",
@@ -116,8 +116,8 @@
     "sha256": "390f15c859bb505a329b13ed4fd87f5e31938dad194443b6398ec46b46a8824b"
   },
   "/pine-script/": {
-    "date": "2026-12-02",
-    "sha256": "2a0754edfde1434f79ba26b461851a22c4af71bcbc2978bacf93de8c4e7680eb"
+    "date": "2026-12-06",
+    "sha256": "cad23f710647fa6353096b7b066ba848822eae64308e78ee8f67f295c41b337b"
   },
   "/pine/": {
     "date": "2026-12-02",
@@ -136,8 +136,8 @@
     "sha256": "62bcd82102abeb5e0d1546a2c7c0c5a16e3c13c10dcad7b31c46e709a4064051"
   },
   "/tradingview-alternative/": {
-    "date": "2026-12-02",
-    "sha256": "8d695da57b2bb64a85b7e626ee925ea4ac0f864aeff03a1952e2df04969f5ea9"
+    "date": "2026-12-06",
+    "sha256": "e1636b0155b1995ae3688e1d22eded6d121404be6f697fd8736fdfd6f2bce05d"
   },
   "/tradingview-migration/": {
     "date": "2026-12-02",

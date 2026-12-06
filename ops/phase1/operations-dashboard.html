@@ -14,7 +14,7 @@
 <div class="layout">
 <header class="header">
   <div><div class="eyebrow">POLYEASE / OPERATIONS V1</div><h1>营运管理中心</h1><p class="muted">正式站业务数据 · 私有 SSH 访问 · 只读</p></div>
-  <div class="topstatus"><span class="pill" id="connection">正在读取</span><span class="muted small" id="timestamp"></span></div>
+  <div class="topstatus"><span class="pill" id="connection">正在读取</span><span class="muted small" id="timestamp"></span> <span class="muted small">可见页面每5分钟自动刷新</span></div>
 </header>
 <main>
 <div class="toolbar" role="group" aria-label="统计时间">
@@ -42,6 +42,7 @@
   <div class="sectiontop"><h2 id="seo-growth">PolyEase · SEO 与 AI Agent 访问证据</h2></div>
   <p class="footnote">Google 按太平洋日历日（可能补录）；源站统计为请求，非人数；机器人身份和同源浏览器标识只是声明，未知请求不视为 Agent。Cloudflare 边缘与 GA4 未导入时显示未接入。</p>
   <div class="table-wrap"><table><thead><tr><th>来源/指标</th><th>当前窗口</th><th>上一等长窗口</th><th>数据状态</th></tr></thead><tbody id="seo-growth-rows"></tbody></table></div>
+  <h3>最近两个完整日 · SEO 与 Agent</h3><div class="table-wrap"><table><thead><tr><th>来源 / 时间口径</th><th>日期</th><th>指标</th><th>数量</th><th>数据状态</th></tr></thead><tbody id="seo-daily-rows"></tbody></table></div><p class="footnote">Google 日期为太平洋时间，最近可用日可能补录；其余为 UTC 完整自然日。源站与 MCP 为观察请求，不代表唯一 Agent 或真实外部身份；MCP 工具结果不等于 HTTP 200。</p>
 </section>
 <section class="panel" aria-labelledby="ai-growth">
   <div class="sectiontop"><h2 id="ai-growth">PolyEase · AI 搜索来源与交易归因</h2><span id="ai-growth-window" class="muted small">正在读取</span></div>
@@ -96,6 +97,7 @@
   <div class="metric"><span>新增首次访问浏览器 / 已归因新增注册 / 来源未知新增注册</span><strong><span data-acq="newFirstVisitors">—</span> / <span data-acq="attributedRegistrations">—</span> / <span data-acq="unknownRegistrations">—</span></strong></div><div class="metric"><span>来源未知：首次观测前 / 首次观测后</span><strong><span data-acq="unknownBeforeFirstObserved">—</span> / <span data-acq="unknownSinceFirstObserved">—</span></strong></div>
   <h3>首次来源及转化</h3>
   <div class="table-wrap"><table><thead><tr><th>来源</th><th>访问浏览器</th><th>首次访问</th><th>钱包连接浏览器</th><th>新增注册账户</th><th>新增注册中签名钱包</th><th>首访注册率</th><th>首次导流</th><th>PolyEase 登录归因</th><th>官方确认成交账户 / 笔数</th><th>成交额 USDC</th><th>应计 Builder 费 USD</th></tr></thead><tbody id="acquisition-sources"></tbody></table></div>
+  <h3>最近两个完整日 · 来源与 SEO</h3><div class="table-wrap"><table><thead><tr><th>日期 / 时区</th><th>来源</th><th>访问浏览器 / 搜索曝光</th><th>首次访问 / 搜索点击</th><th>新增注册</th></tr></thead><tbody id="acquisition-daily"></tbody></table></div><p class="footnote">浏览器为 UTC 自然日去重、已知测试排除，来源为首次触达；Google 官方搜索为太平洋时间最新可用日期，可能补录。缺失覆盖显示暂无数据。</p>
   <h3>首次入口页面及转化</h3>
   <div class="table-wrap"><table><thead><tr><th>入口页面</th><th>访问浏览器</th><th>首次访问</th><th>钱包连接浏览器</th><th>新增注册账户</th><th>新增注册中签名钱包</th><th>首访注册率</th><th>首次导流</th><th>PolyEase 登录归因</th><th>官方确认成交账户 / 笔数</th><th>成交额 USDC</th><th>应计 Builder 费 USD</th></tr></thead><tbody id="acquisition-landings"></tbody></table></div>
   <h3>固定问题入口及转化</h3>

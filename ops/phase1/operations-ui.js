@@ -27,6 +27,15 @@
     for(const [name,key] of [["源站总请求","requests"],["功能页爬虫 HTTP 200","feature_bot_200"],["搜索爬虫声明 HTTP 200","search_bot_claimed_200"],["训练爬虫声明 HTTP 200","training_bot_claimed_200"],["用户触发 Agent 声明 HTTP 200","agent_user_claimed_200"],["llms.txt HTTP 200","llms_200"],["公开接口 GET HTTP 200（总量）","public_api_200"]])row(name,o.current?.[key],o.previousSpanCoversStart?o.previous?.[key]:null,state(o));
     row("爬虫访问不同功能页",o.featureUrls,null,state(o));
     for(const [name,key] of [["接口同源浏览器特征","website_hint_200"],["接口 Agent 用户标识（未验证）","agent_user_claimed_200"],["接口未知客户端","unknown_api_200"],["接口自报测试","internal_test_claimed_200"]])row(name,a.current?.[key],a.previousSpanCoversStart?a.previous?.[key]:null,state(a));
+    const daily=document.getElementById('seo-daily-rows');
+    if(daily){daily.replaceChildren();const add=(...values)=>{const tr=document.createElement('tr');for(const v of values){const td=document.createElement('td');td.textContent=String(v??'未接入');tr.append(td)}daily.append(tr)};
+      for(const x of (g.daily??[]).slice(-2))for(const [name,key] of [['搜索曝光','impressions'],['搜索点击','clicks']])add('PolyEase Google · PT',x.date,name,x[key],'最新可用日，可能补录');
+      for(const x of o.daily??[])for(const [name,key] of [['功能页爬虫 HTTP 200','feature_bot_200'],['搜索爬虫 HTTP 200','search_bot_claimed_200'],['用户 Agent 声明 HTTP 200','agent_user_claimed_200'],['公开 API HTTP 200','public_api_200']])add('PolyEase 源站 · UTC',x.date,name,x.covered?x.counts[key]:null,x.covered?'日志覆盖端点，未证明连续':'覆盖不足');
+      for(const x of data.growth?.dailyTraffic??[]){const names=['ai_chatgpt','ai_perplexity','ai_gemini','ai_claude','ai_copilot','ai_grok','ai_deepseek','ai_poe'];for(const name of names)add('PolyEase AI 引荐 · UTC',x.date,name,x.covered?Number(x.rows.find(r=>r.channel===name)?.count??0):null,x.covered?'浏览器日，可能包含匿名测试':'覆盖不足');}
+      const m=d.chartsMcp??{};
+      for(const x of m.days??[]){const seen=x.observedRequests>0,status=seen?(m.status==='STALE_SNAPSHOT'?'日志观察 · 已过期':'日志观察，不含全部入口拒绝'):'暂无日志证据';const metrics=[['初始化 HTTP 200',x.requests?.['initialize:200']??0],['工具列表 HTTP 200',x.requests?.['tools/list:200']??0],['工具执行成功',x.tools?.ok??0],['工具执行失败',x.tools?.error??0]];for(const [method,n] of Object.entries(x.http400??{}))metrics.push(['HTTP 400 · '+method,n]);for(const [code,n] of Object.entries(x.toolErrors??{}))metrics.push(['工具错误 · '+code,n]);for(const [k,v] of metrics)add('CHATS MCP · UTC',x.date,k,seen?v:null,status);}
+      if(!daily.children.length)add('暂无可用快照',null,null,null,'未接入');
+    }
     row("已验证外部 Agent 接口调用",null,null,"缺少可信身份来源");row("Cloudflare 边缘流量",null,null,"未接入");row("GA4 会话/AI 推荐点击",null,null,"未接入");row("AI 答案推荐与引用",null,null,"未导入真实平台检测");
   }
   function aiGrowth(data) {
@@ -93,6 +102,7 @@
     };
     if (evidence?.status === "VERIFIED_OBSERVED_RECEIPTS") {
       root.textContent="已核实 "+evidence.verifiedPayouts+" 笔已知付款方的 pUSD 链上收款（经营者确认 "+(evidence.ownerConfirmedPayouts??evidence.verifiedPayouts)+" 笔，独立扫描 "+(evidence.independentlyScannedPayouts??0)+" 笔）。结算下界仅采用经营者确认付款；独立扫描不等于官方结算清单。";
+      if(evidence.scanCoverage?.through){const c=evidence.scanCoverage;root.append(" · 自动链上扫描截至 UTC "+c.through.slice(0,19).replace("T"," ")+(c.caughtUp?"":" · 尚在追赶历史区块")+(Date.now()-Date.parse(c.updatedAt)>2*60*60*1000?" · 扫描更新滞后":""));}
       for (const proof of evidence.proofs ?? []) {
         const link=document.createElement("a");
         link.href="https://polygonscan.com/tx/"+proof.txHash;
@@ -347,7 +357,7 @@
   async function loadAcquisition(){
     const request=++acquisitionRequest,chosen=days,status=document.getElementById("acquisition-status");if(!status)return;
     const fields=document.querySelectorAll("[data-acq]"),googleStatus=document.getElementById("acquisition-google-status");
-    const ids=["sources","landings","questions","pages","queries","ai-visibility","recommendations"];
+    const ids=["sources","landings","questions","pages","queries","ai-visibility","recommendations","daily"];
     const root=k=>document.getElementById("acquisition-"+k);
     const show=v=>v==null?"暂无数据":String(v);
     const names={google:"Google",bing:"Bing",other_search:"其他搜索引擎",x:"X / Twitter",telegram:"Telegram",reddit:"Reddit",polyease:"PolyEase",referral:"其他引荐",direct:"直接访问 / 来源未传递",unknown:"未知 / 未归因",chatgpt:"ChatGPT",gemini:"Gemini",claude:"Claude",perplexity:"Perplexity",grok:"Grok",copilot:"Copilot",deepseek:"DeepSeek",other_ai:"其他 AI"};
@@ -362,6 +372,9 @@
       for(const k of ["sources","landings"])for(const x of d[k])row(k,[k==="sources"?names[x.key]??x.key:x.key,x.visitors,x.firstVisitors,x.connected,x.registrations,x.walletAccounts,percent(x.registrationPct),x.handoffAccounts,x.linkedAccounts,show(x.confirmedTradingAccounts)+" / "+show(x.confirmedFills),money(x.notionalUsd),money(x.builderFeeUsd)]);
       for(const x of d.questionEntries??[])row("questions",[x.key==="unknown"?"未知 / 未标记":x.key,x.visitors,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
       for(const k of ["pages","queries"])for(const x of d.google[k]??[])row(k,[x.key,x.impressions,x.clicks,x.impressions?percent(Math.round(x.clicks/x.impressions*10000)/100):null,x.impressions?x.position:null]);
+      for(const x of (d.google.daily??[]).slice(-2))row('daily',[x.date+' PT','Google 官方搜索（可能补录）',x.impressions,x.clicks,null]);
+      for(const day of d.dailyTraffic??[]){for(const key of ['google','bing','other_search','chatgpt','claude','gemini','perplexity','grok','copilot','deepseek','other_ai']){const x=day.sources?.[key];row('daily',[day.date+' UTC',names[key]??key,x?.visitors,x?.firstVisitors,x?.registrations]);}}
+      if(!root('daily').children.length)row('daily',[null,'暂无可用快照',null,null,null]);
       const aiNames={google_ai:"Google AI 搜索",bing_ai:"Bing / Copilot AI",cloudflare_ai:"Cloudflare AI Crawl Control"};
       for(const v of d.aiVisibility??[]){const m=v.metrics??{};row("ai-visibility",[aiNames[v.source]??v.source,v.start&&v.end?v.start+" – "+v.end:null,m.impressions,m.citations,m.citedPages,m.crawlerRequests,m.referralRequests,v.status==="SNAPSHOT"?"已导入 "+v.retrievedAt:v.status==="STALE_SNAPSHOT"?"过期 "+v.retrievedAt:"未导入"]);}
       const benchmark=d.aiRecommendations;
@@ -372,20 +385,19 @@
       status.textContent=(d.telemetry==="AVAILABLE"?(d.firstObservedAt?"首次观测 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无样本"):"来源采集尚未部署，历史来源不回填")+(d.fillStatus==="UNAVAILABLE"?" · 官方成交暂不可核验":"");
     }catch(e){if(request!==acquisitionRequest)return;status.textContent="来源与转化暂不可用";googleStatus.textContent="Google 数据未读取";}
   }
+  const AUTO_REFRESH_MS=5*60*1000;
+  let mainRequest=0,activeLoads=0,lastRefreshAt=0;
   async function load() {
-    void loadTelegramUsage();
-    void loadIndicatorUsage();
-    void loadHlRateLimits();
-    void loadWalletGrowth();
-    void loadHLReferral();
-    void loadCharts();
-    void loadAcquisition();
+    const request=++mainRequest,chosen=days;
+    activeLoads++;lastRefreshAt=Date.now();
+    const subLoads=Promise.allSettled([loadTelegramUsage(),loadIndicatorUsage(),loadHlRateLimits(),loadWalletGrowth(),loadHLReferral(),loadCharts(),loadAcquisition()]);
     document.getElementById("connection").textContent="正在读取";
     const err=document.getElementById("error");err.hidden=true;
     try{
-      const response=await fetch("/api/report?days="+days,{cache:"no-store"});
+      const response=await fetch("/api/report?days="+chosen,{cache:"no-store"});
       if(!response.ok) throw new Error("HTTP "+response.status);
       const data=await response.json();
+      if(request!==mainRequest)return;
       document.querySelectorAll("[data-value]").forEach(el=>{
         const value=field(data,el.getAttribute("data-value"));
         el.textContent=label(value,el);
@@ -419,12 +431,16 @@
       bars("orders-bars",data.trend.orderIntents);
       bars("alerts-bars",data.trend.notifications);
     }catch(e){
+      if(request!==mainRequest)return;
       document.getElementById("connection").textContent="数据不可用";
       document.getElementById("connection").className="pill bad";
       err.textContent="只读经营数据读取失败："+String(e?.message || e)+ "。请核对后台服务与数据库访问。";
       err.hidden=false;
-    }
+    }finally{await subLoads;activeLoads--;}
   }
+  function autoRefresh(){if(document.hidden||activeLoads||Date.now()-lastRefreshAt<AUTO_REFRESH_MS)return;void load();document.dispatchEvent(new Event("polyease:ops-refresh"));}
+  setInterval(autoRefresh,AUTO_REFRESH_MS);
+  document.addEventListener("visibilitychange",autoRefresh);
   document.querySelectorAll("[data-days]").forEach(button=>{
     button.addEventListener("click",()=>{
       days=Number(button.getAttribute("data-days"));
