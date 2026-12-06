@@ -14,7 +14,8 @@ import {chartPalette,paletteTone} from '../chart-palette.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
 import {walletRankingLabel} from './labels.mjs'
 import {signInURL} from './follow-intent.mjs?v=1'
-import {mountWalletLookup} from '../wallet-lookup.mjs?v=1'
+import {mountWalletLookup,parseWalletInput} from '../wallet-lookup.mjs?v=wallet-search-detail-20261206'
+import {walletDetailURL} from './lookup-detail-data.mjs?v=1'
 import {firstVisitText} from '../first-visit-copy.mjs?v=1'
 const $=id=>document.getElementById(id)
 const words={...experienceWords,...studyWords,
@@ -453,8 +454,20 @@ if(detail){const performance=detail.querySelector('.wr-performance'),studySectio
  }
 
 }
-// Any public address, not only the ranked ones: open its positions or recent markets on the chart.
-{const heading=document.querySelector('.wr-heading>div');if(heading&&!heading.querySelector('.wallet-lookup'))mountWalletLookup(heading,{text:k=>firstVisitText(k,locale),compact:true,read:async body=>{const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}})}
+// Search is a detail-first flow; explicit chart actions remain unchanged.
+if(rows){
+ const destination=address=>walletDetailURL(address,addressSet)
+ const heading=document.querySelector('.wr-heading>div')
+ if(heading&&!heading.querySelector('.wallet-lookup'))mountWalletLookup(heading,{text:k=>k==='go'?say('查看详情','View details'):firstVisitText(k,locale),compact:true,detailURL:destination})
+ for(const input of [search,currentSearch].filter(Boolean))input.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing)return
+  const address=parseWalletInput(input.value);if(!address)return
+  e.preventDefault();location.assign(destination(address))
+ })
+}else{
+ const heading=document.querySelector('.wr-heading>div')
+ if(heading&&!heading.querySelector('.wallet-lookup'))mountWalletLookup(heading,{text:k=>k==='go'?say('查看详情','View details'):firstVisitText(k,locale),compact:true,detailURL:address=>walletDetailURL(address,new Set(board?.wallets?.map(r=>r.address)??[]))})
+}
 
 // Information architecture: keep data/source qualifications available, but don't
 // make them a prerequisite to reaching the first result.

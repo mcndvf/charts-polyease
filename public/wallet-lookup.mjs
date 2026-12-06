@@ -39,7 +39,7 @@ export async function lookupWallet(address,read,now=Date.now()){
  return {kind:'empty',markets:[],link:null}
 }
 // Small form: input + button + status line. `text(key)` comes from first-visit-copy.
-export function mountWalletLookup(host,{text,read,navigate=url=>location.assign(url),track=()=>{},compact=false}){
+export function mountWalletLookup(host,{text,read,navigate=url=>location.assign(url),track=()=>{},compact=false,detailURL=null}){
  const form=document.createElement('form');form.className='wallet-lookup'+(compact?' compact':'');form.noValidate=true
  const label=document.createElement('label');label.className='wallet-lookup-label';label.textContent=text('lookup')
  const row=document.createElement('div');row.className='wallet-lookup-row'
@@ -53,6 +53,7 @@ export function mountWalletLookup(host,{text,read,navigate=url=>location.assign(
   e.preventDefault();if(busy)return
   const address=parseWalletInput(input.value)
   if(!address){status.textContent=text('invalid');input.focus();return}
+  if(detailURL){track('lookup_submit');navigate(detailURL(address));return}
   busy=true;go.disabled=true;status.textContent=text('loading');track('lookup_submit')
   try{
    const r=await lookupWallet(address,read)
