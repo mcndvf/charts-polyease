@@ -55,3 +55,7 @@
 #wallet-follow-inbox{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
 #wallet-follow-inbox .follow-notice-unread{font-weight:650}
 #wallet-follow-inbox p{overflow-wrap:anywhere}
+
+/* A direct notifications link must not sit below asynchronously growing follow
+   cards. Keep the requested settings first in the grid for this fragment only. */
+.account-page #workspace > #notifications:target{order:-1;grid-column:1/-1}

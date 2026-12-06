@@ -63,6 +63,15 @@ function status(text) {
   $('status').textContent = text
 }
 
+function scrollToNotifications(){
+  requestAnimationFrame(()=>{
+    if(session&&location.hash==='#notifications'&&!$('notifications').hidden){
+      $('notifications').scrollIntoView({block:'start',behavior:'instant'})
+    }
+  })
+}
+window.addEventListener('hashchange',()=>{if(session&&location.hash==='#notifications')scrollToNotifications()})
+
 function setSession(next) {
   providerCleanup?.();providerCleanup=null;walletChanged=false
   session = next;idleClock?.setWallet(!!next?.address)
@@ -86,7 +95,7 @@ function setSession(next) {
   $('reference-panel').hidden=true
   telegramSettings.reset()
   if(session&&location.hash==='#wallet-follows')requestAnimationFrame(()=>$('wallet-follows').scrollIntoView({block:'nearest'}))
-  if(session&&location.hash==='#notifications')requestAnimationFrame(()=>$('notifications').scrollIntoView({block:'nearest'}))
+  if(session&&location.hash==='#notifications')scrollToNotifications()
   if(session) void refreshReference(session)
   void refreshWalletFollows(session)
   $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
