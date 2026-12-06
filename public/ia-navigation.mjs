@@ -25,7 +25,7 @@ export function mountIANavigation(){
  const more=phone.querySelector('a[href="/?nav=more"]')
  if(more){more.href='#site-more';more.setAttribute('aria-haspopup','dialog');more.onclick=e=>{e.preventDefault();openSiteMore({language:lang()})}}
 
- const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=ux-audit-20261205';document.head.append(style)
+ const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=ux-retention-20261206';document.head.append(style)
  const header=document.querySelector('body>header')
  if(header){
   const original=header.querySelector(':scope>.brand,:scope>.research-brand')
