@@ -2519,7 +2519,7 @@ function applyGrid(){
   m.el.classList.toggle('landscape-live-pane',dual)
   if(changedDual)updatePaneMarketStats(i)
   // Compact only a sole, ordinary VOL subplot; preserve other indicators and restore its original height.
-  syncLandscapeVolume(m,mobileLandscape()||mobile&&!!positionResearch)
+  syncLandscapeVolume(m,mobileLandscape()||mobile&&(!!positionResearch||innerHeight<=640&&innerWidth<innerHeight))
   syncMobileChartLegend(m)
   m.resizeHandle.hidden=!scroll;m.el.style.width='';m.el.style.height=''
   const slot=geometry.order?.indexOf(i)??i,pos=panePlacement(count,geometry.shape,slot);m.el.style.order=slot

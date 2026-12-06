@@ -2785,3 +2785,25 @@ body.light #periods button.active{color:var(--ux-accent)}
  body.mobile-workspace.leader-tracking-workspace:not(.mobile-landscape) #mobile-drawing-actions:not([hidden]){flex-direction:row;align-items:center}
  body.mobile-workspace.leader-tracking-workspace:not(.mobile-landscape) #charts[data-count="1"] .pane-market-stats{display:flex}
 }
+
+/* Short portrait research: the filter must fit the screen, while only the
+   wide result table itself may scroll horizontally. */
+@media(max-width:760px) and (orientation:portrait){
+ body.mobile-workspace #view-research #screen-filter{min-width:0;max-width:100%}
+ body.mobile-workspace #view-research #screen-filter label{min-width:0;max-width:100%}
+ body.mobile-workspace #view-research #screen-filter label>select{min-width:0;width:100%;max-width:100%}
+ body.mobile-workspace #view-research #screen-filter #screen-extras{min-width:0;max-width:100%;flex:1 1 100%}
+ body.mobile-workspace #view-research .table-scroll{width:100%;min-width:0}
+ body.mobile-workspace #view-replay .replay-controls{position:static}
+}
+
+@media(max-width:760px) and (max-height:640px) and (orientation:portrait){
+ body.mobile-workspace #view-chart:not(:has(#watch-sidebar.mobile-open))>.first-visit{display:none}
+ body.mobile-workspace:not(.leader-tracking-workspace) #charts .pane-market-identity{font-size:11px;line-height:15px;padding:1px 5px;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+}
+@media(max-width:760px) and (max-height:500px) and (orientation:portrait){
+ body.mobile-workspace:not(.mobile-landscape) #view-chart{padding-right:0}
+ body.mobile-workspace:not(.mobile-landscape) #view-chart:not(:has(.account-hub[open])) #mobile-dock{position:relative;inset:auto;width:100%;flex-direction:row;flex:none;border-left:0;border-top:1px solid var(--line);padding:3px}
+ body.mobile-workspace:not(.mobile-landscape) #mobile-drawing-actions:not([hidden]){flex-direction:row;align-items:center}
+ body.mobile-workspace:not(.mobile-landscape) #charts[data-count="1"] .pane-market-stats{display:flex}
+}
