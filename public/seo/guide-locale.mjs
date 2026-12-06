@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=ui-consistency-20261205'
+import {mountIANavigation} from '../ia-navigation.mjs?v=site-width-20261205'
 // Keep the crawlable English source, but honor the application language on entry.
 import {locale,translate} from '../i18n/runtime.mjs'
 if(locale!=='en'){

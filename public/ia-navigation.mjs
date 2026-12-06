@@ -32,7 +32,7 @@ export function mountIANavigation(){
   if(original){original.classList.add('site-shell-original-brand');original.hidden=true}
   header.prepend(brand);brand.after(desk);header.after(nav);header.classList.add('site-shell-header','site-unified-header')
  }else {nav.prepend(desk);document.body.prepend(nav)}
- const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=ux-audit-20261205';document.head.append(shellStyle)
+ const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=site-width-20261205';document.head.append(shellStyle)
  if(document.querySelector('link[href*="/seo/guide.css"]'))document.body.classList.add('site-shell-document')
  if(location.pathname==='/traditional/')document.body.classList.add('site-shell-traditional')
  const applyPalette=()=>{const light=document.body.classList.contains('light'),p=chartPalette(light?'light':'dark',localStorage.getItem('charts.direction.v1')||'standard',paletteTone());document.documentElement.classList.toggle('site-shell-light',light);document.documentElement.style.backgroundColor=p.bg;for(const [k,v] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,accent:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,risk:p.risk,reward:p.reward}))document.body.style.setProperty('--'+k,v)}

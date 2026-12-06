@@ -39,7 +39,7 @@ body[data-research] button,body[data-research] select{min-height:38px}
 body[data-research] button{cursor:pointer;font-weight:500}
 body[data-research] button:hover:not(:disabled){border-color:var(--accent);color:var(--accent);background:var(--panel)}
 body[data-research] button:disabled{cursor:not-allowed;opacity:.5}
-body[data-research] button.primary,body[data-research] .research-primary,body[data-research] #run,body[data-research] #connect:not([data-active=true]),body[data-research] #load,body[data-research] #execute,body[data-research] #official,body[data-research] #saveRule,body[data-research] #plan{background:#2466cc;color:#fff;border-color:#2466cc}
+body[data-research] button.primary,body[data-research] .research-primary,body[data-research] button#run,body[data-research] #connect:not([data-active=true]),body[data-research] #load,body[data-research] #execute,body[data-research] #official,body[data-research] #saveRule,body[data-research] #plan{background:#2466cc;color:#fff;border-color:#2466cc}
 body[data-research] a.research-primary{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:6px;text-decoration:none}
 body[data-research] input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:#2466cc;flex:none}
 body[data-research] input[type=file]{width:min(100%,360px)}

@@ -1,6 +1,6 @@
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=1'
-import {mountIANavigation} from '../ia-navigation.mjs?v=perf-sharing-20261205'
+import {mountIANavigation} from '../ia-navigation.mjs?v=site-width-20261205'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
