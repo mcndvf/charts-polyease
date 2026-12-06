@@ -76,12 +76,18 @@ export function walletConnectOptions(projectId,chainIds,origin){
  if(!/^[a-f0-9]{32}$/i.test(projectId??'')||!chainIds?.length)throw Error('wallet_unavailable')
  return {projectId,chains:[chainIds[0]],optionalChains:[...new Set([1,...chainIds])],methods:['personal_sign'],optionalMethods:[...SIGN_METHODS],events:['accountsChanged','chainChanged'],optionalEvents:['accountsChanged','chainChanged'],showQrModal:false,metadata:{name:'PolyEase Charts',description:'Read-only Hyperliquid charts and personal trade analysis',url:origin,icons:[origin+'/apple-touch-icon.png']}}
 }
-let walletConnectConfig=null,wcPromise=null
+// Funding is a separate, explicitly requested Arbitrum session. Login retains
+// its original identity-only permissions and its own storage namespace.
+export function fundingWalletConnectOptions(projectId,origin){
+ if(!/^[a-f0-9]{32}$/i.test(projectId??''))throw Error('wallet_unavailable')
+ return {projectId,chains:[42161],methods:['eth_signTypedData_v4','eth_sendTransaction'],optionalMethods:['eth_accounts','eth_requestAccounts','eth_chainId','eth_call','eth_estimateGas'],events:['accountsChanged','chainChanged'],showQrModal:false,customStoragePrefix:'charts-funds',storageOptions:{database:'charts-wallet-funds',table:'walletconnect'},metadata:{name:'PolyEase Charts · Funds',description:'Explicit USDC deposit and withdrawal',url:origin,icons:[origin+'/apple-touch-icon.png']}}
+}
+let walletConnectConfig=null,wcPromise=null,fundingPromise=null
 const phoneProviders=new WeakSet()
 export function configureWalletConnect(config){
  const id=config?.walletConnectProjectId
  const next=/^[a-f0-9]{32}$/i.test(id??'')&&config?.chainIds?.length?{id,chains:config.chainIds}:null
- if(JSON.stringify(next)!==JSON.stringify(walletConnectConfig)){walletConnectConfig=next;wcPromise=null;notify()}
+ if(JSON.stringify(next)!==JSON.stringify(walletConnectConfig)){walletConnectConfig=next;wcPromise=null;fundingPromise=null;notify()}
 }
 const loadSDK=()=>{const url='/walletconnect.bundle.mjs';return import(url)}
 async function phoneProvider(){
@@ -125,7 +131,7 @@ export function mountMobileWalletHelp(root,locale,publicOrderLink=null){
  const copy=document.createElement('button');copy.type='button';copy.textContent=label('复制网页链接',locale);copy.onclick=async()=>{try{await navigator.clipboard.writeText(mobileWalletTarget(location.href,publicOrderLink));copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}};wrap.append(copy);root.append(wrap);return wrap
 }
 export function metaMaskPairingLink(uri){if(typeof uri!=='string'||!uri.startsWith('wc:'))throw Error('invalid_pairing_uri');return 'metamask://wc?uri='+encodeURIComponent(uri)}
-export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=document.body,onStage=()=>{}}={}){
+export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=document.body,onStage=()=>{},reset=()=>{wcPromise=null}}={}){
  const d=document.createElement('dialog');d.className='charts-walletconnect';d.id='walletconnect-dialog';d.setAttribute('aria-labelledby','wc-title')
  const title=document.createElement('h2');title.id='wc-title';title.textContent=label('扫码或连接手机钱包',locale)
  const hint=document.createElement('p');hint.textContent=label('用支持 WalletConnect 的钱包扫描二维码，或在本机钱包中打开。',locale)
@@ -138,7 +144,7 @@ export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=doc
  d.append(walletModalHeading(title,locale,()=>dismissModal(d)),hint,qr,status,metamask,link,copy,cancel);root.append(d)
  let rejectPair,live=true,uri=null,finished=false,timer,provider
  const cancelled=new Promise((_,reject)=>{rejectPair=reject})
- const abandon=error=>{if(!live||finished)return;wcPromise=null;try{provider?.signer?.abortPairingAttempt?.()}catch{};rejectPair(error)}
+ const abandon=error=>{if(!live||finished)return;reset();try{provider?.signer?.abortPairingAttempt?.()}catch{};rejectPair(error)}
  const abort=()=>abandon(Object.assign(Error('cancelled'),{code:4001}))
  cancel.onclick=()=>dismissModal(d);d.addEventListener('close',abort);installModalPolicy(d,{outside:false,onCancel:abort})
  copy.onclick=async()=>{try{if(uri)await navigator.clipboard.writeText(uri);copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}}
@@ -211,4 +217,20 @@ export async function referralProvider(address,{locale}={}){
  for(const w of ordered){const p=await resolveWallet(w,{locale,restore:true}).catch(()=>null);if(p&&(await p.request({method:'eth_accounts'}).catch(()=>[]))?.[0]?.toLowerCase()===address)return p}
  const choice=ordered.find(w=>w.id===remembered)??(ordered.length===1?ordered[0]:ordered.find(w=>w.id===WALLETCONNECT_ID));if(!choice)return null
  const p=await resolveWallet(choice,{locale});const accounts=await p?.request({method:'eth_requestAccounts'});return accounts?.[0]?.toLowerCase()===address?p:null
+}
+
+// Only called by a user's explicit funds action, never at login or on page load.
+export async function fundingProvider(address,{locale}={}){
+ const choices=walletChoices(),matches=accounts=>accounts?.[0]?.toLowerCase()===address.toLowerCase()
+ for(const w of choices.filter(w=>w.id!==WALLETCONNECT_ID)){
+  if(matches(await w.provider.request({method:'eth_accounts'}).catch(()=>[])))return w.provider
+ }
+ let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
+ const injected=choices.find(w=>w.id!==WALLETCONNECT_ID&&w.id===remembered)
+ if(injected)return matches(await injected.provider.request({method:'eth_requestAccounts'}))?injected.provider:null
+ if(!walletConnectConfig)return referralProvider(address.toLowerCase(),{locale})
+ if(!fundingPromise){const pending=loadSDK().then(({EthereumProvider})=>EthereumProvider.init(fundingWalletConnectOptions(walletConnectConfig.id,location.origin)));fundingPromise=pending;pending.catch(()=>{if(fundingPromise===pending)fundingPromise=null})}
+ const p=await pairPhoneWallet(fundingPromise,{locale,reset:()=>{fundingPromise=null}})
+ if(!matches(await p.request({method:'eth_accounts'}))){try{await p.disconnect()}catch{};fundingPromise=null;throw Error('wallet_changed')}
+ return p
 }

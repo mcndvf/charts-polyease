@@ -54,8 +54,8 @@ export function mountSecondaryWalletPopup(anchor){
  }
  function paint(){
   if(!dialog||!session)return
-  const body=dialog.querySelector('#connection-body');body.replaceChildren()
-  renderSignedIdentity(body,{session,referral,busy,navigate,tradeSetup:()=>navigate('/?wallet_permissions=1'),logout})
+  const expected=session,body=dialog.querySelector('#connection-body');body.replaceChildren()
+  renderSignedIdentity(body,{session,referral,busy,navigate,tradeSetup:()=>navigate('/?wallet_permissions=1'),logout,funds:{open:document.querySelector('meta[http-equiv="Content-Security-Policy"]')?kind=>navigate('/?wallet_funds='+kind):null,getProvider:async expected=>{const [wallets,config]=await Promise.all([getWallets(),request('wallet-config')]);wallets.configureWalletConnect(config);if(session?.binding!==expected.binding||session?.address!==expected.address)return null;return wallets.fundingProvider(expected.address,{locale})},isCurrent:()=>session?.binding===expected.binding&&session?.address===expected.address}})
   if(feedback){const status=document.createElement('p');status.setAttribute('role','status');status.textContent=feedback;body.append(status)}
  }
  anchor.addEventListener('click',async e=>{

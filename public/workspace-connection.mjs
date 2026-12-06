@@ -116,7 +116,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       if(provider)observe(provider,expected)
      }
    }
-   if(generation===epoch&&session===expected){onSession(expected?.address??null,expected);onIdentity(expected);updateTrade();if(expected?.address){recordGrowth('wallet_visit',expected);const url=new URL(location.href);if(url.searchParams.get('wallet_permissions')==='1'){url.searchParams.delete('wallet_permissions');history.replaceState(history.state,'',url.pathname+url.search+url.hash);if(openTradeSetup)void openTradeSetup(expected)}}}
+   if(generation===epoch&&session===expected){onSession(expected?.address??null,expected);onIdentity(expected);updateTrade();if(expected?.address){recordGrowth('wallet_visit',expected);const url=new URL(location.href);if(url.searchParams.get('wallet_permissions')==='1'){url.searchParams.delete('wallet_permissions');history.replaceState(history.state,'',url.pathname+url.search+url.hash);if(openTradeSetup)void openTradeSetup(expected)}const kind=url.searchParams.get('wallet_funds');if(['deposit','withdraw'].includes(kind)){url.searchParams.delete('wallet_funds');history.replaceState(history.state,'',url.pathname+url.search+url.hash);const {openWalletFunds}=await import('./wallet-funds-entry.mjs');void openWalletFunds(kind,{session:expected,getProvider:async()=>{const signed=await fundingSigner();return signed?.provider??null},isCurrent:()=>session?.binding===expected.binding&&session?.address===expected.address})}}}
   }catch(e){if(generation===epoch){if(e.status===429)sessionRetryAt=now()+sessionRetryDelay(e,now());else if(e.status===401){checked=true;lastGuestCheck=now();sessionRetryAt=0;setSession(null)}}}
   if(dialog.open)paint()
  }
@@ -153,7 +153,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   dialog.classList.toggle('signed-identity-popup',!!session&&!opening)
   const focused=document.activeElement,restoreLookup=lookupForm?.contains(focused)
   body.replaceChildren()
-  if(session&&!opening){renderSignedIdentity(body,{session,referral,busy,navigate:url=>{flush();location.href=url},tradeSetup:()=>{dialog.close();void openTradeSetup?.(session)},logout});body.append(status);return}
+  if(session&&!opening){const expected=session;renderSignedIdentity(body,{session,referral,busy,navigate:url=>{flush();location.href=url},tradeSetup:()=>{dialog.close();void openTradeSetup?.(session)},logout,funds:{getProvider:async owner=>{await loadWallets();return session?.binding===owner.binding&&session?.address===owner.address?wallets?.fundingProvider(owner.address,{locale}):null},isCurrent:()=>session?.binding===expected.binding&&session?.address===expected.address}});body.append(status);return}
   if(!guest)body.append(text)
   if(guest){
    if(!lookupForm&&mountLookup){mountLookup(body);lookupForm=body.querySelector('.wallet-lookup')}
@@ -208,7 +208,8 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  void restore()
  addEventListener('pageshow',e=>{if(e.persisted)void restore({force:true})})
  addEventListener('focus',()=>{void restore()})
+ async function fundingSigner(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.fundingProvider(s.address,{locale});return provider&&session?.binding===s.binding&&session?.address===s.address?{provider,address:s.address}:null}
  async function signer(){const s=session;if(!s?.address)return null;await loadWallets();const provider=await wallets?.referralProvider(s.address,{locale});return provider&&session===s?{provider,address:s.address}:null}
  const marketButton=document.getElementById('market-connection');const updateMarketButton=()=>{if(marketButton)marketButton.textContent=gt(isConnected()?'断开行情':'连接行情')};if(marketButton){marketButton.onclick=()=>{void Promise.resolve(isConnected()?disconnectMarket():connectMarket()).finally(updateMarketButton)};updateMarketButton()}
- return {get busy(){return busy},get identity(){return session},pause(){resumePending=!!session?.address;++epoch;cleanup?.();cleanup=null;restoreJob=null},restore:()=>restore({force:true}),update(){updateMarketButton();if(dialog.open&&!busy)paint()},updateTrade,signer,openTradeMarket}
+ return {get busy(){return busy},get identity(){return session},pause(){resumePending=!!session?.address;++epoch;cleanup?.();cleanup=null;restoreJob=null},restore:()=>restore({force:true}),update(){updateMarketButton();if(dialog.open&&!busy)paint()},updateTrade,signer,fundingSigner,openTradeMarket}
 }

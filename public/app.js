@@ -5444,6 +5444,7 @@ const accountHub=mountAccountHub({
   if(!connected)void ensureMarketConnection()
  },
  getSigner:()=>personalConnection?.signer?.()??null,
+ getFundingSigner:()=>personalConnection?.fundingSigner?.()??null,
  openingIdentity:()=>personalConnection?.identity??null,
  registerFollowOrder:async body=>{const owner=personalConnection?.identity;if(!owner?.binding||!owner.address)throw Error('sign_in_required');const r=await fetch('/account/api/follow-orders',{method:'POST',headers:{'X-Charts-Session':owner.binding,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(2000)});if(!r.ok)throw Error('follow_registration_failed');return r.json()},
  openingConnect:draft=>{

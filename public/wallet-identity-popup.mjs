@@ -1,3 +1,4 @@
+import {walletFundsButtons,openWalletFunds} from './wallet-funds-entry.mjs'
 import {installModalPolicy,modalCloseButton,dismissModal} from './modal-policy.mjs'
 import {actionIcon} from './ui-action-icons.mjs'
 import {gt} from './wallet-growth.mjs'
@@ -32,7 +33,7 @@ export function showIdentityDialog(dialog,anchor){
  dialog.addEventListener('close',()=>anchor.setAttribute('aria-expanded','false'),{once:true})
  dialog.showModal()
 }
-export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,logout,busy=false}){
+export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,logout,funds,busy=false}){
  const dialog=host.closest('dialog')
  dialog?.classList.add('signed-identity-popup')
  const title=dialog?.querySelector('#connection-title');if(title)title.textContent=text(session.address?'钱包':'账户')
@@ -48,6 +49,7 @@ export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,
   identity.append(copy)
  }
  host.append(identity)
+ if(session.address&&funds)host.append(walletFundsButtons(kind=>funds.open?funds.open(kind):void openWalletFunds(kind,{session,...funds})))
  const actions=el('div','identity-actions')
  function row(id,key,icon,run,extra=''){
   const b=el('button','identity-row '+extra);b.id=id;b.type='button';b.disabled=busy;b.append(actionIcon(icon),el('span',null,text(key)))

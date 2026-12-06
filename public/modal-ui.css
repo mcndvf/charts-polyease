@@ -86,3 +86,31 @@ body #connection-dialog.signed-identity-popup[open]{position:fixed;inset:var(--i
  body #connection-dialog.signed-identity-popup[open],body.mobile-workspace #connection-dialog.signed-identity-popup[open]{inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:16px 16px 0 0;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
  #connection-dialog.signed-identity-popup .identity-benefit button{min-height:44px}
 }
+
+/* Shared wallet funding actions and responsive funding form. */
+.wallet-funds-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;box-sizing:border-box;margin:2px 0}
+.wallet-funds-actions button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:44px;padding:8px;border:1px solid var(--line,GrayText);border-radius:8px;background:var(--panel,Canvas);color:var(--text,CanvasText);font:600 14px/1.3 system-ui,sans-serif;cursor:pointer}
+.wallet-funds-actions button.primary,.wallet-funds-dialog button.primary{background:var(--blue,#2466cc);border-color:transparent;color:white}
+.wallet-funds-actions svg{flex:none}
+body dialog.wallet-funds-dialog[open]{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;background:var(--panel,Canvas);color:var(--text,CanvasText);border:1px solid var(--line,GrayText);border-radius:14px;padding:16px;box-shadow:0 16px 48px #0006;font:14px/1.45 system-ui,sans-serif}
+.wallet-funds-dialog::backdrop{background:#0008}
+.wallet-funds-dialog .modal-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.wallet-funds-dialog .modal-head strong{font-size:17px}
+.wallet-funds-body{display:grid;gap:10px;min-width:0}
+.wallet-funds-detail{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-width:0;font-size:13px}
+.wallet-funds-detail>span:first-child{color:var(--muted,GrayText);flex:0 1 auto;max-width:45%;min-width:0;overflow-wrap:anywhere}
+.wallet-funds-detail>strong,.wallet-funds-detail>span:last-child{text-align:end;overflow-wrap:anywhere;min-width:0}
+.wallet-funds-label{color:var(--muted,GrayText);font-size:13px}
+.wallet-funds-dialog input,.wallet-funds-dialog select{box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;font:16px system-ui,sans-serif;color:var(--text,CanvasText);background:var(--panel,Canvas);border:1px solid var(--line,GrayText);border-radius:8px;padding:8px}
+.wallet-funds-input{display:flex;align-items:center;gap:8px;border:1px solid var(--line,GrayText);border-radius:8px;padding:0 8px;min-width:0}
+.wallet-funds-input input{flex:1;width:0;border:0;padding-inline:0}
+.wallet-funds-input>span{font-size:12px;color:var(--muted,GrayText)}
+.wallet-funds-dialog button{min-height:44px;cursor:pointer}
+.wallet-funds-max{background:transparent;border:0;color:var(--ux-accent,var(--blue,#367ce9));font-weight:600;padding:4px}
+.wallet-funds-submit{width:100%;border-radius:8px;padding:10px;font:600 14px system-ui,sans-serif}
+.wallet-funds-dialog button:disabled{opacity:.5;cursor:default}
+.wallet-funds-note,.wallet-funds-status{margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.wallet-funds-note{color:var(--muted,GrayText)}
+.wallet-funds-status:empty{display:none}
+.wallet-funds-receipt{color:var(--ux-accent,var(--blue,#367ce9));font-size:13px;min-height:44px;align-content:center}
+@media(max-width:760px){body dialog.wallet-funds-dialog[open]{inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:calc(100dvh - 8px);border-radius:16px 16px 0 0;padding:12px 16px max(12px,env(safe-area-inset-bottom))}}

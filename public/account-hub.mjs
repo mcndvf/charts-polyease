@@ -1,3 +1,4 @@
+import {walletFundsButtons,openWalletFunds} from './wallet-funds-entry.mjs'
 import {displayFills,fillNet,fillMarket,fillDirection,fillsCsv} from './fill-display.mjs'
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes,isSpotCoin} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
@@ -168,6 +169,8 @@ export function mountAccountHub(deps){
   const modeLabel=a=>t(({unifiedAccount:'统一账户',portfolioMargin:'组合保证金账户',disabled:'独立账户',default:'默认账户模式',dexAbstraction:'DEX 抽象账户'})[a.mode]??'账户模式待确认')
   const metric=(label,value,klass='',isSigned=false)=>h('span',{class:'hub-main-metric '+klass},h('small',{},label),h('strong',{class:isSigned?cls(value):'',title:accountDisplayMoney(value,{signed:isSigned,full:true})},accountDisplayMoney(value,{signed:isSigned})))
   out.push(h('div',{class:'hub-summary hub-main-summary'},metric(cashLabel,balances.total,'hub-cash-balance'),metric(availableLabel,balances.available,'hub-available-balance'),metric(t('未实现盈亏'),pnl,'hub-unrealized',true)))
+  const owner=deps.openingIdentity?.()
+  if(owner?.address&&owner.binding&&!previewState()&&sameAddress(owner.address,accountFeed.master))out.push(walletFundsButtons(kind=>void openWalletFunds(kind,{session:owner,getProvider:async()=>{const signer=await deps.getFundingSigner?.();return sameAddress(signer?.address,owner.address)?signer.provider:null},isCurrent:()=>{const current=deps.openingIdentity?.();return current?.binding===owner.binding&&sameAddress(current?.address,owner.address)&&!previewState()},readInfo:body=>api(body,true,true),refresh:()=>accountFeed.refreshBalances?.()})))
   if(equity||!previewState()&&!mobile())out.push(h('p',{class:'hub-note hub-equity-snapshot'},t('钱包总权益')+' · '+t('权益快照')+' ',h('strong',{title:accountDisplayMoney(equity?.value,{full:true})},accountDisplayMoney(equity?.value)),h('span',{class:'hub-equity-time'},equity?' · '+new Date(equity.at).toLocaleString():' · '+t('权益同步中'))))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{class:'hub-hold-balance',title:accountDisplayMoney(balances.hold,{full:true})},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
