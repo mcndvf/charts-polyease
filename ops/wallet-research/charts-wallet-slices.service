@@ -1,6 +1,5 @@
 [Unit]
 Description=Publish address-scoped public wallet research snapshots
-After=charts-wallet-profiles.service charts-wallet-study.service
 [Service]
 Type=oneshot
 User=charts-wallet-research
