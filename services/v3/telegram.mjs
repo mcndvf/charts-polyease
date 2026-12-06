@@ -37,6 +37,7 @@ export function attachChartsTelegram(db){
  if(!db.prepare('PRAGMA table_info(charts_tg_queue)').all().some(c=>c.name==='wallet_url'))db.exec('ALTER TABLE charts_tg_queue ADD COLUMN wallet_url TEXT')
  if(!db.prepare('PRAGMA table_info(charts_wallet_follows)').all().some(c=>c.name==='open_since'))db.exec('ALTER TABLE charts_wallet_follows ADD COLUMN open_since INTEGER')
  if(!db.prepare('PRAGMA table_info(charts_wallet_follows)').all().some(c=>c.name==='site_since'))db.exec('ALTER TABLE charts_wallet_follows ADD COLUMN site_since INTEGER')
+ db.exec('CREATE INDEX IF NOT EXISTS charts_tg_recent_test ON charts_tg_queue(owner,created DESC) WHERE rule_id IS NULL AND wallet_message IS NULL')
  const locale=owner=>db.prepare('SELECT locale FROM charts_tg_locale WHERE owner=?').get(owner)?.locale??'zh-Hans'
  const link=owner=>db.prepare('SELECT * FROM charts_tg_links WHERE owner=?').get(owner)
  const pending=owner=>db.prepare('SELECT status,expires FROM charts_tg_reuse WHERE owner=?').get(owner)

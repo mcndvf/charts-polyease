@@ -1,3 +1,4 @@
+import {readPageSession} from '../../public/page-session.mjs'
 import {mountIANavigation} from '../../public/ia-navigation.mjs'
 import {walletLoginTrace} from '../../public/wallet-diagnostics.mjs'
 import {mountStandaloneIdle} from '../../public/idle-session.mjs'
@@ -50,7 +51,7 @@ function status(text) {
 function setSession(next) {
   providerCleanup?.();providerCleanup=null;walletChanged=false
   session = next;idleClock?.setWallet(!!next?.address)
-  window.dispatchEvent(new CustomEvent('charts:acquisition-session',{detail:{binding:next?.binding??null}}))
+  window.dispatchEvent(new CustomEvent('charts:acquisition-session',{detail:{binding:next?.binding??null,address:next?.address??null}}))
   revision = 0
   conflict = undefined
   $('save').textContent = uiText('保存浏览器工作区到账户')
@@ -218,10 +219,11 @@ $('wallet-sign-in').onclick=()=>run(async()=>{
 $('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}
 walletBenefits($('wallet-benefits'));subscribeWallets(refreshWalletChoices)
 run(async () => {
+  const initialSession=readPageSession();initialSession.catch(()=>{});
   walletConfig=await request('wallet-config');configureWalletConnect(walletConfig)
   refreshWalletChoices()
   try{
-    setSession(await request('session'));status(uiText('已登录。'))
+    setSession(await initialSession);status(uiText('已登录。'))
     if(session?.address&&session.authType!=='google'){
       let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
       const chosen=walletChoices().find(w=>w.id===remembered),expected=session

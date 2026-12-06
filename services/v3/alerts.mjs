@@ -47,6 +47,7 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
  CREATE TABLE IF NOT EXISTS v3_monitor_delivery(rule_id TEXT NOT NULL,coin TEXT NOT NULL,fired INTEGER NOT NULL,last_event INTEGER NOT NULL,last_bar INTEGER,PRIMARY KEY(rule_id,coin)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_monitor_health(rule_id TEXT NOT NULL,coin TEXT NOT NULL,checked INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_monitor_checkpoint(rule_id TEXT NOT NULL,coin TEXT NOT NULL,hit INTEGER NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(rule_id,coin)) STRICT;
+ CREATE INDEX IF NOT EXISTS v3_rules_owner_created ON v3_rules(owner,created DESC);
  CREATE INDEX IF NOT EXISTS v3_events_owner ON v3_events(owner,created);
  `);
  const telegram=attachChartsTelegram(db);
@@ -145,7 +146,13 @@ export function attachV3Alerts(db,{allowProvisional=false,allowPine=false}={}){
   if(enabled&&policy.expiresAt!==null&&now>=policy.expiresAt)throw Error('rule_expired');
   const result=db.prepare('UPDATE v3_rules SET enabled=? WHERE owner=? AND id=? AND enabled<>?').run(Number(enabled),owner,id,Number(enabled)).changes===1;
   if(result){bump(id,policy);db.prepare('DELETE FROM v3_monitor_health WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_states WHERE rule_id=?').run(id);db.prepare('DELETE FROM v3_monitor_checkpoint WHERE rule_id=?').run(id);if(!enabled)telegram.cancelRule(id);if(!enabled)db.prepare("UPDATE v3_external_queue SET status='CANCELED' WHERE rule_id=? AND status='PENDING'").run(id)}return result},
- list(owner){return {rules:db.prepare('SELECT r.*, (EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) OR EXISTS(SELECT 1 FROM charts_tg_rules x WHERE x.rule_id=r.id AND x.owner=r.owner)) AS external_enabled FROM v3_rules r WHERE r.owner=? ORDER BY r.created DESC').all(owner).map(r=>({...parse(r),health:db.prepare('SELECT coin,checked,state,reason FROM v3_monitor_health WHERE rule_id=? ORDER BY coin').all(r.id)})),events:db.prepare("SELECT e.id,e.rule_id,e.coin,e.created,e.digest,coalesce(tg.status,q.status) AS external_status,json_extract(e.evidence,'$.recovery.kind') AS recovery_kind,json_extract(e.evidence,'$.evaluation.time') AS market_time FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id LEFT JOIN charts_tg_queue tg ON tg.id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100").all(owner)}},
+ list(owner){
+  const rows=db.prepare('SELECT r.*, c.generation AS monitor_generation,c.policy AS monitor_policy, (EXISTS(SELECT 1 FROM v3_external_rules x WHERE x.rule_id=r.id AND x.owner=r.owner) OR EXISTS(SELECT 1 FROM charts_tg_rules x WHERE x.rule_id=r.id AND x.owner=r.owner)) AS external_enabled FROM v3_rules r LEFT JOIN v3_monitor_control c ON c.rule_id=r.id WHERE r.owner=? ORDER BY r.created DESC').all(owner);
+  const healthByRule=new Map();
+  for(const {rule_id,...item} of db.prepare('SELECT h.rule_id,h.coin,h.checked,h.state,h.reason FROM v3_monitor_health h JOIN v3_rules r ON r.id=h.rule_id WHERE r.owner=? ORDER BY h.rule_id,h.coin').all(owner)){if(!healthByRule.has(rule_id))healthByRule.set(rule_id,[]);healthByRule.get(rule_id).push(item)}
+  const rules=rows.map(({monitor_generation,monitor_policy,...r})=>({...r,spec:JSON.parse(r.spec),coins:JSON.parse(r.coins),generation:monitor_generation??0,policy:monitor_policy==null?{...defaultPolicy}:JSON.parse(monitor_policy),health:healthByRule.get(r.id)??[]}));
+  return {rules,events:db.prepare("SELECT e.id,e.rule_id,e.coin,e.created,e.digest,coalesce(tg.status,q.status) AS external_status,json_extract(e.evidence,'$.recovery.kind') AS recovery_kind,json_extract(e.evidence,'$.evaluation.time') AS market_time FROM v3_events e LEFT JOIN v3_external_queue q ON q.event_id=e.id LEFT JOIN charts_tg_queue tg ON tg.id=e.id WHERE e.owner=? ORDER BY e.created DESC LIMIT 100").all(owner)};
+ },
  event(owner,id){const r=db.prepare('SELECT * FROM v3_events WHERE owner=? AND id=?').get(owner,id);return r?{...r,evidence:JSON.parse(r.evidence),note:db.prepare('SELECT revision,note,updated FROM v3_notes WHERE owner=? AND event_id=?').get(owner,id)??{revision:0,note:''}}:null},
  active(now=Date.now()){
   const rows=db.prepare('SELECT * FROM v3_rules WHERE enabled=1 ORDER BY created LIMIT 100').all().map(parse);

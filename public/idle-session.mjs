@@ -1,3 +1,4 @@
+import {readPageSession} from './page-session.mjs'
 import {installModalPolicy} from './modal-policy.mjs'
 // Tab-local inactivity, never driven by programmatic activity or market updates.
 export const idleLimit=wallet=> (wallet?30:20)*60000
@@ -68,6 +69,6 @@ export function mountIdleSession({t,canPause,onPause,onResume,wallet=false}){
 
 export function mountStandaloneIdle({t,canPause,onPause,onResume,sessionLookup=true,sessionReader=null,wallet=false}){
  const clock=mountIdleSession({t,canPause,onPause,onResume,wallet})
- if(sessionLookup)void (sessionReader?sessionReader():fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null)).then(s=>clock.setWallet(!!s?.address)).catch(()=>{})
+ if(sessionLookup)void (sessionReader?sessionReader():readPageSession()).then(s=>clock.setWallet(!!s?.address)).catch(()=>{})
  return clock
 }

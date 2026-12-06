@@ -51,8 +51,11 @@ test('wallet rankings have first-level desktop and mobile entries and the shared
  assert.match(page,/href="\/style.css"/)
  assert.match(page,/class="wr-mobile-nav"/)
  assert.match(script,/chartPalette/)
- assert.match(script,/\/wallet-research\/live\//)
- assert.match(script,/\/wallet-research\/'\+name/)
+ assert.match(script,/loadWalletData/)
+ const reader=readFileSync(new URL('../public/wallet-research/data-reader.mjs',import.meta.url),'utf8')
+ assert.match(reader,/\/wallet-research\//)
+ assert.match(reader,/root\+'live\/'\+name/)
+ assert.match(reader,/root\+name/)
 })
 test('VPS services use the published universe and run without a local-machine database',()=>{
  const service=readFileSync(new URL('../ops/wallet-research/charts-wallet-research.service',import.meta.url),'utf8')

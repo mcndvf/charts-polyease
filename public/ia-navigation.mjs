@@ -1,3 +1,4 @@
+import {readPageSession} from './page-session.mjs'
 // Shared navigation for secondary workspaces. Only navigates; never signs or submits orders.
 import {translate,locale,initLocaleUI} from './i18n/runtime.mjs'
 import {chartPalette,paletteTone} from './chart-palette.mjs'
@@ -59,7 +60,8 @@ export function mountIANavigation(){
   const bell=link('提醒','/v3/#monitorTitle','alert');bell.className='site-icon-link';bell.title=t('提醒');bell.setAttribute('aria-label',t('提醒'))
   const account=link('登录','/account/','account');account.className='site-account-link';account.setAttribute('aria-label',t('账户与同步'));account.title=t('账户与同步')
   // Read only the existing session, without wallet prompts.
-  fetch('/account/api/session',{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)return;const session=await r.json();if(!session?.binding)return;account.querySelector('span').textContent=session.address?session.address.slice(0,6)+'…'+session.address.slice(-4):t('账户');account.classList.add('site-signed-in')}).catch(()=>{})
+  const paintSession=session=>{account.querySelector('span').textContent=session?.binding?(session.address?session.address.slice(0,6)+'…'+session.address.slice(-4):t('账户')):t('登录');account.classList.toggle('site-signed-in',!!session?.binding)};
+  readPageSession().then(paintSession).catch(()=>{});window.addEventListener('charts:acquisition-session',e=>paintSession(e.detail))
   const theme=header.querySelector('#wr-theme,#research-theme,#pine-theme,#theme,.site-shell-theme')
   const nativeLanguage=header.querySelector('select#language')
   // Use the shared globe entry; keep the original feature's select and its event

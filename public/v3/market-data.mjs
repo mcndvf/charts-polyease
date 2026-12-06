@@ -9,7 +9,7 @@ export async function info(body,fetcher=fetch){
  const r=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)},fetcher);
  if(!r.ok)throw Error('Hyperliquid HTTP '+r.status);const raw=await r.json();if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(r),enumerable:false});return raw;
 }
-export async function universe(fetcher=fetch,{includeSpot=false,includeXYZ=false,includeHIP3=false}={}){
+export async function universe(fetcher=fetch,{includeSpot=false,includeXYZ=false,includeHIP3=false,dexes=null}={}){
  const raw=await info({type:'metaAndAssetCtxs'},fetcher);
  if(!Array.isArray(raw?.[0]?.universe)||!Array.isArray(raw[1])||raw[0].universe.length!==raw[1].length)throw Error('Invalid universe');
  const availableAt=Date.now(),observedAt=raw.sourceObservedAt??availableAt;
@@ -29,7 +29,7 @@ export async function universe(fetcher=fetch,{includeSpot=false,includeXYZ=false
  // Spot is independent of HIP-3 discovery. Start it once after the
  // authoritative native read, keep its existing result order and errors.
  const spotJob=includeSpot?load('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason})):null
- const discovery=includeHIP3?await discoverPerpDexes(()=>info({type:'perpDexs'},fetcher)):{dexes:includeXYZ?['xyz']:[],failed:false}
+ const discovery=includeHIP3?await discoverPerpDexes(()=>info({type:'perpDexs'},fetcher)):{dexes:dexes??(includeXYZ?['xyz']:[]),failed:false}
  const sources=[...(includeSpot?['spot']:[]),...discovery.dexes]
  const extra=await Promise.allSettled(discovery.dexes.map(load))
  if(spotJob)extra.unshift(await spotJob)

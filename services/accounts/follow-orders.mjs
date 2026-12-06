@@ -61,7 +61,9 @@ export function attachFollowOrders(db){
  CREATE INDEX IF NOT EXISTS charts_follow_orders_poll ON charts_follow_orders(done,next_at);
  CREATE INDEX IF NOT EXISTS charts_follow_orders_owner ON charts_follow_orders(owner,wallet,created);
  CREATE TABLE IF NOT EXISTS charts_follow_fills(cloid TEXT NOT NULL REFERENCES charts_follow_orders(cloid),wallet TEXT NOT NULL,tid TEXT NOT NULL,filled_at INTEGER NOT NULL,size REAL NOT NULL,price REAL NOT NULL,PRIMARY KEY(wallet,tid)) STRICT;
+ CREATE INDEX IF NOT EXISTS charts_follow_fills_cloid ON charts_follow_fills(cloid);
  CREATE TABLE IF NOT EXISTS charts_follow_cycles(owner INTEGER NOT NULL REFERENCES accounts(id),wallet TEXT NOT NULL,leader TEXT NOT NULL,coin TEXT NOT NULL,first_tid TEXT NOT NULL,last_tid TEXT NOT NULL,opened INTEGER NOT NULL,closed INTEGER NOT NULL,pnl REAL NOT NULL,PRIMARY KEY(wallet,first_tid,last_tid)) STRICT;
+ CREATE INDEX IF NOT EXISTS charts_follow_cycles_owner_leader ON charts_follow_cycles(owner,leader);
  `)
  return {
   register(owner,x,now){

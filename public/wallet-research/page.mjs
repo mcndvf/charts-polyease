@@ -1,8 +1,10 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=ui-consistency-20261205'
+import {readPageSession} from '../page-session.mjs'
+import {loadWalletData as load} from './data-reader.mjs?v=1'
+import {mountIANavigation} from '../ia-navigation.mjs?v=perf-sharing-20261205'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=12'
+import {studyWords,researchEvidence} from './study.mjs?v=13'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -157,13 +159,7 @@ function applyDelay(data){
  for(const el of document.querySelectorAll('[data-wr-window]')){const key=el.dataset.wrWindow==='start'?'start_ms':'end_ms',r=detail&&data.results[detail.dataset.walletDetail];el.textContent=new Date(r?.[key]??data[key]).toISOString().slice(0,16)+'Z'}
  if(rows)renderRanking()
 }
-async function load(name,apply){
- // VPS runtime first. Committed snapshot remains available if runtime or upstream is unavailable.
- for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json']){
-  try{const early=path.includes('/live/')?globalThis.__wrEarly?.[name]:undefined;if(early)delete globalThis.__wrEarly[name];const response=await(early??fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(7000)}));if(!response.ok)throw Error('HTTP '+response.status);apply(await response.json());return true}catch{}
- }
- return false
-}
+
 void load('snapshot',applyBoard)
 void load('profiles',applyProfiles).finally(()=>{profilesLoading=false;if(rows)renderCurrent()})
 if(rows){queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
@@ -269,7 +265,7 @@ function updateCopyAvailability(){
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
 async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
-async function loadFollows(){try{followSession=await followAPI('session');followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}
+async function loadFollows(){try{followSession=await readPageSession();followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}
  // Back from sign-in with a pending follow: complete it here instead of on the homepage.
  if(followSession?.binding){try{if(await resumePendingFollow((path,_method,body)=>followAPI(path,body)))followState=await followAPI('wallet-follows')}catch{}}
  renderWatchButtons();void noticeLink?.update()}

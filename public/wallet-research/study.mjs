@@ -1,3 +1,5 @@
+import {readPageSession} from '../page-session.mjs'
+import {loadWalletData as load} from './data-reader.mjs?v=1'
 import {buildDeepLink} from '../deeplink.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
 import {signInURL,openTelegramLink} from './follow-intent.mjs?v=1'
@@ -20,7 +22,7 @@ const date=t=>finite(t)?new Date(t).toISOString().replace('T',' ').slice(0,16)+'
 const duration=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 let study={},windows={},observation={},profileData={},replication={},replicationPending=new Set(),windowsLoaded=false
-async function load(name,apply){for(const path of ['/wallet-research/live/'+name+'.json','/wallet-research/'+name+'.json'])try{const r=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(8000)});if(!r.ok)continue;apply(await r.json());return}catch{}}
+
 export const researchEvidence=()=>({study,windows,replication})
 const evidenceChanged=()=>document.dispatchEvent(new Event('wr-evidence-changed'))
 const detail=document.querySelector('[data-wallet-detail]'),address=detail?.dataset.walletDetail
@@ -106,7 +108,7 @@ async function followUI(){
   if(!state.telegram.linked){const a=node('button',tr('linkTelegram'));a.type='button';a.className='wr-link-telegram';a.onclick=async()=>{a.disabled=true;try{await openTelegramLink(session.binding)}catch{root.append(node('span',tr('followError')))}finally{a.disabled=false}};root.append(a)}
   check.onchange=async()=>{check.disabled=openingCheck.disabled=true;try{state=await request('wallet-follows',{address,follow:true,weekly:check.checked});render()}catch{render();root.append(node('span',tr('followError')))}}
  }
- try{session=await request('session');state=await request('wallet-follows')}catch{session=null}
+ try{session=await readPageSession();state=await request('wallet-follows')}catch{session=null}
  if(session?.binding){try{if(await resumePendingFollow((path,_method,body)=>request(path,body)))state=await request('wallet-follows')}catch{}}
  render()
 }
