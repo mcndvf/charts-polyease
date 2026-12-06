@@ -62,3 +62,14 @@
 .account-page #workspace > #wallet-follows{grid-column:1/-1}
 .account-page #workspace > .account-sync > #status{margin:12px 0 0;overflow-wrap:anywhere}
 .account-page #workspace[hidden],.account-page #workspace>[hidden]{display:none!important}
+
+/* Referral eligibility is account metadata, not a separate settings panel. */
+.account-page #account-referral{margin:4px 0 8px;color:var(--muted);font-size:13px;line-height:1.5;min-width:0}
+.account-page #account-referral[hidden]{display:none!important}
+.account-page .wallet-benefit-inline{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;overflow-wrap:anywhere}
+.account-page .wallet-benefit-inline strong{font-size:13px;font-weight:600;color:var(--text)}
+.account-page .wallet-benefit-inline strong::after{content:'：'}
+.account-page .wallet-benefit-inline .wallet-benefit-terms{flex-basis:100%;font-size:12px}
+.account-page .wallet-benefit-inline button{width:auto;min-height:36px;padding:5px 10px;font-size:13px}
+.account-page .wallet-benefit-inline a.hl-referral-onboarding{min-height:36px;padding:5px 10px;font-size:13px;display:inline-flex;align-items:center}
+@media(max-width:760px){.account-page .wallet-benefit-inline button,.account-page .wallet-benefit-inline a.hl-referral-onboarding{min-height:44px}}

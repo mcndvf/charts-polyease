@@ -37,7 +37,7 @@ let busy = false
 let walletConfig=null,providerCleanup=null
 let walletChanged=false,switching=false
 const referral=createReferralPanel({session:()=>session,getProvider:expected=>referralProvider(expected.address,{locale}),onUpdate:renderReferral})
-function renderReferral(){const root=$('account-referral');if(!root)return;root.replaceChildren();root.hidden=!session?.address;if(!root.hidden)referral.render(root)}
+function renderReferral(){const root=$('account-referral');if(!root)return;root.replaceChildren();root.hidden=!session?.address;if(!root.hidden)referral.render(root,{compact:true})}
 recordGrowth('visit')
 const telegramSettings=mountTelegramSettings($('notifications'),request,()=>session)
 
