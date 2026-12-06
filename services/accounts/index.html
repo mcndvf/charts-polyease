@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>账户与同步 | PolyEase Charts</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css?v=1a9cd9f28d492405cbb8">
-  <link rel="stylesheet" href="/account-settings.css?v=5a632bd423fa13543981">
-  <script type="module" src="/account-page.bundle.js?v=a92ab269f4e00b78ca33"></script>
+  <link rel="stylesheet" href="/account-settings.css?v=dd952f653e5c40e9745b">
+  <script type="module" src="/account-page.bundle.js?v=5d336f2163dc5f518751"></script>
 <link rel="stylesheet" href="/modal-ui.css?v=ccd9098fd4cf371ba44f"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=20643ddc48b36e6f06d1"></head>
 <body class="account-page">
   <header>
@@ -42,9 +42,7 @@
       <p>旧账户工作区仍可登录访问，不会自动与钱包合并。</p>
     </details>
     <section id="workspace" hidden>
-      <section id="account-referral" class="account-card" hidden></section>
-      <section id="wallet-follows" class="account-card" hidden><h2>我的跟单 / My follows</h2><a id="wallet-follow-return" href="/wallet-research/" hidden>返回钱包研究 / Return to wallet research</a><div id="wallet-follow-inbox"></div><div id="wallet-follow-list"></div></section><section id="notifications" class="account-card" hidden aria-label="Telegram"></section>
-      <section class="account-card account-sync">
+      <section id="account-sync" class="account-card account-sync">
       <h2>工作区同步</h2>
       <p id="identity" class="wallet-identity"></p>
       <p class="muted">使用同一账户在不同设备同步图表布局、自选列表、指标和绘图。</p>
@@ -54,12 +52,15 @@
         <button id="logout">退出</button>
       </div>
       </section>
+      <section id="notifications" class="account-card" hidden aria-label="Telegram"></section>
+      <section id="account-referral" class="account-card" hidden></section>
       <section id="reference-panel" class="account-card" hidden>
         <h2>ECB 每日参考汇率后台提醒</h2>
         <p>仅对创建日之后的观察日期生效。触发一次后停止；关页后继续检查，结果保存在账户收件箱，重新登录可见。不发送外部推送，不属于可交易盘中报价。</p>
         <form id="reference-form" class="controls"><label>每 EUR 对应 <select name="currency"><option>USD</option><option>CAD</option><option>GBP</option><option>JPY</option><option>CHF</option><option>AUD</option><option>CNY</option></select></label><label>条件 <select name="op"><option value="gte">≥</option><option value="lte">≤</option></select></label><label>阈值 <input name="threshold" type="number" min="0.000001" max="1000000" step="any" required></label><button>创建一次性提醒</button></form>
         <p id="reference-status" role="status"></p><button id="reference-refresh">刷新提醒</button><div id="reference-rules"></div><h3>触发收件箱</h3><div id="reference-events"></div>
       </section>
+      <section id="wallet-follows" class="account-card" hidden><h2>我的跟单 / My follows</h2><a id="wallet-follow-return" href="/wallet-research/" hidden>返回钱包研究 / Return to wallet research</a><div id="wallet-follow-inbox"></div><div id="wallet-follow-list"></div></section>
     </section>
     <p id="status" role="status">正在检查会话…</p>
   </main>

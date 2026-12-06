@@ -63,14 +63,18 @@ function status(text) {
   $('status').textContent = text
 }
 
-function scrollToNotifications(){
-  requestAnimationFrame(()=>{
-    if(session&&location.hash==='#notifications'&&!$('notifications').hidden){
-      $('notifications').scrollIntoView({block:'start',behavior:'instant'})
-    }
-  })
+// Resolve only explicit account-section fragments. No automatic scrolling
+// when background requests complete, so a user can continue editing.
+const accountSections=new Set(['#notifications','#account-sync','#wallet-follows','#reference-panel'])
+function scrollToAccountSection(){
+ const hash=location.hash
+ if(!accountSections.has(hash))return
+ requestAnimationFrame(()=>{
+  const target=$(hash.slice(1))
+  if(session&&location.hash===hash&&target&&!target.hidden&&!workspace.hidden)target.scrollIntoView({block:'start',behavior:'instant'})
+ })
 }
-window.addEventListener('hashchange',()=>{if(session&&location.hash==='#notifications')scrollToNotifications()})
+window.addEventListener('hashchange',()=>{if(session)scrollToAccountSection()})
 
 function setSession(next) {
   providerCleanup?.();providerCleanup=null;walletChanged=false
@@ -92,10 +96,11 @@ function setSession(next) {
   form.querySelector('[value=register]').hidden=!walletConfig?.legacyRegistration
   $('legacy-login').open=!!walletConfig?.legacyRegistration
   workspace.hidden = !session
+  // Keep sync feedback beside the buttons, rather than below all follow cards.
+  if(session)$('account-sync').append($('status'));else workspace.after($('status'))
   $('reference-panel').hidden=true
   telegramSettings.reset()
-  if(session&&location.hash==='#wallet-follows')requestAnimationFrame(()=>$('wallet-follows').scrollIntoView({block:'nearest'}))
-  if(session&&location.hash==='#notifications')scrollToNotifications()
+  if(session)scrollToAccountSection()
   if(session) void refreshReference(session)
   void refreshWalletFollows(session)
   $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
@@ -268,7 +273,9 @@ async function refreshReference(expected=session) {
   try{
     const r=await request('reference-alerts')
     if(session!==expected)return
+    const wasHidden=$('reference-panel').hidden
     $('reference-panel').hidden=false
+    if(wasHidden&&location.hash==='#reference-panel')scrollToAccountSection()
     $('reference-status').textContent=uiText('后台检查中，数据源 ECB statistics')
     $('reference-rules').replaceChildren(...r.rules.map(x=>{
       const row=document.createElement('p')

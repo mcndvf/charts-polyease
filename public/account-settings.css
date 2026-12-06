@@ -58,4 +58,7 @@
 
 /* A direct notifications link must not sit below asynchronously growing follow
    cards. Keep the requested settings first in the grid for this fragment only. */
-.account-page #workspace > #notifications:target{order:-1;grid-column:1/-1}
+.account-page #workspace > :is(#notifications,#account-sync,#wallet-follows,#reference-panel):target{order:-1;grid-column:1/-1}
+.account-page #workspace > #wallet-follows{grid-column:1/-1}
+.account-page #workspace > .account-sync > #status{margin:12px 0 0;overflow-wrap:anywhere}
+.account-page #workspace[hidden],.account-page #workspace>[hidden]{display:none!important}
