@@ -100,10 +100,15 @@ if(rows){
  const sourceTimes=node('p',undefined,'wr-ranking-source-times muted');sourceTimes.id='wr-ranking-source-times';rows.closest('section').querySelector('.wr-toolbar').after(sourceTimes)
 
  const clear=node('button',say('清除筛选','Clear filters'));clear.type='button';clear.onclick=()=>{for(const k of Object.keys(criteria))criteria[k]='';controls.forEach(c=>c.value='');if(search)search.value='';persistRanking();renderRanking()};group.append(clear)
- const fold=(host,fields,searchField=null)=>{const d=node('details',undefined,'wr-ia-filter');const summary=node('summary',translate('筛选',locale));d.append(summary);if(searchField)host.insertBefore(searchField,fields);fields.before(d);d.append(fields);const media=matchMedia('(min-width:761px)');const sync=()=>{d.open=media.matches};media.addEventListener('change',sync);sync();return d}
- fold(bar,group)
+ const fold=(host,fields,searchField=null,active={})=>{const d=node('details',undefined,'wr-ia-filter');const summary=node('summary',host.querySelector(':scope>strong')?.textContent??translate('筛选',locale));d.append(summary);host.querySelector(':scope>strong')?.remove();if(searchField)host.insertBefore(searchField,fields);fields.before(d);d.append(fields);d.open=Object.values(active).some(Boolean);return d}
+ const historyFold=fold(bar,group,null,criteria)
+ const historicalNote=bar.querySelector(':scope>small');if(historicalNote)group.before(historicalNote)
+ const filterFoot=node('div',undefined,'wr-filter-foot');filterFoot.append(copyCoverage,clear);historyFold.append(filterFoot)
  const top=$('wr-top')
  historyBar=bar;historyTable=rows.closest('section')
+ // Place the controls before the cards they affect, keeping all existing handlers.
+ const toolbar=historyTable.querySelector('.wr-toolbar')
+ if(toolbar)bar.prepend(toolbar)
  const modes=node('div',undefined,'wr-discovery-modes')
  for(const [value,label] of [['history',say('收益排行','Performance ranking')],['current',say('当前持仓','Current positions')]]){
   const b=node('button',label);b.type='button';b.dataset.mode=value;b.onclick=()=>{discoveryMode=value;persistRanking();renderDiscovery()};modes.append(b);modeButtons.push(b)
@@ -123,7 +128,8 @@ if(rows){
  currentFilter('ratio',say('仓位占对应场所权益','Position % of venue equity'),[['',any],['10','≤ 10%'],['25','≤ 25%'],['50','≤ 50%']])
  currentFilter('stop',say('止损状态','Stop loss'),[['',any],['1',say('已发现止损单','Stop order observed')]])
  const clearCurrent=node('button',say('清除筛选','Clear filters'));clearCurrent.type='button';clearCurrent.onclick=()=>{for(const k of Object.keys(currentCriteria))currentCriteria[k]='';liveControls.forEach(c=>c.value='');currentSearch.value='';if(search)search.value='';persistRanking();renderCurrent()};cg.append(clearCurrent)
- const filterBox=fold(intro,cg,currentSearch)
+ const filterBox=fold(intro,cg,currentSearch,currentCriteria)
+ const currentFoot=node('div',undefined,'wr-filter-foot');currentFoot.append(clearCurrent);filterBox.append(currentFoot)
  // The arbitrary-address lookup above serves as the primary search on phones.
  // A second, ranking-only filter is retained inside the filter disclosure.
  const smallScreen=matchMedia('(max-width:760px)'),moveSearch=()=>{if(smallScreen.matches)cg.prepend(currentSearch);else intro.insertBefore(currentSearch,filterBox)}
@@ -500,4 +506,10 @@ if(rows){
 }
 
 mountIANavigation()
+if(rows){
+ const heading=document.querySelector('.wr-heading'),head=heading?.firstElementChild,form=head?.querySelector('.wallet-lookup')
+ if(form)heading.append(form)
+ const modes=document.querySelector('.wr-discovery-modes'),context=document.querySelector('main>.site-context-strip')
+ if(modes&&context)modes.append(context)
+}
 {const short=detail?.dataset.walletDetail;document.title=(rows?t('ranking'):t('detail')+(short?' · '+short.slice(0,6)+'…'+short.slice(-4):''))+' | PolyEase Charts'}
