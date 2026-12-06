@@ -72,11 +72,11 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
  }
  function label(a){return a.name==null?t('主账户'):(a.name||t('子账户'))+' · '+a.address.slice(0,6)+'…'+a.address.slice(-4)}
  function feedback(v,text='',error=false){v.feedback.textContent=text;v.feedback.hidden=!text;v.feedback.classList.toggle('error',error)}
- function paint(v,fetch){
+ function paint(v,fetch,interactive=false){
   const {coin,root,account,amount,sell,buy,limit,settings,position,reduce,add,close,frac,mode,leverage,margin}=v
   root.hidden=!wallet||preview()||!marketSupported(coin)
   if(root.hidden)return
-  fetch=fetch&&capacityEligible(v.index,root)
+  fetch=fetch&&(interactive||capacityEligible(v.index,root))
   const list=accounts(),working=running||busy();let a=selected(coin),cap=a&&capFor(a,coin,pref(coin))
   const chosen=chooseAccount(coin,list,a,pref(coin),cap,fetch,working)
   if(chosen){a=chosen;cap=capFor(a,coin,pref(coin))}
@@ -149,7 +149,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
    reduce.disabled=close.disabled=v.manage.disabled=working;reduce.title=close.title=t('市价单')
    frac.disabled=working
   }
-  if(fetch&&a&&!working)request(a,coin,pref(coin),false,capacityPriority(v.index,root))
+  if(fetch&&a&&!working)request(a,coin,pref(coin),false,interactive?'capacity':capacityPriority(v.index,root))
  }
  function paintAll(fetch=true){load();if(preview())armed=false;const ordered=[...views.values()];if(fetch)ordered.sort((a,b)=>Number(!!capacityPriority(b.index,b.root))-Number(!!capacityPriority(a.index,a.root)));for(const v of ordered)paint(v,fetch)}
  function attachedDialog(v){
@@ -205,7 +205,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   }finally{running=false;const receipt=receipts.get(coin);if(receipt)feedback(v,receipt.msg,receipt.error);else feedback(v);if(wallet===a.address||accounts().some(x=>x.address===a.address))caps.delete(key(a,coin,p));paintAll()}
  }
  function mount(parent,coin,index,deferPaint=false){
-  const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>e.stopPropagation());
+  const root=el('div','quick-trade');root.addEventListener('pointerdown',e=>{e.stopPropagation();if(!root.hidden)activate(index)});
   const entry=el('div','quick-mobile-entry'),tradeEntry=button('quick-open-trade',t('交易')+' · '+coin,()=>openMobile()),dismiss=button('quick-mobile-close','×',()=>{closeMobile();tradeEntry.focus()});dismiss.setAttribute('aria-label',t('关闭弹窗'));dismiss.title=t('关闭弹窗');
   const closeMobile=()=>{root.classList.remove('mobile-trade-open');if(!document.querySelector('.quick-trade.mobile-trade-open'))document.body.classList.remove('mobile-trade-sheet-open')};
   const openMobile=()=>{activate(index);document.querySelectorAll('.quick-trade.mobile-trade-open').forEach(x=>x.classList.remove('mobile-trade-open'));root.classList.add('mobile-trade-open');document.body.classList.add('mobile-trade-sheet-open');dismiss.focus();paintAll()};
@@ -262,7 +262,7 @@ export function createQuickTrade({t,accounts,master,preview,marketSupported,pric
   amount.onblur=()=>paintAll(false)
   unit.onchange=()=>{save(coin,{unit:unit.value});paintAll(false)}
   percent.onchange=()=>{const value=percent.value,n=value.startsWith('max-')?100:Number(value);if(n>0){save(coin,{amountMode:'percent',percent:n,percentSide:value.startsWith('max-')?value.slice(4):null});feedback(v);paintAll(false)}}
-  parent.append(root);views.set(index,v);const receipt=receipts.get(coin);if(receipt)feedback(v,receipt.msg,receipt.error);if(!deferPaint)paintAll()
+  root.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!root.hidden){load();paint(v,true,true)}});root.addEventListener('focusin',()=>{if(!root.hidden){load();paint(v,true,true)}});parent.append(root);views.set(index,v);const receipt=receipts.get(coin);if(receipt)feedback(v,receipt.msg,receipt.error);if(!deferPaint)paintAll()
  }
  return {mount,unmount(index){views.delete(index)},closeMobile(){for(const v of views.values())v.root.classList.remove('mobile-trade-open');document.body.classList.remove('mobile-trade-sheet-open')},context(coin){load();const a=selected(coin),cap=a&&capFor(a,coin,pref(coin));return {...pref(coin,cap),account:a?.address,tp:triggers.get(coin)?.tp??null,sl:triggers.get(coin)?.sl??null}},selectAccount(coin,account){load();if(!wallet||!accounts().some(a=>a.address===account))return;if(selected(coin)?.address!==account){triggers.delete(coin);receipts.delete(coin);for(const v of views.values())if(v.coin===coin)feedback(v)}save(coin,{account});paintAll()},setContext(coin,patch){load();if(!wallet)return;const {tp,sl,...rest}=patch;save(coin,rest);if(tp!==undefined||sl!==undefined)triggers.set(coin,{account:selected(coin)?.address,tp:tp??null,sl:sl??null});paintAll(false)},invalidateCapacity(account,coin){for(const k of caps.keys()){const [,a,c]=JSON.parse(k);if(same(a,account)&&c===coin)caps.delete(k)}paintAll()},clear(){views.clear();document.body.classList.remove('mobile-trade-sheet-open')},refresh:paintAll,updatePrice(){paintAll(false)},reset(){armed=false;caps.clear();orderDrafts.clear();paintAll()}}
 }

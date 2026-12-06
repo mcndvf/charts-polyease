@@ -134,9 +134,17 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
    // A large in-flight reservation may settle at its much smaller actual weight.
    // Wait briefly for that settlement, never overspend or borrow the trade reserve.
    if(!debit.id&&debit.source==='local'&&waitForRefund&&priority!==true&&settling.size){
-    let timer;try{await abortable(Promise.race([Promise.race([...settling]),new Promise(resolve=>timer=setTimeout(resolve,1200))]),opts.signal)}finally{clearTimeout(timer)}
-    if(opts.signal?.aborted)throw opts.signal.reason
-    debit=await budget.reserve(reservedWeight,priority)
+    // One refund may be insufficient: consume all settlements arriving within
+    // the SAME 1.2s window. No upstream retry, no quota change, no unbounded wait.
+    let timer,expired=false
+    const deadline=new Promise(resolve=>timer=setTimeout(()=>{expired=true;resolve()},1200))
+    try{
+     while(!debit.id&&debit.source==='local'&&settling.size&&!expired){
+      await abortable(Promise.race([Promise.race([...settling]),deadline]),opts.signal)
+      if(opts.signal?.aborted)throw opts.signal.reason
+      debit=await budget.reserve(reservedWeight,priority)
+     }
+    }finally{clearTimeout(timer)}
    }
    if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget',{module,priority,weight:reservedWeight,used:debit.used,remaining:debit.remaining});return limitedResponse(debit.until,debit.source)}
    if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}

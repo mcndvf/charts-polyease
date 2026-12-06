@@ -1,3 +1,4 @@
+import {automaticCapacityDue,degradedRecoveryPanes,recoveryStart} from './hl-recovery-policy.mjs'
 import {loginURL} from './login-entry.mjs'
 import {firstChartRead,initialChartSpec} from './first-chart-read.mjs'
 import {openSiteMore} from './ia-navigation.mjs'
@@ -2904,10 +2905,10 @@ async function getHistory(spec, force = false, repair = false, priority = false)
   const requestCount=Math.max(spec.historyDepth??500,spec.customMinutes?Math.min(5000,Math.max(500,spec.customMinutes*200)):500)
   if (feed.request) {const result=await feed.request;return result&&requestCount>(feed.requestedDepth??500)?getHistory(spec,force,repair,priority):result}
   const now = Date.now()
-  const resumeStart=feed.resumeFrom;const incremental=requestCount<=(feed.requestedDepth??500)&&Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]
+  const resumeStart=feed.resumeFrom;const incremental=requestCount<=(feed.requestedDepth??500)&&Number.isFinite(resumeStart)&&resumeStart>=now-4999*intervals[spec.period]&&!feed.gaps?.length&&!feed.archiveDepth
   if(incremental)repair=true
   if (feed.historyError&&feed.historyRetryAt>now) throw feed.historyError
-  if (!force && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && requestCount<=(feed.requestedDepth??500) && now - Math.max(feed.snapshotAt??0,feed.liveAt??0) < 15_000) return feed
+  if (!force && !incremental && !feed.historyError && feed.rows.length && (!spec.customMinutes||feed.expanded) && requestCount<=(feed.requestedDepth??500) && now - Math.max(feed.snapshotAt??0,feed.liveAt??0) < 15_000) return feed
   if(spec.customMinutes||requestCount>500)feed.expanded=true
   const session = connection
   // Start on the candle boundary when restoring explicit Pine history depth.
@@ -3054,21 +3055,26 @@ async function loadPane(i, force) {
   }
 }
 
+function recoverAuxiliaryHistory(spec,force,recovery){
+ const feed=getFeed(spec);if(recovery){const start=recoveryStart(feed,Math.max(500,spec.historyDepth??500),intervals[spec.period],Date.now());if(start!==null)feed.resumeFrom=start}
+ return getHistory(spec,force)
+}
 function refresh(force = false,targets=null,backgroundRecovery=false) {
   if(pageSleeping())return
   // Rebuilding the layout for one changed symbol must not refresh healthy
   // unrelated histories. Reattach pending/failed panes so they can recover.
   for(const i of [active,...charts.map((_,i)=>i).filter(i=>i!==active)]){
     const m=charts[i],feed=getFeed(state.panes[i])
-    if(!targets||targets.includes(i)||feed?.request||feed?.historyError||!feed?.rows.length){
+    if(!targets||targets.includes(i)||!backgroundRecovery&&(feed?.request||feed?.historyError||!feed?.rows.length)){
+     if(backgroundRecovery){const start=recoveryStart(feed,Math.max(500,...(state.panes[i].pine??[]).map(p=>p.historyDepth??500)),intervals[state.panes[i].period],Date.now());if(start!==null)feed.resumeFrom=start}
      if(deferMobileRecovery({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),background:backgroundRecovery})){
       m.deferredRecovery=true;continue
      }
      void loadPane(i,force)
     }
   }
-  for(const spec of comparisonSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
-  for(const spec of pineFeedSpecs(targets).values())getHistory(spec,force).then(()=>{charts.forEach((m,i)=>queuePine(m,state.panes[i]))}).catch(()=>{})
+  for(const spec of comparisonSpecs(targets).values())recoverAuxiliaryHistory(spec,force,backgroundRecovery).then(()=>{charts.forEach((m,i)=>{if(m.comparisons?.some(c=>!c.setting.localId&&seriesKey({coin:c.setting.coin,period:state.panes[i].period})===seriesKey(spec))){refreshComparisons(m,state.panes[i]);describe(i)}})}).catch(e=>notice(uiText('比较行情: ')+e.message,true))
+  for(const spec of pineFeedSpecs(targets).values())recoverAuxiliaryHistory(spec,force,backgroundRecovery).then(()=>{charts.forEach((m,i)=>queuePine(m,state.panes[i]))}).catch(()=>{})
   subscriptions()
 }
 
@@ -3202,7 +3208,7 @@ function receiveCandle(raw,derived=false) {
   measureDispatch(start,false)
 }
 
-let sharedReconnectAttempts=0
+let sharedReconnectAttempts=0,marketRecoveryPending=false,degradedTick=0
 function openSocket() {
   if(pageSleeping()||!connected)return
   const stream = openPublicMarketSocket(WS)
@@ -3232,6 +3238,7 @@ function openSocket() {
       notice(uiText('行情暂不可用')+' · '+String(message.data?.message??'market_unavailable'),true);return
     }
     if (message.channel === 'allMids') {
+      if(marketRecoveryPending){marketRecoveryPending=false;refresh(false,null,true)}
       wsLastData=Date.now();sharedReconnectAttempts=0
       const receivedAt = Date.now()
       for (const [coin, raw] of Object.entries(message.data?.mids ?? {})) {
@@ -3246,12 +3253,12 @@ function openSocket() {
       }
       refreshWatchQuotes()
     }
-    if (message.channel === 'candle'){wsLastData=Date.now();sharedReconnectAttempts=0;receiveCandle(message.data)}
+    if (message.channel === 'candle'){if(marketRecoveryPending){marketRecoveryPending=false;refresh(false,null,true)}wsLastData=Date.now();sharedReconnectAttempts=0;receiveCandle(message.data)}
     if (message.channel === 'trades') queueTrades(message.data)
   }
   stream.onclose = () => {
     if (socket !== stream || !connected) return
-    clearTimeout(wsConnectTimer);markTradeDisconnect(false)
+    clearTimeout(wsConnectTimer);markTradeDisconnect(false);marketRecoveryPending=true
     stopLivePine('WebSocket disconnected; observed session stopped')
     notice(uiText('行情断开 · 自动重连'), true)
     watchRender()
@@ -3262,7 +3269,6 @@ function openSocket() {
     const delay=Math.min(30000,1000*2**Math.min(5,sharedReconnectAttempts++))+Math.random()*500
     reconnectTimer = setTimeout(() => {
       openSocket()
-      refresh(true,null,true)
     }, delay)
   }
   stream.onerror = () => stream.close()
@@ -3297,6 +3303,7 @@ async function connect() {
   if(session!==connection||pageSleeping())return
   API=transport.info;WS=transport.ws
   connected = true
+  marketRecoveryPending=false;degradedTick=0
   binance.resume()
   openSocket()
   refresh(true)
@@ -5010,7 +5017,7 @@ setInterval(async()=>{
  degradedPoll=true
  const generation=connection
  try{
-  refresh(true,null,true)
+  refresh(true,degradedRecoveryPanes(charts.length,active,degradedTick++),true)
   const displayed=displayedWorkspacePanes(state.panes,state.layout),coins=[...new Set([...state.watch,...displayed.map(p=>p.coin)])]
   const dexes=[...new Set(['',...coins.map(marketDex)].filter(x=>x!==null&&x!==undefined))]
   const current=()=>connected&&connection===generation&&!(socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000)&&!pageSleeping()
@@ -5405,7 +5412,7 @@ function mountQuickTrade(m,i){
 }
  quickTrade=createQuickTrade({t:uiText,accounts:()=>accountFeed.accounts().filter(a=>!a.provisional),master:()=>sessionAddress,preview:()=>!!previewAddr,
  marketSupported:coin=>!isFinancial(coin)&&!isBinance(coin)&&isPerpTradeCoin(coin),price:coin=>socket?.readyState===1&&quotes.get(coin)?.stream===socket?quotes.get(coin).value:null,
- capacityEligible:(index,root)=>{const pane=charts[index];if(!pane||pane.el.hidden||!pane.mobilePreview?.hidden||positionResearch&&!root.closest('.leader-manual-trade')?.open)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return root.classList.contains('mobile-trade-open')||index===active&&(ready||Date.now()-accountStartedAt>=2500)||!mobileWorkspace()&&ready},
+ capacityEligible:(index,root)=>{const pane=charts[index];if(document.hidden||!pane||pane.el.hidden||!pane.mobilePreview?.hidden||positionResearch&&!root.closest('.leader-manual-trade')?.open)return false;const snapshot=accountFeed.status(),ready=snapshot.accounts>0&&snapshot.positionReady===snapshot.accounts&&!snapshot.discoveryPending&&!snapshot.catalogError;return automaticCapacityDue({active:index===active,visible:true,opened:root.classList.contains('mobile-trade-open'),ready,elapsed:Date.now()-accountStartedAt})},
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'capacity':false,
  capacity:(address,coin,slip,priority)=>accountHub.capacity(address,coin,slip,priority),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:(p,onNotice)=>accountHub.prepare('tpsl',p,{quick:true,onNotice}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)

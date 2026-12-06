@@ -226,3 +226,24 @@ test('denial reports actual used and lane-specific remaining weights',async()=>{
  const b=createInfoBudget();for(let i=0;i<41;i++)assert.ok((await b.reserve(20)).id)
  const r=await b.reserve(20);assert.equal(r.used,820);assert.equal(r.remaining,0)
 })
+
+test('admission waits for multiple in-flight refunds within one bounded wait, without borrowing execution reserve',async()=>{
+ let calls=0;const releases=[]
+ const rotator=createInfoRotator({backgroundLimit:250,tradeLimit:350,fetcher:async(_,o)=>{
+  calls++;const q=JSON.parse(o.body)
+  if(q.type==='userFills')return new Promise(resolve=>releases.push(resolve))
+  return Response.json({})
+ }})
+ const q={...opts,body:JSON.stringify({type:'userFills'})}
+ const first=rotator.request(DIRECT_INFO,q),second=rotator.request(DIRECT_INFO,q)
+ while(releases.length<2)await new Promise(r=>setTimeout(r,1))
+ // A third 120-weight request needs both of the smaller 60-weight refunds.
+ const third=rotator.request(DIRECT_INFO,q,{waitForRefund:true})
+ await new Promise(r=>setTimeout(r,5));assert.equal(calls,2)
+ releases[0](Response.json(Array(800).fill({})))
+ await first;await new Promise(r=>setTimeout(r,5));assert.equal(calls,2)
+ releases[1](Response.json(Array(800).fill({})))
+ await second
+ while(releases.length<3)await new Promise(r=>setTimeout(r,1))
+ releases[2](Response.json([]));assert.equal((await third).status,200);assert.equal(calls,3)
+})
