@@ -1,3 +1,4 @@
+import {loginURL} from './login-entry.mjs'
 import {firstChartRead,initialChartSpec} from './first-chart-read.mjs'
 import {openSiteMore} from './ia-navigation.mjs'
 import {readPositionResearch,applyPositionResearch} from './wallet-research/position-layout.mjs'
@@ -877,7 +878,7 @@ function openFollow(raw){
 // Follow a research wallet's future openings instead of chasing a moved position.
 async function watchLeaderWallet(address){
  const owner=personalConnection?.identity
- if(!owner?.binding){rememberPendingFollow(address);location.href='/account/#wallet-follows';throw Object.assign(new Error(),{code:'sign_in_required'})}
+ if(!owner?.binding){rememberPendingFollow(address);location.href=loginURL(location.pathname+location.search+location.hash);throw Object.assign(new Error(),{code:'sign_in_required'})}
  const current=await migrationAPI('wallet-follows',owner),linked=!!current?.telegram?.linked,existing=current?.wallets?.find(w=>w.address===address)
  await migrationAPI('wallet-follows',owner,{address,follow:true,weekly:!!existing?.weekly,site:true,...(linked?{openings:true}:{})})
  return {telegramLinked:linked}

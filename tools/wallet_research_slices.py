@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish immutable, address-scoped public wallet data without upstream calls."""
 import argparse, hashlib, json, pathlib, re, tempfile, os, time
+from collections import Counter
 
 NAMES=('snapshot','profiles','delay','study','replication','delay-windows','observation')
 ADDRESS=re.compile(r'0x[0-9a-f]{40}')
@@ -26,6 +27,8 @@ def summary(name,doc):
             if 'fills' in r:
                 part=r['fills'];p['fills']={**part,'data':{k:v for k,v in part.get('data',{}).items() if k!='recent'}}
         else:p={k:v for k,v in r.items() if k not in (('trades','monthly') if name=='study' else ('cycles_detail',))}
+        if name=='replication':
+            p['resolution_counts']=dict(Counter(c.get('resolution') or 'unknown' for c in r.get('cycles_detail',[])))
         out['wallets'][a]=p
     return out
 def split(name,doc,address):

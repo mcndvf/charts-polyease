@@ -59,9 +59,9 @@ test('first-visit copy covers every site locale',()=>{
  assert.equal(firstVisitText('go','xx'),'View')
 })
 
-test('signed-out follow returns to the same research page after Google sign-in',async()=>{
+test('signed-out follow opens the common login chooser before either provider',async()=>{
  const {signInURL}=await import('../public/wallet-research/follow-intent.mjs')
- assert.equal(signInURL('/wallet-research/'),'/account/api/google-start?return=%2Fwallet-research%2F')
+ assert.equal(signInURL('/wallet-research/'),'/account/#login?return=%2Fwallet-research%2F')
 })
 
 test('one-tap Telegram link opens only a bot start URL from the account API',async()=>{

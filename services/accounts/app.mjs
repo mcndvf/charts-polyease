@@ -1,3 +1,6 @@
+import {mountWalletLookup} from '../../public/wallet-lookup.mjs'
+import {firstVisitText} from '../../public/first-visit-copy.mjs'
+import {rememberLoginReturn,clearLoginReturn,markGoogleLogin} from '../../public/login-entry.mjs'
 import {readPageSession} from '../../public/page-session.mjs'
 import {mountIANavigation} from '../../public/ia-navigation.mjs'
 import {walletLoginTrace} from '../../public/wallet-diagnostics.mjs'
@@ -13,6 +16,18 @@ import {walletChoices,subscribeWallets,signInWallet,switchWalletSession,configur
 try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{}
 initLocaleUI()
 const $ = id => document.getElementById(id)
+const returnPath=rememberLoginReturn(location.hash,sessionStorage)
+const cancelLogin=$('login-return')
+if(returnPath&&new URL(returnPath,location.origin).pathname==='/'){
+ const host=$('login-lookup')
+ if(host){host.hidden=false;mountWalletLookup(host,{compact:true,text:k=>firstVisitText(k,locale),read:async body=>{const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}})}
+}
+
+if(returnPath&&cancelLogin){cancelLogin.hidden=false;cancelLogin.href=returnPath;cancelLogin.onclick=()=>{clearLoginReturn(sessionStorage);try{sessionStorage.removeItem('charts.wallet.follow.pending.v1');sessionStorage.removeItem('charts.wallet.follow.return')}catch{}}}
+function returnAfterLogin(next){
+ if(next?.binding){clearLoginReturn(sessionStorage);if(returnPath){location.replace(returnPath);return true}}
+ return false
+}
 const form = $('credentials')
 const workspace = $('workspace')
 let session,idleClock
@@ -124,7 +139,7 @@ form.addEventListener('submit', event => {
   const { username, password } = Object.fromEntries(new FormData(form))
   form.elements.password.value = ''
   run(async () => {
-    setSession(await request(event.submitter?.value ?? 'login', 'POST', { username, password }))
+    const next=await request(event.submitter?.value ?? 'login', 'POST', { username, password });if(returnAfterLogin(next))return;setSession(next)
     status(uiText('已登录。'))
   })
 })
@@ -212,18 +227,18 @@ $('wallet-sign-in').onclick=()=>run(async()=>{
   if(!chosen||!walletConfig)throw Error('wallet_unavailable')
   const provider=await resolveWallet(chosen,{locale,onStage:trace.stage});if(!provider)throw Error('wallet_unavailable')
   const next=await signInWallet(provider,walletConfig.chainIds,request,{link:linking,growth:growthContext(),onConnected:()=>recordGrowth('connected',session),onStage:trace.stage})
-  trace.complete();setSession(next);try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};observeWallet(provider,next.address);status(uiText('已登录。'))
+  trace.complete();try{sessionStorage.setItem('charts.wallet.provider',chosen.id)}catch{};if(returnAfterLogin(next))return;setSession(next);observeWallet(provider,next.address);status(uiText('已登录。'))
   refreshWalletChoices()
  }catch(e){trace.fail(e);if(e?.code===4001){status(uiText('已取消钱包签名。'));return}throw e}
 })
-$('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy)location.href='/account/api/google-start'}
+$('google-sign-in').onclick=()=>{if(walletConfig?.googleEnabled&&!busy){markGoogleLogin(sessionStorage);location.href='/account/api/google-start?return=%2Faccount%2F'}}
 walletBenefits($('wallet-benefits'));subscribeWallets(refreshWalletChoices)
 run(async () => {
   const initialSession=readPageSession();initialSession.catch(()=>{});
   walletConfig=await request('wallet-config');configureWalletConnect(walletConfig)
   refreshWalletChoices()
   try{
-    setSession(await initialSession);status(uiText('已登录。'))
+    const next=await initialSession;if(returnAfterLogin(next))return;setSession(next);status(uiText('已登录。'))
     if(session?.address&&session.authType!=='google'){
       let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
       const chosen=walletChoices().find(w=>w.id===remembered),expected=session
@@ -236,7 +251,7 @@ run(async () => {
       }
     }
   }
-  catch(error){if(error.message!=='sign_in_required')throw error;setSession(null);status(uiText('请选择登录方式。'))}
+  catch(error){if(error.message!=='sign_in_required')throw error;setSession(null);status(location.hash==='#login-failed'?uiText('Google 登录失败或已取消，请重试。'):uiText('请选择登录方式。'))}
 })
 
 async function refreshReference(expected=session) {

@@ -1,14 +1,15 @@
+import {isCopyMetric,copyEvidence} from './copy-metrics.mjs'
 export const finite=v=>typeof v==='number'&&Number.isFinite(v)
-export function rankingValue(row,profiles,period,metric,delayResults={}){
- if(metric==='delay30'||metric==='delay5'){const r=delayResults[row.address];return r?.status==='available'?r[metric==='delay30'?'30s':'5m']?.return_pct:null}
+export function rankingValue(row,profiles,period,metric,evidence={}){
+ if(isCopyMetric(metric))return copyEvidence(row.address,period,metric,evidence).value
  if(metric==='equity')return row.equity
  if(metric==='pnl'||metric==='roi')return row.periods?.[period]?.[metric]
  const p=profiles?.[row.address]?.portfolio?.data?.[period]
  return metric==='volume'?p?.volume:p?.drawdown_usd
 }
-export function rankWallets(rows,profiles,period='month',metric='pnl',direction=metric==='drawdown'?'asc':'desc',delayResults={}){
+export function rankWallets(rows,profiles,period='month',metric='pnl',direction=metric==='drawdown'?'asc':'desc',evidence={}){
  return [...rows].sort((a,b)=>{
-  const av=rankingValue(a,profiles,period,metric,delayResults),bv=rankingValue(b,profiles,period,metric,delayResults)
+  const av=rankingValue(a,profiles,period,metric,evidence),bv=rankingValue(b,profiles,period,metric,evidence)
   if(!finite(av)||!finite(bv))return finite(av)?-1:finite(bv)?1:a.address.localeCompare(b.address)
   return (direction==='asc'?av-bv:bv-av)||a.address.localeCompare(b.address)
  })

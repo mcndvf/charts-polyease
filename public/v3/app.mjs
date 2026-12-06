@@ -1,3 +1,4 @@
+import {loginURL} from '../login-entry.mjs'
 import {parsePositionPriceAlertDraft} from '../position-price-alert.mjs';
 import {isFinancial} from '../financial-symbols.mjs';
 import {askModal} from '../modal-policy.mjs'
@@ -211,7 +212,7 @@ function syncTelegramLocale(){
  });
  localeWrite=operation;return operation;
 }
-function monitorError(e){const box=$('monitorStatus');box.textContent=displayText(e.message);if(e.message===monitorCopy[lang][5]){const a=document.createElement('a');a.href='/account/#notifications';a.textContent=lang==='en'?translateEnglish('Sign in to save alerts', $('language').value):lang==='zh-Hant'?'登入以儲存提醒':'登录以保存提醒';box.append(' · ',a)}}
+function monitorError(e){const box=$('monitorStatus');box.textContent=displayText(e.message);if(e.message===monitorCopy[lang][5]){const a=document.createElement('a');a.href=loginURL(location.pathname+location.search+location.hash);a.textContent=lang==='en'?translateEnglish('Sign in to save alerts', $('language').value):lang==='zh-Hant'?'登入以儲存提醒':'登录以保存提醒';box.append(' · ',a)}}
 async function refreshMonitor(){
  try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==$('language').value){try{if(monitorData.telegram?.locale===$('language').value)syncedTelegramLocale=$('language').value;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;monitorError(e);$('savedRules').replaceChildren();$('inbox').replaceChildren()}
 }

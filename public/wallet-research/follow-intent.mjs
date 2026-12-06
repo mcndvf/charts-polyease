@@ -1,6 +1,6 @@
-// Signed-out follow: sign in with Google and return to the same research page (the pending
-// follow itself is kept by follow-notifications.mjs); Telegram links in one tap.
-export function signInURL(path){return '/account/api/google-start?return='+encodeURIComponent(path)}
+// All signed-out actions use the same wallet / Google chooser.
+import {loginURL} from '../login-entry.mjs?v=1'
+export const signInURL=loginURL
 const TELEGRAM=/^https:\/\/t\.me\/[A-Za-z0-9_]{5,64}\?start=charts_[A-Za-z0-9_-]{20,64}$/
 export async function telegramLinkURL(binding,fetcher=fetch){
  const r=await fetcher('/account/api/telegram',{method:'POST',headers:{'Content-Type':'application/json','X-Charts-Session':binding},body:JSON.stringify({action:'link'}),cache:'no-store'})

@@ -1,3 +1,4 @@
+import {loginURL,googleLoginPending} from './login-entry.mjs'
 import {walletLoginTrace} from './wallet-diagnostics.mjs'
 import {buildWalletOpeningLink} from './deeplink.mjs'
 import {setActionIcon} from './ui-action-icons.mjs'
@@ -191,6 +192,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   body.append(status)
  }
  button.onclick=()=>{
+  if(!session&&!openingContext()){recordGrowth('click',session);flush();location.assign(loginURL(location.pathname+location.search+location.hash));return}
   if(dialog.open){dialog.close();return}
   walletExpanded=false;lookupForm=null;if(!session?.address)recordGrowth('click',session);paint();const rect=button.getBoundingClientRect();dialog.style.setProperty('--identity-top',Math.round(rect.bottom+6)+'px');dialog.style.setProperty('--identity-left',Math.max(6,Math.min(rect.right-360,innerWidth-366))+'px');installModalPolicy(dialog);dialog.showModal()
   if((!session||session.authType==='google'&&!session.address)&&!config)void loadWallets()
@@ -198,7 +200,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  }
  document.getElementById('connection-close').onclick=()=>dialog.close()
  setSession(null)
- const returnURL=new URL(location.href);if(returnURL.searchParams.get('google_login')==='failed'){returnURL.searchParams.delete('google_login');history.replaceState(null,'',returnURL);notice(t('Google 登录失败或已取消，请重试。'),true)}
+ const returnURL=new URL(location.href);if(returnURL.searchParams.get('google_login')==='failed'){if(googleLoginPending(sessionStorage)){location.replace('/account/#login-failed')}returnURL.searchParams.delete('google_login');history.replaceState(null,'',returnURL);notice(t('Google 登录失败或已取消，请重试。'),true)}
  void restore()
  addEventListener('pageshow',e=>{if(e.persisted)void restore({force:true})})
  addEventListener('focus',()=>{void restore()})

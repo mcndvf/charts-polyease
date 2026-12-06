@@ -1,8 +1,9 @@
+import {windowDays,copyEvidence,resolutionCounts} from './copy-metrics.mjs'
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
 import {buildDeepLink} from '../deeplink.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
-import {signInURL,openTelegramLink} from './follow-intent.mjs?v=1'
+import {signInURL,openTelegramLink} from './follow-intent.mjs?v=unified-login-20261206'
 import {rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 export const studyWords={
  studyTitle:['交易表现研究','交易表現研究','Trading performance research'],follow:['关注钱包','關注錢包','Follow wallet'],following:['已关注 · 取消','已關注 · 取消','Following · Unfollow'],weekly:['每周 Telegram 更新','每週 Telegram 更新','Weekly Telegram update'],openings:['Telegram 新开仓及平仓提醒（约每分钟检查，不自动下单）','Telegram 新開倉及平倉提醒（約每分鐘檢查，不自動下單）','Telegram opening and closing alerts (checked about every minute; no automatic orders)'],signInFollow:['登录后关注','登入後關注','Sign in to follow'],linkTelegram:['连接 Telegram','連接 Telegram','Connect Telegram'],followError:['操作未完成，请重试','操作未完成，請重試','Could not complete. Try again.'],followLimit:['最多关注20个钱包','最多關注20個錢包','Follow up to 20 wallets'],
@@ -15,57 +16,68 @@ export const studyWords={
 const tr=k=>{const v=studyWords[k];return v?pick(v[0],v[2],v[1]):k}
 const $=id=>document.getElementById(id),finite=Number.isFinite
 const money=v=>finite(v)?(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{maximumFractionDigits:2,minimumFractionDigits:2}):'—'
-const pct=v=>finite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'—'
+const pct=v=>finite(v)?(v>=0?'+':'')+v.toFixed(4)+'%':'—'
 // Rates, shares and drawdowns are magnitudes, not returns: no sign.
 const share=v=>finite(v)?v.toFixed(2)+'%':'—'
 const date=t=>finite(t)?new Date(t).toISOString().replace('T',' ').slice(0,16)+' UTC':'—'
 const duration=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-let study={},windows={},observation={},profileData={},replication={},replicationPending=new Set(),windowsLoaded=false
+let study={},windows={},observation={},profileData={},replication={},replicationPending=new Set(),windowsLoaded=false,replicationLoaded=false
 
-export const researchEvidence=()=>({study,windows,replication})
+export const researchEvidence=()=>({study,windows,replication,replicationPending,windowsLoaded,replicationLoaded})
 const evidenceChanged=()=>document.dispatchEvent(new Event('wr-evidence-changed'))
 const detail=document.querySelector('[data-wallet-detail]'),address=detail?.dataset.walletDetail
 function selectWindow(a,n){return windows[a]?.[String(n)]}
 function comparison(a,n,compact=false){
  const x=selectWindow(a,n),box=node('div',undefined,compact?'wr-compare-compact':'wr-compare-window')
- box.append(node('b',n+' '+tr('day')))
+ box.append(node('b',n===null?pick('同期模拟 · 全部历史','Same-window simulation · all time'):n+' '+tr('day')+' · '+pick('同期模拟','Same-window simulation')))
+ if(n===null){box.append(node('small',pick('不提供全部历史同期模拟','All-time simulation not available'),'muted'));return box}
  if(!x){box.append(node('span',windowsLoaded?pick('尚未计算','Not calculated','尚未計算'):pick('加载中','Loading','載入中'),'muted'));return box}
- const entries=[[tr('walletActual'),x.wallet_return_pct],[tr('delay30Short'),x['30s']],[tr('delay5Short'),x['5m']]]
+ const evidence=researchEvidence(),period=({1:'day',7:'week',30:'month'})[n];const entries=[[tr('walletActual'),x.wallet_return_pct],[tr('delay30Short'),copyEvidence(a,period,'delay30',evidence).value],[tr('delay5Short'),copyEvidence(a,period,'delay5',evidence).value]]
  for(const [label,v] of entries){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
+ if(x.status==='available')box.append(node('small',x.valid_days+'/'+x.required_days+' '+tr('daysCovered')+' · '+pick('1分钟K线近似成交','Approx. execution using 1-minute bars'),'muted'))
  if(x.status!=='available'){
   const label=x.status==='no_new_positions'?tr('noNewPositions'):x.latest_status==='unavailable'?pick('最新日数据暂不可用','Latest day unavailable','最新日資料暫不可用'):x.latest_status==='pending'?pick('等待计算','Awaiting calculation','等待計算'):x.continuity_gap?pick('样本时间不连续','Discontinuous samples','樣本時間不連續'):x.failed_days>0?pick('部分数据暂不可用','Some data unavailable','部分資料暫不可用'):pick('数据积累中','Accumulating data','資料累積中');
-  box.append(node('small',label+' · '+x.valid_days+'/'+x.required_days+' '+tr('daysCovered'),'muted'));
+  box.append(node('small',label+' · '+x.valid_days+'/'+x.required_days+' '+tr('daysCovered')+(x.failed_days?' · '+pick('失败','Failed')+' '+x.failed_days:'')+(x.pending_days?' · '+pick('待积累','Pending')+' '+x.pending_days:''),'muted'));
  }
- if(!compact&&finite(x.actual_start_ms)&&finite(x.actual_end_ms))box.append(node('small',date(x.actual_start_ms)+' → '+date(x.actual_end_ms),'muted'))
+ if(finite(x.actual_start_ms)&&finite(x.actual_end_ms))box.append(node('small',date(x.actual_start_ms)+' → '+date(x.actual_end_ms),'muted'))
  return box
 }
 // Copy replication over the leader's recent closed cycles: available without waiting
 // for the forward delay windows to accumulate.
+function resolutionLabel(r){
+ const c=resolutionCounts(r)
+ if(!c)return finite(r?.one_minute_share)?tr('replicationResolution').replace('{p}',Math.round(r.one_minute_share*100)):pick('K线精度待更新','Bar resolution pending')
+ return pick('K线周期数：','Cycles by bar resolution: ')+'1m '+c.one+' · 5m '+c.five+' · 15m '+c.fifteen+' · '+pick('混合 ','Mixed ')+c.mixed+(c.unknown?' · '+pick('未知 ','Unknown ')+c.unknown:'')
+}
 function replicationBox(a,compact=false){
  // Fewer than five comparable cycles is not evidence either way; fall back.
- const r=replication[a];if(!(r?.evaluated>=5))return null
- const box=node('div',undefined,compact?'wr-compare-compact wr-replication':'wr-compare-window wr-replication'),d30=r.delays?.['30s'],d5=r.delays?.['5m']
+ const r=replication[a],ev=researchEvidence()
+ const box=node('div',undefined,compact?'wr-compare-compact wr-replication':'wr-compare-window wr-replication'),d30=r?.delays?.['30s'],d5=r?.delays?.['5m']
+ if(!(r?.evaluated>=5)){
+  const evidence=copyEvidence(a,'month','rep30',ev)
+  box.append(node('small',pick('历史平仓复现 · 近似','Historical closed-cycle replay · approximate'),'muted'),node('small',({loading:pick('加载中','Loading'),pending:pick('待计算','Pending'),unavailable:pick('计算失败','Calculation failed'),insufficient:pick('样本不足','Insufficient sample')})[evidence.status]+' · '+evidence.count+'/5','muted'))
+  return box
+ }
 
  if(compact){
   // Two lines keep ranking rows dense: follower results first, leader and hit rate second.
   const line=node('span',undefined,'wr-replication-line')
-  for(const [label,v] of [['30s',d30?.sum_pct],['5m',d5?.sum_pct]]){const s=node('strong',label+' '+(finite(v)?pct(v):'—'));s.dataset.direction=finite(v)?v>=0?'up':'down':'';line.append(s)}
+  for(const [label,v] of [['30s',copyEvidence(a,'month','rep30',ev).value],['5m',copyEvidence(a,'month','rep5',ev).value]]){const s=node('strong',label+' '+(finite(v)?pct(v):'—'));s.dataset.direction=finite(v)?v>=0?'up':'down':'';line.append(s)}
   const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
-  box.append(node('small',tr('replication')+(replicationPending.has(a)?' · '+pick('待更新','Update pending','待更新'):''),'muted'),line,node('small',tr('leaderCycles')+' '+(finite(r.leader_sum_pct)?pct(r.leader_sum_pct):'—')+' · '+tr('replicationWinShort')+' '+share+' · n='+r.evaluated,'muted'))
+  box.append(node('small',pick('历史平仓复现 · 近似','Historical closed-cycle replay · approximate')+(replicationPending.has(a)?' · '+pick('待更新','Update pending','待更新'):''),'muted'),line,node('small',tr('leaderCycles')+' '+(finite(r.leader_sum_pct)?pct(r.leader_sum_pct):'—')+' · '+tr('replicationWinShort')+' '+share+' · n='+r.evaluated+'/'+r.sampled,'muted'),node('small',resolutionLabel(r)+' · '+pick('均为近似成交价','All execution prices approximate'),'muted'))
   return box
  }
  box.append(node('b',tr(compact?'replicationCycles':'replication').replace('{n}',r.evaluated)+(replicationPending.has(a)?' · '+pick('待更新','Update pending','待更新'):'')))
- for(const [label,v] of [[tr('leaderCycles'),r.leader_sum_pct],[tr('delay30Short'),d30?.sum_pct],[tr('delay5Short'),d5?.sum_pct]]){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
+ for(const [label,v] of [[tr('leaderCycles'),r.leader_sum_pct],[tr('delay30Short'),copyEvidence(a,'month','rep30',ev).value],[tr('delay5Short'),copyEvidence(a,'month','rep5',ev).value]]){const row=node('span',undefined,'wr-compare-value');row.append(node('small',label),node('strong',finite(v)?pct(v):'—'));row.lastChild.dataset.direction=finite(v)?v>=0?'up':'down':'';box.append(row)}
  const share=finite(d30?.profitable_share)?Math.round(d30.profitable_share*100)+'%':'—'
  box.append(node('small',tr('replicationWin')+' '+share+(finite(d30?.capture)?' · '+tr('replicationCapture')+' '+Math.round(d30.capture*100)+'%':''),'muted'))
- if(!compact){box.append(node('small',tr('replicationCycles').replace('{n}',r.evaluated)+(r.sampled<r.cycles?' / '+r.cycles:'')+(finite(r.one_minute_share)?' · '+tr('replicationResolution').replace('{p}',Math.round(r.one_minute_share*100)):''),'muted'),node('p',tr('replicationNote'),'muted wr-replication-note'))}
+ if(!compact){box.append(node('small',pick('历史平仓近似模拟（不随排名周期变化）','Approximate historical closed-cycle replay (independent of ranking period)'),'muted'),node('small',tr('replicationCycles').replace('{n}',r.evaluated)+(r.sampled<r.cycles?' / '+r.cycles:'')+' · '+resolutionLabel(r),'muted'),node('p',tr('replicationNote'),'muted wr-replication-note'))}
  return box
 }
 function renderComparisons(){
- const hasReplication=Object.keys(replication).length>0
- const head=document.querySelector('th.wr-delay-compare-cell');if(head){head.replaceChildren(node('span',pick('跟单研究','Copy research','跟單研究')),node('small',' 30s / 5m'))}
- for(const el of document.querySelectorAll('[data-wr-compare]')){const a=el.closest('[data-wallet]')?.dataset.wallet;const selected=document.querySelector('[data-period][aria-pressed=true]')?.dataset.period,n=selected==='day'?1:selected==='week'?7:30;const r=replicationBox(a,true);el.replaceChildren(comparison(a,n,true));if(r)el.append(r)}
+ const head=document.querySelector('th.wr-delay-compare-cell');if(head){head.replaceChildren(node('span',pick('同期模拟 / 历史复现','Same-window / historical replay')),node('small',' 30s / 5m'))}
+ for(const el of document.querySelectorAll('[data-wr-compare]')){const a=el.closest('[data-wallet]')?.dataset.wallet;const selected=document.querySelector('[data-period][aria-pressed=true]')?.dataset.period,n=windowDays(selected??'month');const r=replicationBox(a,true);el.replaceChildren(comparison(a,n,true));if(r)el.append(r)}
  const holder=$('wr-delay-windows');if(holder&&address){let box=$('wr-replication');const r=replicationBox(address);if(r){if(!box){box=node('div');box.id='wr-replication';holder.before(box)}box.replaceChildren(r)}}
  if($('wr-delay-windows'))$('wr-delay-windows').replaceChildren(...[1,7,30].map(n=>comparison(address,n)))
 }
@@ -96,7 +108,7 @@ async function followUI(){
   button.disabled=false;root.hidden=false;root.replaceChildren()
   const current=state?.wallets.find(w=>w.address===address)
   button.textContent=tr(!session?'signInFollow':current?'following':'follow')
-  button.onclick=async()=>{if(!session){rememberPendingFollow(address);location.href=signInURL(location.pathname);return}button.disabled=true;try{state=await request('wallet-follows',{address,follow:!current,weekly:false});render()}catch{button.disabled=false;root.textContent=tr('followError')}}
+  button.onclick=async()=>{if(!session){rememberPendingFollow(address);location.href=signInURL(location.pathname+location.search+location.hash);return}button.disabled=true;try{state=await request('wallet-follows',{address,follow:!current,weekly:false});render()}catch{button.disabled=false;root.textContent=tr('followError')}}
   if(!current)return
   const label=node('label'),check=node('input');check.type='checkbox';check.checked=!!current.weekly;check.disabled=!state.telegram.linked
   label.append(check,document.createTextNode(' '+tr('weekly')));root.append(label)
@@ -114,7 +126,7 @@ async function followUI(){
 }
 void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()})
 if(detail){renderStudy();void load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()});void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()});void followUI()}
-void load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};replicationPending=new Set(d.pending??[]);renderComparisons();evidenceChanged()})
+void load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};replicationPending=new Set(d.pending??[]);replicationLoaded=true;renderComparisons();evidenceChanged()})
 renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;windowsLoaded=true;renderComparisons();evidenceChanged()})
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>queueMicrotask(renderComparisons)))
 document.addEventListener('wr-period-changed',renderComparisons)

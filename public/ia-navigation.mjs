@@ -1,3 +1,4 @@
+import {loginURL} from './login-entry.mjs'
 import {readPageSession} from './page-session.mjs'
 // Shared navigation for secondary workspaces. Only navigates; never signs or submits orders.
 import {translate,locale,initLocaleUI} from './i18n/runtime.mjs'
@@ -58,9 +59,9 @@ export function mountIANavigation(){
   // button; the common account link never creates or signs orders.
   const utility=document.createElement('div');utility.className='site-public-actions'
   const bell=link('提醒','/v3/#monitorTitle','alert');bell.className='site-icon-link';bell.title=t('提醒');bell.setAttribute('aria-label',t('提醒'))
-  const account=link('登录','/account/','account');account.className='site-account-link';account.setAttribute('aria-label',t('账户与同步'));account.title=t('账户与同步')
+  const account=link('登录',path==='/account/'?'/account/':loginURL(path+location.search+location.hash),'account');account.className='site-account-link';account.setAttribute('aria-label',t('账户与同步'));account.title=t('账户与同步')
   // Read only the existing session, without wallet prompts.
-  const paintSession=session=>{account.querySelector('span').textContent=session?.binding?(session.address?session.address.slice(0,6)+'…'+session.address.slice(-4):t('账户')):t('登录');account.classList.toggle('site-signed-in',!!session?.binding)};
+  const paintSession=session=>{if(session?.binding)account.href='/account/';else if(path!=='/account/')account.href=loginURL(path+location.search+location.hash);account.querySelector('span').textContent=session?.binding?(session.address?session.address.slice(0,6)+'…'+session.address.slice(-4):t('账户')):t('登录');account.classList.toggle('site-signed-in',!!session?.binding)};
   readPageSession().then(paintSession).catch(()=>{});window.addEventListener('charts:acquisition-session',e=>paintSession(e.detail))
   const theme=header.querySelector('#wr-theme,#research-theme,#pine-theme,#theme,.site-shell-theme')
   const nativeLanguage=header.querySelector('select#language')
