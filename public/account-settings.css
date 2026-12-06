@@ -56,10 +56,7 @@
 #wallet-follow-inbox .follow-notice-unread{font-weight:650}
 #wallet-follow-inbox p{overflow-wrap:anywhere}
 
-/* A direct notifications link must not sit below asynchronously growing follow
-   cards. Keep the requested settings first in the grid for this fragment only. */
-.account-page #workspace > :is(#notifications,#account-sync,#wallet-follows,#reference-panel):target{order:-1;grid-column:1/-1}
-.account-page #workspace > #wallet-follows{grid-column:1/-1}
+/* Keep account operation feedback beside the controls. */
 .account-page #workspace > .account-sync > #status{margin:12px 0 0;overflow-wrap:anywhere}
 .account-page #workspace[hidden],.account-page #workspace>[hidden]{display:none!important}
 
@@ -73,3 +70,64 @@
 .account-page .wallet-benefit-inline button{width:auto;min-height:36px;padding:5px 10px;font-size:13px}
 .account-page .wallet-benefit-inline a.hl-referral-onboarding{min-height:36px;padding:5px 10px;font-size:13px;display:inline-flex;align-items:center}
 @media(max-width:760px){.account-page .wallet-benefit-inline button,.account-page .wallet-benefit-inline a.hl-referral-onboarding{min-height:44px}}
+
+/* Account management: independent columns, no fragment-dependent reflow. */
+body.account-page .account-intro{margin-bottom:12px}
+body.account-page .account-intro h1{font-size:23px;margin:0}
+body.account-page .account-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+body.account-page #account-identity-bar{display:flex;align-items:center;gap:12px;min-width:0;font-size:13px;color:var(--muted)}
+body.account-page #account-identity-bar[hidden],body.account-page #account-section-nav[hidden],body.account-page #login-return-row[hidden]{display:none!important}
+body.account-page #logout{min-height:36px;padding:5px 12px}
+body.account-page #account-section-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+body.account-page #account-section-nav a{color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:36px;display:inline-flex;align-items:center}
+body.account-page #account-section-nav a:hover,body.account-page #account-section-nav a:focus-visible{border-color:var(--ux-accent);color:var(--ux-accent)}
+body.account-page.site-workflow.ia-secondary-page main #workspace,body.account-page #workspace{grid-template-columns:minmax(320px,clamp(340px,33%,480px)) minmax(0,1fr);gap:16px;align-items:start}
+body.account-page .account-settings-column{display:grid;gap:12px;min-width:0;align-content:start}
+body.account-page #workspace .account-card{padding:16px;min-width:0;scroll-margin-top:64px}
+body.account-page #workspace #wallet-follows{grid-column:auto;order:0;min-width:0}
+body.account-page #workspace .account-settings-column>.account-card{grid-column:auto;order:0}
+body.account-page #workspace .account-card[hidden]{display:none!important}
+body.account-page .account-card p{margin:5px 0}
+body.account-page #account-sync .controls{margin:10px 0 8px}
+body.account-page #account-sync #status{margin:6px 0 0;font-size:13px;color:var(--muted)}
+body.account-page .account-migration{display:inline-flex;align-items:center;min-height:32px;font-size:13px}
+body.account-page #account-referral{margin:5px 0}
+body.account-page .account-card-heading{padding-bottom:8px}
+body.account-page .telegram-channel{margin:10px 0;gap:8px}
+body.account-page .telegram-mark{width:36px;height:36px}
+body.account-page .telegram-controls{margin:8px 0}
+body.account-page .telegram-language{padding-top:8px}
+body.account-page .account-follows-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+body.account-page .account-follows-heading h2{margin:0}
+body.account-page .account-follows-heading a{font-size:13px;display:inline-flex;align-items:center;min-height:36px}
+body.account-page #wallet-follow-inbox{padding:0 0 8px;margin-bottom:10px}
+body.account-page .follow-inbox-disclosure summary,body.account-page #reference-details summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;min-height:32px;list-style:none;font-size:14px;font-weight:600}
+body.account-page :is(.follow-inbox-disclosure,#reference-details) summary::-webkit-details-marker{display:none}
+body.account-page :is(.follow-inbox-disclosure,#reference-details) summary::after{content:'▾';margin-inline-start:auto;color:var(--muted)}
+body.account-page :is(.follow-inbox-disclosure,#reference-details)[open] summary::after{content:'▴'}
+body.account-page .follow-inbox-disclosure summary .muted,body.account-page #reference-summary{font-size:12px;font-weight:400;margin:0}
+body.account-page .follow-inbox-disclosure .follow-actions{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+body.account-page .reference-body{padding-top:8px}
+body.account-page #reference-panel{padding-block:10px}
+body.account-page #reference-form{gap:8px}
+body.account-page .reference-state-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+body.account-page #reference-panel h3{margin:12px 0 4px;font-size:14px}
+body.account-page #reference-rules,body.account-page #reference-events{overflow-wrap:anywhere;font-size:13px}
+body.account-page #wallet-follow-list .follow-body{min-width:0;overflow-x:auto}
+body.account-page #wallet-follow-list .follow-card{min-width:0;grid-template-columns:minmax(0,1fr)}
+body.account-page #wallet-follow-list .follow-table{min-width:520px}
+body.account-page #wallet-follow-list .follow-table td a{white-space:nowrap;display:inline-flex;align-items:center;min-height:32px}
+@media(max-width:980px){
+ body.account-page.site-workflow.ia-secondary-page main #workspace,body.account-page #workspace{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+ body.account-page .account-title-row{gap:6px}
+ body.account-page .account-intro h1{font-size:21px}
+ body.account-page #account-identity-bar{width:100%;justify-content:space-between}
+ body.account-page #account-section-nav{gap:6px;margin-bottom:10px}
+ body.account-page #account-section-nav a{min-height:44px;padding:6px 9px;font-size:13px}
+ body.account-page #workspace .account-card{padding:12px}
+ body.account-page #workspace .account-card button,body.account-page #logout,body.account-page .account-follows-heading a,body.account-page .account-migration,body.account-page :is(.follow-inbox-disclosure,#reference-details) summary,body.account-page #wallet-follow-list .follow-table td a{min-height:44px}
+ body.account-page #account-sync .controls>button{flex:1 1 120px}
+ body.account-page .account-settings-column{gap:10px}
+}

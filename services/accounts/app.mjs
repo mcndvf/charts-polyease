@@ -9,13 +9,28 @@ import {gt,walletBenefits,createReferralPanel,recordGrowth,growthContext} from '
 import {mountTelegramSettings} from './telegram-ui.mjs'
 import {mountFollowInbox,disableFollowPush,resumePendingFollow} from '../../public/follow-notifications.mjs'
 import {mountFollowPanel} from './follow-panel.mjs'
-import {t as uiText,tr as uiFormat,initLocaleUI,configureChartLocale,locale,confirmUI} from "/i18n/runtime.mjs"
+import {t as uiText,tr as uiFormat,translateEnglish,baseLocale,initLocaleUI,configureChartLocale,locale,confirmUI} from "/i18n/runtime.mjs"
 import {walletChoices,subscribeWallets,signInWallet,switchWalletSession,configureWalletConnect,resolveWallet,mountMobileWalletHelp,disconnectPhoneWallet,WALLETCONNECT_ID,referralProvider} from './wallet.mjs'
 
 
 try{document.body.classList.toggle('light',JSON.parse(localStorage.getItem('charts-v1')??'null')?.theme==='light')}catch{}
 initLocaleUI()
 const $ = id => document.getElementById(id)
+const accountCopy={
+ '账户管理':['Account management','帳戶管理'],
+ '账户功能':['Account sections','帳戶功能'],
+ '保存工作区':['Save workspace','儲存工作區'],
+ '加载工作区':['Load workspace','載入工作區'],
+ '我的跟单':['My follows','我的跟單'],
+ '参考汇率提醒':['Reference rate alerts','參考匯率提醒'],
+ '暂无提醒规则。':['No alert rules.','暫無提醒規則。'],
+ '暂无触发记录。':['No triggered alerts.','暫無觸發記錄。'],
+ '启用':['Active','啟用'],'已触发':['Triggered','已觸發'],
+}
+function accountText(k){const v=accountCopy[k];return !v?uiText(k):baseLocale(locale)==='en'?translateEnglish(v[0],locale):locale==='zh-Hant'?v[1]:k}
+for(const el of document.querySelectorAll('[data-account-copy]'))el.textContent=accountText(el.dataset.accountCopy)
+$('account-section-nav').setAttribute('aria-label',accountText('账户功能'))
+
 const returnPath=rememberLoginReturn(location.hash,sessionStorage)
 const cancelLogin=$('login-return')
 if(returnPath&&new URL(returnPath,location.origin).pathname==='/'){
@@ -23,7 +38,7 @@ if(returnPath&&new URL(returnPath,location.origin).pathname==='/'){
  if(host){host.hidden=false;mountWalletLookup(host,{compact:true,text:k=>firstVisitText(k,locale),read:async body=>{const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}})}
 }
 
-if(returnPath&&cancelLogin){cancelLogin.hidden=false;cancelLogin.href=returnPath;cancelLogin.onclick=()=>{clearLoginReturn(sessionStorage);try{sessionStorage.removeItem('charts.wallet.follow.pending.v1');sessionStorage.removeItem('charts.wallet.follow.return')}catch{}}}
+if(returnPath&&cancelLogin){cancelLogin.hidden=false;$('login-return-row').hidden=false;cancelLogin.href=returnPath;cancelLogin.onclick=()=>{clearLoginReturn(sessionStorage);try{sessionStorage.removeItem('charts.wallet.follow.pending.v1');sessionStorage.removeItem('charts.wallet.follow.return')}catch{}}}
 function returnAfterLogin(next){
  if(next?.binding){clearLoginReturn(sessionStorage);if(returnPath){location.replace(returnPath);return true}}
  return false
@@ -69,6 +84,7 @@ const accountSections=new Set(['#notifications','#account-sync','#wallet-follows
 function scrollToAccountSection(){
  const hash=location.hash
  if(!accountSections.has(hash))return
+ if(hash==='#reference-panel')$('reference-details').open=true
  requestAnimationFrame(()=>{
   const target=$(hash.slice(1))
   if(session&&location.hash===hash&&target&&!target.hidden&&!workspace.hidden)target.scrollIntoView({block:'start',behavior:'instant'})
@@ -82,7 +98,7 @@ function setSession(next) {
   window.dispatchEvent(new CustomEvent('charts:acquisition-session',{detail:{binding:next?.binding??null,address:next?.address??null}}))
   revision = 0
   conflict = undefined
-  $('save').textContent = uiText('保存浏览器工作区到账户')
+  $('save').textContent = accountText('保存工作区')
   const linking=session?.authType==='google'&&!session?.address
   $('wallet-login').hidden=Boolean(session)&&!linking
   $('wallet-login-title').textContent=gt(linking?'关联我的钱包':'连接钱包')
@@ -96,14 +112,23 @@ function setSession(next) {
   form.querySelector('[value=register]').hidden=!walletConfig?.legacyRegistration
   $('legacy-login').open=!!walletConfig?.legacyRegistration
   workspace.hidden = !session
+  $('account-identity-bar').hidden=!session
+  $('account-section-nav').hidden=!session
+  $('guest-migration').hidden=Boolean(session)
+  $('account-intro-copy').hidden=Boolean(session)
+  $('title').textContent=accountText(session?'账户管理':'账户与工作区同步')
   // Keep sync feedback beside the buttons, rather than below all follow cards.
   if(session)$('account-sync').append($('status'));else workspace.after($('status'))
-  $('reference-panel').hidden=true
+  $('reference-panel').hidden=!session
+  $('reference-summary').textContent=session?uiText('正在加载…'):''
+  $('reference-status').textContent=session?uiText('正在加载…'):''
+  $('reference-rules').replaceChildren();$('reference-events').replaceChildren()
+  $('reference-details').open=Boolean(session&&location.hash==='#reference-panel')
   telegramSettings.reset()
   if(session)scrollToAccountSection()
   if(session) void refreshReference(session)
   void refreshWalletFollows(session)
-  $('identity').textContent = session ? (session.address?uiFormat`当前钱包 ${session.address}`:uiFormat`当前账户 ${session.username}`) : ''
+  const identity=$('identity');identity.textContent=session?(session.address?uiFormat`当前钱包 ${session.address.slice(0,6)}…${session.address.slice(-4)}`:uiFormat`当前账户 ${session.username}`):'';identity.title=session?.address??session?.username??'';identity.setAttribute('aria-label',session?.address?uiFormat`当前钱包 ${session.address}`:identity.textContent)
 }
 
 async function request(path, method = 'GET', body, bound=session) {
@@ -182,7 +207,7 @@ $('save').onclick = () => run(async () => {
   const saved = await request('workspace', 'PUT', { revision: conflict ?? revision, workspace: value },owner)
   revision = saved.revision
   conflict = undefined
-  $('save').textContent = uiText('保存浏览器工作区到账户')
+  $('save').textContent = accountText('保存工作区')
   status(uiFormat`已保存版本 ${revision}。`)
 })
 
@@ -201,7 +226,7 @@ $('load').onclick = () => run(async () => {
   localStorage.setItem('charts.workspace.explicit-save.v1','1')
   revision = saved.revision
   conflict = undefined
-  $('save').textContent = uiText('保存浏览器工作区到账户')
+  $('save').textContent = accountText('保存工作区')
   status(uiFormat`已加载版本 ${revision}。返回图表查看。`)
 })
 
@@ -273,9 +298,7 @@ async function refreshReference(expected=session) {
   try{
     const r=await request('reference-alerts')
     if(session!==expected)return
-    const wasHidden=$('reference-panel').hidden
-    $('reference-panel').hidden=false
-    if(wasHidden&&location.hash==='#reference-panel')scrollToAccountSection()
+    $('reference-summary').textContent=accountText('启用')+' '+r.rules.filter(x=>x.enabled).length+' · '+accountText('已触发')+' '+r.events.length
     $('reference-status').textContent=uiText('后台检查中，数据源 ECB statistics')
     $('reference-rules').replaceChildren(...r.rules.map(x=>{
       const row=document.createElement('p')
@@ -284,7 +307,9 @@ async function refreshReference(expected=session) {
       return row
     }))
     $('reference-events').replaceChildren(...r.events.map(x=>{const row=document.createElement('p');row.textContent=x.evidence.identity+' · '+x.evidence.observationDate+' · '+x.evidence.rawValue+uiText(' · 检测 ')+new Date(x.created_ms).toISOString()+' · SHA-256 '+x.evidence.sourceSha256;return row}))
-  }catch(e){if(session===expected)$('reference-panel').hidden=true}
+    if(!r.rules.length)$('reference-rules').textContent=accountText('暂无提醒规则。')
+    if(!r.events.length)$('reference-events').textContent=accountText('暂无触发记录。')
+  }catch(e){if(session===expected){$('reference-summary').textContent=uiText('加载失败，请重试');$('reference-status').textContent=uiText('加载失败，请重试')}}
 }
 $('reference-form').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(e.target));await request('reference-alerts','POST',{...d,threshold:Number(d.threshold)});await refreshReference()})}
 $('reference-refresh').onclick=()=>run(async()=>refreshReference())
@@ -302,7 +327,7 @@ async function refreshWalletFollows(expected=session){
  try{
   await resumePendingFollow((path,method,body)=>request(path,method,body,expected));if(session!==expected)return
   const d=await request('wallet-follows','GET',undefined,expected);if(session!==expected)return
-  void mountFollowInbox({root:$('wallet-follow-inbox'),zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),active:()=>session===expected})
+  void mountFollowInbox({root:$('wallet-follow-inbox'),compact:true,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),active:()=>session===expected})
   // "My follows": alert status, replication and leader-vs-me positions per followed wallet.
   await mountFollowPanel({root:list,wallets:d.wallets,me:expected.address??null,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),refresh:()=>refreshWalletFollows(expected)})
  }catch{if(session===expected)list.textContent=uiText('加载失败，请重试')}

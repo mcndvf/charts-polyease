@@ -1,5 +1,5 @@
 // In-app unread indicator and a user-controlled, account-scoped notification inbox.
-import {t as localized} from './i18n/runtime.mjs'
+import {t as localized,baseLocale,locale,translateEnglish} from './i18n/runtime.mjs'
 const label=(zh,a,b)=>localized(a)
 const make=(tag,text)=>{const x=document.createElement(tag);if(text)x.textContent=text;return x}
 const scope='/wallet-research/',worker=scope+'follow-push-sw.js'
@@ -15,17 +15,22 @@ export function mountFollowNoticeLink({root,getSession,request,zh}){
  document.addEventListener('visibilitychange',update)
  return {update,close(){clearInterval(timer);document.removeEventListener('visibilitychange',update);a.remove()}}
 }
-export async function mountFollowInbox({root,request,zh,active=()=>true}){
+export async function mountFollowInbox({root,request,zh,compact=false,active=()=>true}){
  if(!root||!active())return
  root.replaceChildren()
  const head=make('h3',label(zh,'关注钱包通知','Followed wallet alerts')),status=make('p'),list=make('div'),actions=make('div'),read=make('button',label(zh,'全部标为已读','Mark all read')),push=make('button',label(zh,'开启浏览器推送','Enable browser push')),off=make('button',label(zh,'关闭本设备推送','Disable push on this device'))
  status.className='muted';actions.className='follow-actions'
- read.type=push.type=off.type='button';actions.append(read,push,off);root.append(head,status,actions,list)
+ read.type=push.type=off.type='button';actions.append(read,push,off)
+ let disclosure,firstRender=true
+ if(compact){
+  disclosure=make('details');disclosure.className='follow-inbox-disclosure';const summary=make('summary'),title=make('span',label(zh,'关注钱包通知','Followed wallet alerts')),settings=make('span',baseLocale(locale)==='en'?translateEnglish('Push settings',locale):locale==='zh-Hant'?'推送設定':'推送设置');settings.className='muted follow-push-label';status.setAttribute('role','status');summary.append(title,status,settings);disclosure.append(summary,actions,list);root.append(disclosure)
+ }else root.append(head,status,actions,list)
  const render=d=>{if(!active())return;status.textContent=label(zh,'未读 ','Unread ')+d.unread;read.disabled=!d.unread
   list.replaceChildren(...d.events.map(e=>{const row=make('p'),kind={open:label(zh,'新开仓','Opened'),close:label(zh,'平仓','Closed'),reduce:label(zh,'减仓','Reduced')}[e.kind]
    row.className=e.read_at?'muted':'follow-notice-unread';const a=make('a',e.coin+' · '+kind+' · '+label(zh,e.side==='long'?'多':'空',e.side)+' · '+e.price);a.href=e.url
    row.append(a,document.createTextNode(' · '+e.address.slice(0,10)+'… · '+new Date(e.event_at).toLocaleString()));return row}))
-  if(!d.events.length)list.append(make('p',label(zh,'暂无关注钱包通知。','No followed wallet alerts yet.')))}
+  if(!d.events.length)list.append(make('p',label(zh,'暂无关注钱包通知。','No followed wallet alerts yet.')))
+  if(disclosure&&firstRender){if(d.unread>0)disclosure.open=true;firstRender=false}}
  const refresh=async()=>{try{render(await request('wallet-notifications','GET'))}catch{if(active())status.textContent=label(zh,'暂时无法读取通知。','Notifications unavailable.')}}
  read.onclick=async()=>{try{render(await request('wallet-notifications','POST',{action:'read'}))}catch{status.textContent=label(zh,'操作失败，请重试。','Could not mark read.')}}
  const supports='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window

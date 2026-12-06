@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>账户与同步 | PolyEase Charts</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css?v=1a9cd9f28d492405cbb8">
-  <link rel="stylesheet" href="/account-settings.css?v=a812fcdc3564c247d41e">
-  <script type="module" src="/account-page.bundle.js?v=55d1f3a9258ec11e8dff"></script>
+  <link rel="stylesheet" href="/account-settings.css?v=8666565f5b4a62bec814">
+  <script type="module" src="/account-page.bundle.js?v=2c05d0adb49f7aa084af"></script>
 <link rel="stylesheet" href="/modal-ui.css?v=ccd9098fd4cf371ba44f"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=20643ddc48b36e6f06d1"></head>
 <body class="account-page">
   <header>
@@ -15,9 +15,9 @@
   </header>
   <main class="account-shell" aria-labelledby="title">
     <div class="account-intro">
-    <h1 id="title">账户与工作区同步</h1>
-    <p>管理账户、图表工作区与通知。</p><p><a id="login-return" hidden href="/">返回原页面</a></p>
-    <p><a href="/#tradingview-migration">从 TradingView 迁移</a></p>
+    <div class="account-title-row"><h1 id="title">账户与工作区同步</h1><div id="account-identity-bar" hidden><span id="identity" class="wallet-identity"></span><button id="logout" type="button">退出</button></div></div>
+    <p id="account-intro-copy">管理账户、图表工作区与通知。</p><p id="login-return-row" hidden><a id="login-return" hidden href="/">返回原页面</a></p>
+    <p id="guest-migration"><a href="/#tradingview-migration">从 TradingView 迁移</a></p>
     </div>
     <section id="login-lookup" class="account-card" hidden></section>
     <section id="wallet-login" class="wallet-login" hidden>
@@ -41,26 +41,33 @@
       </form>
       <p>旧账户工作区仍可登录访问，不会自动与钱包合并。</p>
     </details>
+    <nav id="account-section-nav" class="account-section-nav" hidden aria-label="账户功能">
+      <a href="#account-sync">工作区同步</a><a href="#notifications">通知设置</a><a href="#wallet-follows" data-account-copy="我的跟单">我的跟单</a><a href="#reference-panel" data-account-copy="参考汇率提醒">参考汇率提醒</a>
+    </nav>
     <section id="workspace" hidden>
+      <div class="account-settings-column">
       <section id="account-sync" class="account-card account-sync">
       <h2>工作区同步</h2>
-      <p id="identity" class="wallet-identity"></p>
       <div id="account-referral" hidden></div>
       <p class="muted">使用同一账户在不同设备同步图表布局、自选列表、指标和绘图。</p>
       <div class="controls">
-        <button id="save" class="primary">保存浏览器工作区到账户</button>
-        <button id="load">加载账户工作区到浏览器</button>
-        <button id="logout">退出</button>
+        <button id="save" class="primary" data-account-copy="保存工作区">保存工作区</button>
+        <button id="load" data-account-copy="加载工作区">加载工作区</button>
       </div>
+      <a class="account-migration" href="/#tradingview-migration">从 TradingView 迁移</a>
       </section>
       <section id="notifications" class="account-card" hidden aria-label="Telegram"></section>
       <section id="reference-panel" class="account-card" hidden>
-        <h2>ECB 每日参考汇率后台提醒</h2>
+        <details id="reference-details">
+        <summary><span>ECB 每日参考汇率后台提醒</span><span id="reference-summary" class="muted" role="status"></span></summary>
+        <div class="reference-body">
         <p>仅对创建日之后的观察日期生效。触发一次后停止；关页后继续检查，结果保存在账户收件箱，重新登录可见。不发送外部推送，不属于可交易盘中报价。</p>
         <form id="reference-form" class="controls"><label>每 EUR 对应 <select name="currency"><option>USD</option><option>CAD</option><option>GBP</option><option>JPY</option><option>CHF</option><option>AUD</option><option>CNY</option></select></label><label>条件 <select name="op"><option value="gte">≥</option><option value="lte">≤</option></select></label><label>阈值 <input name="threshold" type="number" min="0.000001" max="1000000" step="any" required></label><button>创建一次性提醒</button></form>
-        <p id="reference-status" role="status"></p><button id="reference-refresh">刷新提醒</button><div id="reference-rules"></div><h3>触发收件箱</h3><div id="reference-events"></div>
+        <div class="reference-state-row"><p id="reference-status" role="status"></p><button id="reference-refresh">刷新提醒</button></div><div id="reference-rules"></div><h3>触发收件箱</h3><div id="reference-events"></div>
+        </div></details>
       </section>
-      <section id="wallet-follows" class="account-card" hidden><h2>我的跟单 / My follows</h2><a id="wallet-follow-return" href="/wallet-research/" hidden>返回钱包研究 / Return to wallet research</a><div id="wallet-follow-inbox"></div><div id="wallet-follow-list"></div></section>
+      </div>
+      <section id="wallet-follows" class="account-card" hidden><div class="account-follows-heading"><h2 data-account-copy="我的跟单">我的跟单</h2><a href="/wallet-research/">钱包排行</a></div><a id="wallet-follow-return" href="/wallet-research/" hidden>返回钱包研究 / Return to wallet research</a><div id="wallet-follow-inbox"></div><div id="wallet-follow-list"></div></section>
     </section>
     <p id="status" role="status">正在检查会话…</p>
   </main>

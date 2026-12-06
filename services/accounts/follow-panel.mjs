@@ -38,12 +38,12 @@ export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetch
   chips.append(el('span',w.open_since!=null?t('Telegram 提醒 ✓','Telegram alerts ✓'):t('Telegram 提醒 关','Telegram alerts off'),'chip'+(w.open_since!=null?' on':'')))
   if(w.site_since!=null)chips.append(el('span',t('站内提醒 ✓','In-app alerts ✓'),'chip on'))
   if(w.weekly)chips.append(el('span',t('周报 ✓','Weekly ✓'),'chip on'))
-  if(d30)chips.append(el('span',t('30秒跟单复现 ','30s replication ')+pct(d30.sum_pct)+' · n='+rep.evaluated,'chip'))
+  if(d30)chips.append(el('span',t('30秒跟单复现（近似） ','30s replication (approx.) ')+pct(d30.sum_pct)+' · n='+rep.evaluated,'chip'))
   head.append(a,chips)
   const actions=el('div','','follow-actions')
   const site=el('button',w.site_since!=null?t('关闭站内提醒','Turn off in-app alerts'):t('开启站内提醒','Turn on in-app alerts'));site.type='button';site.onclick=async()=>{site.disabled=true;try{await request('wallet-follows','POST',{address:w.address,follow:true,weekly:!!w.weekly,site:w.site_since==null});await refresh()}catch{site.disabled=false}}
   const toggle=el('button',w.open_since!=null?t('关闭 Telegram 提醒','Turn off Telegram alerts'):t('开启 Telegram 提醒','Turn on Telegram alerts'))
-  toggle.type='button';toggle.disabled=!telegramLinked&&w.open_since==null;toggle.title=telegramLinked?'':t('请先在下方绑定 Telegram','Link Telegram below first')
+  toggle.type='button';toggle.disabled=!telegramLinked&&w.open_since==null;toggle.title=telegramLinked?'':t('请先在通知设置中绑定 Telegram','Link Telegram in notification settings first')
   toggle.onclick=async()=>{toggle.disabled=true;try{await request('wallet-follows','POST',{address:w.address,follow:true,weekly:!!w.weekly,openings:w.open_since==null});await refresh()}catch{toggle.disabled=false}}
   const remove=el('button',t('取消关注','Unfollow'));remove.type='button'
   remove.onclick=async()=>{remove.disabled=true;try{await request('wallet-follows','POST',{address:w.address,follow:false,weekly:false});await refresh()}catch{remove.disabled=false}}
