@@ -35,3 +35,22 @@ dialog.charts-walletconnect>button{min-height:44px;border-radius:8px}
 
 /* Before workspace initialization, prevent the unfinished toolbar from widening a mobile viewport. */
 body.preset-confirm-pending{position:fixed;inset:0;width:100%;overflow:hidden}
+
+/* Shared visual baseline; large editors and contextual trading sheets retain
+   their existing content-specific width/placement, not their old typography. */
+dialog.charts-modal{box-sizing:border-box;border:1px solid var(--line,GrayText);border-radius:var(--modal-radius);background:var(--panel,Canvas);color:var(--text,CanvasText);font:14px/1.5 system-ui,sans-serif;box-shadow:0 16px 56px #0005;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+dialog.charts-modal::backdrop{background:#0008}
+dialog.charts-modal :is(.modal-head,.picker-top,.connection-head,.share-dialog-head,.ios-install-head,.hub-position-heading,.site-more-head) :is(h2,h3){font:600 16px/1.4 system-ui,sans-serif;color:var(--text,CanvasText);overflow-wrap:anywhere}
+dialog.charts-modal :is(.modal-actions,.dialogActions,.hub-actions,.tv-migration-confirm-actions,.hl-referral-actions,.hub-confirm-actions)>button{min-height:44px;font:600 14px/1.4 system-ui,sans-serif;border-radius:8px}
+dialog.charts-modal :is(.modal-actions,.dialogActions,.hub-actions,.tv-migration-confirm-actions,.hl-referral-actions,.hub-confirm-actions)>button:disabled{cursor:not-allowed;opacity:.55}
+dialog.charts-modal button:focus-visible,dialog.charts-modal a:focus-visible{outline:2px solid var(--accent,var(--blue,#367ce9));outline-offset:2px}
+dialog.charts-modal [hidden]{display:none!important}
+#dialog[data-modal-action=close] .dialogActions{justify-content:flex-end}
+#dialog[data-modal-action=close] #confirm{max-width:180px;min-width:100px}
+dialog.charts-modal.site-more-dialog{width:min(460px,calc(100vw - 24px));margin:auto;padding:16px;overflow:auto}
+dialog.charts-modal:not(.account-hub):not(.ux-picker):not(.leader-follow-dialog):not(#connection-dialog):not(#dialog):not(#chart-share-dialog):not(.mobile-layout-picker):not(.mobile-pane-picker){margin:auto}
+@media(max-width:760px){
+ dialog.charts-modal:not(.account-hub):not(.leader-follow-dialog):not(#connection-dialog):not(.mobile-layout-picker):not(.mobile-pane-picker){max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+ dialog.charts-modal:is(.leader-follow-dialog,#connection-dialog,.account-hub){max-width:100vw;border-radius:16px 16px 0 0}
+ #dialog[data-modal-action=close] #confirm{max-width:none;flex:1}
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {installModalPolicy,dismissModal,topModal} from '../public/modal-policy.mjs'
+import {installModalPolicy,dismissModal,topModal,configureDialogActions} from '../public/modal-policy.mjs'
 class FakeDialog extends EventTarget{
  constructor(){super();this.open=true;this.closed=0;this.busy=false}
  getBoundingClientRect(){return {left:10,right:110,top:10,bottom:110}}
@@ -34,4 +34,30 @@ test('migration busy and idle exceptions cannot dismiss',()=>{
  const d=new FakeDialog();installModalPolicy(d);d.busy=true;assert.equal(dismissModal(d),false);d.busy=false;d.close()
  const idle=new FakeDialog();installModalPolicy(idle,{outside:false,escape:false,canCancel:()=>false})
  gesture(idle,0,0);idle.dispatchEvent(new Event('cancel',{cancelable:true}));assert.equal(dismissModal(idle),false);assert.equal(idle.closed,0);idle.close()
+})
+
+test('reused dialog distinguishes read-only close from a real confirm action',()=>{
+ const d=new FakeDialog();d.dataset={}
+ const confirm={},cancel={}
+ installModalPolicy(d)
+ assert.equal(configureDialogActions(d,confirm,cancel,{onConfirm:null}),true)
+ assert.equal(cancel.hidden,true);assert.equal(confirm.type,'button');assert.equal(confirm.textContent,'Close')
+ confirm.onclick();assert.equal(d.closed,1)
+ d.open=true;installModalPolicy(d)
+ assert.equal(configureDialogActions(d,confirm,cancel,{onConfirm:()=>{}}),false)
+ assert.equal(cancel.hidden,false);assert.equal(confirm.type,'submit');assert.equal(confirm.textContent,'Confirm');assert.equal(confirm.onclick,null)
+ assert.equal(d.closed,1);dismissModal(d)
+})
+test('async dismissal runs once while a confirmation is pending',async()=>{
+ const d=new FakeDialog();let release,calls=0
+ installModalPolicy(d,{onCancel:()=>{calls++;return new Promise(r=>{release=r})}})
+ assert.equal(dismissModal(d),true);assert.equal(dismissModal(d),false);assert.equal(calls,1)
+ release();await new Promise(r=>setImmediate(r));assert.equal(dismissModal(d),true);assert.equal(calls,2)
+ release();d.close()
+})
+
+test('queued close event from a reused dialog cannot remove its new dismissal policy',()=>{
+ const d=new FakeDialog();installModalPolicy(d);d.open=false;d.open=true;installModalPolicy(d)
+ d.dispatchEvent(new Event('close'))
+ assert.equal(topModal(),d);assert.equal(dismissModal(d),true);assert.equal(d.closed,1)
 })

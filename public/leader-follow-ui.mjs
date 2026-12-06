@@ -1,7 +1,7 @@
 import {bookDetails,bookExecution} from './asset-details.mjs'
 import {minimumOpenNotional,exactLimitPrice,snapChartLimitPrice,limitOpenMax,formatSize} from './hl-exchange.mjs'
 import {followSettings,FOLLOW_DEFAULTS,FOLLOW_SETTINGS_KEY,storedFollowSettings,followStopPercent,followStopPrice,followAccount,followPlan,adverseDeviation,classifyLeaderFill,trackingPosition,completePositions} from './leader-chart.mjs'
-import {installModalPolicy} from './modal-policy.mjs'
+import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {translate} from './i18n/runtime.mjs'
 const h=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 const fmt=n=>Number.isFinite(n)?Number(n.toPrecision(8)).toLocaleString(undefined,{maximumFractionDigits:8}):'—'
@@ -13,7 +13,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
  if(document.querySelector('.leader-follow-dialog[open]'))return
  const dialog=h('dialog','','leader-follow-dialog hub-ask hub-position-editor')
  const title=h('h3',t('领头钱包跟单','Follow wallet')+' · '+draft.coin)
- const close=h('button','×');close.type='button';close.className='hub-position-dismiss';close.setAttribute('aria-label',t('关闭弹窗','Close dialog'));close.onclick=()=>dialog.close()
+ const close=h('button','×');close.type='button';close.className='hub-position-dismiss';close.setAttribute('aria-label',t('关闭弹窗','Close dialog'));close.onclick=()=>dismissModal(dialog)
  const head=h('div','','hub-position-heading');head.append(title,close)
  const info=h('p',t('参考钱包','Reference wallet')+' '+draft.wallet.slice(0,6)+'…'+draft.wallet.slice(-4),'hub-note')
  dialog.append(head,info)
@@ -56,7 +56,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
   const controls=h('div','','hub-ticket');controls.append(orderField,priceField)
   const fraction=h('select'),fractionField=h('label',t('平仓比例','Close fraction'))
   for(const n of [25,50,75,100]){const o=h('option',n+'%');o.value=String(n/100);fraction.append(o)}fraction.value='1';fractionField.append(fraction);fractionField.hidden=draft.kind!=='close';dialog.append(fractionField)
-  const actions=h('div','','hub-actions');const cancel=h('button',t('取消','Cancel'));cancel.type='button';cancel.onclick=()=>dialog.close();actions.append(cancel,go)
+  const actions=h('div','','hub-actions');const cancel=h('button',t('取消','Cancel'));cancel.type='button';cancel.onclick=()=>dismissModal(dialog);actions.append(cancel,go)
   dialog.append(summary,controls,details,err,actions)
   const editor=h('div','','leader-follow-editor');editor.append(...dialog.children);dialog.append(editor)
   let editedMode=false,editedPrice=false,plan=null,snapshot=null,cap=null,capAccount=null,capAt=0,capBusy=false,capError='',submitting=false
@@ -273,7 +273,7 @@ export function openLeaderBatch({drafts,leaderFeed,ownFeed,mark,prepare,confirmB
   go.disabled=![...chosen].some(k=>plans.has(k))
  }
  select.onchange=()=>{chosen.clear();render()}
- cancel.onclick=()=>d.close()
+ cancel.onclick=()=>dismissModal(d)
  go.onclick=async()=>{
   const selected=[...chosen].map(k=>plans.get(k)).filter(Boolean);if(!selected.length)return
   go.disabled=cancel.disabled=true;select.disabled=true

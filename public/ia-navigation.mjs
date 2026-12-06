@@ -1,3 +1,4 @@
+import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {loginURL} from './login-entry.mjs'
 import {readPageSession} from './page-session.mjs'
 // Shared navigation for secondary workspaces. Only navigates; never signs or submits orders.
@@ -33,6 +34,7 @@ export function mountIANavigation(){
   if(original){original.classList.add('site-shell-original-brand');original.hidden=true}
   header.prepend(brand);brand.after(desk);header.after(nav);header.classList.add('site-shell-header','site-unified-header')
  }else {nav.prepend(desk);document.body.prepend(nav)}
+ if(!document.querySelector('link[href*="/modal-ui.css"]')){const modalStyle=document.createElement('link');modalStyle.rel='stylesheet';modalStyle.href='/modal-ui.css?v=modal-consistency-20261206';document.head.append(modalStyle)}
  const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=site-width-20261205';document.head.append(shellStyle)
  if(document.querySelector('link[href*="/seo/guide.css"]'))document.body.classList.add('site-shell-document')
  if(location.pathname==='/traditional/')document.body.classList.add('site-shell-traditional')
@@ -85,16 +87,16 @@ export function mountIANavigation(){
 }
 export function openSiteMore({navigate,language=locale}={}){
  const existing=document.querySelector('#site-more-dialog');if(existing?.open)return
- const d=document.createElement('dialog');d.id='site-more-dialog';d.className='site-more-dialog'
+ const d=document.createElement('dialog');d.id='site-more-dialog';d.className='site-more-dialog';d.setAttribute('aria-label',translate('更多功能',language))
  const t=k=>translate(k,language),head=document.createElement('div'),title=document.createElement('h2'),close=document.createElement('button')
- title.textContent=t('更多功能');close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'));close.onclick=()=>d.close();head.className='site-more-head';head.append(title,close);d.append(head)
+ title.textContent=t('更多功能');close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'));close.className='modal-close';close.onclick=()=>dismissModal(d);head.className='site-more-head modal-head';head.append(title,close);d.append(head)
  for(const [name,items] of [['市场研究',research],['策略工具',strategy],['数据与连接',data],['帮助与支持',support]]){
   const section=document.createElement('section'),h=document.createElement('h3');h.textContent=t(name);section.append(h)
   const list=document.createElement('div');list.className='site-more-list'
   for(const [label,url] of items){const a=document.createElement('a');a.textContent=t(label);a.href=url==='help'?'/'+language+'/help/':url==='guide'?'/'+language+'/':url;if(url.startsWith('https://')||url==='/account/api/trade-handoff'){a.target='_blank';a.rel='noopener noreferrer'}a.onclick=e=>{if(navigate?.(url)){e.preventDefault();d.close()}};list.append(a)}
   section.append(list);d.append(section)
  }
- d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);installModalPolicy(d);d.showModal()
 }
 export function mountSectionLinks(host,entries){
  if(!host||host.querySelector(':scope>.ia-section-links'))return

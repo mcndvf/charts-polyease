@@ -1,5 +1,5 @@
 import {renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent} from './chart-share.mjs'
-import {installModalPolicy} from './modal-policy.mjs'
+import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 // Sharing is user initiated. The OS chooses the installed app; a web intent
 // cannot attach a local PNG, so non-supporting browsers get a real file.
 
@@ -50,7 +50,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
   try{navigator.share(sharePayload(file,input.value)).then(()=>{if(d.open&&shareObjectUrl===current)d.close()}).catch(e=>{if(d.open&&shareObjectUrl===current&&e.name!=='AbortError')fallback('无法打开系统分享，请保存图片后发布。')})}catch{fallback('无法打开系统分享，请保存图片后发布。')}
  }
  copy.onclick=async()=>{const current=shareObjectUrl;try{await copyChartImage(file);if(d.open&&shareObjectUrl===current)status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{if(d.open&&shareObjectUrl===current)status.textContent=uiText('复制失败，请保存图片后上传。')}}
- cancel.onclick=()=>d.close('cancel')
+ cancel.onclick=()=>dismissModal(d)
  confirm.onclick=()=>{
   if(!file)return
   confirm.disabled=true;markers.disabled=amounts.disabled=true
@@ -63,7 +63,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
    unlock();fallback('图片已复制，请点击打开 X 后粘贴。')
   },()=>{if(d.open&&shareObjectUrl===current){unlock();fallback('复制失败，请保存图片后上传。')}})
  }
- if(!d.open){installModalPolicy(d);d.showModal()}
+ d.querySelector('button[value=cancel]').onclick=e=>{e.preventDefault();dismissModal(d)};if(!d.open){installModalPolicy(d);d.showModal()}
 }
 $('chart-share-dialog').addEventListener('close',()=>{
  if(shareObjectUrl){URL.revokeObjectURL(shareObjectUrl);shareObjectUrl=null}

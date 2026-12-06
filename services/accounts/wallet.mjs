@@ -1,3 +1,4 @@
+import {installModalPolicy,dismissModal} from '../../public/modal-policy.mjs'
 import {baseLocale,translateEnglish,translate} from '../i18n/runtime.mjs'
 // Same browser-wallet discovery and SIWE request pattern as PolyEase, without trade methods.
 const providers=new Map(),listeners=new Set()
@@ -134,12 +135,12 @@ export async function pairPhoneWallet(providerPromise,{locale,qrEncoder,root=doc
  const metamask=document.createElement('a');metamask.id='wc-metamask';metamask.hidden=true;metamask.textContent='MetaMask';
  const copy=document.createElement('button');copy.type='button';copy.hidden=true;copy.textContent=label('复制连接链接',locale)
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=label('取消连接',locale)
- d.append(walletModalHeading(title,locale,()=>abort()),hint,qr,status,metamask,link,copy,cancel);root.append(d)
+ d.append(walletModalHeading(title,locale,()=>dismissModal(d)),hint,qr,status,metamask,link,copy,cancel);root.append(d)
  let rejectPair,live=true,uri=null,finished=false,timer,provider
  const cancelled=new Promise((_,reject)=>{rejectPair=reject})
  const abandon=error=>{if(!live||finished)return;wcPromise=null;try{provider?.signer?.abortPairingAttempt?.()}catch{};rejectPair(error)}
  const abort=()=>abandon(Object.assign(Error('cancelled'),{code:4001}))
- cancel.onclick=abort;d.addEventListener('cancel',e=>{e.preventDefault();abort()});d.addEventListener('close',abort)
+ cancel.onclick=()=>dismissModal(d);d.addEventListener('close',abort);installModalPolicy(d,{outside:false,onCancel:abort})
  copy.onclick=async()=>{try{if(uri)await navigator.clipboard.writeText(uri);copy.textContent=label('已复制',locale)}catch{copy.textContent=label('复制失败',locale)}}
  const onUri=async value=>{if(!live||typeof value!=='string'||!value.startsWith('wc:'))return;clearTimeout(timer);uri=value;link.href=value;link.hidden=false;metamask.href=metaMaskPairingLink(value);metamask.hidden=false;copy.hidden=false;status.textContent='';try{const encode=qrEncoder??(await loadSDK()).toDataURL;const src=await encode(value,{margin:1,width:240,errorCorrectionLevel:'M'});if(live&&uri===value){qr.src=src;qr.hidden=false}}catch{}}
  try{
@@ -183,14 +184,14 @@ async function signPhoneWallet(provider,message,address){
  const title=document.createElement('h2');title.id='wc-sign-title';title.textContent=translate('签名登录',locale)
  const hint=document.createElement('p');hint.setAttribute('role','status');hint.textContent=signatureCopy[locale]??signatureCopy.en
  const disclaimer=document.createElement('p');disclaimer.textContent=translate('钱包签名仅用于登录，不授权付款或交易。',locale)
- d.append(walletModalHeading(title,locale,()=>abort()),hint,disclaimer)
+ d.append(walletModalHeading(title,locale,()=>dismissModal(d)),hint,disclaimer)
  // Only a known MetaMask peer gets a MetaMask app-open shortcut. No untrusted peer URLs.
  if(/metamask/i.test(provider.session?.peer?.metadata?.name??'')){const a=document.createElement('a');a.href='metamask://';a.textContent='MetaMask';d.append(a)}
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=label('取消连接',locale);d.append(cancel)
  let rejectCancel,timer
  const cancelled=new Promise((_,reject)=>{rejectCancel=reject})
  const abort=()=>rejectCancel(Object.assign(Error('cancelled'),{code:4001}))
- cancel.onclick=abort;d.addEventListener('cancel',e=>{e.preventDefault();abort()})
+ cancel.onclick=()=>dismissModal(d);installModalPolicy(d,{outside:false,onCancel:abort})
  document.body.append(d)
  try{d.showModal();timer=setTimeout(()=>rejectCancel(Object.assign(Error('wallet_unavailable'),{name:'TimeoutError'})),120000);return await Promise.race([Promise.resolve().then(()=>provider.request({method:'personal_sign',params:[message,address]})),cancelled])}
  finally{clearTimeout(timer);if(d.open)d.close();d.remove()}
