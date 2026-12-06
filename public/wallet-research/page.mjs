@@ -470,7 +470,7 @@ function renderDetail(){
  $('wr-dd').textContent=money(history?.drawdown_usd);$('wr-volume').textContent=money(history?.volume)
  $('wr-fill-count').textContent=finite(f?.sample_count)?numeric(f.sample_count)+(f.possibly_capped?'+':''):'—'
  $('wr-pos-date').textContent=p?.positions?.captured_at??'—';$('wr-fills-date').textContent=p?.fills?.captured_at??'—'
- $('wr-pos-coverage').textContent=pos?t('coverage')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):'')+(pos.coverage_complete===true?'':' · '+say('场所覆盖不完整','Venue coverage incomplete')):t('unavailable')
+ $('wr-pos-coverage').textContent=pos?say('仅查询此钱包地址，不含子账户。','This wallet address only; excludes subaccounts.')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):'')+(pos.coverage_complete===true?'':' · '+say('场所覆盖不完整','Venue coverage incomplete')):t('unavailable')
  tableRows($('wr-positions'),pos?.positions,positionSnapshotEmpty(p)?t('noPositionsFound'):say('持仓数据待完整核对','Position data pending verification'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,x.coin);link.href=positionResearchLink(a,[x.coin]);return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
  $('wr-market-coverage').textContent=t('topMarketsNote')+(f?.possibly_capped?' '+t('capped'):'')
  const markets=$('wr-markets');markets.replaceChildren()
