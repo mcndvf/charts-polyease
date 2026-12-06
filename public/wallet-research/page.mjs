@@ -64,7 +64,7 @@ if(['pnl','roi','equity','volume','drawdown','delay30','delay5','rep30','rep5'].
 if(['asc','desc'].includes(remembered.direction))selectedDirection=remembered.direction
 for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===selectedPeriod))
 let discoveryMode=remembered.discoveryMode==='current'?'current':'history',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
-let currentLimit=12;let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
+let currentObservation={};let currentLimit=12;let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
 let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 let selectedCopyModel=isCopyMetric(selectedMetric)?copyModel(selectedMetric):remembered.copyModel==='window'?'window':'replication'
 if(!remembered.copyModel)criteria.copy='' // Do not reuse the old mixed-source filter.
@@ -160,7 +160,7 @@ if(rows){
  queueMicrotask(renderDiscovery)
 
  if(remembered.advanced){document.body.classList.add('wr-show-advanced');$('wr-more-metrics')?.setAttribute('aria-pressed','true')}
- document.addEventListener('wr-evidence-changed',()=>renderRanking())
+ document.addEventListener('wr-evidence-changed',()=>{renderRanking();refreshCurrentOverviews()})
 }
 document.dispatchEvent(new Event('wr-period-changed'))
 const addressSet=new Set(rows?[...rows.children].map(r=>r.dataset.wallet):[detail?.dataset.walletDetail].filter(Boolean))
@@ -179,7 +179,7 @@ function validate(data){
 }
 function applyBoard(data){
  validate(data);board=data
- if(rows)renderRanking()
+ if(rows){renderRanking();refreshCurrentOverviews()}
  else if(detail){const r=board.wallets.find(x=>x.address===detail.dataset.walletDetail);if(r)updateFields(detail,r);if(Object.keys(profiles).length)renderDetail()}
  for(const el of document.querySelectorAll('[data-wr-captured]'))el.textContent=data.captured_at
  const age=Date.now()-Date.parse(data.captured_at),fresh=age>=-60000&&age<2*3600000
@@ -202,7 +202,7 @@ function applyDelay(data){
 
 void load('snapshot',applyBoard)
 void load('profiles',applyProfiles).finally(()=>{profilesLoading=false;if(rows)renderCurrent()})
-if(rows){queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
+if(rows){void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');currentObservation=d.wallets??{};refreshCurrentOverviews()});queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
 if(detail)void load('delay',applyDelay)
 if(rows||detail)void loadFollows()
 noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh')})
@@ -260,6 +260,34 @@ function renderDiscovery(){
  if(currentSearch&&search)currentSearch.value=search.value
  if(live)renderCurrent();else renderRanking()
 }
+// Wallet context is descriptive only; never feeds opportunity eligibility or order logic.
+function currentOverview(root,address,r,evidence){
+ const e=evidence.study?.[address],m=e?.metrics,month=r?.periods?.month
+ const title=node('small',say('领头钱包概览 · 近30天','Leader overview · 30 days'),'wr-overview-title')
+ const grid=node('div',undefined,'wr-overview-grid')
+ const magnitude=v=>finite(v)?(v*100).toFixed(1)+'%':'—'
+ const hold=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
+ for(const [label,value,change] of [[t('monthPnl'),money(month?.pnl),month?.pnl],[t('monthRoi'),percent(month?.roi),month?.roi],[t('equity'),money(r?.equity)],[say('采样权益回撤','Sampled equity DD'),magnitude(e?.equity_drawdown)],[t('winRate'),magnitude(m?.win_rate)],[t('medianHold'),hold(m?.median_hold_ms)]]){
+  const cell=node('div',undefined,'wr-overview-cell'),v=node('strong',value);v.dataset.direction=dir(change);cell.append(node('small',label),v);grid.append(cell)
+ }
+ const sample=node('small',(e?(e.complete?t('completeSample'):say('部分样本','Partial sample')):t('unavailable'))+' · '+t('closedCount')+' '+(m?.closed??'—')+' · '+say('权益回撤含出入金','Equity DD incl. transfers'),'wr-overview-note muted')
+ if(e&&finite(e.start_ms)&&finite(e.end_ms))sample.title=localStamp(e.start_ms)+' → '+localStamp(e.end_ms)
+ const source=node('small',say('官方收益快照','Official performance snapshot')+' · '+localStamp(board?.captured_at),'wr-overview-note muted')
+ const extras=[]
+ const obs=currentObservation[address]?.observed_from_ms,after=(profileFor(address)?.portfolio?.data?.allTime?.pnl??[]).filter(x=>finite(obs)&&x[0]>=obs)
+ if(finite(obs)){
+  const line=node('small',t('observedFrom')+' '+new Date(obs).toLocaleDateString(locale)+' · '+say('非首次入选日期','Not first selection date')+(after.length>1?' · '+t('observedPnl')+' '+money(after.at(-1)[1]-after[0][1]):''),'wr-overview-note muted');if(after.length>1)line.title=localStamp(after[0][0])+' → '+localStamp(after.at(-1)[0]);extras.push(line)
+ }
+ const replay=copyEvidence(address,'month','rep30',evidence),replay5=copyEvidence(address,'month','rep5',evidence)
+ if(finite(replay.value)||finite(replay5.value))extras.push(node('small',say('完整平仓复现（历史近似）','Closed-cycle replay (historical approx.)')+' · 30s '+percent(replay.value,1,2)+' / 5m '+percent(replay5.value,1,2)+' · '+copyStatus(replay)+' · '+say('非实盘跟单收益','Not actual follower returns'),'wr-overview-note muted'))
+ else extras.push(node('small',say('完整平仓复现','Closed-cycle replay')+' · '+copyStatus(replay),'wr-overview-note muted'))
+ root.replaceChildren(title,grid,sample,source,...extras)
+}
+function refreshCurrentOverviews(){
+ if(!currentPanel||discoveryMode!=='current')return
+ const byAddress=new Map((board?.wallets??[]).map(r=>[r.address,r])),evidence=researchEvidence()
+ for(const root of currentPanel.querySelectorAll('.wr-current-overview')){const address=root.closest('.wr-current-card').dataset.wallet;currentOverview(root,address,byAddress.get(address),evidence)}
+}
 function renderCurrent(){
  if(!rows||!currentPanel||discoveryMode!=='current')return
  const q=(currentSearch?.value??'').trim().toLowerCase(),list=currentPanel.querySelector('.wr-current-list'),count=currentPanel.querySelector('.wr-current-count')
@@ -273,10 +301,12 @@ function renderCurrent(){
  pendingGroup.append(node('summary',say('仓位数据待更新','Position data pending')+' · '+pending.length))
  if(profilesLoading&&pending.length){const status=node('p',translate('正在加载钱包仓位…',locale),'muted');status.setAttribute('role','status');list.append(status)}
  const known=entries.filter(r=>r.known);
+ const byAddress=new Map((board?.wallets??[]).map(r=>[r.address,r])),evidence=researchEvidence()
  for(const r of [...known.slice(0,currentLimit),...pending]){
   const card=node('article',undefined,'wr-panel wr-current-card'),head=node('div',undefined,'wr-current-head'),a=node('a',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-link');a.href='/wallet-research/'+r.address+'/';head.append(a)
   const stamp=Number.isFinite(r.at)?new Date(r.at).toLocaleString(locale):'—'
   head.append(node('small',(r.known?(r.partial?say('部分场所','Partial venues'):say('仓位快照','Position snapshot')):say('仓位数据待更新','Position data pending'))+' · '+stamp,'muted'));card.append(head);card.dataset.wallet=r.address
+  const overview=node('section',undefined,'wr-current-overview');currentOverview(overview,r.address,byAddress.get(r.address),evidence);card.append(overview)
   const markets=rankedPositionMarkets(r.positions)
   const show=r.known?(Object.values(currentCriteria).some(Boolean)?r.matches:r.positions):[]
   for(const p of show.slice(0,4)){
@@ -289,7 +319,7 @@ function renderCurrent(){
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
   if(!show.length)card.append(node('p',r.known&&!r.partial?say('暂无持仓，可进入跟踪图表继续查看。','No open positions. Open tracking charts to check.'):say('仓位数据未完整核对，可进入跟踪图表继续查看。','Position coverage incomplete or stale. Open tracking charts to check.'),'muted'))
-  const action=node('a',say('图表跟单','Open chart trading'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
+  const action=node('a',say('图表跟单','Open chart trading'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));const actions=node('div',undefined,'wr-current-actions');actions.append(action);card.append(actions);(r.known?list:pendingGroup).append(card);renderWatchButton(actions,r.address)
  }
  if(known.length>currentLimit){const more=node('button',say('查看更多钱包','Show more wallets')+' · '+Math.min(currentLimit,known.length)+' / '+known.length,'wr-current-more');more.type='button';more.onclick=()=>{currentLimit+=12;const y=list.closest('main')?.scrollTop??0;renderCurrent();const main=list.closest('main');if(main)main.scrollTop=y};list.append(more)}
  if(pending.length){pendingGroup.open=!entries.some(r=>r.known)&&!profilesLoading;list.append(pendingGroup)}
@@ -324,7 +354,7 @@ async function loadFollows(){try{followSession=await readPageSession();followSta
 function renderWatchButtons(){
  if(!rows)return
  for(const row of rows.children){for(const cell of row.querySelectorAll('.wr-action-cell,.wr-mobile-actions'))renderWatchButton(cell,row.dataset.wallet)}
- for(const card of currentPanel?.querySelectorAll('.wr-current-card')??[]){const cell=card.querySelector('.wr-current-head');if(cell)renderWatchButton(cell,card.dataset.wallet)}
+ for(const card of currentPanel?.querySelectorAll('.wr-current-card')??[]){const cell=card.querySelector('.wr-current-actions');if(cell)renderWatchButton(cell,card.dataset.wallet)}
 }
 function renderWatchButton(cell,a){
   let b=cell.querySelector('.wr-watch');if(!b){b=node('button','','wr-watch');b.type='button';cell.append(b)}

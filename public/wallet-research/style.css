@@ -466,3 +466,17 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 
 .wr-ux-swipe-hint{display:none}
 @media(max-width:760px){.wallet-research .wr-ux-swipe-hint:not([hidden]){display:block;margin:4px 0 7px;font-size:12px}}
+
+/* Current opportunities: context once per wallet, then positions and wallet actions. */
+.wallet-research .wr-current-overview{display:grid;gap:5px;min-width:0;padding:8px 0 3px;border-top:1px solid var(--line)}
+.wallet-research .wr-overview-title{font-size:13px;font-weight:600;color:var(--text)}
+.wallet-research .wr-overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
+.wallet-research .wr-overview-cell{display:grid;gap:3px;align-content:start;min-width:0;overflow-wrap:anywhere}
+.wallet-research .wr-overview-cell small,.wallet-research .wr-overview-note{font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.wallet-research .wr-overview-cell strong{font-size:14px;font-variant-numeric:tabular-nums}
+.wallet-research .wr-current-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;min-width:0}
+.wallet-research .wr-current-actions .wr-action{width:auto}
+.wallet-research .wr-current-actions .wr-watch{min-height:36px;white-space:normal;overflow-wrap:anywhere}
+@media(min-width:1000px){.wallet-research .wr-overview-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.wallet-research .wr-current-overview{padding:5px 0 2px;gap:4px}}
+@media(max-width:760px){.wallet-research .wr-current-actions .wr-action,.wallet-research .wr-current-actions .wr-watch{min-height:44px;flex:1 1 120px;box-sizing:border-box}.wallet-research .wr-overview-cell strong{font-size:14px}}
+@media(max-width:360px){.wallet-research .wr-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
