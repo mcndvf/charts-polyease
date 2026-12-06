@@ -1,5 +1,5 @@
 import {readPageSession} from '../page-session.mjs'
-import {loadWalletData as load} from './data-reader.mjs?v=1'
+import {loadWalletData as load} from './data-reader.mjs?v=2'
 import {buildDeepLink} from '../deeplink.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
 import {signInURL,openTelegramLink} from './follow-intent.mjs?v=1'

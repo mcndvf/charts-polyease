@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh public wallet data slices from existing snapshots
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+Unit=charts-wallet-slices.service
+[Install]
+WantedBy=timers.target

@@ -1,4 +1,4 @@
-import {firstChartRead} from './first-chart-read.mjs'
+import {firstChartRead,initialChartSpec} from './first-chart-read.mjs'
 import {openSiteMore} from './ia-navigation.mjs'
 import {readPositionResearch,applyPositionResearch} from './wallet-research/position-layout.mjs'
 import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence} from './wallet-research/fill-evidence.mjs'
@@ -173,6 +173,7 @@ try{
  }else if(saved&&saved.search===location.search&&Date.now()-saved.at<600000)followResume=saved.draft
  sessionStorage.removeItem(followResumeKey)
 }catch{}
+const directInitial=location.search&&initialChartSpec({search:location.search,hash:location.hash,storage:localStorage,session:sessionStorage});if(directInitial&&state.panes[0])Object.assign(state.panes[0],directInitial)
 const trackingOpening=parseWalletOpeningLink(location.search)
 let trackingReference=parseLeaderFollowLink(location.search),trackingReferenceBusy=false
 const positionResearch=readPositionResearch(location.search)??(trackingOpening?{address:trackingOpening.wallet,coins:[trackingOpening.coin]}:null)

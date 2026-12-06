@@ -53,7 +53,8 @@ test('early first chart reuses one exact recent request and does not start after
  const storage={getItem:()=>null}
  const spec=initialChartSpec({storage,session:storage})
  assert.deepEqual(spec,{coin:'BTC',period:'1h'})
- assert.equal(initialChartSpec({storage,search:'?coin=ETH'}),null)
+ assert.deepEqual(initialChartSpec({storage,search:'?coin=ETH'}),{coin:'ETH',period:'1h'})
+ assert.equal(initialChartSpec({storage,search:'?coin=ETH&ref=trade'}),null)
  assert.equal(initialChartSpec({storage:{getItem:k=>k==='charts.market.explicitDisconnect'?'1':null}}),null)
  let t=3600000*50000+1000,calls=0
  const r=createFirstChartRead({now:()=>t})
@@ -81,4 +82,35 @@ test('early chart is discarded for changed symbol, expanded history or expired s
   if(reason==='expired')t+=15000
   assert.equal(r.take(reason==='coin'?{...spec,coin:'ETH'}:spec,{eligible:reason!=='expanded'}),null)
  }
+})
+
+test('wallet manifest selects address-scoped immutable blobs and shares parsing',async()=>{
+ const {createWalletDataReader}=await import('../public/wallet-research/data-reader.mjs')
+ const a='0x'+'a'.repeat(40),hash='f'.repeat(64),summary='e'.repeat(64)
+ let requests=[],parses=0
+ const manifest={schema:'charts.wallet-slices.v1',summary:{profiles:summary},wallets:{[a]:{profiles:hash}}}
+ const body={schema:'charts.wallet-profiles.v1',wallets:{[a]:{}}}
+ const load=createWalletDataReader({compact:true,address:a,early:()=>null,fetcher:async(path,opts)=>{
+  requests.push([path,opts.cache]);return {ok:true,json:async()=>{parses++;return path.endsWith('manifest.json')?manifest:body}}
+ }})
+ const seen=[]
+ await Promise.all([load('profiles',v=>seen.push(v)),load('profiles',v=>seen.push(v))])
+ assert.deepEqual(requests,[['/wallet-research/live/compact/manifest.json','no-cache'],['/wallet-research/live/compact/blobs/'+hash+'.json','force-cache']])
+ assert.equal(parses,2);assert.equal(seen[0],seen[1])
+})
+test('initial anonymous check shares only a short negative result and invalidates on identity change',async()=>{
+ const original=globalThis.fetch
+ const {readPageSession,invalidatePageSession}=await import('../public/page-session.mjs')
+ let calls=0,status=401
+ globalThis.fetch=async()=>{calls++;return Response.json(status===200?{binding:'fresh',address:'0x'+'a'.repeat(40)}:{error:'sign_in_required'},{status})}
+ try{
+  invalidatePageSession()
+  await assert.rejects(readPageSession(),{status:401})
+  await assert.rejects(readPageSession(),{status:401})
+  assert.equal(calls,1)
+  invalidatePageSession();status=200
+  assert.equal((await readPageSession()).binding,'fresh')
+  assert.equal((await readPageSession()).binding,'fresh')
+  assert.equal(calls,3)
+ }finally{globalThis.fetch=original;invalidatePageSession()}
 })
