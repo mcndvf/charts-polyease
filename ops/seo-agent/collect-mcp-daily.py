@@ -17,7 +17,10 @@ for line in p.stdout:
    if not isinstance(status,int):continue
    d['requests'][f'{method}:{status}']+=1
    if status==400:
-    protocol=x.get('protocol') if x.get('protocol') in protocols else 'other';d['http400'][method+' / '+protocol]+=1
+    protocol=x.get('protocol') if x.get('protocol') in protocols else 'other'
+    known={'header_body_mismatch','invalid_params','invalid_request','method_not_found','parse_error','unsupported_protocol','not_initialized','missing_session','other'}
+    error=x.get('errorClass');error=error if error in known else 'unclassified_legacy'
+    d['http400'][method+' / '+protocol+' / '+error]+=1
   elif x.get('event')=='mcp_tool':
    result=x.get('outcome');d['tools']['ok' if result=='ok' else 'error']+=1
    if result!='ok':

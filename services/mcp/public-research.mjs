@@ -248,6 +248,25 @@ export async function publicHandler(r,now=Date.now()){
 const methodFamily=m=>['initialize','ping','tools/list','tools/call','notifications/initialized','subscriptions/listen'].includes(m)?m:'other';
 const protocolFamily=v=>['2025-03-26','2025-06-18','2025-11-25','2026-07-28'].includes(v)?v:'other';
 const clientFamily=name=>typeof name!=='string'?'unknown':/^(claude|anthropic)([ _-]|$)/i.test(name)?'claude':/^(chatgpt|openai)([ _-]|$)/i.test(name)?'openai':/^codex([ _-]|$)/i.test(name)?'codex':/^(audit|production-audit|production-smoke|CHATS-production-audit)([ _-]|$)/i.test(name)?'acceptance_test':'other';
+// Record only an allowlisted class from a bounded error response. Never persist the
+// JSON-RPC message, data, request ID, or any caller-controlled text.
+function rpcErrorFamily(body){
+ try{
+  const e=JSON.parse(body)?.error;
+  if(!e)return 'other';
+  if(e.code===-32020)return 'header_body_mismatch';
+  if(e.code===-32602)return 'invalid_params';
+  if(e.code===-32600)return 'invalid_request';
+  if(e.code===-32601)return 'method_not_found';
+  if(e.code===-32700)return 'parse_error';
+  if(typeof e.message==='string'&&/^(Bad Request: )?Unsupported protocol version:/.test(e.message))return 'unsupported_protocol';
+  if(e.code===-32000){
+   if(e.message==='Bad Request: Server not initialized')return 'not_initialized';
+   if(e.message==='Bad Request: Mcp-Session-Id header is required')return 'missing_session';
+  }
+ }catch{/* unclassified, no payload logging */}
+ return 'other';
+}
 export function createPublicServer({audit=()=>{}}={}){
  const emit=record=>{try{audit(record)}catch{/* diagnostics must not change response */}};
  const handler=createMcpHandler(()=>{
@@ -267,10 +286,10 @@ export function createPublicServer({audit=()=>{}}={}){
  },{responseMode:'auto',maxRequestBodySize:MAX,maxSubscriptions:1});
  const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
   const started=performance.now();
-  let rpcMethod='unparsed',protocol='other',family='unknown';
-  res.once('finish',()=>emit({event:'mcp_request',httpMethod:req.method==='POST'?'POST':req.method==='GET'?'GET':'other',method:rpcMethod,protocol,clientFamily:family,status:res.statusCode,durationMs:Math.round(performance.now()-started)}));
+  let rpcMethod='unparsed',protocol='other',family='unknown',errorClass='other';
+  res.once('finish',()=>emit({event:'mcp_request',httpMethod:req.method==='POST'?'POST':req.method==='GET'?'GET':'other',method:rpcMethod,protocol,clientFamily:family,status:res.statusCode,...(res.statusCode===400?{errorClass}:{}),durationMs:Math.round(performance.now()-started)}));
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
-  const end=(status,body)=>{res.statusCode=status;if(body!==undefined){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body))}else res.end()};
+  const end=(status,body)=>{if(status===400&&body)errorClass=rpcErrorFamily(JSON.stringify(body));res.statusCode=status;if(body!==undefined){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body))}else res.end()};
   if(req.url!=='/mcp')return end(404,{error:'Not found'});
   if(req.headers.origin&&!['https://chatgpt.com','https://claude.ai',ORIGIN].includes(req.headers.origin))return end(403,{error:'Invalid origin'});
   if(req.method!=='POST'){res.setHeader('Allow','POST');return end(405)}
@@ -290,7 +309,12 @@ export function createPublicServer({audit=()=>{}}={}){
    res.statusCode=response.status;for(const [key,value] of response.headers)if(!['connection','transfer-encoding','content-length'].includes(key))res.setHeader(key,value);
    if(!response.body)return res.end();
    const reader=response.body.getReader();res.on('close',()=>reader.cancel().catch(()=>{}));
-   try{for(;;){const {done,value}=await reader.read();if(done)break;if(res.destroyed)break;res.write(value)}}finally{reader.releaseLock();res.end()}
+   // Inspect only bounded JSON error bodies; successful responses remain unbuffered.
+   let diagnostic=response.status===400&&response.headers.get('content-type')?.startsWith('application/json')?[]:null,diagnosticSize=0;
+   try{for(;;){const {done,value}=await reader.read();if(done)break;if(res.destroyed)break;
+    if(diagnostic){diagnosticSize+=value.byteLength;if(diagnosticSize<=4096)diagnostic.push(Buffer.from(value));else diagnostic=null}
+    res.write(value)
+   }}finally{if(diagnostic)errorClass=rpcErrorFamily(Buffer.concat(diagnostic).toString('utf8'));reader.releaseLock();res.end()}
   }catch{if(!res.headersSent)end(400,{error:'Invalid request'});else res.end()}
  });
  server.on('close',()=>void handler.close());return server;

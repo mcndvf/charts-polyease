@@ -199,7 +199,23 @@ test('HTTP diagnostics record bounded tool outcome and never log caller payload 
  assert.ok(events.some(e=>e.event==='mcp_tool'&&e.tool==='get_indicator_info'&&e.outcome==='unknown_indicator'));
  assert.ok(events.some(e=>e.event==='mcp_request'&&e.method==='initialize'&&e.clientFamily==='other'));
  assert.ok(!JSON.stringify(events).includes('untrusted-secret'));
- assert.ok(events.every(e=>Object.keys(e).every(k=>['event','tool','outcome','durationMs','httpMethod','method','protocol','clientFamily','status'].includes(k))));
+ assert.ok(events.every(e=>Object.keys(e).every(k=>['event','tool','outcome','durationMs','httpMethod','method','protocol','clientFamily','status','errorClass'].includes(k))));
+});
+
+test('HTTP 400 diagnostics classify bounded failures without changing responses',async t=>{
+ const events=[],server=createPublicServer({audit:x=>events.push(x)});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/mcp';
+ const post=async(body,version)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream','MCP-Protocol-Version':version},body});await r.text();return r.status};
+ const list=JSON.stringify({jsonrpc:'2.0',id:'private-test-marker',method:'tools/list'});
+ assert.equal(await post(list,'2025-06-18'),200);
+ assert.equal(await post(list,'1900-01-01'),400);
+ assert.equal(await post(list,'2026-07-28'),400);
+ assert.equal(await post('{private-test-marker','2025-06-18'),400);
+ assert.ok(events.some(x=>x.errorClass==='unsupported_protocol'));
+ assert.ok(events.some(x=>x.errorClass==='invalid_params'));
+ assert.ok(events.some(x=>x.errorClass==='parse_error'));
+ assert.ok(!JSON.stringify(events).includes('private-test-marker'));
 });
 
 test('batch provider plan deduplicates same venue metadata and repeated completed windows without mixing identities',async()=>{
