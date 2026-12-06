@@ -4,7 +4,7 @@ import {mountIANavigation} from '../ia-navigation.mjs?v=data-login-20261206'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
-import {studyWords,researchEvidence} from './study.mjs?v=data-login-20261206'
+import {studyWords,researchEvidence} from './study.mjs?v=rank-model-display-20261206'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -28,7 +28,7 @@ const words={...experienceWords,...studyWords,
  source:['Hyperliquid 官方排行榜数据','Hyperliquid 官方排行榜資料','Official Hyperliquid leaderboard'],
  snapshot:['数据快照','資料快照','Data snapshot'],fresh:['最近更新','最近更新','Recently updated'],cached:['最近可用快照','最近可用快照','Last available snapshot'],
  wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天 PnL','30天 PnL','30d PnL'],monthRoi:['30天 ROI','30天 ROI','30d ROI'],weekPnl:['7天 PnL','7天 PnL','7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
- delay30:['同期模拟 30秒','同期模擬 30秒','Same-window 30s'],delay5:['同期模拟 5分钟','同期模擬 5分鐘','Same-window 5m'],rep30:['历史复现 30秒（近似）','歷史複現 30秒（近似）','Historical replay 30s (approx.)'],rep5:['历史复现 5分钟（近似）','歷史複現 5分鐘（近似）','Historical replay 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['搜索钱包地址','搜尋錢包地址','Search wallet address'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
+ delay30:['每日新仓模拟 · 30秒','每日新倉模擬 · 30秒','Daily new-position · 30s'],delay5:['每日新仓模拟 · 5分钟','每日新倉模擬 · 5分鐘','Daily new-position · 5m'],rep30:['完整平仓复现 · 30秒（近似）','完整平倉複現 · 30秒（近似）','Closed-cycle replay · 30s (approx.)'],rep5:['完整平仓复现 · 5分钟（近似）','完整平倉複現 · 5分鐘（近似）','Closed-cycle replay · 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['搜索钱包地址','搜尋錢包地址','Search wallet address'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
  detail:['钱包交易研究','錢包交易研究','Wallet research'],openChart:['在 CHATS 图表查看交易记录','在 CHATS 圖表查看交易紀錄','View trades in CHATS'],share:['分享到 X','分享到 X','Share to X'],history:['公开历史表现','公開歷史表現','Public performance'],
  period:['区间','區間','Period'],officialPnl:['官方 PnL','官方 PnL','Official PnL'],officialRoi:['官方 ROI','官方 ROI','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
  delay:['延迟收益模拟','延遲收益模擬','Delayed return simulation'],delayNote:['收益采用交易所排行榜口径，不代表跟单收益。以下模拟仅供研究。','收益採用交易所排行榜口徑，不代表跟單收益。以下模擬僅供研究。','Exchange leaderboard returns are not follower returns. Simulations are for research only.'],delayTime:['延迟','延遲','Delay'],simReturn:['模拟收益率','模擬收益率','Simulated return'],'30s':['30秒','30秒','30 seconds'],'5m':['5分钟','5分鐘','5 minutes'],
@@ -68,6 +68,12 @@ let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSe
 let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 let selectedCopyModel=isCopyMetric(selectedMetric)?copyModel(selectedMetric):remembered.copyModel==='window'?'window':'replication'
 if(!remembered.copyModel)criteria.copy='' // Do not reuse the old mixed-source filter.
+const sortSupported=metric=>!isCopyMetric(metric)||copyModel(metric)!=='window'||windowDays(selectedPeriod)!==null
+function reconcilePeriod(){
+ if(!sortSupported(selectedMetric)){selectedMetric='pnl';selectedDirection='desc'}
+ if(windowDays(selectedPeriod)===null&&selectedCopyModel==='window'){criteria.copy='';if(copySelect)copySelect.value=''}
+}
+reconcilePeriod()
 const persistRanking=()=>{if(rows)try{sessionStorage.setItem(rankKey,JSON.stringify({discoveryMode,currentCriteria,period:selectedPeriod,metric:selectedMetric,direction:selectedDirection,copyModel:selectedCopyModel,criteria,query:search?.value??'',advanced:document.body.classList.contains('wr-show-advanced')}))}catch{}}
 if(rows&&search)search.value=typeof remembered.query==='string'?remembered.query:''
 function eligible(r){
@@ -93,9 +99,9 @@ if(rows){
  selectFilter('copy',say('跟单研究收益','Copy research return'),[['',any],['30',say('30秒模拟为正','30s positive')],['both',say('30秒及5分钟均为正','30s and 5m positive')]])]
  copySelect=controls[4]
  const modelLabel=node('label',say('跟单数据口径','Copy data model'));copyModelSelect=node('select');copyModelSelect.id='wr-copy-model';copyModelSelect.setAttribute('aria-label',modelLabel.textContent)
- for(const [v,txt] of [['window',say('同期新仓模拟','Same-window new-position simulation')],['replication',say('历史平仓复现（近似）','Historical closed-cycle replay (approx.)')]]){const o=node('option',txt);o.value=v;copyModelSelect.append(o)}
+ for(const [v,txt] of [['window',say('每日新仓模拟（所选周期）','Daily new-position simulation (selected period)')],['replication',say('完整平仓复现（固定样本）','Closed-cycle replay (fixed sample)')]]){const o=node('option',txt);o.value=v;copyModelSelect.append(o)}
  copyModelSelect.value=selectedCopyModel;modelLabel.append(copyModelSelect);copySelect.parentElement.before(modelLabel)
- copyModelSelect.onchange=()=>{selectedCopyModel=copyModelSelect.value;criteria.copy='';copySelect.value='';if(isCopyMetric(selectedMetric)){selectedMetric=modelMetrics(selectedCopyModel)[selectedMetric.endsWith('5')?1:0];selectedDirection='desc'}persistRanking();renderRanking()}
+ copyModelSelect.onchange=()=>{selectedCopyModel=copyModelSelect.value;criteria.copy='';copySelect.value='';if(isCopyMetric(selectedMetric)){selectedMetric=modelMetrics(selectedCopyModel)[selectedMetric.endsWith('5')?1:0];selectedDirection='desc'}reconcilePeriod();persistRanking();renderRanking()}
  copySelect.id='wr-copy-filter';copyCoverage=node('small',undefined,'wr-copy-coverage muted');copySelect.parentElement.append(copyCoverage)
  const sourceTimes=node('p',undefined,'wr-ranking-source-times muted');sourceTimes.id='wr-ranking-source-times';rows.closest('section').querySelector('.wr-toolbar').after(sourceTimes)
 
@@ -108,7 +114,22 @@ if(rows){
  historyBar=bar;historyTable=rows.closest('section')
  // Place the controls before the cards they affect, keeping all existing handlers.
  const toolbar=historyTable.querySelector('.wr-toolbar')
- if(toolbar)bar.prepend(toolbar)
+ if(toolbar){
+  bar.prepend(toolbar)
+  const select=toolbar.querySelector('#wr-sort'),windowGroup=node('optgroup'),replayGroup=node('optgroup')
+  windowGroup.label=say('每日新仓模拟 · 随所选周期','Daily new-position · selected period')
+  replayGroup.label=say('完整平仓复现 · 不随周期变化','Closed-cycle replay · independent of period')
+  for(const o of [...select.options])if(isCopyMetric(o.value))(copyModel(o.value)==='window'?windowGroup:replayGroup).append(o)
+  select.append(windowGroup,replayGroup)
+  const note=node('div',undefined,'wr-model-note');note.id='wr-model-note'
+  const line=(label,description)=>{const p=node('p');p.append(node('strong',label),document.createTextNode('：'+description));return p}
+  note.append(
+   line(say('每日新仓模拟','Daily new-position simulation'),say('仅1/7/30天；每天独立跟随新仓，日收益率相加，含资金费；1分钟K线近似成交。','1/7/30 days only; independent daily new positions, summed daily returns including funding; approximate 1m-bar execution.')),
+   line(say('完整平仓复现（近似）','Closed-cycle replay (approx.)'),say('最近最多30个完整平仓周期（至少5个有效），不随所选周期变化；按首次开仓至最终平仓模拟，1/5/15分钟K线近似，不含资金费；收益率相加，非账户复利。','Up to 30 recent closed cycles (at least 5 valid), independent of selected period; first open to final close, approximate 1/5/15m bars, excludes funding; summed returns, not account compounding.'))
+  )
+  const status=node('p',undefined,'wr-model-status');status.id='wr-model-status';status.setAttribute('aria-live','polite');note.append(status)
+  toolbar.append(note);select.setAttribute('aria-describedby',note.id)
+ }
  const modes=node('div',undefined,'wr-discovery-modes')
  for(const [value,label] of [['history',say('收益排行','Performance ranking')],['current',say('当前持仓','Current positions')]]){
   const b=node('button',label);b.type='button';b.dataset.mode=value;b.onclick=()=>{discoveryMode=value;persistRanking();renderDiscovery()};modes.append(b);modeButtons.push(b)
@@ -276,9 +297,9 @@ function updateCopyAvailability(){
  if(!copySelect)return
  const evidence=researchEvidence(),metrics=modelMetrics(selectedCopyModel),addresses=board?.wallets??[]
  const ready=addresses.filter(r=>finite(copyEvidence(r.address,selectedPeriod,metrics[0],evidence).value)&&finite(copyEvidence(r.address,selectedPeriod,metrics[1],evidence).value)).length
- copySelect.disabled=!ready&&!criteria.copy
+ copySelect.disabled=(selectedCopyModel==='window'&&windowDays(selectedPeriod)===null)||(!ready&&!criteria.copy)
  copyModelSelect.value=selectedCopyModel
- copyCoverage.textContent=selectedCopyModel==='window'&&windowDays(selectedPeriod)===null?say('全部历史不支持同期模拟','All-time window not available'):say('有效样本 ','Available ')+ready+'/'+addresses.length+(selectedCopyModel==='replication'?say(' · 至少5个平仓周期；与排名周期无关',' · ≥5 closed cycles; independent of ranking period'):say(' · 所选周期',' · selected window'))
+ copyCoverage.textContent=selectedCopyModel==='window'&&windowDays(selectedPeriod)===null?say('全部历史不支持每日新仓模拟；请选择1/7/30天','All-time daily simulation unavailable; select 1/7/30 days'):say('有效样本 ','Available ')+ready+'/'+addresses.length+(selectedCopyModel==='replication'?say(' · 至少5个平仓周期；与排名周期无关',' · ≥5 closed cycles; independent of ranking period'):say(' · 所选周期',' · selected window'))
 }
 function copyStatus(ev){
  if(ev.status==='available')return ev.model==='replication'?(ev.pending?say('待更新 · ','Update pending · '):'')+say('周期 ','Cycles ')+ev.count+'/'+(ev.sampled??ev.count):say('有效日 ','Valid days ')+ev.count+'/'+ev.required
@@ -286,7 +307,7 @@ function copyStatus(ev){
  return label+(ev.required!==null?' · '+ev.count+'/'+ev.required:'')+(ev.failed?say(' · 失败 ',' · failed ')+ev.failed:'')
 }
 function rankingTitle(metric){
- if(metric==='delay30'||metric==='delay5')return t(selectedPeriod)+' · '+t(metric)
+ if(metric==='delay30'||metric==='delay5')return sortSupported(metric)?t(selectedPeriod)+' · '+t(metric):t(metric)+' · '+say('仅1/7/30天','1/7/30 days only')
  if(metric==='rep30'||metric==='rep5')return t(metric)
  return metric==='pnl'||metric==='roi'?t(selectedPeriod)+' '+metric.toUpperCase():t(metric)
 }
@@ -322,14 +343,20 @@ let rankColumnLayout=''
 function syncRankingColumns(){
  if(!rows)return
  const titles=Object.fromEntries(Object.keys(rankCellSelectors).map(m=>[m,rankingTitle(m)]))
- for(const o of $('wr-sort').options)if(isCopyMetric(o.value))o.textContent=rankingTitle(o.value)
+ for(const o of $('wr-sort').options)if(isCopyMetric(o.value)){o.textContent=rankingTitle(o.value);o.disabled=!sortSupported(o.value)}
+ const status=$('wr-model-status')
+ if(status){
+  status.hidden=windowDays(selectedPeriod)!==null
+  status.textContent=say('全部历史仅改变账户历史指标的时间范围；每日新仓模拟不可选，完整平仓复现仍使用固定历史样本。','All time changes the period of account history metrics only; daily simulation is unavailable, and closed-cycle replay still uses its fixed historical sample.')
+ }
  const headers=[...rows.closest('table').querySelectorAll('thead [data-wr-sort]')]
  for(const b of headers){
   const metric=b.dataset.wrSort,active=metric===selectedMetric
   b.querySelector('.wr-sort-text').textContent=titles[metric]
   b.querySelector('.wr-sort-arrow').textContent=active?(selectedDirection==='asc'?'↑':'↓'):'↕'
   b.closest('th').setAttribute('aria-sort',active?(selectedDirection==='asc'?'ascending':'descending'):'none')
-  b.title=titles[metric]+' · '+t(active&&selectedDirection==='desc'?'ascending':'descending')
+  b.disabled=!sortSupported(metric)
+  b.title=titles[metric]+(b.disabled?' · '+say('全部历史不支持','Unavailable for all time'):' · '+t(active&&selectedDirection==='desc'?'ascending':'descending'))
  }
  $('wr-sort').value=selectedMetric
  $('wr-sort-direction').textContent=selectedDirection==='asc'?'↑':'↓'
@@ -456,9 +483,10 @@ function applyProfiles(data){
  profiles=data.wallets
  if(rows){renderRanking();renderCurrent()}else if(detail)renderDetail()
 }
-for(const b of document.querySelectorAll('[data-period]'))b.onclick=()=>{selectedPeriod=b.dataset.period;for(const other of document.querySelectorAll('[data-period]'))other.setAttribute('aria-pressed',String(other===b));if(rows){persistRanking();renderRanking()}else renderDetail();document.dispatchEvent(new Event('wr-period-changed'))}
+for(const b of document.querySelectorAll('[data-period]'))b.onclick=()=>{selectedPeriod=b.dataset.period;for(const other of document.querySelectorAll('[data-period]'))other.setAttribute('aria-pressed',String(other===b));if(rows){reconcilePeriod();persistRanking();renderRanking()}else renderDetail();document.dispatchEvent(new Event('wr-period-changed'))}
 for(const b of document.querySelectorAll('[data-curve]'))b.onclick=()=>{selectedCurve=b.dataset.curve;for(const other of document.querySelectorAll('[data-curve]'))other.setAttribute('aria-pressed',String(other===b));renderDetail()}
 function selectSort(metric,toggle=false){
+ if(!sortSupported(metric))return
  selectedDirection=toggle&&selectedMetric===metric?(selectedDirection==='desc'?'asc':'desc'):metric==='drawdown'?'asc':'desc'
  if(isCopyMetric(metric)&&selectedCopyModel!==copyModel(metric)){selectedCopyModel=copyModel(metric);criteria.copy='';if(copySelect)copySelect.value=''}
  selectedMetric=metric;persistRanking();renderRanking()

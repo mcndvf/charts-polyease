@@ -409,3 +409,10 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
  .wallet-research:has(#wr-rows) .wr-quality-filters .wr-toolbar .wr-periods button{padding-inline:8px}
  .wallet-research:has(#wr-rows) .wr-quality-filters .wr-toolbar #wr-sort{max-width:190px}
 }
+
+/* Two independent simulation models: compact, wrapping explanation beside the sort controls. */
+.wallet-research .wr-model-note{flex:1 0 100%;min-width:0;display:grid;gap:4px;color:var(--muted);font-size:13px;line-height:1.45}
+.wallet-research .wr-model-note p{margin:0;overflow-wrap:anywhere}
+.wallet-research .wr-model-note strong{color:var(--text);font-weight:600}
+.wallet-research .wr-model-note .wr-model-status{color:var(--blue)}
+.wallet-research .wr-sort-header:disabled{opacity:.55;cursor:not-allowed}
