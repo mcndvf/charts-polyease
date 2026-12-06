@@ -65,3 +65,16 @@ test('detailed anonymous telemetry preserves version, module, weights and occurr
  db.exec('DELETE FROM charts_hl_rate_limit_daily; DELETE FROM charts_hl_rate_limit_detail;');db.prepare('INSERT INTO charts_hl_rate_limit_baseline VALUES(1,?)').run(now+4000)
  store.record(body([e]),null,now+5000);d=collectHlRateLimits(db,{days:1,now:now+5000});assert.equal(d.production.browser_budget.events,0);assert.equal(d.resetAt,now+4000)
 })
+
+test('non-destructive checkpoint resets every window and counts only increments on existing aggregate keys',async()=>{
+ const {collectHlRateLimits,checkpointHlRateLimits}=await import('../ops/phase1/charts-hl-rate-limits.mjs'),db=new DatabaseSync(':memory:'),store=attachHlRateLimits(db),now=Date.parse('2026-12-06T20:00:00Z')
+ const e={type:'candleSnapshot',source:'browser_budget',count:4,module:'chart-history',version:'a'.repeat(20),firstAt:now-3000,lastAt:now-1000,weight:29,used:950,remaining:10}
+ store.record(body([e]),null,now);store.record(body([e],{test:true}),null,now)
+ checkpointHlRateLimits(db,{now:now+1000})
+ for(const days of [1,7,30]){const r=collectHlRateLimits(db,{days,now:now+1000});assert.equal(r.production.browser_budget.events,0);assert.equal(r.tests.browser_budget.events,0);assert.equal(r.details.length,0);assert.equal(r.resetAt,now+1000)}
+ assert.equal(db.prepare('SELECT sum(count) n FROM charts_hl_rate_limit_daily').get().n,8)
+ store.record(body([e]),null,now+2000)
+ store.record(body([{...e,count:2,firstAt:now+2000,lastAt:now+3000}]),null,now+4000)
+ const r=collectHlRateLimits(db,{days:7,now:now+4000});assert.equal(r.production.browser_budget.events,2);assert.equal(r.production.visitors,1);assert.equal(r.details[0].count,2);assert.equal(r.details[0].firstEventAt,null);assert.equal(r.details[0].lastEventAt,now+3000)
+ checkpointHlRateLimits(db,{now:now+5000});assert.equal(collectHlRateLimits(db,{days:7,now:now+5000}).production.browser_budget.events,0);assert.equal(db.prepare('SELECT sum(count) n FROM charts_hl_rate_limit_daily').get().n,10);db.close()
+})
