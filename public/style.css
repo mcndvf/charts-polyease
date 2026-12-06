@@ -2807,3 +2807,9 @@ body.light #periods button.active{color:var(--ux-accent)}
  body.mobile-workspace:not(.mobile-landscape) #mobile-drawing-actions:not([hidden]){flex-direction:row;align-items:center}
  body.mobile-workspace:not(.mobile-landscape) #charts[data-count="1"] .pane-market-stats{display:flex}
 }
+
+/* Tracking on phones: show all four default markets without scrolling; larger sets use native touch scrolling. */
+body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact{min-width:0;gap:3px;scroll-snap-type:none}
+body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact>button{flex:1 1 0;min-width:0;min-height:44px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
+body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact>button>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact>button>small{font-size:10px;color:inherit}
