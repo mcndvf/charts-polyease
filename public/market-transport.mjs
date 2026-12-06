@@ -183,12 +183,18 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
  return {request,status:()=>health.map((h,i)=>({endpoint:endpoints[i],...h,preferred:i===preferred}))}
 }
 let infoRotator
+const browserTransportKey=Symbol.for('charts.hl.transport.v2')
+function browserTransportState(){return globalThis[browserTransportKey]??=(Object.create(null))}
 export function infoFetch(url,options,fetcher=fetch,config){
  // Injected fetchers (tests or separately authorized internal relays) retain
  // their contract and are never bypassed by the browser's endpoint pool.
  if(fetcher!==globalThis.fetch)return fetcher(url,options)
- if(!infoRotator){let storage,locks;try{if(typeof window!=='undefined'){storage=window.localStorage;locks=navigator.locks}}catch{}infoRotator=createInfoRotator({fetcher,budget:createInfoBudget({storage,locks})})}
- return infoRotator.request(url,options,config)
+ // The early preview and workspace are separately bundled. Share admission,
+ // cooldown and in-flight settlements even when Web Locks are unavailable.
+ const browser=typeof window!=='undefined'?browserTransportState():null
+ let rotator=browser?browser.rotator:infoRotator
+ if(!rotator){let storage,locks;try{if(browser){storage=window.localStorage;locks=navigator.locks}}catch{}rotator=createInfoRotator({fetcher,budget:createInfoBudget({storage,locks})});if(browser)browser.rotator=rotator;else infoRotator=rotator}
+ return rotator.request(url,options,config)
 }
 const direct=Object.freeze({mode:'direct',info:DIRECT_INFO,ws:DIRECT_WS})
 const local=Object.freeze({...direct,mode:'local-cache'})
@@ -377,11 +383,11 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
  }
  return {request}
 }
-let cache
 export function marketFetch(url,options,fetcher=fetch,config){
  if(typeof window==='undefined')return infoFetch(url,options,fetcher,config)
- if(!cache){let storage,locks;try{storage=globalThis.caches}catch{}try{locks=navigator.locks}catch{}cache=createLocalMarketCache({storage,locks,origin:location.origin})}
- return cache.request(url,options,(u,o)=>infoFetch(u,o,fetcher,config),config)
+ const browser=browserTransportState()
+ if(!browser.cache){let storage,locks;try{storage=globalThis.caches}catch{}try{locks=navigator.locks}catch{}browser.cache=createLocalMarketCache({storage,locks,origin:location.origin})}
+ return browser.cache.request(url,options,(u,o)=>infoFetch(u,o,fetcher,config),config)
 }
 export function sourceObservedAt(response,receivedAt=Date.now()){
  const raw=response.headers?.get('X-Market-Observed-At'),t=Number(raw)
