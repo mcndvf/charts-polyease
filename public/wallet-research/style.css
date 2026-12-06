@@ -463,3 +463,6 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
  .wallet-research .wr-top-card .wr-quality-summary{display:flex;flex-wrap:wrap;font-size:13px;color:var(--text)}
  .wallet-research .wr-top-card .wr-top-sample{font-size:13px}
 }
+
+.wr-ux-swipe-hint{display:none}
+@media(max-width:760px){.wallet-research .wr-ux-swipe-hint:not([hidden]){display:block;margin:4px 0 7px;font-size:12px}}

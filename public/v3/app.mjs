@@ -132,12 +132,12 @@ async function saveVerifiedRule(route,body){
 async function api(route,body){
  if(!binding){
  if(!bindingRequest)bindingRequest=(async()=>{
- try{binding=(await readSessionSnapshot()).binding}catch{throw Error(monitorCopy[lang][5])}
+ try{binding=(await readSessionSnapshot()).binding}catch(e){if(e?.status===401)throw Error(monitorCopy[lang][5]);throw e}
  })().finally(()=>{bindingRequest=null});
  await bindingRequest;
  }
  const r=await fetch('/account/api/'+route,{method:body===undefined?'GET':'POST',headers:{'x-charts-session':binding,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
- const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;throw Error(d.error??String(r.status))}return d;
+ const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;if(r.status===401)throw Error(monitorCopy[lang][5]);throw Error(d.error??String(r.status))}return d;
 }
 function showChartView(){
  $('viewNotice').hidden=$('clearView').hidden=!chartView;
@@ -191,7 +191,7 @@ function renderMonitor(){
  external.disabled=!r.external_enabled&&!d.externalAvailable;
  if(!r.external_enabled&&!d.telegram?.linked)external.textContent=lang==='en'?translateEnglish('Connect Telegram', $('language').value):lang==='zh-Hant'?'綁定 Telegram':'绑定 Telegram';
  external.onclick=async()=>{if(!r.external_enabled&&!d.telegram?.linked){location.href='/account/#notifications';return}if(!r.external_enabled&&!await confirmUI(lang==='en'?translateEnglish('Send this rule’s alerts to your connected Telegram?', $('language').value):lang==='zh-Hant'?'將此規則提醒發送至已綁定的 Telegram？':'将此规则提醒发送至已绑定的 Telegram？'))return;try{if(!r.external_enabled)await syncTelegramLocale();await api('v3-external',{id:r.id,enabled:!r.external_enabled});await refreshMonitor()}catch(e){$('monitorStatus').textContent=displayText(e.message)}};
- s.prepend(iconLabel(describeMarket(r.coins[0]),'',16));a.append(s,b,load,revise,external);$('savedRules').append(a);
+ s.append(' · '+(r.external_enabled?(lang==='en'?'Telegram authorized':lang==='zh-Hant'?'Telegram 已授權':'Telegram 已授权'):(lang==='en'?'Telegram not authorized':lang==='zh-Hant'?'Telegram 未授權':'Telegram 未授权')));s.prepend(iconLabel(describeMarket(r.coins[0]),'',16));a.append(s,b,load,revise,external);$('savedRules').append(a);
  }
  for(const e of d.events){
  const a=document.createElement('article'),s=document.createElement('span'),b=document.createElement('button');
@@ -377,31 +377,32 @@ if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&!mobil
  const period=document.createElement('select');for(const p of Object.keys(periods))period.add(new Option(p,p));period.value=contextPeriod;
  const direction=document.createElement('select');direction.add(new Option('≥','gte'));direction.add(new Option('≤','lte'));direction.value=mobileContext.get('direction')==='lte'?'lte':'gte'
  const price=document.createElement('input');price.type='number';price.min='0.00000001';price.step='any';price.required=true;price.value=Number.isFinite(contextPrice)&&contextPrice>0?String(contextPrice):''
- field(trMobile('收盘周期','Close timeframe','收盤週期'),period);field(trMobile('方向','Direction'),direction);field(trMobile('阈值价格','Threshold price','閾值價格'),price)
- const venue=contextMarket.includes(':')?contextMarket.split(':')[0].toUpperCase():'Hyperliquid'
+ field(trMobile('收盘周期','Close timeframe','收盤週期'),period);field(trMobile('方向','Direction'),direction);field(trMobile('阈值价格','Threshold price','閾值價格')+(!isSpotMarket(contextMarket)?' (USD)':contextMarket==='PURR/USDC'?' (USDC)':''),price)
+ const venue='Hyperliquid'+(!isSpotMarket(contextMarket)&&contextMarket.includes(':')?' · '+contextMarket.split(':')[0].toUpperCase():'')
  const status=$('monitorStatus'),save=$('saveRule'),saveOriginal=save.onclick,telegram=$('telegramOnSave').closest('label'),telegramHint=$('telegramDeliveryHint'),telegramSetup=$('telegramSetup').parentElement
  const preview=document.createElement('button');preview.type='button';preview.textContent=trMobile('试算一次（不启用）','Preview once (not enabled)','試算一次（不啟用）')
  const advanced=document.createElement('a');advanced.href=location.pathname+'#market='+encodeURIComponent(contextMarket)+'&period='+encodeURIComponent(contextPeriod)+'&template=scan';advanced.textContent=trMobile('高级智能扫描','Advanced smart scan','進階智能掃描')
  advanced.onclick=e=>{e.preventDefault();location.href=advanced.href;location.reload()}
  const main=document.querySelector('main'),intro=main.querySelector('.research-intro');intro.after(card)
- card.append(title,identity,fields,hint,telegramSetup,telegram,telegramHint,save,status,draft,preview,advanced)
+ const previewStatus=document.createElement('p');previewStatus.setAttribute('role','status');previewStatus.hidden=true;const scanStatus=$('status');new MutationObserver(()=>{if(!previewStatus.hidden)previewStatus.textContent=scanStatus.textContent}).observe(scanStatus,{childList:true,characterData:true,subtree:true});card.append(title,identity,fields,hint,telegramSetup,telegram,telegramHint,save,status,draft,preview,previewStatus,advanced)
  document.body.classList.add('simple-price-mode')
  const syncDraft=()=>{
-  const params=new URLSearchParams(location.hash.slice(1));params.set('period',period.value);params.set('direction',direction.value);params.set('price',price.value);history.replaceState(null,'',location.pathname+location.search+'#'+params)
+  const params=new URLSearchParams(location.hash.slice(1));params.set('period',period.value);params.set('direction',direction.value);params.set('price',price.value);history.replaceState(null,'',location.pathname+location.search+'#'+params);const login=status.querySelector('a');if(login)login.href=loginURL(location.pathname+location.search+location.hash)
   const valid=price.value!==''&&price.validity.valid&&Number.isFinite(Number(price.value));if(!valid)return false
   const expression={op:direction.value,left:{kind:'close',period:period.value},right:constant(Number(price.value))};validateExpression(expression)
   $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('customEnabled').checked=true;$('customRule').value=JSON.stringify(expression,null,2);loadVisual(expression)
   $('provisionalMode').checked=false;loadPolicy({mode:'edge'});return true
  }
+ let savingSimple=false;
  const copySimple=()=>{title.textContent=trMobile('创建价格提醒','Create price alert','建立價格提醒');identity.textContent=contextMarket+' · '+venue+' · '+typeLabel(contextMarket)
   hint.textContent=trMobile('仅按所选周期已收盘的K线判断。盘中越过阈值不会立即提醒；保存后仍须启用规则。','Checks completed candles only. Intrabar crossings do not notify immediately; enable the rule after saving.','僅按所選週期已收盤K線判斷；儲存後仍須啟用規則。')
-  save.textContent=status.querySelector('a')?trMobile('登录并继续设置','Sign in and continue','登入並繼續設定'):trMobile('保存提醒（未启用）','Save alert (paused)','儲存提醒（未啟用）')}
+  if(!monitorData&& !status.querySelector('a')){save.disabled=true;save.textContent=trMobile('等待账户状态','Checking account status','等待帳戶狀態');return}save.disabled=savingSimple;save.textContent=status.querySelector('a')?trMobile('登录并继续设置','Sign in and continue','登入並繼續設定'):trMobile('保存提醒（未启用）','Save alert (paused)','儲存提醒（未啟用）')}
  const refreshCopy=new MutationObserver(copySimple);refreshCopy.observe(status,{childList:true,subtree:true,characterData:true});document.addEventListener('charts:locale-changed',copySimple);copySimple()
  for(const el of [period,direction,price])el.addEventListener('change',()=>{syncDraft();draft.textContent=trMobile('草稿 · 尚未启用','Draft · not enabled','草稿 · 尚未啟用')})
  price.addEventListener('input',()=>{syncDraft();draft.textContent=trMobile('草稿 · 尚未启用','Draft · not enabled','草稿 · 尚未啟用')})
- save.onclick=async()=>{if(!price.reportValidity()||!syncDraft())return;save.disabled=true;try{if(status.querySelector('a')){location.href=loginURL(location.pathname+location.search+location.hash);return}draft.textContent='';await saveOriginal();}finally{save.disabled=false}}
- preview.onclick=()=>{if(!price.reportValidity()||!syncDraft())return;document.body.classList.add('simple-price-preview');draft.textContent=trMobile('试算结果不代表提醒已启用。','Preview results do not enable the alert.','試算結果不代表提醒已啟用。');$('run').click();$('resultsTitle').scrollIntoView({block:'start'})}
- $('ux-create-alert').href='#simple-price-alert'
+ save.onclick=async()=>{if(!price.reportValidity()||!syncDraft())return;savingSimple=true;save.disabled=true;try{if(status.querySelector('a')){location.href=loginURL(location.pathname+location.search+location.hash);return}draft.textContent='';await saveOriginal();}finally{savingSimple=false;copySimple()}}
+ preview.onclick=()=>{if(!price.reportValidity()||!syncDraft())return;document.body.classList.add('simple-price-preview');previewStatus.hidden=false;draft.textContent=trMobile('试算结果不代表提醒已启用。','Preview results do not enable the alert.','試算結果不代表提醒已啟用。');$('trackScan').checked=false;void runScan({rule:spec(),full:false,coins:[contextMarket],track:false,marketType:'all'});$('resultsTitle').scrollIntoView({block:'start'})}
+ $('ux-create-alert').href='#simple-price-alert';$('ux-create-alert').onclick=e=>{e.preventDefault();card.scrollIntoView({block:'start'});price.focus({preventScroll:true})}
  syncDraft();draft.textContent=trMobile('草稿 · 尚未启用','Draft · not enabled','草稿 · 尚未啟用')
 }
 

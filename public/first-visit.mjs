@@ -17,7 +17,7 @@ export function mountFirstVisit({host,locale,storage=localStorage,search=locatio
  const text=k=>firstVisitText(k,locale)
  const card=document.createElement('section');card.className='first-visit';card.setAttribute('aria-labelledby','first-visit-title')
  const close=document.createElement('button');close.type='button';close.className='first-visit-close';close.textContent='×';close.setAttribute('aria-label',text('close'))
- const title=document.createElement('span');title.id='first-visit-title';title.textContent=text('title');title.title=text('sub');
+ const title=document.createElement('span');title.id='first-visit-title';title.textContent=locale==='zh-Hans'?'无需登录即可看行情 · 搜索标的开始':locale==='zh-Hant'?'無需登入即可看行情 · 搜尋標的開始':locale==='en'?'No sign-in needed · Search a market to start':text('title');title.title=text('sub');
  const done=()=>{try{storage.setItem(INTRO_KEY,'dismissed')}catch{};card.remove();track('intro_dismiss')}
  close.onclick=done;card.append(title,close);host.prepend(card);track('intro_shown');return card
 }

@@ -2709,3 +2709,18 @@ body.mobile-workspace.mobile-landscape .chart-toolbar #periods{flex-wrap:nowrap;
 body.mobile-workspace.mobile-landscape .chart-toolbar #custom-period{flex:none;white-space:nowrap}
 body.mobile-workspace .pane-market-identity{font-size:11px}
 body.light .site-primary-nav [aria-selected=true],body.light .site-primary-nav [aria-current=page]{color:var(--ux-accent)}
+
+/* Empty histories show status rather than placeholder axes; the retry stays accessible. */
+.pane-no-history canvas{visibility:hidden}
+.desktop-ux-pinned{display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.desktop-ux-pinned[hidden],body.mobile-workspace .desktop-ux-pinned{display:none}
+.desktop-ux-pin-label{grid-column:1/-1}
+.pane-market-identity{overflow-wrap:anywhere}
+body.light #periods button.active{color:var(--ux-accent)}
+
+.seo-guide-fold{position:relative}
+.seo-guide-fold>summary{cursor:pointer;color:var(--muted)}
+.seo-guide-fold>nav{position:absolute;bottom:100%;left:0;z-index:25;display:flex;flex-direction:column;gap:7px;min-width:190px;background:var(--panel);border:1px solid var(--line);padding:9px;border-radius:5px}
+.seo-guide-fold:not([open])>nav{display:none}
+.seo-guide-fold a{color:var(--text);text-decoration:none}
+.seo-guide-fold a:hover{text-decoration:underline}

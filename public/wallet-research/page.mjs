@@ -255,7 +255,7 @@ function renderDiscovery(){
  const live=discoveryMode==='current';currentPanel.hidden=!live
  if(historyBar)historyBar.hidden=live
  if(historyTable)historyTable.hidden=live
- if($('wr-top'))$('wr-top').hidden=live
+ if($('wr-top'))$('wr-top').hidden=live;if($('wr-ux-swipe-hint'))$('wr-ux-swipe-hint').hidden=live
  for(const b of modeButtons)b.setAttribute('aria-pressed',String(b.dataset.mode===discoveryMode))
  if(currentSearch&&search)currentSearch.value=search.value
  if(live)renderCurrent();else renderRanking()
@@ -422,7 +422,8 @@ function renderRanking(){
  }
 
  const top=$('wr-top');if(top){
-  top.replaceChildren()
+  let hint=$('wr-ux-swipe-hint');if(!hint){hint=node('p',say('横滑查看更多钱包及风险数据','Swipe to see more wallets and risk data'),'wr-ux-swipe-hint muted');hint.id='wr-ux-swipe-hint';top.before(hint)}
+  hint.hidden=top.hidden;top.replaceChildren()
   for(const [i,r] of ranked.filter(r=>eligible(r)&&finite(rankingValue(r,profiles,selectedPeriod,selectedMetric,evidence))).slice(0,3).entries()){
    const card=node('a',undefined,'wr-top-card wr-panel');card.href='/wallet-research/'+r.address+'/'
    const head=node('div',undefined,'wr-top-head');head.append(node('span','#'+(i+1),'wr-top-rank'),node('span',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-address-short'));card.append(head)
