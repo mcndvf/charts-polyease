@@ -1,3 +1,4 @@
+import {firstChartRead} from './first-chart-read.mjs'
 import {openSiteMore} from './ia-navigation.mjs'
 import {readPositionResearch,applyPositionResearch} from './wallet-research/position-layout.mjs'
 import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence} from './wallet-research/fill-evidence.mjs'
@@ -2913,7 +2914,7 @@ async function getHistory(spec, force = false, repair = false, priority = false)
   const historyStart=incremental?Math.max(0,resumeStart-interval):spec.historyDepth>500?Math.max(0,Math.floor((now-anchor)/interval)*interval+anchor-requestCount*interval):now-requestCount*interval
   const archiveDepth=spec.historyDepth>500?spec.historyDepth:feed.archiveDepth
   if(archiveDepth)feed.archiveDepth=Math.max(feed.archiveDepth??0,archiveDepth)
-  const read=()=>{if(!connected||session!==connection)throw new DOMException('Connection changed','AbortError');return (archiveDepth?closedHistory(spec,feed.archiveDepth,now,priority):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
+  const read=()=>{if(!connected||session!==connection)throw new DOMException('Connection changed','AbortError');const early=priority==='chart'?firstChartRead().take(spec,{eligible:!repair&&!archiveDepth&&!spec.customMinutes&&requestCount===500}):null;if(early)return early;return (archiveDepth?closedHistory(spec,feed.archiveDepth,now,priority):isBinance(spec.coin)?binance.request(spec.coin,spec.period,historyStart,now):api({
     type: 'candleSnapshot',
     req: { coin: spec.coin, interval: spec.period, startTime: historyStart, endTime: now },
   },repair,priority,true))}

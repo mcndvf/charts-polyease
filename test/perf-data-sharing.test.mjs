@@ -46,3 +46,39 @@ test('wallet consumers share one fetch and one JSON parse, observation never pro
  assert.equal(requests.at(-1),'/wallet-research/observation.json')
  clock+=60000;await load('profiles',()=>{});assert.equal(requests.length,3)
 })
+
+test('early first chart reuses one exact recent request and does not start after main claim',async()=>{
+ const {initialChartSpec,createFirstChartRead}=await import('../public/first-chart-read.mjs')
+ const assert=(await import('node:assert/strict')).default
+ const storage={getItem:()=>null}
+ const spec=initialChartSpec({storage,session:storage})
+ assert.deepEqual(spec,{coin:'BTC',period:'1h'})
+ assert.equal(initialChartSpec({storage,search:'?coin=ETH'}),null)
+ assert.equal(initialChartSpec({storage:{getItem:k=>k==='charts.market.explicitDisconnect'?'1':null}}),null)
+ let t=3600000*50000+1000,calls=0
+ const r=createFirstChartRead({now:()=>t})
+ r.start(spec,async body=>{calls++;assert.equal(body.req.startTime,t-500*3600000);return ['rows']})
+ const pending=r.take(spec)
+ assert.deepEqual(await pending,['rows'])
+ assert.equal(calls,1)
+ assert.equal(r.take(spec),null)
+ r.start(spec,()=>calls++)
+ await Promise.resolve()
+ assert.equal(calls,1)
+ const late=createFirstChartRead({now:()=>t})
+ assert.equal(late.take(spec),null)
+ late.start(spec,()=>calls++)
+ await Promise.resolve()
+ assert.equal(calls,1)
+})
+test('early chart is discarded for changed symbol, expanded history or expired snapshot',async()=>{
+ const {createFirstChartRead}=await import('../public/first-chart-read.mjs')
+ const assert=(await import('node:assert/strict')).default
+ let t=3600000*50000+1000
+ const spec={coin:'BTC',period:'1h'}
+ for(const reason of ['coin','expanded','expired']){
+  const r=createFirstChartRead({now:()=>t});r.start(spec,async()=>[])
+  if(reason==='expired')t+=15000
+  assert.equal(r.take(reason==='coin'?{...spec,coin:'ETH'}:spec,{eligible:reason!=='expanded'}),null)
+ }
+})
