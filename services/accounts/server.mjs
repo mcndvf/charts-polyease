@@ -335,7 +335,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if((staticPath==='/'||staticPath==='/migrate/')&&!trustedProxy)content=content.toString().replace(/src="\/workspace\.bundle\.js\?v=[a-f0-9]+"/,'src="/app.js?v=workspace-source"')
       if (path.startsWith('/account/')) {
         const wc=walletConnectProjectId?" https://*.walletconnect.com https://*.walletconnect.org https://*.reown.com https://*.web3modal.org wss://*.walletconnect.com wss://*.walletconnect.org wss://*.reown.com; img-src 'self' data:; frame-src https://verify.walletconnect.com https://verify.walletconnect.org; worker-src 'self' blob:":''
-        res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz https://api-ui.hyperliquid.xyz https://iris-api.circle.com"+wc+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz https://api-ui.hyperliquid.xyz https://iris-api.circle.com https://arb1.arbitrum.io"+wc+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       }
       res.writeHead(200, { 'Content-Type': (extension==='webp'?type:type + '; charset=utf-8') })
       return res.end(content)

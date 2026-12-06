@@ -220,17 +220,28 @@ export async function referralProvider(address,{locale}={}){
 }
 
 // Only called by a user's explicit funds action, never at login or on page load.
+// A mobile in-app browser may expose window.ethereum alongside EIP-6963 wallets,
+// or lose its remembered provider ID after a page transition.
+export async function fundingInjectedProvider(address,choices,legacy,remembered,{timeout=8000}={}){
+ const candidates=choices.filter(w=>w.id!==WALLETCONNECT_ID&&typeof w.provider?.request==='function')
+ if(typeof legacy?.request==='function'&&!candidates.some(w=>w.provider===legacy))candidates.push({id:'injected',provider:legacy})
+ const matches=accounts=>accounts?.[0]?.toLowerCase()===address.toLowerCase()
+ const request=(p,method)=>{let timer;return Promise.race([Promise.resolve().then(()=>p.request({method})),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('wallet_timeout')),timeout)})]).finally(()=>clearTimeout(timer))}
+ const ordered=[...candidates].sort((a,b)=>Number(b.id===remembered)-Number(a.id===remembered))
+ const results=await Promise.all(ordered.map(async w=>({w,accounts:await request(w.provider,'eth_accounts').catch(()=>null)})))
+ const match=results.find(r=>matches(r.accounts));if(match)return match.w.provider
+ const selected=ordered.find(w=>w.id===remembered)??(remembered!==WALLETCONNECT_ID?(ordered.length===1?ordered[0]:ordered.find(w=>w.provider===legacy)):null)
+ if(!selected)return null
+ const accounts=await request(selected.provider,'eth_requestAccounts')
+ if(!matches(accounts))throw Error('wallet_changed')
+ return selected.provider
+}
 export async function fundingProvider(address,{locale}={}){
- const choices=walletChoices(),matches=accounts=>accounts?.[0]?.toLowerCase()===address.toLowerCase()
- for(const w of choices.filter(w=>w.id!==WALLETCONNECT_ID)){
-  if(matches(await w.provider.request({method:'eth_accounts'}).catch(()=>[])))return w.provider
- }
  let remembered;try{remembered=sessionStorage.getItem('charts.wallet.provider')}catch{}
- const injected=choices.find(w=>w.id!==WALLETCONNECT_ID&&w.id===remembered)
- if(injected)return matches(await injected.provider.request({method:'eth_requestAccounts'}))?injected.provider:null
- if(!walletConnectConfig)return referralProvider(address.toLowerCase(),{locale})
- if(!fundingPromise){const pending=loadSDK().then(({EthereumProvider})=>EthereumProvider.init(fundingWalletConnectOptions(walletConnectConfig.id,location.origin)));fundingPromise=pending;pending.catch(()=>{if(fundingPromise===pending)fundingPromise=null})}
- const p=await pairPhoneWallet(fundingPromise,{locale,reset:()=>{fundingPromise=null}})
- if(!matches(await p.request({method:'eth_accounts'}))){try{await p.disconnect()}catch{};fundingPromise=null;throw Error('wallet_changed')}
- return p
+ const p=await fundingInjectedProvider(address,walletChoices(),window.ethereum,remembered);if(p)return p
+ if(!walletConnectConfig)throw Error('wallet_unavailable')
+ if(!fundingPromise){let timer;const init=loadSDK().then(({EthereumProvider})=>EthereumProvider.init(fundingWalletConnectOptions(walletConnectConfig.id,location.origin)));const pending=Promise.race([init,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('wallet_timeout')),15000)})]).finally(()=>clearTimeout(timer));fundingPromise=pending;pending.catch(()=>{if(fundingPromise===pending)fundingPromise=null})}
+ const phone=await pairPhoneWallet(fundingPromise,{locale,reset:()=>{fundingPromise=null}})
+ if((await phone.request({method:'eth_accounts'}))?.[0]?.toLowerCase()!==address.toLowerCase()){try{await phone.disconnect()}catch{};fundingPromise=null;throw Error('wallet_changed')}
+ return phone
 }

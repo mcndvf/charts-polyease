@@ -9,6 +9,11 @@ const info=async body=>{
 }
 const getFees=async()=>{const r=await fetch(url,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('fee_unavailable');return r.json()}
 const loadSdk=()=>import('./exchange.bundle.mjs')
+// Reading a public balance must not require a wallet permission prompt or chain switch.
+const readDepositBalance=address=>arbitrumBalance({request:async ({method,params})=>{
+ const r=await fetch('https://arb1.arbitrum.io/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(10000)})
+ if(!r.ok)throw Error('balance_unavailable');const result=await r.json();if(result.error)throw Error('balance_unavailable');return result.result
+}},address).catch(()=>{throw Error('balance_unavailable')})
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
 const button=(label,cls,fn)=>{const b=el('button',cls,label);b.type='button';b.onclick=fn;return b}
 const money=n=>n===null?'—':displayUnits(n)+' USDC'
@@ -18,6 +23,7 @@ const errText=e=>{
  const map={
  wallet_changed:t('钱包已切换，请关闭后重新打开。','Wallet changed. Close and reopen.','錢包已切換，請關閉後重新開啟。'),
  wrong_chain:t('请切换至 Arbitrum One 网络。','Switch to Arbitrum One.','請切換至 Arbitrum One 網絡。'),
+ wallet_timeout:t('钱包未响应，请在钱包 App 中确认连接后重试。','Wallet did not respond. Check your wallet app and retry.','錢包未回應，請在錢包 App 中確認連接後重試。'),
  wallet_unavailable:t('请连接当前登录的钱包。','Connect the wallet you signed in with.','請連接目前登入的錢包。'),
  balance_unavailable:t('无法读取余额，请重试。','Balance unavailable. Please retry.','無法讀取餘額，請重試。'),
  fee_unavailable:t('无法获取有效费用，请重试。','Fee quote unavailable. Please retry.','無法取得有效費用，請重試。'),
@@ -28,7 +34,7 @@ const errText=e=>{
  }
  return map[key]??t('操作未确认，请在钱包或交易记录中核对后再试。','Operation not confirmed. Check your wallet or transaction history before retrying.','操作未確認，請在錢包或交易記錄中核對後再試。')
 }
-export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=info,refresh=()=>{},feeQuote=getFees,sdk=loadSdk}={}){
+export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=info,refresh=()=>{},feeQuote=getFees,readDeposit=readDepositBalance,sdk=loadSdk}={}){
  if(!['deposit','withdraw'].includes(kind)||!validAddress(session?.address)||!session.binding||typeof isCurrent!=='function'||!isCurrent())return
  if(document.getElementById('wallet-funds-dialog')?.open)return
  const address=session.address.toLowerCase(),deposit=kind==='deposit'
@@ -65,7 +71,7 @@ export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=inf
   fee.textContent=deposit?(fees?money(BigInt(fees.find(x=>x.finalityThreshold===1000).forwardFee.high))+' + ETH Gas':'—'):t('协议费用，以实际扣除为准','Protocol fees, actual deduction applies','協議費用，以實際扣除為準')
   net.textContent=deposit?q?money(q.net):'—':t('扣除协议费用后到账','After protocol fees','扣除協議費用後到帳')
   max.disabled=busy||balance===null||done||uncertain;amount.disabled=busy||done||uncertain;source.disabled=busy||done||uncertain
-  submit.textContent=done?t('关闭','Close','關閉'):uncertain?t('关闭并核对交易记录','Close and check transaction history','關閉並核對交易記錄'):busy?t('处理中…','Processing…','處理中…'):balance===null?t(deposit?'连接钱包并读取余额':'读取余额',deposit?'Connect wallet and load balance':'Load balance',deposit?'連接錢包並讀取餘額':'讀取餘額'):deposit?t('确认充值','Confirm deposit'):t('确认提现','Confirm withdrawal','確認提現')
+  submit.textContent=done?t('关闭','Close','關閉'):uncertain?t('关闭并核对交易记录','Close and check transaction history','關閉並核對交易記錄'):busy?t('处理中…','Processing…','處理中…'):balance===null?t('重新读取余额','Retry balance','重新讀取餘額'):deposit?t('确认充值','Confirm deposit'):t('确认提现','Confirm withdrawal','確認提現')
   submit.disabled=busy||(!done&&!uncertain&&balance!==null&&(v===null||v>balance||v<2000000n||deposit&&!q))
   d.toggleAttribute('data-modal-busy',busy)
  }
@@ -85,7 +91,7 @@ export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=inf
   try{
    if(!check())throw Error('wallet_changed')
    if(balance===null){
-    if(deposit){provider=await get();await ensureArbitrum(provider,address,check);const [b,f]=await Promise.all([arbitrumBalance(provider,address),feeQuote()]);quoteDeposit(f,1000000000000000000n);balance=b;fees=f}
+    if(deposit){const [b,f]=await Promise.all([readDeposit(address),feeQuote()]);if(!check())throw Error('wallet_changed');quoteDeposit(f,1000000000000000000n);balance=b;fees=f;if(b<2000000n)status.textContent=t('当前 Arbitrum USDC 余额不足 2 USDC，无法充值。','Arbitrum USDC balance is below the 2 USDC minimum.','目前 Arbitrum USDC 餘額不足 2 USDC，無法充值。')}
     else await readWithdrawal()
     if(balance===null)throw Error('balance_unavailable')
     return
@@ -133,5 +139,5 @@ export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=inf
  }
  installModalPolicy(d,{canCancel:()=>!busy});d.addEventListener('close',()=>d.remove(),{once:true})
  d.showModal();paint()
- if(!deposit)void act()
+ void act()
 }
