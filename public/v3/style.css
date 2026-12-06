@@ -11,3 +11,15 @@
 @media(max-width:760px){#mobileRuleMarkets,#mobileRuleThreshold{display:flex;flex-wrap:wrap;gap:6px}#mobileRuleMarkets button,#mobileRuleThreshold button{flex:1;min-width:44px;min-height:44px}#mobileRuleThreshold button[aria-pressed=true]{outline:2px solid #518dfa}main>details>summary{padding:10px;cursor:pointer}main>details>summary h2{display:inline;font-size:16px}}
 
 .ux-alert-overview{display:grid;gap:10px;margin:12px 0}.ux-alert-overview h3{margin:0;font-size:18px}.ux-alert-new{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:7px;color:var(--text);background:var(--panel);text-decoration:none}.ux-alert-overview #refreshRules{min-height:44px}#ux-alert-settings{padding:8px;border:1px solid var(--line);border-radius:8px}#ux-alert-settings>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+
+.simple-price-mode main>.research-intro,.simple-price-mode main>section:not(#simple-price-alert):not(:has(#monitorTitle)),.simple-price-mode main>details{display:none}
+.simple-price-mode.simple-price-preview main>section:has(#resultsTitle),.simple-price-mode.simple-price-preview main>section:has(#evidenceTitle){display:block}
+#simple-price-alert{display:grid;gap:8px;max-width:620px;margin:0 auto 12px}
+#simple-price-alert h2,#simple-price-alert p{margin:0}
+#simple-price-alert .simple-price-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#simple-price-alert .simple-price-fields label{display:grid;gap:3px;min-width:0;margin:0}
+#simple-price-alert .simple-price-fields label:last-child{grid-column:1/-1}
+#simple-price-alert input:not([type=checkbox]),#simple-price-alert select,#simple-price-alert button{min-height:40px;width:100%;box-sizing:border-box}
+#simple-price-alert #saveRule{background:#2466cc;color:white;border-color:#2466cc}
+#simple-price-alert #telegramDeliveryHint{font-size:12px}
+#mobileRuleThreshold>button{min-width:max-content}

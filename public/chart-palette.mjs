@@ -40,6 +40,17 @@ export function contrast(a,b){
  const l=s=>{const v=s.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]}
  const x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)
 }
+// Interface text must remain readable on normal, hovered and selected rows;
+ // preserve the chart's original candle and drawing colors.
+export function interfacePalette(p,theme){
+ if(theme!=='light')return p
+ const rgb=c=>c.slice(1).match(/../g).map(v=>parseInt(v,16))
+ const hex=v=>'#'+v.map(n=>Math.round(n).toString(16).padStart(2,'0')).join('')
+ const blend=(bg,fg,a)=>hex(rgb(bg).map((n,i)=>n*(1-a)+rgb(fg)[i]*a))
+ const backgrounds=[p.bg,p.panel,...[p.bg,p.panel].flatMap(bg=>[blend(bg,p.accent,.102),blend(bg,'#367ce9',.106)])]
+ const readable=c=>{let v=c;while(backgrounds.some(bg=>contrast(v,bg)<4.5)&&v!=='#000000')v=hex(rgb(v).map(n=>Math.floor(n*.94)));return v}
+ return {...p,accent:readable(p.accent),up:readable(p.up),down:readable(p.down),risk:readable(p.risk),reward:readable(p.reward)}
+}
 export function nativePaletteStyles(p){
  const bar={};for(const [d,c] of [['up',p.up],['down',p.down],['noChange',p.muted]])for(const suffix of ['Color','BorderColor','WickColor'])bar[d+suffix]=c
  const axis={axisLine:{color:p.border},tickLine:{color:p.border},tickText:{color:p.muted}}

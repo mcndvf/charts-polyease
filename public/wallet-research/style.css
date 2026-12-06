@@ -457,3 +457,9 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
  .wallet-research:has(#wr-rows) .wr-top-card>.wr-spark{grid-column:2;grid-row:2/4;height:38px;min-height:0;align-self:center}
  .wallet-research .wr-top-card>.wr-top-cta{justify-self:end}
 }
+
+@media(max-width:760px){
+ .wallet-research .wr-top{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:100%;scrollbar-width:thin}
+ .wallet-research .wr-top-card .wr-quality-summary{display:flex;flex-wrap:wrap;font-size:13px;color:var(--text)}
+ .wallet-research .wr-top-card .wr-top-sample{font-size:13px}
+}

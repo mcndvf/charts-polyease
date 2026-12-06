@@ -367,6 +367,44 @@ if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&(/^[A-
  $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('ruleTemplate').value='price';$('ruleTemplate').onchange();if(Number.isFinite(contextPrice)&&contextPrice>0)$('applyRuleTemplate').click();
 }
 
+// A chart price alert is a focused confirmed-close draft, not an implicit scan.
+// Keep the existing validated save, notification authorization and enable paths.
+if(contextPeriod&&contextMarket&&mobileContext.get('template')==='price'&&!mobileContext.has('drawing')&&(/^[A-Za-z0-9._:-]{1,30}$/.test(contextMarket)||isSpotMarket(contextMarket))&&!contextMarket.startsWith('BINANCE:')&&!isFinancial(contextMarket)){
+ const card=document.createElement('section');card.id='simple-price-alert';
+ const title=document.createElement('h2'),identity=document.createElement('p'),hint=document.createElement('p'),draft=document.createElement('p'),fields=document.createElement('div');
+ fields.className='simple-price-fields';draft.setAttribute('role','status')
+ const field=(label,input)=>{const node=document.createElement('label');node.append(label,input);fields.append(node)}
+ const period=document.createElement('select');for(const p of Object.keys(periods))period.add(new Option(p,p));period.value=contextPeriod;
+ const direction=document.createElement('select');direction.add(new Option('≥','gte'));direction.add(new Option('≤','lte'));direction.value=mobileContext.get('direction')==='lte'?'lte':'gte'
+ const price=document.createElement('input');price.type='number';price.min='0.00000001';price.step='any';price.required=true;price.value=Number.isFinite(contextPrice)&&contextPrice>0?String(contextPrice):''
+ field(trMobile('收盘周期','Close timeframe','收盤週期'),period);field(trMobile('方向','Direction'),direction);field(trMobile('阈值价格','Threshold price','閾值價格'),price)
+ const venue=contextMarket.includes(':')?contextMarket.split(':')[0].toUpperCase():'Hyperliquid'
+ const status=$('monitorStatus'),save=$('saveRule'),saveOriginal=save.onclick,telegram=$('telegramOnSave').closest('label'),telegramHint=$('telegramDeliveryHint'),telegramSetup=$('telegramSetup').parentElement
+ const preview=document.createElement('button');preview.type='button';preview.textContent=trMobile('试算一次（不启用）','Preview once (not enabled)','試算一次（不啟用）')
+ const advanced=document.createElement('a');advanced.href=location.pathname+'#market='+encodeURIComponent(contextMarket)+'&period='+encodeURIComponent(contextPeriod)+'&template=scan';advanced.textContent=trMobile('高级智能扫描','Advanced smart scan','進階智能掃描')
+ advanced.onclick=e=>{e.preventDefault();location.href=advanced.href;location.reload()}
+ const main=document.querySelector('main'),intro=main.querySelector('.research-intro');intro.after(card)
+ card.append(title,identity,fields,hint,telegramSetup,telegram,telegramHint,save,status,draft,preview,advanced)
+ document.body.classList.add('simple-price-mode')
+ const syncDraft=()=>{
+  const params=new URLSearchParams(location.hash.slice(1));params.set('period',period.value);params.set('direction',direction.value);params.set('price',price.value);history.replaceState(null,'',location.pathname+location.search+'#'+params)
+  const valid=price.value!==''&&price.validity.valid&&Number.isFinite(Number(price.value));if(!valid)return false
+  const expression={op:direction.value,left:{kind:'close',period:period.value},right:constant(Number(price.value))};validateExpression(expression)
+  $('allMarkets').checked=false;$('coins').disabled=false;$('coins').value=contextMarket;$('customEnabled').checked=true;$('customRule').value=JSON.stringify(expression,null,2);loadVisual(expression)
+  $('provisionalMode').checked=false;loadPolicy({mode:'edge'});return true
+ }
+ const copySimple=()=>{title.textContent=trMobile('创建价格提醒','Create price alert','建立價格提醒');identity.textContent=contextMarket+' · '+venue+' · '+typeLabel(contextMarket)
+  hint.textContent=trMobile('仅按所选周期已收盘的K线判断。盘中越过阈值不会立即提醒；保存后仍须启用规则。','Checks completed candles only. Intrabar crossings do not notify immediately; enable the rule after saving.','僅按所選週期已收盤K線判斷；儲存後仍須啟用規則。')
+  save.textContent=status.querySelector('a')?trMobile('登录并继续设置','Sign in and continue','登入並繼續設定'):trMobile('保存提醒（未启用）','Save alert (paused)','儲存提醒（未啟用）')}
+ const refreshCopy=new MutationObserver(copySimple);refreshCopy.observe(status,{childList:true,subtree:true,characterData:true});document.addEventListener('charts:locale-changed',copySimple);copySimple()
+ for(const el of [period,direction,price])el.addEventListener('change',()=>{syncDraft();draft.textContent=trMobile('草稿 · 尚未启用','Draft · not enabled','草稿 · 尚未啟用')})
+ price.addEventListener('input',()=>{syncDraft();draft.textContent=trMobile('草稿 · 尚未启用','Draft · not enabled','草稿 · 尚未啟用')})
+ save.onclick=async()=>{if(!price.reportValidity()||!syncDraft())return;save.disabled=true;try{if(status.querySelector('a')){location.href=loginURL(location.pathname+location.search+location.hash);return}draft.textContent='';await saveOriginal();}finally{save.disabled=false}}
+ preview.onclick=()=>{if(!price.reportValidity()||!syncDraft())return;document.body.classList.add('simple-price-preview');draft.textContent=trMobile('试算结果不代表提醒已启用。','Preview results do not enable the alert.','試算結果不代表提醒已啟用。');$('run').click();$('resultsTitle').scrollIntoView({block:'start'})}
+ $('ux-create-alert').href='#simple-price-alert'
+ syncDraft();draft.textContent=trMobile('草稿 · 尚未启用','Draft · not enabled','草稿 · 尚未啟用')
+}
+
 const positionPriceDraft=parsePositionPriceAlertDraft(location.hash.slice(1))
 if(positionPriceDraft){
  const {coin,expression}=positionPriceDraft

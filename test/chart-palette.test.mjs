@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chartPalette,contrast,DIRECTION_PALETTES,PALETTE_TONES,effectiveColors,nativePaletteStyles} from '../public/chart-palette.mjs'
+import {chartPalette,interfacePalette,contrast,DIRECTION_PALETTES,PALETTE_TONES,effectiveColors,nativePaletteStyles} from '../public/chart-palette.mjs'
 import {rendererStyles} from '../public/chart-types.mjs'
 test('every tone, theme and direction combination has readable text and visible essential colors',()=>{
  for(const tone of PALETTE_TONES)for(const theme of ['dark','light'])for(const direction of DIRECTION_PALETTES){
@@ -47,4 +47,13 @@ test('clear tone is the default and is more saturated and higher contrast than s
   for(const k of ['up','down','accent'])assert.ok(sat(c[k])>sat(s[k]),theme+' '+k+' saturation')
  }
  assert.equal(chartPalette('dark','standard','bogus').tone,'clear')
+})
+
+test('light interface direction text meets 4.5 contrast on normal and selected or hovered watch rows',()=>{
+ const blend=(bg,fg,a)=>'#'+bg.slice(1).match(/../g).map((x,i)=>Math.round(parseInt(x,16)*(1-a)+parseInt(fg.slice(i*2+1,i*2+3),16)*a).toString(16).padStart(2,'0')).join('')
+ for(const tone of PALETTE_TONES)for(const direction of DIRECTION_PALETTES){
+  const original=chartPalette('light',direction,tone),p=interfacePalette(original,'light')
+  for(const bg of [p.bg,p.panel])for(const surface of [bg,blend(bg,original.accent,.102),blend(bg,'#367ce9',.106)])for(const c of [p.up,p.down,p.accent])assert.ok(contrast(c,surface)>=4.5,`${tone}/${direction}: ${c} on ${surface}`)
+  assert.deepEqual(original,chartPalette('light',direction,tone))
+ }
 })
