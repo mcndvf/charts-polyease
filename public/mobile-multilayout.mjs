@@ -25,3 +25,9 @@ export function deferMobileRecovery({mobile,hidden,active,ordinary,background}){
 export function displayedWorkspacePanes(panes,layout){
  return panes.slice(0,Math.max(0,layout))
 }
+
+// Cold hidden ordinary tabs need no history until the user opens them.
+// Keep previews, visible panes, and complex indicator contexts eager.
+export function deferMobileInitialHistory({mobile,hidden,active,ordinary,hasHistory}){
+ return !!(mobile&&hidden&&!active&&ordinary&&!hasHistory)
+}

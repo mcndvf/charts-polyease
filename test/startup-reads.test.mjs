@@ -216,3 +216,8 @@ test('forced account refresh queued during a pending balance read runs immediate
   await wait(30);assert.equal(spotCalls,2);assert.equal(positions,2)
  }finally{release();feed.close()}
 })
+
+test('account and fills discovery share a rate-limit deadline rather than immediately repeating the same read',async()=>{
+ let t=1000,calls=0;const d=createAccountDiscovery({now:()=>t});const read=async()=>{calls++;throw Object.assign(Error('budget_wait'),{retryMs:30000})}
+ await assert.rejects(d.read(master,read));t+=15000;await assert.rejects(d.read(master,read),e=>e.retryMs===15000);assert.equal(calls,1);t+=15000;await assert.rejects(d.read(master,read));assert.equal(calls,2);d.reset();await d.read(other,async()=>++calls);assert.equal(calls,3)
+})

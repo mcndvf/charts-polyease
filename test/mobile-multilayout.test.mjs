@@ -36,3 +36,8 @@ test('mobile background recovery defers only hidden ordinary nonactive panes, ne
  const ordinary=Array.from({length:16},(_,i)=>({...base,hidden:i!==0,active:i===0}))
  assert.equal(ordinary.filter(x=>!deferMobileRecovery(x)).length,1)
 })
+
+test('mobile cold hidden ordinary chart tabs wait until selected; visible and complex charts stay eager',async()=>{
+ const {deferMobileInitialHistory}=await import('../public/mobile-multilayout.mjs');const base={mobile:true,hidden:true,active:false,ordinary:true,hasHistory:false};assert.equal(deferMobileInitialHistory(base),true);for(const delta of [{mobile:false},{hidden:false},{active:true},{ordinary:false},{hasHistory:true}])assert.equal(deferMobileInitialHistory({...base,...delta}),false)
+ const panes=Array.from({length:16},(_,i)=>({...base,hidden:i!==0,active:i===0}));assert.equal(panes.filter(p=>!deferMobileInitialHistory(p)).length,1)
+})

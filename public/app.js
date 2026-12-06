@@ -75,7 +75,7 @@ import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
 import {captureChart,snapshotShareOverlays,SHARE_URL} from './chart-share.mjs'
 import {chartPalette,interfacePalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
-import {mobileViews,mobileLayout,deferMobileRecovery,displayedWorkspacePanes} from './mobile-multilayout.mjs'
+import {mobileViews,mobileLayout,deferMobileRecovery,deferMobileInitialHistory,displayedWorkspacePanes} from './mobile-multilayout.mjs'
 import {mountMobilePreviewChart,mobilePreviewEntries,mobilePreviewCountdown} from './mobile-preview-chart.mjs'
 import {drawingOperand} from './v3/rules.mjs'
 import {mountV3WorkspacePanel} from './v3/workspace-panel.mjs'
@@ -3096,7 +3096,7 @@ function refresh(force = false,targets=null,backgroundRecovery=false) {
     const m=charts[i],feed=getFeed(state.panes[i])
     if(!targets||targets.includes(i)||!backgroundRecovery&&(feed?.request||feed?.historyError||!feed?.rows.length)){
      if(backgroundRecovery){const start=recoveryStart(feed,Math.max(500,...(state.panes[i].pine??[]).map(p=>p.historyDepth??500)),intervals[state.panes[i].period],Date.now());if(start!==null)feed.resumeFrom=start}
-     if(deferMobileRecovery({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),background:backgroundRecovery})){
+     if(deferMobileInitialHistory({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),hasHistory:!!feed?.rows?.length})||deferMobileRecovery({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),background:backgroundRecovery})){
       m.deferredRecovery=true;continue
      }
      void loadPane(i,force)

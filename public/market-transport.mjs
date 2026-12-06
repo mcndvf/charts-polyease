@@ -153,7 +153,16 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
   for(const i of order){
    if(opts.signal?.aborted)throw opts.signal.reason
    if(health[i].until>now()||probing.has(i))continue
-   const reservedWeight=estimatedInfoWeight(q);let debit=await budget.reserve(reservedWeight,priority)
+   const reservedWeight=estimatedInfoWeight(q);let releaseDispatch=null
+   // Queue first, reserve only when a request actually has a dispatch slot.
+   // Budget waits release their slot; the next attempt obtains a new slot
+   // and atomically checks admission. Queued demand is not spent quota.
+   const reserveForSend=async()=>{
+    if(dispatch&&priority!==true)releaseDispatch=await dispatch(opts.signal,priority==='position'||priority==='chart'||priority==='capacity')
+    try{const d=await budget.reserve(reservedWeight,priority);if(!d.id){releaseDispatch?.();releaseDispatch=null}return d}
+    catch(e){releaseDispatch?.();releaseDispatch=null;throw e}
+   }
+   let debit=await reserveForSend()
    // A large in-flight reservation may settle at its much smaller actual weight.
    // Wait briefly for that settlement, never overspend or borrow the trade reserve.
    if(!debit.id&&debit.source==='local'&&waitForRefund&&priority!==true&&settling.size){
@@ -165,7 +174,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
      while(!debit.id&&debit.source==='local'&&settling.size&&!expired){
       await abortable(Promise.race([Promise.race([...settling]),deadline]),opts.signal)
       if(opts.signal?.aborted)throw opts.signal.reason
-      debit=await budget.reserve(reservedWeight,priority)
+      debit=await reserveForSend()
      }
     }finally{clearTimeout(timer)}
    }
@@ -178,15 +187,14 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
      const ms=Math.max(1,Math.min(end-now(),debit.until-now()))
      let timer;try{await abortable(new Promise(resolve=>timer=setTimeout(resolve,ms)),opts.signal)}finally{clearTimeout(timer)}
      if(opts.signal?.aborted)throw opts.signal.reason
-     debit=await budget.reserve(reservedWeight,priority)
+     debit=await reserveForSend()
     }
    }
    if(!debit.id){recordHlRateLimit(q.type,debit.source==='upstream'?'cooldown':'browser_budget',{module,priority,weight:reservedWeight,used:debit.used,remaining:debit.remaining});return limitedResponse(debit.until,debit.source)}
-   if(opts.signal?.aborted){await budget.settle(debit.id,0);throw opts.signal.reason}
-   let probe=false,releaseDispatch=null,sent=false
+   if(opts.signal?.aborted){releaseDispatch?.();await budget.settle(debit.id,0);throw opts.signal.reason}
+   let probe=false,sent=false
    let release,settlement;if(itemWeighted.has(q.type)||q.type==='candleSnapshot'){settlement=new Promise(r=>release=r);settling.add(settlement)}
    try{
-    if(dispatch&&priority!==true)releaseDispatch=await dispatch(opts.signal,priority==='position'||priority==='chart'||priority==='capacity')
     // A concurrent 429 can arrive while this request is waiting to send.
     // Recheck the shared ledger, including other tabs, before using its debit.
     const current=dispatch&&priority!==true&&budget.check?await budget.check(debit.id):{valid:true,until:0}

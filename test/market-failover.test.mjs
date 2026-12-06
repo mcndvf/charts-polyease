@@ -283,3 +283,8 @@ test('queued dispatch respects cooldown imposed by a different budget client',as
  const r=createInfoRotator({budget,dispatchWidth:1,dispatchGap:0,fetcher:async()=>{calls++;return new Promise(resolve=>release=resolve)}})
  const first=r.request(DIRECT_INFO,opts);while(!release)await new Promise(r=>setTimeout(r,1));const second=r.request(DIRECT_INFO,opts);await new Promise(r=>setTimeout(r,5));await other.cooldown(Date.now()+60000);release(Response.json({ok:true}));assert.equal((await first).status,200);assert.equal((await second).status,429);assert.equal(calls,1)
 })
+
+test('queued demand does not reserve quota before a dispatch slot exists',async()=>{
+ let release,calls=0;const budget=createInfoBudget({backgroundLimit:60,tradeLimit:100});const rotator=createInfoRotator({budget,dispatchWidth:1,dispatchGap:0,fetcher:async()=>{calls++;if(calls===1)return new Promise(r=>release=r);return Response.json({ok:true})}})
+ const q={...opts,body:JSON.stringify({type:'meta'})};const first=rotator.request(DIRECT_INFO,q);while(!release)await new Promise(r=>setTimeout(r,1));const c=new AbortController(),queued=rotator.request(DIRECT_INFO,{...q,signal:c.signal});await new Promise(r=>setTimeout(r,5));const direct=await budget.reserve(20);assert.ok(direct.id);c.abort();await assert.rejects(queued,e=>e.name==='AbortError');release(Response.json({ok:true}));await first;assert.equal(calls,1)
+})
