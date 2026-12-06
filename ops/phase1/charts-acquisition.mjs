@@ -12,6 +12,14 @@ const DAY=86400000,pct=(a,b)=>b?Math.round(a/b*10000)/100:null;
 const has=(db,n)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
 const sources=['google','bing','other_search','x','telegram','reddit','polyease','referral','direct','unknown','chatgpt','gemini','claude','perplexity','grok','copilot','deepseek','other_ai'];
 const validWindow=d=>[1,7,30].includes(d);
+const coreIndexPaths=['/','/en/','/zh-Hans/','/wallet-research/','/hyperliquid-charts/','/pine-script/','/tradingview-alternative/','/compare/tradingview/','/tradingview-migration/','/features/','/ai/'];
+export function readIndexInspection(data,now=Date.now()){
+ const d=data?.indexInspection,expected=new Set(coreIndexPaths.map(p=>'https://chats.polyease.app'+p));
+ if(d?.schema!=='charts.gsc.index.v1'||d.property!=='sc-domain:polyease.app'||!Array.isArray(d.results)||d.results.length!==expected.size||!Number.isFinite(Date.parse(d.retrievedAt))||Date.parse(d.retrievedAt)>now+300000)return null;
+ const rows=[];
+ for(const r of d.results){if(!expected.delete(r.url)||typeof r.coverageState!=='string'||r.coverageState.length>200||typeof r.verdict!=='string'||r.verdict.length>40)return null;rows.push({url:r.url,verdict:r.verdict,coverageState:r.coverageState,lastCrawlTime:Number.isFinite(Date.parse(r.lastCrawlTime))?r.lastCrawlTime:null,robotsTxtState:r.robotsTxtState??null,indexingState:r.indexingState??null,pageFetchState:r.pageFetchState??null});}
+ return {status:now-Date.parse(d.retrievedAt)>3*DAY?'STALE_SNAPSHOT':'SNAPSHOT',retrievedAt:d.retrievedAt,rows};
+}
 export function readSearchSnapshot(days,path=process.env.CHARTS_GSC_SNAPSHOT_PATH||'/var/lib/polyease-operations/charts-gsc-snapshot.json',now=Date.now()){
  try{
   const data=JSON.parse(readFileSync(path,'utf8'));
@@ -21,7 +29,7 @@ export function readSearchSnapshot(days,path=process.env.CHARTS_GSC_SNAPSHOT_PAT
   if(![...w.date,...w.page,...w.query].every(valid)||!w.page.every(r=>r.keys[0].startsWith(data.filter)))throw Error('invalid_row');
   const impressions=w.date.reduce((a,r)=>a+r.impressions,0),clicks=w.date.reduce((a,r)=>a+r.clicks,0),position=impressions?w.date.reduce((a,r)=>a+r.position*r.impressions,0)/impressions:null;
   const age=Math.max(0,Math.floor((now-Date.parse(data.retrievedAt))/DAY));
-  return {status:age>3?'STALE_SNAPSHOT':'SNAPSHOT',retrievedAt:data.retrievedAt,start:w.start,end:w.end,clicks,impressions,ctrPct:pct(clicks,impressions),position:position==null?null:Math.round(position*100)/100,mayBeIncomplete:true,daily:(data.windows['7']?.date??[]).filter(valid).slice().sort((a,b)=>a.keys[0].localeCompare(b.keys[0])).slice(-4).map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),days:w.date.map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),pages:w.page.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queries:w.query.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queryHasMore:!!w.queryHasMore,pageHasMore:!!w.pageHasMore};
+  return {status:age>3?'STALE_SNAPSHOT':'SNAPSHOT',retrievedAt:data.retrievedAt,start:w.start,end:w.end,clicks,impressions,ctrPct:pct(clicks,impressions),position:position==null?null:Math.round(position*100)/100,mayBeIncomplete:true,indexInspection:readIndexInspection(data,now),daily:(data.windows['7']?.date??[]).filter(valid).slice().sort((a,b)=>a.keys[0].localeCompare(b.keys[0])).slice(-4).map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),days:w.date.map(r=>({date:r.keys[0],clicks:r.clicks,impressions:r.impressions})),pages:w.page.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queries:w.query.map(r=>({key:r.keys[0],clicks:r.clicks,impressions:r.impressions,position:r.position})),queryHasMore:!!w.queryHasMore,pageHasMore:!!w.pageHasMore};
  }catch{return {status:'UNAVAILABLE',clicks:null,impressions:null,ctrPct:null,position:null,days:[],pages:[],queries:[]}}
 }
 export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=null,fillStatus='UNAVAILABLE'}){

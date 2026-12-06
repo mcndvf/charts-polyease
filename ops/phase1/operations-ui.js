@@ -357,7 +357,7 @@
   async function loadAcquisition(){
     const request=++acquisitionRequest,chosen=days,status=document.getElementById("acquisition-status");if(!status)return;
     const fields=document.querySelectorAll("[data-acq]"),googleStatus=document.getElementById("acquisition-google-status");
-    const ids=["sources","landings","questions","pages","queries","ai-visibility","recommendations","daily"];
+    const ids=["sources","landings","questions","pages","queries","ai-visibility","recommendations","daily","index"];
     const root=k=>document.getElementById("acquisition-"+k);
     const show=v=>v==null?"暂无数据":String(v);
     const names={google:"Google",bing:"Bing",other_search:"其他搜索引擎",x:"X / Twitter",telegram:"Telegram",reddit:"Reddit",polyease:"PolyEase",referral:"其他引荐",direct:"直接访问 / 来源未传递",unknown:"未知 / 未归因",chatgpt:"ChatGPT",gemini:"Gemini",claude:"Claude",perplexity:"Perplexity",grok:"Grok",copilot:"Copilot",deepseek:"DeepSeek",other_ai:"其他 AI"};
@@ -372,6 +372,10 @@
       for(const k of ["sources","landings"])for(const x of d[k])row(k,[k==="sources"?names[x.key]??x.key:x.key,x.visitors,x.firstVisitors,x.connected,x.registrations,x.walletAccounts,percent(x.registrationPct),x.handoffAccounts,x.linkedAccounts,show(x.confirmedTradingAccounts)+" / "+show(x.confirmedFills),money(x.notionalUsd),money(x.builderFeeUsd)]);
       for(const x of d.questionEntries??[])row("questions",[x.key==="unknown"?"未知 / 未标记":x.key,x.visitors,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
       for(const k of ["pages","queries"])for(const x of d.google[k]??[])row(k,[x.key,x.impressions,x.clicks,x.impressions?percent(Math.round(x.clicks/x.impressions*10000)/100):null,x.impressions?x.position:null]);
+      const idx=d.google.indexInspection,idxStatus=document.getElementById('acquisition-index-status');
+      if(idxStatus)idxStatus.textContent=idx?`Google URL Inspection · ${idx.rows.filter(r=>r.verdict==='PASS').length}/${idx.rows.length} 已索引 · ${idx.retrievedAt}${idx.status==='STALE_SNAPSHOT'?' · 已过期':''} · 索引状态不是实时抓取`:'尚无官方索引检查快照';
+      for(const r of idx?.rows??[])row('index',[r.url,r.coverageState,r.lastCrawlTime,r.pageFetchState]);
+      if(!idx?.rows?.length)row('index',[null,'暂无官方数据',null,null]);
       for(const x of (d.google.daily??[]).slice(-2))row('daily',[x.date+' PT','Google 官方搜索（可能补录）',x.impressions,x.clicks,null]);
       for(const day of d.dailyTraffic??[]){for(const key of ['google','bing','other_search','chatgpt','claude','gemini','perplexity','grok','copilot','deepseek','other_ai']){const x=day.sources?.[key];row('daily',[day.date+' UTC',names[key]??key,x?.visitors,x?.firstVisitors,x?.registrations]);}}
       if(!root('daily').children.length)row('daily',[null,'暂无可用快照',null,null,null]);
