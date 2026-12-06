@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=site-width-20261205'
+import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-popup-20261206'
 import {askModal} from '../modal-policy.mjs'
 import {translate as uiTranslate} from '../i18n/runtime.mjs'
 import {createDirectMarket} from './client.mjs'

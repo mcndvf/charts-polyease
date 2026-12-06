@@ -55,11 +55,10 @@ export function createReferralPanel({session:current,getProvider,onUpdate=()=>{}
   status.textContent=compact&&state==='unknown'?gt('暂时无法核实优惠状态。'):state==='inactive'?onboardingText(locale)[0]:gt(state===null||state==='loading'?'正在检查官方状态…':stateKeys[state]??stateKeys.unknown)
   card.append(title)
   if(!compact)card.append(details)
-  if(compact||state!=='bound')card.append(status)
+  card.append(status)
   if(compact&&['eligible','inactive','uncertain','bound'].includes(state)){const note=document.createElement('small');note.className='wallet-benefit-terms';note.textContent=details.textContent;card.append(note)}
   if(state==='inactive'){const open=onboardingLink(locale);open.addEventListener('click',()=>recordGrowth('referral_claim',session));card.append(open)}
   if(state==='eligible'){const claim=document.createElement('button');claim.id='claim-hl-referral';claim.type='button';claim.className='primary';claim.textContent=gt('领取交易优惠');claim.onclick=async()=>{const expected=session;recordGrowth('referral_claim',expected);await offerReferral({address:expected.address,active:()=>current()?.binding===expected.binding,locale,getProvider:()=>getProvider(expected),onComplete:()=>void refresh()})};card.append(claim)}
-  if(!compact&&state!=='loading'&&state!=='bound'){const refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.textContent=gt('刷新优惠状态');refreshButton.onclick=()=>void refresh();card.append(refreshButton)}
   if(compact?state==='uncertain':!['bound','existing','inactive'].includes(state)){const a=document.createElement('a');a.href=REFERRAL_URL;a.target='_blank';a.rel='noopener noreferrer';a.textContent=gt('官方邀请页');card.append(a)}
   host.append(card)
  }

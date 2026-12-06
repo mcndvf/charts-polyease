@@ -1,6 +1,6 @@
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
-import {mountIANavigation} from '../ia-navigation.mjs?v=data-login-20261206'
+import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-popup-20261206'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'

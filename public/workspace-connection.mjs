@@ -1,3 +1,4 @@
+import {renderSignedIdentity,showIdentityDialog} from './wallet-identity-popup.mjs'
 import {loginURL,googleLoginPending} from './login-entry.mjs'
 import {walletLoginTrace} from './wallet-diagnostics.mjs'
 import {buildWalletOpeningLink} from './deeplink.mjs'
@@ -31,6 +32,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   button.title=(address?gt('钱包'):next?gt('账户'):gt('登录'))+(next?' · '+(address??next.username??''):'')
   button.setAttribute('aria-label',button.title)
   button.dataset.authenticated=String(!!next);button.dataset.wallet=String(!!address)
+  button.setAttribute('aria-haspopup',next?'dialog':'false');button.setAttribute('aria-controls','connection-dialog');button.setAttribute('aria-expanded',String(!!dialog.open))
   document.getElementById('connection-title').textContent=address?gt('钱包'):next?gt('账户'):gt('登录')
   if(next?.binding&&next.notificationLocale!==locale)void saveNotificationLocale(locale,next.binding).catch(()=>{})
  }
@@ -114,7 +116,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
       if(provider)observe(provider,expected)
      }
    }
-   if(generation===epoch&&session===expected){onSession(expected?.address??null,expected);onIdentity(expected);updateTrade();if(expected?.address)recordGrowth('wallet_visit',expected)}
+   if(generation===epoch&&session===expected){onSession(expected?.address??null,expected);onIdentity(expected);updateTrade();if(expected?.address){recordGrowth('wallet_visit',expected);const url=new URL(location.href);if(url.searchParams.get('wallet_permissions')==='1'){url.searchParams.delete('wallet_permissions');history.replaceState(history.state,'',url.pathname+url.search+url.hash);if(openTradeSetup)void openTradeSetup(expected)}}}
   }catch(e){if(generation===epoch){if(e.status===429)sessionRetryAt=now()+sessionRetryDelay(e,now());else if(e.status===401){checked=true;lastGuestCheck=now();sessionRetryAt=0;setSession(null)}}}
   if(dialog.open)paint()
  }
@@ -148,8 +150,10 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   const status=document.createElement('p');status.className='connection-feedback';status.setAttribute('role','status');status.textContent=feedback
   const text=document.createElement('p');text.className='muted';text.textContent=session?(session.address??session.username):gt('钱包签名仅验证身份，不授权资金或交易。')
   const opening=openingContext(),guest=!session&&!opening
+  dialog.classList.toggle('signed-identity-popup',!!session&&!opening)
   const focused=document.activeElement,restoreLookup=lookupForm?.contains(focused)
   body.replaceChildren()
+  if(session&&!opening){renderSignedIdentity(body,{session,referral,busy,navigate:url=>{flush();location.href=url},tradeSetup:()=>{dialog.close();void openTradeSetup?.(session)},logout});body.append(status);return}
   if(!guest)body.append(text)
   if(guest){
    if(!lookupForm&&mountLookup){mountLookup(body);lookupForm=body.querySelector('.wallet-lookup')}
@@ -194,7 +198,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  button.onclick=()=>{
   if(!session&&!openingContext()){recordGrowth('click',session);flush();location.assign(loginURL(location.pathname+location.search+location.hash));return}
   if(dialog.open){dialog.close();return}
-  walletExpanded=false;lookupForm=null;if(!session?.address)recordGrowth('click',session);paint();const rect=button.getBoundingClientRect();dialog.style.setProperty('--identity-top',Math.round(rect.bottom+6)+'px');dialog.style.setProperty('--identity-left',Math.max(6,Math.min(rect.right-360,innerWidth-366))+'px');installModalPolicy(dialog);dialog.showModal()
+  walletExpanded=false;lookupForm=null;if(!session?.address)recordGrowth('click',session);paint();showIdentityDialog(dialog,button)
   if((!session||session.authType==='google'&&!session.address)&&!config)void loadWallets()
   if(!session&&!busy)void restore({force:true})
  }

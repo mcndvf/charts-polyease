@@ -1,0 +1,66 @@
+import {installModalPolicy,modalCloseButton,dismissModal} from './modal-policy.mjs'
+import {actionIcon} from './ui-action-icons.mjs'
+import {gt} from './wallet-growth.mjs'
+import {baseLocale,locale,translateEnglish} from './i18n/runtime.mjs'
+
+const labels={
+ '复制钱包地址':['Copy wallet address','複製錢包地址'],
+ '已复制':['Copied','已複製'],
+ '我的跟单':['My follows','我的跟單'],
+ '参考汇率提醒':['Reference rate alerts','參考匯率提醒'],
+ '退出登录':['Sign out','退出登入']
+}
+function text(key){const v=labels[key];return v?baseLocale(locale)==='en'?translateEnglish(v[0],locale):locale==='zh-Hant'?v[1]:key:gt(key)}
+function el(tag,cls,content){const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)n.textContent=content;return n}
+
+export function ensureIdentityDialog(){
+ let dialog=document.getElementById('connection-dialog')
+ if(dialog)return dialog
+ dialog=el('dialog');dialog.id='connection-dialog';dialog.setAttribute('aria-labelledby','connection-title')
+ const head=el('div','connection-head'),title=el('strong',null,text('账户'));title.id='connection-title'
+ const close=modalCloseButton(dialog,text('关闭弹窗'));close.id='connection-close'
+ const body=el('div');body.id='connection-body'
+ head.append(title,close);dialog.append(head,body);document.body.append(dialog)
+ return dialog
+}
+export function showIdentityDialog(dialog,anchor){
+ const rect=anchor.getBoundingClientRect(),width=Math.min(380,innerWidth-24)
+ dialog.style.setProperty('--identity-top',Math.round(rect.bottom+6)+'px')
+ dialog.style.setProperty('--identity-left',Math.max(12,Math.min(rect.right-width,innerWidth-width-12))+'px')
+ installModalPolicy(dialog)
+ anchor.setAttribute('aria-expanded','true')
+ dialog.addEventListener('close',()=>anchor.setAttribute('aria-expanded','false'),{once:true})
+ dialog.showModal()
+}
+export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,logout,busy=false}){
+ const dialog=host.closest('dialog')
+ dialog?.classList.add('signed-identity-popup')
+ const title=dialog?.querySelector('#connection-title');if(title)title.textContent=text(session.address?'钱包':'账户')
+ const identity=el('div','identity-profile'),mark=el('div','identity-mark')
+ mark.append(actionIcon(session.address?'wallet':'account'))
+ const info=el('div','identity-info')
+ info.append(el('strong',null,text(session.address?'已验证交易钱包':'已登录。')))
+ const value=el('div','identity-address',session.address??session.username??(session.authType==='google'?'Google':text('账户')))
+ info.append(value);identity.append(mark,info)
+ if(session.address){
+  const copy=el('button','identity-copy');copy.type='button';copy.setAttribute('aria-label',text('复制钱包地址'));copy.title=text('复制钱包地址');copy.append(actionIcon('copy'))
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(session.address);copy.title=text('已复制');copy.setAttribute('aria-label',copy.title);copy.replaceChildren(actionIcon('check'));setTimeout(()=>{if(copy.isConnected){copy.title=text('复制钱包地址');copy.setAttribute('aria-label',copy.title);copy.replaceChildren(actionIcon('copy'))}},1500)}catch{const range=document.createRange();range.selectNodeContents(value);const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(range)}}
+  identity.append(copy)
+ }
+ host.append(identity)
+ const actions=el('div','identity-actions')
+ function row(id,key,icon,run,extra=''){
+  const b=el('button','identity-row '+extra);b.id=id;b.type='button';b.disabled=busy;b.append(actionIcon(icon),el('span',null,text(key)))
+  if(extra!=='identity-logout')b.append(actionIcon('chevron'))
+  b.onclick=run;actions.append(b);return b
+ }
+ if(session.address)row('connection-trade-setup','交易授权','shield',tradeSetup)
+ else if(session.authType==='google'||!session.authType)row('connection-link-wallet','关联我的钱包','wallet',()=>navigate('/account/'))
+ row('connection-sync','账户与同步','layout',()=>navigate('/account/#account-sync'))
+ row('connection-notifications','通知设置','alert',()=>navigate('/account/#notifications'))
+ row('connection-follows','我的跟单','watch',()=>navigate('/account/#wallet-follows'))
+ row('connection-reference','参考汇率提醒','chart',()=>navigate('/account/#reference-panel'))
+ host.append(actions)
+ if(session.address){const benefit=el('div','identity-benefit');referral.render(benefit);host.append(benefit)}
+ const footer=el('div','identity-footer');row('connection-logout','退出登录','logout',logout,'identity-logout');footer.append(actions.lastElementChild);host.append(footer)
+}
