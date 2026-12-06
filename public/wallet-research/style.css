@@ -330,3 +330,8 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
  .wallet-research .wr-current-count{margin:5px 0}
  .wallet-research .wr-detail-nav{top:0}
 }
+
+/* The selected ranking metric is never hidden by the optional-column or phone rules. */
+.wallet-research table:has(#wr-rows) th.wr-sort-active,
+.wallet-research #wr-rows td.wr-sort-active{display:table-cell;background:color-mix(in srgb,var(--ux-accent) 7%,var(--panel));font-weight:650}
+.wallet-research table:has(#wr-rows) th.wr-sort-active{background:color-mix(in srgb,var(--ux-accent) 10%,var(--bg))}
