@@ -199,7 +199,7 @@ test('HTTP diagnostics record bounded tool outcome and never log caller payload 
  assert.ok(events.some(e=>e.event==='mcp_tool'&&e.tool==='get_indicator_info'&&e.outcome==='unknown_indicator'));
  assert.ok(events.some(e=>e.event==='mcp_request'&&e.method==='initialize'&&e.clientFamily==='other'));
  assert.ok(!JSON.stringify(events).includes('untrusted-secret'));
- assert.ok(events.every(e=>Object.keys(e).every(k=>['event','tool','outcome','durationMs','httpMethod','method','protocol','clientFamily','status','errorClass'].includes(k))));
+ assert.ok(events.every(e=>Object.keys(e).every(k=>['event','tool','outcome','durationMs','httpMethod','method','protocol','clientFamily','status','errorClass','legacyEnvelope'].includes(k))));
 });
 
 test('HTTP 400 diagnostics classify bounded failures without changing responses',async t=>{
@@ -216,6 +216,25 @@ test('HTTP 400 diagnostics classify bounded failures without changing responses'
  assert.ok(events.some(x=>x.errorClass==='invalid_params'));
  assert.ok(events.some(x=>x.errorClass==='parse_error'));
  assert.ok(!JSON.stringify(events).includes('private-test-marker'));
+});
+
+test('matching supported legacy envelope uses legacy transport; modern and conflicting claims stay strict',async t=>{
+ const events=[],server=createPublicServer({audit:x=>events.push(x)});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/mcp';
+ const version='2025-06-18',meta={'io.modelcontextprotocol/protocolVersion':version,'io.modelcontextprotocol/clientCapabilities':{}};
+ const post=async(body,headers={})=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream','MCP-Protocol-Version':version,...headers},body:JSON.stringify(body)});return {status:r.status,text:await r.text()}};
+ const notify={jsonrpc:'2.0',method:'notifications/initialized',params:{_meta:meta}};
+ const list={jsonrpc:'2.0',id:1,method:'tools/list',params:{_meta:meta}};
+ assert.equal((await post(notify)).status,202);
+ const result=await post(list);assert.equal(result.status,200);assert.match(result.text,/product_guide/);
+ const call=await post({jsonrpc:'2.0',id:2,method:'tools/call',params:{_meta:meta,name:'list_indicators',arguments:{limit:2}}});assert.equal(call.status,200);assert.match(call.text,/503/);
+ assert.equal((await post(list,{'MCP-Protocol-Version':'2026-07-28'})).status,400);
+ assert.equal((await post(list,{'MCP-Protocol-Version':'2025-11-25'})).status,400);
+ assert.equal((await post(list,{'Mcp-Method':'tools/call'})).status,400);
+ assert.equal((await post(list,{Origin:'https://evil.example'})).status,403);
+ assert.equal((await post({jsonrpc:'2.0',id:1,method:'tools/list'},{'MCP-Protocol-Version':'2026-07-28'})).status,400);
+ assert.ok(events.some(x=>x.legacyEnvelope===true&&x.status===200));
 });
 
 test('batch provider plan deduplicates same venue metadata and repeated completed windows without mixing identities',async()=>{

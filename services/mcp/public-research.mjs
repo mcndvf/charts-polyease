@@ -5,7 +5,7 @@ import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod} from '../
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {Server,createMcpHandler} from '@modelcontextprotocol/server';
+import {Server,createMcpHandler,legacyStatelessFallback,PROTOCOL_VERSION_META_KEY} from '@modelcontextprotocol/server';
 import {pathToFileURL} from 'node:url';
 import {createSnapshot} from '../../public/research.mjs';
 import {calculateIndicator,INDICATOR_VERSION} from '../../public/indicators.mjs';
@@ -269,7 +269,7 @@ function rpcErrorFamily(body){
 }
 export function createPublicServer({audit=()=>{}}={}){
  const emit=record=>{try{audit(record)}catch{/* diagnostics must not change response */}};
- const handler=createMcpHandler(()=>{
+ const factory=()=>{
   const server=new Server(serverInfo,{capabilities:{tools:{listChanged:false}},instructions});
   server.setRequestHandler('tools/list',()=>({tools}));
   server.setRequestHandler('tools/call',async request=>{
@@ -283,11 +283,13 @@ export function createPublicServer({audit=()=>{}}={}){
    }finally{emit({event:'mcp_tool',tool:t?.name??'unknown',outcome,durationMs:Math.round(performance.now()-started)})}
   });
   return server;
- },{responseMode:'auto',maxRequestBodySize:MAX,maxSubscriptions:1});
+ };
+ const handler=createMcpHandler(factory,{responseMode:'auto',maxRequestBodySize:MAX,maxSubscriptions:1});
+ const legacyHandler=legacyStatelessFallback(factory,undefined,{maxRequestBodySize:MAX});
  const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
   const started=performance.now();
-  let rpcMethod='unparsed',protocol='other',family='unknown',errorClass='other';
-  res.once('finish',()=>emit({event:'mcp_request',httpMethod:req.method==='POST'?'POST':req.method==='GET'?'GET':'other',method:rpcMethod,protocol,clientFamily:family,status:res.statusCode,...(res.statusCode===400?{errorClass}:{}),durationMs:Math.round(performance.now()-started)}));
+  let rpcMethod='unparsed',protocol='other',family='unknown',errorClass='other',legacyEnvelope=false;
+  res.once('finish',()=>emit({event:'mcp_request',httpMethod:req.method==='POST'?'POST':req.method==='GET'?'GET':'other',method:rpcMethod,protocol,clientFamily:family,status:res.statusCode,...(res.statusCode===400?{errorClass}:{}),...(legacyEnvelope?{legacyEnvelope:true}:{}),durationMs:Math.round(performance.now()-started)}));
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   const end=(status,body)=>{if(status===400&&body)errorClass=rpcErrorFamily(JSON.stringify(body));res.statusCode=status;if(body!==undefined){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body))}else res.end()};
   if(req.url!=='/mcp')return end(404,{error:'Not found'});
@@ -304,7 +306,17 @@ export function createPublicServer({audit=()=>{}}={}){
    protocol=protocolFamily(req.headers['mcp-protocol-version']??parsed?.params?.protocolVersion);
    if(rpcMethod==='initialize')family=clientFamily(parsed?.params?.clientInfo?.name);
    if(parsed?.method==='subscriptions/listen')return end(400,{jsonrpc:'2.0',id:typeof parsed.id==='number'||typeof parsed.id==='string'?parsed.id:null,error:{code:-32601,message:'Subscriptions are not supported'}});
-   const response=await handler.fetch(new Request(ORIGIN+'/mcp',{method:'POST',headers,body}));
+   // A legacy client may carry a redundant protocol claim in _meta. The SDK's
+   // dual-era dispatcher treats such a claim as a modern route even when the
+   // explicit header and claim agree on a supported legacy revision. Route only
+   // matching legacy claims through the SDK's own stateless legacy transport.
+   const claimed=parsed?.params?._meta?.[PROTOCOL_VERSION_META_KEY],wireVersion=headers.get('mcp-protocol-version');
+   const methodHeader=headers.get('mcp-method'),nameHeader=headers.get('mcp-name');
+   legacyEnvelope=['2025-03-26','2025-06-18','2025-11-25'].includes(wireVersion)&&claimed===wireVersion&&
+    ['ping','tools/list','tools/call','notifications/initialized'].includes(parsed?.method)&&
+    (methodHeader===null||methodHeader===parsed.method)&&(nameHeader===null||(parsed.method==='tools/call'&&nameHeader===parsed.params?.name));
+   const request=new Request(ORIGIN+'/mcp',{method:'POST',headers,body});
+   const response=legacyEnvelope?await legacyHandler(request):await handler.fetch(request);
    // The SDK can return a short legacy SSE response. Stream it without retaining a session.
    res.statusCode=response.status;for(const [key,value] of response.headers)if(!['connection','transfer-encoding','content-length'].includes(key))res.setHeader(key,value);
    if(!response.body)return res.end();
