@@ -2813,3 +2813,52 @@ body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compac
 body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact>button{flex:1 1 0;min-width:0;min-height:44px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
 body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact>button>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.mobile-workspace.leader-tracking-workspace #chart-tabs.tracking-tabs-compact>button>small{font-size:10px;color:inherit}
+
+/* Leader research uses the existing wallet/watch sidebar; account identity stays read-only. */
+.leader-account-switch,.leader-account-tabs{display:flex;gap:4px;padding:6px 7px;background:var(--panel);border-bottom:1px solid var(--line)}
+.leader-account-switch{position:sticky;top:0;z-index:14}
+.leader-account-switch button,.leader-account-tabs button{flex:1;min-width:0;padding:6px 3px;font-size:12px;overflow-wrap:anywhere}
+.leader-account-switch button[aria-pressed=true],.leader-account-tabs button[aria-pressed=true]{color:var(--ux-accent);border-color:var(--ux-accent);background:var(--bg)}
+.leader-account-panel{border-bottom:1px solid var(--line);min-width:0}
+.leader-account-identity,.leader-exposure-label{display:flex;justify-content:space-between;gap:6px;align-items:center;padding:7px}
+.leader-account-identity small,.leader-account-status{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.leader-account-status{display:block;margin:4px 7px;line-height:1.4}
+.leader-account-grid{padding:4px 7px;gap:7px}
+.leader-account-grid strong{overflow-wrap:anywhere}
+.leader-account-panel [data-direction=profit]{color:var(--market-up)}
+.leader-account-panel [data-direction=loss]{color:var(--market-down)}
+.leader-exposure-label{font-size:11px;flex-wrap:wrap}
+.leader-exposure-label span:first-child{color:var(--market-up)}
+.leader-exposure-label span:last-child{color:var(--market-down)}
+.leader-exposure-bar{height:6px;margin:0 7px 7px;border-radius:4px;background:var(--market-down);overflow:hidden}
+.leader-exposure-bar span{height:100%;display:block;background:var(--market-up)}
+.leader-account-row{display:block!important;padding:7px;border-bottom:1px solid var(--line);min-width:0}
+.leader-account-row-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;align-items:center}
+.leader-account-row-top .leader-account-market{text-align:start;color:var(--text);font-weight:700;padding:4px 0;overflow-wrap:anywhere;white-space:normal}
+.leader-account-row-top>small{grid-row:2;color:var(--muted);font-size:11px}
+.leader-account-row-top>strong{grid-column:2;grid-row:1 / span 2;font-size:12px;overflow-wrap:anywhere;text-align:end}
+.leader-account-row details summary{cursor:pointer;color:var(--ux-accent);font-size:11px}
+.leader-account-row-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-top:5px}
+.leader-account-row-details>div{display:flex;flex-direction:column;min-width:0}
+.leader-account-row-details small{font-size:10px;color:var(--muted)}
+.leader-account-row-details strong{font-size:11px;overflow-wrap:anywhere}
+#watch-sidebar[data-account-owner=leader]>:is(#wallet-watch-summary,#position-watch){display:none!important}
+#watch-sidebar[data-account-owner=mine]>#wallet-watch-summary{top:40px}
+#watch-sidebar[data-account-owner=mine] .position-watch-head{top:calc(var(--wallet-watch-sticky,0px) + 40px)}
+.leader-account-mobile{display:none}
+body.mobile-workspace.leader-tracking-workspace .leader-account-mobile{display:block;flex:none;width:100%;min-height:32px;padding:3px 6px;border-radius:0;border-inline:0;border-bottom:0;color:var(--ux-accent);font-size:12px}
+body.mobile-workspace #watch-sidebar:not([data-mobile-view=leader])>:is(.leader-account-panel,.leader-account-switch,.leader-account-switch+.leader-account-status){display:none!important}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader].mobile-open{inset:auto 0 0;height:min(72dvh,100%);z-index:40;border-top:1px solid var(--line);box-shadow:0 -8px 24px #0006}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader]>:not(.leader-account-panel):not(.leader-account-switch):not(.leader-account-status):not(#wallet-watch-summary):not(#position-watch):not(#mobile-sidebar-head){display:none!important}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] #mobile-sidebar-head>div{visibility:hidden}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-switch{top:56px}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] #mobile-sidebar-head{z-index:15;min-height:56px}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] #mobile-sidebar-head>div{visibility:visible}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] #mobile-sidebar-head>div>*{display:none!important}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] #mobile-sidebar-head>div::before{content:attr(data-leader-title);font-weight:700}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader][data-account-owner=mine]>#wallet-watch-summary:not([hidden]){display:block!important;position:static}
+body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-row-top button,body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-tabs button,body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-switch button{min-height:44px}
+@media (max-height:500px){body.mobile-workspace.leader-tracking-workspace .leader-account-mobile{min-height:28px}}
+.leader-account-row-top{cursor:pointer}
+.leader-account-row-top>small[data-side=long]{color:var(--market-up)}
+.leader-account-row-top>small[data-side=short]{color:var(--market-down)}

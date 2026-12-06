@@ -38,6 +38,7 @@ import {createWalletFillFeed,groupWalletFills,normalizeWalletFill} from './walle
 import {createLeaderChartFeeds,trackingPosition,trackingRelation,followAccount,followPlan,completePositions,readTrackingTabs,rememberTrackingTab,removeTrackingTab,trackingMarketOrder} from './leader-chart.mjs'
 import {openLeaderFollow,openLeaderBatch,followFillButton} from './leader-follow-ui.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from './follow-notifications.mjs'
+import {mountLeaderAccountPanel} from './leader-account-panel.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink,buildWalletOpeningLink,walletOpeningResume,rememberWalletOpening,openingFillPrice,buildLeaderFollowLink,parseLeaderFollowLink} from './deeplink.mjs'
 import {mountAccountHub} from './account-hub.mjs'
@@ -387,11 +388,12 @@ function restoreAccountScope(owner,identity){
   if(hint)accountFeed.seedAccounts(owner,hint)
  })
 }
+let leaderAccountPanel=null,leaderAccountJump=0
 let accountPaintFrame=0,paintedAccountMaster=null,accountStartedAt=0,accountCapacityTimer=null
 function paintAccountState(){
  accountPaintFrame=0;paintedAccountMaster=accountFeed.master
  for(const [i,m] of charts.entries()){if(!m.mobilePreview?.hidden)updateMobilePreview(i);if(!accountFeed.active){m.positionBadge?.remove();m.positionStrip?.remove();m.entryLine?.remove();m.protectionLayer?.remove();m.limitOrderLayer?.remove();m.limitOrderDrag=null}scheduleWalletMarkers(m)}
- renderPositionWatch();quickTrade?.refresh();if(positionResearch)updateTrackingSummary();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()
+ renderPositionWatch();leaderAccountPanel?.request();quickTrade?.refresh();if(positionResearch)updateTrackingSummary();if(typeof deepLinkBarUpdate==='function')deepLinkBarUpdate();if(typeof accountHubUpdate==='function')accountHubUpdate()
 }
 const walletFillFeed=createWalletFillFeed({archive:fillArchive,discoverAccounts,startDelay:1000,deferHistory:()=>{const s=accountFeed.status();return s.discoveryPending||s.positionReady<s.accounts||accountFeed.accounts().some(a=>!a.spotAt||!a.ordersAt&&!a.ordersError)},onChange:()=>{
  if(!walletFillFeed.active&&fillDialogOwner){$('dialog').close('cancel');fillDialogOwner=null;$('dialogBody').replaceChildren()}
@@ -408,7 +410,7 @@ let personalLeaderAddress=trackingTabs[0]?.address??null,personalLeaderMarkets=n
 const makeLeaderChart=()=>createLeaderChartFeeds({onChange:()=>{
  trackLeaderClosures()
  for(const [i,m] of charts.entries()){scheduleWalletMarkers(m);if(!m.mobilePreview?.hidden)updateMobilePreview(i)}
- if(positionResearch){deepLinkBarUpdate();updateTrackingSummary();void restoreTrackingReference()}
+ if(positionResearch){leaderAccountPanel?.request();deepLinkBarUpdate();updateTrackingSummary();void restoreTrackingReference()}
 }})
 let leaderChart=positionResearch?makeLeaderChart():null
 function walletFillAccount(f){return f.name===null?uiText('主账户'):(f.name||uiText('子账户'))+' · '+f.account.slice(0,6)+'…'+f.account.slice(-4)}
@@ -1948,7 +1950,7 @@ function selectPane(i,{gridReady=false}={}) {
   workspaceUX?.update()
   if(!gridReady&&layoutViewMode==='tabs'&&focusedPane===null)applyGrid()
   else if(mobileWorkspace())updateMobileNavigation()
-  describe(i);quickTrade?.refresh();if(positionResearch&&$('deeplink-bar'))deepLinkBarUpdate()
+  describe(i);quickTrade?.refresh();leaderAccountPanel?.request();if(positionResearch&&$('deeplink-bar'))deepLinkBarUpdate()
 }
 
 function addIndicator(mounted, setting,slot) {
@@ -2556,7 +2558,7 @@ function applyGrid(){
 }
 $('layout-view').onchange=e=>{if(mobileWorkspace()){saveMobileView(e.target.value);focusedPane=null;applyGrid();return}state.layoutGeometry={...(state.layoutGeometry??defaultGeometry(state.layout)),view:e.target.value};focusedPane=null;applyGrid();persist()}
 function updateWatchToggle(){const b=$('watch-toggle');b.title=uiText(watchCollapsed?'展开自选栏':'收起自选栏');b.setAttribute('aria-label',b.title);b.textContent=watchCollapsed?'⇤':'⇥';b.setAttribute('aria-pressed',String(watchCollapsed))}
-$('watch-toggle').onclick=()=>{watchCollapsed=!watchCollapsed;document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle();try{localStorage.setItem('charts.watch.collapsed',watchCollapsed?'1':'0')}catch{};applyGrid()}
+$('watch-toggle').onclick=()=>{watchCollapsed=!watchCollapsed;document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle();if(!positionResearch)try{localStorage.setItem('charts.watch.collapsed',watchCollapsed?'1':'0')}catch{};applyGrid()}
 document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchToggle()
 // Keep the sidebar width local to this browser, independent of saved chart layouts.
 {
@@ -3991,12 +3993,13 @@ function mobileResearchVisible(){
 let mobileSidebarReturn=null
 function setMobileSidebar(view,{focus=true}={}){
  if(view){document.getElementById('account-hub')?.close();if(view==='research')$('watch-asset-details').open=true}
- const sidebar=$('watch-sidebar'),open=view==='research'||view==='watch'
+ const sidebar=$('watch-sidebar'),open=view==='research'||view==='watch'||view==='leader'
  const wasOpen=sidebar.classList.contains('mobile-open')
  if(open&&!wasOpen)mobileSidebarReturn=document.activeElement
  if(open)sidebar.dataset.mobileView=view
  else delete sidebar.dataset.mobileView
  sidebar.classList.toggle('mobile-open',open)
+ leaderAccountPanel?.compact.setAttribute('aria-expanded',String(open&&view==='leader'))
  $('mobile-watch').setAttribute('aria-expanded',String(open&&view==='watch'))
  $('mobile-asset-research').setAttribute('aria-expanded',String(open&&view==='research'))
  $('mobile-sidebar-research').setAttribute('aria-pressed',String(open&&view==='research'))
@@ -5311,6 +5314,39 @@ function mountTrackingTabs(){
  }
  const fold=document.createElement('details');fold.id='leader-tracking-fold';fold.className='leader-tracking-fold';const summary=document.createElement('summary');summary.textContent=leaderChartLabel('跟踪布局','Tracking layouts');fold.open=!mobileWorkspace();fold.append(summary,nav);$('view-chart').prepend(fold)
 }
+async function openLeaderAccountMarket(coin,time){
+ const token=++leaderAccountJump
+ let i=state.panes.slice(0,state.layout).findIndex(p=>p.coin===coin)
+ if(i<0){
+  known.add(coin);recordMarket(coin)
+  if(state.layout<16){i=state.layout;state.panes=state.panes.slice(0,state.layout);state.panes.push({...defaultPane(),coin,period:'1h',syncGroup:'none'});state.layout=state.panes.length;state.layoutGeometry=defaultGeometry(state.layout);render(null,true)}
+  else{i=active;state.panes[i]={...defaultPane(),coin,period:'1h',syncGroup:'none'};render([i])}
+ }
+ if(focusedPane!==null)focusedPane=i
+ selectPane(i);if(focusedPane!==null)applyGrid()
+ if(mobileWorkspace())setMobileSidebar(null,{focus:false})
+ const m=charts[i];m?.el.scrollIntoView({block:'nearest'})
+ await ensureMarketConnection()
+ if(!time||!m)return
+ const valid=()=>token===leaderAccountJump&&charts[i]===m&&active===i&&state.panes[i]?.coin===coin
+ if(!valid())return
+ if(!m.chart.getDataList().length){try{const f=await getHistory(state.panes[i],false,false,'chart');if(valid()&&f?.rows?.length)showHistory(m,f.rows)}catch{}}
+ for(let n=0;n<10&&valid()&&m.chart.getDataList().length&&m.chart.getDataList()[0].timestamp>time;n++){try{await loadOlder(i)}catch{break}}
+ if(!valid())return
+ const index=containingIndex(m.chart.getDataList(),time,m.interval)
+ if(index<0){notice(uiText('触发时刻不在可加载的历史范围内'),true);return}
+ m.chart.scrollToDataIndex(index);scheduleWalletMarkers(m)
+}
+function mountLeaderAccountResearch(){
+ const sidebar=$('watch-sidebar')
+ if(watchCollapsed){watchCollapsed=false;document.body.classList.remove('watch-collapsed');updateWatchToggle()}
+ const t=(zh,en)=>{const translated=uiText(zh);return translated===zh&&!siteLocale.startsWith('zh')?en:translated}
+ leaderAccountPanel=mountLeaderAccountPanel({host:sidebar,feed:leaderChart.accounts,fills:leaderChart.fills,address:positionResearch.address,t,market:()=>state.panes[active]?.coin,onMarket:openLeaderAccountMarket,onOwner:owner=>{sidebar.dataset.accountOwner=owner},onOpen:()=>setMobileSidebar('leader'),ownConnected:()=>!!sessionAddress&&!previewAddr&&accountFeed.active})
+ sidebar.dataset.accountOwner='leader'
+ $('mobile-sidebar-head').firstElementChild.dataset.leaderTitle=t('钱包概览','Wallet overview')
+ $('mobile-dock').before(leaderAccountPanel.compact)
+ leaderAccountPanel.update()
+}
 function updateTrackingSummary(){
  if(!positionResearch||!leaderChart||!completePositions(leaderChart.accounts.status()))return
  const bar=$('deeplink-bar');if(!bar)return
@@ -5550,7 +5586,7 @@ const researchWallet=positionResearch?.address??new URLSearchParams(location.sea
 if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
  const addr=researchWallet.toLowerCase();if(!positionResearch)previewResearchWallet(addr)
  if(positionResearch){
-  leaderChart.setWallet(addr)
+  mountLeaderAccountResearch();leaderChart.setWallet(addr)
   mountDeepLinkBar({coin:positionResearch.coins[0],t:trackingOpening?.time});void ensureMarketConnection()
   if(trackingOpening){
    const draft=trackingOpening
