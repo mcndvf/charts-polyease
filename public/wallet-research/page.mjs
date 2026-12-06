@@ -1,10 +1,10 @@
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
-import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-popup-20261206'
+import {mountIANavigation} from '../ia-navigation.mjs?v=ux-retention-20261206'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'
-import {studyWords,researchEvidence} from './study.mjs?v=rank-model-display-20261206'
+import {studyWords,researchEvidence} from './study.mjs?v=ux-retention-20261206'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
@@ -28,7 +28,7 @@ const words={...experienceWords,...studyWords,
  source:['Hyperliquid 官方排行榜数据','Hyperliquid 官方排行榜資料','Official Hyperliquid leaderboard'],
  snapshot:['数据快照','資料快照','Data snapshot'],fresh:['最近更新','最近更新','Recently updated'],cached:['最近可用快照','最近可用快照','Last available snapshot'],
  wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天 PnL','30天 PnL','30d PnL'],monthRoi:['30天 ROI','30天 ROI','30d ROI'],weekPnl:['7天 PnL','7天 PnL','7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
- delay30:['每日新仓模拟 · 30秒','每日新倉模擬 · 30秒','Daily new-position · 30s'],delay5:['每日新仓模拟 · 5分钟','每日新倉模擬 · 5分鐘','Daily new-position · 5m'],rep30:['完整平仓复现 · 30秒（近似）','完整平倉複現 · 30秒（近似）','Closed-cycle replay · 30s (approx.)'],rep5:['完整平仓复现 · 5分钟（近似）','完整平倉複現 · 5分鐘（近似）','Closed-cycle replay · 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['搜索钱包地址','搜尋錢包地址','Search wallet address'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
+ delay30:['每日新仓模拟 · 30秒','每日新倉模擬 · 30秒','Daily new-position · 30s'],delay5:['每日新仓模拟 · 5分钟','每日新倉模擬 · 5分鐘','Daily new-position · 5m'],rep30:['完整平仓复现 · 30秒（近似）','完整平倉複現 · 30秒（近似）','Closed-cycle replay · 30s (approx.)'],rep5:['完整平仓复现 · 5分钟（近似）','完整平倉複現 · 5分鐘（近似）','Closed-cycle replay · 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['筛选榜单钱包','篩選榜單錢包','Filter ranked wallets'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
  detail:['钱包交易研究','錢包交易研究','Wallet research'],openChart:['在 CHATS 图表查看交易记录','在 CHATS 圖表查看交易紀錄','View trades in CHATS'],share:['分享到 X','分享到 X','Share to X'],history:['公开历史表现','公開歷史表現','Public performance'],
  period:['区间','區間','Period'],officialPnl:['官方 PnL','官方 PnL','Official PnL'],officialRoi:['官方 ROI','官方 ROI','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
  delay:['延迟收益模拟','延遲收益模擬','Delayed return simulation'],delayNote:['收益采用交易所排行榜口径，不代表跟单收益。以下模拟仅供研究。','收益採用交易所排行榜口徑，不代表跟單收益。以下模擬僅供研究。','Exchange leaderboard returns are not follower returns. Simulations are for research only.'],delayTime:['延迟','延遲','Delay'],simReturn:['模拟收益率','模擬收益率','Simulated return'],'30s':['30秒','30秒','30 seconds'],'5m':['5分钟','5分鐘','5 minutes'],
@@ -64,7 +64,7 @@ if(['pnl','roi','equity','volume','drawdown','delay30','delay5','rep30','rep5'].
 if(['asc','desc'].includes(remembered.direction))selectedDirection=remembered.direction
 for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===selectedPeriod))
 let discoveryMode=remembered.discoveryMode==='current'?'current':'history',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
-let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
+let currentLimit=12;let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
 let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 let selectedCopyModel=isCopyMetric(selectedMetric)?copyModel(selectedMetric):remembered.copyModel==='window'?'window':'replication'
 if(!remembered.copyModel)criteria.copy='' // Do not reuse the old mixed-source filter.
@@ -121,14 +121,14 @@ if(rows){
   replayGroup.label=say('完整平仓复现 · 不随周期变化','Closed-cycle replay · independent of period')
   for(const o of [...select.options])if(isCopyMetric(o.value))(copyModel(o.value)==='window'?windowGroup:replayGroup).append(o)
   select.append(windowGroup,replayGroup)
-  const note=node('div',undefined,'wr-model-note');note.id='wr-model-note'
+  const note=node('details',undefined,'wr-model-note');note.id='wr-model-note';note.append(node('summary',say('跟单模拟说明','Copy simulation methods')))
   const line=(label,description)=>{const p=node('p');p.append(node('strong',label),document.createTextNode('：'+description));return p}
   note.append(
-   line(say('每日新仓模拟','Daily new-position simulation'),say('仅1/7/30天；每天独立跟随新仓，日收益率相加，含资金费；1分钟K线近似成交。','1/7/30 days only; independent daily new positions, summed daily returns including funding; approximate 1m-bar execution.')),
-   line(say('完整平仓复现（近似）','Closed-cycle replay (approx.)'),say('最近最多30个完整平仓周期（至少5个有效），不随所选周期变化；按首次开仓至最终平仓模拟，1/5/15分钟K线近似，不含资金费；收益率相加，非账户复利。','Up to 30 recent closed cycles (at least 5 valid), independent of selected period; first open to final close, approximate 1/5/15m bars, excludes funding; summed returns, not account compounding.'))
+   line(say('每天跟随新开仓（模拟）','Daily new-position simulation'),say('仅1/7/30天；每天独立跟随新仓，日收益率相加，含资金费；1分钟K线近似成交。','1/7/30 days only; independent daily new positions, summed daily returns including funding; approximate 1m-bar execution.')),
+   line(say('跟随完整开平仓（近似）','Closed-cycle replay (approx.)'),say('最近最多30个完整平仓周期（至少5个有效），不随所选周期变化；按首次开仓至最终平仓模拟，1/5/15分钟K线近似，不含资金费；收益率相加，非账户复利。','Up to 30 recent closed cycles (at least 5 valid), independent of selected period; first open to final close, approximate 1/5/15m bars, excludes funding; summed returns, not account compounding.'))
   )
   const status=node('p',undefined,'wr-model-status');status.id='wr-model-status';status.setAttribute('aria-live','polite');note.append(status)
-  toolbar.append(note);select.setAttribute('aria-describedby',note.id)
+  toolbar.append(note,status);select.setAttribute('aria-describedby',note.id)
  }
  const modes=node('div',undefined,'wr-discovery-modes')
  for(const [value,label] of [['history',say('收益排行','Performance ranking')],['current',say('当前持仓','Current positions')]]){
@@ -139,9 +139,9 @@ if(rows){
  const intro=node('div',undefined,'wr-panel wr-quality-filters')
  intro.append(node('strong',say('按当前持仓查找','Browse current positions')),node('small',say('列表为带时间戳的仓位快照，按已知场所数据筛选；进入图表实时核对仓位、价格和挂单。价格优势不代表盈利概率。缺少历史收益不会限制查看或跟单。','Timestamped position snapshots cover known venues. Open charts to verify live positions, prices and orders. Better entry price does not imply profit. Missing historical returns never restrict access.'),'muted'))
  const cg=node('div',undefined,'wr-quality-fields');intro.append(cg)
- currentSearch=node('input');currentSearch.type='search';currentSearch.placeholder=t('search');currentSearch.setAttribute('aria-label',t('search'));currentSearch.value=search?.value??'';currentSearch.oninput=()=>{if(search)search.value=currentSearch.value;persistRanking();renderCurrent()};cg.append(currentSearch)
+ currentSearch=node('input');currentSearch.type='search';currentSearch.placeholder=t('search');currentSearch.setAttribute('aria-label',t('search'));currentSearch.value=search?.value??'';currentSearch.oninput=()=>{currentLimit=12;if(search)search.value=currentSearch.value;persistRanking();renderCurrent()};cg.append(currentSearch)
  const liveControls=[]
- function currentFilter(k,label,options){const l=node('label',label),s=node('select');s.setAttribute('aria-label',label);for(const [v,txt] of options){const o=node('option',txt);o.value=v;s.append(o)}s.value=currentCriteria[k]??'';s.onchange=()=>{currentCriteria[k]=s.value;persistRanking();renderCurrent()};l.append(s);cg.append(l);liveControls.push(s)}
+ function currentFilter(k,label,options){const l=node('label',label),s=node('select');s.setAttribute('aria-label',label);for(const [v,txt] of options){const o=node('option',txt);o.value=v;s.append(o)}s.value=currentCriteria[k]??'';s.onchange=()=>{currentCriteria[k]=s.value;currentLimit=12;persistRanking();renderCurrent()};l.append(s);cg.append(l);liveControls.push(s)}
  currentFilter('active',say('仓位状态','Position status'),[['',any],['1',say('有持仓','Open positions')]])
  currentFilter('advantage',say('入场价格','Entry price'),[['',any],['1',say('优于领头成本','Better than leader entry')]])
  currentFilter('side',say('方向','Direction'),[['',any],['long',say('多','Long')],['short',say('空','Short')]])
@@ -213,6 +213,8 @@ function node(tag,txt,cls){const el=document.createElement(tag);if(txt!==undefin
 function dir(v){return finite(v)?v>0?'up':v<0?'down':'':''}
 function numeric(v){return finite(v)?v.toLocaleString('en-US',{maximumFractionDigits:8}):'—'}
 function compactMoney(v){if(!finite(v))return '—';const a=Math.abs(v);return a<1000?money(v):(v<0?'-':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':(a/1e3).toFixed(1)+'K')}
+function displayMarket(coin){return typeof coin==='string'&&coin.includes(':')?coin.split(':').reverse().join(' · '):coin}
+function localStamp(value){const d=new Date(value??NaN);return Number.isFinite(+d)?d.toLocaleString(locale):'—'}
 function dateLabel(ms){return finite(ms)?new Date(ms).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—'}
 function profileFor(a){return profiles[a]}
 function seriesFor(a){return profileFor(a)?.portfolio?.data?.[selectedPeriod]}
@@ -270,14 +272,15 @@ function renderCurrent(){
  const pending=entries.filter(r=>!r.known),pendingGroup=node('details',undefined,'wr-pending-wallets')
  pendingGroup.append(node('summary',say('仓位数据待更新','Position data pending')+' · '+pending.length))
  if(profilesLoading&&pending.length){const status=node('p',translate('正在加载钱包仓位…',locale),'muted');status.setAttribute('role','status');list.append(status)}
- for(const r of entries){
+ const known=entries.filter(r=>r.known);
+ for(const r of [...known.slice(0,currentLimit),...pending]){
   const card=node('article',undefined,'wr-panel wr-current-card'),head=node('div',undefined,'wr-current-head'),a=node('a',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-link');a.href='/wallet-research/'+r.address+'/';head.append(a)
   const stamp=Number.isFinite(r.at)?new Date(r.at).toLocaleString(locale):'—'
   head.append(node('small',(r.known?(r.partial?say('部分场所','Partial venues'):say('仓位快照','Position snapshot')):say('仓位数据待更新','Position data pending'))+' · '+stamp,'muted'));card.append(head);card.dataset.wallet=r.address
   const markets=rankedPositionMarkets(r.positions)
   const show=r.known?(Object.values(currentCriteria).some(Boolean)?r.matches:r.positions):[]
   for(const p of show.slice(0,4)){
-   const line=node('div',undefined,'wr-current-position'),coin=node('strong',p.coin+' · '+(p.size>0?say('多','Long'):say('空','Short')))
+   const line=node('div',undefined,'wr-current-position'),coin=node('strong',displayMarket(p.coin)+' · '+(p.size>0?say('多','Long'):say('空','Short')))
    coin.dataset.direction=p.size>0?'up':'down';line.append(coin)
    const data=node('div',undefined,'wr-current-data')
    for(const [label,value] of [[say('领头成本','Leader entry'),numeric(p.entry)],[say('标记价','Mark price'),numeric(p.mark)],[say('现价较领头成本','Price vs leader entry'),Number.isFinite(p.advantage)?(p.advantage>0?'+':'')+p.advantage.toFixed(2)+'%':'—'],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('仓位占对应场所权益','Position % of venue equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%':'—'],[say('止损','Stop loss'),p.protectionKnown?(p.stop?say('已发现','Observed'):say('未发现','None observed')):say('待核对','Unknown')]]){
@@ -286,8 +289,9 @@ function renderCurrent(){
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
   if(!show.length)card.append(node('p',r.known&&!r.partial?say('暂无持仓，可进入跟踪图表继续查看。','No open positions. Open tracking charts to check.'):say('仓位数据未完整核对，可进入跟踪图表继续查看。','Position coverage incomplete or stale. Open tracking charts to check.'),'muted'))
-  const action=node('a',say('进入跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
+  const action=node('a',say('查看跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
  }
+ if(known.length>currentLimit){const more=node('button',say('查看更多钱包','Show more wallets')+' · '+Math.min(currentLimit,known.length)+' / '+known.length,'wr-current-more');more.type='button';more.onclick=()=>{currentLimit+=12;const y=list.closest('main')?.scrollTop??0;renderCurrent();const main=list.closest('main');if(main)main.scrollTop=y};list.append(more)}
  if(pending.length){pendingGroup.open=!entries.some(r=>r.known)&&!profilesLoading;list.append(pendingGroup)}
  if(!entries.length)list.append(node('p',say('没有匹配的仓位，清除筛选可查看全部钱包。','No matching positions. Clear filters to view all wallets.'),'muted'))
 }
@@ -428,7 +432,7 @@ function renderRanking(){
    const sub=node('div',undefined,'wr-top-sub'),profit=node('span',money(p.pnl));profit.dataset.direction=dir(p.pnl);const roi=node('span',percent(p.roi));roi.dataset.direction=dir(p.roi);if(selectedMetric!=='pnl')sub.append(node('span',t('sortPnl')+' '),profit);if(selectedMetric!=='roi')sub.append(node('span',selectedMetric==='pnl'?'ROI ':' · ROI '),roi);card.append(sub)
    card.append(curveSvg(seriesFor(r.address)?.pnl,300,86))
    const e=researchEvidence().study[r.address],m=e?.metrics
-   const q=node('div',undefined,'wr-quality-summary');q.append(node('span',say('30天权益回撤','30d equity DD')+' '+(finite(e?.equity_drawdown)?(100*e.equity_drawdown).toFixed(1)+'%':'—')),node('span',say('完整平仓','Closed cycles')+' '+(m?.closed??'—')));card.append(q)
+   const q=node('div',undefined,'wr-quality-summary');q.append(node('span',say('30天权益回撤','30d equity DD')+' '+(finite(e?.equity_drawdown)?(100*e.equity_drawdown).toFixed(1)+'%':'—')),node('span',say('完整平仓','Closed cycles')+' '+(m?.closed??'—')+(m?.closed===0?' · '+say('暂无平仓样本','No closed-cycle sample'):'')));card.append(q)
    const markets=profileFor(r.address)?.fills?.data?.markets?.slice(0,3).map(x=>x.coin)??[]
    if(markets.length)card.append(node('small',t('sampleMarkets')+' · '+markets.join(' / '),'muted wr-market-line'))
    const cta=node('span',t('details')+' →','wr-top-cta');card.append(cta);top.append(card)
@@ -439,7 +443,7 @@ function renderRanking(){
 function tableRows(root,items,empty,cols,build){
  root.replaceChildren()
  if(!Array.isArray(items)||!items.length){const tr=node('tr'),td=node('td',empty);td.colSpan=cols;tr.append(td);root.append(tr);return}
- for(const r of items){const tr=node('tr');for(const x of build(r)){const td=node('td');if(x instanceof Node)td.append(x);else td.textContent=x??'—';tr.append(td)}root.append(tr)}
+ for(const r of items){const tr=node('tr');for(const [i,x] of build(r).entries()){const td=node('td');const header=root.closest('table')?.querySelectorAll('thead th')[i];if(header)td.dataset.label=header.textContent.trim();if(x instanceof Node)td.append(x);else td.textContent=x??'—';tr.append(td)}root.append(tr)}
 }
 function signed(v){const el=node('span',money(v));el.dataset.direction=dir(v);return el}
 function sideLabel(s){const key={'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多','Buy':'买入','Sell':'卖出'}[s];return key?translate(key,locale):s??'—'}
@@ -457,21 +461,21 @@ function renderDetail(){
  const cta=detail.querySelector('.actions a.primary'),marketsByPosition=rankedPositionMarkets(pos?.positions)
  if(cta){
   const market=f?.markets?.[0]?.coin,link=positionResearchLink(a,marketsByPosition.slice(0,4))
-  if(link){cta.href=link;cta.textContent=say('进入图表跟单','Open chart trading')+' · '+Math.min(marketsByPosition.length,4)+' '+t('chartCount');cta.title=say('优先展示最大4个持仓，可在图表中加入其他市场','Largest four positions first; add other markets in charts')}
+  if(link){cta.href=link;cta.textContent=say('图表跟单','Open chart trading')+' · '+Math.min(marketsByPosition.length,4)+' '+t('chartCount');cta.title=say('优先展示最大4个持仓，可在图表中加入其他市场','Largest four positions first; add other markets in charts')}
   else if(market){cta.href=chartLink(a,market).href;cta.textContent=t('exploreRecent')+' · '+market;cta.removeAttribute('title')}
-  else{cta.href=positionResearchLink(a,['BTC']);cta.textContent=say('进入跟踪图表','Open tracking charts');cta.removeAttribute('title')}
+  else{cta.href=positionResearchLink(a,['BTC']);cta.textContent=say('查看跟踪图表','Open tracking charts');cta.removeAttribute('title')}
   const note=$('wr-position-launch-note');if(note){note.hidden=!link;note.textContent=marketsByPosition.length>4?say('先展示仓位价值最大的4个市场，其余可在工作区加入。共','Largest four first; add others in the workspace. Total: ')+marketsByPosition.length+' '+t('positionMarkets'):t('allPositions')}
  }
  const share=$('share-image')
  if(share){share.disabled=!r||!history?.[selectedCurve]?.length;share.onclick=()=>showWalletShare({address:a,period:t(selectedPeriod),curveLabel:t(selectedCurve==='pnl'?'pnlCurve':'equityCurve'),series:history?.[selectedCurve],pnl:money(r?.periods?.[selectedPeriod]?.pnl),roi:percent(r?.periods?.[selectedPeriod]?.roi),equity:money(r?.equity),captured:board?.captured_at,profileCaptured:p?.portfolio?.captured_at,t})}
- if($('wr-profile-date'))$('wr-profile-date').textContent=p?.portfolio?t('profileSource')+' · '+p.portfolio.captured_at:'—'
+ if($('wr-profile-date'))$('wr-profile-date').textContent=p?.portfolio?t('profileSource')+' · '+localStamp(p.portfolio.captured_at):'—'
  $('wr-curve-value').textContent='—';$('wr-curve-time').textContent=''
  $('wr-curve').replaceChildren(curveSvg(history?.[selectedCurve],760,270,true))
  $('wr-dd').textContent=money(history?.drawdown_usd);$('wr-volume').textContent=money(history?.volume)
  $('wr-fill-count').textContent=finite(f?.sample_count)?numeric(f.sample_count)+(f.possibly_capped?'+':''):'—'
- $('wr-pos-date').textContent=p?.positions?.captured_at??'—';$('wr-fills-date').textContent=p?.fills?.captured_at??'—'
+ $('wr-pos-date').textContent=localStamp(p?.positions?.captured_at);$('wr-fills-date').textContent=localStamp(p?.fills?.captured_at)
  $('wr-pos-coverage').textContent=pos?say('仅查询此钱包地址，不含子账户。','This wallet address only; excludes subaccounts.')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):'')+(pos.coverage_complete===true?'':' · '+say('场所覆盖不完整','Venue coverage incomplete')):t('unavailable')
- tableRows($('wr-positions'),pos?.positions,positionSnapshotEmpty(p)?t('noPositionsFound'):say('持仓数据待完整核对','Position data pending verification'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,x.coin);link.href=positionResearchLink(a,[x.coin]);return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
+ tableRows($('wr-positions'),pos?.positions,positionSnapshotEmpty(p)?t('noPositionsFound'):say('持仓数据待完整核对','Position data pending verification'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,displayMarket(x.coin));link.title=x.coin;link.href=positionResearchLink(a,[x.coin]);return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
  $('wr-market-coverage').textContent=t('topMarketsNote')+(f?.possibly_capped?' '+t('capped'):'')
  const markets=$('wr-markets');markets.replaceChildren()
  if(f?.markets?.length){const max=Math.max(...f.markets.map(x=>x.notional));for(const x of f.markets){const item=node('div',undefined,'wr-market-bar'),head=node('div',undefined,'wr-market-head');head.append(chartLink(a,x.coin,x.coin),node('b',compactMoney(x.notional)));const track=node('div',undefined,'wr-bar-track'),bar=node('div',undefined,'wr-bar-fill');bar.style.width=(max>0?x.notional/max*100:0)+'%';track.append(bar);item.append(head,track);markets.append(item)}}else markets.append(node('p',f?t('noFills'):t('unavailable'),'muted'))
@@ -529,14 +533,14 @@ if(rows){
 // make them a prerequisite to reaching the first result.
 {
  const head=document.querySelector('.wr-heading>div')
- if(head&&rows){const h=head.querySelector('h1');if(h)h.textContent=t('ranking');const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
- if(head&&detail){const form=head.querySelector('.wallet-lookup');if(form){const d=node('details',undefined,'wr-ia-other-wallet');d.append(node('summary',firstVisitText('查看任意钱包',locale)),form);head.append(d)}}
+ if(head&&rows){const lookup=head.parentElement.querySelector('.wallet-lookup');if(lookup){const d=node('details',undefined,'wr-ranking-lookup');d.append(node('summary',firstVisitText('查看任意钱包',locale)));lookup.before(d);d.append(lookup);const mq=matchMedia('(max-width:760px)');d.open=!mq.matches;mq.addEventListener('change',()=>{d.open=!mq.matches})}const h=head.querySelector('h1');if(h)h.textContent=t('ranking');const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
+ if(head&&detail){const h=head.querySelector('h1');if(h)h.textContent=say('钱包详情','Wallet details');const form=head.querySelector('.wallet-lookup');if(form){const d=node('details',undefined,'wr-ia-other-wallet');d.append(node('summary',firstVisitText('查看任意钱包',locale)),form);head.append(d)}}
 }
 
 mountIANavigation()
 if(rows){
  const heading=document.querySelector('.wr-heading'),head=heading?.firstElementChild,form=head?.querySelector('.wallet-lookup')
- if(form)heading.append(form)
+ if(form)heading.append(form.closest(".wr-ranking-lookup")??form)
  const modes=document.querySelector('.wr-discovery-modes'),context=document.querySelector('main>.site-context-strip')
  if(modes&&context)modes.append(context)
 }

@@ -3,7 +3,7 @@ import {experienceWords} from '../experience-labels.mjs'
 import {walletRankingLabel} from '../labels.mjs'
 import {geometry} from '../experience.mjs'
 import {detailAddress,readPublicWalletDetail} from '../lookup-detail-data.mjs?v=1'
-import {mountIANavigation} from '../../ia-navigation.mjs?v=wallet-popup-20261206'
+import {mountIANavigation} from '../../ia-navigation.mjs?v=ux-retention-20261206'
 import {translate} from '../../i18n/runtime.mjs'
 const $=id=>document.getElementById(id)
 const words={...experienceWords,title:['钱包详情','錢包詳情','Wallet details'],chart:['进入图表跟单','進入圖表跟單','Open chart trading'],equity:['账户权益','帳戶權益','Account equity'],fills:['近期成交','近期成交','Recent fills'],time:['时间','時間','Time'],price:['价格','價格','Price'],pnl:['已实现盈亏','已實現盈虧','Realized PnL'],scope:['仅展示公开数据。此钱包没有已发布的跟单模拟研究数据，不代表盈利或亏损。','僅展示公開資料。此錢包沒有已發布的跟單模擬研究資料，不代表獲利或虧損。','Public data only. No published copy simulation research for this wallet; this does not imply profit or loss.'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time']}

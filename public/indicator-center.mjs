@@ -67,11 +67,11 @@ export function createIndicatorCenter({favorites=[],recent=[],present=[],focusNa
  for(const key of ['start','all','favorites','recent','presets',...guideGroups]){
   const b=button('ic-tab',labelFor(key),()=>{group=key;preferred=[];search.value='';limit=40;mobileDetail=false;paint()});b.dataset.indicatorGroup=key;tabs.append(b)
  }
- const questionTitle=node('h4','',t('questions'));questions.append(questionTitle)
+ const questionTitle=node('summary','',t('questions'));const questionFold=node('details','ic-question-fold');questionFold.append(questionTitle);questions.append(questionFold)
  const cards=node('div','ic-question-grid');for(const q of guideQuestions()){
   const b=button('ic-question','',()=>{group=q.group;preferred=q.names;search.value='';limit=40;focus=q.names[0];mobileDetail=false;paint()})
   b.append(node('strong','',q.label),node('small','',q.names.slice(0,3).map(n=>guideFor(n).code).join(' · ')));cards.append(b)
- }questions.append(cards)
+ }questionFold.append(cards)
  results.append(count,list,more);left.append(questions,results);body.append(left,detail);root.append(head,body)
  function persistFav(){saveFavorites([...selected])}
  function handleAdd(names,isSet=false,params){persistFav();add(names,isSet,params)}

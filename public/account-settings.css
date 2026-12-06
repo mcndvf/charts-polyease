@@ -131,3 +131,13 @@ body.account-page #wallet-follow-list .follow-table td a{white-space:nowrap;disp
  body.account-page #account-sync .controls>button{flex:1 1 120px}
  body.account-page .account-settings-column{gap:10px}
 }
+
+
+/* Guest authentication: the action is the primary content. */
+.account-page:has(#wallet-login:not([hidden])) .account-intro{margin-bottom:8px}
+.account-page #google-login:not([hidden]){margin:10px 0}
+.account-page #google-sign-in{width:100%;min-height:44px}
+.account-page #wallet-benefits{margin-top:12px}
+.account-page #login-lookup{max-width:600px;margin-top:16px}
+.account-page #guest-migration{margin:12px 0}
+@media(min-width:761px){.account-page:has(#wallet-login:not([hidden])) .account-shell{max-width:680px}}

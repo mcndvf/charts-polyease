@@ -116,7 +116,7 @@ function setSession(next) {
   $('account-section-nav').hidden=!session
   $('guest-migration').hidden=Boolean(session)
   $('account-intro-copy').hidden=Boolean(session)
-  $('title').textContent=accountText(session?'账户管理':'账户与工作区同步')
+  $('title').textContent=accountText(session?'账户管理':'登录');$('login-lookup').hidden=Boolean(session)||!returnPath||new URL(returnPath,location.origin).pathname!=='/'
   // Keep sync feedback beside the buttons, rather than below all follow cards.
   if(session)$('account-sync').append($('status'));else workspace.after($('status'))
   $('reference-panel').hidden=!session

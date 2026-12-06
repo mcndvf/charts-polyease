@@ -1,5 +1,8 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "跟踪布局":["Tracking layouts","跟蹤佈局"],
+ "跟踪设置":["Tracking settings","跟蹤設定"],
+ "核对全部仓位":["Review all positions","核對全部倉位"],
  "交易授权":["Trading permissions", "交易授權"],
  "授权有效期":["Authorization duration", "授權有效期"],
  "停止本页交易授权":["Stop trading permission in this tab", "停止本頁交易授權"],

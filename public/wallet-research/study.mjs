@@ -38,7 +38,7 @@ function comparison(a,n,compact=false){
  if(x.status==='available')box.append(node('small',x.valid_days+'/'+x.required_days+' '+tr('daysCovered')+' · '+pick('1分钟K线近似成交','Approx. execution using 1-minute bars'),'muted'))
  if(x.status!=='available'){
   const label=x.status==='no_new_positions'?tr('noNewPositions'):x.latest_status==='unavailable'?pick('最新日数据暂不可用','Latest day unavailable','最新日資料暫不可用'):x.latest_status==='pending'?pick('等待计算','Awaiting calculation','等待計算'):x.continuity_gap?pick('样本时间不连续','Discontinuous samples','樣本時間不連續'):x.failed_days>0?pick('部分数据暂不可用','Some data unavailable','部分資料暫不可用'):pick('数据积累中','Accumulating data','資料累積中');
-  box.append(node('small',label+' · '+x.valid_days+'/'+x.required_days+' '+tr('daysCovered')+(x.failed_days?' · '+pick('失败','Failed')+' '+x.failed_days:'')+(x.pending_days?' · '+pick('待积累','Pending')+' '+x.pending_days:''),'muted'));
+  box.append(node('small',label+' · '+x.valid_days+'/'+x.required_days+' '+tr('daysCovered')+(x.failed_days?' · '+pick('失败','Failed')+' '+x.failed_days:'')+(x.pending_days?' · '+pick('尚待收集','Pending data')+' '+x.pending_days:''),'muted'));
  }
  if(finite(x.actual_start_ms)&&finite(x.actual_end_ms))box.append(node('small',date(x.actual_start_ms)+' → '+date(x.actual_end_ms),'muted'))
  return box

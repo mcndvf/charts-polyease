@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>账户与同步 | PolyEase Charts</title><link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=d83728f45c587c57a98f">
-  <link rel="stylesheet" href="/account-settings.css?v=8666565f5b4a62bec814">
-  <script type="module" src="/account-page.bundle.js?v=fd0dee600b4185bc451e"></script>
-<link rel="stylesheet" href="/modal-ui.css?v=68a0cbff3382206c93d4"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=20643ddc48b36e6f06d1"></head>
+  <link rel="stylesheet" href="/style.css?v=378e0f3466a9c4ebdf10">
+  <link rel="stylesheet" href="/account-settings.css?v=a0840ffa8933cfee3a62">
+  <script type="module" src="/account-page.bundle.js?v=0113858873e63534d5b2"></script>
+<link rel="stylesheet" href="/modal-ui.css?v=68a0cbff3382206c93d4"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=21111261ca2af0784d08"></head>
 <body class="account-page">
   <header>
     <strong class="brand"><img class="charts-brand-icon" src="/icon.svg" width="28" height="28" alt="">Charts</strong>
@@ -17,21 +17,19 @@
     <div class="account-intro">
     <div class="account-title-row"><h1 id="title">账户与工作区同步</h1><div id="account-identity-bar" hidden><span id="identity" class="wallet-identity"></span><button id="logout" type="button">退出</button></div></div>
     <p id="account-intro-copy">管理账户、图表工作区与通知。</p><p id="login-return-row" hidden><a id="login-return" hidden href="/">返回原页面</a></p>
-    <p id="guest-migration"><a href="/#tradingview-migration">从 TradingView 迁移</a></p>
     </div>
-    <section id="login-lookup" class="account-card" hidden></section>
+    <section id="google-login" hidden><button id="google-sign-in" type="button">使用 Google 账号登录</button><p id="google-unavailable" class="muted" hidden>Google 登录暂未启用。</p></section>
     <section id="wallet-login" class="wallet-login" hidden>
       <h2 id="wallet-login-title">连接钱包</h2>
-      <div id="wallet-benefits"></div>
       <p id="wallet-link-explanation" hidden></p><p id="wallet-link-context" hidden><a href="/">返回图表</a></p>
       <label>选择钱包 <select id="wallet-choice" aria-label="选择钱包"></select></label>
       <button id="wallet-sign-in" class="primary" type="button">签名登录</button>
       <p id="wallet-unavailable" hidden>未发现浏览器钱包。请安装钱包扩展，或在手机钱包内置浏览器打开此页面。</p>
       <div id="wallet-mobile-help" hidden></div>
+      <div id="wallet-benefits"></div>
       <p>登录后可保存或加载云端工作区，不会自动覆盖当前设备上的布局。</p>
       <p>钱包签名仅用于登录，不授权付款、交易或自动化。服务器不接收私钥、助记词或交易凭证。</p>
     </section>
-    <section id="google-login" hidden><button id="google-sign-in" type="button">使用 Google 账号登录</button><p id="google-unavailable" class="muted" hidden>Google 登录暂未启用。</p></section>
     <details id="legacy-login" hidden><summary>已有 Charts 密码账户</summary>
       <form id="credentials" class="controls" method="post">
         <label>用户名 <input name="username" autocomplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" maxlength="32"></label>
@@ -41,6 +39,8 @@
       </form>
       <p>旧账户工作区仍可登录访问，不会自动与钱包合并。</p>
     </details>
+    <section id="login-lookup" class="account-card" hidden></section>
+    <p id="guest-migration"><a href="/#tradingview-migration">从 TradingView 迁移</a></p>
     <nav id="account-section-nav" class="account-section-nav" hidden aria-label="账户功能">
       <a href="#account-sync">工作区同步</a><a href="#notifications">通知设置</a><a href="#wallet-follows" data-account-copy="我的跟单">我的跟单</a><a href="#reference-panel" data-account-copy="参考汇率提醒">参考汇率提醒</a>
     </nav>

@@ -2,7 +2,7 @@ import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-popup-20261206'
 // Keep the crawlable English source, but honor the application language on entry.
 import {locale,translate} from '../i18n/runtime.mjs'
 if(locale!=='en'){
- const table=(await import('./guide-locales/'+locale+'.mjs?v=20261204')).default
+ const table=(await import('./guide-locales/'+locale+'.mjs?v=ux-retention-20261206')).default
  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement?.closest('script,style,pre,code,body [lang]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT})
  while(walk.nextNode()){const n=walk.currentNode,k=n.nodeValue.trim();if(Object.hasOwn(table,k))n.nodeValue=n.nodeValue.replace(k,()=>table[k])}
  for(const el of document.querySelectorAll('[title],[aria-label],[alt],[placeholder]'))for(const a of ['title','aria-label','alt','placeholder']){const k=el.getAttribute(a);if(k&&Object.hasOwn(table,k.trim()))el.setAttribute(a,table[k.trim()])}

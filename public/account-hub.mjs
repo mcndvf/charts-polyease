@@ -154,7 +154,7 @@ export function mountAccountHub(deps){
  function overview(assetsOnly=false){
   const sum=accountFeed.summary(),list=accountFeed.accounts()
   const out=[statusLine()]
-  if(!accountFeed.active)return [...out,previewBox(),h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包')))]
+  if(!accountFeed.active)return [...out,h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 HL 钱包'))),h('p',{},t('登录钱包或输入公开地址后，这里显示余额、持仓和挂单。')),h('details',{class:'hub-preview-details',open:previewExpanded,ontoggle:e=>{previewExpanded=e.target.open}},h('summary',{},t('只读预览')),previewBox())]
   out[0].append(' · '+t('账户')+': '+t('全部')+' ('+list.length+')')
   const status=accountFeed.status(),scopeReady=!status.discoveryPending&&!status.catalogError
   const display=accountDisplaySnapshot(list,status),{balances,pnl,equity}=display

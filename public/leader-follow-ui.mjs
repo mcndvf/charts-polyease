@@ -12,7 +12,7 @@ export function openLeaderFollow({draft,leaderFeed,ownFeed,mark,prepare,guard,co
  const t=(zh,en)=>translate(zh,lang)
  if(document.querySelector('.leader-follow-dialog[open]'))return
  const dialog=h('dialog','','leader-follow-dialog hub-ask hub-position-editor')
- const title=h('h3',t('领头钱包跟单','Follow wallet')+' · '+draft.coin)
+ const marketName=draft.coin.includes(':')?draft.coin.split(':').reverse().join(' · '):draft.coin;const title=h('h3',t('领头钱包跟单','Follow wallet')+' · '+marketName);title.title=draft.coin
  const close=h('button','×');close.type='button';close.className='hub-position-dismiss';close.setAttribute('aria-label',t('关闭弹窗','Close dialog'));close.onclick=()=>dismissModal(dialog)
  const head=h('div','','hub-position-heading');head.append(title,close)
  const info=h('p',t('参考钱包','Reference wallet')+' '+draft.wallet.slice(0,6)+'…'+draft.wallet.slice(-4),'hub-note')

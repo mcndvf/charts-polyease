@@ -60,7 +60,7 @@ export function mountIANavigation(){
   // Retain feature-specific controls in their existing page. Reuse its theme
   // button; the common account link never creates or signs orders.
   const utility=document.createElement('div');utility.className='site-public-actions'
-  const bell=link('提醒','/v3/#monitorTitle','alert');bell.className='site-icon-link';bell.title=t('提醒');bell.setAttribute('aria-label',t('提醒'))
+  const bell=link('提醒','/alerts/','alert');bell.className='site-icon-link';bell.title=t('提醒');bell.setAttribute('aria-label',t('提醒'))
   const account=link('登录',path==='/account/'?'/account/':loginURL(path+location.search+location.hash),'account');account.className='site-account-link';account.setAttribute('aria-label',t('账户与同步'));account.title=t('账户与同步')
   mountSecondaryWalletPopup(account)
   const theme=header.querySelector('#wr-theme,#research-theme,#pine-theme,#theme,.site-shell-theme')
@@ -100,5 +100,5 @@ export function mountSectionLinks(host,entries){
  if(!host||host.querySelector(':scope>.ia-section-links'))return
  const nav=document.createElement('nav');nav.className='ia-section-links'
  for(const [label,target] of entries){if(!target||!label)continue;const a=document.createElement('a');a.textContent=label;a.href='#'+target.id;nav.append(a);target.classList.add('ia-section-target')}
- if(nav.childElementCount){const intro=host.querySelector(':scope>.research-intro,:scope>.pine-intro,:scope>h1,:scope>h2');if(intro)intro.after(nav);else host.prepend(nav)}
+ if(nav.childElementCount){const intro=host.querySelector(':scope>.research-intro,:scope>.pine-intro,:scope>.intro,:scope>h1,:scope>h2');if(intro)intro.after(nav);else host.prepend(nav)}
 }

@@ -416,3 +416,33 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-model-note strong{color:var(--text);font-weight:600}
 .wallet-research .wr-model-note .wr-model-status{color:var(--blue)}
 .wallet-research .wr-sort-header:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* Retention audit: disclose secondary controls before the first results, preserve access. */
+.wallet-research .wr-ranking-lookup{min-width:0}
+.wallet-research .wr-ranking-lookup>summary,.wallet-research .wr-model-note>summary{cursor:pointer;color:var(--ux-accent);font-weight:600}
+.wallet-research .wr-model-note:not([open])>p{display:none}
+.wallet-research .wr-model-status:empty{display:none}
+.wallet-research .wr-model-status{margin:0;color:var(--muted);font-size:12px}
+.wallet-research:has(#wr-rows) .wr-top-card .wr-spark{height:48px}
+.wallet-research:has(#wr-rows) .wr-top-card{padding:10px;gap:4px}
+.wallet-research .wr-current-more{grid-column:1/-1;min-height:44px}
+@media(max-width:760px){
+ .wallet-research:has(#wr-rows) .wr-heading{gap:4px;margin-bottom:6px}
+ .wallet-research:has(#wr-rows) .wr-ranking-lookup>summary{min-height:36px;display:flex;align-items:center}
+ .wallet-research:has(#wr-rows) .wr-ranking-lookup .wallet-lookup{margin:0;padding:6px 0}
+ .wallet-research:has(#wr-rows) .wr-quality-filters{padding:6px;margin-bottom:6px}
+ .wallet-research:has(#wr-rows) .wr-quality-filters .wr-toolbar{padding-bottom:4px;margin-bottom:0}
+ .wallet-research:has(#wr-rows) .wr-quality-filters .wr-toolbar .wr-filter-group{flex-wrap:wrap}
+ .wallet-research:has(#wr-rows) .wr-quality-filters .wr-ia-filter>summary{min-height:28px}
+ .wallet-research:has(#wr-rows) .wr-top-card .wr-spark{height:38px}
+ .wallet-research [data-wallet-detail] section:has(#wr-positions) .scroll{overflow:visible;max-height:none}
+ .wallet-research [data-wallet-detail] table:has(#wr-positions){min-width:0;width:100%;display:block}
+ .wallet-research [data-wallet-detail] table:has(#wr-positions) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .wallet-research #wr-positions{display:grid;gap:8px}
+ .wallet-research #wr-positions tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:1px solid var(--line);padding:9px;border-radius:8px}
+ .wallet-research #wr-positions td{display:flex;flex-direction:column;gap:3px;min-width:0;white-space:normal;border:0;padding:2px;text-align:start;overflow-wrap:anywhere}
+ .wallet-research #wr-positions td[data-label]::before{content:attr(data-label);font-size:12px;color:var(--muted)}
+ .wallet-research #wr-positions td[colspan]{grid-column:1/-1}
+}
+.wr-ranking-lookup:not([open])>.wallet-lookup{display:none}
