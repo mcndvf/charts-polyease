@@ -29,3 +29,9 @@ body[data-research=pine] #submit{min-width:140px;background:#2466cc;color:#fff;b
 body[data-research=pine] #pine-theme{min-width:38px;padding:4px 10px;font-size:18px}
 body[data-research=pine] .locale-selector{margin:0;display:flex}
 @media(max-width:600px){.pine-steps{grid-template-columns:1fr}.pine-steps>div{padding:9px}.pine-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-research=pine] form{padding:14px}body[data-research=pine] textarea{font-size:16px}body[data-research=pine] #submit{width:100%}.pine-data-choice{flex-direction:column;gap:10px}}
+body[data-research=pine] .pine-intro-guide>summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32px;display:list-item}
+body[data-research=pine] .pine-intro{padding:4px 0 6px;margin-bottom:0}
+body[data-research=pine] .pine-intro h1{margin:0 0 4px}
+body[data-research=pine] .ia-section-links{grid-column:1/-1;padding-bottom:6px}
+body[data-research=pine] .pine-intro-guide:not([open]){margin:4px 0}
+@media(max-width:760px){body[data-research=pine] .pine-example-grid{margin:6px 0 10px}body[data-research=pine] .pine-example{padding:8px}body[data-research=pine] #run h2:first-child{margin-top:0}}

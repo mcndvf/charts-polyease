@@ -1144,7 +1144,7 @@ function setSelect() {
    marketSelectKey=key
   }
   select.value = state.panes[active].coin
-  const b=$('symbol-search');if(b){setActionIcon(b,'search',positionResearch&&mobileWorkspace()?trackingMarketDisplay(state.panes[active].coin):marketDisplay(state.panes[active].coin));b.setAttribute('aria-label',uiText('搜索市场')+' · '+state.panes[active].coin);b.title=uiText('搜索市场')+' · Alt+S'}
+  const b=$('symbol-search');if(b){setActionIcon(b,'search',marketDex(state.panes[active].coin)?state.panes[active].coin.split(':').slice(1).join(':'):marketDisplay(state.panes[active].coin));b.setAttribute('aria-label',uiText('搜索市场')+' · '+state.panes[active].coin);b.title=uiText('搜索市场')+' · '+trackingMarketDisplay(state.panes[active].coin)+' · Alt+S'}
 }
 
 function updateToolbar() {
@@ -1452,8 +1452,8 @@ function updatePaneMarketStats(i){
  for(const [key,label,value,direction] of fields){
   let item=node.querySelector('[data-stat="'+key+'"]')
   if(!item){item=document.createElement('span');item.dataset.stat=key;item.append(document.createElement('small'),document.createElement('b'));node.append(item)}
-  setText(item.firstChild,label);const loading=value==='—'&&!!catalogState.loading;setText(item.lastChild,loading?'…':value);item.dataset.loading=String(loading);item.dataset.direction=connected?(direction??'flat'):'flat'
-  item.title=marketVenue(coin)+' · '+label+(loading?' · '+uiText('正在加载…'):'')+(key==='price'?'':entry.statsAt?' · '+uiText('行情快照')+' '+utc(entry.statsAt):'')
+  setText(item.firstChild,label);const loading=value==='—'&&!!catalogState.loading;setText(item.lastChild,loading?'…':value);item.dataset.loading=String(loading);item.setAttribute('aria-label',label+' · '+(loading?uiText('正在加载市场目录'):value==='—'?uiText('暂不可用'):value));item.dataset.direction=connected?(direction??'flat'):'flat'
+  item.title=marketVenue(coin)+' · '+label+(loading?' · '+uiText('正在加载市场目录'):value==='—'?' · '+uiText('暂不可用'):'')+(key==='price'?'':entry.statsAt?' · '+uiText('行情快照')+' '+utc(entry.statsAt):'')
  }
  // Landscape dual retains the real interactive chart; use the same candle clock as overview cards.
  const clock=node.querySelector('.landscape-candle-clock')
@@ -1749,7 +1749,7 @@ function describe(i) {
     feed?.liveAt ? uiText('已接收推送') : uiText('历史快照')
   const finality = last && (candleState(last, Date.now()) === 'open' ? uiText('进行中') : uiText('区间已结束'))
   const fullTitle=isFinancial(pane.coin)||isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):uiFormat`${pane.coin} / USD · ${periodLabel(pane)} · ${candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type]} · Hyperliquid 永续`
-  setText(mounted.title,mobileWorkspace()?(positionResearch?trackingMarketDisplay(pane.coin):marketDisplay(pane.coin))+' · '+periodLabel(pane):fullTitle)
+  setText(mounted.title,positionResearch?trackingMarketDisplay(pane.coin)+' · '+periodLabel(pane):mobileWorkspace()?marketDisplay(pane.coin)+' · '+periodLabel(pane):fullTitle)
   mounted.title.title=uiText('选择市场')+' · '+fullTitle
   if(mounted.title.dataset.iconCoin!==pane.coin){mounted.title.dataset.iconCoin=pane.coin;mounted.title.parentElement?.querySelector('.pane-asset-icon')?.remove();const icon=createAssetIcon(marketEntry(pane.coin),state.layout>=9?14:18,{label:pane.coin});icon.classList.add('pane-asset-icon');mounted.title.before(icon)}
   if(mounted.chart.observed){describeObserved(i);return}
@@ -2690,7 +2690,7 @@ function render(historyTargets=null,reuseCount=false) {
     const xPath=document.createElementNS(xIcon.namespaceURI,'path');xPath.setAttribute('d','M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1 2h6.5l4.4 6.6L18.9 2ZM17.8 20h1.7L6.4 4H4.6l13.2 16Z');xIcon.append(xPath);share.append(xIcon)
     share.onclick=e=>{e.stopPropagation();shareChart(i)};head.append(share,focus)
     const layerHeader=document.createElement('div');layerHeader.className='chart-layer-header';layerHeader.hidden=true;head.append(layerHeader,status)
-    const marketStats=document.createElement('div');marketStats.className='pane-market-stats';marketStats.setAttribute('aria-label',uiText('市场数据'));
+    const marketStats=document.createElement('div');marketStats.className='pane-market-stats';marketStats.setAttribute('aria-label',uiText('市场数据'));marketStats.tabIndex=0;
     const canvas = document.createElement('div')
     canvas.className = 'canvas'
     canvas.tabIndex=0;canvas.setAttribute('aria-label',uiText('图表操作'))
@@ -5421,7 +5421,7 @@ if(!positionResearch)mountFirstVisit({host:$('view-chart'),locale:siteLocale,rea
 const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:30000,storage:localStorage,eligible:()=>relatedMarketEligible(localStorage),getCoin:()=>positionResearch?null:state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
-setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'));const hubDialog=$('account-hub');if(hubDialog)new MutationObserver(()=>{$('account-hub-open')?.setAttribute('aria-pressed',String(hubDialog.open))}).observe(hubDialog,{attributes:true,attributeFilter:['open']})
+setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'));const hubDialog=$('account-hub');if(hubDialog)new MutationObserver(()=>{$('account-hub-open')?.setAttribute('aria-pressed',String(hubDialog.open));$('mobile-hub')?.setAttribute('aria-pressed',String(hubDialog.open))}).observe(hubDialog,{attributes:true,attributeFilter:['open']})
 $('account-hub-open')?.addEventListener('click',()=>accountHub.isOpen()?accountHub.close():hubEntry())
 $('wallet-watch-assets').onclick=()=>accountHub.open('assets')
 new ResizeObserver(()=>{$('watch-sidebar').style.setProperty('--wallet-watch-sticky',($('wallet-watch-summary').hidden?0:$('wallet-watch-summary').offsetHeight)+'px')}).observe($('wallet-watch-summary'))

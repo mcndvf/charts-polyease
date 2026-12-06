@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs'
+import {mountIANavigation,mountSectionLinks} from '../ia-navigation.mjs'
 import {pineUsage,usageError,failureDiagnostic} from '../indicator-usage.mjs'
 import {t as uiText,tr as uiFormat,initLocaleUI,confirmUI} from '../i18n/runtime.mjs';
 initLocaleUI();
@@ -190,3 +190,6 @@ download.addEventListener('click', () => {
 })
 
 mountIANavigation()
+const intro=document.querySelector('.pine-intro'),heading=intro?.querySelector('h1')
+if(heading){const fold=document.createElement('details'),summary=document.createElement('summary');summary.textContent=uiText('使用指南');fold.className='pine-intro-guide';fold.append(summary,...[...intro.children].filter(el=>el!==heading));intro.append(fold)}
+mountSectionLinks(document.querySelector('main'),[[byId('run').querySelector('h2').textContent,byId('run')],[byId('submit').textContent,byId('submit')],[byId('results').textContent,byId('results')]])

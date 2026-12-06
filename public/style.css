@@ -2665,3 +2665,18 @@ body:not(.leader-own-connected) .leader-tracking-controls label[data-layer=own]{
  .leader-tracking-options:not([open])>.leader-tracking-controls{display:none}
  .leader-tracking-options[open]{flex:1 1 100%}
 }
+/* Original UX checklist: no clipped active symbol, reachable touch controls. */
+.desktop-compact .chart-toolbar #symbol-search,body.mobile-workspace.leader-tracking-workspace .chart-toolbar #symbol-search{max-width:none;flex:0 0 auto}
+body.mobile-workspace.leader-tracking-workspace .chart-toolbar #symbol-search{padding-inline:5px}
+body.mobile-workspace .leader-tracking-options[open]{min-width:0;max-width:100%;flex:1 1 100%}
+body.mobile-workspace .leader-tracking-controls{min-width:0;width:100%;flex-wrap:wrap}
+body.mobile-workspace .leader-tracking-controls>button,body.mobile-workspace .leader-tracking-controls>label{flex:none;max-width:100%}
+body.mobile-workspace .pane-market-stats{scrollbar-width:thin;scrollbar-color:var(--muted) var(--panel)}
+body.mobile-workspace .pane-market-stats::-webkit-scrollbar{display:block;height:4px}
+body.mobile-workspace .pane-market-stats::-webkit-scrollbar-thumb{background:var(--muted);border-radius:4px}
+body.mobile-workspace .chart-layer-subplot .chart-layer button,body.mobile-workspace .chart-layer button{min-height:40px;min-width:40px}
+#watchlist .watch-symbol small{overflow-wrap:anywhere;max-width:100%}
+body:has(#account-hub[open]) #tab-chart{color:var(--muted);background:transparent}
+#account-hub-open[aria-pressed=true],#mobile-hub[aria-pressed=true]{color:var(--ux-accent);background:var(--ux-active)}
+.deeplink-bar>a[href^="/wallet-research/"]{display:inline-flex;align-items:center;min-height:36px;padding:4px 10px;font-size:13px;border:1px solid var(--line);border-radius:6px;line-height:1.3;color:var(--text);text-decoration:none}
+@media(max-width:760px){.deeplink-bar>a[href^="/wallet-research/"]{min-height:40px;padding:3px 6px}}

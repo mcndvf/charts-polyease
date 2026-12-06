@@ -28,7 +28,7 @@ const words={
  aiHelp:['用自然语言提出问题，先生成研究方案，再确认数据来源、市场和观察范围后执行。AI 不会自动交易，也不会预测未来价格。','用自然語言提出問題，先產生研究方案，再確認資料來源、市場和觀察範圍後執行。AI 不會自動交易，也不會預測未來價格。','Ask a question, generate a research plan, then confirm the data source, market and observation window before running it. No automated trading or price forecasts.'],
  v3Help:['选择市场 → 设置条件 → 扫描并查看匹配原因。保存并启用后台监控规则后可在关闭浏览器时继续监控，并通过已绑定的 Telegram 接收通知。','選擇市場 → 設定條件 → 掃描並查看符合原因。儲存並啟用背景監控規則後可在關閉瀏覽器時繼續監控，並透過已綁定的 Telegram 接收通知。','Choose markets, define conditions, scan and inspect matching evidence. Save and enable a background monitoring rule to continue monitoring after closing the browser and receive alerts via linked Telegram.'],
  alertsHelp:['公网用户请使用智能扫描的后台监控，保存规则并绑定 Telegram。原自托管提醒是独立的本地服务，不是公网提醒。','公開站使用者請使用智慧掃描的背景監控，儲存規則並綁定 Telegram。原自架提醒是獨立的本機服務，不是公開站提醒。','Public-site users can save monitoring rules in Smart Scanner and link Telegram. Legacy self-hosted alerts are a separate local service.'],
- monitor:['打开公网后台监控','開啟公開站背景監控','Open public background monitoring'],
+ monitor:['打开后台提醒','開啟背景提醒','Open background alerts'],
  telegram:['设置 Telegram 通知','設定 Telegram 通知','Set up Telegram notifications'],
  localHelp:['以下是独立的本地自托管提醒管理，仅在本机服务启用时使用。','以下是獨立的本機自架提醒管理，僅在本機服務啟用時使用。','The following legacy self-hosted alert manager is only usable when the local service is enabled.'],
  localOnly:['本地自托管提醒（此站不可用）','本機自架提醒（此站不可用）','Legacy self-hosted alerts (unavailable on this site)'],
@@ -158,7 +158,7 @@ function init(){
   const jump=(host,entries)=>mountSectionLinks(host,entries.map(([key,id])=>[translate(key,locale),document.getElementById(id)]))
   if(page==='v3')jump(main,[['规则','ruleTitle'],['扫描','run'],['Results','resultsTitle'],['后台监控','monitorTitle'],['触发记录','inboxTitle'],['历史信号验证','researchTitle']])
   if(page==='pro')jump(main,[['Market context','context-title'],['Observed volume footprint & CVD','footprint-title'],['Volume profile & TPO','flow-title'],['Order book','book-title']])
-  if(page==='portfolio')jump(main,[['Walk-forward research','research'],['运行回测','run'],['Paper ledger','paper']])
+  if(page==='portfolio')jump(main,[['历史信号验证','research'],['运行回测','run'],['Paper ledger','paper']])
   if(page==='pine'){
    jump(main,[['脚本代码（可编辑）','run'],['运行脚本','submit'],['Results','results']])
    const intro=document.querySelector('.pine-intro');if(intro){const h=intro.querySelector('h1');const children=[...intro.children].filter(e=>e!==h&&!e.contains(h));if(h&&children.length){const d=document.createElement('details'),summary=document.createElement('summary');summary.textContent=translate('使用指南',locale);d.append(summary,...children);intro.append(d);d.open=matchMedia('(min-width:761px)').matches}}

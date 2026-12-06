@@ -25,7 +25,7 @@ export function mountIANavigation(){
  const more=phone.querySelector('a[href="/?nav=more"]')
  if(more){more.href='#site-more';more.setAttribute('aria-haspopup','dialog');more.onclick=e=>{e.preventDefault();openSiteMore({language:lang()})}}
 
- const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=ux-retention-20261206';document.head.append(style)
+ const style=document.createElement('link');style.rel='stylesheet';style.href='/ia-navigation.css?v=ux-closeout-20261206';document.head.append(style)
  const header=document.querySelector('body>header')
  if(header){
   const original=header.querySelector(':scope>.brand,:scope>.research-brand')
@@ -48,7 +48,7 @@ export function mountIANavigation(){
  }
  new MutationObserver(applyPalette).observe(document.body,{attributes:true,attributeFilter:['class']})
 
- document.body.classList.add('ia-secondary-page','site-workflow')
+ document.body.classList.add('ia-secondary-page','site-workflow');for(const a of document.querySelectorAll('main a.wr-link,#login-return,.research-back,[data-copy=openChart],footer a[href="/"]'))a.classList.add('site-back-link')
  if(!document.querySelector('body>footer')){
   // One shared footer for feature pages: help, data, licences and the research notice.
   const f=document.createElement('footer');f.className='site-shared-footer'

@@ -1,6 +1,6 @@
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
-import {mountIANavigation} from '../ia-navigation.mjs?v=ux-retention-20261206'
+import {mountIANavigation} from '../ia-navigation.mjs?v=ux-closeout-20261206'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
 import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'
@@ -289,7 +289,7 @@ function renderCurrent(){
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
   if(!show.length)card.append(node('p',r.known&&!r.partial?say('暂无持仓，可进入跟踪图表继续查看。','No open positions. Open tracking charts to check.'):say('仓位数据未完整核对，可进入跟踪图表继续查看。','Position coverage incomplete or stale. Open tracking charts to check.'),'muted'))
-  const action=node('a',say('查看跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
+  const action=node('a',say('图表跟单','Open chart trading'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
  }
  if(known.length>currentLimit){const more=node('button',say('查看更多钱包','Show more wallets')+' · '+Math.min(currentLimit,known.length)+' / '+known.length,'wr-current-more');more.type='button';more.onclick=()=>{currentLimit+=12;const y=list.closest('main')?.scrollTop??0;renderCurrent();const main=list.closest('main');if(main)main.scrollTop=y};list.append(more)}
  if(pending.length){pendingGroup.open=!entries.some(r=>r.known)&&!profilesLoading;list.append(pendingGroup)}
@@ -397,14 +397,14 @@ function renderRanking(){
   row.querySelector('[data-wr-rank]').textContent=i+1
   const p=seriesFor(r.address)
   const chart=row.querySelector('.wr-action-cell .wr-action'),markets=rankedPositionMarkets(profileFor(r.address)?.positions?.data?.positions),link=positionResearchLink(r.address,markets.slice(0,4))
-  if(chart&&link){chart.href=link;chart.textContent=say('图表跟单','Chart trading')}
+  if(chart&&link){chart.href=link;chart.textContent=say('图表跟单','Open chart trading')}
   for(const [metric,selector] of Object.entries(rankCellSelectors)){
    const el=row.querySelector(selector),v=rankingValue(r,profiles,selectedPeriod,metric,evidence)
    if(!el)continue
    const delayed=isCopyMetric(metric)
    setNumber(el,v,metric==='roi'?percent(v):delayed?percent(v,1,4):money(v))
    if(['equity','volume','drawdown'].includes(metric))el.dataset.direction=''
-   if(delayed){const ev=copyEvidence(r.address,selectedPeriod,metric,evidence),status=copyStatus(ev);el.append(node('small',status,'wr-copy-status muted'));el.title=status;el.dataset.copyStatus=ev.status;el.dataset.copyValue=finite(v)?String(v):''}
+   if(delayed){const ev=copyEvidence(r.address,selectedPeriod,metric,evidence),status=copyStatus(ev);if(finite(v))el.append(node('small',status,'wr-copy-status muted'));else el.replaceChildren(node('small',status,'wr-copy-status muted'));el.title=status;el.dataset.copyStatus=ev.status;el.dataset.copyValue=finite(v)?String(v):''}
   }
   {const trend=row.querySelector('[data-wr-trend]'),stamp=Date.parse(profileFor(r.address)?.portfolio?.captured_at);trend?.replaceChildren(curveSvg(p?.pnl,112,32),node('small',Number.isFinite(stamp)?new Date(stamp).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'}):'—','wr-copy-status muted'));if(trend)trend.title=Number.isFinite(stamp)?new Date(stamp).toLocaleString(locale):'—'}
   // Quality at a glance under the address: sample win rate and 30d sampled drawdown.
@@ -415,7 +415,7 @@ function renderRanking(){
   if(walletCell&&chart){
    let mobile=walletCell.querySelector('.wr-mobile-actions')
    if(!mobile){mobile=node('div',undefined,'wr-mobile-actions');mobile.append(node('a',undefined,'wr-action'));walletCell.append(mobile)}
-   const action=mobile.querySelector('.wr-action');action.href=chart.href;action.textContent=say('图表跟单','Chart trading')
+   const action=mobile.querySelector('.wr-action');action.href=chart.href;action.textContent=say('图表跟单','Open chart trading')
    renderWatchButton(mobile,r.address)
   }
   rows.append(row)
@@ -428,11 +428,11 @@ function renderRanking(){
    const head=node('div',undefined,'wr-top-head');head.append(node('span','#'+(i+1),'wr-top-rank'),node('span',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-address-short'));card.append(head)
    const p=r.periods?.[selectedPeriod]??{},score=rankingValue(r,profiles,selectedPeriod,selectedMetric,evidence),metricKey=selectedMetric
    card.append(node('small',isCopyMetric(selectedMetric)?rankingTitle(metricKey):t(selectedPeriod)+' · '+t(({pnl:'sortPnl',roi:'sortRoi'})[metricKey]??metricKey),'muted'))
-   const big=node('strong',selectedMetric==='roi'?percent(score):isCopyMetric(selectedMetric)?percent(score,1,4):money(score),'wr-top-value');if(['pnl','roi'].includes(selectedMetric)||isCopyMetric(selectedMetric))big.dataset.direction=dir(score);card.append(big)
+   const big=node('strong',selectedMetric==='roi'?percent(score):isCopyMetric(selectedMetric)?percent(score,1,4):money(score),'wr-top-value');if(['pnl','roi'].includes(selectedMetric)||isCopyMetric(selectedMetric))big.dataset.direction=dir(score);card.append(big);const sample=researchEvidence().study[r.address]?.metrics?.closed;const sampleState=node('small',sample===0?say('暂无平仓样本','No closed-cycle sample'):Number.isFinite(sample)?say('完整平仓 ','Closed cycles ')+sample:say('平仓样本待确认','Closed-cycle sample pending'),'wr-top-sample');sampleState.dataset.empty=String(!sample);card.append(sampleState)
    const sub=node('div',undefined,'wr-top-sub'),profit=node('span',money(p.pnl));profit.dataset.direction=dir(p.pnl);const roi=node('span',percent(p.roi));roi.dataset.direction=dir(p.roi);if(selectedMetric!=='pnl')sub.append(node('span',t('sortPnl')+' '),profit);if(selectedMetric!=='roi')sub.append(node('span',selectedMetric==='pnl'?'ROI ':' · ROI '),roi);card.append(sub)
    card.append(curveSvg(seriesFor(r.address)?.pnl,300,86))
    const e=researchEvidence().study[r.address],m=e?.metrics
-   const q=node('div',undefined,'wr-quality-summary');q.append(node('span',say('30天权益回撤','30d equity DD')+' '+(finite(e?.equity_drawdown)?(100*e.equity_drawdown).toFixed(1)+'%':'—')),node('span',say('完整平仓','Closed cycles')+' '+(m?.closed??'—')+(m?.closed===0?' · '+say('暂无平仓样本','No closed-cycle sample'):'')));card.append(q)
+   const q=node('div',undefined,'wr-quality-summary');q.append(node('span',say('30天权益回撤','30d equity DD')+' '+(finite(e?.equity_drawdown)?(100*e.equity_drawdown).toFixed(1)+'%':'—')),node('span',say('完整平仓','Closed cycles')+' '+(m?.closed??'—')));card.append(q)
    const markets=profileFor(r.address)?.fills?.data?.markets?.slice(0,3).map(x=>x.coin)??[]
    if(markets.length)card.append(node('small',t('sampleMarkets')+' · '+markets.join(' / '),'muted wr-market-line'))
    const cta=node('span',t('details')+' →','wr-top-cta');card.append(cta);top.append(card)
