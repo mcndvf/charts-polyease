@@ -3,7 +3,7 @@ import {loadWalletData as load} from './data-reader.mjs?v=2'
 import {mountIANavigation} from '../ia-navigation.mjs?v=data-login-20261206'
 import {translate} from '../i18n/runtime.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
-import {selectCurrentOpportunity} from './current-opportunities.mjs?v=1'
+import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'
 import {studyWords,researchEvidence} from './study.mjs?v=rank-model-display-20261206'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
@@ -285,7 +285,7 @@ function renderCurrent(){
    }
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
-  if(!show.length)card.append(node('p',r.known?say('已查询场所暂无持仓，可进入跟踪图表继续查看。','No positions in queried venues. Open tracking charts to check.'):say('缺失或过期的仓位快照不限制跟踪。','Missing or stale position snapshots do not restrict tracking.'),'muted'))
+  if(!show.length)card.append(node('p',r.known&&!r.partial?say('暂无持仓，可进入跟踪图表继续查看。','No open positions. Open tracking charts to check.'):say('仓位数据未完整核对，可进入跟踪图表继续查看。','Position coverage incomplete or stale. Open tracking charts to check.'),'muted'))
   const action=node('a',say('进入跟踪图表','Open tracking charts'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));card.append(action);(r.known?list:pendingGroup).append(card);renderWatchButton(head,r.address)
  }
  if(pending.length){pendingGroup.open=!entries.some(r=>r.known)&&!profilesLoading;list.append(pendingGroup)}
@@ -470,8 +470,8 @@ function renderDetail(){
  $('wr-dd').textContent=money(history?.drawdown_usd);$('wr-volume').textContent=money(history?.volume)
  $('wr-fill-count').textContent=finite(f?.sample_count)?numeric(f.sample_count)+(f.possibly_capped?'+':''):'—'
  $('wr-pos-date').textContent=p?.positions?.captured_at??'—';$('wr-fills-date').textContent=p?.fills?.captured_at??'—'
- $('wr-pos-coverage').textContent=pos?t('coverage')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):''):t('unavailable')
- tableRows($('wr-positions'),pos?.positions,pos?t('noPositionsFound'):t('unavailable'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,x.coin);link.href=positionResearchLink(a,[x.coin]);return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
+ $('wr-pos-coverage').textContent=pos?t('coverage')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):'')+(pos.coverage_complete===true?'':' · '+say('场所覆盖不完整','Venue coverage incomplete')):t('unavailable')
+ tableRows($('wr-positions'),pos?.positions,positionSnapshotEmpty(p)?t('noPositionsFound'):say('持仓数据待完整核对','Position data pending verification'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,x.coin);link.href=positionResearchLink(a,[x.coin]);return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
  $('wr-market-coverage').textContent=t('topMarketsNote')+(f?.possibly_capped?' '+t('capped'):'')
  const markets=$('wr-markets');markets.replaceChildren()
  if(f?.markets?.length){const max=Math.max(...f.markets.map(x=>x.notional));for(const x of f.markets){const item=node('div',undefined,'wr-market-bar'),head=node('div',undefined,'wr-market-head');head.append(chartLink(a,x.coin,x.coin),node('b',compactMoney(x.notional)));const track=node('div',undefined,'wr-bar-track'),bar=node('div',undefined,'wr-bar-fill');bar.style.width=(max>0?x.notional/max*100:0)+'%';track.append(bar);item.append(head,track);markets.append(item)}}else markets.append(node('p',f?t('noFills'):t('unavailable'),'muted'))

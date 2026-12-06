@@ -2,6 +2,13 @@
 // snapshot; chart/account feeds verify actual current positions before trading.
 const positive=x=>Number.isFinite(x)&&x>0
 const fresh=(at,now,max=7200000)=>Number.isFinite(at)&&at<=now+60000&&now-at<=max
+export function positionCoverageComplete(data){
+ return data?.coverage_complete===true&&Array.isArray(data.positions)&&Array.isArray(data.checked)&&data.checked.includes('main')&&Array.isArray(data.failed)&&data.failed.length===0
+}
+export function positionSnapshotEmpty(profile,now=Date.now()){
+ const section=profile?.positions,data=section?.data
+ return fresh(Date.parse(section?.captured_at),now)&&positionCoverageComplete(data)&&data.positions.length===0
+}
 export function currentOpportunities(profile,now=Date.now()){
  const section=profile?.positions,at=Date.parse(section?.captured_at),data=section?.data
  const known=fresh(at,now)&&Array.isArray(data?.positions)
@@ -13,7 +20,7 @@ export function currentOpportunities(profile,now=Date.now()){
   const verifiedProtection=known&&protection?.status==='ready'&&fresh(Date.parse(protection.captured_at),now)
   return {...p,mark,advantage,liquidationDistance,ratio:positive(p.venue_equity)&&positive(p.notional)?p.notional/p.venue_equity*100:null,protectionKnown:verifiedProtection,stop:verifiedProtection&&protection.sl===true,take:verifiedProtection&&protection.tp===true}
  }).sort((a,b)=>(b.notional??0)-(a.notional??0))
- return {known,at,positions,partial:!!data?.failed?.length}
+ return {known,at,positions,partial:!positionCoverageComplete(data)}
 }
 export function matchCurrentPosition(p,criteria){
  return (!criteria.advantage||Number.isFinite(p.advantage)&&p.advantage>0)&&

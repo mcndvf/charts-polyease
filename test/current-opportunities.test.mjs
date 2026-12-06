@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {selectCurrentOpportunity} from '../public/wallet-research/current-opportunities.mjs'
+import {selectCurrentOpportunity,positionSnapshotEmpty} from '../public/wallet-research/current-opportunities.mjs'
 import {followPlan} from '../public/leader-chart.mjs'
 const now=Date.now(),at=new Date(now).toISOString()
 const p={coin:'BTC',size:1,entry:100,notional:90,leverage:3,venue_equity:500,liquidation:50}
@@ -27,4 +27,16 @@ test('fixed amount follow uses current position, not historical returns or portf
  assert.equal(p.action,'open');assert.equal(p.late,true);assert.equal(p.mode,'market')
  const resting=followPlan({leader:{state:'short',positions:[{entryPx:100}],ratio:null,equityAt:null},mine:{size:0,equity:null,orders:[]},settings:{mode:'fixed',fixed:50},mark:90,entry:'leader'})
  assert.equal(resting.mode,'limit');assert.equal(resting.price,100)
+})
+
+test('only fresh complete venue coverage can confirm an empty wallet',()=>{
+ const full=profile([]);Object.assign(full.positions.data,{checked:['main','xyz'],coverage_complete:true})
+ assert.equal(positionSnapshotEmpty(full,now),true)
+ assert.equal(positionSnapshotEmpty(profile([]),now),false)
+ assert.equal(positionSnapshotEmpty({...full,positions:{...full.positions,captured_at:new Date(now-3*3600000).toISOString()}},now),false)
+ for(const data of [{...full.positions.data,failed:['xyz']},{...full.positions.data,coverage_complete:false},{...full.positions.data,positions:[p]}]){
+  assert.equal(positionSnapshotEmpty({positions:{captured_at:at,data}},now),false)
+ }
+ assert.equal(selectCurrentOpportunity(profile([]),{},now).partial,true)
+ assert.equal(selectCurrentOpportunity(full,{},now).partial,false)
 })

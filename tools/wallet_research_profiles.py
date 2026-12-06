@@ -43,7 +43,22 @@ def fills(raw,start,end):
     for r in rows:markets[r['coin']]+=(number(r.get('px')) or 0)*(number(r.get('sz')) or 0)
     # 2,000 response cap: don't present counts or market totals as complete when capped.
     return {'start_ms':start,'end_ms':end,'sample_count':len(rows),'possibly_capped':len(raw)>=2000,'markets':[{'coin':c,'notional':round(v,2)} for c,v in markets.most_common(8)],'recent':[clean(r) for r in rows[:50]]}
-def collect(addr,previous):
+def venue_directory():
+    """Discover all registered HIP-3 venues once per refresh, not per wallet."""
+    try:
+        raw=request({'type':'perpDexs'})
+        if not isinstance(raw,list) or not raw or raw[0] is not None:raise ValueError('invalid perpDexs')
+        names=set()
+        for row in raw:
+            if row is None:continue
+            if not isinstance(row,dict) or not isinstance(row.get('name'),str) or not row['name']:raise ValueError('invalid venue')
+            names.add(row['name'])
+        return sorted(names)
+    except Exception as e:
+        print('venue directory unavailable',type(e).__name__,flush=True)
+        return None
+
+def collect(addr,previous,venues):
     out={}
     def section(key,func):
         try:out[key]={'captured_at':datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),'data':func()}
@@ -62,11 +77,17 @@ def collect(addr,previous):
         result=fills(raw,start,end);result['possibly_capped']=not complete
         return result
     section('fills',recent)
-    # Main perpetuals plus HIP-3 DEXes observed in the recent sample.
-    # Not a claim of all venues/subaccounts; show each queried DEX and failures.
+    # All registered perpetual venues for this address; never infer flatness from fills.
     def pos():
         f=out.get('fills',{}).get('data',{})
-        dexes=sorted({r['coin'].split(':',1)[0] for r in f.get('markets',[]) if ':' in r['coin']})[:8]
+        if venues is None:
+            old=previous.get('positions',{}).get('data',{})
+            known={r['coin'].split(':',1)[0] for r in f.get('markets',[]) if ':' in r['coin']}
+            known.update(d for d in old.get('checked',[])+old.get('failed',[]) if d and d!='main')
+            known.update(r['dex'] for r in old.get('positions',[]) if r.get('dex') and r['dex']!='main')
+            dexes=sorted(known)
+        else:
+            dexes=venues
         checked=[];failed=[];items=[]
         for dex in ['',*dexes]:
             try:
@@ -86,12 +107,11 @@ def collect(addr,previous):
                 items.extend(venue)
                 checked.append(dex or 'main')
             except Exception:failed.append(dex or 'main')
-        if not checked:raise ValueError('positions unavailable')
-        return {'checked':checked,'failed':failed,'positions':sorted(items,key=lambda r:-(r['notional'] or 0))}
+        return {'checked':checked,'failed':failed,'coverage_complete':venues is not None and not failed,'positions':sorted(items,key=lambda r:-(r['notional'] or 0))}
     section('positions',pos)
     return out
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--address',help='Refresh only one published address, preserving other rows');a=p.parse_args()
     universe=[r['address'] for r in json.loads(a.snapshot.read_text())['wallets']]
     old={}
     if a.out.exists():
@@ -103,8 +123,10 @@ def main():
         tmp=a.out.with_suffix('.tmp')
         tmp.write_text(json.dumps({'schema':'charts.wallet-profiles.v1','source':'https://api.hyperliquid.xyz/info','wallets':rows},allow_nan=False,separators=(',',':'))+'\n')
         tmp.replace(a.out)
-    for addr in universe:
-        rows[addr]=collect(addr,old.get(addr,{}))
+    if a.address and a.address not in universe:raise SystemExit('Address not in published universe')
+    venues=venue_directory()
+    for addr in ([a.address] if a.address else universe):
+        rows[addr]=collect(addr,old.get(addr,{}),venues)
         print(addr[:10],','.join(rows[addr]),flush=True)
         publish()
         time.sleep(1.5)
