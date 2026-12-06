@@ -2599,3 +2599,26 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=watch] #mobile-sidebar-hea
 
 /* Read-only real candle snapshot while the full chart engine initializes. */
 .first-chart-preview{display:flex;flex-direction:column;min-width:0;min-height:260px;overflow:hidden;background:var(--bg);border:1px solid var(--line);padding:8px;color:var(--text);pointer-events:none}.first-chart-preview>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}.first-chart-preview strong{font-size:18px;font-variant-numeric:tabular-nums}.first-chart-preview small{color:var(--muted);font-size:11px}.first-chart-preview canvas{width:100%;height:100%;min-height:210px;flex:1}main:has(.first-chart-preview) #chart-welcome{display:none}
+
+/* Position and watchlist: readable price, exposure and change at sidebar widths. */
+#position-watch-list .position-watch-content{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"info pnl" "prices roe" "exposure exposure" "distance distance" "protection protection";gap:4px 6px}
+#position-watch-list .position-watch-row{padding:7px}
+#position-watch-list .position-watch-info .position-watch-detail{white-space:normal}
+#position-watch-list .position-watch-prices,#position-watch-list .position-watch-exposure{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+#position-watch-list .position-watch-prices{grid-area:prices}
+#position-watch-list .position-watch-exposure{grid-area:exposure}
+#position-watch-list :is(.position-watch-prices,.position-watch-exposure)>span{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;min-width:0;font-size:11px}
+#position-watch-list :is(.position-watch-prices,.position-watch-exposure) small{font-size:10px;color:var(--muted);font-weight:400}
+#position-watch-list :is(.position-watch-prices,.position-watch-exposure) strong{font-weight:600;overflow-wrap:anywhere}
+#position-watch-list .position-watch-distance{overflow-wrap:anywhere}
+#position-watch-list .position-watch-roe{align-self:start}
+#watchlist .watch-change{display:grid;gap:1px;justify-items:end}
+#watchlist .watch-change small{font-size:10px;font-weight:500;color:inherit}
+#watchlist .watch-optional{grid-row:auto;white-space:normal;overflow-wrap:anywhere}
+#watchlist .watch-optional[data-metric=volume]{grid-column:1/-1;text-align:start}
+body.mobile-workspace #watchlist .watch-remove{grid-row:1}
+@container (min-width:420px){
+ #position-watch-list .position-watch-content{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;grid-template-areas:"info info pnl" "prices exposure roe" "distance protection protection"}
+ #position-watch-list :is(.position-watch-prices,.position-watch-exposure)>span{flex-direction:column;gap:1px}
+ #watchlist .watch-optional[data-metric=volume]{grid-column:1/-1}
+}

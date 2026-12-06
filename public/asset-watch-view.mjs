@@ -1,5 +1,5 @@
 export function normalizeWatchView(raw){
- return {sort:['default','symbol','change','volume','funding','oi'].includes(raw?.sort)?raw.sort:'default',group:raw?.group===true,columns:['volume','funding','oi'].filter(k=>raw?.columns?.includes?.(k))}
+ return {sort:['default','symbol','change','volume','funding','oi'].includes(raw?.sort)?raw.sort:'default',group:raw?.group===true,columns:['volume','funding','oi'].filter(k=>(Array.isArray(raw?.columns)?raw.columns:['volume']).includes(k))}
 }
 export function watchViewRows(coins,read,settings){
  const opts=normalizeWatchView(settings),rows=coins.map((coin,index)=>({coin,index,entry:read(coin)}))

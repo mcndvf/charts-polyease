@@ -1209,9 +1209,8 @@ function refreshWatchQuotes(){
     const direction=isBinance(coin)?(connected&&quote&&Date.now()-quote.receivedAt<15000?quote.direction:'flat'):socket?.readyState===1&&quote?.stream===socket?quote.direction:'flat'
     const changed=value.textContent!==''&&value.textContent!==text
     setText(value,text)
-    const change=value.parentElement.querySelector('.watch-change'),percent=marketEntry(coin).change24h
-    if(change){setText(change,Number.isFinite(percent)?(percent>0?'+':'')+percent.toFixed(2)+'%':'—');change.dataset.direction=percent>0?'up':percent<0?'down':'flat'}
-    const entry=marketEntry(coin)
+    const entry=marketEntry(coin),change=value.parentElement.querySelector('.watch-change'),percent=entry.change24h,delta=entry.changeAmount24h
+    if(change){setText(change.children[0],statPct(percent));setText(change.children[1],Number.isFinite(delta)?(delta>0?'+':'')+statNumber.format(delta):'—');change.dataset.direction=percent>0?'up':percent<0?'down':'flat'}
     for(const cell of value.parentElement.querySelectorAll('.watch-optional')){const key=cell.dataset.metric,n=key==='volume'?entry.volume:key==='funding'?entry.funding:entry.openInterest;setText(cell,(key==='volume'?'VOL ':key==='funding'?'FR ':'OI ')+(Number.isFinite(n)?key==='funding'?statPct(n*100,4):statCompact.format(n):'—'))}
     if(value.dataset.direction!==direction)value.dataset.direction=direction
     if(changed&&direction!=='flat'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -1224,7 +1223,7 @@ function refreshWatchQuotes(){
     }else if(value.title)value.removeAttribute('title')
   }
   if(mobileWorkspace())scheduleMobileStats();else{quickTrade?.updatePrice();charts.forEach((_,i)=>updatePaneMarketStats(i))}
-  setText($('quoteKind'),state.watch.some(isBinance)?'Hyperliquid · '+uiText('中间价')+' / Binance · '+uiText('成交价'):socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000?uiText('中间价 · 最新接收'):uiText('中间价 · 离线'))
+  $('quoteKind').title=state.watch.some(isBinance)?'Hyperliquid · '+uiText('中间价')+' / Binance · '+uiText('成交价'):socket?.readyState===1&&Date.now()-(wsLastData||wsOpenedAt)<15000?uiText('中间价 · 最新接收'):uiText('中间价 · 离线');setText($('quoteKind'),uiText('最新价'))
 }
 let mobileStatsFrame=0
 function scheduleMobileStats(){
@@ -1292,7 +1291,8 @@ function renderPositionWatch(){
    riskDistance.className='position-watch-distance';roe.className='position-watch-roe';info.append(name,detail,account)
    const pnl=document.createElement('span');pnl.className='position-watch-pnl';pnl.title=uiText('未实现盈亏')
    const protection=document.createElement('button');protection.type='button';protection.className='position-watch-protection';protection.title=uiText('管理持仓');protection.setAttribute('aria-haspopup','dialog')
-   content.append(info,pnl,protection,riskDistance,roe);row.append(content)
+   const prices=document.createElement('div');prices.className='position-watch-prices';const exposure=document.createElement('div');exposure.className='position-watch-exposure';for(const [host,labels] of [[prices,['开仓均价','标记价格']],[exposure,['持仓价值','保证金']]])for(const label of labels){const cell=document.createElement('span'),caption=document.createElement('small'),value=document.createElement('strong');caption.textContent=uiText(label);cell.append(caption,value);host.append(cell)}
+   content.append(info,pnl,protection,riskDistance,roe,prices,exposure);row.append(content)
    const available=()=>!!sessionAddress&&!previewAddr&&accountFeed.master===sessionAddress.toLowerCase()&&accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex)
    name.onclick=()=>{
     if(!available())return
@@ -1307,10 +1307,10 @@ function renderPositionWatch(){
     accountHub.openPosition(p.coin,{account:p.account,dex:p.dex})
    }
   }
-  const content=row.firstChild,[info,pnl,protection,riskDistance,roe]=content.children,[name,detail,account]=info.children
+  const content=row.firstChild,[info,pnl,protection,riskDistance,roe,prices,exposure]=content.children,[name,detail,account]=info.children
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
-  if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+positionAmount.format(Math.abs(p.size))+(Number.isFinite(p.leverage?.value)?' · '+p.leverage.value+'×':''));detail.dataset.side=side;setText(roe,'ROE '+(metrics.roe===null?'—':statPct(metrics.roe)));roe.dataset.direction=metrics.roe>0?'profit':metrics.roe<0?'loss':'flat';setText(riskDistance,st('Distance to liquidation')+' '+(metrics.distance===null?'—':metrics.distance.toFixed(1)+'%'))
-  setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName+' · '+st('Net unrealized PnL')+' '+(walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?positionMoney.format(p.unrealizedPnl):'—')+' · '+uiText('开仓价')+' '+positionAmount.format(p.entryPx??0)
+  if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+(walletAmountsHidden?'••••':positionAmount.format(Math.abs(p.size)))+(Number.isFinite(p.leverage?.value)?' · '+p.leverage.value+'×':'')+(p.leverage?.type==='cross'?' · '+uiText('全仓'):p.leverage?.type==='isolated'?' · '+uiText('逐仓'):''));detail.dataset.side=side;setText(roe,'ROE '+(walletAmountsHidden?'••••':statPct(metrics.roe)));roe.dataset.direction=walletAmountsHidden?'flat':metrics.roe>0?'profit':metrics.roe<0?'loss':'flat';const priceText=n=>Number.isFinite(n)?statNumber.format(n):'—';setText(riskDistance,uiText('强平价')+' '+(walletAmountsHidden?'••••':priceText(metrics.liq))+' · '+uiText('距离强平')+' '+(walletAmountsHidden?'••••':metrics.distance===null?'—':metrics.distance.toFixed(1)+'%'));riskDistance.title=uiText('标记价格')+' · '+uiText('距离强平');for(const [host,values] of [[prices,[walletAmountsHidden?'••••':priceText(metrics.entry),priceText(metrics.mark)]],[exposure,[walletAmountsHidden?'••••':accountDisplayMoney(metrics.value,{full:true}),walletAmountsHidden?'••••':accountDisplayMoney(metrics.margin,{full:true})]]])values.forEach((value,i)=>setText(host.children[i].lastChild,value))
+  setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName+' · '+st('Net unrealized PnL')+' '+(walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?positionMoney.format(p.unrealizedPnl):'—')+' · '+uiText('开仓价')+' '+(walletAmountsHidden?'••••':priceText(metrics.entry))
   setText(pnl,walletAmountsHidden?'••••':accountDisplayMoney(p.unrealizedPnl,{signed:true}));pnl.title=walletAmountsHidden?uiText('未实现盈亏'):uiText('未实现盈亏')+' · '+accountDisplayMoney(p.unrealizedPnl,{signed:true,full:true})
   pnl.dataset.direction=walletAmountsHidden?'flat':p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
   const risk=positionProtection(accounts.get(p.account),p)
@@ -1353,7 +1353,7 @@ function watchRender(refresh=true) {
     label.append(venue)
     const value = document.createElement('span')
     value.className='watch-quote'
-    const change=document.createElement('span');change.className='watch-change';change.title=uiText('24小时涨跌幅快照')
+    const change=document.createElement('span');change.className='watch-change';change.title=uiText('24小时涨跌');change.append(document.createElement('span'),document.createElement('small'))
     watchValues.set(coin,value)
     const remove = document.createElement('button')
     remove.textContent = '×';remove.className='watch-remove'

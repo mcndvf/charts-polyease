@@ -266,7 +266,7 @@ export function createBinanceClient({fetcher=fetch,Socket=WebSocket,now=Date.now
   const task=(async()=>{
    const ticker=await (readTicker?readTicker():queued(kind,rest+'/ticker/24hr?symbol='+encodeURIComponent(symbol)))
    if(ticker?.symbol!==symbol)throw Error('invalid_binance_ticker')
-   const result={change24h:number(ticker.priceChangePercent),volume:number(ticker.quoteVolume),volumeUnit:'',statsAt:now(),high24h:number(ticker.highPrice),low24h:number(ticker.lowPrice)}
+   const result={change24h:number(ticker.priceChangePercent),changeAmount24h:number(ticker.priceChange),volume:number(ticker.quoteVolume),volumeUnit:'',statsAt:now(),high24h:number(ticker.highPrice),low24h:number(ticker.lowPrice)}
    if(kind==='USDM'){
     const [premium,oi]=await Promise.allSettled([queued(kind,rest+'/premiumIndex?symbol='+encodeURIComponent(symbol)),queued(kind,rest+'/openInterest?symbol='+encodeURIComponent(symbol))])
     if(premium.status==='fulfilled'&&premium.value?.symbol===symbol){result.mark=number(premium.value.markPrice);result.referencePrice=number(premium.value.indexPrice);result.funding=number(premium.value.lastFundingRate);result.nextFundingTime=number(premium.value.nextFundingTime)}

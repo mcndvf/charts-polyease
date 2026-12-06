@@ -45,7 +45,7 @@ test('SEC quarter and cash flow derive same fiscal-period actuals; no partial de
 test('watch preferences never modify the original order; unknown metrics sort last',()=>{
  const coins=['B','A','C'],entries={A:{category:'crypto',volume:100},B:{category:'crypto',volume:null},C:{category:'stock',volume:50}}
  const prefs=normalizeWatchView({sort:'volume',group:false,columns:['funding','evil','oi','oi']})
- assert.deepEqual(prefs.columns,['funding','oi'])
+ assert.deepEqual(prefs.columns,['funding','oi']);assert.deepEqual(normalizeWatchView({}).columns,['volume']);assert.deepEqual(normalizeWatchView({columns:[]}).columns,[])
  assert.deepEqual(watchViewRows(coins,c=>entries[c],prefs).map(x=>x.coin),['A','C','B']);assert.deepEqual(coins,['B','A','C'])
 })
 test('seven presets are valid existing rule expressions, with actual evidence values',()=>{
