@@ -134,3 +134,11 @@ test('shared catalogue retry deadline prevents independent picker and workspace 
  await assert.rejects(gate()(read),e=>e.status===429&&e.retryAfter==='59');assert.equal(calls,1)
  t+=60000;assert.equal(await gate()(()=>++calls),2)
 })
+
+test('explicit retry recovers failed network catalogue without repeating healthy or rate limited venues',async()=>{
+ const {createMobileCatalogRefresh}=await import('../public/hl-catalog-batch.mjs');let t=1000;const c=createMobileCatalogRefresh({now:()=>t})
+ c.success('');c.failure('xyz',t+30000);c.failure('spot',t+60000,{rateLimited:true})
+ assert.equal(c.due('xyz'),false);assert.equal(c.due('xyz',{retry:true}),true)
+ assert.equal(c.due('',{retry:true}),false);assert.equal(c.due('spot',{retry:true}),false)
+ t+=60000;assert.equal(c.due('spot',{retry:true}),true)
+})

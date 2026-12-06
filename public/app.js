@@ -88,7 +88,7 @@ import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,li
 import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
-import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset,pineHoverValues,pineIndicatorRestoreMode,pineRestoreOnOpen,pineRestoreSignature,requirePineHistory,pineRunCancelled} from './workspace-pine.mjs'
+import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset,pineHoverValues,pineIndicatorRestoreMode,pineRestoreOnOpen,pineRestoreSignature,requirePineHistory,pineRunCancelled,pineAutomaticCapabilityFailure,pineAutomaticFailureKey} from './workspace-pine.mjs'
 import {registerTextAnnotation,normalizeAngle} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
 import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
@@ -106,6 +106,7 @@ import { chartIndicator, indicatorDefinitions, registerSharedIndicators,register
 import { initResearch } from './research-ui.mjs'
 import { workspaceKey, sameSyncGroup, DRAWING_TOOLS,workspaceJSON,coreWorkspace,validIndicatorTemplate,validFrozenDrawingList,walletLayoutKey,walletLayoutSnapshot,readWalletLayout,writeWalletLayout,applyWalletLayout,positionTagLocation,storePositionTagLocation,subplotKey,subplotHeight,storeSubplotHeight } from './workspace.mjs'
 import {migrationUsage,migrationFailure} from './migrate/usage.mjs'
+import {migrationRead} from './migrate/read.mjs'
 import {migrationDraftKey} from './migrate/core.mjs'
 import {ObservedView,isObserved,eventSettings,observedKey,PROFILE_TYPES,verifyObservedSelection,OBSERVED_DRAWINGS,candleProjection} from './observed-view.mjs'
 import {appendObserved,rotateObserved,canonicalTrades,tradeSnapshot,evidenceSnapshot,verifySnapshotEvidence,candleProjectionSnapshot,candleEventBars,CANDLE_EVENT_VERSION,EVENT_CHART_VERSION,PROFILE_VERSION} from './supercharts-trades.mjs'
@@ -272,7 +273,7 @@ async function loadMarketCatalog({retry=false}={}){
  void loadFinancialCatalog();
  if(catalogState.loading)return catalogState.loading
  if(!retry&&catalogState.at&&Date.now()-catalogState.at<(catalogState.loaded?300000:30000)&&!(mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))return
- const mobile=mobileWorkspace(),force=!catalogState.at,refreshOptions={mobile,force}
+ const mobile=mobileWorkspace(),force=!catalogState.at,refreshOptions={mobile,force,retry}
  catalogState.loading=(async()=>{
   const transport=await marketTransport()
   const rateGate=createCatalogRateGate()
@@ -321,7 +322,7 @@ async function loadMarketCatalog({retry=false}={}){
   failedSources.delete('HIP-3')
   for(const label of results.flatMap((r,i)=>{
    if(r.status!=='rejected')return []
-   const source=attempted[i];catalogRefresh.failure(source,Date.now()+(historyRetryDelay(r.reason)??30000))
+   const source=attempted[i];catalogRefresh.failure(source,Date.now()+(historyRetryDelay(r.reason)??30000),{rateLimited:[418,429].includes(r.reason?.status)})
    return [sourceLabel(source)]
   }))failedSources.add(label)
   catalogState.failed=[...failedSources]
@@ -2023,7 +2024,7 @@ function removePanePine(m,setting){
  pane.pine=pane.pine.filter(p=>p!==setting);pineUsage(setting,'remove')
  const key=m.pineKey?m.pineKey+':'+setting.name:null
  if(key){m.pineJobs?.delete(key);pineQueue.cancel(key)}
- m.pineRuns?.delete(setting.name);m.pineRepairs?.delete(setting.name);m.pineLive?.get(setting.name)?.stop('Removed');m.pineLive?.delete(setting.name);m.pineErrors?.delete(setting.name)
+ m.pineRuns?.delete(setting.name);m.pineCapabilityFailures?.delete(setting.name);m.pineRepairs?.delete(setting.name);m.pineLive?.get(setting.name)?.stop('Removed');m.pineLive?.delete(setting.name);m.pineErrors?.delete(setting.name)
  for(const report of m.pineReports??[])if(report.name===setting.name&&report.paneId)m.chart.removeIndicator(report.paneId,report.alias)
  m.pineReports=(m.pineReports??[]).filter(r=>r.name!==setting.name)
  m.el.dataset.pineRendered=JSON.stringify(m.pineReports.filter(r=>r.paneId).map(r=>r.name));m.el.dataset.pineExecuted=JSON.stringify(m.pineReports.map(r=>r.name))
@@ -3595,8 +3596,8 @@ let migrationOpening=false,migrationApplying=false,migrationLoginEntry=null,migr
 try{migrationLoginEntry=sessionStorage.getItem(migrationResumeKey)}catch{}
 const migrationIdentity=owner=>owner?.address??owner?.username
 async function migrationAPI(path='migration',owner=null,body){
- const r=await fetch('/account/api/'+path,{cache:'no-store',method:body===undefined?'GET':'POST',headers:{...(owner?{'X-Charts-Session':owner.binding}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
- const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error??'migration_failed'),{status:r.status,currentRevision:d.currentRevision});return d
+ const read=()=>fetch('/account/api/'+path,{cache:'no-store',method:body===undefined?'GET':'POST',headers:{...(owner?{'X-Charts-Session':owner.binding}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
+ return migrationRead(read,{retry:body===undefined&&['session','migration'].includes(path)})
 }
 function migrationMarker(owner,result){return JSON.stringify({owner:migrationIdentity(owner),id:result.id,revision:result.revision})}
 function applyMigrationWorkspace(owner,result){
@@ -4122,7 +4123,7 @@ $('indicator-catalog').onclick=()=>openIndicatorCenter()
 const localPineOrigin=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const pineQueue=coalescingQueue(async({m,pane,setting,key,signature})=>{
  if(pageSleeping()||!charts.includes(m)||m.pineJobs?.get(key)!==signature||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
- try{await runPanePine(m,pane,setting,false)}catch(e){if(pineRunCancelled(e,()=>charts.includes(m)&&pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting))))return;if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage,surface:'workspace'})});if(charts.includes(m)&&pane.pine?.includes(setting)){m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,/lookahead_on requires an explicit prior HTF OHLCV field|Observed replay currently supports indicators without external requests only|Unaligned request timeframe|Resin context requires explicit static symbol and aligned timeframe|Unsupported Pine dataset timeframe|Length must be an integer between 1 and 500|expected an indented block|unexpected indented block|indentation error/.test(e.message)?pineErrorHelp(e.message,e.pineExecution,e.pineStage)+' · '+e.message:e.message);describe(charts.indexOf(m))}}
+ try{await runPanePine(m,pane,setting,false)}catch(e){if(pineRunCancelled(e,()=>charts.includes(m)&&pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting))))return;if(m.pineRepairs?.get(setting.name)===setting.source){repairUsage(setting,'failure',e);m.pineRepairs.delete(setting.name)}pineUsage(setting,'failure',{trigger:'auto',once:true,error:usageError(e,e.pineExecution,e.pineStage),diagnostic:failureDiagnostic(e,{execution:e.pineExecution,stage:e.pineStage,surface:'workspace'})});if(charts.includes(m)&&pane.pine?.includes(setting)){if(pineAutomaticCapabilityFailure(setting,e)){m.pineCapabilityFailures??=new Map();m.pineCapabilityFailures.set(setting.name,pineAutomaticFailureKey(pane,setting))}m.pineLive?.get(setting.name)?.stop(e.message);m.pineErrors??=new Map();m.pineErrors.set(setting.name,pineAutomaticCapabilityFailure(setting,e)||/lookahead_on requires an explicit prior HTF OHLCV field|Observed replay currently supports indicators without external requests only|Unaligned request timeframe|Resin context requires explicit static symbol and aligned timeframe|Unsupported Pine dataset timeframe|Length must be an integer between 1 and 500|expected an indented block|unexpected indented block|indentation error/.test(e.message)?pineErrorHelp(e.message,e.pineExecution,e.pineStage)+' · '+e.message:e.message);describe(charts.indexOf(m))}}
 })
 // Resolve private source packs only for execution. They are not injected into
 // saved/account-synchronized workspace settings.
@@ -4219,6 +4220,7 @@ function observeLivePine(spec,row,receivedAt,confirmed){
 function queuePine(m,pane){
  if(pageSleeping()||m.chart.observed||isScalarFinancial(pane.coin))return
  for(const setting of pane.pine??[]){
+  if(m.pineCapabilityFailures?.get(setting.name)===pineAutomaticFailureKey(pane,setting))continue
   if(pineRestoreOnOpen(setting)&&!setting.auto){
    if(!connected||!m.chart.getDataList().length)continue
    m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID();const key=m.pineKey+':'+setting.name,signature=pineRestoreSignature(setting)
@@ -4557,7 +4559,7 @@ $('pine-workspace').onclick=()=>{
   for(const replaced of new Set([setting.name,saved.value].filter(Boolean))){
    const key=m.pineKey?m.pineKey+':'+replaced:null
    if(key){m.pineJobs?.delete(key);pineQueue.cancel(key)}
-   m.pineRepairs?.delete(replaced);m.pineRuns?.delete(replaced);m.pineLive?.get(replaced)?.stop('Replaced');m.pineLive?.delete(replaced)
+   m.pineCapabilityFailures?.delete(replaced);m.pineRepairs?.delete(replaced);m.pineRuns?.delete(replaced);m.pineLive?.get(replaced)?.stop('Replaced');m.pineLive?.delete(replaced)
   }
   const old=(pane.pine??[]).find(p=>p.name===saved.value||p.name===setting.name);if(!old||old.source!==setting.source||JSON.stringify(old.libraries??[])!==JSON.stringify(setting.libraries??[])){pineUsage(setting,'import');if(!old)pineUsage(setting,'add')}
   if(setting.runOnOpen&&!setting.auto){m.pineJobs??=new Map();m.pineKey??=crypto.randomUUID();m.pineJobs.set(m.pineKey+':'+setting.name,pineRestoreSignature(setting))}

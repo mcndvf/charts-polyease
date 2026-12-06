@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-import {validPineSetting,pineRestoreOnOpen,pineIndicatorRestoreMode,pineRestoreSignature} from '../public/workspace-pine.mjs'
+import {validPineSetting,pineRestoreOnOpen,pineIndicatorRestoreMode,pineRestoreSignature,pineAutomaticCapabilityFailure,pineAutomaticFailureKey} from '../public/workspace-pine.mjs'
 import {coreWorkspace,workspaceJSON} from '../public/workspace.mjs'
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
 const setting={name:'WVF',source:'//@version=6\nindicator("WVF")\nplot(close)',mode:'indicator',placement:'separate',input:'raw'}
@@ -16,9 +16,18 @@ test('layout serialization preserves applied and draft indicators; legacy indica
 test('refresh queue restores applied and legacy indicators exactly once per mounted chart, not drafts',()=>{
  const a={...setting,runOnOpen:true},b={...setting,name:'Draft',runOnOpen:false},c={...setting,name:'Legacy'},d={...setting,name:'Live',mode:'resin-live'},pane={coin:'BTC',pine:[a,b,c,d]},jobs=[]
  const m={chart:{getDataList:()=>[{}]}}
- const ctx={pane,m,pageSleeping:()=>false,isScalarFinancial:()=>false,connected:true,crypto:{randomUUID:()=> 'chart'},pineRestoreOnOpen,pineRestoreSignature,pineQueue:{push:(k,j)=>jobs.push(j.setting.name)}}
+ const ctx={pane,m,pageSleeping:()=>false,isScalarFinancial:()=>false,connected:true,crypto:{randomUUID:()=> 'chart'},pineRestoreOnOpen,pineRestoreSignature,pineAutomaticFailureKey,pineQueue:{push:(k,j)=>jobs.push(j.setting.name)}}
  vm.runInNewContext(source.slice(source.indexOf('function queuePine('),source.indexOf('// Only the native main candle renderer'))+'\nqueuePine(m,pane);queuePine(m,pane)',ctx)
  assert.deepEqual(jobs,['WVF','Legacy']);assert.equal(m.pineJobs.get('chart:WVF'),pineRestoreSignature(a))
  const m2={chart:{getDataList:()=>[{}]}};ctx.m=m2;vm.runInNewContext(source.slice(source.indexOf('function queuePine('),source.indexOf('// Only the native main candle renderer'))+'\nqueuePine(m,pane)',ctx);assert.deepEqual(jobs,['WVF','Legacy','WVF','Legacy'])
  assert.match(source,/setting\.runOnOpen=action\.value==='run'\|\|!!setting\.auto/);assert.match(source,/m\.pineJobs\.set\(m\.pineKey\+':'\+setting\.name,pineRestoreSignature\(setting\)\)/)
+})
+
+test('deterministic standard compatibility failures pause only the unchanged mounted script',()=>{
+ const p={coin:'BTC',period:'1h',pine:[setting]},jobs=[],m={chart:{getDataList:()=>[{}]},pineCapabilityFailures:new Map([[setting.name,pineAutomaticFailureKey(p,setting)]])}
+ const ctx={pane:p,m,pageSleeping:()=>false,isScalarFinancial:()=>false,connected:true,crypto:{randomUUID:()=> 'chart'},pineRestoreOnOpen,pineRestoreSignature,pineAutomaticFailureKey,pineQueue:{push:(k,j)=>jobs.push(j.setting.name)}}
+ const run=()=>vm.runInNewContext(source.slice(source.indexOf('function queuePine('),source.indexOf('// Only the native main candle renderer'))+'\nqueuePine(m,pane)',ctx)
+ for(const message of ['Unsupported or invalid Pine subset syntax','Unsupported indicator option'])assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error(message),{pineStage:'run'})),true)
+ assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error('HTTP 429'),{pineStage:'data'})),false)
+ run();assert.deepEqual(jobs,[]);p.pine=[{...setting,source:setting.source+'\nplot(open)'}];run();assert.deepEqual(jobs,[setting.name])
 })

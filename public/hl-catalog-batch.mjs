@@ -96,14 +96,14 @@ export async function settleCatalogSources(sources,fetchVenue,spotJob=null){
 export function createMobileCatalogRefresh({now=Date.now,ttl=300000}={}){
  const observed=new Map(),failed=new Map()
  return {
-  due(source,{mobile=false,force=false}={}){
+  due(source,{mobile=false,force=false,retry=false}={}){
+   if(failed.has(source)){const f=failed.get(source);return now()>=f.at||retry&&!f.rateLimited}
    if(force)return true
-   if(failed.has(source))return now()>=failed.get(source)
    const at=observed.get(source),age=now()-at
    return !Number.isFinite(age)||age<0||age>=ttl
   },
   success(source,at=now()){observed.set(source,at);failed.delete(source)},
-  failure(source,retryAt=0){failed.set(source,retryAt)},
+  failure(source,retryAt=0,{rateLimited=false}={}){failed.set(source,{at:retryAt,rateLimited})},
   expired(){const t=now();return [...observed].some(([source,at])=>!failed.has(source)&&(t-at>=ttl||t<at))},
   retain(sources){const wanted=new Set(sources);for(const key of observed.keys())if(!wanted.has(key))observed.delete(key);for(const key of failed.keys())if(!wanted.has(key))failed.delete(key)}
  }

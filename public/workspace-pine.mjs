@@ -11,6 +11,13 @@ export const PINE_MODES=['indicator','strategy','advanced-strategy','alert-repla
 export function pineIndicatorRestoreMode(setting){return setting.mode==='indicator'||setting.mode==='resin-history'&&/^\s*indicator[ \t]*\(/m.test(setting.source)}
 export function pineRestoreOnOpen(setting){return setting.runOnOpen??pineIndicatorRestoreMode(setting)}
 export function pineRestoreSignature(setting){return 'restore:'+JSON.stringify(setting)}
+// Only deterministic standard-engine capability failures are paused for this mounted chart.
+// User edits, manual runs and chart remounts retain their normal behavior.
+export function pineAutomaticCapabilityFailure(setting,error){
+ return setting.mode==='indicator'&&error?.pineStage==='run'&&/^(Unsupported or invalid Pine subset syntax|Unsupported indicator option|Only indicator declarations are supported)$/.test(error.message)
+}
+export function pineAutomaticFailureKey(pane,setting){return JSON.stringify([pane.coin,pane.period,pane.customMinutes??null,setting])}
+
 export function validPineSetting(s){
  return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['name','source','mode','placement','input','tickSize','auto','runOnOpen','libraries','historyDepth'].includes(k))&&
  typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=64&&typeof s.source==='string'&&s.source.length>0&&s.source.length<=(['resin-history','resin-live','resin-tick'].includes(s.mode)?65536:16384)&&

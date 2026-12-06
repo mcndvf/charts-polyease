@@ -119,6 +119,7 @@ export function pineLibraryHelp(ids){
 }
 export function pineErrorHelp(error,execution,stage){
  const raw=String(error??''),kind=pineErrorKind(raw,execution,stage)
+ if(/^(Unsupported or invalid Pine subset syntax|Unsupported indicator option|Only indicator declarations are supported)$/.test(raw))return t('普通指标引擎不支持此脚本的语法或声明。请打开已保存脚本，选择“复杂脚本与绘图（Resin）”并重新验证；切换后不再实时自动计算，系统不会自动切换。','一般指標引擎不支援此程式的語法或宣告。請開啟已儲存程式，選擇「複雜腳本與繪圖（Resin）」並重新驗證；切換後不再即時自動計算，系統不會自動切換。','The standard engine does not support this script syntax or declaration. Open the saved script, select Complex scripts & drawings (Resin), and verify it again. This changes automatic live calculation; the mode is never switched silently.')
  if(/^PineScript runtime error:/i.test(raw))return t('脚本主动调用 runtime.error() 停止计算。请根据下方原始提示检查周期、市场、输入参数或脚本限制；系统不会绕过脚本的停止条件。','程式主動呼叫 runtime.error() 停止計算。請根據下方原始提示檢查週期、市場、輸入參數或程式限制；系統不會繞過程式的停止條件。','The script stopped itself with runtime.error(). Check the original message for its timeframe, market, inputs or script restrictions. The stop condition is not bypassed.')
  if(/^tuple destructure arity mismatch:/i.test(raw))return t('元组接收的变量数量与函数返回值数量不一致。请按函数签名调整左侧变量数量，不需要的返回值可用 _ 接收。','元組接收的變數數量與函式回傳值數量不一致。請按函式簽名調整左側變數數量，不需要的回傳值可用 _ 接收。','The number of tuple targets does not match the function return values. Match the function signature; use _ for unused values.')
 
