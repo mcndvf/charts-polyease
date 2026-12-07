@@ -69,9 +69,12 @@ def grouped_events(events):
     for e in events:
         if e.get('order_id') is None:
             ungrouped.append({**e,'fills':1});continue
-        key=(e['address'],e['coin'],e['order_id'],e['side'],e['action'])
-        if key not in groups:groups[key]={**e,'fills':0,'notional':0,'first_time':e['time']}
+        increasing=e['action'] in ('open','add')
+        key=(e['address'],e['coin'],e['order_id'],e['side'],increasing)
+        if key not in groups:groups[key]={**e,'fills':0,'notional':0,'first_time':e['time'],'action_totals':{}}
         g=groups[key];g['fills']+=1;g['notional']+=e['notional'];g['time']=max(g['time'],e['time']);g['first_time']=min(g['first_time'],e['time'])
+        g['action_totals'][e['action']]=g['action_totals'].get(e['action'],0)+e['notional']
+        if e['action'] in ('open','close'):g['action']=e['action']
     return sorted([*groups.values(),*ungrouped],key=lambda x:(-x['time'],x['address'],x.get('order_id') or '',x['action']))
 def consensus(counts):
     a,b=counts.get('long',0),counts.get('short',0);total=a+b
@@ -200,8 +203,9 @@ def evaluate_detail(db,signal,now):
         mark=num(bar[0].get('o')) if len(bar)==1 else None
         if not mark or mark<=0:return None
         funding+=sign*rate*mark/a
-    cost=(20 if ':' in coin else 10.5)/10000*(1+b/a)
-    return dict(entry_ms=start,exit_ms=end,entry=a,exit=b,fee_slippage_pct=100*cost,funding_pct=100*funding,gross_pct=100*sign*(b/a-1),net_pct=100*(sign*(b/a-1)-cost-funding))
+    fee_bps,slip_bps=(9,10) if ':' in coin else (4.5,5)
+    fee=(fee_bps+1)/10000*(1+b/a);slippage=slip_bps/10000*(1+b/a);cost=fee+slippage
+    return dict(entry_ms=start,exit_ms=end,entry=a,exit=b,fee_pct=100*fee,slippage_pct=100*slippage,fee_slippage_pct=100*cost,funding_pct=100*funding,gross_pct=100*sign*(b/a-1),net_pct=100*(sign*(b/a-1)-cost-funding))
 def evaluate(db,signal,now):
     result=evaluate_detail(db,signal,now)
     return result['net_pct'] if result is not None else None
@@ -212,11 +216,12 @@ def sample_market(doc,slot):
     pool=preferred or pool
     return pool[slot%len(pool)] if pool else None
 def evidence(m,doc):
-    return dict(rule_version=RULE_VERSION,computed_ms=doc['generated_ms'],cutoff_ms=doc.get('flow_cutoff_ms'),flow_timely=doc.get('flow_timely'),counts=m.get('counts',{}),live_counts=m.get('live_counts',{}),qualified=m.get('qualified',{}),live_qualified=m.get('live_qualified',{}),notionals=m.get('notionals',{}),direction=m.get('direction'),live_direction=m.get('live_direction'),candidate=m.get('candidate'),price_condition=m.get('price_condition'),quote=m.get('quote'),trend_reference=m.get('trend_reference'),trend=m.get('trend'),flow=m.get('flow',[]),wallets=m.get('wallets',[]),events=m.get('events',[]))
+    return dict(rule_version=RULE_VERSION,computed_ms=doc['generated_ms'],cutoff_ms=doc.get('flow_cutoff_ms'),flow_timely=doc.get('flow_timely'),counts=m.get('counts',{}),live_counts=m.get('live_counts',{}),qualified=m.get('qualified',{}),live_qualified=m.get('live_qualified',{}),notionals=m.get('notionals',{}),direction=m.get('direction'),live_direction=m.get('live_direction'),candidate=m.get('candidate'),latest_support_ms=m.get('latest_support_ms'),price_condition=m.get('price_condition'),quote=m.get('quote'),trend_reference=m.get('trend_reference'),trend=m.get('trend'),flow=m.get('flow',[]),wallets=m.get('wallets',[]),events=m.get('events',[]))
 def add_trial(trials,coin,side,at,group,ev,matched_to=None):
-    if side not in ('long','short'):return
-    if any(x['group']==group and x['coin']==coin and abs(x['at']-at)<5*HOUR for x in trials):return
+    if side not in ('long','short'):return False
+    if any(x['group']==group and x['coin']==coin and abs(x['at']-at)<5*HOUR for x in trials):return False
     trials.append(dict(coin=coin,side=side,at=at,group=group,evidence=ev,matched_to=matched_to))
+    return True
 def forward(doc,db,state):
     now=doc['generated_ms']
     # Keep previous observations intact and separate from changed rule version.
@@ -245,25 +250,25 @@ def forward(doc,db,state):
             for group,side in [('trend',m.get('trend')),('all_consensus',a),('specialty',q)]:
                 add_trial(trials,coin,side,now,group,ev)
             if m.get('candidate') and m.get('price_condition'):
-                add_trial(trials,coin,q,now,'combined',ev)
-                controls.append(dict(coin=coin,side=q,due=now+DAY,matched_to=now))
+                if add_trial(trials,coin,q,now,'combined',ev):
+                    controls.append(dict(coin=coin,side=q,due=now+DAY,matched_to=now))
             sampled=slot
     # Record every combined candidate as well, not only the small baseline
     # cohort; mark cohort membership so unequal samples aren't ranked together.
     for m in doc['markets']:
         if not(m.get('candidate') and m.get('price_condition')):continue
-        if any(x['group']=='combined' and x['coin']==m['coin'] and x['at']>=now-5*HOUR for x in trials):continue
+        if any(x['group']=='combined' and x['coin']==m['coin'] and (x['at']>=now-5*HOUR or x['evidence'].get('latest_support_ms')==m['latest_support_ms']) for x in trials):continue
         ev=evidence(m,doc);ev['candidate_only']=True
         for group,side in [('trend',m.get('trend')),('all_consensus',consensus(m.get('live_counts',{}))),('specialty',m.get('live_direction'))]:
             add_trial(trials,m['coin'],side,now,group,ev)
-        add_trial(trials,m['coin'],m['direction'],now,'combined',ev)
-        controls.append(dict(coin=m['coin'],side=m['direction'],due=now+DAY,matched_to=now))
+        if add_trial(trials,m['coin'],m['direction'],now,'combined',ev):
+            controls.append(dict(coin=m['coin'],side=m['direction'],due=now+DAY,matched_to=now))
     for c in controls:
         if c.get('status') or now<c['due']:continue
         if now>c['due']+15*60000:c['status']='missed';continue
         m=marketmap.get(c['coin'])
         if not m:continue
-        add_trial(trials,c['coin'],c['side'],now,'matched',evidence(m,doc),c['matched_to']);c['status']='recorded'
+        c['status']='recorded' if add_trial(trials,c['coin'],c['side'],now,'matched',evidence(m,doc),c['matched_to']) else 'missed'
     # Evaluate identical coin/side/time only once and preserve full execution evidence.
     outcomes={}
     for s in [*signals,*trials]:
@@ -288,6 +293,15 @@ def forward(doc,db,state):
         results=[x['result'] for x in test_mature if 'result' in x]
         comparison[group]=dict(observed=len(ss),evaluated=sum('result' in x for x in ss),mature_missing=sum('result' not in x for x in mature),holdout_n=len(results),holdout=stats(results) if len(results)>=MIN_VALIDATION and len(results)==len(test_mature) else None)
     comparison['matched']['missed_controls']=sum(c.get('status')=='missed' for c in controls)
+    # Paired same-asset/side control differences, assigned before outcome.
+    pair_map={(x['coin'],x['side'],x.get('matched_to')):x for x in trials if x['group']=='matched'}
+    combined=[x for x in trials if x['group']=='combined' and now-x['at']<=90*DAY]
+    pairs=[]
+    for x in combined[MIN_VALIDATION:]:
+        y=pair_map.get((x['coin'],x['side'],x['at']))
+        if y and 'result' in x and 'result' in y:pairs.append(x['result']-y['result'])
+    comparison['matched']['paired_holdout']=stats(pairs) if len(pairs)>=MIN_VALIDATION else None
+    comparison['matched']['paired_n']=len(pairs)
     doc['comparison']=comparison
     doc['ranking_enabled']=False
     doc['markets'].sort(key=lambda m:(-int(m['candidate']),-sum(m['qualified'].values()),-sum(m['counts'].values()),m['coin']))

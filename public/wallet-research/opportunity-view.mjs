@@ -25,7 +25,8 @@ function bars(m,key='counts'){
 function validation(m){
  const v=m.direction&&m.validation?.[m.direction];return v?.validated?v:null
 }
-function status(m){return validation(m)&&m.candidate?t('样本外验证通过 · 当前条件满足','Out-of-sample validated · condition met'):m.candidate?t('研究条件满足 · 待验证','Research conditions met · validation pending'):sum(m,'qualified')?t('观察中 · 共识或时效不足','Observing · insufficient consensus or freshness'):t('观察中 · 专项样本不足','Observing · insufficient specialty evidence')}
+function currentCandidate(m){if(!m.candidate||!dataFresh(m))return false;const q=m.wallets.filter(w=>w.history.qualified&&!w.partial&&Date.now()-w.at<=30*60000),same=q.filter(w=>w.side===m.direction);return same.length>=2&&same.length*3>=q.length*2&&m.flow[2].intersection?.[m.direction]?.some(v=>same.some(w=>w.address===v.address))}
+function status(m){return validation(m)&&currentCandidate(m)?t('样本外验证通过 · 当前条件满足','Out-of-sample validated · condition met'):currentCandidate(m)?t('研究条件满足 · 待验证','Research conditions met · validation pending'):sum(m,'qualified')?t('观察中 · 共识或时效不足','Observing · insufficient consensus or freshness'):t('观察中 · 专项样本不足','Observing · insufficient specialty evidence')}
 function directionText(m){
  const q=sum(m,'qualified'),total=sum(m,'counts')
  if(!total)return t('暂无观察持仓','No observed positions')
@@ -127,17 +128,21 @@ export function createOpportunityView(root,{watch,following}){
   list.replaceChildren();overview.replaceChildren();compare.replaceChildren()
   if(!data||data.rule_version!=='wallet-evidence-v2'||Date.now()-data.generated_ms>15*60000||data.generated_ms>Date.now()+60000){info.textContent=failed||data?t('标的统计暂不可用，请查看钱包排行或稍后重试。','Market evidence unavailable; use wallet ranking or retry later.'):t('正在加载标的研究数据…','Loading market evidence…');renderDetail(null);more.hidden=true;return}
   info.textContent=t('仓位覆盖（2小时内） ','Position coverage (within 2h) ')+data.fresh+'/'+data.universe+' · '+t('仓位年龄 最新/中位/最旧 ','Position age newest/median/oldest ')+[data.position_newest_ms,data.position_median_ms,data.position_oldest_ms].map(age).join(' / ')+' · '+t('统计时间 ','Computed ')+stamp(data.generated_ms)
-  const eligible=data.markets.filter(m=>m.candidate),validated=eligible.filter(m=>validation(m))
+  const eligible=data.markets.filter(currentCandidate),validated=eligible.filter(m=>validation(m))
   overview.append(metric(t('满足研究条件（待验证）','Research conditions met (pending validation)'),String(eligible.length-validated.length)),metric(t('已验证机会','Validated opportunities'),String(validated.length)),metric(t('观察标的','Observation markets'),String(data.markets.length-eligible.length)),metric(t('30分钟内仓位覆盖','Position coverage within 30 min'),data.timely+'/'+data.universe),metric(t('统一成交截止时间','Common fill cutoff'),stamp(data.flow_cutoff_ms)),metric(t('成交数据年龄','Fill data age'),age(data.flow_cutoff_ms)))
   compare.append(el('summary',t('五组前瞻对照 · 尚未启用质量排名','Five prospective comparison groups · quality ranking disabled')))
   for(const [k,zh,en] of [['matched','同标的同方向匹配时点','Matched asset/side/time'],['trend','简单价格趋势','Simple price trend'],['all_consensus','全部钱包方向共识','All-wallet consensus'],['specialty','专项钱包共识','Specialty consensus'],['combined','专项＋行为＋价格','Specialty + action + price']]){
-   const v=data.comparison?.[k];compare.append(el('p',t(zh,en)+' · '+t('观察/已完成/成熟缺失 ','Observed/evaluated/mature missing ')+(v?.observed??0)+' / '+(v?.evaluated??0)+' / '+(v?.mature_missing??0)+(v?.holdout?' · '+t('样本外 n/均值 ','Holdout n/mean ')+v.holdout_n+'/'+pct(v.holdout.mean,2):''),'muted'))
+   const v=data.comparison?.[k];compare.append(el('p',t(zh,en)+' · '+t('观察/已完成/成熟缺失 ','Observed/evaluated/mature missing ')+(v?.observed??0)+' / '+(v?.evaluated??0)+' / '+(v?.mature_missing??0)+(v?.holdout?' · '+t('样本外 n/均值 ','Holdout n/mean ')+v.holdout_n+'/'+pct(v.holdout.mean,2):'')+(k==='matched'?' · '+t('匹配缺失 ','Missed matches ')+(v?.missed_controls??0):''),'muted'))
   }
   compare.append(el('p',t('固定时段前瞻采样；匹配对照采用次日同标的同方向时点。价格条件使用同一时点买一/卖一报价（有时间戳，非保证成交价），趋势使用已完成1分钟K线。未达到独立样本条件不发布质量排名。','Fixed prospective slots; matched control uses the next-day same asset/side time. Price condition uses timestamped best bid/ask (not a guaranteed fill); trend uses completed 1m bars. Quality ranking is withheld pending independent evidence.'),'muted'))
   const markets=data.markets.filter(m=>m.coin.toUpperCase().includes(query)&&(mode!=='following'||m.wallets.some(w=>following(w.address))))
   if(!markets.some(m=>m.coin===selected))selected=markets[0]?.coin??null
-  const visible=markets.slice(0,limit)
+  const ordered=[...markets.filter(currentCandidate),...markets.filter(m=>!currentCandidate(m))]
+  const visible=ordered.slice(0,limit)
+  let section=null
   for(const m of visible){
+   const next=currentCandidate(m)?'candidate':'observe'
+   if(next!==section){section=next;list.append(el('h4',next==='candidate'?t('满足研究条件（待验证）','Research conditions met (pending validation)'):t('观察标的','Observation markets'),'wr-op-section-label'))}
    const b=el('button',undefined,'wr-op-row');b.type='button';b.setAttribute('aria-pressed',String(m.coin===selected));b.dataset.market=m.coin
    const head=el('div',undefined,'wr-op-between');head.append(el('strong',m.coin),el('small',directionText(m),'muted'))
    b.append(head,bars(m),el('small',status(m),'muted'),evidenceBlock(m,true),el('small',t('专项合格 ','Qualified ')+sum(m,'qualified')+' · '+t('持仓地址 ','Position addresses ')+sum(m,'counts'),'muted'),el('small',t('近4小时新开仓地址 多/空 ','4h opening addresses L/S ')+m.flow[2].open_wallets.long+'/'+m.flow[2].open_wallets.short+' · '+t('覆盖 ','Coverage ')+m.flow[2].coverage+'/'+data.universe,'muted'))
