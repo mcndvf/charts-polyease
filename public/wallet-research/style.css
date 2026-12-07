@@ -480,3 +480,45 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 @media(min-width:1000px){.wallet-research .wr-overview-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.wallet-research .wr-current-overview{padding:5px 0 2px;gap:4px}}
 @media(max-width:760px){.wallet-research .wr-current-actions .wr-action,.wallet-research .wr-current-actions .wr-watch{min-height:44px;flex:1 1 120px;box-sizing:border-box}.wallet-research .wr-overview-cell strong{font-size:14px}}
 @media(max-width:360px){.wallet-research .wr-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Market-first wallet research: same existing palette and controls. */
+.wallet-research .wr-op-panel{min-width:0;margin:0 0 16px}
+.wallet-research .wr-op-panel h2{font-size:19px;margin:6px 0}
+.wallet-research .wr-op-panel h3{font-size:18px;margin:0}
+.wallet-research .wr-op-panel h4{font-size:14px;margin:14px 0 6px}
+.wallet-research .wr-op-info{font-size:12px;margin:6px 0 10px}
+.wallet-research .wr-op-controls{margin:0 0 10px}
+.wallet-research .wr-op-controls input{width:min(100%,380px);box-sizing:border-box;min-height:38px}
+.wallet-research .wr-op-layout{display:grid;grid-template-columns:minmax(220px,0.8fr) minmax(0,1.7fr);gap:12px;align-items:start}
+.wallet-research .wr-op-list{display:grid;gap:7px;min-width:0}
+.wallet-research .wr-op-row{display:grid;gap:6px;text-align:start;width:100%;min-width:0;background:var(--panel);padding:10px;border:1px solid var(--line);border-radius:8px;white-space:normal}
+.wallet-research .wr-op-row[aria-pressed=true]{border-color:var(--blue);background:var(--ux-active,var(--panel))}
+.wallet-research .wr-op-between{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.wallet-research .wr-op-track{height:5px;border-radius:4px;background:var(--line);overflow:hidden;display:flex;margin-top:4px}
+.wallet-research .wr-op-track span:first-child{background:var(--market-up)}
+.wallet-research .wr-op-track span:nth-child(2){background:var(--market-down)}
+.wallet-research .wr-op-consensus{margin:5px 0;font-size:12px}
+.wallet-research .wr-op-detail{min-width:0;padding:14px;overflow-wrap:anywhere;scroll-margin-top:75px}
+.wallet-research .wr-op-detail p{font-size:12px;line-height:1.55;margin:8px 0}
+.wallet-research .wr-op-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.wallet-research .wr-op-metric{min-width:0;display:grid;gap:3px}
+.wallet-research .wr-op-metric small{font-size:11px}
+.wallet-research .wr-op-metric strong{font-size:13px;font-variant-numeric:tabular-nums}
+.wallet-research .wr-op-wallet,.wallet-research .wr-op-flow,.wallet-research .wr-op-validation{padding:10px;border:1px solid var(--line);border-radius:7px;margin:8px 0;min-width:0}
+.wallet-research .wr-op-flow .wr-op-between{margin:6px 0}
+.wallet-research .wr-op-validation{display:grid;gap:5px;font-size:12px}
+.wallet-research .wr-op-method{font-size:12px;margin:10px 0}
+.wallet-research .wr-op-event{border-bottom:1px solid var(--line);padding:5px 0}
+.wallet-research .wr-op-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.wallet-research .wr-op-panel>button{margin-top:10px;min-height:40px}
+@media(max-width:760px){
+ .wallet-research .wr-op-layout{display:flex;flex-direction:column;gap:10px}
+ .wallet-research .wr-op-list,.wallet-research .wr-op-detail{width:100%;box-sizing:border-box}
+ .wallet-research .wr-op-list{grid-template-columns:minmax(0,1fr)}
+ .wallet-research .wr-op-row{min-height:86px}
+ .wallet-research .wr-op-detail{padding:10px}
+ .wallet-research .wr-op-actions>*{min-height:44px}
+}
+
+.wallet-research .wr-op-left{min-width:0;width:100%}
+.wallet-research .wr-op-left>button{margin-top:8px;min-height:40px;width:100%}

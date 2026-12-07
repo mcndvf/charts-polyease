@@ -1,3 +1,4 @@
+import {createOpportunityView} from './opportunity-view.mjs?v=1'
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
 import {mountIANavigation} from '../ia-navigation.mjs?v=ux-closeout-20261206'
@@ -63,8 +64,8 @@ if(['day','week','month','allTime'].includes(remembered.period))selectedPeriod=r
 if(['pnl','roi','equity','volume','drawdown','delay30','delay5','rep30','rep5'].includes(remembered.metric))selectedMetric=remembered.metric
 if(['asc','desc'].includes(remembered.direction))selectedDirection=remembered.direction
 for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===selectedPeriod))
-let discoveryMode=remembered.discoveryMode==='current'?'current':'history',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
-let currentObservation={};let currentLimit=12;let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
+let discoveryMode=['current','history','following','opportunities'].includes(remembered.discoveryMode)?remembered.discoveryMode:'opportunities',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
+let opportunityPanel=null,opportunityView=null;let currentObservation={};let currentLimit=12;let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
 let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 let selectedCopyModel=isCopyMetric(selectedMetric)?copyModel(selectedMetric):remembered.copyModel==='window'?'window':'replication'
 if(!remembered.copyModel)criteria.copy='' // Do not reuse the old mixed-source filter.
@@ -131,10 +132,12 @@ if(rows){
   toolbar.append(note,status);select.setAttribute('aria-describedby',note.id)
  }
  const modes=node('div',undefined,'wr-discovery-modes')
- for(const [value,label] of [['history',say('收益排行','Performance ranking')],['current',say('当前持仓','Current positions')]]){
+ for(const [value,label] of [['opportunities',say('交易机会','Trading opportunities')],['current',say('当前持仓','Current positions')],['history',say('收益排行','Performance ranking')],['following',say('我的关注','My follows')]]){
   const b=node('button',label);b.type='button';b.dataset.mode=value;b.onclick=()=>{discoveryMode=value;persistRanking();renderDiscovery()};modes.append(b);modeButtons.push(b)
  }
  top?.before(modes,bar)
+ opportunityPanel=node('section',undefined,'wr-op-panel');opportunityPanel.hidden=true;top?.before(opportunityPanel)
+ opportunityView=createOpportunityView(opportunityPanel,{watch:renderWatchButton,following:a=>!!followState?.wallets?.some(w=>w.address===a&&(w.site_since!=null||w.open_since!=null||w.weekly))})
  currentPanel=node('section',undefined,'wr-current-panel')
  const intro=node('div',undefined,'wr-panel wr-quality-filters')
  intro.append(node('strong',say('按当前持仓查找','Browse current positions')),node('small',say('列表为带时间戳的仓位快照，按已知场所数据筛选；进入图表实时核对仓位、价格和挂单。价格优势不代表盈利概率。缺少历史收益不会限制查看或跟单。','Timestamped position snapshots cover known venues. Open charts to verify live positions, prices and orders. Better entry price does not imply profit. Missing historical returns never restrict access.'),'muted'))
@@ -202,7 +205,7 @@ function applyDelay(data){
 
 void load('snapshot',applyBoard)
 void load('profiles',applyProfiles).finally(()=>{profilesLoading=false;if(rows)renderCurrent()})
-if(rows){void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');currentObservation=d.wallets??{};refreshCurrentOverviews()});queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
+if(rows){const loadOpportunities=()=>load('opportunities',d=>opportunityView.apply(d)).then(ok=>{if(!ok)opportunityView.fail()});void loadOpportunities();setInterval(()=>{if(!document.hidden&&['opportunities','following'].includes(discoveryMode))void loadOpportunities()},60000);void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');currentObservation=d.wallets??{};refreshCurrentOverviews()});queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
 if(detail)void load('delay',applyDelay)
 if(rows||detail)void loadFollows()
 noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh')})
@@ -252,13 +255,14 @@ function updateFields(root,r){
 }
 function renderDiscovery(){
  if(!rows||!currentPanel)return
- const live=discoveryMode==='current';currentPanel.hidden=!live
- if(historyBar)historyBar.hidden=live
- if(historyTable)historyTable.hidden=live
- if($('wr-top'))$('wr-top').hidden=live;if($('wr-ux-swipe-hint'))$('wr-ux-swipe-hint').hidden=live
+ const live=discoveryMode==='current',history=discoveryMode==='history',opportunity=!live&&!history;currentPanel.hidden=!live
+ if(opportunityPanel)opportunityPanel.hidden=!opportunity
+ if(historyBar)historyBar.hidden=!history
+ if(historyTable)historyTable.hidden=!history
+ if($('wr-top'))$('wr-top').hidden=!history;if($('wr-ux-swipe-hint'))$('wr-ux-swipe-hint').hidden=!history
  for(const b of modeButtons)b.setAttribute('aria-pressed',String(b.dataset.mode===discoveryMode))
  if(currentSearch&&search)currentSearch.value=search.value
- if(live)renderCurrent();else renderRanking()
+ if(live)renderCurrent();else if(history)renderRanking();else opportunityView?.setMode(discoveryMode)
 }
 // Wallet context is descriptive only; never feeds opportunity eligibility or order logic.
 function currentOverview(root,address,r,evidence){
@@ -350,7 +354,7 @@ async function followAPI(path,body){const r=await fetch('/account/api/'+path,{me
 async function loadFollows(){try{followSession=await readPageSession();followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}
  // Back from sign-in with a pending follow: complete it here instead of on the homepage.
  if(followSession?.binding){try{if(await resumePendingFollow((path,_method,body)=>followAPI(path,body)))followState=await followAPI('wallet-follows')}catch{}}
- renderWatchButtons();void noticeLink?.update()}
+ renderWatchButtons();opportunityView?.refresh();void noticeLink?.update()}
 function renderWatchButtons(){
  if(!rows)return
  for(const row of rows.children){for(const cell of row.querySelectorAll('.wr-action-cell,.wr-mobile-actions'))renderWatchButton(cell,row.dataset.wallet)}
@@ -367,7 +371,7 @@ function renderWatchButton(cell,a){
    b.disabled=true
    try{const linked=!!followState?.telegram?.linked;followState=await followAPI('wallet-follows',{address:a,follow:true,weekly:!!current?.weekly,site:!on,...(linked?{openings:!on}:{})})}
    catch{b.textContent=say('操作失败，请重试','Failed, retry')}
-   finally{b.disabled=false;renderWatchButtons()}
+   finally{b.disabled=false;renderWatchButtons();opportunityView?.refresh()}
   }
 }
 // Keep the active sorting column visible even with optional metrics collapsed.

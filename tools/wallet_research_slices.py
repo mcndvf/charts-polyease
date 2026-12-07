@@ -2,6 +2,7 @@
 """Publish immutable, address-scoped public wallet data without upstream calls."""
 import argparse, hashlib, json, pathlib, re, tempfile, os, time
 from collections import Counter
+from wallet_opportunities import opportunities, forward, cache_open
 
 NAMES=('snapshot','profiles','delay','study','replication','delay-windows','observation')
 ADDRESS=re.compile(r'0x[0-9a-f]{40}')
@@ -55,11 +56,32 @@ def publish(live,static,out):
         return digest
     manifest={'schema':'charts.wallet-slices.v1','summary':{},'wallets':{}}
     for n,doc in documents.items():manifest['summary'][n]=blob(summary(n,doc))
+    # All market analytics are built once per publication, with no upstream calls.
+    # A five-minute publication cadence bounds CPU and immutable blob growth.
+    market_path=out/'opportunities-current.json'
+    state=None;state_path=live/'.raw'/'opportunity-observations.json';new_market=False
+    if market_path.exists() and time.time()-market_path.stat().st_mtime<300:
+        market_doc=json.loads(market_path.read_text())
+    else:
+        db=cache_open(live/'.raw'/'research.sqlite3')
+        new_market=True
+        try:
+            market_doc=opportunities(documents,db)
+            if db is not None:
+                state=json.loads(state_path.read_text()) if state_path.exists() else {}
+                state=forward(market_doc,db,state)
+
+        finally:
+            if db is not None:db.close()
+    manifest['summary']['opportunities']=blob(market_doc)
     for a in addresses:
         manifest['wallets'][a]={n:blob(split(n,doc,a)) for n,doc in documents.items()}
     # Readers get a complete generation; blobs are immutable and shared
     # by digest across successive manifests and page navigations.
     atomic(out/'manifest.json',encode(manifest))
+    if new_market:
+        if state is not None:atomic(state_path,encode(state))
+        atomic(market_path,encode(market_doc))
     retained=set(manifest['summary'].values())|{d for row in manifest['wallets'].values() for d in row.values()}
     cutoff=time.time()-172800
     for path in (out/'blobs').glob('*.json'):

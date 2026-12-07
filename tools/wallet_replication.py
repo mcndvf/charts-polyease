@@ -118,5 +118,13 @@ def main():
         if not retry:pending.discard(address)
         publish()
     publish()
+    # Existing low-priority shared-budget job, at most four additional gap
+    # requests per run, only for actual mature prospective opportunity signals.
+    try:
+        from wallet_opportunities import warm_forward_cache
+        calls=warm_forward_cache(out_path.parent/'.raw'/'opportunity-observations.json')
+        if calls:print('opportunity evaluation cache requests:',calls,flush=True)
+    except Exception as e:
+        print('opportunity evaluation cache pending',type(e).__name__,flush=True)
     print(('complete: ' if not pending else 'pending retries: ')+f'{len(study["wallets"])-len(pending)}/{len(study["wallets"])} wallets ->',out_path)
 if __name__=='__main__':main()
