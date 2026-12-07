@@ -33,9 +33,9 @@
   <script type="module" async src="/first-chart.bundle.js?v=9e4136cd700509144234"></script>
   <script src="/install-meta.js?v=2"></script>
   <meta name="hl-builder" content="0xBcA1eE5729Fd06121f7f12905957587920Bca301:10">
-  <link rel="stylesheet" href="/style.css?v=5b3c2cfb0fa98aa3b2f2">
+  <link rel="stylesheet" href="/style.css?v=28ba04b949d77a53ea3c">
   <script defer src="/vendor/klinecharts.min.js?v=canvas-resize-1"></script>
-  <script type="module" src="/workspace.bundle.js?v=9c94e6a1f560720fb6e5"></script>
+  <script type="module" src="/workspace.bundle.js?v=2e5ca988ccdc75953465"></script>
 <link rel="stylesheet" href="/wallet-research/entry.css?v=3"><link rel="stylesheet" href="/seo/help-entry.css?v=1"><script src="/seo/help-links.js?v=2" defer></script><meta name="msvalidate.01" content="58DC431C99CD9D73ABBAD0F6D0591951">
 <link rel="stylesheet" href="/modal-ui.css?v=f49d9b22d71e66910591"><link rel="stylesheet" href="/site-shell.css?v=site-width-20261205"><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hans","mainEntity":[{"@type":"Question","name":"PolyEase Charts 免费吗？需要注册吗？","acceptedAnswer":{"@type":"Answer","text":"看图表、加指标、研究钱包都免费，不需要注册或连接钱包。只有在图表中下单时才需要用你自己的钱包签名，订单直接发往 Hyperliquid，并附带一笔小额 Builder Fee。"}},{"@type":"Question","name":"它和 TradingView 有什么不同？","acceptedAnswer":{"@type":"Answer","text":"PolyEase Charts 兼容 Pine 指标，可以一键导入 TradingView 的布局和自选列表；同时直接连接 Hyperliquid 的行情、HIP-3 市场和公开钱包数据，可以在 K 线上看到任意钱包的开平仓点。"}},{"@type":"Question","name":"可以查看别人的 Hyperliquid 钱包吗？","acceptedAnswer":{"@type":"Answer","text":"可以。粘贴任意 0x 地址即可只读查看它当前的持仓和近期成交，钱包排行页还整理了公开钱包的收益曲线、完整平仓周期和延迟跟单模拟。"}},{"@type":"Question","name":"数据从哪里来？","acceptedAnswer":{"@type":"Answer","text":"行情和钱包数据由你的浏览器直接从 Hyperliquid 等交易所的公开接口读取，不经过我们的服务器转发；图表设置默认保存在本机浏览器。"}}]}</script><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=21111261ca2af0784d08"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"><link rel="modulepreload" href="/chunks/workspace-36GIVTAD.js"><link rel="modulepreload" href="/chunks/workspace-5K6WQU54.js"><link rel="modulepreload" href="/chunks/workspace-W3BS6ZTK.js"><link rel="modulepreload" href="/chunks/workspace-57TPLJNL.js"></head>
 <body>
@@ -95,12 +95,11 @@
       <aside class="watch" id="watch-sidebar">
         <div id="mobile-sidebar-head" class="mobile-only"><div role="group"><button type="button" id="mobile-sidebar-research" aria-pressed="false">标的详情</button><button type="button" id="mobile-sidebar-watch" aria-pressed="false">自选</button></div><button type="button" id="mobile-sidebar-close" aria-label="关闭">×</button></div>
         <section id="wallet-watch-summary" hidden aria-label="账户资产">
-          <div class="wallet-watch-head"><button type="button" id="wallet-watch-assets">账户资产</button><button type="button" id="wallet-watch-privacy" aria-pressed="false" aria-label="隐藏金额"></button></div>
+          <div class="wallet-watch-head"><button type="button" id="wallet-watch-assets">账户资产<span class="wallet-watch-chevron" aria-hidden="true"></span></button><button type="button" id="wallet-watch-privacy" aria-pressed="false" aria-label="隐藏金额"></button></div>
+          <button type="button" id="wallet-watch-equity-entry" class="wallet-watch-equity-row"><small>钱包总权益</small><strong id="wallet-watch-equity">—</strong></button>
+          <button type="button" id="wallet-watch-day"><span>24h · <span>净盈亏</span></span><strong id="wallet-watch-day-pnl">—</strong><span class="wallet-watch-chevron" aria-hidden="true"></span></button>
           <div class="wallet-watch-grid"><div><small id="wallet-watch-total-label">USDC 总余额</small><strong id="wallet-watch-total">—</strong></div><div><small>USDC 可用余额</small><strong id="wallet-watch-available">—</strong></div><div><small>未实现盈亏</small><strong id="wallet-watch-pnl">—</strong></div><div><small>持仓数</small><strong id="wallet-watch-count">—</strong></div></div>
-          <small id="wallet-watch-balance-time"></small>
-          <div class="wallet-watch-equity-row"><small><span>钱包总权益</span> · <span>权益快照</span></small><strong id="wallet-watch-equity">—</strong></div>
-          <button type="button" id="wallet-watch-day"><span>24h · <span>净盈亏</span></span><strong id="wallet-watch-day-pnl">—</strong></button>
-          <small id="wallet-watch-time"></small>
+          <div class="wallet-watch-times"><small id="wallet-watch-balance-time"></small><small id="wallet-watch-time"></small></div>
         </section>
         <section id="position-watch" aria-labelledby="position-watch-title" hidden>
           <div class="watchHead position-watch-head"><button type="button" id="position-watch-toggle" aria-expanded="true" aria-controls="position-watch-body"><b id="position-watch-title">当前持仓</b><span class="watch-fold-icon" aria-hidden="true"></span></button><span id="position-watch-count"></span><button type="button" id="position-watch-manage" aria-label="管理持仓">管理</button></div>

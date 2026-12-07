@@ -171,11 +171,11 @@ export function mountAccountHub(deps){
   if(assetsScope&&!source.accounts.some(a=>a.address===assetsScope))assetsScope=''
   portfolioPanel??=createPortfolioPanel({t,onShare:snapshot=>{if(assetsOwner===normalizeAddress(deps.portfolioOwner?.()))deps.sharePortfolio?.(snapshot)}})
   if(portfolioPeriod){portfolioPanel.setPeriod(portfolioPeriod);portfolioPeriod=null}
-  const panel=portfolioPanel.render({owner,...source,scope:assetsScope,onScope:value=>{assetsScope=value;render()}})
   if(!previewState()&&owner===accountFeed.master&&binding)assetsFunds??=ownFunds()
   else assetsFunds=null
+  const panel=portfolioPanel.render({owner,...source,scope:assetsScope,funds:assetsFunds,onScope:value=>{assetsScope=value;render()}})
   const details=(!previewState()&&owner===accountFeed.master)?overview(true):[]
-  return [panel,...(assetsFunds?[assetsFunds]:[]),...details]
+  return [panel,...details]
  }
  let portfolioPeriod=null
  function overview(assetsOnly=false){
@@ -196,7 +196,7 @@ export function mountAccountHub(deps){
   const metric=(label,value,klass='',isSigned=false)=>h('span',{class:'hub-main-metric '+klass},h('small',{},label),h('strong',{class:isSigned?cls(value):'',title:accountDisplayMoney(value,{signed:isSigned,full:true})},accountDisplayMoney(value,{signed:isSigned})))
   out.push(h('div',{class:'hub-summary hub-main-summary'},metric(cashLabel,balances.total,'hub-cash-balance'),metric(availableLabel,balances.available,'hub-available-balance'),metric(t('未实现盈亏'),pnl,'hub-unrealized',true)))
   const funds=assetsOnly?null:ownFunds();if(funds)out.push(funds)
-  if(equity||!previewState()&&!mobile())out.push(h('p',{class:'hub-note hub-equity-snapshot'},t('钱包总权益')+' · '+t('权益快照')+' ',h('strong',{title:accountDisplayMoney(equity?.value,{full:true})},accountDisplayMoney(equity?.value)),h('span',{class:'hub-equity-time'},equity?' · '+new Date(equity.at).toLocaleString():' · '+t('权益同步中'))))
+  if(!assetsOnly&&(equity||!previewState()&&!mobile()))out.push(h('p',{class:'hub-note hub-equity-snapshot'},t('钱包总权益')+' · '+t('权益快照')+' ',h('strong',{title:accountDisplayMoney(equity?.value,{full:true})},accountDisplayMoney(equity?.value)),h('span',{class:'hub-equity-time'},equity?' · '+new Date(equity.at).toLocaleString():' · '+t('权益同步中'))))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{class:'hub-hold-balance',title:accountDisplayMoney(balances.hold,{full:true})},holdLabel+' '+balanceNumber(balances.hold)),separate.length?h('span',{},t(allSeparate?'主市场永续权益':'独立账户主市场永续权益')+' '+n(isolatedEquity)):null,h('span',{},t('持仓名义')+' '+n(sum.notional)),h('span',{},t('持仓数')+' '+positionWatchStatus(status,sum.positions).count)))
   out.push(h('div',{class:'hub-overview-summary'},h('span',{},t('总持仓保证金')+' '+amount(pm.margin)),h('span',{class:cls(pm.funding)},t('当前持仓累计资金费')+' '+fundingAmount(pm.funding)),h('span',{},t('多头名义')+' '+amount(pm.long)),h('span',{},t('空头名义')+' '+amount(pm.short)),h('span',{class:cls(pm.net)},t('净方向敞口')+' '+fundingAmount(pm.net))))
   out.push(h('p',{class:'hub-note hub-balance-time'},(status.accountDiscoveryPending||status.accountCatalogError?t('正在汇总全部账户余额'):balanceTime(balances.at))+balanceStale(balances.at)))

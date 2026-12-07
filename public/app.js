@@ -5553,7 +5553,7 @@ document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recor
 const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
 setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'));const hubDialog=$('account-hub');if(hubDialog)new MutationObserver(()=>{$('account-hub-open')?.setAttribute('aria-pressed',String(hubDialog.open));$('mobile-hub')?.setAttribute('aria-pressed',String(hubDialog.open))}).observe(hubDialog,{attributes:true,attributeFilter:['open']})
 $('account-hub-open')?.addEventListener('click',()=>accountHub.isOpen()?accountHub.close():hubEntry())
-$('wallet-watch-assets').onclick=()=>accountHub.open('assets')
+$('wallet-watch-assets').onclick=$('wallet-watch-equity-entry').onclick=()=>accountHub.open('assets')
 $('wallet-watch-day').onclick=()=>accountHub.open('assets',{period:'24h'})
 new ResizeObserver(()=>{$('watch-sidebar').style.setProperty('--wallet-watch-sticky',($('wallet-watch-summary').hidden?0:$('wallet-watch-summary').offsetHeight)+'px')}).observe($('wallet-watch-summary'))
 $('wallet-watch-privacy').onclick=()=>{walletAmountsHidden=!walletAmountsHidden;try{localStorage.setItem('charts.wallet.summary.hidden',walletAmountsHidden?'1':'0')}catch{};renderPositionWatch();charts.forEach((_,i)=>updateMobilePreview(i))}

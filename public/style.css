@@ -2098,13 +2098,20 @@ body.mobile-workspace #watchlist .watchRow{grid-template-columns:minmax(0,1fr) m
 #watch-sidebar .wallet-watch-grid>div small{min-width:0;overflow-wrap:anywhere}
 #watch-sidebar .wallet-watch-grid>div strong{min-width:0;text-align:end;white-space:normal;overflow-wrap:anywhere}
 #wallet-watch-total{font-size:16px}
-#wallet-watch-day{display:flex;width:100%;align-items:baseline;justify-content:space-between;gap:8px;background:transparent;border:0;padding:3px 0;color:var(--muted);font-size:11px}
+#wallet-watch-day{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;background:transparent;border:0;padding:2px 0;color:var(--muted);font-size:11px;text-align:start}
+#wallet-watch-day strong{color:var(--text);font-size:13px}
+.wallet-watch-chevron{width:7px;height:7px;border-block-start:1.5px solid currentColor;border-inline-end:1.5px solid currentColor;transform:rotate(45deg);margin-inline:3px;flex:none}
+#wallet-watch-summary :is(#wallet-watch-assets,#wallet-watch-equity-entry,#wallet-watch-day):hover{color:var(--ux-accent)}
 #wallet-watch-day strong{font-variant-numeric:tabular-nums}
 #wallet-watch-day[data-direction=profit] strong{color:var(--market-up)}
 #wallet-watch-day[data-direction=loss] strong{color:var(--market-down)}
-.wallet-watch-equity-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.wallet-watch-equity-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;background:transparent;border:0;padding:2px 0;text-align:start}
 .wallet-watch-equity-row small,#wallet-watch-time,#wallet-watch-balance-time{color:var(--muted);font-size:10px;line-height:1.3}
-#wallet-watch-equity{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#wallet-watch-equity{font-size:clamp(18px,5.8cqi,25px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+#wallet-watch-summary .wallet-watch-grid{margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}
+#wallet-watch-summary #wallet-watch-total{font-size:13px}
+.wallet-watch-times{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:2px}
+.wallet-watch-times small{margin:2px 0 0!important}
 #wallet-watch-balance-time{display:block;margin-top:3px}
 @container (max-width:339px){
  #watch-sidebar .wallet-watch-grid>div{display:flex;flex-wrap:wrap;gap:2px 5px}
@@ -2880,11 +2887,10 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-ro
 .portfolio-head h3{font-size:1.05rem;margin:0;margin-inline-end:auto}
 .portfolio-head .hub-account-select{width:auto;max-width:min(100%,24em)}
 .portfolio-head button,.portfolio-head select,.portfolio-choices button{font:inherit;font-size:.8rem;line-height:1.25;max-width:100%;white-space:normal}
-.portfolio-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.portfolio-metrics>div{padding:8px 12px;min-width:0;border-inline-start:1px solid var(--line)}
-.portfolio-metrics>div:first-child{border:0}
+.portfolio-metrics{display:contents}
+.portfolio-metrics>div{padding:0;min-width:0}
 .portfolio-metrics dt,.portfolio-x-axis,.portfolio-y-axis,.portfolio-empty{color:var(--muted);font-size:.75rem}
-.portfolio-metrics dd{margin:3px 0 0;font-size:clamp(.95rem,2.1cqi,1.3rem);font-weight:650;overflow-wrap:anywhere}
+.portfolio-metrics dd{margin:2px 0 0;font-size:clamp(1rem,2cqi,1.35rem);font-weight:650;line-height:1.2;overflow-wrap:anywhere}
 .portfolio-panel .pos{color:var(--market-up)}
 .portfolio-panel .neg{color:var(--market-down)}
 .portfolio-chart-head{justify-content:space-between}
@@ -2906,46 +2912,61 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-ro
 .portfolio-x-axis{grid-column:1;flex-wrap:wrap}
 .portfolio-readout{grid-column:1/-1;color:var(--text);font-size:.8rem;min-height:1.4em}
 .portfolio-coverage,.portfolio-method{margin:0;overflow-wrap:anywhere}
-@container portfolio (max-width:590px){
- .portfolio-head h3{flex:1 0 100%}
- .portfolio-head .hub-account-select{flex:1;width:0}
- .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
- .portfolio-metrics>div{padding:7px 9px}
- .portfolio-metrics>div:nth-child(odd){border-inline-start:0}
- .portfolio-metrics>div:nth-child(n+3){border-top:1px solid var(--line)}
- .portfolio-chart-head{align-items:stretch}
- .portfolio-choices{width:100%}
- .portfolio-choices button{flex:1 1 auto}
- .portfolio-periods{order:-1}
-}
-@media(pointer:coarse){
- .portfolio-choices button,.portfolio-head button,.portfolio-head select{min-height:44px}
-}
-
-.portfolio-primary,.portfolio-summary,.portfolio-main,.portfolio-daily,.portfolio-bridge{min-width:0;display:grid;gap:8px;align-content:start}
-.portfolio-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* One visual account surface; responsive to the dock's available width. */
+.portfolio-content{width:100%;max-width:1440px;min-width:0;justify-self:center;display:grid;gap:10px}
+.portfolio-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 10px}
+.portfolio-head h3{margin:0;min-width:0}
+.portfolio-head .hub-account-select{grid-column:2;grid-row:1}
+.portfolio-head>button{grid-column:3;grid-row:1;justify-self:end}
+.portfolio-primary{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"equity pnl roi" "funds range range" "chart chart chart";gap:8px 14px;align-items:start;border:1px solid var(--line);border-radius:8px;padding:12px}
+.portfolio-equity{grid-area:equity}.portfolio-pnl{grid-area:pnl}.portfolio-roi{grid-area:roi}
+.portfolio-equity dd,.portfolio-pnl dd{font-size:clamp(1.25rem,2.5cqi,1.75rem);font-weight:700}
+.portfolio-funds{grid-area:funds;min-width:0}
+.portfolio-funds .wallet-funds-actions{margin:0}
+.portfolio-funds .wallet-funds-actions button{min-height:32px;padding:4px 6px}
+.portfolio-periods{grid-area:range;justify-self:end;align-self:center}
+.portfolio-main{grid-area:chart;min-width:0;display:grid;gap:4px;align-content:start}
+.portfolio-main .portfolio-plot{height:clamp(100px,10cqi,145px)}
+.portfolio-daily,.portfolio-bridge{min-width:0;display:grid;gap:8px;align-content:start}
 .portfolio-daily h4,.portfolio-bridge h4{margin:0;font-size:.9rem}
 .portfolio-bridge-list{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .portfolio-bridge-list>div{min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:4px}
 .portfolio-bridge-list dt{font-size:.75rem;color:var(--muted)}
 .portfolio-bridge-list dd{margin:3px 0 0;font-size:.9rem;overflow-wrap:anywhere}
-@container portfolio (max-width:479px){
- .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
- .portfolio-metrics>div:first-child{grid-column:1/-1}
- .portfolio-metrics>div:nth-child(2){border-inline-start:0;border-top:1px solid var(--line)}
- .portfolio-metrics>div:nth-child(3){border-inline-start:1px solid var(--line)}
+@container portfolio (max-width:767px){
+ .portfolio-head{grid-template-columns:minmax(0,1fr) auto}
+ .portfolio-head h3{grid-column:1;grid-row:1}
+ .portfolio-head>button{grid-column:2;grid-row:1}
+ .portfolio-head .hub-account-select{grid-column:1/-1;grid-row:2;width:100%;max-width:100%}
+ .portfolio-primary{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"equity equity" "funds funds" "range range" "pnl roi" "chart chart";padding:10px;gap:8px}
+ .portfolio-periods{width:100%;justify-self:stretch}
+ .portfolio-choices button{flex:1 1 auto}
+ .portfolio-chart-head .portfolio-choices{width:100%}
+ .portfolio-main .portfolio-plot{height:clamp(130px,43cqi,210px)}
  .portfolio-bridge-list{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@container portfolio (min-width:768px){
- .portfolio-primary{grid-template-columns:minmax(210px,1fr) minmax(0,2fr)}
- .portfolio-metrics{grid-template-columns:1fr}
- .portfolio-metrics>div{border:0;border-top:1px solid var(--line)}
- .portfolio-summary{align-self:stretch}
+@container portfolio (max-width:479px){
+ .portfolio-primary{grid-template-areas:"equity equity" "funds funds" "range range" "pnl pnl" "roi roi" "chart chart"}
+ .portfolio-roi{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+ .portfolio-roi dd{margin:0}
+}
+@container portfolio (min-width:768px) and (max-width:1199px){
+ .portfolio-primary{grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-areas:"equity range" "funds chart" "pnl chart" "roi chart";column-gap:16px}
+ .portfolio-main .portfolio-plot{height:clamp(140px,17cqi,210px)}
+}
+@container portfolio (min-width:1600px){
+ .portfolio-primary{grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-areas:"equity range" "pnl chart" "roi chart" "funds chart";column-gap:20px}
+ .portfolio-main .portfolio-plot{height:155px}
+}
+@media(pointer:coarse){
+ .portfolio-choices button,.portfolio-head button,.portfolio-head select,.portfolio-funds .wallet-funds-actions button{min-height:44px}
 }
 @media(max-height:500px) and (orientation:landscape){
- .portfolio-primary{grid-template-columns:minmax(150px,1fr) minmax(0,2fr)}
- .portfolio-metrics{grid-template-columns:1fr}
- .portfolio-metrics>div:first-child{grid-column:auto}
- .portfolio-metrics>div{border:0;border-top:1px solid var(--line);padding:4px 8px}
- .portfolio-plot{height:100px}
+ .portfolio-primary{grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-areas:"equity range" "pnl chart" "roi chart" "funds chart";gap:5px 12px;padding:8px}
+ .portfolio-main .portfolio-plot{height:100px}
+ .portfolio-equity dd,.portfolio-pnl dd{font-size:1.2rem}
+ .portfolio-head{grid-template-columns:minmax(0,1fr) auto auto}
+ .portfolio-head h3{grid-column:1;grid-row:1}
+ .portfolio-head .hub-account-select{grid-column:2;grid-row:1;width:auto;max-width:100%}
+ .portfolio-head>button{grid-column:3;grid-row:1}
 }

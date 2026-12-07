@@ -176,8 +176,8 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
       series:times.map(time => ({time, pnl:pnlByTime.get(time) ?? null, roi:roiByTime.get(time) ?? null})),
     })
   })
-  head.append(title, picker, share)
-  const periodLabels = Object.fromEntries(periods.map(id => [id, id === 'all' ? t('全部') : id]))
+  head.append(title, share, picker)
+  const periodLabels = Object.fromEntries(periods.map(id => [id, id === 'all' ? t('全部') : locale.startsWith('zh')&&id.endsWith('d')?id.slice(0,-1)+'天':id]))
   const range = selector(periodLabels, t('周期'), setPeriod)
   range.group.classList.add('portfolio-periods')
   const modeSelector = selector({pnl:labels.pnl,equity:labels.equity}, t('图表'), key => {
@@ -197,8 +197,8 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
   })
   bridge.append(el('h4','',localized[0]),bridgeList)
   const metrics = el('dl', 'portfolio-metrics')
-  const values = [labels.equity, labels.pnl, 'ROI'].map(label => {
-    const group = el('div'), value = el('dd')
+  const values = [t('钱包总权益'), labels.pnl, locale==='zh-Hans'?'累计收益率 (ROI)':locale==='zh-Hant'?'累計收益率 (ROI)':'ROI'].map((label,i) => {
+    const group = el('div', ['portfolio-equity','portfolio-pnl','portfolio-roi'][i]), value = el('dd')
     group.append(el('dt', '', label), value)
     metrics.append(group)
     return value
@@ -206,12 +206,14 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
   const note = el('p', 'hub-note portfolio-method')
   const coverage = el('p', 'hub-note portfolio-coverage')
   const chartHeader = el('div', 'portfolio-chart-head')
-  chartHeader.append(modeSelector.group, range.group)
-  const primary=el('div','portfolio-primary'),summary=el('div','portfolio-summary'),main=el('div','portfolio-main')
-  summary.append(metrics)
+  chartHeader.append(modeSelector.group)
+  const primary=el('div','portfolio-primary'),main=el('div','portfolio-main'),funds=el('div','portfolio-funds')
+  funds.hidden=true
   main.append(chartHeader,chart.chart)
-  primary.append(summary,main)
-  root.append(head,primary,coverage,bridge,note,dailySection)
+  primary.append(metrics,funds,range.group,main)
+  const content=el('div','portfolio-content')
+  content.append(head,primary,coverage,bridge,note,dailySection)
+  root.append(content)
 
   let period = '30d', mode = 'pnl', input, model, previousInputs = [], optionsKey = ''
   function setPeriod(id) {
@@ -237,6 +239,7 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
     if (!reset && inputs.length === previousInputs.length && inputs.every((v,i) => v === previousInputs[i])) return
     previousInputs = inputs
     model = portfolioView(list, {period, complete, now})
+    values[1].previousElementSibling.textContent=periodLabels[period]+' · '+labels.pnl
     const amounts = [model.equity, model.netPnl, model.roi]
     values.forEach((node,i) => {
       node.className = (i === 1 || i === 2) ? sign(amounts[i]) : ''
@@ -270,6 +273,8 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
       }))
     }
     picker.value = next.scope || ''
+    if(funds.firstElementChild!==next.funds){funds.replaceChildren(...(next.funds?[next.funds]:[]))}
+    funds.hidden=!next.funds
     update(reset)
     return root
   }

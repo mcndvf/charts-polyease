@@ -35,15 +35,28 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.locator('#account-hub').waitFor({state:'attached'}).catch(async e=>{console.log('PAGE',p.url(),(await p.content()).slice(0,1500));throw e})
  await p.locator('#connect').click();await (await walletChoice(p)).click()
  await p.waitForFunction(()=>document.querySelector('#connect')?.dataset.wallet==='true',{},{timeout:30000})
- await p.locator(mobile?'#mobile-hub':'#wallet-watch-assets').click()
+ if(!mobile){
+  const card=p.locator('#wallet-watch-summary')
+  await card.waitFor({state:'visible'})
+  const layout=await card.evaluate(e=>{
+   const q=s=>e.querySelector(s),r=s=>q(s).getBoundingClientRect(),css=s=>getComputedStyle(q(s))
+   return {equity:r('#wallet-watch-equity').top,day:r('#wallet-watch-day').top,cash:r('.wallet-watch-grid').top,equitySize:parseFloat(css('#wallet-watch-equity').fontSize),cashSize:parseFloat(css('#wallet-watch-total').fontSize),width:e.clientWidth,scroll:e.scrollWidth,equityBorder:css('#wallet-watch-equity-entry').borderTopWidth}
+  })
+  assert.ok(layout.equity<layout.day&&layout.day<layout.cash&&layout.equitySize>layout.cashSize&&layout.equityBorder==='0px'&&layout.scroll<=layout.width+2,JSON.stringify(layout))
+  await p.locator('#wallet-watch-day').click()
+  await p.locator('.portfolio-periods button[aria-pressed=true]').waitFor({state:'visible'})
+  assert.equal(await p.locator('.portfolio-periods button[aria-pressed=true]').innerText(),'24h')
+  await p.locator('#account-hub .hub-close').click()
+  await p.locator('#wallet-watch-equity-entry').click()
+ }else await p.locator('#mobile-hub').click()
  if(mobile)await p.locator('#account-hub [data-tab=assets]').click()
  const panel=p.locator('.portfolio-panel')
  await panel.waitFor({state:'visible'})
  await p.waitForFunction(()=>document.querySelector('.portfolio-panel')?.dataset.status==='ready'&&document.querySelectorAll('.portfolio-metrics dd')[2]?.textContent.includes('20'),{},{timeout:90000})
- assert.equal(await panel.locator('.portfolio-periods button[aria-pressed=true]').innerText(),'30d')
+ assert.equal(await panel.locator('.portfolio-periods button[aria-pressed=true]').innerText(),'30天')
  assert.ok((await panel.locator('.portfolio-metrics dd').allTextContents()).join(' ').includes('120'));assert.ok((await panel.locator('.portfolio-coverage').innerText()).includes('近似值'))
  const count=calls.filter(q=>q.type==='portfolio'||q.type==='userNonFundingLedgerUpdates').length
- for(const label of ['24h','7d','30d','全部'])await panel.locator('.portfolio-periods').getByRole('button',{name:label,exact:true}).click()
+ for(const label of ['24h','7天','30天','全部'])await panel.locator('.portfolio-periods').getByRole('button',{name:label,exact:true}).click()
  assert.equal(calls.filter(q=>q.type==='portfolio'||q.type==='userNonFundingLedgerUpdates').length,count)
  const sizes=mobile?[[320,568],[360,640],[390,844],[393,852],[430,932],[844,390],[852,393]]:[[1280,720],[1440,900],[1920,1080],[768,1024],[820,1180],[1180,820],[500,1024],[3440,1440],[3840,2160]]
  for(const [width,height] of sizes){
@@ -51,6 +64,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const geom=await panel.evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,bodyWidth:e.closest('.hub-body').clientWidth,bodyScroll:e.closest('.hub-body').scrollWidth}))
  assert.ok(geom.scroll<=geom.width+2&&geom.bodyScroll<=geom.bodyWidth+2,JSON.stringify({width,height,geom}))
  assert.ok(await panel.locator('.portfolio-head button').isVisible())
+ const layout=await panel.evaluate(e=>{
+  const q=s=>e.querySelector(s),r=s=>q(s).getBoundingClientRect()
+  return {content:r('.portfolio-content').width,primary:r('.portfolio-primary').width,equity:r('.portfolio-equity').top,pnl:r('.portfolio-pnl').top,roi:r('.portfolio-roi').top,range:r('.portfolio-periods').top,chart:r('.portfolio-main').top,funds:r('.portfolio-funds').top,fundsVisible:!q('.portfolio-funds').hidden,fundsCount:e.querySelectorAll('.wallet-funds-actions').length,head:r('.portfolio-head h3').top,share:r('.portfolio-head>button').top}
+ })
+ assert.ok(layout.content<=1440&&layout.primary<=layout.content+1&&layout.fundsCount<=1,JSON.stringify(layout))
+ if(width<=430&&height>500){
+  assert.ok(layout.equity<layout.range&&layout.range<layout.pnl&&layout.pnl<=layout.roi&&layout.roi<layout.chart,JSON.stringify(layout))
+  if(layout.fundsVisible)assert.ok(layout.equity<layout.funds&&layout.funds<layout.range,JSON.stringify(layout))
+  assert.ok(Math.abs(layout.head-layout.share)<15,JSON.stringify(layout))
+ }
+ if(width===1440&&!mobile||width===393&&mobile||width===852&&mobile){
+  await p.screenshot({path:'/tmp/chats-portfolio-ui-'+width+'.png'})
+ }
  console.log('PASS viewport',width,height)
  }
  await panel.locator('.portfolio-head button').click()

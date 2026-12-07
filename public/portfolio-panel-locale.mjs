@@ -2,8 +2,8 @@
 const keys = ['title', 'daily', 'cashflow', 'coverage', 'stale', 'missing', 'ledger', 'method', 'share', 'accounts']
 const rows = {
   en: ['Portfolio performance', 'Daily P&L', 'Net cash flow', 'Coverage', 'Stale history', 'History unavailable', 'Verified cash-flow ledger unavailable for this period.', 'Modified Dietz ROI divides the change in equity after net flows by opening equity plus time-weighted flows.', 'Share performance', 'All accounts'],
-  'zh-Hans': ['资产表现', '每日盈亏', '净现金流', '覆盖区间', '历史数据待更新', '暂无可用历史数据', '此期间缺少已核验的完整资金流水。', '修正迪茨收益率：从权益变化中扣除净流入，再除以期初权益与按时间加权现金流之和。', '分享资产表现', '全部账户'],
-  'zh-Hant': ['資產表現', '每日盈虧', '淨現金流', '涵蓋區間', '歷史資料待更新', '暫無可用歷史資料', '此期間缺少已核驗的完整資金流水。', '修正迪茨報酬率：從權益變化中扣除淨流入，再除以期初權益與按時間加權現金流之和。', '分享資產表現', '全部帳戶'],
+  'zh-Hans': ['资产与盈亏', '每日盈亏', '净现金流', '覆盖区间', '历史数据待更新', '暂无可用历史数据', '此期间缺少已核验的完整资金流水。', '修正迪茨收益率：从权益变化中扣除净流入，再除以期初权益与按时间加权现金流之和。', '分享资产表现', '全部账户'],
+  'zh-Hant': ['資產與盈虧', '每日盈虧', '淨現金流', '涵蓋區間', '歷史資料待更新', '暫無可用歷史資料', '此期間缺少已核驗的完整資金流水。', '修正迪茨報酬率：從權益變化中扣除淨流入，再除以期初權益與按時間加權現金流之和。', '分享資產表現', '全部帳戶'],
   es: ['Rendimiento de la cartera', 'PyG diarias', 'Flujo neto de efectivo', 'Cobertura', 'Historial desactualizado', 'Historial no disponible', 'El registro verificado de flujos no está disponible para este período.', 'La rentabilidad Dietz modificada divide la variación del patrimonio tras los flujos netos entre el patrimonio inicial más los flujos ponderados por tiempo.', 'Compartir rendimiento', 'Todas las cuentas'],
   ko: ['포트폴리오 성과', '일별 손익', '순현금흐름', '조회 범위', '오래된 기록', '기록 없음', '이 기간의 검증된 현금흐름 원장을 이용할 수 없습니다.', '수정 디츠 수익률은 순유입을 제외한 자산 변동을 기초 자산과 시간 가중 현금흐름의 합으로 나눈 값입니다.', '성과 공유', '전체 계정'],
   'pt-BR': ['Desempenho da carteira', 'Resultado diário', 'Fluxo de caixa líquido', 'Cobertura', 'Histórico desatualizado', 'Histórico indisponível', 'Registro verificado de fluxos indisponível neste período.', 'O retorno Dietz modificado divide a variação do patrimônio descontados os fluxos líquidos pelo patrimônio inicial mais os fluxos ponderados pelo tempo.', 'Compartilhar desempenho', 'Todas as contas'],
