@@ -418,6 +418,7 @@ test('wallet switch commits confirmed subaccounts before a deferred venue catalo
  }})
  try{
   feed.setWallet(old);await until(()=>feed.status().ready===1);assert.equal(feed.positions()[0].coin,'BTC')
+  clock+=300001 // An expired public venue catalogue must be refreshed.
   feed.setWallet(second);assert.equal(feed.positions().length,0);assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,null)
   await until(()=>feed.positions().some(p=>p.coin==='INIT')&&feed.positions().some(p=>p.coin==='xyz:ETH'))
   assert.equal(feed.status().catalogError,false);assert.equal(feed.status().discoveryPending,true)
@@ -580,4 +581,89 @@ test('older fills extend funding coverage by fetching only the missing prefix',a
   return Response.json({})
  }})
  try{feed.setWallet(master);await until(()=>feed.fundingFrom()[master]!==undefined);const first=reads[0];oldest=t-3*day;await until(()=>feed.fundingFrom()[master]===oldest-3600000);assert.equal(reads.length,2);assert.equal(reads[1].startTime,oldest-3600000);assert.equal(reads[1].endTime,first.startTime);assert.equal(feed.fundingTo()[master],first.endTime)}finally{feed.close()}
+})
+
+test('wallet switch starts master cash, mode, positions and equity before slow discovery; never displays partial totals',async()=>{
+ const second='0x'+'c'.repeat(40),calls=[],started=Date.now()
+ let releaseDiscovery,releaseOrders,releasePositions
+ const discovery=new Promise(r=>releaseDiscovery=r),orders=new Promise(r=>releaseOrders=r),positions=new Promise(r=>releasePositions=r)
+ const feed=createAccountFeed({eventFactory:null,pollMs:15000,enableEquity:()=>true,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts'){if(q.user===second){await discovery;return Response.json([{master:second,subAccountUser:sub,name:'Desk'}])}return Response.json([])}
+  if(q.type==='perpDexs')return Response.json([null,{name:'xyz'}])
+  if(q.type==='clearinghouseState'){if(q.user===second&&q.dex==='xyz')await positions;return Response.json(q.dex?{...perp,assetPositions:[]}:perp)}
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:q.user===second?'200':q.user===sub?'50':'999',hold:'10'}]})
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders'){if(q.user===second)await orders;return Response.json([])}
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[started,q.user===second?'500':q.user===sub?'75':'999']]}]])
+  throw Error(q.type)
+ }})
+ const display=()=>accountDisplaySnapshot(feed.accounts(),feed.status())
+ try{
+  feed.setWallet(master);await until(()=>display().equity?.value===999&&display().balances.available===989)
+  feed.setWallet(second);assert.equal(display().balances.total,null);assert.equal(display().equity,null)
+  await until(()=>{const a=feed.accounts()[0];return a.spotAt&&a.modeAt&&a.portfolio&&feed.positions().length})
+  assert.equal(feed.status().accountDiscoveryPending,true)
+  assert.equal(feed.accounts()[0].usdc.total,200);assert.equal(feed.accounts()[0].portfolio.value,500)
+  assert.equal(display().balances.total,null);assert.equal(display().equity,null)
+  releaseDiscovery()
+  await until(()=>display().balances.available===230&&display().equity?.value===575)
+  assert.equal(display().balances.total,250);assert.equal(display().pnl,null)
+  assert.equal(feed.accounts()[0].ordersAt,0)
+  assert.equal(calls.filter(q=>q.type==='perpDexs').length,1)
+  for(const type of ['subAccounts','spotClearinghouseState','userAbstraction','portfolio'])assert.equal(calls.filter(q=>q.type===type&&q.user===second).length,1,type)
+  releasePositions();await until(()=>display().pnl===-25)
+  assert.equal(feed.accounts()[0].ordersAt,0)
+  releaseOrders();await until(()=>feed.accounts().every(a=>a.ordersAt))
+ }finally{releaseDiscovery();releaseOrders();releasePositions();feed.close()}
+})
+
+test('portfolio and cash are visible independently of a slow public venue catalogue without partial PnL',async()=>{
+ let releaseDex;const gate=new Promise(r=>releaseDex=r),calls=[]
+ const feed=createAccountFeed({eventFactory:null,enableEquity:()=>true,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs'){await gate;return Response.json([null,{name:'xyz'},{name:'flx'}])}
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:'100',hold:'0'}]})
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='clearinghouseState')return Response.json(q.dex?{...perp,assetPositions:[]}:perp)
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[Date.now(),123]]}]])
+  throw Error(q.type)
+ }})
+ const display=()=>accountDisplaySnapshot(feed.accounts(),feed.status())
+ try{
+  feed.setWallet(master);await until(()=>display().balances.available===100&&display().equity?.value===123)
+  assert.equal(feed.status().discoveryPending,true);assert.equal(display().pnl,null)
+  releaseDex();await until(()=>display().pnl===-12.5)
+  for(const dex of ['', 'xyz','flx'])assert.equal(calls.filter(q=>q.type==='clearinghouseState'&&(q.dex??'')===dex).length,1,dex)
+ }finally{releaseDex();feed.close()}
+})
+
+test('late old wallet spot and portfolio responses cannot populate a third wallet',async()=>{
+ const third='0x'+'c'.repeat(40),calls=[],releases=[]
+ const feed=createAccountFeed({eventFactory:null,enableEquity:()=>true,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({...perp,assetPositions:[]})
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='spotClearinghouseState'||q.type==='portfolio'){
+   if(q.user!==third)await new Promise(r=>releases.push(r)) // deliberately ignore abort
+   const value=q.user===third?30:q.user===master?10:20
+   return q.type==='portfolio'?Response.json([['day',{accountValueHistory:[[Date.now(),value]]}]]):Response.json({balances:[{coin:'USDC',total:String(value),hold:'0'}]})
+  }
+  throw Error(q.type)
+ }})
+ const display=()=>accountDisplaySnapshot(feed.accounts(),feed.status())
+ try{
+  feed.setWallet(master);await until(()=>releases.length===2)
+  feed.setWallet(sub);await until(()=>releases.length===4)
+  feed.setWallet(third);await until(()=>display().balances.total===30&&display().equity?.value===30)
+  for(const release of releases)release()
+  await wait(30)
+  assert.equal(feed.master,third);assert.equal(feed.accounts().length,1);assert.equal(display().balances.total,30);assert.equal(display().equity.value,30)
+  assert.equal(calls.filter(q=>q.type==='perpDexs').length,1)
+ }finally{for(const release of releases)release();feed.close()}
 })
