@@ -169,10 +169,16 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(paused||signal?.aborted)throw new DOMException("Workspace sleeping","AbortError")
   const t=now(),reserved=body.type==='userFunding'?estimatedInfoWeight(body):weight;spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
-  if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+reserved>weightLimit){
+  // Funding history must leave room for a fresh account discovery, cash,
+  // mode and per-venue positions. Never reset or enlarge the rolling quota.
+  const auxiliary=['frontendOpenOrders','portfolio','userFunding'].includes(body.type)
+  const coreRemaining=[...accounts.values()].filter(a=>!a.provisional).reduce((n,a)=>n+(!a.positionAt||a.positionError?2*(1+dexes.length):0)+(!a.spotAt||a.spotError?2:0)+(!a.modeAt?20:0),0)+(!catalogAt?20:0)
+  const coreReserve=!leaderReadOnly&&auxiliary?Math.min(Math.floor(weightLimit/2),body.type==='userFunding'?Math.max(coreRemaining,20+Math.max(1,accounts.size)*(24+2*(1+dexes.length))):coreRemaining):0
+  const limit=weightLimit-coreReserve
+  if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+reserved>limit){
    let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
-   for(const x of spent){total-=x.weight;if(total+reserved<=weightLimit){until=x.at+60000;break}}
-   throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t)})
+   for(const x of spent){total-=x.weight;if(total+reserved<=limit){until=x.at+60000;break}}
+   throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t),coreReserve:coreReserve>0})
   }
   const positionRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction'].includes(body.type),accountRead=body.type==='frontendOpenOrders'
   const lane=priority?true:positionRead&&!leaderReadOnly?'position':positionRead||accountRead?'account':body.type==='userFunding'?'history':false
@@ -196,6 +202,27 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(!r.ok)throw Error('account_data_unavailable')
   const raw=await r.json();if(Array.isArray(raw)&&body.type==='userFunding')debit.weight=weight+Math.ceil(raw.length/20);if(detached){spent=spent.filter(x=>x!==debit);debit.at=now();spent.push(debit)}
   return raw
+ }
+ // These two slow-moving snapshots already have independent refresh TTLs.
+ // Keep them in page memory across a return to the same verified wallet,
+ // without extending their TTL or reusing balance, position or order state.
+ const metadata=new Map()
+ const metadataKey=a=>JSON.stringify([master,a.address])
+ function rememberMetadata(a){
+  if(leaderReadOnly||!master||a.provisional)return
+  const key=metadataKey(a)
+  metadata.delete(key);metadata.set(key,{mode:a.mode,modeAt:a.modeAt,portfolio:a.portfolio,portfolioRetryAt:a.portfolioRetryAt})
+  while(metadata.size>32)metadata.delete(metadata.keys().next().value)
+ }
+ function restoreMetadata(a){
+  if(leaderReadOnly||a.provisional)return a
+  const saved=metadata.get(metadataKey(a)),t=now()
+  if(!saved)return a
+  if(!a.modeAt&&saved.modeAt&&t>=saved.modeAt&&t-saved.modeAt<discoveryMs){a.mode=saved.mode;a.modeAt=saved.modeAt}
+  if(!a.portfolio&&saved.portfolio&&t<saved.portfolioRetryAt&&saved.portfolioRetryAt-t<=120000){
+   a.portfolio={...saved.portfolio};a.portfolioRetryAt=saved.portfolioRetryAt
+  }
+  return a
  }
  const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,portfolioPending:false,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const saveVenueSummary=(a,dex,state)=>{
@@ -309,7 +336,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    const mode=normalizeAccountMode(await query({type:'userAbstraction',user:a.address},20,signal))
    if(gen!==epoch)return
    if(!mode)throw Error('invalid_account_mode')
-   a.mode=mode;a.modeAt=now();a.modeRetryAt=0;publish()
+   a.mode=mode;a.modeAt=now();a.modeRetryAt=0;rememberMetadata(a);publish()
   }catch(e){if(gen!==epoch)return;a.modeRetryAt=now()+Math.max(pollMs,e.retryMs??30000)}
  }
  // After a confirmed close, read only its account and venue. Publish as soon
@@ -402,7 +429,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      const raw=await query({type:'portfolio',user:a.address},20,signal)
      if(gen!==epoch)return
      const value=portfolioEquity(raw,now())
-     if(value){a.portfolio=value;a.portfolioRetryAt=now()+120000;publish()}else a.portfolioRetryAt=now()+60000
+     if(value){a.portfolio=value;a.portfolioRetryAt=now()+120000;rememberMetadata(a);publish()}else a.portfolioRetryAt=now()+60000
     }catch(e){if(gen===epoch)a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000)}
     finally{if(gen===epoch)a.portfolioPending=false}
    }
@@ -451,7 +478,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      }
      const found=await discovery;if(gen!==epoch)return
      // Preserve the live account object while its provisional read is in flight.
-     const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,prior?Object.assign(prior,a,{provisional:false}):fresh(a))}
+     const next=new Map();for(const a of found){const prior=accounts.get(a.address);next.set(a.address,restoreMetadata(prior?Object.assign(prior,a,{provisional:false}):fresh(a)))}
      accounts=next;events?.setAddresses([...accounts.keys()]);catalogAt=now();catalogError=false;catalogRetryAt=0;publish()
     }catch(e){if(gen!==epoch)return;
      // Keep confirmed accounts even when discovery is temporarily unavailable.
@@ -498,7 +525,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    ordersJob=inBatches(due,2,async a=>{
     if(gen!==epoch)return
     try{await refreshOrders(a,signal,gen,positionsReady);if(gen===epoch)publish()}
-    catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
+    catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
    }).then(()=>null,e=>e)
    kickEquity(gen,signal)
    // A validated complete, fresh stream can satisfy the initial read. Keep
@@ -538,7 +565,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  function setWallet(next){
   next=address(next);if(next===master)return
   ++epoch;running=null;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;runRetryAt=0;accounts=new Map();catalogAt=0;catalogRetryAt=0;catalogError=false;if(leaderReadOnly){dexes=['xyz'];dexCatalogAt=0;dexRetryAt=0;dexCatalogError=false}else if(dexCatalogAt&&now()-dexCatalogAt>=discoveryMs)dexCatalogAt=0;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map();fundingJob=null;fundingRetryAt=0;equityJob=null
-  if(master)accounts.set(master,fresh({address:master,name:null}))
+  if(master)accounts.set(master,restoreMetadata(fresh({address:master,name:null})))
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }
  // Subscribe to previously verified public account addresses immediately

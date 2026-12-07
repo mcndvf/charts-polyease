@@ -667,3 +667,62 @@ test('late old wallet spot and portfolio responses cannot populate a third walle
   assert.equal(calls.filter(q=>q.type==='perpDexs').length,1)
  }finally{for(const release of releases)release();feed.close()}
 })
+
+test('A to B to A with all eleven venues and funding stays within the original rolling account budget',async()=>{
+ const other='0x'+'c'.repeat(40),calls=[],clock=Date.now(),venues=['xyz','flx','vntl','hyna','km','abcd','cash','para','mkts','io']
+ let aCash=100
+ const feed=createAccountFeed({eventFactory:null,now:()=>clock,enableEquity:()=>true,fundingStart:()=>clock-86400000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null,...venues.map(name=>({name}))])
+  if(q.type==='clearinghouseState')return Response.json({...perp,assetPositions:q.dex?[]:perp.assetPositions})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:String(q.user===master?aCash:200),hold:'0'}]})
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders'||q.type==='userFunding')return Response.json([])
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[clock,q.user===master?123:234]]}]])
+  throw Error(q.type)
+ }})
+ const display=()=>accountDisplaySnapshot(feed.accounts(),feed.status())
+ try{
+  feed.setWallet(master);await until(()=>display().balances.available===100&&display().equity?.value===123&&feed.accounts()[0].ordersAt&&calls.some(q=>q.type==='userFunding'&&q.user===master))
+  feed.setWallet(other);await until(()=>display().balances.available===200&&display().equity?.value===234&&feed.accounts()[0].ordersAt&&display().pnl===-12.5)
+  aCash=105;feed.setWallet(master)
+  assert.equal(display().balances.total,null);assert.equal(display().equity,null);assert.equal(feed.positions().length,0)
+  await until(()=>display().balances.available===105&&display().equity?.value===123&&display().pnl===-12.5)
+  assert.equal(feed.accounts()[0].ordersAt,0) // nonessential orders wait for quota, not the asset panel
+  for(const type of ['userAbstraction','portfolio'])assert.equal(calls.filter(q=>q.type===type&&q.user===master).length,1,type)
+  assert.equal(calls.filter(q=>q.type==='subAccounts'&&q.user===master).length,2)
+  assert.equal(calls.filter(q=>q.type==='spotClearinghouseState'&&q.user===master).length,2)
+  assert.equal(calls.filter(q=>q.type==='clearinghouseState'&&q.user===master).length,22)
+  const weight=calls.reduce((n,q)=>n+(['clearinghouseState','spotClearinghouseState'].includes(q.type)?2:20),0)
+  assert.ok(weight<=300,weight)
+ }finally{feed.close()}
+})
+
+test('returning wallet metadata expires at original deadline and never crosses wallet scope',async()=>{
+ const other='0x'+'c'.repeat(40),calls=[];let clock=Date.now()
+ const feed=createAccountFeed({eventFactory:null,now:()=>clock,enableEquity:()=>true,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push(q)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({...perp,assetPositions:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:'100',hold:'10'}]})
+  if(q.type==='userAbstraction')return Response.json(q.user===master?'disabled':'unifiedAccount')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[clock,q.user===master?123:234]]}]])
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>feed.accounts()[0].portfolio&&feed.accounts()[0].modeAt)
+  const first=clock
+  clock+=1000;feed.setWallet(other);await until(()=>feed.accounts()[0].portfolio&&feed.accounts()[0].modeAt)
+  assert.equal(feed.accounts()[0].mode,'unifiedAccount');assert.equal(feed.accounts()[0].portfolio.value,234)
+  clock+=120000;feed.setWallet(master)
+  assert.equal(feed.accounts()[0].modeAt,first);assert.equal(feed.accounts()[0].portfolio,null)
+  await until(()=>feed.accounts()[0].portfolio?.at===clock)
+  clock=first+300001;feed.setWallet(other)
+  await until(()=>feed.accounts()[0].portfolio?.at===clock)
+  clock+=1000;feed.setWallet(master);assert.equal(feed.accounts()[0].mode,null)
+  await until(()=>feed.accounts()[0].modeAt===clock)
+ }finally{feed.close()}
+})
