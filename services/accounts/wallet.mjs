@@ -1,4 +1,4 @@
-import {installModalPolicy,dismissModal} from '../../public/modal-policy.mjs'
+import {installModalPolicy,dismissModal} from '../modal-policy.mjs'
 import {baseLocale,translateEnglish,translate} from '../i18n/runtime.mjs'
 // Same browser-wallet discovery and SIWE request pattern as PolyEase, without trade methods.
 const providers=new Map(),listeners=new Set()

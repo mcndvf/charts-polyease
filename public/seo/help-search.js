@@ -19,4 +19,4 @@ function filter(){
 input?.addEventListener('input',filter);reset.onclick=()=>{input.value='';filter();input.focus()};
 const toc=document.querySelector('.help-toc');
 if(toc&&entries.length){const layout=document.createElement('div'),answers=document.createElement('div');layout.className='help-layout';answers.className='help-answers';toc.before(layout);layout.append(toc,answers);answers.append(...entries)}
-import('/ia-navigation.mjs?v=ux-closeout-20261206').then(({mountIANavigation})=>mountIANavigation());
+import('/ia-navigation.mjs?v=wallet-guest-popup-20261207').then(({mountIANavigation})=>mountIANavigation());

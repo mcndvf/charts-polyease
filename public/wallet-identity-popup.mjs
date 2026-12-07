@@ -35,7 +35,7 @@ export function showIdentityDialog(dialog,anchor){
 }
 export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,logout,funds,busy=false}){
  const dialog=host.closest('dialog')
- dialog?.classList.add('signed-identity-popup')
+ dialog?.classList.remove('guest-identity-popup');dialog?.classList.add('signed-identity-popup')
  const title=dialog?.querySelector('#connection-title');if(title)title.textContent=text(session.address?'钱包':'账户')
  const identity=el('div','identity-profile'),mark=el('div','identity-mark')
  mark.append(actionIcon(session.address?'wallet':'account'))
@@ -65,4 +65,28 @@ export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,
  host.append(actions)
  if(session.address){const benefit=el('div','identity-benefit');referral.render(benefit);host.append(benefit)}
  const footer=el('div','identity-footer');row('connection-logout','退出登录','logout',logout,'identity-logout');footer.append(actions.lastElementChild);host.append(footer)
+}
+
+// Guest and signed-in identities use the same dialog shell and action rows.
+export function renderGuestIdentity(host,{choices=[],ready=false,busy=false,login,google,googleEnabled=false,legacy,help,feedback='',lookup=null}){
+ const dialog=host.closest('dialog')
+ dialog?.classList.remove('signed-identity-popup');dialog?.classList.add('guest-identity-popup')
+ const title=dialog?.querySelector('#connection-title');if(title)title.textContent=gt('登录')
+ const profile=el('div','identity-profile'),mark=el('div','identity-mark'),info=el('div','identity-info')
+ mark.append(actionIcon('account'));info.append(el('strong',null,gt('登录账户')),el('div','identity-address',gt('Google 登录也可保存工作区和提醒。')));profile.append(mark,info);host.append(profile)
+ const actions=el('div','identity-actions')
+ function row(id,label,icon,run,disabled=false,primary=false){
+  const b=el('button','identity-row'+(primary?' guest-primary':''));b.type='button';b.id=id;b.disabled=busy||disabled;b.append(actionIcon(icon),el('span',null,label),actionIcon('chevron'));b.onclick=run;actions.append(b)
+ }
+ if(ready&&choices.length){for(const [i,w] of choices.entries())row('connection-wallet-'+i,w.id==='injected'?gt('浏览器钱包'):w.name,'wallet',()=>login(w),false,true)}
+ else row('connection-wallet-help',ready?gt('未发现可用钱包。'):gt('正在检查会话…'),'wallet',()=>{},true)
+ row('connection-google',gt('使用 Google 账号登录'),'account',google,!googleEnabled)
+ row('connection-account',gt('已有 Charts 密码账户'),'layout',legacy)
+ host.append(actions)
+ if(help)help(host)
+ const benefits=el('div','connection-benefits');for(const k of ['真实买卖记录（主账户及子账户）','云端工作区同步','全天候智能提醒（需配置）','符合条件可享 Hyperliquid 手续费 4% 优惠'])benefits.append(el('span',null,'✓ '+gt(k)));host.append(benefits)
+ const footer=el('div','identity-footer')
+ footer.append(el('p','connection-security',gt('钱包签名仅验证身份，不授权资金或交易。')))
+ const status=el('p','connection-feedback',feedback);status.setAttribute('role','status');footer.append(status);host.append(footer)
+ if(lookup)host.append(lookup)
 }

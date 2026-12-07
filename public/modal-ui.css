@@ -56,22 +56,22 @@ dialog.charts-modal:not(.account-hub):not(.ux-picker):not(.leader-follow-dialog)
 }
 
 /* One signed-in identity popup across chart and feature pages. */
-body #connection-dialog.signed-identity-popup[open]{position:fixed;inset:var(--identity-top,50px) auto auto var(--identity-left,12px);margin:0;box-sizing:border-box;width:min(380px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--identity-top,50px) - 12px);padding:14px 16px 12px;border-radius:14px;overflow:auto;box-shadow:0 16px 48px #0006;font:14px/1.45 system-ui,sans-serif}
-#connection-dialog.signed-identity-popup .connection-head{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:0 0 8px;gap:8px}
-#connection-dialog.signed-identity-popup #connection-title{font-size:17px;font-weight:650}
-#connection-dialog.signed-identity-popup #connection-body{display:flex;flex-direction:column;gap:12px;min-width:0}
-#connection-dialog.signed-identity-popup .identity-profile{display:flex;align-items:center;gap:10px;border:1px solid var(--line,GrayText);border-radius:10px;padding:12px;min-width:0}
+body #connection-dialog:is(.signed-identity-popup,.guest-identity-popup)[open]{position:fixed;inset:var(--identity-top,50px) auto auto var(--identity-left,12px);margin:0;box-sizing:border-box;width:min(380px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--identity-top,50px) - 12px);padding:14px 16px 12px;border-radius:14px;overflow:auto;box-shadow:0 16px 48px #0006;font:14px/1.45 system-ui,sans-serif}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) .connection-head{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:0 0 8px;gap:8px}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) #connection-title{font-size:17px;font-weight:650}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) #connection-body{display:flex;flex-direction:column;gap:12px;min-width:0}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) .identity-profile{display:flex;align-items:center;gap:10px;border:1px solid var(--line,GrayText);border-radius:10px;padding:12px;min-width:0}
 #connection-dialog .identity-mark{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:9px;color:var(--ux-accent,var(--blue,#367ce9));background:color-mix(in srgb,currentColor 10%,transparent)}
 #connection-dialog .identity-info{min-width:0;flex:1}
 #connection-dialog .identity-info strong{font-size:13px;font-weight:600}
 #connection-dialog .identity-address{font:12px/1.5 ui-monospace,SFMono-Regular,monospace;color:var(--muted,GrayText);overflow-wrap:anywhere;user-select:all;margin-top:3px}
 #connection-dialog.signed-identity-popup .identity-copy{width:36px;min-width:36px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;background:transparent;color:var(--text);border:0;border-radius:8px;cursor:pointer}
 #connection-dialog .identity-actions{display:grid;gap:2px}
-#connection-dialog.signed-identity-popup .identity-row{display:flex;align-items:center;gap:11px;text-align:start;box-sizing:border-box;min-height:44px;width:100%;padding:8px 10px;background:transparent;color:var(--text);border:1px solid transparent;border-radius:8px;font:500 14px/1.35 system-ui,sans-serif;cursor:pointer}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) .identity-row{display:flex;align-items:center;gap:11px;text-align:start;box-sizing:border-box;min-height:44px;width:100%;padding:8px 10px;background:transparent;color:var(--text);border:1px solid transparent;border-radius:8px;font:500 14px/1.35 system-ui,sans-serif;cursor:pointer}
 #connection-dialog .identity-row>span{flex:1;min-width:0}
 #connection-dialog .identity-row>svg:first-child{color:var(--muted,GrayText)}
 #connection-dialog .identity-row>svg:last-child:not(:first-child){width:15px;height:15px;color:var(--muted,GrayText)}
-#connection-dialog.signed-identity-popup :is(.identity-row,.identity-copy):hover{background:color-mix(in srgb,var(--text) 7%,transparent);border-color:var(--line,GrayText)}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) :is(.identity-row,.identity-copy):hover{background:color-mix(in srgb,var(--text) 7%,transparent);border-color:var(--line,GrayText)}
 #connection-dialog .identity-benefit .wallet-benefit-card{display:grid;gap:6px;padding:12px;border:1px solid var(--line,GrayText);border-radius:10px;min-width:0}
 #connection-dialog .identity-benefit .wallet-benefit-card strong{font-size:13px;font-weight:650}
 #connection-dialog.signed-identity-popup .identity-benefit p{margin:0;font-size:12px;line-height:1.5;color:var(--muted,GrayText);overflow-wrap:anywhere}
@@ -81,9 +81,9 @@ body #connection-dialog.signed-identity-popup[open]{position:fixed;inset:var(--i
 #connection-dialog .identity-benefit a{color:var(--ux-accent,var(--blue,#367ce9));font-size:12px;overflow-wrap:anywhere}
 #connection-dialog .identity-footer{border-top:1px solid var(--line,GrayText);padding-top:6px}
 #connection-dialog.signed-identity-popup .identity-logout,#connection-dialog .identity-logout>svg:first-child{color:var(--risk,#d95d68)}
-#connection-dialog.signed-identity-popup .connection-feedback:empty{display:none}
+#connection-dialog:is(.signed-identity-popup,.guest-identity-popup) .connection-feedback:empty{display:none}
 @media(max-width:760px){
- body #connection-dialog.signed-identity-popup[open],body.mobile-workspace #connection-dialog.signed-identity-popup[open]{inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:16px 16px 0 0;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+ body #connection-dialog:is(.signed-identity-popup,.guest-identity-popup)[open],body.mobile-workspace #connection-dialog:is(.signed-identity-popup,.guest-identity-popup)[open]{inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:16px 16px 0 0;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
  #connection-dialog.signed-identity-popup .identity-benefit button{min-height:44px}
 }
 
@@ -114,3 +114,13 @@ body dialog.wallet-funds-dialog[open]{box-sizing:border-box;position:fixed;inset
 .wallet-funds-status:empty{display:none}
 .wallet-funds-receipt{color:var(--ux-accent,var(--blue,#367ce9));font-size:13px;min-height:44px;align-content:center}
 @media(max-width:760px){body dialog.wallet-funds-dialog[open]{inset:auto 0 0;margin:0;width:100vw;max-width:100vw;max-height:calc(100dvh - 8px);border-radius:16px 16px 0 0;padding:12px 16px max(12px,env(safe-area-inset-bottom))}}
+
+#connection-dialog.guest-identity-popup .identity-address{font:12px/1.45 system-ui,sans-serif;user-select:auto}
+#connection-dialog.guest-identity-popup .identity-row.guest-primary{background:color-mix(in srgb,var(--blue,#367ce9) 12%,transparent);border-color:color-mix(in srgb,var(--blue,#367ce9) 35%,transparent)}
+#connection-dialog.guest-identity-popup .identity-row:disabled{opacity:.55;cursor:not-allowed}
+#connection-dialog.guest-identity-popup .connection-security,#connection-dialog.guest-identity-popup .connection-feedback{font:12px/1.5 system-ui,sans-serif;color:var(--muted,GrayText);margin:4px 0;overflow-wrap:anywhere}
+
+#connection-dialog.guest-identity-popup .connection-benefits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;padding:10px;border:1px solid var(--line,GrayText);border-radius:10px;color:var(--muted,GrayText);font:12px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+#connection-dialog.guest-identity-popup .wallet-mobile-help{display:flex;flex-wrap:wrap;gap:8px}
+#connection-dialog.guest-identity-popup .wallet-mobile-help p{flex-basis:100%;margin:0}
+#connection-dialog.guest-identity-popup .wallet-mobile-help :is(a,button){min-height:44px;display:inline-flex;align-items:center;padding:5px 8px;color:var(--text);border:1px solid var(--line,GrayText);border-radius:8px;background:transparent}

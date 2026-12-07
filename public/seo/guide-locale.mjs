@@ -1,4 +1,4 @@
-import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-popup-20261206'
+import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-guest-popup-20261207'
 // Keep the crawlable English source, but honor the application language on entry.
 import {locale,translate} from '../i18n/runtime.mjs'
 if(locale!=='en'){

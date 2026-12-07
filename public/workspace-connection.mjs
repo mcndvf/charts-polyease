@@ -1,4 +1,4 @@
-import {renderSignedIdentity,showIdentityDialog} from './wallet-identity-popup.mjs'
+import {renderSignedIdentity,renderGuestIdentity,showIdentityDialog} from './wallet-identity-popup.mjs?v=wallet-guest-popup-20261207'
 import {loginURL,googleLoginPending} from './login-entry.mjs'
 import {walletLoginTrace} from './wallet-diagnostics.mjs'
 import {buildWalletOpeningLink} from './deeplink.mjs'
@@ -10,7 +10,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,mountLookup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs';return import(moduleURL)}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,mountLookup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs?v=wallet-guest-popup-20261207';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let walletExpanded=false,lookupForm=null;let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -32,7 +32,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   button.title=(address?gt('钱包'):next?gt('账户'):gt('登录'))+(next?' · '+(address??next.username??''):'')
   button.setAttribute('aria-label',button.title)
   button.dataset.authenticated=String(!!next);button.dataset.wallet=String(!!address)
-  button.setAttribute('aria-haspopup',next?'dialog':'false');button.setAttribute('aria-controls','connection-dialog');button.setAttribute('aria-expanded',String(!!dialog.open))
+  button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','connection-dialog');button.setAttribute('aria-expanded',String(!!dialog.open))
   document.getElementById('connection-title').textContent=address?gt('钱包'):next?gt('账户'):gt('登录')
   if(next?.binding&&next.notificationLocale!==locale)void saveNotificationLocale(locale,next.binding).catch(()=>{})
  }
@@ -42,18 +42,19 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   // Invalidate the old wallet locally before any asynchronous logout/signature.
   setSession(null);checked=true;if(dialog.open)paint()
   notice(disconnected?t('已退出。'):t('请在钱包中确认登录签名。'))
+  if(!disconnected&&dialog.open){const status=body.querySelector('.connection-feedback');if(status)status.textContent=t('请在钱包中确认登录签名。')}
   try{
    await loadWallets()
    const next=await wallets.switchWalletSession(provider,accounts,config.chainIds,request,expected,{disconnected,growth:growthContext(),onConnected:()=>recordGrowth('connected')})
-   if(!next){notice(t('已退出。'));if(dialog.open)paint();return}
+   if(!next){notice(t('已退出。'));if(dialog.open){const status=body.querySelector('.connection-feedback');if(status)status.textContent=t('已退出。');paint()}return}
    setSession(next);observe(provider,next)
    if(dialog.open)dialog.close()
    notice(t('已登录。'));dismissed=false;updateTrade()
    if(!isConnected())void connectMarket()
   }catch(e){
    const message=errorText(e);notice(message,true)
-   if(!disconnected&&!dialog.open){installModalPolicy(dialog);dialog.showModal()}
-   if(dialog.open){walletExpanded=true;paint();body.querySelector('.connection-feedback').textContent=message}
+   if(!disconnected&&!dialog.open){paint();showIdentityDialog(dialog,button)}
+   if(dialog.open){walletExpanded=true;paint();const status=body.querySelector('.connection-feedback');if(status)status.textContent=message}
   }finally{busy=false;if(dialog.open)paint()}
  }
  function observe(provider,expected){
@@ -123,7 +124,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
  const errorText=e=>e?.message==='wallet_already_linked'?gt('此钱包已属于其他账户，不能自动合并。'):e?.code===4001?t('已取消钱包签名。'):e?.message==='wallet_account_changed'?t('钱包账户已切换，请重新登录。'):t('钱包登录失败，请重试。')
  async function login(chosen){
   if(busy||!wallets||!config)return
-  const generation=++epoch;const linking=session?.authType==='google'&&!session?.address;busy=true;paint()
+  const generation=++epoch;const linking=session?.authType==='google'&&!session?.address;busy=true;const status=body.querySelector('.connection-feedback');if(status)status.textContent='';paint()
   recordGrowth(linking?'link_wallet_choice':'wallet_choice',session)
   const trace=walletLoginTrace(event=>recordGrowth(event,session));trace.stage('provider')
   try{
@@ -151,15 +152,19 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   const text=document.createElement('p');text.className='muted';text.textContent=session?(session.address??session.username):gt('钱包签名仅验证身份，不授权资金或交易。')
   const opening=openingContext(),guest=!session&&!opening
   dialog.classList.toggle('signed-identity-popup',!!session&&!opening)
+  dialog.classList.toggle('guest-identity-popup',guest)
   const focused=document.activeElement,restoreLookup=lookupForm?.contains(focused)
   body.replaceChildren()
   if(session&&!opening){const expected=session;renderSignedIdentity(body,{session,referral,busy,navigate:url=>{flush();location.href=url},tradeSetup:()=>{dialog.close();void openTradeSetup?.(session)},logout,funds:{getProvider:async owner=>{await loadWallets();return session?.binding===owner.binding&&session?.address===owner.address?wallets?.fundingProvider(owner.address,{locale}):null},isCurrent:()=>session?.binding===expected.binding&&session?.address===expected.address}});body.append(status);return}
-  if(!guest)body.append(text)
   if(guest){
+   if(wallets&&config&&!wallets.walletChoices().some(w=>w.provider))recordGrowth('wallet_no_injected',session)
    if(!lookupForm&&mountLookup){mountLookup(body);lookupForm=body.querySelector('.wallet-lookup')}
-   if(lookupForm)body.append(lookupForm)
-   const heading=document.createElement('strong');heading.className='connection-login-heading';heading.textContent=t('登录账户');body.append(heading)
+   const choices=wallets?.walletChoices()??[]
+   renderGuestIdentity(body,{choices,ready:!!(wallets&&config),busy,login,google:()=>{flush();location.href='/account/api/google-start'},googleEnabled:!!config?.googleEnabled,legacy:()=>{flush();location.href=loginURL(location.pathname+location.search+location.hash)},feedback,lookup:lookupForm,help:wallets&&config&&!choices.some(w=>w.provider)&&(matchMedia('(pointer: coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))?host=>wallets.mountMobileWalletHelp(host,locale):null})
+   if(restoreLookup&&focused?.isConnected)focused.focus({preventScroll:true})
+   return
   }
+  body.append(text)
   function action(id,label,run,primary=false,disabled=false,parent=body){
    const b=document.createElement('button');b.type='button';b.id=id;b.textContent=gt(label);b.className=primary?'primary':'';b.disabled=busy||disabled;b.onclick=run;parent.append(b);return b
   }
@@ -169,11 +174,6 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(!session||linking){
    const choices=wallets?.walletChoices()??[]
    if(wallets&&config&&!choices.some(w=>w.provider))recordGrowth('wallet_no_injected',session)
-   if(guest){
-    const toggle=action('connection-wallet-toggle','连接钱包',()=>{walletExpanded=!walletExpanded;paint();body.querySelector('#connection-wallet-toggle')?.focus()},true)
-    toggle.setAttribute('aria-expanded',String(walletExpanded))
-    toggle.setAttribute('aria-controls','connection-wallet-options')
-   }
    const options=document.createElement('div');options.id='connection-wallet-options';options.className='connection-wallet-options';options.hidden=guest&&!walletExpanded;body.append(options)
    if(choices.length){for(const w of choices)action('connection-wallet-'+choices.indexOf(w),w.id==='injected'?'浏览器钱包':w.name,()=>login(w),!guest,!config,options)}
    else if(!wallets)action('connection-wallet-help',loadingWallets?'正在检查会话…':'连接钱包',()=>{flush();location.href='/account/'},true,!!loadingWallets,options)
@@ -186,17 +186,9 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
    action('connection-notifications','通知设置',()=>{flush();location.href='/account/#notifications'})
    action('connection-logout','退出',logout)
   }
-  if(guest){
-   const benefits=document.createElement('div');benefits.className='connection-benefits'
-   for(const k of ['真实买卖记录（主账户及子账户）','云端工作区同步','全天候智能提醒（需配置）','符合条件可享 Hyperliquid 手续费 4% 优惠']){const item=document.createElement('span');item.textContent='✓ '+gt(k);benefits.append(item)}
-   const account=body.querySelector('#connection-account');body.insertBefore(benefits,account);body.append(text)
-   text.classList.add('connection-security')
-   if(restoreLookup&&focused?.isConnected)focused.focus({preventScroll:true})
-  }
   body.append(status)
  }
  button.onclick=()=>{
-  if(!session&&!openingContext()){recordGrowth('click',session);flush();location.assign(loginURL(location.pathname+location.search+location.hash));return}
   if(dialog.open){dialog.close();return}
   walletExpanded=false;lookupForm=null;if(!session?.address)recordGrowth('click',session);paint();showIdentityDialog(dialog,button)
   if((!session||session.authType==='google'&&!session.address)&&!config)void loadWallets()

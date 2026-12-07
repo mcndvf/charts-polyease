@@ -1,6 +1,6 @@
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {loginURL} from './login-entry.mjs'
-import {mountSecondaryWalletPopup} from './secondary-wallet-popup.mjs'
+import {mountSecondaryWalletPopup} from './secondary-wallet-popup.mjs?v=wallet-guest-popup-20261207'
 // Shared navigation for secondary workspaces. Only navigates; never signs or submits orders.
 import {translate,locale,initLocaleUI} from './i18n/runtime.mjs'
 import {chartPalette,paletteTone} from './chart-palette.mjs'
@@ -34,7 +34,7 @@ export function mountIANavigation(){
   if(original){original.classList.add('site-shell-original-brand');original.hidden=true}
   header.prepend(brand);brand.after(desk);header.after(nav);header.classList.add('site-shell-header','site-unified-header')
  }else {nav.prepend(desk);document.body.prepend(nav)}
- {let modalStyle=document.querySelector('link[href*="/modal-ui.css"]');if(!modalStyle){modalStyle=document.createElement('link');modalStyle.rel='stylesheet';document.head.append(modalStyle)}modalStyle.href='/modal-ui.css?v=wallet-funds-20261206'}
+ {let modalStyle=document.querySelector('link[href*="/modal-ui.css"]');if(!modalStyle){modalStyle=document.createElement('link');modalStyle.rel='stylesheet';document.head.append(modalStyle)}modalStyle.href='/modal-ui.css?v=wallet-guest-popup-20261207'}
  const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=site-width-20261205';document.head.append(shellStyle)
  if(document.querySelector('link[href*="/seo/guide.css"]'))document.body.classList.add('site-shell-document')
  if(location.pathname==='/traditional/')document.body.classList.add('site-shell-traditional')
