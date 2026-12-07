@@ -2862,3 +2862,9 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-ro
 .leader-account-row-top{cursor:pointer}
 .leader-account-row-top>small[data-side=long]{color:var(--market-up)}
 .leader-account-row-top>small[data-side=short]{color:var(--market-down)}
+.seo-about-fold>summary{cursor:pointer;color:var(--muted)}
+.seo-about{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:40;width:min(720px,calc(100vw - 24px));max-height:70dvh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;box-shadow:0 14px 40px #0005;color:var(--text);line-height:1.65;font-size:13px}
+.seo-about h2{font-size:16px;margin:4px 0 8px}
+.seo-about p{margin:0 0 10px;color:var(--muted)}
+.seo-about-faq dt{font-weight:600;margin-top:10px}
+.seo-about-faq dd{margin:2px 0 0;color:var(--muted)}

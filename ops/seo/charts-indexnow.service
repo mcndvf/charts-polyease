@@ -1,0 +1,16 @@
+[Unit]
+Description=Notify IndexNow about new or updated CHATS sitemap URLs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=charts-wallet-research
+WorkingDirectory=/srv/charts-polyease
+StateDirectory=charts-indexnow
+ExecStart=/usr/local/bin/node tools/indexnow.mjs --state /var/lib/charts-indexnow/state.json
+TimeoutStartSec=120
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

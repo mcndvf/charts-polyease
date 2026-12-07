@@ -9,7 +9,7 @@ const INDEXED=JSON.parse(readFileSync(new URL('../tools/reference/seo-index-loca
 const urls=[...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
 test('SEO sitemap is unique and every URL has canonical metadata and social card',()=>{
  const study=JSON.parse(read('wallet-research/study.json')).wallets
- const eligible=JSON.parse(read('wallet-research/snapshot.json')).wallets.filter(w=>study[w.address]?.complete===true && study[w.address]?.metrics?.closed>0)
+ const eligible=JSON.parse(read('wallet-research/snapshot.json')).wallets.filter(w=>study[w.address]?.complete===true && (study[w.address]?.metrics?.closed??0)>=10)
  assert.equal(urls.length,11+5*INDEXED.length+8+26+INDEXED.length+1+eligible.length*INDEXED.length);
  for(const w of eligible)for(const l of INDEXED)assert.ok(urls.includes(origin+'/'+l+'/wallet-research/'+w.address+'/'));
  assert.ok(!urls.some(u=>/^https:\/\/chats\.polyease\.app\/wallet-research\/0x/.test(u)));

@@ -27,10 +27,13 @@ esc=lambda s:html.escape(str(s),quote=True)
 def uri(lang,suffix=''):return f'{ORIGIN}/{lang}/wallet-research/{suffix}'
 def alternates(suffix):return ''.join(f'<link rel="alternate" hreflang="{l}" href="{uri(l,suffix)}">' for l in COPY if l in INDEXED)+f'<link rel="alternate" hreflang="x-default" href="{uri("en",suffix)}">'
 def nav(suffix):return '<nav class="wr-feature-tags">'+''.join(f'<a hreflang="{l}" lang="{l}" href="{uri(l,suffix)}">{l}</a>' for l in COPY)+'</nav>'
-def page(lang,suffix,title,body,desc,action,stamp):
+def page(lang,suffix,title,body,desc,action,stamp,indexable=True):
     u=uri(lang,suffix);direction='rtl' if lang=='ar' else 'ltr'
+    # data-quality marks a deliberate noindex that the locale index policy must keep.
+    robots='<meta name="robots" content="index,follow,max-image-preview:large">' if lang in INDEXED and indexable else '<meta name="robots" content="noindex,follow" data-quality="thin">' if not indexable else '<meta name="robots" content="noindex,follow">'
+    links=alternates(suffix) if indexable else ''
     interactive='/wallet-research/'+suffix+'?app-lang='+lang
-    return f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(desc)}"><meta name="robots" content="{"index,follow,max-image-preview:large" if lang in INDEXED else "noindex,follow"}"><link rel="canonical" href="{u}">{alternates(suffix)}<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="{ORIGIN}/seo/social.png"><meta property="og:title" content="{esc(title)}"><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wallet-research/style.css?v=retention-final-1"></head><body class="wallet-research"><header><a class="brand" href="/"><img src="/icon.svg" alt="">PolyEase Charts</a><a href="/{lang}/wallet-research/">{esc(COPY[lang][0])}</a></header><main><h1>{esc(title)}</h1><p>{esc(desc)}</p><p><a href="{interactive}" class="wr-action primary">{esc(action)}</a></p><p class="muted">{esc(stamp)} · <a href="https://stats-data.hyperliquid.xyz/Mainnet/leaderboard">Hyperliquid</a></p>{body}{nav(suffix)}</main><script type="module" src="/seo/acquisition.mjs"></script></body></html>'
+    return f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(desc)}">{robots}<link rel="canonical" href="{u}">{links}<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="{ORIGIN}/seo/social.png"><meta property="og:title" content="{esc(title)}"><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wallet-research/style.css?v=retention-final-1"></head><body class="wallet-research"><header><a class="brand" href="/"><img src="/icon.svg" alt="">PolyEase Charts</a><a href="/{lang}/wallet-research/">{esc(COPY[lang][0])}</a></header><main><h1>{esc(title)}</h1><p>{esc(desc)}</p><p><a href="{interactive}" class="wr-action primary">{esc(action)}</a></p><p class="muted">{esc(stamp)} · <a href="https://stats-data.hyperliquid.xyz/Mainnet/leaderboard">Hyperliquid</a></p>{body}{nav(suffix)}</main><script type="module" src="/seo/acquisition.mjs"></script></body></html>'
 
 # Server-rendered research facts for indexable detail pages; same public data the interactive page reads.
 L={
@@ -80,11 +83,15 @@ def research_html(l,a,w,study,windows):
     return out
 def dataset_ld(l,a,w,stamp):
     return '<script type="application/ld+json">'+json.dumps({'@context':'https://schema.org','@type':'Dataset','name':f'Hyperliquid wallet {a} trading performance','description':'Public Hyperliquid leaderboard, fills and portfolio data summarized by PolyEase Charts for research.','url':uri(l,a+'/'),'inLanguage':l,'dateModified':stamp,'creator':{'@type':'Organization','name':'PolyEase Charts','alternateName':'CHATS','url':ORIGIN+'/'},'isBasedOn':'https://api.hyperliquid.xyz/info','license':ORIGIN+'/data/','variableMeasured':['PnL','ROI','equity','win rate','max drawdown','delayed copy return']},ensure_ascii=False).replace('<','\\u003c')+'</script>'
+MIN_INDEXED_CYCLES=10
 def eligible_detail(wallet, study):
     # Publish a discovery URL only when the static research contains completed cycles.
     # All interactive and localized detail pages remain available regardless of coverage.
+    # While the site has little search authority, thin programmatic pages hurt the whole
+    # domain: only wallets with a complete study of at least MIN_INDEXED_CYCLES closed
+    # cycles are indexable; the rest stay reachable but noindex,follow.
     row=(study.get('wallets') or {}).get(wallet['address']) or {}
-    return row.get('complete') is True and (row.get('metrics') or {}).get('closed',0)>0
+    return row.get('complete') is True and (row.get('metrics') or {}).get('closed',0)>=MIN_INDEXED_CYCLES
 
 def main():
     study=json.loads((W/'study.json').read_text()) if (W/'study.json').exists() else {};windows=json.loads((W/'delay-windows.json').read_text()) if (W/'delay-windows.json').exists() else {}
@@ -103,7 +110,7 @@ def main():
             rows.append(f'<tr><td>{i}</td><td><a href="/{l}/wallet-research/{a}/">{a[:10]}…{a[-6:]}</a></td><td>{money(m.get("pnl"))}</td><td>{percent(m.get("roi"))}</td><td>{spark(series,112,32)}</td><td>{money(w.get("equity"))}</td></tr>')
             body=f'<section class="wr-panel wr-study"><p class="address">{a}</p><div class="wr-metrics"><div class="wr-metric"><small>30d PnL</small><strong>{money(m.get("pnl"))}</strong></div><div class="wr-metric"><small>30d ROI</small><strong>{percent(m.get("roi"))}</strong></div><div class="wr-metric"><small>Equity</small><strong>{money(w.get("equity"))}</strong></div></div>{spark(series,760,270)}</section>'+research_html(l,a,w,study,windows)+dataset_ld(l,a,w,stamp)+f'<p><a href="/{l}/wallet-research/">{esc(title)}</a></p>'
             sub=dest/a;sub.mkdir(exist_ok=True);wdesc=narrative(l,a,w,(study.get('wallets') or {}).get(a),L.get(l,L['en'])) if l in L else desc
-            (sub/'index.html').write_text(page(l,a+'/',detail+' · '+a[:10]+'…'+a[-4:],body,wdesc,action,source+' '+stamp))
+            (sub/'index.html').write_text(page(l,a+'/',detail+' · '+a[:10]+'…'+a[-4:],body,wdesc,action,source+' '+stamp,indexable=a+'/' in suffixes))
         body='<section class="wr-panel"><div class="scroll"><table><thead><tr><th>#</th><th>Wallet</th><th>30d PnL</th><th>30d ROI</th><th>PnL</th><th>Equity</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div></section>'
         (dest/'index.html').write_text(page(l,'',title,body,desc,action,source+' '+stamp))
     ns='http://www.sitemaps.org/schemas/sitemap/0.9';x='http://www.w3.org/1999/xhtml';ET.register_namespace('',ns);ET.register_namespace('xhtml',x)
