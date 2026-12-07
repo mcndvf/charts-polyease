@@ -37,3 +37,11 @@ test('pick uses the active locale table, then Traditional Chinese, then English'
  assert.equal(pick('清除筛选','Clear filters',undefined,'zh-Hant'),'清除篩選')
  useTable({})
 })
+
+import {walletShareURL} from '../public/wallet-research/share.mjs'
+import {LOCALES} from '../public/i18n/locales.mjs'
+test('wallet shares preserve the source locale for every supported language',()=>{
+ const address='0x'+'a'.repeat(40)
+ for(const l of LOCALES){const url=new URL(walletShareURL(address,l));assert.equal(url.origin,'https://chats.polyease.app');assert.equal(url.pathname,'/wallet-research/'+address+'/');assert.equal(url.searchParams.get('app-lang'),l)}
+ assert.match(fs.readFileSync(new URL('../public/wallet-research/share.mjs',import.meta.url),'utf8'),/walletShareURL\(address\),null\)/)
+})

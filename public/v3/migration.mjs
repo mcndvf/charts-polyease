@@ -1,3 +1,4 @@
+import {isSpotMarket} from '../market.mjs'
 // Local, bounded preview. Never map a different venue or spot symbol to a native perpetual.
 export function previewWatchlist(raw,nativeCoins,catalog=[]){
  if(typeof raw!=='string'||raw.length>65536||!Array.isArray(nativeCoins))throw Error('invalid_watchlist');
@@ -11,7 +12,7 @@ export function previewWatchlist(raw,nativeCoins,catalog=[]){
   const exactPair=catalog.filter(e=>e.label===symbol&&known.has(e.coin));
   const canonical=/^HYPERLIQUID:SPOT:(.+):TRADE$/.exec(symbol)?.[1];
   const coin=m?.[1]??canonical??(exactPair.length===1?exactPair[0].coin:symbol);
-  if(!known.has(coin)){unsupported.push({input,reason:'not_verified_native_perpetual'});continue}
+  if(!known.has(coin)||canonical!==undefined&&!isSpotMarket(coin)){unsupported.push({input,reason:'not_verified_native_perpetual'});continue}
   if(seen.has(coin)){duplicates.push({input,coin});continue}
   seen.add(coin);mapped.push({input,coin});
  }

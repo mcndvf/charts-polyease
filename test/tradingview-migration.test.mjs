@@ -246,3 +246,12 @@ test('catalog failures are scoped to the requested source, not unrelated markets
  const r=previewTradingViewWatchlist('HYPERLIQUID:BTCUSD.P,BINANCE:FOOUSDT',catalog)
  assert.equal(r.mapped.length,1);assert.equal(r.unsupported.length,1)
 })
+
+
+test('manual indicator migration preserves source, visibility, placement and explicit color',async()=>{
+ const {migrationIndicatorItem}=await import('../public/migrate/core.mjs')
+ const indicator=migrationIndicatorItem({name:'EMA',params:[20,50],placement:'separate',source:'displayed',visible:false,color:'#123456'})
+ assert.deepEqual(indicator,{name:'EMA',calcParams:[20,50],placement:'separate',source:'displayed',visible:false,color:'#123456'})
+ assert.throws(()=>migrationIndicatorItem({name:'EMA',params:[20],source:'unknown'}))
+ assert.throws(()=>migrationIndicatorItem({name:'EMA',params:[20],color:'not-a-color'}))
+})

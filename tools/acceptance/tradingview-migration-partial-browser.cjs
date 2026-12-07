@@ -25,7 +25,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await preview('HYPERLIQUID:BTCUSD.P,COINBASE:BTCUSD');await d.getByText('已匹配 · 1',{exact:true}).waitFor()
    const section=async text=>{const el=d.locator('details').filter({has:p.locator('summary').filter({hasText:text})});if(!await el.evaluate(x=>x.open))await el.locator('summary').first().click();return el}
    let ind=await section('恢复指标与参数')
-   await ind.locator('select').nth(1).selectOption('MACD');await ind.locator('input').fill('26,12,9');await ind.getByRole('button',{name:'添加指标'}).click()
+   await ind.locator('select').nth(1).selectOption('MACD');await ind.locator('input:not([type])').fill('26,12,9');await ind.getByRole('button',{name:'添加指标'}).click()
    assert.equal((await draft()).failedItems.filter(x=>x.kind==='indicator').length,1)
    let alert=await section('恢复交易提醒');await alert.locator('input').first().fill('-5');await alert.getByRole('button',{name:'保存提醒草稿'}).click()
    assert.equal((await draft()).failedItems.filter(x=>x.kind==='alert').length,1)
@@ -50,7 +50,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const originalPartial=structuredClone(saved.savedLayouts[0])
    // Resume saved draft, repair only failed entries; use a new independent layout name.
    await preview('HYPERLIQUID:BTCUSD.P,HYPERLIQUID:BTCUSD.P');await d.getByText('已匹配 · 1',{exact:true}).waitFor()
-   ind=await section('恢复指标与参数');await ind.getByRole('button',{name:'重试此项目'}).click();assert.equal(await ind.locator('input').inputValue(),'26,12,9');await ind.locator('input').fill('12,26,9');await ind.getByRole('button',{name:'添加指标'}).click()
+   ind=await section('恢复指标与参数');await ind.getByRole('button',{name:'重试此项目'}).click();assert.equal(await ind.locator('input:not([type])').inputValue(),'26,12,9');await ind.locator('input:not([type])').fill('12,26,9');await ind.getByRole('button',{name:'添加指标'}).click()
    alert=await section('恢复交易提醒');await alert.getByRole('button',{name:'重试此项目'}).click();assert.equal(await alert.locator('input').first().inputValue(),'-5');await alert.locator('input').first().fill('70000');await alert.getByRole('button',{name:'保存提醒草稿'}).click()
    pine=await section('Pine 指标迁移');const row=pine.locator('div').filter({has:p.locator('p').filter({hasText:'Failed Pine'})}).filter({has:p.getByRole('button',{name:'编辑',exact:true})}).last()
    await row.getByRole('button',{name:'编辑',exact:true}).first().click();await pine.locator('textarea').first().fill('//@version=6\nindicator("repaired")\nplot(close)');await pine.locator('select').nth(2).selectOption('500');await pine.getByRole('button',{name:'检查并运行'}).click()

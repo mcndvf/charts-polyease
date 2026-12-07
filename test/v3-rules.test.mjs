@@ -671,3 +671,9 @@ test('weighted scanner local 429 uses actual shared admission delay; upstream co
   assert.equal(starts[1]-starts[0],local?2000:60000);
  }
 });
+
+
+test('canonical Hyperliquid spot identity never maps to a same-named perpetual',()=>{
+ const r=previewWatchlist('HYPERLIQUID:SPOT:BTC:TRADE,HYPERLIQUID:SPOT:@107:TRADE,HYPERLIQUID:SPOT:PURR/USDC:TRADE',['BTC','@107','PURR/USDC']);
+ assert.deepEqual(r.mapped.map(x=>x.coin),['@107','PURR/USDC']);assert.equal(r.unsupported.length,1);assert.equal(r.unsupported[0].input,'HYPERLIQUID:SPOT:BTC:TRADE');
+});

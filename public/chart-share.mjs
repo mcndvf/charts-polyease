@@ -1,6 +1,8 @@
 // Share the actual painted chart, including native overlay canvases and subplots.
 // No reconstruction from OHLC, no upload, no credentials, no DOM screenshot service.
+import {buildDeepLink} from './deeplink.mjs'
 export const SHARE_URL='https://chats.polyease.app'
+export function shareMarketUrl(coin,period){return SHARE_URL+buildDeepLink({coin,period})}
 export function captureChart(m,{title,palette,brand,comparisons=[],documentRef=document}){
  const body=m.canvas.parentElement,rect=body.getBoundingClientRect()
  const w=Math.round(rect.width),h=Math.round(rect.height)

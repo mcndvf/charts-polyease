@@ -8,7 +8,7 @@ import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportun
 import {studyWords,researchEvidence} from './study.mjs?v=ux-retention-20261206'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
-import {showWalletShare} from './share.mjs?v=4'
+import {showWalletShare} from './share.mjs?v=5'
 import {experienceWords} from './experience-labels.mjs'
 import {rankWallets,rankingValue,geometry,comparableRows} from './experience.mjs?v=comparable-periods-20261206'
 import {isCopyMetric,copyModel,copyEvidence,passesCopyFilter,modelMetrics,windowDays} from './copy-metrics.mjs'

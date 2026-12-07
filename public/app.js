@@ -72,7 +72,7 @@ import {normalizePastedPine,addSelectedPineVersion} from './pine/paste-normalize
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
-import {captureChart,snapshotShareOverlays,SHARE_URL} from './chart-share.mjs'
+import {captureChart,snapshotShareOverlays,shareMarketUrl} from './chart-share.mjs'
 import {chartPalette,interfacePalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {mobileViews,mobileLayout,deferMobileRecovery,deferMobileInitialHistory,displayedWorkspacePanes} from './mobile-multilayout.mjs'
@@ -2166,7 +2166,7 @@ function shareChart(i){
   const entry=marketEntry(p.coin),quote=entry.source==='spot'?entry.pair.split('/')[1]:'USD'
   const overlays=snapshotShareOverlays(m,{coin:p.coin,quote,includeMarkers:walletFillFeed.active,includePosition:accountFeed.active,formatAmount:(value,currency)=>['USD','USDC'].includes(currency)?'$'+positionMoney.format(value):positionAmount.format(value)+' '+currency})
   const filename='PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png'
-  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+SHARE_URL
+  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+shareMarketUrl(p.coin,p.period)
   showChartShare(base,overlays,filename,text,colors)
  }catch{notice(uiText('生成分享图片失败，请重试。'),true)}
 }

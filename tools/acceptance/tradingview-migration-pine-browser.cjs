@@ -38,7 +38,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const htf=await verify('Higher BTC','//@version=6\nindicator("HTF")\nplot(request.security(syminfo.tickerid,"240",close[1],lookahead=barmerge.lookahead_on))','500');assert.equal(htf.summary.contexts,1)
   const strategy='//@version=5\nstrategy("Migration test",initial_capital=10000)\nif ta.crossover(close,ta.sma(close,10))\n    strategy.entry("L",strategy.long,qty=0.01)\nif ta.crossunder(close,ta.sma(close,10))\n    strategy.close("L")'
   await verify('Strategy v5',strategy,'500')
-  const ind=d.locator('details').filter({has:p.locator('summary').filter({hasText:'恢复指标与参数'})});await ind.locator('summary').click();await ind.locator('select').nth(1).selectOption('EMA');await ind.locator('input').fill('20,50');await ind.getByRole('button',{name:'添加指标'}).click()
+  const ind=d.locator('details').filter({has:p.locator('summary').filter({hasText:'恢复指标与参数'})});await ind.locator('summary').click();await ind.locator('select').nth(1).selectOption('EMA');await ind.locator('input:not([type])').fill('20,50');await ind.getByRole('button',{name:'添加指标'}).click()
   const alert=d.locator('details').filter({has:p.locator('summary').filter({hasText:'恢复交易提醒'})});await alert.locator('summary').click();await alert.locator('input').first().fill('70000');await alert.getByRole('button',{name:'保存提醒草稿'}).click()
   await d.getByRole('button',{name:'保存为独立布局'}).click()
   if(await p.locator('.tv-migration-confirm').isVisible())await p.locator('.tv-migration-confirm').getByRole('button',{name:'继续部分迁移'}).click()

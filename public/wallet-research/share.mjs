@@ -1,8 +1,13 @@
 import {createChartShareDialog} from '../chart-share-dialog.mjs'
 import {geometry} from './experience.mjs'
-import {t as uiText} from '../i18n/runtime.mjs'
+import {t as uiText,locale} from '../i18n/runtime.mjs'
 import {SHARE_URL} from '../chart-share.mjs'
-const dialog=document.getElementById('chart-share-dialog')
+export function walletShareURL(address,language=locale){
+ const url=new URL('/wallet-research/'+address+'/',SHARE_URL)
+ url.searchParams.set('app-lang',language)
+ return url.href
+}
+const dialog=typeof document==='undefined'?null:document.getElementById('chart-share-dialog')
 let show
 if(dialog){
  // Use the same localized strings, dialog and controller as the workspace.
@@ -36,6 +41,6 @@ export function showWalletShare({address,period,curveLabel,series,pnl,roi,equity
   c.fillText(new Date(g.start).toISOString().slice(0,10),70,535);c.textAlign='right';c.fillText(new Date(g.end).toISOString().slice(0,10),1130,535);c.textAlign='left'
   c.font='15px system-ui';c.fillText(t('source')+' · '+(captured??'—'),45,583,1110)
   c.fillText(t('profileSource')+' · '+(profileCaptured??'—'),45,606,850);c.textAlign='right';c.fillText('chats.polyease.app',1155,606);c.textAlign='left'
-  show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+SHARE_URL+'/wallet-research/'+address+'/',null)
+  show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+walletShareURL(address),null)
  }catch{const b=document.getElementById('share-image');if(b)b.title=uiText('生成分享图片失败，请重试。')}
 }

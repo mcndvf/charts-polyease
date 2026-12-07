@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createAccountDiscovery,inBatches} from '../public/startup-reads.mjs'
-import {createAccountFeed} from '../public/hl-account.mjs'
+import {createAccountFeed,accountDisplaySnapshot} from '../public/hl-account.mjs'
 import {createWalletFillFeed} from '../public/wallet-fills.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),other='0x'+'c'.repeat(40)
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
@@ -244,4 +244,27 @@ test('equity read stays single-flight across poll deadlines and does not hold fo
   const q=JSON.parse(o.body);if(q.type==='subAccounts')return Response.json(null);if(q.type==='perpDexs')return Response.json([null]);if(q.type==='clearinghouseState'){positionCalls++;return Response.json(state('BTC','1',clock))}if(q.type==='spotClearinghouseState')return Response.json({balances:[]});if(q.type==='userAbstraction')return Response.json('default');if(q.type==='frontendOpenOrders')return Response.json([]);if(q.type==='portfolio'){portfolioCalls++;await gate;return Response.json([['day',{accountValueHistory:[[clock,'123']]}]])}throw Error(q.type)
  }})
  try{f.setWallet(master);await until(()=>portfolioCalls===1);clock+=121000;f.refresh({funding:false,orders:false});await until(()=>positionCalls>=2);await wait(55);assert.equal(portfolioCalls,1);release();await until(()=>f.accounts()[0].portfolio?.value===123);await wait(50);assert.equal(portfolioCalls,1)}finally{release();f.close()}
+})
+
+
+test('new wallet starts immediately while cancelled old account poll is still awaiting an uncooperative network response',async()=>{
+ let release,oldBlocked=false,newReads=0,newOrders=0
+ const gate=new Promise(r=>release=r)
+ const feed=createAccountFeed({eventFactory:null,pollMs:100000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({...state(),assetPositions:[]})
+  if(q.type==='spotClearinghouseState'){if(q.user===master){oldBlocked=true;await gate;return Response.json({balances:[{coin:'USDC',total:'999',hold:'0'}]})}newReads++;return Response.json({balances:[{coin:'USDC',total:'42',hold:'0'}],tokenToAvailableAfterMaintenance:[[0,'42']]})}
+  if(q.type==='userAbstraction')return Response.json('unifiedAccount')
+  if(q.type==='frontendOpenOrders'){if(q.user===other)newOrders++;return Response.json([])}
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>oldBlocked)
+  feed.setWallet(other);assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,null)
+  await until(()=>feed.status().ready===1&&newOrders===1)
+  assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,42);assert.equal(newReads,1)
+  release();await wait(40);assert.equal(feed.master,other);assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,42);assert.equal(newReads,1)
+ }finally{release();feed.close()}
 })

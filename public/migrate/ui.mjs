@@ -3,7 +3,7 @@ import {searchMarkets} from '../market-catalog.mjs'
 import {confirmPineMarkets} from '../pine/import-compat.mjs'
 import {historyDepths} from '../history-archive.mjs'
 import {migrationUsage,migrationFailure} from './usage.mjs'
-import {migrationDraftKey,previewTradingViewWatchlist,migrationCore,migrationIndicator,readMigrationPackage,migrationPackagePane,migrationTokens,migrationCandidates,migrationProvider,migrationMarketError,migrationIndicatorItem,migrationTemplate} from './core.mjs'
+import {migrationDraftKey,previewTradingViewWatchlist,migrationCore,readMigrationPackage,migrationPackagePane,migrationTokens,migrationCandidates,migrationProvider,migrationMarketError,migrationIndicatorItem,migrationTemplate} from './core.mjs'
 import {intervals,market,isSpotMarket} from '../market.mjs'
 import {CHART_TYPES,chartSpec} from '../chart-types.mjs'
 import {allowedShape} from '../multilayout.mjs'
@@ -332,15 +332,17 @@ export function mountTradingViewMigration({loadCatalog,replaceWorkspace,afterRep
   const paneOptions=Array.from({length:Number(count.value)},(_,i)=>[String(i),String(i+1)])
   const indicatorBox=el('details');indicatorBox.append(el('summary',t('恢复指标与参数')))
   const ip=select(paneOptions,'0'),ind=select(Object.keys(indicatorDefinitions).map(k=>[k,k]),'EMA'),params=el('input');params.placeholder='20, 50';const place=select([['auto',t('自动')],['main',t('主图')],['separate',t('副图')]],'auto'),addInd=button('添加指标'),indList=el('div')
+  const indSource=select([['raw',t('原始 OHLC')],['displayed',t('显示 OHLC')]],'raw'),indVisible=el('input'),indCustom=el('input'),indColor=el('input')
+  indVisible.type='checkbox';indVisible.checked=true;indCustom.type='checkbox';indColor.type='color';indColor.value='#2962ff';indColor.disabled=true;indCustom.onchange=()=>{indColor.disabled=!indCustom.checked}
   function showIndicators(){indList.replaceChildren();for(const [i,p] of paneDrafts.slice(0,Number(count.value)).entries())for(const [j,x] of (p.indicators??[]).entries()){const r=el('p',String(i+1)+' · '+x.name+' ('+x.calcParams.join(', ')+') '),b=button('删除');b.onclick=()=>{p.indicators.splice(j,1);remember();showIndicators()};r.append(b);indList.append(r)}}
   const indFailures=el('div');let retryInd=null
-  const paintIndFailures=()=>failureList('indicator',indFailures,d=>{retryInd=d;ip.value=String(d.input.pane);ind.value=d.input.name;params.value=d.input.params;place.value=d.input.placement;indicatorBox.open=true;addInd.focus()})
-  addInd.onclick=()=>{const input={pane:ip.value===''?-1:Number(ip.value),name:ind.value,params:params.value,placement:place.value};try{
+  const paintIndFailures=()=>failureList('indicator',indFailures,d=>{retryInd=d;ip.value=String(d.input.pane);ind.value=d.input.name;params.value=d.input.params;place.value=d.input.placement;indSource.value=d.input.source??'raw';indVisible.checked=d.input.visible!==false;indCustom.checked=!!d.input.color;indColor.value=d.input.color??'#2962ff';indColor.disabled=!indCustom.checked;indicatorBox.open=true;addInd.focus()})
+  addInd.onclick=()=>{const input={pane:ip.value===''?-1:Number(ip.value),name:ind.value,params:params.value,placement:place.value,source:indSource.value,visible:indVisible.checked,color:indCustom.checked?indColor.value:undefined};try{
    const p=paneDrafts[input.pane];if(!p||input.pane>=Number(count.value))throw Error('Invalid chart selection')
    const v=input.params.trim()?input.params.split(',').map(x=>Number(x.trim())):undefined;if((p.indicators??[]).length>=39)throw Error('Indicator limit')
-   p.indicators=[...(p.indicators??[]),migrationIndicator(input.name,v,input.placement,undefined,nameDecisions)];clearFailure(retryInd);retryInd=null;remember();showIndicators()
+   p.indicators=[...(p.indicators??[]),migrationIndicatorItem({name:input.name,params:v,placement:input.placement,source:input.source,visible:input.visible,color:input.color},nameDecisions)];clearFailure(retryInd);retryInd=null;remember();showIndicators()
   }catch(e){keepFailure('indicator',input,input.name,e,retryInd);retryInd=null;status.textContent=e.message}paintIndFailures()}
-  indicatorBox.append(field('图表',ip),field('指标',ind),field('参数',params),field('显示位置',place),addInd,indList,indFailures);showIndicators();paintIndFailures()
+  indicatorBox.append(field('图表',ip),field('指标',ind),field('参数',params),field('显示位置',place),field('计算来源',indSource),field('显示',indVisible),field('自定义线色',indCustom),field('线色',indColor),addInd,indList,indFailures);showIndicators();paintIndFailures()
   const pineBox=el('details');pineBox.open=entry==='pine';pineBox.append(el('summary',t('Pine 指标迁移')))
   const target=select(paneOptions,'0'),scriptName=el('input');scriptName.maxLength=64
   const source=el('textarea');source.rows=7;source.maxLength=65536;source.placeholder='//@version=6'
