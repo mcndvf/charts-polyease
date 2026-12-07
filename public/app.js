@@ -56,7 +56,7 @@ import {mountFollowOnboarding,markFollowSubmitted} from './follow-onboarding.mjs
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
-import {marketTransport,marketFetch,infoFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS} from './market-transport.mjs'
+import {marketTransport,marketFetch,infoFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
 import {mountFirstVisit} from './first-visit.mjs'
 import {mountWalletLookup} from './wallet-lookup.mjs'
 import {firstVisitText} from './first-visit-copy.mjs'
@@ -354,6 +354,7 @@ let tradeRenderTimer=null
 const quotes = new Map()
 let connected = false
 let connection = 0
+let chartHistoryController=new AbortController()
 let socket = null
 let subscribed = new Map()
 let reconnectTimer
@@ -1091,10 +1092,11 @@ async function api(body, bypass=false,priority=false,chartHistory=false) {
   if(isBinance(body?.req?.coin??body?.coin))throw Error('Binance is read-only and cannot use Hyperliquid API')
   const weekly=body?.type==='candleSnapshot'&&body.req?.interval==='1w'
   if(weekly)body={...body,req:hyperliquidCandleRequest(body.req)}
+  const candleRead=body.type==='candleSnapshot'&&priority!==true
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-  },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:body.type==='candleSnapshot'&&priority!==true?8000:false,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
+    body: JSON.stringify(body), signal: candleRead?AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]):AbortSignal.timeout(15_000),
+  },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:candleRead,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');e.rateLimitSource=response.headers.get('X-Charts-Rate-Limit');throw e}
   let raw=await response.json()
   if(weekly&&Array.isArray(raw)){rememberWeekDays(raw);raw=hyperliquidWeeksFromDays(raw)}
@@ -3306,6 +3308,7 @@ function openSocket() {
 async function connect() {
   if(pageSleeping()&&!connected)return
   const session = ++connection
+  chartHistoryController.abort();chartHistoryController=new AbortController()
   if (connected) {
     connected = false
     binance.pause();binanceTradeWanted.clear()
@@ -5624,7 +5627,7 @@ idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!perso
   resumeMarket=connected||!!marketConnectJob
   personalConnection?.pause()
   flushDrawings();persist()
-  if(connected)void connect();else{++connection;clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)}
+  if(connected)void connect();else{++connection;chartHistoryController.abort();chartHistoryController=new AbortController();clearTimeout(reconnectTimer);clearTimeout(wsConnectTimer)}
   for(const feed of feeds.values())if(feed.rows.length)feed.resumeFrom=feed.rows.at(-1).timestamp
   accountFeed.pause();walletFillFeed.pause();leaderChart?.pause();if(!hidden)document.querySelector('.leader-follow-dialog[open]')?.close()
   if(!hidden){quickTrade.reset();document.getElementById("account-hub")?.close()}

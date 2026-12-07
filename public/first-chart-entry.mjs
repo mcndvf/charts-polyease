@@ -1,5 +1,5 @@
 import {initialChartSpec,firstChartRead} from './first-chart-read.mjs'
-import {marketFetch,DIRECT_INFO,sourceObservedAt} from './market-transport.mjs'
+import {marketFetch,DIRECT_INFO,sourceObservedAt,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
 import {normalizeHistory,intervals} from './market.mjs'
 import {mountMobilePreviewChart} from './mobile-preview-chart.mjs'
 import {chartPalette} from './chart-palette.mjs'
@@ -17,7 +17,9 @@ function preview(spec,raw){
 try{
  const spec=initialChartSpec({search:location.search,hash:location.hash,hidden:document.hidden,storage:localStorage,session:sessionStorage})
  firstChartRead().start(spec,async body=>{
-  const response=await marketFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000),priority:'high'},fetch,{priority:'chart',chartHistory:true,waitForRefund:true,module:'chart-history'})
+  const controller=new AbortController(),cancel=()=>{if(document.hidden)controller.abort()}
+  document.addEventListener('visibilitychange',cancel);cancel()
+  let response;try{response=await marketFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]),priority:'high'},fetch,{priority:'chart',chartHistory:true,waitForRefund:true,waitForBudget:true,module:'chart-history'})}finally{document.removeEventListener('visibilitychange',cancel)}
   if(!response.ok){const e=new Error('HTTP '+response.status);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');e.rateLimitSource=response.headers.get('X-Charts-Rate-Limit');throw e}
   const raw=await response.json()
   if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(response),enumerable:false})

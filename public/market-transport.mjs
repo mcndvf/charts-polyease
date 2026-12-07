@@ -3,6 +3,8 @@ import {recordHlRateLimit} from './hl-rate-telemetry.mjs'
 // Only allowlisted public snapshots are cached in this browser's origin.
 import {intervals,normalizeCandle} from './market.mjs'
 export const DIRECT_INFO='https://api.hyperliquid.xyz/info',DIRECT_WS='wss://api.hyperliquid.xyz/ws'
+// One rolling quota window plus bounded network/failover time.
+export const CHART_HISTORY_TIMEOUT_MS=75000
 export const BACKUP_INFO='https://api-ui.hyperliquid.xyz/info',BACKUP_WS='wss://api-ui.hyperliquid.xyz/ws'
 export const INFO_ENDPOINTS=Object.freeze([DIRECT_INFO,BACKUP_INFO]),WS_ENDPOINTS=Object.freeze([DIRECT_WS,BACKUP_WS])
 // Read-only /info transport: sticky healthy route, bounded attempts, cooldown
@@ -360,7 +362,7 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
  // Chart-only moving window optimization. Require a contiguous, recently
  // observed local window and re-fetch overlapping tail bars. Other callers
  // (especially V3 evidence and explicit repair) keep their existing semantics.
- async function chartSeries(k,url,options,fetcher){
+ async function chartSeries(k,url,options,fetcher,networkSignal){
   const q=k.q,r=q.req,ms=intervals[r.interval],origin=r.interval==='1w'?Date.UTC(1970,0,5):0
   const bucket=t=>Math.floor((t-origin)/ms)*ms+origin,start=bucket(r.startTime),end=bucket(r.endTime)
   const seriesKey=JSON.stringify(['chart-series',r.coin,r.interval]),count=(end-start)/ms+1
@@ -381,7 +383,7 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
     const last=Number(old.at(-1).t),tailStart=Math.max(start,last-3*ms)
     if(Number(old[0].t)<=start&&last<=end&&tailStart>start&&(end-tailStart)/ms+1<count/2&&old.filter(x=>Number(x.t)>=start&&Number(x.t)<tailStart).every(x=>{const at=x._marketObservedAt??prior.observedAt;return Number.isSafeInteger(at)&&at<=now()&&now()-at<3600000})){
      const tailQuery={...q,req:{...r,startTime:tailStart}}
-     result=await fetcher(url,{...options,body:JSON.stringify(tailQuery),signal:AbortSignal.timeout(20000)})
+     result=await fetcher(url,{...options,body:JSON.stringify(tailQuery),signal:networkSignal??AbortSignal.timeout(20000)})
      if(!result.ok)return result
      observedAt=now()
      try{
@@ -394,7 +396,7 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
     }
    }
    if(!rows){
-    result=await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
+    result=await fetcher(url,{...options,signal:networkSignal??AbortSignal.timeout(20000)})
     if(!result.ok)return result
     observedAt=now();try{rows=(await decodePayload(result)).data}catch{return result}
     if(!valid(q,rows)||!contiguous(rows,start,end))return result
@@ -407,7 +409,7 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
   }
   return locks?locks.request(CACHE+':'+seriesKey,run):run()
  }
- async function request(url,options,fetcher=fetch,{bypass=false,chartHistory=false}={}){
+ async function request(url,options,fetcher=fetch,{bypass=false,chartHistory=false,waitForBudget=false}={}){
   const k=url===DIRECT_INFO&&options?.method==='POST'&&options.credentials!=='include'&&!new Headers(options.headers).has('authorization')?localMarketKey(options.body,now()):null
   if(!k||bypass)return fetcher(url,options)
   if(chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity)k.key='chart:'+k.key
@@ -416,10 +418,16 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
   if(hit?.expires>t&&hit.observedAt<=t){remember(k.key,hit);return response(hit)}
   // A caller canceling must not abort an identical request needed by other panes.
   if(!pending.has(k.key)){
+   // A full-window candle wait must outlive the old 20s network-only
+   // deadline, but must not keep requesting after its last waiter leaves.
+   const controller=k.q.type==='candleSnapshot'&&waitForBudget===true?new AbortController():null
+   const networkSignal=controller?AbortSignal.any([controller.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]):null
+   const entry={controller,waiters:0,promise:null}
    const run=async()=>{
+    if(networkSignal?.aborted)throw networkSignal.reason
     const hit=await read(k.key,now());if(hit&&hit.expires>now()){remember(k.key,hit);return response(hit)}
     const projected=await projectMetadata(k,now());if(projected&&projected.expires>now()){remember(k.key,projected);await persist(k.key,projected);return response(projected)}
-    const r=chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity?await chartSeries(k,url,options,fetcher):await fetcher(url,{...options,signal:AbortSignal.timeout(20000)})
+    const r=chartHistory&&k.q.type==='candleSnapshot'&&k.until!==Infinity?await chartSeries(k,url,options,fetcher,networkSignal):await fetcher(url,{...options,signal:networkSignal??AbortSignal.timeout(20000)})
     if(!r.ok)return r
     const observedAt=sourceObservedAt(r,now())
     let raw,data;try{({raw,data}=await decodePayload(r))}catch{return r}
@@ -430,11 +438,14 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
     return response(x)
    }
    // Web Locks serialize the same public request across same-origin tabs.
-   const job=(locks?locks.request(CACHE+':'+k.key,run):run()).finally(()=>pending.delete(k.key))
-   pending.set(k.key,job)
+   entry.promise=(locks?locks.request(CACHE+':'+k.key,run):run()).finally(()=>{if(pending.get(k.key)===entry)pending.delete(k.key)})
+   pending.set(k.key,entry)
   }
-  const result=await abortable(pending.get(k.key),options.signal)
-  return result.clone()
+  const entry=pending.get(k.key);entry.waiters++
+  try{return (await abortable(entry.promise,options.signal)).clone()}
+  finally{
+   if(--entry.waiters===0&&entry.controller&&pending.get(k.key)===entry){pending.delete(k.key);entry.controller.abort()}
+  }
  }
  return {request}
 }

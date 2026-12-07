@@ -229,3 +229,14 @@ test('transport validation and public cache decode the upstream body once, indep
  const first=await cache.request(DIRECT_INFO,privateQuery,f),second=await cache.request(DIRECT_INFO,privateQuery,f)
  assert.equal(calls,3);assert.deepEqual(await first.json(),raw);assert.deepEqual(await second.json(),raw)
 })
+
+test('full-window candle reads share their wait, cancel only after the last waiter leaves, and allow a fresh read',async()=>{
+ const t=base+1000,cache=createLocalMarketCache({now:()=>t}),a=new AbortController(),b=new AbortController();let calls=0,upstreamSignal
+ const f=async(_,o)=>{calls++;upstreamSignal=o.signal;if(calls>1)return Response.json([row()]);return new Promise((_,reject)=>o.signal.addEventListener('abort',()=>reject(o.signal.reason),{once:true}))}
+ const config={chartHistory:true,waitForBudget:true},q=candle('BTC',t)
+ const x=cache.request(DIRECT_INFO,{...q,signal:a.signal},f,config),y=cache.request(DIRECT_INFO,{...q,signal:b.signal},f,config)
+ while(!upstreamSignal)await new Promise(r=>setTimeout(r,1));assert.equal(calls,1)
+ a.abort();await assert.rejects(x,e=>e.name==='AbortError');assert.equal(upstreamSignal.aborted,false)
+ b.abort();await assert.rejects(y,e=>e.name==='AbortError');assert.equal(upstreamSignal.aborted,true)
+ const next=await cache.request(DIRECT_INFO,q,f,config);assert.equal(next.status,200);assert.equal(calls,2)
+})

@@ -288,3 +288,12 @@ test('queued demand does not reserve quota before a dispatch slot exists',async(
  let release,calls=0;const budget=createInfoBudget({backgroundLimit:60,tradeLimit:100});const rotator=createInfoRotator({budget,dispatchWidth:1,dispatchGap:0,fetcher:async()=>{calls++;if(calls===1)return new Promise(r=>release=r);return Response.json({ok:true})}})
  const q={...opts,body:JSON.stringify({type:'meta'})};const first=rotator.request(DIRECT_INFO,q);while(!release)await new Promise(r=>setTimeout(r,1));const c=new AbortController(),queued=rotator.request(DIRECT_INFO,{...q,signal:c.signal});await new Promise(r=>setTimeout(r,5));const direct=await budget.reserve(20);assert.ok(direct.id);c.abort();await assert.rejects(queued,e=>e.name==='AbortError');release(Response.json({ok:true}));await first;assert.equal(calls,1)
 })
+
+test('chart history waits past the former 8s ceiling without sending a premature request',async()=>{
+ let calls=0,tries=0,t=Date.now();const budget={reserve:async()=>++tries===1?{source:'local',until:t+8050,used:908,remaining:18}:{id:'chart'},settle:async()=>{}}
+ const rotator=createInfoRotator({budget,now:()=>t,fetcher:async()=>{calls++;return Response.json([])}})
+ const q={...opts,body:JSON.stringify({type:'candleSnapshot',req:{coin:'BTC',interval:'1m',startTime:0,endTime:500*60000}})}
+ const pending=rotator.request(DIRECT_INFO,q,{priority:'chart',waitForBudget:true})
+ await new Promise(r=>setTimeout(r,10));assert.equal(calls,0);t+=8050
+ assert.equal((await pending).status,200);assert.equal(calls,1);assert.equal(tries,2)
+})
