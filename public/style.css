@@ -2098,6 +2098,10 @@ body.mobile-workspace #watchlist .watchRow{grid-template-columns:minmax(0,1fr) m
 #watch-sidebar .wallet-watch-grid>div small{min-width:0;overflow-wrap:anywhere}
 #watch-sidebar .wallet-watch-grid>div strong{min-width:0;text-align:end;white-space:normal;overflow-wrap:anywhere}
 #wallet-watch-total{font-size:16px}
+#wallet-watch-day{display:flex;width:100%;align-items:baseline;justify-content:space-between;gap:8px;background:transparent;border:0;padding:3px 0;color:var(--muted);font-size:11px}
+#wallet-watch-day strong{font-variant-numeric:tabular-nums}
+#wallet-watch-day[data-direction=profit] strong{color:var(--market-up)}
+#wallet-watch-day[data-direction=loss] strong{color:var(--market-down)}
 .wallet-watch-equity-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
 .wallet-watch-equity-row small,#wallet-watch-time,#wallet-watch-balance-time{color:var(--muted);font-size:10px;line-height:1.3}
 #wallet-watch-equity{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -2868,3 +2872,80 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-ro
 .seo-about p{margin:0 0 10px;color:var(--muted)}
 .seo-about-faq dt{font-weight:600;margin-top:10px}
 .seo-about-faq dd{margin:2px 0 0;color:var(--muted)}
+
+/* Portfolio inside the resizable Assets panel. Layout follows its own width. */
+.portfolio-panel{container:portfolio / inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--text);font-variant-numeric:tabular-nums}
+.portfolio-panel [hidden]{display:none!important}
+.portfolio-head,.portfolio-chart-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.portfolio-head h3{font-size:1.05rem;margin:0;margin-inline-end:auto}
+.portfolio-head .hub-account-select{width:auto;max-width:min(100%,24em)}
+.portfolio-head button,.portfolio-head select,.portfolio-choices button{font:inherit;font-size:.8rem;line-height:1.25;max-width:100%;white-space:normal}
+.portfolio-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.portfolio-metrics>div{padding:8px 12px;min-width:0;border-inline-start:1px solid var(--line)}
+.portfolio-metrics>div:first-child{border:0}
+.portfolio-metrics dt,.portfolio-x-axis,.portfolio-y-axis,.portfolio-empty{color:var(--muted);font-size:.75rem}
+.portfolio-metrics dd{margin:3px 0 0;font-size:clamp(.95rem,2.1cqi,1.3rem);font-weight:650;overflow-wrap:anywhere}
+.portfolio-panel .pos{color:var(--market-up)}
+.portfolio-panel .neg{color:var(--market-down)}
+.portfolio-chart-head{justify-content:space-between}
+.portfolio-choices{display:flex;flex-wrap:wrap;gap:2px;max-width:100%}
+.portfolio-choices button{background:transparent;color:var(--muted);border:1px solid transparent;border-radius:4px;padding:4px 8px;min-height:30px}
+.portfolio-choices button[aria-pressed=true]{color:var(--ux-accent);background:var(--ux-active);border-color:var(--line)}
+.portfolio-choices button:hover{background:var(--ux-hover)}
+.portfolio-history-chart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px}
+.portfolio-plot{position:relative;direction:ltr;min-width:0;height:clamp(100px,16cqi,210px);border-block:1px solid var(--line);background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--line) 50%,transparent calc(50% + .5px));touch-action:pan-y;cursor:crosshair}
+.portfolio-plot svg{width:100%;height:100%;display:block;color:var(--ux-accent)}
+.portfolio-plot:focus-visible{outline:2px solid var(--ux-accent);outline-offset:2px}
+.portfolio-trace,.portfolio-baseline{stroke:currentColor;stroke-width:2;fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.portfolio-baseline{stroke:var(--muted);stroke-width:1}
+.portfolio-bars{fill:currentColor}
+.portfolio-empty{position:absolute;inset:0;display:grid;place-items:center;background:var(--panel);text-align:center;padding:.5rem}
+.portfolio-cursor{position:absolute;inset-block:0;border-left:1px dashed var(--muted);pointer-events:none}
+.portfolio-y-axis,.portfolio-x-axis{display:flex;justify-content:space-between;gap:4px;direction:ltr;font-size:.7rem}
+.portfolio-y-axis{flex-direction:column;align-items:flex-end}
+.portfolio-x-axis{grid-column:1;flex-wrap:wrap}
+.portfolio-readout{grid-column:1/-1;color:var(--text);font-size:.8rem;min-height:1.4em}
+.portfolio-coverage,.portfolio-method{margin:0;overflow-wrap:anywhere}
+@container portfolio (max-width:590px){
+ .portfolio-head h3{flex:1 0 100%}
+ .portfolio-head .hub-account-select{flex:1;width:0}
+ .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .portfolio-metrics>div{padding:7px 9px}
+ .portfolio-metrics>div:nth-child(odd){border-inline-start:0}
+ .portfolio-metrics>div:nth-child(n+3){border-top:1px solid var(--line)}
+ .portfolio-chart-head{align-items:stretch}
+ .portfolio-choices{width:100%}
+ .portfolio-choices button{flex:1 1 auto}
+ .portfolio-periods{order:-1}
+}
+@media(pointer:coarse){
+ .portfolio-choices button,.portfolio-head button,.portfolio-head select{min-height:44px}
+}
+
+.portfolio-primary,.portfolio-summary,.portfolio-main,.portfolio-daily,.portfolio-bridge{min-width:0;display:grid;gap:8px;align-content:start}
+.portfolio-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.portfolio-daily h4,.portfolio-bridge h4{margin:0;font-size:.9rem}
+.portfolio-bridge-list{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.portfolio-bridge-list>div{min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:4px}
+.portfolio-bridge-list dt{font-size:.75rem;color:var(--muted)}
+.portfolio-bridge-list dd{margin:3px 0 0;font-size:.9rem;overflow-wrap:anywhere}
+@container portfolio (max-width:479px){
+ .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .portfolio-metrics>div:first-child{grid-column:1/-1}
+ .portfolio-metrics>div:nth-child(2){border-inline-start:0;border-top:1px solid var(--line)}
+ .portfolio-metrics>div:nth-child(3){border-inline-start:1px solid var(--line)}
+ .portfolio-bridge-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container portfolio (min-width:768px){
+ .portfolio-primary{grid-template-columns:minmax(210px,1fr) minmax(0,2fr)}
+ .portfolio-metrics{grid-template-columns:1fr}
+ .portfolio-metrics>div{border:0;border-top:1px solid var(--line)}
+ .portfolio-summary{align-self:stretch}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .portfolio-primary{grid-template-columns:minmax(150px,1fr) minmax(0,2fr)}
+ .portfolio-metrics{grid-template-columns:1fr}
+ .portfolio-metrics>div:first-child{grid-column:auto}
+ .portfolio-metrics>div{border:0;border-top:1px solid var(--line);padding:4px 8px}
+ .portfolio-plot{height:100px}
+}

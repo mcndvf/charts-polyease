@@ -1,4 +1,5 @@
 import {DIRECT_INFO,infoFetch,marketFetch,historyRetryDelay,estimatedInfoWeight,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
+import {normalizePortfolioHistory,normalizePortfolioLedger} from './portfolio-history.mjs'
 import {inBatches} from './startup-reads.mjs'
 import {walletAccounts} from './wallet-fills.mjs'
 import {perpDexOf} from './hl-exchange.mjs'
@@ -151,9 +152,11 @@ export function accountDisplayMoney(value,{signed=false,full=false}={}){
  const digits=full?{maximumFractionDigits:8}:{minimumFractionDigits:2,maximumFractionDigits:2}
  return (value<0?'−':signed&&value>0?'+':'')+'$'+Math.abs(value).toLocaleString(undefined,digits)
 }
-export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,telemetryModule='account',discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
+export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,enablePortfolioLedger=()=>false,telemetryModule='account',discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=null,refreshPending=false,cooldownUntil=0,version=0,runRetryAt=0,walletStartedAt=null
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),fundingJob=null,fundingRetryAt=0,equityJob=null,dexes=['xyz']
+ // A read-only preview may use the live feed while Assets still belongs to the signed-in wallet.
+ let portfolioOwner,previewPortfolio=null,portfolioRevision=0
  const venueVersions=new Map(),positionJobs=new Map(),budgetRetry=new Map()
  const leaderReadOnly=telemetryModule==='leader-account'
  const streamReconcileMs=leaderReadOnly?300000:60000
@@ -167,13 +170,14 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const requestRefresh=()=>{if(running)refreshPending=true;else schedule(0)}
  async function query(body,weight,signal,priority=false){
   if(paused||signal?.aborted)throw new DOMException("Workspace sleeping","AbortError")
-  const t=now(),reserved=body.type==='userFunding'?estimatedInfoWeight(body):weight;spent=spent.filter(x=>t-x.at<60000)
+  const historical=body.type==='userFunding'||body.type==='userNonFundingLedgerUpdates'
+  const t=now(),reserved=historical?estimatedInfoWeight(body):weight;spent=spent.filter(x=>t-x.at<60000)
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
   // Funding history must leave room for a fresh account discovery, cash,
   // mode and per-venue positions. Never reset or enlarge the rolling quota.
-  const auxiliary=['frontendOpenOrders','portfolio','userFunding'].includes(body.type)
+  const auxiliary=historical||['frontendOpenOrders','portfolio'].includes(body.type)
   const coreRemaining=[...accounts.values()].filter(a=>!a.provisional).reduce((n,a)=>n+(!a.positionAt||a.positionError?2*(1+dexes.length):0)+(!a.spotAt||a.spotError?2:0)+(!a.modeAt?20:0),0)+(!catalogAt?20:0)
-  const coreReserve=!leaderReadOnly&&auxiliary?Math.min(Math.floor(weightLimit/2),body.type==='userFunding'?Math.max(coreRemaining,20+Math.max(1,accounts.size)*(24+2*(1+dexes.length))):coreRemaining):0
+  const coreReserve=!leaderReadOnly&&auxiliary?Math.min(Math.floor(weightLimit/2),historical?Math.max(coreRemaining,20+Math.max(1,accounts.size)*(24+2*(1+dexes.length))):coreRemaining):0
   // After the first rolling window, all routine reads must preserve a
   // switch reserve, not just funding. Otherwise a long-running wallet
   // (especially several subaccounts without a healthy stream) can consume
@@ -189,13 +193,13 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t),coreReserve:reserve>0})
   }
   const positionRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction'].includes(body.type),accountRead=body.type==='frontendOpenOrders'
-  const lane=priority?true:positionRead&&!leaderReadOnly?'position':positionRead||accountRead?'account':body.type==='userFunding'?'history':false
+  const lane=priority?true:positionRead&&!leaderReadOnly?'position':positionRead||accountRead?'account':historical?'history':false
   const retryKey=JSON.stringify([lane,reserved]),retryAt=budgetRetry.get(retryKey)??0
   if(!priority&&retryAt>t)throw Object.assign(Error('budget_wait'),{retryMs:retryAt-t})
   const debit={at:t,weight:reserved};spent.push(debit)
   // Equity/funding are detached from the live position loop; they can wait
   // one actual quota window without blocking a post-trade refresh.
-  const detached=body.type==='userFunding'||body.type==='portfolio'
+  const detached=historical||body.type==='portfolio'
   // Read-only leader reconciliation may wait a complete quota window.
   // Its session signal cancels on wallet switch, pause or disconnect; do not
   // give these reads the user's protected position or trade reserve.
@@ -208,7 +212,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    cooldownUntil=now()+delay;throw Object.assign(Error('rate_limited'),{retryMs:delay})
   }
   if(!r.ok)throw Error('account_data_unavailable')
-  const raw=await r.json();if(Array.isArray(raw)&&body.type==='userFunding')debit.weight=weight+Math.ceil(raw.length/20);if(detached){spent=spent.filter(x=>x!==debit);debit.at=now();spent.push(debit)}
+  const raw=await r.json();if(Array.isArray(raw)&&historical)debit.weight=weight+Math.ceil(raw.length/20);if(detached){spent=spent.filter(x=>x!==debit);debit.at=now();spent.push(debit)}
   return raw
  }
  // These two slow-moving snapshots already have independent refresh TTLs.
@@ -219,7 +223,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  function rememberMetadata(a){
   if(leaderReadOnly||!master||a.provisional)return
   const key=metadataKey(a)
-  metadata.delete(key);metadata.set(key,{mode:a.mode,modeAt:a.modeAt,portfolio:a.portfolio,portfolioRetryAt:a.portfolioRetryAt})
+  metadata.delete(key);metadata.set(key,{mode:a.mode,modeAt:a.modeAt,portfolio:a.portfolio,portfolioHistory:a.portfolioHistory,portfolioLedger:a.portfolioLedger,portfolioError:a.portfolioError,portfolioRetryAt:a.portfolioRetryAt})
   while(metadata.size>32)metadata.delete(metadata.keys().next().value)
  }
  function restoreMetadata(a){
@@ -228,7 +232,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(!saved)return a
   if(!a.modeAt&&saved.modeAt&&t>=saved.modeAt&&t-saved.modeAt<discoveryMs){a.mode=saved.mode;a.modeAt=saved.modeAt}
   if(!a.portfolio&&saved.portfolio&&t<saved.portfolioRetryAt&&saved.portfolioRetryAt-t<=120000){
-   a.portfolio={...saved.portfolio};a.portfolioRetryAt=saved.portfolioRetryAt
+   a.portfolio={...saved.portfolio};a.portfolioHistory=saved.portfolioHistory;a.portfolioLedger=saved.portfolioLedger;a.portfolioError=saved.portfolioError;a.portfolioRetryAt=saved.portfolioRetryAt
   }
   return a
  }
@@ -425,21 +429,78 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  // Portfolio is an account-wide exchange snapshot, independent of the
  // venue catalogue and order reconciliation. Keep one bounded worker per
  // wallet epoch; confirmed subaccounts join as discovery completes.
+ function setPortfolioOwner(next){
+  next=address(next)
+  if(next===portfolioOwner)return
+  portfolioOwner=next;previewPortfolio=null;portfolioRevision++;equityJob=null
+ }
+ function portfolioSource(owner){
+  if(!owner||owner!==(portfolioOwner===undefined?master:portfolioOwner))return null
+  if(owner===master)return {accounts:list().filter(a=>!a.provisional),status:{accounts:accounts.size,accountCatalogError:catalogError,accountDiscoveryPending:!catalogAt}}
+  const scope=previewPortfolio
+  if(scope?.owner!==owner)return {accounts:[],status:{accounts:0,accountDiscoveryPending:true}}
+  return {accounts:[...scope.accounts.values()],status:{accounts:scope.accounts.size,accountDiscoveryPending:!scope.at,accountCatalogError:scope.error}}
+ }
  function kickEquity(gen,signal){
-  if(!enableEquity()||equityJob||gen!==epoch||signal.aborted)return
-  const job={};equityJob=job
+  const owner=portfolioOwner===undefined?master:portfolioOwner
+  if(!owner||!enableEquity()||equityJob||gen!==epoch||signal.aborted||paused)return
+  const job={},revision=portfolioRevision
+  equityJob=job
+  const current=()=>gen===epoch&&revision===portfolioRevision&&!signal.aborted
   void (async()=>{
-   while(gen===epoch&&!signal.aborted&&enableEquity()){
-    const a=[...accounts.values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0))
-    if(!a)return
+   let members=()=>accounts
+   // In a legacy public preview, resolve only the personal portfolio catalogue.
+   // This lane never subscribes to another wallet's orders or positions.
+   if(owner!==master){
+    if(!enablePortfolioLedger())return
+    const scope=previewPortfolio??={owner,accounts:new Map([[owner,fresh({address:owner,name:null})]]),at:0,retryAt:0,error:false}
+    if(now()>=scope.retryAt&&(!scope.at||now()-scope.at>=discoveryMs)){
+     try{
+      const found=walletAccounts(owner,await query({type:'subAccounts',user:owner},20,signal))
+      if(!current())return
+      scope.accounts=new Map(found.map(a=>[a.address,Object.assign(scope.accounts.get(a.address)??fresh(a),a)]))
+      scope.at=now();scope.error=false;publish()
+     }catch(e){if(!current())return;scope.error=true;scope.retryAt=now()+Math.max(15000,e.retryMs??30000);publish()}
+    }
+    members=()=>scope.accounts
+   }
+   while(current()&&enableEquity()){
+    const a=[...members().values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0))
+    if(!a)break
     a.portfolioPending=true;a.portfolioRetryAt=now()+120000
     try{
      const raw=await query({type:'portfolio',user:a.address},20,signal)
-     if(gen!==epoch)return
-     const value=portfolioEquity(raw,now())
-     if(value){a.portfolio=value;a.portfolioRetryAt=now()+120000;rememberMetadata(a);publish()}else a.portfolioRetryAt=now()+60000
-    }catch(e){if(gen===epoch)a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000)}
-    finally{if(gen===epoch)a.portfolioPending=false}
+     if(!current())return
+     if(members().get(a.address)!==a)continue
+     const at=now(),history=normalizePortfolioHistory(raw,at)
+     if(!history)throw Error('invalid_portfolio')
+     a.portfolioHistory=history;a.portfolioError=false
+     a.portfolio=portfolioEquity(raw,at);a.portfolioRetryAt=at+120000
+     if(owner===master)rememberMetadata(a)
+     publish()
+    }catch(e){
+     if(!current())return
+     a.portfolioError=true;a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000);publish()
+    }finally{a.portfolioPending=false}
+   }
+   for(const a of members().values()){
+    if(!current()||!enablePortfolioLedger())return
+    const history=a.portfolioHistory
+    if(a.provisional||!history||now()<(a.ledgerRetryAt??0))continue
+    const bounds=Object.values(history.periods).flatMap(p=>[p.equity,p.pnl]).filter(s=>s.length)
+    if(!bounds.length)continue
+    const from=Math.min(...bounds.map(s=>s[0][0])),to=Math.max(...bounds.map(s=>s.at(-1)[0]))
+    if(a.portfolioLedger?.from<=from&&a.portfolioLedger.to>=to)continue
+    try{
+     const raw=await query({type:'userNonFundingLedgerUpdates',user:a.address,startTime:from,endTime:to},20,signal)
+     if(!current())return
+     if(members().get(a.address)!==a)continue
+     // A full time-range page may be truncated. Never report its sum as verified.
+     a.portfolioLedger=normalizePortfolioLedger(raw,{address:a.address,from,to,complete:Array.isArray(raw)&&raw.length<500})
+     a.ledgerRetryAt=now()+120000
+     if(owner===master)rememberMetadata(a)
+     publish()
+    }catch(e){if(!current())return;a.ledgerRetryAt=now()+Math.max(15000,e.retryMs??30000)}
    }
   })().finally(()=>{if(equityJob===job)equityJob=null})
  }
@@ -573,6 +634,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function setWallet(next){
   next=address(next);if(next===master)return
+  previewPortfolio=null
   ++epoch;running=null;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;walletStartedAt=master?now():null;runRetryAt=0;accounts=new Map();catalogAt=0;catalogRetryAt=0;catalogError=false;if(leaderReadOnly){dexes=['xyz'];dexCatalogAt=0;dexRetryAt=0;dexCatalogError=false}else if(dexCatalogAt&&now()-dexCatalogAt>=discoveryMs)dexCatalogAt=0;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map();fundingJob=null;fundingRetryAt=0;equityJob=null
   if(master)accounts.set(master,restoreMetadata(fresh({address:master,name:null})))
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
@@ -587,7 +649,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(changed){events?.setAddresses(paused?[]:[...accounts.keys()]);publish()}
  }
  const list=()=>[...accounts.values()]
- return {seedAccounts,pause(){if(paused)return;paused=true;++epoch;running=null;clearTimeout(timer);controller?.abort();fundingJob=null;equityJob=null;events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};if(!leaderReadOnly||!a.modeAt||now()-a.modeAt>=discoveryMs){a.mode=null;a.modeAt=0}a.modeRetryAt=0;a.portfolioPending=false;if(!a.portfolio)a.portfolioRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();fundingRetryAt=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;let due=false;for(const a of accounts.values())if(!a.provisional&&(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)){a.spotRestAt=0;due=true}if(due)requestRefresh()},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.spotRefreshVersion++;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)requestRefresh()},get active(){return !!master},get master(){return master},get version(){return version},
+ return {setPortfolioOwner,portfolioSource,requestPortfolio(){if(master&&controller&&!paused)kickEquity(epoch,controller.signal)},seedAccounts,pause(){if(paused)return;paused=true;++epoch;running=null;clearTimeout(timer);controller?.abort();fundingJob=null;equityJob=null;events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};if(!leaderReadOnly||!a.modeAt||now()-a.modeAt>=discoveryMs){a.mode=null;a.modeAt=0}a.modeRetryAt=0;a.portfolioPending=false;if(!a.portfolio)a.portfolioRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();fundingRetryAt=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;let due=false;for(const a of accounts.values())if(!a.provisional&&(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)){a.spotRestAt=0;due=true}if(due)requestRefresh()},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.spotRefreshVersion++;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)requestRefresh()},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),fundingTo:()=>({...fundingTo}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,accountCatalogError:catalogError,accountDiscoveryPending:!!master&&!catalogAt,catalogError:catalogError||dexCatalogError,discoveryPending:!!master&&(!catalogAt||!dexCatalogAt),

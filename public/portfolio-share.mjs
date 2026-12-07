@@ -1,0 +1,99 @@
+// Only this projection reaches the image, caption and X intent. Private account
+// names are deliberately absent, including when sharing a named subaccount.
+import {SHARE_URL} from './chart-share.mjs'
+import {portfolioPanelCopy} from './portfolio-panel-locale.mjs'
+
+const numeric=value=>Number.isFinite(value)?value:null
+const time=value=>Number.isFinite(value)&&Number.isFinite(new Date(value).getTime())?value:null
+const timestamp=value=>value===null?'—':new Date(value).toISOString().slice(0,16).replace('T',' ')+' UTC'
+
+export function freezePortfolioShare(input){
+ const points=(input.series??[]).filter(p=>time(p.time)!==null).map(p=>
+  Object.freeze({time:p.time,pnl:numeric(p.pnl),roi:numeric(p.roi)}))
+ return Object.freeze({
+  period:['24h','7d','30d','all'].includes(input.period)?input.period:'30d',
+  scope:['main','sub'].includes(input.scope)?input.scope:'all',
+  address:/^0x[\da-f]{40}$/i.test(input.address)?input.address:null,
+  from:time(input.from),to:time(input.to),capturedAt:time(input.capturedAt??Date.now()),
+  stale:input.stale===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
+  roiMethod:input.roiMethod==='Modified Dietz'?'Modified Dietz':null,
+  series:Object.freeze(points)
+ })
+}
+
+export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
+ const {roi,pnl,equity,from,to,stale}=snapshot
+ const signed=new Intl.NumberFormat(locale,{signDisplay:'exceptZero',maximumFractionDigits:2})
+ const unsigned=new Intl.NumberFormat(locale,{maximumFractionDigits:2})
+ const amount=options.amount===true&&pnl!==null
+ const showEquity=options.equity===true&&equity!==null
+ const address=options.address===true?snapshot.address:null
+ const period=snapshot.period==='all'?t('全部'):snapshot.period
+ const copy=portfolioPanelCopy(locale)
+ const scope=snapshot.scope==='all'?copy.accounts:t(snapshot.scope==='main'?'主账户':'子账户')
+ const title='CHATS · '+copy.title,context=scope+' · '+period
+ const unavailable=t('Unavailable')
+ const roiMetric={label:'ROI',value:roi===null?unavailable:signed.format(roi)+'%',sign:Math.sign(roi??0)}
+ const pnlMetric=amount?{label:t('净盈亏'),value:signed.format(pnl)+' USD',sign:Math.sign(pnl)}:null
+ const equityMetric=showEquity?{label:t('权益'),value:unsigned.format(equity)+' USD',sign:0}:null
+ const metrics=[roiMetric,pnlMetric,equityMetric].filter(Boolean)
+ const measure=amount?'pnl':'roi'
+ const series=roi===null&&!amount?[]:snapshot.series.filter(p=>from!==null&&to!==null&&p.time>=from&&p.time<=to).map(p=>[p.time,p[measure]])
+ const coverage=timestamp(from)+' — '+timestamp(to)
+ const captured=t('Snapshot ⟦0⟧ UTC').replace('⟦0⟧',timestamp(snapshot.capturedAt).replace(' UTC',''))
+ const method=roi!==null?snapshot.roiMethod:null
+ const status=stale?copy.stale:null
+ const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,coverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
+ return {title,context,coverage,captured,method,status,address,metrics,series,
+  axisLabel:amount?t('净盈亏')+' (USD)':'ROI (%)',text,shareable:roi!==null||amount}
+}
+
+export function renderPortfolioCard(card,palette,documentRef=document){
+ const canvas=documentRef.createElement('canvas')
+ canvas.width=1600;canvas.height=900
+ const c=canvas.getContext('2d')
+ if(!c)throw Error('NO_CANVAS')
+ const {bg,panel,text,muted,line,up,down}=palette
+ const ink=sign=>sign>0?up:sign<0?down:text
+ const label=(value,x,y,size,color,width=1456,weight=500)=>{
+  c.font=weight+' '+size+'px system-ui,sans-serif';c.fillStyle=color;c.fillText(value,x,y,width)
+ }
+ c.fillStyle=bg;c.fillRect(0,0,1600,900)
+ c.fillStyle=panel;c.fillRect(0,0,1600,146);c.fillRect(0,776,1600,124)
+ label(card.title,72,68,40,text,950,700)
+ label(card.context,72,119,30,muted)
+ const cell=1456/card.metrics.length
+ card.metrics.forEach((m,i)=>{
+  label(m.label,72+i*cell,212,28,muted,cell-24)
+  label(m.value,72+i*cell,303,76,ink(m.sign),cell-24,650)
+ })
+ label([card.axisLabel,card.method,card.status].filter(Boolean).join(' · '),72,388,25,muted)
+ const left=72,right=1528,top=423,bottom=677
+ const values=card.series.filter(([,v])=>Number.isFinite(v))
+ if(values.length>=2&&values.at(-1)[0]>values[0][0]){
+  let min=0,max=0
+  for(const [,v] of values){min=Math.min(min,v);max=Math.max(max,v)}
+  const start=values[0][0],end=values.at(-1)[0]
+  const y=v=>max===min?(top+bottom)/2:bottom-(v-min)/(max-min)*(bottom-top)
+  c.strokeStyle=line;c.lineWidth=2;c.beginPath();c.moveTo(left,y(0));c.lineTo(right,y(0));c.stroke()
+  c.strokeStyle=ink(Math.sign(values.at(-1)[1]));c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
+  let previous=false
+  for(const [ts,v] of card.series){
+   if(v===null){previous=false;continue}
+   const x=left+(ts-start)/(end-start)*(right-left)
+   if(previous)c.lineTo(x,y(v));else c.moveTo(x,y(v))
+   previous=true
+  }
+  c.stroke()
+ }
+ label(card.coverage,72,739,27,muted)
+ label(card.captured,72,828,25,muted,1030)
+ if(card.address)label(card.address,72,872,25,text,1040)
+ c.textAlign='right';label('chats.polyease.app',1528,850,29,text,430,650)
+ return canvas
+}
+
+export function portfolioSharePalette(){
+ const style=getComputedStyle(document.body),color=name=>style.getPropertyValue('--'+name).trim()
+ return {bg:color('bg'),panel:color('panel'),line:color('line'),text:color('text'),muted:color('muted'),up:color('market-up'),down:color('market-down')}
+}

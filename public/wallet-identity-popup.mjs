@@ -33,7 +33,7 @@ export function showIdentityDialog(dialog,anchor){
  dialog.addEventListener('close',()=>anchor.setAttribute('aria-expanded','false'),{once:true})
  dialog.showModal()
 }
-export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,logout,funds,busy=false}){
+export function renderSignedIdentity(host,{session,referral,navigate,portfolio,tradeSetup,logout,funds,busy=false}){
  const dialog=host.closest('dialog')
  dialog?.classList.remove('guest-identity-popup');dialog?.classList.add('signed-identity-popup')
  const title=dialog?.querySelector('#connection-title');if(title)title.textContent=text(session.address?'钱包':'账户')
@@ -56,6 +56,7 @@ export function renderSignedIdentity(host,{session,referral,navigate,tradeSetup,
   if(extra!=='identity-logout')b.append(actionIcon('chevron'))
   b.onclick=run;actions.append(b);return b
  }
+ if(session.address)row('connection-assets','账户资产','chart',portfolio??(()=>navigate('/?nav=assets')))
  if(session.address)row('connection-trade-setup','交易授权','shield',tradeSetup)
  else if(session.authType==='google'||!session.authType)row('connection-link-wallet','关联我的钱包','wallet',()=>navigate('/account/'))
  row('connection-sync','账户与同步','layout',()=>navigate('/account/#account-sync'))

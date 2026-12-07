@@ -1,0 +1,128 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {normalizePortfolioHistory, normalizePortfolioLedger, portfolioView} from '../public/portfolio-history.mjs'
+
+const hour = 3600000, day = 24 * hour, start = Date.UTC(2026, 10, 28)
+const master = '0x' + 'a'.repeat(40), sub = '0x' + 'b'.repeat(40)
+const pair = ([offset, value]) => [start + offset, value]
+const rows = (equity, pnl = equity) => [['month', {accountValueHistory: equity.map(pair), pnlHistory: pnl.map(pair)}]]
+function account(address, raw, now = start + day) {
+  return {address, portfolioHistory: normalizePortfolioHistory(raw, now)}
+}
+function entry(time, delta, index = 1) {
+  return {time: start + time, hash: '0x' + String(index).padStart(64, '0'), delta}
+}
+function ledger(address, entries, options) {
+  return normalizePortfolioLedger(entries, {address, from: start, to: start + day, complete: true, ...options})
+}
+const view = (accounts, options) => portfolioView(accounts, {now: start + day, ...options})
+
+test('normalization retains four combined-account periods and finite observed zero, with no perp double count', () => {
+  const history = normalizePortfolioHistory([
+    ...rows([[day, '13'], [0, '0'], [hour, '5'], [hour, 5], [hour * 2, 8], [hour * 2, 9], [hour * 3, null], [hour * 4, ' '], [hour * 5, false], [2 * day, 999]]),
+    ['day', {pnlHistory: [[start, '-7']]}], ['week', {accountValueHistory: [[start, 12]]}],
+    ['allTime', {accountValueHistory: [[start, 1]]}], ['perpDay', {accountValueHistory: [[start, 100]]}]
+  ], start + day)
+  assert.deepEqual(Object.keys(history.periods).sort(), ['24h', '30d', '7d', 'all'].sort())
+  assert.deepEqual(history.periods['30d'].equity, [[start, 0], [start + hour, 5], [start + day, 13]])
+  assert.deepEqual(history.periods['24h'].pnl, [[start, -7]])
+  assert.equal(normalizePortfolioHistory(null), null)
+  assert.equal(normalizePortfolioHistory([...rows([[0, 1]]), ...rows([[0, 2]])]), null)
+})
+
+test('all accounts require confirmed discovery and aligned observations on every contributing account', () => {
+  const a = account(master, rows([[0, 100], [hour, 200], [day, 150]], [[0, 6], [hour, 7], [day, 8]]))
+  const b = account(sub, rows([[0, 20], [2 * hour, 60], [day, 40]], [[0, 2], [day, -3]]))
+  const result = view([a, b])
+  assert.deepEqual(result.series.equity, [[start, 120], [start + day, 190]])
+  assert.deepEqual(result.series.pnl, [[start, 0], [start + day, -3]])
+  assert.equal(result.from, start)
+  assert.equal(result.to, start + day)
+  for (const invalid of [[a, {address: sub}], [a, {...b, provisional: true}], [a, a]]) {
+    assert.equal(view(invalid).status, 'missing')
+  }
+  assert.equal(view([a], {complete: false}).equity, null)
+  assert.equal(view([b]).netPnl, -5)
+  assert.equal(view([a], {period: '24h'}).status, 'missing')
+  const skewed = account(sub, rows([[1, 5], [day - 1, 6]]))
+  assert.equal(view([a, skewed]).status, 'missing')
+})
+
+test('UTC daily bars include a partial first day, actual zero, and midnight close; no allocation across missing days', () => {
+  const now = start + 5 * day
+  const a = account(master, rows([], [[hour, 7], [day, 9], [day + hour, 8], [2 * day, 9], [5 * day, 19]]), now)
+  const result = view([a], {now})
+  assert.deepEqual(result.series.daily, [[start, 2], [start + day, 0]])
+  assert.equal(result.from, start + hour)
+  assert.equal(result.to, now)
+  assert.equal(result.netPnl, 12)
+  assert.equal(result.equity, null)
+})
+
+test('retained stale, single point, missing and real zero stay distinct', () => {
+  const a = account(master, rows([[0, 0], [day, 0]]))
+  assert.equal(view([a]).status, 'ready')
+  assert.equal(view([a]).netPnl, 0)
+  assert.equal(view([a]).cashflow, null)
+  assert.equal(view([{...a, portfolioError: true}]).status, 'stale')
+  assert.equal(view([a], {now: start + day + 6 * 60000}).status, 'stale')
+  assert.equal(view([account(master, rows([[0, 9]]))]).status, 'stale')
+  const single = view([account(master, rows([[day, 0]]))])
+  assert.equal(single.equity, 0)
+  assert.equal(single.netPnl, null)
+  assert.equal(single.roi, null)
+  assert.equal(view([]).status, 'missing')
+})
+
+test('Modified Dietz uses only verified external flows over the actual equity coverage', () => {
+  const a = account(master, rows([[0, 100], [day / 2, 200], [day, 215]], [[0, 4], [day / 2, 4], [day, 19]]))
+  a.portfolioLedger = ledger(master, [
+    entry(0, {type: 'deposit', usdc: '100'}),
+    entry(day / 2, {type: 'deposit', usdc: '100'}, 2),
+    entry(day, {type: 'accountClassTransfer', toPerp: true, usdc: '75'}, 3)
+  ])
+  const result = view([a])
+  assert.equal(result.roi, 10)
+  assert.equal(result.roiMethod, 'modified-dietz')
+  assert.deepEqual(result.series.roi, [[start, 0], [start + day / 2, 0], [start + day, 10]])
+  assert.equal(result.cashflow, 100)
+  assert.equal(result.netPnl, 15)
+})
+
+test('internal subaccount transfer cancels across both accounts and is signed in a filtered scope', () => {
+  const transfer = entry(hour, {type: 'subAccountTransfer', usdc: '40', user: master, destination: sub})
+  const a = account(master, rows([[0, 100], [day, 60]], [[0, 0], [day, 0]]))
+  const b = account(sub, rows([[0, 50], [day, 90]], [[0, 0], [day, 0]]))
+  a.portfolioLedger = ledger(master, [transfer])
+  b.portfolioLedger = ledger(sub, [transfer])
+  assert.equal(view([a, b]).cashflow, 0)
+  assert.equal(view([a, b]).roi, 0)
+  assert.equal(view([a]).cashflow, -40)
+  assert.equal(view([b]).cashflow, 40)
+  assert.equal(view([b]).roi, 0)
+})
+
+test('unsupported cashflow, insufficient ledger coverage, bad source identity and nonpositive capital fail closed', () => {
+  const a = account(master, rows([[0, 100], [day, 70]]))
+  const deposit = entry(hour, {type: 'deposit', usdc: '100'})
+  for (const data of [
+    ledger(master, [], {complete: false}), ledger(master, [], {from: start + 1}),
+    ledger(master, [], {to: start + day - 1}), ledger(sub, []),
+    ledger(master, [deposit, deposit]), ledger(master, [entry(hour, {type: 'unknown'})]),
+    ledger(master, [entry(hour, {type: 'withdraw', usdc: null})]),
+    ledger(master, [entry(hour, {type: 'send', usdcValue: '100', user: sub, destination: sub})])
+  ]) {
+    const result = view([{...a, portfolioLedger: data}])
+    assert.equal(result.roi, null)
+    assert.equal(result.cashflow, null)
+    assert.deepEqual(result.series.roi, [])
+    assert.equal(result.netPnl, -30)
+  }
+  const loss = view([{...a, portfolioLedger: ledger(master, [])}])
+  assert.equal(loss.roi, -30)
+  assert.equal(loss.cashflow, 0)
+  const empty = account(master, rows([[0, 0], [day, 0]]))
+  empty.portfolioLedger = ledger(master, [])
+  assert.equal(view([empty]).roi, null)
+  assert.equal(view([empty]).cashflow, 0)
+})

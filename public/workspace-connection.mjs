@@ -10,7 +10,7 @@ import {t,locale,saveNotificationLocale} from './i18n/runtime.mjs'
 
 // Keep authentication and cloud-workspace conflict resolution on the existing
 // account API. The home page only combines the entry points.
-export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,mountLookup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs?v=wallet-guest-popup-20261207';return import(moduleURL)}}){
+export function mountConnection({isConnected,connectMarket,disconnectMarket,flush,notice,onSession=()=>{},onIdentity=()=>{},prepareWalletRestore=()=>{},isSleeping=()=>false,getTradeState=()=>({}),focusTrades=()=>{},openTradeMarket=()=>false,tradeMarketLabel=coin=>coin,openReadOnly=()=>{},openAssets=null,openingContext=()=>null,openingURL=()=>null,openTradeSetup=null,mountLookup=null,now=Date.now,loadWalletModule=()=>{const moduleURL='/account/wallet.mjs?v=wallet-guest-popup-20261207';return import(moduleURL)}}){
  const button=document.getElementById('connect'),dialog=document.getElementById('connection-dialog'),body=document.getElementById('connection-body')
  let walletExpanded=false,lookupForm=null;let session=null,busy=false,checked=false,epoch=0,cleanup=null,wallets=null,config=null,loadingWallets=null,restoreJob=null,lastGuestCheck=0,resumePending=false,sessionRetryAt=0
  const request=async(path,method='GET',data,expected=session)=>{
@@ -155,7 +155,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   dialog.classList.toggle('guest-identity-popup',guest)
   const focused=document.activeElement,restoreLookup=lookupForm?.contains(focused)
   body.replaceChildren()
-  if(session&&!opening){const expected=session;renderSignedIdentity(body,{session,referral,busy,navigate:url=>{flush();location.href=url},tradeSetup:()=>{dialog.close();void openTradeSetup?.(session)},logout,funds:{getProvider:async owner=>{await loadWallets();return session?.binding===owner.binding&&session?.address===owner.address?wallets?.fundingProvider(owner.address,{locale}):null},isCurrent:()=>session?.binding===expected.binding&&session?.address===expected.address}});body.append(status);return}
+  if(session&&!opening){const expected=session;renderSignedIdentity(body,{session,referral,busy,navigate:url=>{flush();location.href=url},portfolio:openAssets?()=>{dialog.close();openAssets()}:null,tradeSetup:()=>{dialog.close();void openTradeSetup?.(session)},logout,funds:{getProvider:async owner=>{await loadWallets();return session?.binding===owner.binding&&session?.address===owner.address?wallets?.fundingProvider(owner.address,{locale}):null},isCurrent:()=>session?.binding===expected.binding&&session?.address===expected.address}});body.append(status);return}
   if(guest){
    if(wallets&&config&&!wallets.walletChoices().some(w=>w.provider))recordGrowth('wallet_no_injected',session)
    if(!lookupForm&&mountLookup){mountLookup(body);lookupForm=body.querySelector('.wallet-lookup')}

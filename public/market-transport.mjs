@@ -12,7 +12,7 @@ export const INFO_ENDPOINTS=Object.freeze([DIRECT_INFO,BACKUP_INFO]),WS_ENDPOINT
 // Reads in the same browser profile share a weighted minute budget; reserve headroom for
 // user-initiated trade validation and exchange actions. Hosts may share limits.
 const lightInfo=new Set(['l2Book','allMids','clearinghouseState','orderStatus','spotClearinghouseState','exchangeStatus'])
-const itemWeighted=new Set(['recentTrades','historicalOrders','userFills','userFillsByTime','fundingHistory','userFunding','nonUserFundingUpdates','twapHistory','userTwapSliceFills','userTwapSliceFillsByTime','delegatorHistory','delegatorRewards','validatorStats'])
+const itemWeighted=new Set(['recentTrades','historicalOrders','userFills','userFillsByTime','fundingHistory','userFunding','nonUserFundingUpdates','userNonFundingLedgerUpdates','twapHistory','userTwapSliceFills','userTwapSliceFillsByTime','delegatorHistory','delegatorRewards','validatorStats'])
 const baseWeight=q=>lightInfo.has(q.type)?2:q.type==='userRole'?60:20
 // The transport and public cache can validate the same response without
 // decoding its body twice. The memo is tied to that Response's lifetime,
@@ -34,7 +34,7 @@ export function estimatedInfoWeight(q){
   const count=ms&&Number.isFinite(r.startTime)&&Number.isFinite(r.endTime)&&r.endTime>=r.startTime?Math.min(5001,Math.ceil((r.endTime-r.startTime)/ms)+2):5001
   return base+Math.ceil(count/60)
  }
- if(itemWeighted.has(q.type))return base+Math.ceil((['userFunding','fundingHistory','nonUserFundingUpdates'].includes(q.type)?500:2000)/20)
+ if(itemWeighted.has(q.type))return base+Math.ceil((['userFunding','fundingHistory','nonUserFundingUpdates','userNonFundingLedgerUpdates'].includes(q.type)?500:2000)/20)
  return base
 }
 // Web Locks + localStorage coordinate a rolling quota within one browser profile.
