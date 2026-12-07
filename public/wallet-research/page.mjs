@@ -1,9 +1,10 @@
-import {createOpportunityView} from './opportunity-view.mjs?v=2'
+import {entryExplanation,snapshotAge,unknown} from './plain-language.mjs?v=1'
+import {createOpportunityView} from './opportunity-view.mjs?v=3'
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
 import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-guest-popup-20261207'
 import {translate} from '../i18n/runtime.mjs'
-import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=1'
+import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=wallet-plain-ux-20261207'
 import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'
 import {studyWords,researchEvidence} from './study.mjs?v=ux-retention-20261206'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
@@ -24,14 +25,14 @@ const words={...experienceWords,...studyWords,
  charts:['图表','圖表','Charts'],ranking:['钱包排行','錢包排行','Wallets'],back:['返回图表','返回圖表','Back to charts'],
  disclaimer:['仅供研究和学习 · 历史表现不代表未来收益','僅供研究和學習 · 歷史表現不代表未來收益','For research and learning only · Past performance does not predict future returns'],
  title:['Hyperliquid 钱包排行榜','Hyperliquid 錢包排行榜','Hyperliquid wallet rankings'],
- subtitle:['研究公开钱包交易表现，按官方近30天 PnL 排序。用户自行学习和判断。','研究公開錢包交易表現，按官方近30天 PnL 排序。使用者自行學習和判斷。','Study public wallet performance, ranked by official 30-day PnL. Make your own decisions.'],
+ subtitle:['研究公开钱包交易表现，按官方近30天账户盈利 排序。用户自行学习和判断。','研究公開錢包交易表現，按官方近30天账户盈利 排序。使用者自行學習和判斷。','Study public wallet performance, ranked by official 30-day PnL. Make your own decisions.'],
  researchOnly:['仅展示公开钱包数据，非跟单推荐。未返回的数据以 — 表示。','僅展示公開錢包資料，非跟單推薦。未返回的資料以 — 表示。','Public wallet data, not copy-trading recommendations. Missing data is shown as —.'],
  source:['Hyperliquid 官方排行榜数据','Hyperliquid 官方排行榜資料','Official Hyperliquid leaderboard'],
  snapshot:['数据快照','資料快照','Data snapshot'],fresh:['最近更新','最近更新','Recently updated'],cached:['最近可用快照','最近可用快照','Last available snapshot'],
- wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天 PnL','30天 PnL','30d PnL'],monthRoi:['30天 ROI','30天 ROI','30d ROI'],weekPnl:['7天 PnL','7天 PnL','7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
- delay30:['每日新仓模拟 · 30秒','每日新倉模擬 · 30秒','Daily new-position · 30s'],delay5:['每日新仓模拟 · 5分钟','每日新倉模擬 · 5分鐘','Daily new-position · 5m'],rep30:['完整平仓复现 · 30秒（近似）','完整平倉複現 · 30秒（近似）','Closed-cycle replay · 30s (approx.)'],rep5:['完整平仓复现 · 5分钟（近似）','完整平倉複現 · 5分鐘（近似）','Closed-cycle replay · 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['筛选榜单钱包','篩選榜單錢包','Filter ranked wallets'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
+ wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天账户盈利','30天账户盈利','30d PnL'],monthRoi:['30天账户收益率','30天账户收益率','30d ROI'],weekPnl:['7天账户盈利','7天账户盈利','7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
+ delay30:['每天跟随新开仓模拟 · 30秒','每日新倉模擬 · 30秒','Daily new openings simulation · 30s'],delay5:['每天跟随新开仓模拟 · 5分钟','每日新倉模擬 · 5分鐘','Daily new openings simulation · 5m'],rep30:['完整交易跟随模拟 · 30秒（近似）','完整平倉複現 · 30秒（近似）','Complete trade simulation · 30s (approx.)'],rep5:['完整交易跟随模拟 · 5分钟（近似）','完整平倉複現 · 5分鐘（近似）','Complete trade simulation · 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['筛选榜单钱包','篩選榜單錢包','Filter ranked wallets'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
  detail:['钱包交易研究','錢包交易研究','Wallet research'],openChart:['在 CHATS 图表查看交易记录','在 CHATS 圖表查看交易紀錄','View trades in CHATS'],share:['分享到 X','分享到 X','Share to X'],history:['公开历史表现','公開歷史表現','Public performance'],
- period:['区间','區間','Period'],officialPnl:['官方 PnL','官方 PnL','Official PnL'],officialRoi:['官方 ROI','官方 ROI','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
+ period:['区间','區間','Period'],officialPnl:['官方账户盈利','官方账户盈利','Official PnL'],officialRoi:['官方账户收益率','官方账户收益率','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
  delay:['延迟收益模拟','延遲收益模擬','Delayed return simulation'],delayNote:['收益采用交易所排行榜口径，不代表跟单收益。以下模拟仅供研究。','收益採用交易所排行榜口徑，不代表跟單收益。以下模擬僅供研究。','Exchange leaderboard returns are not follower returns. Simulations are for research only.'],delayTime:['延迟','延遲','Delay'],simReturn:['模拟收益率','模擬收益率','Simulated return'],'30s':['30秒','30秒','30 seconds'],'5m':['5分钟','5分鐘','5 minutes'],
  window:['延迟模拟窗口','延遲模擬窗口','Simulation window'],method:['数据与模拟说明','資料與模擬說明','Data and methodology'],
  methodText:['假设初始资金 $1,000，按窗口起点钱包权益固定比例，仅跟随窗口内新开永续仓位。采用延迟后首个1分钟开盘价（额外0–59.999秒取整误差），按窗口末完成K线收盘价估值。计入假设吃单费、滑点及官方资金费率；不模拟最小订单、杠杆限制、强平；费用以快照口径为准。无新开仓不代表盈利或亏损。','假設初始資金 $1,000，按窗口起點錢包權益固定比例，僅跟隨窗口內新開永續倉位。採用延遲後首個1分鐘開盤價（額外0–59.999秒取整誤差），按窗口末完成K線收盤價估值。計入假設吃單費、滑點及官方資金費率；不模擬最小訂單、槓桿限制、強平；费用以快照口径为准。無新開倉不代表盈利或虧損。','Hypothetical $1,000 capital, fixed proportional sizing from starting equity, new perpetual positions only. Execution uses the first 1-minute open after the delay (0–59.999s extra rounding); valuation uses the last completed close. Assumed taker fees and slippage plus official funding; excludes minimum order sizes, leverage limits, liquidations; includes configured Builder Fee. No new positions does not indicate profit or loss.'],
@@ -57,7 +58,7 @@ const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')
 let profilesLoading=true;let board=null,profiles={},selectedPeriod='month',selectedMetric='pnl',selectedDirection='desc',delayResults={},selectedCurve='pnl'
 let copySelect=null,copyModelSelect=null,copyCoverage=null
 // Declared before any top-level call reaches loadFollows (avoids a temporal dead zone).
-let followSession=null,followState=null,noticeLink=null
+let followSession=null,followState=null,noticeLink=null,followLoading=true,followError=false,followAlerts=null
 const rankKey='charts.wallet.rank.filters.v1',say=(a,b)=>pick(a,b)
 let remembered={};try{remembered=JSON.parse(sessionStorage.getItem(rankKey)??'{}')??{}}catch{}
 if(['day','week','month',...(detail?['allTime']:[])].includes(remembered.period))selectedPeriod=remembered.period
@@ -98,13 +99,13 @@ if(rows){
  const any=say('不限','Any')
  const controls=[
  selectFilter('roi',say('最低收益率','Minimum return'),[['',any],['0','≥ 0%'],['10','≥ 10%'],['25','≥ 25%']]),
- selectFilter('dd',say('30天采样权益回撤（含出入金）','30d sampled equity DD (incl. transfers)'),[['',any],['10','≤ 10%'],['20','≤ 20%'],['35','≤ 35%']]),
- selectFilter('hold',say('30天样本中位持仓时长','30d sample median holding time'),[['',any],['30',say('≥ 30分钟','≥ 30 min')],['60','≥ 1h'],['240','≥ 4h'],['1440','≥ 1d']]),
- selectFilter('quality',say('30天盈利样本质量','30d profit sample quality'),[['',any],['1',say('≥10周期且去除最大盈利仍为正','≥10 cycles; positive ex-largest win')]]),
- selectFilter('copy',say('跟单研究收益','Copy research return'),[['',any],['30',say('30秒模拟为正','30s positive')],['both',say('30秒及5分钟均为正','30s and 5m positive')]])]
+ selectFilter('dd',say('30天资金下跌幅度（含出入金）','30d equity decline (incl. transfers)'),[['',any],['10','≤ 10%'],['20','≤ 20%'],['35','≤ 35%']]),
+ selectFilter('hold',say('30天典型持仓时间（中位数）','30d typical holding time (median)'),[['',any],['30',say('≥ 30分钟','≥ 30 min')],['60','≥ 1h'],['240','≥ 4h'],['1440','≥ 1d']]),
+ selectFilter('quality',say('盈利是否依赖单次大赚','Is profit dependent on one large win?'),[['',any],['1',say('至少10次完整交易，去掉最大盈利仍为正','At least 10 completed trades; profitable without largest win')]]),
+ selectFilter('copy',say('模拟跟随收益条件','Simulated following return filter'),[['',any],['30',say('延迟30秒模拟盈利','30s delayed simulation profitable')],['both',say('延迟30秒及5分钟模拟均盈利','30s and 5m delayed simulations profitable')]])]
  copySelect=controls[4]
- const modelLabel=node('label',say('跟单数据口径','Copy data model'));copyModelSelect=node('select');copyModelSelect.id='wr-copy-model';copyModelSelect.setAttribute('aria-label',modelLabel.textContent)
- for(const [v,txt] of [['window',say('每日新仓模拟（所选周期）','Daily new-position simulation (selected period)')],['replication',say('完整平仓复现（固定样本）','Closed-cycle replay (fixed sample)')]]){const o=node('option',txt);o.value=v;copyModelSelect.append(o)}
+ const modelLabel=node('label',say('选择模拟跟随方式','Choose simulated following method'));copyModelSelect=node('select');copyModelSelect.id='wr-copy-model';copyModelSelect.setAttribute('aria-label',modelLabel.textContent)
+ for(const [v,txt] of [['window',say('每天跟随新开仓（所选日期范围）','Follow daily new openings (selected period)')],['replication',say('跟随完整开仓和平仓（固定历史样本）','Follow complete trades (fixed historical sample)')]]){const o=node('option',txt);o.value=v;copyModelSelect.append(o)}
  copyModelSelect.value=selectedCopyModel;modelLabel.append(copyModelSelect);copySelect.parentElement.before(modelLabel)
  copyModelSelect.onchange=()=>{selectedCopyModel=copyModelSelect.value;criteria.copy='';copySelect.value='';if(isCopyMetric(selectedMetric)){selectedMetric=modelMetrics(selectedCopyModel)[selectedMetric.endsWith('5')?1:0];selectedDirection='desc'}reconcilePeriod();persistRanking();renderRanking()}
  copySelect.id='wr-copy-filter';copyCoverage=node('small',undefined,'wr-copy-coverage muted');copySelect.parentElement.append(copyCoverage)
@@ -122,26 +123,26 @@ if(rows){
  if(toolbar){
   bar.prepend(toolbar)
   const select=toolbar.querySelector('#wr-sort'),windowGroup=node('optgroup'),replayGroup=node('optgroup')
-  windowGroup.label=say('每日新仓模拟 · 随所选周期','Daily new-position · selected period')
-  replayGroup.label=say('完整平仓复现 · 不随周期变化','Closed-cycle replay · independent of period')
+  windowGroup.label=say('每天跟随新开仓 · 随所选日期范围','Follow daily openings · selected period')
+  replayGroup.label=say('跟随完整开平仓 · 固定历史样本','Follow complete trades · fixed history')
   for(const o of [...select.options])if(isCopyMetric(o.value))(copyModel(o.value)==='window'?windowGroup:replayGroup).append(o)
   select.append(windowGroup,replayGroup)
-  const note=node('details',undefined,'wr-model-note');note.id='wr-model-note';note.append(node('summary',say('跟单模拟说明','Copy simulation methods')))
+  const note=node('details',undefined,'wr-model-note');note.id='wr-model-note';note.append(node('summary',say('两种模拟跟随方式有什么不同？','How do the two following simulations differ?')))
   const line=(label,description)=>{const p=node('p');p.append(node('strong',label),document.createTextNode('：'+description));return p}
   note.append(
-   line(say('每天跟随新开仓（模拟）','Daily new-position simulation'),say('仅1/7/30天；每天独立跟随新仓，日收益率相加，含资金费；1分钟K线近似成交。','1/7/30 days only; independent daily new positions, summed daily returns including funding; approximate 1m-bar execution.')),
-   line(say('跟随完整开平仓（近似）','Closed-cycle replay (approx.)'),say('最近最多30个完整平仓周期（至少5个有效），不随所选周期变化；按首次开仓至最终平仓模拟，1/5/15分钟K线近似，不含资金费；收益率相加，非账户复利。','Up to 30 recent closed cycles (at least 5 valid), independent of selected period; first open to final close, approximate 1/5/15m bars, excludes funding; summed returns, not account compounding.'))
+   line(say('每天跟随新开仓（模拟）','Daily new-position simulation'),say('如果每天都跟随这个钱包的新开仓，历史模拟会赚多少或亏多少？按所选1/7/30天，每天独立计算后相加，含资金费，用1分钟K线近似成交。不是实盘收益或复利收益。','What would following each day’s new openings have returned? Independent daily simulations over 1/7/30 days, summed, including funding, using approximate 1m bars. Not actual or compounded returns.')),
+   line(say('跟随完整开平仓（近似）','Closed-cycle replay (approx.)'),say('如果从交易者开仓一直跟到最终平仓，历史模拟会怎样？最近最多30次完整交易，至少5次有效，不随日期范围改变；用1/5/15分钟K线近似成交，不含资金费，收益率相加，非账户复利。','What if you followed the trader from first entry to final close? Up to 30 recent complete trades, at least 5 valid, independent of selected dates; approximate 1/5/15m bars, excludes funding, sums returns without compounding.'))
   )
   const status=node('p',undefined,'wr-model-status');status.id='wr-model-status';status.setAttribute('aria-live','polite');note.append(status)
   toolbar.append(note,status);select.setAttribute('aria-describedby',note.id)
  }
- const modes=node('div',undefined,'wr-discovery-modes')
+ const modes=node('div',undefined,'wr-discovery-modes'),modeDescription=node('p',undefined,'wr-mode-description muted');modeDescription.id='wr-mode-description'
  for(const [value,label] of [['opportunities',say('钱包动向','Wallet activity')],['current',say('当前持仓','Current positions')],['history',say('收益排行','Performance ranking')],['following',say('我的关注','My follows')]]){
   const b=node('button',label);b.type='button';b.dataset.mode=value;b.onclick=()=>{discoveryMode=value;persistRanking();renderDiscovery()};modes.append(b);modeButtons.push(b)
  }
- top?.before(modes,bar)
+ top?.before(modes,modeDescription,bar)
  opportunityPanel=node('section',undefined,'wr-op-panel');opportunityPanel.hidden=true;top?.before(opportunityPanel)
- opportunityView=createOpportunityView(opportunityPanel,{watch:renderWatchButton,following:a=>!!followState?.wallets?.some(w=>w.address===a&&(w.site_since!=null||w.open_since!=null||w.weekly))})
+ opportunityView=createOpportunityView(opportunityPanel,{watch:renderWatchButton,following:a=>!!followState?.wallets?.some(w=>w.address===a),followInfo:()=>({loading:followLoading,logged:!!followSession?.binding,error:followError,wallets:followState?.wallets??[],alerts:followAlerts}),detailURL:a=>walletDetailURL(a,addressSet),discover:()=>{discoveryMode='history';persistRanking();renderDiscovery()},login:()=>{location.href=signInURL(location.pathname+location.search+location.hash)}})
  currentPanel=node('section',undefined,'wr-current-panel')
  const intro=node('div',undefined,'wr-panel wr-quality-filters')
  intro.append(node('strong',say('按当前持仓查找','Browse current positions')),node('small',say('列表为带时间戳的仓位快照，按已知场所数据筛选；进入图表实时核对仓位、价格和挂单。价格优势不代表盈利概率。缺少历史收益不会限制查看或跟单。','Timestamped position snapshots cover known venues. Open charts to verify live positions, prices and orders. Better entry price does not imply profit. Missing historical returns never restrict access.'),'muted'))
@@ -150,10 +151,10 @@ if(rows){
  const liveControls=[]
  function currentFilter(k,label,options){const l=node('label',label),s=node('select');s.setAttribute('aria-label',label);for(const [v,txt] of options){const o=node('option',txt);o.value=v;s.append(o)}s.value=currentCriteria[k]??'';s.onchange=()=>{currentCriteria[k]=s.value;currentLimit=12;persistRanking();renderCurrent()};l.append(s);cg.append(l);liveControls.push(s)}
  currentFilter('active',say('仓位状态','Position status'),[['',any],['1',say('有持仓','Open positions')]])
- currentFilter('advantage',say('入场价格','Entry price'),[['',any],['1',say('优于领头成本','Better than leader entry')]])
+ currentFilter('advantage',say('入场价格','Entry price'),[['',any],['1',say('同方向入场价更有利','More favorable same-side entry')]])
  currentFilter('side',say('方向','Direction'),[['',any],['long',say('多','Long')],['short',say('空','Short')]])
  currentFilter('leverage',say('最大杠杆','Max leverage'),[['',any],['3','≤ 3×'],['5','≤ 5×'],['10','≤ 10×']])
- currentFilter('ratio',say('仓位占对应场所权益','Position % of venue equity'),[['',any],['10','≤ 10%'],['25','≤ 25%'],['50','≤ 50%']])
+ currentFilter('ratio',say('持仓金额占该交易场所账户资金比例','Position value as % of venue account equity'),[['',any],['10','≤ 10%'],['25','≤ 25%'],['50','≤ 50%']])
  currentFilter('stop',say('止损状态','Stop loss'),[['',any],['1',say('已发现止损单','Stop order observed')]])
  const clearCurrent=node('button',say('清除筛选','Clear filters'));clearCurrent.type='button';clearCurrent.onclick=()=>{for(const k of Object.keys(currentCriteria))currentCriteria[k]='';liveControls.forEach(c=>c.value='');currentSearch.value='';if(search)search.value='';persistRanking();renderCurrent()};cg.append(clearCurrent)
  const filterBox=fold(intro,cg,currentSearch,currentCriteria)
@@ -163,7 +164,7 @@ if(rows){
  const smallScreen=matchMedia('(max-width:760px)'),moveSearch=()=>{if(smallScreen.matches)cg.prepend(currentSearch);else intro.insertBefore(currentSearch,filterBox)}
  smallScreen.addEventListener('change',moveSearch);moveSearch()
  const description=intro.querySelector('small');if(description){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',translate('说明',locale)),description);intro.insertBefore(d,filterBox)}
- const count=node('p',undefined,'wr-current-count muted'),list=node('div',undefined,'wr-current-list');currentPanel.append(intro,count,list);top?.before(currentPanel)
+ const count=node('p',undefined,'wr-current-count muted'),list=node('div',undefined,'wr-current-list');currentPanel.append(intro,node('p',say('以下为记录的持仓，不是实时行情。标记价是计算持仓盈亏的参考价；价格更有利不代表更容易盈利。','Recorded positions, not live quotes. Mark price is the reference for position PnL; a more favorable entry does not imply profit.'),'muted'),count,list);top?.before(currentPanel)
  queueMicrotask(renderDiscovery)
 
  if(remembered.advanced){document.body.classList.add('wr-show-advanced');$('wr-more-metrics')?.setAttribute('aria-pressed','true')}
@@ -212,7 +213,7 @@ void load('profiles',applyProfiles).finally(()=>{profilesLoading=false;if(rows)r
 if(rows){const loadOpportunities=()=>load('opportunities',d=>opportunityView.apply(d)).then(ok=>{if(!ok)opportunityView.fail()});void loadOpportunities();setInterval(()=>{if(!document.hidden&&['opportunities','following'].includes(discoveryMode))void loadOpportunities()},60000);void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');currentObservation=d.wallets??{};refreshCurrentOverviews()});queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
 if(detail)void load('delay',applyDelay)
 if(rows||detail)void loadFollows()
-noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh')})
+noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh'),onData:d=>{followAlerts=d;if(discoveryMode==='following')opportunityView?.refresh()}})
 
 const NS='http://www.w3.org/2000/svg'
 function svgNode(name,attrs={}){const el=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el}
@@ -265,20 +266,22 @@ function renderDiscovery(){
  if(historyTable)historyTable.hidden=!history
  if($('wr-top'))$('wr-top').hidden=!history;if($('wr-ux-swipe-hint'))$('wr-ux-swipe-hint').hidden=!history
  for(const b of modeButtons)b.setAttribute('aria-pressed',String(b.dataset.mode===discoveryMode))
+ const description=$('wr-mode-description')
+ if(description)description.textContent=({opportunities:say('看看交易者最近买卖了什么，哪些标的值得继续研究。','See what traders have bought or sold and which markets merit research.'),current:say('查看交易者现在持有什么，对比开仓价与风险。','See recorded positions and compare entry prices and risk.'),history:say('按历史盈利或风险寻找值得学习的交易者。','Find traders to study by historical profits or risk.'),following:say('查看已关注的交易者及提醒状态。','See followed traders and alert settings.')})[discoveryMode]
  if(currentSearch&&search)currentSearch.value=search.value
  if(live)renderCurrent();else if(history)renderRanking();else opportunityView?.setMode(discoveryMode)
 }
 // Wallet context is descriptive only; never feeds opportunity eligibility or order logic.
 function currentOverview(root,address,r,evidence){
  const e=evidence.study?.[address],m=e?.metrics,month=r?.periods?.month
- const title=node('small',say('领头钱包概览 · 近30天','Leader overview · 30 days'),'wr-overview-title')
+ const title=node('small',say('该钱包过去30天的账户表现（不是单笔交易收益）','Wallet performance over 30 days (not single-trade return)'),'wr-overview-title')
  const grid=node('div',undefined,'wr-overview-grid')
  const magnitude=v=>finite(v)?(v*100).toFixed(1)+'%':'—'
  const hold=v=>!finite(v)?'—':v>=86400000?(v/86400000).toFixed(1)+'d':v>=3600000?(v/3600000).toFixed(1)+'h':(v/60000).toFixed(1)+'m'
- for(const [label,value,change] of [[t('monthPnl'),money(month?.pnl),month?.pnl],[t('monthRoi'),percent(month?.roi),month?.roi],[t('equity'),money(r?.equity)],[say('采样权益回撤','Sampled equity DD'),magnitude(e?.equity_drawdown)],[t('winRate'),magnitude(m?.win_rate)],[t('medianHold'),hold(m?.median_hold_ms)]]){
+ for(const [label,value,change] of [[t('monthPnl'),money(month?.pnl),month?.pnl],[t('monthRoi'),percent(month?.roi),month?.roi],[t('equity'),money(r?.equity)],[say('资金曾下跌的幅度（采样）','Sampled peak-to-trough equity decline'),magnitude(e?.equity_drawdown)],[say('完整交易样本胜率','Win rate of completed trades'),magnitude(m?.win_rate)],[say('典型持仓时间（中位数）','Typical holding time (median)'),hold(m?.median_hold_ms)]]){
   const cell=node('div',undefined,'wr-overview-cell'),v=node('strong',value);v.dataset.direction=dir(change);cell.append(node('small',label),v);grid.append(cell)
  }
- const sample=node('small',(e?(e.complete?t('completeSample'):say('部分样本','Partial sample')):t('unavailable'))+' · '+t('closedCount')+' '+(m?.closed??'—')+' · '+say('权益回撤含出入金','Equity DD incl. transfers'),'wr-overview-note muted')
+ const sample=node('small',(e?(e.complete?t('completeSample'):say('部分样本','Partial sample')):t('unavailable'))+' · '+say('完整交易次数','Completed trades')+' '+(m?.closed??'—')+' · '+say('资金回撤含出入金影响，不等于交易亏损','Equity decline includes deposits/withdrawals, not just trading losses'),'wr-overview-note muted')
  if(e&&finite(e.start_ms)&&finite(e.end_ms))sample.title=localStamp(e.start_ms)+' → '+localStamp(e.end_ms)
  const source=node('small',say('官方收益快照','Official performance snapshot')+' · '+localStamp(board?.captured_at),'wr-overview-note muted')
  const extras=[]
@@ -287,9 +290,16 @@ function currentOverview(root,address,r,evidence){
   const line=node('small',t('observedFrom')+' '+new Date(obs).toLocaleDateString(locale)+' · '+say('非首次入选日期','Not first selection date')+(after.length>1?' · '+t('observedPnl')+' '+money(after.at(-1)[1]-after[0][1]):''),'wr-overview-note muted');if(after.length>1)line.title=localStamp(after[0][0])+' → '+localStamp(after.at(-1)[0]);extras.push(line)
  }
  const replay=copyEvidence(address,'month','rep30',evidence),replay5=copyEvidence(address,'month','rep5',evidence)
- if(finite(replay.value)||finite(replay5.value))extras.push(node('small',say('完整平仓复现（历史近似）','Closed-cycle replay (historical approx.)')+' · 30s '+percent(replay.value,1,2)+' / 5m '+percent(replay5.value,1,2)+' · '+copyStatus(replay)+' · '+say('非实盘跟单收益','Not actual follower returns'),'wr-overview-note muted'))
- else extras.push(node('small',say('完整平仓复现','Closed-cycle replay')+' · '+copyStatus(replay),'wr-overview-note muted'))
- root.replaceChildren(title,grid,sample,source,...extras)
+ if(finite(replay.value)||finite(replay5.value))extras.push(node('small',say('模拟跟随完整交易（历史近似，收益率相加）','Simulated full trades (historical approximation, summed returns)')+' · 30s '+percent(replay.value,1,2)+' / 5m '+percent(replay5.value,1,2)+' · '+copyStatus(replay)+' · '+say('非实盘跟单收益','Not actual follower returns'),'wr-overview-note muted'))
+ else extras.push(node('small',say('模拟跟随完整交易','Simulated full trades')+' · '+copyStatus(replay),'wr-overview-note muted'))
+ const fold=node('details',undefined,'wr-plain-fold'),wasOpen=root.querySelector('details')?.open??false;fold.open=wasOpen
+ const core=node('div',undefined,'wr-overview-grid');const cells=[...grid.children];for(const i of [0,1,3])core.append(cells[i])
+ // The above moves PnL, ROI, and equity decline; all remaining metrics stay accessible.
+ fold.append(node('summary',say('更多账户表现、风险和模拟结果','More account performance, risk and simulation results')),grid,sample,source,...extras)
+ root.replaceChildren(title,core,fold)
+ const n=m?.closed
+ if(!Number.isFinite(n)||n<5)root.append(node('small',say('完整交易样本不足，暂难判断是否容易复制。','Too few completed trades to judge reproducibility.'),'wr-plain-notice'))
+
 }
 function refreshCurrentOverviews(){
  if(!currentPanel||discoveryMode!=='current')return
@@ -313,7 +323,7 @@ function renderCurrent(){
  for(const r of [...known.slice(0,currentLimit),...pending]){
   const card=node('article',undefined,'wr-panel wr-current-card'),head=node('div',undefined,'wr-current-head'),a=node('a',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-link');a.href='/wallet-research/'+r.address+'/';head.append(a)
   const stamp=Number.isFinite(r.at)?new Date(r.at).toLocaleString(locale):'—'
-  head.append(node('small',(r.known?(r.partial?say('部分场所','Partial venues'):say('仓位快照','Position snapshot')):say('仓位数据待更新','Position data pending'))+' · '+stamp,'muted'));card.append(head);card.dataset.wallet=r.address
+  head.append(node('small',(r.known?(r.partial?say('部分场所','Partial venues'):say('仓位快照','Position snapshot')):say('仓位数据待更新','Position data pending'))+' · '+stamp+' · '+snapshotAge(r.at),'muted'));card.append(head);card.dataset.wallet=r.address
   const overview=node('section',undefined,'wr-current-overview');currentOverview(overview,r.address,byAddress.get(r.address),evidence);card.append(overview)
   const markets=rankedPositionMarkets(r.positions)
   const show=r.known?(Object.values(currentCriteria).some(Boolean)?r.matches:r.positions):[]
@@ -321,13 +331,13 @@ function renderCurrent(){
    const line=node('div',undefined,'wr-current-position'),coin=node('strong',displayMarket(p.coin)+' · '+(p.size>0?say('多','Long'):say('空','Short')))
    coin.dataset.direction=p.size>0?'up':'down';line.append(coin)
    const data=node('div',undefined,'wr-current-data')
-   for(const [label,value] of [[say('领头成本','Leader entry'),numeric(p.entry)],[say('标记价','Mark price'),numeric(p.mark)],[say('入场价格优势','Entry price advantage'),Number.isFinite(p.advantage)?(p.advantage>0?'+':'')+p.advantage.toFixed(2)+'%':'—'],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('仓位占对应场所权益','Position % of venue equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%':'—'],[say('止损','Stop loss'),p.protectionKnown?(p.stop?say('已发现','Observed'):say('未发现','None observed')):say('待核对','Unknown')]]){
+   for(const [label,value] of [[say('该交易者开仓均价','Trader average entry'),numeric(p.entry)],[say('记录的标记价','Recorded mark price'),numeric(p.mark)],[say('同方向入场价格比较','Same-side entry comparison'),entryExplanation(p.advantage,p.size>0?'long':'short')],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('持仓金额占该交易场所账户资金比例','Position value as % of venue account equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%'+(p.ratio>100?' · '+say('约为账户资金的','About ')+(p.ratio/100).toFixed(2)+say('倍','× account equity'):''):unknown()],[say('止损挂单','Stop order'),p.protectionKnown?(p.stop?say('已发现止损单','Stop order observed'):say('未发现止损单（不代表没有）','None observed (not proof of absence)')):say('数据不足，需核对','Unknown, verify')]]){
     const cell=node('span');cell.append(node('small',label),node('b',value));data.append(cell)
    }
-   const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
+   const trade=node('a',say('查看'+displayMarket(p.coin)+'买卖点','View '+displayMarket(p.coin)+' entries & exits'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)
   }
   if(!show.length)card.append(node('p',r.known&&!r.partial?say('暂无持仓，可进入跟踪图表继续查看。','No open positions. Open tracking charts to check.'):say('仓位数据未完整核对，可进入跟踪图表继续查看。','Position coverage incomplete or stale. Open tracking charts to check.'),'muted'))
-  const action=node('a',say('图表跟单','Open chart trading'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));const actions=node('div',undefined,'wr-current-actions');actions.append(action);card.append(actions);(r.known?list:pendingGroup).append(card);renderWatchButton(actions,r.address)
+  const action=node('a',markets.length?say('查看钱包持仓图表（最多4图）','View wallet position charts (up to 4)'):say('查看钱包交易图表','View wallet trading chart'),'wr-action');action.href=positionResearchLink(r.address,(markets.length?markets:['BTC']).slice(0,4));const actions=node('div',undefined,'wr-current-actions');actions.append(action);card.append(actions);(r.known?list:pendingGroup).append(card);renderWatchButton(actions,r.address)
  }
  if(known.length>currentLimit){const more=node('button',say('查看更多钱包','Show more wallets')+' · '+Math.min(currentLimit,known.length)+' / '+known.length,'wr-current-more');more.type='button';more.onclick=()=>{currentLimit+=12;const y=list.closest('main')?.scrollTop??0;renderCurrent();const main=list.closest('main');if(main)main.scrollTop=y};list.append(more)}
  if(pending.length){pendingGroup.open=!entries.some(r=>r.known)&&!profilesLoading;list.append(pendingGroup)}
@@ -341,21 +351,21 @@ function updateCopyAvailability(){
  const ready=addresses.filter(r=>finite(copyEvidence(r.address,selectedPeriod,metrics[0],evidence).value)&&finite(copyEvidence(r.address,selectedPeriod,metrics[1],evidence).value)).length
  copySelect.disabled=(selectedCopyModel==='window'&&windowDays(selectedPeriod)===null)||(!ready&&!criteria.copy)
  copyModelSelect.value=selectedCopyModel
- copyCoverage.textContent=selectedCopyModel==='window'&&windowDays(selectedPeriod)===null?say('全部历史不支持每日新仓模拟；请选择1/7/30天','All-time daily simulation unavailable; select 1/7/30 days'):say('有效样本 ','Available ')+ready+'/'+addresses.length+(selectedCopyModel==='replication'?say(' · 至少5个平仓周期；与排名周期无关',' · ≥5 closed cycles; independent of ranking period'):say(' · 所选周期',' · selected window'))
+ copyCoverage.textContent=selectedCopyModel==='window'&&windowDays(selectedPeriod)===null?say('全部历史不支持每日新仓模拟；请选择1/7/30天','All-time daily simulation unavailable; select 1/7/30 days'):say('有可用模拟结果的钱包 ','Wallets with usable simulation results ')+ready+'/'+addresses.length+(selectedCopyModel==='replication'?say(' · 至少5次完整交易；不随排名日期范围改变',' · ≥5 completed trades; independent of ranking period'):say(' · 所选周期',' · selected window'))
 }
 function copyStatus(ev){
- if(ev.status==='available')return ev.model==='replication'?(ev.pending?say('待更新 · ','Update pending · '):'')+say('周期 ','Cycles ')+ev.count+'/'+(ev.sampled??ev.count):say('有效日 ','Valid days ')+ev.count+'/'+ev.required
+ if(ev.status==='available')return ev.model==='replication'?(ev.pending?say('待更新 · ','Update pending · '):'')+say('完整交易 ','Completed trades ')+ev.count+'/'+(ev.sampled??ev.count):say('有可用数据的天数 ','Days with usable data ')+ev.count+'/'+ev.required
  const label={loading:say('加载中','Loading'),unsupported:say('不支持全部历史','All-time unavailable'),no_new_positions:say('无新开仓','No new positions'),unavailable:say('计算失败','Calculation failed'),pending:say('待计算','Pending'),discontinuous:say('样本不连续','Discontinuous'),insufficient:say('样本不足','Insufficient samples')}[ev.status]??say('暂无数据','Unavailable')
  return label+(ev.required!==null?' · '+ev.count+'/'+ev.required:'')+(ev.failed?say(' · 失败 ',' · failed ')+ev.failed:'')
 }
 function rankingTitle(metric){
  if(metric==='delay30'||metric==='delay5')return sortSupported(metric)?t(selectedPeriod)+' · '+t(metric):t(metric)+' · '+say('仅1/7/30天','1/7/30 days only')
  if(metric==='rep30'||metric==='rep5')return t(metric)
- return metric==='pnl'||metric==='roi'?t(selectedPeriod)+' '+metric.toUpperCase():t(metric)
+ return metric==='pnl'||metric==='roi'?t(selectedPeriod)+' '+(metric==='pnl'?say('账户盈利','Account profit'):say('账户收益率','Account return')):t(metric)
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
 async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
-async function loadFollows(){try{followSession=await readPageSession();followState=await followAPI('wallet-follows')}catch{followSession=null;followState=null}
+async function loadFollows(){followLoading=true;followError=false;followAlerts=null;followSession=null;try{followSession=await readPageSession();followState=followSession?.binding?await followAPI('wallet-follows'):null}catch(e){followError=!!followSession?.binding||e?.status!==401;followState=null}finally{followLoading=false}
  // Back from sign-in with a pending follow: complete it here instead of on the homepage.
  if(followSession?.binding){try{if(await resumePendingFollow((path,_method,body)=>followAPI(path,body)))followState=await followAPI('wallet-follows')}catch{}}
  renderWatchButtons();opportunityView?.refresh();void noticeLink?.update()}
@@ -368,7 +378,7 @@ function renderWatchButton(cell,a){
   let b=cell.querySelector('.wr-watch');if(!b){b=node('button','','wr-watch');b.type='button';cell.append(b)}
   const current=followState?.wallets?.find(w=>w.address===a),on=!!current&&(current.site_since!=null||current.open_since!=null)
   b.dataset.state=on?'on':current?'follow':'off'
-  b.textContent=on?say('已关注新开仓','Watching'):say('关注新开仓','Watch openings')
+  b.textContent=on?say('提醒已开启（点击关闭）','Alerts on (click to turn off)'):say('关注下一次开仓','Watch next opening')
   b.title=on?say('关闭此钱包开平仓提醒','Turn off wallet position alerts'):say('开启站内开平仓提醒；已绑定 Telegram 时同时开启 Telegram 提醒','Enable in-app position alerts and Telegram if linked')
   b.onclick=async()=>{
    if(!followSession?.binding){rememberPendingFollow(a);location.href=signInURL(location.pathname+location.search+location.hash);return}
@@ -434,13 +444,15 @@ function renderRanking(){
  let comparisonNote=$('wr-comparison-window')
  if(!comparisonNote){comparisonNote=node('p',undefined,'muted');comparisonNote.id='wr-comparison-window';$('wr-model-status')?.before(comparisonNote);if(!comparisonNote.isConnected)rows.closest('table').before(comparisonNote)}
  const reference=win&&finite(win.start_ms)&&finite(win.end_ms)?new Date(win.start_ms).toISOString().slice(0,16).replace('T',' ')+' – '+new Date(win.end_ms).toISOString().slice(0,16).replace('T',' ')+' UTC':'—'
- comparisonNote.textContent=say('官方固定周期 · 统一快照参考区间：','Official fixed period · Shared snapshot reference: ')+reference+' · '+valid+'/'+ranked.length+say(' 个钱包通过历史覆盖校验；未通过不参与 PnL / ROI 排名。官方未公开精确计算边界。',' wallets pass history coverage; others are unranked for PnL / ROI. Exact exchange calculation boundaries are not published.')
+ comparisonNote.textContent=valid+say('个钱包可比较账户盈利和收益率 / ',' wallets comparable for account profit and return / ')+ranked.length+say('个研究钱包。其余历史数据不足，不参与这两项排名。',' research wallets. Others lack sufficient comparable history.');comparisonNote.title=''
+ const comparisonDetails=node('details',undefined,'wr-plain-fold');comparisonDetails.append(node('summary',say('排名采用的日期与数据来源','Ranking dates and data source')),node('p',say('官方固定周期参考区间：','Official period reference: ')+reference+say('；官方未公开精确计算边界。','; exact calculation boundaries not published.')))
+ const existing=$('wr-comparison-details');comparisonDetails.id='wr-comparison-details';if(existing){comparisonDetails.open=existing.open;existing.replaceWith(comparisonDetails)}else comparisonNote.after(comparisonDetails)
  for(const [i,r] of ranked.entries()){
   const row=byAddress.get(r.address);if(!row)continue
   row.querySelector('[data-wr-rank]').textContent='—'
   const p=seriesFor(r.address)
   const chart=row.querySelector('.wr-action-cell .wr-action'),markets=rankedPositionMarkets(profileFor(r.address)?.positions?.data?.positions),link=positionResearchLink(r.address,markets.slice(0,4))
-  if(chart&&link){chart.href=link;chart.textContent=say('图表跟单','Open chart trading')}
+  if(chart&&link){chart.href=link;chart.textContent=say('查看钱包买卖点','View wallet trades')}
   for(const [metric,selector] of Object.entries(rankCellSelectors)){
    const el=row.querySelector(selector),v=rankingValue(r,profiles,selectedPeriod,metric,evidence)
    if(!el)continue
@@ -453,13 +465,13 @@ function renderRanking(){
   {const trend=row.querySelector('[data-wr-trend]'),stamp=Date.parse(profileFor(r.address)?.portfolio?.captured_at);trend?.replaceChildren(curveSvg(p?.pnl,112,32),node('small',Number.isFinite(stamp)?new Date(stamp).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'}):'—','wr-copy-status muted'));if(trend)trend.title=Number.isFinite(stamp)?new Date(stamp).toLocaleString(locale):'—'}
   // Quality at a glance under the address: sample win rate and 30d sampled drawdown.
   {const e=researchEvidence().study?.[r.address],m=e?.metrics,cell=row.querySelector('td:nth-child(2)');if(cell){let q=cell.querySelector('.wr-quality');if(!q){q=node('small','','wr-quality muted');cell.append(q)}
-   q.textContent=(Number.isFinite(m?.win_rate)?say('30天样本胜率 ','30d sample win ')+Math.round(m.win_rate*100)+'%':'')+(Number.isFinite(e?.equity_drawdown)?' · '+say('30天权益回撤 ','30d equity DD ')+Math.round(e.equity_drawdown*100)+'%'+say('（含出入金）',' (incl. transfers)'):'')+(Number.isFinite(m?.closed)?' · '+m.closed+say(' 个完整平仓周期',' closed cycles'):'')}}
+   q.textContent=(Number.isFinite(m?.win_rate)?say('30天样本胜率 ','30d sample win ')+Math.round(m.win_rate*100)+'%':'')+(Number.isFinite(e?.equity_drawdown)?' · '+say('30天资金回撤 ','30d equity decline ')+Math.round(e.equity_drawdown*100)+'%'+say('（含出入金）',' (incl. transfers)'):'')+(Number.isFinite(m?.closed)?' · '+m.closed+say(' 次完整交易',' completed trades'):'')}}
   // Keep primary follow actions beside the address on a phone, independent of optional metrics.
   const walletCell=row.querySelector('td:nth-child(2)')
   if(walletCell&&chart){
    let mobile=walletCell.querySelector('.wr-mobile-actions')
    if(!mobile){mobile=node('div',undefined,'wr-mobile-actions');mobile.append(node('a',undefined,'wr-action'));walletCell.append(mobile)}
-   const action=mobile.querySelector('.wr-action');action.href=chart.href;action.textContent=say('图表跟单','Open chart trading')
+   const action=mobile.querySelector('.wr-action');action.href=chart.href;action.textContent=say('查看钱包买卖点','View wallet trades')
    renderWatchButton(mobile,r.address)
   }
   rows.append(row)
@@ -473,11 +485,13 @@ function renderRanking(){
    const head=node('div',undefined,'wr-top-head');head.append(node('span','#'+(i+1),'wr-top-rank'),node('span',r.address.slice(0,10)+'…'+r.address.slice(-6),'wr-address-short'));card.append(head)
    const p=r.periods?.[selectedPeriod]??{},score=rankingValue(r,profiles,selectedPeriod,selectedMetric,evidence),metricKey=selectedMetric
    card.append(node('small',isCopyMetric(selectedMetric)?rankingTitle(metricKey):t(selectedPeriod)+' · '+t(({pnl:'sortPnl',roi:'sortRoi'})[metricKey]??metricKey),'muted'))
-   const big=node('strong',selectedMetric==='roi'?percent(score):isCopyMetric(selectedMetric)?percent(score,1,4):money(score),'wr-top-value');if(['pnl','roi'].includes(selectedMetric)||isCopyMetric(selectedMetric))big.dataset.direction=dir(score);card.append(big);const sample=researchEvidence().study[r.address]?.metrics?.closed;const sampleState=node('small',sample===0?say('暂无平仓样本','No closed-cycle sample'):Number.isFinite(sample)?say('完整平仓 ','Closed cycles ')+sample:say('平仓样本待确认','Closed-cycle sample pending'),'wr-top-sample');sampleState.dataset.empty=String(!sample);card.append(sampleState)
-   const sub=node('div',undefined,'wr-top-sub'),profit=node('span',money(p.pnl));profit.dataset.direction=dir(p.pnl);const roi=node('span',percent(p.roi));roi.dataset.direction=dir(p.roi);if(selectedMetric!=='pnl')sub.append(node('span',t('sortPnl')+' '),profit);if(selectedMetric!=='roi')sub.append(node('span',selectedMetric==='pnl'?'ROI ':' · ROI '),roi);card.append(sub)
+   const big=node('strong',selectedMetric==='roi'?percent(score):isCopyMetric(selectedMetric)?percent(score,1,4):money(score),'wr-top-value');if(['pnl','roi'].includes(selectedMetric)||isCopyMetric(selectedMetric))big.dataset.direction=dir(score);card.append(big);const sample=researchEvidence().study[r.address]?.metrics?.closed;const sampleState=node('small',sample===0?say('无完整交易样本，无法判断可复制性','No completed trades; reproducibility unknown'):Number.isFinite(sample)?(sample<5?say('完整交易样本太少：','Too few completed trades: '):say('完整交易样本：','Completed trades: '))+sample:say('完整交易样本待确认','Completed trade samples pending'),'wr-top-sample');sampleState.dataset.empty=String(!sample);card.append(sampleState)
+   const sub=node('div',undefined,'wr-top-sub'),profit=node('span',money(p.pnl));profit.dataset.direction=dir(p.pnl);const roi=node('span',percent(p.roi));roi.dataset.direction=dir(p.roi);if(selectedMetric!=='pnl')sub.append(node('span',t('sortPnl')+' '),profit);if(selectedMetric!=='roi')sub.append(node('span',selectedMetric==='pnl'?say('账户收益率 ','Account return '):say(' · 账户收益率 ',' · Account return ')),roi);card.append(sub)
    card.append(curveSvg(seriesFor(r.address)?.pnl,300,86))
    const e=researchEvidence().study[r.address],m=e?.metrics
-   const q=node('div',undefined,'wr-quality-summary');q.append(node('span',say('30天权益回撤','30d equity DD')+' '+(finite(e?.equity_drawdown)?(100*e.equity_drawdown).toFixed(1)+'%':'—')),node('span',say('完整平仓','Closed cycles')+' '+(m?.closed??'—')));card.append(q)
+   const q=node('div',undefined,'wr-quality-summary');q.append(node('span',say('30天资金回撤（含出入金）','30d equity decline (incl. transfers)')+' '+(finite(e?.equity_drawdown)?(100*e.equity_drawdown).toFixed(1)+'%':'—')),node('span',say('完整交易次数','Completed trades')+' '+(m?.closed??'—')));card.append(q)
+   const replay=copyEvidence(r.address,selectedPeriod,'rep30',evidence)
+   card.append(node('small',finite(replay.value)?say('完整交易模拟（延迟30秒，收益率相加） ','Full-trade simulation (30s delay, summed returns) ')+percent(replay.value,1,2):say('跟单模拟证据不足，账户盈利不代表可复制。','Insufficient copy simulation evidence; wallet profits are not follower returns.'),'wr-plain-notice'))
    const markets=profileFor(r.address)?.fills?.data?.markets?.slice(0,3).map(x=>x.coin)??[]
    if(markets.length)card.append(node('small',t('sampleMarkets')+' · '+markets.join(' / '),'muted wr-market-line'))
    const cta=node('span',t('details')+' →','wr-top-cta');card.append(cta);top.append(card)
@@ -593,5 +607,6 @@ if(rows){
  if(form)heading.append(form.closest(".wr-ranking-lookup")??form)
  const modes=document.querySelector('.wr-discovery-modes'),context=document.querySelector('main>.site-context-strip')
  if(modes&&context)modes.append(context)
+ for(const a of document.querySelectorAll('.ia-site-nav a[href="/wallet-research/"],.ia-site-desktop a[href="/wallet-research/"]')){const span=a.querySelector('span');if(span)span.textContent=t('ranking')}
 }
 {const short=detail?.dataset.walletDetail;document.title=(rows?t('ranking'):t('detail')+(short?' · '+short.slice(0,6)+'…'+short.slice(-4):''))+' | PolyEase Charts'}

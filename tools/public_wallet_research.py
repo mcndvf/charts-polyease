@@ -49,8 +49,8 @@ def page(title,body,path):
         dialog=shell[start:end]
     chart=icon('M6 3v4m0 7v7m-2-14h4v7H4z M12 2v9m0 6v5m-2-11h4v6h-4z M18 3v5m0 7v6m-2-13h4v7h-4z')
     wallet=icon('M3 6h17v15H3z M3 6V4h15 M16 12h5v5h-5z M18 14.5h.01')
-    rank_style="wallet-evidence-20261206" if path=="/wallet-research/" else "ux-closeout-20261206"
-    rank_script="wallet-share-locale-20261207"
+    rank_style="wallet-plain-ux-20261207" if path=="/wallet-research/" else "ux-closeout-20261206"
+    rank_script="wallet-plain-ux-20261207" if path=="/wallet-research/" else "wallet-share-locale-20261207"
     # Interactive wallet detail pages duplicate the server-rendered localized research pages
     # (/en|zh-Hans|zh-Hant/wallet-research/<address>/), which are the search versions.
     robots='index,follow,max-image-preview:large' if path=='/wallet-research/' else 'noindex,follow'

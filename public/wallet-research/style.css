@@ -528,3 +528,22 @@ body.wallet-research{height:100dvh;overflow:hidden;display:flex;flex-direction:c
 .wallet-research .wr-op-row .wr-op-evidence small{font-size:11px}
 .wallet-research .wr-op-detail .wr-op-evidence{padding:9px;background:var(--bg);border-radius:6px;margin:8px 0}
 @media(max-width:760px){.wallet-research .wr-op-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-research .wr-op-row{min-height:104px}}
+
+.wallet-research .wr-plain-summary{font-size:13px;line-height:1.5;margin:4px 0}
+.wallet-research .wr-plain-notice{border-inline-start:2px solid var(--blue);padding:6px 9px;line-height:1.5;font-size:12px;display:block}
+.wallet-research .wr-op-summary>p{grid-column:1/-1;margin:2px 0;font-size:13px}
+.wallet-research .wr-op-summary .wr-op-metric strong{font-size:20px}
+.wallet-research .wr-plain-fold{border:1px solid var(--line);border-radius:7px;padding:8px;margin:8px 0;min-width:0}
+.wallet-research .wr-plain-fold>summary{cursor:pointer;font-weight:600;font-size:13px;line-height:1.4;padding:4px;overflow-wrap:anywhere}
+.wallet-research .wr-mode-description{font-size:12px;margin:0 0 8px}
+.wallet-research .wr-plain-more{min-height:40px;width:100%;white-space:normal}
+.wallet-research .wr-follow-overview:empty{display:none}
+.wallet-research .wr-follow-overview{padding:12px;border:1px solid var(--line);border-radius:8px;margin:10px 0;display:grid;gap:8px}
+.wallet-research .wr-plain-follow-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.wallet-research .wr-plain-follow-row small{flex:1 1 180px}
+.wallet-research .wr-op-row .wr-plain-summary{font-size:12px}
+.wallet-research .wr-op-row .wr-op-evidence{gap:2px}
+.wallet-research .wr-op-wallet .wr-op-actions{margin:8px 0}
+.wallet-research .wr-current-overview .wr-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.wallet-research .wr-op-panel [hidden]{display:none!important}
+@media(max-width:760px){.wallet-research .wr-op-summary{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px;gap:6px}.wallet-research .wr-op-summary .wr-op-metric small{font-size:11px}.wallet-research .wr-plain-fold>summary,.wallet-research .wr-plain-more{min-height:40px;box-sizing:border-box}.wallet-research .wr-op-row{min-height:0}.wallet-research .wr-current-overview .wr-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.wallet-research .wr-current-data span{overflow-wrap:anywhere}}

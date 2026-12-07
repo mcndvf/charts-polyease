@@ -3,14 +3,14 @@ import {t as localized,baseLocale,locale,translateEnglish} from './i18n/runtime.
 const label=(zh,a,b)=>localized(a)
 const make=(tag,text)=>{const x=document.createElement(tag);if(text)x.textContent=text;return x}
 const scope='/wallet-research/',worker=scope+'follow-push-sw.js'
-export function mountFollowNoticeLink({root,getSession,request,zh}){
+export function mountFollowNoticeLink({root,getSession,request,zh,onData}){
  if(!root)return
  const a=make('a');a.href='/account/#wallet-follows';a.className='follow-notice-link';a.hidden=true;root.append(a)
  let busy=false
  const update=async()=>{if(busy)return;const s=getSession();if(!s?.binding){a.hidden=true;return}if(document.hidden)return
   busy=true;try{const d=await request(s,'wallet-notifications');if(getSession()?.binding!==s.binding)return
-   a.textContent=label(zh(),'钱包提醒','Wallet alerts')+(d.unread?' ('+d.unread+')':'');a.hidden=false
-  }catch{a.hidden=true}finally{busy=false}}
+   a.textContent=label(zh(),'钱包提醒','Wallet alerts')+(d.unread?' ('+d.unread+')':'');a.hidden=false;onData?.(d)
+  }catch{a.hidden=true;if(getSession()?.binding===s.binding)onData?.(null)}finally{busy=false}}
  void update();const timer=setInterval(update,60000)
  document.addEventListener('visibilitychange',update)
  return {update,close(){clearInterval(timer);document.removeEventListener('visibilitychange',update);a.remove()}}
