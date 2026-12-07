@@ -418,9 +418,9 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
   if(hit?.expires>t&&hit.observedAt<=t){remember(k.key,hit);return response(hit)}
   // A caller canceling must not abort an identical request needed by other panes.
   if(!pending.has(k.key)){
-   // A full-window candle wait must outlive the old 20s network-only
+   // A full-window public read must outlive the old 20s network-only
    // deadline, but must not keep requesting after its last waiter leaves.
-   const controller=k.q.type==='candleSnapshot'&&waitForBudget===true?new AbortController():null
+   const controller=waitForBudget===true?new AbortController():null
    const networkSignal=controller?AbortSignal.any([controller.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]):null
    const entry={controller,waiters:0,promise:null}
    const run=async()=>{

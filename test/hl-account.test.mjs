@@ -501,7 +501,7 @@ test('locally interrupted venue reconciliation resumes only missing venues withi
  try{
   feed.setWallet(master);await until(()=>calls.includes('flx'))
   assert.equal(feed.status().positionReady,0)
-  clock+=100;await until(()=>feed.status().ready===1)
+  clock+=1100;await until(()=>feed.status().ready===1)
   assert.equal(calls.filter(x=>x==='').length,1)
   assert.equal(calls.filter(x=>x==='xyz').length,1)
   assert.equal(calls.filter(x=>x==='para').length,1)

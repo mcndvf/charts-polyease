@@ -221,3 +221,27 @@ test('account and fills discovery share a rate-limit deadline rather than immedi
  let t=1000,calls=0;const d=createAccountDiscovery({now:()=>t});const read=async()=>{calls++;throw Object.assign(Error('budget_wait'),{retryMs:30000})}
  await assert.rejects(d.read(master,read));t+=15000;await assert.rejects(d.read(master,read),e=>e.retryMs===15000);assert.equal(calls,1);t+=15000;await assert.rejects(d.read(master,read));assert.equal(calls,2);d.reset();await d.read(other,async()=>++calls);assert.equal(calls,3)
 })
+
+test('leader healthy complete stream avoids redundant one-minute REST while personal reconciliation and stale stream fallback remain unchanged',async()=>{
+ for(const leader of [false,true]){
+  let clock=1800000000000,events,reads=0,spotReads=0,healthy=true
+  const snapshot=()=>{events.onEvent(master,'allDexsClearinghouseState',{clearinghouseStates:[['',state('BTC','1',clock)],['xyz',state('xyz:ETH','2',clock)]]});events.onEvent(master,'spotState',{spotState:{balances:[]}})}
+  const f=createAccountFeed({now:()=>clock,pollMs:20,telemetryModule:leader?'leader-account':'account',eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>healthy}),fetcher:async(_,o)=>{
+   const q=JSON.parse(o.body);if(q.type==='subAccounts')return Response.json(null);if(q.type==='perpDexs'){snapshot();return Response.json([null,{name:'xyz'}])}if(q.type==='clearinghouseState'){reads++;return Response.json(state(q.dex?'xyz:ETH':'BTC','1',clock))}if(q.type==='spotClearinghouseState'){spotReads++;return Response.json({balances:[]})}if(q.type==='userAbstraction')return Response.json('default');if(q.type==='frontendOpenOrders')return Response.json([]);throw Error(q.type)
+  }})
+  try{f.setWallet(master);await until(()=>f.status().ready===1&&f.accounts()[0]?.ordersAt);assert.equal(reads,0);assert.equal(spotReads,0)
+   clock+=61000;snapshot();await wait(80);assert.equal(reads,leader?0:2);assert.equal(spotReads,leader?0:1)
+   if(leader){clock+=240000;snapshot();await until(()=>reads===2&&spotReads===1)}
+   healthy=false;clock+=100;events.onDisconnect();await until(()=>reads>=4&&spotReads>=2)
+  }finally{f.close()}
+ }
+})
+
+test('equity read stays single-flight across poll deadlines and does not hold forced positions',async()=>{
+ let clock=1800000000000,release,portfolioCalls=0,positionCalls=0
+ const gate=new Promise(r=>release=r)
+ const f=createAccountFeed({now:()=>clock,pollMs:20,enableEquity:()=>true,eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);if(q.type==='subAccounts')return Response.json(null);if(q.type==='perpDexs')return Response.json([null]);if(q.type==='clearinghouseState'){positionCalls++;return Response.json(state('BTC','1',clock))}if(q.type==='spotClearinghouseState')return Response.json({balances:[]});if(q.type==='userAbstraction')return Response.json('default');if(q.type==='frontendOpenOrders')return Response.json([]);if(q.type==='portfolio'){portfolioCalls++;await gate;return Response.json([['day',{accountValueHistory:[[clock,'123']]}]])}throw Error(q.type)
+ }})
+ try{f.setWallet(master);await until(()=>portfolioCalls===1);clock+=121000;f.refresh({funding:false,orders:false});await until(()=>positionCalls>=2);await wait(55);assert.equal(portfolioCalls,1);release();await until(()=>f.accounts()[0].portfolio?.value===123);await wait(50);assert.equal(portfolioCalls,1)}finally{release();f.close()}
+})

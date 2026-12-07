@@ -1,6 +1,6 @@
 import {isFinancial,isScalarFinancial,financialSymbol} from './financial-symbols.mjs'
 import {readCatalog,readSpotCatalog,searchMarkets,marketCategories,describeMarket,marketSource,discoverPerpDexes,isEmptyHip3Catalog} from './market-catalog.mjs'
-import {marketFetch,marketTransport,historyRetryDelay} from './market-transport.mjs'
+import {marketFetch,marketTransport,historyRetryDelay,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
 import {combinePerpCatalogs,readPerpContexts,settleCatalogSources,createCatalogRateGate} from './hl-catalog-batch.mjs'
 import {seedCoins,isSpotMarket} from './market.mjs'
 import {t} from './i18n/runtime.mjs'
@@ -26,7 +26,7 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,re
   if(!entries){
    const q=dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}
    entries=await rateGate(async()=>{
-    const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(12000)},fetcher,{module:'catalog',waitForRefund:true})
+    const res=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q),signal:AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)},fetcher,{module:'catalog',waitForRefund:true,waitForBudget:true})
     if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('Retry-After')})
     return decode(await res.json(),dex)
    })
@@ -41,10 +41,8 @@ export async function fetchMarketCatalog(fetcher=fetch,{onVenue,getPerpSocket,re
  if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&socket?.readyState===1){
   if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
   try{
-   const [metas,snapshot]=await Promise.all([
-    rateGate(()=>marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)},fetcher,{module:'catalog',waitForRefund:true}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()})),
-    readPerpContexts(socket,{timeoutMs:4000})
-   ])
+   const metas=await rateGate(()=>marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)},fetcher,{module:'catalog',waitForRefund:true,waitForBudget:true}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()}))
+   const snapshot=await readPerpContexts(socket,{timeoutMs:4000})
    if(socket===getPerpSocket?.()&&socket.readyState===1)combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'))
   }catch(e){if(e.status===429)batchLimit=e}
  }

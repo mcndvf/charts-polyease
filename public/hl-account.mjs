@@ -154,7 +154,9 @@ export function accountDisplayMoney(value,{signed=false,full=false}={}){
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,telemetryModule='account',discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
  let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=false,refreshPending=false,cooldownUntil=0,version=0,runRetryAt=0
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),fundingJob=null,fundingRetryAt=0,dexes=['xyz']
- const venueVersions=new Map(),positionJobs=new Map()
+ const venueVersions=new Map(),positionJobs=new Map(),budgetRetry=new Map()
+ const leaderReadOnly=telemetryModule==='leader-account'
+ const streamReconcileMs=leaderReadOnly?300000:60000
  const venueTimes=new Map(),orderSignatures=new Map(),restProgress=new WeakMap()
  const events=eventFactory?.({channels:['allDexsClearinghouseState','spotState','openOrders'],onEvent:observeWallet,onDisconnect:()=>schedule(0)})
  const venueKey=(account,dex)=>JSON.stringify([account,dex])
@@ -172,19 +174,25 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    for(const x of spent){total-=x.weight;if(total+reserved<=weightLimit){until=x.at+60000;break}}
    throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t)})
   }
-  const debit={at:t,weight:reserved};spent.push(debit)
   const positionRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction'].includes(body.type),accountRead=body.type==='frontendOpenOrders'
-  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:body.type==='userFunding'&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{waitForBudget:body.type==='userFunding'?true:!priority&&['subAccounts','userAbstraction','frontendOpenOrders','portfolio'].includes(body.type)?8000:false,priority:priority?true:positionRead&&telemetryModule!=='leader-account'?'position':positionRead||accountRead?'account':body.type==='userFunding'?'history':false,module:telemetryModule,waitForRefund:!priority})
+  const lane=priority?true:positionRead&&!leaderReadOnly?'position':positionRead||accountRead?'account':body.type==='userFunding'?'history':false
+  const retryKey=JSON.stringify([lane,reserved]),retryAt=budgetRetry.get(retryKey)??0
+  if(!priority&&retryAt>t)throw Object.assign(Error('budget_wait'),{retryMs:retryAt-t})
+  const debit={at:t,weight:reserved};spent.push(debit)
+  // Equity/funding are detached from the live position loop; they can wait
+  // one actual quota window without blocking a post-trade refresh.
+  const detached=body.type==='userFunding'||body.type==='portfolio'
+  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:detached&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{waitForBudget:detached?true:!priority&&['subAccounts','userAbstraction','frontendOpenOrders'].includes(body.type)?8000:false,priority:lane,module:telemetryModule,waitForRefund:!priority})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
-   if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;throw Object.assign(Error('budget_wait'),{retryMs:delay})}
+   if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;if(!priority)budgetRetry.set(retryKey,Math.max(budgetRetry.get(retryKey)??0,now()+delay));throw Object.assign(Error('budget_wait'),{retryMs:delay})}
    cooldownUntil=now()+delay;throw Object.assign(Error('rate_limited'),{retryMs:delay})
   }
   if(!r.ok)throw Error('account_data_unavailable')
-  const raw=await r.json();if(Array.isArray(raw)){debit.weight=weight+Math.ceil(raw.length/20);if(body.type==='userFunding'){spent=spent.filter(x=>x!==debit);debit.at=now();spent.push(debit)}}
+  const raw=await r.json();if(Array.isArray(raw)&&body.type==='userFunding')debit.weight=weight+Math.ceil(raw.length/20);if(detached){spent=spent.filter(x=>x!==debit);debit.at=now();spent.push(debit)}
   return raw
  }
- const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,portfolioPending:false,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const saveVenueSummary=(a,dex,state)=>{
   const {accountValue,notional,marginUsed,withdrawable}=state
   const summary={accountValue,notional,marginUsed,withdrawable}
@@ -227,8 +235,8 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  const streamFresh=(a,channel,at)=>at&&now()-at<=pollMs&&events?.healthy(a.address,channel,pollMs)
  const completeStream=a=>!!dexCatalogAt&&!dexCatalogError&&a.positionAt&&!a.positionError&&['',...dexes].every(d=>a.streamDexes.includes(d))&&streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)
- const stateDue=a=>!a.lastRest||a.force||now()-a.lastRest>=(streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)?Math.max(60000,pollMs):pollMs)
- const spotDue=a=>!a.spotRestAt||now()-a.spotRestAt>=(streamFresh(a,'spotState',a.streamSpotAt)?Math.max(60000,pollMs):pollMs)
+ const stateDue=a=>!a.lastRest||a.force||now()-a.lastRest>=((leaderReadOnly?completeStream(a):streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt))?Math.max(streamReconcileMs,pollMs):pollMs)
+ const spotDue=a=>!a.spotRestAt||now()-a.spotRestAt>=((!leaderReadOnly||!a.spotError)&&streamFresh(a,'spotState',a.streamSpotAt)?Math.max(streamReconcileMs,pollMs):pollMs)
  async function refreshPositions(a,signal,gen){
   const started=new Map(['',...dexes].map(d=>[d,venueVersion(venueKey(a.address,d))])),forced=a.force
   // Resume only an interrupted, non-forced reconciliation. A successfully
@@ -473,8 +481,8 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    await modeJob
    const ordersError=await ordersJob;if(ordersError)throw ordersError
    if(enableEquity()){
-    const a=due.find(x=>now()>=(x.portfolioRetryAt??0))
-    if(a){a.portfolioRetryAt=now()+120000;void query({type:'portfolio',user:a.address},20,signal).then(raw=>{if(gen===epoch){const value=portfolioEquity(raw,now());if(value){a.portfolio=value;publish()}else a.portfolioRetryAt=now()+60000}}).catch(e=>{if(gen===epoch)a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000)})}
+    const a=due.filter(x=>!x.portfolioPending&&now()>=(x.portfolioRetryAt??0)).sort((a,b)=>(a.portfolioRetryAt??0)-(b.portfolioRetryAt??0))[0]
+    if(a){a.portfolioPending=true;a.portfolioRetryAt=now()+120000;void query({type:'portfolio',user:a.address},20,signal).then(raw=>{if(gen===epoch){const value=portfolioEquity(raw,now());if(value){a.portfolio=value;a.portfolioRetryAt=now()+120000;publish()}else a.portfolioRetryAt=now()+60000}}).catch(e=>{if(gen===epoch)a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000)}).finally(()=>{if(gen===epoch)a.portfolioPending=false})}
    }
    // Historical funding is a bounded background lane: one job per account
    // epoch, sharing the existing quota, never holding the live poll lock.
@@ -513,7 +521,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(changed){events?.setAddresses(paused?[]:[...accounts.keys()]);publish()}
  }
  const list=()=>[...accounts.values()]
- return {seedAccounts,pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();fundingJob=null;events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};a.mode=null;a.modeAt=0;a.modeRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();fundingRetryAt=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;let due=false;for(const a of accounts.values())if(!a.provisional&&(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)){a.spotRestAt=0;due=true}if(due)requestRefresh()},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.spotRefreshVersion++;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)requestRefresh()},get active(){return !!master},get master(){return master},get version(){return version},
+ return {seedAccounts,pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();fundingJob=null;events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};if(!leaderReadOnly||!a.modeAt||now()-a.modeAt>=discoveryMs){a.mode=null;a.modeAt=0}a.modeRetryAt=0;a.portfolioPending=false;if(!a.portfolio)a.portfolioRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();fundingRetryAt=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;let due=false;for(const a of accounts.values())if(!a.provisional&&(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)){a.spotRestAt=0;due=true}if(due)requestRefresh()},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.spotRefreshVersion++;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)requestRefresh()},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),fundingTo:()=>({...fundingTo}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,accountCatalogError:catalogError,accountDiscoveryPending:!!master&&!catalogAt,catalogError:catalogError||dexCatalogError,discoveryPending:!!master&&(!catalogAt||!dexCatalogAt),

@@ -240,3 +240,10 @@ test('full-window candle reads share their wait, cancel only after the last wait
  b.abort();await assert.rejects(y,e=>e.name==='AbortError');assert.equal(upstreamSignal.aborted,true)
  const next=await cache.request(DIRECT_INFO,q,f,config);assert.equal(next.status,200);assert.equal(calls,2)
 })
+
+test('opt-in public catalogue quota wait is cancellable and shares a single network read',async()=>{
+ const cache=createLocalMarketCache({now:()=>base}),a=new AbortController(),b=new AbortController();let calls=0,signal
+ const f=async(_,o)=>{calls++;signal=o.signal;return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))}
+ const opts=request('allPerpMetas'),config={waitForBudget:true},x=cache.request(DIRECT_INFO,{...opts,signal:a.signal},f,config),y=cache.request(DIRECT_INFO,{...opts,signal:b.signal},f,config)
+ while(!signal)await new Promise(r=>setTimeout(r,1));a.abort();await assert.rejects(x,e=>e.name==='AbortError');assert.equal(signal.aborted,false);b.abort();await assert.rejects(y,e=>e.name==='AbortError');assert.equal(signal.aborted,true);assert.equal(calls,1)
+})

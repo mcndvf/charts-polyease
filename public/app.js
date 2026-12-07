@@ -291,7 +291,7 @@ async function loadMarketCatalog({retry=false}={}){
    if(raw)try{data=decode(raw);observedAt=combinedAt||observedAt}catch{}
    if(!data){
     data=await rateGate(async()=>{
-     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.timeout(12000)},fetch,{module:'catalog',waitForRefund:true})
+     const response=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dex==='spot'?{type:'spotMetaAndAssetCtxs'}:dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'}),signal:AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)])},fetch,{module:'catalog',waitForRefund:true,waitForBudget:true})
      if(!response.ok)throw Object.assign(Error('HTTP '+response.status),{status:response.status,retryAfter:response.headers.get('Retry-After')})
      observedAt=sourceObservedAt(response);return decode(await response.json())
     })
@@ -310,7 +310,10 @@ async function loadMarketCatalog({retry=false}={}){
   if(!discoveryFailed&&sources.filter(d=>d!=='spot').length>1&&batchSocket?.readyState===1&&WS_ENDPOINTS.includes(WS)){
    if(sources.includes('spot'))spotJob=fetchVenue('spot').then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
    try{
-    const [metas,snapshot]=await Promise.all([rateGate(()=>marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.timeout(4000)},fetch,{module:'catalog',waitForRefund:true}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After')});return r.json()})),readPerpContexts(batchSocket,{timeoutMs:4000})])
+    const metas=await rateGate(()=>marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'allPerpMetas'}),signal:AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)])},fetch,{module:'catalog',waitForRefund:true,waitForBudget:true}).then(r=>{if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status,retryAfter:r.headers.get('Retry-After'),rateLimitSource:r.headers.get('X-Charts-Rate-Limit')});return r.json()}))
+    // Obtain the live contexts after admission; a snapshot taken before a
+    // quota wait may already be stale and cause a full per-venue REST fanout.
+    const snapshot=await readPerpContexts(batchSocket,{timeoutMs:4000})
     if(socket===batchSocket&&batchSocket.readyState===1){combined=combinePerpCatalogs(metas,snapshot,sources.filter(d=>d!=='spot'));combinedAt=snapshot?.receivedAt??0}
    }catch(e){if(e.status===429)batchLimit=e}
   }
@@ -1093,10 +1096,11 @@ async function api(body, bypass=false,priority=false,chartHistory=false) {
   const weekly=body?.type==='candleSnapshot'&&body.req?.interval==='1w'
   if(weekly)body={...body,req:hyperliquidCandleRequest(body.req)}
   const candleRead=body.type==='candleSnapshot'&&priority!==true
+  const capacityRead=body.type==='activeAssetData'&&priority!==true
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: candleRead?AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]):AbortSignal.timeout(15_000),
-  },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:candleRead,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
+  },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:candleRead?true:capacityRead?8000:false,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');e.rateLimitSource=response.headers.get('X-Charts-Rate-Limit');throw e}
   let raw=await response.json()
   if(weekly&&Array.isArray(raw)){rememberWeekDays(raw);raw=hyperliquidWeeksFromDays(raw)}
