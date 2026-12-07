@@ -10,7 +10,7 @@ import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './p
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=4'
 import {experienceWords} from './experience-labels.mjs'
-import {rankWallets,rankingValue,geometry} from './experience.mjs?v=data-login-20261206'
+import {rankWallets,rankingValue,geometry,comparableRows} from './experience.mjs?v=comparable-periods-20261206'
 import {isCopyMetric,copyModel,copyEvidence,passesCopyFilter,modelMetrics,windowDays} from './copy-metrics.mjs'
 import {chartPalette,paletteTone} from '../chart-palette.mjs'
 import {locale,pick} from './i18n.mjs?v=1'
@@ -60,7 +60,8 @@ let copySelect=null,copyModelSelect=null,copyCoverage=null
 let followSession=null,followState=null,noticeLink=null
 const rankKey='charts.wallet.rank.filters.v1',say=(a,b)=>pick(a,b)
 let remembered={};try{remembered=JSON.parse(sessionStorage.getItem(rankKey)??'{}')??{}}catch{}
-if(['day','week','month','allTime'].includes(remembered.period))selectedPeriod=remembered.period
+if(['day','week','month',...(detail?['allTime']:[])].includes(remembered.period))selectedPeriod=remembered.period
+if(rows)document.querySelectorAll('[data-period="allTime"]').forEach(b=>b.remove())
 if(['pnl','roi','equity','volume','drawdown','delay30','delay5','rep30','rep5'].includes(remembered.metric))selectedMetric=remembered.metric
 if(['asc','desc'].includes(remembered.direction))selectedDirection=remembered.direction
 for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===selectedPeriod))
@@ -77,6 +78,9 @@ function reconcilePeriod(){
 reconcilePeriod()
 const persistRanking=()=>{if(rows)try{sessionStorage.setItem(rankKey,JSON.stringify({discoveryMode,currentCriteria,period:selectedPeriod,metric:selectedMetric,direction:selectedDirection,copyModel:selectedCopyModel,criteria,query:search?.value??'',advanced:document.body.classList.contains('wr-show-advanced')}))}catch{}}
 if(rows&&search)search.value=typeof remembered.query==='string'?remembered.query:''
+// The rank view uses only the coverage-gated comparison snapshot. The raw
+// official board remains available for detail and current-position research.
+const comparisonRows=()=>comparableRows(board)
 function eligible(r){
  const q=(search?.value??'').trim().toLowerCase(),evidence=researchEvidence(),e=evidence.study[r.address],m=e?.metrics
  if(!r.address.includes(q))return false
@@ -172,7 +176,7 @@ const finite=v=>typeof v==='number'&&Number.isFinite(v)
 const money=v=>!finite(v)?'—':(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 const percent=(v,scale=100,digits=2)=>!finite(v)?'—':(v>=0?'+':'')+(v*scale).toFixed(digits)+'%'
 function setNumber(el,v,text){el.textContent=text;el.dataset.direction=finite(v)?v>0?'up':v<0?'down':'':''}
-function filter(){if(!rows)return;const map=new Map((board?.wallets??[]).map(r=>[r.address,r]));let n=0;for(const row of rows.children){row.hidden=map.has(row.dataset.wallet)?!eligible(map.get(row.dataset.wallet)):!(row.dataset.wallet.includes((search?.value??'').trim().toLowerCase()));if(!row.hidden){n++;const rank=row.querySelector('[data-wr-rank]');if(rank)rank.textContent=n}}$('wr-count').textContent=n;$('wr-empty').hidden=n!==0}
+function filter(){if(!rows)return;const map=new Map(comparisonRows().map(r=>[r.address,r]));let n=0,ranked=0;for(const row of rows.children){row.hidden=map.has(row.dataset.wallet)?!eligible(map.get(row.dataset.wallet)):!(row.dataset.wallet.includes((search?.value??'').trim().toLowerCase()));if(!row.hidden){n++;const rank=row.querySelector('[data-wr-rank]');if(rank){const r=map.get(row.dataset.wallet);rank.textContent=r&&finite(rankingValue(r,profiles,selectedPeriod,selectedMetric,researchEvidence()))?++ranked:'—'}}}$('wr-count').textContent=n;$('wr-empty').hidden=n!==0}
 search?.addEventListener('input',()=>{persistRanking();if(board)renderRanking();else filter()})
 function validate(data){
  if(data?.schema!=='charts.public-wallet-research.v1'||!Array.isArray(data.wallets)||!Number.isFinite(Date.parse(data.captured_at)))throw Error('invalid snapshot')
@@ -423,12 +427,17 @@ function renderRanking(){
  syncRankingColumns()
  if(!board||!rows)return
  updateCopyAvailability()
- const evidence=researchEvidence(),byAddress=new Map([...rows.children].map(r=>[r.dataset.wallet,r])),ranked=rankWallets(board.wallets,profiles,selectedPeriod,selectedMetric,selectedDirection,evidence)
+ const evidence=researchEvidence(),byAddress=new Map([...rows.children].map(r=>[r.dataset.wallet,r])),ranked=rankWallets(comparisonRows(),profiles,selectedPeriod,selectedMetric,selectedDirection,evidence)
  const stamps=Object.values(profiles).map(p=>Date.parse(p?.portfolio?.captured_at)).filter(Number.isFinite),sourceTimes=$('wr-ranking-source-times')
- if(sourceTimes)sourceTimes.textContent=say('盈利 / ROI / 账户权益快照：','PnL / ROI / equity snapshot: ')+new Date(board.captured_at).toLocaleString(locale)+say(' · 曲线 / 交易额 / 盈利回撤快照：',' · Curve / volume / PnL drawdown snapshots: ')+(stamps.length?new Date(Math.min(...stamps)).toLocaleString(locale)+' – '+new Date(Math.max(...stamps)).toLocaleString(locale):'—')
+ if(sourceTimes)sourceTimes.textContent=say('账户权益快照：','Equity snapshot: ')+new Date(board.captured_at).toLocaleString(locale)+say(' · 曲线 / 交易额 / 盈利回撤快照：',' · Curve / volume / PnL drawdown snapshots: ')+(stamps.length?new Date(Math.min(...stamps)).toLocaleString(locale)+' – '+new Date(Math.max(...stamps)).toLocaleString(locale):'—')
+ const win=board.comparison?.windows?.[selectedPeriod],valid=ranked.filter(r=>finite(r.periods?.[selectedPeriod]?.pnl)&&finite(r.periods?.[selectedPeriod]?.roi)).length
+ let comparisonNote=$('wr-comparison-window')
+ if(!comparisonNote){comparisonNote=node('p',undefined,'muted');comparisonNote.id='wr-comparison-window';$('wr-model-status')?.before(comparisonNote);if(!comparisonNote.isConnected)rows.closest('table').before(comparisonNote)}
+ const reference=win&&finite(win.start_ms)&&finite(win.end_ms)?new Date(win.start_ms).toISOString().slice(0,16).replace('T',' ')+' – '+new Date(win.end_ms).toISOString().slice(0,16).replace('T',' ')+' UTC':'—'
+ comparisonNote.textContent=say('官方固定周期 · 统一快照参考区间：','Official fixed period · Shared snapshot reference: ')+reference+' · '+valid+'/'+ranked.length+say(' 个钱包通过历史覆盖校验；未通过不参与 PnL / ROI 排名。官方未公开精确计算边界。',' wallets pass history coverage; others are unranked for PnL / ROI. Exact exchange calculation boundaries are not published.')
  for(const [i,r] of ranked.entries()){
   const row=byAddress.get(r.address);if(!row)continue
-  row.querySelector('[data-wr-rank]').textContent=i+1
+  row.querySelector('[data-wr-rank]').textContent='—'
   const p=seriesFor(r.address)
   const chart=row.querySelector('.wr-action-cell .wr-action'),markets=rankedPositionMarkets(profileFor(r.address)?.positions?.data?.positions),link=positionResearchLink(r.address,markets.slice(0,4))
   if(chart&&link){chart.href=link;chart.textContent=say('图表跟单','Open chart trading')}
@@ -437,6 +446,7 @@ function renderRanking(){
    if(!el)continue
    const delayed=isCopyMetric(metric)
    setNumber(el,v,metric==='roi'?percent(v):delayed?percent(v,1,4):money(v))
+   if(['pnl','roi'].includes(metric)){el.title=finite(v)?'':say('历史覆盖不足或官方数据不可用','Insufficient history coverage or official data unavailable');if(!finite(v))el.append(node('small',say('数据不足','Insufficient data'),'wr-copy-status muted'))}
    if(['equity','volume','drawdown'].includes(metric))el.dataset.direction=''
    if(delayed){const ev=copyEvidence(r.address,selectedPeriod,metric,evidence),status=copyStatus(ev);if(finite(v))el.append(node('small',status,'wr-copy-status muted'));else el.replaceChildren(node('small',status,'wr-copy-status muted'));el.title=status;el.dataset.copyStatus=ev.status;el.dataset.copyValue=finite(v)?String(v):''}
   }
@@ -493,6 +503,11 @@ function renderDetail(){
   }
  }
  const history=p?.portfolio?.data?.[selectedPeriod],f=p?.fills?.data,pos=p?.positions?.data
+ const historyNote=$('wr-history-coverage'),all=p?.portfolio?.data?.allTime?.pnl??[]
+ if(historyNote){
+  const times=all.filter(x=>Array.isArray(x)&&finite(x[0])&&finite(x[1])).map(x=>x[0]),lo=Math.min(...times),hi=Math.max(...times)
+  historyNote.textContent=say('全部历史曲线覆盖：','All-time curve coverage: ')+(finite(lo)&&finite(hi)&&hi>lo?new Date(lo).toISOString().slice(0,10)+' – '+new Date(hi).toISOString().slice(0,10)+' UTC · '+((hi-lo)/86400000).toFixed(1)+say(' 天',' days'):'—')+say('；仅供该钱包研究，不参与横向排名。','; for individual wallet research only, not cross-wallet rankings.')
+ }
  const cta=detail.querySelector('.actions a.primary'),marketsByPosition=rankedPositionMarkets(pos?.positions)
  if(cta){
   const market=f?.markets?.[0]?.coin,link=positionResearchLink(a,marketsByPosition.slice(0,4))
@@ -522,7 +537,7 @@ function applyProfiles(data){
  profiles=data.wallets
  if(rows){renderRanking();renderCurrent()}else if(detail)renderDetail()
 }
-for(const b of document.querySelectorAll('[data-period]'))b.onclick=()=>{selectedPeriod=b.dataset.period;for(const other of document.querySelectorAll('[data-period]'))other.setAttribute('aria-pressed',String(other===b));if(rows){reconcilePeriod();persistRanking();renderRanking()}else renderDetail();document.dispatchEvent(new Event('wr-period-changed'))}
+for(const b of document.querySelectorAll('[data-period]'))b.onclick=()=>{if(rows&&!['day','week','month'].includes(b.dataset.period))return;selectedPeriod=b.dataset.period;for(const other of document.querySelectorAll('[data-period]'))other.setAttribute('aria-pressed',String(other===b));if(rows){reconcilePeriod();persistRanking();renderRanking()}else renderDetail();document.dispatchEvent(new Event('wr-period-changed'))}
 for(const b of document.querySelectorAll('[data-curve]'))b.onclick=()=>{selectedCurve=b.dataset.curve;for(const other of document.querySelectorAll('[data-curve]'))other.setAttribute('aria-pressed',String(other===b));renderDetail()}
 function selectSort(metric,toggle=false){
  if(!sortSupported(metric))return

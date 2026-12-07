@@ -3,6 +3,7 @@
 import argparse, hashlib, json, pathlib, re, tempfile, os, time
 from collections import Counter
 from wallet_opportunities import opportunities, forward, cache_open
+from wallet_comparison import choose_comparison
 
 NAMES=('snapshot','profiles','delay','study','replication','delay-windows','observation')
 ADDRESS=re.compile(r'0x[0-9a-f]{40}')
@@ -34,7 +35,7 @@ def summary(name,doc):
     return out
 def split(name,doc,address):
     if name=='snapshot':
-        return {**doc,'wallets':[r for r in doc['wallets'] if r['address']==address]}
+        return {**{k:v for k,v in doc.items() if k!='comparison'},'wallets':[r for r in doc['wallets'] if r['address']==address]}
     key='results' if name=='delay' else 'wallets'
     return {**doc,key:{address:doc[key][address]} if address in doc[key] else {},**({'pending':[a for a in doc['pending'] if a==address]} if 'pending' in doc else {})}
 def publish(live,static,out):
@@ -55,7 +56,13 @@ def publish(live,static,out):
         if time.time()-path.stat().st_mtime>3600:os.utime(path,None)
         return digest
     manifest={'schema':'charts.wallet-slices.v1','summary':{},'wallets':{}}
-    for n,doc in documents.items():manifest['summary'][n]=blob(summary(n,doc))
+    comparison_path=live/'.raw'/'comparison-state.json'
+    comparison_state=json.loads(comparison_path.read_text()) if comparison_path.exists() else {}
+    static_board=json.loads((static/'snapshot.json').read_text())
+    ranked,comparison_state=choose_comparison(documents['snapshot'],documents['profiles']['wallets'],static_board,comparison_state)
+    for n,doc in documents.items():
+        manifest['summary'][n]=blob({**doc,'comparison':ranked} if n=='snapshot' else summary(n,doc))
+    atomic(comparison_path,encode(comparison_state))
     # All market analytics are built once per publication, with no upstream calls.
     # A five-minute publication cadence bounds CPU and immutable blob growth.
     market_path=out/'opportunities-current.json'

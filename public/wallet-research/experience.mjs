@@ -1,9 +1,13 @@
 import {isCopyMetric,copyEvidence} from './copy-metrics.mjs'
 export const finite=v=>typeof v==='number'&&Number.isFinite(v)
+// Raw official history remains available to wallet detail and current positions.
+export function comparableRows(board){
+ return (board?.wallets??[]).map(r=>({...r,periods:board?.comparison?.wallets?.[r.address]??{}}))
+}
 export function rankingValue(row,profiles,period,metric,evidence={}){
  if(isCopyMetric(metric))return copyEvidence(row.address,period,metric,evidence).value
  if(metric==='equity')return row.equity
- if(metric==='pnl'||metric==='roi')return row.periods?.[period]?.[metric]
+ if(metric==='pnl'||metric==='roi')return ['day','week','month'].includes(period)?row.periods?.[period]?.[metric]:undefined
  const p=profiles?.[row.address]?.portfolio?.data?.[period]
  return metric==='volume'?p?.volume:p?.drawdown_usd
 }
