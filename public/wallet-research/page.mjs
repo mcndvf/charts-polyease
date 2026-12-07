@@ -1,4 +1,4 @@
-import {createOpportunityView} from './opportunity-view.mjs?v=1'
+import {createOpportunityView} from './opportunity-view.mjs?v=2'
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
 import {mountIANavigation} from '../ia-navigation.mjs?v=ux-closeout-20261206'
@@ -136,7 +136,7 @@ if(rows){
   toolbar.append(note,status);select.setAttribute('aria-describedby',note.id)
  }
  const modes=node('div',undefined,'wr-discovery-modes')
- for(const [value,label] of [['opportunities',say('交易机会','Trading opportunities')],['current',say('当前持仓','Current positions')],['history',say('收益排行','Performance ranking')],['following',say('我的关注','My follows')]]){
+ for(const [value,label] of [['opportunities',say('钱包动向','Wallet activity')],['current',say('当前持仓','Current positions')],['history',say('收益排行','Performance ranking')],['following',say('我的关注','My follows')]]){
   const b=node('button',label);b.type='button';b.dataset.mode=value;b.onclick=()=>{discoveryMode=value;persistRanking();renderDiscovery()};modes.append(b);modeButtons.push(b)
  }
  top?.before(modes,bar)
@@ -321,7 +321,7 @@ function renderCurrent(){
    const line=node('div',undefined,'wr-current-position'),coin=node('strong',displayMarket(p.coin)+' · '+(p.size>0?say('多','Long'):say('空','Short')))
    coin.dataset.direction=p.size>0?'up':'down';line.append(coin)
    const data=node('div',undefined,'wr-current-data')
-   for(const [label,value] of [[say('领头成本','Leader entry'),numeric(p.entry)],[say('标记价','Mark price'),numeric(p.mark)],[say('现价较领头成本','Price vs leader entry'),Number.isFinite(p.advantage)?(p.advantage>0?'+':'')+p.advantage.toFixed(2)+'%':'—'],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('仓位占对应场所权益','Position % of venue equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%':'—'],[say('止损','Stop loss'),p.protectionKnown?(p.stop?say('已发现','Observed'):say('未发现','None observed')):say('待核对','Unknown')]]){
+   for(const [label,value] of [[say('领头成本','Leader entry'),numeric(p.entry)],[say('标记价','Mark price'),numeric(p.mark)],[say('入场价格优势','Entry price advantage'),Number.isFinite(p.advantage)?(p.advantage>0?'+':'')+p.advantage.toFixed(2)+'%':'—'],[say('杠杆','Leverage'),Number.isFinite(p.leverage)?p.leverage+'×':'—'],[say('仓位占对应场所权益','Position % of venue equity'),Number.isFinite(p.ratio)?p.ratio.toFixed(1)+'%':'—'],[say('止损','Stop loss'),p.protectionKnown?(p.stop?say('已发现','Observed'):say('未发现','None observed')):say('待核对','Unknown')]]){
     const cell=node('span');cell.append(node('small',label),node('b',value));data.append(cell)
    }
    const trade=node('a',say('图表跟单','Open chart trading'),'wr-action primary');trade.href=positionResearchLink(r.address,[p.coin]);line.append(data,trade);card.append(line)

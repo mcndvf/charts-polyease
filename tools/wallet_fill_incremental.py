@@ -26,4 +26,9 @@ def main():
             _,covered=store.fills(addr,start,now,raw_request,partial=True)
             print(addr[:10],'covered' if covered else 'partial',flush=True)
         except Exception as e:print(addr[:10],'unavailable',str(e)[:120],flush=True)
+    try:
+        from wallet_opportunities import collect_opportunity_inputs
+        n=collect_opportunity_inputs(a.profiles.parent)
+        if n:print('opportunity input gap requests:',n,flush=True)
+    except Exception as e:print('opportunity input pending',type(e).__name__,flush=True)
 if __name__=='__main__':main()

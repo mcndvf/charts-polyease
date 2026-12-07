@@ -2,7 +2,7 @@
 """Publish immutable, address-scoped public wallet data without upstream calls."""
 import argparse, hashlib, json, pathlib, re, tempfile, os, time
 from collections import Counter
-from wallet_opportunities import opportunities, forward, cache_open
+from wallet_opportunities import opportunities, forward, cache_open, RULE_VERSION
 from wallet_comparison import choose_comparison
 
 NAMES=('snapshot','profiles','delay','study','replication','delay-windows','observation')
@@ -67,13 +67,15 @@ def publish(live,static,out):
     # A five-minute publication cadence bounds CPU and immutable blob growth.
     market_path=out/'opportunities-current.json'
     state=None;state_path=live/'.raw'/'opportunity-observations.json';new_market=False
-    if market_path.exists() and time.time()-market_path.stat().st_mtime<300:
+    if market_path.exists() and time.time()-market_path.stat().st_mtime<300 and json.loads(market_path.read_text()).get('rule_version')==RULE_VERSION:
         market_doc=json.loads(market_path.read_text())
     else:
         db=cache_open(live/'.raw'/'research.sqlite3')
         new_market=True
         try:
-            market_doc=opportunities(documents,db)
+            book_path=live/'.raw'/'opportunity-books.json'
+            books=json.loads(book_path.read_text()) if book_path.exists() else {}
+            market_doc=opportunities(documents,db,books=books)
             if db is not None:
                 state=json.loads(state_path.read_text()) if state_path.exists() else {}
                 state=forward(market_doc,db,state)
