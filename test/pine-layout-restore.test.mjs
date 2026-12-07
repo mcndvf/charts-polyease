@@ -28,6 +28,9 @@ test('deterministic standard compatibility failures pause only the unchanged mou
  const ctx={pane:p,m,pageSleeping:()=>false,isScalarFinancial:()=>false,connected:true,crypto:{randomUUID:()=> 'chart'},pineRestoreOnOpen,pineRestoreSignature,pineAutomaticFailureKey,pineQueue:{push:(k,j)=>jobs.push(j.setting.name)}}
  const run=()=>vm.runInNewContext(source.slice(source.indexOf('function queuePine('),source.indexOf('// Only the native main candle renderer'))+'\nqueuePine(m,pane)',ctx)
  for(const message of ['Unsupported or invalid Pine subset syntax','Unsupported indicator option'])assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error(message),{pineStage:'run'})),true)
+ assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error('Unsupported or invalid Pine subset syntax'),{pineStage:'data'})),true)
+ assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error('Pine context unavailable: BTC 5'),{pineStage:'data'})),false)
+ assert.equal(pineAutomaticCapabilityFailure({...setting,mode:'resin-history'},Object.assign(Error('Unsupported or invalid Pine subset syntax'),{pineStage:'data'})),false)
  assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error('HTTP 429'),{pineStage:'data'})),false)
  run();assert.deepEqual(jobs,[]);p.pine=[{...setting,source:setting.source+'\nplot(open)'}];run();assert.deepEqual(jobs,[setting.name])
 })

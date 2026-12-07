@@ -14,7 +14,7 @@ export function pineRestoreSignature(setting){return 'restore:'+JSON.stringify(s
 // Only deterministic standard-engine capability failures are paused for this mounted chart.
 // User edits, manual runs and chart remounts retain their normal behavior.
 export function pineAutomaticCapabilityFailure(setting,error){
- return setting.mode==='indicator'&&error?.pineStage==='run'&&/^(Unsupported or invalid Pine subset syntax|Unsupported indicator option|Only indicator declarations are supported)$/.test(error.message)
+ return setting.mode==='indicator'&&(error?.pineStage==='run'&&/^(Unsupported or invalid Pine subset syntax|Unsupported indicator option|Only indicator declarations are supported)$/.test(error.message)||error?.pineStage==='data'&&error.message==='Unsupported or invalid Pine subset syntax')
 }
 export function pineAutomaticFailureKey(pane,setting){return JSON.stringify([pane.coin,pane.period,pane.customMinutes??null,setting])}
 
@@ -69,7 +69,7 @@ export async function requirePineHistory(request){
  return feed
 }
 export function pineRunCancelled(error,current=()=>true){
- return !!error?.cancelled||!current()||error?.name==='AbortError'&&error?.message==='Workspace sleeping'
+ return !!error?.cancelled||!current()||error?.name==='AbortError'&&['Workspace sleeping','Connection changed'].includes(error.message)
 }
 export async function executeWorkspacePine(setting,rows,context,run=runInWorker){
  if(!validPineSetting(setting))throw Object.assign(Error(uiText('Pine 参数无效')),{pineStage:'data',pineReason:'dataset_setting_invalid'})

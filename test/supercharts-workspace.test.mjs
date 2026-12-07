@@ -349,6 +349,8 @@ test('Pine cancelled history and sleeping workspace do not become script failure
  assert.equal(await requirePineHistory(Promise.resolve(feed)),feed)
  await assert.rejects(requirePineHistory(Promise.resolve(null)),e=>e.pineStage==='data'&&pineRunCancelled(e))
  assert.equal(pineRunCancelled(new DOMException('Workspace sleeping','AbortError')),true)
+ assert.equal(pineRunCancelled(new DOMException('Connection changed','AbortError')),true)
+ assert.equal(pineRunCancelled(Error('Connection changed')),false)
  assert.equal(pineRunCancelled(Error('HTTP 429'),()=>false),true)
  assert.equal(pineRunCancelled(Error('HTTP 429')),false)
  assert.equal(pineRunCancelled(new DOMException('Network aborted','AbortError')),false)
