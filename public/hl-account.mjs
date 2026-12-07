@@ -1,4 +1,4 @@
-import {DIRECT_INFO,infoFetch,marketFetch,historyRetryDelay,estimatedInfoWeight} from './market-transport.mjs'
+import {DIRECT_INFO,infoFetch,marketFetch,historyRetryDelay,estimatedInfoWeight,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
 import {inBatches} from './startup-reads.mjs'
 import {walletAccounts} from './wallet-fills.mjs'
 import {perpDexOf} from './hl-exchange.mjs'
@@ -182,7 +182,12 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   // Equity/funding are detached from the live position loop; they can wait
   // one actual quota window without blocking a post-trade refresh.
   const detached=body.type==='userFunding'||body.type==='portfolio'
-  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:detached&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'},fetcher,{waitForBudget:detached?true:!priority&&['subAccounts','userAbstraction','frontendOpenOrders'].includes(body.type)?8000:false,priority:lane,module:telemetryModule,waitForRefund:!priority})
+  // Read-only leader reconciliation may wait a complete quota window.
+  // Its session signal cancels on wallet switch, pause or disconnect; do not
+  // give these reads the user's protected position or trade reserve.
+  const leaderWait=leaderReadOnly&&!priority&&(positionRead||accountRead)
+  const requestSignal=detached&&fetcher===globalThis.fetch?signal:AbortSignal.any([signal,AbortSignal.timeout(leaderWait?CHART_HISTORY_TIMEOUT_MS:15000)])
+  const r=await (body.type==='perpDexs'?marketFetch:infoFetch)(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:requestSignal,cache:'no-store'},fetcher,{waitForBudget:detached||leaderWait?true:!priority&&['subAccounts','userAbstraction','frontendOpenOrders'].includes(body.type)?8000:false,priority:lane,module:telemetryModule,waitForRefund:!priority})
   if(r.status===429){
    const delay=historyRetryDelay({status:429,retryAfter:r.headers.get('Retry-After')},1,now())
    if(r.headers.get('X-Charts-Rate-Limit')==='local'){debit.weight=0;if(!priority)budgetRetry.set(retryKey,Math.max(budgetRetry.get(retryKey)??0,now()+delay));throw Object.assign(Error('budget_wait'),{retryMs:delay})}
