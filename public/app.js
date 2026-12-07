@@ -1295,7 +1295,7 @@ function renderWalletWatch(){
  money('wallet-watch-day-pnl',day.netPnl,true)
  const shortcut=$('wallet-watch-day')
  shortcut.dataset.direction=walletAmountsHidden?'flat':day.netPnl>0?'profit':day.netPnl<0?'loss':'flat'
- shortcut.title=day.status==='stale'?uiText('余额待更新'):day.to?new Date(day.to).toLocaleString():uiText('状态未确认')
+ shortcut.title=day.status==='stale'?uiText('余额待更新'):day.to?new Date(day.to).toLocaleString()+(day.approximate?' · ≈':''):uiText('状态未确认')
  const privacy=$('wallet-watch-privacy'),label=uiText(walletAmountsHidden?'显示金额':'隐藏金额');privacy.setAttribute('aria-pressed',String(walletAmountsHidden));privacy.title=label;privacy.setAttribute('aria-label',label);if(privacy.dataset.hidden!==String(walletAmountsHidden)){setActionIcon(privacy,walletAmountsHidden?'eyeOff':'eye');privacy.dataset.hidden=String(walletAmountsHidden)}
 }
 function renderPositionWatch(){

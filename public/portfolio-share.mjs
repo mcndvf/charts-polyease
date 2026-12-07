@@ -15,7 +15,7 @@ export function freezePortfolioShare(input){
   scope:['main','sub'].includes(input.scope)?input.scope:'all',
   address:/^0x[\da-f]{40}$/i.test(input.address)?input.address:null,
   from:time(input.from),to:time(input.to),capturedAt:time(input.capturedAt??Date.now()),
-  stale:input.stale===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
+  stale:input.stale===true,approximate:input.approximate===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
   roiMethod:input.roiMethod==='Modified Dietz'?'Modified Dietz':null,
   series:Object.freeze(points)
  })
@@ -42,7 +42,7 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const coverage=timestamp(from)+' — '+timestamp(to)
  const captured=t('Snapshot ⟦0⟧ UTC').replace('⟦0⟧',timestamp(snapshot.capturedAt).replace(' UTC',''))
  const method=roi!==null?snapshot.roiMethod:null
- const status=stale?copy.stale:null
+ const status=[stale?copy.stale:null,snapshot.approximate?(locale.startsWith('zh')?'近似汇总':'Approximate aggregate'):null].filter(Boolean).join(' · ')||null
  const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,coverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
  return {title,context,coverage,captured,method,status,address,metrics,series,
   axisLabel:amount?t('净盈亏')+' (USD)':'ROI (%)',text,shareable:roi!==null||amount}

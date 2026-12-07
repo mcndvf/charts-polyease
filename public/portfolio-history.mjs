@@ -90,17 +90,41 @@ export function normalizePortfolioLedger(raw, {address, from, to, complete} = {}
   return {address, from, to, events: events.sort((a, b) => a.time - b.time)}
 }
 
-function aligned(series) {
-  if (series.some(rows => !rows?.length)) return []
+// Hyperliquid samples each account on its own clock, and each live
+// portfolio response has a different final timestamp. Pair real observations
+// once, monotonically, within a bounded fraction of the period's sampling
+// cadence. Never extrapolate or carry an old balance indefinitely.
+const alignmentTolerance = {'24h':hour, '7d':hour, '30d':5*hour, all:12*hour}
+function aligned(series, period) {
+  const rows = [], matches = new Map()
+  if (series.some(rows => !rows?.length)) return {rows,matches}
   const [first, ...others] = series
-  const maps = others.map(rows => new Map(rows))
-  const result = []
-  for (const [time, value] of first) {
-    if (maps.some(map => !map.has(time))) continue
-    const sum = maps.reduce((total, map) => total + map.get(time), value)
-    if (Number.isFinite(sum)) result.push([time, sum])
+  const cursors = others.map(()=>-1)
+  const append = group => {
+    const times=group.map(p=>p[0]),time=Math.min(...times)
+    const value=group.reduce((sum,p)=>sum+p[1],0)
+    if(!Number.isFinite(value)||rows.length&&time<=rows.at(-1)[0])return false
+    rows.push([time,value]);matches.set(time,times);return true
   }
-  return result
+  const latest=series.map(s=>s.at(-1))
+  // Keep the latest jointly fresh observation for the actual equity snapshot.
+  const pairedLatest=series.length>1&&Math.max(...latest.map(p=>p[0]))-Math.min(...latest.map(p=>p[0]))<=120000
+  const stop=first.length-(pairedLatest?1:0)
+  for(let i=0;i<stop;i++){
+    const point=first[i],indices=[]
+    for(let j=0;j<others.length;j++){
+      const list=others[j],limit=list.length-(pairedLatest?1:0)
+      let k=cursors[j]+1
+      if(k>=limit)break
+      while(k+1<limit&&Math.abs(list[k+1][0]-point[0])<=Math.abs(list[k][0]-point[0]))k++
+      if(Math.abs(list[k][0]-point[0])>(alignmentTolerance[period]??0))break
+      indices.push(k)
+    }
+    if(indices.length!==others.length)continue
+    if(append([point,...others.map((list,j)=>list[indices[j]])]))indices.forEach((k,j)=>cursors[j]=k)
+  }
+  if(pairedLatest)append(latest)
+  return {rows,matches}
 }
 
 // PnL is sampled cumulative PnL. Use the last observed value in each UTC
@@ -119,17 +143,29 @@ function dailyChanges(pnl) {
   return [...daily]
 }
 
-function periodFlows(accounts, from, to) {
-  const scope = new Set(accounts.map(a => wallet(a.address)))
+function periodFlows(accounts, from, to, startTimes, endTimes) {
+  const scope = new Map(accounts.map((a,i) => [wallet(a.address),i]))
   const flows = []
-  for (const account of accounts) {
-    const ledger = account.portfolioLedger
-    if (!ledger || ledger.address !== wallet(account.address) || ledger.from > from || ledger.to < to) return null
+  for (let i=0;i<accounts.length;i++) {
+    const account=accounts[i],ledger=account.portfolioLedger
+    const begin=startTimes[i],end=endTimes[i]
+    if (!ledger || ledger.address !== wallet(account.address) || ledger.from > begin || ledger.to < end) return null
     for (const {time, flow} of ledger.events) {
-      if (time <= from || time > to) continue
+      if (time <= begin || time > end) continue
       if (!flow) return null
-      if (scope.has(flow.sender) && scope.has(flow.recipient)) continue
-      if (flow.value) flows.push([time, flow.value])
+      if (scope.has(flow.sender) && scope.has(flow.recipient)) {
+        // A transfer crossing only one account's sampled boundary cannot be
+        // cancelled reliably. Do not certify ROI or flows in that case.
+        const other=scope.get(flow.sender)===i?scope.get(flow.recipient):scope.get(flow.sender)
+        if(time<=startTimes[other]||time>endTimes[other])return null
+        continue
+      }
+      if (flow.value) {
+        // Do not attribute a nonzero external flow within asynchronous
+        // endpoint uncertainty to a common sampling interval.
+        if(time>to||time<=Math.max(...startTimes))return null
+        flows.push([time, flow.value])
+      }
     }
   }
   return flows.sort(([a], [b]) => a - b)
@@ -156,15 +192,16 @@ function dietz(equity, flows) {
 
 export function portfolioView(accounts, {period = '30d', complete = true, now = Date.now()} = {}) {
   const result = {
-    period, status: 'missing', from: null, to: null, equity: null, netPnl: null,
+    period, status: 'missing', approximate: false, alignmentSkewMs: 0, from: null, to: null, equity: null, netPnl: null,
     roi: null, roiMethod: null, cashflow: null, inflow: null, outflow: null, openingEquity: null, assetChange: null, series: {equity: [], pnl: [], daily: [], roi: []}
   }
   if (!complete || !accounts.length || accounts.some(a => a.provisional)) return result
   const addresses = accounts.map(a => wallet(a.address))
   if (addresses.includes(null) || new Set(addresses).size !== accounts.length) return result
   const windows = accounts.map(a => a.portfolioHistory?.periods[period])
-  let equity = aligned(windows.map(w => w?.equity))
-  let pnl = aligned(windows.map(w => w?.pnl))
+  const equityAligned = aligned(windows.map(w => w?.equity),period)
+  const pnlAligned = aligned(windows.map(w => w?.pnl),period)
+  let equity=equityAligned.rows, pnl=pnlAligned.rows
   // The card's metrics, ledger, and share all refer to exactly one observed
   // interval. Independent holes within that interval do not change its ends.
   if (equity.length && pnl.length) {
@@ -182,6 +219,9 @@ export function portfolioView(accounts, {period = '30d', complete = true, now = 
   if (!source.length) return result
   result.from = source[0][0]
   result.to = source.at(-1)[0]
+  const selectedMatches=[...equity.map(([t])=>equityAligned.matches.get(t)),...pnl.map(([t])=>pnlAligned.matches.get(t))].filter(Boolean)
+  result.alignmentSkewMs=selectedMatches.reduce((max,times)=>Math.max(max,Math.max(...times)-Math.min(...times)),0)
+  result.approximate=result.alignmentSkewMs>0
   result.status = now - result.to > maxSampleAge[period] || accounts.some(a => a.portfolioError || now - a.portfolioHistory.fetchedAt > 5 * 60000) ? 'stale' : 'ready'
   result.series.equity = equity
   result.equity = equity.at(-1)?.[1] ?? null
@@ -192,7 +232,11 @@ export function portfolioView(accounts, {period = '30d', complete = true, now = 
     result.series.daily = dailyChanges(pnl)
   }
   if (result.to === result.from) return result
-  const flows = periodFlows(accounts, result.from, result.to)
+  // Certify coverage against each account's actual sampled endpoints,
+  // not the canonical timestamp of a different account's response.
+  const startTimes=(equity.length?equityAligned:pnlAligned).matches.get(result.from)
+  const endTimes=(equity.length?equityAligned:pnlAligned).matches.get(result.to)
+  const flows=periodFlows(accounts,result.from,result.to,startTimes,endTimes)
   if (flows === null) return result
   result.cashflow = flows.reduce((sum, [, value]) => sum + value, 0)
   result.inflow = flows.reduce((sum, [, value]) => sum + Math.max(0, value), 0)

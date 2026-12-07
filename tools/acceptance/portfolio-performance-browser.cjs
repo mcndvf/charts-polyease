@@ -1,7 +1,7 @@
 const walletChoice=require('./login-wallet-choice.cjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
- const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase()
+ const {privateKeyToAccount,generatePrivateKey}=await import('viem/accounts'),signer=privateKeyToAccount(generatePrivateKey()),master=signer.address.toLowerCase(),sub='0x'+'2'.repeat(40)
  const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs')),{server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  const day=86400000,end=Math.floor(Date.now()/3600000)*3600000
@@ -14,12 +14,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await p.route(origin+'/**',r=>{const u=new URL(r.request().url()),relative=u.pathname==='/'?'index.html':u.pathname.slice(1),file=path.resolve('public',relative);const fs=require('node:fs');if(r.request().method()==='GET'&&file.startsWith(path.resolve('public')+'/')&&fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(/\.(mjs|js)$/.test(file)?{contentType:'text/javascript'}:{})});return r.continue()})
  await p.route(/^https:\/\/api(?:-ui)?\.hyperliquid\.xyz\/info$/,r=>{
  const q=r.request().postDataJSON();calls.push(q)
- if(q.type==='subAccounts')return r.fulfill({json:[]})
+ if(q.type==='subAccounts')return r.fulfill({json:[{master,subAccountUser:sub,name:'Desk'}]})
  if(q.type==='perpDexs')return r.fulfill({json:[null,{name:'xyz'}]})
  if(q.type==='userAbstraction')return r.fulfill({json:'unifiedAccount'})
  if(q.type==='clearinghouseState')return r.fulfill({json:{marginSummary:{accountValue:'120'},assetPositions:[]}})
  if(q.type==='spotClearinghouseState')return r.fulfill({json:{balances:[{coin:'USDC',token:0,total:'120',hold:'0'}],tokenToAvailableAfterMaintenance:[[0,'120']]}})
- if(q.type==='portfolio')return r.fulfill({json:[['day',1],['week',7],['month',30],['allTime',60]].map(([period,d])=>[period,{accountValueHistory:[[end-d*day,'100'],[end,'120']],pnlHistory:[[end-d*day,'0'],[end,'20']]}])})
+ if(q.type==='portfolio'){const offset=q.user===sub?1200000:0,live=q.user===sub?12:0;return r.fulfill({json:[['day',1],['week',7],['month',30],['allTime',60]].map(([period,d])=>[period,{accountValueHistory:[[end-d*day+offset,'50'],[end+live,'60']],pnlHistory:[[end-d*day+offset,'0'],[end+live,'10']]}])})}
  if(q.type==='userNonFundingLedgerUpdates')return r.fulfill({json:[]})
  if(q.type==='referral')return r.fulfill({json:{referredBy:null,cumVlm:'0'}})
  if(q.type==='userRole')return r.fulfill({json:{role:'user'}})
@@ -41,7 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await panel.waitFor({state:'visible'})
  await p.waitForFunction(()=>document.querySelector('.portfolio-panel')?.dataset.status==='ready'&&document.querySelectorAll('.portfolio-metrics dd')[2]?.textContent.includes('20'),{},{timeout:90000})
  assert.equal(await panel.locator('.portfolio-periods button[aria-pressed=true]').innerText(),'30d')
- assert.ok((await panel.locator('.portfolio-metrics dd').allTextContents()).join(' ').includes('120'))
+ assert.ok((await panel.locator('.portfolio-metrics dd').allTextContents()).join(' ').includes('120'));assert.ok((await panel.locator('.portfolio-coverage').innerText()).includes('近似值'))
  const count=calls.filter(q=>q.type==='portfolio'||q.type==='userNonFundingLedgerUpdates').length
  for(const label of ['24h','7d','30d','全部'])await panel.locator('.portfolio-periods').getByRole('button',{name:label,exact:true}).click()
  assert.equal(calls.filter(q=>q.type==='portfolio'||q.type==='userNonFundingLedgerUpdates').length,count)
@@ -56,7 +56,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await panel.locator('.portfolio-head button').click()
  const share=p.locator('#chart-share-dialog');await share.waitFor({state:'visible'})
  const canvas=await p.locator('#chart-share-preview').evaluate(async e=>{await e.decode();return [e.naturalWidth,e.naturalHeight]})
- assert.deepEqual(canvas,[1600,900]);assert.ok(!(await p.locator('#chart-share-text').inputValue()).includes(master))
+ assert.deepEqual(canvas,[1600,900]);assert.ok(!(await p.locator('#chart-share-text').inputValue()).includes(master));assert.ok((await p.locator('#chart-share-text').inputValue()).includes('近似汇总'))
  await p.locator('[data-portfolio-share=amount]').check()
  assert.ok((await p.locator('#chart-share-text').inputValue()).includes('20'))
  await p.locator('[data-portfolio-share=amount]').uncheck()

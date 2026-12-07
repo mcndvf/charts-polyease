@@ -172,7 +172,7 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
       period, scope:!input.scope ? 'all' : input.scope === input.owner ? 'main' : 'sub',
       address:input.scope || input.owner, from:model.from, to:model.to, capturedAt:Date.now(),
       roi:model.roi, roiMethod:model.roiMethod === 'modified-dietz' ? 'Modified Dietz' : null,
-      pnl:model.netPnl, equity:model.equity, stale:model.status === 'stale',
+      pnl:model.netPnl, equity:model.equity, stale:model.status === 'stale', approximate:model.approximate,
       series:times.map(time => ({time, pnl:pnlByTime.get(time) ?? null, roi:roiByTime.get(time) ?? null})),
     })
   })
@@ -240,7 +240,7 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
     const amounts = [model.equity, model.netPnl, model.roi]
     values.forEach((node,i) => {
       node.className = (i === 1 || i === 2) ? sign(amounts[i]) : ''
-      node.textContent = i === 2 ? (Number.isFinite(model.roi) ? percent.format(model.roi/100) : t('暂不可用')) : money(amounts[i], i !== 0)
+      node.textContent = (model.approximate&&i!==0&&Number.isFinite(amounts[i])?'≈ ':'')+(i === 2 ? (Number.isFinite(model.roi) ? percent.format(model.roi/100) : t('暂不可用')) : money(amounts[i], i !== 0))
     })
     const changes=[model.openingEquity,model.inflow,model.outflow===null?null:-model.outflow,model.netPnl,model.assetChange,model.equity]
     bridgeValues.forEach((node,i)=>{node.className=i===3?sign(changes[i]):'';node.textContent=money(changes[i],i>0&&i<5)})
@@ -248,7 +248,8 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
     note.hidden = !note.textContent
     root.dataset.status = model.status
     const dates = Number.isFinite(model.from) && Number.isFinite(model.to) ? copy.coverage+' · '+utc(model.from)+' – '+utc(model.to)+' UTC' : ''
-    coverage.textContent = [model.status === 'stale' ? copy.stale : '', dates].filter(Boolean).join(' · ')
+    const alignmentNote=model.approximate?(locale==='zh-Hans'?'各账户采样时间不同，汇总为邻近时间近似值':locale==='zh-Hant'?'各帳戶採樣時間不同，匯總為鄰近時間近似值':'Approximate aggregate: account samples have different timestamps'):''
+    coverage.textContent = [model.status === 'stale' ? copy.stale : '', dates, alignmentNote].filter(Boolean).join(' · ')
     coverage.hidden = !coverage.textContent
     share.disabled = !onShare || model.status === 'missing' || !owner
     draw(reset)

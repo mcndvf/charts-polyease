@@ -34,7 +34,8 @@ test('all accounts require confirmed discovery and aligned observations on every
   const a = account(master, rows([[0, 100], [hour, 200], [day, 150]], [[0, 6], [hour, 7], [day, 8]]))
   const b = account(sub, rows([[0, 20], [2 * hour, 60], [day, 40]], [[0, 2], [day, -3]]))
   const result = view([a, b])
-  assert.deepEqual(result.series.equity, [[start, 120], [start + day, 190]])
+  assert.deepEqual(result.series.equity, [[start, 120], [start + hour, 260], [start + day, 190]])
+  assert.equal(result.approximate,true)
   assert.deepEqual(result.series.pnl, [[start, 0], [start + day, -3]])
   assert.equal(result.from, start)
   assert.equal(result.to, start + day)
@@ -45,7 +46,8 @@ test('all accounts require confirmed discovery and aligned observations on every
   assert.equal(view([b]).netPnl, -5)
   assert.equal(view([a], {period: '24h'}).status, 'missing')
   const skewed = account(sub, rows([[1, 5], [day - 1, 6]]))
-  assert.equal(view([a, skewed]).status, 'missing')
+  assert.equal(view([a, skewed]).status, 'ready')
+  assert.equal(view([a, skewed]).approximate,true)
 })
 
 test('UTC daily bars include a partial first day, actual zero, and midnight close; no allocation across missing days', () => {
@@ -125,4 +127,25 @@ test('unsupported cashflow, insufficient ledger coverage, bad source identity an
   empty.portfolioLedger = ledger(master, [])
   assert.equal(view([empty]).roi, null)
   assert.equal(view([empty]).cashflow, 0)
+})
+
+test('asynchronous exchange samples across all four periods retain fresh aggregate equity and PnL',()=>{
+ const periods=[['day','24h'],['week','7d'],['month','30d'],['allTime','all']]
+ const make=(offset,opening,pnl)=>periods.map(([key])=>[key,{accountValueHistory:[[start+offset,opening],[start+12*hour+offset,opening+pnl/2],[start+day+offset/100000,opening+pnl]],pnlHistory:[[start+offset,0],[start+12*hour+offset,pnl/2],[start+day+offset/100000,pnl]]}])
+ // Integer millisecond timestamps, with a 20-minute phase offset and a 12-ms live skew.
+ const a=account(master,make(0,100,10),start+day+100)
+ const b=account(sub,make(1200000,500,50),start+day+100)
+ a.portfolioLedger=ledger(master,[])
+ b.portfolioLedger=ledger(sub,[],{from:start+1200000,to:start+day+12})
+ for(const [,period] of periods){
+  const r=portfolioView([a,b],{period,now:start+day+100})
+  assert.equal(r.status,'ready');assert.equal(r.equity,660);assert.equal(r.netPnl,60)
+  assert.equal(r.approximate,true);assert.equal(r.series.pnl.length,3)
+  assert.equal(r.cashflow,0);assert.equal(r.roi,10)
+ }
+ const distant=account(sub,rows([[5*day,1],[6*day,2]]),start+6*day)
+ assert.equal(view([a,distant]).status,'missing')
+ const transfer=entry(600000,{type:'subAccountTransfer',usdc:'10',user:master,destination:sub})
+ a.portfolioLedger=ledger(master,[transfer])
+ assert.equal(portfolioView([a,b],{period:'24h',now:start+day+100}).roi,null)
 })
