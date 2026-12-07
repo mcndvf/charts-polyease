@@ -152,7 +152,7 @@ export function accountDisplayMoney(value,{signed=false,full=false}={}){
  return (value<0?'−':signed&&value>0?'+':'')+'$'+Math.abs(value).toLocaleString(undefined,digits)
 }
 export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=15000,ordersMs=30000,idleOrdersMs=120000,discoveryMs=300000,fundingMs=300000,weightLimit=300,fundingStart=()=>null,enableEquity=()=>false,telemetryModule='account',discoverAccounts=(address,read)=>read(),eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
- let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=null,refreshPending=false,cooldownUntil=0,version=0,runRetryAt=0
+ let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogRetryAt=0,catalogError=false,dexCatalogAt=0,dexRetryAt=0,dexCatalogError=false,spent=[],running=null,refreshPending=false,cooldownUntil=0,version=0,runRetryAt=0,walletStartedAt=null
  let funding=new Map(),fundingFrom={},fundingTo={},fundingAt=new Map(),fundingCursor=new Map(),fundingJob=null,fundingRetryAt=0,equityJob=null,dexes=['xyz']
  const venueVersions=new Map(),positionJobs=new Map(),budgetRetry=new Map()
  const leaderReadOnly=telemetryModule==='leader-account'
@@ -174,11 +174,19 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const auxiliary=['frontendOpenOrders','portfolio','userFunding'].includes(body.type)
   const coreRemaining=[...accounts.values()].filter(a=>!a.provisional).reduce((n,a)=>n+(!a.positionAt||a.positionError?2*(1+dexes.length):0)+(!a.spotAt||a.spotError?2:0)+(!a.modeAt?20:0),0)+(!catalogAt?20:0)
   const coreReserve=!leaderReadOnly&&auxiliary?Math.min(Math.floor(weightLimit/2),body.type==='userFunding'?Math.max(coreRemaining,20+Math.max(1,accounts.size)*(24+2*(1+dexes.length))):coreRemaining):0
-  const limit=weightLimit-coreReserve
+  // After the first rolling window, all routine reads must preserve a
+  // switch reserve, not just funding. Otherwise a long-running wallet
+  // (especially several subaccounts without a healthy stream) can consume
+  // the entire minute before the next wallet even starts its discovery.
+  // A new epoch can spend that reserve; the total limit and cooldown stay.
+  const switchReserve=!leaderReadOnly&&walletStartedAt!==null&&t-walletStartedAt>=60000?
+   Math.min(Math.floor(weightLimit/2),20+20+2+20+2*(1+dexes.length)+20+20+20):0
+  const reserve=Math.max(coreReserve,switchReserve)
+  const limit=weightLimit-reserve
   if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+reserved>limit){
    let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
    for(const x of spent){total-=x.weight;if(total+reserved<=limit){until=x.at+60000;break}}
-   throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t),coreReserve:coreReserve>0})
+   throw Object.assign(Error('budget_wait'),{retryMs:Math.max(50,until-t),coreReserve:reserve>0})
   }
   const positionRead=['subAccounts','perpDexs','clearinghouseState','spotClearinghouseState','userAbstraction'].includes(body.type),accountRead=body.type==='frontendOpenOrders'
   const lane=priority?true:positionRead&&!leaderReadOnly?'position':positionRead||accountRead?'account':body.type==='userFunding'?'history':false
@@ -522,12 +530,13 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    // reads now so a slow venue cannot hold up foreground trade controls.
    const positionsReady=new Promise(resolve=>releasePositions=resolve)
    modeJob=inBatches(due,2,async a=>{if(gen===epoch){if(a===earlyAccount&&earlyMode)await earlyMode;else await refreshMode(a,signal,gen)}})
+   if(!leaderReadOnly)kickEquity(gen,signal)
    ordersJob=inBatches(due,2,async a=>{
     if(gen!==epoch)return
     try{await refreshOrders(a,signal,gen,positionsReady);if(gen===epoch)publish()}
     catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
    }).then(()=>null,e=>e)
-   kickEquity(gen,signal)
+   if(leaderReadOnly)kickEquity(gen,signal)
    // A validated complete, fresh stream can satisfy the initial read. Keep
    // periodic REST reconciliation and immediate forced reads after trades.
    const positionsError=await positionsJob;if(gen!==epoch)return;if(positionsError)throw positionsError
@@ -564,7 +573,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function setWallet(next){
   next=address(next);if(next===master)return
-  ++epoch;running=null;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;runRetryAt=0;accounts=new Map();catalogAt=0;catalogRetryAt=0;catalogError=false;if(leaderReadOnly){dexes=['xyz'];dexCatalogAt=0;dexRetryAt=0;dexCatalogError=false}else if(dexCatalogAt&&now()-dexCatalogAt>=discoveryMs)dexCatalogAt=0;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map();fundingJob=null;fundingRetryAt=0;equityJob=null
+  ++epoch;running=null;clearTimeout(timer);controller?.abort();positionJobs.clear();venueVersions.clear();venueTimes.clear();orderSignatures.clear();master=next;walletStartedAt=master?now():null;runRetryAt=0;accounts=new Map();catalogAt=0;catalogRetryAt=0;catalogError=false;if(leaderReadOnly){dexes=['xyz'];dexCatalogAt=0;dexRetryAt=0;dexCatalogError=false}else if(dexCatalogAt&&now()-dexCatalogAt>=discoveryMs)dexCatalogAt=0;funding=new Map();fundingFrom={};fundingTo={};fundingAt=new Map();fundingCursor=new Map();fundingJob=null;fundingRetryAt=0;equityJob=null
   if(master)accounts.set(master,restoreMetadata(fresh({address:master,name:null})))
   events?.setAddresses(master&&!paused?[master]:[]);publish();if(master&&!paused){controller=new AbortController();schedule(0)}
  }

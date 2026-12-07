@@ -726,3 +726,32 @@ test('returning wallet metadata expires at original deadline and never crosses w
   await until(()=>feed.accounts()[0].modeAt===clock)
  }finally{feed.close()}
 })
+
+test('long-running personal wallet reserves quota for a new wallet even with three accounts and REST-only reconciliation',async()=>{
+ const other='0x'+'c'.repeat(40),extra='0x'+'d'.repeat(40),venues=['xyz','flx','vntl','hyna','km','abcd','cash','para','mkts','io']
+ let clock=Date.now()-360000,events,calls=[]
+ const base=clock,feed=createAccountFeed({now:()=>clock,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>false}),enableEquity:()=>true,fundingStart:()=>base-86400000,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push({q,at:clock,weight:['clearinghouseState','spotClearinghouseState'].includes(q.type)?2:20})
+  if(q.type==='subAccounts')return Response.json(q.user===master?[{master,subAccountUser:sub,name:'Desk'},{master,subAccountUser:extra,name:'Extra'}]:[])
+  if(q.type==='perpDexs')return Response.json([null,...venues.map(name=>({name}))])
+  if(q.type==='clearinghouseState')return Response.json({...perp,assetPositions:q.dex?[]:perp.assetPositions})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[{coin:'USDC',total:q.user===other?'200':'100',hold:'10'}]})
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders'||q.type==='userFunding')return Response.json([])
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[clock,q.user===other?234:123]]}]])
+  throw Error(q.type)
+ }})
+ const display=()=>accountDisplaySnapshot(feed.accounts(),feed.status())
+ try{
+  feed.setWallet(master);await until(()=>feed.status().ready===3)
+  for(let i=1;i<=24;i++){clock=base+i*15000;events.onDisconnect();await wait(30)}
+  assert.ok(calls.filter(x=>x.at>=base+60000&&x.q.type==='clearinghouseState').length>33)
+  const switchAt=clock,before=calls.length
+  feed.setWallet(other);assert.equal(display().balances.total,null);assert.equal(display().equity,null)
+  await until(()=>display().balances.available===190&&display().equity?.value===234&&display().pnl===-12.5)
+  assert.equal(clock,switchAt) // no simulated quota-window expiry
+  assert.equal(feed.accounts().length,1)
+  assert.equal(calls.slice(before).filter(x=>x.q.type==='subAccounts').length,1)
+  assert.ok(calls.filter(x=>clock-x.at<60000).reduce((n,x)=>n+x.weight,0)<=300)
+ }finally{feed.close()}
+})
