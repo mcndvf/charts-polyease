@@ -71,7 +71,7 @@ test('zero is valid, incomplete or mismatched endpoints cannot be shared',()=>{
  assert.match(gain.text,/\+4.5%/);assert.equal(recorder.strokes.at(-1),'green')
 })
 
-test('ROI share keeps the complete selected time axis and never fills undefined returns',()=>{
+test('30-day ROI share expands observed coverage while preserving dates and internal gaps',()=>{
  const first=from+(to-from)*0.75,missing=from+(to-from)*0.85,last=from+(to-from)*0.95
  const card=portfolioShareCard(freezePortfolioShare({...fixture(),period:'30d',roi:47.04,series:[
   {time:from,equity:0,pnl:0},
@@ -85,12 +85,21 @@ test('ROI share keeps the complete selected time axis and never fills undefined 
  const recorder=canvasRecorder();renderPortfolioCard(card,palette,recorder.documentRef)
  const trace=recorder.paths.at(-1)
  assert.deepEqual(trace.map(p=>p[0]),['M','M','L'])
- assert.equal(trace[0][1],240+1078*0.75)
+ assert.equal(trace[0][1],240)
+ assert.equal(card.from,from);assert.equal(card.to,to);assert.equal(card.plotFrom,first)
+ assert.equal(trace[1][1],240+1078*(last-first)/(to-first))
  assert.equal(trace.at(-1)[1],1318)
  assert.ok(recorder.labels.includes('-10%'))
  assert.ok(recorder.labels.includes('+50%'))
  assert.ok(recorder.labels.includes('+47.04%'))
- assert.ok(recorder.labels.some(s=>s.startsWith('First valid observation:')))
+ assert.ok(recorder.labels.some(s=>s.startsWith('Curve: ')))
+ assert.ok(recorder.labels.some(s=>s.startsWith('Statistics: ')))
+ assert.ok(card.text.includes(card.plotCoverage));assert.ok(card.text.includes(card.periodCoverage))
+ for(const period of ['24h','7d','all']){
+  const other=portfolioShareCard(freezePortfolioShare({...fixture(),period,roi:47.04,series:[{time:from,equity:0},{time:first,roi:-10},{time:to,roi:47.04}]}))
+  const r=canvasRecorder();renderPortfolioCard(other,palette,r.documentRef)
+  assert.equal(other.plotFrom,from);assert.equal(other.plotCoverage,null);assert.equal(r.paths.at(-1)[0][1],240+1078*0.75)
+ }
  assert.ok(!recorder.labels.some(s=>s.includes('USD')))
 })
 

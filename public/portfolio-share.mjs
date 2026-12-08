@@ -46,11 +46,18 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const captured=t('Snapshot ⟦0⟧ UTC').replace('⟦0⟧',timestamp(snapshot.capturedAt).replace(' UTC',''))
  const method=measure==='roi'&&allowed&&matches?snapshot.roiMethod:null
  const status=[snapshot.openingFromFunding?(locale==='zh-Hans'?'期初本金已核验':locale==='zh-Hant'?'期初本金已核驗':'Verified initial funding'):null,stale?copy.stale:null,snapshot.approximate?(locale.startsWith('zh')?'近似汇总':'Approximate aggregate'):null].filter(Boolean).join(' · ')||null
- const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,coverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
  const plotSeries=allowed&&matches&&measure==='roi'?snapshot.series.filter(p=>p.time>=from&&p.time<=to&&(p.roi!==null||p.equity!==null)).map(p=>[p.time,p.roi]):series
  const firstValid=matches?series[0][0]:null
- const firstValidLabel=firstValid!==null&&firstValid>from?(locale==='zh-Hans'?'首个有效数据：':locale==='zh-Hant'?'首個有效資料：':'First valid observation: ')+timestamp(firstValid):null
- return {title,context,coverage,captured,method,status,address,metrics,from,to,plotSeries:allowed&&matches?plotSeries:[],firstValidLabel,
+ // For a 30-day return with an unfunded prefix, show the observed
+ // return series at full width without claiming that it spans 30 days.
+ // The headline still describes the unchanged selected-period return.
+ const cropPrefix=snapshot.period==='30d'&&measure==='roi'&&firstValid!==null&&firstValid>from&&firstValid<to
+ const plotFrom=cropPrefix?firstValid:from
+ const plotCoverage=cropPrefix?(locale==='zh-Hans'?'曲线区间：':locale==='zh-Hant'?'曲線區間：':'Curve: ')+timestamp(plotFrom)+' — '+timestamp(to):null
+ const periodCoverage=cropPrefix?(locale==='zh-Hans'?'统计区间：':locale==='zh-Hant'?'統計區間：':'Statistics: ')+coverage:coverage
+ const firstValidLabel=!cropPrefix&&firstValid!==null&&firstValid>from?(locale==='zh-Hans'?'首个有效数据：':locale==='zh-Hant'?'首個有效資料：':'First valid observation: ')+timestamp(firstValid):null
+ const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,periodCoverage,plotCoverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
+ return {title,context,coverage,captured,method,status,address,metrics,from,to,plotFrom,plotCoverage,periodCoverage,plotSeries:allowed&&matches?plotSeries:[],firstValidLabel,
   formatTick:v=>measure==='roi'?signed.format(v)+'%':unsigned.format(v),
   measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:allowed&&matches,series:allowed&&matches?series:[]}
 }
@@ -77,9 +84,8 @@ export function renderPortfolioCard(card,palette,documentRef=document){
  label([card.axisLabel,card.method,card.status].filter(Boolean).join(' · '),72,388,25,muted)
  const left=240,right=1318,top=423,bottom=677
  const values=card.series.filter(([,v])=>Number.isFinite(v))
- // The requested coverage is the x domain, not the first finite return.
- // A missing return (e.g. before the first funding) is not a zero return.
- const start=card.from,end=card.to
+ // Keep internal missing observations as gaps, never invented zeroes.
+ const start=card.plotFrom??card.from,end=card.to
  if(values.length&&Number.isFinite(start)&&Number.isFinite(end)&&end>start){
   let min=values[0][1],max=min
   for(const [,v] of values){min=Math.min(min,v);max=Math.max(max,v)}
@@ -95,7 +101,7 @@ export function renderPortfolioCard(card,palette,documentRef=document){
   c.strokeStyle=stroke;c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
   let previous=false
   for(const [ts,v] of card.plotSeries){
-   if(v===null){previous=false;continue}
+   if(ts<start||v===null){previous=false;continue}
    if(previous)c.lineTo(x(ts),y(v));else c.moveTo(x(ts),y(v))
    previous=true
   }
@@ -103,9 +109,9 @@ export function renderPortfolioCard(card,palette,documentRef=document){
   const [last,value]=values.at(-1)
   c.fillStyle=stroke;c.fillRect(x(last)-4,y(value)-4,8,8)
   label(card.metrics[0].value,right+16,y(value)+8,24,muted,194)
-  if(card.firstValidLabel)label(card.firstValidLabel,72,710,24,muted)
+  if(card.plotCoverage||card.firstValidLabel)label(card.plotCoverage||card.firstValidLabel,72,710,24,muted)
  }
- label(card.coverage,72,739,27,muted)
+ label(card.periodCoverage??card.coverage,72,739,27,muted)
  label(card.captured,72,828,25,muted,1030)
  if(card.address)label(card.address,72,872,25,text,1040)
  c.textAlign='right';label('chats.polyease.app',1528,850,29,text,430,650)
