@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily selected CHATS public Telegram research publication
+
+[Timer]
+OnCalendar=*-*-* 15:40:00 UTC
+Persistent=true
+Unit=charts-wallet-public-telegram.service
+
+[Install]
+WantedBy=timers.target

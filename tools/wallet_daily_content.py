@@ -91,6 +91,7 @@ def main():
     day=dt.datetime.fromtimestamp(now/1000,dt.timezone.utc).date()
     target=a.out/f'{day}.json'
     if target.exists():
+        write(a.out/'latest.json',target.read_text())
         print(f'{day}: existing editorial batch retained')
         return
     seen=set()
@@ -100,6 +101,7 @@ def main():
             seen.update(r['event_key'] for r in old['items'])
     result=build(*(json.loads(f.read_text()) for f in (a.snapshot,a.observation,a.profiles)),now,seen)
     write(target,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2)+'\n')
+    write(a.out/'latest.json',target.read_text())
     write(a.out/f'{day}.x-draft.txt','\n\n---\n\n'.join(
         f"{r['content']} · DRAFT ONLY\n{r['text']}\n{r['x_url']}" for r in result['items'])+'\n')
     print(f'{day}: {result["status"]}; {len(result["items"])} drafts; no publishing')

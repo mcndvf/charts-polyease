@@ -1,0 +1,18 @@
+[Unit]
+Description=Publish selected public CHATS wallet research to Telegram
+After=charts-wallet-daily.service
+
+[Service]
+Type=oneshot
+User=polyease_worker
+Group=polyease_worker
+WorkingDirectory=/srv/charts-polyease
+StateDirectory=charts-wallet-public-tg
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=public-daily:/var/lib/charts-wallet-daily/latest.json
+ExecStart=/usr/local/bin/node --env-file=/Users/Shared/PolyEase/config/worker-rls.env /Users/Shared/PolyEase/current/node_modules/tsx/dist/cli.mjs /srv/charts-polyease/tools/wallet_public_telegram.mjs --send
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
