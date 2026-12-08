@@ -461,7 +461,7 @@ function paintPositionStrip(m){
  if(!pane||!accountFeed.active||!(price>0))return hide()
  const entry=marketEntry(pane.coin),spot=entry.source==='spot',quote=spot?entry.pair.split('/')[1]:'USD'
  const positions=spot?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,pnl:quote==='USDC'&&Number.isFinite(b.entryNtl)?price*b.total-b.entryNtl:null}))):
-  accountFeed.positions(pane.coin).map(p=>({size:p.size,pnl:p.entryPx>0?(price-p.entryPx)*p.size:null}))
+  accountFeed.positions(pane.coin).map(p=>({size:p.size,pnl:p.unrealizedPnl,value:positionOverviewMetrics(p).value}))
  if(!positions.length)return hide()
  const longs=positions.reduce((sum,p)=>sum+Math.max(0,p.size),0),shorts=positions.reduce((sum,p)=>sum+Math.max(0,-p.size),0)
  const pnl=positions.every(p=>Number.isFinite(p.pnl))?positions.reduce((sum,p)=>sum+p.pnl,0):null
@@ -492,7 +492,8 @@ function paintPositionStrip(m){
   quantity.append(' '+entry.ticker);badge.dataset.quantity=quantityKey
  }
  const priceCell=badge.firstChild.lastChild,valueCell=badge.children[2].lastChild
- const priceText=positionAmount.format(price),valueText=money((longs+shorts)*price)
+ const value=spot?(longs+shorts)*price:positions.every(p=>Number.isFinite(p.value))?positions.reduce((sum,p)=>sum+p.value,0):null
+ const priceText=positionAmount.format(price),valueText=value===null?'—':money(value)
  if(priceCell.textContent!==priceText)priceCell.textContent=priceText
  if(valueCell.textContent!==valueText)valueCell.textContent=valueText
  const formatted=pnl===null?'—':(pnl<0?'−':pnl>0?'+':'')+money(Math.abs(pnl))
@@ -545,7 +546,7 @@ function paintPositionBadge(m){
  if(!pane||!accountFeed.active||!(price>0)||m.chart.observed)return hide()
  const entry=marketEntry(pane.coin),spot=entry.source==='spot',quote=spot?entry.pair.split('/')[1]:'USD',usd=quote==='USD'||quote==='USDC'
  const positions=spot?accountFeed.accounts().flatMap(a=>a.spot.filter(b=>b.coin===entry.ticker).map(b=>({size:b.total,entryPx:Number.isFinite(b.entryNtl)&&b.total?b.entryNtl/b.total:null,pnl:usd&&Number.isFinite(b.entryNtl)?price*b.total-b.entryNtl:null}))):
-  accountFeed.positions(pane.coin).map(p=>({size:p.size,entryPx:p.entryPx>0?p.entryPx:null,pnl:p.entryPx>0?(price-p.entryPx)*p.size:null}))
+  accountFeed.positions(pane.coin).map(p=>({size:p.size,entryPx:p.entryPx>0?p.entryPx:null,pnl:p.unrealizedPnl,value:positionOverviewMetrics(p).value}))
  if(!positions.length)return hide()
  const net=positions.reduce((n,p)=>n+p.size,0),gross=positions.reduce((n,p)=>n+Math.abs(p.size),0)
  const pnl=positions.every(p=>Number.isFinite(p.pnl))?positions.reduce((n,p)=>n+p.pnl,0):null
@@ -575,7 +576,8 @@ function paintPositionBadge(m){
  const side=tag.querySelector('.pt-side')
  set(side,spot?uiText('持仓'):long?uiText('多'):uiText('空'));side.style.color=sideColor;tag.style.setProperty('--pt-side',sideColor)
  set(tag.querySelector('.pt-size'),positionAmount.format(spot?net:Math.abs(net)||gross)+' '+entry.ticker)
- set(tag.querySelector('.pt-value'),money(gross*price))
+ const value=spot?gross*price:positions.every(p=>Number.isFinite(p.value))?positions.reduce((sum,p)=>sum+p.value,0):null
+ set(tag.querySelector('.pt-value'),value===null?'—':money(value))
  tag.querySelector('.pt-manage').hidden=!!previewAddr||!sessionAddress||!isPerpTradeCoin(pane.coin)
  const pnlEl=tag.querySelector('.pt-pnl b'),pctEl=tag.querySelector('.pt-pnl small')
  set(pnlEl,pnl===null?'—':signed(pnl));set(pctEl,pct===null?'':(pct<0?'−':pct>0?'+':'')+Math.abs(pct).toFixed(2)+'%')
