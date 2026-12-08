@@ -81,6 +81,11 @@ export function createIndicatorCenter({favorites=[],recent=[],present=[],focusNa
   const g=guideFor(name);detail.replaceChildren();if(!g)return
   const back=button('ic-back','‹ '+t('back'),()=>{mobileDetail=false;root.classList.remove('ic-mobile-detail');list.querySelector('[data-indicator-name="'+name+'"]')?.focus()})
   clearTimeout(previewTimer)
+  if(g.pine){
+   const action=button('primary ic-use',t('use'),()=>handleAdd([name]));action.dataset.indicatorUse=name
+   detail.append(back,detailContent(g,null,{showPreview:false,withCurrent:false}),action)
+   detail.scrollTop=0;return
+  }
   const values=getCurrent(name),previewHost=node('div','ip-preview-host')
   const action=button('primary ic-use',t('use'),()=>{const p=editor.read();if(p)handleAdd([name],false,p)});action.dataset.indicatorUse=name
   function preview(p){const key=name+':'+JSON.stringify(p);let chart=previewCache.get(key);if(!chart){chart=makeIndicatorPreview(name,p);if(previewCache.size>=12)previewCache.delete(previewCache.keys().next().value);previewCache.set(key,chart)}previewHost.replaceChildren(chart)}

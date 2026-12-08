@@ -3,6 +3,8 @@ import {indicatorDefinitions,calculateIndicator,indicatorFields} from './indicat
 import {indicatorNames} from './indicator-names.mjs'
 import data from './indicator-guide-data.mjs'
 import {locale} from './i18n/runtime.mjs'
+import {vixIndicatorIds,isVixIndicator} from './vix-indicator-ids.mjs'
+import {vixGuide} from './vix-indicator-guide.mjs'
 const loc=(zh,en,lang=locale)=>baseLocale(lang)==='en'?translateEnglish(en,lang):lang==='zh-Hant'?(data.traditional[zh]??zh):zh
 export const guideText=(key,lang=locale)=>loc(...data.ui[key],lang)
 const englishLegacy={WMA:'Weighted Moving Average',BBI:'Bull and Bear Index',BIAS:'Bias Ratio',PSY:'Psychological Line (smoothed)',DMA:'Difference of Moving Averages',TRIX:'Triple Exponential Rate of Change',BRAR:'Buying/Selling Willingness (BRAR)',DMI:'Directional Movement Index',VR:'Volume Ratio',SAR:'Parabolic Stop and Reverse',PVT:'Price Volume Trend',CR:'Energy Ratio (CR)',EMV:'Ease of Movement',HMA:'Hull Moving Average',ICHIMOKU:'Ichimoku Cloud',KELTNER:'Keltner Channels',AO:'Awesome Oscillator',WR:'Williams Percent Range',MTM:'Momentum',STOCHRSI:'Stochastic Relative Strength Index'}
@@ -17,6 +19,7 @@ export function guideGroup(name){const d=indicatorDefinitions[name];return overr
 export const guideGroups=Object.freeze(Object.keys(data.groups))
 export function groupLabel(key,lang=locale){const g=data.groups[key];return g?loc(g[0],g[1],lang):key}
 export function guideFor(name,lang=locale){
+ if(isVixIndicator(name))return vixGuide(name,lang)
  if(name==='SMA')name='MA'
  const cacheKey=lang+':'+name;if(guideCache.has(cacheKey))return guideCache.get(cacheKey)
  const d=indicatorDefinitions[name];if(!d)return null
@@ -30,11 +33,12 @@ export function guideFor(name,lang=locale){
  const result=Object.freeze({name,code,label,english,group:key,level,detail,how,caution,specific:!!s,params:d.params,main:!!d.main||overlays.has(name),keywords,source:d.source??'PolyEase shared indicator'});guideCache.set(cacheKey,result);return result
 }
 export const guideNames=Object.freeze(Object.keys(indicatorDefinitions).filter(k=>k!=='SMA'))
+export const centerGuideNames=Object.freeze([...guideNames,...vixIndicatorIds])
 export function guideQuestions(lang=locale){return data.questions.map(([group,zh,en,...names])=>({group,label:loc(zh,en,lang),names}))}
 export function guideSets(lang=locale){return data.sets.map(([id,zh,en,z,e,names])=>({id,label:loc(zh,en,lang),detail:loc(z,e,lang),names}))}
 export function searchGuide(query='',group='all',{favorites=[],recent=[],preferred=[],lang=locale}={}){
  const raw=query.trim().toLowerCase(),q=raw.replace(/^(?:判断|判斷|寻找|尋找|分析|观察|觀察|怎么判断|怎麼判斷)\s*/,'').replace(/支撑阻力|支撐阻力/g,'支撑').replace(/趋势方向|趨勢方向/g,'趋势'),tokens=q.split(/\s+/).filter(Boolean)
- const pool=q?guideNames:group==='start'?preferred.length?preferred:starter:group==='favorites'?favorites:group==='recent'?recent:guideNames
+ const pool=q?centerGuideNames:group==='start'?preferred.length?preferred:starter:group==='favorites'?favorites:group==='recent'?recent:centerGuideNames
  return [...new Set(pool)].map(n=>guideFor(n,lang)).filter(Boolean).filter(x=>(q||['start','all','favorites','recent'].includes(group)||x.group===group)&&tokens.every(t=>x.keywords.includes(t)))
  .sort((a,b)=>{if(!q)return preferred.length?((preferred.indexOf(a.name)<0?1000:preferred.indexOf(a.name))-(preferred.indexOf(b.name)<0?1000:preferred.indexOf(b.name))):0
  const rank=x=>x.code.toLowerCase()===q||x.name.toLowerCase()===q?0:x.label.toLowerCase()===q||x.english.toLowerCase()===q?1:x.code.toLowerCase().startsWith(q)?2:x.label.toLowerCase().includes(q)||x.english.toLowerCase().includes(q)?3:starter.includes(x.name)?4:5

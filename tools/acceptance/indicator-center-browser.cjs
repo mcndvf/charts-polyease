@@ -84,7 +84,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await open();await search('FORECAST_RMSE');await click('[data-indicator-name=FORECAST_RMSE]');assert.equal(await p.locator('.ic-preview svg').count(),1)
  await click('#confirm')
  // Check the user can browse all 504 without rendering the entire DOM list.
- await open();await click('[data-indicator-group=all]');assert.match(await p.locator('.ic-count').innerText(),/504/);assert.equal(await p.locator('.ic-row').count(),40);await click('.ic-more');assert.equal(await p.locator('.ic-row').count(),80)
+ await open();await click('[data-indicator-group=all]');assert.match(await p.locator('.ic-count').innerText(),/510/);assert.equal(await p.locator('.ic-row').count(),40);await click('.ic-more');assert.equal(await p.locator('.ic-row').count(),80)
  await search('zzzz_no_such_indicator');assert.equal(await p.locator('.ic-row').count(),0);await click('#confirm')
  assert.deepEqual(errors,[]);console.log('PASS 504 catalogue; 6 intent questions; Chinese search; preview; favorites; current values; recent; set; pagination; JS errors=0',desktop?'desktop':'mobile')
  }finally{await b.close();await new Promise(r=>server.close(r))}

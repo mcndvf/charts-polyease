@@ -33,6 +33,8 @@ import {chartSample} from './chart-style-preview.mjs'
 import {createIndicatorCenter,makeIndicatorPreview} from './indicator-center.mjs'
 import {createParameterEditor,parameterText,validateParameterDraft} from './indicator-parameters.mjs'
 import {guideFor,guideText} from './indicator-guide.mjs'
+import {vixIndicatorIds,isVixIndicator} from './vix-indicator-ids.mjs'
+import {vixSetting} from './vix-indicator-guide.mjs'
 import {createAccountDiscovery,createAccountScopeHint,accountScopeDigest} from './startup-reads.mjs'
 import {createWalletFillFeed,groupWalletFills,normalizeWalletFill} from './wallet-fills.mjs'
 import {createLeaderChartFeeds,trackingPosition,trackingRelation,followAccount,followPlan,completePositions,readTrackingTabs,rememberTrackingTab,removeTrackingTab,trackingMarketOrder} from './leader-chart.mjs'
@@ -4141,8 +4143,8 @@ function renderIndicatorMenu(){
 }
 renderIndicatorMenu()
 const indicatorRecentKey='charts.indicators.recent.v1'
-function readRecentIndicators(){try{const a=JSON.parse(localStorage.getItem(indicatorRecentKey)??'[]');return Array.isArray(a)?a.filter(n=>indicatorCatalog.has(n)).slice(0,20):[]}catch{return []}}
-function recordIndicatorUse(names){for(const name of names){builtinUsage(name,'add');builtinUsage(name,'save')}try{localStorage.setItem(indicatorRecentKey,JSON.stringify([...new Set([...names,...readRecentIndicators()])].slice(0,20)))}catch{}}
+function readRecentIndicators(){try{const a=JSON.parse(localStorage.getItem(indicatorRecentKey)??'[]');return Array.isArray(a)?a.filter(n=>indicatorCatalog.has(n)||isVixIndicator(n)).slice(0,20):[]}catch{return []}}
+function recordIndicatorUse(names){for(const name of names){if(!isVixIndicator(name)){builtinUsage(name,'add');builtinUsage(name,'save')}}try{localStorage.setItem(indicatorRecentKey,JSON.stringify([...new Set([...names,...readRecentIndicators()])].slice(0,20)))}catch{}}
 function saveIndicatorFavorites(names){state.indicatorFavorites=names;persist();renderIndicatorMenu()}
 function openIndicatorCenter(focusName=null,focusSetting=null){
  if(isScalarFinancial(state.panes[active].coin))return;
@@ -4158,8 +4160,18 @@ function openIndicatorCenter(focusName=null,focusSetting=null){
    return null
   }catch{return null}
  }
- const center=createIndicatorCenter({favorites:state.indicatorFavorites??[],recent:readRecentIndicators(),present:pane.indicators.map(s=>s.name),focusName,coin:pane.coin,period:periodLabel(pane),getCurrent,saveFavorites:saveIndicatorFavorites,add:(names,isSet,params)=>{
+ const center=createIndicatorCenter({favorites:state.indicatorFavorites??[],recent:readRecentIndicators(),present:[...pane.indicators.map(s=>s.name),...vixIndicatorIds.filter(id=>pane.pine?.some(p=>p.name===vixSetting(id).name&&p.source===vixSetting(id).source))],focusName,coin:pane.coin,period:periodLabel(pane),getCurrent,saveFavorites:saveIndicatorFavorites,add:(names,isSet,params)=>{
   if(index!==active||state.panes[index]!==pane||$('indicator').disabled)return
+  if(names.length===1&&isVixIndicator(names[0])){
+   const id=names[0],setting=vixSetting(id),existing=(pane.pine??[]).find(p=>p.name===setting.name)
+   if(existing){notice(guideText('allPresent'));return}
+   const next=[...(pane.pine??[]),setting]
+   if(next.length>8){notice(uiText('每图最多8个脚本'),true);return}
+   try{workspaceJSON({...state,panes:state.panes.map(p=>p===pane?{...p,pine:next}:p)})}catch(e){notice(e.message,true);return}
+   pane.pine=next;pineUsage(setting,'import');pineUsage(setting,'add');if(persist())pineUsage(setting,'save')
+   recordIndicatorUse([id]);$('dialog').close('cancel');updateLayerBar(mounted);describe(index);queuePine(mounted,pane)
+   return
+  }
   const settings=names.filter(n=>indicatorCatalog.has(n)&&(!isSet||!pane.indicators.some(s=>s.name===n))).map(name=>({name,...(!isSet&&params!==undefined?{calcParams:[...params]}:{})}))
   if(settings.some(s=>s.calcParams&&!validateParameterDraft(s.name,s.calcParams).valid))return
   if(!settings.length){notice(guideText('allPresent'));$('dialog').close('cancel');return}

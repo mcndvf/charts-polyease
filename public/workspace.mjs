@@ -3,6 +3,7 @@ import {LAYOUT_COUNTS,validGeometry,validGroupSettings} from './multilayout.mjs'
 import {t as uiText,tr as uiFormat} from "./i18n/runtime.mjs"
 import {validDrawingParameters} from './drawing-catalog.mjs'
 import {validPineSetting} from './workspace-pine.mjs'
+import {vixIndicatorIds,isVixIndicator} from './vix-indicator-ids.mjs'
 import {EXTRA_DRAWINGS} from './drawing-shapes.mjs'
 import {validCustomMinutes} from './custom-period.mjs'
 import {isObserved,validEventSettings} from './observed-view.mjs'
@@ -120,7 +121,7 @@ export function validWorkspace(value){
  const {savedLayouts,chartTemplates,indicatorTemplates,indicatorFavorites,tradeJournal,...core}=value
  return validCore(core)&&
  (tradeJournal===undefined||validJournal(tradeJournal,drawingList))&&
- (indicatorFavorites===undefined||list(indicatorFavorites,indicators.size,x=>indicators.has(x))&&new Set(indicatorFavorites).size===indicatorFavorites.length)&&
+ (indicatorFavorites===undefined||list(indicatorFavorites,indicators.size+vixIndicatorIds.length,x=>indicators.has(x)||isVixIndicator(x))&&new Set(indicatorFavorites).size===indicatorFavorites.length)&&
  (savedLayouts===undefined||named(savedLayouts,16,validCore))&&
  (chartTemplates===undefined||named(chartTemplates,32,validChartSpec))&&
  (indicatorTemplates===undefined||named(indicatorTemplates,32,validIndicatorTemplate))

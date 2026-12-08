@@ -24,7 +24,8 @@ export const pineModeHelp=mode=>({
  'resin-live':t('连接图表行情后观察实际收到的 K 线变化；关闭页面不继续运行，也不发通知。','連接圖表行情後觀察實際收到的 K 線變化；關閉頁面不繼續運行，也不發通知。','Observe actual candle revisions while connected. Stops when the page closes; no notifications.'),
  'resin-tick':t('连接图表行情后观察实际逐笔成交；不推测缺失成交，也不发通知。','連接圖表行情後觀察實際逐筆成交；不推測缺失成交，也不發通知。','Observe actual trades while connected; missing trades are not inferred and no notifications are sent.')
 })[mode]??''
-export function pineExamples(workspace=false){
+export function pineExamples(workspace=false,lang=locale){
+ const t=(zh,tw,en)=>pineText(zh,tw,en,lang)
  const n=workspace?20:3,r=workspace?14:3
  return [
  {id:'sma',name:'SMA '+n,label:t('均线 SMA','均線 SMA','Moving average SMA'),description:t('平滑价格，看趋势方向。','平滑價格，觀察趨勢方向。','Smooth prices to see the trend.'),mode:'indicator',placement:'main',source:'//@version=6\nindicator("SMA '+n+'")\nplot(ta.sma(close, '+n+'), "SMA")'},
