@@ -164,3 +164,19 @@ test('verified fallback is opt-in, scoped and never replaces a genuinely invalid
  const wrong={...current,address:sub}
  assert.equal(view([wrong],options).roi,null)
 })
+
+test('all-time zero seed after first funding is reconstructed only with reconciled prior cash flows',()=>{
+ const funding=start+hour,seed=start+2*hour,observed=start+3*hour,end=start+day
+ const raw=[['allTime',{accountValueHistory:[[seed,0],[observed,98],[end,220]],pnlHistory:[[seed,0],[observed,-2],[end,20]]}],['month',{accountValueHistory:[[start,0],[observed,98],[end,220]],pnlHistory:[[start,0],[observed,-2],[end,20]]}]]
+ const a=account(master,raw)
+ a.portfolioLedger=ledger(master,[entry(hour,{type:'deposit',usdc:'100'}),entry(12*hour,{type:'deposit',usdc:'100'},2)])
+ const r=view([a],{period:'all'})
+ assert.equal(r.openingFromFunding,true);assert.equal(r.from,funding);assert.equal(r.openingEquity,100);assert.equal(r.netPnl,20);assert.equal(r.cashflow,100);assert.equal(r.equity,220)
+ assert.deepEqual(r.series.pnl,[[funding,0],[observed,-2],[end,20]])
+ assert.equal(r.series.roi[0][1],0);assert.equal(r.series.roi[1][1],-2);assert.ok(Math.abs(r.roi-20/(100+100*12/23)*100)<1e-8)
+ const noProof={...a,portfolioLedger:ledger(master,[entry(12*hour,{type:'deposit',usdc:'100'},2)],{from:seed})}
+ const bad=view([noProof],{period:'all'});assert.equal(bad.fundingMismatch,true);assert.equal(bad.roi,null);assert.equal(bad.netPnl,20)
+ const mismatch={...a,portfolioLedger:ledger(master,[entry(hour,{type:'deposit',usdc:'99'}),entry(12*hour,{type:'deposit',usdc:'100'},2)])}
+ assert.equal(view([mismatch],{period:'all'}).roi,null)
+ assert.equal(view([a],{period:'30d'}).openingFromFunding,false);assert.ok(Number.isFinite(view([a],{period:'30d'}).roi))
+})

@@ -16,7 +16,7 @@ export function freezePortfolioShare(input){
   scope:['main','sub'].includes(input.scope)?input.scope:'all',
   address:/^0x[\da-f]{40}$/i.test(input.address)?input.address:null,
   from:time(input.from),to:time(input.to),capturedAt:time(input.capturedAt??Date.now()),
-  ledgerPending:input.ledgerPending===true,stale:input.stale===true,approximate:input.approximate===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
+  openingFromFunding:input.openingFromFunding===true,ledgerPending:input.ledgerPending===true,stale:input.stale===true,approximate:input.approximate===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
   roiMethod:input.roiMethod==='Modified Dietz'?'Modified Dietz':null,
   series:Object.freeze(points)
  })
@@ -45,7 +45,7 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const coverage=timestamp(from)+' — '+timestamp(to)
  const captured=t('Snapshot ⟦0⟧ UTC').replace('⟦0⟧',timestamp(snapshot.capturedAt).replace(' UTC',''))
  const method=measure==='roi'&&allowed&&matches?snapshot.roiMethod:null
- const status=[stale?copy.stale:null,snapshot.approximate?(locale.startsWith('zh')?'近似汇总':'Approximate aggregate'):null].filter(Boolean).join(' · ')||null
+ const status=[snapshot.openingFromFunding?(locale==='zh-Hans'?'期初本金已核验':locale==='zh-Hant'?'期初本金已核驗':'Verified initial funding'):null,stale?copy.stale:null,snapshot.approximate?(locale.startsWith('zh')?'近似汇总':'Approximate aggregate'):null].filter(Boolean).join(' · ')||null
  const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,coverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
  return {title,context,coverage,captured,method,status,address,metrics,
   measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:allowed&&matches,series:allowed&&matches?series:[]}

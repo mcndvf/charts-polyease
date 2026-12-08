@@ -169,7 +169,7 @@ export function createPortfolioPanel({t, onShare, onShareUpdate, locale = worksp
     const pnlByTime = new Map(model.series.pnl), roiByTime = new Map(model.series.roi), equityByTime = new Map(model.series.equity)
     const times = [...new Set([...pnlByTime.keys(), ...roiByTime.keys(), ...equityByTime.keys()])].sort((a,b) => a-b)
     return {
-      owner:input.owner, measure:mode, ledgerPending:model.ledgerPending,
+      owner:input.owner, measure:mode, openingFromFunding:model.openingFromFunding, ledgerPending:model.ledgerPending,
       period, scope:!input.scope ? 'all' : input.scope === input.owner ? 'main' : 'sub',
       address:input.scope || input.owner, from:model.from, to:model.to, capturedAt:Date.now(),
       roi:model.roi, roiMethod:model.roiMethod === 'modified-dietz' ? 'Modified Dietz' : null,
@@ -252,7 +252,9 @@ export function createPortfolioPanel({t, onShare, onShareUpdate, locale = worksp
     })
     const changes=[model.openingEquity,model.inflow,model.outflow===null?null:-model.outflow,model.netPnl,model.assetChange,model.equity]
     bridgeValues.forEach((node,i)=>{node.className=i===3?sign(changes[i]):'';node.textContent=money(changes[i],i>0&&i<5)})
-    note.textContent = model.roiMethod === 'modified-dietz' ? copy.method : model.cashflow === null ? copy.ledger : ''
+    const openingNote=locale==='zh-Hans'?'期初权益按已核验的首次转入重建。':locale==='zh-Hant'?'期初權益按已核驗的首次轉入重建。':'Opening equity reconstructed from the verified initial funding.'
+    const mismatchNote=locale==='zh-Hans'?'期初权益、资金流水与净盈亏未能核对一致，收益率暂不可计算。':locale==='zh-Hant'?'期初權益、資金流水與淨盈虧未能核對一致，收益率暫不可計算。':'Opening equity, cash flows and P&L do not reconcile; ROI is unavailable.'
+    note.textContent = model.fundingMismatch?mismatchNote:model.roiMethod === 'modified-dietz' ? [copy.method,model.openingFromFunding?openingNote:''].filter(Boolean).join(' ') : model.cashflow === null ? copy.ledger : ''
     note.hidden = !note.textContent
     root.dataset.status = model.status
     const dates = Number.isFinite(model.from) && Number.isFinite(model.to) ? copy.coverage+' · '+utc(model.from)+' – '+utc(model.to)+' UTC' : ''

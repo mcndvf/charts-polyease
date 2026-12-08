@@ -171,6 +171,34 @@ function periodFlows(accounts, from, to, startTimes, endTimes) {
   return flows.sort(([a], [b]) => a - b)
 }
 
+// Some newly funded wallets return a zero allTime seed AFTER the first
+// deposit. A longer period supplies an earlier observed empty account.
+// Recover the funded opening only from a complete ledger and a reconciled
+// first funded sample, not by treating the unexplained equity as profit.
+const reconciles=(a,b)=>Math.abs(a-b)<=0.02
+function fundedOpening(account,equity,pnl,period){
+  if(period!=='all'||equity.length<2||pnl.length<2||equity[0][1]!==0||pnl[0][1]!==0)return null
+  const seed=equity[0][0],first=equity[1],firstPnl=pnl[1]
+  if(pnl[0][0]!==seed||first[1]<=0||firstPnl[0]!==first[0])return null
+  const history=account.portfolioHistory?.periods,ledger=account.portfolioLedger
+  if(!ledger||ledger.address!==wallet(account.address)||ledger.to<equity.at(-1)[0])return null
+  const earlier=Object.values(history).flatMap(p=>p.equity.filter(([t,v])=>t<seed&&v===0&&p.pnl.some(([pt,pv])=>pt===t&&pv===0))).sort((a,b)=>b[0]-a[0]).find(([t])=>ledger.from<=t)
+  if(!earlier)return null
+  const entries=ledger.events.filter(e=>e.time>earlier[0]&&e.time<=first[0])
+  if(entries.some(e=>!e.flow))return null
+  const flows=entries.filter(e=>e.flow.value!==0)
+  if(flows.length!==1||flows[0].time>=seed||flows[0].flow.value<=0)return null
+  const {time,flow:{value}}=flows[0]
+  if(!reconciles(first[1]-firstPnl[1],value))return null
+  // The actual funded opening is derived from the confirmed transfer.
+  // Retain every subsequent observed PnL and equity sample.
+  const fundedEquity=[[time,value],...equity.filter(([t])=>t>=first[0])]
+  const fundedPnl=[[time,0],...pnl.filter(([t])=>t>=first[0])]
+  const later=periodFlows([account],time,fundedEquity.at(-1)[0],[time],[fundedEquity.at(-1)[0]])
+  if(!later||!reconciles(fundedEquity.at(-1)[1]-value-later.reduce((n,[,v])=>n+v,0),fundedPnl.at(-1)[1]))return null
+  return {equity:fundedEquity,pnl:fundedPnl}
+}
+
 function dietz(equity, flows) {
   const [start, opening] = equity[0]
   const points = []
@@ -193,7 +221,7 @@ function dietz(equity, flows) {
 function calculatePortfolioView(accounts, {period = '30d', complete = true, now = Date.now()} = {}) {
   const result = {
     period, status: 'missing', approximate: false, alignmentSkewMs: 0, from: null, to: null, equity: null, netPnl: null,
-    roi: null, roiMethod: null, ledgerPending: false, cashflow: null, inflow: null, outflow: null, openingEquity: null, assetChange: null, series: {equity: [], pnl: [], daily: [], roi: []}
+    roi: null, roiMethod: null, ledgerPending: false, openingFromFunding: false, fundingMismatch: false, cashflow: null, inflow: null, outflow: null, openingEquity: null, assetChange: null, series: {equity: [], pnl: [], daily: [], roi: []}
   }
   if (!complete || !accounts.length || accounts.some(a => a.provisional)) return result
   const addresses = accounts.map(a => wallet(a.address))
@@ -215,6 +243,8 @@ function calculatePortfolioView(accounts, {period = '30d', complete = true, now 
       pnl = []
     }
   }
+  const corrected=accounts.length===1?fundedOpening(accounts[0],equity,pnl,period):null
+  if(corrected){equity=corrected.equity;pnl=corrected.pnl;result.openingFromFunding=true}
   const source = equity.length ? equity : pnl
   if (!source.length) return result
   result.from = source[0][0]
@@ -234,7 +264,7 @@ function calculatePortfolioView(accounts, {period = '30d', complete = true, now 
   if (result.to === result.from) return result
   // Certify coverage against each account's actual sampled endpoints,
   // not the canonical timestamp of a different account's response.
-  const startTimes=(equity.length?equityAligned:pnlAligned).matches.get(result.from)
+  const startTimes=corrected?[result.from]:(equity.length?equityAligned:pnlAligned).matches.get(result.from)
   const endTimes=(equity.length?equityAligned:pnlAligned).matches.get(result.to)
   result.ledgerPending=accounts.some((a,i)=>!a.portfolioLedger||a.portfolioLedger.address!==wallet(a.address)||a.portfolioLedger.from>startTimes[i]||a.portfolioLedger.to<endTimes[i])
   const flows=periodFlows(accounts,result.from,result.to,startTimes,endTimes)
@@ -243,6 +273,10 @@ function calculatePortfolioView(accounts, {period = '30d', complete = true, now 
   result.inflow = flows.reduce((sum, [, value]) => sum + Math.max(0, value), 0)
   result.outflow = flows.reduce((sum, [, value]) => sum + Math.max(0, -value), 0)
   if (equity.length >= 2) {
+    // A zero opening with a material unexplained equity/PnL difference
+    // cannot certify a return. In particular, never count omitted funding
+    // as trading profit if the recovered opening cannot be corroborated.
+    if(equity[0][1]===0&&result.netPnl!==null&&!reconciles(result.assetChange-result.cashflow,result.netPnl)){result.fundingMismatch=true;return result}
     const {roi, points} = dietz(equity, flows)
     result.roi = roi
     if (roi !== null) {
