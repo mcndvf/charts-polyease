@@ -10,10 +10,10 @@ const fixture=()=>({period:'24h',scope:'sub',name:'Private account name',address
  series:[{time:from,pnl:0,roi:0,equity:9840.67},{time:to,pnl:-713.48,roi:-7.25,equity:9127.19}]})
 const palette={bg:'white',panel:'grey',text:'black',muted:'navy',line:'silver',up:'green',down:'red'}
 function canvasRecorder(){
- const labels=[],strokes=[]
- const context={fillText:value=>labels.push(value),fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes.push(this.strokeStyle)}}
+ const labels=[],strokes=[],paths=[];let path=[]
+ const context={fillText:value=>labels.push(value),fillRect(){},beginPath(){path=[]},moveTo(x,y){path.push(['M',x,y])},lineTo(x,y){path.push(['L',x,y])},stroke(){strokes.push(this.strokeStyle);paths.push(path)}}
  const canvas={getContext:()=>context,toDataURL:()=>'data:image/png;base64,AA=='}
- return {labels,strokes,canvas,documentRef:{createElement:()=>canvas}}
+ return {labels,strokes,paths,canvas,documentRef:{createElement:()=>canvas}}
 }
 
 test('private ROI card freezes scoped inputs, dates and signed return on a fixed canvas',()=>{
@@ -69,6 +69,29 @@ test('zero is valid, incomplete or mismatched endpoints cannot be shared',()=>{
  const gain=portfolioShareCard(freezePortfolioShare({...fixture(),roi:4.5,series:[{time:from,roi:0},{time:to,roi:4.5}]}))
  const recorder=canvasRecorder();renderPortfolioCard(gain,palette,recorder.documentRef)
  assert.match(gain.text,/\+4.5%/);assert.equal(recorder.strokes.at(-1),'green')
+})
+
+test('ROI share keeps the complete selected time axis and never fills undefined returns',()=>{
+ const first=from+(to-from)*0.75,missing=from+(to-from)*0.85,last=from+(to-from)*0.95
+ const card=portfolioShareCard(freezePortfolioShare({...fixture(),period:'30d',roi:47.04,series:[
+  {time:from,equity:0,pnl:0},
+  {time:first,equity:100,roi:-10},
+  {time:missing,equity:0,roi:null},
+  {time:last,equity:100,roi:50},
+  {time:to,equity:110,roi:47.04}
+ ]}))
+ assert.equal(card.shareable,true)
+ assert.deepEqual(card.plotSeries,[[from,null],[first,-10],[missing,null],[last,50],[to,47.04]])
+ const recorder=canvasRecorder();renderPortfolioCard(card,palette,recorder.documentRef)
+ const trace=recorder.paths.at(-1)
+ assert.deepEqual(trace.map(p=>p[0]),['M','M','L'])
+ assert.equal(trace[0][1],240+1078*0.75)
+ assert.equal(trace.at(-1)[1],1318)
+ assert.ok(recorder.labels.includes('-10%'))
+ assert.ok(recorder.labels.includes('+50%'))
+ assert.ok(recorder.labels.includes('+47.04%'))
+ assert.ok(recorder.labels.some(s=>s.startsWith('First valid observation:')))
+ assert.ok(!recorder.labels.some(s=>s.includes('USD')))
 })
 
 class Element extends EventTarget{

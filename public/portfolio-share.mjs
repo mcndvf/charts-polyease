@@ -47,7 +47,11 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const method=measure==='roi'&&allowed&&matches?snapshot.roiMethod:null
  const status=[snapshot.openingFromFunding?(locale==='zh-Hans'?'期初本金已核验':locale==='zh-Hant'?'期初本金已核驗':'Verified initial funding'):null,stale?copy.stale:null,snapshot.approximate?(locale.startsWith('zh')?'近似汇总':'Approximate aggregate'):null].filter(Boolean).join(' · ')||null
  const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,coverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
- return {title,context,coverage,captured,method,status,address,metrics,
+ const plotSeries=allowed&&matches&&measure==='roi'?snapshot.series.filter(p=>p.time>=from&&p.time<=to&&(p.roi!==null||p.equity!==null)).map(p=>[p.time,p.roi]):series
+ const firstValid=matches?series[0][0]:null
+ const firstValidLabel=firstValid!==null&&firstValid>from?(locale==='zh-Hans'?'首个有效数据：':locale==='zh-Hant'?'首個有效資料：':'First valid observation: ')+timestamp(firstValid):null
+ return {title,context,coverage,captured,method,status,address,metrics,from,to,plotSeries:allowed&&matches?plotSeries:[],firstValidLabel,
+  formatTick:v=>measure==='roi'?signed.format(v)+'%':unsigned.format(v),
   measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:allowed&&matches,series:allowed&&matches?series:[]}
 }
 
@@ -71,25 +75,35 @@ export function renderPortfolioCard(card,palette,documentRef=document){
   label(m.value,72+i*cell,303,76,ink(m.sign),cell-24,650)
  })
  label([card.axisLabel,card.method,card.status].filter(Boolean).join(' · '),72,388,25,muted)
- const left=72,right=1528,top=423,bottom=677
+ const left=240,right=1318,top=423,bottom=677
  const values=card.series.filter(([,v])=>Number.isFinite(v))
- if(values.length>=2&&values.at(-1)[0]>values[0][0]){
+ // The requested coverage is the x domain, not the first finite return.
+ // A missing return (e.g. before the first funding) is not a zero return.
+ const start=card.from,end=card.to
+ if(values.length&&Number.isFinite(start)&&Number.isFinite(end)&&end>start){
   let min=values[0][1],max=min
   for(const [,v] of values){min=Math.min(min,v);max=Math.max(max,v)}
-  const start=values[0][0],end=values.at(-1)[0]
+  if(card.measure==='roi'){min=Math.min(0,min);max=Math.max(0,max)}
   const y=v=>max===min?(top+bottom)/2:bottom-(v-min)/(max-min)*(bottom-top)
-  if(min<=0&&max>=0){c.strokeStyle=line;c.lineWidth=2;c.beginPath();c.moveTo(left,y(0));c.lineTo(right,y(0));c.stroke()}
-  c.strokeStyle=card.measure==='equity'?text:ink(Math.sign(values.at(-1)[1]));c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
+  const x=ts=>left+(ts-start)/(end-start)*(right-left)
+  const ticks=[...new Set([min,max,...(min<0&&max>0&&Math.min(-min,max)/(max-min)>0.14?[0]:[])])]
+  for(const tick of ticks){
+   c.strokeStyle=line;c.lineWidth=2;c.beginPath();c.moveTo(left,y(tick));c.lineTo(right,y(tick));c.stroke()
+   c.textAlign='right';label(card.formatTick(tick),left-12,y(tick)+8,24,muted,156);c.textAlign='left'
+  }
+  const stroke=card.measure==='equity'?text:ink(Math.sign(values.at(-1)[1]))
+  c.strokeStyle=stroke;c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
   let previous=false
-  for(const [ts,v] of card.series){
+  for(const [ts,v] of card.plotSeries){
    if(v===null){previous=false;continue}
-   const x=left+(ts-start)/(end-start)*(right-left)
-   if(previous)c.lineTo(x,y(v));else c.moveTo(x,y(v))
+   if(previous)c.lineTo(x(ts),y(v));else c.moveTo(x(ts),y(v))
    previous=true
   }
   c.stroke()
-  c.fillStyle=card.measure==='equity'?text:ink(Math.sign(values.at(-1)[1]));c.fillRect(right-4,y(values.at(-1)[1])-4,8,8)
-  c.textAlign='right';label(card.metrics[0].value,right,710,24,muted);c.textAlign='left'
+  const [last,value]=values.at(-1)
+  c.fillStyle=stroke;c.fillRect(x(last)-4,y(value)-4,8,8)
+  label(card.metrics[0].value,right+16,y(value)+8,24,muted,194)
+  if(card.firstValidLabel)label(card.firstValidLabel,72,710,24,muted)
  }
  label(card.coverage,72,739,27,muted)
  label(card.captured,72,828,25,muted,1030)
