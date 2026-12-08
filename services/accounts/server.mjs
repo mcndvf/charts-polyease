@@ -4,7 +4,7 @@ import {nativeIcons,dexIcons,spotIcons} from '../../public/asset-icon-registry.m
 import {LOCALES,LEGACY_LOCALES,isLocale} from '../../public/i18n/locales.mjs'
 import {validUsage} from './indicator-usage.mjs'
 import {validHlRateLimit} from './hl-rate-limit.mjs'
-import {validFollowOrder,verifyFollowAccount,reconcileFollowOrders} from './follow-orders.mjs'
+import {validFollowOrder,verifyFollowAccount,reconcileFollowOrders,officialFollowInfo} from './follow-orders.mjs'
 import {createFollowPush} from './follow-notifications.mjs'
 import {growthContext,browserEvents,accountEvents} from './growth.mjs'
 import {createRelatedMarkets,SLUG as MARKET_SLUG,RELATED_QUERIES} from './related-market.mjs'
@@ -101,7 +101,9 @@ function respond(res, status, body, headers) {
   res.end(JSON.stringify(body))
 }
 
+const rateResponses=new WeakMap()
 function failure(res, status, error, headers) {
+  if(status===429)rateResponses.get(res)?.()
   respond(res, status, { error }, headers)
 }
 
@@ -146,6 +148,10 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const google=createGoogleLogin({origin,now,...googleConfig})
   const realtimeAvailable=Boolean(v3Enabled&&localCacheDatabase&&localPine)
   const store = openStore(database,{allowProvisional:realtimeAvailable,allowPine:realtimeAvailable})
+  const rateEvent=(source,module,type)=>{try{store.hlRateLimits.recordServer(source,module,type,now())}catch(e){console.error('Server rate telemetry failed',e.name)}}
+  const observedHl=module=>async(url,options)=>{const r=await fetch(url,options);if(r.status===429){let type='other';try{type=JSON.parse(options.body).type}catch{}rateEvent('hl_upstream',module,type)}return r}
+  const followInfo=module=>body=>officialFollowInfo(body,observedHl(module))
+  const walletAlertFetch=observedHl('wallet-alert')
   const walletSnapshot=new URL('../../public/wallet-research/snapshot.json',import.meta.url)
   const liveWalletSnapshot=new URL('../../public/wallet-research/live/snapshot.json',import.meta.url)
   async function readWalletSnapshot(){try{return JSON.parse(await readFile(liveWalletSnapshot,'utf8'))}catch{return JSON.parse(await readFile(walletSnapshot,'utf8'))}}
@@ -157,7 +163,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
   const openingPerTick=Math.max(1,Number(process.env.CHARTS_WALLET_OPENINGS_PER_MINUTE)||15)
   const pushPromise=createFollowPush().catch(e=>{console.error('Wallet push configuration failed',e.name);return null})
   let openingBusy=false,openingClosed=false,openingCursor=0,openingCooldownUntil=0,pushBusy=false,followOrderBusy=false
-  const followOrderTimer=setInterval(async()=>{if(followOrderBusy||openingClosed)return;followOrderBusy=true;try{await reconcileFollowOrders(store.followOrders,now(),undefined,()=>!openingClosed)}catch(e){if(!openingClosed)console.error('Follow reconciliation failed',e.name)}finally{followOrderBusy=false}},60000);followOrderTimer.unref()
+  const followOrderTimer=setInterval(async()=>{if(followOrderBusy||openingClosed)return;followOrderBusy=true;try{await reconcileFollowOrders(store.followOrders,now(),followInfo('follow-reconcile'),()=>!openingClosed)}catch(e){if(!openingClosed)console.error('Follow reconciliation failed',e.name)}finally{followOrderBusy=false}},60000);followOrderTimer.unref()
   const pushTick=async()=>{if(pushBusy||openingClosed)return;pushBusy=true;try{const push=await pushPromise;if(!push||openingClosed)return;for(const job of store.followNotifications.jobs(now())){if(openingClosed)break;const code=await push.send(job);if(!openingClosed)store.followNotifications.finish(job,now(),code)}if(!openingClosed)store.followNotifications.prune(now())}finally{pushBusy=false}}
   const pushTimer=setInterval(()=>void pushTick().catch(e=>console.error('Wallet push tick failed',e.name)),30000);pushTimer.unref()
   const openingTick=async()=>{
@@ -176,8 +182,8 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
         if(openingClosed)break
         try{
           // Exit alerts need a Telegram bridge that accepts wallet-exit jobs; enable explicitly.
-          if(exitAlerts){const {openings,exits}=await readWalletActivity(address,now());if(!openingClosed){if(v3BridgeAvailable){tg.enqueueWalletOpenings(address,openings,now());tg.enqueueWalletExits(address,exits,now())};store.followNotifications.enqueue(address,[...openings,...exits],now())}}
-          else{const events=await readWalletOpenings(address,now());if(!openingClosed){if(v3BridgeAvailable)tg.enqueueWalletOpenings(address,events,now());store.followNotifications.enqueue(address,events,now())}}
+          if(exitAlerts){const {openings,exits}=await readWalletActivity(address,now(),walletAlertFetch);if(!openingClosed){if(v3BridgeAvailable){tg.enqueueWalletOpenings(address,openings,now());tg.enqueueWalletExits(address,exits,now())};store.followNotifications.enqueue(address,[...openings,...exits],now())}}
+          else{const events=await readWalletOpenings(address,now(),walletAlertFetch);if(!openingClosed){if(v3BridgeAvailable)tg.enqueueWalletOpenings(address,events,now());store.followNotifications.enqueue(address,events,now())}}
         }catch(e){if(!openingClosed)console.error('Wallet opening observation failed',e.message);if(e.message==='wallet_fills_http_429'){openingCooldownUntil=now()+120000;break}}
         if(!openingClosed)await new Promise(resolve=>setTimeout(resolve,1000))
       }
@@ -340,6 +346,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       res.writeHead(200, { 'Content-Type': (extension==='webp'?type:type + '; charset=utf-8') })
       return res.end(content)
     }
+    rateResponses.set(res,()=>rateEvent('account_http','account-api',route))
     if (!methods.split(' ').includes(req.method)) return failure(res, 405, 'method_not_allowed', { Allow: methods.replace(' ', ', ') })
     if ((req.method !== 'GET' || req.headers.origin !== undefined) && req.headers.origin !== origin) {
       return failure(res, 403, 'invalid_origin', { Connection: 'close' })
@@ -459,7 +466,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       if(!keys(body,['leader','wallet','coin','side','kind','protect'])||!validFollowOrder(body)||!account.address)return failure(res,400,'invalid_follow_order')
       try{
        if(!(await readWalletSnapshot()).wallets.some(w=>w.address===body.leader))return failure(res,400,'unknown_research_wallet')
-       if(!await verifyFollowAccount(account.address.toLowerCase(),body.wallet))return failure(res,403,'wallet_not_owned')
+       if(!await verifyFollowAccount(account.address.toLowerCase(),body.wallet,followInfo('follow-verify')))return failure(res,403,'wallet_not_owned')
        if(!store.session(hash(token),now()))return failure(res,401,'sign_in_required')
        return respond(res,200,store.followOrders.register(account.id,body,now()))
       }catch(e){return failure(res,409,e.message)}

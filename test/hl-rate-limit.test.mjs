@@ -78,3 +78,17 @@ test('non-destructive checkpoint resets every window and counts only increments 
  const r=collectHlRateLimits(db,{days:7,now:now+4000});assert.equal(r.production.browser_budget.events,2);assert.equal(r.production.visitors,1);assert.equal(r.details[0].count,2);assert.equal(r.details[0].firstEventAt,null);assert.equal(r.details[0].lastEventAt,now+3000)
  checkpointHlRateLimits(db,{now:now+5000});assert.equal(collectHlRateLimits(db,{days:7,now:now+5000}).production.browser_budget.events,0);assert.equal(db.prepare('SELECT sum(count) n FROM charts_hl_rate_limit_daily').get().n,10);db.close()
 })
+
+test('server upstream and account HTTP 429s are separate from browser visitors and honor exact checkpoint',async()=>{
+ const {collectHlRateLimits,checkpointHlRateLimits}=await import('../ops/phase1/charts-hl-rate-limits.mjs'),db=new DatabaseSync(':memory:'),store=attachHlRateLimits(db),now=Date.parse('2026-12-07T18:46:07Z')
+ store.recordServer('hl_upstream','wallet-alert','userFillsByTime',now);store.recordServer('account_http','account-api','hl-rate-limit',now+1)
+ const d=collectHlRateLimits(db,{days:1,now:now+2});assert.equal(d.server.hl_upstream,1);assert.equal(d.server.account_http,1);assert.equal(d.production.visitors,0);assert.equal(d.production.upstream.events,0)
+ checkpointHlRateLimits(db,{now:now+3});assert.equal(collectHlRateLimits(db,{days:7,now:now+4}).server.hl_upstream,0)
+ store.recordServer('hl_upstream','follow-reconcile','orderStatus',now+4);assert.equal(collectHlRateLimits(db,{days:30,now:now+4}).server.hl_upstream,1);assert.equal(db.prepare('SELECT sum(count) n FROM charts_server_rate_limit').get().n,3);db.close()
+})
+
+test('HL telemetry retry uses its own endpoint and retains explicitly rejected batches',async()=>{
+ const {createUsageSender}=await import('../public/usage-transport.mjs');let now=1000,ok=false,calls=[],timers=[]
+ const sender=createUsageSender({path:'/account/api/hl-rate-limit',key:'charts.hl-rate-limit.retry.v1',now:()=>now,schedule:(fn,ms)=>{timers.push({fn,ms});return fn},cancel:()=>{},fetcher:async(url,o)=>{calls.push([url,JSON.parse(o.body)]);return new Response('{}',{status:ok?200:429,headers:{'Retry-After':'3'}})}})
+ const payload=body([{type:'meta',source:'upstream',count:3}]);assert.ok(sender.enqueue(payload));await new Promise(r=>setImmediate(r));assert.equal(sender.pending,1);assert.equal(timers[0].ms,3000);now+=3000;ok=true;timers.shift().fn();await new Promise(r=>setImmediate(r));assert.equal(sender.pending,0);assert.deepEqual(calls,[['/account/api/hl-rate-limit',payload],['/account/api/hl-rate-limit',payload]])
+})

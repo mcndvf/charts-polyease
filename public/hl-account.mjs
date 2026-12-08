@@ -653,10 +653,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    const positionsReady=new Promise(resolve=>releasePositions=resolve)
    modeJob=inBatches(due,2,async a=>{if(gen===epoch){if(a===earlyAccount&&earlyMode)await earlyMode;else await refreshMode(a,signal,gen)}})
    if(!leaderReadOnly)kickEquity(gen,signal)
-   ordersJob=inBatches(due,2,async a=>{
+   ordersJob=inBatches(due,leaderReadOnly?2:1,async a=>{
     if(gen!==epoch)return
     try{await refreshOrders(a,signal,gen,positionsReady);if(gen===epoch)publish()}
-    catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
+    catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(!leaderReadOnly||e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
    }).then(()=>null,e=>e)
    if(leaderReadOnly)kickEquity(gen,signal)
    // A validated complete, fresh stream can satisfy the initial read. Keep

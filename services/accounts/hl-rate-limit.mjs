@@ -21,8 +21,16 @@ export function attachHlRateLimits(db){
  const pruneDetail=db.prepare('DELETE FROM charts_hl_rate_limit_detail WHERE last_report_at<?')
  const insert=db.prepare(`INSERT INTO charts_hl_rate_limit_daily VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET count=min(1000000,charts_hl_rate_limit_daily.count+excluded.count),last_at=excluded.last_at,account_id=coalesce(excluded.account_id,charts_hl_rate_limit_daily.account_id)`)
  const prune=db.prepare('DELETE FROM charts_hl_rate_limit_daily WHERE last_at<?')
- let nextPrune=0
- return {record(body,account,now){
+ db.exec(`CREATE TABLE IF NOT EXISTS charts_server_rate_limit(event_at INTEGER NOT NULL,source TEXT NOT NULL,module TEXT NOT NULL,type TEXT NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(event_at,source,module,type)) STRICT;`)
+ const serverInsert=db.prepare('INSERT INTO charts_server_rate_limit VALUES(?,?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1')
+ const serverPrune=db.prepare('DELETE FROM charts_server_rate_limit WHERE event_at<?')
+ let nextServerPrune=0,nextPrune=0
+ return {recordServer(source,module,type,now){
+  if(!['hl_upstream','account_http'].includes(source)||!['wallet-alert','follow-verify','follow-reconcile','account-api'].includes(module)||typeof type!=='string'||!/^[-A-Za-z0-9]{1,64}$/.test(type))return
+  if(source==='hl_upstream'&&!types.has(type))type='other'
+  if(now>=nextServerPrune){serverPrune.run(now-90*86400000);nextServerPrune=now+86400000}
+  serverInsert.run(now,source,module,type)
+ },record(body,account,now){
   if(now>=nextPrune){prune.run(now-90*86400000);pruneDetail.run(now-90*86400000);nextPrune=now+86400000}
   const day=new Date(now).toISOString().slice(0,10),locale=isLocale(body.locale)?body.locale:'unknown'
   db.exec('BEGIN')

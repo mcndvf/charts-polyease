@@ -1,10 +1,12 @@
 // Anonymous counter of Hyperliquid /info rate limits seen by this browser.
 // Sends allowlisted type, source, count and quota diagnostics with the same anonymous visitor
 // id and device class as indicator usage. No wallet, URL, IP or payload.
-import {context} from './usage-transport.mjs'
+import {context,createUsageSender} from './usage-transport.mjs'
 import {HL_RATE_TYPES,HL_RATE_SOURCES,HL_RATE_MODULES} from './hl-rate-types.mjs'
 const types=new Set(HL_RATE_TYPES),sources=new Set(HL_RATE_SOURCES),pending=new Map()
-let timer=null,cooldownUntil=0
+let timer=null,storage=null
+try{if(typeof window!=='undefined')storage=window.localStorage}catch{}
+const sender=createUsageSender({storage,path:'/account/api/hl-rate-limit',key:'charts.hl-rate-limit.retry.v1'})
 const FLUSH_MS=30000
 function blocked(){try{return /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content??'')}catch{return true}}
 export function hlRateEvent(type,source){
@@ -27,12 +29,10 @@ export function recordHlRateLimit(type,source,detail={}){
 function flush(){
  if(timer!==null)clearTimeout(timer);timer=null
  if(!pending.size)return
- if(Date.now()<cooldownUntil){timer=setTimeout(flush,Math.max(1000,cooldownUntil-Date.now()));return}
  const ctx=context();if(!ctx){pending.clear();return}
- const events=[...pending.values()]
- pending.clear()
- fetch('/account/api/hl-rate-limit',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',keepalive:true,body:JSON.stringify({visitor:ctx.visitor,device:ctx.device,locale:ctx.locale,test:ctx.test,events})})
-  .then(r=>{if(r.status===429)cooldownUntil=Date.now()+(Number(r.headers.get('Retry-After'))||60)*1000}).catch(()=>{})
+ const events=[...pending.values()].slice(0,16)
+ if(sender.enqueue({...ctx,events})){for(const e of events)pending.delete([e.type,e.source,e.module,e.version].join('|'))}
+ if(pending.size)timer=setTimeout(flush,FLUSH_MS)
 }
-if(typeof window!=='undefined')window.addEventListener('pagehide',()=>{if(timer!==null){clearTimeout(timer);timer=null}flush()})
+if(typeof window!=='undefined')window.addEventListener('pagehide',()=>{if(timer!==null){clearTimeout(timer);timer=null}flush();if(timer!==null){clearTimeout(timer);timer=null}sender.pagehide()})
 export const _test={pending,flush,types:HL_RATE_TYPES,sources:HL_RATE_SOURCES}

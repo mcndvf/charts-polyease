@@ -93,3 +93,8 @@ test('a foreground promotion may retry a local background denial but never an up
  assert.equal(capacityRequestDue({...old,priority:'capacity'},'capacity',true,now),false)
  assert.equal(capacityRequestDue(old,false,false,now+60000),true)
 })
+
+test('local capacity retry is shared across display scopes and markets but never blocks fresh trade verification',async()=>{
+ let clock=1000,calls=0;const reads=createCapacityReads(async(a,c,p)=>{calls++;if(calls===1)throw Object.assign(Error('HTTP 429'),{status:429,retryAfter:'60',rateLimitSource:'local'});return raw},{now:()=>clock})
+ await assert.rejects(reads.get({},user,coin,'capacity'),{status:429});await assert.rejects(reads.get({},user,'BTC','capacity'),{status:429});await assert.rejects(reads.get({},user,'BTC','capacity',{fresh:true}),{status:429});assert.equal(calls,1);await reads.get({},user,coin,true);assert.equal(calls,2);clock+=60001;await reads.get({},user,coin,'capacity');assert.equal(calls,3)
+})

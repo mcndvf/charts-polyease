@@ -10,8 +10,8 @@ export function context(){
 }
 // Preserve the existing event payload and counts. Only an explicit 429
 // proves non-acceptance; never replay a failed/ambiguous network write.
-export function createUsageSender({fetcher=fetch,storage=null,now=Date.now,schedule=setTimeout,cancel=clearTimeout}={}){
- const key='charts.indicator-usage.retry.v1',queue=[]
+export function createUsageSender({fetcher=fetch,storage=null,now=Date.now,schedule=setTimeout,cancel=clearTimeout,path='/account/api/indicator-usage',key='charts.indicator-usage.retry.v1'}={}){
+ const queue=[]
  let busy=false,timer=null,cooldown=0
  const deadline=()=>{let shared=0;try{shared=Number(storage?.getItem(key))||0}catch{}return Math.max(shared,cooldown)}
  function arm(){
@@ -19,7 +19,7 @@ export function createUsageSender({fetcher=fetch,storage=null,now=Date.now,sched
   timer=schedule(()=>{timer=null;void pump()},Math.max(0,deadline()-now()))
  }
  async function send(body){
-  const r=await fetcher('/account/api/indicator-usage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true})
+  const r=await fetcher(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true})
   if(r.status===429){
    const raw=r.headers.get('Retry-After'),n=raw===null?NaN:Number(raw),delay=Number.isFinite(n)?n*1000:raw?Date.parse(raw)-now():60000
    cooldown=now()+Math.max(1000,Number.isFinite(delay)?delay:60000)
