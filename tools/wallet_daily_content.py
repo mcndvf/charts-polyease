@@ -20,6 +20,7 @@ def build(snapshot, observation, profiles, now, seen=()):
     weekly = report(snapshot, observation, profiles, now)
     date = dt.datetime.fromtimestamp(now/1000, dt.timezone.utc).strftime('%Y%m%d')
     pool = []
+    open_sides = {}
     seen = set(seen)
     def add(campaign, key, address, text, evidence, score):
         digest = hashlib.sha256(key.encode()).hexdigest()
@@ -46,6 +47,9 @@ def build(snapshot, observation, profiles, now, seen=()):
                     continue
                 # An Open fill may be an increase, never claim a new position.
                 key = json.dumps([address,coin,t,direction,price,size],separators=(',',':'))
+                if direction.startswith('Open '):
+                    sides = open_sides.setdefault(coin,{}).setdefault(address,{})
+                    sides[direction] = max(t,sides.get(direction,0))
                 add('wallet_activity',key,address,
                     f"{short} traded {coin}: {direction} fill, ${price*size:,.0f} notional at {price:g}. {stamp(t)}. This is a recorded fill, not necessarily a new position. See the actual trades on CHATS.",
                     dict(fill=trade, sample_end_ms=end,possibly_capped=f.get('possibly_capped')),price*size)
@@ -56,12 +60,23 @@ def build(snapshot, observation, profiles, now, seen=()):
             add(campaign,key,address,
                 f"{short}: {money(w['pnl_usd'])} sampled PnL change. {stamp(w['start_ms'])} to {stamp(w['end_ms'])}. Not a full seven-day return or replicable profit. Explore the wallet's trades on CHATS.",
                 dict(sample=w,observed_from_ms=row['observed_from_ms']),abs(w['pnl_usd']))
-    # One best candidate per category, then at most three; no repeated wallet in a batch.
+    for coin, wallets in open_sides.items():
+        long = sorted(a for a,s in wallets.items() if set(s)=={'Open Long'})
+        short = sorted(a for a,s in wallets.items() if set(s)=={'Open Short'})
+        if max(len(long),len(short))<3:
+            continue
+        key=json.dumps([coin,sorted((a,sorted(s.items())) for a,s in wallets.items())],separators=(',',':'))
+        add('wallet_consensus',key,None,
+            f"{coin}: observed open-side fills from {len(long)} long-only and {len(short)} short-only research wallets in the last 24h; {len(wallets)-len(long)-len(short)} had both. Partial recent-fill sample, not net positioning or a signal. Explore CHATS.",
+            dict(coin=coin,long_wallets=long,short_wallets=short,ambiguous_count=len(wallets)-len(long)-len(short),
+                 from_ms=now-DAY,to_ms=now),max(len(long),len(short)))
+    # One best candidate per category; no repeated wallet in a batch.
     selected=[]
-    for campaign in ('wallet_activity','wallet_study','wallet_loss'):
+    for campaign in ('wallet_activity','wallet_study','wallet_loss','wallet_consensus'):
         choices=[r for r in pool if r['campaign']==campaign and r['address'] not in {s['address'] for s in selected}]
         if choices:
             selected.append(max(choices,key=lambda r:(r['score'],r['event_key'])))
+    # Keep all four categories as candidates; the editor selects up to three for publishing.
     for r in selected:
         r.pop('score')
     return dict(schema='charts.wallet-daily-content.v1',generated_ms=now,universe=weekly['universe'],

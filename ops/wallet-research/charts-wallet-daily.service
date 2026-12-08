@@ -1,6 +1,5 @@
 [Unit]
 Description=Prepare daily CHATS wallet research editorial drafts (no publishing)
-After=charts-wallet-profiles.service
 
 [Service]
 Type=oneshot
