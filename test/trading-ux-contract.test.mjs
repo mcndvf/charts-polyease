@@ -19,7 +19,9 @@ test('account hub retains order form and exposes all trading sections',()=>{
  assert.match(hub,/class:'hub-order-entry'/)
  assert.match(hub,/class:'hub-trade-market-list'/)
  assert.match(hub,/dialog\.show\(\)/)
- assert.doesNotMatch(hub,/dialog\.showModal\(\)/)
+ assert.match(hub,/if\(modal\)dialog\.showModal\(\);else dialog\.show\(\)/)
+ assert.match(hub,/const modal=next==='position'/)
+ assert.match(hub,/show\(opening\|\|tab==='order'\?'dock':'full'\)/)
 })
 
 import {portfolioEquity,aggregatePortfolioEquity} from '../public/hl-account.mjs'

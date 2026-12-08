@@ -2970,3 +2970,40 @@ body.mobile-workspace #watch-sidebar[data-mobile-view=leader] .leader-account-ro
  .portfolio-head .hub-account-select{grid-column:2;grid-row:1;width:auto;max-width:100%}
  .portfolio-head>button{grid-column:3;grid-row:1}
 }
+
+/* Account intent: dedicated workspace by default; chart dock only on request. */
+#view-chart:has(>.account-hub[open][data-mode=full])>:not(.account-hub):not(#mobile-dock){display:none!important}
+.account-hub[open][data-mode=full] .hub-resize,.account-hub[open][data-mode=full] .hub-collapse,.account-hub[open][data-mode=full] .hub-maximize{display:none}
+.account-hub[open][data-mode=full] .hub-tabs{padding:8px 16px;gap:8px}
+.account-hub[open][data-mode=full] .hub-tab-list button{min-height:36px}
+.account-hub[open][data-mode=full] .hub-body{padding:16px clamp(10px,2vw,32px)}
+.account-hub [hidden]{display:none!important}
+.hub-return-chart,.hub-split,.hub-all-positions{color:var(--ux-accent)}
+.hub-positions-title{margin:0;font-size:1.15rem}
+.account-hub[open][data-mode=position]{position:fixed!important;inset:0!important;margin:auto!important;width:min(640px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;height:fit-content!important;max-height:calc(100dvh - 32px)!important;border:1px solid var(--line)!important;border-radius:12px!important;box-shadow:0 16px 64px #0008}
+.account-hub[data-mode=position] .hub-resize,.account-hub[data-mode=position] .hub-tab-list,.account-hub[data-mode=position] .hub-collapse,.account-hub[data-mode=position] .hub-maximize,.account-hub[data-mode=position] .hub-order-entry{display:none!important}
+.account-hub[data-mode=position] .hub-body{flex:0 1 auto;min-height:0;overflow:auto}
+.account-hub[data-mode=position] .hub-managed-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.account-hub[data-mode=position] .hub-body>h3{margin:0}
+.account-hub[data-mode=position] .hub-toolbar{padding:6px 4px}
+.account-hub[data-mode=position] .hub-all-positions{white-space:normal}
+body:has(#account-hub[open][data-mode=position]) #tab-chart{color:var(--ux-accent)}
+body:has(#account-hub[open][data-mode=position]) #account-hub-open{background:transparent;color:var(--text)}
+@media(max-width:760px),(hover:none) and (pointer:coarse){
+ .account-hub[open][data-mode=full] .hub-tabs{padding:4px 6px;gap:4px}
+ .account-hub[open][data-mode=full] .hub-body{padding:10px}
+ .account-hub[open][data-mode=position]{inset:auto 0 0!important;margin:0!important;width:100vw!important;max-width:100vw!important;max-height:calc(100dvh - env(safe-area-inset-top) - 8px)!important;border-radius:14px 14px 0 0!important;padding-bottom:env(safe-area-inset-bottom)}
+ .account-hub[data-mode=position] .hub-managed-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .account-hub[data-mode=position] .hub-toolbar button,.account-hub[open][data-mode=full] .hub-tab-list button{min-height:44px}
+ .hub-return-chart,.hub-split{font-size:12px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .account-hub[open][data-mode=position]{inset:0!important;margin:auto!important;width:min(720px,calc(100vw - 24px))!important;max-height:calc(100dvh - 12px)!important;border-radius:10px!important}
+ .account-hub[data-mode=position] .hub-managed-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+.hub-position-account-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.account-hub[data-mode=full] .hub-position-actions .hub-actions{flex-wrap:wrap}
+.account-hub[data-mode=full] .hub-position-actions button{min-height:32px}
+@media(max-width:760px),(hover:none) and (pointer:coarse){.account-hub[data-mode=full] .hub-position-actions button{min-height:44px}}
+@media(max-width:380px){.account-hub[data-mode=full] .hub-toolbar{flex-wrap:wrap}.account-hub[data-mode=full] .hub-window-controls{gap:2px}}

@@ -291,6 +291,8 @@ export default {
  "收起":["Collapse","收起"],
  "展开":["Expand","展開"],
  "最大化":["Maximize","最大化"],
+ "查看全部持仓":["View all positions","查看全部持倉"],
+ "与图表同时显示":["Show alongside charts","與圖表同時顯示"],
  "恢复":["Restore","恢復"],
  "成交品种":["Traded markets","成交品種"],
  "连接行情":["Connect market data","連接行情"],

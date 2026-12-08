@@ -560,7 +560,7 @@ function paintPositionBadge(m){
    e.stopPropagation()
    const i=charts.indexOf(m),coin=state.panes[i]?.coin
    if(i<0||previewAddr||!sessionAddress||accountFeed.master!==sessionAddress.toLowerCase()||!isPerpTradeCoin(coin)||!accountFeed.positions(coin).length)return
-   selectPane(i);accountHub.openPosition(coin)
+   accountHub.openPosition(coin)
   }
   tag.append(manage)
   installPositionTagDrag(m,tag)
@@ -5552,12 +5552,14 @@ const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:30000,storag
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
 setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'));const hubDialog=$('account-hub');if(hubDialog)new MutationObserver(()=>{$('account-hub-open')?.setAttribute('aria-pressed',String(hubDialog.open));$('mobile-hub')?.setAttribute('aria-pressed',String(hubDialog.open))}).observe(hubDialog,{attributes:true,attributeFilter:['open']})
-$('account-hub-open')?.addEventListener('click',()=>accountHub.isOpen()?accountHub.close():hubEntry())
+$('account-hub-open')?.addEventListener('click',()=>hubEntry())
 $('wallet-watch-assets').onclick=$('wallet-watch-equity-entry').onclick=()=>accountHub.open('assets')
 $('wallet-watch-day').onclick=()=>accountHub.open('assets',{period:'24h'})
 new ResizeObserver(()=>{$('watch-sidebar').style.setProperty('--wallet-watch-sticky',($('wallet-watch-summary').hidden?0:$('wallet-watch-summary').offsetHeight)+'px')}).observe($('wallet-watch-summary'))
 $('wallet-watch-privacy').onclick=()=>{walletAmountsHidden=!walletAmountsHidden;try{localStorage.setItem('charts.wallet.summary.hidden',walletAmountsHidden?'1':'0')}catch{};renderPositionWatch();charts.forEach((_,i)=>updateMobilePreview(i))}
 $('position-watch-manage').onclick=hubEntry
+$('tab-chart').addEventListener('click',()=>{if(accountHub.isOpen())accountHub.close()})
+for(const id of ['tab-research','tab-replay'])$(id).addEventListener('click',()=>accountHub.close())
 $('position-watch-toggle').onclick=()=>{const b=$('position-watch-toggle'),open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));$('position-watch-body').hidden=!open}
 setActionIcon($('watch-search-toggle'),'search');setActionIcon($('add'),'add');setActionIcon($('watch-list-menu').querySelector('summary'),'more');$('watch-search-toggle').onclick=()=>{const input=$('watch-filter'),open=input.hidden;input.hidden=!open;$('watch-search-toggle').setAttribute('aria-expanded',String(open));if(open)input.focus();else{input.value='';filterWatchRows()}}
 $('watch-filter').addEventListener('input',filterWatchRows)
