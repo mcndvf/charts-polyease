@@ -1102,11 +1102,11 @@ async function api(body, bypass=false,priority=false,chartHistory=false) {
   const candleRead=body.type==='candleSnapshot'&&priority!==true
   const capacityRead=body.type==='activeAssetData'&&priority!==true
   const metadataRead=body.type==='meta'&&!bypass&&priority!==true
-  const fullWindowRead=candleRead||metadataRead
+  const fullWindowRead=candleRead||metadataRead||capacityRead
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: fullWindowRead?AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]):AbortSignal.timeout(15_000),
-  },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:fullWindowRead?true:capacityRead?8000:false,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
+  },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:fullWindowRead,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');e.rateLimitSource=response.headers.get('X-Charts-Rate-Limit');throw e}
   let raw=await response.json()
   if(weekly&&Array.isArray(raw)){rememberWeekDays(raw);raw=hyperliquidWeeksFromDays(raw)}

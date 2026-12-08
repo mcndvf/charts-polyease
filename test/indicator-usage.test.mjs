@@ -233,3 +233,16 @@ test('Pine worker dataset reasons remain distinct and generic keyword error is n
  }
  assert.equal(failureDiagnostic("keyword arguments ('condition=...') are only supported in 'request.financial(...)' calls",{stage:'run'}).reason,'resin_keyword_arguments')
 })
+
+test('all telemetry endpoints share paced cross-tab admission and a single 429 deadline; pagehide cannot drain the queue',async()=>{
+ const {createTelemetryGate,createUsageSender}=await import('../public/usage-transport.mjs');let clock=1000,stored=new Map(),serial=Promise.resolve(),tasks=[],calls=[],status=429
+ const storage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)},locks={request:(k,fn)=>{const job=serial.then(fn);serial=job.catch(()=>{});return job}}
+ const settle=()=>new Promise(r=>setImmediate(r)),opts={storage,locks,now:()=>clock,gapMs:2000},a=createTelemetryGate(opts),b=createTelemetryGate(opts)
+ const sender=(path,gate)=>createUsageSender({storage,gate,path,key:path,now:()=>clock,schedule:(fn,ms)=>{const t={fn,at:clock+ms};tasks.push(t);return t},cancel:t=>{tasks=tasks.filter(x=>x!==t)},fetcher:async(url,o)=>{calls.push({url,at:clock,binding:o.headers['X-Charts-Session']});return new Response('{}',{status,headers:{'Retry-After':'10'}})}})
+ const x=sender('/account/api/indicator-usage',a),y=sender('/account/api/growth-event',b)
+ x.enqueue({events:[1]});y.enqueue({events:[2]},{headers:{'X-Charts-Session':'bound'}});y.enqueue({events:[3]});await settle();assert.equal(calls.length,1);assert.equal(b.deadline(),11000)
+ y.pagehide();await settle();assert.equal(calls.length,1);assert.equal(y.pending,2)
+ status=200;clock=11000;const ready=tasks.filter(t=>t.at<=clock);tasks=tasks.filter(t=>t.at>clock);ready.forEach(t=>t.fn());y.pagehide();await settle();assert.equal(calls.length,2)
+ clock=13000;const due=tasks.filter(t=>t.at<=clock);tasks=tasks.filter(t=>t.at>clock);due.forEach(t=>t.fn());y.pagehide();await settle();assert.equal(calls.length,3);assert.ok(calls[1].at-calls[0].at>=10000);assert.ok(calls[2].at-calls[1].at>=2000)
+ assert.ok(calls.some(c=>c.url==='/account/api/growth-event'&&c.binding==='bound'))
+})

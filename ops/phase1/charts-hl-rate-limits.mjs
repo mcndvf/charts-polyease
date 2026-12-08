@@ -19,12 +19,13 @@ const counts=(rows,key)=>Object.fromEntries(rows.map(r=>[key(r),r.count]))
 // A checkpoint is a non-destructive count baseline. Original telemetry remains
 // available to the existing retention policy. The transaction also advances
 // the ingest baseline, so late reports wholly predating it stay excluded.
-export function checkpointHlRateLimits(db,{now=Date.now()}={}){
+export function checkpointHlRateLimits(db,{now=Date.now(),researchRows=null}={}){
  db.exec('BEGIN IMMEDIATE')
  try{
   db.exec('CREATE TABLE IF NOT EXISTS charts_hl_rate_limit_checkpoint(id INTEGER PRIMARY KEY CHECK(id=1),reset_at INTEGER NOT NULL,daily_counts TEXT NOT NULL,detail_counts TEXT NOT NULL) STRICT')
   const daily=dailyRows(db,''),detail=detailRows(db,'')
   db.prepare('INSERT INTO charts_hl_rate_limit_checkpoint VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET reset_at=excluded.reset_at,daily_counts=excluded.daily_counts,detail_counts=excluded.detail_counts').run(now,JSON.stringify(counts(daily,dailyKey)),JSON.stringify(counts(detail,detailKey)))
+  if(researchRows!==null){db.exec('CREATE TABLE IF NOT EXISTS charts_hl_research_checkpoint(id INTEGER PRIMARY KEY CHECK(id=1),reset_at INTEGER NOT NULL,counts TEXT NOT NULL) STRICT');db.prepare('INSERT INTO charts_hl_research_checkpoint VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET reset_at=excluded.reset_at,counts=excluded.counts').run(now,JSON.stringify(counts(researchRows,researchKey)))}
   db.prepare('INSERT INTO charts_hl_rate_limit_baseline VALUES(1,?) ON CONFLICT(id) DO UPDATE SET reset_at=excluded.reset_at').run(now)
   db.exec('COMMIT');return {resetAt:now,resetUTC:new Date(now).toISOString(),dailyRows:daily.length,detailRows:detail.length}
  }catch(e){db.exec('ROLLBACK');throw e}
@@ -44,7 +45,20 @@ function summarizeDetails(rows,resetAt){
  }
  return [...groups.values()].map(({unknownFirst,...g})=>({...g,firstEventAt:unknownFirst?null:g.firstEventAt})).sort((a,b)=>b.count-a.count)
 }
-export function collectHlRateLimits(db,{days=7,now=Date.now()}={}){
+const researchKey=r=>JSON.stringify([r.day,r.kind])
+function readResearchRows(){let db;try{db=new DatabaseSync('/var/lib/charts-wallet-research/.raw/research.sqlite3',{readOnly:true});return db.prepare('SELECT day,kind,limited AS count FROM metrics WHERE limited>0').all()}catch{return null}finally{db?.close()}}
+function researchSummary(db,rows,from,resetAt){
+ if(rows===null)return {telemetry:'UNAVAILABLE',events:null,details:[]}
+ const checkpoint=has(db,'charts_hl_research_checkpoint')?db.prepare('SELECT counts FROM charts_hl_research_checkpoint WHERE id=1 AND reset_at=?').get(resetAt):null
+ const baseline=checkpoint?JSON.parse(checkpoint.counts):{},start=resetAt?day(resetAt):from
+ const current=rows.filter(r=>r.day>=from&&r.day>=start)
+ // Before the first snapshot, a nonzero reset-day total cannot be attributed to the post-reset interval.
+ const partial=!checkpoint&&!!resetAt&&current.some(r=>r.day===start&&r.count>0)
+ const relevant=current.filter(r=>!partial||r.day!==start)
+ const details=delta(relevant,researchKey,baseline).map(({day,kind,count})=>({day,type:kind,count}))
+ return {telemetry:partial?'PARTIAL':'AVAILABLE',events:partial?null:details.reduce((n,r)=>n+r.count,0),details}
+}
+export function collectHlRateLimits(db,{days=7,now=Date.now(),researchRows=null}={}){
  if(![1,7,30].includes(days))throw Error('INVALID_WINDOW')
  if(!has(db,'charts_hl_rate_limit_daily'))return {schema:'polyease.charts-hl-rate-limits.v1',telemetry:'NOT_INSTALLED',days}
  const from=day(Date.parse(day(now))-(days-1)*DAY)
@@ -59,7 +73,7 @@ export function collectHlRateLimits(db,{days=7,now=Date.now()}={}){
  const serverAvailable=has(db,'charts_server_rate_limit'),serverFrom=Math.max(Date.parse(from),resetAt??0)
  const serverDetails=serverAvailable?db.prepare('SELECT source,module,type,sum(count) count,min(event_at) firstEventAt,max(event_at) lastEventAt FROM charts_server_rate_limit WHERE event_at>=? GROUP BY source,module,type ORDER BY count DESC').all(serverFrom):[]
  const server={telemetry:serverAvailable?'AVAILABLE':'NOT_INSTALLED',hl_upstream:serverDetails.filter(r=>r.source==='hl_upstream').reduce((a,r)=>a+r.count,0),account_http:serverDetails.filter(r=>r.source==='account_http').reduce((a,r)=>a+r.count,0),details:serverDetails}
- return {schema:'polyease.charts-hl-rate-limits.v1',telemetry:'AVAILABLE',resetAt,details,server,days,from,firstObservedAt:first?new Date(first).toISOString():null,production:tally(production),tests:tally(tests),types,daily}
+ return {schema:'polyease.charts-hl-rate-limits.v1',telemetry:'AVAILABLE',resetAt,details,server,research:researchSummary(db,researchRows,from,resetAt),days,from,firstObservedAt:first?new Date(first).toISOString():null,production:tally(production),tests:tally(tests),types,daily}
 }
-async function main(){if(process.argv[2]==='--checkpoint'){const db=new DatabaseSync('/var/lib/private/charts-accounts/accounts.sqlite');try{console.log(JSON.stringify(checkpointHlRateLimits(db)))}finally{db.close()}return}const days=Number(process.argv[2]);if(![1,7,30].includes(days))throw Error('INVALID_WINDOW');const db=new DatabaseSync('/var/lib/private/charts-accounts/accounts.sqlite',{readOnly:true});try{console.log(JSON.stringify(collectHlRateLimits(db,{days})))}finally{db.close()}}
+async function main(){if(process.argv[2]==='--checkpoint'){const db=new DatabaseSync('/var/lib/private/charts-accounts/accounts.sqlite');try{console.log(JSON.stringify(checkpointHlRateLimits(db,{researchRows:readResearchRows()})))}finally{db.close()}return}const days=Number(process.argv[2]);if(![1,7,30].includes(days))throw Error('INVALID_WINDOW');const db=new DatabaseSync('/var/lib/private/charts-accounts/accounts.sqlite',{readOnly:true});try{console.log(JSON.stringify(collectHlRateLimits(db,{days,researchRows:readResearchRows()})))}finally{db.close()}}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('CHARTS_HL_RATE_LIMITS_UNAVAILABLE',e.name,e.code??'');process.exitCode=1})

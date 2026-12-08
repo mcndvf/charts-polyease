@@ -266,6 +266,7 @@
       const utc=t=>t?new Date(t).toISOString().slice(0,19).replace("T"," "):"—";
       if(details){for(const r of d.details??[])row(details,[r.type,r.source,r.module,r.version,r.count,[r.weight,r.used,r.remaining].map(v=>v??"—").join(" / "),utc(r.lastEventAt),utc(r.lastReportAt)]);if(!d.details?.length)row(details,["暂无详细记录","","","","","","",""])}
       if(details&&d.server?.telemetry==='AVAILABLE'){row(details,["服务器（独立统计）","HL上游429 / 账户API 429","","",d.server.hl_upstream+" / "+d.server.account_http,"","",""]);for(const r of d.server.details)row(details,[r.type,r.source,r.module,"server",r.count,"—",utc(r.lastEventAt),"—"])}
+      if(details){const r=d.research;row(details,["钱包研究任务（独立统计）","HL上游429","research","server",r?.telemetry==='AVAILABLE'?r.events:"暂不可完整核验","—","—","—"]);for(const x of r?.details??[])row(details,[x.type,"research_upstream","research","server",x.count,"—",x.day,"—"])}
       if(!d.types.length)row(types,["所选时间内无记录","","","","",""]);
       status.textContent=(d.resetAt?"重置基线 UTC "+utc(d.resetAt)+" · ":"")+(d.firstObservedAt?"观测起始 UTC "+d.firstObservedAt.slice(0,19).replace("T"," "):"采集已启用，暂无限流记录");
     }catch(e){if(request!==hlRateRequest)return;fields.forEach(el=>el.textContent="暂不可核验");status.textContent="限流数据暂不可用"}

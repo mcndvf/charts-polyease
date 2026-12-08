@@ -1,12 +1,12 @@
 // Anonymous counter of Hyperliquid /info rate limits seen by this browser.
 // Sends allowlisted type, source, count and quota diagnostics with the same anonymous visitor
 // id and device class as indicator usage. No wallet, URL, IP or payload.
-import {context,createUsageSender} from './usage-transport.mjs'
+import {context,createUsageSender,browserTelemetryGate} from './usage-transport.mjs'
 import {HL_RATE_TYPES,HL_RATE_SOURCES,HL_RATE_MODULES} from './hl-rate-types.mjs'
 const types=new Set(HL_RATE_TYPES),sources=new Set(HL_RATE_SOURCES),pending=new Map()
 let timer=null,storage=null
 try{if(typeof window!=='undefined')storage=window.localStorage}catch{}
-const sender=createUsageSender({storage,path:'/account/api/hl-rate-limit',key:'charts.hl-rate-limit.retry.v1'})
+const sender=createUsageSender({storage,gate:browserTelemetryGate(),path:'/account/api/hl-rate-limit',key:'charts.hl-rate-limit.retry.v1'})
 const FLUSH_MS=30000
 function blocked(){try{return /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content??'')}catch{return true}}
 export function hlRateEvent(type,source){

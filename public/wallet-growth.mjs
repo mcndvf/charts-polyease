@@ -1,3 +1,4 @@
+import {createUsageSender,browserTelemetryGate} from './usage-transport.mjs'
 import {baseLocale,translateEnglish} from './i18n/runtime.mjs'
 import {locale,t} from './i18n/runtime.mjs'
 import {referralState,offerReferral,REFERRAL_URL,onboardingText,onboardingLink} from './hl-referral.mjs'
@@ -12,7 +13,9 @@ let visitor=null
 try{visitor=localStorage.getItem('charts.growth.visitor');if(!/^[a-f0-9]{32}$/.test(visitor??'')){visitor=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');localStorage.setItem('charts.growth.visitor',visitor)}}catch{visitor=null}
 export const growthContext=()=>visitor?{visitor,device:matchMedia('(pointer: coarse)').matches||innerWidth<=760?'mobile':'desktop'}:null
 const sent=new Set(),pendingGrowth=new Map()
-let growthTimer=null
+let growthTimer=null,growthStorage=null
+try{if(typeof window!=='undefined')growthStorage=window.localStorage}catch{}
+const growthSender=createUsageSender({storage:growthStorage,gate:browserTelemetryGate(),path:'/account/api/growth-event',key:'charts.growth-event.retry.v1'})
 // Keep account-bound and guest events in separate batches. Flush at page exit;
 // a failed request does not permanently suppress a later observation.
 function flushGrowth(){
@@ -22,11 +25,12 @@ function flushGrowth(){
   for(let i=0;i<batch.rows.length;i+=32){
    const rows=batch.rows.slice(i,i+32)
    const body={...batch.ctx,events:rows.map(x=>x.event)}
-   void fetch('/account/api/growth-event',{method:'POST',headers:{'Content-Type':'application/json',...(batch.binding?{'X-Charts-Session':batch.binding}:{})},body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(5000)}).then(r=>{if(!r.ok)for(const x of rows)sent.delete(x.key)}).catch(()=>{for(const x of rows)sent.delete(x.key)})
+   const onFailure=()=>{for(const x of rows)sent.delete(x.key)}
+   if(!growthSender.enqueue(body,{headers:batch.binding?{'X-Charts-Session':batch.binding}:undefined,onFailure}))onFailure()
   }
  }
 }
-if(typeof window!=='undefined')window.addEventListener('pagehide',flushGrowth)
+if(typeof window!=='undefined')window.addEventListener('pagehide',()=>{flushGrowth();growthSender.pagehide()})
 export function recordGrowth(event,session){
  const ctx=growthContext();if(!ctx)return
  const binding=session?.binding??null,day=new Date().toISOString().slice(0,10),group=JSON.stringify([binding,ctx.visitor,ctx.device,day]),key=group+':'+event

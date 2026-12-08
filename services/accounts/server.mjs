@@ -390,6 +390,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       return respond(res,200,{ok:true})
     }
     if(route==='growth-event'){
+      if(req.headers['x-charts-session']!==undefined&&(!account||req.headers['x-charts-session']!==bindingFor(token)))return failure(res,403,'session_changed');
       const b=await readJSON(req,4096),ctx=growthContext({visitor:b?.visitor,device:b?.device});
       const events=keys(b,['visitor','device','event'])?[b.event]:keys(b,['visitor','device','events'])?b.events:null;
       if(!ctx||!Array.isArray(events)||!events.length||events.length>32||events.some(event=>!browserEvents.has(event)))return failure(res,400,'invalid_growth_event');
