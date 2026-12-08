@@ -336,3 +336,31 @@ test('first portfolio ledger for both accounts is not starved by ten HIP-3 venue
   assert.deepEqual(new Set(calls.filter(q=>q.type==='userNonFundingLedgerUpdates').map(q=>q.user)),new Set([master,sub]))
  }finally{f.close()}
 })
+
+test('visible portfolio ledger retries at its own deadline without waiting for another account poll',async()=>{
+ let visible=false,ledgerCalls=0,positionCalls=0
+ const end=Date.now(),start=end-86400000
+ const f=createAccountFeed({pollMs:100000,enableEquity:()=>true,enablePortfolioLedger:()=>visible,eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState'){positionCalls++;return Response.json(state())}
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[start,100],[end,110]],pnlHistory:[[start,0],[end,10]]}]])
+  if(q.type==='userNonFundingLedgerUpdates'){
+   if(++ledgerCalls===1)return new Response('{}',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':'0.1'}})
+   return Response.json([])
+  }
+  throw Error(q.type)
+ }})
+ try{
+  f.setWallet(master);await until(()=>f.status().ready===1&&f.accounts()[0]?.portfolioHistory);await wait(30)
+  const before=positionCalls
+  visible=true;f.requestPortfolio()
+  await until(()=>ledgerCalls===1)
+  await until(()=>portfolioView(f.accounts(),{period:'24h'}).roi===10)
+  assert.equal(ledgerCalls,2);assert.equal(positionCalls,before)
+ }finally{f.close()}
+})
