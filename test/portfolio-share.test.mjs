@@ -37,9 +37,9 @@ test('selected headline, unit, caption and curve endpoint are identical; money r
   const card=portfolioShareCard(snapshot,{measure,amount,equity,address:addressOn})
   const recorder=canvasRecorder();renderPortfolioCard(card,palette,recorder.documentRef)
   const allowed=measure==='roi'||(measure==='pnl'?amount:equity)
-  assert.equal(card.shareable,allowed)
+  assert.equal(card.shareable,true);assert.equal(card.showValues,allowed)
   assert.equal(card.metrics.length,1)
-  assert.deepEqual(card.series,allowed?snapshot.series.map(p=>[p.time,p[measure]]):[])
+  assert.deepEqual(card.series,snapshot.series.map(p=>[p.time,p[measure]]))
   for(const output of [card.text,recorder.labels.join('\n')]){
    assert.equal(output.includes('-713.48 USD'),measure==='pnl'&&amount)
    assert.equal(output.includes('9,127.19 USD'),measure==='equity'&&equity)
@@ -52,6 +52,26 @@ test('selected headline, unit, caption and curve endpoint are identical; money r
  for(const measure of ['pnl','equity']){
   const card=portfolioShareCard(freezePortfolioShare({...fixture(),measure}),{amount:true,equity:true})
   assert.equal(card.measure,measure);assert.equal(card.series.at(-1)[1],snapshot[measure])
+ }
+})
+
+test('hidden amounts retain identical curves and remove every monetary tick and endpoint label',()=>{
+ const snapshot=freezePortfolioShare(fixture())
+ for(const measure of ['pnl','equity']){
+  const hidden=portfolioShareCard(snapshot,{measure})
+  const shown=portfolioShareCard(snapshot,{measure,amount:true,equity:true})
+  const a=canvasRecorder(),b=canvasRecorder()
+  renderPortfolioCard(hidden,palette,a.documentRef);renderPortfolioCard(shown,palette,b.documentRef)
+  assert.equal(hidden.shareable,true);assert.equal(hidden.showValues,false)
+  assert.deepEqual(a.paths,b.paths)
+  assert.ok(a.paths.at(-1).some(p=>p[0]==='L'))
+  const privateLabels=[hidden.text,...a.labels].join('\n')
+  assert.match(privateLabels,/Amount hidden/)
+  assert.ok(!/713|9,127|9,840|9840|9127/.test(privateLabels),privateLabels)
+  for(const tick of shown.series.map(p=>shown.formatTick(p[1])))assert.ok(!a.labels.includes(tick))
+  assert.ok(!a.labels.includes(shown.metrics[0].value))
+  const broken=portfolioShareCard(freezePortfolioShare({...fixture(),[measure]:42}),{measure})
+  assert.equal(broken.shareable,false);assert.deepEqual(broken.series,[])
  }
 })
 
@@ -140,16 +160,16 @@ test('common dialog resets export choices, invalidates opted-out files and gates
  const select=i=>{for(let j=0;j<3;j++)radio(j).checked=j===i;radio(i).onchange()}
  const change=(i,v)=>{input(i).checked=v;input(i).onchange()}
  const assertBlocked=()=>{assert.equal(el('confirm').disabled,true);assert.equal(el('open').href,undefined);assert.equal(el('save').href,undefined)}
- assert.equal(radio(0).checked,true);assertBlocked()
+ assert.equal(radio(0).checked,true);assert.equal(el('confirm').disabled,false);assert.match(el('text').value,/Amount hidden/);assert.ok(el('save').href.startsWith('blob:'))
  original.pnl=125;change(0,true)
  assert.equal(el('confirm').disabled,false)
  const url=el('save').href;assert.ok(url.startsWith('blob:'))
  assert.match(new URL(el('open').href).searchParams.get('text'),/-713.48 USD/)
- select(1);assertBlocked();change(1,true)
+ select(1);assert.equal(el('confirm').disabled,false);assert.match(el('text').value,/Amount hidden/);change(1,true)
  assert.match(el('text').value,/9,127.19 USD/);assert.ok(!el('text').value.includes('713.48'))
  select(2);assertBlocked()
- select(0);change(0,false);assertBlocked();assert.ok(!el('text').value.includes('713.48'))
- change(2,true);assertBlocked();change(0,true)
+ select(0);change(0,false);assert.equal(el('confirm').disabled,false);assert.ok(!el('text').value.includes('713.48'));assert.ok(!new URL(el('open').href).searchParams.get('text').includes('713.48'))
+ change(2,true);assert.equal(el('confirm').disabled,false);change(0,true)
  assert.ok(el('save').href!==url)
  el('dialog').close()
  assert.equal(el('text').value,'');assert.ok(group.next.removed)

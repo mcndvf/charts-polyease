@@ -124,8 +124,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
    amount.wrap.style.display=measure==='pnl'?'':'none';equity.wrap.style.display=measure==='equity'?'':'none'
    const card=portfolioShareCard(snapshot,{measure,amount:amount.el.checked,equity:equity.el.checked,address:address.el.checked},uiText,locale)
    const syncing=measure==='roi'&&snapshot.roi===null&&snapshot.ledgerPending
-   const hidden=measure==='pnl'&&!amount.el.checked||measure==='equity'&&!equity.el.checked
-   const blocked=card.shareable?null:hidden?(locale.startsWith('zh')?'勾选对应的“显示金额”后即可分享此曲线。':'Enable the corresponding amount to share this curve.'):syncing?(locale.startsWith('zh')?'资金流水同步中，收益率就绪后将自动更新分享预览。':'Cash flows syncing. The share preview updates when ROI is ready.'):(measure==='roi'?'ROI':uiText(measure==='pnl'?'净盈亏':'权益'))+' · '+uiText('Unavailable')
+   const blocked=card.shareable?null:syncing?(locale.startsWith('zh')?'资金流水同步中，收益率就绪后将自动更新分享预览。':'Cash flows syncing. The share preview updates when ROI is ready.'):(measure==='roi'?'ROI':uiText(measure==='pnl'?'净盈亏':'权益'))+' · '+uiText('Unavailable')
    return {canvas:renderPortfolioCard(card,palette),text:card.text,blocked}
   })
   if(snapshot.roi===null)pendingPortfolio=next=>{

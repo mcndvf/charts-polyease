@@ -37,10 +37,10 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const title='CHATS · '+copy.title,context=scope+' · '+period
  const unavailable=measure==='roi'&&snapshot.ledgerPending?(locale.startsWith('zh')?'同步中':'Syncing'):t('Unavailable')
  const hidden=locale==='zh-Hans'?'金额已隐藏':locale==='zh-Hant'?'金額已隱藏':'Amount hidden'
- const series=allowed&&value!==null?snapshot.series.filter(p=>from!==null&&to!==null&&p.time>=from&&p.time<=to&&Number.isFinite(p[measure])).map(p=>[p.time,p[measure]]):[]
+ const series=value!==null?snapshot.series.filter(p=>from!==null&&to!==null&&p.time>=from&&p.time<=to&&Number.isFinite(p[measure])).map(p=>[p.time,p[measure]]):[]
  // A headline must describe the same observed endpoint as its curve.
  const matches=series.length>0&&series.at(-1)[0]===to&&series.at(-1)[1]===value
- const metric={label:labels[measure],value:!allowed?hidden:!matches?unavailable:measure==='roi'?signed.format(value)+'%':(measure==='equity'?unsigned:signed).format(value)+' USD',sign:allowed&&matches&&measure!=='equity'?Math.sign(value):0}
+ const metric={label:labels[measure],value:!matches?unavailable:!allowed?hidden:measure==='roi'?signed.format(value)+'%':(measure==='equity'?unsigned:signed).format(value)+' USD',sign:matches&&measure!=='equity'?Math.sign(value):0}
  const metrics=[metric]
  const coverage=timestamp(from)+' — '+timestamp(to)
  const captured=t('Snapshot ⟦0⟧ UTC').replace('⟦0⟧',timestamp(snapshot.capturedAt).replace(' UTC',''))
@@ -57,9 +57,9 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const periodCoverage=cropPrefix?(locale==='zh-Hans'?'统计区间：':locale==='zh-Hant'?'統計區間：':'Statistics: ')+coverage:coverage
  const firstValidLabel=!cropPrefix&&firstValid!==null&&firstValid>from?(locale==='zh-Hans'?'首个有效数据：':locale==='zh-Hant'?'首個有效資料：':'First valid observation: ')+timestamp(firstValid):null
  const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,periodCoverage,plotCoverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
- return {title,context,coverage,captured,method,status,address,metrics,from,to,plotFrom,plotCoverage,periodCoverage,plotSeries:allowed&&matches?plotSeries:[],firstValidLabel,
+ return {title,context,coverage,captured,method,status,address,metrics,from,to,plotFrom,plotCoverage,periodCoverage,plotSeries:matches?plotSeries:[],showValues:allowed,firstValidLabel,
   formatTick:v=>measure==='roi'?signed.format(v)+'%':unsigned.format(v),
-  measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:allowed&&matches,series:allowed&&matches?series:[]}
+  measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:matches,series:matches?series:[]}
 }
 
 export function renderPortfolioCard(card,palette,documentRef=document){
@@ -95,7 +95,7 @@ export function renderPortfolioCard(card,palette,documentRef=document){
   const ticks=[...new Set([min,max,...(min<0&&max>0&&Math.min(-min,max)/(max-min)>0.14?[0]:[])])]
   for(const tick of ticks){
    c.strokeStyle=line;c.lineWidth=2;c.beginPath();c.moveTo(left,y(tick));c.lineTo(right,y(tick));c.stroke()
-   c.textAlign='right';label(card.formatTick(tick),left-12,y(tick)+8,24,muted,156);c.textAlign='left'
+   if(card.showValues){c.textAlign='right';label(card.formatTick(tick),left-12,y(tick)+8,24,muted,156);c.textAlign='left'}
   }
   const stroke=card.measure==='equity'?text:ink(Math.sign(values.at(-1)[1]))
   c.strokeStyle=stroke;c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
@@ -108,7 +108,7 @@ export function renderPortfolioCard(card,palette,documentRef=document){
   c.stroke()
   const [last,value]=values.at(-1)
   c.fillStyle=stroke;c.fillRect(x(last)-4,y(value)-4,8,8)
-  label(card.metrics[0].value,right+16,y(value)+8,24,muted,194)
+  if(card.showValues)label(card.metrics[0].value,right+16,y(value)+8,24,muted,194)
   if(card.plotCoverage||card.firstValidLabel)label(card.plotCoverage||card.firstValidLabel,72,710,24,muted)
  }
  label(card.periodCoverage??card.coverage,72,739,27,muted)
