@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createAccountDiscovery,inBatches} from '../public/startup-reads.mjs'
 import {createAccountFeed,accountDisplaySnapshot} from '../public/hl-account.mjs'
 import {createWalletFillFeed} from '../public/wallet-fills.mjs'
+import {portfolioView} from '../public/portfolio-history.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),other='0x'+'c'.repeat(40)
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function until(fn){for(let i=0;i<400;i++){if(fn())return;await wait(5)}throw Error('timed out')}
@@ -267,4 +268,42 @@ test('new wallet starts immediately while cancelled old account poll is still aw
   assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,42);assert.equal(newReads,1)
   release();await wait(40);assert.equal(feed.master,other);assert.equal(accountDisplaySnapshot(feed.accounts(),feed.status()).balances.total,42);assert.equal(newReads,1)
  }finally{release();feed.close()}
+})
+
+test('portfolio ledger catches up after refresh and keeps a coherent verified ROI and share interval during the wait',async()=>{
+ let clock=1800000000000,visible=false,portfolioCalls=0,ledgerCalls=0,release
+ const gate=new Promise(r=>release=r)
+ const f=createAccountFeed({now:()=>clock,pollMs:100000,enableEquity:()=>true,enablePortfolioLedger:()=>visible,eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json(state('BTC','1',clock))
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio'){
+   portfolioCalls++
+   return Response.json([['day',{accountValueHistory:[[1800000000000-86400000,100],[clock,100+portfolioCalls*10]],pnlHistory:[[1800000000000-86400000,0],[clock,portfolioCalls*10]]}]])
+  }
+  if(q.type==='userNonFundingLedgerUpdates'){ledgerCalls++;if(ledgerCalls===2)await gate;return Response.json([])}
+  throw Error(q.type)
+ }})
+ const view=()=>portfolioView(f.accounts(),{period:'24h',now:clock,verifiedFallback:true})
+ try{
+  f.setWallet(master);await until(()=>f.accounts()[0]?.portfolio&&f.status().ready===1);await wait(20)
+  assert.equal(ledgerCalls,0);assert.equal(view().roi,null)
+  // Opening the assets panel must certify the already-read history.
+  visible=true;f.requestPortfolio();await until(()=>view().roi===10);await wait(20)
+  const old=view();assert.equal(ledgerCalls,1);assert.equal(old.netPnl,10)
+  clock+=120001;f.requestPortfolio()
+  await until(()=>portfolioCalls===2&&ledgerCalls===2)
+  const pending=view()
+  assert.equal(pending.status,'stale');assert.equal(pending.ledgerPending,true)
+  assert.equal(pending.to,old.to);assert.equal(pending.roi,old.roi);assert.equal(pending.netPnl,old.netPnl);assert.equal(pending.equity,old.equity)
+  // The live observations are still available to the sidebar.
+  assert.equal(portfolioView(f.accounts(),{period:'24h',now:clock}).netPnl,20)
+  release();await until(()=>view().roi===20)
+  assert.equal(view().to,clock);assert.equal(view().status,'ready');assert.equal(view().netPnl,20)
+  assert.equal(ledgerCalls,2)
+ }finally{release();f.close()}
 })

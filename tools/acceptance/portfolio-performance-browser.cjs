@@ -56,7 +56,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  assert.equal(await panel.locator('.portfolio-periods button[aria-pressed=true]').innerText(),'30天')
  assert.ok((await panel.locator('.portfolio-metrics dd').allTextContents()).join(' ').includes('120'));assert.ok((await panel.locator('.portfolio-coverage').innerText()).includes('近似值'))
  const count=calls.filter(q=>q.type==='portfolio'||q.type==='userNonFundingLedgerUpdates').length
- for(const label of ['24h','7天','30天','全部'])await panel.locator('.portfolio-periods').getByRole('button',{name:label,exact:true}).click()
+ for(const label of ['24h','7天','30天','全部']){await panel.locator('.portfolio-periods').getByRole('button',{name:label,exact:true}).click();assert.match(await panel.locator('.portfolio-roi dd').innerText(),/20(?:\.00)?%/)}
  assert.equal(calls.filter(q=>q.type==='portfolio'||q.type==='userNonFundingLedgerUpdates').length,count)
  const sizes=mobile?[[320,568],[360,640],[390,844],[393,852],[430,932],[844,390],[852,393]]:[[1280,720],[1440,900],[1920,1080],[768,1024],[820,1180],[1180,820],[500,1024],[3440,1440],[3840,2160]]
  for(const [width,height] of sizes){
@@ -82,7 +82,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  await panel.locator('.portfolio-head button').click()
  const share=p.locator('#chart-share-dialog');await share.waitFor({state:'visible'})
  const canvas=await p.locator('#chart-share-preview').evaluate(async e=>{await e.decode();return [e.naturalWidth,e.naturalHeight]})
- assert.deepEqual(canvas,[1600,900]);assert.ok(!(await p.locator('#chart-share-text').inputValue()).includes(master));assert.ok((await p.locator('#chart-share-text').inputValue()).includes('近似汇总'))
+ assert.deepEqual(canvas,[1600,900]);assert.ok(await p.locator('#chart-share-confirm').isEnabled());assert.match(await p.locator('#chart-share-text').inputValue(),/20(?:\.00)?%/);assert.ok(!(await p.locator('#chart-share-text').inputValue()).includes(master));assert.ok((await p.locator('#chart-share-text').inputValue()).includes('近似汇总'))
  await p.locator('[data-portfolio-share=amount]').check()
  assert.ok((await p.locator('#chart-share-text').inputValue()).includes('20'))
  await p.locator('[data-portfolio-share=amount]').uncheck()

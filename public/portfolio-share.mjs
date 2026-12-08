@@ -36,7 +36,7 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const roiMetric={label:'ROI',value:roi===null?unavailable:signed.format(roi)+'%',sign:Math.sign(roi??0)}
  const pnlMetric=amount?{label:t('净盈亏'),value:signed.format(pnl)+' USD',sign:Math.sign(pnl)}:null
  const equityMetric=showEquity?{label:t('权益'),value:unsigned.format(equity)+' USD',sign:0}:null
- const metrics=[roiMetric,pnlMetric,equityMetric].filter(Boolean)
+ const metrics=[roi===null&&amount?null:roiMetric,pnlMetric,equityMetric].filter(Boolean)
  const measure=amount?'pnl':'roi'
  const series=roi===null&&!amount?[]:snapshot.series.filter(p=>from!==null&&to!==null&&p.time>=from&&p.time<=to).map(p=>[p.time,p[measure]])
  const coverage=timestamp(from)+' — '+timestamp(to)

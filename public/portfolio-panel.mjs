@@ -235,10 +235,10 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
     // Market/position ticks update other hub tabs much more often than historical data.
     // Refresh the status clock once per minute and recompute only on relevant changes.
     const now = Date.now()
-    const inputs = [period, owner, scope, complete, Math.floor(now/60000), ...list.flatMap(a => [a.address, a.portfolioHistory, a.portfolioLedger, a.portfolioError])]
+    const inputs = [period, owner, scope, complete, Math.floor(now/60000), ...list.flatMap(a => [a.address, a.portfolioHistory, a.portfolioLedger, a.portfolioCertified, a.portfolioError])]
     if (!reset && inputs.length === previousInputs.length && inputs.every((v,i) => v === previousInputs[i])) return
     previousInputs = inputs
-    model = portfolioView(list, {period, complete, now})
+    model = portfolioView(list, {period, complete, now, verifiedFallback:true})
     values[1].previousElementSibling.textContent=periodLabels[period]+' · '+labels.pnl
     const amounts = [model.equity, model.netPnl, model.roi]
     values.forEach((node,i) => {

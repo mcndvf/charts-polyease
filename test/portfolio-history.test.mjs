@@ -149,3 +149,18 @@ test('asynchronous exchange samples across all four periods retain fresh aggrega
  a.portfolioLedger=ledger(master,[transfer])
  assert.equal(portfolioView([a,b],{period:'24h',now:start+day+100}).roi,null)
 })
+
+test('verified fallback is opt-in, scoped and never replaces a genuinely invalid complete ledger',()=>{
+ const old=account(master,rows([[0,100],[hour,110]],[[0,0],[hour,10]]))
+ const certified={history:old.portfolioHistory,ledger:ledger(master,[],{to:start+hour})}
+ const current={...account(master,rows([[0,100],[2*hour,120]],[[0,0],[2*hour,20]])),portfolioLedger:certified.ledger,portfolioCertified:certified}
+ const options={now:start+2*hour,verifiedFallback:true}
+ assert.equal(view([current],options).roi,10)
+ assert.equal(view([current],options).to,start+hour)
+ assert.equal(view([current]).roi,null)
+ assert.equal(view([current],{...options,complete:false}).roi,null)
+ const invalid={...current,portfolioLedger:ledger(master,[entry(hour,{type:'unknown'})])}
+ assert.equal(view([invalid],options).roi,null)
+ const wrong={...current,address:sub}
+ assert.equal(view([wrong],options).roi,null)
+})

@@ -53,7 +53,7 @@ test('missing return requires an explicit net amount choice, including when net 
  assert.match(privateCard.text,/ROI Unavailable/);assert.deepEqual(privateCard.series,[])
  const chosen=portfolioShareCard(snapshot,{amount:true})
  assert.equal(chosen.shareable,true);assert.match(chosen.text,/0 USD/)
- assert.ok(!chosen.text.includes('0%'))
+ assert.ok(!chosen.text.includes('0%'));assert.ok(!chosen.text.includes('Unavailable'));assert.equal(chosen.metrics.length,1)
  assert.equal(portfolioShareCard(freezePortfolioShare({...fixture(),pnl:null,roi:null}),{amount:true}).shareable,false)
  const gain=portfolioShareCard(freezePortfolioShare({...fixture(),roi:4.5,series:[{time:from,roi:0},{time:to,roi:4.5}]}))
  const recorder=canvasRecorder();renderPortfolioCard(gain,palette,recorder.documentRef)

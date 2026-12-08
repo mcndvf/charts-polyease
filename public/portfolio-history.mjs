@@ -190,10 +190,10 @@ function dietz(equity, flows) {
   return {roi, points}
 }
 
-export function portfolioView(accounts, {period = '30d', complete = true, now = Date.now()} = {}) {
+function calculatePortfolioView(accounts, {period = '30d', complete = true, now = Date.now()} = {}) {
   const result = {
     period, status: 'missing', approximate: false, alignmentSkewMs: 0, from: null, to: null, equity: null, netPnl: null,
-    roi: null, roiMethod: null, cashflow: null, inflow: null, outflow: null, openingEquity: null, assetChange: null, series: {equity: [], pnl: [], daily: [], roi: []}
+    roi: null, roiMethod: null, ledgerPending: false, cashflow: null, inflow: null, outflow: null, openingEquity: null, assetChange: null, series: {equity: [], pnl: [], daily: [], roi: []}
   }
   if (!complete || !accounts.length || accounts.some(a => a.provisional)) return result
   const addresses = accounts.map(a => wallet(a.address))
@@ -236,6 +236,7 @@ export function portfolioView(accounts, {period = '30d', complete = true, now = 
   // not the canonical timestamp of a different account's response.
   const startTimes=(equity.length?equityAligned:pnlAligned).matches.get(result.from)
   const endTimes=(equity.length?equityAligned:pnlAligned).matches.get(result.to)
+  result.ledgerPending=accounts.some((a,i)=>!a.portfolioLedger||a.portfolioLedger.address!==wallet(a.address)||a.portfolioLedger.from>startTimes[i]||a.portfolioLedger.to<endTimes[i])
   const flows=periodFlows(accounts,result.from,result.to,startTimes,endTimes)
   if (flows === null) return result
   result.cashflow = flows.reduce((sum, [, value]) => sum + value, 0)
@@ -250,4 +251,17 @@ export function portfolioView(accounts, {period = '30d', complete = true, now = 
     }
   }
   return result
+}
+
+// During a history refresh, the newest exchange sample can be ahead of its
+// verified cash-flow ledger. Retain a coherent earlier snapshot, never a
+// previous ROI combined with a newer equity/PnL interval. The sidebar still
+// reads the latest observations; only the portfolio/share view opts in.
+export function portfolioView(accounts, options = {}) {
+  const latest=calculatePortfolioView(accounts,options)
+  if(!options.verifiedFallback||!latest.ledgerPending||!accounts.every(a=>a.portfolioCertified))return latest
+  const verified=calculatePortfolioView(accounts.map(a=>({...a,portfolioHistory:a.portfolioCertified.history,portfolioLedger:a.portfolioCertified.ledger})),options)
+  const now=options.now??Date.now()
+  if(verified.roi===null||verified.to>latest.to||now-verified.to>maxSampleAge[latest.period])return latest
+  return {...verified,status:'stale',ledgerPending:true}
 }

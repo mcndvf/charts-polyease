@@ -111,7 +111,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
   show('CHATS-portfolio-'+snapshot.period+'.png',[amount,equity,address],()=>{
    const card=portfolioShareCard(snapshot,{amount:amount.el.checked,equity:equity.el.checked,address:address.el.checked},uiText,locale)
    const unavailable='ROI · '+uiText('Unavailable')
-   const blocked=card.shareable?null:snapshot.pnl===null?unavailable:unavailable+' · '+uiText('显示金额')+' ('+uiText('净盈亏')+')'
+   const blocked=card.shareable?null:snapshot.pnl===null?unavailable:unavailable+' · '+(locale.startsWith('zh')?'勾选“'+uiText('显示金额')+'”即可分享净盈亏，或同步完成后重新打开分享。':'Select “'+uiText('显示金额')+'” to share net P&L, or reopen after the return has synced.')
    return {canvas:renderPortfolioCard(card,palette),text:card.text,blocked}
   })
  }

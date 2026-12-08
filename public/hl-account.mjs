@@ -223,7 +223,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  function rememberMetadata(a){
   if(leaderReadOnly||!master||a.provisional)return
   const key=metadataKey(a)
-  metadata.delete(key);metadata.set(key,{mode:a.mode,modeAt:a.modeAt,portfolio:a.portfolio,portfolioHistory:a.portfolioHistory,portfolioLedger:a.portfolioLedger,portfolioError:a.portfolioError,portfolioRetryAt:a.portfolioRetryAt})
+  metadata.delete(key);metadata.set(key,{mode:a.mode,modeAt:a.modeAt,portfolio:a.portfolio,portfolioHistory:a.portfolioHistory,portfolioLedger:a.portfolioLedger,portfolioCertified:a.portfolioCertified,portfolioError:a.portfolioError,portfolioRetryAt:a.portfolioRetryAt})
   while(metadata.size>32)metadata.delete(metadata.keys().next().value)
  }
  function restoreMetadata(a){
@@ -232,7 +232,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(!saved)return a
   if(!a.modeAt&&saved.modeAt&&t>=saved.modeAt&&t-saved.modeAt<discoveryMs){a.mode=saved.mode;a.modeAt=saved.modeAt}
   if(!a.portfolio&&saved.portfolio&&t<saved.portfolioRetryAt&&saved.portfolioRetryAt-t<=120000){
-   a.portfolio={...saved.portfolio};a.portfolioHistory=saved.portfolioHistory;a.portfolioLedger=saved.portfolioLedger;a.portfolioError=saved.portfolioError;a.portfolioRetryAt=saved.portfolioRetryAt
+   a.portfolio={...saved.portfolio};a.portfolioHistory=saved.portfolioHistory;a.portfolioLedger=saved.portfolioLedger;a.portfolioCertified=saved.portfolioCertified;a.portfolioError=saved.portfolioError;a.portfolioRetryAt=saved.portfolioRetryAt
   }
   return a
  }
@@ -464,6 +464,34 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
     }
     members=()=>scope.accounts
    }
+   const attempted=new Set()
+   async function coverLedgers(){
+    for(const a of members().values()){
+     if(!current()||!enablePortfolioLedger())return
+     const history=a.portfolioHistory
+     if(a.provisional||!history||now()<(a.ledgerRetryAt??0))continue
+     const bounds=Object.values(history.periods).flatMap(p=>[p.equity,p.pnl]).filter(s=>s.length)
+     if(!bounds.length)continue
+     const from=Math.min(...bounds.map(s=>s[0][0])),to=Math.max(...bounds.map(s=>s.at(-1)[0]))
+     if(a.portfolioLedger?.from<=from&&a.portfolioLedger.to>=to)continue
+     if(attempted.has(a))continue
+     attempted.add(a)
+     try{
+      const raw=await query({type:'userNonFundingLedgerUpdates',user:a.address,startTime:from,endTime:to},20,signal)
+      if(!current())return
+      if(members().get(a.address)!==a)continue
+      // A full time-range page may be truncated. Never report its sum as verified.
+      a.portfolioLedger=normalizePortfolioLedger(raw,{address:a.address,from,to,complete:Array.isArray(raw)&&raw.length<500})
+      // Only an unsuccessful read needs a retry delay. A newer history may
+      // immediately require a new interval, even if the previous read succeeded.
+      a.ledgerRetryAt=a.portfolioLedger?0:now()+120000
+      if(a.portfolioLedger)a.portfolioCertified={history,ledger:a.portfolioLedger}
+      if(owner===master)rememberMetadata(a)
+      publish()
+     }catch(e){if(!current())return;a.ledgerRetryAt=now()+Math.max(15000,e.retryMs??30000)}
+    }
+   }
+   if(enablePortfolioLedger())await coverLedgers()
    while(current()&&enableEquity()){
     const a=[...members().values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0))
     if(!a)break
@@ -483,25 +511,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      a.portfolioError=true;a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000);publish()
     }finally{a.portfolioPending=false}
    }
-   for(const a of members().values()){
-    if(!current()||!enablePortfolioLedger())return
-    const history=a.portfolioHistory
-    if(a.provisional||!history||now()<(a.ledgerRetryAt??0))continue
-    const bounds=Object.values(history.periods).flatMap(p=>[p.equity,p.pnl]).filter(s=>s.length)
-    if(!bounds.length)continue
-    const from=Math.min(...bounds.map(s=>s[0][0])),to=Math.max(...bounds.map(s=>s.at(-1)[0]))
-    if(a.portfolioLedger?.from<=from&&a.portfolioLedger.to>=to)continue
-    try{
-     const raw=await query({type:'userNonFundingLedgerUpdates',user:a.address,startTime:from,endTime:to},20,signal)
-     if(!current())return
-     if(members().get(a.address)!==a)continue
-     // A full time-range page may be truncated. Never report its sum as verified.
-     a.portfolioLedger=normalizePortfolioLedger(raw,{address:a.address,from,to,complete:Array.isArray(raw)&&raw.length<500})
-     a.ledgerRetryAt=now()+120000
-     if(owner===master)rememberMetadata(a)
-     publish()
-    }catch(e){if(!current())return;a.ledgerRetryAt=now()+Math.max(15000,e.retryMs??30000)}
-   }
+   if(enablePortfolioLedger())await coverLedgers()
   })().finally(()=>{if(equityJob===job)equityJob=null})
  }
  async function run(){
