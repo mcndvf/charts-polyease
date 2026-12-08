@@ -35,3 +35,18 @@ test('follow funnel counts browser-days per stage and excludes tests',()=>{
  assert.equal(r.followFunnel.openBrowserDays,2);assert.equal(r.followFunnel.submitBrowserDays,1);assert.equal(r.followFunnel.openToSubmitPct,50)
  assert.equal(r.followFunnel.lateWatchChoice,1);assert.equal(r.followFunnel.watchBrowserDays,1)
 })
+
+test('content cohort preserves first touch, separates channels and excludes old registrations',async()=>{
+ const {contentAttribution}=await import('./charts-growth-extras.mjs')
+ const content='20261208_abcdef123456',campaign='wallet_study'
+ const x={source:'x',content,campaign,visitor:'a'}
+ const tg={source:'telegram',content,campaign,visitor:'b'}
+ const cohort=new Set(['a','b','c'])
+ const first=new Map([['a',x],['b',tg],['c',{source:'direct'}]])
+ const eligible=new Map([[1,{id:1,created_at:10}],[2,{id:2,created_at:1}],[3,{id:3,created_at:10}]])
+ const attrs=new Map([[1,x],[2,tg],[3,{source:'x',visitor:'c'}]])
+ const rows=contentAttribution({cohort,first,eligible,attrs,inWindow:t=>t>=5})
+ assert.equal(rows.length,2)
+ assert.deepEqual(rows.find(r=>r.source==='x'),{source:'x',content,campaign,firstVisitors:1,registrations:1,registrationPct:100})
+ assert.equal(rows.find(r=>r.source==='telegram').registrations,0)
+})

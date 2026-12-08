@@ -71,3 +71,21 @@ test('explicit question ID survives first-touch and registration; raw query text
  assert.equal(db.prepare('SELECT entry FROM growth_acquisition_accounts WHERE account_id=9').get().entry,'Q10')
  db.close()
 })
+
+test('explicit content tags are allowlisted, immutable and backward compatible',async()=>{
+ const {classifyContent}=await import('../public/seo/acquisition.mjs')
+ const campaign='wallet_study',content='20261209_abcdef123456',tag='?utm_source=x&utm_campaign='+campaign+'&utm_content='+content
+ assert.deepEqual(classifyContent(origin+tag,'x'),{campaign,content})
+ assert.deepEqual(classifyContent(origin+tag,'google'),{})
+ assert.deepEqual(classifyContent(origin+tag+'&utm_content='+content,'x'),{})
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY,created_at INTEGER)')
+ const t=Date.UTC(2026,11,9),a=attachAcquisition(db),visitor='c'.repeat(32),body={visitor,source:'x',landing:'/wallet-research/detail/',campaign,content}
+ assert.equal(validAcquisition({...body,content:'private text'}),false)
+ assert.equal(validAcquisition({...body,source:'google'}),false)
+ assert.equal(validAcquisition({...body,extra:'a'}),false)
+ assert.equal(a.record(body,null,t),true)
+ db.prepare('INSERT INTO accounts VALUES (?,?)').run(1,t+10)
+ assert.equal(a.record({...body,content:'20261209_000000000000'},1,t+20),true)
+ assert.deepEqual({...db.prepare('SELECT campaign,content FROM growth_acquisition_accounts').get()},{campaign,content})
+ db.close()
+})

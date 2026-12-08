@@ -72,7 +72,7 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
    return {key:r.key,visitors:ready?r.visitors.size:null,firstVisitors:ready?r.firstVisitors.size:null,connected:ready?r.connected.size:null,registrationVisitors:ready?r.registrationVisitors.size:null,registrations:r.registrations.size,walletAccounts:r.walletAccounts.size,registrationPct:ready?pct(r.registrationVisitors.size,r.firstVisitors.size):null,handoffAccounts:r.handoff.size,linkedAccounts:r.linked.size,confirmedTradingAccounts:verified?(o?.uniqueUsers??0):null,confirmedFills:verified?(o?.fills??0):null,notionalUsd:verified?(o?.sideNotionalUsd??0):null,builderFeeUsd:verified?(o?o.reportedBuilderFeeUsd??null:0):null};
   }).sort((a,b)=>(b.visitors??0)-(a.visitors??0)||b.registrations-a.registrations||a.key.localeCompare(b.key));
  }
- const {questionEntries,builderLeakage,followFunnel}=growthExtras({visitors,cohort,first,eligible,attrs,growth,inWindow,testBrowsers,excluded});
+ const {questionEntries,contentEntries,builderLeakage,followFunnel}=growthExtras({visitors,cohort,first,eligible,attrs,growth,inWindow,testBrowsers,excluded});
  const verifiedFollowRetention=has(db,'charts_follow_orders')&&has(db,'charts_follow_fills')?(()=>{
   const accounts=new Map();for(const r of db.prepare("SELECT o.owner,o.cloid,min(f.filled_at) AS first_fill FROM charts_follow_orders o JOIN charts_follow_fills f ON f.cloid=o.cloid WHERE o.kind IN ('open','close') GROUP BY o.owner,o.cloid").all()){
    const a=eligible.get(r.owner);if(!a||!inWindow(a.created_at)||r.first_fill<a.created_at||r.first_fill>=a.created_at+14*DAY||r.first_fill>=now)continue
@@ -97,7 +97,7 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
  const unknownBeforeFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at<firstAt).length;
  const unknownSinceFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at>=firstAt).length;
 
- return {dailyTraffic,telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,builderLeakage,followFunnel};
+ return {dailyTraffic,telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,contentEntries,builderLeakage,followFunnel};
 }
 export async function collectAcquisition(db,pg,classification,days,now=new Date(),fetchTrades=builderTradeWindow){
  if(!validWindow(days))throw Error('INVALID_WINDOW');

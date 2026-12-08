@@ -359,19 +359,23 @@
   async function loadAcquisition(){
     const request=++acquisitionRequest,chosen=days,status=document.getElementById("acquisition-status");if(!status)return;
     const fields=document.querySelectorAll("[data-acq]"),googleStatus=document.getElementById("acquisition-google-status");
-    const ids=["sources","landings","questions","pages","queries","ai-visibility","recommendations","daily","index"];
+    const ids=["sources","landings","questions","content","pages","queries","ai-visibility","recommendations","daily","index"];
     const root=k=>document.getElementById("acquisition-"+k);
     const show=v=>v==null?"暂无数据":String(v);
     const names={google:"Google",bing:"Bing",other_search:"其他搜索引擎",x:"X / Twitter",telegram:"Telegram",reddit:"Reddit",polyease:"PolyEase",referral:"其他引荐",direct:"直接访问 / 来源未传递",unknown:"未知 / 未归因",chatgpt:"ChatGPT",gemini:"Gemini",claude:"Claude",perplexity:"Perplexity",grok:"Grok",copilot:"Copilot",deepseek:"DeepSeek",other_ai:"其他 AI"};
     const row=(k,values)=>{const tr=document.createElement("tr");for(const v of values){const td=document.createElement("td");td.textContent=show(v);tr.append(td)}root(k).append(tr)};
     const money=v=>v==null?null:Number(v).toLocaleString("en-US",{maximumFractionDigits:2});
     const percent=v=>v==null?null:v+"%";
-    fields.forEach(el=>el.textContent="—");ids.forEach(k=>root(k).replaceChildren());status.textContent="正在读取";googleStatus.textContent="正在读取 Google 搜索快照";
+    fields.forEach(el=>el.textContent="—");ids.forEach(k=>root(k)?.replaceChildren());status.textContent="正在读取";googleStatus.textContent="正在读取 Google 搜索快照";
     try{
       const response=await fetch("/api/charts-acquisition?days="+chosen,{cache:"no-store"});if(!response.ok)throw Error("HTTP "+response.status);
       const d=await response.json();if(request!==acquisitionRequest)return;if(d.schema!=="polyease.charts-acquisition.v1")throw Error("Invalid data");
       fields.forEach(el=>{const v=field(d,el.dataset.acq);el.textContent=v==null?"暂无数据":label(v,el)});
       for(const k of ["sources","landings"])for(const x of d[k])row(k,[k==="sources"?names[x.key]??x.key:x.key,x.visitors,x.firstVisitors,x.connected,x.registrations,x.walletAccounts,percent(x.registrationPct),x.handoffAccounts,x.linkedAccounts,show(x.confirmedTradingAccounts)+" / "+show(x.confirmedFills),money(x.notionalUsd),money(x.builderFeeUsd)]);
+      if(root("content")){
+        for(const x of d.contentEntries??[])row("content",[names[x.source]??x.source,x.campaign,x.content,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
+        if(!root("content").children.length)row("content",[null,null,"暂无已标记内容",null,null,null]);
+      }
       for(const x of d.questionEntries??[])row("questions",[x.key==="unknown"?"未知 / 未标记":x.key,x.visitors,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
       for(const k of ["pages","queries"])for(const x of d.google[k]??[])row(k,[x.key,x.impressions,x.clicks,x.impressions?percent(Math.round(x.clicks/x.impressions*10000)/100):null,x.impressions?x.position:null]);
       const idx=d.google.indexInspection,idxStatus=document.getElementById('acquisition-index-status');

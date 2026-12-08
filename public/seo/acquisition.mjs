@@ -39,6 +39,12 @@ export function classifyEntry(href){
  const u=new URL(href),values=u.searchParams.getAll('entry'),v=values.length===1?values[0].toUpperCase():''
  return /^Q(?:0[1-9]|1[0-6])$/.test(v)?v:null
 }
+const campaigns=new Set(['wallet_activity','wallet_study','wallet_loss','wallet_consensus','wallet_weekly','wallet_share'])
+export function classifyContent(href,source){
+ if(!['x','telegram'].includes(source))return {}
+ const u=new URL(href),c=u.searchParams.getAll('utm_campaign'),v=u.searchParams.getAll('utm_content')
+ return c.length===1&&v.length===1&&campaigns.has(c[0])&&/^\d{8}_[a-f0-9]{12}$/.test(v[0])?{campaign:c[0],content:v[0]}:{}
+}
 const key='charts.acquisition.first.v1',visitorKey='charts.growth.visitor',maxAge=90*86400000
 function context(){
  try{
@@ -47,10 +53,10 @@ function context(){
   let first=null;try{first=JSON.parse(localStorage.getItem(key))}catch{}
   if(!first||first.visitor!==visitor||!Number.isFinite(first.at)||Date.now()-first.at>maxAge){
    if(location.pathname.startsWith('/account/'))return null
-   first={visitor,at:Date.now(),source:classifySource(document.referrer,location.href)??'unknown',landing:publicLanding(location.pathname),entry:classifyEntry(location.href)}
+   first={visitor,at:Date.now(),source:classifySource(document.referrer,location.href)??'unknown',landing:publicLanding(location.pathname),entry:classifyEntry(location.href),...classifyContent(location.href,classifySource(document.referrer,location.href))}
    localStorage.setItem(key,JSON.stringify(first))
   }
-  return {visitor,source:first.source,landing:first.landing,...(/^Q(?:0[1-9]|1[0-6])$/.test(first.entry??'')?{entry:first.entry}:{})}
+  return {visitor,source:first.source,landing:first.landing,...(/^Q(?:0[1-9]|1[0-6])$/.test(first.entry??'')?{entry:first.entry}:{}),...(campaigns.has(first.campaign)&&/^\d{8}_[a-f0-9]{12}$/.test(first.content??'')&&['x','telegram'].includes(first.source)?{campaign:first.campaign,content:first.content}:{})}
  }catch{return null}
 }
 // A daily visit is already unique in the database. Keep only acknowledged

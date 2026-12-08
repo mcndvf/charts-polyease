@@ -1,5 +1,17 @@
 // Private aggregate only; returns no identifiers. Browser-day outcomes are observations, not order totals.
 const pct=(n,d)=>d?Math.round(n/d*10000)/100:null;
+export function contentAttribution({cohort,first,eligible,attrs,inWindow}){
+ const contentRows=new Map();
+ const contentRow=r=>{
+  if(!r?.campaign||!r?.content||!['x','telegram'].includes(r.source))return null;
+  const key=JSON.stringify([r.source,r.campaign,r.content]);
+  if(!contentRows.has(key))contentRows.set(key,{source:r.source,campaign:r.campaign,content:r.content,firstVisitors:0,registrations:0,registrationVisitors:new Set()});
+  return contentRows.get(key);
+ };
+ for(const v of cohort){const r=contentRow(first.get(v));if(r)r.firstVisitors++;}
+ for(const a of eligible.values())if(inWindow(a.created_at)){const touch=attrs.get(a.id),r=contentRow(touch);if(r){r.registrations++;if(cohort.has(touch.visitor))r.registrationVisitors.add(touch.visitor);}}
+ return [...contentRows.values()].map(({registrationVisitors,...r})=>({...r,registrationPct:pct(registrationVisitors.size,r.firstVisitors)})).sort((a,b)=>b.firstVisitors-a.firstVisitors||b.registrations-a.registrations||a.content.localeCompare(b.content));
+}
 export function growthExtras({visitors,cohort,first,eligible,attrs,growth,inWindow,testBrowsers,excluded}){
  // Explicit, allowlisted entry codes; source-less and untagged visits stay unknown.
  const entryKey=r=>/^Q(?:0[1-9]|1[0-6])$/.test(r?.entry??'')?r.entry:'unknown';
@@ -21,5 +33,5 @@ export function growthExtras({visitors,cohort,first,eligible,attrs,growth,inWind
  const stage=e=>pairs(e).size;
  const opened=stage('follow_open'),submitted=stage('follow_submit');
  const followFunnel={openBrowserDays:opened,lateWatchChoice:stage('follow_choice_watch'),lateMarketChoice:stage('follow_choice_market'),lateLeaderChoice:stage('follow_choice_leader'),leverageFix:stage('follow_leverage_fix'),previewBrowserDays:stage('follow_preview'),submitBrowserDays:submitted,watchBrowserDays:new Set([...pairs('follow_watch'),...pairs('follow_watch_strip')]).size,openToSubmitPct:pct(submitted,opened),definition:'Browser-day observations per stage; submit means the user confirmed the order review, not an exchange fill.'};
- return {questionEntries,builderLeakage,followFunnel};
+ return {questionEntries,contentEntries:contentAttribution({cohort,first,eligible,attrs,inWindow}),builderLeakage,followFunnel};
 }
