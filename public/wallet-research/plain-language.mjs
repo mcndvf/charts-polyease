@@ -1,4 +1,4 @@
-import {pick} from './i18n.mjs?v=1'
+import {pick} from './i18n.mjs?v=site-i18n-20261207'
 const t=(a,b)=>pick(a,b)
 export const known=Number.isFinite
 export const unknown=()=>t('暂无数据','Not available')

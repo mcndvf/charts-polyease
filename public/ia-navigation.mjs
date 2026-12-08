@@ -11,7 +11,7 @@ const data=[['导入多市场历史行情','/markets/'],['美股、外汇与黄�
 const support=[['帮助中心','help'],['数据源','/data/'],['软件许可','/source/'],['使用指南','guide'],['X @polyease','https://x.com/polyease'],['PolyEase 交易 ↗','/account/api/trade-handoff']]
 export function mountIANavigation(){
  if(document.querySelector('.ia-site-nav')||document.getElementById('view-chart'))return
- let activeLocale=/^\/(?:[a-z]{2}(?:-[A-Za-z]+)?)(?:\/|$)/.test(location.pathname)?document.documentElement.lang:locale;const lang=()=>activeLocale
+ let activeLocale=locale;const lang=()=>activeLocale
  const t=k=>translate(k,lang())
  const path=location.pathname, wallet=/\/wallet-research\//.test(path)
  const nav=document.createElement('nav');nav.className='ia-site-nav';nav.setAttribute('aria-label',t('更多功能'))

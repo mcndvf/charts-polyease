@@ -36,7 +36,7 @@ import {observedHeatmap,paintHeatmap} from './heatmap.mjs';
 import {replayObservedRule,eventStudy,simulateSignals,replayFrame,compareObservedWindows,researchReport} from './research.mjs';
 const $=id=>document.getElementById(id);
 const confirmUI=(message,language=document.documentElement.lang)=>askModal(message,{title:uiTranslate('确认',language),confirm:uiTranslate('确认',language),cancel:uiTranslate('取消',language),close:uiTranslate('关闭弹窗',language)});
-const displayText=value=>translateEnglish(value,$('language').value);
+const displayText=value=>value==='session_unavailable'?uiTranslate('会话暂不可用',$('language').value):translateEnglish(value,$('language').value);
 const scanPicker=mountMarketPicker($('coins'),{multiple:true});
 const scanType=document.createElement('select');scanType.id='scanMarketType';$('allMarkets').closest('label').after(scanType);for(const v of ['native','spot','perp','all'])scanType.add(new Option(v,v));scanType.value='native';
 const copy={
@@ -322,7 +322,7 @@ const templateText={
  en:['Alert type','Choose a template','Price','RSI','Volume','Funding','Combined scan','Custom','Use template','Choose a template to inspect its condition. Applying it does not save or activate a monitor.'],
  'zh-Hant':['提醒類型','選擇範本','價格','RSI','成交量','資金費率','組合掃描','自訂','使用範本','選擇範本查看條件；使用範本不會自動儲存或啟用監控。'],
  'zh-Hans':['提醒类型','选择模板','价格','RSI','成交量','资金费率','组合扫描','自定义','使用模板','选择模板后查看条件；使用模板不会自动保存或启动监控。']};
-function templateCopy(){const labels=templateText[lang]??templateText.en;$('ruleTemplateLabel').textContent=labels[0];[...$('ruleTemplate').options].forEach((o,i)=>o.textContent=labels[i+1]);$('applyRuleTemplate').textContent=labels[8];if(!$('ruleTemplate').value)$('ruleTemplateSummary').textContent=labels[9]}
+function templateCopy(){const labels=(templateText[lang]??templateText.en).map(x=>translateEnglish(x,$('language').value));$('ruleTemplateLabel').textContent=labels[0];[...$('ruleTemplate').options].forEach((o,i)=>o.textContent=labels[i+1]);$('applyRuleTemplate').textContent=labels[8];if(!$('ruleTemplate').value)$('ruleTemplateSummary').textContent=labels[9]}
 const mobileContext=new URLSearchParams(location.hash.slice(1)),contextPeriod=Object.hasOwn(periods,mobileContext.get('period'))?mobileContext.get('period'):null,contextPrice=Number(mobileContext.get('price')),contextMarket=mobileContext.get('market'),contextWatch=mobileContext.get('watch')?.split(',').filter(x=>/^[A-Za-z0-9._:@-]{1,30}$/.test(x)).slice(0,16)??[];
 const trMobile=(zh,en,tw=zh)=>lang==='en'?translateEnglish(en,$('language').value):lang==='zh-Hant'?tw:zh;
 const marketChoice=(id,values,label)=>{const b=$(id);b.hidden=!values.length;b.textContent=label;b.onclick=()=>{$('allMarkets').checked=false;$('coins').value=values.join(',');$('coins').dispatchEvent(new Event('change'))}};

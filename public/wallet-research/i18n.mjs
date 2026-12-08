@@ -1,5 +1,5 @@
 // Wallet research follows the site-wide language (charts.locale.v1); there is no page-level switcher.
-import {locale,translate,translateEnglish} from '../i18n/runtime.mjs'
+import {locale,translate,translateEnglish} from '../i18n/runtime.mjs?v=site-i18n-20261207'
 export {locale}
 const LOCAL=new Set(['ar','de','es','fr','hi','id','ja','ko','pt-BR','ru','th','tr','uk','vi','zh-Hant'])
 let table={}
@@ -13,5 +13,5 @@ export function pick(zh,en,hant,language=locale){
  if(language==='en')return en
  if(Object.hasOwn(table,zh))return table[zh]
  if(language==='zh-Hant'){if(hant)return hant;const v=translate(zh,'zh-Hant');return v}
- return translateEnglish(en,language)
+ const v=translate(zh,language);return v!==zh?v:translateEnglish(en,language)
 }

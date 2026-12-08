@@ -2,11 +2,11 @@ import {entryExplanation,snapshotAge,unknown} from './plain-language.mjs?v=1'
 import {createOpportunityView} from './opportunity-view.mjs?v=3'
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=2'
-import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-guest-popup-20261207'
-import {translate} from '../i18n/runtime.mjs'
+import {mountIANavigation} from '../ia-navigation.mjs?v=site-i18n-20261207'
+import {translate} from '../i18n/runtime.mjs?v=site-i18n-20261207'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=wallet-plain-ux-20261207'
 import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'
-import {studyWords,researchEvidence} from './study.mjs?v=ux-retention-20261206'
+import {studyWords,researchEvidence} from './study.mjs?v=site-i18n-20261207'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=5'
@@ -14,7 +14,7 @@ import {experienceWords} from './experience-labels.mjs'
 import {rankWallets,rankingValue,geometry,comparableRows} from './experience.mjs?v=comparable-periods-20261206'
 import {isCopyMetric,copyModel,copyEvidence,passesCopyFilter,modelMetrics,windowDays} from './copy-metrics.mjs'
 import {chartPalette,paletteTone} from '../chart-palette.mjs'
-import {locale,pick} from './i18n.mjs?v=1'
+import {locale,pick} from './i18n.mjs?v=site-i18n-20261207'
 import {walletRankingLabel} from './labels.mjs'
 import {signInURL} from './follow-intent.mjs?v=unified-login-20261206'
 import {mountWalletLookup,parseWalletInput} from '../wallet-lookup.mjs?v=wallet-search-detail-20261206'
@@ -25,17 +25,17 @@ const words={...experienceWords,...studyWords,
  charts:['图表','圖表','Charts'],ranking:['钱包排行','錢包排行','Wallets'],back:['返回图表','返回圖表','Back to charts'],
  disclaimer:['仅供研究和学习 · 历史表现不代表未来收益','僅供研究和學習 · 歷史表現不代表未來收益','For research and learning only · Past performance does not predict future returns'],
  title:['Hyperliquid 钱包排行榜','Hyperliquid 錢包排行榜','Hyperliquid wallet rankings'],
- subtitle:['研究公开钱包交易表现，按官方近30天账户盈利 排序。用户自行学习和判断。','研究公開錢包交易表現，按官方近30天账户盈利 排序。使用者自行學習和判斷。','Study public wallet performance, ranked by official 30-day PnL. Make your own decisions.'],
+ subtitle:['研究公开钱包交易表现，按官方近30天账户盈利 排序。用户自行学习和判断。',"研究公開錢包交易表現，按官方近30天賬戶盈利 排序。使用者自行學習和判斷。",'Study public wallet performance, ranked by official 30-day PnL. Make your own decisions.'],
  researchOnly:['仅展示公开钱包数据，非跟单推荐。未返回的数据以 — 表示。','僅展示公開錢包資料，非跟單推薦。未返回的資料以 — 表示。','Public wallet data, not copy-trading recommendations. Missing data is shown as —.'],
  source:['Hyperliquid 官方排行榜数据','Hyperliquid 官方排行榜資料','Official Hyperliquid leaderboard'],
  snapshot:['数据快照','資料快照','Data snapshot'],fresh:['最近更新','最近更新','Recently updated'],cached:['最近可用快照','最近可用快照','Last available snapshot'],
- wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天账户盈利','30天账户盈利','30d PnL'],monthRoi:['30天账户收益率','30天账户收益率','30d ROI'],weekPnl:['7天账户盈利','7天账户盈利','7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
+ wallet:['钱包','錢包','Wallet'],walletCount:['个钱包','個錢包','wallets'],monthPnl:['30天账户盈利',"30天賬戶盈利",'30d PnL'],monthRoi:['30天账户收益率',"30天賬戶收益率",'30d ROI'],weekPnl:['7天账户盈利',"7天賬戶盈利",'7d PnL'],equity:['账户权益','帳戶權益','Account equity'],
  delay30:['每天跟随新开仓模拟 · 30秒','每日新倉模擬 · 30秒','Daily new openings simulation · 30s'],delay5:['每天跟随新开仓模拟 · 5分钟','每日新倉模擬 · 5分鐘','Daily new openings simulation · 5m'],rep30:['完整交易跟随模拟 · 30秒（近似）','完整平倉複現 · 30秒（近似）','Complete trade simulation · 30s (approx.)'],rep5:['完整交易跟随模拟 · 5分钟（近似）','完整平倉複現 · 5分鐘（近似）','Complete trade simulation · 5m (approx.)'],chartTrade:['图表','圖表','Chart'],search:['筛选榜单钱包','篩選榜單錢包','Filter ranked wallets'],noMatches:['没有匹配的钱包','沒有符合的錢包','No matching wallets'],
  detail:['钱包交易研究','錢包交易研究','Wallet research'],openChart:['在 CHATS 图表查看交易记录','在 CHATS 圖表查看交易紀錄','View trades in CHATS'],share:['分享到 X','分享到 X','Share to X'],history:['公开历史表现','公開歷史表現','Public performance'],
- period:['区间','區間','Period'],officialPnl:['官方账户盈利','官方账户盈利','Official PnL'],officialRoi:['官方账户收益率','官方账户收益率','Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
+ period:['区间','區間','Period'],officialPnl:['官方账户盈利',"官方賬戶盈利",'Official PnL'],officialRoi:['官方账户收益率',"官方賬戶收益率",'Official ROI'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time'],asOf:['截至','截至','As of'],
  delay:['延迟收益模拟','延遲收益模擬','Delayed return simulation'],delayNote:['收益采用交易所排行榜口径，不代表跟单收益。以下模拟仅供研究。','收益採用交易所排行榜口徑，不代表跟單收益。以下模擬僅供研究。','Exchange leaderboard returns are not follower returns. Simulations are for research only.'],delayTime:['延迟','延遲','Delay'],simReturn:['模拟收益率','模擬收益率','Simulated return'],'30s':['30秒','30秒','30 seconds'],'5m':['5分钟','5分鐘','5 minutes'],
  window:['延迟模拟窗口','延遲模擬窗口','Simulation window'],method:['数据与模拟说明','資料與模擬說明','Data and methodology'],
- methodText:['假设初始资金 $1,000，按窗口起点钱包权益固定比例，仅跟随窗口内新开永续仓位。采用延迟后首个1分钟开盘价（额外0–59.999秒取整误差），按窗口末完成K线收盘价估值。计入假设吃单费、滑点及官方资金费率；不模拟最小订单、杠杆限制、强平；费用以快照口径为准。无新开仓不代表盈利或亏损。','假設初始資金 $1,000，按窗口起點錢包權益固定比例，僅跟隨窗口內新開永續倉位。採用延遲後首個1分鐘開盤價（額外0–59.999秒取整誤差），按窗口末完成K線收盤價估值。計入假設吃單費、滑點及官方資金費率；不模擬最小訂單、槓桿限制、強平；费用以快照口径为准。無新開倉不代表盈利或虧損。','Hypothetical $1,000 capital, fixed proportional sizing from starting equity, new perpetual positions only. Execution uses the first 1-minute open after the delay (0–59.999s extra rounding); valuation uses the last completed close. Assumed taker fees and slippage plus official funding; excludes minimum order sizes, leverage limits, liquidations; includes configured Builder Fee. No new positions does not indicate profit or loss.'],
+ methodText:['假设初始资金 $1,000，按窗口起点钱包权益固定比例，仅跟随窗口内新开永续仓位。采用延迟后首个1分钟开盘价（额外0–59.999秒取整误差），按窗口末完成K线收盘价估值。计入假设吃单费、滑点及官方资金费率；不模拟最小订单、杠杆限制、强平；费用以快照口径为准。无新开仓不代表盈利或亏损。',"假設初始資金 $1,000，按窗口起點錢包權益固定比例，僅跟隨窗口內新開永續倉位。採用延遲後首個1分鐘開盤價（額外0–59.999秒取整誤差），按窗口末完成K線收盤價估值。計入假設吃單費、滑點及官方資金費率；不模擬最小訂單、槓桿限制、強平；費用以快照口徑為準。無新開倉不代表盈利或虧損。",'Hypothetical $1,000 capital, fixed proportional sizing from starting equity, new perpetual positions only. Execution uses the first 1-minute open after the delay (0–59.999s extra rounding); valuation uses the last completed close. Assumed taker fees and slippage plus official funding; excludes minimum order sizes, leverage limits, liquidations; includes configured Builder Fee. No new positions does not indicate profit or loss.'],
  noPositions:['无新开仓','無新開倉','No new positions'],unavailable:['暂无可用数据','暫無可用資料','Unavailable'],theme:['切换主题','切換主題','Switch theme']
 }
 const t=k=>k==='ranking'?walletRankingLabel(locale):words[k]?pick(words[k][0],words[k][2],words[k][1]):k
@@ -597,8 +597,8 @@ if(rows){
 // make them a prerequisite to reaching the first result.
 {
  const head=document.querySelector('.wr-heading>div')
- if(head&&rows){const lookup=head.parentElement.querySelector('.wallet-lookup');if(lookup){const d=node('details',undefined,'wr-ranking-lookup');d.append(node('summary',firstVisitText('查看任意钱包',locale)));lookup.before(d);d.append(lookup);const mq=matchMedia('(max-width:760px)');d.open=!mq.matches;mq.addEventListener('change',()=>{d.open=!mq.matches})}const h=head.querySelector('h1');if(h)h.textContent=t('ranking');const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
- if(head&&detail){const h=head.querySelector('h1');if(h)h.textContent=say('钱包详情','Wallet details');const form=head.querySelector('.wallet-lookup');if(form){const d=node('details',undefined,'wr-ia-other-wallet');d.append(node('summary',firstVisitText('查看任意钱包',locale)),form);head.append(d)}}
+ if(head&&rows){const lookup=head.parentElement.querySelector('.wallet-lookup');if(lookup){const d=node('details',undefined,'wr-ranking-lookup');d.append(node('summary',firstVisitText('lookup',locale)));lookup.before(d);d.append(lookup);const mq=matchMedia('(max-width:760px)');d.open=!mq.matches;mq.addEventListener('change',()=>{d.open=!mq.matches})}const h=head.querySelector('h1');if(h)h.textContent=t('ranking');const notes=[...head.querySelectorAll(':scope>p.muted,:scope>.wr-source')].filter(el=>!el.querySelector('[data-wr-text=researchOnly]'));if(notes.length){const d=node('details',undefined,'wr-ia-notes');d.append(node('summary',t('method')),...notes);head.append(d)}}
+ if(head&&detail){const h=head.querySelector('h1');if(h)h.textContent=say('钱包详情','Wallet details');const form=head.querySelector('.wallet-lookup');if(form){const d=node('details',undefined,'wr-ia-other-wallet');d.append(node('summary',firstVisitText('lookup',locale)),form);head.append(d)}}
 }
 
 mountIANavigation()

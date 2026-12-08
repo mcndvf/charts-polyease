@@ -1,5 +1,5 @@
 import {entryExplanation,snapshotAge,evidenceLimits,marketSummary,unknown} from './plain-language.mjs?v=1'
-import {pick,locale} from './i18n.mjs?v=1'
+import {pick,locale} from './i18n.mjs?v=site-i18n-20261207'
 import {positionResearchLink} from './position-layout.mjs'
 const t=(a,b)=>pick(a,b)
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n}

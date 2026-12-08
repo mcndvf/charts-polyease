@@ -5,11 +5,18 @@ import {LOCALES,LOCALE_NAMES,LEGACY_LOCALES,isLocale,baseLocale,matchBrowserLoca
 export {LOCALES,LOCALE_NAMES,baseLocale}
 export const localeKey='charts.locale.v1'
 export function resolveLocale(value){return isLocale(value)?value:'zh-Hans'}
+// Localized document URLs are fixed-language documents, unlike application routes.
+export function localizedPageDestination(path,value){
+ const [,prefix,...rest]=String(path).split('/');if(!isLocale(prefix)||!isLocale(value))return null
+ if(rest[0]==='assets'&&!['en','zh-Hans'].includes(value))return '/en/'+rest.join('/')+'?app-lang='+encodeURIComponent(value)
+ return '/'+value+'/'+rest.join('/')
+}
 let stored
 try{if(typeof window!=='undefined')stored=window.localStorage.getItem(localeKey)}catch{}
 if(typeof window!=='undefined'){
- const params=new URLSearchParams(window.location.search),launch=params.get('app-lang')
- if(isLocale(launch)){stored=launch;try{window.localStorage.setItem(localeKey,launch);params.delete('app-lang');window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params:'')+window.location.hash)}catch{}}
+ const params=new URLSearchParams(window.location.search),launch=params.get('app-lang'),pathLocale=window.location.pathname.split('/')[1]
+ if(isLocale(pathLocale)){stored=pathLocale;try{window.localStorage.setItem(localeKey,pathLocale)}catch{}}
+ if(isLocale(launch)){stored=launch;try{window.localStorage.setItem(localeKey,launch);if(!/^\/en\/assets\//.test(window.location.pathname)){params.delete('app-lang');window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params:'')+window.location.hash)}}catch{}}
  // First visit: follow the browser/system language; an unsupported language falls back to English.
  if(!isLocale(stored)){const langs=navigator.languages?.length?navigator.languages:[navigator.language].filter(Boolean);stored=langs.map(matchBrowserLocale).find(Boolean)??(langs.length?'en':undefined)}
 }
@@ -19,7 +26,7 @@ const localized=new Map(),englishIndex=new Map()
 for(const [source,values] of Object.entries(catalog))if(!englishIndex.has(values[0]))englishIndex.set(values[0],source)
 export async function loadLocale(language){
  if(!isLocale(language)||LEGACY_LOCALES.includes(language)||localized.has(language))return
- const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=ui-consistency-20261205'
+ const url=typeof window==='undefined'?new URL('./locales/'+language+'.mjs',import.meta.url).href:'/i18n/locales/'+language+'.mjs?v=site-i18n-20261207'
  const data=(await import(url)).default
  localized.set(language,data)
 }
@@ -110,7 +117,8 @@ export function initLocaleUI({showMenu=true,translateStatic=true}={}){
    toggle.disabled=true
    try{await saveNotificationLocale(value)}catch{await confirmUI(notificationLocaleError(locale),{notice:true,title:t('提示')});toggle.disabled=false;return}
    try{localStorage.setItem(localeKey,value)}catch{toggle.disabled=false;return}
-   location.reload()
+   const target=localizedPageDestination(location.pathname,value)
+   if(target){const url=new URL(target,location.origin),params=new URLSearchParams(location.search);params.delete('app-lang');for(const [k,v] of params)if(!url.searchParams.has(k))url.searchParams.append(k,v);url.hash=location.hash;location.assign(url.href)}else location.reload()
   }
   menu.append(item)
  }
