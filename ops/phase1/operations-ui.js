@@ -359,7 +359,7 @@
   async function loadAcquisition(){
     const request=++acquisitionRequest,chosen=days,status=document.getElementById("acquisition-status");if(!status)return;
     const fields=document.querySelectorAll("[data-acq]"),googleStatus=document.getElementById("acquisition-google-status");
-    const ids=["sources","landings","questions","content","pages","queries","ai-visibility","recommendations","daily","index"];
+    const ids=["sources","landings","questions","content","publications","pages","queries","ai-visibility","recommendations","daily","index"];
     const root=k=>document.getElementById("acquisition-"+k);
     const show=v=>v==null?"暂无数据":String(v);
     const names={google:"Google",bing:"Bing",other_search:"其他搜索引擎",x:"X / Twitter",telegram:"Telegram",reddit:"Reddit",polyease:"PolyEase",referral:"其他引荐",direct:"直接访问 / 来源未传递",unknown:"未知 / 未归因",chatgpt:"ChatGPT",gemini:"Gemini",claude:"Claude",perplexity:"Perplexity",grok:"Grok",copilot:"Copilot",deepseek:"DeepSeek",other_ai:"其他 AI"};
@@ -372,6 +372,10 @@
       const d=await response.json();if(request!==acquisitionRequest)return;if(d.schema!=="polyease.charts-acquisition.v1")throw Error("Invalid data");
       fields.forEach(el=>{const v=field(d,el.dataset.acq);el.textContent=v==null?"暂无数据":label(v,el)});
       for(const k of ["sources","landings"])for(const x of d[k])row(k,[k==="sources"?names[x.key]??x.key:x.key,x.visitors,x.firstVisitors,x.connected,x.registrations,x.walletAccounts,percent(x.registrationPct),x.handoffAccounts,x.linkedAccounts,show(x.confirmedTradingAccounts)+" / "+show(x.confirmedFills),money(x.notionalUsd),money(x.builderFeeUsd)]);
+      if(root("publications")){
+        for(const x of d.publications?.rows??[])row("publications",[x.content,x.publishedAt,x.postUrl,x.imageAttached?"已附图":"未附图"]);
+        if(!root("publications").children.length)row("publications",[d.publications?.status==="AVAILABLE"?"窗口内暂无确认发布":"暂无可核验发布记录",null,null,null]);
+      }
       if(root("content")){
         for(const x of d.contentEntries??[])row("content",[names[x.source]??x.source,x.campaign,x.content,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
         if(!root("content").children.length)row("content",[null,null,"暂无已标记内容",null,null,null]);

@@ -1,3 +1,4 @@
+import {readFileSync,readdirSync} from 'node:fs';
 // Private aggregate only; returns no identifiers. Browser-day outcomes are observations, not order totals.
 const pct=(n,d)=>d?Math.round(n/d*10000)/100:null;
 export function contentAttribution({cohort,first,eligible,attrs,inWindow}){
@@ -34,4 +35,18 @@ export function growthExtras({visitors,cohort,first,eligible,attrs,growth,inWind
  const opened=stage('follow_open'),submitted=stage('follow_submit');
  const followFunnel={openBrowserDays:opened,lateWatchChoice:stage('follow_choice_watch'),lateMarketChoice:stage('follow_choice_market'),lateLeaderChoice:stage('follow_choice_leader'),leverageFix:stage('follow_leverage_fix'),previewBrowserDays:stage('follow_preview'),submitBrowserDays:submitted,watchBrowserDays:new Set([...pairs('follow_watch'),...pairs('follow_watch_strip')]).size,openToSubmitPct:pct(submitted,opened),definition:'Browser-day observations per stage; submit means the user confirmed the order review, not an exchange fill.'};
  return {questionEntries,contentEntries:contentAttribution({cohort,first,eligible,attrs,inWindow}),builderLeakage,followFunnel};
+}
+
+// Editorial publication receipts are recorded only after X confirms the original post.
+export function readPublications(days,now=Date.now(),dir='/var/lib/charts-wallet-publications'){
+ try{
+  const rows=[];
+  for(const file of readdirSync(dir).filter(f=>/^\d{8}_[a-f0-9]{12}\.json$/.test(f))){
+   const r=JSON.parse(readFileSync(dir+'/'+file,'utf8')),at=Date.parse(r.published_at);
+   if(r.status!=='PUBLISHED'||r.account!=='polyease'||r.content+'.json'!==file||!/^https:\/\/x\.com\/polyease\/status\/\d+$/.test(r.post_url)||!Number.isFinite(at))throw Error('invalid_publication_receipt');
+   if(at>=now-days*86400000&&at<now)rows.push({content:r.content,campaign:r.campaign,source:'x',publishedAt:r.published_at,postUrl:r.post_url,imageAttached:r.image_attached===true});
+  }
+  const unique=[...new Map(rows.map(r=>[r.postUrl,r])).values()].sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
+  return {status:'AVAILABLE',count:unique.length,rows:unique};
+ }catch{return {status:'UNAVAILABLE',count:null,rows:[]};}
 }
