@@ -307,3 +307,32 @@ test('portfolio ledger catches up after refresh and keeps a coherent verified RO
   assert.equal(ledgerCalls,2)
  }finally{release();f.close()}
 })
+
+test('first portfolio ledger for both accounts is not starved by ten HIP-3 venues and ongoing reads',async()=>{
+ const start=1800000000000,dexes=['xyz','flx','vntl','hyna','km','abcd','cash','para','mkts','io']
+ let clock=start,visible=false,events
+ const calls=[]
+ const f=createAccountFeed({now:()=>clock,pollMs:15000,enableEquity:()=>true,enablePortfolioLedger:()=>visible,fundingStart:()=>start-86400000,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>false}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);calls.push({at:clock,type:q.type,user:q.user})
+  if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'sub1'}])
+  if(q.type==='perpDexs')return Response.json([null,...dexes.map(name=>({name}))])
+  if(q.type==='clearinghouseState')return Response.json(state(q.dex?q.dex+':ETH':'BTC','1',clock))
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(['frontendOpenOrders','userFunding','userNonFundingLedgerUpdates'].includes(q.type))return Response.json([])
+  if(q.type==='portfolio')return Response.json([['day',{accountValueHistory:[[start-86400000,50],[clock,60]],pnlHistory:[[start-86400000,0],[clock,10]]}]])
+  throw Error(q.type)
+ }})
+ try{
+  f.setWallet(master)
+  let verified=false
+  for(let i=0;i<40;i++){
+   if(i===16){assert.equal(f.status().ready,2);assert.equal(calls.filter(q=>q.type==='userNonFundingLedgerUpdates').length,0);visible=true;f.requestPortfolio()}
+   events.onDisconnect();await wait(20)
+   if(visible&&portfolioView(f.accounts(),{period:'24h',now:clock,verifiedFallback:true}).roi===20){verified=true;break}
+   clock+=5000
+  }
+  assert.ok(verified,JSON.stringify(f.accounts().map(a=>({address:a.address,ledger:!!a.portfolioLedger,certified:!!a.portfolioCertified,retry:a.ledgerRetryAt}))))
+  assert.deepEqual(new Set(calls.filter(q=>q.type==='userNonFundingLedgerUpdates').map(q=>q.user)),new Set([master,sub]))
+ }finally{f.close()}
+})

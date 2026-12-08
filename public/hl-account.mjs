@@ -186,7 +186,17 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   const switchReserve=!leaderReadOnly&&walletStartedAt!==null&&t-walletStartedAt>=60000?
    Math.min(Math.floor(weightLimit/2),20+20+2+20+2*(1+dexes.length)+20+20+20):0
   const reserve=Math.max(coreReserve,switchReserve)
-  const limit=weightLimit-reserve
+  // A visible, first-time portfolio ledger must get a fair share of the
+  // existing routine quota. With many HIP-3 venues the continuous live
+  // poll can otherwise take every newly released slot before the detached
+  // ledger retry runs. Reserve only one ledger page, never the switch/trade
+  // reserve, and never prevent initial or explicitly forced core reads.
+  const activeLedgerAccounts=portfolioOwner===undefined||portfolioOwner===master?accounts:previewPortfolio?.accounts
+  const ledgerWaiting=enablePortfolioLedger()&&[...(activeLedgerAccounts?.values()??[])].some(a=>!a.provisional&&!a.portfolioCertified&&a.ledgerQuotaWait)
+  const target=accounts.get(body.user)
+  const urgentCore=['subAccounts','perpDexs','userAbstraction'].includes(body.type)||body.type==='clearinghouseState'&&(!target?.positionAt||target.force)||body.type==='spotClearinghouseState'&&(!target?.spotAt||target.force)
+  const ledgerReserve=ledgerWaiting&&body.type!=='userNonFundingLedgerUpdates'&&!urgentCore?Math.min(estimatedInfoWeight({type:'userNonFundingLedgerUpdates'}),Math.max(0,weightLimit-reserve-2)):0
+  const limit=weightLimit-reserve-ledgerReserve
   if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+reserved>limit){
    let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
    for(const x of spent){total-=x.weight;if(total+reserved<=limit){until=x.at+60000;break}}
@@ -466,15 +476,19 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }
    const attempted=new Set()
    async function coverLedgers(){
-    for(const a of members().values()){
+    // Finish the first verified snapshot for every account before repeatedly
+    // extending already verified accounts. Preserve account order for ties.
+    const ordered=[...members().values()].sort((a,b)=>Number(!!a.portfolioCertified)-Number(!!b.portfolioCertified)||Number(!!b.ledgerQuotaWait)-Number(!!a.ledgerQuotaWait))
+    for(const a of ordered){
      if(!current()||!enablePortfolioLedger())return
      const history=a.portfolioHistory
-     if(a.provisional||!history||now()<(a.ledgerRetryAt??0))continue
+     if(a.provisional||!history)continue
+     if(now()<(a.ledgerRetryAt??0)){if(!a.portfolioCertified&&a.ledgerQuotaWait)return;continue}
      const bounds=Object.values(history.periods).flatMap(p=>[p.equity,p.pnl]).filter(s=>s.length)
      if(!bounds.length)continue
      const from=Math.min(...bounds.map(s=>s[0][0])),to=Math.max(...bounds.map(s=>s.at(-1)[0]))
-     if(a.portfolioLedger?.from<=from&&a.portfolioLedger.to>=to)continue
-     if(attempted.has(a))continue
+     if(a.portfolioLedger?.from<=from&&a.portfolioLedger.to>=to){a.ledgerQuotaWait=false;continue}
+     if(attempted.has(a)){if(!a.portfolioCertified&&a.ledgerQuotaWait)return;continue}
      attempted.add(a)
      try{
       const raw=await query({type:'userNonFundingLedgerUpdates',user:a.address,startTime:from,endTime:to},20,signal)
@@ -484,11 +498,17 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
       a.portfolioLedger=normalizePortfolioLedger(raw,{address:a.address,from,to,complete:Array.isArray(raw)&&raw.length<500})
       // Only an unsuccessful read needs a retry delay. A newer history may
       // immediately require a new interval, even if the previous read succeeded.
+      a.ledgerQuotaWait=false
       a.ledgerRetryAt=a.portfolioLedger?0:now()+120000
       if(a.portfolioLedger)a.portfolioCertified={history,ledger:a.portfolioLedger}
       if(owner===master)rememberMetadata(a)
       publish()
-     }catch(e){if(!current())return;a.ledgerRetryAt=now()+Math.max(15000,e.retryMs??30000)}
+     }catch(e){
+      if(!current())return
+      a.ledgerQuotaWait=['budget_wait','rate_limited'].includes(e.message)
+      a.ledgerRetryAt=now()+Math.max(15000,e.retryMs??30000)
+      if(!a.portfolioCertified&&a.ledgerQuotaWait)return
+     }
     }
    }
    if(enablePortfolioLedger())await coverLedgers()
