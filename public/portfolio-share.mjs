@@ -9,8 +9,9 @@ const timestamp=value=>value===null?'—':new Date(value).toISOString().slice(0,
 
 export function freezePortfolioShare(input){
  const points=(input.series??[]).filter(p=>time(p.time)!==null).map(p=>
-  Object.freeze({time:p.time,pnl:numeric(p.pnl),roi:numeric(p.roi)}))
+  Object.freeze({time:p.time,pnl:numeric(p.pnl),roi:numeric(p.roi),equity:numeric(p.equity)}))
  return Object.freeze({
+  measure:['pnl','equity','roi'].includes(input.measure)?input.measure:'roi',
   period:['24h','7d','30d','all'].includes(input.period)?input.period:'30d',
   scope:['main','sub'].includes(input.scope)?input.scope:'all',
   address:/^0x[\da-f]{40}$/i.test(input.address)?input.address:null,
@@ -22,30 +23,32 @@ export function freezePortfolioShare(input){
 }
 
 export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
- const {roi,pnl,equity,from,to,stale}=snapshot
+ const {from,to,stale}=snapshot
  const signed=new Intl.NumberFormat(locale,{signDisplay:'exceptZero',maximumFractionDigits:2})
  const unsigned=new Intl.NumberFormat(locale,{maximumFractionDigits:2})
- const amount=options.amount===true&&pnl!==null
- const showEquity=options.equity===true&&equity!==null
+ const measure=['pnl','equity','roi'].includes(options.measure)?options.measure:snapshot.measure
+ const labels={pnl:t('净盈亏'),equity:t('权益'),roi:'ROI'}
+ const allowed=measure==='roi'||(measure==='pnl'?options.amount===true:options.equity===true)
+ const value=snapshot[measure]
  const address=options.address===true?snapshot.address:null
  const period=snapshot.period==='all'?t('全部'):snapshot.period
  const copy=portfolioPanelCopy(locale)
  const scope=snapshot.scope==='all'?copy.accounts:t(snapshot.scope==='main'?'主账户':'子账户')
  const title='CHATS · '+copy.title,context=scope+' · '+period
- const unavailable=snapshot.ledgerPending?(locale==='zh-Hans'?'同步中':locale==='zh-Hant'?'同步中':'Syncing'):t('Unavailable')
- const roiMetric={label:'ROI',value:roi===null?unavailable:signed.format(roi)+'%',sign:Math.sign(roi??0)}
- const pnlMetric=amount?{label:t('净盈亏'),value:signed.format(pnl)+' USD',sign:Math.sign(pnl)}:null
- const equityMetric=showEquity?{label:t('权益'),value:unsigned.format(equity)+' USD',sign:0}:null
- const metrics=[roi===null&&amount?null:roiMetric,pnlMetric,equityMetric].filter(Boolean)
- const measure=amount?'pnl':'roi'
- const series=roi===null&&!amount?[]:snapshot.series.filter(p=>from!==null&&to!==null&&p.time>=from&&p.time<=to).map(p=>[p.time,p[measure]])
+ const unavailable=measure==='roi'&&snapshot.ledgerPending?(locale.startsWith('zh')?'同步中':'Syncing'):t('Unavailable')
+ const hidden=locale==='zh-Hans'?'金额已隐藏':locale==='zh-Hant'?'金額已隱藏':'Amount hidden'
+ const series=allowed&&value!==null?snapshot.series.filter(p=>from!==null&&to!==null&&p.time>=from&&p.time<=to&&Number.isFinite(p[measure])).map(p=>[p.time,p[measure]]):[]
+ // A headline must describe the same observed endpoint as its curve.
+ const matches=series.length>0&&series.at(-1)[0]===to&&series.at(-1)[1]===value
+ const metric={label:labels[measure],value:!allowed?hidden:!matches?unavailable:measure==='roi'?signed.format(value)+'%':(measure==='equity'?unsigned:signed).format(value)+' USD',sign:allowed&&matches&&measure!=='equity'?Math.sign(value):0}
+ const metrics=[metric]
  const coverage=timestamp(from)+' — '+timestamp(to)
  const captured=t('Snapshot ⟦0⟧ UTC').replace('⟦0⟧',timestamp(snapshot.capturedAt).replace(' UTC',''))
- const method=roi!==null?snapshot.roiMethod:null
+ const method=measure==='roi'&&allowed&&matches?snapshot.roiMethod:null
  const status=[stale?copy.stale:null,snapshot.approximate?(locale.startsWith('zh')?'近似汇总':'Approximate aggregate'):null].filter(Boolean).join(' · ')||null
  const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,coverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
- return {title,context,coverage,captured,method,status,address,metrics,series,
-  axisLabel:amount?t('净盈亏')+' (USD)':'ROI (%)',text,shareable:roi!==null||amount}
+ return {title,context,coverage,captured,method,status,address,metrics,
+  measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:allowed&&matches,series:allowed&&matches?series:[]}
 }
 
 export function renderPortfolioCard(card,palette,documentRef=document){
@@ -71,12 +74,12 @@ export function renderPortfolioCard(card,palette,documentRef=document){
  const left=72,right=1528,top=423,bottom=677
  const values=card.series.filter(([,v])=>Number.isFinite(v))
  if(values.length>=2&&values.at(-1)[0]>values[0][0]){
-  let min=0,max=0
+  let min=values[0][1],max=min
   for(const [,v] of values){min=Math.min(min,v);max=Math.max(max,v)}
   const start=values[0][0],end=values.at(-1)[0]
   const y=v=>max===min?(top+bottom)/2:bottom-(v-min)/(max-min)*(bottom-top)
-  c.strokeStyle=line;c.lineWidth=2;c.beginPath();c.moveTo(left,y(0));c.lineTo(right,y(0));c.stroke()
-  c.strokeStyle=ink(Math.sign(values.at(-1)[1]));c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
+  if(min<=0&&max>=0){c.strokeStyle=line;c.lineWidth=2;c.beginPath();c.moveTo(left,y(0));c.lineTo(right,y(0));c.stroke()}
+  c.strokeStyle=card.measure==='equity'?text:ink(Math.sign(values.at(-1)[1]));c.lineWidth=6;c.lineJoin='round';c.lineCap='round';c.beginPath()
   let previous=false
   for(const [ts,v] of card.series){
    if(v===null){previous=false;continue}
@@ -85,6 +88,8 @@ export function renderPortfolioCard(card,palette,documentRef=document){
    previous=true
   }
   c.stroke()
+  c.fillStyle=card.measure==='equity'?text:ink(Math.sign(values.at(-1)[1]));c.fillRect(right-4,y(values.at(-1)[1])-4,8,8)
+  c.textAlign='right';label(card.metrics[0].value,right,710,24,muted);c.textAlign='left'
  }
  label(card.coverage,72,739,27,muted)
  label(card.captured,72,828,25,muted,1030)

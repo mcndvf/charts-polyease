@@ -7,7 +7,7 @@ const from=Date.UTC(2026,10,2,12),to=Date.UTC(2026,10,3,12)
 const address='0x'+'a'.repeat(40)
 const fixture=()=>({period:'24h',scope:'sub',name:'Private account name',address,from,to,capturedAt:to+60000,
  roiMethod:'Modified Dietz',roi:-7.25,pnl:-713.48,equity:9127.19,stale:true,
- series:[{time:from,pnl:0,roi:0},{time:to,pnl:-713.48,roi:-7.25}]})
+ series:[{time:from,pnl:0,roi:0,equity:9840.67},{time:to,pnl:-713.48,roi:-7.25,equity:9127.19}]})
 const palette={bg:'white',panel:'grey',text:'black',muted:'navy',line:'silver',up:'green',down:'red'}
 function canvasRecorder(){
  const labels=[],strokes=[]
@@ -31,37 +31,49 @@ test('private ROI card freezes scoped inputs, dates and signed return on a fixed
  assert.equal(recorder.strokes.at(-1),'red')
 })
 
-test('amount, equity and address are independent opt-ins on canvas and in the caption',()=>{
+test('selected headline, unit, caption and curve endpoint are identical; money requires consent',()=>{
  const snapshot=freezePortfolioShare(fixture())
- for(const amount of [false,true])for(const equity of [false,true])for(const addressOn of [false,true]){
-  const card=portfolioShareCard(snapshot,{amount,equity,address:addressOn})
+ for(const measure of ['pnl','equity','roi'])for(const amount of [false,true])for(const equity of [false,true])for(const addressOn of [false,true]){
+  const card=portfolioShareCard(snapshot,{measure,amount,equity,address:addressOn})
   const recorder=canvasRecorder();renderPortfolioCard(card,palette,recorder.documentRef)
+  const allowed=measure==='roi'||(measure==='pnl'?amount:equity)
+  assert.equal(card.shareable,allowed)
+  assert.equal(card.metrics.length,1)
+  assert.deepEqual(card.series,allowed?snapshot.series.map(p=>[p.time,p[measure]]):[])
   for(const output of [card.text,recorder.labels.join('\n')]){
-   assert.equal(output.includes('-713.48 USD'),amount)
-   assert.equal(output.includes('9,127.19 USD'),equity)
+   assert.equal(output.includes('-713.48 USD'),measure==='pnl'&&amount)
+   assert.equal(output.includes('9,127.19 USD'),measure==='equity'&&equity)
+   assert.equal(output.includes('-7.25%'),measure==='roi')
    assert.equal(output.includes(address),addressOn)
    assert.ok(!output.includes('Private account name'))
   }
-  assert.deepEqual(card.series.at(-1),[to,amount?-713.48:-7.25])
+  assert.equal(card.method,measure==='roi'?'Modified Dietz':null)
+ }
+ for(const measure of ['pnl','equity']){
+  const card=portfolioShareCard(freezePortfolioShare({...fixture(),measure}),{amount:true,equity:true})
+  assert.equal(card.measure,measure);assert.equal(card.series.at(-1)[1],snapshot[measure])
  }
 })
 
-test('missing return requires an explicit net amount choice, including when net P&L is exactly zero',()=>{
- const snapshot=freezePortfolioShare({...fixture(),roi:null,pnl:0})
- const privateCard=portfolioShareCard(snapshot,{equity:true,address:true})
- assert.equal(privateCard.shareable,false)
- assert.match(privateCard.text,/ROI Unavailable/);assert.deepEqual(privateCard.series,[])
- const chosen=portfolioShareCard(snapshot,{amount:true})
+test('zero is valid, incomplete or mismatched endpoints cannot be shared',()=>{
+ const snapshot=freezePortfolioShare({...fixture(),roi:null,pnl:0,series:[{time:from,pnl:0},{time:to,pnl:0}]})
+ assert.equal(portfolioShareCard(snapshot,{measure:'roi'}).shareable,false)
+ const chosen=portfolioShareCard(snapshot,{measure:'pnl',amount:true})
  assert.equal(chosen.shareable,true);assert.match(chosen.text,/0 USD/)
- assert.ok(!chosen.text.includes('0%'));assert.ok(!chosen.text.includes('Unavailable'));assert.equal(chosen.metrics.length,1)
- assert.equal(portfolioShareCard(freezePortfolioShare({...fixture(),pnl:null,roi:null}),{amount:true}).shareable,false)
+ for(const measure of ['pnl','equity','roi']){
+  const bad=freezePortfolioShare({...fixture(),[measure]:42})
+  const card=portfolioShareCard(bad,{measure,amount:true,equity:true})
+  assert.equal(card.shareable,false);assert.deepEqual(card.series,[])
+  assert.ok(!card.text.includes('42'))
+ }
  const gain=portfolioShareCard(freezePortfolioShare({...fixture(),roi:4.5,series:[{time:from,roi:0},{time:to,roi:4.5}]}))
  const recorder=canvasRecorder();renderPortfolioCard(gain,palette,recorder.documentRef)
  assert.match(gain.text,/\+4.5%/);assert.equal(recorder.strokes.at(-1),'green')
 })
 
 class Element extends EventTarget{
- dataset={};children=[];value='';open=false
+ dataset={};children=[];value='';open=false;style={}
+ setAttribute(k,v){this[k]=v}
  append(...nodes){this.children.push(...nodes)}
  after(el){this.next=el}
  closest(){return this.group}
@@ -89,20 +101,23 @@ test('common dialog resets export choices, invalidates opted-out files and gates
  t.after(()=>{if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument
   if(oldStyle===undefined)delete globalThis.getComputedStyle;else globalThis.getComputedStyle=oldStyle})
  const show=createChartShareDialog({t:s=>s,mobileWorkspace:()=>true})
- const original=fixture();original.roi=null
+ const original={...fixture(),measure:'pnl',roi:null}
  show.portfolio(original)
- const input=(i)=>group.next.children[i].children[0]
+ const input=i=>group.next.children[i+1].children[0]
+ const radio=i=>group.next.children[0].children[i].children[0]
+ const select=i=>{for(let j=0;j<3;j++)radio(j).checked=j===i;radio(i).onchange()}
  const change=(i,v)=>{input(i).checked=v;input(i).onchange()}
  const assertBlocked=()=>{assert.equal(el('confirm').disabled,true);assert.equal(el('open').href,undefined);assert.equal(el('save').href,undefined)}
- assertBlocked()
- assert.match(el('status').textContent,/ROI.*Unavailable/)
+ assert.equal(radio(0).checked,true);assertBlocked()
  original.pnl=125;change(0,true)
  assert.equal(el('confirm').disabled,false)
  const url=el('save').href;assert.ok(url.startsWith('blob:'))
  assert.match(new URL(el('open').href).searchParams.get('text'),/-713.48 USD/)
- change(0,false);assertBlocked();assert.ok(!el('text').value.includes('713.48'))
- change(2,true);assertBlocked()
- change(0,true)
+ select(1);assertBlocked();change(1,true)
+ assert.match(el('text').value,/9,127.19 USD/);assert.ok(!el('text').value.includes('713.48'))
+ select(2);assertBlocked()
+ select(0);change(0,false);assertBlocked();assert.ok(!el('text').value.includes('713.48'))
+ change(2,true);assertBlocked();change(0,true)
  assert.ok(el('save').href!==url)
  el('dialog').close()
  assert.equal(el('text').value,'');assert.ok(group.next.removed)
@@ -114,7 +129,7 @@ test('common dialog resets export choices, invalidates opted-out files and gates
  assert.equal(el('text').readOnly,true)
  change(1,true)
  const initialImage=el('preview').src
- const ready={...pending,roi:4.21,pnl:154.74,equity:5364.42,ledgerPending:false}
+ const ready={...pending,roi:4.21,pnl:154.74,equity:5364.42,ledgerPending:false,series:[{time:from,roi:0,pnl:0,equity:5209.68},{time:to,roi:4.21,pnl:154.74,equity:5364.42}]}
  for(const mismatch of [{owner:'other'},{scope:'sub'},{period:'7d'},{address:'0x'+'b'.repeat(40)}]){
   show.updatePortfolio({...ready,...mismatch});assertBlocked()
  }
@@ -123,13 +138,14 @@ test('common dialog resets export choices, invalidates opted-out files and gates
  assert.equal(el('text').readOnly,false)
  assert.notEqual(el('preview').src,initialImage)
  assert.match(el('text').value,/\+4\.21%/)
- assert.match(el('text').value,/5,364\.42 USD/)
+ assert.ok(!el('text').value.includes('5,364.42'))
  assert.ok(!el('text').value.includes('154.74'))
  assert.ok(!el('text').value.includes(address))
  assert.deepEqual([0,1,2].map(i=>input(i).checked),[false,true,false])
- show.updatePortfolio({...ready,roi:99});assert.match(el('text').value,/4\.21%/)
+ select(1);assert.match(el('text').value,/5,364.42 USD/)
+ select(2);show.updatePortfolio({...ready,roi:99});assert.match(el('text').value,/4\.21%/)
  el('dialog').close();show.updatePortfolio(ready);assert.equal(el('dialog').open,false)
- show.portfolio(pending);change(0,true)
+ show.portfolio(pending);select(0);change(0,true)
  el('text').value='My edited amount-only draft'
  show.updatePortfolio(ready);assert.equal(el('text').value,'My edited amount-only draft')
  el('dialog').close()

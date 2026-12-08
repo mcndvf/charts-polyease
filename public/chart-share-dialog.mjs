@@ -60,7 +60,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
     save.hidden=open.hidden=!mobile;native.hidden=!mobile||!supportsFileShare(navigator,file)
    }catch{status.textContent=uiText('生成分享图片失败，请重试。')}
   }
-  for(const {el} of controls){el.checked=false;el.onchange=refresh}
+  for(const {el,initial,onChange} of controls){el.checked=initial===true;el.onchange=()=>{onChange?.();refresh()}}
   lock(false);refresh()
   native.onclick=()=>{
    const current=shareObjectUrl
@@ -103,19 +103,29 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
   const locale=document.documentElement.lang||'en'
   extraOptions=document.createElement('div');extraOptions.className='chart-share-options'
   chartOptions.after(extraOptions)
-  function option(key,label,enabled){
+  function option(key,label,enabled,group=extraOptions){
    const el=document.createElement('input'),wrap=document.createElement('label')
-   el.type='checkbox';el.dataset.portfolioShare=key;wrap.append(el,label);extraOptions.append(wrap)
-   return {el,enabled}
+   el.type='checkbox';el.dataset.portfolioShare=key;wrap.append(el,label);group.append(wrap)
+   return {el,enabled,wrap}
   }
+  let measure=snapshot.measure
+  const metricGroup=document.createElement('div');metricGroup.className='chart-share-options';metricGroup.style.cssText='flex-basis:100%;margin:0';metricGroup.setAttribute('role','radiogroup');metricGroup.setAttribute('aria-label',uiText('图表'));extraOptions.append(metricGroup)
+  const selectors=['pnl','equity','roi'].map(key=>{
+   const entry=option('metric-'+key,key==='roi'?'ROI':uiText(key==='pnl'?'净盈亏':'权益'),true,metricGroup)
+   entry.el.type='radio';entry.el.name='portfolio-share-metric';entry.el.value=key
+   entry.initial=key===measure
+   entry.onChange=()=>{if(entry.el.checked)measure=key}
+   return entry
+  })
   const amount=option('amount',uiText('显示金额')+' · '+uiText('净盈亏'),snapshot.pnl!==null)
-  const equity=option('equity',uiText('权益'),snapshot.equity!==null)
+  const equity=option('equity',uiText('显示金额')+' · '+uiText('权益'),snapshot.equity!==null)
   const address=option('address',uiText('钱包')+' (0x…)',!!snapshot.address)
-  const repaint=show('CHATS-portfolio-'+snapshot.period+'.png',[amount,equity,address],()=>{
-   const card=portfolioShareCard(snapshot,{amount:amount.el.checked,equity:equity.el.checked,address:address.el.checked},uiText,locale)
-   const unavailable='ROI · '+uiText('Unavailable')
-   const syncing=snapshot.roi===null&&inputSnapshot.ledgerPending===true
-   const blocked=card.shareable?null:syncing?(locale==='zh-Hans'?'资金流水同步中，收益率就绪后将自动更新分享预览。':locale==='zh-Hant'?'資金流水同步中，收益率就緒後將自動更新分享預覽。':'Cash flows syncing. The share preview updates when ROI is ready.')+(snapshot.pnl!==null?' · '+uiText('显示金额')+' ('+uiText('净盈亏')+')':''):snapshot.pnl===null?unavailable:unavailable+' · '+uiText('显示金额')+' ('+uiText('净盈亏')+')'
+  const repaint=show('CHATS-portfolio-'+snapshot.period+'.png',[...selectors,amount,equity,address],()=>{
+   amount.wrap.style.display=measure==='pnl'?'':'none';equity.wrap.style.display=measure==='equity'?'':'none'
+   const card=portfolioShareCard(snapshot,{measure,amount:amount.el.checked,equity:equity.el.checked,address:address.el.checked},uiText,locale)
+   const syncing=measure==='roi'&&snapshot.roi===null&&snapshot.ledgerPending
+   const hidden=measure==='pnl'&&!amount.el.checked||measure==='equity'&&!equity.el.checked
+   const blocked=card.shareable?null:hidden?(locale.startsWith('zh')?'勾选对应的“显示金额”后即可分享此曲线。':'Enable the corresponding amount to share this curve.'):syncing?(locale.startsWith('zh')?'资金流水同步中，收益率就绪后将自动更新分享预览。':'Cash flows syncing. The share preview updates when ROI is ready.'):(measure==='roi'?'ROI':uiText(measure==='pnl'?'净盈亏':'权益'))+' · '+uiText('Unavailable')
    return {canvas:renderPortfolioCard(card,palette),text:card.text,blocked}
   })
   if(snapshot.roi===null)pendingPortfolio=next=>{

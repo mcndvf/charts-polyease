@@ -166,15 +166,15 @@ export function createPortfolioPanel({t, onShare, onShareUpdate, locale = worksp
   picker.onchange = () => input.onScope?.(picker.value)
   function shareSnapshot(){
     if (!input?.owner || !model || model.status === 'missing') return null
-    const pnlByTime = new Map(model.series.pnl), roiByTime = new Map(model.series.roi)
-    const times = [...new Set([...pnlByTime.keys(), ...roiByTime.keys()])].sort((a,b) => a-b)
+    const pnlByTime = new Map(model.series.pnl), roiByTime = new Map(model.series.roi), equityByTime = new Map(model.series.equity)
+    const times = [...new Set([...pnlByTime.keys(), ...roiByTime.keys(), ...equityByTime.keys()])].sort((a,b) => a-b)
     return {
-      owner:input.owner, ledgerPending:model.ledgerPending,
+      owner:input.owner, measure:mode, ledgerPending:model.ledgerPending,
       period, scope:!input.scope ? 'all' : input.scope === input.owner ? 'main' : 'sub',
       address:input.scope || input.owner, from:model.from, to:model.to, capturedAt:Date.now(),
       roi:model.roi, roiMethod:model.roiMethod === 'modified-dietz' ? 'Modified Dietz' : null,
       pnl:model.netPnl, equity:model.equity, stale:model.status === 'stale', approximate:model.approximate,
-      series:times.map(time => ({time, pnl:pnlByTime.get(time) ?? null, roi:roiByTime.get(time) ?? null})),
+      series:times.map(time => ({time, pnl:pnlByTime.get(time) ?? null, roi:roiByTime.get(time) ?? null, equity:equityByTime.get(time) ?? null})),
     }
   }
   const share = button(copy.share, () => {

@@ -53,6 +53,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  assert.ok(calls.some(q=>q.type==='userNonFundingLedgerUpdates'&&q.user===sub))
  console.log('PASS FIRST SYNC',mobile?'mobile':'desktop',Date.now()-opened,'ms',roi)
  await panel.locator('.portfolio-head button').click()
+ await p.locator('[data-portfolio-share=metric-roi]').check()
  assert.ok(await p.locator('#chart-share-confirm').isEnabled())
  assert.deepEqual(errors,[])
  await p.close()
