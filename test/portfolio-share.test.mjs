@@ -108,6 +108,31 @@ test('common dialog resets export choices, invalidates opted-out files and gates
  assert.equal(el('text').value,'');assert.ok(group.next.removed)
  show.portfolio(fixture());assert.deepEqual([0,1,2].map(i=>input(i).checked),[false,false,false])
  assert.ok(!el('text').value.includes(address))
+ const pending={...fixture(),owner:address,scope:'all',roi:null,ledgerPending:true}
+ show.portfolio(pending);assertBlocked()
+ assert.match(el('text').value,/ROI Syncing/)
+ assert.equal(el('text').readOnly,true)
+ change(1,true)
+ const initialImage=el('preview').src
+ const ready={...pending,roi:4.21,pnl:154.74,equity:5364.42,ledgerPending:false}
+ for(const mismatch of [{owner:'other'},{scope:'sub'},{period:'7d'},{address:'0x'+'b'.repeat(40)}]){
+  show.updatePortfolio({...ready,...mismatch});assertBlocked()
+ }
+ show.updatePortfolio(ready)
+ assert.equal(el('confirm').disabled,false)
+ assert.equal(el('text').readOnly,false)
+ assert.notEqual(el('preview').src,initialImage)
+ assert.match(el('text').value,/\+4\.21%/)
+ assert.match(el('text').value,/5,364\.42 USD/)
+ assert.ok(!el('text').value.includes('154.74'))
+ assert.ok(!el('text').value.includes(address))
+ assert.deepEqual([0,1,2].map(i=>input(i).checked),[false,true,false])
+ show.updatePortfolio({...ready,roi:99});assert.match(el('text').value,/4\.21%/)
+ el('dialog').close();show.updatePortfolio(ready);assert.equal(el('dialog').open,false)
+ show.portfolio(pending);change(0,true)
+ el('text').value='My edited amount-only draft'
+ show.updatePortfolio(ready);assert.equal(el('text').value,'My edited amount-only draft')
+ el('dialog').close()
  show({canvas:recorder.canvas},null,'market.png','Market caption',null)
  assert.ok(group.next.removed);assert.equal(el('text').value,'Market caption')
  assert.equal(el('save').download,'market.png');el('dialog').close()

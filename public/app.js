@@ -5488,7 +5488,7 @@ const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 async function exchangeSession(signer){const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session}
 const accountHub=mountAccountHub({
- portfolioOwner:()=>sessionAddress,sharePortfolio:snapshot=>{try{showChartShare.portfolio(snapshot)}catch{notice(uiText('生成分享图片失败，请重试。'),true)}},
+ portfolioOwner:()=>sessionAddress,updatePortfolioShare:snapshot=>showChartShare.updatePortfolio(snapshot),sharePortfolio:snapshot=>{try{showChartShare.portfolio(snapshot)}catch{notice(uiText('生成分享图片失败，请重试。'),true)}},
  t:uiText,accountFeed,fillFeed:walletFillFeed,openTradeMarket:coin=>personalConnection?.openTradeMarket(coin),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),tradeAllowed:()=>!pageSleeping()&&!restoringAccount,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},

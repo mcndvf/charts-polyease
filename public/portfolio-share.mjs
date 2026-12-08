@@ -15,7 +15,7 @@ export function freezePortfolioShare(input){
   scope:['main','sub'].includes(input.scope)?input.scope:'all',
   address:/^0x[\da-f]{40}$/i.test(input.address)?input.address:null,
   from:time(input.from),to:time(input.to),capturedAt:time(input.capturedAt??Date.now()),
-  stale:input.stale===true,approximate:input.approximate===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
+  ledgerPending:input.ledgerPending===true,stale:input.stale===true,approximate:input.approximate===true,roi:numeric(input.roi),pnl:numeric(input.pnl),equity:numeric(input.equity),
   roiMethod:input.roiMethod==='Modified Dietz'?'Modified Dietz':null,
   series:Object.freeze(points)
  })
@@ -32,7 +32,7 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const copy=portfolioPanelCopy(locale)
  const scope=snapshot.scope==='all'?copy.accounts:t(snapshot.scope==='main'?'主账户':'子账户')
  const title='CHATS · '+copy.title,context=scope+' · '+period
- const unavailable=t('Unavailable')
+ const unavailable=snapshot.ledgerPending?(locale==='zh-Hans'?'同步中':locale==='zh-Hant'?'同步中':'Syncing'):t('Unavailable')
  const roiMetric={label:'ROI',value:roi===null?unavailable:signed.format(roi)+'%',sign:Math.sign(roi??0)}
  const pnlMetric=amount?{label:t('净盈亏'),value:signed.format(pnl)+' USD',sign:Math.sign(pnl)}:null
  const equityMetric=showEquity?{label:t('权益'),value:unsigned.format(equity)+' USD',sign:0}:null

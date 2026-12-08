@@ -189,7 +189,7 @@ export function mountAccountHub(deps){
   if(!owner)return [h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();document.getElementById('connect')?.click()}},t('连接或关联 Hyperliquid 钱包')))]
   const source=accountFeed.portfolioSource(owner)??{accounts:[],status:{accountDiscoveryPending:true}}
   if(assetsScope&&!source.accounts.some(a=>a.address===assetsScope))assetsScope=''
-  portfolioPanel??=createPortfolioPanel({t,onShare:snapshot=>{if(assetsOwner===normalizeAddress(deps.portfolioOwner?.()))deps.sharePortfolio?.(snapshot)}})
+  portfolioPanel??=createPortfolioPanel({t,onShare:snapshot=>{if(assetsOwner===normalizeAddress(deps.portfolioOwner?.()))deps.sharePortfolio?.(snapshot)},onShareUpdate:snapshot=>{if(assetsOwner===normalizeAddress(deps.portfolioOwner?.()))deps.updatePortfolioShare?.(snapshot)}})
   if(portfolioPeriod){portfolioPanel.setPeriod(portfolioPeriod);portfolioPeriod=null}
   if(!previewState()&&owner===accountFeed.master&&binding)assetsFunds??=ownFunds()
   else assetsFunds=null

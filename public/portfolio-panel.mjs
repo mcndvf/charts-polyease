@@ -145,7 +145,7 @@ function createHistoryChart({money, axisMoney, stamp, date, labels, missing}) {
   return {chart, setData}
 }
 
-export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
+export function createPortfolioPanel({t, onShare, onShareUpdate, locale = workspaceLocale}) {
   const copy = portfolioPanelCopy(locale)
   const labels = {equity:t('权益'), pnl:t('净盈亏'), daily:copy.daily + ' (UTC)'}
   const usd = {style:'currency', currency:'USD', currencyDisplay:'narrowSymbol', maximumFractionDigits:2}
@@ -164,17 +164,22 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
   const picker = el('select', 'hub-account-select')
   picker.setAttribute('aria-label', t('账户'))
   picker.onchange = () => input.onScope?.(picker.value)
-  const share = button(copy.share, () => {
-    if (!input?.owner || !model || model.status === 'missing') return
+  function shareSnapshot(){
+    if (!input?.owner || !model || model.status === 'missing') return null
     const pnlByTime = new Map(model.series.pnl), roiByTime = new Map(model.series.roi)
     const times = [...new Set([...pnlByTime.keys(), ...roiByTime.keys()])].sort((a,b) => a-b)
-    onShare?.({
+    return {
+      owner:input.owner, ledgerPending:model.ledgerPending,
       period, scope:!input.scope ? 'all' : input.scope === input.owner ? 'main' : 'sub',
       address:input.scope || input.owner, from:model.from, to:model.to, capturedAt:Date.now(),
       roi:model.roi, roiMethod:model.roiMethod === 'modified-dietz' ? 'Modified Dietz' : null,
       pnl:model.netPnl, equity:model.equity, stale:model.status === 'stale', approximate:model.approximate,
       series:times.map(time => ({time, pnl:pnlByTime.get(time) ?? null, roi:roiByTime.get(time) ?? null})),
-    })
+    }
+  }
+  const share = button(copy.share, () => {
+    const snapshot=shareSnapshot()
+    if(snapshot)onShare?.(snapshot)
   })
   head.append(title, share, picker)
   const periodLabels = Object.fromEntries(periods.map(id => [id, id === 'all' ? t('全部') : locale.startsWith('zh')&&id.endsWith('d')?id.slice(0,-1)+'天':id]))
@@ -243,7 +248,7 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
     const amounts = [model.equity, model.netPnl, model.roi]
     values.forEach((node,i) => {
       node.className = (i === 1 || i === 2) ? sign(amounts[i]) : ''
-      node.textContent = (model.approximate&&i!==0&&Number.isFinite(amounts[i])?'≈ ':'')+(i === 2 ? (Number.isFinite(model.roi) ? percent.format(model.roi/100) : t('暂不可用')) : money(amounts[i], i !== 0))
+      node.textContent = (model.approximate&&i!==0&&Number.isFinite(amounts[i])?'≈ ':'')+(i === 2 ? (Number.isFinite(model.roi) ? percent.format(model.roi/100) : model.ledgerPending?(locale==='zh-Hans'?'资金流水同步中':locale==='zh-Hant'?'資金流水同步中':'Cash flows syncing'):t('暂不可用')) : money(amounts[i], i !== 0))
     })
     const changes=[model.openingEquity,model.inflow,model.outflow===null?null:-model.outflow,model.netPnl,model.assetChange,model.equity]
     bridgeValues.forEach((node,i)=>{node.className=i===3?sign(changes[i]):'';node.textContent=money(changes[i],i>0&&i<5)})
@@ -256,6 +261,7 @@ export function createPortfolioPanel({t, onShare, locale = workspaceLocale}) {
     coverage.hidden = !coverage.textContent
     share.disabled = !onShare || model.status === 'missing' || !owner
     draw(reset)
+    if(Number.isFinite(model.roi))onShareUpdate?.(shareSnapshot())
   }
   function render(next) {
     const reset = input?.owner !== next.owner || input?.scope !== next.scope

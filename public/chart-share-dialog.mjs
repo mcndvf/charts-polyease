@@ -14,7 +14,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
  const d=$('dialog'),preview=$('preview'),input=$('text'),status=$('status')
  const save=$('save'),native=$('native'),copy=$('copy'),open=$('open'),confirm=$('confirm'),cancel=$('cancel'),instructions=$('instructions')
  const markers=$('markers'),amounts=$('amounts'),chartOptions=markers.closest('.chart-share-options')
- let shareObjectUrl=null,extraOptions=null,controls=[]
+ let shareObjectUrl=null,extraOptions=null,controls=[],pendingPortfolio=null
  const clearPreview=()=>{
   if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
   shareObjectUrl=null;preview.removeAttribute('src');save.removeAttribute('href');open.removeAttribute('href')
@@ -24,7 +24,7 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
   controls=[];extraOptions?.remove();extraOptions=null
  }
  const reset=()=>{
-  clearOptions();clearPreview();input.value='';input.oninput=null
+  pendingPortfolio=null;clearOptions();clearPreview();input.value='';input.oninput=null;input.readOnly=false
   for(const el of [confirm,native,copy,cancel])el.onclick=null
  }
  d.addEventListener('close',()=>{if(!d.open)reset()})
@@ -32,8 +32,8 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
  function show(filename,options,render){
   controls=options
   const mobile=mobileWorkspace()
-  let file=null
-  const lock=locked=>{for(const {el,enabled} of controls)el.disabled=locked||!enabled}
+  let file=null,locked=false,generatedText=''
+  const lock=value=>{locked=value;for(const {el,enabled} of controls)el.disabled=locked||!enabled}
   const fallback=message=>{
    instructions.hidden=true;confirm.hidden=true;cancel.hidden=false
    save.hidden=false;open.hidden=false;native.hidden=!mobile||!supportsFileShare(navigator,file)
@@ -45,15 +45,15 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
    // to repaint, even a previously prepared private image must be unreachable.
    const previousDraft=file?input.value:null
    clearPreview();file=null
-   input.value='';input.oninput=null
+   input.value='';input.oninput=null;input.readOnly=false
    confirm.disabled=true;save.hidden=open.hidden=native.hidden=copy.hidden=instructions.hidden=true
    confirm.hidden=false;cancel.hidden=false
    try{
     const {canvas,text,blocked}=render(previousDraft)
     const next=chartShareFile(canvas,filename)
     shareObjectUrl=URL.createObjectURL(next);preview.src=shareObjectUrl
-    input.value=text
-    if(blocked){status.textContent=blocked;return}
+    input.value=generatedText=text
+    if(blocked){input.readOnly=true;status.textContent=blocked;return}
     file=next;save.href=shareObjectUrl;save.download=file.name
     open.href=xIntent(text);input.oninput=()=>open.href=xIntent(input.value)
     confirm.disabled=false;instructions.hidden=false;status.textContent=''
@@ -82,6 +82,8 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
   }
   d.querySelector('button[value=cancel]').onclick=e=>{e.preventDefault();dismissModal(d)}
   if(!d.open){installModalPolicy(d);d.showModal()}
+  // Never overwrite a user's edited, already shareable amount-only draft.
+  return ()=>{if(!d.open||locked||file&&input.value!==generatedText)return false;lock(false);refresh();return true}
  }
 
  function showChartShare(base,overlays,filename,text,colors){
@@ -96,7 +98,8 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
 
  showChartShare.portfolio=inputSnapshot=>{
   reset();chartOptions.hidden=true
-  const snapshot=freezePortfolioShare(inputSnapshot),palette=portfolioSharePalette()
+  let snapshot=freezePortfolioShare(inputSnapshot)
+  const palette=portfolioSharePalette(),owner=inputSnapshot.owner
   const locale=document.documentElement.lang||'en'
   extraOptions=document.createElement('div');extraOptions.className='chart-share-options'
   chartOptions.after(extraOptions)
@@ -108,12 +111,22 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
   const amount=option('amount',uiText('显示金额')+' · '+uiText('净盈亏'),snapshot.pnl!==null)
   const equity=option('equity',uiText('权益'),snapshot.equity!==null)
   const address=option('address',uiText('钱包')+' (0x…)',!!snapshot.address)
-  show('CHATS-portfolio-'+snapshot.period+'.png',[amount,equity,address],()=>{
+  const repaint=show('CHATS-portfolio-'+snapshot.period+'.png',[amount,equity,address],()=>{
    const card=portfolioShareCard(snapshot,{amount:amount.el.checked,equity:equity.el.checked,address:address.el.checked},uiText,locale)
    const unavailable='ROI · '+uiText('Unavailable')
-   const blocked=card.shareable?null:snapshot.pnl===null?unavailable:unavailable+' · '+(locale.startsWith('zh')?'勾选“'+uiText('显示金额')+'”即可分享净盈亏，或同步完成后重新打开分享。':'Select “'+uiText('显示金额')+'” to share net P&L, or reopen after the return has synced.')
+   const syncing=snapshot.roi===null&&inputSnapshot.ledgerPending===true
+   const blocked=card.shareable?null:syncing?(locale==='zh-Hans'?'资金流水同步中，收益率就绪后将自动更新分享预览。':locale==='zh-Hant'?'資金流水同步中，收益率就緒後將自動更新分享預覽。':'Cash flows syncing. The share preview updates when ROI is ready.')+(snapshot.pnl!==null?' · '+uiText('显示金额')+' ('+uiText('净盈亏')+')':''):snapshot.pnl===null?unavailable:unavailable+' · '+uiText('显示金额')+' ('+uiText('净盈亏')+')'
    return {canvas:renderPortfolioCard(card,palette),text:card.text,blocked}
   })
+  if(snapshot.roi===null)pendingPortfolio=next=>{
+   if(!d.open||!owner||next?.owner!==owner||next.period!==snapshot.period||next.scope!==snapshot.scope||next.address!==snapshot.address||!Number.isFinite(next.roi))return
+   const previous=snapshot
+   snapshot=freezePortfolioShare(next)
+   amount.enabled=snapshot.pnl!==null;equity.enabled=snapshot.equity!==null
+   if(!repaint()){snapshot=previous;amount.enabled=snapshot.pnl!==null;equity.enabled=snapshot.equity!==null;return}
+   pendingPortfolio=null
+  }
  }
+ showChartShare.updatePortfolio=next=>pendingPortfolio?.(next)
  return showChartShare
 }
