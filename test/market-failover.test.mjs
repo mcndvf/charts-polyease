@@ -297,3 +297,23 @@ test('chart history waits past the former 8s ceiling without sending a premature
  await new Promise(r=>setTimeout(r,10));assert.equal(calls,0);t+=8050
  assert.equal((await pending).status,200);assert.equal(calls,1);assert.equal(tries,2)
 })
+
+test('cooldown recovery admits one probe across browser tabs and endpoints; repeated upstream 429 escalates the shared deadline',async()=>{
+ let t=1000,raw=null,tail=Promise.resolve(),calls=0,release,mode='limited'
+ const storage={getItem:()=>raw,setItem:(_,v)=>raw=v},locks={request:(_,fn)=>{const p=tail.then(fn);tail=p.catch(()=>{});return p}},config={now:()=>t,storage,locks}
+ const a=createInfoBudget(config),b=createInfoBudget(config),fetcher=async()=>{calls++;if(mode==='hold')return new Promise(r=>release=r);return mode==='limited'?new Response('',{status:429}):Response.json({ok:true})}
+ const x=createInfoRotator({budget:a,now:()=>t,fetcher}),y=createInfoRotator({budget:b,now:()=>t,fetcher})
+ assert.equal((await x.request(DIRECT_INFO,opts)).headers.get('Retry-After'),'60');assert.equal(calls,1)
+ t+=60001;mode='hold';const probe=y.request(BACKUP_INFO,opts);while(!release)await new Promise(r=>setTimeout(r,1))
+ assert.equal((await x.request(DIRECT_INFO,opts,{priority:true})).status,429);assert.equal(calls,2)
+ release(new Response('',{status:429}));const again=await probe;assert.equal(again.status,429);assert.equal(again.headers.get('Retry-After'),'120')
+ t+=60001;assert.equal((await x.request(DIRECT_INFO,opts)).status,429);assert.equal(calls,2)
+ t+=60000;mode='ok';assert.equal((await x.request(DIRECT_INFO,opts)).status,200);assert.equal((await y.request(BACKUP_INFO,opts)).status,200);assert.equal(calls,4)
+ mode='limited';assert.equal((await x.request(DIRECT_INFO,opts)).headers.get('Retry-After'),'60')
+})
+
+test('cancelled recovery lease can be retried and late successes cannot clear a newer cooldown',async()=>{
+ let t=1000;const b=createInfoBudget({now:()=>t});await b.cooldown(t+60000);t+=60001
+ const first=await b.reserve(20);assert.equal(first.recovery,true);assert.equal((await b.reserve(2)).source,'upstream');await b.settle(first.id,0);await b.finishRecovery(first.id,false)
+ const next=await b.reserve(20);assert.equal(next.recovery,true);await b.cooldown(t+60000);await b.finishRecovery(next.id,true);assert.equal((await b.reserve(2)).source,'upstream');assert.equal((await b.reserve(2)).until,t+120000)
+})
