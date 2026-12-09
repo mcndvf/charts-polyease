@@ -97,11 +97,14 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
     }
     return {until,source:'local',used,remaining}
    }
-   const id=owner+':'+(++seq);s.spent.push({id,at:t,weight,priority})
+   const id=owner+':'+(++seq),entry={id,at:t,weight,priority};s.spent.push(entry);account(entry,1)
+   // Capture anonymous admission-time diagnostics without another lock or
+   // storing request data. These are browser-local, never the upstream IP total.
+   const admission={id,used:total,remaining:Math.max(0,Math.min(ceiling()-total,(!priority||priority==='history')?backgroundLimit-background:Infinity,priority==='history'?Math.max(weight,Math.floor(backgroundLimit*0.4))-history:Infinity))}
    // Both endpoint names share the same recovery fence across tabs. Only
    // one read may test an expired cooldown before normal admission resumes.
-   if(s.until>0){s.recovery={id,until:t+15000};return {id,recovery:true}}
-   return {id}
+   if(s.until>0){s.recovery={id,until:t+15000};return {...admission,recovery:true}}
+   return admission
   })},
   check(id){return access((s,t)=>({until:Math.max(s.until>t?s.until:0,s.recovery?.id!==id&&s.recovery?.until>t?s.recovery.until:0),valid:s.spent.some(x=>x.id===id)&&(!s.until||s.recovery?.id===id)}),false)},
   settle(id,weight){return access(s=>{const x=s.spent.find(x=>x.id===id);if(x)x.weight=weight})},
@@ -240,7 +243,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     last=r;const raw=r.headers.get('retry-after'),seconds=Number(raw),retry=raw?(Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(raw)-now())):0
     fail(i,r.status,Number.isFinite(retry)?retry:0)
     // Both hosts may share the IP quota. Do not retry a real 429 on the alternate host.
-    if(r.status===429){localCooldownUntil=Math.max(localCooldownUntil,health[i].until);recordHlRateLimit(q.type,'upstream',{module,priority,weight:reservedWeight});const sharedUntil=await budget.cooldown(health[i].until);localCooldownUntil=Math.max(localCooldownUntil,sharedUntil??0);return limitedResponse(localCooldownUntil)}
+    if(r.status===429){localCooldownUntil=Math.max(localCooldownUntil,health[i].until);recordHlRateLimit(q.type,'upstream',{module,priority,weight:reservedWeight,used:debit.used,remaining:debit.remaining});const sharedUntil=await budget.cooldown(health[i].until);localCooldownUntil=Math.max(localCooldownUntil,sharedUntil??0);return limitedResponse(localCooldownUntil)}
    }catch(e){if(opts.signal?.aborted){if(!sent)await budget.settle(debit.id,0);throw opts.signal.reason}fail(i,503)}finally{if(debit.recovery)await budget.finishRecovery?.(debit.id,recovered);releaseDispatch?.();if(probe)probing.delete(i);if(settlement){settling.delete(settlement);release()}}
   }
   const limited=health.filter(h=>h.until>now()&&h.status===429)

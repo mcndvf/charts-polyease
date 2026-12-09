@@ -44,3 +44,9 @@ test('V3 browser candle reads wait on shared quota, preserve scanner priority an
   available=false;const c=new AbortController(),before=attempts;const pending=rate.fetcher(DIRECT_INFO,{method:'POST',body:JSON.stringify(q),signal:c.signal});await until(()=>attempts>before);c.abort();await assert.rejects(pending,e=>e.name==='AbortError');assert.equal(calls,1)
  }finally{globalThis.fetch=priorFetch;if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;if(priorTransport===undefined)delete globalThis[key];else globalThis[key]=priorTransport}
 })
+
+test('fallback withdrawal reads use shared admission and cannot send during an existing cooldown',async()=>{
+ const {readWithdrawalInfo}=await import('../public/wallet-funds.mjs'),{createInfoBudget,createInfoRotator}=await import('../public/market-transport.mjs');const key=Symbol.for('charts.hl.transport.v2'),prior=globalThis.fetch,priorWindow=globalThis.window,priorTransport=globalThis[key];let clock=Date.now(),calls=0
+ const budget=createInfoBudget({now:()=>clock}),fetcher=async()=>{calls++;return Response.json({balances:[]})};globalThis.fetch=fetcher;globalThis.window={addEventListener(){}};globalThis[key]={rotator:createInfoRotator({budget,now:()=>clock,fetcher})}
+ try{await budget.cooldown(clock+60000);const query={type:'spotClearinghouseState',user:'0x'+'a'.repeat(40)};await assert.rejects(readWithdrawalInfo(query),/balance_unavailable/);assert.equal(calls,0);clock+=60001;assert.deepEqual(await readWithdrawalInfo(query),{balances:[]});assert.equal(calls,1)}finally{globalThis.fetch=prior;if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;if(priorTransport===undefined)delete globalThis[key];else globalThis[key]=priorTransport}
+})

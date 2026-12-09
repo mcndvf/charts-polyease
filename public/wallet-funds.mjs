@@ -1,10 +1,11 @@
 import {installModalPolicy,modalCloseButton} from './modal-policy.mjs'
 import {fundsText as t} from './wallet-funds-entry.mjs'
 import {providerWallet} from './exchange-session.mjs'
+import {infoFetch,DIRECT_INFO} from './market-transport.mjs'
 import {ARBITRUM,USDC,EXTENSION,validAddress,units,displayUnits,quoteDeposit,makeDepositAuthorization,depositArgs,depositABI,withdrawalParams,withdrawalBalances,assertWallet,ensureArbitrum,arbitrumBalance,sameAddress} from './wallet-funds-core.mjs'
 const url='https://iris-api.circle.com/v2/burn/USDC/fees/3/19?forward=true&hyperCoreDeposit=true'
-const info=async body=>{
- const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
+export async function readWithdrawalInfo(body){
+ const r=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000),cache:'no-store'},fetch,{priority:true,module:'trade'})
  if(!r.ok)throw Error('balance_unavailable');return r.json()
 }
 const getFees=async()=>{const r=await fetch(url,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('fee_unavailable');return r.json()}
@@ -34,7 +35,7 @@ const errText=e=>{
  }
  return map[key]??t('操作未确认，请在钱包或交易记录中核对后再试。','Operation not confirmed. Check your wallet or transaction history before retrying.','操作未確認，請在錢包或交易記錄中核對後再試。')
 }
-export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=info,refresh=()=>{},feeQuote=getFees,readDeposit=readDepositBalance,sdk=loadSdk}={}){
+export async function openFunds(kind,{session,getProvider,isCurrent,readInfo=readWithdrawalInfo,refresh=()=>{},feeQuote=getFees,readDeposit=readDepositBalance,sdk=loadSdk}={}){
  if(!['deposit','withdraw'].includes(kind)||!validAddress(session?.address)||!session.binding||typeof isCurrent!=='function'||!isCurrent())return
  if(document.getElementById('wallet-funds-dialog')?.open)return
  const address=session.address.toLowerCase(),deposit=kind==='deposit'
