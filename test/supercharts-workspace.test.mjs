@@ -356,3 +356,46 @@ test('Pine cancelled history and sleeping workspace do not become script failure
  assert.equal(pineRunCancelled(new DOMException('Network aborted','AbortError')),false)
  await assert.rejects(requirePineHistory(Promise.reject(Error('HTTP 429'))),/HTTP 429/)
 })
+
+
+test('manual Pine history recovers one temporary HTTP failure using the existing feed cooldown',async()=>{
+ const {retryPineHistory}=await import('../public/pine-history-retry.mjs')
+ const feed={rows:[{timestamp:0}]}
+ let t=100000,calls=0,cooldown=0;const waits=[]
+ const opts={now:()=>t,retryAt:()=>cooldown,wait:async ms=>{waits.push(ms);t+=ms}}
+ const result=await retryPineHistory(async()=>{
+  if(++calls===1){cooldown=t+18000;throw Object.assign(Error('HTTP 503'),{status:503,retryAfter:'20'})}
+  return feed
+ },opts)
+ assert.equal(result,feed);assert.equal(calls,2);assert.deepEqual(waits,[20000])
+ calls=0;waits.length=0;cooldown=0
+ assert.equal(await retryPineHistory(async()=>{if(++calls===1)throw Error('Financial data HTTP 503');return feed},opts),feed)
+ assert.equal(calls,2);assert.deepEqual(waits,[15000])
+})
+
+test('manual Pine history never retries rate limits or permanent errors and bounds temporary recovery',async()=>{
+ const {retryPineHistory}=await import('../public/pine-history-retry.mjs')
+ for(const status of [400,403,404,429,503]){
+  let calls=0,waits=0,t=100000
+  const error=Object.assign(Error('HTTP '+status),{status,...(status===503?{retryAfter:'60'}:{})})
+  await assert.rejects(retryPineHistory(async()=>{calls++;throw error},{now:()=>t,wait:async ms=>{waits++;t+=ms}}),e=>e===error)
+  assert.equal(calls,1);assert.equal(waits,0)
+ }
+ let calls=0,waits=0,t=100000
+ const error=Object.assign(Error('HTTP 503'),{status:503})
+ await assert.rejects(retryPineHistory(async()=>{calls++;throw error},{now:()=>t,wait:async ms=>{waits++;t+=ms}}),e=>e===error)
+ assert.equal(calls,2);assert.equal(waits,1)
+})
+
+test('manual Pine history cancels on chart or session change and respects extended feed cooldown',async()=>{
+ const {retryPineHistory}=await import('../public/pine-history-retry.mjs')
+ const {pineRunCancelled}=await import('../public/workspace-pine.mjs')
+ const error=Object.assign(Error('HTTP 503'),{status:503})
+ let calls=0,t=100000,active=true
+ const read=async()=>{calls++;throw error}
+ await assert.rejects(retryPineHistory(read,{current:()=>active,now:()=>t,wait:async ms=>{t+=ms;active=false}}),e=>pineRunCancelled(e))
+ assert.equal(calls,1)
+ calls=0;let cooldown=0
+ await assert.rejects(retryPineHistory(read,{now:()=>t,retryAt:()=>cooldown,wait:async ms=>{t+=ms;cooldown=t+30000}}),e=>e===error)
+ assert.equal(calls,1)
+})

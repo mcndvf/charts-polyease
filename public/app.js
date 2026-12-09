@@ -94,6 +94,7 @@ import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
 import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset,pineHoverValues,pineIndicatorRestoreMode,pineRestoreOnOpen,pineRestoreSignature,requirePineHistory,pineRunCancelled,pineAutomaticCapabilityFailure,pineAutomaticFailureKey} from './workspace-pine.mjs'
+import {retryPineHistory} from './pine-history-retry.mjs'
 import {registerTextAnnotation,normalizeAngle} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
 import {aggregateChartMinutes,validCustomMinutes} from './custom-period.mjs'
@@ -4579,11 +4580,13 @@ $('pine-workspace').onclick=()=>{
    if(run&&repaired){repairUsage(setting,'attempt');repairRecorded=true}
    if(run&&!live){
     notice(uiText('Pine 隔离执行中'))
-    if(setting.historyDepth&&connected){const feed=await requirePineHistory(getHistory({...pane,historyDepth:setting.historyDepth}));if(feed.rows.length>m.chart.getDataList().length&&current())showHistory(m,feed.rows)}
+    const historySession=connection
+    const readPineHistory=spec=>retryPineHistory(()=>getHistory(spec),{current:()=>current()&&connected&&connection===historySession&&!pageSleeping(),retryAt:()=>getFeed(spec)?.historyRetryAt??0})
+    if(setting.historyDepth&&connected){const feed=await readPineHistory({...pane,historyDepth:setting.historyDepth});if(feed.rows.length>m.chart.getDataList().length&&current())showHistory(m,feed.rows)}
     const execute=async()=>{
      requirePineChartContext(current)
      const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
-     if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>requirePineHistory(getHistory({...spec,historyDepth:setting.historyDepth}))));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
+     if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>readPineHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
      requirePineChartContext(current)
      await supplyEconomicContexts(setting,context)
      diagnosticStage='run'
