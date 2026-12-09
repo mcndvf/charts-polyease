@@ -40,7 +40,7 @@ def preview_summary(wallet,stamp):
     if not all(isinstance(v,(int,float)) and math.isfinite(v) for v in (pnl,roi)):return None
     return {'pnl':money(pnl),'roi':percent(roi),'equity':money(wallet.get('equity')) if isinstance(wallet.get('equity'),(int,float)) else None,'positive':pnl>=0,'captured':_utc(stamp)}
 
-def wallet_preview(address,wallet,profile,stamp,out):
+def wallet_preview(address,wallet,profile,stamp,out,public_path='/wallet-research/previews'):
     """Render the link preview only from already published snapshot/profile files; no upstream requests."""
     if not re.fullmatch(r'0x[0-9a-f]{40}',address):raise ValueError('invalid wallet')
     summary=preview_summary(wallet,stamp)
@@ -57,7 +57,7 @@ def wallet_preview(address,wallet,profile,stamp,out):
     text(36,22,'CHATS  /  Hyperliquid wallet research',26,'#f8fafc',True)
     text(36,60,address,19)
     up='#34d399' if summary['positive'] else '#fb7185'
-    for x,label,value,color in ((36,'30d PnL',summary['pnl'],up),(430,'30d ROI',summary['roi'],up),(760,'Equity',summary['equity'],'#f8fafc')):
+    for x,label,value,color in ((36,'30d PnL',summary['pnl'],up),(430,'30d ROI',summary['roi'],'#fb7185' if summary['roi'].startswith('-') else '#34d399'),(760,'Equity',summary['equity'],'#f8fafc')):
         if value is None:continue
         text(x,104,label,19,'#9ca3af');text(x,130,value,32,color,True)
     text(36,180,'Hyperliquid leaderboard snapshot · '+summary['captured'],18,'#9ca3af')
@@ -77,7 +77,7 @@ def wallet_preview(address,wallet,profile,stamp,out):
     text(950,592,'chats.polyease.app',18,'#93c5fd',True)
     out.mkdir(parents=True,exist_ok=True)
     dest=out/(address+'.png');tmp=dest.with_suffix('.tmp');im.save(tmp,format='PNG');tmp.replace(dest)
-    return f'{ORIGIN}/wallet-research/previews/{address}.png?v={hashlib.sha256(dest.read_bytes()).hexdigest()[:12]}'
+    return f'{ORIGIN}{public_path}/{address}.png?v={hashlib.sha256(dest.read_bytes()).hexdigest()[:12]}'
 
 def page(lang,suffix,title,body,desc,action,stamp,indexable=True,preview=None,preview_desc=None):
     u=uri(lang,suffix);direction='rtl' if lang=='ar' else 'ltr'

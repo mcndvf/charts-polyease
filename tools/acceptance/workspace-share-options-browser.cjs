@@ -35,6 +35,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.waitForFunction(()=>document.querySelectorAll('.wallet-fill-marker').length===2,{},{timeout:75000}).catch(async e=>{console.error('marker diagnostic',JSON.stringify({calls:calls.map(q=>({type:q.type,coin:q.req?.coin,interval:q.req?.interval,dex:q.dex})),errors,ui:await p.evaluate(()=>({markers:[...document.querySelectorAll('.wallet-fill-marker')].map(e=>e.textContent),text:document.body.innerText.slice(0,2500),period:document.querySelector('.pane.selected .pane-period')?.innerText,selected:document.querySelector('#symbol')?.value}))}));throw e})
 
    await p.waitForFunction(()=>document.querySelector('.pane.selected .position-tag .pt-value')?.textContent)
+   if(mobile&&await p.locator('#watch-sidebar.mobile-open #mobile-sidebar-close').isVisible())await tap(p.locator('#mobile-sidebar-close'))
    await p.evaluate(()=>{
     window.__shareText=[];window.__shareCalls=[];window.__clipboard=[]
     const fill=CanvasRenderingContext2D.prototype.fillText
@@ -73,6 +74,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await tap(p.locator('.pane.selected .pane-more'));await tap(p.locator('#chart-context').getByRole('menuitem',{name:'分享',exact:true}));await dialog.waitFor({state:'visible'});assert.equal(await markers.isChecked(),false);await tap(p.locator('#chart-share-cancel'))
    assert.equal(await p.evaluate(()=>localStorage.getItem('charts-v1')),before)
    if(mobile){
+    const onboardingClose=p.locator('.follow-onboarding-head button');if(await onboardingClose.isVisible())await tap(onboardingClose)
     await p.setViewportSize({width:844,height:390})
     await p.waitForTimeout(180)
     await tap(p.locator('#mobile-layout-entry'))
