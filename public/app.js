@@ -980,6 +980,7 @@ function paintLeaderChart(m){
  let layer=m.leaderLayer
  if(!layer){layer=document.createElement('div');layer.className='leader-chart-layer';layer.setAttribute('aria-label',leaderChartLabel('领头钱包图层','Leader wallet layer'));m.leaderLayer=layer}
  if(!layer.isConnected)m.canvas.append(layer)
+ layer.dataset.shareCoin=pane.coin
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
  const items=[],previous=new Map([...layer.children].map(el=>[el.dataset.key,el])),lineKeys=new Map()
  const line=(price,label,draft=null)=>{
@@ -1027,7 +1028,7 @@ function paintLeaderChart(m){
  for(const g of groups){
   const row=rows[g.index],point=ch.convertToPixel({dataIndex:g.index,value:g.side==='B'?row.low:row.high},{paneId:'candle_pane'})
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
-  const key=JSON.stringify(['fill',pane.coin,row.timestamp,g.side]),b=previous.get(key)??document.createElement('button');b.dataset.key=key;b.type='button';b.className='wallet-fill-marker leader-fill-marker';const dirs=[...new Set(g.fills.map(f=>f.dir))]
+  const key=JSON.stringify(['fill',pane.coin,row.timestamp,g.side]),b=previous.get(key)??document.createElement('button');b.dataset.key=key;b.type='button';b.className='wallet-fill-marker leader-fill-marker';b.dataset.side=g.side;b.dataset.shareValue=String(g.fills.reduce((n,f)=>n+f.price*f.size,0));const dirs=[...new Set(g.fills.map(f=>f.dir))]
   const direction=dirs.length===1?({'Open Long':['开/加多','Open/add long'],'Open Short':['开/加空','Open/add short'],'Close Long':['减/平多','Reduce/close long'],'Close Short':['减/平空','Reduce/close short'],'Long > Short':['多转空','Long to short'],'Short > Long':['空转多','Short to long']}[dirs[0]]):null
   b.textContent='L '+(direction?leaderChartLabel(...direction):leaderChartLabel(g.side==='B'?'买':'卖',g.side==='B'?'Buy':'Sell'))+(g.fills.length>1?' '+g.fills.length:'')
   b.style.left=Math.max(18,Math.min(r.width-18,point.x))+'px';b.style.top=Math.max(13,Math.min(r.height-13,point.y+(g.side==='B'?35:-35)))+'px'
@@ -2186,9 +2187,12 @@ function shareChart(i){
   const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}))
   const colors=palette(p.chart),base=captureChart(m,{title,comparisons:comparisonLabels,palette:colors,brand:document.querySelector('.charts-brand-icon')})
   const entry=marketEntry(p.coin),quote=entry.source==='spot'?entry.pair.split('/')[1]:'USD'
-  const overlays=snapshotShareOverlays(m,{coin:p.coin,quote,includeMarkers:walletFillFeed.active,includePosition:accountFeed.active,formatAmount:(value,currency)=>['USD','USDC'].includes(currency)?'$'+positionMoney.format(value):positionAmount.format(value)+' '+currency})
+  const publicResearch=!!positionResearch||!!previewAddr&&/^0x[0-9a-f]{40}$/i.test(previewAddr)
+  const researchAddress=positionResearch?.address??(publicResearch?previewAddr:null)
+  const source=positionResearch?{...m,walletMarkers:m.leaderLayer,positionBadge:null}:m
+  const overlays=snapshotShareOverlays(source,{coin:p.coin,quote,includeMarkers:positionResearch?!!leaderChart:walletFillFeed.active,includePosition:!publicResearch&&accountFeed.active,formatAmount:(value,currency)=>['USD','USDC'].includes(currency)?'$'+positionMoney.format(value):positionAmount.format(value)+' '+currency})
   const filename='PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png'
-  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+shareMarketUrl(p.coin,p.period)
+  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+(researchAddress?'https://chats.polyease.app/wallet-research/'+researchAddress.toLowerCase()+'/':shareMarketUrl(p.coin,p.period))
   showChartShare(base,overlays,filename,text,colors)
  }catch{notice(uiText('生成分享图片失败，请重试。'),true)}
 }

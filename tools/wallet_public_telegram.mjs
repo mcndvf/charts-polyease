@@ -59,16 +59,32 @@ export async function publish(rows,sender,dir,now=Date.now){
  }
  return results;
 }
+export async function refreshSubscribers(state,fetcher=fetch,env=process.env){
+ const at=new Date().toISOString(),file=join(state,'subscribers.json'),tmp=file+'.tmp';
+ let snapshot={schema:'charts.public-telegram-subscribers.v1',channel,status:'UNAVAILABLE',count:null,observedAt:at};
+ try{
+  if(env.POLYEASE_TELEGRAM_BOT_USERNAME?.toLowerCase()!==bot||!env.POLYEASE_TELEGRAM_BOT_TOKEN)throw Error('NOT_CONFIGURED');
+  const res=await fetcher('https://api.telegram.org/bot'+env.POLYEASE_TELEGRAM_BOT_TOKEN+'/getChatMemberCount',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:channel}),signal:AbortSignal.timeout(10000)});
+  const data=await res.json();
+  if(!res.ok||data.ok!==true||!Number.isSafeInteger(data.result)||data.result<0)throw Error('INVALID_COUNT');
+  snapshot={...snapshot,status:'AVAILABLE',count:data.result};
+ }catch{}
+ writeFileSync(tmp,JSON.stringify(snapshot)+'\n',{mode:0o600});renameSync(tmp,file);
+ console.log('PUBLIC_TELEGRAM_SUBSCRIBERS',snapshot.status,snapshot.count??'unknown');
+ return snapshot;
+}
 async function main(){
  const dir=process.env.CREDENTIALS_DIRECTORY, state=process.env.STATE_DIRECTORY;
  if(!dir||!state)throw Error('SERVICE_CONFIGURATION_REQUIRED');
+ if(process.argv.includes('--subscribers-only')){await refreshSubscribers(state);return}
  const batch=JSON.parse(readFileSync(join(dir,'public-daily'),'utf8'));
  const rows=buildMessages(batch);
- if(!rows.length){console.log('NO_ELIGIBLE_CONTENT');return}
+ if(!rows.length){console.log('NO_ELIGIBLE_CONTENT');await refreshSubscribers(state);return}
  if(process.argv.includes('--dry-run')){console.log('DRY_RUN',rows.length);return}
  if(!process.argv.includes('--send'))throw Error('EXPLICIT_SEND_REQUIRED');
  const {productionChannels}=await import(pathToFileURL('/Users/Shared/PolyEase/current/src/server/notifications/channels.ts').href);
  const results=await publish(rows,productionChannels().telegram,state);
  for(const r of results)console.log(r.id,r.status);
+ await refreshSubscribers(state);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('PUBLIC_TELEGRAM_FAILED',/^[A-Z_]+$/.test(e?.message??'')?e.message:'RUNTIME_ERROR');process.exitCode=1});

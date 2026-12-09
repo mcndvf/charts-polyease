@@ -376,6 +376,7 @@
         for(const x of d.publications?.rows??[])row("publications",[x.content,x.publishedAt,x.postUrl,x.imageAttached?"已附图":"未附图"]);
         if(!root("publications").children.length)row("publications",[d.publications?.status==="AVAILABLE"?"窗口内暂无确认发布":"暂无可核验发布记录",null,null,null]);
       }
+      const tgStatus=document.getElementById("acquisition-tg-subscribers");if(tgStatus){const t=d.telegramSubscribers;tgStatus.textContent=t?.status==="AVAILABLE"?"Telegram 官方成员数 · "+t.observedAt:t?.status==="STALE"?"快照过期 · "+t.observedAt:"暂无可核验快照";}
       if(root("content")){
         for(const x of d.contentEntries??[])row("content",[names[x.source]??x.source,x.campaign,x.content,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
         if(!root("content").children.length)row("content",[null,null,"暂无已标记内容",null,null,null]);

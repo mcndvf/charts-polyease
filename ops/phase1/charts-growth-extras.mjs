@@ -50,3 +50,11 @@ export function readPublications(days,now=Date.now(),dir='/var/lib/charts-wallet
   return {status:'AVAILABLE',count:unique.length,rows:unique};
  }catch{return {status:'UNAVAILABLE',count:null,rows:[]};}
 }
+
+export function readTelegramSubscribers(now=Date.now(),file='/var/lib/charts-wallet-public-tg/subscribers.json'){
+ try{
+  const r=JSON.parse(readFileSync(file,'utf8')),at=Date.parse(r.observedAt);
+  if(r.schema!=='charts.public-telegram-subscribers.v1'||r.channel!=='@chats_wallet_research'||r.status!=='AVAILABLE'||!Number.isSafeInteger(r.count)||r.count<0||!Number.isFinite(at)||at>now)throw Error('invalid');
+  return {status:now-at>48*3600000?'STALE':'AVAILABLE',count:r.count,observedAt:r.observedAt,channel:r.channel};
+ }catch{return {status:'UNAVAILABLE',count:null,observedAt:null,channel:'@chats_wallet_research'};}
+}

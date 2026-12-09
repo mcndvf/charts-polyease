@@ -1,4 +1,4 @@
-import {growthExtras,readPublications} from './charts-growth-extras.mjs';
+import {growthExtras,readPublications,readTelegramSubscribers} from './charts-growth-extras.mjs';
 import {readVisibility,readRecommendations} from './charts-ai-visibility.mjs';
 // Private aggregates only; the browser never receives visitor IDs, account IDs, or wallet addresses.
 import {DatabaseSync} from 'node:sqlite';
@@ -118,7 +118,7 @@ export async function collectAcquisition(db,pg,classification,days,now=new Date(
   attrs=new Map(raw.filter(r=>eligible.has(r.account_id)&&!tests.has(r.visitor)&&r.first_at<=eligible.get(r.account_id).created_at).map(r=>[r.account_id,r]));
  });
  if(!evidence)throw Error('EVIDENCE_UNAVAILABLE');
- return {schema:'polyease.charts-acquisition.v1',days,from:report.from,to:report.to,...aggregateAcquisition(db,evidence,{days,now:+now,official,fillStatus:report.window.fillStatus}),publications:readPublications(days,+now),google:readSearchSnapshot(days,undefined,+now),aiVisibility:readVisibility(days,{now:+now}),aiRecommendations:readRecommendations({now:+now})};
+ return {schema:'polyease.charts-acquisition.v1',days,from:report.from,to:report.to,...aggregateAcquisition(db,evidence,{days,now:+now,official,fillStatus:report.window.fillStatus}),publications:readPublications(days,+now),telegramSubscribers:readTelegramSubscribers(+now),google:readSearchSnapshot(days,undefined,+now),aiVisibility:readVisibility(days,{now:+now}),aiRecommendations:readRecommendations({now:+now})};
 }
 // Match the account writer's bounded SQLite busy timeout without changing journal mode.
 export function openAcquisitionDb(path){return new DatabaseSync(path,{readOnly:true,timeout:5000})}
