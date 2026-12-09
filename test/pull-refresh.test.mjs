@@ -225,3 +225,98 @@ test('portfolio pull respects the existing two-minute snapshot lifetime and cert
   assert.ok(feed.accounts()[0].portfolioCertified)
  }finally{feed.close()}
 })
+
+test('a queued portfolio refresh displays pending, never a false error or a false success',async()=>{
+ const f=fixture()
+ const dispose=installPullRefresh(f.root,{locale:()=> 'zh-Hans',resolve:()=>({key:'portfolio',surface:f.list,refresh:async()=> 'pending'})})
+ try{pull(f.root,f.row);await flush();assert.equal(f.badge().textContent,'↻ 待更新')}finally{dispose()}
+})
+
+test('portfolio pulls coalesce a slow ledger, honor quota deferral, and recover through the existing scheduled worker',async()=>{
+ let clock=1800000000000,visible=false,portfolioCalls=0,ledgerCalls=0,delay=false,release
+ const start=clock-86400000
+ const gate=new Promise(r=>release=r)
+ let limited=false,broken=false
+ const feed=createAccountFeed({now:()=>clock,pollMs:100000,discoveryMs:100000,eventFactory:null,enableEquity:()=>true,enablePortfolioLedger:()=>visible,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({marginSummary:{accountValue:'100'},assetPositions:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('unifiedAccount')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio'){
+   portfolioCalls++
+   return Response.json([['day',{accountValueHistory:[[start,100],[clock,100+portfolioCalls]],pnlHistory:[[start,0],[clock,portfolioCalls]]}]])
+  }
+  if(q.type==='userNonFundingLedgerUpdates'){
+   ledgerCalls++
+   if(delay)await gate
+   if(limited)return new Response('{}',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':'1'}})
+   if(broken)return new Response('{}',{status:503})
+   return Response.json([])
+  }
+  throw Error(q.type)
+ }})
+ const until=async(fn)=>{for(let i=0;i<400;i++){if(fn())return;await new Promise(r=>setTimeout(r,5))}assert.fail('portfolio fixture did not settle')}
+ try{
+  feed.setWallet(master);await until(()=>feed.accounts()[0]?.portfolioHistory&&feed.accounts()[0]?.ordersAt)
+  visible=true;delay=true
+  assert.equal(await feed.refreshView('portfolio','',{waitMs:15}),'pending')
+  assert.equal(await feed.refreshView('portfolio','',{waitMs:15}),'pending')
+  assert.equal(ledgerCalls,1,'repeated pulls share the same ledger request')
+  assert.equal(feed.accounts()[0].portfolioCertified,undefined)
+  delay=false;release();await until(()=>feed.accounts()[0].portfolioCertified);await flush()
+  assert.equal(await feed.refreshView('portfolio',''),true)
+  const verified=feed.accounts()[0].portfolioCertified
+  clock+=120001;limited=true
+  assert.equal(await feed.refreshView('portfolio',''),'pending')
+  assert.equal(feed.accounts()[0].portfolioCertified,verified)
+  const reads=[portfolioCalls,ledgerCalls]
+  assert.equal(await feed.refreshView('portfolio',''),'pending')
+  assert.deepEqual([portfolioCalls,ledgerCalls],reads,'no retry before quota deadline')
+  limited=false;clock+=1001
+  // No extra gesture or manual request: scheduled worker recovers after Retry-After.
+  await until(()=>feed.accounts()[0].portfolioCertified!==verified)
+  assert.equal(await feed.refreshView('portfolio',''),true)
+  clock+=120001;broken=true
+  assert.equal(await feed.refreshView('portfolio',''),false,'actual service failure must still be a failure')
+ }finally{release();feed.close()}
+})
+
+test('asset balance pull shares current reads and does not misreport quota wait as failure',async()=>{
+ let clock=1800000000000,reads=0,limited=false,broken=false
+ const feed=createAccountFeed({now:()=>clock,pollMs:15000,discoveryMs:100000,eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({marginSummary:{accountValue:'100'},assetPositions:[]})
+  if(q.type==='spotClearinghouseState'){
+   reads++
+   if(limited)return new Response('{}',{status:429,headers:{'X-Charts-Rate-Limit':'local','Retry-After':'1'}})
+   if(broken)return new Response('{}',{status:503})
+   return Response.json({balances:[]})
+  }
+  if(q.type==='userAbstraction')return Response.json('unifiedAccount')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  throw Error(q.type)
+ }})
+ const until=async(fn)=>{for(let i=0;i<400;i++){if(fn())return;await new Promise(r=>setTimeout(r,5))}assert.fail('balance fixture did not settle')}
+ try{
+  feed.setWallet(master)
+  await until(()=>feed.status().ready===1&&feed.accounts()[0]?.ordersAt);await flush()
+  const before=reads
+  assert.equal(await feed.refreshView('assets',''),true)
+  assert.equal(reads,before)
+  clock+=16000;limited=true
+  assert.equal(await feed.refreshView('assets',''),'pending')
+  const blocked=reads
+  assert.equal(await feed.refreshView('assets',''),'pending')
+  assert.equal(reads,blocked)
+  clock+=1001;limited=false
+  await until(()=>feed.accounts()[0].spotAt===clock)
+  assert.equal(await feed.refreshView('assets',''),true)
+  clock+=16000;broken=true
+  assert.equal(await feed.refreshView('assets',''),false)
+ }finally{feed.close()}
+})

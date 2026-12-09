@@ -52,6 +52,7 @@ export function installPullRefresh(root, {resolve, locale, timeoutMs = 15000}) {
       const result = await action.refresh(controller.signal)
       if (!controller.signal.aborted) {
         if (result === false) report('!', '操作失败，请重试。')
+        else if (result === 'pending') report('↻', '待更新')
         else report('✓', '完成')
       }
     } catch {

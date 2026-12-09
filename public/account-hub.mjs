@@ -189,7 +189,7 @@ export function mountAccountHub(deps){
   const section=tab==='assets'&&(target.closest('.portfolio-panel')||owner!==accountFeed.master)?'portfolio':tab
   const scope=section==='portfolio'?assetsScope:tab==='overview'?managedPosition?.account||accountSelection:tab==='assets'?accountSelection:''
   return {key:[owner,section,scope].join(':'),surface:body,
-   refresh:()=>section==='trades'?fillFeed.refreshView():accountFeed.refreshView(section,scope)}
+   refresh:signal=>section==='trades'?fillFeed.refreshView():accountFeed.refreshView(section,scope,{signal})}
  }})
  function assetsView(){
   const owner=normalizeAddress(deps.portfolioOwner?.()),identity=deps.openingIdentity?.()

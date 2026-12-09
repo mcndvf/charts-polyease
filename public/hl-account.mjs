@@ -500,8 +500,8 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
       const found=walletAccounts(owner,await query({type:'subAccounts',user:owner},20,signal))
       if(!current())return
       scope.accounts=new Map(found.map(a=>[a.address,Object.assign(scope.accounts.get(a.address)??fresh(a),a)]))
-      scope.at=now();scope.error=false;publish()
-     }catch(e){if(!current())return;scope.error=true;scope.retryAt=now()+Math.max(15000,e.retryMs??30000);publish()}
+      scope.at=now();scope.error=false;scope.quotaWait=false;publish()
+     }catch(e){if(!current())return;scope.error=true;scope.quotaWait=['budget_wait','rate_limited'].includes(e.message);scope.retryAt=now()+Math.max(15000,e.retryMs??30000);publish()}
     }
     members=()=>scope.accounts
    }
@@ -553,13 +553,13 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      if(members().get(a.address)!==a)continue
      const at=now(),history=normalizePortfolioHistory(raw,at)
      if(!history)throw Error('invalid_portfolio')
-     a.portfolioHistory=history;a.portfolioError=false
+     a.portfolioHistory=history;a.portfolioError=false;a.portfolioQuotaWait=false
      a.portfolio=portfolioEquity(raw,at);a.portfolioRetryAt=at+120000
      if(owner===master)rememberMetadata(a)
      publish()
     }catch(e){
      if(!current())return
-     a.portfolioError=true;a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000);publish()
+     a.portfolioError=true;a.portfolioQuotaWait=['budget_wait','rate_limited'].includes(e.message);a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000);publish()
     }finally{a.portfolioPending=false}
     if(enablePortfolioLedger())await coverLedgers()
    }
@@ -723,9 +723,18 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(changed){events?.setAddresses(paused?[]:[...accounts.keys()]);publish()}
  }
  const list=()=>[...accounts.values()]
- async function refreshView(view,scope){
+ async function refreshView(view,scope,{signal,waitMs=12000}={}){
   const gen=epoch
-  if(!master||paused)return false
+  if(!master||paused||signal?.aborted)return false
+  const currentEpoch=()=>gen===epoch&&!paused&&!signal?.aborted
+  // A manual gesture has a shorter lifetime than the shared data worker.
+  const joinWithin=async work=>{
+   let timer,abort
+   try{
+    const deadline=new Promise(resolve=>{timer=setTimeout(resolve,Math.max(0,Math.min(waitMs,12000)));abort=resolve;signal?.addEventListener('abort',abort,{once:true})})
+    return await Promise.race([work,deadline])
+   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+  }
   // Positions already backed by a complete fresh live snapshot need no
   // extra REST reconciliation. Keep the validated TP/SL metadata current.
   const scopedRows=()=>list().filter(a=>!scope||a.address===scope)
@@ -735,6 +744,22 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    return !a.provisional&&!a.force&&completeStream(a)&&a.ordersAt&&!a.ordersError&&!a.ordersIncomplete.length&&now()-a.ordersAt<orderTtl
   })
   if(view==='overview'&&livePositionsReady())return true
+  if(view==='assets'){
+   const freshAt=at=>at&&now()>=at&&now()-at<pollMs
+   const ready=()=>currentEpoch()&&catalogAt&&!catalogError&&dexCatalogAt&&!dexCatalogError&&scopedRows().length&&scopedRows().every(a=>
+    !a.provisional&&!a.force&&!a.positionError&&!a.spotError&&
+    (completeStream(a)||freshAt(a.positionAt))&&(streamFresh(a,'spotState',a.streamSpotAt)||freshAt(a.spotAt)))
+   if(ready())return true
+   if(cooldownUntil>now()||runRetryAt>now())return 'pending'
+   const work=run(view,scope)
+   await joinWithin(work)
+   if(!currentEpoch())return false
+   if(ready())return true
+   if(cooldownUntil>now()||runRetryAt>now()||running)return 'pending'
+   // If an already running poll only covered unrelated data, the existing
+   // scheduler must still reconcile stale balances/positions on the next pass.
+   return !catalogError&&!dexCatalogError&&scopedRows().length>0&&scopedRows().every(a=>!a.positionError&&!a.spotError)?'pending':false
+  }
   if(view==='portfolio'){
    const owner=portfolioOwner===undefined?master:portfolioOwner,revision=portfolioRevision
    if(!owner||!enableEquity())return false
@@ -749,12 +774,30 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      return bounds.length>0&&ledger?.address===a.address&&ledger.from<=Math.min(...bounds.map(s=>s[0][0]))&&ledger.to>=Math.max(...bounds.map(s=>s.at(-1)[0]))
     })
    }
-   // Respect the existing portfolio TTL and retry deadlines. In particular,
-   // a pull on a fresh, certified history must not force a costly ledger reread.
+   // The portfolio/ledger worker may legitimately wait one quota window.
+   // A manual pull joins it, but only waits within the gesture's UI deadline.
+   // Pending is not success, and never resets the existing quota/retry clocks.
+   const current=()=>gen===epoch&&revision===portfolioRevision&&!paused&&!signal?.aborted&&enableEquity()
+   const queued=()=>{
+    if(!current()||!enablePortfolioLedger())return false
+    const source=portfolioSource(owner),rows=source?.accounts.filter(a=>!scope||a.address===scope)??[]
+    if(source?.status.accountCatalogError&&!(owner!==master&&previewPortfolio?.quotaWait))return false
+    // Don't hide a genuine transport or malformed-history/ledger failure.
+    if(rows.some(a=>a.portfolioError&&!a.portfolioQuotaWait||a.ledgerRetryAt>now()&&!a.ledgerQuotaWait))return false
+    return cooldownUntil>now()||!!equityJob||!!equityTimer&&(
+     source?.status.accountDiscoveryPending||rows.some(a=>a.portfolioQuotaWait||a.ledgerQuotaWait||
+      a.portfolioHistory&&!a.portfolioError&&(!a.portfolioLedger||a.portfolioCertified?.history!==a.portfolioHistory))
+    )
+   }
+   if(!current())return false
    if(ready())return true
-   if(cooldownUntil>now())return false
-   await kickEquity(gen,controller.signal)
-   return ready()
+   if(cooldownUntil>now()){scheduleEquity(gen,controller.signal);return queued()?'pending':false}
+   // A slow quota admission or ledger request remains owned by the existing
+   // session worker; stopping the gesture does not cancel shared reads.
+   await joinWithin(kickEquity(gen,controller.signal))
+   if(!current())return false
+   if(ready())return true
+   return queued()?'pending':false
   }
   if(cooldownUntil>now())return false
   // A background poll may only be reading orders or cash. Sharing it
