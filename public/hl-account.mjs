@@ -725,7 +725,17 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const list=()=>[...accounts.values()]
  async function refreshView(view,scope){
   const gen=epoch
-  if(!master||paused||cooldownUntil>now())return false
+  if(!master||paused)return false
+  // Positions already backed by a complete fresh live snapshot need no
+  // extra REST reconciliation. Keep the validated TP/SL metadata current.
+  const scopedRows=()=>list().filter(a=>!scope||a.address===scope)
+  const livePositionsReady=()=>catalogAt&&!catalogError&&scopedRows().length&&scopedRows().every(a=>{
+   const orderStream=orderSignatures.has(a.address)&&events?.healthy(a.address,'openOrders',Infinity)
+   const orderTtl=orderStream?Math.max(120000,idleOrdersMs):a.positions.length?ordersMs:idleOrdersMs
+   return !a.provisional&&!a.force&&completeStream(a)&&a.ordersAt&&!a.ordersError&&!a.ordersIncomplete.length&&now()-a.ordersAt<orderTtl
+  })
+  if(view==='overview'&&livePositionsReady())return true
+  if(cooldownUntil>now())return false
   if(view==='portfolio'){
    const owner=portfolioOwner===undefined?master:portfolioOwner
    if(!owner||!enableEquity())return false
@@ -734,6 +744,17 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    await kickEquity(gen,controller.signal)
    const source=portfolioSource(owner),rows=source?.accounts.filter(a=>!scope||a.address===scope)
    return gen===epoch&&!!rows?.length&&!source.status.accountDiscoveryPending&&!source.status.accountCatalogError&&rows.every(a=>a.portfolioHistory&&!a.portfolioError&&(!enablePortfolioLedger()||!a.ledgerRetryAt||!!a.portfolioCertified))
+  }
+  // A background poll may only be reading orders or cash. Sharing it
+  // must not report a position refresh that never reconciled positions.
+  if(view==='overview'&&running){
+   const before=new Map(scopedRows().map(a=>[a.address,a.lastRest]))
+   const ok=await running.promise
+   if(gen!==epoch||paused)return false
+   if(livePositionsReady())return true
+   if(!ok)return false
+   const rows=scopedRows()
+   if(rows.length&&rows.every(a=>!a.provisional&&a.lastRest>(before.get(a.address)??0)&&a.positionAt&&!a.positionError&&a.retry<=now())&&catalogAt&&!catalogError&&!dexCatalogError)return true
   }
   if(!await run(view,scope)||gen!==epoch||!catalogAt||catalogError)return false
   const rows=list().filter(a=>!a.provisional&&(!scope||a.address===scope))

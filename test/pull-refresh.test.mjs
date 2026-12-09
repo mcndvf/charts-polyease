@@ -151,3 +151,30 @@ test('a live row replacement does not cancel a valid pull on the same surface',a
   await flush();assert.equal(calls,1)
  }finally{dispose()}
 })
+
+test('position pull reuses a complete current live snapshot instead of forcing extra REST',async()=>{
+ let clock=1800000000000,events,healthy=true,reads=[]
+ const snapshot={time:clock,marginSummary:{accountValue:'1'},assetPositions:[{position:{coin:'BTC',szi:'1'}}]}
+ const feed=createAccountFeed({now:()=>clock,pollMs:100000,discoveryMs:100000,weightLimit:300,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>healthy}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body);reads.push(q.type)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='clearinghouseState')return Response.json(snapshot)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='userAbstraction')return Response.json('unifiedAccount')
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master)
+  for(let i=0;i<400&&!feed.accounts()[0]?.ordersAt;i++)await new Promise(r=>setTimeout(r,5))
+  assert.ok(feed.accounts()[0].ordersAt)
+  events.onEvent(master,'allDexsClearinghouseState',{clearinghouseStates:[['',{...snapshot,time:clock}]]})
+  assert.ok(feed.accounts()[0].ordersAt)
+  const before=reads.length
+  assert.equal(await feed.refreshView('overview',''),true)
+  assert.equal(reads.length,before,'fresh complete live snapshot requires no forced read')
+  healthy=false;clock+=100001
+  await feed.refreshView('overview','');assert.ok(reads.length>before,'stale stream must attempt reconciliation')
+ }finally{feed.close()}
+})

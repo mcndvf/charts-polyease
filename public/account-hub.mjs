@@ -186,7 +186,7 @@ export function mountAccountHub(deps){
      !['overview','assets','orders','trades'].includes(tab)||target.closest('.hub-preview-details,.hub-journal,.portfolio-history-chart'))return null
   const owner=tab==='assets'?normalizeAddress(deps.portfolioOwner?.()):accountFeed.master
   if(!owner)return null
-  const section=tab==='assets'&&(target.closest('.portfolio-panel')||owner!==accountFeed.master)?'portfolio':tab==='overview'&&!managedPosition?'assets':tab
+  const section=tab==='assets'&&(target.closest('.portfolio-panel')||owner!==accountFeed.master)?'portfolio':tab
   const scope=section==='portfolio'?assetsScope:tab==='overview'?managedPosition?.account||accountSelection:tab==='assets'?accountSelection:''
   return {key:[owner,section,scope].join(':'),surface:body,
    refresh:()=>section==='trades'?fillFeed.refreshView():accountFeed.refreshView(section,scope)}
