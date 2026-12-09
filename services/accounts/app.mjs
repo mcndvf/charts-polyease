@@ -1,3 +1,4 @@
+import {installPullRefresh} from '../../public/pull-refresh.mjs'
 import {mountWalletLookup} from '../../public/wallet-lookup.mjs'
 import {firstVisitText} from '../../public/first-visit-copy.mjs'
 import {rememberLoginReturn,clearLoginReturn,markGoogleLogin} from '../../public/login-entry.mjs'
@@ -46,6 +47,8 @@ function returnAfterLogin(next){
 const form = $('credentials')
 const workspace = $('workspace')
 let session,idleClock
+let followsVersion = 0, followsLoading = false, inboxRefresh
+let referencePending
 let revision = 0
 let conflict
 let busy = false
@@ -127,6 +130,9 @@ function setSession(next) {
   telegramSettings.reset()
   if(session)scrollToAccountSection()
   if(session) void refreshReference(session)
+  $('wallet-follow-list').replaceChildren()
+  $('wallet-follow-inbox').replaceChildren()
+  inboxRefresh=undefined
   void refreshWalletFollows(session)
   const identity=$('identity');identity.textContent=session?(session.address?uiFormat`当前钱包 ${session.address.slice(0,6)}…${session.address.slice(-4)}`:uiFormat`当前账户 ${session.username}`):'';identity.title=session?.address??session?.username??'';identity.setAttribute('aria-label',session?.address?uiFormat`当前钱包 ${session.address}`:identity.textContent)
 }
@@ -293,10 +299,16 @@ run(async () => {
   catch(error){if(error.message!=='sign_in_required')throw error;setSession(null);status(location.hash==='#login-failed'?uiText('Google 登录失败或已取消，请重试。'):uiText('请选择登录方式。'))}
 })
 
-async function refreshReference(expected=session) {
+function refreshReference(expected=session) {
+  if(referencePending?.owner===expected)return referencePending.promise
+  const promise=readReference(expected).finally(()=>{if(referencePending?.promise===promise)referencePending=undefined})
+  referencePending={owner:expected,promise}
+  return promise
+}
+async function readReference(expected) {
   if(!expected)return
   try{
-    const r=await request('reference-alerts')
+    const r=await request('reference-alerts','GET',undefined,expected)
     if(session!==expected)return
     $('reference-summary').textContent=accountText('启用')+' '+r.rules.filter(x=>x.enabled).length+' · '+accountText('已触发')+' '+r.events.length
     $('reference-status').textContent=uiText('后台检查中，数据源 ECB statistics')
@@ -309,29 +321,53 @@ async function refreshReference(expected=session) {
     $('reference-events').replaceChildren(...r.events.map(x=>{const row=document.createElement('p');row.textContent=x.evidence.identity+' · '+x.evidence.observationDate+' · '+x.evidence.rawValue+uiText(' · 检测 ')+new Date(x.created_ms).toISOString()+' · SHA-256 '+x.evidence.sourceSha256;return row}))
     if(!r.rules.length)$('reference-rules').textContent=accountText('暂无提醒规则。')
     if(!r.events.length)$('reference-events').textContent=accountText('暂无触发记录。')
-  }catch(e){if(session===expected){$('reference-summary').textContent=uiText('加载失败，请重试');$('reference-status').textContent=uiText('加载失败，请重试')}}
+  }catch(e){if(session===expected)$('reference-status').textContent=uiText('加载失败，请重试');return false}
 }
 $('reference-form').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(e.target));await request('reference-alerts','POST',{...d,threshold:Number(d.threshold)});await refreshReference()})}
 $('reference-refresh').onclick=()=>run(async()=>refreshReference())
 
 idleClock=mountStandaloneIdle({t:uiText,sessionLookup:false,wallet:!!session?.address,canPause:()=>!busy&&!switching,onResume(){if(session)void refreshReference(session)}})
 
-async function refreshWalletFollows(expected=session){
+async function refreshWalletFollows(expected=session,{pull=false,leader,signal}={}){
  const root=$('wallet-follows'),list=$('wallet-follow-list'),back=$('wallet-follow-return');if(!root||!list||!back)return
- list.replaceChildren();$('wallet-follow-inbox')?.replaceChildren()
+ const version=++followsVersion
+ const active=()=>session===expected&&version===followsVersion&&!signal?.aborted
  let dest;try{dest=sessionStorage.getItem('charts.wallet.follow.return')}catch{}
  const valid=typeof dest==='string'&&/^\/wallet-research\/(?:0x[0-9a-f]{40}\/)?(?:\?[^#]*)?$/.test(dest)
  back.hidden=!valid;if(valid)back.href=dest
  root.hidden=!expected&&!valid
+ followsLoading=!!expected
  if(!expected)return
  try{
-  await resumePendingFollow((path,method,body)=>request(path,method,body,expected));if(session!==expected)return
+  if(!pull)await resumePendingFollow((path,method,body)=>request(path,method,body,expected));if(session!==expected)return
   const d=await request('wallet-follows','GET',undefined,expected);if(session!==expected)return
-  void mountFollowInbox({root:$('wallet-follow-inbox'),compact:true,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),active:()=>session===expected})
+  if(!pull)void mountFollowInbox({root:$('wallet-follow-inbox'),compact:true,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),active:()=>session===expected}).then(update=>{if(session===expected)inboxRefresh=update})
   // "My follows": alert status, replication and leader-vs-me positions per followed wallet.
-  await mountFollowPanel({root:list,wallets:d.wallets,me:expected.address??null,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),refresh:()=>refreshWalletFollows(expected)})
- }catch{if(session===expected)list.textContent=uiText('加载失败，请重试')}
+  if(!active())return false
+  const rows=document.createDocumentFragment()
+  const previousBodies=pull?new Map([...list.querySelectorAll('[data-follow-address]')].map(card=>[card.dataset.followAddress,card.querySelector('.follow-body')])):null
+  await mountFollowPanel({root:rows,active,previousBodies,selectedLeader:leader,wallets:d.wallets,me:expected.address??null,zh:String(locale).startsWith('zh'),request:(path,method,body)=>request(path,method,body,expected),refresh:()=>refreshWalletFollows(expected)})
+  if(!active())return false
+  for(const card of rows.querySelectorAll('[data-follow-address]')){
+   const address=card.dataset.followAddress,prior=previousBodies?.get(address)
+   if(prior&&address!==leader)card.querySelector('.follow-body').replaceWith(prior)
+  }
+  list.replaceChildren(rows)
+ }catch{if(active()&&!list.childNodes.length)list.textContent=uiText('加载失败，请重试');return false}
+ finally{if(version===followsVersion)followsLoading=false}
 }
+
+installPullRefresh(workspace,{locale:()=>locale,resolve(target){
+ if(!session||busy||switching||walletChanged)return
+ const owner=session
+ const reference=target.closest('#reference-details[open]')
+ if(reference)return {key:'reference:'+owner.binding,surface:reference,refresh:()=>refreshReference(owner)}
+ const surface=target.closest('[data-follow-address],#wallet-follow-inbox,#wallet-follows')
+ if(!surface||followsLoading)return
+ if(surface.id==='wallet-follow-inbox')return inboxRefresh&&{key:'inbox:'+owner.binding,surface,refresh:inboxRefresh}
+ const leader=surface.dataset.followAddress
+ return {key:'follows:'+owner.binding+':'+(leader??''),surface,refresh:signal=>refreshWalletFollows(owner,{pull:true,leader,signal})}
+}})
 
 // Keep both authentication methods above the wallet-provider explanation.
 {const google=document.getElementById('google-login'),wallet=document.getElementById('wallet-login');if(google&&wallet)wallet.before(google);mountIANavigation()}

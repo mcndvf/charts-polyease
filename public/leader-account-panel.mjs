@@ -76,5 +76,5 @@ export function mountLeaderAccountPanel({host,feed,fills,address,t,market,onMark
   for(const d of body.querySelectorAll('details'))if(expanded.has(d.parentElement.dataset.key))d.open=true
   if(focused) [...body.querySelectorAll('.leader-account-row')].find(d=>d.dataset.key===focused)?.querySelector('button')?.focus({preventScroll:true})
  }
- return {compact,setOwner,update,request(){if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;update()})}}
+ return {compact,setOwner,update,get tab(){return tab},request(){if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;update()})}}
 }

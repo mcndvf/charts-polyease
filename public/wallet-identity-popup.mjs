@@ -1,3 +1,5 @@
+import {installPullRefresh} from './pull-refresh.mjs'
+import {readPageSession} from './page-session.mjs'
 import {walletFundsButtons,openWalletFunds} from './wallet-funds-entry.mjs'
 import {installModalPolicy,modalCloseButton,dismissModal} from './modal-policy.mjs'
 import {actionIcon} from './ui-action-icons.mjs'
@@ -33,8 +35,19 @@ export function showIdentityDialog(dialog,anchor){
  dialog.addEventListener('close',()=>anchor.setAttribute('aria-expanded','false'),{once:true})
  dialog.showModal()
 }
+const identityRefresh = new WeakMap()
 export function renderSignedIdentity(host,{session,referral,navigate,portfolio,tradeSetup,logout,funds,busy=false}){
  const dialog=host.closest('dialog')
+ if(!identityRefresh.has(host)){
+  installPullRefresh(host,{locale:()=>locale,resolve:()=>dialog?.open&&dialog.classList.contains('signed-identity-popup')?identityRefresh.get(host):null})
+ }
+ identityRefresh.set(host,!busy&&session.address?{
+  key:'wallet-popup:'+session.binding,surface:host,refresh:async()=>{
+   const checked=await readPageSession()
+   if(checked.binding!==session.binding||checked.address!==session.address||identityRefresh.get(host)?.key!=='wallet-popup:'+session.binding)return false
+   return referral.refresh()
+  }
+ }:null)
  dialog?.classList.remove('guest-identity-popup');dialog?.classList.add('signed-identity-popup')
  const title=dialog?.querySelector('#connection-title');if(title)title.textContent=text(session.address?'钱包':'账户')
  const identity=el('div','identity-profile'),mark=el('div','identity-mark')
@@ -71,6 +84,7 @@ export function renderSignedIdentity(host,{session,referral,navigate,portfolio,t
 // Guest and signed-in identities use the same dialog shell and action rows.
 export function renderGuestIdentity(host,{choices=[],ready=false,busy=false,login,google,googleEnabled=false,legacy,help,feedback='',lookup=null}){
  const dialog=host.closest('dialog')
+ if(identityRefresh.has(host))identityRefresh.set(host,null)
  dialog?.classList.remove('signed-identity-popup');dialog?.classList.add('guest-identity-popup')
  const title=dialog?.querySelector('#connection-title');if(title)title.textContent=gt('登录')
  const profile=el('div','identity-profile'),mark=el('div','identity-mark'),info=el('div','identity-info')

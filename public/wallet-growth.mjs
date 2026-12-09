@@ -49,7 +49,24 @@ export function tradeSummary({active,status,marketCount=0,total=0}={}){if(!activ
 const stateKeys={eligible:'可尝试领取，最终以官方绑定结果为准。',bound:'已确认 CHATS 推荐关系',existing:'已有其他推荐人，不会覆盖。',ineligible:'此账户暂不支持绑定。',uncertain:'需在官方页面确认资格。',inactive:'尚未激活，可通过官方邀请页开始。',unknown:'暂时无法核实，可重新检查。'}
 export function createReferralPanel({session:current,getProvider,onUpdate=()=>{}}){let session=null,state=null,pending=null,epoch=0
  function reset(next){if(session?.address===next?.address&&session?.binding===next?.binding)return;session=next;state=null;pending=null;++epoch;if(next?.address)void refresh()}
- async function refresh(){if(!session?.address)return;if(pending)return pending;const expected=session,generation=epoch;state='loading';onUpdate();const job=(async()=>{let value;try{value=await referralState(expected.address);recordGrowth('referral_checked',expected);if(value==='eligible')recordGrowth('referral_candidate',expected)}catch{value='unknown'}if(epoch===generation&&current()?.binding===expected.binding){recordGrowth('referral_state_'+value,expected);state=value;onUpdate()}})().finally(()=>{if(pending===job)pending=null});pending=job;return job}
+ async function refresh(){
+  if(!session?.address)return false
+  if(pending)return pending
+  const expected=session,generation=epoch,previous=state
+  if(!state){state='loading';onUpdate()}
+  const job=(async()=>{
+   let value
+   try{value=await referralState(expected.address);recordGrowth('referral_checked',expected);if(value==='eligible')recordGrowth('referral_candidate',expected)}
+   catch{value='unknown'}
+   if(epoch!==generation||current()?.binding!==expected.binding)return false
+   recordGrowth('referral_state_'+value,expected)
+   state=value==='unknown'&&previous?previous:value
+   onUpdate()
+   return value!=='unknown'
+  })().finally(()=>{if(pending===job)pending=null})
+  pending=job
+  return job
+ }
  function render(host,{compact=false}={}){
   if(!session?.address)return
   const card=document.createElement(compact?'div':'section');card.className=compact?'wallet-benefit-inline':'wallet-benefit-card'

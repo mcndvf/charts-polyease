@@ -1,9 +1,10 @@
+import {installPullRefresh} from '../pull-refresh.mjs'
 import {mountStandaloneIdle,pageSleeping} from '../idle-session.mjs'
 import {mountMarketPicker,typeLabel,entryLabel} from '../market-picker.mjs';
 import {isSpotMarket} from '../market.mjs';
 import {marketTransport} from '../market-transport.mjs';
 import {openPublicMarketSocket} from '../public-market-ws.mjs';
-import {t as uiText,tr as uiFormat,initLocaleUI} from '../i18n/runtime.mjs';
+import {t as uiText,tr as uiFormat,initLocaleUI,locale} from '../i18n/runtime.mjs';
 initLocaleUI();
 import {
   MINUTE, TRADE_LIMIT, WINDOW_MS, createTradeWindow, updateTradeWindow, summarizeTrades, footprint,
@@ -390,6 +391,18 @@ function render() {
   $('trade-time').hidden = !lastTrade;
   text($('trade-time'), lastTrade ? uiFormat`Last trade event ${utc(lastTrade.time)} UTC` : '');
 }
+
+installPullRefresh(document, {locale:()=>locale, resolve(target){
+  const surface=target.closest('main section.panel');
+  if (!surface || !(book || context || pendingTrades.length || tradeWindow.trades.length)) return null;
+  // Flush and aggregate the existing subscription's pending trades immediately.
+  // The page has no REST snapshot; success requires a live, responsive subscription.
+  return {surface,key:tradeWindow.coin,refresh(){
+    render();
+    const session=connection;
+    return !!session&&!session.ending&&session.subscribed!==null&&session.coin===tradeWindow.coin&&Date.now()-session.lastMessage<SILENCE_MS;
+  }};
+}});
 
 button.addEventListener('click', () => {
   if (connection) close(connection, uiText('Disconnected by you. Connect to resume.'));

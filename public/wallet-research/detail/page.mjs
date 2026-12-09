@@ -1,3 +1,5 @@
+import {installPullRefresh} from '../../pull-refresh.mjs'
+import {DIRECT_INFO,infoFetch} from '../../market-transport.mjs'
 import {locale,pick} from '../i18n.mjs?v=site-i18n-20261207'
 import {experienceWords} from '../experience-labels.mjs'
 import {walletRankingLabel} from '../labels.mjs'
@@ -54,9 +56,24 @@ for(const b of document.querySelectorAll('[data-curve]'))b.onclick=()=>{curve=b.
 if(!addr)$('lookup-status').textContent=pick('钱包地址无效，请返回钱包排行重新搜索。','Invalid wallet address. Return to wallet rankings and search again.')
 else{
  $('lookup-address').textContent=addr
- readPublicWalletDetail(addr,async body=>{
-  const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
-  if(!r.ok)throw Error('info_http_'+r.status)
-  return r.json()
- }).then(r=>{data=r;render()}).catch(()=>$('lookup-status').textContent=pick('暂时无法读取，请稍后再试。','Could not read it right now. Try again shortly.'))
+ let pending
+ function refresh(signal){
+  if(pending)return pending
+  const timeout=AbortSignal.timeout(12000),readSignal=signal?AbortSignal.any([signal,timeout]):timeout
+  pending=readPublicWalletDetail(addr,async body=>{
+   const response=await infoFetch(DIRECT_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:readSignal})
+   if(!response.ok)throw Error('info_http_'+response.status)
+   return response.json()
+  }).then(next=>{
+   if(readSignal.aborted||data&&(next.failed.length||!next.venuesKnown||!next.fillsAvailable||Object.keys(data.portfolio).some(period=>!next.portfolio[period])))return false
+   data=next;render()
+   return !!(data.checked.length||data.fillsAvailable||Object.keys(data.portfolio).length)
+  }).catch(()=>false).finally(()=>{pending=null})
+  return pending
+ }
+ void refresh().then(ok=>{if(!ok)$('lookup-status').textContent=pick('暂时无法读取，请稍后再试。','Could not read it right now. Try again shortly.')})
+ installPullRefresh(document,{locale:()=>locale,resolve(target){
+  const surface=target.closest('.wr-heading,#lookup-detail section,#lookup-detail')
+  return surface&&!target.closest('#lookup-curve')?{key:addr,surface,refresh}:null
+ }})
 }

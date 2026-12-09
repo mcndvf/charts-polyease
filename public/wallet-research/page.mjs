@@ -1,12 +1,13 @@
+import {installPullRefresh} from '../pull-refresh.mjs'
 import {entryExplanation,snapshotAge,unknown} from './plain-language.mjs?v=1'
 import {createOpportunityView} from './opportunity-view.mjs?v=3'
 import {readPageSession} from '../page-session.mjs'
-import {loadWalletData as load} from './data-reader.mjs?v=2'
+import {loadWalletData as load} from './data-reader.mjs?v=3'
 import {mountIANavigation} from '../ia-navigation.mjs?v=site-i18n-20261207'
 import {translate} from '../i18n/runtime.mjs?v=site-i18n-20261207'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from '../follow-notifications.mjs?v=wallet-plain-ux-20261207'
 import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportunities.mjs?v=hip3-coverage-20261206'
-import {studyWords,researchEvidence} from './study.mjs?v=site-i18n-20261207'
+import {studyWords,researchEvidence,loadResearchEvidence} from './study.mjs?v=pull-refresh-1'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=5'
@@ -210,10 +211,16 @@ function applyDelay(data){
 
 void load('snapshot',applyBoard)
 void load('profiles',applyProfiles).finally(()=>{profilesLoading=false;if(rows)renderCurrent()})
-if(rows){const loadOpportunities=()=>load('opportunities',d=>opportunityView.apply(d)).then(ok=>{if(!ok)opportunityView.fail()});void loadOpportunities();setInterval(()=>{if(!document.hidden&&['opportunities','following'].includes(discoveryMode))void loadOpportunities()},60000);void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');currentObservation=d.wallets??{};refreshCurrentOverviews()});queueMicrotask(renderDiscovery);setInterval(()=>{if(!document.hidden&&discoveryMode==='current')void load('profiles',applyProfiles)},60000)}
+function loadOpportunities(options){return load('opportunities',d=>opportunityView.apply(d),options)}
+function loadObservation(options){return load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');currentObservation=d.wallets??{};refreshCurrentOverviews()},options)}
+if(rows){
+ const pollOpportunities=()=>loadOpportunities().then(ok=>{if(!ok)opportunityView.fail()})
+ void pollOpportunities();void loadObservation();queueMicrotask(renderDiscovery)
+ setInterval(()=>{if(document.hidden)return;if(discoveryMode==='current')void load('profiles',applyProfiles);else if(['following','opportunities'].includes(discoveryMode))void pollOpportunities()},60000)
+}
 if(detail)void load('delay',applyDelay)
-if(rows||detail)void loadFollows()
-noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh'),onData:d=>{followAlerts=d;if(discoveryMode==='following')opportunityView?.refresh()}})
+if(rows||detail)queueMicrotask(()=>void loadFollows())
+noticeLink=mountFollowNoticeLink({root:document.querySelector('.wr-header-nav'),getSession:()=>followSession,request:(_s,path)=>followAPI(path),zh:()=>locale.startsWith('zh'),onData:d=>{if(d)followAlerts=d;if(discoveryMode==='following')opportunityView?.refresh()}})
 
 const NS='http://www.w3.org/2000/svg'
 function svgNode(name,attrs={}){const el=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el}
@@ -364,11 +371,32 @@ function rankingTitle(metric){
  return metric==='pnl'||metric==='roi'?t(selectedPeriod)+' '+(metric==='pnl'?say('账户盈利','Account profit'):say('账户收益率','Account return')):t(metric)
 }
 // One-click "watch new openings" per ranking row (same wallet-follows API as the detail page).
-async function followAPI(path,body){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(followSession?.binding?{'X-Charts-Session':followSession.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('request_failed');return r.json()}
-async function loadFollows(){followLoading=true;followError=false;followAlerts=null;followSession=null;try{followSession=await readPageSession();followState=followSession?.binding?await followAPI('wallet-follows'):null}catch(e){followError=!!followSession?.binding||e?.status!==401;followState=null}finally{followLoading=false}
- // Back from sign-in with a pending follow: complete it here instead of on the homepage.
- if(followSession?.binding){try{if(await resumePendingFollow((path,_method,body)=>followAPI(path,body)))followState=await followAPI('wallet-follows')}catch{}}
- renderWatchButtons();opportunityView?.refresh();void noticeLink?.update()}
+async function followAPI(path,body,session=followSession){const r=await fetch('/account/api/'+path,{method:body?'POST':'GET',headers:{...(session?.binding?{'X-Charts-Session':session.binding}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Object.assign(Error('request_failed'),{status:r.status});return r.json()}
+let followsJob
+function loadFollows(options){
+ if(followsJob)return followsJob
+ followsJob=readFollows(options).finally(()=>{followsJob=null})
+ return followsJob
+}
+async function readFollows({refresh=false,signal}={}){
+ const previous=followState
+ try{
+  const session=await readPageSession()
+  if(signal?.aborted)return false
+  if(followSession?.binding!==session.binding){followState=null;followAlerts=null}
+  followSession=session
+  let state=await followAPI('wallet-follows',undefined,session)
+  if(!refresh&&await resumePendingFollow((path,_method,body)=>followAPI(path,body,session)))state=await followAPI('wallet-follows',undefined,session)
+  if(signal?.aborted||refresh&&followState&&followState!==previous)return false
+  followState=state;followError=false
+ }catch(e){
+  if(e?.status===401||e?.status===403){followState=null;followAlerts=null;followSession=null}
+  followError=!followState&&e?.status!==401
+  return false
+ }finally{followLoading=false;renderWatchButtons();opportunityView?.refresh()}
+ await noticeLink?.update()
+ return true
+}
 function renderWatchButtons(){
  if(!rows)return
  for(const row of rows.children){for(const cell of row.querySelectorAll('.wr-action-cell,.wr-mobile-actions'))renderWatchButton(cell,row.dataset.wallet)}
@@ -610,3 +638,24 @@ if(rows){
  for(const a of document.querySelectorAll('.ia-site-nav a[href="/wallet-research/"],.ia-site-desktop a[href="/wallet-research/"]')){const span=a.querySelector('span');if(span)span.textContent=t('ranking')}
 }
 {const short=detail?.dataset.walletDetail;document.title=(rows?t('ranking'):t('detail')+(short?' · '+short.slice(0,6)+'…'+short.slice(-4):''))+' | PolyEase Charts'}
+
+
+// Use the published slices for the visible view. A gesture never resumes a pending follow action.
+if(rows||detail)installPullRefresh(document,{
+ locale:()=>locale,
+ resolve(target){
+  const surface=target.closest('section,.wr-heading,.wr-discovery-modes,[data-wallet-detail]')
+  if(!surface||!surface.closest('main')||target.closest('.wr-curve,.wr-full-curve,dialog'))return null
+  const mode=detail?'detail':discoveryMode
+  return {surface,key:'wallet-research-'+mode,async refresh(signal){
+   const options={refresh:true,signal}
+   if(mode==='opportunities')return loadOpportunities(options)
+   if(mode==='following')return (await Promise.all([loadOpportunities(options),loadFollows(options)])).every(Boolean)
+   const reads=[load('profiles',applyProfiles,options),load('snapshot',applyBoard,options)]
+   if(mode==='current')reads.push(loadObservation(options))
+   else reads.push(loadResearchEvidence(options))
+   if(mode==='detail')reads.push(load('delay',applyDelay,options))
+   return (await Promise.all(reads)).every(Boolean)
+  }}
+ }
+})

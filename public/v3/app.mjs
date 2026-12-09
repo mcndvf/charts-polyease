@@ -1,3 +1,4 @@
+import {installPullRefresh} from '../pull-refresh.mjs'
 import {loginURL} from '../login-entry.mjs'
 import {parsePositionPriceAlertDraft} from '../position-price-alert.mjs';
 import {isFinancial} from '../financial-symbols.mjs';
@@ -73,31 +74,45 @@ function render(){
  a.append(s,v,b,chart);$('results').append(a);
  }
 }
-let tracking=null,trackTimer=null,liveScan=null,scanRunning=false,renderQueued=false;
+let tracking=null,trackTimer=null,liveScan=null,scanRunning=false,renderQueued=false,scanJob=null,lastConfig=null;
 function stopScan(){
  tracking=null;clearTimeout(trackTimer);trackTimer=null;controller?.abort();liveScan?.close();liveScan=null;
  $('stop').disabled=true;if(!scanRunning)$('run').disabled=false;$('trackStatus').textContent=lang==='en'?translateEnglish('Tracking stopped', $('language').value):'持续跟踪已停止';
 }
 function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render()})}
-async function runScan(config=null){
- if(scanRunning||pageSleeping())return;scanRunning=true;$('run').disabled=true;$('stop').disabled=false;const active=new AbortController();controller=active;lastRows=[];render();$('evidence').replaceChildren();
+function runScan(config=null,signal){
+ if(scanJob)return scanJob;
+ scanJob=readScan(config,signal).finally(()=>{scanJob=null});
+ return scanJob;
+}
+async function readScan(config,signal){
+ if(pageSleeping())return false;
+ clearTimeout(trackTimer);scanRunning=true;$('run').disabled=true;$('stop').disabled=false;
+ const active=new AbortController();controller=active;
+ const requestSignal=signal?AbortSignal.any([active.signal,signal]):active.signal,retain=!!config&&!!lastRows.length;
+ if(!retain){lastConfig=null;lastRows=[];render();$('evidence').replaceChildren()}
  try{
   const cfg=config??{rule:{...spec(),evaluationMode:$('provisionalMode').checked?'provisional':'confirmed'},full:$('allMarkets').checked,coins:[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))],track:$('trackScan').checked,marketType:scanType.value};
   const {rule,full,coins}=cfg,key=JSON.stringify([rule,full,coins,cfg.marketType]);if(key!==previousRule){previous={};previousRule=key}
   if(!full&&(!coins.length||coins.length>16))throw Error('Select 1–16 contracts');
   if(cfg.track&&!config){tracking=cfg;$('trackStatus').textContent=lang==='en'?translateEnglish('Tracking uses this frozen rule and scope while this page remains open.', $('language').value):'仅当前页面持续跟踪，使用本次冻结的规则和范围。'}
   const dataSession=scopedSession(cfg);
-  const all=await dataSession.markets(true,active.signal),entries=full?all.filter(e=>cfg.marketType==='spot'?isSpotMarket(e.market.coin):cfg.marketType==='perp'?!isSpotMarket(e.market.coin):cfg.marketType==='all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
+  const all=await dataSession.markets(true,requestSignal),entries=full?all.filter(e=>cfg.marketType==='spot'?isSpotMarket(e.market.coin):cfg.marketType==='perp'?!isSpotMarket(e.market.coin):cfg.marketType==='all'?true:!isSpotMarket(e.market.coin)&&!e.market.coin.includes(':')):coins.map(coin=>all.find(e=>e.market.coin===coin)??{market:{coin,id:'unavailable:'+coin},unavailable:true});
   if(full&&all.failedSources?.some(s=>cfg.marketType==='all'||cfg.marketType==='spot'&&s==='spot'||cfg.marketType==='perp'&&s!=='spot'))throw Error('Selected market directory unavailable: '+all.failedSources.join(', '));
-  const result=await scan(entries,rule,{loader:async(entry,r)=>{if(isSpotMarket(entry.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(entry.unavailable)throw Error('market_unavailable');return {...await dataSession.load(entry,r,{signal:active.signal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}},previous,concurrency:full?4:1,signal:active.signal,onRow:row=>{lastRows.push(row);queueRender();$('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+lastRows.length+'/'+entries.length}});
-  if(active.signal.aborted)return;
+  // A pull can repeat a small finished scan or join the user's active scan.
+  if(signal&&entries.length>16)return false;
+  const result=await scan(entries,rule,{loader:async(entry,r)=>{if(isSpotMarket(entry.market.coin)&&requiresPerpetual(r.expression))throw Error('Derivatives conditions are not applicable to spot');if(entry.unavailable)throw Error('market_unavailable');return {...await dataSession.load(entry,r,{signal:requestSignal}),asset:entry.market.coin,stability:stabilityInputs(stabilitySnapshots,entry.market.coin)}},previous,concurrency:full?4:1,signal:requestSignal,onRow:row=>{if(retain)return;lastRows.push(row);queueRender();$('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+lastRows.length+'/'+entries.length}});
+  if(requestSignal.aborted)return false;
+  if(retain&&result.rows.some(row=>row.errors?.length))return false;
+  lastRows=result.rows;lastConfig=cfg;
   for(const row of result.rows)previous[row.market.id]={hit:row.hit};render();
   $('status').textContent=translateEnglish(copy[lang][16],$('language').value)+' '+result.processed+'/'+result.declared+' · '+translateEnglish(copy[lang][12],$('language').value)+' '+result.matched+' · '+translateEnglish(copy[lang][14],$('language').value)+' '+result.unknown+' · cache hits '+dataSession.stats.cacheHits;
   if(tracking===cfg&&!liveScan){
    try{liveScan=startLiveScan(dataSession,entries.filter(e=>!e.unavailable),rule,{onState:state=>{$('trackStatus').textContent=displayText('Browser tracking')+' · '+state+' · '+displayText('elapsed WS')+' '+dataSession.stats.streamElapsed}})}
    catch(e){$('trackStatus').textContent=displayText(e.message)+' · HTTP fallback'}
   }
- }catch(e){if(!active.signal.aborted)$('status').textContent=displayText(e.message)}
+  return true
+ }catch(e){if(!requestSignal.aborted)$('status').textContent=displayText(e.message);return false}
  finally{
   scanRunning=false;if(tracking&&!active.signal.aborted){const cfg=tracking;trackTimer=setTimeout(()=>{if(tracking===cfg)void runScan(cfg)},30000)}
   else{$('run').disabled=false;$('stop').disabled=true}
@@ -132,12 +147,12 @@ async function saveVerifiedRule(route,body){
 async function api(route,body){
  if(!binding){
  if(!bindingRequest)bindingRequest=(async()=>{
- try{binding=(await readSessionSnapshot()).binding}catch(e){if(e?.status===401)throw Error(monitorCopy[lang][5]);throw e}
+ try{binding=(await readSessionSnapshot()).binding}catch(e){if(e?.status===401)throw Object.assign(Error(monitorCopy[lang][5]),{status:401});throw e}
  })().finally(()=>{bindingRequest=null});
  await bindingRequest;
  }
- const r=await fetch('/account/api/'+route,{method:body===undefined?'GET':'POST',headers:{'x-charts-session':binding,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
- const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;if(r.status===401)throw Error(monitorCopy[lang][5]);throw Error(d.error??String(r.status))}return d;
+ const r=await fetch('/account/api/'+route,{method:body===undefined?'GET':'POST',headers:{'x-charts-session':binding,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',...(body===undefined?{signal:AbortSignal.timeout(10000)}:{})});
+ const d=await r.json();if(!r.ok){if(r.status===401||r.status===403)binding=null;if(r.status===401)throw Object.assign(Error(monitorCopy[lang][5]),{status:r.status});throw Object.assign(Error(d.error??String(r.status)),{status:r.status})}return d;
 }
 function showChartView(){
  $('viewNotice').hidden=$('clearView').hidden=!chartView;
@@ -213,8 +228,13 @@ function syncTelegramLocale(){
  localeWrite=operation;return operation;
 }
 function monitorError(e){const box=$('monitorStatus');box.textContent=displayText(e.message);if(e.message===monitorCopy[lang][5]){const a=document.createElement('a');a.href=loginURL(location.pathname+location.search+location.hash);a.textContent=lang==='en'?translateEnglish('Sign in to save alerts', $('language').value):lang==='zh-Hant'?'登入以儲存提醒':'登录以保存提醒';box.append(' · ',a)}}
-async function refreshMonitor(){
- try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==$('language').value){try{if(monitorData.telegram?.locale===$('language').value)syncedTelegramLocale=$('language').value;else await syncTelegramLocale()}catch{showLocaleSyncError()}}}catch(e){monitorData=null;$('pineAlertTemplate').hidden=true;monitorError(e);$('savedRules').replaceChildren();$('inbox').replaceChildren()}
+let monitorRead=null;
+function refreshMonitor(){
+ if(!monitorRead)monitorRead=readMonitor().finally(()=>{monitorRead=null});
+ return monitorRead;
+}
+async function readMonitor(){
+ try{monitorData=await api('v3-rules');renderMonitor();if(syncedTelegramLocale!==$('language').value){try{if(monitorData.telegram?.locale===$('language').value)syncedTelegramLocale=$('language').value;else await syncTelegramLocale()}catch{showLocaleSyncError()}}return true}catch(e){if(e.status===401||e.status===403){monitorData=null;$('pineAlertTemplate').hidden=true;$('savedRules').replaceChildren();$('inbox').replaceChildren()}monitorError(e);return false}
 }
 $('saveRule').onclick=async()=>{
  try{
@@ -599,7 +619,12 @@ $('watchlistFile').onchange=()=>{migrationPreview=null;$('applyWatchlist').disab
 $('previewWatchlist').onclick=async()=>{migrationPreview=null;$('applyWatchlist').disabled=true;$('previewWatchlist').disabled=true;try{const f=$('watchlistFile').files[0];if(!f||f.size>65536)throw Error('Select CSV/TXT ≤64 KB');const raw=await f.text(),markets=await dataSession.markets(true);if($('watchlistFile').files[0]!==f)return;migrationPreview=previewWatchlist(raw,markets.map(x=>x.market.coin),markets.map(x=>x.market));$('migrationResult').textContent=JSON.stringify(migrationPreview,null,2);$('applyWatchlist').disabled=!migrationPreview.canApply}catch(e){$('migrationResult').textContent=displayText(e.message)}finally{$('previewWatchlist').disabled=false}};
 $('applyWatchlist').onclick=async()=>{if(!migrationPreview?.canApply)return;if(!await confirmUI(lang==='en'?translateEnglish('Apply verified markets to a new unsaved draft? Existing saved lists are unchanged.', $('language').value):'将已验证标的应用到新建未保存草稿？现有已保存列表不变。'))return;currentList=null;$('listName').value='';$('allMarkets').checked=false;$('coins').value=migrationPreview.mapped.map(x=>x.coin).join(',');$('allMarkets').onchange();chartView=null;showChartView();$('listStatus').textContent=lang==='en'?translateEnglish('New draft, not saved', $('language').value):'新草稿，尚未保存'};
 
-async function refreshLists(){
+let listRead=null;
+function refreshLists(){
+ if(!listRead)listRead=readLists().finally(()=>{listRead=null});
+ return listRead;
+}
+async function readLists(){
  try{
   const {lists}=await api('v3-lists');$('lists').replaceChildren();
   const labels=listLabels();
@@ -611,7 +636,8 @@ async function refreshLists(){
    remove.onclick=async()=>{if(!await confirmUI(labels[6]+' '+list.name+'?'))return;try{await api('v3-list-delete',{id:list.id,revision:list.revision});if(currentList?.id===list.id){currentList=null;$('listName').value=''}await refreshLists()}catch(e){$('listStatus').textContent=displayText(e.message)}};
    row.append(name,load,remove);$('lists').append(row);if(requestedList===list.id){requestedList=null;load.onclick()}
   }
- }catch(e){$('lists').replaceChildren();$('listStatus').textContent=displayText(e.message)}
+  return true
+ }catch(e){if(e.status===401||e.status===403)$('lists').replaceChildren();$('listStatus').textContent=displayText(e.message);return false}
 }
 $('saveList').onclick=async()=>{try{
  const universe=$('allMarkets').checked?{mode:({native:'native-all',spot:'spot-all',perp:'perp-all',all:'market-all'})[scanType.value]}:{mode:'explicit',coins:[...new Set($('coins').value.split(',').map(x=>x.trim()).filter(Boolean))]};
@@ -628,3 +654,15 @@ mountStandaloneIdle({t:uiTranslate,sessionReader:readSessionSnapshot,onPause(){i
 // The bell opens the read-first overview. Explicit chart/template links retain authoring controls.
 if(location.hash==='#monitorTitle')document.getElementById('ux-alert-settings')?.removeAttribute('open');
 document.getElementById('ux-create-alert')?.addEventListener('click',()=>{const settings=document.getElementById('ux-alert-settings');if(settings)settings.open=true});
+
+
+installPullRefresh(document,{locale:()=>$('language').value,resolve(target){
+ if(pageSleeping()||requestedEvent)return null;
+ const monitor=target.closest('.ux-alert-overview');
+ if(monitor)return {surface:monitor,key:'v3-rules',refresh:refreshMonitor};
+ const list=target.closest('#lists');
+ if(list)return {surface:list,key:'v3-lists',refresh:refreshLists};
+ const surface=target.closest('section');
+ if(surface!==$('results').parentElement||!scanJob&&(!lastConfig||lastRows.length>16))return null;
+ return {surface,key:'v3-results',refresh:signal=>runScan(lastConfig,signal)};
+}});

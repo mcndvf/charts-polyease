@@ -25,6 +25,7 @@ import {createHistoryClient} from './history-client.mjs'
 import {historyDepths,MAX_HISTORY} from './history-archive.mjs'
 import {installVerticalPan,resetPriceAxis} from './chart-vertical-pan.mjs'
 import {mountIdleSession,pageSleeping} from './idle-session.mjs'
+import {installPullRefresh} from './pull-refresh.mjs'
 import {builtinUsage,pineUsage,usageError,failureDiagnostic} from './indicator-usage.mjs'
 import {pineText,pineModeLabel,pineModeHelp,pineExamples,pineErrorHelp,pineReportSummary,pineSourceProblem,suggestPineMode,MIT_PINE_MODES,pineLibraryHelp,pineErrorKind} from './pine/ux.mjs'
 import {mountIOSInstall} from './ios-install.mjs'
@@ -5662,6 +5663,59 @@ function ensureScanner(){return idleScanner??=mountV3WorkspacePanel({host:$('v3-
 },addWatch:coin=>{if(!state.watch.includes(coin)){known.add(coin);state.watch.push(coin);persist();watchRender()}}})}
 const scannerHost=$('v3-workspace-panel');if(scannerHost.open)ensureScanner();else scannerHost.querySelector('summary').addEventListener('click',ensureScanner,{capture:true,once:true})
 scannerHost.addEventListener('toggle',()=>{if(scannerHost.open&&!idleScanner){const panel=ensureScanner();void panel.refresh()}})
+
+// Mobile pull-to-refresh for read-only workspace surfaces. Dialogs (account hub,
+// wallet popup) bind their own handler. Order entry, editors, the chart canvas,
+// replay, local-file imports and frozen reference (financial) history never refresh.
+let watchPull=null
+function pullWatchlist(){
+ return watchPull??=(async()=>{
+  if(!connected){await ensureMarketConnection();if(!connected)return false}
+  // Fresh venues stay cached; only failed or expired catalogue sources are reread.
+  await loadMarketCatalog({retry:catalogState.failed.length>0})
+  await refreshBinanceStats()
+  return connected&&socket?.readyState===1&&!catalogState.failed.length
+ })().catch(()=>false).finally(()=>{watchPull=null})
+}
+function pullChartEligible(i){const m=charts[i],p=state.panes[i];return !!m&&!!p&&!m.replay&&!m.imported&&!m.chart?.observed&&!isFinancial(p.coin)}
+async function pullChart(i){
+ const m=charts[i],p=state.panes[i]
+ if(!pullChartEligible(i))return false
+ if(!connected){await ensureMarketConnection();if(!connected)return false}
+ const feed=getFeed(p)
+ if(m.loading)await feed?.request?.catch(()=>{})
+ else{
+  // Live rows newer than 15 s are served from cache; otherwise read only the tail.
+  if(feed&&Date.now()-Math.max(feed.snapshotAt??0,feed.liveAt??0)>=15000){const start=recoveryStart(feed,Math.max(500,...(p.pine??[]).map(s=>s.historyDepth??500)),intervals[p.period],Date.now());if(start!==null)feed.resumeFrom=start}
+  await loadPane(i,false)
+ }
+ const after=getFeed(p)
+ return charts[i]===m&&state.panes[i]===p&&!m.error&&!!after?.rows?.length&&!after.historyError
+}
+const ownWorkspaceAccount=()=>!!sessionAddress&&!previewAddr&&accountFeed.active&&accountFeed.master===sessionAddress.toLowerCase()
+installPullRefresh(document.body,{locale:()=>siteLocale,resolve(target){
+ if(!mobileWorkspace()||pageSleeping()||target.closest('dialog,#mobile-tools-sheet,#mobile-dock,.analysis-panel,#v3-panel-inline,.chart-body,.mobile-scroll-grip'))return null
+ const summary=target.closest('#wallet-watch-summary'),positions=target.closest('#position-watch')
+ if((summary||positions)&&ownWorkspaceAccount()){
+  const view=summary?'assets':'overview'
+  return {surface:summary??positions,key:'workspace-'+view+':'+accountFeed.master,refresh:()=>accountFeed.refreshView(view,'')}
+ }
+ const leader=target.closest('.leader-account-panel')
+ if(leader&&positionResearch&&leaderChart?.accounts.active&&leaderAccountPanel){
+  const tab=leaderAccountPanel.tab,feed=leaderChart
+  return {surface:leader,key:'leader-'+tab+':'+positionResearch.address,refresh:()=>tab==='fills'?feed.fills.refreshView():feed.accounts.refreshView(tab==='orders'?'orders':'overview','')}
+ }
+ const scanner=target.closest('#v3-workspace-panel[open]')
+ if(scanner)return idleScanner?{surface:scanner,key:'workspace-scanner',refresh:idleScanner.pullRefresh}:null
+ const watch=target.closest('#watchlist,.watch-list-columns')
+ if(watch)return {surface:$('watchlist'),key:'workspace-watchlist',refresh:pullWatchlist}
+ const pane=target.closest('.pane[data-pane-index]'),i=Number(pane?.dataset.paneIndex)
+ if(pane&&charts[i]?.el===pane&&pullChartEligible(i)){
+  const p=state.panes[i]
+  return {surface:pane,key:'chart:'+seriesKey(p),refresh:()=>pullChart(i)}
+ }
+ return null
+}})
 
 idleClock=mountIdleSession({t:uiText,wallet:!!sessionAddress,canPause:()=>!personalConnection?.busy&&accountHub.canIdle(),
  onPause(why){

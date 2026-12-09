@@ -1,6 +1,6 @@
 import {windowDays,copyEvidence,resolutionCounts} from './copy-metrics.mjs'
 import {readPageSession} from '../page-session.mjs'
-import {loadWalletData as load} from './data-reader.mjs?v=2'
+import {loadWalletData as load} from './data-reader.mjs?v=3'
 import {buildDeepLink} from '../deeplink.mjs'
 import {locale,pick} from './i18n.mjs?v=site-i18n-20261207'
 import {signInURL,openTelegramLink} from './follow-intent.mjs?v=unified-login-20261206'
@@ -124,9 +124,19 @@ async function followUI(){
  if(session?.binding){try{if(await resumePendingFollow((path,_method,body)=>request(path,body)))state=await request('wallet-follows')}catch{}}
  render()
 }
-void load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()})
-if(detail){renderStudy();void load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()});void load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()});void followUI()}
-void load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};replicationPending=new Set(d.pending??[]);replicationLoaded=true;renderComparisons();evidenceChanged()})
-renderComparisons();void load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;windowsLoaded=true;renderComparisons();evidenceChanged()})
+export async function loadResearchEvidence(options){
+ const reads=[
+  load('study',d=>{if(d.schema!=='charts.wallet-study.v1')throw Error('schema');study=d.wallets;renderStudy();evidenceChanged()},options),
+  load('replication',d=>{if(d.schema!=='charts.wallet-replication.v1')throw Error('schema');replication=d.wallets??{};replicationPending=new Set(d.pending??[]);replicationLoaded=true;renderComparisons();evidenceChanged()},options),
+  load('delay-windows',d=>{if(d.schema!=='charts.wallet-delay-windows.v1')throw Error('schema');windows=d.wallets;windowsLoaded=true;renderComparisons();evidenceChanged()},options)
+ ]
+ if(detail)reads.push(
+  load('profiles',d=>{if(d.schema!=='charts.wallet-profiles.v1')throw Error('schema');profileData=d.wallets;renderStudy()},options),
+  load('observation',d=>{if(d.schema!=='charts.wallet-observation.v1')throw Error('schema');observation=d.wallets;renderStudy()},options)
+ )
+ return (await Promise.all(reads)).every(Boolean)
+}
+if(detail){renderStudy();void followUI()}
+renderComparisons();void loadResearchEvidence()
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>queueMicrotask(renderComparisons)))
 document.addEventListener('wr-period-changed',renderComparisons)

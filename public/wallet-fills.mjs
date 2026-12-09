@@ -40,7 +40,7 @@ export function groupWalletFills(rows,interval,coin,fills,range={from:0,to:rows.
 // ({load(address)->fills[], save(address,fills)}) that keeps what this browser has already seen, so history survives beyond that window.
 export const FILL_WINDOW=10000
 export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{},pollMs=30000,discoveryMs=300000,weightLimit=480,archive=null,archiveLimit=50000,discoverAccounts=(address,read)=>read(),startDelay=0,deferHistory=()=>false,telemetryModule='wallet-fills',eventFactory=typeof window==='undefined'?null:browserWalletEvents}={}){
- let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=false,cooldownUntil=0
+ let paused=false,master=null,epoch=0,controller=null,timer=null,accounts=new Map(),catalogAt=0,catalogError=false,spent=[],running=null,cooldownUntil=0
  let byCoin=new Map(),version=0,startupAt=null
  const events=eventFactory?.({channels:['userFills'],onDisconnect:()=>schedule(0),onEvent:(addr,channel,data)=>{
   const a=accounts.get(addr);if(!a||channel!=='userFills')return
@@ -101,12 +101,18 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   }
   if(a.backfillEnd!==undefined&&a.fills.size>=cap()){a.backfillEnd=undefined}
  }
- async function run(){
-  if(!master||running||paused)return
+ function run(manual=false){
+  if(!master||paused||manual&&now()<cooldownUntil)return false
+  if(running)return running
+  clearTimeout(timer)
+  const job=poll(manual).finally(()=>{if(running===job)running=null})
+  running=job
+  return job
+ }
+ async function poll(manual){
   if(startupAt!==null&&now()-startupAt<15000&&deferHistory()){schedule(250);return}
   startupAt=null
   const gen=epoch,signal=controller.signal
-  running=true
   try{
    if(!catalogAt||now()-catalogAt>=discoveryMs){
     try{
@@ -117,7 +123,7 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
      accounts=next;events?.setAddresses([...accounts.keys()]);catalogAt=now();catalogError=false;publish()
     }catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e;catalogError=true;catalogAt=now()-discoveryMs+pollMs;publish()}
    }
-   const due=[...accounts.values()].filter(a=>now()>=a.retry&&(!a.at||now()-a.at>=syncInterval(a))).sort((a,b)=>a.at-b.at)
+   const due=[...accounts.values()].filter(a=>now()>=a.retry&&(manual||!a.at||now()-a.at>=syncInterval(a))).sort((a,b)=>a.at-b.at)
    for(const a of due){
     if(gen!==epoch)return
     const t=now(),q=a.at?{type:'userFillsByTime',user:a.address,startTime:Math.max(0,a.at-60000),endTime:t,aggregateByTime:false}:{type:'userFills',user:a.address,aggregateByTime:false}
@@ -135,8 +141,9 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
    }
    for(const a of accounts.values())if(a.backfillEnd!==undefined){try{await backfill(a,signal,gen)}catch(e){if(gen!==epoch)return;if(e.message==='budget_wait'||e.message==='rate_limited')throw e;a.error=true;a.retry=now()+pollMs;publish()}}
    schedule([...accounts.values()].some(a=>a.backfillEnd!==undefined)?400:Math.min(pollMs,5000))
-  }catch(e){if(gen===epoch)schedule(Math.max(50,e.retryMs??5000))}
-  finally{running=false;if(gen!==epoch&&master)schedule(0)}
+   return gen===epoch&&!catalogError&&!!catalogAt&&[...accounts.values()].every(a=>a.at&&!a.error&&a.retry<=now())
+  }catch(e){if(gen===epoch)schedule(Math.max(50,e.retryMs??5000));return false}
+  finally{if(gen!==epoch&&master)schedule(0)}
  }
  function setWallet(next){
   next=address(next);if(next===master)return
@@ -145,5 +152,5 @@ export function createWalletFillFeed({fetcher=fetch,now=Date.now,onChange=()=>{}
   events?.setAddresses(master&&!paused?[master]:[]);publish()
   if(master&&!paused){controller=new AbortController();schedule(startDelay)}
  }
- return {pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();catalogAt=0;for(const a of accounts.values())a.retry=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,close:()=>setWallet(null),get active(){return !!master},get version(){return version},fills:coin=>byCoin.get(coin)??[],markets:()=>[...byCoin].map(([coin,fills])=>({coin,count:fills.length,latest:fills.at(-1)?.time??0})).sort((a,b)=>b.latest-a.latest||a.coin.localeCompare(b.coin)),total:()=>[...accounts.values()].reduce((n,a)=>n+a.fills.size,0),all:()=>[...accounts.values()].flatMap(a=>[...a.fills.values()]),coverage:()=>[...accounts.values()].map(a=>({address:a.address,name:a.name,count:a.fills.size,from:a.fills.size?Math.min(...[...a.fills.values()].map(f=>f.time)):null,complete:a.complete,partial:a.partial,archived:a.archived,loading:a.backfillEnd!==undefined,syncedAt:a.at||null,error:a.error})),oldestFill:address=>{const a=accounts.get(address);return a?.fills.size?Math.min(...[...a.fills.values()].map(f=>f.time)):null},status:()=>({accounts:accounts.size,ready:[...accounts.values()].filter(a=>a.at&&!a.error).length,discoveryPending:!!master&&!catalogAt,catalogError,partial:[...accounts.values()].some(a=>a.partial),errors:[...accounts.values()].filter(a=>a.error).length})}
+ return {refreshView:()=>run(true),pause(){if(paused)return;paused=true;++epoch;clearTimeout(timer);controller?.abort();events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();catalogAt=0;for(const a of accounts.values())a.retry=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0)},setWallet,close:()=>setWallet(null),get active(){return !!master},get version(){return version},fills:coin=>byCoin.get(coin)??[],markets:()=>[...byCoin].map(([coin,fills])=>({coin,count:fills.length,latest:fills.at(-1)?.time??0})).sort((a,b)=>b.latest-a.latest||a.coin.localeCompare(b.coin)),total:()=>[...accounts.values()].reduce((n,a)=>n+a.fills.size,0),all:()=>[...accounts.values()].flatMap(a=>[...a.fills.values()]),coverage:()=>[...accounts.values()].map(a=>({address:a.address,name:a.name,count:a.fills.size,from:a.fills.size?Math.min(...[...a.fills.values()].map(f=>f.time)):null,complete:a.complete,partial:a.partial,archived:a.archived,loading:a.backfillEnd!==undefined,syncedAt:a.at||null,error:a.error})),oldestFill:address=>{const a=accounts.get(address);return a?.fills.size?Math.min(...[...a.fills.values()].map(f=>f.time)):null},status:()=>({accounts:accounts.size,ready:[...accounts.values()].filter(a=>a.at&&!a.error).length,discoveryPending:!!master&&!catalogAt,catalogError,partial:[...accounts.values()].some(a=>a.partial),errors:[...accounts.values()].filter(a=>a.error).length})}
 }

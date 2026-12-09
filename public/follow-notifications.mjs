@@ -31,7 +31,8 @@ export async function mountFollowInbox({root,request,zh,compact=false,active=()=
    row.append(a,document.createTextNode(' · '+e.address.slice(0,10)+'… · '+new Date(e.event_at).toLocaleString()));return row}))
   if(!d.events.length)list.append(make('p',label(zh,'暂无关注钱包通知。','No followed wallet alerts yet.')))
   if(disclosure&&firstRender){if(d.unread>0)disclosure.open=true;firstRender=false}}
- const refresh=async()=>{try{render(await request('wallet-notifications','GET'))}catch{if(active())status.textContent=label(zh,'暂时无法读取通知。','Notifications unavailable.')}}
+ let pending
+ const refresh=()=>pending??=(async()=>{try{render(await request('wallet-notifications','GET'))}catch{if(active())status.textContent=label(zh,'暂时无法读取通知。','Notifications unavailable.');return false}})().finally(()=>{pending=null})
  read.onclick=async()=>{try{render(await request('wallet-notifications','POST',{action:'read'}))}catch{status.textContent=label(zh,'操作失败，请重试。','Could not mark read.')}}
  const supports='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window
  let key=null
@@ -49,6 +50,7 @@ export async function mountFollowInbox({root,request,zh,compact=false,active=()=
  off.onclick=async()=>{off.disabled=true;try{await disableFollowPush(request);if(active())status.textContent=label(zh,'本设备推送已关闭。','Push disabled on this device.')}catch{if(active())status.textContent=label(zh,'关闭推送失败，请重试。','Could not disable push.')}finally{off.disabled=false}}
  await refresh()
  const timer=setInterval(()=>{if(!active()||!root.contains(list)){clearInterval(timer);return}if(!document.hidden)void refresh()},60000)
+ return refresh
 }
 export async function disableFollowPush(request){
  if(!('serviceWorker'in navigator))return

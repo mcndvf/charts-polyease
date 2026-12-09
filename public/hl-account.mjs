@@ -387,10 +387,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   }catch{return false}
   finally{if(positionJobs.get(key)===job){positionJobs.delete(key);bump(key)}}
  }
- async function refreshOrders(a,signal,gen,positionsReady){
+ async function refreshOrders(a,signal,gen,positionsReady,manual=false){
   const streamReady=orderSignatures.has(a.address)&&events?.healthy(a.address,'openOrders',Infinity)
   const due=streamReady?Math.max(120000,idleOrdersMs):a.positions.length?ordersMs:idleOrdersMs
-  if(now()<a.ordersRetryAt||a.ordersAt&&now()-a.ordersAt<due)return
+  if(now()<a.ordersRetryAt||!manual&&a.ordersAt&&now()-a.ordersAt<due)return
   // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
   // each order's venue from the fully qualified symbol.
   let orders;const incomplete=[],version=a.ordersVersion
@@ -482,12 +482,13 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  }
  function kickEquity(gen,signal){
   const owner=portfolioOwner===undefined?master:portfolioOwner
-  if(!owner||!enableEquity()||equityJob||gen!==epoch||signal.aborted||paused)return
+  if(!owner||!enableEquity()||gen!==epoch||signal.aborted||paused)return
+  if(equityJob)return equityJob.promise
   clearTimeout(equityTimer);equityTimer=null
   const job={},revision=portfolioRevision
   equityJob=job
   const current=()=>gen===epoch&&revision===portfolioRevision&&!signal.aborted
-  void (async()=>{
+  job.promise=(async()=>{
    let members=()=>accounts
    // In a legacy public preview, resolve only the personal portfolio catalogue.
    // This lane never subscribes to another wallet's orders or positions.
@@ -564,15 +565,26 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }
    if(enablePortfolioLedger())await coverLedgers()
   })().finally(()=>{if(equityJob===job){equityJob=null;scheduleEquity(gen,signal)}})
+  return job.promise
  }
- async function run(){
-  if(!master||running||paused)return
-  const gen=epoch,signal=controller.signal,job={};running=job;refreshPending=false
+ function run(view,scope){
+  if(!master||paused)return false
+  if(running)return running.promise
+  if(now()<runRetryAt){schedule(runRetryAt-now());return false}
+  clearTimeout(timer)
+  const job={};running=job;refreshPending=false
+  job.promise=poll(job,view,scope)
+  return job.promise
+ }
+ async function poll(job,view,scope){
+  const gen=epoch,signal=controller.signal
+  const manual=a=>!!view&&(!scope||a.address===scope)
+
   let failed=false,dexJob=null,modeJob=null,ordersJob=null,spotJob=null,earlyPositions=null,earlySpot=null,earlyMode=null,earlyAccount=null,releasePositions=null,nextDelay=5000
   async function readPositions(a){
    if(gen!==epoch)return
    if(!a.lastRest&&!a.force&&completeStream(a))a.lastRest=now()
-   if(!stateDue(a)||now()<a.retry)return
+   if(!(manual(a)&&view!=='orders')&&!stateDue(a)||now()<a.retry)return
    try{if(await refreshPositions(a,signal,gen))a.retry=0}
    catch(e){if(gen!==epoch)return;if(e.message==='budget_wait')throw e
     if(!streamFresh(a,'allDexsClearinghouseState',a.streamPerpAt)){a.positionError=true;updateState(a)}
@@ -581,7 +593,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   async function readSpot(a){
     if(gen!==epoch)return
     if(!a.spotRestAt&&a.spotAt&&!a.spotError&&streamFresh(a,'spotState',a.streamSpotAt))a.spotRestAt=now()
-    if(!spotDue(a))return
+    if(!(manual(a)&&view==='assets')&&!spotDue(a))return
     const requested=a.spotRefreshVersion
     try{await refreshSpot(a,signal,gen)}
     catch(e){if(gen!==epoch||a.spotRefreshVersion!==requested)return;if(e.message==='budget_wait')throw e
@@ -655,7 +667,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    if(!leaderReadOnly)kickEquity(gen,signal)
    ordersJob=inBatches(due,leaderReadOnly?2:1,async a=>{
     if(gen!==epoch)return
-    try{await refreshOrders(a,signal,gen,positionsReady);if(gen===epoch)publish()}
+    try{await refreshOrders(a,signal,gen,positionsReady,manual(a)&&view!=='assets');if(gen===epoch)publish()}
     catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(!leaderReadOnly||e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
    }).then(()=>null,e=>e)
    if(leaderReadOnly)kickEquity(gen,signal)
@@ -692,6 +704,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    await Promise.allSettled([dexJob,modeJob,ordersJob,spotJob,earlyPositions,earlySpot,earlyMode].filter(Boolean))
    if(running===job){running=null;if(master&&!paused)schedule(gen===epoch&&(!refreshPending||failed)?nextDelay:0)}
   }
+  return !failed&&gen===epoch
  }
  function setWallet(next){
   next=address(next);if(next===master)return
@@ -710,7 +723,24 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(changed){events?.setAddresses(paused?[]:[...accounts.keys()]);publish()}
  }
  const list=()=>[...accounts.values()]
- return {setPortfolioOwner,portfolioSource,requestPortfolio(){if(master&&controller&&!paused)kickEquity(epoch,controller.signal)},seedAccounts,pause(){if(paused)return;paused=true;++epoch;running=null;clearTimeout(timer);clearTimeout(equityTimer);equityTimer=null;controller?.abort();fundingJob=null;equityJob=null;events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};if(!leaderReadOnly||!a.modeAt||now()-a.modeAt>=discoveryMs){a.mode=null;a.modeAt=0}a.modeRetryAt=0;a.portfolioPending=false;if(!a.portfolio)a.portfolioRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();fundingRetryAt=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0);if(enablePortfolioLedger())kickEquity(epoch,controller.signal)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;let due=false;for(const a of accounts.values())if(!a.provisional&&(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)){a.spotRestAt=0;due=true}if(due)requestRefresh()},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.spotRefreshVersion++;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)requestRefresh()},get active(){return !!master},get master(){return master},get version(){return version},
+ async function refreshView(view,scope){
+  const gen=epoch
+  if(!master||paused||cooldownUntil>now())return false
+  if(view==='portfolio'){
+   const owner=portfolioOwner===undefined?master:portfolioOwner
+   if(!owner||!enableEquity())return false
+   // A prior failed read keeps its retry deadline. Never discard certified history.
+   for(const a of portfolioSource(owner)?.accounts??[])if((!scope||a.address===scope)&&!a.portfolioPending&&!a.portfolioError)a.portfolioRetryAt=0
+   await kickEquity(gen,controller.signal)
+   const source=portfolioSource(owner),rows=source?.accounts.filter(a=>!scope||a.address===scope)
+   return gen===epoch&&!!rows?.length&&!source.status.accountDiscoveryPending&&!source.status.accountCatalogError&&rows.every(a=>a.portfolioHistory&&!a.portfolioError&&(!enablePortfolioLedger()||!a.ledgerRetryAt||!!a.portfolioCertified))
+  }
+  if(!await run(view,scope)||gen!==epoch||!catalogAt||catalogError)return false
+  const rows=list().filter(a=>!a.provisional&&(!scope||a.address===scope))
+  return !!rows.length&&rows.every(a=>view==='orders'?a.ordersAt&&!a.ordersError&&!a.ordersIncomplete.length:
+   a.positionAt&&!a.positionError&&!dexCatalogError&&a.retry<=now()&&(view!=='assets'||a.spotAt&&!a.spotError))
+ }
+ return {refreshView,setPortfolioOwner,portfolioSource,requestPortfolio(){if(master&&controller&&!paused)kickEquity(epoch,controller.signal)},seedAccounts,pause(){if(paused)return;paused=true;++epoch;running=null;clearTimeout(timer);clearTimeout(equityTimer);equityTimer=null;controller?.abort();fundingJob=null;equityJob=null;events?.setAddresses([])},resume(){if(!paused)return;paused=false;if(!master)return;controller=new AbortController();for(const a of accounts.values()){a.at=0;a.positionAt=0;a.spotAt=0;a.venueSummaries={};if(!leaderReadOnly||!a.modeAt||now()-a.modeAt>=discoveryMs){a.mode=null;a.modeAt=0}a.modeRetryAt=0;a.portfolioPending=false;if(!a.portfolio)a.portfolioRetryAt=0;a.positionError=false;a.spotError=false;a.lastRest=0;a.spotRestAt=0;a.ordersAt=0;a.force=(a.force??0)+1;a.ordersVersion++;a.retry=0;a.error=false}catalogAt=0;catalogRetryAt=0;dexCatalogAt=0;dexRetryAt=0;venueTimes.clear();fundingAt=new Map();fundingRetryAt=0;events?.setAddresses([...accounts.keys()]);publish();schedule(0);if(enablePortfolioLedger())kickEquity(epoch,controller.signal)},setWallet,refreshPosition,refreshBalances(){if(!master||paused)return;let due=false;for(const a of accounts.values())if(!a.provisional&&(!a.spotAt||a.spotError||now()-a.spotAt>pollMs)){a.spotRestAt=0;due=true}if(due)requestRefresh()},close:()=>setWallet(null),refresh({funding=true,account=null,orders=true}={}){for(const a of accounts.values()){if(account&&a.address!==address(account))continue;a.at=0;a.spotRestAt=0;a.spotRefreshVersion++;a.force=(a.force??0)+1;if(orders){a.ordersAt=0;a.ordersVersion++}}if(orders&&master)publish();if(funding)fundingAt=new Map();if(master)requestRefresh()},get active(){return !!master},get master(){return master},get version(){return version},
   accounts:list,positions:coin=>list().flatMap(a=>a.positions).filter(p=>coin===undefined||p.coin===coin),orders:coin=>list().flatMap(a=>a.orders).filter(o=>coin===undefined||o.coin===coin),
   funding:()=>[...funding.values()],fundingFrom:()=>({...fundingFrom}),fundingTo:()=>({...fundingTo}),summary:()=>summarizeAccounts(list()),
   status:()=>{const synced=list().filter(a=>a.at&&!a.error);return {accounts:accounts.size,ready:synced.length,errors:list().filter(a=>a.error).length,positionReady:list().filter(a=>a.positionAt&&!a.positionError).length,positionErrors:list().filter(a=>a.positionError).length,accountCatalogError:catalogError,accountDiscoveryPending:!!master&&!catalogAt,catalogError:catalogError||dexCatalogError,discoveryPending:!!master&&(!catalogAt||!dexCatalogAt),

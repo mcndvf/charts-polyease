@@ -17,7 +17,7 @@ export function followRows(leader,mine,recent=[]){
  return rows
 }
 async function info(body,fetcher){const r=await fetcher(INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('info_http_'+r.status);return r.json()}
-export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetcher=fetch}){
+export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetcher=fetch,previousBodies,selectedLeader,active=()=>true}){
  const t=(a,b)=>localized(a),el=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
  const money=v=>Number.isFinite(v)?(v<0?'-$':'+$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'—'
  const pct=v=>Number.isFinite(v)?(v>=0?'+':'')+v.toFixed(1)+'%':'—'
@@ -25,15 +25,19 @@ export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetch
  // Exchange-verified execution counts and only fully attributable completed cycles.
  try{const d=await request('follow-orders','GET');if(d.leaders?.length){const block=el('section','','follow-card'),title=el('h3',t('已核验跟单成交','Verified follow executions'));block.append(title)
  for(const l of d.leaders){const row=el('p'),link=el('a',l.leader.slice(0,10)+'…'+l.leader.slice(-6));link.href='/wallet-research/'+l.leader+'/';row.append(link,document.createTextNode(' · '+t('成交订单 ','Filled orders ')+l.filled_orders+' · '+t('核验中 ','Pending ')+l.pending+' · '+t('完整归因周期 ','Attributed cycles ')+l.cycles+' · '+t('已实现净盈亏 ','Realized net PnL ')+(l.realized==null?'—':money(l.realized))));block.append(row)}
- block.append(el('p',t('仅统计上线后带跟单标记且经交易所核验的成交；盈亏仅计入从空仓到平仓、全部成交均属于同一领头的完整周期，扣 USDC 成交费、不含资金费。混合仓位或外部成交不作收益归因。','Only exchange-verified tagged orders after rollout. PnL covers flat-to-flat cycles where every fill belongs to the same leader, net of USDC trading fees, excluding funding. Mixed or external fills are not attributed.'),'muted'));root.append(block)}}catch{}
- let replication={},mine=null,telegramLinked=false
+ block.append(el('p',t('仅统计上线后带跟单标记且经交易所核验的成交；盈亏仅计入从空仓到平仓、全部成交均属于同一领头的完整周期，扣 USDC 成交费、不含资金费。混合仓位或外部成交不作收益归因。','Only exchange-verified tagged orders after rollout. PnL covers flat-to-flat cycles where every fill belongs to the same leader, net of USDC trading fees, excluding funding. Mixed or external fills are not attributed.'),'muted'));root.append(block)}}catch(error){if(previousBodies)throw error}
+ let replication,mine=null,telegramLinked=false
  for(const path of ['/wallet-research/live/replication.json','/wallet-research/replication.json'])try{const r=await fetcher(path,{cache:'no-cache'});if(r.ok){replication=(await r.json())?.wallets??{};break}}catch{}
- try{telegramLinked=!!(await request('telegram','GET'))?.linked}catch{}
- if(me)try{mine=perpPositions(await info({type:'clearinghouseState',user:me},fetcher))}catch{mine=null}
+ if(previousBodies&&!replication)throw Error('replication_unavailable')
+ try{telegramLinked=!!(await request('telegram','GET'))?.linked}catch(error){if(previousBodies)throw error}
+ if(!active())return
+ if(me&&(!previousBodies||selectedLeader))try{mine=perpPositions(await info({type:'clearinghouseState',user:me},fetcher));if(previousBodies&&!mine)throw Error('positions_unavailable')}catch(error){if(previousBodies)throw error}
+ if(!active())return
  for(const w of wallets){
   const card=el('div','','follow-card'),head=el('div','','follow-head')
   const a=el('a',w.address.slice(0,10)+'…'+w.address.slice(-6));a.href='/wallet-research/'+w.address+'/';a.title=w.address
-  const rep=replication[w.address],d30=rep?.evaluated>=5?rep.delays?.['30s']:null
+  card.dataset.followAddress=w.address
+  const rep=replication?.[w.address],d30=rep?.evaluated>=5?rep.delays?.['30s']:null
   const chips=el('span','','follow-chips')
   chips.append(el('span',w.open_since!=null?t('Telegram 提醒 ✓','Telegram alerts ✓'):t('Telegram 提醒 关','Telegram alerts off'),'chip'+(w.open_since!=null?' on':'')))
   if(w.site_since!=null)chips.append(el('span',t('站内提醒 ✓','In-app alerts ✓'),'chip on'))
@@ -49,8 +53,14 @@ export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetch
   remove.onclick=async()=>{remove.disabled=true;try{await request('wallet-follows','POST',{address:w.address,follow:false,weekly:false});await refresh()}catch{remove.disabled=false}}
   actions.append(site,toggle,remove)
   const body=el('div','','follow-body');card.append(head,body,actions);root.append(card)
+  if(previousBodies&&selectedLeader!==w.address){
+   // Reuse live comparison nodes at commit. Pulling the list must never
+   // launch one HL request per followed wallet.
+   if(!previousBodies.has(w.address))body.append(a.cloneNode(true))
+   continue
+  }
   body.textContent=t('正在读取持仓…','Loading positions…')
-  void (async()=>{
+  const positions=(async()=>{
    try{
     const leader=perpPositions(await info({type:'clearinghouseState',user:w.address},fetcher))
     if(!leader)throw Error('leader_positions_unavailable')
@@ -68,8 +78,9 @@ export async function mountFollowPanel({root,wallets,me,zh,request,refresh,fetch
     }
     body.append(table)
     if(mine===null&&me)body.append(el('p',t('暂时无法读取你的持仓。','Your positions are unavailable right now.'),'muted'))
-   }catch{body.textContent=t('暂时无法读取领头持仓，请稍后刷新。','Leader positions unavailable; refresh later.')}
+   }catch(error){if(previousBodies)throw error;body.textContent=t('暂时无法读取领头持仓，请稍后刷新。','Leader positions unavailable; refresh later.')}
   })()
+  if(previousBodies)await positions
  }
  if(!wallets.length){const p=el('p',t('还没有关注的钱包。去钱包排行挑一个，开启开平仓提醒后就能第一时间跟上。','No followed wallets yet. Pick one in the wallet ranking and turn on position alerts.'),'muted');const go=el('a',t('打开钱包排行 →','Open wallet ranking →'));go.href='/wallet-research/';root.append(p,go)}
 }

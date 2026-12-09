@@ -1,3 +1,4 @@
+import {installPullRefresh} from '../pull-refresh.mjs'
 import {mountIANavigation} from '../ia-navigation.mjs?v=wallet-guest-popup-20261207'
 import {askModal} from '../modal-policy.mjs'
 import {translate as uiTranslate} from '../i18n/runtime.mjs'
@@ -44,21 +45,49 @@ function clearCredentials(){for(const id of ['token','key','secret'])$(id).value
 function reset(show=true){epoch++;selection++;clearInterval(timer);timer=null;client?.close();client=null;entries=[];config=null;busy=false;clearCredentials();$('market').replaceChildren();$('search').value='';$('workspace').hidden=true;$('identity').textContent=$('quote').textContent=$('detail').textContent='';if(chart){klinecharts.dispose($('chart'));chart=null}for(const id of ['provider','environment','feed','token','key','secret','consent','connect','choose-oanda','choose-alpaca'])$(id).disabled=false;$('disconnect').disabled=true;if(show)status('closed')}
 function filter(preferred){const list=matchingMarkets(entries,$('search').value,config?.provider??$('provider').value),current=preferred??$('market').value;$('market').replaceChildren(...list.map(e=>new Option(e.symbol+' · '+e.name,e.symbol)));if(list.some(e=>e.symbol===current))$('market').value=current;$('refresh').disabled=!list.length;return list.length}
 function mode(){return config?.provider==='oanda'?'fx':config?.feed==='sip'?'sip':'iex'}
-function paintMeta(entry,rows,quote){$('identity').textContent=entry.id;$('detail').textContent=t(mode())+' · '+rows.length+' '+t('bars')+' · '+t('updated')+' '+new Date().toLocaleTimeString(locale);$('quote').textContent=quote?t('bid')+' '+quote.bid+'  /  '+t('ask')+' '+quote.ask+' · '+t('quoteTime')+' '+new Date(quote.time).toLocaleString(locale)+(quote.tradeable===false?' · '+t('marketClosed'):''):t('noQuote')}
+function paintQuote(quote){
+ $('quote').textContent=quote?t('bid')+' '+quote.bid+'  /  '+t('ask')+' '+quote.ask+' · '+t('quoteTime')+' '+new Date(quote.time).toLocaleString(locale)+(quote.tradeable===false?' · '+t('marketClosed'):''):t('noQuote')
+}
+let quoteRead=null
+function readQuote(active,symbol){
+ if(quoteRead?.client===active&&quoteRead.symbol===symbol)return quoteRead.promise
+ const promise=active.quote(symbol).then(quote=>{
+  if(active===client&&symbol===$('market').value&&(quote||!$('quote').textContent))paintQuote(quote)
+  return quote
+ }).finally(()=>{if(quoteRead?.promise===promise)quoteRead=null})
+ quoteRead={client:active,symbol,promise}
+ return promise
+}
+async function refreshQuote(){
+ const active=client,s=selection,symbol=$('market').value
+ if(!active||!symbol||document.hidden)return false
+ try{
+  const quote=await readQuote(active,symbol)
+  if(active!==client||s!==selection)return false
+  if(!quote){status('noQuote');return false}
+  return true
+ }catch(err){if(active===client&&s===selection)status('error',t(err.message));return false}
+}
+installPullRefresh($('workspace'), {locale:()=>locale, resolve(target){
+ const surface=target.closest('#identity,#quote,#detail')
+ if(!surface||!client||!$('market').value)return null
+ return {surface,key:epoch+':'+$('market').value,refresh:refreshQuote}
+}})
 async function refresh({resetChart=false}={}){
  if(!client||busy||document.hidden)return
  const e=epoch,s=selection,symbol=$('market').value,period=$('period').value,entry=entries.find(x=>x.symbol===symbol)
  if(!entry){if($('market').options.length)status('loaded',$('market').options.length+' '+t('marketCount'));else status('noMarket');return}
  busy=true;const active=client
  try{
-  const [bars,quote]=await Promise.allSettled([active.candles(symbol,period),active.quote(symbol)])
+  const [bars,quote]=await Promise.allSettled([active.candles(symbol,period),readQuote(active,symbol)])
   if(epoch!==e||selection!==s)return
   if(bars.status==='rejected')throw bars.reason
   const rows=bars.value;if(!rows.length){chart?.applyNewData([]);$('quote').textContent='';status('noBars');return}
   if(!chart){chart=klinecharts.init($('chart'),{styles:'dark',timezone:'UTC',locale:chartLocale});chart.createIndicator('MA',true,{id:'candle_pane'});chart.createIndicator('VOL',false)}
   chart.applyNewData(rows,false)
-  paintMeta(entry,rows,quote.status==='fulfilled'?quote.value:null)
-  status('loaded',entry.symbol)
+  $('identity').textContent=entry.id;$('detail').textContent=t(mode())+' · '+rows.length+' '+t('bars')+' · '+t('updated')+' '+new Date().toLocaleTimeString(locale)
+  if(quote.status==='rejected'){if(!$('quote').textContent)paintQuote(null);status('error',t(quote.reason.message))}
+  else status('loaded',entry.symbol)
  }catch(err){if(epoch===e&&selection===s){if(resetChart)chart?.applyNewData([]);status('error',t(err.message))}}
  finally{if(epoch===e){busy=false;if(selection!==s)void refresh({resetChart:true})}}
 }

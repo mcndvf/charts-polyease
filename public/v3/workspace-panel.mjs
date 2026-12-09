@@ -52,8 +52,9 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
   }catch(e){msg.textContent=e.message}finally{saving=false}
  }
 
- async function refresh(){
-  if(controller)return;
+ // pull===true (mobile gesture) keeps the displayed lists when the read fails.
+ async function refresh(pull){
+  if(controller)return false;
   try{
    const [a,b]=await Promise.all([api('v3-lists'),api('v3-rules')]);lists=a.lists;
    populate();
@@ -66,8 +67,9 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
    for(const e of b.events.slice(0,20)){const a=mk('a',e.coin+' · '+new Date(e.created).toLocaleString()+(e.recovery_kind?' · '+l('Late','遲到','迟到'):''));a.href='/v3/?event='+encodeURIComponent(e.id);inbox.append(a)}
    if(!b.events.length)inbox.textContent=l('No trigger events','尚無觸發事件','暂无触发事件');
    status.textContent=lists.length?l('Saved lists loaded','已載入清單','已加载列表'):l('No saved lists','尚無儲存清單','暂无保存列表');
-  }catch(e){lists=[];populate();$('v3-panel-events').replaceChildren();$('v3-panel-rules').replaceChildren();$('v3-panel-monitor-status').textContent=e.message;status.textContent=e.message}
-  $('v3-panel-run').disabled=!select.options.length||!!controller;
+   return true
+  }catch(e){if(pull===true){status.textContent=e.message;return false}lists=[];populate();$('v3-panel-events').replaceChildren();$('v3-panel-rules').replaceChildren();$('v3-panel-monitor-status').textContent=e.message;status.textContent=e.message;return false}
+  finally{$('v3-panel-run').disabled=!select.options.length||!!controller}
  }
  async function run(){
   if(controller)return;
@@ -103,5 +105,5 @@ export function mountV3WorkspacePanel({host,openMarket,activeMarket,activePeriod
  $('v3-panel-matched').onchange=()=>{for(const item of output.children)item.hidden=$('v3-panel-matched').checked&&item.dataset.hit!=='true'};
  $('v3-panel-editor').onclick=e=>{const item=lists.find(x=>x.id===select.value);e.currentTarget.href=item?'/v3/#list='+encodeURIComponent(item.id):'/v3/#market='+encodeURIComponent(activeMarket())};
  host.addEventListener('toggle',e=>{if(e.target!==host)return;if(!host.open)closeEditor();if(host.open&&!loading){loading=true;void refresh().finally(()=>loading=false)}});
- return {refresh,pause(){controller?.abort()}};
+ return {refresh,pullRefresh:()=>host.open&&!controller?refresh(true):false,pause(){controller?.abort()}};
 }
