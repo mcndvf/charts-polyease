@@ -1,0 +1,51 @@
+// Actual workspace and sharing UI; deterministic public research fixtures.
+// No live Hyperliquid, account registrations, private wallets or trade orders.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
+(async()=>{
+ const {startAccounts}=await import('file://'+path.resolve('services/accounts/server.mjs'));
+ const {server,origin}=await startAccounts({port:0,database:':memory:',production:false});
+ const b=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+ const addr='0x'+'a'.repeat(40),hour=3600000,end=Math.floor(Date.now()/hour)*hour;
+ try{for(const mobile of [false,true]){
+  const p=await b.newPage({viewport:mobile?{width:375,height:812}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile,locale:'en-US'});p.setDefaultTimeout(25000);
+  await p.route('**/vendor/klinecharts.min.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text())+';window.__charts=new WeakMap();{const k=window.klinecharts;window.klinecharts={...k,init:(el,...args)=>{const c=k.init(el,...args);window.__charts.set(el,c);return c}}}'})});
+  await p.route(/https:\/\/api(?:-ui)?\.hyperliquid\.xyz\/info$/,async r=>{
+   const q=r.request().postDataJSON();
+   if(q.type==='userFills'||q.type==='userFillsByTime')return r.fulfill({json:q.user===addr?[{coin:'BTC',side:'B',time:end-hour+2000,tid:123,px:'101',sz:'0.25',dir:'Open Long',startPosition:'0',closedPnl:'0',fee:'0.01',feeToken:'USDC',oid:123}]:[]});
+   if(q.type==='subAccounts')return r.fulfill({json:[]});
+   if(q.type==='clearinghouseState')return r.fulfill({json:{marginSummary:{accountValue:'1000'},assetPositions:[]}});
+   if(q.type==='spotClearinghouseState')return r.fulfill({json:{balances:[]}});
+   if(q.type==='userAbstraction')return r.fulfill({json:'disabled'});
+   if(q.type==='allMids')return r.fulfill({json:{BTC:'101'}});
+   if(q.type==='perpDexs')return r.fulfill({json:[null]});
+   if(q.type==='meta')return r.fulfill({json:{universe:[{name:'BTC',szDecimals:5}]}});
+   if(q.type==='metaAndAssetCtxs')return r.fulfill({json:[{universe:q.dex?[]:[{name:'BTC',szDecimals:5}]},q.dex?[]:[{dayNtlVlm:'100',markPx:'101'}]]});
+   if(q.type==='spotMetaAndAssetCtxs')return r.fulfill({json:[{tokens:[],universe:[]},[]]});
+   if(q.type==='candleSnapshot'){const {coin,interval,endTime}=q.req,ms=({ '1h':hour,'1m':60000,'5m':300000,'15m':900000,'4h':4*hour,'1d':24*hour,'1w':168*hour})[interval]??hour,t0=Math.floor(endTime/ms)*ms-499*ms;return r.fulfill({json:Array.from({length:500},(_,i)=>({s:coin,i:interval,t:t0+i*ms,T:t0+(i+1)*ms-1,o:'100',h:'103',l:'98',c:'101',v:'10',n:5}))})}
+   return r.fulfill({json:[]});
+  });
+  await p.routeWebSocket(/wss:\/\/api(?:-ui)?\.hyperliquid\.xyz\/ws/,ws=>ws.onMessage(()=>{}));
+  await p.route(/https:\/\/api(?:-ui)?\.hyperliquid\.xyz\/exchange$/,r=>r.abort());
+  await p.route('**/account/api/acquisition',r=>r.fulfill({json:{ok:true}}));
+  await p.route(origin+'/?*',r=>r.fulfill({path:path.resolve('public/index.html'),contentType:'text/html'}));
+  await p.route(origin+'/workspace.bundle.js?*',r=>r.fulfill({path:path.resolve('public/workspace.bundle.js'),contentType:'text/javascript'}));
+  await p.goto(origin+'/?research_wallet='+addr+'&research_positions=BTC');
+  await p.waitForFunction(()=>window.__charts?.get(document.querySelector('.pane.selected .canvas'))?.getDataList().length>0);
+  await p.waitForFunction(()=>document.querySelector('.leader-fill-marker[data-share-value]'));
+  const marker=await p.locator('.leader-fill-marker').first().evaluate(e=>({text:e.textContent,value:Number(e.dataset.shareValue)}));
+  assert.equal(marker.value,25.25);
+  await p.evaluate(()=>{window.__exported=[];const orig=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(s,...args){if(!this.canvas.isConnected)window.__exported.push(String(s));return orig.call(this,s,...args)}});
+  await p.locator('.pane.selected .pane-share-x').click();
+  await p.locator('#chart-share-dialog').waitFor({state:'visible'});
+  assert.ok(await p.locator('#chart-share-markers').isEnabled());
+  const before=await p.locator('#chart-share-preview').getAttribute('src');
+  await p.locator('#chart-share-markers').check();
+  await p.locator('#chart-share-amounts').check();
+  const after=await p.locator('#chart-share-preview').getAttribute('src');
+  assert.notEqual(before,after);
+  const labels=await p.evaluate(()=>window.__exported);
+  assert.ok(labels.includes(marker.text),JSON.stringify(labels));assert.ok(labels.some(x=>x.includes('$25.25')),JSON.stringify(labels));
+  assert.ok((await p.locator('#chart-share-text').inputValue()).includes('https://chats.polyease.app/wallet-research/'+addr+'/'));
+  console.log('PASS public leader marker image, actual fixture amount and wallet link',mobile?'mobile':'desktop',marker);await p.close();
+ }}finally{await b.close();await new Promise(r=>server.close(r))}
+})().catch(e=>{console.error(e.stack);process.exitCode=1});

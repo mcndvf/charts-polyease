@@ -16,3 +16,14 @@ test('only verified publication receipts count, windowed and deduplicated',()=>{
  assert.equal(readPublications(1,now,dir).status,'UNAVAILABLE');
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test('official Telegram count is current, not fabricated when unavailable',async()=>{
+ const {readTelegramSubscribers}=await import('./charts-growth-extras.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'charts-tg-subscribers-')),file=join(dir,'subscribers.json'),now=Date.UTC(2026,11,9);
+ try{
+  assert.equal(readTelegramSubscribers(now,file).count,null);
+  writeFileSync(file,JSON.stringify({schema:'charts.public-telegram-subscribers.v1',channel:'@chats_wallet_research',status:'AVAILABLE',count:2,observedAt:new Date(now-1000).toISOString()}));
+  assert.equal(readTelegramSubscribers(now,file).count,2);
+  assert.equal(readTelegramSubscribers(now+49*3600000,file).status,'STALE');
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

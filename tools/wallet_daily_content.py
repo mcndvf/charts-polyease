@@ -58,7 +58,7 @@ def build(snapshot, observation, profiles, now, seen=(), study=None, replay=None
         if w and w['pnl_usd'] and now-DAY <= w['end_ms'] <= now:
             campaign='wallet_study' if w['pnl_usd']>0 else 'wallet_loss'
             key=json.dumps([address,campaign,w['start_ms'],w['end_ms'],w['pnl_usd']])
-            detail=research_detail(address,study or {},replay or {},now) if study is not None else None
+            detail=research_detail(address,study or {},replay or {},now,cache,loss=campaign=='wallet_loss') if study is not None else None
             if study is not None and not detail:continue
             chart=pnl_chart(row,profile)
             add(campaign,key,address,

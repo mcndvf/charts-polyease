@@ -2187,7 +2187,7 @@ function shareChart(i){
   const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}))
   const colors=palette(p.chart),base=captureChart(m,{title,comparisons:comparisonLabels,palette:colors,brand:document.querySelector('.charts-brand-icon')})
   const entry=marketEntry(p.coin),quote=entry.source==='spot'?entry.pair.split('/')[1]:'USD'
-  const publicResearch=!!positionResearch||!!previewAddr&&/^0x[0-9a-f]{40}$/i.test(previewAddr)
+  const publicResearch=!!positionResearch||!!previewAddr&&new URLSearchParams(location.search).get('research_wallet')?.toLowerCase()===previewAddr.toLowerCase()
   const researchAddress=positionResearch?.address??(publicResearch?previewAddr:null)
   const source=positionResearch?{...m,walletMarkers:m.leaderLayer,positionBadge:null}:m
   const overlays=snapshotShareOverlays(source,{coin:p.coin,quote,includeMarkers:positionResearch?!!leaderChart:walletFillFeed.active,includePosition:!publicResearch&&accountFeed.active,formatAmount:(value,currency)=>['USD','USDC'].includes(currency)?'$'+positionMoney.format(value):positionAmount.format(value)+' '+currency})

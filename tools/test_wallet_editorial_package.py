@@ -1,5 +1,5 @@
 import unittest,sqlite3,json,tempfile,pathlib,hashlib
-from wallet_editorial_package import cached_chart,research_detail,pnl_chart,strategy_copy
+from wallet_editorial_package import cached_chart,research_detail,pnl_chart,strategy_copy,cycle_position_path
 from wallet_x_publication import start,confirm,listing
 class PackageTests(unittest.TestCase):
  def test_chart_requires_real_contiguous_ohlc_and_fill_in_range(self):
@@ -16,6 +16,17 @@ class PackageTests(unittest.TestCase):
     pf=dict(portfolio=dict(data=dict(week=dict(pnl=[[10,23],[15,20],[20,30]]))))
     self.assertEqual(pnl_chart({'week':sample},pf)['points'],[[10,0],[15,-3],[20,7]])
     self.assertIsNone(pnl_chart({'week':{**sample,'pnl_usd':8}},pf))
+ def test_position_path_reconciles_cycle_totals_and_rejects_missing_fill(self):
+    db=sqlite3.connect(':memory:');db.execute('CREATE TABLE records(kind,k,t,id,body)')
+    addr='0x'+'a'*40
+    for i,(start,size,side) in enumerate([(0,2,'A'),(-2,3,'A'),(-5,1,'B'),(-4,4,'B')]):
+      f=dict(coin='BTC',time=100+i,startPosition=str(start),sz=str(size),side=side)
+      db.execute('INSERT INTO records VALUES(?,?,?,?,?)',('fills',addr,100+i,str(i),json.dumps(f)))
+    c=dict(coin='BTC',side='short',opened_at=100,closed_at=103,entry_size=5,exit_size=5,legs=4)
+    r=cycle_position_path(db,addr,c);self.assertEqual((r['peak_units'],r['entry_legs'],r['exit_legs']),(5,2,2))
+    db.execute("DELETE FROM records WHERE id='1'")
+    self.assertIsNone(cycle_position_path(db,addr,c))
+    db.close()
  def test_publication_records_same_content_and_image(self):
     with tempfile.TemporaryDirectory() as d:
       root=pathlib.Path(d);receipts=root/'receipts';receipts.mkdir();(root/'images').mkdir()
