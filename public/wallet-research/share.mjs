@@ -1,4 +1,4 @@
-import {createChartShareDialog} from '../chart-share-dialog.mjs?v=trade-pnl-share-20261209'
+import {createChartShareDialog} from '../chart-share-dialog.mjs?v=trade-pnl-visual-20261209'
 import {geometry} from './experience.mjs'
 import {t as uiText,locale} from '../i18n/runtime.mjs'
 import {userShareUrl} from '../share-link.mjs'

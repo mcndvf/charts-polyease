@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {positionPnlSnapshot,fillPnlSnapshot,researchPnlSnapshot,spotPnlSnapshot,tradePnlCard,renderTradePnlCard} from '../public/trade-pnl-share.mjs'
+import {positionPnlSnapshot,fillPnlSnapshot,researchPnlSnapshot,spotPnlSnapshot,tradePnlCard,renderTradePnlCard,TRADE_PNL_DEFAULT_VARIANT} from '../public/trade-pnl-share.mjs'
 import {displayFills,fillNet} from '../public/fill-display.mjs'
 import {LOCALES,loadLocale,translate} from '../public/i18n/runtime.mjs'
 const address='0x'+'a'.repeat(40),at=1796850000000
@@ -47,9 +47,19 @@ test('all supported locales have authored labels',async()=>{
  const keys=['钱包研究','成交记录','现货','当前持仓','平多','平空','多转空','空转多','卖','多','空','成交净盈亏','未实现盈亏','收益率','开仓均价','标记价格','中间价','成交价','成交笔数','持仓数量','数量','成交时间','数据快照','历史数据，不构成交易信号。','显示金额','钱包','分享']
  for(const locale of LOCALES){await loadLocale(locale);for(const k of keys){const result=translate(k,locale);assert.ok(result,locale+':'+k);if(locale!=='en'&&!locale.startsWith('zh')&&!['ROI','Long','Spot'].includes(result))assert.notEqual(result,translate(k,'en'),locale+':'+k)}}
 })
-test('card painter renders only projected data, no synthetic curve',()=>{
- const labels=[],c={fillRect(){},fillText(s){labels.push(s)}}
- const canvas={getContext:()=>c},s=positionPnlSnapshot(pos,{capturedAt:at})
- assert.equal(renderTradePnlCard(card(s),{bg:'a',panel:'b',text:'c',muted:'d',line:'e',up:'f',down:'g'},{createElement:()=>canvas}),canvas)
- assert.ok(labels.includes('+40.0%'));assert.ok(!labels.includes(address));assert.equal(canvas.width,1200);assert.equal(canvas.height,630)
+test('both visual designs paint only projected data, preserve privacy and use the same canvas dimensions',()=>{
+ const s=positionPnlSnapshot(pos,{capturedAt:at}),gradient={addColorStop(){}}
+ assert.equal(TRADE_PNL_DEFAULT_VARIANT,'B')
+ for(const variant of ['A','B']){
+  const labels=[],c=new Proxy({fillText(s){labels.push(s)},measureText(s){return {width:s.length*12}},createLinearGradient(){return gradient},createRadialGradient(){return gradient}},{get(o,k){return k in o?o[k]:()=>{}}})
+  const canvas={getContext:()=>c},doc={createElement:()=>canvas}
+  assert.equal(renderTradePnlCard(card(s),{},doc,variant),canvas)
+  assert.ok(labels.includes('+40.0%'));assert.ok(!labels.includes(address));assert.ok(!labels.some(s=>s.includes('USDC')));assert.equal(canvas.width,1200);assert.equal(canvas.height,630)
+  const visible=card(s,{amount:true,address:true,size:true});labels.length=0
+  renderTradePnlCard(visible,{},doc,variant)
+  for(const value of [visible.headline.value,...visible.fields.map(f=>f.value),visible.address,visible.captured,visible.disclaimer])assert.ok(labels.includes(value),value)
+  const hiddenFill=card(fillPnlSnapshot(closed));labels.length=0
+  renderTradePnlCard(hiddenFill,{},doc,variant)
+  assert.ok(labels.includes('—'));assert.ok(!labels.some(v=>v.includes('USDC')))
+ }
 })

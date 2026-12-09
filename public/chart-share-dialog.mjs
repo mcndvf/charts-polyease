@@ -1,6 +1,6 @@
 import {renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent} from './chart-share.mjs'
 import {freezePortfolioShare,portfolioShareCard,portfolioSharePalette,renderPortfolioCard} from './portfolio-share.mjs'
-import {tradePnlCard,renderTradePnlCard} from './trade-pnl-share.mjs'
+import {tradePnlCard,renderTradePnlCard} from './trade-pnl-share.mjs?v=trade-pnl-visual-20261209'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 
 function copyChartImage(file){
