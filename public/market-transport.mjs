@@ -399,10 +399,17 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
     result=await fetcher(url,{...options,signal:networkSignal??AbortSignal.timeout(20000)})
     if(!result.ok)return result
     observedAt=now();try{rows=(await decodePayload(result)).data}catch{return result}
-    if(!valid(q,rows)||!contiguous(rows,start,end))return result
+    if(!valid(q,rows))return result
+    if(!contiguous(rows,start,end)){
+     const raw=JSON.stringify(rows)
+     if(count>=100&&new TextEncoder().encode(raw).length<=MAX_BYTES){
+      const entry={raw,observedAt,expires:observedAt+3600000};remember(seriesKey,entry);await persist(seriesKey,entry)
+     }
+     return result
+    }
    }
    const raw=JSON.stringify(rows)
-   if(new TextEncoder().encode(raw).length<=MAX_BYTES){
+   if(count>=100&&new TextEncoder().encode(raw).length<=MAX_BYTES){
     const entry={raw,observedAt,expires:observedAt+3600000};remember(seriesKey,entry);await persist(seriesKey,entry)
    }
    const out=response({raw,observedAt,expires:Math.min(observedAt+k.ttl,k.until)});decodedPublic.set(out,{raw,data:rows});return out
@@ -447,13 +454,29 @@ export function createLocalMarketCache({now=Date.now,storage=null,locks=null,ori
    if(--entry.waiters===0&&entry.controller&&pending.get(k.key)===entry){pending.delete(k.key);entry.controller.abort()}
   }
  }
- return {request}
+ async function chartPreview(coin,period){
+  if(!symbol(coin)||!Object.hasOwn(intervals,period))return null
+  const t=now(),entry=await read(JSON.stringify(['chart-series',coin,period]),t)
+  if(!entry||t-entry.observedAt>=3600000)return null
+  try{
+   const rows=JSON.parse(entry.raw),q={type:'candleSnapshot',req:{coin,interval:period}}
+   if(!valid(q,rows)||rows.some(row=>Number(row.t)>t))return null
+   return {rows,observedAt:entry.observedAt}
+  }catch{return null}
+ }
+ return {request,chartPreview}
+}
+function browserMarketCache(){
+ const browser=browserTransportState()
+ if(!browser.cache){let storage,locks;try{storage=globalThis.caches}catch{}try{locks=navigator.locks}catch{}browser.cache=createLocalMarketCache({storage,locks,origin:location.origin})}
+ return browser.cache
+}
+export function cachedChartPreview(coin,period){
+ return typeof window==='undefined'?Promise.resolve(null):browserMarketCache().chartPreview(coin,period)
 }
 export function marketFetch(url,options,fetcher=fetch,config){
  if(typeof window==='undefined')return infoFetch(url,options,fetcher,config)
- const browser=browserTransportState()
- if(!browser.cache){let storage,locks;try{storage=globalThis.caches}catch{}try{locks=navigator.locks}catch{}browser.cache=createLocalMarketCache({storage,locks,origin:location.origin})}
- return browser.cache.request(url,options,(u,o)=>infoFetch(u,o,fetcher,config),config)
+ return browserMarketCache().request(url,options,(u,o)=>infoFetch(u,o,fetcher,config),config)
 }
 export function sourceObservedAt(response,receivedAt=Date.now()){
  const raw=response.headers?.get('X-Market-Observed-At'),t=Number(raw)

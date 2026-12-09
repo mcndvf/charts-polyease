@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {coreWorkspace,workspaceJSON,readWalletLayout,writeWalletLayout,applyWalletLayout,walletLayoutKey,walletLayoutSnapshot} from '../public/workspace.mjs'
 import {defaultGeometry} from '../public/multilayout.mjs'
+import {chartSpec} from '../public/chart-types.mjs'
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
 const key='charts.workspace.explicit-save.v1', markerKey='charts.workspace.migration.v1',workspaceKey='charts-v1'
 const layout=n=>({layout:n,layoutGeometry:defaultGeometry(n),watch:['BTC'],panes:Array.from({length:n},()=>({coin:'BTC',period:'1h',indicators:[],drawingsByMarket:{}})),theme:'dark',syncSymbol:false,syncPeriod:false})
@@ -44,4 +45,23 @@ test('temporary wallet research cannot overwrite saved workspace or trigger acco
  const prior=a.storage.get(workspaceKey);a.ctx.state=layout(16);a.save()
  assert.equal(a.storage.get(workspaceKey),prior);assert.equal(a.storage.get(key),undefined)
  await a.restore(A);assert.equal(a.ctx.state.layout,16);assert.equal(a.storage.get(workspaceKey),prior)
+})
+
+test('equivalent local and cloud wallet workspaces do not remount charts; different layouts use wallet history recovery',()=>{
+ const a=setup({state:layout(4)}),c=a.ctx
+ let renders=[],persisted=0,marked=0
+ Object.assign(c,{structuredClone,walletLayoutSnapshot,applyWalletLayout,walletLayoutKey,workspaceJSON,active:2,focusedPane:null,chartSpec,market:coin=>({id:coin}),known:new Set(),render:(...args)=>renders.push(args),watchRender:()=>{},applyVisualTheme:()=>{},persist:()=>{persisted++;return true},rememberCloudWorkspace:()=>{marked++}})
+ for(const p of c.state.panes)p.chart=chartSpec()
+ const equivalent=structuredClone(c.state);equivalent.panes=equivalent.panes.map(p=>Object.fromEntries(Object.entries(p).reverse()))
+ writeWalletLayout(c.localStorage,A,equivalent)
+ c.activateWalletLayout(owner(A))
+ assert.equal(renders.length,0)
+ c.applyCloudWorkspace(owner(A),{workspace:equivalent,revision:2})
+ assert.equal(renders.length,0);assert.equal(c.active,2)
+ assert.ok(persisted>=2)
+ const next=layout(2);writeWalletLayout(c.localStorage,B,next)
+ c.activateWalletLayout(owner(B))
+ assert.equal(c.state.layout,2);assert.deepEqual(renders,[[null,false,true]])
+ c.applyCloudWorkspace(owner(B),{workspace:structuredClone(c.state),revision:3})
+ assert.equal(renders.length,1)
 })

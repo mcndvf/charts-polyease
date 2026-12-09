@@ -41,6 +41,28 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   await switchTo(A,5);const refreshed=waitMigration(p);await p.reload();await refreshed;await p.waitForTimeout(400);await assertLayout(p,5)
   await walletSaved(A.address,5);await walletSaved(B.address,2);console.log('PASS real Chrome: A saved 5, B saved 2, back to A restores 5, refresh still 5')
   await switchTo(B,2);const refreshedB=waitMigration(p);await p.reload();await refreshedB;await p.waitForTimeout(400);await assertLayout(p,2);await walletSaved(A.address,5);await walletSaved(B.address,2);console.log('PASS reverse: B restores 2 on switch and refresh, A remains 5')
+  // The saved wallet's four public series were observed by this browser
+  // before the current workspace was loaded. A 429 must not blank them.
+  const coins=['BTC','ZETA','STRK','xyz:MINIMAX']
+  await p.evaluate(async({address,coins})=>{
+   const b=JSON.parse(localStorage.getItem('charts.wallet-layout.v1:'+address.toLowerCase()))
+   b.layout=4;delete b.layoutGeometry
+   b.panes=coins.map(coin=>({coin,period:'1h',indicators:[],drawingsByMarket:{}}))
+   localStorage.setItem('charts.wallet-layout.v1:'+address.toLowerCase(),JSON.stringify(b))
+   const cache=await caches.open('charts-private-public-snapshots-v1'),observedAt=Date.now()-40000,ms=3600000,end=Math.floor(observedAt/ms)*ms
+   for(const coin of coins){
+    const rows=Array.from({length:501},(_,i)=>{const t=end-(500-i)*ms;return {s:coin,i:'1h',t,T:t+ms-1,o:'100',h:'105',l:'95',c:'101',v:'1'}})
+    await cache.put(location.origin+'/__private_market_cache__/'+encodeURIComponent(JSON.stringify(['chart-series',coin,'1h'])),new Response(JSON.stringify(rows),{headers:{'Content-Type':'application/json','X-Market-Observed-At':String(observedAt),'X-Market-Expires-At':String(observedAt+3600000)}}))
+   }
+  },{address:A.address,coins})
+  await p.route('https://api.hyperliquid.xyz/info',async r=>{
+   const q=r.request().postDataJSON()
+   if(q.type==='subAccounts'||q.type==='candleSnapshot')return r.fulfill({status:429,headers:{'Retry-After':'32','Access-Control-Allow-Origin':'*'},body:'rate limited'})
+   return r.fallback()
+  })
+  await switchTo(A,4)
+  await p.waitForFunction(()=>[...document.querySelectorAll('#charts .pane-history-status')].length===4&&[...document.querySelectorAll('#charts .pane-history-status')].every(x=>x.hidden))
+  console.log('PASS real Chrome: all four cached public charts stay visible through wallet switch during simulated 429')
   await ctx.close()
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})

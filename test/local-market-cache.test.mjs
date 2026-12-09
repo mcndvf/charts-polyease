@@ -247,3 +247,48 @@ test('opt-in public catalogue quota wait is cancellable and shares a single netw
  const opts=request('allPerpMetas'),config={waitForBudget:true},x=cache.request(DIRECT_INFO,{...opts,signal:a.signal},f,config),y=cache.request(DIRECT_INFO,{...opts,signal:b.signal},f,config)
  while(!signal)await new Promise(r=>setTimeout(r,1));a.abort();await assert.rejects(x,e=>e.name==='AbortError');assert.equal(signal.aborted,false);b.abort();await assert.rejects(y,e=>e.name==='AbortError');assert.equal(signal.aborted,true);assert.equal(calls,1)
 })
+
+test('wallet switch can render four previously observed chart snapshots during exchange cooldown, without treating them as fresh',async()=>{
+ let t=base+1000,calls=0,limited=false
+ const {storage}=sharedSnapshots(),coins=['BTC','ZETA','STRK','xyz:MINIMAX'],a=createLocalMarketCache({now:()=>t,storage})
+ const fetcher=async(_,o)=>{
+  calls++;if(limited)return new Response('limited',{status:429,headers:{'Retry-After':'32'}})
+  const q=JSON.parse(o.body).req,lo=Math.floor(q.startTime/minute)*minute,hi=Math.floor(q.endTime/minute)*minute
+  return Response.json(Array.from({length:(hi-lo)/minute+1},(_,i)=>({...row(q.coin),t:lo+i*minute,T:lo+(i+1)*minute-1})))
+ }
+ for(const coin of coins)await a.request(DIRECT_INFO,candle(coin,t,t-500*minute),fetcher,{chartHistory:true})
+ const observedAt=t;t+=32000;limited=true
+ const b=createLocalMarketCache({now:()=>t,storage})
+ for(const coin of coins){
+  const cached=await b.chartPreview(coin,'1m')
+  assert.equal(cached.observedAt,observedAt);assert.equal(cached.rows.length,501);assert.ok(cached.rows.every(r=>r.s===coin))
+ }
+ assert.equal(calls,4);assert.equal(await b.chartPreview('ETH','1m'),null);assert.equal(await b.chartPreview('BTC','1h'),null)
+ for(const coin of coins){
+  const r=await b.request(DIRECT_INFO,candle(coin,t,t-500*minute),fetcher,{chartHistory:true})
+  assert.equal(r.status,429);assert.equal(r.headers.get('Retry-After'),'32')
+  assert.equal((await b.chartPreview(coin,'1m')).observedAt,observedAt)
+ }
+ assert.equal(calls,8)
+ limited=false;t+=60000
+ const recovered=await b.request(DIRECT_INFO,candle('BTC',t,t-500*minute),fetcher,{chartHistory:true})
+ assert.equal(recovered.status,200);assert.equal(sourceObservedAt(recovered,t),t)
+ assert.equal((await b.chartPreview('BTC','1m')).observedAt,t)
+ t=observedAt+3600000
+ assert.equal(await b.chartPreview('ZETA','1m'),null)
+})
+
+test('thin market cache is display-only, and a small tail does not replace the previous window',async()=>{
+ let t=base+1000,calls=0
+ const c=createLocalMarketCache({now:()=>t})
+ const f=async(_,o)=>{
+  calls++;const q=JSON.parse(o.body).req,lo=Math.floor(q.startTime/minute)*minute,hi=Math.floor(q.endTime/minute)*minute
+  return Response.json(Array.from({length:(hi-lo)/minute+1},(_,i)=>({...row(q.coin),t:lo+i*minute,T:lo+(i+1)*minute-1})).filter((_,i)=>i!==4))
+ }
+ await c.request(DIRECT_INFO,candle('BTC',t,t-500*minute),f,{chartHistory:true})
+ assert.equal((await c.chartPreview('BTC','1m')).rows.length,500)
+ t+=20000
+ await c.request(DIRECT_INFO,candle('BTC',t,t-2*minute),f,{chartHistory:true})
+ assert.equal((await c.chartPreview('BTC','1m')).rows.length,500)
+ assert.equal(calls,2)
+})

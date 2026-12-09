@@ -60,7 +60,7 @@ import {mountFollowOnboarding,markFollowSubmitted} from './follow-onboarding.mjs
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
-import {marketTransport,marketFetch,infoFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
+import {marketTransport,marketFetch,cachedChartPreview,infoFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
 import {mountFirstVisit} from './first-visit.mjs'
 import {mountWalletLookup} from './wallet-lookup.mjs'
 import {firstVisitText} from './first-visit-copy.mjs'
@@ -1803,7 +1803,7 @@ function describe(i) {
   if(mounted.title.dataset.iconCoin!==pane.coin){mounted.title.dataset.iconCoin=pane.coin;mounted.title.parentElement?.querySelector('.pane-asset-icon')?.remove();const icon=createAssetIcon(marketEntry(pane.coin),state.layout>=9?14:18,{label:pane.coin});icon.classList.add('pane-asset-icon');mounted.title.before(icon)}
   if(mounted.chart.observed){describeObserved(i);setText(mounted.identity,marketVenue(pane.coin)+' · '+mounted.status.textContent);mounted.identity.hidden=false;return}
   setText(mounted.status,status)
-  const receivedAt=Math.max(feed?.liveAt??0,feed?.snapshotAt??0)
+  const receivedAt=Math.max(feed?.liveAt??0,feed?.snapshotAt??0,mounted.previewHistoryAt??0)
   const receipt=Number.isFinite(receivedAt)&&receivedAt>0?' · '+uiText('接收时间')+' '+utc(receivedAt).slice(0,16).replace('T',' ')+' UTC':''
   const contractNote=!isFinancial(pane.coin)&&!['spot','binance-spot'].includes(marketSource(pane.coin))&&['stock','etf'].includes(marketEntry(pane.coin).category)?' · '+pineText('非股票所有权','非股票所有權','Not share ownership'):''
   const compactIdentity=marketVenue(pane.coin)+' · '+status+contractNote
@@ -2716,7 +2716,7 @@ $('layout-designer').onclick=()=>{
   const sameCount=n===state.layout,priorOrder=state.layoutGeometry?.order,priorView=state.layoutGeometry?.view,priorSizes=state.layoutGeometry?.sizes;state.layout=n;state.layoutGeometry={...defaultGeometry(n,shape.value),...(priorView?{view:priorView}:{}),...(v==='current'&&sameCount&&priorSizes?{sizes:priorSizes}:{}),...(v==='current'&&sameCount&&priorOrder?{order:priorOrder}:{})};focusedPane=null;active=Math.min(active,n-1);if(v==='current'&&sameCount){applyGrid();persist()}else render()
  })
 }
-function render(historyTargets=null,reuseCount=false) {
+function render(historyTargets=null,reuseCount=false,walletRestore=false) {
   for(const pane of state.panes)prepareReferencePane(pane);
   rendering=true
   const count=Number(state.layout),keep=reuseCount?Math.min(count,charts.length):0
@@ -2939,11 +2939,12 @@ function render(historyTargets=null,reuseCount=false) {
   rendering=false
   applyGrid();selectPane(active,{gridReady:mobileWorkspace()});if(targeted)refreshCursor()
   persist()
-  if (connected) refresh(false,historyTargets)
+  if (connected) refresh(false,historyTargets,false,walletRestore)
 }
 
 function projectionKey(pane){return JSON.stringify([market(pane.coin).id,paneInterval(pane)])}
-function showHistory(mounted, rows) {
+function showHistory(mounted, rows,preview=false) {
+  if(!preview)delete mounted.previewHistoryAt
   mounted.mobileHistoryDirty=false
   if(mounted.chart.observed){
    if(!candleProjection(mounted.spec)||mounted.replay||mounted.imported)return
@@ -2969,7 +2970,7 @@ function showHistory(mounted, rows) {
   mounted.chart.setPriceVolumePrecision(Math.min(12, decimals), 2)
   mounted.chart.applyNewData(mounted.spec.type==='heikin'?rollingHeikinRows(rows,mounted.interval,mounted.chart.getDataList(),!!mounted.spec.haIndicators&&mounted.spec.haIndicators!=='off'):displayRows(rows,mounted.spec,mounted.interval), false)
   const i=charts.indexOf(mounted);mounted.drawings.refreshSourceRows()
-  if(i>=0){refreshComparisons(mounted,state.panes[i]);queuePine(mounted,state.panes[i])}
+  if(i>=0&&!preview){refreshComparisons(mounted,state.panes[i]);queuePine(mounted,state.panes[i])}
 }
 
 async function getReferenceHistory(spec){
@@ -3134,12 +3135,24 @@ async function loadPane(i, force) {
   mounted.error = null
   describe(i)
   try {
+    // Display only previously observed public candles while the real history
+    // read waits for exchange quota. Never publish a preview as a fresh feed,
+    // use it for trading/Pine evidence, or consume another network request.
+    if(!mounted.chart.observed&&!mounted.chart.getDataList().length&&!isFinancial(coin)&&!isBinance(coin)){
+      const cached=await cachedChartPreview(coin,period==='1w'?'1d':period)
+      if(session!==connection||charts[i]!==mounted)return
+      if(cached&&!getFeed(spec)?.rows.length){
+        const raw=period==='1w'?hyperliquidWeeksFromDays(cached.rows):cached.rows
+        const {rows}=normalizeHistory(raw,spec)
+        if(rows.length){mounted.previewHistoryAt=cached.observedAt;showHistory(mounted,rows,true);describe(i)}
+      }
+    }
     const feed = await getHistory(spec, force, false, i===active?'chart':false)
     if (!feed || session !== connection || charts[i] !== mounted) return
     mounted.deferredRecovery=false
     if(mounted.chart.observed){if(candleProjection(mounted.spec))showHistory(mounted,feed.rows);return}
     const current = mounted.chart.getDataList()
-    if (current.length !== feed.rows.length || current.some((row, index) => row !== feed.rows[index])) {
+    if (mounted.previewHistoryAt || current.length !== feed.rows.length || current.some((row, index) => row !== feed.rows[index])) {
       showHistory(mounted, feed.rows)
       if (syncEnabled(state,state.panes[active],'syncRange') && active !== i) syncRange(active)
     }
@@ -3160,14 +3173,14 @@ function recoverAuxiliaryHistory(spec,force,recovery){
  const feed=getFeed(spec);if(recovery){const start=recoveryStart(feed,Math.max(500,spec.historyDepth??500),intervals[spec.period],Date.now());if(start!==null)feed.resumeFrom=start}
  return getHistory(spec,force)
 }
-function refresh(force = false,targets=null,backgroundRecovery=false) {
+function refresh(force = false,targets=null,backgroundRecovery=false,walletRestore=false) {
   if(pageSleeping())return
   // Rebuilding the layout for one changed symbol must not refresh healthy
   // unrelated histories. Reattach pending/failed panes so they can recover.
   for(const i of [active,...charts.map((_,i)=>i).filter(i=>i!==active)]){
     const m=charts[i],feed=getFeed(state.panes[i])
     if(!targets||targets.includes(i)||!backgroundRecovery&&(feed?.request||feed?.historyError||!feed?.rows.length)){
-     if(backgroundRecovery){const start=recoveryStart(feed,Math.max(500,...(state.panes[i].pine??[]).map(p=>p.historyDepth??500)),intervals[state.panes[i].period],Date.now());if(start!==null)feed.resumeFrom=start}
+     if(backgroundRecovery||walletRestore&&feed&&!feed.request&&!feed.historyError&&Date.now()-Math.max(feed.snapshotAt??0,feed.liveAt??0)>=15000){const start=recoveryStart(feed,Math.max(500,...(state.panes[i].pine??[]).map(p=>p.historyDepth??500)),intervals[state.panes[i].period],Date.now());if(start!==null)feed.resumeFrom=start}
      if(deferMobileInitialHistory({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),hasHistory:!!feed?.rows?.length})||deferMobileRecovery({mobile:mobileWorkspace(),hidden:m.el.hidden,active:i===active,ordinary:canDeferMobileChart(m,i),background:backgroundRecovery})){
       m.deferredRecovery=true;continue
      }
@@ -3752,6 +3765,10 @@ async function restoreMigratedWorkspace(owner,cloud){
  migrationRestoreJob={binding:owner.binding,job}
  return job
 }
+function sameWorkspaceSnapshot(a,b){
+ const ordered=(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value
+ return JSON.stringify(a,ordered)===JSON.stringify(b,ordered)
+}
 function activateWalletLayout(owner){
  if(positionResearch)return
  const address=walletLayoutKey(owner?.address)?owner.address.toLowerCase():null
@@ -3763,10 +3780,10 @@ function activateWalletLayout(owner){
  const layout=readWalletLayout(localStorage,address)
  walletLayoutOwner=address
  if(!layout)return
- if(JSON.stringify(walletLayoutSnapshot(state))!==JSON.stringify(layout)){
+ if(!sameWorkspaceSnapshot(walletLayoutSnapshot(state),layout)){
   applyWalletLayout(state,layout);active=0;focusedPane=null
   for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
-  render();watchRender()
+  render(null,false,true);watchRender()
  }else persist()
 }
 // Explicit workspace saves use the existing account revision API. Ordinary
@@ -3831,11 +3848,13 @@ function applyCloudWorkspace(owner,cloud){
  delete next.tradeJournal
  if(state.tradeJournal)next.tradeJournal=state.tradeJournal
  flushDrawings()
- for(const k of Object.keys(state))delete state[k]
- Object.assign(state,next);active=0;focusedPane=null
- for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
- for(const coin of state.watch)known.add(coin)
- render();applyVisualTheme();watchRender()
+ for(const p of next.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
+ for(const coin of next.watch)known.add(coin)
+ if(!sameWorkspaceSnapshot(state,next)){
+  for(const k of Object.keys(state))delete state[k]
+  Object.assign(state,next);active=0;focusedPane=null
+  render(null,false,true);applyVisualTheme();watchRender()
+ }
  if(!persist())return
  rememberCloudWorkspace(owner,cloud.revision)
  notice(uiText('您的工作区已恢复'))
@@ -4329,7 +4348,7 @@ function observeLivePine(spec,row,receivedAt,confirmed){
  }
 }
 function queuePine(m,pane){
- if(pageSleeping()||m.chart.observed||isScalarFinancial(pane.coin))return
+ if(pageSleeping()||m.previewHistoryAt||m.chart.observed||isScalarFinancial(pane.coin))return
  for(const setting of pane.pine??[]){
   if(m.pineCapabilityFailures?.get(setting.name)===pineAutomaticFailureKey(pane,setting))continue
   if(pineRestoreOnOpen(setting)&&!setting.auto){
