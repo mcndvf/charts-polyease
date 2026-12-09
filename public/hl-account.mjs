@@ -735,16 +735,28 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    return !a.provisional&&!a.force&&completeStream(a)&&a.ordersAt&&!a.ordersError&&!a.ordersIncomplete.length&&now()-a.ordersAt<orderTtl
   })
   if(view==='overview'&&livePositionsReady())return true
-  if(cooldownUntil>now())return false
   if(view==='portfolio'){
-   const owner=portfolioOwner===undefined?master:portfolioOwner
+   const owner=portfolioOwner===undefined?master:portfolioOwner,revision=portfolioRevision
    if(!owner||!enableEquity())return false
-   // A prior failed read keeps its retry deadline. Never discard certified history.
-   for(const a of portfolioSource(owner)?.accounts??[])if((!scope||a.address===scope)&&!a.portfolioPending&&!a.portfolioError)a.portfolioRetryAt=0
+   const ready=()=>{
+    const source=portfolioSource(owner),rows=source?.accounts.filter(a=>!scope||a.address===scope)
+    return gen===epoch&&revision===portfolioRevision&&!paused&&!!rows?.length&&!source.status.accountDiscoveryPending&&!source.status.accountCatalogError&&rows.every(a=>{
+     const history=a.portfolioHistory,age=now()-(history?.fetchedAt??0)
+     if(a.provisional||!history||a.portfolioError||age<0||age>=120000)return false
+     if(!enablePortfolioLedger())return true
+     const bounds=Object.values(history.periods).flatMap(p=>[p.equity,p.pnl]).filter(s=>s.length)
+     const ledger=a.portfolioLedger
+     return bounds.length>0&&ledger?.address===a.address&&ledger.from<=Math.min(...bounds.map(s=>s[0][0]))&&ledger.to>=Math.max(...bounds.map(s=>s.at(-1)[0]))
+    })
+   }
+   // Respect the existing portfolio TTL and retry deadlines. In particular,
+   // a pull on a fresh, certified history must not force a costly ledger reread.
+   if(ready())return true
+   if(cooldownUntil>now())return false
    await kickEquity(gen,controller.signal)
-   const source=portfolioSource(owner),rows=source?.accounts.filter(a=>!scope||a.address===scope)
-   return gen===epoch&&!!rows?.length&&!source.status.accountDiscoveryPending&&!source.status.accountCatalogError&&rows.every(a=>a.portfolioHistory&&!a.portfolioError&&(!enablePortfolioLedger()||!a.ledgerRetryAt||!!a.portfolioCertified))
+   return ready()
   }
+  if(cooldownUntil>now())return false
   // A background poll may only be reading orders or cash. Sharing it
   // must not report a position refresh that never reconciled positions.
   if(view==='overview'&&running){

@@ -47,6 +47,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const cdp=await p.context().newCDPSession(p)
  const body=hub.locator('.hub-body')
  await body.evaluate(e=>{e.scrollTop=0})
+ if(process.env.PULL_REFRESH_ASSETS_ONLY!=='1'){
  const pos=await body.evaluate(e=>{
   const r=e.getBoundingClientRect();
   for(let y=Math.ceil(r.top+10);y<Math.min(r.bottom-100,r.top+200);y+=8)
@@ -67,6 +68,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  assert.equal(await hub.locator('.hub-position-row').count(),1)
  assert.deepEqual(errors,[])
  console.log('PASS Chromium mobile native touch: account overview refresh, retained position, real fixture API request, no runtime error')
+ }else{
+ await hub.locator('button[data-tab="assets"]').click()
+ const panel=hub.locator('.portfolio-panel')
+ await p.waitForFunction(()=>{const e=document.querySelector('.portfolio-panel');return e?.dataset.status==='ready'&&e.querySelector('.portfolio-roi dd')?.textContent.includes('%')},{},{timeout:90000})
+ await panel.locator('.portfolio-periods button').filter({hasText:'7天'}).click()
+ await p.waitForFunction(()=>document.querySelector('.portfolio-pnl dt')?.textContent.includes('7天'))
+ await p.waitForTimeout(1900)
+ const assetsBefore=await panel.locator('.portfolio-metrics').innerText(),portfolioReads=calls.filter(q=>['portfolio','userNonFundingLedgerUpdates'].includes(q.type)).length
+ const assetPos=await panel.locator('.portfolio-head h3').evaluate(e=>{const r=e.getBoundingClientRect();return {x:r.left+12,y:r.top+r.height/2}})
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[assetPos]})
+ for(let i=1;i<=10;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:assetPos.x,y:assetPos.y+i*10}]});await p.waitForTimeout(20)}
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+ await p.waitForFunction(()=>document.querySelector('.pull-refresh-status')?.textContent.includes('完成'),{},{timeout:7000}).catch(async e=>{console.log('PORTFOLIO PULL DEBUG',await p.evaluate(()=>({events:window.__pullEvents?.slice(-20),badge:document.querySelector('.pull-refresh-status')?.textContent})));throw e})
+ assert.equal(await panel.locator('.portfolio-metrics').innerText(),assetsBefore)
+ assert.equal(calls.filter(q=>['portfolio','userNonFundingLedgerUpdates'].includes(q.type)).length,portfolioReads)
+ assert.deepEqual(errors,[])
+ console.log('PASS Chromium mobile native touch: verified asset history refresh, retained period and metrics, no redundant portfolio or ledger read')
+ }
  await p.close()
  }
  }finally{await browser.close();await new Promise(r=>server.close(r))}

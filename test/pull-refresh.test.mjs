@@ -178,3 +178,50 @@ test('position pull reuses a complete current live snapshot instead of forcing e
   await feed.refreshView('overview','');assert.ok(reads.length>before,'stale stream must attempt reconciliation')
  }finally{feed.close()}
 })
+
+test('portfolio pull respects the existing two-minute snapshot lifetime and certifies only current ledger coverage',async()=>{
+ const start=1800000000000
+ let clock=start,portfolioCalls=0,ledgerCalls=0,failPortfolio=false,failLedger=false,visible=false
+ const feed=createAccountFeed({now:()=>clock,pollMs:100000,eventFactory:null,enableEquity:()=>true,enablePortfolioLedger:()=>visible,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json({marginSummary:{accountValue:'100'},assetPositions:[]})
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('unifiedAccount')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio'){
+   portfolioCalls++
+   if(failPortfolio)return new Response('',{status:503})
+   return Response.json([['day',{accountValueHistory:[[start-86400000,100],[clock,100+portfolioCalls]],pnlHistory:[[start-86400000,0],[clock,portfolioCalls]]}]])
+  }
+  if(q.type==='userNonFundingLedgerUpdates'){ledgerCalls++;return failLedger?new Response('',{status:503}):Response.json([])}
+  throw Error(q.type)
+ }})
+ const until=async(fn)=>{for(let i=0;i<400;i++){if(fn())return;await new Promise(r=>setTimeout(r,5))}assert.fail('portfolio fixture did not settle')}
+ try{
+  feed.setWallet(master)
+  await until(()=>feed.accounts()[0]?.portfolioHistory&&feed.accounts()[0]?.ordersAt)
+  // Certify the first history after opening the asset panel.
+  visible=true;feed.requestPortfolio()
+  await until(()=>feed.accounts()[0]?.portfolioCertified);await flush()
+  const first=feed.accounts()[0].portfolioCertified
+  const before=[portfolioCalls,ledgerCalls]
+  failPortfolio=true
+  assert.equal(await feed.refreshView('portfolio',''),true,'fresh certified data should not force a new request into the quota')
+  assert.deepEqual([portfolioCalls,ledgerCalls],before)
+  assert.equal(feed.accounts()[0].portfolioCertified,first)
+  clock+=120001;failPortfolio=false
+  assert.equal(await feed.refreshView('portfolio',''),true,'expired data must actually refresh')
+  assert.equal(portfolioCalls,before[0]+1);assert.equal(ledgerCalls,before[1]+1)
+  const second=feed.accounts()[0].portfolioCertified
+  assert.notEqual(second,first);assert.equal(second.history.fetchedAt,clock)
+  clock+=120001;failLedger=true
+  assert.equal(await feed.refreshView('portfolio',''),false,'a new history without its ledger must not report success')
+  assert.equal(feed.accounts()[0].portfolioCertified,second,'keep last verified snapshot')
+  assert.equal(await feed.refreshView('portfolio',''),false,'do not certify the old ledger after a failed extension')
+  clock+=120001;failLedger=false;failPortfolio=true
+  assert.equal(await feed.refreshView('portfolio',''),false,'a real failed refresh must remain a failure')
+  assert.ok(feed.accounts()[0].portfolioCertified)
+ }finally{feed.close()}
+})
