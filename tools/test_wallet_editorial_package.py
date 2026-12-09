@@ -1,6 +1,6 @@
 import unittest,sqlite3,json,tempfile,pathlib,hashlib
 from wallet_editorial_package import cached_chart,research_detail,pnl_chart,strategy_copy,cycle_position_path
-from wallet_x_publication import start,confirm,listing
+from wallet_x_publication import start,confirm,listing,transition,queue
 class PackageTests(unittest.TestCase):
  def test_chart_requires_real_contiguous_ohlc_and_fill_in_range(self):
     db=sqlite3.connect(':memory:');db.execute('CREATE TABLE records(kind,k,t,body)')
@@ -33,9 +33,20 @@ class PackageTests(unittest.TestCase):
       cid='20261209_abcdef123456';img=root/'images'/f'{cid}.png';img.write_bytes(b'actual image bytes')
       r=dict(content=cid,campaign='wallet_study',status='READY_FOR_REVIEW',x_text='post\nhttps://chats.polyease.app/',x_url='https://chats.polyease.app/',image=dict(path='images/'+cid+'.png',sha256=hashlib.sha256(img.read_bytes()).hexdigest()))
       (root/'2026-12-09.json').write_text(json.dumps(dict(package_version=1,items=[r])))
-      start(root,receipts,cid);self.assertEqual(listing(root,receipts,'2026-12-09')[0]['status'],'AWAITING_CONFIRMATION')
-      with self.assertRaises(FileExistsError):start(root,receipts,cid)
+      a=start(root,receipts,cid);self.assertEqual(listing(root,receipts,'2026-12-09')[0]['status'],'PREPARING')
+      self.assertEqual(start(root,receipts,cid),a)
+      self.assertEqual(queue(root,receipts,'2026-12-09')['pending'][0]['status'],'PREPARING')
+      with self.assertRaises(ValueError):confirm(root,receipts,cid,'https://x.com/polyease/status/123')
+      transition(root,receipts,cid,'ready');self.assertEqual(listing(root,receipts,'2026-12-09')[0]['status'],'AWAITING_CONFIRMATION')
+      with self.assertRaises(ValueError):start(root,receipts,cid)
+      transition(root,receipts,cid,'begin-send')
+      self.assertEqual(listing(root,receipts,'2026-12-09')[0]['status'],'SUBMITTING')
+      with self.assertRaises(ValueError):transition(root,receipts,cid,'begin-send')
       with self.assertRaises(ValueError):confirm(root,receipts,cid,'https://x.com/other/status/1')
       result=confirm(root,receipts,cid,'https://x.com/polyease/status/123');self.assertEqual(result['text'],r['x_text']);self.assertEqual(result['content'],cid)
       self.assertEqual(listing(root,receipts,'2026-12-09')[0]['status'],'PUBLISHED')
+      self.assertEqual(confirm(root,receipts,cid,'https://x.com/polyease/status/123'),result)
+      self.assertEqual(queue(root,receipts,'2026-12-09')['published'],1)
+      self.assertFalse(queue(root,receipts,'2026-12-09')['pending'])
+      with self.assertRaises(ValueError):confirm(root,receipts,cid,'https://x.com/polyease/status/456')
 if __name__=='__main__':unittest.main()
