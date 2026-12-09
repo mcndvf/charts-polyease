@@ -9,7 +9,8 @@ import {isAddress,normalizeAddress,accountBalance,accountDisplaySnapshot,account
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,amendableLimitOrder,verifiedLimitOrder,snapChartLimitPrice,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,exactLimitPrice,formatPrice,limitOpenMax,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 import {followStopPercent,followStopPrice} from './leader-chart.mjs'
-import {setActionIcon} from './ui-action-icons.mjs'
+import {setActionIcon,setShareControl} from './ui-action-icons.mjs'
+import {positionPnlSnapshot,fillPnlSnapshot} from './trade-pnl-share.mjs'
 import {createCapacityReads,CAPACITY_REFRESH_MS,capacityRetryDelay} from './hl-capacity-reads.mjs'
 import {describeMarket} from './market-catalog.mjs'
 import {iconLabel} from './asset-icon.mjs'
@@ -125,6 +126,14 @@ export function mountAccountHub(deps){
   d.append(h('div',{class:'modal-head'},h('h3',{},t('持仓预警')+' · '+p.coin),modalCloseButton(d,t('关闭弹窗'))),h('p',{class:'hub-note'},t(p.side==='long'?'多':'空')+' · '+t('开仓均价')+' '+positionDisplayPrice(m.entry)+' · '+t('强平价')+' '+positionDisplayPrice(m.liq)),h('p',{class:'hub-note'},t('按自选价格创建收盘价预警；不随持仓变化自动调整，也不会下单。')),h('label',{},t('方向'),direction),h('label',{},t('触发价'),price),message,h('div',{class:'hub-actions'},h('button',{type:'button',onclick:()=>dismissModal(d)},t('取消')),go))
   installModalPolicy(d);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()
  }
+ function pnlShare(snapshot){
+  if(!snapshot||!deps.shareTradePnl)return null
+  const button=h('button',{type:'button',class:'hub-pnl-share',onclick:e=>{e.stopPropagation();deps.shareTradePnl(snapshot)}})
+  return setShareControl(button,t('分享'),{compact:true})
+ }
+ function sharePosition(a,p){
+  return !a?.provisional&&!a?.positionError&&a?.positionAt?pnlShare(positionPnlSnapshot(p,{address:a.address,research:!!previewState(),capturedAt:a.positionAt})):null
+ }
  function positionRow(a,p){
   const m=positionOverviewMetrics(p),canAct=!previewState()&&isPerpTradeCoin(p.coin)
   const cell=(key,label,value,sub=null,color='')=>h('td',{class:'hub-overview-field hub-position-'+key,'data-field':key},
@@ -140,7 +149,7 @@ export function mountAccountHub(deps){
    cell('value','持仓价值',amount(m.value)),
    cell('entry','开仓均价',positionDisplayPrice(m.entry)),
    cell('mark','标记价格',positionDisplayPrice(m.mark)),
-   cell('pnl','未实现盈亏',h('span',{title:accountDisplayMoney(p.unrealizedPnl,{signed:true,full:true})},accountDisplayMoney(p.unrealizedPnl,{signed:true})),secondary('ROE',percent(m.roe,true),cls(m.roe)),cls(p.unrealizedPnl)),
+   cell('pnl','未实现盈亏',h('span',{class:'hub-pnl-inline'},h('span',{title:accountDisplayMoney(p.unrealizedPnl,{signed:true,full:true})},accountDisplayMoney(p.unrealizedPnl,{signed:true})),sharePosition(a,p)),secondary('ROE',percent(m.roe,true),cls(m.roe)),cls(p.unrealizedPnl)),
    cell('margin','保证金',amount(m.margin),h('small',{class:'hub-position-secondary'},mode)),
    cell('funding','资金费',fundingAmount(m.funding),null,cls(m.funding)),
    cell('liq','强平价',positionDisplayPrice(m.liq),secondary('距离强平',percent(m.distance),m.distance!==null&&m.distance<=0?'neg':'')),
@@ -167,7 +176,7 @@ export function mountAccountHub(deps){
    if(!rows.length)continue
    out.push(h('section',{class:'hub-account','data-position-account':a.address},h('h3',{},acct(t,a)),
     ...rows.map(p=>h('div',{class:'hub-managed-position'},
-     h('div',{class:'hub-managed-metrics'},...[['市场',p.coin],['方向',t(p.side==='long'?'多':'空')],['持仓数量',positionSize(p,positionOverviewMetrics(p))],['持仓成本',costAmount(positionOverviewMetrics(p).cost)],['开仓均价',positionDisplayPrice(positionOverviewMetrics(p).entry)],['未实现盈亏',accountDisplayMoney(p.unrealizedPnl,{signed:true})],['标记价格',positionDisplayPrice(positionOverviewMetrics(p).mark)],['持仓价值',amount(positionOverviewMetrics(p).value)],['保证金',amount(positionOverviewMetrics(p).margin)],['ROE',percent(positionOverviewMetrics(p).roe,true)],['当前持仓累计资金费',fundingAmount(positionOverviewMetrics(p).funding)],['强平价',positionDisplayPrice(positionOverviewMetrics(p).liq)],['距离强平',percent(positionOverviewMetrics(p).distance)],['杠杆',p.leverage?t(p.leverage.type==='cross'?'全仓':'逐仓')+' '+p.leverage.value+'x':'—']].map(([k,v])=>h('div',{},h('small',{},t(k)),h('strong',{class:k==='未实现盈亏'?cls(p.unrealizedPnl):''},v)))),
+     h('div',{class:'hub-managed-metrics'},...[['市场',p.coin],['方向',t(p.side==='long'?'多':'空')],['持仓数量',positionSize(p,positionOverviewMetrics(p))],['持仓成本',costAmount(positionOverviewMetrics(p).cost)],['开仓均价',positionDisplayPrice(positionOverviewMetrics(p).entry)],['未实现盈亏',accountDisplayMoney(p.unrealizedPnl,{signed:true})],['标记价格',positionDisplayPrice(positionOverviewMetrics(p).mark)],['持仓价值',amount(positionOverviewMetrics(p).value)],['保证金',amount(positionOverviewMetrics(p).margin)],['ROE',percent(positionOverviewMetrics(p).roe,true)],['当前持仓累计资金费',fundingAmount(positionOverviewMetrics(p).funding)],['强平价',positionDisplayPrice(positionOverviewMetrics(p).liq)],['距离强平',percent(positionOverviewMetrics(p).distance)],['杠杆',p.leverage?t(p.leverage.type==='cross'?'全仓':'逐仓')+' '+p.leverage.value+'x':'—']].map(([k,v])=>h('div',{},h('small',{},t(k)),h('strong',{class:k==='未实现盈亏'?cls(p.unrealizedPnl)+' hub-pnl-inline':''},v,k==='未实现盈亏'?sharePosition(a,p):null)))),
      h('div',{class:'hub-protection-card'},h('div',{class:'hub-managed-heading'},h('h4',{},t('止盈止损')),h('button',{type:'button',onclick:async()=>{if(await prepare('tpsl',p)&&mode==='position')dialog.close()}},t('修改止盈止损'))),protectionCell(a,p,true),h('p',{class:'hub-note'},t('预计盈亏按开仓价与触发价计算，不含手续费、资金费及实际成交滑点。'))),
      h('div',{class:'hub-actions hub-managed-actions'},h('button',{type:'button',onclick:()=>{managedPosition={owner:accountFeed.master,coin:p.coin,account:p.account,dex:p.dex,side:p.side};initialOpeningSide=p.side;tab='order';orderView=null;render();body.scrollTop=0}},t('加仓')),h('button',{type:'button',onclick:async()=>{if(await prepare('close',p)&&mode==='position')dialog.close()}},t('减仓')+' / '+t('平仓')),...(deps.positionPriceAlert?[h('button',{type:'button',onclick:()=>positionAlert(p)},t('持仓预警'))]:[]))))))
 
@@ -255,7 +264,7 @@ export function mountAccountHub(deps){
     assetsOnly?h('p',{class:'hub-account-balance'},h('strong',{title:accountDisplayMoney(balance.total,{full:true})},label+' '+balanceNumber(balance.total)),' · ',h('span',{class:'hub-available-balance',title:accountDisplayMoney(balance.available,{full:true})},availableLabel+' '+balanceNumber(balance.available)),' · ',h('span',{class:'hub-hold-balance',title:accountDisplayMoney(balance.hold,{full:true})},holdLabel+' '+balanceNumber(balance.hold))):null,
     assetsOnly?h('p',{class:'hub-note hub-balance-time'},balanceTime(balance.at)+balanceStale(balance.at)):null,
     assetsOnly&&separateCollateral(a)?h('p',{class:'hub-note'},perpLabel+' '+n(a.summary?.accountValue)+' · '+t('可提')+' '+n(a.summary?.withdrawable)+' · '+t('保证金占用')+' '+n(a.summary?.marginUsed)):null,
-    assetsOnly&&a.spot.some(b=>b.coin!=='USDC')?h('p',{class:'hub-note'},t(sharedCollateral(a)?'其他账户资产':'其他现货资产')+' '+a.spot.filter(b=>b.coin!=='USDC').flatMap((b,i)=>[i?', ':'',iconLabel({coin:b.coin,source:'spot',ticker:b.coin,tokenIndex:b.tokenIndex},b.coin+' '+n(b.total,4),16)])):null)
+    assetsOnly&&a.spot.some(b=>b.coin!=='USDC')?h('div',{class:'hub-spot-assets'},h('p',{class:'hub-note'},t(sharedCollateral(a)?'其他账户资产':'其他现货资产')),...a.spot.filter(b=>b.coin!=='USDC').map(b=>{const snap=!a.spotError&&!a.provisional&&a.spotAt?deps.spotShareSnapshot?.(a,b):null;return h('div',{class:'hub-spot-share-row'},iconLabel({coin:b.coin,source:'spot',ticker:b.coin,tokenIndex:b.tokenIndex},b.coin+' '+n(b.total,4),16),snap?h('span',{class:'hub-pnl-inline'},h('small',{},t('未实现盈亏')),h('strong',{class:cls(snap.pnl)},accountDisplayMoney(snap.pnl,{signed:true})),h('small',{},percent(snap.roe,true)),pnlShare(snap)):null)})):null)
    if(assetsOnly&&separateCollateral(a)){
     const venues=Object.entries(a.venueSummaries??{}).filter(([dex])=>dex!=='')
     if(venues.length)detail.append(h('details',{class:'hub-venue-balances',open:venueExpanded.has(a.address),ontoggle:e=>{if(e.target.isConnected){if(e.target.open)venueExpanded.add(a.address);else venueExpanded.delete(a.address)}}},h('summary',{},t('其他永续市场保证金')+' · '+venues.length),...venues.map(([dex,v])=>h('p',{class:'hub-note'},dex+' · '+t('权益')+' '+n(v.at?v.accountValue:null)+' · '+t('可提')+' '+n(v.at?v.withdrawable:null)+' · '+t('保证金占用')+' '+n(v.at?v.marginUsed:null)+(v.at&&Date.now()-v.at>90000?' · '+t('余额待更新'):'')))))
@@ -329,7 +338,7 @@ export function mountAccountHub(deps){
      cell('数量',exact(f.size)),cell('成交金额',exact(f.notional)+(isSpotCoin(f.coin)&&!f.coin.endsWith('/USDC')?'':' USDC')),
      cell('手续费',Number.isFinite(f.fee)?exact(f.fee)+(f.feeToken?' '+f.feeToken:''):'—'),
      cell('价格盈亏',h('span',{class:cls(f.pnl)},exactSigned(f.pnl))),
-     cell('成交净盈亏',h('span',{class:cls(net)},exactSigned(net)+(net==null?'':' USDC')),'hub-fill-net'))
+     cell('成交净盈亏',h('span',{class:'hub-pnl-inline'},h('span',{class:cls(net)},exactSigned(net)+(net==null?'':' USDC')),pnlShare(fillPnlSnapshot(f,{research:!!previewState()}))),'hub-fill-net'))
    })))),recent.length?null:h('p',{class:'hub-note'},t('暂无成交')),recent.length>recentLimit?h('button',{type:'button',onclick:()=>{recentLimit+=20;render()}},t('加载更多')):null)
   const markets=fillFeed.markets?.()??[]
   const marketNav=h('section',{class:'hub-trade-markets'},h('strong',{},t('成交品种')),h('div',{class:'hub-trade-market-list'},...markets.map(m=>h('button',{type:'button',onclick:async()=>{if(await openTradeMarket(m.coin)){dialog.close();document.getElementById('tab-chart')?.click()}}},tradeMarketLabel(m.coin)+' · '+m.count))))

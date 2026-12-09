@@ -1,4 +1,4 @@
-import {createChartShareDialog} from '../chart-share-dialog.mjs?v=share-ux-20261209'
+import {createChartShareDialog} from '../chart-share-dialog.mjs?v=trade-pnl-share-20261209'
 import {geometry} from './experience.mjs'
 import {t as uiText,locale} from '../i18n/runtime.mjs'
 import {userShareUrl} from '../share-link.mjs'
@@ -53,3 +53,5 @@ export function showWalletShare({address,periodKey,curveKey,period,curveLabel,se
   show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+url,null,{url})
  }catch{const b=document.getElementById('share-image');if(b)b.title=uiText('生成分享图片失败，请重试。')}
 }
+
+export function showResearchPositionShare(snapshot){if(show&&snapshot)show.tradePnl(snapshot)}

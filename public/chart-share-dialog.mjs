@@ -1,5 +1,6 @@
 import {renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent} from './chart-share.mjs'
 import {freezePortfolioShare,portfolioShareCard,portfolioSharePalette,renderPortfolioCard} from './portfolio-share.mjs'
+import {tradePnlCard,renderTradePnlCard} from './trade-pnl-share.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 
 function copyChartImage(file){
@@ -152,6 +153,26 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
    if(!repaint()){snapshot=previous;amount.enabled=snapshot.pnl!==null;equity.enabled=snapshot.equity!==null;return}
    pendingPortfolio=null
   }
+ }
+ showChartShare.tradePnl=snapshot=>{
+  if(!snapshot)return
+  reset();chartOptions.hidden=true
+  extraOptions=document.createElement('div');extraOptions.className='chart-share-options';chartOptions.after(extraOptions)
+  const option=(key,label,enabled,initial=false)=>{
+   const el=document.createElement('input'),wrap=document.createElement('label')
+   el.type='checkbox';el.dataset.tradePnlShare=key;wrap.append(el,label);extraOptions.append(wrap)
+   return {el,enabled,initial}
+  }
+  // Clicking a net-PNL share is itself a deliberate choice of the amount.
+  // Keep account identity and position size private unless explicitly enabled.
+  const amount=option('amount',uiText('显示金额'),true,snapshot.roe===null)
+  const address=option('address',uiText('钱包')+' (0x…)',!!snapshot.address)
+  const size=option('size',uiText(snapshot.kind==='fill'?'数量':'持仓数量'),Number.isFinite(snapshot.size))
+  const palette=portfolioSharePalette(),locale=document.documentElement.lang||'en'
+  show('CHATS-trade-pnl.png',[amount,address,size],()=>{
+   const card=tradePnlCard(snapshot,{amount:amount.el.checked,address:address.el.checked,size:size.el.checked},uiText,locale)
+   return {canvas:renderTradePnlCard(card,palette),text:card.text,url:card.url,blocked:card.shareable?null:uiText('显示金额')}
+  })
  }
  showChartShare.updatePortfolio=next=>pendingPortfolio?.(next)
  return showChartShare

@@ -5,6 +5,7 @@ import {openSiteMore} from './ia-navigation.mjs'
 import {readPositionResearch,applyPositionResearch} from './wallet-research/position-layout.mjs'
 import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence,selectedHistoricalFill} from './wallet-research/fill-evidence.mjs'
 import {createChartShareDialog} from './chart-share-dialog.mjs'
+import {spotPnlSnapshot} from './trade-pnl-share.mjs'
 import {walletRankingLabel} from './wallet-research/labels.mjs'
 import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,referencePeriodStart,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {mountActionIcons,setActionIcon,setShareControl} from './ui-action-icons.mjs'
@@ -5446,7 +5447,7 @@ function mountLeaderAccountResearch(){
  const sidebar=$('watch-sidebar')
  if(watchCollapsed){watchCollapsed=false;document.body.classList.remove('watch-collapsed');updateWatchToggle()}
  const t=(zh,en)=>{const translated=uiText(zh);return translated===zh&&!siteLocale.startsWith('zh')?en:translated}
- leaderAccountPanel=mountLeaderAccountPanel({host:sidebar,feed:leaderChart.accounts,fills:leaderChart.fills,address:positionResearch.address,t,market:()=>state.panes[active]?.coin,onMarket:openLeaderAccountMarket,onOwner:owner=>{sidebar.dataset.accountOwner=owner},onOpen:()=>setMobileSidebar('leader'),ownConnected:()=>!!sessionAddress&&!previewAddr&&accountFeed.active})
+ leaderAccountPanel=mountLeaderAccountPanel({host:sidebar,feed:leaderChart.accounts,fills:leaderChart.fills,address:positionResearch.address,t,onShare:snapshot=>showChartShare.tradePnl(snapshot),market:()=>state.panes[active]?.coin,onMarket:openLeaderAccountMarket,onOwner:owner=>{sidebar.dataset.accountOwner=owner},onOpen:()=>setMobileSidebar('leader'),ownConnected:()=>!!sessionAddress&&!previewAddr&&accountFeed.active})
  sidebar.dataset.accountOwner='leader'
  $('mobile-sidebar-head').firstElementChild.dataset.leaderTitle=t('钱包概览','Wallet overview')
  $('mobile-dock').before(leaderAccountPanel.compact)
@@ -5568,7 +5569,17 @@ const hubBuilderRate=hubBuilder?(hubBuilder.f/1000)+'%':null
 let exchangeSessions=new Map()
 async function exchangeSession(signer){const k=signer.address.toLowerCase(),cur=exchangeSessions.get(k);if(cur&&cur.provider===signer.provider)return cur.session;const session=createExchangeSession({provider:signer.provider,address:signer.address});exchangeSessions.set(k,{provider:signer.provider,session});return session}
 const accountHub=mountAccountHub({
- portfolioOwner:()=>sessionAddress,updatePortfolioShare:snapshot=>showChartShare.updatePortfolio(snapshot),sharePortfolio:snapshot=>{try{showChartShare.portfolio(snapshot)}catch{notice(uiText('生成分享图片失败，请重试。'),true)}},
+ spotShareSnapshot:(a,b)=>{
+  // The existing public spot catalogue/mids feed supplies USDC quotes.
+  // Missing or stale quotes never cause an extra request or invented PNL.
+  const entries=[...marketCatalog.values()].filter(e=>e.source==='spot'&&e.ticker===b.coin&&e.pair===b.coin+'/USDC')
+  if(entries.length!==1)return null
+  const e=entries[0],q=quotes.get(e.coin),now=Date.now()
+  const live=Number.isFinite(q?.value)&&q.value>0&&now-q.receivedAt<=30000
+  const cached=Number(e.midPx)>0&&e.statsAt>0&&now-e.statsAt<=300000
+  if(!live&&!cached)return null
+  return spotPnlSnapshot({coin:e.coin,marketLabel:e.pair,size:b.total,entryNtl:b.entryNtl,price:live?q.value:Number(e.midPx),address:a.address,capturedAt:Math.min(a.spotAt,live?q.receivedAt:e.statsAt)})
+ },shareTradePnl:snapshot=>showChartShare.tradePnl({...snapshot,marketLabel:snapshot.marketLabel||marketDisplay(snapshot.coin)}),portfolioOwner:()=>sessionAddress,updatePortfolioShare:snapshot=>showChartShare.updatePortfolio(snapshot),sharePortfolio:snapshot=>{try{showChartShare.portfolio(snapshot)}catch{notice(uiText('生成分享图片失败，请重试。'),true)}},
  t:uiText,accountFeed,fillFeed:walletFillFeed,openTradeMarket:coin=>personalConnection?.openTradeMarket(coin),tradeMarketLabel:coin=>marketDisplay(coin)+' · '+typeLabel(coin),tradeAllowed:()=>!pageSleeping()&&!restoringAccount,tradeContext:coin=>quickTrade?.context(coin),setTradeContext:(coin,patch)=>quickTrade?.setContext(coin,patch),selectTradeAccount:(coin,account)=>quickTrade?.selectAccount(coin,account),quickNotice:notice,quickUpdate:()=>quickTrade?.refresh(),leverageChanged:(account,coin)=>quickTrade?.invalidateCapacity(account,coin),
  getJournal:()=>state.tradeJournal??[],
  setJournal:list=>{state.tradeJournal=list;persist()},

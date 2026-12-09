@@ -3024,3 +3024,13 @@ body.mobile-workspace .share-trigger.share-trigger-compact{width:44px;height:44p
 #position-watch-list .position-watch-protection-row>span{overflow-wrap:anywhere}
 #position-watch-list .position-watch-exposure strong[data-direction=profit]{color:var(--reward)}
 #position-watch-list .position-watch-exposure strong[data-direction=loss]{color:var(--risk)}
+
+/* Trade PNL share sits beside the actual displayed metric. */
+.hub-pnl-inline{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:100%;vertical-align:middle}
+body .hub-pnl-inline .hub-pnl-share{vertical-align:middle}
+.leader-share-row .leader-account-row-top{grid-template-columns:minmax(0,1fr) auto auto}
+.leader-share-row .leader-account-row-top>.share-trigger{grid-column:3;grid-row:1 / span 2}
+
+.hub-spot-assets{display:grid;gap:6px;margin:6px 0}
+.hub-spot-share-row{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.hub-spot-share-row .hub-pnl-inline{justify-content:flex-end}

@@ -10,7 +10,8 @@ import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportun
 import {studyWords,researchEvidence,loadResearchEvidence} from './study.mjs?v=pull-refresh-1'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
-import {showWalletShare} from './share.mjs?v=share-view-2'
+import {showWalletShare,showResearchPositionShare} from './share.mjs?v=trade-pnl-share-20261209'
+import {researchPnlSnapshot} from '../trade-pnl-share.mjs?v=trade-pnl-share-20261209'
 import {walletShareView} from './share-view.mjs'
 import {fillShareAction} from './fill-share.mjs?v=share-ui-20261209'
 import {setShareControl} from '../ui-action-icons.mjs?v=share-ui-20261209'
@@ -577,7 +578,7 @@ function renderDetail(){
  $('wr-fill-count').textContent=finite(f?.sample_count)?numeric(f.sample_count)+(f.possibly_capped?'+':''):'—'
  $('wr-pos-date').textContent=localStamp(p?.positions?.captured_at);$('wr-fills-date').textContent=localStamp(p?.fills?.captured_at)
  $('wr-pos-coverage').textContent=pos?say('仅查询此钱包地址，不含子账户。','This wallet address only; excludes subaccounts.')+' '+t('queried')+': '+pos.checked.join(', ')+(pos.failed.length?' · '+t('failed')+': '+pos.failed.join(', '):'')+(pos.coverage_complete===true?'':' · '+say('场所覆盖不完整','Venue coverage incomplete')):t('unavailable')
- tableRows($('wr-positions'),pos?.positions,positionSnapshotEmpty(p)?t('noPositionsFound'):say('持仓数据待完整核对','Position data pending verification'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,displayMarket(x.coin));link.title=x.coin;link.href=positionResearchLink(a,[x.coin]);return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),signed(x.pnl),finite(x.leverage)?x.leverage+'×':'—']})
+ tableRows($('wr-positions'),pos?.positions,positionSnapshotEmpty(p)?t('noPositionsFound'):say('持仓数据待完整核对','Position data pending verification'),7,x=>{const side=node('span',x.size>0?t('long'):t('short'));side.dataset.direction=x.size>0?'up':'down';const link=chartLink(a,x.coin,displayMarket(x.coin));link.title=x.coin;link.href=positionResearchLink(a,[x.coin]);const pnl=node('span',undefined,'hub-pnl-inline');pnl.append(signed(x.pnl));const capturedAt=Date.parse(p?.positions?.captured_at),snapshot=Number.isFinite(capturedAt)?researchPnlSnapshot(x,{address:a,capturedAt}):null;if(snapshot){const share=node('button');share.type='button';setShareControl(share,translate('分享',locale),{compact:true});share.onclick=()=>showResearchPositionShare(snapshot);pnl.append(share)}return [link,side,numeric(Math.abs(x.size)),numeric(x.entry),money(x.notional),pnl,finite(x.leverage)?x.leverage+'×':'—']})
  $('wr-market-coverage').textContent=t('topMarketsNote')+(f?.possibly_capped?' '+t('capped'):'')
  const markets=$('wr-markets');markets.replaceChildren()
  if(f?.markets?.length){const max=Math.max(...f.markets.map(x=>x.notional));for(const x of f.markets){const item=node('div',undefined,'wr-market-bar'),head=node('div',undefined,'wr-market-head');head.append(chartLink(a,x.coin,x.coin),node('b',compactMoney(x.notional)));const track=node('div',undefined,'wr-bar-track'),bar=node('div',undefined,'wr-bar-fill');bar.style.width=(max>0?x.notional/max*100:0)+'%';track.append(bar);item.append(head,track);markets.append(item)}}else markets.append(node('p',f?t('noFills'):t('unavailable'),'muted'))

@@ -13,7 +13,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    const q=r.request().postDataJSON();
    if(q.type==='userFills'||q.type==='userFillsByTime')return r.fulfill({json:q.user===addr?[{coin:'BTC',side:'B',time:end-hour+2000,tid:123,px:'101',sz:'0.25',dir:'Open Long',startPosition:'0',closedPnl:'0',fee:'0.01',feeToken:'USDC',oid:123}]:[]});
    if(q.type==='subAccounts')return r.fulfill({json:[]});
-   if(q.type==='clearinghouseState')return r.fulfill({json:{marginSummary:{accountValue:'1000'},assetPositions:[]}});
+   if(q.type==='clearinghouseState')return r.fulfill({json:{marginSummary:{accountValue:'1000',totalMarginUsed:'50'},withdrawable:'950',assetPositions:q.user===addr&&!q.dex?[{position:{coin:'BTC',szi:'1',entryPx:'100',positionValue:'110',unrealizedPnl:'10',returnOnEquity:'0.2',marginUsed:'50',leverage:{type:'cross',value:2}}}]:[]}});
    if(q.type==='spotClearinghouseState')return r.fulfill({json:{balances:[]}});
    if(q.type==='userAbstraction')return r.fulfill({json:'disabled'});
    if(q.type==='allMids')return r.fulfill({json:{BTC:'101'}});
@@ -35,6 +35,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const marker=await p.locator('.leader-fill-marker').first().evaluate(e=>({text:e.textContent,value:Number(e.dataset.shareValue)}));
   assert.equal(marker.value,25.25);
   await p.evaluate(()=>{window.__exported=[];const orig=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(s,...args){if(!this.canvas.isConnected)window.__exported.push(String(s));return orig.call(this,s,...args)}});
+  if(mobile)await p.locator('#leader-account-mobile').tap();
+  const positionShare=p.locator('.leader-account-row-top .share-trigger');
+  await positionShare.waitFor({state:'visible'});
+  if(mobile){const rect=await positionShare.boundingBox();assert.ok(rect.width>=44&&rect.height>=44,JSON.stringify(rect))}
+  await positionShare[mobile?'tap':'click']();
+  await p.locator('#chart-share-dialog').waitFor({state:'visible'});
+  await p.waitForFunction(()=>document.querySelector('#chart-share-preview').naturalWidth>0);
+  const caption=p.locator('#chart-share-text');
+  assert.match(await caption.inputValue(),/Wallet research/);
+  assert.match(await caption.inputValue(),/ROE \+20\.0%/);
+  assert.ok(!(await caption.inputValue()).includes(addr));
+  await p.locator('[data-trade-pnl-share=amount]').check();
+  assert.match(await caption.inputValue(),/\+10 USDC/);
+  await p.locator('#chart-share-cancel').click();
+  if(mobile)await p.locator('#mobile-sidebar-close').tap();
+  console.log('PASS leader position PNL share',mobile?'mobile':'desktop');
   const shareEntry=p.locator('.pane.selected .pane-share-x');
   const shareStyle=await shareEntry.evaluate(e=>{const r=e.getBoundingClientRect(),svg=e.querySelector('svg');return {width:r.width,height:r.height,path:svg.querySelector('path').getAttribute('d'),label:e.getAttribute('aria-label'),fill:getComputedStyle(svg).fill,compact:e.classList.contains('share-trigger-compact')}});
   assert.ok(shareStyle.compact&&shareStyle.label&&shareStyle.fill==='none');
