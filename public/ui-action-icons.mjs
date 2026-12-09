@@ -2,6 +2,7 @@
 export const actionPaths=Object.freeze({
  deposit:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
  withdraw:'M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5',
+ share:'M12 15V3m-5 5 5-5 5 5 M5 12v9h14v-9',
  copy:'M8 8h12v12H8z M16 8V4H4v12h4',
  check:'M5 12l4 4L19 6',
  chevron:'M9 6l6 6-6 6',

@@ -3,7 +3,7 @@ import {loginURL} from './login-entry.mjs'
 import {firstChartRead,initialChartSpec} from './first-chart-read.mjs'
 import {openSiteMore} from './ia-navigation.mjs'
 import {readPositionResearch,applyPositionResearch} from './wallet-research/position-layout.mjs'
-import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence} from './wallet-research/fill-evidence.mjs'
+import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence,selectedHistoricalFill} from './wallet-research/fill-evidence.mjs'
 import {createChartShareDialog} from './chart-share-dialog.mjs'
 import {walletRankingLabel} from './wallet-research/labels.mjs'
 import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,referencePeriodStart,REFERENCE_MONTH} from './financial-symbols.mjs'
@@ -43,7 +43,7 @@ import {openLeaderFollow,openLeaderBatch,followFillButton} from './leader-follow
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from './follow-notifications.mjs'
 import {mountLeaderAccountPanel} from './leader-account-panel.mjs'
 import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
-import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink,buildWalletOpeningLink,walletOpeningResume,rememberWalletOpening,openingFillPrice,buildLeaderFollowLink,parseLeaderFollowLink} from './deeplink.mjs'
+import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink,buildWalletOpeningLink,walletOpeningResume,rememberWalletOpening,openingFillPrice,buildLeaderFollowLink,parseLeaderFollowLink,chartShareLink,parseHistoricalFillLink,sharedChartPeriod} from './deeplink.mjs'
 import {portfolioView} from './portfolio-history.mjs'
 import {mountAccountHub} from './account-hub.mjs'
 import {installModalPolicy,modalCloseButton,modalHeading,dismissModal,askModal,topModal,configureDialogActions} from './modal-policy.mjs'
@@ -76,7 +76,7 @@ import {normalizePastedPine,addSelectedPineVersion} from './pine/paste-normalize
 import {createDurableResinStreamClient,recoverSavedPineReport} from './pine/browser-journal.mjs'
 import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
-import {captureChart,snapshotShareOverlays,shareMarketUrl} from './chart-share.mjs'
+import {captureChart,snapshotShareOverlays,fillShareDetail} from './chart-share.mjs'
 import {chartPalette,interfacePalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
 import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
 import {mobileViews,mobileLayout,deferMobileRecovery,deferMobileInitialHistory,displayedWorkspacePanes} from './mobile-multilayout.mjs'
@@ -183,6 +183,8 @@ try{
  sessionStorage.removeItem(followResumeKey)
 }catch{}
 const directInitial=location.search&&initialChartSpec({search:location.search,hash:location.hash,storage:localStorage,session:sessionStorage});if(directInitial&&state.panes[0])Object.assign(state.panes[0],directInitial)
+const historicalFill=parseHistoricalFillLink(location.search)
+const explicitChartPeriod=sharedChartPeriod(location.search)
 const trackingOpening=parseWalletOpeningLink(location.search)
 let trackingReference=parseLeaderFollowLink(location.search),trackingReferenceBusy=false
 const positionResearch=readPositionResearch(location.search)??(trackingOpening?{address:trackingOpening.wallet,coins:[trackingOpening.coin]}:null)
@@ -190,9 +192,10 @@ let trackingTabs=readTrackingTabs(sessionStorage),trackingSlotRestored=false
 if(positionResearch){
  applyPositionResearch(state,positionResearch,defaultPane)
  const existing=trackingTabs.find(x=>x.address===positionResearch.address)
- if(existing&&JSON.stringify(existing.coins)===JSON.stringify(positionResearch.coins)){
+ if(!explicitChartPeriod&&existing&&JSON.stringify(existing.coins)===JSON.stringify(positionResearch.coins)){
   try{const slot=JSON.parse(sessionStorage.getItem('charts.leader.slot.v1:'+positionResearch.address)??'null');if(slot){const core=coreWorkspace(slot);Object.assign(state,core);trackingSlotRestored=true}}catch{}
  }
+ if(explicitChartPeriod)Object.assign(state.panes[0],explicitChartPeriod)
  trackingTabs=rememberTrackingTab(sessionStorage,positionResearch)
 }
 const launchPreset=positionResearch?null:readPublicPreset(location.search)
@@ -1055,6 +1058,7 @@ function paintWalletMarkers(m){
  Object.assign(layer.style,{left:r.left-outer.left+'px',top:r.top-outer.top+'px',width:r.width+'px',height:r.height+'px'})
  const fills=walletFillFeed.fills(p.coin),evidence=previewAddr?researchFillEvidence.filter(f=>f.account===previewAddr&&f.coin===p.coin):[]
  const observedFills=withProfileFillEvidence(fills,evidence)
+ const selected=historicalFill?.wallet===previewAddr?selectedHistoricalFill(observedFills,historicalFill):null
  let groups=groupWalletFills(rows,m.interval,p.coin,observedFills,range)
  const old=new Map([...layer.children].map(b=>[b.dataset.key,b])),next=[]
  const colors=effectiveColors(p.chart,palette(p.chart))
@@ -1063,6 +1067,7 @@ function paintWalletMarkers(m){
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>r.width)continue
   const key=row.timestamp+':'+g.side,b=old.get(key)??document.createElement('button')
   b.type='button';b.className='wallet-fill-marker';b.dataset.key=key;b.dataset.side=g.side
+  b.toggleAttribute('data-selected-fill',!!selected&&g.fills.includes(selected))
   b.dataset.count=String(g.fills.length);b.dataset.shareValue=String(g.fills.reduce((n,f)=>n+f.price*f.size,0));b.textContent=(g.side==='B'?'B':'S')+(g.fills.length>1?g.fills.length:'')
   const who=[...new Set(g.fills.map(walletFillAccount))].join(', ')
   b.title=uiText(g.side==='B'?'买入':'卖出')+' · '+g.fills.length+' · '+who;b.setAttribute('aria-label',b.title)
@@ -2181,22 +2186,56 @@ function updateLayerBar(m){
 }
 
 const showChartShare=createChartShareDialog({t:uiText,mobileWorkspace})
-function shareChart(i){
+function shareChart(i,selected=null){
  const m=charts[i],p=state.panes[i]
  if(!m?.chart.getDataList().length){notice(uiText('请先加载图表行情'),true);return}
  try{
   const title=(marketSource(p.coin)==='spot'?marketDisplay(p.coin):p.coin+' / USD')+' · '+typeLabel(p.coin)+' · '+periodLabel(p)+' · '+uiText(CHART_TYPES[p.chart.type])
   const comparisonLabels=(m.comparisons??[]).filter(c=>c.setting.visible!==false).map(c=>({label:comparisonLabel(c.setting),color:c.setting.color}))
-  const colors=palette(p.chart),base=captureChart(m,{title,comparisons:comparisonLabels,palette:colors,brand:document.querySelector('.charts-brand-icon')})
   const entry=marketEntry(p.coin),quote=entry.source==='spot'?entry.pair.split('/')[1]:'USD'
+  const detail=selected?fillShareDetail(selected,{t:uiText,quote}):null
+  const colors=palette(p.chart),base=captureChart(m,{title,detail,disclaimer:uiText('历史数据，不构成交易信号。'),comparisons:comparisonLabels,palette:colors,brand:document.querySelector('.charts-brand-icon')})
   const publicResearch=!!positionResearch||!!previewAddr&&new URLSearchParams(location.search).get('research_wallet')?.toLowerCase()===previewAddr.toLowerCase()
   const researchAddress=positionResearch?.address??(publicResearch?previewAddr:null)
   const source=positionResearch?{...m,walletMarkers:m.leaderLayer,positionBadge:null}:m
   const overlays=snapshotShareOverlays(source,{coin:p.coin,quote,includeMarkers:positionResearch?!!leaderChart:walletFillFeed.active,includePosition:!publicResearch&&accountFeed.active,formatAmount:(value,currency)=>['USD','USDC'].includes(currency)?'$'+positionMoney.format(value):positionAmount.format(value)+' '+currency})
+  const fill=historicalFill?.coin===p.coin&&historicalFill.wallet===researchAddress?historicalFill:null
+  if(selected){
+   const marker=overlays.markers.find(f=>f.selected)
+   if(!marker||!fill)throw Error('missing_historical_marker')
+   overlays.markers=[{...marker,text:marker.side==='B'?'B':'S',amount:selected.price*selected.size}]
+   overlays.position=null
+  }
   const filename='PolyEase-'+p.coin.replace(/[^a-z0-9_-]/gi,'-')+'-'+periodLabel(p).replace(/[^a-z0-9_-]/gi,'-')+'.png'
-  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+'\n'+(researchAddress?'https://chats.polyease.app/wallet-research/'+researchAddress.toLowerCase()+'/':shareMarketUrl(p.coin,p.period))
-  showChartShare(base,overlays,filename,text,colors)
+  // Only an explicitly selected fill produces a fill link; the ordinary button shares the chart.
+  const url=chartShareLink({coin:p.coin,period:p.period,customMinutes:p.customMinutes,wallet:researchAddress,fill:selected?fill:null,locale:siteLocale})
+  const text=title+(comparisonLabels.length?' · '+comparisonLabels.map(c=>c.label).join(' / '):'')+(detail?'\n'+detail:'')+'\n'+uiText('历史数据，不构成交易信号。')+'\n'+url
+  showChartShare(base,overlays,filename,text,colors,{url,markers:!!selected})
  }catch{notice(uiText('生成分享图片失败，请重试。'),true)}
+}
+
+// Use only the ordinary chart and wallet feeds. Never fetch additional candles
+// or fills to satisfy a share request that falls outside their loaded history.
+async function presentHistoricalFill(ref){
+ const compose=location.hash==='#share-fill'
+ let aligned=null
+ for(let attempt=0;attempt<100;attempt++){
+  await new Promise(resolve=>setTimeout(resolve,200))
+  if(previewAddr!==ref.wallet)return
+  const i=active,m=charts[i],pane=state.panes[i]
+  if(!m||pane.coin!==ref.coin||pane.period!==ref.period||m.chart.observed)continue
+  const rows=m.chart.getDataList(),index=containingIndex(rows,ref.time,m.interval)
+  if(index<0)continue
+  const fills=withProfileFillEvidence(walletFillFeed.fills(ref.coin),researchFillEvidence)
+  const selected=selectedHistoricalFill(fills,ref)
+  if(!selected)continue
+  if(aligned!==m){m.chart.scrollToDataIndex(index);aligned=m;scheduleWalletMarkers(m);continue}
+  paintWalletMarkers(m)
+  if(!m.walletMarkers?.querySelector('[data-selected-fill]'))continue
+  if(compose){history.replaceState(history.state,'',location.pathname+location.search);shareChart(i,selected)}
+  return
+ }
+ notice(uiText('当前图表数据中无法核实此笔历史成交。'),true)
 }
 
 function comparisonLabel(setting){const x=setting.localId?getLocalMarket(setting.localId):null;return x?x.market.symbol+' · '+x.market.venue:setting.localId?uiText('本地快照'):marketDisplay(setting.coin)}
@@ -2747,9 +2786,8 @@ function render(historyTargets=null,reuseCount=false) {
     const focus=document.createElement('button');focus.type='button';focus.className='pane-focus';setActionIcon(focus,'focus');focus.title=uiText('聚焦此图');focus.setAttribute('aria-label',focus.title);focus.onclick=e=>{e.stopPropagation();toggleFocus(i)}
     head.append(periodControl)
     const more=document.createElement('button');more.type='button';more.className='pane-more';setActionIcon(more,'more');more.title=uiText('图表操作');more.setAttribute('aria-label',uiText('图表操作'));more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();workspaceUX?.showContext(r.right-180,r.bottom,i)};head.append(more)
-    const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享到 X');share.setAttribute('aria-label',share.title)
-    const xIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');xIcon.setAttribute('viewBox','0 0 24 24');xIcon.setAttribute('width','17');xIcon.setAttribute('height','17');xIcon.setAttribute('fill','currentColor');xIcon.setAttribute('aria-hidden','true')
-    const xPath=document.createElementNS(xIcon.namespaceURI,'path');xPath.setAttribute('d','M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1 2h6.5l4.4 6.6L18.9 2ZM17.8 20h1.7L6.4 4H4.6l13.2 16Z');xIcon.append(xPath);share.append(xIcon)
+    const share=document.createElement('button');share.type='button';share.className='pane-share-x';share.title=uiText('分享');share.setAttribute('aria-label',share.title)
+    setActionIcon(share,'share')
     share.onclick=e=>{e.stopPropagation();shareChart(i)};head.append(share,focus)
     const layerHeader=document.createElement('div');layerHeader.className='chart-layer-header';layerHeader.hidden=true;head.append(layerHeader,status)
     const identity=document.createElement('div');identity.className='pane-market-identity';identity.hidden=true;const marketStats=document.createElement('div');marketStats.className='pane-market-stats';marketStats.setAttribute('aria-label',uiText('市场数据'));marketStats.tabIndex=0;
@@ -5141,7 +5179,7 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
    for(const p of panePeriods(state.panes[i]))field.add(new Option(p,p))
    if(!isFinancial(state.panes[i].coin))field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
    showDialog(uiText('周期'),field,()=>{if(field.value==='custom')$('custom-period').click();else changePeriod(field.value)})
- }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),action('分享到 X',()=>shareChart(i),!m.chart.getDataList().length),control('resetView','回到最新'),...(!m.chart.observed?[action('自动适应',()=>resetPanePrice(m)),...(document.body.classList.contains('mobile-workspace')?[action('数据窗口',()=>openMobileChartData(m),!m.chart.getDataList().length)]:[])]:[]),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
+ }),action('当前图独立设置',()=>setPaneGroup(i,'none'),state.layout===1||state.panes[i].syncGroup==='none'),action(focusedPane===i?'恢复多图':'聚焦此图',()=>toggleFocus(i),state.layout===1),action('交换图表位置',()=>{const field=document.createElement('select');for(const n of state.layoutGeometry?.order??Array.from({length:state.layout},(_,j)=>j))if(n!==i)field.add(new Option((n+1)+' · '+state.panes[n].coin+' · '+periodLabel(state.panes[n]),String(n)));showDialog(uiText('交换图表位置'),field,()=>{if(field.value!=='')movePane(i,Number(field.value))})},state.layout===1||focusedPane!==null),action('设为主图',()=>makePrimary(i),state.layout===1||focusedPane!==null||i===(state.layoutGeometry?.order?.[0]??0)),action('分享',()=>shareChart(i),!m.chart.getDataList().length),control('resetView','回到最新'),...(!m.chart.observed?[action('自动适应',()=>resetPanePrice(m)),...(document.body.classList.contains('mobile-workspace')?[action('数据窗口',()=>openMobileChartData(m),!m.chart.getDataList().length)]:[])]:[]),action('全部回到最新',()=>$('latest-all').click(),state.layout===1),control('chart-settings'),action('图表类型',()=>open('chart')),action('添加指标',()=>openIndicatorCenter(),$('indicator').disabled),control('settings','管理指标'),control('compare-market','比较市场'),{separator:true},drawing('horizontalStraightLine'),drawing('segment'),drawing('PE_PriceRange'),drawing('simpleAnnotation'),action('全部绘图工具',()=>open('drawing')),control('draw-manager'),{separator:true},control('jump-time'),control('older-history'),control('chart-fullscreen'),control('undo-draw','撤销绘图')]}
 }})
 function initMobileWorkspace(){
  const footerGuide=document.querySelector('[data-ux-footer-guide]');if(footerGuide)footerGuide.textContent=uiText('产品与使用指南')
@@ -5490,7 +5528,7 @@ async function applyDeepLink(link){
  if(link.coin&&marketSource(link.coin)!==''&&!marketCatalog.has(link.coin)){try{await (isFinancial(link.coin)?loadFinancialCatalog():loadMarketCatalog())}catch{}}
  if(link.coin&&(marketSource(link.coin)===''?known.has(link.coin):marketCatalog.has(link.coin)))pane.coin=link.coin
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
- if(link.period){pane.period=link.period;delete pane.customMinutes}
+ if(link.period){pane.period=link.period;delete pane.customMinutes;if(explicitChartPeriod?.customMinutes&&!isFinancial(pane.coin))pane.customMinutes=explicitChartPeriod.customMinutes}
  render()
  if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);recordGrowth('deeplink_open')
  if(openingDraft){resumeOpeningOrder();return}
@@ -5649,7 +5687,8 @@ if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
   void loadPositionFillEvidence(addr,positionResearch.coins).then(fills=>{if(leaderChart.accounts.master!==addr)return;researchFillEvidence=fills;for(const m of charts)scheduleWalletMarkers(m)})
  }
  else if(!pendingDeepLink?.coin&&!new URLSearchParams(location.hash.slice(1)).get('v3Market'))accountHub.open('trades')
- if(pendingDeepLink?.coin&&pendingDeepLink.t&&pendingDeepLink.ref==='trade')void loadProfileFillEvidence(addr,pendingDeepLink.coin,pendingDeepLink.t).then(fills=>{
+ if(historicalFill)void presentHistoricalFill(historicalFill)
+ if(historicalFill||pendingDeepLink?.coin&&pendingDeepLink.t&&pendingDeepLink.ref==='trade')void loadProfileFillEvidence(addr,historicalFill?.coin??pendingDeepLink.coin,historicalFill?.time??pendingDeepLink.t).then(fills=>{
   if(previewAddr!==addr)return
   researchFillEvidence=fills
   for(const m of charts)scheduleWalletMarkers(m)

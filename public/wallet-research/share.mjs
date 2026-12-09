@@ -1,11 +1,15 @@
-import {createChartShareDialog} from '../chart-share-dialog.mjs'
+import {createChartShareDialog} from '../chart-share-dialog.mjs?v=share-ux-20261209'
 import {geometry} from './experience.mjs'
 import {t as uiText,locale} from '../i18n/runtime.mjs'
-import {SHARE_URL} from '../chart-share.mjs'
-export function walletShareURL(address,language=locale){
- const url=new URL('/wallet-research/'+address+'/',SHARE_URL)
- url.searchParams.set('app-lang',language)
- return url.href
+import {userShareUrl} from '../share-link.mjs'
+import {isLocale} from '../i18n/locales.mjs'
+import {walletShareView} from './share-view.mjs'
+export function walletShareURL(address,language=locale,period='month',curve='pnl'){
+ if(!/^0x[a-f0-9]{40}$/.test(address))throw Error('invalid_wallet')
+ const lang=isLocale(language)?language:'en'
+ const view=walletShareView(new URLSearchParams({period,curve}))
+ const params=new URLSearchParams({period:view.period??'month',curve:view.curve??'pnl'})
+ return userShareUrl('/'+lang+'/wallet-research/'+address+'/?'+params,'wallet',lang)
 }
 const dialog=typeof document==='undefined'?null:document.getElementById('chart-share-dialog')
 let show
@@ -16,7 +20,7 @@ if(dialog){
  for(const el of dialog.querySelectorAll('[title],[aria-label],[alt]'))for(const attr of ['title','aria-label','alt'])if(el.hasAttribute(attr))el.setAttribute(attr,uiText(el.getAttribute(attr)))
  show=createChartShareDialog({t:uiText,mobileWorkspace:()=>matchMedia('(max-width: 760px), (max-width: 900px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)').matches})
 }
-export function showWalletShare({address,period,curveLabel,series,pnl,roi,equity,captured,profileCaptured,t}){
+export function showWalletShare({address,periodKey,curveKey,period,curveLabel,series,pnl,roi,equity,captured,profileCaptured,t}){
  if(!show)return
  try{
   const g=geometry(series,1060,260,12)
@@ -41,6 +45,8 @@ export function showWalletShare({address,period,curveLabel,series,pnl,roi,equity
   c.fillText(new Date(g.start).toISOString().slice(0,10),70,535);c.textAlign='right';c.fillText(new Date(g.end).toISOString().slice(0,10),1130,535);c.textAlign='left'
   c.font='15px system-ui';c.fillText(t('source')+' · '+(captured??'—'),45,583,1110)
   c.fillText(t('profileSource')+' · '+(profileCaptured??'—'),45,606,850);c.textAlign='right';c.fillText('chats.polyease.app',1155,606);c.textAlign='left'
-  show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+walletShareURL(address),null)
+  c.font='bold 16px system-ui';c.fillText(uiText('历史数据，不构成交易信号。'),45,626,1110)
+  const url=walletShareURL(address,locale,periodKey,curveKey)
+  show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+url,null,{url})
  }catch{const b=document.getElementById('share-image');if(b)b.title=uiText('生成分享图片失败，请重试。')}
 }

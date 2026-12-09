@@ -45,7 +45,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   assert.notEqual(before,after);
   const labels=await p.evaluate(()=>window.__exported);
   assert.ok(labels.includes(marker.text),JSON.stringify(labels));assert.ok(labels.some(x=>x.includes('$25.25')),JSON.stringify(labels));
-  assert.ok((await p.locator('#chart-share-text').inputValue()).includes('https://chats.polyease.app/wallet-research/'+addr+'/'));
-  console.log('PASS public leader marker image, actual fixture amount and wallet link',mobile?'mobile':'desktop',marker);await p.close();
+  const link=new URL((await p.locator('#chart-share-text').inputValue()).split('\n').at(-1));assert.equal(link.searchParams.get('research_wallet'),addr);assert.equal(link.searchParams.get('share'),'leader');assert.equal(link.searchParams.get('coin'),'BTC');
+  console.log('PASS public leader marker image, actual fixture amount and wallet link',mobile?'mobile':'desktop',marker);
+  await p.goto(origin+'/?research_wallet='+addr+'&coin=BTC&period=1h&fill_time='+(end-hour+2000)+'&fill_tid=123#share-fill');
+  await p.locator('#chart-share-dialog').waitFor({state:'visible',timeout:25000});
+  assert.equal(await p.locator('#chart-share-markers').isChecked(),true);assert.equal(await p.locator('#chart-share-amounts').isChecked(),false);
+  const fillLink=new URL((await p.locator('#chart-share-text').inputValue()).split('\n').at(-1));assert.equal(fillLink.searchParams.get('share'),'fill');assert.equal(fillLink.searchParams.get('fill_tid'),'123');assert.equal(fillLink.hash,'');
+  console.log('PASS exact public fill opens share dialog with marker on, amount off',mobile?'mobile':'desktop');await p.close();
  }}finally{await b.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

@@ -7,9 +7,10 @@ import {geometry} from '../experience.mjs'
 import {detailAddress,readPublicWalletDetail} from '../lookup-detail-data.mjs?v=1'
 import {mountIANavigation} from '../../ia-navigation.mjs?v=site-i18n-20261207'
 import {translate} from '../../i18n/runtime.mjs'
+import {fillShareAction} from '../fill-share.mjs'
 const $=id=>document.getElementById(id)
 const words={...experienceWords,title:['钱包详情','錢包詳情','Wallet details'],chart:['进入图表跟单','進入圖表跟單','Open chart trading'],equity:['账户权益','帳戶權益','Account equity'],fills:['近期成交','近期成交','Recent fills'],time:['时间','時間','Time'],price:['价格','價格','Price'],pnl:['已实现盈亏','已實現盈虧','Realized PnL'],scope:['仅展示公开数据。此钱包没有已发布的跟单模拟研究数据，不代表盈利或亏损。','僅展示公開資料。此錢包沒有已發布的跟單模擬研究資料，不代表獲利或虧損。','Public data only. No published copy simulation research for this wallet; this does not imply profit or loss.'],day:['1天','1天','1 day'],week:['7天','7天','7 days'],month:['30天','30天','30 days'],allTime:['全部历史','全部歷史','All time']}
-const t=k=>k==='back'?'‹ '+walletRankingLabel(locale):words[k]?pick(words[k][0],words[k][2],words[k][1]):k
+const t=k=>k==='share'?translate('分享',locale):k==='back'?'‹ '+walletRankingLabel(locale):words[k]?pick(words[k][0],words[k][2],words[k][1]):k
 const num=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null
 const money=v=>num(v)===null?'—':(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 const quantity=v=>num(v)===null?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:8})
@@ -23,7 +24,7 @@ let data,period='month',curve='pnl'
 function rows(id,items,empty,cols,format){
  const root=$(id);root.replaceChildren()
  if(!items.length){const tr=root.insertRow(),td=tr.insertCell();td.colSpan=cols;td.textContent=empty;return}
- for(const item of items){const tr=root.insertRow();for(const value of format(item))tr.insertCell().textContent=value}
+ for(const item of items){const tr=root.insertRow();for(const value of format(item))tr.insertCell().append(value)}
 }
 function renderCurve(){
  const p=data?.portfolio[period]
@@ -46,7 +47,7 @@ function render(){
  rows('lookup-positions',data.positions,data.checked.length?t('noPositionsFound'):pick('暂无可用数据','Unavailable'),7,p=>[p.coin,p.size>0?t('long'):t('short'),quantity(Math.abs(p.size)),money(p.entry),money(p.notional),money(p.pnl),p.leverage===null?'—':p.leverage+'×'])
  $('lookup-fill-note').textContent=pick('近7天成交样本，最多展示50笔。','7-day fill sample, latest 50 shown.')+(data.capped?' '+t('capped'):'')
  const side=s=>translate({'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Buy':'买入','Sell':'卖出'}[s]??s??'—',locale)
- rows('lookup-fills',data.fills,data.fillsAvailable?t('noFills'):pick('暂无可用数据','Unavailable'),6,f=>[new Date(f.time).toLocaleString(locale),f.coin,side(f.dir),money(f.px),quantity(f.sz),money(f.closedPnl)])
+ rows('lookup-fills',data.fills,data.fillsAvailable?t('noFills'):pick('暂无可用数据','Unavailable'),7,f=>[new Date(f.time).toLocaleString(locale),f.coin,side(f.dir),money(f.px),quantity(f.sz),money(f.closedPnl),fillShareAction(addr,f,data.fills,locale)])
  const chart=$('lookup-chart');chart.hidden=!data.link;if(data.link)chart.href=data.link
  $('lookup-status').textContent=(data.checked.length||data.fillsAvailable||Object.keys(data.portfolio).length)?pick('官方公开数据','Official public data')+' · '+new Date().toLocaleString(locale):pick('暂时无法读取，请稍后再试。','Could not read it right now. Try again shortly.')
  renderCurve()

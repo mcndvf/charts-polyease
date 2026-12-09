@@ -1,5 +1,6 @@
 // Only this projection reaches the image, caption and X intent. Private account
 // names are deliberately absent, including when sharing a named subaccount.
+import {userShareUrl} from './share-link.mjs'
 import {SHARE_URL} from './chart-share.mjs'
 import {portfolioPanelCopy} from './portfolio-panel-locale.mjs'
 
@@ -56,8 +57,10 @@ export function portfolioShareCard(snapshot,options={},t=s=>s,locale='en'){
  const plotCoverage=cropPrefix?(locale==='zh-Hans'?'曲线区间：':locale==='zh-Hant'?'曲線區間：':'Curve: ')+timestamp(plotFrom)+' — '+timestamp(to):null
  const periodCoverage=cropPrefix?(locale==='zh-Hans'?'统计区间：':locale==='zh-Hant'?'統計區間：':'Statistics: ')+coverage:coverage
  const firstValidLabel=!cropPrefix&&firstValid!==null&&firstValid>from?(locale==='zh-Hans'?'首个有效数据：':locale==='zh-Hant'?'首個有效資料：':'First valid observation: ')+timestamp(firstValid):null
- const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,periodCoverage,plotCoverage,captured,status,address,SHARE_URL].filter(Boolean).join('\n')
- return {title,context,coverage,captured,method,status,address,metrics,from,to,plotFrom,plotCoverage,periodCoverage,plotSeries:matches?plotSeries:[],showValues:allowed,firstValidLabel,
+ const url=userShareUrl(SHARE_URL,'portfolio',locale)
+ const disclaimer=t('历史数据，不构成交易信号。')
+ const text=[title+' · '+context,metrics.map(m=>m.label+' '+m.value).join(' · '),method,periodCoverage,plotCoverage,captured,status,address,disclaimer,url].filter(Boolean).join('\n')
+ return {url,disclaimer,title,context,coverage,captured,method,status,address,metrics,from,to,plotFrom,plotCoverage,periodCoverage,plotSeries:matches?plotSeries:[],showValues:allowed,firstValidLabel,
   formatTick:v=>measure==='roi'?signed.format(v)+'%':unsigned.format(v),
   measure,axisLabel:labels[measure]+(measure==='roi'?' (%)':' (USD)'),text,shareable:matches,series:matches?series:[]}
 }
@@ -112,8 +115,9 @@ export function renderPortfolioCard(card,palette,documentRef=document){
   if(card.plotCoverage||card.firstValidLabel)label(card.plotCoverage||card.firstValidLabel,72,710,24,muted)
  }
  label(card.periodCoverage??card.coverage,72,739,27,muted)
- label(card.captured,72,828,25,muted,1030)
- if(card.address)label(card.address,72,872,25,text,1040)
+ label(card.captured,72,811,24,muted,1030)
+ if(card.address)label(card.address,72,848,24,text,1040)
+ label(card.disclaimer,72,884,25,muted,1456)
  c.textAlign='right';label('chats.polyease.app',1528,850,29,text,430,650)
  return canvas
 }

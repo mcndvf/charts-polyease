@@ -1,13 +1,9 @@
-import {growthExtras,readPublications,readTelegramSubscribers} from './charts-growth-extras.mjs';
-import {readVisibility,readRecommendations} from './charts-ai-visibility.mjs';
+import {growthExtras,readPublications,readTelegramSubscribers,userShareAttribution} from './charts-growth-extras.mjs';
 // Private aggregates only; the browser never receives visitor IDs, account IDs, or wallet addresses.
 import {DatabaseSync} from 'node:sqlite';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
-import {collectChartsGrowth} from './charts-growth.mjs';
-import {builderTradeWindow} from './builder-analytics.mjs';
-import {loadTestWallets,resolveReportingTests} from './test-wallet-manager.mjs';
 const DAY=86400000,pct=(a,b)=>b?Math.round(a/b*10000)/100:null;
 const has=(db,n)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
 const sources=['google','bing','other_search','x','telegram','reddit','polyease','referral','direct','unknown','chatgpt','gemini','claude','perplexity','grok','copilot','deepseek','other_ai'];
@@ -73,6 +69,8 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
   }).sort((a,b)=>(b.visitors??0)-(a.visitors??0)||b.registrations-a.registrations||a.key.localeCompare(b.key));
  }
  const {questionEntries,contentEntries,builderLeakage,followFunnel}=growthExtras({visitors,cohort,first,eligible,attrs,growth,inWindow,testBrowsers,excluded});
+ const shareInstalled=ready&&['growth_acquisition_first','growth_acquisition_accounts'].every(table=>db.prepare('PRAGMA table_info('+table+')').all().some(column=>column.name==='share_type'));
+ const userShares=shareInstalled?userShareAttribution({cohort,first,eligible,attrs,inWindow}):null;
  const verifiedFollowRetention=has(db,'charts_follow_orders')&&has(db,'charts_follow_fills')?(()=>{
   const accounts=new Map();for(const r of db.prepare("SELECT o.owner,o.cloid,min(f.filled_at) AS first_fill FROM charts_follow_orders o JOIN charts_follow_fills f ON f.cloid=o.cloid WHERE o.kind IN ('open','close') GROUP BY o.owner,o.cloid").all()){
    const a=eligible.get(r.owner);if(!a||!inWindow(a.created_at)||r.first_fill<a.created_at||r.first_fill>=a.created_at+14*DAY||r.first_fill>=now)continue
@@ -97,10 +95,13 @@ export function aggregateAcquisition(db,evidence,{days,now=Date.now(),official=n
  const unknownBeforeFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at<firstAt).length;
  const unknownSinceFirstObserved=firstAt==null?null:unknown.filter(a=>a.created_at>=firstAt).length;
 
- return {dailyTraffic,telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,contentEntries,builderLeakage,followFunnel};
+ return {dailyTraffic,userShares,telemetry:ready?'AVAILABLE':'NOT_INSTALLED',firstObservedAt:firstAt==null?null:new Date(firstAt).toISOString(),excludedKnownTestBrowsers:testBrowsers.size,activeVisitors:ready?visitors.size:null,newFirstVisitors:ready?cohort.size:null,attributedRegistrations:[...eligible.values()].filter(a=>inWindow(a.created_at)&&attrs.has(a.id)).length,unknownRegistrations:unknown.length,unknownBeforeFirstObserved,unknownSinceFirstObserved,fillStatus,sources:dimension('source'),landings:dimension('landing'),questionEntries,contentEntries,builderLeakage,followFunnel};
 }
-export async function collectAcquisition(db,pg,classification,days,now=new Date(),fetchTrades=builderTradeWindow){
+export async function collectAcquisition(db,pg,classification,days,now=new Date(),fetchTrades){
  if(!validWindow(days))throw Error('INVALID_WINDOW');
+ const {collectChartsGrowth}=await import('./charts-growth.mjs');
+ const {readVisibility,readRecommendations}=await import('./charts-ai-visibility.mjs');
+ fetchTrades??=(await import('./builder-analytics.mjs')).builderTradeWindow;
  let evidence=null,official=null;
  let attrs=new Map();
  const report=await collectChartsGrowth(db,pg,classification,days,now,async(from,to,orders,tests)=>{
@@ -124,6 +125,7 @@ export async function collectAcquisition(db,pg,classification,days,now=new Date(
 export function openAcquisitionDb(path){return new DatabaseSync(path,{readOnly:true,timeout:5000})}
 async function main(){
  const days=Number(process.argv[2]);if(!validWindow(days))throw Error('INVALID_WINDOW');
+ const {loadTestWallets,resolveReportingTests}=await import('./test-wallet-manager.mjs');
  const {Client}=createRequire(import.meta.url)('pg');
  const pg=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:3000});
  const db=openAcquisitionDb('/var/lib/private/charts-accounts/accounts.sqlite');

@@ -89,3 +89,72 @@ test('explicit content tags are allowlisted, immutable and backward compatible',
  assert.deepEqual({...db.prepare('SELECT campaign,content FROM growth_acquisition_accounts').get()},{campaign,content})
  db.close()
 })
+
+test('share landing separates explicit share type from transport and official content',async()=>{
+ const {firstTouch}=await import('../public/seo/acquisition.mjs')
+ const tagged='?utm_source=telegram&utm_campaign=wallet_study&utm_content=20261209_abcdef123456'
+ for(const [ref,source] of [['','direct'],['https://x.com/p','x'],['https://t.me/p','telegram'],['https://discord.com/channels/a','referral']]){
+  const touch=firstTouch(origin+'?share=wallet',ref)
+  assert.equal(touch.source,source)
+  assert.equal(touch.shareType,'wallet')
+ }
+ assert.deepEqual(firstTouch(origin+tagged+'&share=fill',''),{landing:'/',source:'telegram',entry:null,shareType:'fill'})
+ assert.deepEqual(firstTouch(origin+tagged,''),{landing:'/',source:'telegram',entry:null,campaign:'wallet_study',content:'20261209_abcdef123456'})
+ for(const query of ['share=wallet&share=chart','share=0x123','share=','share=UNKNOWN']){
+  assert.equal(firstTouch(origin+'?'+query,'').shareType,undefined)
+ }
+ const body={visitor:'a'.repeat(32),source:'direct',landing:'/',shareType:'portfolio'}
+ for(const invalid of [{shareType:'private_data'},{shareType:null},{owner:'0x123'},{campaign:'wallet_study'},{content:'20261209_abcdef123456'}]){
+  assert.equal(validAcquisition({...body,...invalid}),false)
+ }
+})
+
+test('migrated first touch retains original share status for registration, old accounts stay unlinked',()=>{
+ const db=new DatabaseSync(':memory:')
+ db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY,created_at INTEGER);CREATE TABLE growth_acquisition_first(visitor TEXT PRIMARY KEY,source TEXT NOT NULL,landing TEXT NOT NULL,first_at INTEGER NOT NULL) STRICT;')
+ const at=Date.UTC(2026,11,9),visitor='a'.repeat(32)
+ db.prepare('INSERT INTO growth_acquisition_first VALUES (?,?,?,?)').run(visitor,'x','/',at)
+ const tracker=attachAcquisition(db),record={visitor,source:'telegram',landing:'/',shareType:'leader'}
+ db.prepare('INSERT INTO accounts VALUES (?,?)').run(1,at+10)
+ db.prepare('INSERT INTO accounts VALUES (?,?)').run(2,at-10)
+ assert.equal(tracker.record(record,1,at+20),true)
+ assert.equal(tracker.record(record,2,at+20),true)
+ assert.deepEqual(db.prepare('SELECT account_id,source,share_type FROM growth_acquisition_accounts').all().map(r=>({...r})),[{account_id:1,source:'x',share_type:null}])
+ assert.throws(()=>db.prepare('UPDATE growth_acquisition_first SET share_type=?').run('owner-identifier'),/CHECK constraint/)
+ db.close()
+})
+
+test('ops user shares count accounts and cohort browsers separately and retain test exclusions',async()=>{
+ const {aggregateAcquisition}=await import('../ops/phase1/charts-acquisition.mjs')
+ const db=new DatabaseSync(':memory:')
+ db.exec('CREATE TABLE accounts(id INTEGER PRIMARY KEY,created_at INTEGER);CREATE TABLE growth_wallet_events(visitor TEXT,event TEXT,account_id INTEGER,first_at INTEGER)')
+ const now=Date.UTC(2026,11,9),day=86400000,t=now-day+1000
+ const evidence={eligible:[],excluded:new Set([99]),first:new Map(),allLinks:[]}
+ const report=()=>aggregateAcquisition(db,evidence,{days:1,now})
+ assert.equal(report().userShares,null)
+ const tracker=attachAcquisition(db)
+ const record=(char,tags,at,id=null)=>tracker.record({visitor:char.repeat(32),source:'direct',landing:'/',...tags},id,at)
+ const signup=(id,char,tags={})=>{
+  db.prepare('INSERT INTO accounts VALUES (?,?)').run(id,t+10)
+  if(!evidence.excluded.has(id))evidence.eligible.push({id,created_at:t+10})
+  assert.equal(record(char,tags,t+20,id),true)
+ }
+ record('a',{shareType:'wallet',source:'x'},t)
+ signup(1,'a',{shareType:'fill'});signup(2,'a')
+ record('b',{shareType:'wallet',source:'telegram'},t)
+ record('c',{shareType:'wallet'},t-day);signup(3,'c')
+ record('d',{shareType:'chart'},t);signup(99,'d')
+ record('e',{shareType:'portfolio'},t)
+ db.prepare('INSERT INTO growth_wallet_events VALUES (?,?,?,?)').run('e'.repeat(32),'connected',99,t)
+ const official={source:'telegram',campaign:'wallet_study',content:'20261209_abcdef123456'}
+ record('f',official,t);signup(4,'f',{shareType:'chart'})
+ record('0',{shareType:'leader'},t)
+ const r=report()
+ assert.deepEqual(r.userShares.total,{firstVisitors:3,registrations:3,registrationVisitors:1,registrationPct:33.33})
+ assert.deepEqual(r.userShares.byType.find(x=>x.type==='wallet'),{type:'wallet',firstVisitors:2,registrations:3,registrationVisitors:1,registrationPct:50})
+ assert.equal(r.userShares.byType.find(x=>x.type==='fill').registrationPct,null)
+ assert.equal(r.contentEntries.length,1)
+ assert.equal(r.contentEntries[0].registrations,1)
+ assert.equal(r.excludedKnownTestBrowsers,2)
+ db.close()
+})

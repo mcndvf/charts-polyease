@@ -2,8 +2,6 @@ import {renderShareOptions,chartShareFile,sharePayload,supportsFileShare,xIntent
 import {freezePortfolioShare,portfolioShareCard,portfolioSharePalette,renderPortfolioCard} from './portfolio-share.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 
-// Web Intent accepts text, not binary attachments. Copy the actual PNG
-// before opening X so the user only needs to paste in the native composer.
 function copyChartImage(file){
  if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')return Promise.reject(Error('clipboard_unavailable'))
  try{return navigator.clipboard.write([new ClipboardItem({'image/png':file})])}catch(e){return Promise.reject(e)}
@@ -12,12 +10,13 @@ function copyChartImage(file){
 export function createChartShareDialog({t:uiText,mobileWorkspace}){
  const $=id=>document.getElementById('chart-share-'+id)
  const d=$('dialog'),preview=$('preview'),input=$('text'),status=$('status')
- const save=$('save'),native=$('native'),copy=$('copy'),open=$('open'),confirm=$('confirm'),cancel=$('cancel'),instructions=$('instructions')
+ const save=$('save'),native=$('native'),copy=$('copy'),open=$('open'),link=$('link'),linkValue=$('link-value'),cancel=$('cancel'),instructions=$('instructions')
  const markers=$('markers'),amounts=$('amounts'),chartOptions=markers.closest('.chart-share-options')
  let shareObjectUrl=null,extraOptions=null,controls=[],pendingPortfolio=null
  const clearPreview=()=>{
   if(shareObjectUrl)URL.revokeObjectURL(shareObjectUrl)
   shareObjectUrl=null;preview.removeAttribute('src');save.removeAttribute('href');open.removeAttribute('href')
+  linkValue.value='';linkValue.hidden=true
  }
  const clearOptions=()=>{
   for(const {el} of controls){el.checked=false;el.onchange=null}
@@ -25,74 +24,92 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
  }
  const reset=()=>{
   pendingPortfolio=null;clearOptions();clearPreview();input.value='';input.oninput=null;input.readOnly=false
-  for(const el of [confirm,native,copy,cancel])el.onclick=null
+  for(const el of [link,native,copy,cancel])el.onclick=null
  }
  d.addEventListener('close',()=>{if(!d.open)reset()})
 
  function show(filename,options,render){
   controls=options
-  const mobile=mobileWorkspace()
-  let file=null,locked=false,generatedText=''
-  const lock=value=>{locked=value;for(const {el,enabled} of controls)el.disabled=locked||!enabled}
-  const fallback=message=>{
-   instructions.hidden=true;confirm.hidden=true;cancel.hidden=false
-   save.hidden=false;open.hidden=false;native.hidden=!mobile||!supportsFileShare(navigator,file)
-   copy.hidden=!(navigator.clipboard?.write&&typeof ClipboardItem==='function')
-   status.textContent=uiText(message)
-  }
+  let file=null,url='',generatedText='',shareFile=false
+  const isCurrent=current=>d.open&&shareObjectUrl===current
   const refresh=()=>{
-   // Drop the previous file and intent before encoding. If an opt-out fails
-   // to repaint, even a previously prepared private image must be unreachable.
-   const previousDraft=file?input.value:null
-   clearPreview();file=null
-   input.value='';input.oninput=null;input.readOnly=false
-   confirm.disabled=true;save.hidden=open.hidden=native.hidden=copy.hidden=instructions.hidden=true
-   confirm.hidden=false;cancel.hidden=false
+   // Revoke the old image before repainting a privacy option, even if encoding fails.
+   const previous=file?input.value:null
+   clearPreview();file=null;url=''
+   input.value='';input.oninput=null;input.readOnly=true
+   copy.disabled=link.disabled=true
+   save.hidden=open.hidden=native.hidden=instructions.hidden=true
    try{
-    const {canvas,text,blocked}=render(previousDraft)
-    const next=chartShareFile(canvas,filename)
+    const result=render()
+    const next=chartShareFile(result.canvas,filename)
     shareObjectUrl=URL.createObjectURL(next);preview.src=shareObjectUrl
-    input.value=generatedText=text
-    if(blocked){input.readOnly=true;status.textContent=blocked;return}
-    file=next;save.href=shareObjectUrl;save.download=file.name
-    open.href=xIntent(text);input.oninput=()=>open.href=xIntent(input.value)
-    confirm.disabled=false;instructions.hidden=false;status.textContent=''
-    save.hidden=open.hidden=!mobile;native.hidden=!mobile||!supportsFileShare(navigator,file)
+    // Retain user edits when the generated caption is unchanged, or when an
+    // intact generated block can be replaced without retaining opted-out data.
+    input.value=previous===null||result.blocked?result.text:
+     result.text===generatedText?previous:
+     generatedText&&previous.includes(generatedText)?previous.replace(generatedText,()=>result.text):result.text
+    generatedText=result.text
+    if(result.blocked){status.textContent=result.blocked;return}
+    file=next;url=result.url
+    save.href=shareObjectUrl;save.download=file.name
+    open.href=xIntent(input.value);input.oninput=()=>open.href=xIntent(input.value)
+    input.readOnly=false;copy.disabled=false;link.disabled=!url
+    save.hidden=open.hidden=instructions.hidden=false
+    shareFile=supportsFileShare(navigator,file)
+    native.hidden=typeof navigator.share!=='function'
+    native.textContent=uiText(shareFile?'系统分享':'分享文字和链接')
+    instructions.textContent=uiText(mobileWorkspace()?'复制图片后，长按发帖框粘贴，或添加已保存的图片。':'复制图片后，在发帖框按 ⌘V（Mac）或 Ctrl+V 粘贴，或添加已保存的图片。')
+    status.textContent=''
    }catch{status.textContent=uiText('生成分享图片失败，请重试。')}
   }
-  for(const {el,initial,onChange} of controls){el.checked=initial===true;el.onchange=()=>{onChange?.();refresh()}}
-  lock(false);refresh()
-  native.onclick=()=>{
+  for(const {el,enabled,initial,onChange} of controls){
+   el.disabled=!enabled;el.checked=enabled&&initial===true
+   el.onchange=()=>{onChange?.();refresh()}
+  }
+  refresh()
+  native.onclick=async()=>{
+   if(!file)return
    const current=shareObjectUrl
-   if(!file)return
-   try{navigator.share(sharePayload(file,input.value)).then(()=>{if(d.open&&shareObjectUrl===current)d.close()}).catch(e=>{if(d.open&&shareObjectUrl===current&&e.name!=='AbortError')fallback('无法打开系统分享，请保存图片后发布。')})}catch{fallback('无法打开系统分享，请保存图片后发布。')}
+   const payload=shareFile?sharePayload(file,input.value):{text:input.value}
+   if(!shareFile&&url&&!input.value.includes(url))payload.url=url
+   try{await navigator.share(payload);if(isCurrent(current))d.close()}
+   catch(e){if(isCurrent(current)&&e.name!=='AbortError')status.textContent=uiText('无法打开系统分享，请保存图片后发布。')}
   }
-  copy.onclick=async()=>{if(!file)return;const current=shareObjectUrl;try{await copyChartImage(file);if(d.open&&shareObjectUrl===current)status.textContent=uiText('图片已复制，请在 X 发帖框粘贴。')}catch{if(d.open&&shareObjectUrl===current)status.textContent=uiText('复制失败，请保存图片后上传。')}}
+  copy.onclick=async()=>{
+   if(!file)return
+   const current=shareObjectUrl
+   status.textContent=''
+   try{await copyChartImage(file);if(isCurrent(current))status.textContent=uiText('已复制')}
+   catch{if(isCurrent(current))status.textContent=uiText('复制失败，请保存图片后上传。')}
+  }
+  link.onclick=async()=>{
+   if(!file||!url)return
+   const current=shareObjectUrl
+   status.textContent=''
+   try{await navigator.clipboard.writeText(url);if(isCurrent(current))status.textContent=uiText('已复制')}
+   catch{if(isCurrent(current)){
+    linkValue.value=url;linkValue.hidden=false;linkValue.focus();linkValue.select()
+    status.textContent=uiText('请手动复制选中的链接。')
+   }}
+  }
   cancel.onclick=()=>dismissModal(d)
-  confirm.onclick=()=>{
-   if(!file)return
-   confirm.disabled=true;lock(true)
-   const current=shareObjectUrl,draft=input.value
-   copyChartImage(file).then(()=>{
-    if(!d.open||shareObjectUrl!==current)return
-    let tab
-    try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.location.replace(xIntent(draft));d.close();return}}catch{tab?.close()}
-    lock(false);fallback('图片已复制，请点击打开 X 后粘贴。')
-   },()=>{if(d.open&&shareObjectUrl===current){lock(false);fallback('复制失败，请保存图片后上传。')}})
-  }
   d.querySelector('button[value=cancel]').onclick=e=>{e.preventDefault();dismissModal(d)}
   if(!d.open){installModalPolicy(d);d.showModal()}
   // Never overwrite a user's edited, already shareable amount-only draft.
-  return ()=>{if(!d.open||locked||file&&input.value!==generatedText)return false;lock(false);refresh();return true}
+  return ()=>{
+   if(!d.open||file&&input.value!==generatedText)return false
+   for(const {el,enabled} of controls)el.disabled=!enabled
+   refresh();return true
+  }
  }
 
- function showChartShare(base,overlays,filename,text,colors){
+ function showChartShare(base,overlays,filename,text,colors,{url,markers:showMarkers=false}={}){
   reset();chartOptions.hidden=!overlays
   const labels={buy:uiText('买入'),sell:uiText('卖出'),tradeValue:uiText('成交金额'),notional:uiText('持仓名义'),pnl:uiText('未实现盈亏')}
-  const options=[{el:markers,enabled:!!overlays?.markers.length},{el:amounts,enabled:!!(overlays?.markers.length||overlays?.position)}]
-  show(filename,options,previousDraft=>({
+  const options=[{el:markers,enabled:!!overlays?.markers.length,initial:showMarkers},{el:amounts,enabled:!!(overlays?.markers.length||overlays?.position)}]
+  show(filename,options,()=>({
    canvas:overlays?renderShareOptions(base,overlays,{markers:markers.checked,amounts:amounts.checked,palette:colors,labels}):base.canvas,
-   text:previousDraft??text
+   text,url
   }))
  }
 
@@ -124,8 +141,8 @@ export function createChartShareDialog({t:uiText,mobileWorkspace}){
    amount.wrap.style.display=measure==='pnl'?'':'none';equity.wrap.style.display=measure==='equity'?'':'none'
    const card=portfolioShareCard(snapshot,{measure,amount:amount.el.checked,equity:equity.el.checked,address:address.el.checked},uiText,locale)
    const syncing=measure==='roi'&&snapshot.roi===null&&snapshot.ledgerPending
-   const blocked=card.shareable?null:syncing?(locale.startsWith('zh')?'资金流水同步中，收益率就绪后将自动更新分享预览。':'Cash flows syncing. The share preview updates when ROI is ready.'):(measure==='roi'?'ROI':uiText(measure==='pnl'?'净盈亏':'权益'))+' · '+uiText('Unavailable')
-   return {canvas:renderPortfolioCard(card,palette),text:card.text,blocked}
+   const blocked=card.shareable?null:syncing?uiText('同步中'):(measure==='roi'?'ROI':uiText(measure==='pnl'?'净盈亏':'权益'))+' · '+uiText('Unavailable')
+   return {canvas:renderPortfolioCard(card,palette),text:card.text,url:card.url,blocked}
   })
   if(snapshot.roi===null)pendingPortfolio=next=>{
    if(!d.open||!owner||next?.owner!==owner||next.period!==snapshot.period||next.scope!==snapshot.scope||next.address!==snapshot.address||!Number.isFinite(next.roi))return

@@ -359,7 +359,7 @@
   async function loadAcquisition(){
     const request=++acquisitionRequest,chosen=days,status=document.getElementById("acquisition-status");if(!status)return;
     const fields=document.querySelectorAll("[data-acq]"),googleStatus=document.getElementById("acquisition-google-status");
-    const ids=["sources","landings","questions","content","publications","pages","queries","ai-visibility","recommendations","daily","index"];
+    const ids=["sources","landings","questions","content","shares","publications","pages","queries","ai-visibility","recommendations","daily","index"];
     const root=k=>document.getElementById("acquisition-"+k);
     const show=v=>v==null?"暂无数据":String(v);
     const names={google:"Google",bing:"Bing",other_search:"其他搜索引擎",x:"X / Twitter",telegram:"Telegram",reddit:"Reddit",polyease:"PolyEase",referral:"其他引荐",direct:"直接访问 / 来源未传递",unknown:"未知 / 未归因",chatgpt:"ChatGPT",gemini:"Gemini",claude:"Claude",perplexity:"Perplexity",grok:"Grok",copilot:"Copilot",deepseek:"DeepSeek",other_ai:"其他 AI"};
@@ -380,6 +380,14 @@
       if(root("content")){
         for(const x of d.contentEntries??[])row("content",[names[x.source]??x.source,x.campaign,x.content,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
         if(!root("content").children.length)row("content",[null,null,"暂无已标记内容",null,null,null]);
+      }
+      if(root("shares")){
+        const labels={chart:"行情图表",leader:"公开钱包图表",wallet:"钱包表现",portfolio:"私人投资组合",fill:"历史成交"};
+        if(d.userShares){
+          for(const x of [{...d.userShares.total,type:"total"},...d.userShares.byType]){
+            row("shares",[x.type==="total"?"合计":labels[x.type],x.firstVisitors,x.registrations,x.registrationVisitors,percent(x.registrationPct)]);
+          }
+        }else row("shares",["尚无用户分享采集数据",null,null,null,null]);
       }
       for(const x of d.questionEntries??[])row("questions",[x.key==="unknown"?"未知 / 未标记":x.key,x.visitors,x.firstVisitors,x.registrations,percent(x.registrationPct)]);
       for(const k of ["pages","queries"])for(const x of d.google[k]??[])row(k,[x.key,x.impressions,x.clicks,x.impressions?percent(Math.round(x.clicks/x.impressions*10000)/100):null,x.impressions?x.position:null]);

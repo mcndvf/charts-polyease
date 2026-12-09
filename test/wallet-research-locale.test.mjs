@@ -42,6 +42,19 @@ import {walletShareURL} from '../public/wallet-research/share.mjs'
 import {LOCALES} from '../public/i18n/locales.mjs'
 test('wallet shares preserve the source locale for every supported language',()=>{
  const address='0x'+'a'.repeat(40)
- for(const l of LOCALES){const url=new URL(walletShareURL(address,l));assert.equal(url.origin,'https://chats.polyease.app');assert.equal(url.pathname,'/wallet-research/'+address+'/');assert.equal(url.searchParams.get('app-lang'),l)}
- assert.match(fs.readFileSync(new URL('../public/wallet-research/share.mjs',import.meta.url),'utf8'),/walletShareURL\(address\),null\)/)
+ for(const l of LOCALES){
+  const url=new URL(walletShareURL(address,l))
+  assert.equal(url.origin,'https://chats.polyease.app')
+  // Localized static document first, so unfurlers read that locale's OG metadata.
+  assert.equal(url.pathname,'/'+l+'/wallet-research/'+address+'/')
+  assert.equal(url.searchParams.get('app-lang'),l)
+  assert.equal(url.searchParams.get('share'),'wallet')
+  assert.equal(url.searchParams.get('period'),'month');assert.equal(url.searchParams.get('curve'),'pnl')
+ }
+ const week=new URL(walletShareURL(address,'de','week','equity'))
+ assert.equal(week.searchParams.get('period'),'week');assert.equal(week.searchParams.get('curve'),'equity')
+ const invalid=new URL(walletShareURL(address,'xx','bogus','bogus'))
+ assert.equal(invalid.pathname,'/en/wallet-research/'+address+'/');assert.equal(invalid.searchParams.get('period'),'month');assert.equal(invalid.searchParams.get('curve'),'pnl')
+ assert.throws(()=>walletShareURL('0xABC','en'))
+ assert.match(fs.readFileSync(new URL('../public/wallet-research/share.mjs',import.meta.url),'utf8'),/walletShareURL\(address,locale,periodKey,curveKey\)/)
 })

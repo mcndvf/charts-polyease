@@ -1,5 +1,5 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
-import {buildWalletOpeningLink} from '../../public/deeplink.mjs'
+import {buildWalletOpeningLink,buildHistoricalFillLink} from '../../public/deeplink.mjs'
 import {positionResearchLink} from '../../public/wallet-research/position-layout.mjs'
 import {OPENING_WINDOW} from './wallet-openings.mjs'
 import {telegramRuleMessage} from './telegram-message.mjs'
@@ -137,7 +137,8 @@ export function attachChartsTelegram(db){
      const notice=zh?(hant?'歷史成交提醒，非即時報價或交易指令。':'历史成交提醒，非实时报价或交易指令。'):'Observed fill, not a live quote or trade instruction.'
      const url=buildWalletOpeningLink({wallet:address,coin:e.coin,side:e.side,time:e.time,base:'https://chats.polyease.app/'})
      if(!url)continue
-     const message=[title,address,e.coin+' · '+side,'Fill price: '+e.price,'Fill size: '+e.size,new Date(e.time).toISOString(),notice,'https://chats.polyease.app/wallet-research/'+address+'/'].join('\n')
+     const history=buildHistoricalFillLink({wallet:address,coin:e.coin,time:e.time,tid:e.tid,locale:lang,compose:true})
+     const message=[title,address,e.coin+' · '+side,'Fill price: '+e.price,'Fill size: '+e.size,new Date(e.time).toISOString(),notice,'https://chats.polyease.app/wallet-research/'+address+'/',history?'https://chats.polyease.app'+history:null].filter(Boolean).join('\n')
      const id='wallet-open:'+f.owner+':'+address+':'+e.coin+':'+e.tid
      n+=db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated,wallet_message,wallet_address,wallet_url) VALUES(?,?,NULL,?,?,'PENDING',?,?,?,?)").run(id,f.owner,e.coin,e.time,now,message,address,url).changes
     }
@@ -159,7 +160,8 @@ export function attachChartsTelegram(db){
      const hint=zh?(hant?'如你也持有同向倉位，可打開圖表檢查並自行決定是否同步平倉；不會自動下單。':'如你也持有同向仓位，可打开图表检查并自行决定是否同步平仓；不会自动下单。'):'If you hold the same side, open the chart to review and decide whether to close. No order is sent automatically.'
      const base=positionResearchLink(address,[e.coin]);if(!base)continue
      const url='https://chats.polyease.app'+base+(e.kind==='close'?'&leader_closed='+encodeURIComponent(e.coin):'')
-     const message=[title,address,e.coin+' · '+side,detail,new Date(e.time).toISOString(),hint].join('\n')
+     const history=e.kind==='close'?buildHistoricalFillLink({wallet:address,coin:e.coin,time:e.time,tid:e.tid,locale:lang,compose:true}):null
+     const message=[title,address,e.coin+' · '+side,detail,new Date(e.time).toISOString(),hint,history?'https://chats.polyease.app'+history:'https://chats.polyease.app/wallet-research/'+address+'/'].filter(Boolean).join('\n')
      const key=e.kind==='close'?'close:'+e.tid:'reduce:'+e.bucket
      const id='wallet-exit:'+f.owner+':'+address+':'+e.coin+':'+key
      n+=db.prepare("INSERT OR IGNORE INTO charts_tg_queue(id,owner,rule_id,coin,created,status,updated,wallet_message,wallet_address,wallet_url) VALUES(?,?,NULL,?,?,'PENDING',?,?,?,?)").run(id,f.owner,e.coin,e.time,now,message,address,url).changes

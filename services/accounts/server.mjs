@@ -52,7 +52,7 @@ const routes = new Map([
 const publicFiles = [
   'data/registry.mjs', 'hl-capacity-reads.mjs', 'search-match.mjs', 'search-aliases.mjs', 'v3/financial-reference.mjs', 'v3/panel-api.mjs', 'smc.mjs', 'migrate/name-map.mjs',
   'wallet-research/entry.css', 'seo/help-entry.css', 'site-shell.css', 'seo/help-links.js', 'ia-navigation.mjs', 'wallet-research/position-layout.mjs', 'wallet-research/fill-evidence.mjs', 'chart-share-dialog.mjs', 'wallet-research/labels.mjs', 'leader-chart.mjs', 'leader-follow-ui.mjs', 'follow-onboarding.mjs', 'hl-catalog-batch.mjs', 'hl-degraded-mids.mjs', 'market-display-locale.mjs', 'traditional/titles.mjs', 'traditional/search-entry.mjs',
-  'seo/acquisition.mjs', 'i18n/catalog.bundle.js', 'vendor/ta-lib-6435b2ad.bundle.js',
+  'seo/acquisition.mjs', 'share-link.mjs', 'i18n/catalog.bundle.js', 'vendor/ta-lib-6435b2ad.bundle.js',
   'i18n/locales.mjs', ...LOCALES.filter(l=>!LEGACY_LOCALES.includes(l)).map(l=>'i18n/locales/'+l+'.mjs'),
   'account-page.bundle.js', 'account-settings.css', 'source/app.bundle.js', 'markets/app.bundle.js', 'pro/app.bundle.js', 'macro/app.bundle.js', 'v3/app.bundle.js', 'alerts/app.bundle.js',
   'public-market-worker.js', 'public-market-ws.mjs', 'wallet-event-ws.mjs', 'ai/task-router.mjs', 'v3/ai-draft.mjs',

@@ -159,17 +159,18 @@ test('common dialog resets export choices, invalidates opted-out files and gates
  const radio=i=>group.next.children[0].children[i].children[0]
  const select=i=>{for(let j=0;j<3;j++)radio(j).checked=j===i;radio(i).onchange()}
  const change=(i,v)=>{input(i).checked=v;input(i).onchange()}
- const assertBlocked=()=>{assert.equal(el('confirm').disabled,true);assert.equal(el('open').href,undefined);assert.equal(el('save').href,undefined)}
- assert.equal(radio(0).checked,true);assert.equal(el('confirm').disabled,false);assert.match(el('text').value,/Amount hidden/);assert.ok(el('save').href.startsWith('blob:'))
+ const assertReady=()=>{assert.equal(el('copy').disabled,false);assert.equal(el('link').disabled,false);assert.equal(el('save').hidden,false);assert.equal(el('open').hidden,false);assert.ok(el('save').href.startsWith('blob:'));assert.equal(new URL(el('open').href).hostname,'x.com')}
+ const assertBlocked=()=>{assert.equal(el('copy').disabled,true);assert.equal(el('link').disabled,true);assert.equal(el('text').readOnly,true);assert.equal(el('open').href,undefined);assert.equal(el('save').href,undefined)}
+ assert.equal(radio(0).checked,true);assertReady();assert.match(el('text').value,/Amount hidden/);assert.ok(el('save').href.startsWith('blob:'))
  original.pnl=125;change(0,true)
- assert.equal(el('confirm').disabled,false)
+ assertReady()
  const url=el('save').href;assert.ok(url.startsWith('blob:'))
  assert.match(new URL(el('open').href).searchParams.get('text'),/-713.48 USD/)
- select(1);assert.equal(el('confirm').disabled,false);assert.match(el('text').value,/Amount hidden/);change(1,true)
+ select(1);assertReady();assert.match(el('text').value,/Amount hidden/);change(1,true)
  assert.match(el('text').value,/9,127.19 USD/);assert.ok(!el('text').value.includes('713.48'))
  select(2);assertBlocked()
- select(0);change(0,false);assert.equal(el('confirm').disabled,false);assert.ok(!el('text').value.includes('713.48'));assert.ok(!new URL(el('open').href).searchParams.get('text').includes('713.48'))
- change(2,true);assert.equal(el('confirm').disabled,false);change(0,true)
+ select(0);change(0,false);assertReady();assert.ok(!el('text').value.includes('713.48'));assert.ok(!new URL(el('open').href).searchParams.get('text').includes('713.48'))
+ change(2,true);assertReady();change(0,true)
  assert.ok(el('save').href!==url)
  el('dialog').close()
  assert.equal(el('text').value,'');assert.ok(group.next.removed)
@@ -186,7 +187,7 @@ test('common dialog resets export choices, invalidates opted-out files and gates
   show.updatePortfolio({...ready,...mismatch});assertBlocked()
  }
  show.updatePortfolio(ready)
- assert.equal(el('confirm').disabled,false)
+ assertReady()
  assert.equal(el('text').readOnly,false)
  assert.notEqual(el('preview').src,initialImage)
  assert.match(el('text').value,/\+4\.21%/)

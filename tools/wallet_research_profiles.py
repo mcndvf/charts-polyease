@@ -38,7 +38,7 @@ def fills(raw,start,end):
         if start<=int(r['time'])<end:by[(r['coin'],str(r['tid']))]=r
     rows=sorted(by.values(),key=lambda r:(int(r['time']),int(r['tid'])),reverse=True)
     def clean(r):
-        return {'coin':r['coin'],'time':int(r['time']),'direction':r.get('dir'),'side':r.get('side'),'price':number(r.get('px')),'size':number(r.get('sz')),'pnl':number(r.get('closedPnl')),'fee':number(r.get('fee')),'fee_token':r.get('feeToken')}
+        return {'coin':r['coin'],'time':int(r['time']),'tid':str(r['tid']),'direction':r.get('dir'),'side':r.get('side'),'price':number(r.get('px')),'size':number(r.get('sz')),'pnl':number(r.get('closedPnl')),'fee':number(r.get('fee')),'fee_token':r.get('feeToken')}
     markets=collections.Counter()
     for r in rows:markets[r['coin']]+=(number(r.get('px')) or 0)*(number(r.get('sz')) or 0)
     # 2,000 response cap: don't present counts or market totals as complete when capped.

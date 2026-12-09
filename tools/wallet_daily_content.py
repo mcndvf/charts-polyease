@@ -17,6 +17,19 @@ def tagged(address, campaign, content, source='x'):
     return ORIGIN + (address+'/' if address else '') + '?' + urlencode(dict(
         utm_source=source, utm_medium='social', utm_campaign=campaign, utm_content=content))
 
+def exact_fill_url(address, fill, chart, content):
+    """Official Telegram link to one historical fill, only when its price was verified
+    against cached OHLC and the fill has an exchange trade ID; otherwise None."""
+    if not isinstance(address,str) or not re.fullmatch(r'0x[0-9a-f]{40}',address) or not isinstance(chart,dict) or chart.get('kind')!='candles':
+        return None
+    marker, tid, coin, t = chart.get('marker') or {}, fill.get('tid'), fill.get('coin'), fill.get('time')
+    if chart.get('interval') not in ('1m','5m','15m','1h') or chart.get('coin')!=coin or marker.get('time')!=t or marker.get('price')!=fill.get('price'):
+        return None
+    if not isinstance(tid,str) or not re.fullmatch(r'\d{1,24}',tid) or not isinstance(coin,str) or not re.fullmatch(r'[A-Za-z0-9_:.\-]{1,40}',coin) or isinstance(t,bool) or not isinstance(t,int) or not 10**11<=t<=4*10**12:
+        return None
+    return ORIGIN.removesuffix('wallet-research/')+'?'+urlencode(dict(research_wallet=address,coin=coin,period=chart['interval'],fill_time=t,fill_tid=tid,
+        utm_source='telegram',utm_medium='social',utm_campaign='wallet_activity',utm_content=content))
+
 def build(snapshot, observation, profiles, now, seen=(), study=None, replay=None, cache=None):
     weekly = report(snapshot, observation, profiles, now)
     date = dt.datetime.fromtimestamp(now/1000, dt.timezone.utc).strftime('%Y%m%d')
@@ -85,6 +98,7 @@ def build(snapshot, observation, profiles, now, seen=(), study=None, replay=None
                     chart=cached_chart(cache,candidate['evidence']['fill'])
                     if chart:
                         candidate['evidence']['chart']=chart
+                        candidate['telegram_url']=exact_fill_url(candidate['address'],candidate['evidence']['fill'],chart,candidate['content']) or candidate['telegram_url']
                         selected.append(candidate)
                         break
                 else:

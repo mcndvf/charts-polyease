@@ -32,7 +32,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await p.route(origin+'/workspace.bundle.js?*',r=>r.fulfill({path:path.resolve('public/workspace.bundle.js'),contentType:'text/javascript'}))
    await p.goto(origin);assert.equal(calls.filter(q=>q.type==='userFills'||q.type==='subAccounts').length,0)
    await tap(p.locator('#connect'));await tap((await walletChoice(p)))
-   await p.waitForFunction(()=>document.querySelectorAll('.wallet-fill-marker').length===2)
+   await p.waitForFunction(()=>document.querySelectorAll('.wallet-fill-marker').length===2,{},{timeout:75000}).catch(async e=>{console.error('marker diagnostic',JSON.stringify({calls:calls.map(q=>({type:q.type,coin:q.req?.coin,interval:q.req?.interval,dex:q.dex})),errors,ui:await p.evaluate(()=>({markers:[...document.querySelectorAll('.wallet-fill-marker')].map(e=>e.textContent),text:document.body.innerText.slice(0,2500),period:document.querySelector('.pane.selected .pane-period')?.innerText,selected:document.querySelector('#symbol')?.value}))}));throw e})
 
    await p.waitForFunction(()=>document.querySelector('.pane.selected .position-tag .pt-value')?.textContent)
    await p.evaluate(()=>{
@@ -65,12 +65,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
     const actual=await p.evaluate(async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await window.__shareCalls[0].files[0].arrayBuffer()))).join(','))
     assert.equal(actual,both)
    }else{
-    await tap(p.locator('#chart-share-confirm'));await p.locator('#chart-share-open').waitFor({state:'visible'})
+    await tap(p.locator('#chart-share-copy'));await p.waitForFunction(()=>window.__clipboard.length>0)
     const actual=await p.evaluate(async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await window.__clipboard[0].arrayBuffer()))).join(','))
     assert.equal(actual,both);await tap(p.locator('#chart-share-cancel'))
    }
    await share();assert.equal(await markers.isChecked(),false);assert.equal(await amounts.isChecked(),false);await tap(p.locator('#chart-share-cancel'))
-   await tap(p.locator('.pane.selected .pane-more'));await tap(p.locator('#chart-context').getByRole('menuitem',{name:'分享到 X',exact:true}));await dialog.waitFor({state:'visible'});assert.equal(await markers.isChecked(),false);await tap(p.locator('#chart-share-cancel'))
+   await tap(p.locator('.pane.selected .pane-more'));await tap(p.locator('#chart-context').getByRole('menuitem',{name:'分享',exact:true}));await dialog.waitFor({state:'visible'});assert.equal(await markers.isChecked(),false);await tap(p.locator('#chart-share-cancel'))
    assert.equal(await p.evaluate(()=>localStorage.getItem('charts-v1')),before)
    if(mobile){
     await p.setViewportSize({width:844,height:390})
@@ -81,7 +81,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
     await p.waitForFunction(()=>document.querySelector('#charts').classList.contains('mobile-landscape-dual'))
     assert.equal(await p.locator('.pane.selected .pane-share-x').isVisible(),false)
     await tap(p.locator('.pane.selected .pane-more'))
-    await tap(p.locator('#chart-context').getByRole('menuitem',{name:'分享到 X',exact:true}))
+    await tap(p.locator('#chart-context').getByRole('menuitem',{name:'分享',exact:true}))
     await dialog.waitFor({state:'visible'})
     assert.equal(await markers.isChecked(),false);assert.equal(await amounts.isChecked(),false)
     await tap(p.locator('#chart-share-cancel'))

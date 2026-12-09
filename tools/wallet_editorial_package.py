@@ -104,7 +104,9 @@ def render(item,out):
     out.mkdir(parents=True,exist_ok=True)
     dest=out/(item['content']+'.png')
     im=Image.new('RGB',(1200,630),'#111827');d=ImageDraw.Draw(im)
-    def font(n,bold=False):return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans'+('-Bold' if bold else '')+'.ttf',n)
+    def font(n,bold=False):
+        try:return ImageFont.truetype('DejaVuSans'+('-Bold' if bold else '')+'.ttf',n)
+        except OSError:return ImageFont.load_default(size=n)
     def text(x,y,s,n=22,col='#d1d5db',bold=False):d.text((x,y),str(s),font=font(n,bold),fill=col)
     def ell(s,n=100):return s if len(s)<=n else s[:n-1]+'…'
     text(36,20,'CHATS  /  Hyperliquid wallet research',26,'#f8fafc',True)

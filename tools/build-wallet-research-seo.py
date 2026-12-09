@@ -1,6 +1,7 @@
 """Static localized public research summaries linked to the existing interactive workspace."""
 import json, pathlib, html, re, urllib.parse, xml.etree.ElementTree as ET
 from public_wallet_research import spark,money,percent
+import hashlib,math,datetime
 ROOT=pathlib.Path(__file__).resolve().parents[1];P=ROOT/'public';W=P/'wallet-research';ORIGIN='https://chats.polyease.app'
 # Heading, research description, interactive action, detail heading, snapshot label.
 COPY={
@@ -27,13 +28,71 @@ esc=lambda s:html.escape(str(s),quote=True)
 def uri(lang,suffix=''):return f'{ORIGIN}/{lang}/wallet-research/{suffix}'
 def alternates(suffix):return ''.join(f'<link rel="alternate" hreflang="{l}" href="{uri(l,suffix)}">' for l in COPY if l in INDEXED)+f'<link rel="alternate" hreflang="x-default" href="{uri("en",suffix)}">'
 def nav(suffix):return '<nav class="wr-feature-tags">'+''.join(f'<a hreflang="{l}" lang="{l}" href="{uri(l,suffix)}">{l}</a>' for l in COPY)+'</nav>'
-def page(lang,suffix,title,body,desc,action,stamp,indexable=True):
+OG_LOCALES=dict(zip(COPY, ('en_US','zh_CN','zh_TW','es_ES','ko_KR','pt_BR','tr_TR','de_DE','ja_JP','fr_FR','vi_VN','id_ID','ru_RU','th_TH','hi_IN','ar_AR','uk_UA'), strict=True))
+def _utc(value):
+    if isinstance(value,(int,float)):return datetime.datetime.fromtimestamp(value/1000,datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    return datetime.datetime.fromisoformat(str(value).replace('Z','+00:00')).astimezone(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+
+def preview_summary(wallet,stamp):
+    """The exact 30d leaderboard figures and snapshot time used in the card, page and og:description."""
+    month=(wallet.get('periods') or {}).get('month') or {}
+    pnl,roi=month.get('pnl'),month.get('roi')
+    if not all(isinstance(v,(int,float)) and math.isfinite(v) for v in (pnl,roi)):return None
+    return {'pnl':money(pnl),'roi':percent(roi),'equity':money(wallet.get('equity')) if isinstance(wallet.get('equity'),(int,float)) else None,'positive':pnl>=0,'captured':_utc(stamp)}
+
+def wallet_preview(address,wallet,profile,stamp,out):
+    """Render the link preview only from already published snapshot/profile files; no upstream requests."""
+    if not re.fullmatch(r'0x[0-9a-f]{40}',address):raise ValueError('invalid wallet')
+    summary=preview_summary(wallet,stamp)
+    if not summary:return None
+    portfolio=profile.get('portfolio') or {}
+    raw=((portfolio.get('data') or {}).get('month') or {}).get('pnl') or []
+    series=sorted((int(t),float(v)) for t,v in raw if isinstance(t,(int,float)) and isinstance(v,(int,float)) and math.isfinite(t) and math.isfinite(v))
+    from PIL import Image,ImageDraw,ImageFont
+    def font(n,bold=False):
+        try:return ImageFont.truetype('DejaVuSans'+('-Bold' if bold else '')+'.ttf',n)
+        except OSError:return ImageFont.load_default(size=n)
+    im=Image.new('RGB',(1200,630),'#111827');d=ImageDraw.Draw(im)
+    def text(x,y,s,n=22,col='#d1d5db',bold=False):d.text((x,y),str(s),font=font(n,bold),fill=col)
+    text(36,22,'CHATS  /  Hyperliquid wallet research',26,'#f8fafc',True)
+    text(36,60,address,19)
+    up='#34d399' if summary['positive'] else '#fb7185'
+    for x,label,value,color in ((36,'30d PnL',summary['pnl'],up),(430,'30d ROI',summary['roi'],up),(760,'Equity',summary['equity'],'#f8fafc')):
+        if value is None:continue
+        text(x,104,label,19,'#9ca3af');text(x,130,value,32,color,True)
+    text(36,180,'Hyperliquid leaderboard snapshot · '+summary['captured'],18,'#9ca3af')
+    x0,x1,y0,y1=36,1164,228,488
+    if len(series)>=2 and series[-1][0]>series[0][0]:
+        lo=min(v for _,v in series);hi=max(v for _,v in series)
+        if hi==lo:lo-=1;hi+=1
+        for i in range(5):
+            y=y0+(y1-y0)*i/4;d.line((x0,y,x1,y),fill='#1f2937')
+        span=series[-1][0]-series[0][0]
+        d.line([(x0+(t-series[0][0])/span*(x1-x0),y1-(v-lo)/(hi-lo)*(y1-y0)) for t,v in series],fill='#38bdf8',width=4)
+        captured=portfolio.get('captured_at')
+        caption='Curve: official 30d PnL samples, shape only · '+_utc(series[0][0])+' to '+_utc(series[-1][0])
+        if captured:caption+=' · read '+_utc(captured)
+        text(36,500,caption,16,'#9ca3af')
+    text(36,592,'Historical data. Not a trading signal.',18,'#f8fafc',True)
+    text(950,592,'chats.polyease.app',18,'#93c5fd',True)
+    out.mkdir(parents=True,exist_ok=True)
+    dest=out/(address+'.png');tmp=dest.with_suffix('.tmp');im.save(tmp,format='PNG');tmp.replace(dest)
+    return f'{ORIGIN}/wallet-research/previews/{address}.png?v={hashlib.sha256(dest.read_bytes()).hexdigest()[:12]}'
+
+def page(lang,suffix,title,body,desc,action,stamp,indexable=True,preview=None,preview_desc=None):
     u=uri(lang,suffix);direction='rtl' if lang=='ar' else 'ltr'
     # data-quality marks a deliberate noindex that the locale index policy must keep.
     robots='<meta name="robots" content="index,follow,max-image-preview:large">' if lang in INDEXED and indexable else '<meta name="robots" content="noindex,follow" data-quality="thin">' if not indexable else '<meta name="robots" content="noindex,follow">'
     links=alternates(suffix) if indexable else ''
     interactive='/wallet-research/'+suffix+'?app-lang='+lang
-    return f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(desc)}">{robots}<link rel="canonical" href="{u}">{links}<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="{ORIGIN}/seo/social.png"><meta property="og:title" content="{esc(title)}"><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wallet-research/style.css?v=retention-final-1"></head><body class="wallet-research"><header><a class="brand" href="/"><img src="/icon.svg" alt="">PolyEase Charts</a><a href="/{lang}/wallet-research/">{esc(COPY[lang][0])}</a></header><main><h1>{esc(title)}</h1><p>{esc(desc)}</p><p><a href="{interactive}" class="wr-action primary">{esc(action)}</a></p><p class="muted">{esc(stamp)} · <a href="https://stats-data.hyperliquid.xyz/Mainnet/leaderboard">Hyperliquid</a></p>{body}{nav(suffix)}</main><script type="module" src="/seo/acquisition.mjs"></script></body></html>'
+    social=''
+    scripts='<script type="module" src="/seo/acquisition.mjs"></script>'
+    if suffix:
+        image=esc(preview or f'{ORIGIN}/seo/social.png')
+        description=esc(preview_desc or desc)
+        social=f'<meta property="og:locale" content="{OG_LOCALES[lang]}"><meta property="og:description" content="{description}"><meta property="og:url" content="{u}"><meta property="og:image:alt" content="{esc(title)}"><meta name="twitter:image" content="{image}">'
+        scripts='<script type="module" src="/wallet-research/share-entry.mjs"></script>'
+    return f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | PolyEase Charts</title><meta name="description" content="{esc(desc)}">{robots}<link rel="canonical" href="{u}">{links}<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="{esc(preview or ORIGIN+"/seo/social.png")}">{social}<meta property="og:title" content="{esc(title)}"><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wallet-research/style.css?v=retention-final-1"></head><body class="wallet-research"><header><a class="brand" href="/"><img src="/icon.svg" alt="">PolyEase Charts</a><a href="/{lang}/wallet-research/">{esc(COPY[lang][0])}</a></header><main><h1>{esc(title)}</h1><p>{esc(desc)}</p><p><a href="{interactive}" class="wr-action primary">{esc(action)}</a></p><p class="muted">{esc(stamp)} · <a href="https://stats-data.hyperliquid.xyz/Mainnet/leaderboard">Hyperliquid</a></p>{body}{nav(suffix)}</main>{scripts}</body></html>'
 
 # Server-rendered research facts for indexable detail pages; same public data the interactive page reads.
 L={
@@ -97,6 +156,7 @@ def main():
     study=json.loads((W/'study.json').read_text()) if (W/'study.json').exists() else {};windows=json.loads((W/'delay-windows.json').read_text()) if (W/'delay-windows.json').exists() else {}
     board=json.loads((W/'snapshot.json').read_text());profiles=json.loads((W/'profiles.json').read_text())['wallets'];wallets=board['wallets'];stamp=board['captured_at']
     suffixes=['']+[w['address']+'/' for w in wallets if eligible_detail(w,study)]
+    previews={w['address']:wallet_preview(w['address'],w,profiles.get(w['address'],{}),stamp,W/'previews') for w in wallets}
     for l,(title,desc,action,detail,source) in COPY.items():
         dest=P/l/'wallet-research';dest.mkdir(parents=True,exist_ok=True)
         hub=P/l/'index.html'
@@ -110,7 +170,7 @@ def main():
             rows.append(f'<tr><td>{i}</td><td><a href="/{l}/wallet-research/{a}/">{a[:10]}…{a[-6:]}</a></td><td>{money(m.get("pnl"))}</td><td>{percent(m.get("roi"))}</td><td>{spark(series,112,32)}</td><td>{money(w.get("equity"))}</td></tr>')
             body=f'<section class="wr-panel wr-study"><p class="address">{a}</p><div class="wr-metrics"><div class="wr-metric"><small>30d PnL</small><strong>{money(m.get("pnl"))}</strong></div><div class="wr-metric"><small>30d ROI</small><strong>{percent(m.get("roi"))}</strong></div><div class="wr-metric"><small>Equity</small><strong>{money(w.get("equity"))}</strong></div></div>{spark(series,760,270)}</section>'+research_html(l,a,w,study,windows)+dataset_ld(l,a,w,stamp)+f'<p><a href="/{l}/wallet-research/">{esc(title)}</a></p>'
             sub=dest/a;sub.mkdir(exist_ok=True);wdesc=narrative(l,a,w,(study.get('wallets') or {}).get(a),L.get(l,L['en'])) if l in L else desc
-            (sub/'index.html').write_text(page(l,a+'/',detail+' · '+a[:10]+'…'+a[-4:],body,wdesc,action,source+' '+stamp,indexable=a+'/' in suffixes))
+            (sub/'index.html').write_text(page(l,a+'/',detail+' · '+a[:10]+'…'+a[-4:],body,wdesc,action,source+' '+stamp,indexable=a+'/' in suffixes,preview=previews[a],preview_desc=(lambda x:f'{source} {x["captured"]} · 30d PnL {x["pnl"]} · 30d ROI {x["roi"]}. {desc}' if x else None)(preview_summary(w,stamp))))
         body='<section class="wr-panel"><div class="scroll"><table><thead><tr><th>#</th><th>Wallet</th><th>30d PnL</th><th>30d ROI</th><th>PnL</th><th>Equity</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div></section>'
         (dest/'index.html').write_text(page(l,'',title,body,desc,action,source+' '+stamp))
     ns='http://www.sitemaps.org/schemas/sitemap/0.9';x='http://www.w3.org/1999/xhtml';ET.register_namespace('',ns);ET.register_namespace('xhtml',x)

@@ -16,7 +16,7 @@ try{if(typeof window!=='undefined')stored=window.localStorage.getItem(localeKey)
 if(typeof window!=='undefined'){
  const params=new URLSearchParams(window.location.search),launch=params.get('app-lang'),pathLocale=window.location.pathname.split('/')[1]
  if(isLocale(pathLocale)){stored=pathLocale;try{window.localStorage.setItem(localeKey,pathLocale)}catch{}}
- if(isLocale(launch)){stored=launch;try{window.localStorage.setItem(localeKey,launch);if(!/^\/en\/assets\//.test(window.location.pathname)){params.delete('app-lang');window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params:'')+window.location.hash)}}catch{}}
+ if(params.getAll('app-lang').length===1&&isLocale(launch)){stored=launch;try{window.localStorage.setItem(localeKey,launch);if(!/^\/en\/assets\//.test(window.location.pathname)){params.delete('app-lang');window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params:'')+window.location.hash)}}catch{}}
  // First visit: follow the browser/system language; an unsupported language falls back to English.
  if(!isLocale(stored)){const langs=navigator.languages?.length?navigator.languages:[navigator.language].filter(Boolean);stored=langs.map(matchBrowserLocale).find(Boolean)??(langs.length?'en':undefined)}
 }

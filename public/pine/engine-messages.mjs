@@ -575,6 +575,7 @@ export const engineMessages=Object.freeze({"e_506ef31b":"12-hour context require
 "e_8c531489":"library '…",
 "e_f430187f":"lookahead_on requires a strictly higher timeframe",
 "e_ef71d14d":"lookahead_on requires an explicit prior HTF OHLCV field, e.g. close[1]",
+"e_cf49f56b":"missing_historical_marker",
 "e_7ae45666":"partial history",
 "e_f542f7dc":"session_changed",
 "e_f5826b02":"sign_in_required",

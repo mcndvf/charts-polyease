@@ -27,3 +27,13 @@ test('fixed public destination, confirmed receipts, duplicate prevention and fai
   assert.equal(JSON.parse(readFileSync(join(dir,extra.id+'.json'),'utf8')).status,'DELIVERY_UNCONFIRMED');
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+test('official activity may link one exact historical fill only with verified evidence',()=>{
+ const fill={coin:'BTC',time:now-60000,price:50000,size:2,tid:'123456789',direction:'Open Long'};
+ const chart={kind:'candles',coin:'BTC',interval:'5m',marker:{time:fill.time,price:fill.price}};
+ const exact='https://chats.polyease.app/?research_wallet='+address+'&coin=BTC&period=5m&fill_time='+fill.time+'&fill_tid=123456789&utm_source=telegram&utm_medium=social&utm_campaign=wallet_activity&utm_content='+content;
+ const rows=buildMessages({...batch,items:[{...item,telegram_url:exact,evidence:{fill,chart}}]},now);
+ assert.equal(rows[0].url,exact);assert.ok(!rows[0].url.includes('share='));
+ for(const evidence of [{fill},{fill:{...fill,tid:undefined},chart},{fill,chart:{...chart,marker:{time:fill.time,price:1}}},{fill,chart:{...chart,kind:'pnl'}}])
+  assert.throws(()=>buildMessages({...batch,items:[{...item,telegram_url:exact,evidence}]},now),/INVALID_PUBLIC_ITEM/);
+ assert.throws(()=>buildMessages({...batch,items:[{...item,campaign:'wallet_study',telegram_url:exact.replace('wallet_activity','wallet_study'),evidence:{fill,chart}}]},now),/INVALID_PUBLIC_ITEM/);
+});

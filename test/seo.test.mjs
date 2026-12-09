@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {LOCALES} from '../public/i18n/locales.mjs'
@@ -21,7 +22,22 @@ test('SEO sitemap is unique and every URL has canonical metadata and social card
   assert.match(html,/<meta name="description" content="[^"]+"/)
   assert.match(html,/<meta name="robots" content="index,follow/)
   assert.match(html,/<meta name="twitter:card" content="summary_large_image"/)
-  assert.match(html,/<meta property="og:image" content="https:\/\/chats.polyease.app\/seo\/social.png(?:\?v=multi-market-20261202)?"/)
+  const preview=/^https:\/\/chats\.polyease\.app\/[^/]+\/wallet-research\/(0x[0-9a-f]{40})\/$/.exec(u)?.[1]
+  if(preview&&html.includes('/wallet-research/previews/')){
+   // Wallet detail cards: a first-party 1200×630 PNG whose version is its content hash, identical for X and OG.
+   const image=new RegExp('<meta property="og:image" content="(https://chats\\.polyease\\.app/wallet-research/previews/'+preview+'\\.png\\?v=([a-f0-9]{12}))"').exec(html)
+   assert.ok(image,u)
+   assert.ok(html.includes('<meta name="twitter:image" content="'+image[1]+'">'),u)
+   assert.ok(html.includes('<meta property="og:url" content="'+u+'">'),u)
+   const file=readFileSync(new URL('../public/wallet-research/previews/'+preview+'.png',import.meta.url))
+   assert.equal(file.readUInt32BE(16),1200);assert.equal(file.readUInt32BE(20),630)
+   assert.equal(createHash('sha256').update(file).digest('hex').slice(0,12),image[2],u)
+   // The unfurl text repeats the same leaderboard 30d figures and snapshot time drawn on the card.
+   const board=JSON.parse(read('wallet-research/snapshot.json')),month=board.wallets.find(w=>w.address===preview).periods.month
+   const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+   const description=/<meta property="og:description" content="([^"]+)"/.exec(html)[1]
+   assert.ok(description.includes(new Date(board.captured_at).toISOString().slice(0,16).replace('T',' ')+' UTC · 30d PnL '+money(month.pnl)+' · 30d ROI '+(month.roi>=0?'+':'')+(month.roi*100).toFixed(2)+'%'),u)
+  }else assert.match(html,/<meta property="og:image" content="https:\/\/chats.polyease.app\/seo\/social.png(?:\?v=multi-market-20261202)?"/)
   for(const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs))JSON.parse(m[1])
  }
  const png=readFileSync(new URL('../public/seo/social.png',import.meta.url));assert.equal(png.readUInt32BE(16),1200);assert.equal(png.readUInt32BE(20),630)

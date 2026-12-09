@@ -1,5 +1,13 @@
 // Authored language catalog; Traditional Chinese uses offline ICU conversion with terminology overrides.
 export default {
+ "分享":["Share","分享"],
+ "复制链接":["Copy link","複製連結"],
+ "请手动复制选中的链接。":["Copy the selected link manually.","請手動複製選取的連結。"],
+ "分享文字和链接":["Share text and link","分享文字和連結"],
+ "复制图片后，长按发帖框粘贴，或添加已保存的图片。":["After copying the image, long-press the post box to paste it, or attach the saved image.","複製圖片後，長按發文框貼上，或加入已儲存的圖片。"],
+ "复制图片后，在发帖框按 ⌘V（Mac）或 Ctrl+V 粘贴，或添加已保存的图片。":["After copying the image, press ⌘V (Mac) or Ctrl+V in the post box to paste it, or attach the saved image.","複製圖片後，在發文框按 ⌘V（Mac）或 Ctrl+V 貼上，或加入已儲存的圖片。"],
+ "历史数据，不构成交易信号。":["Historical data. Not a trading signal.","歷史資料，不構成交易訊號。"],
+ "当前图表数据中无法核实此笔历史成交。":["This historical fill cannot be verified in the current chart data.","目前圖表資料中無法核實此筆歷史成交。"],
  "跟踪布局":["Tracking layouts","跟蹤佈局"],
  "跟踪设置":["Tracking settings","跟蹤設定"],
  "核对全部仓位":["Review all positions","核對全部倉位"],

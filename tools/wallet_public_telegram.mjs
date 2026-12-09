@@ -14,6 +14,17 @@ function publicUrl(address,campaign,content){
  for(const [k,v] of Object.entries({utm_source:'telegram',utm_medium:'social',utm_campaign:campaign,utm_content:content}))u.searchParams.set(k,v);
  return u.href;
 }
+// Same rule as wallet_daily_content.exact_fill_url: one exact historical fill, only
+// with an exchange trade ID and a fill price verified against cached OHLC.
+function exactFillUrl(r){
+ const chart=r.evidence?.chart,fill=r.evidence?.fill;
+ if(r.campaign!=='wallet_activity'||!addr.test(r.address??'')||chart?.kind!=='candles'||!fill)return null;
+ if(!['1m','5m','15m','1h'].includes(chart.interval)||chart.coin!==fill.coin||chart.marker?.time!==fill.time||chart.marker?.price!==fill.price)return null;
+ if(typeof fill.tid!=='string'||!/^\d{1,24}$/.test(fill.tid)||typeof fill.coin!=='string'||!/^[A-Za-z0-9_:.\-]{1,40}$/.test(fill.coin)||!Number.isSafeInteger(fill.time)||fill.time<1e11||fill.time>4e12)return null;
+ const u=new URL('https://chats.polyease.app/');
+ for(const [k,v] of Object.entries({research_wallet:r.address,coin:fill.coin,period:chart.interval,fill_time:String(fill.time),fill_tid:fill.tid,utm_source:'telegram',utm_medium:'social',utm_campaign:'wallet_activity',utm_content:r.content}))u.searchParams.set(k,v);
+ return u.href;
+}
 export function buildMessages(batch,now=Date.now()){
  if(batch?.schema!=='charts.wallet-daily-content.v1'||!Number.isSafeInteger(batch.generated_ms)||batch.generated_ms>now||day(batch.generated_ms)!==day(now)||now-batch.generated_ms>86400000)throw Error('STALE_OR_INVALID_BATCH');
  if(!Number.isSafeInteger(batch.universe)||batch.universe<0||!Number.isSafeInteger(batch.available_weekly_samples)||batch.available_weekly_samples<0||batch.available_weekly_samples>batch.universe||!Array.isArray(batch.items)||batch.items.length>4)throw Error('INVALID_BATCH');
@@ -21,7 +32,7 @@ export function buildMessages(batch,now=Date.now()){
  if(batch.status!=='DRAFT_ONLY'||!batch.items.length)throw Error('INVALID_BATCH_STATUS');
  const seen=new Set(),rows=[];
  for(const r of batch.items){
-  if(!campaigns.has(r.campaign)||!id.test(r.content)||!r.content.startsWith(day(now).replaceAll('-','')+'_')||seen.has(r.content)||!(r.address===null||addr.test(r.address))||typeof r.text!=='string'||!r.text.length||r.text.length>1000||/https?:\/\//i.test(r.text)||r.telegram_url!==publicUrl(r.address,r.campaign,r.content))throw Error('INVALID_PUBLIC_ITEM');
+  if(!campaigns.has(r.campaign)||!id.test(r.content)||!r.content.startsWith(day(now).replaceAll('-','')+'_')||seen.has(r.content)||!(r.address===null||addr.test(r.address))||typeof r.text!=='string'||!r.text.length||r.text.length>1000||/https?:\/\//i.test(r.text)||![publicUrl(r.address,r.campaign,r.content),exactFillUrl(r)].includes(r.telegram_url))throw Error('INVALID_PUBLIC_ITEM');
   seen.add(r.content);
   rows.push({id:r.content,title:'CHATS · Wallet research',body:r.text+'\n'+r.telegram_url,url:r.telegram_url});
  }

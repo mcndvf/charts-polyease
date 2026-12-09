@@ -1,4 +1,6 @@
 // Deep links from alerts / trades into the chart workspace. Pure; shared by browser and node.
+import {isLocale} from './i18n/locales.mjs'
+import {readShareType,userShareUrl} from './share-link.mjs'
 export const DEEPLINK_PERIODS=['1m','3m','5m','15m','30m','1h','2h','4h','8h','12h','1d','3d','1w','1M']
 export const DEEPLINK_REFS=['alert','trade']
 export const DEEPLINK_VIEWS=['trigger','live']
@@ -112,7 +114,57 @@ export function buildLeaderFollowLink({wallet,coins,coin,kind,source,oid,time,ti
 export function parseLeaderFollowLink(search){
  const q=new URLSearchParams(search),wallet=q.get('research_wallet'),coins=(q.get('research_positions')??'').split(','),kind=q.get('follow_kind'),coin=q.get('follow_coin')
  const expected=['research_wallet','research_positions','follow_kind','follow_coin',...(kind==='position'?[]:kind==='fill'?['follow_source','follow_time','follow_tid']:['follow_source','follow_oid'])]
+ if(kind==='fill'){
+  if(q.has('share')&&!readShareType(q)||q.has('app-lang')&&(q.getAll('app-lang').length!==1||!isLocale(q.get('app-lang'))))return null
+  q.delete('share');q.delete('app-lang')
+  if(!/^\d{12,13}$/.test(q.get('follow_time')??''))return null
+ }
  if([...q.keys()].length!==expected.length||expected.some(k=>q.getAll(k).length!==1)||coins.length>16||new Set(coins).size!==coins.length||!coins.includes(coin))return null
  const result={wallet,coins,coin,kind,...(kind==='position'?{}:{source:q.get('follow_source')}),...(kind==='fill'?{time:Number(q.get('follow_time')),tid:q.get('follow_tid')}:['order','protection'].includes(kind)?{oid:Number(q.get('follow_oid'))}:{})}
  return buildLeaderFollowLink(result)?result:null
+}
+
+export function buildHistoricalFillLink({wallet,coin,time,tid,period='1h',locale,compose=false}={}){
+ if(!TRACKING_ADDRESS.test(wallet??'')||!coinFromIdentity(coin)||coinFromIdentity(coin)!==coin||!Number.isSafeInteger(time)||time<1e11||time>4e12||!DEEPLINK_PERIODS.includes(period))return null
+ if(tid!=null&&!(typeof tid==='string'&&/^\d{1,24}$/.test(tid)||Number.isSafeInteger(tid)&&tid>=0))return null
+ const q=new URLSearchParams({research_wallet:wallet,coin,period,fill_time:String(time)})
+ if(tid!=null)q.set('fill_tid',String(tid))
+ if(isLocale(locale))q.set('app-lang',locale)
+ return '/?'+q+(compose?'#share-fill':'')
+}
+
+// Historical links have no order/follow parameters. Official editorial links can
+// carry the same bounded Telegram campaign metadata as the original post.
+export function parseHistoricalFillLink(search){
+ const q=new URLSearchParams(search)
+ const fields=['research_wallet','coin','period','fill_time','fill_tid','app-lang','share']
+ if(q.has('utm_source')){
+  if(q.get('utm_source')!=='telegram'||q.get('utm_medium')!=='social'||q.get('utm_campaign')!=='wallet_activity'||!/^\d{8}_[a-f0-9]{12}$/.test(q.get('utm_content')??'')||q.has('share'))return null
+  fields.push('utm_source','utm_medium','utm_campaign','utm_content')
+ }
+ if([...q.keys()].some(k=>!fields.includes(k)||q.getAll(k).length!==1)||!/^\d{12,13}$/.test(q.get('fill_time')??'')||q.has('share')&&readShareType(q)!=='fill'||q.has('app-lang')&&!isLocale(q.get('app-lang')))return null
+ const ref={wallet:q.get('research_wallet'),coin:q.get('coin'),period:q.get('period'),time:Number(q.get('fill_time')),tid:q.get('fill_tid')}
+ return buildHistoricalFillLink(ref)?ref:null
+}
+
+export function chartShareLink({coin,period,customMinutes,wallet,locale,fill}){
+ if(fill&&fill.wallet===wallet&&fill.coin===coin){
+  const path=buildHistoricalFillLink({...fill,period})
+  if(path&&!customMinutes)return userShareUrl(path,'fill',locale)
+ }
+ const q=new URLSearchParams(buildDeepLink({coin,period}).split('?')[1])
+ if(period==='1m'&&Number.isInteger(customMinutes)&&customMinutes>=2&&customMinutes<=1440)q.set('minutes',String(customMinutes))
+ if(TRACKING_ADDRESS.test(wallet??'')){
+  q.set('research_wallet',wallet)
+  if(TRACKING_COIN.test(coin))q.set('research_positions',coin)
+  return userShareUrl('/?'+q,'leader',locale)
+ }
+ return userShareUrl('/?'+q,'chart',locale)
+}
+
+export function sharedChartPeriod(search){
+ const q=new URLSearchParams(search)
+ if(!['chart','leader'].includes(readShareType(q))||!DEEPLINK_PERIODS.includes(q.get('period')))return null
+ const minutes=q.get('minutes')
+ return {period:q.get('period'),...(q.get('period')==='1m'&&/^\d{1,4}$/.test(minutes??'')&&Number(minutes)>=2&&Number(minutes)<=1440?{customMinutes:Number(minutes)}:{})}
 }

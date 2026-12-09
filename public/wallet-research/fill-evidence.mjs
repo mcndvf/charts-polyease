@@ -6,7 +6,7 @@ export function profileFillEvidence(profile,address,coin,time){
  const section=profile.wallets?.[address]?.fills,rows=section?.data?.recent
  if(!Array.isArray(rows)||!Number.isFinite(Date.parse(section.captured_at)))return []
  return rows.filter(r=>r.coin===coin&&r.time===time&&['B','A'].includes(r.side)&&Number.isFinite(r.price)&&r.price>0&&Number.isFinite(r.size)&&r.size>0).map((r,i)=>({
-  key:address+':research:'+coin+':'+time+':'+i,account:address,name:null,coin,time,price:r.price,size:r.size,side:r.side,dir:r.direction??'',pnl:Number.isFinite(r.pnl)?r.pnl:null,fee:Number.isFinite(r.fee)?r.fee:null,feeToken:r.fee_token??''
+  key:(typeof r.tid==='string'&&/^\d{1,24}$/.test(r.tid)||Number.isSafeInteger(r.tid)&&r.tid>=0)?address+':'+r.tid:address+':research:'+coin+':'+time+':'+i,account:address,name:null,coin,time,price:r.price,size:r.size,side:r.side,dir:r.direction??'',pnl:Number.isFinite(r.pnl)?r.pnl:null,fee:Number.isFinite(r.fee)?r.fee:null,feeToken:r.fee_token??''
  }))
 }
 const identity=f=>JSON.stringify([f.account,f.coin,f.time,f.side,f.price,f.size,f.fee])
@@ -39,4 +39,11 @@ export async function loadPositionFillEvidence(address,coins,fetcher=fetch){
   }catch{}
  }
  return []
+}
+
+export function selectedHistoricalFill(fills,reference){
+ if(!reference)return null
+ const {wallet,coin,time,tid}=reference
+ const matches=fills.filter(f=>f.account===wallet&&f.coin===coin&&f.time===time&&(tid==null||f.key===wallet+':'+tid))
+ return matches.length===1?matches[0]:null
 }

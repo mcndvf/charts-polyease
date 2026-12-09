@@ -1,4 +1,5 @@
 // First-party, coarse acquisition attribution. Never transmit URLs, query text, or referrer paths.
+import {SHARE_TYPES,readShareType} from '../share-link.mjs'
 export function classifySource(referrer,locationHref){
  const u=new URL(locationHref),utm=(u.searchParams.get('utm_source')??'').toLowerCase().trim()
  let host='';try{host=new URL(referrer).hostname.toLowerCase()}catch{}
@@ -45,6 +46,11 @@ export function classifyContent(href,source){
  const u=new URL(href),c=u.searchParams.getAll('utm_campaign'),v=u.searchParams.getAll('utm_content')
  return c.length===1&&v.length===1&&campaigns.has(c[0])&&/^\d{8}_[a-f0-9]{12}$/.test(v[0])?{campaign:c[0],content:v[0]}:{}
 }
+export function firstTouch(href,referrer){
+ const url=new URL(href),source=classifySource(referrer,href)??'unknown'
+ const shareType=readShareType(url.searchParams)
+ return {source,landing:publicLanding(url.pathname),entry:classifyEntry(href),...(shareType?{shareType}:classifyContent(href,source))}
+}
 const key='charts.acquisition.first.v1',visitorKey='charts.growth.visitor',maxAge=90*86400000
 function context(){
  try{
@@ -53,10 +59,12 @@ function context(){
   let first=null;try{first=JSON.parse(localStorage.getItem(key))}catch{}
   if(!first||first.visitor!==visitor||!Number.isFinite(first.at)||Date.now()-first.at>maxAge){
    if(location.pathname.startsWith('/account/'))return null
-   first={visitor,at:Date.now(),source:classifySource(document.referrer,location.href)??'unknown',landing:publicLanding(location.pathname),entry:classifyEntry(location.href),...classifyContent(location.href,classifySource(document.referrer,location.href))}
+   first={visitor,at:Date.now(),...firstTouch(location.href,document.referrer)}
    localStorage.setItem(key,JSON.stringify(first))
   }
-  return {visitor,source:first.source,landing:first.landing,...(/^Q(?:0[1-9]|1[0-6])$/.test(first.entry??'')?{entry:first.entry}:{}),...(campaigns.has(first.campaign)&&/^\d{8}_[a-f0-9]{12}$/.test(first.content??'')&&['x','telegram'].includes(first.source)?{campaign:first.campaign,content:first.content}:{})}
+  const tags=SHARE_TYPES.includes(first.shareType)?{shareType:first.shareType}
+   :campaigns.has(first.campaign)&&/^\d{8}_[a-f0-9]{12}$/.test(first.content??'')&&['x','telegram'].includes(first.source)?{campaign:first.campaign,content:first.content}:{}
+  return {visitor,source:first.source,landing:first.landing,...(/^Q(?:0[1-9]|1[0-6])$/.test(first.entry??'')?{entry:first.entry}:{}),...tags}
  }catch{return null}
 }
 // A daily visit is already unique in the database. Keep only acknowledged

@@ -1,10 +1,31 @@
 import {readFileSync,readdirSync} from 'node:fs';
 // Private aggregate only; returns no identifiers. Browser-day outcomes are observations, not order totals.
 const pct=(n,d)=>d?Math.round(n/d*10000)/100:null;
+// Ops runs separately from the public site. Only these coarse types may appear in reports.
+const shareTypes=['chart','leader','wallet','portfolio','fill'];
+export function userShareAttribution({cohort,first,eligible,attrs,inWindow}){
+ const rows=new Map(shareTypes.map(type=>[type,{type,firstVisitors:0,registrations:0,converted:new Set()}]));
+ for(const visitor of cohort){
+  const row=rows.get(first.get(visitor)?.share_type);
+  if(row)row.firstVisitors++;
+ }
+ for(const account of eligible.values()){
+  if(!inWindow(account.created_at))continue;
+  const touch=attrs.get(account.id),row=rows.get(touch?.share_type);
+  if(!row)continue;
+  row.registrations++;
+  const observed=first.get(touch.visitor);
+  if(cohort.has(touch.visitor)&&observed?.first_at===touch.first_at&&observed.share_type===row.type)row.converted.add(touch.visitor);
+ }
+ const byType=[...rows.values()].map(({converted,...row})=>({...row,registrationVisitors:converted.size,registrationPct:pct(converted.size,row.firstVisitors)}));
+ const total={firstVisitors:0,registrations:0,registrationVisitors:0};
+ for(const row of byType)for(const key of Object.keys(total))total[key]+=row[key];
+ return {total:{...total,registrationPct:pct(total.registrationVisitors,total.firstVisitors)},byType};
+}
 export function contentAttribution({cohort,first,eligible,attrs,inWindow}){
  const contentRows=new Map();
  const contentRow=r=>{
-  if(!r?.campaign||!r?.content||!['x','telegram'].includes(r.source))return null;
+  if(r?.share_type||!r?.campaign||!r?.content||!['x','telegram'].includes(r.source))return null;
   const key=JSON.stringify([r.source,r.campaign,r.content]);
   if(!contentRows.has(key))contentRows.set(key,{source:r.source,campaign:r.campaign,content:r.content,firstVisitors:0,registrations:0,registrationVisitors:new Set()});
   return contentRows.get(key);

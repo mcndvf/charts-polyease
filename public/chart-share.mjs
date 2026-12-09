@@ -3,7 +3,15 @@
 import {buildDeepLink} from './deeplink.mjs'
 export const SHARE_URL='https://chats.polyease.app'
 export function shareMarketUrl(coin,period){return SHARE_URL+buildDeepLink({coin,period})}
-export function captureChart(m,{title,palette,brand,comparisons=[],documentRef=document}){
+// Direction, exact UTC time and execution price of one selected public fill.
+const FILL_DIRECTIONS={'Open Long':'开多','Close Long':'平多','Open Short':'开空','Close Short':'平空','Long > Short':'多转空','Short > Long':'空转多'}
+export function fillShareDetail(fill,{t=s=>s,quote='USD'}={}){
+ if(!Number.isFinite(fill?.time)||!Number.isFinite(fill.price)||fill.price<=0||!['A','B'].includes(fill.side))throw Error('invalid_fill')
+ const direction=FILL_DIRECTIONS[fill.dir]??(fill.side==='B'?'买入':'卖出')
+ const time=new Date(fill.time).toISOString().replace('T',' ').slice(0,19)+' UTC'
+ return t(direction)+' · '+time+' · '+t('成交价')+' '+fill.price.toLocaleString('en-US',{maximumFractionDigits:8})+' '+quote
+}
+export function captureChart(m,{title,palette,brand,disclaimer='Historical data. Not a trading signal.',detail=null,comparisons=[],documentRef=document}){
  const body=m.canvas.parentElement,rect=body.getBoundingClientRect()
  const w=Math.round(rect.width),h=Math.round(rect.height)
  if(!w||!h||!m.chart.getDataList().length)throw Error('NO_CHART')
@@ -14,7 +22,7 @@ export function captureChart(m,{title,palette,brand,comparisons=[],documentRef=d
  measure.font='600 11px system-ui,sans-serif'
  const items=[];let x0=10,y0=0
  for(const item of comparisons){const text=String(item.label),width=Math.min(w-20,measure.measureText(text).width+25);if(x0+width>w-8&&x0>10){x0=10;y0+=18}items.push({...item,x:x0,y:y0,width});x0+=width}
- const head=35+(items.length?y0+22:0),foot=38
+ const head=35+(items.length?y0+22:0),foot=detail?78:56
  out.width=Math.round(w*scale);out.height=Math.round((h+head+foot)*scale)
  const c=out.getContext('2d');if(!c)throw Error('NO_CANVAS')
  c.scale(scale,scale);c.fillStyle=palette.bg;c.fillRect(0,0,w,h+head+foot)
@@ -47,10 +55,13 @@ export function captureChart(m,{title,palette,brand,comparisons=[],documentRef=d
  c.fillText(label===title?label:label.slice(0,-1)+'…',10,17.5,w-20)
  for(const item of items){c.fillStyle=item.color;c.fillRect(item.x,35+item.y+5,12,3);c.fillStyle=palette.text;c.font='600 11px system-ui,sans-serif';c.fillText(item.label,item.x+17,35+item.y+7,Math.max(1,item.width-22))}
  const domain='chats.polyease.app',size=14
- c.font='600 '+size+'px system-ui,sans-serif';const tw=c.measureText(domain).width,mark=20,gap=7,x=Math.max(8,w-12-tw-mark-gap),y=head+h+foot/2
+ c.font='600 '+size+'px system-ui,sans-serif';const tw=c.measureText(domain).width,mark=20,gap=7,x=Math.max(8,w-12-tw-mark-gap),y=head+h+17
  if(brand?.complete&&brand.naturalWidth)c.drawImage(brand,x,y-mark/2,mark,mark)
  else {c.fillStyle='#1652f0';c.fillRect(x,y-mark/2,mark,mark);c.strokeStyle='#fff';c.lineWidth=1.7;c.beginPath();c.moveTo(x+4,y+5);c.lineTo(x+8,y);c.lineTo(x+11,y+2);c.lineTo(x+16,y-5);c.stroke()}
  c.fillStyle=palette.text;c.fillText(domain,x+mark+gap,y)
+ // A selected public fill keeps its exact direction, UTC time and price on the image itself.
+ if(detail){c.font='600 12px system-ui,sans-serif';c.fillText(detail,10,head+h+42,w-20)}
+ c.font='500 12px system-ui,sans-serif';c.fillText(disclaimer,10,head+h+(detail?64:42),w-20)
  return {canvas:out,plot:{x:0,y:head,width:w,height:h},scale}
 }
 export function chartShareFile(canvas,filename){
@@ -80,7 +91,7 @@ export function snapshotShareOverlays(m,{coin,quote='USD',includeMarkers=true,in
    const x=r.left+r.width/2-rect.left,y=r.top+r.height/2-rect.top
    if(x<bounds.left-rect.left||x>bounds.right-rect.left||y<bounds.top-rect.top||y>bounds.bottom-rect.top)continue
    const value=Number(el.dataset.shareValue)
-   markers.push({x,y,width:r.width,height:r.height,text:el.textContent,side:el.dataset.side,color:style.backgroundColor,ink:style.color,amount:Number.isFinite(value)&&value>=0?value:null})
+   markers.push({selected:el.hasAttribute?.('data-selected-fill')===true,x,y,width:r.width,height:r.height,text:el.textContent,side:el.dataset.side,color:style.backgroundColor,ink:style.color,amount:Number.isFinite(value)&&value>=0?value:null})
   }
  }
  const badge=m.positionBadge

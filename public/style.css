@@ -431,7 +431,8 @@ body.mobile-workspace .paneHeader .pane-share-x{width:32px;min-height:32px}
 #chart-share-status{font-size:12px;color:var(--muted);line-height:1.5}
 .share-actions{display:flex;gap:7px;flex-wrap:wrap}
 .share-actions a,.share-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;color:var(--text);text-decoration:none}
-.share-actions .share-x-open{background:var(--text);color:var(--bg);font-weight:600}
+#chart-share-link-value{width:100%}
+#chart-share-link-value[hidden],#chart-share-dialog .chart-share-options[hidden]{display:none}
 body.mobile-workspace .share-actions a,body.mobile-workspace .share-actions button{min-height:44px}
 
 #draw .draw-text-shortcut{font:600 19px system-ui,sans-serif}
@@ -715,9 +716,6 @@ body.light .paneHeader .pane-group[data-sync-group="C"]{--group-color:#875a0e}
 body.light .paneHeader .pane-group[data-sync-group="D"]{--group-color:#7544a7}
 
 #chart-share-instructions{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:13px;line-height:1.6}
-#chart-share-instructions p{margin:0 0 6px}
-#chart-share-instructions p:last-child{margin-bottom:0}
-#chart-share-instructions strong{color:var(--text)}
 .share-actions [hidden],#chart-share-instructions[hidden]{display:none!important}
 
 /* Workspace icon feedback: use existing theme tokens; no layout shifts. */
