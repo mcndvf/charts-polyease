@@ -10,7 +10,7 @@ import {selectCurrentOpportunity,positionSnapshotEmpty} from './current-opportun
 import {studyWords,researchEvidence,loadResearchEvidence} from './study.mjs?v=pull-refresh-1'
 import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './position-layout.mjs'
 import {buildDeepLink} from '../deeplink.mjs'
-import {showWalletShare} from './share.mjs?v=share-view-1'
+import {showWalletShare} from './share.mjs?v=share-view-2'
 import {walletShareView} from './share-view.mjs'
 import {fillShareAction} from './fill-share.mjs'
 import {experienceWords} from './experience-labels.mjs'

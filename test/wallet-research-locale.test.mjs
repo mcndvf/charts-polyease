@@ -53,8 +53,10 @@ test('wallet shares preserve the source locale for every supported language',()=
  }
  const week=new URL(walletShareURL(address,'de','week','equity'))
  assert.equal(week.searchParams.get('period'),'week');assert.equal(week.searchParams.get('curve'),'equity')
+ const fresh=new URL(walletShareURL(address,'de','week','equity','2026-12-09T19:00:00Z','2026-12-09T18:30:00Z'))
+ assert.match(fresh.searchParams.get('pv'),/^2-\d+-\d+$/);assert.notEqual(fresh.searchParams.get('pv'),week.searchParams.get('pv'))
  const invalid=new URL(walletShareURL(address,'xx','bogus','bogus'))
  assert.equal(invalid.pathname,'/en/wallet-research/'+address+'/');assert.equal(invalid.searchParams.get('period'),'month');assert.equal(invalid.searchParams.get('curve'),'pnl')
  assert.throws(()=>walletShareURL('0xABC','en'))
- assert.match(fs.readFileSync(new URL('../public/wallet-research/share.mjs',import.meta.url),'utf8'),/walletShareURL\(address,locale,periodKey,curveKey\)/)
+ assert.match(fs.readFileSync(new URL('../public/wallet-research/share.mjs',import.meta.url),'utf8'),/walletShareURL\(address,locale,periodKey,curveKey,captured,profileCaptured\)/)
 })

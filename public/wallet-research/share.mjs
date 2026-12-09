@@ -4,11 +4,14 @@ import {t as uiText,locale} from '../i18n/runtime.mjs'
 import {userShareUrl} from '../share-link.mjs'
 import {isLocale} from '../i18n/locales.mjs'
 import {walletShareView} from './share-view.mjs'
-export function walletShareURL(address,language=locale,period='month',curve='pnl'){
+export function walletShareURL(address,language=locale,period='month',curve='pnl',captured,profileCaptured){
  if(!/^0x[a-f0-9]{40}$/.test(address))throw Error('invalid_wallet')
  const lang=isLocale(language)?language:'en'
  const view=walletShareView(new URLSearchParams({period,curve}))
  const params=new URLSearchParams({period:view.period??'month',curve:view.curve??'pnl'})
+ // Version the link with the already loaded public snapshot, not the visitor.
+ const revision=[captured,profileCaptured].map(v=>Number.isFinite(Date.parse(v))?Math.floor(Date.parse(v)/1000):0)
+ params.set('pv','2-'+revision.join('-'))
  return userShareUrl('/'+lang+'/wallet-research/'+address+'/?'+params,'wallet',lang)
 }
 const dialog=typeof document==='undefined'?null:document.getElementById('chart-share-dialog')
@@ -46,7 +49,7 @@ export function showWalletShare({address,periodKey,curveKey,period,curveLabel,se
   c.font='15px system-ui';c.fillText(t('source')+' · '+(captured??'—'),45,583,1110)
   c.fillText(t('profileSource')+' · '+(profileCaptured??'—'),45,606,850);c.textAlign='right';c.fillText('chats.polyease.app',1155,606);c.textAlign='left'
   c.font='bold 16px system-ui';c.fillText(uiText('历史数据，不构成交易信号。'),45,626,1110)
-  const url=walletShareURL(address,locale,periodKey,curveKey)
+  const url=walletShareURL(address,locale,periodKey,curveKey,captured,profileCaptured)
   show({canvas},null,'PolyEase-wallet-'+address.slice(0,10)+'.png','Hyperliquid '+t('wallet')+' '+address.slice(0,10)+'…'+address.slice(-6)+'\n'+period+' PnL '+pnl+' · ROI '+roi+'\n'+url,null,{url})
  }catch{const b=document.getElementById('share-image');if(b)b.title=uiText('生成分享图片失败，请重试。')}
 }
