@@ -611,7 +611,7 @@ test('context requests recompute named immutable source definitions in the reque
 test('standard dataset rejects unsupported timeframes, empty rows and excessive rows separately at data stage',async()=>{
  const d=JSON.parse(await readFile(new URL('../public/pine/fixture.json',import.meta.url),'utf8'))
  for(const [changes,error] of [
-  [{timeframe:'1W'},'Unsupported Pine dataset timeframe'],
+  [{timeframe:'2'},'Unsupported Pine dataset timeframe'],
   [{rows:[]},'Pine dataset has no candle rows'],
   [{rows:Array(2001).fill(d.rows[0])},'Pine dataset row count exceeds limit']
  ]){
@@ -619,5 +619,24 @@ test('standard dataset rejects unsupported timeframes, empty rows and excessive 
   assert.equal(result.execution,'not run')
   assert.equal(result.stage,'data')
   assert.equal(result.error,error)
+ }
+})
+
+
+test('workspace standard indicators calculate Monday-aligned weekly candles without changing execution mode',async()=>{
+ const {executeWorkspacePine}=await import('../public/workspace-pine.mjs')
+ const {pineExamples}=await import('../public/pine/ux.mjs')
+ const week=604800000,start=Date.UTC(2025,0,6),now=start+30*week
+ const bars=Array.from({length:30},(_,i)=>({timestamp:start+i*week,open:100+i,high:102+i,low:99+i,close:101+i,volume:10}))
+ for(const e of pineExamples(true).filter(e=>['sma','rsi'].includes(e.id))){
+  const setting={name:e.name,source:e.source,mode:'indicator',input:'raw',placement:e.placement,auto:true}
+  const out=await executeWorkspacePine(setting,bars,{symbol:'BTC',interval:week,now},runMitIndicator)
+  assert.equal(out.result.execution,'passed',out.result.error)
+  assert.equal(out.result.data.timeframe,'1W')
+  assert.equal(out.result.plots[0].points.at(-1).value,e.id==='sma'?120.5:100)
+  assert.equal(setting.mode,'indicator');assert.equal(setting.auto,true)
+  const bad=JSON.parse(out.dataset);bad.rows[0].timestamp+=60000
+  assert.match((await runMitIndicator({source:e.source,dataset:JSON.stringify(bad),mode:'indicator'})).error,/Weekly candles must open Monday UTC/)
+  assert.equal((await runMitIndicator({source:e.source,dataset:out.dataset,mode:'strategy'})).error,'Unsupported Pine dataset timeframe')
  }
 })
