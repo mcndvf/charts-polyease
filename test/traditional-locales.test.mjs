@@ -16,11 +16,21 @@ test('traditional page covers every homepage locale and every static UI/guide la
   if(locale!=='en')for(const key of ['title','intro','step1','step2','step3','finish','feedHelp','retry','warning','provider_401','provider_403','languageReset'])assert.notEqual(STRINGS[locale][key],STRINGS.en[key],locale+' '+key)
  }
 })
-test('traditional page shares homepage locale preference without allowing additional credential-page network destinations',()=>{
+test('traditional page shares homepage locale preference and restricts connections to broker and wallet-login allowlists',()=>{
  assert.ok(app.includes("localeKey='charts.locale.v1'"))
  assert.ok(app.includes('LOCALES.map'))
  assert.ok(app.includes("document.documentElement.dir=locale==='ar'?'rtl':'ltr'"))
  const csp=html.match(/connect-src ([^;]+);/)[1]
- assert.equal(csp,'https://api-fxpractice.oanda.com https://api-fxtrade.oanda.com https://data.alpaca.markets https://paper-api.alpaca.markets https://api.alpaca.markets')
+ // The unified wallet popup (cdf1162) needs same-origin auth and the
+ // explicitly approved WalletConnect/Reown relay hosts. No other destination
+ // may be introduced; broker credentials remain scoped by traditional/client.
+ const allowed=[
+  "'self'",
+  'https://api-fxpractice.oanda.com','https://api-fxtrade.oanda.com',
+  'https://data.alpaca.markets','https://paper-api.alpaca.markets','https://api.alpaca.markets',
+  'https://*.walletconnect.com','https://*.walletconnect.org','https://*.reown.com','https://*.web3modal.org',
+  'wss://*.walletconnect.com','wss://*.walletconnect.org','wss://*.reown.com'
+ ]
+ assert.deepEqual(csp.trim().split(/\s+/).sort(),allowed.sort())
  for(const url of ['https://hub.oanda.com/join','https://developer.oanda.com/rest-live-v20/authentication/','https://app.alpaca.markets/account/login','https://alpaca.markets/learn/connect-to-alpaca-api'])assert.ok(html.includes(url))
 })

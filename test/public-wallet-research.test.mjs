@@ -48,7 +48,8 @@ test('wallet rankings have first-level desktop and mobile entries and the shared
  const script=readFileSync(new URL('../public/wallet-research/page.mjs',import.meta.url),'utf8')
  assert.match(html,/id="wallet-research-nav" href="\/wallet-research\/"/)
  assert.match(html,/id="mobile-wallet-research"/)
- assert.match(page,/href="\/style.css"/)
+ // The shared stylesheet may carry a release cache-busting version.
+ assert.match(page,/href="\/style\.css(?:\?v=[A-Za-z0-9._-]+)?"/)
  assert.match(page,/class="wr-mobile-nav"/)
  assert.match(script,/chartPalette/)
  assert.match(script,/loadWalletData/)
