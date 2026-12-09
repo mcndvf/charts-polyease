@@ -11,6 +11,7 @@ import datetime as dt
 import fcntl
 import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -25,7 +26,9 @@ ID=re.compile(r'^\d{8}_[a-f0-9]{12}$')
 def run(args,stdin=None):
  return subprocess.run(args,input=stdin,text=True,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60).stdout.strip()
 def remote(*args):return json.loads(run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=8',HOST,'python3',REMOTE,*args]))
-def ax(action,text=''):return run(['swift',str(ROOT/'wallet_x_browser.swift'),action,text])
+def ax(action,text=''):
+ helper=os.environ.get('CHATS_EDITORIAL_AX_HELPER')
+ return run(([helper] if helper else ['swift',str(ROOT/'wallet_x_browser.swift')])+[action,text])
 def apple(script):return run(['osascript','-'],script)
 def open_tab(url):
  apple('tell application "Google Chrome"\n activate\n tell front window to make new tab with properties {URL:'+json.dumps(url)+'}\nend tell')
@@ -62,7 +65,16 @@ def record(cid,send=False):
  print(json.dumps({'content':receipt['content'],'status':receipt['status'],'post_url':receipt['post_url']},ensure_ascii=False))
 def inspect(action,text):
  try:return ax(action,text)
- except (subprocess.CalledProcessError,subprocess.TimeoutExpired):return None
+ except subprocess.CalledProcessError as e:
+  reason=(e.stderr or '').strip().splitlines()[-1:] or ['UNKNOWN_AX_ERROR']
+  reason=reason[0]
+  if reason in ('ACCESSIBILITY_PERMISSION_REQUIRED','CHROME_NOT_RUNNING','NO_CHROME_WINDOW'):
+   raise RuntimeError(reason) from e
+  if reason not in ('X_NOT_ACTIVE','COMPOSER_TEXT_MISMATCH','COMPOSER_ACCOUNT_MISMATCH','EXACTLY_ONE_IMAGE_REQUIRED','UNIQUE_POST_WITH_IMAGE_NOT_VERIFIED'):
+   raise RuntimeError('AX_CHECK_FAILED: '+reason[:120]) from e
+  print('AX_CHECK',action,reason,flush=True)
+  return None
+ except subprocess.TimeoutExpired as e:raise RuntimeError('AX_CHECK_TIMEOUT') from e
 
 def next_action(q):
  # At most two reviewed posts per daily package. Never create a new draft
@@ -109,6 +121,7 @@ def daily(check_only=False):
   now=dt.datetime.now(dt.timezone.utc)
   if now.hour*60+now.minute<15*60+40:
    print('WAITING_FOR_DAILY_GENERATION');return
+  ax('permission')
   prepare(cid)
 
 def main():

@@ -10,6 +10,12 @@ func walk(_ e:AXUIElement,_ d:Int=0)->[AXUIElement]{
  return [e]+(attr(e,kAXChildrenAttribute) as? [AXUIElement] ?? []).flatMap{walk($0,d+1)}
 }
 func fail(_ s:String)->Never{fputs(s+"\n",stderr);exit(1)}
+guard CommandLine.arguments.count>1 else{fail("MISSING_ACTION")}
+if CommandLine.arguments[1]=="permission" {
+ guard AXIsProcessTrusted() else{fail("ACCESSIBILITY_PERMISSION_REQUIRED")}
+ print("ACCESSIBILITY_OK");exit(0)
+}
+guard AXIsProcessTrusted() else{fail("ACCESSIBILITY_PERMISSION_REQUIRED")}
 guard let a=NSRunningApplication.runningApplications(withBundleIdentifier:"com.google.Chrome").first else{fail("CHROME_NOT_RUNNING")}
 let app=AXUIElementCreateApplication(a.processIdentifier)
 guard let w=attr(app,kAXFocusedWindowAttribute) else{fail("NO_CHROME_WINDOW")}
