@@ -1,12 +1,13 @@
 import {createFinancialReferenceReader} from './financial-reference.mjs';
-import {marketTransport,marketFetch,sourceObservedAt} from '../market-transport.mjs';
+import {marketTransport,marketFetch,sourceObservedAt,CHART_HISTORY_TIMEOUT_MS} from '../market-transport.mjs';
 import {readSpotCatalog,readCatalog,discoverPerpDexes,isEmptyHip3Catalog} from '../market-catalog.mjs';
 import {normalizeHistory,market} from '../market.mjs';
 import {periods} from './rules.mjs';
 export const endpoint='https://api.hyperliquid.xyz/info';
 export async function info(body,fetcher=fetch){
  const transport=await marketTransport();
- const r=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)},fetcher);
+ const candleWait=typeof window!=='undefined'&&body.type==='candleSnapshot';
+ const r=await marketFetch(transport.info,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(candleWait?CHART_HISTORY_TIMEOUT_MS:20000)},fetcher,candleWait?{waitForBudget:true,waitForRefund:true,module:'chart-history'}:undefined);
  if(!r.ok)throw Error('Hyperliquid HTTP '+r.status);const raw=await r.json();if(raw&&typeof raw==='object')Object.defineProperty(raw,'sourceObservedAt',{value:sourceObservedAt(r),enumerable:false});return raw;
 }
 export async function universe(fetcher=fetch,{includeSpot=false,includeXYZ=false,includeHIP3=false,dexes=null}={}){

@@ -31,3 +31,16 @@ test('read-only leader uses real rolling quota waits without borrowing personal 
   hold=true;clock+=310000;f.refresh({funding:false,orders:true});await until(()=>configs.filter(x=>x.q.type==='subAccounts'&&x.q.user===master).length>1);const old=configs.filter(x=>x.q.type==='subAccounts'&&x.q.user===master).at(-1),before=calls.filter(x=>x.user===master).length;f.setWallet(next);assert.equal(old.signal.aborted,true);hold=false;clock+=60001;await until(()=>f.status().ready===1&&f.master===next&&f.accounts()[0]?.ordersAt);assert.equal(calls.filter(x=>x.user===master).length,before)
  }finally{f.close();globalThis.fetch=prior;if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;if(priorTransport===undefined)delete globalThis[key];else globalThis[key]=priorTransport}
 })
+
+test('V3 browser candle reads wait on shared quota, preserve scanner priority and cancel without a send',async()=>{
+ const {createWeightedFetcher}=await import('../public/v3/data-session.mjs'),{info}=await import('../public/v3/market-data.mjs'),{createInfoRotator,createLocalMarketCache,DIRECT_INFO}=await import('../public/market-transport.mjs')
+ const key=Symbol.for('charts.hl.transport.v2'),priorFetch=globalThis.fetch,priorWindow=globalThis.window,priorTransport=globalThis[key];let clock=Date.now(),calls=0,attempts=0,available=false,configs=[]
+ const fetcher=async()=>{calls++;return Response.json([])},budget={reserve:async()=>{attempts++;return available?{id:'v3'}:{source:'local',until:clock+40,used:832,remaining:28}},settle:async()=>{}}
+ const rotator=createInfoRotator({now:()=>clock,fetcher,budget,dispatchWidth:1,dispatchGap:0}),request=rotator.request.bind(rotator)
+ globalThis.fetch=fetcher;globalThis.window={addEventListener(){}};globalThis[key]={cache:createLocalMarketCache({now:()=>clock}),rotator:{request:(u,o,c)=>{configs.push(c);return request(u,o,c)}}}
+ const q={type:'candleSnapshot',req:{coin:'BTC',interval:'1m',startTime:clock-500*60000,endTime:clock}},rate=createWeightedFetcher({fetcher,now:()=>clock})
+ const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{for(let i=0;i<200;i++){if(fn())return;await wait(2)}throw Error('timed out')}
+ try{const task=info(q,rate.fetcher);await until(()=>attempts>0);assert.equal(calls,0);assert.equal(configs[0].waitForBudget,true);assert.equal(configs[0].priority,undefined);available=true;clock+=50;assert.deepEqual(await task,[]);assert.equal(calls,1)
+  available=false;const c=new AbortController(),before=attempts;const pending=rate.fetcher(DIRECT_INFO,{method:'POST',body:JSON.stringify(q),signal:c.signal});await until(()=>attempts>before);c.abort();await assert.rejects(pending,e=>e.name==='AbortError');assert.equal(calls,1)
+ }finally{globalThis.fetch=priorFetch;if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;if(priorTransport===undefined)delete globalThis[key];else globalThis[key]=priorTransport}
+})

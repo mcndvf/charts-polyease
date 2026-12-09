@@ -3,7 +3,7 @@ import {createFinancialReferenceReader} from './financial-reference.mjs';
 // No request is made on cache hits; no historical availability is backdated.
 import {normalizeHistory,normalizeCandle,sameCandle} from '../market.mjs';
 import {periods} from './rules.mjs';
-import {infoFetch,historyRetryDelay} from '../market-transport.mjs';
+import {infoFetch,historyRetryDelay,CHART_HISTORY_TIMEOUT_MS} from '../market-transport.mjs';
 import {info,universe,requiredPeriods} from './market-data.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,now=Date.now,sleep=wait,sharedGateway=false}={}){
@@ -13,21 +13,31 @@ export function createWeightedFetcher({fetcher=fetch,budget=600,windowMs=60000,n
  async function limited(url,options){
   if(sharedGateway||url==='/gateway/market/info')return fetcher(url,options);
   const body=JSON.parse(options.body),r=body.req,interval=periods[r?.interval];
+  const sharedCandleWait=typeof window!=='undefined'&&fetcher===globalThis.fetch&&body.type==='candleSnapshot'
   const weight=body.type==='candleSnapshot'&&interval?20+Math.ceil((Math.ceil((r.endTime-r.startTime)/interval)+2)/60):20;
   if(weight>budget)throw Error('Request exceeds rate budget');
   const reserve=tail.then(async()=>{
    while(true){
     if(options.signal?.aborted)throw Error('Request canceled');
-    const t=now();reservations=reservations.filter(x=>t-x.at<windowMs);
+    const t=now();reservations=reservations.filter(x=>x.pending||t-x.at<windowMs);
     const total=reservations.reduce((s,x)=>s+x.weight,0);
-    if(t>=blockedUntil&&total+weight<=budget){const debit={at:t,weight};reservations.push(debit);stats.requests++;stats.reservedWeight+=weight;return debit}
-    const until=Math.max(blockedUntil,reservations[0]?reservations[0].at+windowMs:t);
+    if(t>=blockedUntil&&total+weight<=budget){const debit={at:t,weight,pending:sharedCandleWait};reservations.push(debit);stats.requests++;stats.reservedWeight+=weight;return debit}
+    const expires=reservations.filter(x=>!x.pending).map(x=>x.at+windowMs);
+    const until=Math.max(blockedUntil,expires.length?Math.min(...expires):t+1000);
     await sleep(Math.max(1,Math.min(1000,until-t)));
    }
   });
   tail=reserve.catch(()=>{});const debit=await reserve;
   // Start the network timeout after admission, not during the rate-limit wait.
-  const response=await infoFetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)},fetcher);
+  // The scanner owns its 600-weight lane, but the shared browser ledger also
+  // protects positions and trading. Wait for admission there, rather than
+  // repeatedly failing each candle at the same local limit. Keep the scanner
+  // debit live while waiting so a long wait cannot free its own quota early.
+  let response;
+  try{
+   const timeout=AbortSignal.timeout(sharedCandleWait?CHART_HISTORY_TIMEOUT_MS:20000);
+   response=await infoFetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,timeout]):timeout},fetcher,sharedCandleWait?{waitForBudget:true,waitForRefund:true,module:'chart-history'}:undefined);
+  }finally{if(sharedCandleWait){debit.at=now();debit.pending=false}}
   if(response.status===429){
    stats.limited++;
    const delay=historyRetryDelay({status:429,retryAfter:response.headers.get('Retry-After')},1,now());
@@ -68,7 +78,7 @@ export function createDataSession({fetcher=fetch,now=Date.now,count=500,budget=6
    const incremental=old?.rows.length&&expected-old.rows.at(-1).timestamp<=Math.min(120,count)*interval;
    const start=incremental?Math.max(end-count*interval,old.rows.at(-1).timestamp-interval):end-count*interval;
    stats[incremental?'incrementalLoads':'fullLoads']++;
-   const raw=await info({type:'candleSnapshot',req:{coin,interval:period,startTime:start,endTime:end}},(url,opts)=>rate.fetcher(url,{...opts,signal})),availableAt=now(),observedAt=raw.sourceObservedAt??availableAt;
+   const raw=await info({type:'candleSnapshot',req:{coin,interval:period,startTime:start,endTime:end}},(url,opts)=>rate.fetcher(url,{...opts,signal:signal&&opts.signal?AbortSignal.any([signal,opts.signal]):signal??opts.signal})),availableAt=now(),observedAt=raw.sourceObservedAt??availableAt;
    const sourceTimes=new Map(raw.map(r=>[Number(r.t),Number.isSafeInteger(r._marketObservedAt)?Math.min(r._marketObservedAt,availableAt):observedAt]));
    const history=normalizeHistory(raw,{coin,period}),map=new Map((incremental?old.rows:[]).map(r=>[r.timestamp,r]));
    for(const r of history.rows.filter(x=>x.timestamp+interval<=Math.min(end,sourceTimes.get(x.timestamp)??observedAt))){
