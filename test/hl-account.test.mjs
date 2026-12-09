@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,accountDisplaySnapshot,separateCollateral,positionOverviewMetrics,summarizePositionMetrics} from '../public/hl-account.mjs'
+import {normalizePerpState,normalizeSpotBalances,normalizeOrders,positionProtection,normalizeFunding,createAccountFeed,summarizeAccounts,isAddress,spotUsdcBalance,positionWatchStatus,normalizeSpotAccount,normalizeAccountMode,accountBalance,aggregateBalances,accountDisplaySnapshot,separateCollateral,positionOverviewMetrics,summarizePositionMetrics,normalizeOrderSnapshot,protectionCoverage,protectionCoverageText,positionDisplayPrice,positionDisplaySize,positionDisplayPercent,sortPositionsByValue} from '../public/hl-account.mjs'
 const master='0x'+'a'.repeat(40),sub='0x'+'b'.repeat(40),acct={address:master,name:null}
 const perp={marginSummary:{accountValue:'1234.5',totalNtlPos:'900',totalMarginUsed:'45'},withdrawable:'800',assetPositions:[
  {type:'oneWay',position:{coin:'ETH',szi:'-0.5',entryPx:'2000',positionValue:'950',unrealizedPnl:'-12.5',returnOnEquity:'-0.1',liquidationPx:'2400',marginUsed:'47.5',leverage:{type:'isolated',value:20},cumFunding:{sinceOpen:'0.2'}}},
@@ -515,7 +515,7 @@ test('locally interrupted venue reconciliation resumes only missing venues withi
  }finally{feed.close()}
 })
 
-test('healthy open-order stream suppresses periodic rich REST and invalidates on actual change',async()=>{
+test('rich open-order stream confirms directly; sparse changes fall back to REST',async()=>{
  let clock=1800000000000,events,reads=0
  const feed=createAccountFeed({now:()=>clock,pollMs:20,ordersMs:30,discoveryMs:1000000,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>true}),fetcher:async(_,o)=>{
   const q=JSON.parse(o.body)
@@ -529,9 +529,14 @@ test('healthy open-order stream suppresses periodic rich REST and invalidates on
  }})
  try{
   feed.setWallet(master);await until(()=>feed.accounts()[0]?.ordersAt)
-  events.onEvent(master,'openOrders',{orders:[]});await until(()=>reads===2)
-  clock+=1000;await wait(70);assert.equal(reads,2)
-  events.onEvent(master,'openOrders',{orders:[{oid:7}]});await until(()=>reads===3)
+  events.onEvent(master,'openOrders',{orders:[]});assert.ok(feed.accounts()[0].ordersAt)
+  clock+=1000;await wait(70);assert.equal(reads,1)
+  const order={coin:'ETH',side:'B',sz:'0.5',limitPx:'3000',oid:7,isTrigger:true,triggerPx:'2500',orderType:'Stop Market',isPositionTpsl:false,reduceOnly:true}
+  events.onEvent(master,'openOrders',{orders:[order]})
+  assert.equal(positionProtection(feed.accounts()[0],feed.positions()[0]).status,'ready')
+  assert.equal(positionProtection(feed.accounts()[0],feed.positions()[0]).sl[0].oid,7)
+  assert.equal(reads,1)
+  events.onEvent(master,'openOrders',{orders:[{oid:8}]});assert.equal(feed.accounts()[0].ordersAt,0);await until(()=>reads===2)
   assert.ok(feed.accounts()[0].ordersAt)
  }finally{feed.close()}
 })
@@ -754,4 +759,48 @@ test('long-running personal wallet reserves quota for a new wallet even with thr
   assert.equal(calls.slice(before).filter(x=>x.q.type==='subAccounts').length,1)
   assert.ok(calls.filter(x=>clock-x.at<60000).reduce((n,x)=>n+x.weight,0)<=300)
  }finally{feed.close()}
+})
+
+
+test('live four-stop fixture: all venues confirmed, fixed sizes preserved, coverage is distinct from dynamic flag',()=>{
+ const fixture=[['BTC','A','0.1253','32249'],['ZETA','B','1574.6','0.06114'],['STRK','B','15902.3','0.06512'],['xyz:MINIMAX','B','1.14','31.63']].map(([coin,side,sz,triggerPx],i)=>({coin,side,sz,triggerPx,limitPx:triggerPx,oid:i+1,isTrigger:true,isPositionTpsl:false,reduceOnly:true,orderType:'Stop Market'}))
+ const orders=normalizeOrderSnapshot(acct,fixture);assert.equal(orders.length,4)
+ const a={orders,ordersAt:123,ordersError:false,ordersIncomplete:[]}
+ const positions=[['BTC',0.1253,6309],['ZETA',-1574.6,51.77],['STRK',-14607.1,645.63],['xyz:MINIMAX',-1.14,26.83]].map(([coin,size,positionValue])=>({account:master,coin,dex:coin.includes(':')?'xyz':'',size,positionValue}))
+ for(const p of positions){const risk=positionProtection(a,p);assert.equal(risk.status,'ready');assert.equal(risk.tp.length,0);assert.equal(risk.sl.length,1);assert.equal(risk.sl[0].reduceOnly,true);assert.equal(risk.sl[0].positionTpsl,false);assert.equal(protectionCoverage(risk.sl[0],p).label,p.coin==='STRK'?'超过当前仓位':'整个仓位')}
+ assert.equal(protectionCoverage(orders[2],positions[2]).size,15902.3)
+ assert.equal(protectionCoverage({...orders[2],size:1000},positions[2]).label,'部分仓位')
+ assert.deepEqual(protectionCoverage({...orders[2],positionTpsl:true,size:0},positions[2]),{label:'整个仓位',size:null})
+ assert.deepEqual(sortPositionsByValue(positions).map(p=>p.coin),['BTC','STRK','ZETA','xyz:MINIMAX'])
+ assert.equal(positions[1].coin,'ZETA')
+ assert.equal(normalizeOrderSnapshot(acct,[{oid:1}]),null)
+ assert.equal(normalizeOrderSnapshot(acct,[fixture[0],fixture[0]]),null)
+ assert.deepEqual(normalizeOrderSnapshot(acct,[]),[])
+ assert.match(protectionCoverageText(orders[2],positions[2],x=>x),/^超过当前仓位 /)
+ assert.equal(positionDisplayPrice(4859.7352137149), (4859.7).toLocaleString())
+ assert.equal(positionDisplayPrice(.0000000123456), (.000000012346).toLocaleString(undefined,{maximumSignificantDigits:5}))
+ assert.equal(positionDisplaySize(14607.1),(14607.1).toLocaleString())
+ assert.equal(positionDisplayPercent(143.4439,true),'+'+(143.4).toLocaleString()+'%')
+})
+
+test('rich stream protects order state from an older in-flight REST result and disconnect requires revalidation',async()=>{
+ let events,release,started=false,healthy=true
+ const feed=createAccountFeed({pollMs:20,weightLimit:10000,eventFactory:e=>(events=e,{setAddresses(){},healthy:()=>healthy}),fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json(null)
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json(perp)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders'){if(!started){started=true;await new Promise(r=>release=r)}return Response.json([])}
+  throw Error(q.type)
+ }})
+ try{
+  feed.setWallet(master);await until(()=>started&&feed.positions().length)
+  const order={coin:'ETH',side:'B',sz:'0.5',limitPx:'3000',oid:7,isTrigger:true,triggerPx:'2500',orderType:'Stop Market',isPositionTpsl:false,reduceOnly:true}
+  events.onEvent(master,'openOrders',{orders:[order]})
+  assert.equal(feed.orders()[0].oid,7);release();await wait(40);assert.equal(feed.orders()[0].oid,7)
+  healthy=false;events.onDisconnect();assert.equal(feed.accounts()[0].ordersAt,0)
+  await until(()=>feed.accounts()[0].ordersAt);assert.equal(feed.orders().length,0)
+ }finally{release?.();feed.close()}
 })

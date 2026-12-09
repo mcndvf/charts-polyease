@@ -768,6 +768,7 @@ export default {
  "未设置":["Not set", "未設定"],
  "整个仓位":["Entire position", "整個倉位"],
  "部分仓位":["Partial position", "部分倉位"],
+ "超过当前仓位":["Exceeds current position", "超過目前倉位"],
  "状态未确认":["Status unconfirmed", "狀態未確認"],
  "挂单状态待确认":["Order status pending confirmation", "掛單狀態待確認"],
  "待确认":["Unconfirmed", "待確認"],

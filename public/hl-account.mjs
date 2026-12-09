@@ -62,6 +62,29 @@ export function normalizeOrders(account,raw,dex=''){
  }
  return out
 }
+// The ALL_DEXS WebSocket currently carries the same rich fields as
+// frontendOpenOrders. Accept only a complete, unambiguous snapshot.
+export function normalizeOrderSnapshot(account,raw){
+ if(!Array.isArray(raw)||raw.some(o=>!o||typeof o.coin!=='string'||!o.coin||!['B','A'].includes(o.side)||!Number.isFinite(num(o.sz))||num(o.sz)<0||!Number.isSafeInteger(o.oid)||o.oid<0||typeof o.isTrigger!=='boolean'||typeof o.isPositionTpsl!=='boolean'||typeof o.reduceOnly!=='boolean'||typeof o.orderType!=='string'||!o.orderType||!Number.isFinite(num(o.limitPx))||o.isTrigger&&(!Number.isFinite(num(o.triggerPx))||num(o.triggerPx)<=0)))return null
+ if(new Set(raw.map(o=>o.oid)).size!==raw.length)return null
+ return normalizeOrders(account,raw,'ALL_DEXS')
+}
+// Display coverage is not the exchange's dynamic position-TPSL flag.
+// Keep the original order size and flag unchanged for execution.
+export function protectionCoverage(order,position){
+ if(order.positionTpsl)return {label:'整个仓位',size:null}
+ const size=Math.abs(order.size),held=Math.abs(position.size)
+ const eps=Math.max(size,held)*1e-12
+ return {label:size>held+eps?'超过当前仓位':Math.abs(size-held)<=eps?'整个仓位':'部分仓位',size}
+}
+export const positionDisplayPrice=value=>Number.isFinite(value)?(Number.isInteger(value)?value.toLocaleString():value.toLocaleString(undefined,{maximumSignificantDigits:5})):'—'
+export const positionDisplaySize=value=>Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:8}):'—'
+export const positionDisplayPercent=(value,signed=false)=>Number.isFinite(value)?(signed&&value>0?'+':'')+value.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1})+'%':'—'
+export const sortPositionsByValue=positions=>[...positions].sort((a,b)=>(Number.isFinite(b.positionValue)?Math.abs(b.positionValue):-1)-(Number.isFinite(a.positionValue)?Math.abs(a.positionValue):-1))
+export function protectionCoverageText(order,position,t){
+ const c=protectionCoverage(order,position)
+ return t(c.label)+(c.size===null?'':' '+positionDisplaySize(c.size))
+}
 // Only exchange-reported closing triggers for this exact account and market.
 export function positionProtection(account,position){
  const matched=(account?.orders??[]).filter(o=>o.account===position.account&&o.dex===position.dex&&o.coin===position.coin&&o.trigger&&(o.positionTpsl||o.reduceOnly)&&o.side===(position.size>0?'A':'B')&&Number.isFinite(o.triggerPx)&&o.triggerPx>0)
@@ -161,7 +184,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  const leaderReadOnly=telemetryModule==='leader-account'
  const streamReconcileMs=leaderReadOnly?300000:60000
  const venueTimes=new Map(),orderSignatures=new Map(),restProgress=new WeakMap()
- const events=eventFactory?.({channels:['allDexsClearinghouseState','spotState','openOrders'],onEvent:observeWallet,onDisconnect:()=>schedule(0)})
+ const events=eventFactory?.({channels:['allDexsClearinghouseState','spotState','openOrders'],onEvent:observeWallet,onDisconnect:()=>{for(const a of accounts.values())if(orderSignatures.get(a.address)?.rich){a.ordersAt=0;a.ordersVersion++}orderSignatures.clear();publish();requestRefresh()}})
  const venueKey=(account,dex)=>JSON.stringify([account,dex])
  const venueVersion=key=>venueVersions.get(key)??0
  const bump=key=>venueVersions.set(key,venueVersion(key)+1)
@@ -277,10 +300,17 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }else if(channel==='spotState'){
     Object.assign(a,normalizeSpotAccount(data.spotState));a.spotVersion++;a.streamSpotAt=t;a.spotAt=t;a.spotError=false
    }else if(channel==='openOrders'){
-    // Use rich frontendOpenOrders for trigger/TP-SL metadata. A changed stream
-    // snapshot invalidates that REST snapshot, never creates invented fields.
-    const sig=JSON.stringify(data.orders),prior=orderSignatures.get(addr);orderSignatures.set(addr,sig)
-    if((prior!==undefined&&prior!==sig)||(prior===undefined&&a.ordersAt)){a.ordersAt=0;a.ordersVersion++;publish();schedule(0)}
+    // A complete rich stream snapshot is authoritative; a sparse payload
+    // still needs REST. Never invalidate good metadata just because a
+    // redundant REST read is waiting for quota.
+    const orders=normalizeOrderSnapshot(a,data.orders)
+    const sig=JSON.stringify(orders?orders.slice().sort((x,y)=>x.oid-y.oid):data.orders),prior=orderSignatures.get(addr)
+    orderSignatures.set(addr,{sig,rich:orders!==null})
+    if(orders!==null){
+     const changed=prior?.sig!==sig||!a.ordersAt||a.ordersError||a.ordersIncomplete.length
+     a.ordersVersion++;a.orders=orders;a.ordersAt=t;a.ordersError=false;a.ordersIncomplete=[];a.ordersRetryAt=0
+     if(changed)publish()
+    }else if(prior?.sig!==sig||prior?.rich){a.ordersAt=0;a.ordersVersion++;publish();requestRefresh()}
     return
    }else return
    updateState(a)
@@ -388,7 +418,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   finally{if(positionJobs.get(key)===job){positionJobs.delete(key);bump(key)}}
  }
  async function refreshOrders(a,signal,gen,positionsReady,manual=false){
-  const streamReady=orderSignatures.has(a.address)&&events?.healthy(a.address,'openOrders',Infinity)
+  const streamReady=orderSignatures.get(a.address)?.rich&&events?.healthy(a.address,'openOrders',Infinity)
   const due=streamReady?Math.max(120000,idleOrdersMs):a.positions.length?ordersMs:idleOrdersMs
   if(now()<a.ordersRetryAt||!manual&&a.ordersAt&&now()-a.ordersAt<due)return
   // ALL_DEXS is accepted by the live frontendOpenOrders endpoint; derive
@@ -667,8 +697,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    if(!leaderReadOnly)kickEquity(gen,signal)
    ordersJob=inBatches(due,leaderReadOnly?2:1,async a=>{
     if(gen!==epoch)return
+    const orderVersion=a.ordersVersion
     try{await refreshOrders(a,signal,gen,positionsReady,manual(a)&&view!=='assets');if(gen===epoch)publish()}
-    catch(e){if(gen!==epoch)return;if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(!leaderReadOnly||e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
+    catch(e){if(gen!==epoch||a.ordersVersion!==orderVersion)return;if(a.ordersAt&&!a.ordersError&&orderSignatures.get(a.address)?.rich&&events?.healthy(a.address,'openOrders',Infinity)){a.ordersRetryAt=now()+Math.max(50,e.retryMs??ordersMs);return}if(['budget_wait','rate_limited'].includes(e.message))a.ordersRetryAt=now()+Math.max(50,e.retryMs??5000);if(e.message==='budget_wait'){if(a.ordersAt){a.ordersError=true;publish()}if(!leaderReadOnly||e.coreReserve)return;throw e}a.ordersError=true;publish();if(e.message==='rate_limited')throw e}
    }).then(()=>null,e=>e)
    if(leaderReadOnly)kickEquity(gen,signal)
    // A validated complete, fresh stream can satisfy the initial read. Keep
@@ -739,7 +770,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   // extra REST reconciliation. Keep the validated TP/SL metadata current.
   const scopedRows=()=>list().filter(a=>!scope||a.address===scope)
   const livePositionsReady=()=>catalogAt&&!catalogError&&scopedRows().length&&scopedRows().every(a=>{
-   const orderStream=orderSignatures.has(a.address)&&events?.healthy(a.address,'openOrders',Infinity)
+   const orderStream=orderSignatures.get(a.address)?.rich&&events?.healthy(a.address,'openOrders',Infinity)
    const orderTtl=orderStream?Math.max(120000,idleOrdersMs):a.positions.length?ordersMs:idleOrdersMs
    return !a.provisional&&!a.force&&completeStream(a)&&a.ordersAt&&!a.ordersError&&!a.ordersIncomplete.length&&now()-a.ordersAt<orderTtl
   })

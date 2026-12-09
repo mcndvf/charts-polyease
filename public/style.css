@@ -3018,3 +3018,9 @@ body #chart-context .share-trigger[role=menuitem]{display:flex;align-items:cente
 }
 body.mobile-workspace .share-trigger.share-trigger{min-height:44px;min-width:44px}
 body.mobile-workspace .share-trigger.share-trigger-compact{width:44px;height:44px}
+
+/* Position order coverage wraps instead of overflowing narrow sidebars. */
+#position-watch-list .position-watch-protection-row{white-space:normal;max-width:100%}
+#position-watch-list .position-watch-protection-row>span{overflow-wrap:anywhere}
+#position-watch-list .position-watch-exposure strong[data-direction=profit]{color:var(--reward)}
+#position-watch-list .position-watch-exposure strong[data-direction=loss]{color:var(--risk)}

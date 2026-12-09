@@ -42,7 +42,7 @@ import {createLeaderChartFeeds,trackingPosition,trackingRelation,followAccount,f
 import {openLeaderFollow,openLeaderBatch,followFillButton} from './leader-follow-ui.mjs'
 import {mountFollowNoticeLink,rememberPendingFollow,resumePendingFollow} from './follow-notifications.mjs'
 import {mountLeaderAccountPanel} from './leader-account-panel.mjs'
-import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney} from './hl-account.mjs'
+import {createAccountFeed,positionProtection,positionWatchStatus,positionOverviewMetrics,accountDisplaySnapshot,accountDisplayMoney,positionDisplayPrice,positionDisplaySize,positionDisplayPercent,sortPositionsByValue,protectionCoverageText} from './hl-account.mjs'
 import {readPublicPreset,applyPublicPreset,parseDeepLink,buildDeepLink,parseWalletOpeningLink,buildWalletOpeningLink,walletOpeningResume,rememberWalletOpening,openingFillPrice,buildLeaderFollowLink,parseLeaderFollowLink,chartShareLink,parseHistoricalFillLink,sharedChartPeriod} from './deeplink.mjs'
 import {portfolioView} from './portfolio-history.mjs'
 import {mountAccountHub} from './account-hub.mjs'
@@ -651,7 +651,7 @@ function paintPositionProtection(m){
   const room=badge&&badge.width>0?Math.max(36,badge.left-bounds.left-12):bounds.width-12
   label.style.maxWidth=Math.min(bounds.width-12,room)+'px'
   const account=positions.length>1?' · '+walletFillAccount(p):''
-  setText(label,(off?(y<0?'↑ ':'↓ '):'')+uiText(kind==='tp'?'止盈':'止损')+' '+positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))+account+(status==='ready'?'':' · '+uiText('待确认')))
+  setText(label,(off?(y<0?'↑ ':'↓ '):'')+uiText(kind==='tp'?'止盈':'止损')+' '+positionAmount.format(o.triggerPx)+(' · '+protectionCoverageText(o,p,uiText))+account+(status==='ready'?'':' · '+uiText('待确认')))
   label.title=label.textContent;next.push(el)
  }
  if(next.length!==layer.children.length||next.some((e,i)=>e!==layer.children[i]))layer.replaceChildren(...next)
@@ -1317,7 +1317,7 @@ function renderPositionWatch(){
   panel.hidden=true;list.replaceChildren();$('position-watch-count').textContent='';return
  }
  panel.hidden=false
- const positions=accountFeed.positions(),snapshot=accountFeed.status(),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
+ const positions=sortPositionsByValue(accountFeed.positions()),snapshot=accountFeed.status(),accounts=new Map(accountFeed.accounts().map(a=>[a.address,a]))
  const display=positionWatchStatus(snapshot,positions.length)
  const net=accountDisplaySnapshot(accountFeed.accounts(),snapshot).pnl
  setText($('position-watch-count'),display.count+(walletAmountsHidden?' · ••••':Number.isFinite(net)?' · '+accountDisplayMoney(net,{signed:true}):''))
@@ -1333,7 +1333,7 @@ function renderPositionWatch(){
    riskDistance.className='position-watch-distance';roe.className='position-watch-roe';info.append(name,detail,account)
    const pnl=document.createElement('span');pnl.className='position-watch-pnl';pnl.title=uiText('未实现盈亏')
    const protection=document.createElement('button');protection.type='button';protection.className='position-watch-protection';protection.title=uiText('管理持仓');protection.setAttribute('aria-haspopup','dialog')
-   const prices=document.createElement('div');prices.className='position-watch-prices';const exposure=document.createElement('div');exposure.className='position-watch-exposure';for(const [host,labels] of [[prices,['开仓均价','标记价格']],[exposure,['持仓价值','保证金']]])for(const label of labels){const cell=document.createElement('span'),caption=document.createElement('small'),value=document.createElement('strong');caption.textContent=uiText(label);cell.append(caption,value);host.append(cell)}
+   const prices=document.createElement('div');prices.className='position-watch-prices';const exposure=document.createElement('div');exposure.className='position-watch-exposure';for(const [host,labels] of [[prices,['开仓均价','标记价格']],[exposure,['持仓价值','保证金','资金费']]])for(const label of labels){const cell=document.createElement('span'),caption=document.createElement('small'),value=document.createElement('strong');caption.textContent=uiText(label);cell.append(caption,value);host.append(cell)}
    content.append(info,pnl,protection,riskDistance,roe,prices,exposure);row.append(content)
    const available=()=>!!sessionAddress&&!previewAddr&&accountFeed.master===sessionAddress.toLowerCase()&&accountFeed.positions(p.coin).some(x=>x.account===p.account&&x.dex===p.dex)
    name.onclick=()=>{
@@ -1351,20 +1351,21 @@ function renderPositionWatch(){
   }
   const content=row.firstChild,[info,pnl,protection,riskDistance,roe,prices,exposure]=content.children,[name,detail,account]=info.children
   const side=p.side==='long'?'long':'short',accountName=p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(0,6)+'…'+p.account.slice(-4)
-  if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+(walletAmountsHidden?'••••':positionAmount.format(Math.abs(p.size)))+(Number.isFinite(p.leverage?.value)?' · '+p.leverage.value+'×':'')+(p.leverage?.type==='cross'?' · '+uiText('全仓'):p.leverage?.type==='isolated'?' · '+uiText('逐仓'):''));detail.dataset.side=side;setText(roe,'ROE '+(walletAmountsHidden?'••••':statPct(metrics.roe)));roe.dataset.direction=walletAmountsHidden?'flat':metrics.roe>0?'profit':metrics.roe<0?'loss':'flat';const priceText=n=>Number.isFinite(n)?statNumber.format(n):'—';setText(riskDistance,uiText('强平价')+' '+(walletAmountsHidden?'••••':priceText(metrics.liq))+' · '+uiText('距离强平')+' '+(walletAmountsHidden?'••••':metrics.distance===null?'—':metrics.distance.toFixed(1)+'%'));riskDistance.title=uiText('标记价格')+' · '+uiText('距离强平');for(const [host,values] of [[prices,[walletAmountsHidden?'••••':priceText(metrics.entry),priceText(metrics.mark)]],[exposure,[walletAmountsHidden?'••••':accountDisplayMoney(metrics.value,{full:true}),walletAmountsHidden?'••••':accountDisplayMoney(metrics.margin,{full:true})]]])values.forEach((value,i)=>setText(host.children[i].lastChild,value))
+  if(name.dataset.iconCoin!==p.coin){name.replaceChildren(iconLabel(marketEntry(p.coin),marketDisplay(p.coin),16));name.dataset.iconCoin=p.coin}name.setAttribute('aria-label',uiText('打开图表')+' · '+marketDisplay(p.coin));protection.setAttribute('aria-label',uiText('管理持仓')+' · '+marketDisplay(p.coin)+' · '+accountName);const metrics=positionOverviewMetrics(p);setText(detail,uiText(side==='long'?'多':'空')+' '+(walletAmountsHidden?'••••':positionDisplaySize(Math.abs(p.size)))+(Number.isFinite(p.leverage?.value)?' · '+p.leverage.value+'×':'')+(p.leverage?.type==='cross'?' · '+uiText('全仓'):p.leverage?.type==='isolated'?' · '+uiText('逐仓'):''));detail.dataset.side=side;setText(roe,'ROE '+(walletAmountsHidden?'••••':positionDisplayPercent(metrics.roe,true)));roe.dataset.direction=walletAmountsHidden?'flat':metrics.roe>0?'profit':metrics.roe<0?'loss':'flat';const priceText=positionDisplayPrice;setText(riskDistance,uiText('强平价')+' '+(walletAmountsHidden?'••••':priceText(metrics.liq))+' · '+uiText('距离强平')+' '+(walletAmountsHidden?'••••':positionDisplayPercent(metrics.distance)));riskDistance.title=uiText('标记价格')+' · '+uiText('距离强平');for(const [host,values] of [[prices,[walletAmountsHidden?'••••':priceText(metrics.entry),priceText(metrics.mark)]],[exposure,[walletAmountsHidden?'••••':accountDisplayMoney(metrics.value),walletAmountsHidden?'••••':accountDisplayMoney(metrics.margin),walletAmountsHidden?'••••':accountDisplayMoney(metrics.funding,{signed:true})]]])values.forEach((value,i)=>setText(host.children[i].lastChild,value));exposure.children[2].lastChild.dataset.direction=walletAmountsHidden?'flat':metrics.funding>0?'profit':metrics.funding<0?'loss':'flat'
   setText(account,p.name===null?uiText('主账户'):(p.name||uiText('子账户'))+' · '+p.account.slice(-4));account.title=accountName+' · '+st('Net unrealized PnL')+' '+(walletAmountsHidden?'••••':Number.isFinite(p.unrealizedPnl)?positionMoney.format(p.unrealizedPnl):'—')+' · '+uiText('开仓价')+' '+(walletAmountsHidden?'••••':priceText(metrics.entry))
   setText(pnl,walletAmountsHidden?'••••':accountDisplayMoney(p.unrealizedPnl,{signed:true}));pnl.title=walletAmountsHidden?uiText('未实现盈亏'):uiText('未实现盈亏')+' · '+accountDisplayMoney(p.unrealizedPnl,{signed:true,full:true})
   pnl.dataset.direction=walletAmountsHidden?'flat':p.unrealizedPnl>0?'profit':p.unrealizedPnl<0?'loss':'flat'
   const risk=positionProtection(accounts.get(p.account),p)
-  const riskKey=JSON.stringify([risk.status,...risk.tp.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size]),'sl',...risk.sl.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size])])
+  const riskKey=JSON.stringify([risk.status,p.size,walletAmountsHidden,...risk.tp.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size]),'sl',...risk.sl.map(o=>[o.oid,o.triggerPx,o.positionTpsl,o.size])])
   if(protection.dataset.key!==riskKey){
    protection.dataset.key=riskKey;protection.dataset.status=risk.status
    protection.replaceChildren()
    for(const kind of ['tp','sl']){
     const items=risk[kind],line=document.createElement('span'),label=document.createElement('b'),value=document.createElement('span')
     line.className='position-watch-protection-row';line.dataset.kind=kind;label.textContent=uiText(kind==='tp'?'止盈':'止损')
-    value.textContent=items.length?positionAmount.format(items[0].triggerPx)+(items.length>1?' +'+(items.length-1):'')+(items[0].positionTpsl?'':'*'):uiText(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')
-    line.title=items.map(o=>positionAmount.format(o.triggerPx)+(o.positionTpsl?'':' · '+uiText('部分仓位'))).join(' / ');line.dataset.set=String(!!items.length);line.append(label,value);protection.append(line)
+    const orderText=o=>walletAmountsHidden?'••••':positionDisplayPrice(o.triggerPx)+' · '+protectionCoverageText(o,p,uiText)
+    value.textContent=items.length?items.map(orderText).join(' / '):uiText(risk.status==='ready'?'未设置':risk.status==='pending'?'同步中…':'状态未确认')
+    line.title=items.map(orderText).join(' / ');line.dataset.set=String(!!items.length);line.append(label,value);protection.append(line)
    }
    if(risk.status!=='ready'&&(risk.tp.length||risk.sl.length)){const note=document.createElement('small');note.textContent=uiText('挂单状态待确认');protection.append(note)}
   }
