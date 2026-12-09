@@ -32,7 +32,7 @@ install -m 0600 "$repo/tools/wallet_x_browser.swift" "$state/bin/wallet_x_browse
 "$python" - "$plist" "$state" "$python" "$label" "$helper" <<'PY'
 import pathlib,plistlib,sys
 p,state,python,label,helper=sys.argv[1:]
-d=dict(Label=label,ProgramArguments=[python,state+'/bin/wallet_x_browser.py','daily'],WorkingDirectory=state,StartInterval=900,RunAtLoad=False,LimitLoadToSessionType='Aqua',StandardOutPath=str(pathlib.Path.home()/'Library/Logs/chats-editorial-x.log'),StandardErrorPath=str(pathlib.Path.home()/'Library/Logs/chats-editorial-x.err.log'),EnvironmentVariables={'PATH':'/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin','CHATS_EDITORIAL_AX_HELPER':helper})
+d=dict(Label=label,ProgramArguments=[helper,'daily'],WorkingDirectory=state,StartInterval=900,RunAtLoad=False,LimitLoadToSessionType='Aqua',StandardOutPath=str(pathlib.Path.home()/'Library/Logs/chats-editorial-x.log'),StandardErrorPath=str(pathlib.Path.home()/'Library/Logs/chats-editorial-x.err.log'),EnvironmentVariables={'PATH':'/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin','CHATS_EDITORIAL_AX_HELPER':helper,'CHATS_EDITORIAL_PYTHON':python})
 pathlib.Path(p).write_bytes(plistlib.dumps(d))
 PY
 plutil -lint "$plist"

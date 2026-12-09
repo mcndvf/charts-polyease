@@ -11,6 +11,20 @@ func walk(_ e:AXUIElement,_ d:Int=0)->[AXUIElement]{
 }
 func fail(_ s:String)->Never{fputs(s+"\n",stderr);exit(1)}
 guard CommandLine.arguments.count>1 else{fail("MISSING_ACTION")}
+// The named app is the LaunchAgent entry point, rather than a child of a
+// generic interpreter. macOS can therefore attribute GUI access to the app
+// the operator explicitly authorizes. Keep the interpreter a child process.
+if CommandLine.arguments[1]=="daily" {
+ guard AXIsProcessTrusted() else{fail("ACCESSIBILITY_PERMISSION_REQUIRED")}
+ let script=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/polyease/chats-editorial-x/bin/wallet_x_browser.py")
+ guard let python=ProcessInfo.processInfo.environment["CHATS_EDITORIAL_PYTHON"],python.hasPrefix("/"),FileManager.default.isExecutableFile(atPath:python),FileManager.default.fileExists(atPath:script.path) else{fail("WORKFLOW_NOT_INSTALLED")}
+ let child=Process()
+ child.executableURL=URL(fileURLWithPath:python)
+ child.arguments=[script.path,"daily"]
+ child.environment=ProcessInfo.processInfo.environment
+ do {try child.run();child.waitUntilExit();exit(child.terminationStatus)}
+ catch {fail("WORKFLOW_START_FAILED")}
+}
 if CommandLine.arguments[1]=="permission" {
  guard AXIsProcessTrusted() else{fail("ACCESSIBILITY_PERMISSION_REQUIRED")}
  print("ACCESSIBILITY_OK");exit(0)
