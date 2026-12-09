@@ -1,5 +1,6 @@
 // In-app unread indicator and a user-controlled, account-scoped notification inbox.
 import {t as localized,baseLocale,locale,translateEnglish} from './i18n/runtime.mjs'
+import {setShareControl} from './ui-action-icons.mjs'
 const label=(zh,a,b)=>localized(a)
 const make=(tag,text)=>{const x=document.createElement(tag);if(text)x.textContent=text;return x}
 const scope='/wallet-research/',worker=scope+'follow-push-sw.js'
@@ -28,7 +29,7 @@ export async function mountFollowInbox({root,request,zh,compact=false,active=()=
  const render=d=>{if(!active())return;status.textContent=label(zh,'未读 ','Unread ')+d.unread;read.disabled=!d.unread
   list.replaceChildren(...d.events.map(e=>{const row=make('p'),kind={open:label(zh,'新开仓','Opened'),close:label(zh,'平仓','Closed'),reduce:label(zh,'减仓','Reduced')}[e.kind]
    row.className=e.read_at?'muted':'follow-notice-unread';const a=make('a',e.coin+' · '+kind+' · '+label(zh,e.side==='long'?'多':'空',e.side)+' · '+e.price);a.href=e.url
-   row.append(a,document.createTextNode(' · '+e.address.slice(0,10)+'… · '+new Date(e.event_at).toLocaleString()));if(e.share_url){const share=make('a',localized('分享'));share.href=e.share_url;share.className='wr-action';row.append(document.createTextNode(' · '),share)}return row}))
+   row.append(a,document.createTextNode(' · '+e.address.slice(0,10)+'… · '+new Date(e.event_at).toLocaleString()));if(e.share_url){const share=make('a',localized('分享'));share.href=e.share_url;share.className='wr-action';setShareControl(share,localized('分享'));row.append(document.createTextNode(' · '),share)}return row}))
   if(!d.events.length)list.append(make('p',label(zh,'暂无关注钱包通知。','No followed wallet alerts yet.')))
   if(disclosure&&firstRender){if(d.unread>0)disclosure.open=true;firstRender=false}}
  let pending

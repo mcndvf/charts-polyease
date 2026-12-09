@@ -1,4 +1,4 @@
-import {actionIcon,actionForControl} from './ui-action-icons.mjs'
+import {setShareControl,actionIcon,actionForControl} from './ui-action-icons.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {searchMarkets,marketSearchFields} from './market-catalog.mjs'
 import {chartSample} from './chart-style-preview.mjs'
@@ -229,7 +229,7 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,loadMar
  dialog.addEventListener('close',()=>{if(!$('dialog').open&&opener?.isConnected)opener.focus()})
  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('view-chart').hidden){e.preventDefault();if(dialog.open)dialog.close();else open()}if(e.key==='Escape'&&!menu.hidden){e.preventDefault();closeContext(true)}})
  function showContext(x,y,index,objectId=null){if(dialog.open||$('dialog').open)return;activatePane(index);contextOpener=document.activeElement;menu.replaceChildren();const data=contextActions(index,objectId,open,{x,y});const head=document.createElement('div');head.className='context-head';head.textContent=data.title;if(matchMedia('(pointer: coarse)').matches){const close=document.createElement('button');close.type='button';close.className='context-close';close.textContent='×';close.title=t('关闭弹窗');close.setAttribute('aria-label',close.title);close.onclick=()=>closeContext(true);head.append(close)}menu.append(head)
-  for(const a of data.items){if(a.separator){menu.append(document.createElement('hr'));continue}const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=a.label;b.disabled=!!a.disabled;if(a.danger)b.className='context-danger';b.onclick=()=>{closeContext();a.run()};menu.append(b)}
+  for(const a of data.items){if(a.separator){menu.append(document.createElement('hr'));continue}const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=a.label;if(a.share)setShareControl(b,a.label);b.disabled=!!a.disabled;if(a.danger)b.className='context-danger';b.onclick=()=>{closeContext();a.run()};menu.append(b)}
   // Keep the menu inside the fullscreen subtree and within the viewport.
   menu.hidden=false;menu.style.left='0px';menu.style.top='0px';const r=menu.getBoundingClientRect();menu.style.left=Math.max(5,Math.min(x,innerWidth-r.width-5))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-r.height-5))+'px';if(!matchMedia('(pointer: coarse)').matches)menu.querySelector('[role=menuitem]:not(:disabled)')?.focus()
  }

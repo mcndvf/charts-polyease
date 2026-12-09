@@ -35,7 +35,12 @@ const server=http.createServer((req,res)=>{
  },{rows,mobile,period})
  assert.ok(Number.isFinite(expected.roi))
  assert.match(await p.locator('.portfolio-roi dd').innerText(),/同步中/)
- await p.locator('.portfolio-head button').click()
+ const shareEntry=p.locator('.portfolio-head button');
+ const shareStyle=await shareEntry.evaluate(e=>{const r=e.getBoundingClientRect(),svg=e.querySelector('svg');return {width:r.width,height:r.height,path:svg.querySelector('path').getAttribute('d'),label:e.getAttribute('aria-label'),fill:getComputedStyle(svg).fill,standard:e.classList.contains('share-trigger')&&!e.classList.contains('share-trigger-compact')}});
+ assert.ok(shareStyle.standard&&shareStyle.label&&shareStyle.fill==='none');
+ assert.equal(shareStyle.path,'M12 15V3m-5 5 5-5 5 5 M5 12v9h14v-9');
+ if(mobile)assert.ok(shareStyle.width>=44&&shareStyle.height>=44,JSON.stringify(shareStyle));
+ await shareEntry.click()
  const share=p.locator('#chart-share-dialog'),confirm=p.locator('#chart-share-copy'),caption=p.locator('#chart-share-text'),preview=p.locator('#chart-share-preview')
  await share.waitFor({state:'visible'})
  assert.ok(await confirm.isEnabled())

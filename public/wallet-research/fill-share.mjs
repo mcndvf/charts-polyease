@@ -1,4 +1,5 @@
 import {buildHistoricalFillLink} from '../deeplink.mjs'
+import {setShareControl} from '../ui-action-icons.mjs?v=share-ui-20261209'
 import {translate} from '../i18n/runtime.mjs'
 
 export function recentFillSharePath(wallet,row,rows,locale){
@@ -14,7 +15,7 @@ export function fillShareAction(wallet,row,rows,locale){
  const path=recentFillSharePath(wallet,row,rows,locale)
  const action=document.createElement(path?'a':'button')
  action.className='wr-action'
- action.textContent=translate('分享',locale)
+ setShareControl(action,translate('分享',locale))
  if(path)action.href=path
  else{
   action.type='button';action.disabled=true

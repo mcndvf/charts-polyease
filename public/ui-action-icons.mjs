@@ -35,6 +35,16 @@ export const actionPaths=Object.freeze({
 })
 export function actionIcon(name){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');svg.setAttribute('class','ui-action-icon');svg.setAttribute('data-ui-icon',name);svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','18');svg.setAttribute('height','18');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width',name==='more'?'3':'1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');p.setAttribute('d',actionPaths[name]??actionPaths.more);svg.append(p);return svg}
 export function setActionIcon(button,name,label){if(!button)return;const icon=actionIcon(name);if(label===undefined){button.replaceChildren(icon);return}const span=document.createElement('span');span.className='ui-action-label';span.textContent=label;button.replaceChildren(icon,span)}
+// Preserve the caller's disabled state, event handler and destination.
+export function setShareControl(control,label,{compact=false,description=label}={}){
+ if(!control)return control
+ control.classList.add('share-trigger')
+ control.classList.toggle('share-trigger-compact',compact)
+ control.title=description
+ control.setAttribute('aria-label',description)
+ setActionIcon(control,'share',compact?undefined:label)
+ return control
+}
 export const actionForControl=Object.freeze({'symbol-search':'search','quick-search':'search','chart-visual-picker':'chart','mobile-chart-picker':'chart','chart-settings':'settings','settings':'settings','indicator-catalog':'indicator','mobile-indicator-picker':'indicator','layout-designer':'layout','mobile-layout-entry':'layout','focus-restore':'layout','mobile-multi-back':'layout','drawing-picker':'drawing','mobile-draw':'drawing','mobile-drawing-picker':'drawing','chart-fullscreen':'fullscreen','mobile-landscape-expand':'fullscreen','mobile-more':'more','mobile-multi-tools':'more','mobile-landscape-more':'more','desktop-alerts':'alert','mobile-alerts':'alert','mobile-watch':'watch','mobile-wallet-research':'wallet','compare-market':'add','save':'save','undo-draw':'undo','redo-draw':'redo','resetView':'latest','latest-all':'latest'})
 export function mountActionIcons(){
  const $=id=>document.getElementById(id)

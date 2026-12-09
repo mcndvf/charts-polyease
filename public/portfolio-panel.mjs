@@ -1,4 +1,5 @@
 import {locale as workspaceLocale} from './i18n/runtime.mjs'
+import {setShareControl} from './ui-action-icons.mjs'
 import {portfolioView} from './portfolio-history.mjs'
 import {portfolioPanelCopy} from './portfolio-panel-locale.mjs'
 
@@ -181,6 +182,7 @@ export function createPortfolioPanel({t, onShare, onShareUpdate, locale = worksp
     const snapshot=shareSnapshot()
     if(snapshot)onShare?.(snapshot)
   })
+  setShareControl(share,t('分享'),{description:copy.share})
   head.append(title, share, picker)
   const periodLabels = Object.fromEntries(periods.map(id => [id, id === 'all' ? t('全部') : locale.startsWith('zh')&&id.endsWith('d')?id.slice(0,-1)+'天':id]))
   const range = selector(periodLabels, t('周期'), setPeriod)

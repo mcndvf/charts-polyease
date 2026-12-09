@@ -419,9 +419,6 @@ body.mobile-workspace .chart-layer-header-group .chart-layer-menu-toggle{min-hei
 body.mobile-workspace .chart-layer-subplot .chart-layer button{height:30px;min-height:30px;min-width:30px}
 
 /* Share is local to the selected chart, without another toolbar row. */
-.paneHeader .pane-share-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:27px;min-height:24px;padding:3px;border:0;background:transparent;color:var(--text)}
-.paneHeader .pane-share-x:hover,.paneHeader .pane-share-x:focus-visible{background:var(--ux-active);color:var(--ux-accent)}
-body.mobile-workspace .paneHeader .pane-share-x{width:32px;min-height:32px}
 .paneHeader b{min-width:0;flex:1}
 #chart-share-dialog{width:min(540px,94vw);max-height:90dvh;overflow:auto;padding:14px}
 .share-dialog-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -720,10 +717,10 @@ body.light .paneHeader .pane-group[data-sync-group="D"]{--group-color:#7544a7}
 
 /* Workspace icon feedback: use existing theme tokens; no layout shifts. */
 @media (hover:hover) and (pointer:fine){
- .paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-share-x,.pane-reorder):not(:disabled):hover,
+ .paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-reorder):not(:disabled):hover,
  :is(.market-star,.ux-star,.chart-layer-remove,.chart-layer-visibility,.compare-hover-actions button,#ux-close,#connection-close,#mobile-tools-close):not(:disabled):hover{background:var(--ux-active);color:var(--ux-accent);border-radius:5px}
 }
-.paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-share-x,.pane-reorder):focus-visible,
+.paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-reorder):focus-visible,
  :is(.market-star,.ux-star,.chart-layer-remove,.chart-layer-visibility,.compare-hover-actions button):focus-visible{outline:2px solid var(--ux-accent);outline-offset:-2px;border-radius:5px}
 
 .charts-trade-link{display:inline-flex;align-items:center;white-space:nowrap;padding:5px 8px;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none;font-size:12px}.charts-trade-link:hover{text-decoration:underline}.charts-trade-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}
@@ -2263,7 +2260,7 @@ body.mobile-workspace .chart-toolbar #mobile-asset-research{font-size:11px}
 body.mobile-workspace .chart-toolbar #periods button{font-weight:500}
 body.mobile-workspace .chart-toolbar #periods button.active{font-weight:500;background:var(--ux-active);color:var(--ux-accent)}
 body.mobile-workspace #mobile-multi-nav button{border-radius:var(--mobile-action-radius)}
-body.mobile-workspace #charts .paneHeader :is(.pane-more,.pane-focus,.pane-share-x,.pane-compare-add,.pane-reorder,.chart-layer-menu-toggle){
+body.mobile-workspace #charts .paneHeader :is(.pane-more,.pane-focus,.pane-compare-add,.pane-reorder,.chart-layer-menu-toggle){
  min-height:var(--mobile-pane-action-height);height:var(--mobile-pane-action-height);
  min-width:var(--mobile-pane-action-height);padding-inline:3px;border-radius:var(--mobile-action-radius)
 }
@@ -2764,7 +2761,7 @@ body.light #periods button.active{color:var(--ux-accent)}
  body.mobile-workspace.leader-tracking-workspace .chart-toolbar>:is(.market-tools,.layout-tools,#mobile-draw,#mobile-indicators,#mobile-asset-research){display:none}
  body.mobile-workspace.leader-tracking-workspace .chart-toolbar>#mobile-chart-more{order:1;flex:none;min-width:36px;min-height:36px;height:36px;padding:2px 4px}
  body.mobile-workspace.leader-tracking-workspace #charts .paneHeader{min-height:36px;padding:1px 5px;gap:3px}
- body.mobile-workspace.leader-tracking-workspace #charts .paneHeader :is(.pane-focus,.pane-share-x,.pane-more,.chart-layer-menu-toggle){min-height:34px;height:34px;min-width:34px}
+ body.mobile-workspace.leader-tracking-workspace #charts .paneHeader :is(.pane-focus,.pane-more,.chart-layer-menu-toggle){min-height:34px;height:34px;min-width:34px}
  body.mobile-workspace.leader-tracking-workspace #charts .paneHeader .pane-focus:disabled{display:none}
  body.mobile-workspace.leader-tracking-workspace #charts .pane-market-identity{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;line-height:14px;padding:1px 5px}
  body.mobile-workspace.leader-tracking-workspace #charts .pane-market-stats{min-height:22px;padding:1px 5px;gap:6px;overflow-x:auto}
@@ -3005,3 +3002,19 @@ body:has(#account-hub[open][data-mode=position]) #account-hub-open{background:tr
 .account-hub[data-mode=full] .hub-position-actions button{min-height:32px}
 @media(max-width:760px),(hover:none) and (pointer:coarse){.account-hub[data-mode=full] .hub-position-actions button{min-height:44px}}
 @media(max-width:380px){.account-hub[data-mode=full] .hub-toolbar{flex-wrap:wrap}.account-hub[data-mode=full] .hub-window-controls{gap:2px}}
+
+/* Shared share entry: neutral secondary action, never changes the share workflow. */
+body .share-trigger.share-trigger{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font-family:inherit;font-weight:550;line-height:1.25;text-decoration:none;max-width:100%;white-space:nowrap;cursor:pointer}
+body .share-trigger.share-trigger .ui-action-icon{width:18px;height:18px;flex:none;margin:0}
+body .share-trigger.share-trigger-compact{width:30px;min-width:30px;height:30px;min-height:30px;padding:4px}
+@media(hover:hover) and (pointer:fine){body .share-trigger.share-trigger:not(:disabled):hover{background:var(--ux-hover,var(--bg));border-color:var(--ux-accent);color:var(--text)}}
+body .share-trigger.share-trigger:focus-visible{outline:2px solid var(--ux-accent);outline-offset:-2px}
+body .share-trigger.share-trigger:not(:disabled):active{background:var(--ux-active,var(--bg));border-color:var(--ux-accent)}
+body .share-trigger.share-trigger:disabled{opacity:.5;cursor:default}
+body #chart-context .share-trigger[role=menuitem]{display:flex;align-items:center;justify-content:flex-start;gap:6px;width:100%}
+@media(max-width:760px),(pointer:coarse){
+ body .share-trigger.share-trigger{min-height:44px;min-width:44px}
+ body .share-trigger.share-trigger-compact{width:44px;height:44px;padding:4px}
+}
+body.mobile-workspace .share-trigger.share-trigger{min-height:44px;min-width:44px}
+body.mobile-workspace .share-trigger.share-trigger-compact{width:44px;height:44px}

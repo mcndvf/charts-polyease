@@ -12,7 +12,8 @@ import {rankedPositionMarkets,positionResearchLink,MAX_RESEARCH_PANES} from './p
 import {buildDeepLink} from '../deeplink.mjs'
 import {showWalletShare} from './share.mjs?v=share-view-2'
 import {walletShareView} from './share-view.mjs'
-import {fillShareAction} from './fill-share.mjs'
+import {fillShareAction} from './fill-share.mjs?v=share-ui-20261209'
+import {setShareControl} from '../ui-action-icons.mjs?v=share-ui-20261209'
 import {experienceWords} from './experience-labels.mjs'
 import {rankWallets,rankingValue,geometry,comparableRows} from './experience.mjs?v=comparable-periods-20261206'
 import {isCopyMetric,copyModel,copyEvidence,passesCopyFilter,modelMetrics,windowDays} from './copy-metrics.mjs'
@@ -55,6 +56,7 @@ theme()
 $('wr-theme').onclick=()=>{try{const state=JSON.parse(localStorage.getItem('charts-v1')??'null')??{};state.theme=theme()==='light'?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(state));theme()}catch{}}
 document.documentElement.lang=locale;document.documentElement.dir=locale==='ar'?'rtl':'ltr'
 document.querySelectorAll('[data-wr-text]').forEach(el=>el.textContent=t(el.dataset.wrText))
+setShareControl($('share-image'),translate('分享',locale))
 const search=$('wr-search')
 if(search){search.placeholder=t('search');search.setAttribute('aria-label',t('search'))}
 const rows=$('wr-rows'),detail=document.querySelector('[data-wallet-detail]')

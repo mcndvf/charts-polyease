@@ -35,7 +35,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
   const marker=await p.locator('.leader-fill-marker').first().evaluate(e=>({text:e.textContent,value:Number(e.dataset.shareValue)}));
   assert.equal(marker.value,25.25);
   await p.evaluate(()=>{window.__exported=[];const orig=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(s,...args){if(!this.canvas.isConnected)window.__exported.push(String(s));return orig.call(this,s,...args)}});
-  await p.locator('.pane.selected .pane-share-x').click();
+  const shareEntry=p.locator('.pane.selected .pane-share-x');
+  const shareStyle=await shareEntry.evaluate(e=>{const r=e.getBoundingClientRect(),svg=e.querySelector('svg');return {width:r.width,height:r.height,path:svg.querySelector('path').getAttribute('d'),label:e.getAttribute('aria-label'),fill:getComputedStyle(svg).fill,compact:e.classList.contains('share-trigger-compact')}});
+  assert.ok(shareStyle.compact&&shareStyle.label&&shareStyle.fill==='none');
+  assert.equal(shareStyle.path,'M12 15V3m-5 5 5-5 5 5 M5 12v9h14v-9');
+  if(mobile)assert.ok(shareStyle.width>=44&&shareStyle.height>=44,JSON.stringify(shareStyle));
+  await shareEntry.click();
   await p.locator('#chart-share-dialog').waitFor({state:'visible'});
   assert.ok(await p.locator('#chart-share-markers').isEnabled());
   const before=await p.locator('#chart-share-preview').getAttribute('src');
