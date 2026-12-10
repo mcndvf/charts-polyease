@@ -7,8 +7,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
  const {server,origin}=await startAccounts({port:0,database:':memory:',production:false})
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
  try{
-  for(const [width,height,mobile] of [[1440,900,false],[320,568,true],[390,844,true]]){
-   const page=await browser.newPage({locale:'en-US',viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[]
+  for(const [width,height,mobile] of [[1440,900,false],[1024,768,false],[768,1024,true],[667,375,true],[320,568,true],[375,812,true],[390,844,true]]){
+   const page=await browser.newPage({locale:width===375?'zh-CN':'en-US',viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[]
    let spotSocket
    page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000)
    await page.exposeFunction('signFixture',message=>signer.signMessage({message}))
@@ -44,6 +44,27 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
    await page.waitForFunction(()=>document.querySelectorAll('.hub-position-row').length===4)
    const row=coin=>page.locator('.hub-position-row').filter({has:page.locator('.hub-position-market button').filter({hasText:coin})})
    const soxs=row('xyz:SOXS'),skhx=row('xyz:SKHX'),init=row('INIT'),eth=row('ETH')
+   // Current-position card: the two financial values and share action must
+   // fit together without the old isolated button row.
+   for(const item of [soxs,eth]){
+    const g=await item.evaluate(row=>{
+     const metric=row.querySelector('.hub-position-pnl-metric'),value=metric.querySelector('.hub-position-number'),roe=metric.querySelector('.hub-position-secondary'),button=metric.querySelector('.hub-pnl-share')
+     const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}}
+     return {row:rect(row),metric:rect(metric),value:rect(value),roe:rect(roe),button:rect(button),market:rect(row.querySelector('.hub-position-market-cell')),size:rect(row.querySelector('[data-field=size]')),scroll:metric.scrollWidth,client:metric.clientWidth}
+    })
+    assert.ok(g.scroll<=g.client+1,JSON.stringify(g))
+    assert.ok(g.button.right<=g.metric.right+1&&g.button.bottom<=g.metric.bottom+1,JSON.stringify(g))
+    if(mobile||width<=1100){
+     if(mobile)assert.ok(g.button.width>=44&&g.button.height>=44,JSON.stringify(g))
+     assert.ok(g.value.right<=g.roe.x+1&&g.roe.right<=g.button.x+1,JSON.stringify(g))
+     assert.ok(g.market.bottom<=g.metric.y+1&&g.metric.bottom<=g.size.y+1,JSON.stringify(g))
+     assert.ok(g.metric.height<=Math.max(44,g.button.height,g.value.height+20,g.roe.height)+2,JSON.stringify(g))
+    }else{
+     assert.ok(g.value.right<=g.button.x+1&&g.roe.right<=g.button.x+1,JSON.stringify(g))
+     assert.ok(g.button.y<=g.roe.bottom&&g.button.bottom>=g.value.y,JSON.stringify(g))
+    }
+   }
+   console.log('PASS position PnL/ROE/share geometry',width,height,mobile?'touch':'desktop')
    await page.evaluate(()=>{window.__exported=[];const orig=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(s,...args){if(!this.canvas.isConnected)window.__exported.push(String(s));return orig.call(this,s,...args)};Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{}});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async()=>{},writeText:async()=>{}}})})
    const dialog=page.locator('#chart-share-dialog'),caption=page.locator('#chart-share-text'),amount=page.locator('[data-trade-pnl-share=amount]'),addr=page.locator('[data-trade-pnl-share=address]'),size=page.locator('[data-trade-pnl-share=size]')
    const open=async trigger=>{
@@ -52,6 +73,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),asser
     assert.ok(await page.locator('#chart-share-open').isVisible());assert.ok(await page.locator('#chart-share-save').isVisible());assert.ok(await page.locator('#chart-share-copy').isEnabled());assert.ok(await page.locator('#chart-share-native').isVisible())
    }
    const close=()=>tap(page.locator('#chart-share-cancel'))
+   if(![1440,320,390].includes(width)){await open(soxs.locator('[data-field=pnl] .hub-pnl-share'));assert.match(await caption.inputValue(),/ROE \+17\.2%/);await close();assert.deepEqual(errors,[]);await page.close();continue}
    await open(soxs.locator('[data-field=pnl] .hub-pnl-share'))
    assert.match(await caption.inputValue(),/ROE \+17\.2%/);assert.match(await caption.inputValue(),/Mark price 52\.69/);assert.ok(!(await caption.inputValue()).includes(sub));assert.equal(await amount.isChecked(),false);assert.equal(await size.isChecked(),false);assert.equal(await addr.isChecked(),false)
    await amount.check();assert.match(await caption.inputValue(),/69\.91 USDC/);await addr.check();assert.ok((await caption.inputValue()).includes(sub));await size.check();assert.match(await caption.inputValue(),/Position size 6\.4/);await addr.uncheck();assert.ok(!(await caption.inputValue()).includes(sub))

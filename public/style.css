@@ -3034,3 +3034,35 @@ body .hub-pnl-inline .hub-pnl-share{vertical-align:middle}
 .hub-spot-assets{display:grid;gap:6px;margin:6px 0}
 .hub-spot-share-row{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
 .hub-spot-share-row .hub-pnl-inline{justify-content:flex-end}
+
+/* Keep the current-position PnL, ROE and share target together. The icon is
+   a secondary action, not a separate row. Only the position card is affected. */
+.hub-position-pnl-metric{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;min-width:0}
+.hub-position-pnl-value{grid-column:1;grid-row:1;min-width:0}
+.hub-position-pnl-metric>.hub-position-secondary{grid-column:1;grid-row:2}
+.hub-position-pnl-metric>.hub-pnl-share{grid-column:2;grid-row:1 / span 2;justify-self:end}
+@media(max-width:1100px),(hover:none) and (pointer:coarse){
+ .hub-positions-table,.hub-positions-table tbody{display:block;width:100%;min-width:0}
+ .hub-positions-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .hub-positions-table .hub-position-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px 8px;padding:9px 0;border-bottom:1px solid var(--line)}
+ .hub-positions-table .hub-position-row:last-child{border-bottom:0}
+ .hub-positions-table .hub-position-row>td{display:block;min-width:0;padding:0;border:0;text-align:start}
+ .hub-position-market-cell,.hub-position-actions{grid-column:1/-1}
+ .hub-position-market-cell .hub-protection{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hub-positions-table .hub-mobile-field-label{display:block;color:var(--muted);font-size:11px}
+ .hub-positions-table .hub-position-number{white-space:normal;overflow-wrap:anywhere;font-size:12px}
+ .hub-position-actions .hub-actions{justify-content:stretch}
+ .hub-position-actions button{flex:1;min-height:38px}
+ .hub-positions-table .hub-position-row>.hub-overview-field{grid-column:span 2}
+ .hub-positions-table .hub-position-row>.hub-position-entry,.hub-positions-table .hub-position-row>.hub-position-mark{grid-column:span 3}
+ .hub-positions-table .hub-position-row>td.hub-position-pnl{grid-column:1/-1;grid-row:2;padding:3px 6px;background:var(--bg);border-radius:6px}
+ .hub-position-pnl-metric{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:4px 8px;min-height:44px}
+ .hub-positions-table .hub-position-pnl-metric .hub-position-number{font-size:15px}
+ .hub-position-pnl-metric>.hub-position-secondary{grid-column:2;grid-row:1;justify-self:end;text-align:end;font-size:13px;overflow-wrap:anywhere}
+ .hub-position-pnl-metric>.hub-pnl-share{grid-column:3;grid-row:1;align-self:center}
+}
+@media(max-width:360px){
+ .hub-positions-table .hub-position-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hub-positions-table .hub-position-row>.hub-overview-field{grid-column:span 1}
+ .hub-positions-table .hub-position-row>.hub-position-pnl{grid-column:1/-1;grid-row:2}
+}
