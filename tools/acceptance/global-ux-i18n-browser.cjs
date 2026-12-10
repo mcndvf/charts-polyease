@@ -28,10 +28,10 @@ const guides=['features','hyperliquid-charts','pine-script','tradingview-alterna
    assert.equal(await p.locator('html').getAttribute('dir'),l==='ar'?'rtl':'ltr')
    await p.locator('#connect').click();assert.equal(await p.locator('#connection-wallet-options').isVisible(),false)
    const w=await p.locator('.wallet-lookup input').boundingBox();assert.ok(w.width>180,JSON.stringify(w));await p.locator('#connection-close').click()
-   await p.locator('#symbol-search').click();assert.equal(await p.locator('.market-advanced-filters').getAttribute('open'),null)
+   if(m&&await p.locator('#watch-sidebar.mobile-open').isVisible())await p.locator('#mobile-sidebar-close').click();await p.locator(m?'#charts .pane.selected .paneHeader b[role=button]':'#symbol-search').click();assert.equal(await p.locator('.market-advanced-filters').getAttribute('open'),null)
    await p.locator('.market-advanced-filters summary').click();assert.equal(await p.locator('.market-advanced-filters').getAttribute('open'),'');assert.ok(await p.locator('.market-choice-filters').first().isVisible())
    await p.locator('#dialog-close').click()
-   if(m){await p.locator('#mobile-draw').click();assert.equal(await p.locator('.picker-keyboard-hint').isVisible(),false);assert.equal(await p.locator('.picker-touch-hint').isVisible(),true);await p.locator('#ux-close').click()}
+   if(m){const draw=p.locator('#mobile-draw');if(await draw.isVisible())await draw.click();else{await p.locator('#mobile-more').click();await p.locator('#mobile-drawing-picker').click();}assert.equal(await p.locator('.picker-keyboard-hint').isVisible(),false);assert.equal(await p.locator('.picker-touch-hint').isVisible(),true);await p.locator('#ux-close').click()}
    const result=await p.evaluate(async()=>{
     const {openLeaderFollow}=await import('/leader-follow-ui.mjs')
     const {translate,locale}=await import('/i18n/runtime.mjs')
