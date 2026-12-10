@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),{createServer}=require('node:net')
 ;(async()=>{
+ // Keep the test within normal per-window account request budgets.
+ const realNow=Date.now;let clockOffset=0;Date.now=()=>realNow()+clockOffset
  const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r))
  process.env.CHARTS_V3_NOTIFICATION_BRIDGE_SECRET='x'.repeat(43);process.env.CHARTS_V3_NOTIFICATION_BRIDGE_PORT=String(port)
  const {startAccounts}=await import('../../services/accounts/server.mjs')
@@ -39,14 +41,16 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await p.goto(origin+'/account/#notifications')
   await settings.getByText('已绑定 · @fixture_user',{exact:true}).waitFor()
   const geometry=await p.evaluate(()=>({vw:innerWidth,sw:document.documentElement.scrollWidth,cols:getComputedStyle(document.getElementById('workspace')).gridTemplateColumns,card:getComputedStyle(document.getElementById('notifications')).borderRadius}))
-  assert.ok(geometry.sw<=geometry.vw);assert.equal(geometry.cols.split(' ').length,1);assert.equal(geometry.card,'12px')
+  assert.ok(geometry.sw<=geometry.vw);assert.equal(geometry.cols.split(' ').length,1);assert.equal(geometry.card,'8px') // Shared secondary-page account-card radius (site-shell.css).
   await p.setViewportSize({width:1440,height:900})
   assert.equal((await p.locator('#workspace').evaluate(e=>getComputedStyle(e).gridTemplateColumns)).split(' ').length,2)
   await p.evaluate(()=>localStorage.setItem('charts-v1',JSON.stringify({theme:'light'})))
   await p.reload();await settings.getByText('已绑定 · @fixture_user',{exact:true}).waitFor()
   assert.equal(await p.locator('body').evaluate(e=>e.classList.contains('light')),true)
   const change=async(locale,label)=>{
-   p.once('dialog',d=>d.accept());await p.locator('#site-language').click();await p.locator('#language-menu [data-locale="'+locale+'"]').click()
+   clockOffset+=16*60000;await rpc('heartbeat',{bot:'fixture_bot'})
+   await p.locator('#site-language').click();await p.locator('#language-menu [data-locale="'+locale+'"]').click()
+   await p.locator('dialog.modal-question button.primary').click()
    await p.waitForFunction(l=>document.documentElement.lang===l,locale)
    await settings.getByText(label,{exact:true}).waitFor()
    const stored=await p.evaluate(async()=>{const r=await fetch('/account/api/session'),s=await r.json();return (await (await fetch('/account/api/telegram',{headers:{'X-Charts-Session':s.binding}})).json()).locale})
@@ -55,10 +59,11 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
   await change('en','Connected · @fixture_user')
   await change('zh-Hant','已綁定 · @fixture_user')
   await change('zh-Hans','已绑定 · @fixture_user')
-  p.once('dialog',d=>d.accept())
+  clockOffset+=16*60000;await rpc('heartbeat',{bot:'fixture_bot'})
   await settings.getByRole('button',{name:'解除绑定'}).click()
+  await p.locator('dialog.modal-question button.primary').click()
   await settings.getByRole('button',{name:'绑定 Telegram',exact:true}).waitFor()
   assert.deepEqual(errors,[])
   console.log('CHROMIUM_CHARTS_TELEGRAM_SETTINGS_PASS',JSON.stringify({walletRequired:false,mobileWidth:390,qr:true,verifiedCallback:true,testQueued:true,duplicateClaim:false,reloaded:true,ruleConsent:true,unlink:true,locales:3,responsive:true,lightTheme:true}))
- }finally{await b.close();await new Promise(r=>server.close(r))}
+ }finally{await b.close();await new Promise(r=>server.close(r));Date.now=realNow}
 })().catch(e=>{console.error(e);process.exitCode=1})
