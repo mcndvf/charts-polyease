@@ -364,3 +364,30 @@ test('visible portfolio ledger retries at its own deadline without waiting for a
   assert.equal(ledgerCalls,2);assert.equal(positionCalls,before)
  }finally{f.close()}
 })
+
+test('mobile first assets entry shows complete equity and PnL before a slow cash-flow ledger',async()=>{
+ let visible=false,release,ledgerStarted=false
+ const gate=new Promise(r=>release=r),end=Date.now(),start=end-30*86400000
+ let clock=end
+ const f=createAccountFeed({now:()=>clock,pollMs:100000,enableEquity:()=>visible,enablePortfolioLedger:()=>visible,eventFactory:null,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body)
+  if(q.type==='subAccounts')return Response.json([{master,subAccountUser:sub,name:'sub1'}])
+  if(q.type==='perpDexs')return Response.json([null])
+  if(q.type==='clearinghouseState')return Response.json(state('BTC','1',end))
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('default')
+  if(q.type==='frontendOpenOrders')return Response.json([])
+  if(q.type==='portfolio')return Response.json([['month',{accountValueHistory:[[start,100],[end,110]],pnlHistory:[[start,0],[end,10]]}]])
+  if(q.type==='userNonFundingLedgerUpdates'){ledgerStarted=true;await gate;return Response.json([])}
+  throw Error(q.type)
+ }})
+ const view=()=>portfolioView(f.portfolioSource(master).accounts,{period:'30d',now:end,verifiedFallback:true,complete:!f.status().accountDiscoveryPending})
+ try{
+  f.setWallet(master);await until(()=>f.status().ready===2&&!f.status().accountDiscoveryPending);await wait(30)
+  visible=true;f.requestPortfolio();await until(()=>ledgerStarted)
+  assert.equal(view().equity,220,'all confirmed account histories must be available before blocking on cash flow')
+  assert.equal(view().netPnl,20);assert.equal(view().roi,null);assert.equal(view().ledgerPending,true)
+  release();await until(()=>f.accounts()[0].portfolioLedger);await wait(20)
+  clock+=60001;f.requestPortfolio();await until(()=>view().roi===10)
+ }finally{release();f.close()}
+})

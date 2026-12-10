@@ -572,9 +572,13 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      }
     }
    }
-   if(enablePortfolioLedger())await coverLedgers()
+   // Complete the first portfolio snapshots before a cash-flow read can
+   // block another account's equity/PnL. Keep ledger certification and the
+   // existing admission/retry rules intact.
+   const firstHistoryDue=()=>[...members().values()].find(a=>!a.provisional&&!a.portfolioPending&&!a.portfolioHistory&&now()>=(a.portfolioRetryAt??0))
+   if(enablePortfolioLedger()&&!firstHistoryDue())await coverLedgers()
    while(current()&&enableEquity()){
-    const a=[...members().values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0)&&(!enablePortfolioLedger()||!x.portfolioHistory||x.portfolioCertified))
+    const a=firstHistoryDue()??[...members().values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0)&&(!enablePortfolioLedger()||!x.portfolioHistory||x.portfolioCertified))
     if(!a)break
     a.portfolioPending=true;a.portfolioRetryAt=now()+120000
     try{
@@ -591,7 +595,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      if(!current())return
      a.portfolioError=true;a.portfolioQuotaWait=['budget_wait','rate_limited'].includes(e.message);a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000);publish()
     }finally{a.portfolioPending=false}
-    if(enablePortfolioLedger())await coverLedgers()
+    if(enablePortfolioLedger()&&!firstHistoryDue())await coverLedgers()
    }
    if(enablePortfolioLedger())await coverLedgers()
   })().finally(()=>{if(equityJob===job){equityJob=null;scheduleEquity(gen,signal)}})
