@@ -66,6 +66,13 @@ let copySelect=null,copyModelSelect=null,copyCoverage=null
 // Declared before any top-level call reaches loadFollows (avoids a temporal dead zone).
 let followSession=null,followState=null,noticeLink=null,followLoading=true,followError=false,followAlerts=null
 const rankKey='charts.wallet.rank.filters.v1',say=(a,b)=>pick(a,b)
+// Localize the pre-rendered coverage note before asynchronous wallet data arrives.
+const initialCoverage=$('wr-history-coverage')
+if(initialCoverage){
+ const match=/^全部历史曲线覆盖：(.+)；仅供该钱包研究，不参与横向排名。$/.exec(initialCoverage.textContent)
+ if(match)initialCoverage.textContent=say('全部历史曲线覆盖：','All-time curve coverage: ')+match[1].replace(/ 天$/,()=>say(' 天',' days'))+say('；仅供该钱包研究，不参与横向排名。','; for individual wallet research only, not cross-wallet rankings.')
+}
+
 let remembered={};try{remembered=JSON.parse(sessionStorage.getItem(rankKey)??'{}')??{}}catch{}
 if(['day','week','month',...(detail?['allTime']:[])].includes(remembered.period))selectedPeriod=remembered.period
 if(detail){

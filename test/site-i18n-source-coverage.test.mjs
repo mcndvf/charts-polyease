@@ -38,3 +38,16 @@ test('receipt, retry and abbreviated wallet identity are localized in every supp
  assert.equal(translate('重试','en'),'Retry')
  assert.equal(translate('重试','zh-Hant'),'重試')
 })
+test('static titles with decoded ampersands resolve to the authored catalog, and help footers match their language',async()=>{
+ for(const key of ['Portfolio Backtesting &amp; Paper Trading | PolyEase Charts','Pine v5/v6 Local Indicator &amp; Strategy Research | PolyEase Charts','Crypto Order Flow &amp; Market Analysis | PolyEase Charts']){
+  const decoded=key.replaceAll('&amp;','&')
+  const titleKey=Object.hasOwn(catalog,decoded)?decoded:decoded.replaceAll('&','&amp;')
+  for(const l of LOCALES){await loadLocale(l);assert.equal(translate(titleKey,l),translate(key,l));if(l.startsWith('zh'))assert.notEqual(translate(titleKey,l),decoded)}
+ }
+ const copy=JSON.parse(readFileSync(new URL('tools/reference/i18n-seo-copy.json',root),'utf8'))
+ for(const l of LOCALES){
+  const markup=readFileSync(new URL('public/'+l+'/help/index.html',root),'utf8')
+  if(l!=='en')assert.doesNotMatch(markup,/<footer><a href="\/data\/">Data<\/a> · <a href="\/source\/">Licenses<\/a>/)
+  if(copy[l]){const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');assert.ok(markup.includes('<a href="/data/">'+escape(copy[l].data)+'</a>'),l);assert.ok(markup.includes('<a href="/source/">'+escape(copy[l].licenses)+'</a>'),l)}
+ }
+})
