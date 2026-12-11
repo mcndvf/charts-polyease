@@ -317,3 +317,20 @@ test('cancelled recovery lease can be retried and late successes cannot clear a 
  const first=await b.reserve(20);assert.equal(first.recovery,true);assert.equal((await b.reserve(2)).source,'upstream');await b.settle(first.id,0);await b.finishRecovery(first.id,false)
  const next=await b.reserve(20);assert.equal(next.recovery,true);await b.cooldown(t+60000);await b.finishRecovery(next.id,true);assert.equal((await b.reserve(2)).source,'upstream');assert.equal((await b.reserve(2)).until,t+120000)
 })
+
+test('opted-in chart reads wait for the single recovery probe instead of failing during a healthy recovery',async()=>{
+ let t=1000,calls=0,release;const budget=createInfoBudget({now:()=>t});await budget.cooldown(t+60000);t+=60001
+ const r=createInfoRotator({budget,now:()=>t,dispatchWidth:3,dispatchGap:0,fetcher:async()=>{calls++;if(calls===1)return new Promise(resolve=>release=resolve);return Response.json([])}})
+ const q={...opts,body:JSON.stringify({type:'candleSnapshot',req:{coin:'BTC',interval:'1m',startTime:0,endTime:500*60000}})}
+ const first=r.request(DIRECT_INFO,q,{waitForBudget:true}),second=r.request(DIRECT_INFO,q,{waitForBudget:true});while(!release)await new Promise(r=>setTimeout(r,1));await new Promise(r=>setTimeout(r,10));assert.equal(calls,1);release(Response.json([]));assert.equal((await first).status,200);assert.equal((await second).status,200);assert.equal(calls,2)
+})
+test('fills waiting for a cross-tab quota refund recheck before the predicted sixty-second expiry',async()=>{
+ let calls=0,stored=null,tail=Promise.resolve();const storage={getItem:()=>stored,setItem:(_,v)=>{stored=v}},locks={request:(_,fn)=>{const p=tail.then(fn);tail=p.catch(()=>{});return p}}
+ const other=createInfoBudget({storage,locks}),budget=createInfoBudget({storage,locks});const a=await other.reserve(120,'history'),b=await other.reserve(120,'history'),c=await other.reserve(48,'history');assert.ok(a.id&&b.id&&c.id)
+ const r=createInfoRotator({budget,fetcher:async()=>{calls++;return Response.json([])}}),q={...opts,body:JSON.stringify({type:'userFillsByTime'})};const pending=r.request(DIRECT_INFO,q,{priority:'history',waitForBudget:2000});await new Promise(r=>setTimeout(r,20));assert.equal(calls,0);await other.settle(a.id,20);assert.equal((await pending).status,200);assert.equal(calls,1)
+})
+test('a recovery wait ends immediately after the probe establishes a real new upstream cooldown',async()=>{
+ let t=1000,calls=0,release;const budget=createInfoBudget({now:()=>t});await budget.cooldown(t+60000);t+=60001
+ const r=createInfoRotator({budget,now:()=>t,fetcher:async()=>{calls++;return new Promise(resolve=>release=resolve)}})
+ const first=r.request(DIRECT_INFO,opts),second=r.request(DIRECT_INFO,opts,{waitForBudget:true});while(!release)await new Promise(r=>setTimeout(r,1));release(new Response('',{status:429}));assert.equal((await first).status,429);assert.equal((await second).status,429);assert.equal(calls,1)
+})

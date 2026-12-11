@@ -59,7 +59,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
  }
  return {
   reserve(weight,priority=false){return access((s,t)=>{
-   if(s.until>t||s.recovery?.until>t)return {until:Math.max(s.until,s.recovery?.until??0),source:'upstream',used:s.spent.reduce((n,x)=>n+x.weight,0),remaining:0}
+   if(s.until>t||s.recovery?.until>t)return {until:Math.max(s.until,s.recovery?.until??0),source:'upstream',recoveryPending:s.until<=t&&s.recovery?.until>t,used:s.spent.reduce((n,x)=>n+x.weight,0),remaining:0}
    const reserve=Math.min(100,Math.max(0,tradeLimit-backgroundLimit))
    // Protect the active chart, current holdings and foreground capacity from repeated
    // workspace startup/background reads. Count each lane's already-spent
@@ -197,10 +197,16 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
    // Historical account reads can wait for a real rolling-window slot instead
    // of failing immediately. The caller's session signal cancels this queue;
    // every wake repeats atomic admission and never consumes trade headroom.
-   if(waitForBudget&&priority!==true&&!debit.id&&debit.source==='local'){
+   if(waitForBudget&&priority!==true&&!debit.id&&(debit.source==='local'||debit.recoveryPending)){
     const end=now()+(typeof waitForBudget==='number'?waitForBudget:60000)
-    while(!debit.id&&debit.source==='local'&&now()<end&&debit.until<=end){
-     const ms=Math.max(1,Math.min(end-now(),debit.until-now()))
+    // A different tab may settle a reservation long before its predicted
+    // expiry. Historical fills recheck at a bounded cadence, without
+    // holding a dispatch slot or sending an upstream request. An in-flight
+    // recovery probe is likewise a short local wait, not an actual cooldown.
+    // If the probe receives 429, return the real shared cooldown immediately.
+    const refundPoll=q.type==='userFillsByTime'||q.type==='userFills'
+    while(!debit.id&&(debit.source==='local'||debit.recoveryPending)&&now()<end&&(debit.until<=end||refundPoll||debit.recoveryPending)){
+     const ms=Math.max(1,Math.min(end-now(),debit.until-now(),debit.recoveryPending?250:refundPoll?1000:Infinity))
      let timer;try{await abortable(new Promise(resolve=>timer=setTimeout(resolve,ms)),opts.signal)}finally{clearTimeout(timer)}
      if(opts.signal?.aborted)throw opts.signal.reason
      debit=await reserveForSend()
