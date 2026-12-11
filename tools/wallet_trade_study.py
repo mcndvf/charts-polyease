@@ -73,20 +73,26 @@ def equity_dd(rows):
         if peak>0:worst=max(worst or 0,(peak-v)/peak)
     return worst
 def monthly(rows):
-    # All-time portfolio sampling is often weekly. Report the actual observed
-    # endpoints around completed months, not exact calendar-month performance.
+    # Perpetual-only cumulative PnL (the part a copy can follow) read at the exact UTC month boundaries.
+    # All-time sampling is often weekly: interpolate between the two samples around a boundary, and skip a
+    # month when they are more than 15 days apart (no reliable reading there).
     if len(rows)<2:return []
     import bisect
     rows=sorted(rows);times=[t for t,_ in rows]
+    def at(x):
+        j=bisect.bisect_right(times,x)-1
+        if j<0:return None
+        if times[j]==x:return rows[j][1]
+        if j+1>=len(times) or times[j+1]-times[j]>15*DAY:return None
+        return rows[j][1]+(rows[j+1][1]-rows[j][1])*(x-times[j])/(times[j+1]-times[j])
     first=dt.datetime.fromtimestamp(times[0]/1000,dt.timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
     last=dt.datetime.fromtimestamp(times[-1]/1000,dt.timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
     out=[]
     while first<last:
         nxt=(first.replace(day=28)+dt.timedelta(days=4)).replace(day=1)
-        lo=int(first.timestamp()*1000);hi=int(nxt.timestamp()*1000)
-        i=bisect.bisect_right(times,lo)-1;j=bisect.bisect_right(times,hi)-1
-        if i>=0 and j>i and lo-times[i]<=8*DAY and hi-times[j]<=8*DAY:
-            out.append({'month':first.strftime('%Y-%m'),'pnl':rows[j][1]-rows[i][1],'start_ms':times[i],'end_ms':times[j]})
+        lo=int(first.timestamp()*1000);hi=int(nxt.timestamp()*1000);a=at(lo);b=at(hi)
+        if a is not None and b is not None:
+            out.append({'month':first.strftime('%Y-%m'),'pnl':b-a,'start_ms':lo,'end_ms':hi})
         first=nxt
     return out[-12:]
 def collect(addr,end):
@@ -96,9 +102,9 @@ def collect(addr,end):
     trades,bad,incomplete=cycles(raw)
     pf=dict(request({'type':'portfolio','user':addr}))
     def points(name,field):return sorted((int(t),finite(v)) for t,v in pf.get(name,{}).get(field,[]))
-    eq=points('month','accountValueHistory');pnl=points('allTime','pnlHistory')
+    eq=points('month','accountValueHistory');pnl=points('perpAllTime','pnlHistory')
     obs=[int(r['time']) for r in raw];orders={(r['coin'],str(r.get('oid',r['tid']))) for r in raw}
-    return {'start_ms':start,'end_ms':end,'oldest_fill_ms':min(obs,default=None),'complete':complete and not bad,'fill_count':len(raw),'order_count':len(orders),'excluded_markets':bad,'opening_missing':incomplete,'metrics':metrics(trades),'trades':trades[:100],'monthly':monthly(pnl),'equity_drawdown':equity_dd(eq),'equity_window':[eq[0][0],eq[-1][0]] if eq else None}
+    return {'start_ms':start,'end_ms':end,'oldest_fill_ms':min(obs,default=None),'complete':complete and not bad,'fill_count':len(raw),'order_count':len(orders),'excluded_markets':bad,'opening_missing':incomplete,'metrics':metrics(trades),'trades':trades[:100],'monthly':monthly(pnl),'monthly_basis':'perp_utc_month','equity_drawdown':equity_dd(eq),'equity_window':[eq[0][0],eq[-1][0]] if eq else None}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--snapshot',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--only-missing',action='store_true');a=p.parse_args()
     old={}

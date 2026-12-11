@@ -18,8 +18,12 @@ class StudyTest(unittest.TestCase):
         self.assertAlmostEqual(equity_dd([(0,100),(1,120),(2,90)]),.25)
         from datetime import datetime,timezone
         stamp=lambda s:int(datetime.fromisoformat(s).replace(tzinfo=timezone.utc).timestamp()*1000)
-        m=monthly([(stamp('2026-01-30'),100),(stamp('2026-02-26'),130),(stamp('2026-03-05'),140)])
-        self.assertEqual(m[0]['month'],'2026-02');self.assertEqual(m[0]['pnl'],30)
+        # weekly samples: each boundary is interpolated, so February is exactly 02-01 -> 03-01
+        m=monthly([(stamp('2026-01-29'),100),(stamp('2026-02-05'),170),(stamp('2026-02-26'),170),(stamp('2026-03-05'),240)])
+        self.assertEqual(m[0]['month'],'2026-02');self.assertAlmostEqual(m[0]['pnl'],70)  # 130 at 02-01, 200 at 03-01
+        self.assertEqual((m[0]['start_ms'],m[0]['end_ms']),(stamp('2026-02-01'),stamp('2026-03-01')))
+        # samples more than 15 days apart around a boundary: the month is not reported
+        self.assertEqual(monthly([(stamp('2026-01-30'),100),(stamp('2026-02-26'),130),(stamp('2026-03-05'),140)]),[])
     def test_same_sampled_period_and_builder_cost(self):
         p={'week':{'accountValueHistory':[[1000,'100'],[DAY+1000,'120']],'pnlHistory':[[1000,'2'],[DAY+1000,'12']]}}
         self.assertEqual(sampled_window(p,MINUTE,DAY+MINUTE),(1000,DAY+1000,100,10))
