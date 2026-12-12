@@ -3251,3 +3251,14 @@ body.mobile-workspace #account-hub .hub-tab-list>button{flex:0 0 auto;white-spac
 /* Rows in the scrolling comparison list must not shrink below their content (they overlapped) */
 .comparison-search-list>label{flex:none;min-height:44px}
 .comparison-search-list .market-volume{margin-left:auto}
+/* Desktop toolbar never wider than the window: "Find anything" gives up space first (icon stays) */
+@media (min-width:761px){
+ .chart-toolbar>#quick-search{flex-shrink:1!important;min-width:34px;overflow:hidden;white-space:nowrap;text-overflow:clip}
+ .chart-toolbar{max-width:100%}
+}
+@media (min-width:761px) and (max-width:1600px){
+ .chart-toolbar{column-gap:3px!important}
+ /* Last resort before overflowing the window: the interval group scrolls instead of the page */
+ .chart-toolbar>.period-tools{flex-shrink:1!important;min-width:212px;overflow-x:auto;scrollbar-width:none}
+ .chart-toolbar>.period-tools::-webkit-scrollbar{display:none}
+}
