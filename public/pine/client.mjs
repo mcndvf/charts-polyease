@@ -12,7 +12,7 @@ export async function runInWorker(input, createWorker = () => new Worker(['resin
    try{const d=JSON.parse(input.dataset),resolved=await resolvePineLibraryPacks(input.source,d.libraries??[],{historical:input.mode==='resin-history'});const blocked=resolved.missing[0];if(blocked)throw Error(blocked.reason==='missing_library'?"library '"+blocked.id+"' has no source":blocked.reason==='source-only'?"library '"+blocked.id+"' has source in registry but exceeds current runtime compatibility limits":'Pine library source pack limit');input={...input,dataset:JSON.stringify({...d,libraries:resolved.libraries})}}
    catch(e){return {parse:'not confirmed',execution:'not run',stage:'load',error:String(e.message??e)}}
   }
-  return new Promise(resolve => {
+  const runOnce=()=>new Promise(resolve => {
     let worker
     let channel
     let timer
@@ -51,6 +51,9 @@ export async function runInWorker(input, createWorker = () => new Worker(['resin
       unavailable()
     }
   })
+  const result=await runOnce()
+  if(input.mode==='resin-history'&&result.execution==='timed out'&&result.stage==='load')return runOnce()
+  return result
 }
 
 // Retained session: one worker and one isolated guest per live script.

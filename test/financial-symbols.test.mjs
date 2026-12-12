@@ -175,3 +175,11 @@ test('official same-day daily observation displays immediately without advancing
  assert.equal(rows.at(-1).timestamp,Date.UTC(2026,11,2));assert.equal(rows.at(-1).close,18);
  assert.equal(rows.at(-1).closeTime,Date.UTC(2026,11,3)-1);
 });
+
+test('large historical Pine scripts do not enter the economic parser for comments or string values',async()=>{
+ const {economicContextFields}=await import('../public/pine/contexts.mjs')
+ const source='//@version=6\nindicator("Large request.economic(")\n// request.economic("US","UR")\n'+('// '+ 'x'.repeat(100)+'\n').repeat(175)+'plot(close)'
+ assert.ok(source.length>16384)
+ assert.deepEqual(economicContextFields(source),[])
+ assert.deepEqual(economicContextFields('//@version=6\nindicator("E")\nplot(request.economic("US","UR"))'),['US:UR'])
+})

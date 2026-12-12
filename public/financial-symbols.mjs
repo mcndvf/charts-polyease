@@ -146,7 +146,7 @@ export function createEconomicClient({fetcher=fetch,now=Date.now,ttl=15000}={}){
   const saved=cache.get(field);if(saved&&now()-saved.at<ttl)return saved.data;
   if(!pending.has(field))pending.set(field,(async()=>{
    const response=await fetcher('/gateway/financial/timeline?id='+encodeURIComponent(id)+(field==='US:NFP'?'&transform=monthly_change_persons':''),{signal:AbortSignal.timeout(15000)});
-   if(!response.ok)throw Error('Economic timeline HTTP '+response.status);
+   if(!response.ok)throw Object.assign(Error('Economic timeline HTTP '+response.status),{status:response.status,retryAfter:response.headers?.get('Retry-After')});
    const data=validateEconomicTimeline(await response.json(),field,now());
    cache.set(field,{at:now(),data});return data;
   })().finally(()=>pending.delete(field)));

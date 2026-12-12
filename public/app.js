@@ -96,7 +96,7 @@ import {isAggregateTradeCoverage,verifiedTradeSegment,combineObservedProfiles,li
 import {mergeProjectionHistory} from './projection-history.mjs'
 import {storeLocalMarket,loadLocalMarkets,getLocalMarket,localMarkets} from './local-market-store.mjs'
 import {tradeDrawing,textDrawing,drawingGroup,freeDrawing,drawingParameterKind,defaultDrawingParameter,validDrawingParameters} from './drawing-catalog.mjs'
-import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset,pineHoverValues,pineIndicatorRestoreMode,pineRestoreOnOpen,pineRestoreSignature,requirePineHistory,pineRunCancelled,pineAutomaticCapabilityFailure,pineAutomaticFailureKey} from './workspace-pine.mjs'
+import {executeWorkspacePine,validPineSetting,registerPinePlot,PINE_MODES,coalescingQueue,pineDataset,pineHoverValues,pineIndicatorRestoreMode,pineRestoreOnOpen,pineRestoreSignature,pineRunCancelled,pineAutomaticCapabilityFailure,pineAutomaticFailureKey} from './workspace-pine.mjs'
 import {retryPineHistory} from './pine-history-retry.mjs'
 import {registerTextAnnotation,normalizeAngle} from './text-annotation.mjs'
 import {registerExtraDrawings} from './drawing-shapes.mjs'
@@ -4432,11 +4432,11 @@ function pineFeedSpecs(targets=null){
  }
  return out
 }
-async function supplyEconomicContexts(setting,context){
+async function supplyEconomicContexts(setting,context,current=()=>true){
  const fields=economicContextFields(setting.source);
  if(!fields.length)return;
  if(setting.mode!=='indicator')throw Error('Economic capture history supports standard indicators only');
- context.economicContexts=await Promise.all(fields.map(field=>economicClient.timeline(field)));
+ context.economicContexts=await Promise.all(fields.map(field=>retryPineHistory(()=>economicClient.timeline(field),{current})));
 }
 function pineInput(m,pane,setting){
  const raw=chartRows(pane,getFeed(pane)?.rows??[]),rows=setting.input==='displayed'?(m.spec.type==='heikin'?m.chart.getDataList():displayRows(raw,m.spec,m.interval)):raw
@@ -4600,7 +4600,10 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
   result.liveObservation={skippedDuringReconciliation:session.skipped,source:setting.mode==='resin-tick'?(isBinance(pane.coin)?'Binance '+(pane.coin.startsWith('BINANCE:SPOT:')?'Spot':'USD-M')+' individual WebSocket trades':'Hyperliquid individual WebSocket trades'):'WebSocket candle revisions',confirmation:"elapsed direct snapshot matches last observed candle; not exchange finality",completeTickStream:false}
   execution={result,input,...(session.replayOnly?{dataset:d}:{})}
  }else{
- if(setting.historyDepth&&connected){const feed=await getHistory({...pane,historyDepth:setting.historyDepth});if(!feed||!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return;if(feed.rows.length>m.chart.getDataList().length)showHistory(m,feed.rows)}
+ const historySession=connection
+ const historyCurrent=()=>charts.includes(m)&&m.pineRuns.get(setting.name)===run&&pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting))&&!pageSleeping()&&connection===historySession
+ const readPineHistory=spec=>retryPineHistory(()=>getHistory(spec),{current:()=>historyCurrent()&&connected,retryAt:()=>getFeed(spec)?.historyRetryAt??0})
+ if(setting.historyDepth&&connected){const feed=await readPineHistory({...pane,historyDepth:setting.historyDepth});if(feed.rows.length>m.chart.getDataList().length)showHistory(m,feed.rows)}
  if(!manual&&pineRestoreOnOpen(setting)&&!setting.auto&&connected){
   try{pineSpecs(pane,setting)}catch(e){
    if(!/Pine context unavailable/.test(e.message))throw e
@@ -4612,11 +4615,11 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
  const specs=pineSpecs(pane,setting)
  if(specs.length){
   if(!connected)throw Error('Connect market data before running external Pine contexts')
-  await Promise.all(specs.map(spec=>requirePineHistory(getHistory({...spec,historyDepth:setting.historyDepth}))))
+  await Promise.all(specs.map(spec=>readPineHistory({...spec,historyDepth:setting.historyDepth})))
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
   context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))
  }
- await supplyEconomicContexts(setting,context)
+ await supplyEconomicContexts(setting,context,historyCurrent)
  trace.stage='run'
  execution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
  }
@@ -4796,7 +4799,7 @@ $('pine-workspace').onclick=()=>{
      const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
      if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>readPineHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
      requirePineChartContext(current)
-     await supplyEconomicContexts(setting,context)
+     await supplyEconomicContexts(setting,context,()=>current()&&connection===historySession&&!pageSleeping())
      diagnosticStage='run'
      verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
      requirePineChartContext(current)

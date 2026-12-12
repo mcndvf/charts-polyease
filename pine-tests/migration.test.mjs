@@ -378,3 +378,21 @@ test('offline higher-timeframe gate excludes arbitrary requests and invalid base
  const result=await runIndicator(engine,{source:header+'plot(request.security(syminfo.tickerid, "5", close))',dataset:JSON.stringify(gap)})
  assert.equal(result.execution,'failed')
 })
+
+test('historical Resin retries a cold Worker load timeout once, never repeats indefinitely',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ let created=0,terminated=0
+ const pending=runInWorker({mode:'resin-history'},()=>({postMessage(){created++},terminate(){terminated++}}))
+ t.mock.timers.tick(5000)
+ await Promise.resolve()
+ assert.equal(created,2);assert.equal(terminated,1)
+ t.mock.timers.tick(5000)
+ const result=await pending
+ assert.equal(result.execution,'timed out');assert.equal(result.stage,'load');assert.equal(created,2);assert.equal(terminated,2)
+})
+
+test('historical Resin does not retry a Worker that completed with a script error',async()=>{
+ let created=0,terminated=0
+ const result=await runInWorker({mode:'resin-history'},()=>({postMessage(_input,[port]){created++;port.postMessage({type:'loaded'});port.postMessage({type:'result',result:{execution:'not run',error:'script error'}});port.close()},terminate(){terminated++}}))
+ assert.equal(created,1);assert.equal(terminated,1);assert.equal(result.stage,'run');assert.equal(result.error,'script error')
+})

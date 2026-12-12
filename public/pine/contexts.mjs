@@ -133,7 +133,10 @@ function exactContextSpecs(source,known,baseCoin,baseInterval,{resin=false,histo
 // Statically discover the supported literal economic requests. No guessed
 // aliases, remote URLs, or reconstruction of release dates.
 export function economicContextFields(source){
- if(!/request\s*\.\s*economic\s*\(/.test(source))return [];
+ // Ignore documentation and string values: only an actual call needs the
+ // standard economic parser (which deliberately retains its 16 KiB limit).
+ const code=String(source??'').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*/g,x=>x.replace(/[^\n]/g,' '))
+ if(!/request\s*\.\s*economic\s*\(/.test(code))return [];
  const fields=new Set(),body=strictSubset(splitPineImports(source).code);
  function visit(n){
   if(!n||typeof n!=='object')return;

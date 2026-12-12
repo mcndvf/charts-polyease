@@ -399,3 +399,13 @@ test('manual Pine history cancels on chart or session change and respects extend
  await assert.rejects(retryPineHistory(read,{now:()=>t,retryAt:()=>cooldown,wait:async ms=>{t+=ms;cooldown=t+30000}}),e=>e===error)
  assert.equal(calls,1)
 })
+
+test('Pine automatic recovery handles temporary economic and unavailable market history without exceeding the feed cooldown',async()=>{
+ const {retryPineHistory}=await import('../public/pine-history-retry.mjs')
+ for(const message of ['Economic timeline HTTP 503','Financial catalog HTTP 408','market_endpoint_unavailable']){
+  let calls=0,t=100000
+  const feed={rows:[{timestamp:0}]}
+  const result=await retryPineHistory(async()=>{if(++calls===1)throw Error(message);return feed},{now:()=>t,wait:async ms=>{t+=ms},retryAt:()=>115000})
+  assert.equal(result,feed);assert.equal(calls,2);assert.equal(t,115000)
+ }
+})
