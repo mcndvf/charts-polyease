@@ -100,3 +100,22 @@ class SharedCacheTests(unittest.TestCase):
         self.assertEqual(hl_budget.reserve_weight({'type':'userFillsByTime'}),120)
         self.assertEqual(hl_budget.reserve_weight({'type':'candleSnapshot','req':{'interval':'1m','startTime':0,'endTime':DAY-1}}),44)
 if __name__=='__main__':unittest.main()
+
+class LeaderboardRateTests(unittest.TestCase):
+    def test_http_429_is_counted_separately_and_does_not_change_failure_semantics(self):
+        import io,urllib.error
+        import public_wallet_research as leaderboard
+        with tempfile.TemporaryDirectory() as tmp:
+            store=Store(Path(tmp),clock=lambda:40*DAY/1000)
+            try:
+                limited=urllib.error.HTTPError(leaderboard.SOURCE,429,'Too Many Requests',{'Retry-After':'60'},None)
+                failed=urllib.error.HTTPError(leaderboard.SOURCE,503,'Unavailable',{},None)
+                with patch.object(cache_store,'enabled',return_value=True),patch.object(cache_store,'shared',return_value=store),patch.object(leaderboard.urllib.request,'urlopen',side_effect=[limited,failed,io.BytesIO(b'{"leaderboardRows":[]}')]) as read:
+                    with self.assertRaises(urllib.error.HTTPError) as e:leaderboard.read_leaderboard()
+                    self.assertEqual(e.exception.code,429)
+                    with self.assertRaises(urllib.error.HTTPError) as e:leaderboard.read_leaderboard()
+                    self.assertEqual(e.exception.code,503)
+                    self.assertEqual(leaderboard.read_leaderboard(),{'leaderboardRows':[]})
+                    self.assertEqual(read.call_count,3)
+                self.assertEqual(store.db.execute('SELECT kind,requests,weight,limited FROM metrics').fetchall(),[('leaderboard',3,0,1)])
+            finally:store.db.close()

@@ -3,11 +3,26 @@
 No eligibility certification, private account details, or internal sizing data.
 """
 import urllib.parse
-import argparse, datetime, html, json, math, pathlib, re, sqlite3, urllib.request
+import argparse, datetime, html, json, math, pathlib, re, sqlite3, urllib.request, urllib.error, sys
 from wallet_comparison import comparison, coverage
+import wallet_research_cache as cache_store
 SOURCE="https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 ADDRESS=re.compile(r"0x[0-9a-f]{40}")
 DEFAULT=pathlib.Path.home()/"hyperliquid_bot/runtime/hyperliquid/candidate_pool.sqlite"
+def read_leaderboard():
+    # This official stats endpoint is not /info and must not debit its quota.
+    # Record the actual HTTP result in the existing independent research metrics.
+    req=urllib.request.Request(SOURCE,headers={"User-Agent":"PolyEase-Charts-Wallet-Research/1.0"})
+    limited=0
+    try:
+        with urllib.request.urlopen(req,timeout=45) as response:return json.load(response)
+    except urllib.error.HTTPError as e:
+        limited=int(e.code==429)
+        raise
+    finally:
+        if cache_store.enabled():
+            try:cache_store.shared().metric('leaderboard',requests=1,limited=limited)
+            except (OSError,sqlite3.Error) as e:print('leaderboard rate telemetry unavailable:',type(e).__name__,file=sys.stderr)
 def number(v):
     try:
         n=float(v)
@@ -148,8 +163,7 @@ def main():
         universe=sorted(set(raw))
     else:universe=addresses(a.db)
     if not universe:raise SystemExit("No shadow wallet addresses")
-    req=urllib.request.Request(SOURCE,headers={"User-Agent":"PolyEase-Charts-Wallet-Research/1.0"})
-    with urllib.request.urlopen(req,timeout=45) as response:board=json.load(response)
+    board=read_leaderboard()
     data=snapshot(universe,board,datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
     if not any(r["periods"] for r in data["wallets"]):raise SystemExit("No official leaderboard matches")
     if a.data_only:
