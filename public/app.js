@@ -60,6 +60,7 @@ import {mountConnection} from './workspace-connection.mjs'
 import {gt,recordGrowth} from './wallet-growth.mjs'
 import {mountFollowOnboarding,markFollowSubmitted} from './follow-onboarding.mjs'
 import {marketTypeControl,typeLabel} from './market-picker.mjs'
+import {createLiveBook} from './live-book.mjs'
 import {marketDex,marketSource,describeMarket,readCatalog,isEmptyHip3Catalog,discoverPerpDexes,readSpotCatalog,searchMarkets,marketCategories} from './market-catalog.mjs'
 import {createAssetIcon,iconLabel,mountAssetIconToggle} from './asset-icon.mjs'
 import {marketTransport,marketFetch,cachedChartPreview,infoFetch,sourceObservedAt,historyRetryDelay,DIRECT_INFO,DIRECT_WS,WS_ENDPOINTS,CHART_HISTORY_TIMEOUT_MS} from './market-transport.mjs'
@@ -283,6 +284,16 @@ async function loadFinancialCatalog(){
  }).catch(()=>{}).finally(()=>financialCatalogJob=null);
  return financialCatalogJob;
 }
+// A first visit starts with BTC/ETH/SOL/HYPE. Once the main perp catalog arrives,
+// extend an untouched default list to Hyperliquid's 15 most traded perps (once).
+const WATCH_SEEDED_KEY='charts.watch.seeded.v2'
+function seedWatchFromCatalog(entries){
+ try{if(localStorage.getItem(WATCH_SEEDED_KEY))return;localStorage.setItem(WATCH_SEEDED_KEY,'1')}catch{return}
+ if(walletLayoutOwner||state.watch.length!==seedCoins.length||state.watch.some((c,i)=>c!==seedCoins[i]))return
+ const top=entries.filter(e=>!e.dex&&Number(e.volume)>0).sort((a,b)=>b.volume-a.volume).map(e=>e.coin)
+ const next=[...new Set([...seedCoins,...top])].slice(0,15)
+ if(next.length>state.watch.length){state.watch=next;persist();watchRender()}
+}
 async function loadMarketCatalog({retry=false}={}){
  void loadFinancialCatalog();
  if(catalogState.loading)return catalogState.loading
@@ -311,7 +322,7 @@ async function loadMarketCatalog({retry=false}={}){
    }
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
-   catalogRefresh.success(dex,observedAt);catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
+   catalogRefresh.success(dex,observedAt);catalogState.verified.add(dex);if(dex==='')seedWatchFromCatalog(data);refreshWatchQuotes();notifyMarketCatalog()
   }
   const binanceKinds=['SPOT','USDM'].filter(kind=>catalogRefresh.due(kind==='SPOT'?'binance-spot':'binance-usdm',refreshOptions))
   const binanceResults=Promise.allSettled(binanceKinds.map(async kind=>{const source=kind==='SPOT'?'binance-spot':'binance-usdm',data=await binance.catalog(kind);for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogRefresh.success(source);catalogState.verified.add(source);notifyMarketCatalog()}))
@@ -356,8 +367,15 @@ function marketRowContent(coin){
  const e=marketEntry(coin),row=document.createElement('span'),wrap=document.createElement('span');row.className='asset-icon-label';wrap.className='market-row-info';const title=document.createElement('strong'),desc=document.createElement('small');title.textContent=(e.pair??e.ticker)+(e.dex?' · '+e.dex.toUpperCase():'');desc.textContent=marketDescription(coin);wrap.append(title,desc);row.append(createAssetIcon(e,24,{label:e.ticker}),wrap);return row
 }
 const marketVolumeFormat=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1})
+// Search rows read like an exchange market list: last price, 24h change and volume.
 function marketVolume(coin){
- const e=marketEntry(coin),el=document.createElement('span');el.className='market-volume';if(e.volume!==null)el.textContent='$'+marketVolumeFormat.format(e.volume);else el.textContent='—';el.title=uiText('24小时成交额快照');return el
+ const e=marketEntry(coin),el=document.createElement('span'),price=document.createElement('span'),meta=document.createElement('small')
+ el.className='market-volume';price.className='market-price';meta.className='market-meta'
+ const live=quotes.get(coin)?.value,last=Number.isFinite(live)?live:Number.isFinite(e.mark)?e.mark:e.midPx!=null&&Number.isFinite(Number(e.midPx))?Number(e.midPx):null
+ price.textContent=last!=null&&last>0?last.toLocaleString(undefined,{maximumFractionDigits:last>=1000?1:last>=1?4:8}):''
+ const change=Number.isFinite(e.change24h)?statPct(e.change24h):'',vol=e.volume!==null&&e.volume!==undefined?'$'+marketVolumeFormat.format(e.volume):'—'
+ const pct=document.createElement('span');pct.className='market-change';pct.textContent=change;pct.dataset.direction=e.change24h>0?'up':e.change24h<0?'down':'flat'
+ meta.append(pct,change?' · ':'',vol);el.append(price,meta);el.title=uiText('24小时成交额快照');return el
 }
 
 const feeds = new Map()
@@ -1122,9 +1140,14 @@ function persist() {
   }
 }
 
+// In the compact desktop toolbar the status is a coloured dot (full text in the tooltip);
+// a new message is shown in full for a few seconds instead of being cut to "C…".
+let noticeTimer=0
 function notice(message, error = false) {
-  $('status').textContent = message
-  $('status').classList.toggle('error', error)
+  const el=$('status')
+  if(el.textContent!==message){el.classList.add('fresh');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.remove('fresh'),error?10000:5000)}
+  el.textContent = message;el.title=message
+  el.classList.toggle('error', error)
 }
 
 async function api(body, bypass=false,priority=false,chartHistory=false) {
@@ -1254,12 +1277,22 @@ function setDetailLines(lines){
  const key=JSON.stringify(lines);if(lastDetail===key)return;lastDetail=key
  $('detail').replaceChildren(...lines.map(line=>{const n=document.createElement('span');n.textContent=line;return n}))
 }
+// Last received watchlist prices survive reloads so the price column is never blank
+// while the socket and catalogue warm up; they are replaced by the first live quote.
+const lastWatchQuotes=(()=>{try{const v=JSON.parse(localStorage.getItem('charts.watch.last.v1')||'{}');return new Map(Object.entries(v).filter(([,x])=>Number.isFinite(x?.[0])&&Date.now()-x[1]<86400000))}catch{return new Map()}})()
+let lastWatchSave=0
+function saveWatchQuotes(){lastWatchSave=0;try{localStorage.setItem('charts.watch.last.v1',JSON.stringify(Object.fromEntries([...lastWatchQuotes].filter(([c])=>state.watch.includes(c)))))}catch{}}
+function rememberWatchQuote(coin,value){
+ lastWatchQuotes.set(coin,[value,Date.now()])
+ if(!lastWatchSave)lastWatchSave=setTimeout(saveWatchQuotes,3000)
+}
+addEventListener('pagehide',saveWatchQuotes)
 function refreshWatchQuotes(){
   for(const [coin,value] of watchValues){
-    const quote=quotes.get(coin)
+    const quote=quotes.get(coin);if(quote)rememberWatchQuote(coin,quote.value)
     // Before the first live quote, show the catalog snapshot mark so the price column
     // never sits on "…" next to an already-known 24h change.
-    const snapshotEntry=marketEntry(coin),snapshot=Number.isFinite(snapshotEntry?.mark)?snapshotEntry.mark:Number(snapshotEntry?.midPx)
+    const snapshotEntry=marketEntry(coin),snapshot=Number.isFinite(snapshotEntry?.mark)?snapshotEntry.mark:Number.isFinite(Number(snapshotEntry?.midPx))&&snapshotEntry?.midPx!=null?Number(snapshotEntry.midPx):lastWatchQuotes.get(coin)?.[0]
     const text=quote?quote.value.toLocaleString(undefined,{maximumFractionDigits:12}):Number.isFinite(snapshot)&&snapshot>0?snapshot.toLocaleString(undefined,{maximumFractionDigits:12}):catalogState.loading?'…':'—'
     const direction=isBinance(coin)?(connected&&quote&&Date.now()-quote.receivedAt<15000?quote.direction:'flat'):socket?.readyState===1&&quote?.stream===socket?quote.direction:'flat'
     const changed=value.dataset.quoteText!==undefined&&value.dataset.quoteText!==text
@@ -1419,7 +1452,8 @@ function watchRender(refresh=true) {
     const label = document.createElement('button')
     label.className='watch-symbol';label.type='button';label.append(iconLabel(marketEntry(coin),marketDisplay(coin),18))
     const venue = document.createElement('small')
-    venue.textContent = marketVenue(coin)
+    // Main Hyperliquid perps need no venue tag (as on Hyperliquid); others get a short one.
+    venue.textContent = !isBinance(coin)&&!isFinancial(coin)&&marketSource(coin)===''?'':marketVenue(coin).replace(/^Hyperliquid · /,'HL · ')
     label.append(venue)
     const value = document.createElement('span')
     value.className='watch-quote'
@@ -2016,6 +2050,7 @@ function selectPane(i,{gridReady=false}={}) {
   if(!gridReady&&layoutViewMode==='tabs'&&focusedPane===null)applyGrid()
   else if(mobileWorkspace())updateMobileNavigation()
   describe(i);quickTrade?.refresh();leaderAccountPanel?.request();if(positionResearch&&$('deeplink-bar'))deepLinkBarUpdate()
+  if(liveBookInstance&&liveBookInstance.coin!==state.panes[i]?.coin)subscriptions()
 }
 
 function addIndicator(mounted, setting,slot) {
@@ -2026,13 +2061,13 @@ function addIndicator(mounted, setting,slot) {
  if(setting.name==='KLINE_SMA'){try{instanceIndicatorRows([],setting.name,params,1)}catch{params=[12,2]}}
  const auto=cfg?.main===true||['MA','EMA','SMA','BOLL','SAR','BBI','KLINE_SMA','WMA','DONCHIAN','VWAP','AVP','HMA','SUPERTREND','ICHIMOKU','KELTNER'].includes(setting.name)
  const main=setting.placement==='main'||(setting.placement!=='separate'&&auto)
- const spec={name:alias,calcParams:[...params],visible:setting.visible??true}
+ const spec={name:alias,calcParams:[...params],visible:setting.visible??true,...(main?{precision:mounted.chart.getPriceVolumePrecision().price}:{})}
  const base=mounted.chart.getStyles().indicator,lines=base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})}))
  spec.styles={lines,...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}
  // Without a user-sized pane, keep sub-panes compact on short screens so candles keep
  // the space (KLineChart's 100px default took 40% of a phone chart).
  const height=subplotHeight(state.panes[index],subplotKey(state.panes[index],setting))??defaultSubplotHeight();
- const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true,...(height?{height}:{})});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot})
+ const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true,...(height?{height}:{})});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot,main,precision:main?spec.precision:undefined})
 }
 
 // The native separator changes both neighbouring pane heights. Capture all
@@ -2844,7 +2879,7 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
     if(pane.customMinutes)periodControl.add(new Option(periodLabel(pane),'custom'))
     for(const p of panePeriods(pane))periodControl.add(new Option(p,p));periodControl.value=pane.customMinutes?'custom':pane.period
     periodControl.onchange=()=>{selectPane(i);if(periodControl.value!=='custom')changePeriod(periodControl.value)}
-    const group=document.createElement('select');group.className='pane-group';group.hidden=false;group.title=uiText('当前图联动组');group.setAttribute('aria-label',uiText('当前图联动组'));for(const g of ['A','B','C','D','none'])group.add(new Option(g==='none'?uiText('独立'):g,g));group.value=pane.syncGroup??'A';group.dataset.syncGroup=group.value
+    const group=document.createElement('select');group.className='pane-group';group.hidden=false;group.title=uiText('当前图联动组');group.setAttribute('aria-label',uiText('当前图联动组'));for(const g of ['A','B','C','D','none'])group.add(new Option(g==='none'?uiText('独立'):'🔗 '+g,g));group.title=uiText('当前图联动组')+' · '+uiText('同组图表同步品种、周期、光标');group.value=pane.syncGroup??'A';group.dataset.syncGroup=group.value
     handle.after(group)
     const groupBadge=document.createElement('span');groupBadge.className='pane-group-badge';groupBadge.textContent=group.value==='none'?uiText('独立'):group.value;group.after(groupBadge)
     group.onchange=()=>{selectPane(i);setPaneGroup(i,group.value)}
@@ -2882,7 +2917,7 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
     else root.append(el)
 
     const observed=isObserved(pane.chart)
-    const chart = observed?new ObservedView(canvas,pane.chart,paneInterval(pane),state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC', locale:uiChartLocale })
+    const chart = observed?new ObservedView(canvas,pane.chart,paneInterval(pane),state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: chartTimezone(), locale:uiChartLocale })
     if(observed)chart.setTheme(state.theme,paneDirection(pane.chart));if(!observed){chart.setStyles(nativePaletteStyles(palette(pane.chart)));chart.setStyles(subplotLegendStyle);chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette(pane.chart))));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})}else chart.setPaneOptions({id:'candle_pane',axisOptions:{name:priceAxisName(i)}});if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette(pane.chart))},true,{id:'candle_pane'})}
     const marker = document.createElement('div')
     marker.className = 'sync-cursor'
@@ -2894,6 +2929,9 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
       chart.resize()
       keepLatestInView(charts[i])
       refreshCursor();scheduleWalletMarkers(charts[i])
+      // Panels (Trade dock, watchlist) animate their size; the axis computed mid-animation
+      // can be wrong until the next tick arrives. Re-fit once the size has settled.
+      clearTimeout(observer.settle);observer.settle=setTimeout(()=>{if(!charts.includes(charts[i])||charts[i]?.chart!==chart)return;chart.resize();chart.adjustPaneViewport?.(true,true,true,true,true);keepLatestInView(charts[i])},180)
     })
     observer.observe(canvas)
     let records
@@ -3034,6 +3072,8 @@ function showHistory(mounted, rows,preview=false) {
     return Math.max(max, ...digits)
   }, 2)
   mounted.chart.setPriceVolumePrecision(Math.min(12, decimals), 2)
+  // Price-overlay indicators (SMA 47,743.20, not 47,743.200000) follow the market's price precision.
+  for(const v of mounted.indicatorVisuals??[])if(v.main&&v.precision!==Math.min(12,decimals)){v.precision=Math.min(12,decimals);try{mounted.chart.overrideIndicator({name:v.alias,precision:v.precision},'candle_pane')}catch{}}
   mounted.chart.applyNewData(mounted.spec.type==='heikin'?rollingHeikinRows(rows,mounted.interval,mounted.chart.getDataList(),!!mounted.spec.haIndicators&&mounted.spec.haIndicators!=='off'):displayRows(rows,mounted.spec,mounted.interval), false)
   const i=charts.indexOf(mounted);mounted.drawings.refreshSourceRows()
   if(i>=0&&!preview){refreshComparisons(mounted,state.panes[i]);queuePine(mounted,state.panes[i])}
@@ -3300,7 +3340,23 @@ $('custom-period').onclick=()=>{
  showDialog(uiText('自定义周期（分钟，24/7 UTC真实1m聚合）'),content,()=>changeCustomPeriod(Number(input.value)))
 }
 let binanceTradeWanted=new Set()
+// Live book: open by default on desktop; on phones only while the sheet shows it.
+// Created lazily: subscriptions() can run before this point of module evaluation.
+var liveBookInstance=null
+function liveBookView(){
+ if(liveBookInstance)return liveBookInstance
+ liveBookInstance=createLiveBook($('live-book-body'),{t:uiText})
+ try{const saved=localStorage.getItem('charts.livebook.open');$('live-book').open=saved!==null?saved==='1':!matchMedia('(max-width: 760px)').matches}catch{$('live-book').open=true}
+ $('live-book').addEventListener('toggle',()=>{try{localStorage.setItem('charts.livebook.open',$('live-book').open?'1':'0')}catch{};subscriptions()})
+ return liveBookInstance
+}
+function liveBookCoin(){
+ const coin=state.panes[active]?.coin,sidebar=$('watch-sidebar')
+ if(!coin||!$('live-book').open||pageSleeping()||mobileWorkspace()&&!sidebar.classList.contains('mobile-open')||!mobileWorkspace()&&getComputedStyle(sidebar).display==='none')return null
+ return coin
+}
 function subscriptions() {
+  {const coin=state.panes[active]?.coin;liveBookView().setCoin(coin,!!coin&&!isBinance(coin)&&!isFinancial(coin))}
   if(connected){const tradeCoins=[...new Set(charts.flatMap((m,i)=>m.chart.observed&&!candleProjection(m.spec)&&isBinance(state.panes[i].coin)||m.drawings.hasProfiles()&&isBinance(state.panes[i].coin)||[...(m.pineLive?.values()??[])].some(x=>!x.stopped)&&isBinance(state.panes[i].coin)?[state.panes[i].coin]:[]))];const next=new Set(tradeCoins);for(const coin of binanceTradeWanted)if(!next.has(coin)){const f=tradeFeeds.get(coin);if(f){f.disconnect=true;f.revision++;paintTradeFeed(coin)}}binanceTradeWanted=next;binance.sync([...charts.map((_,i)=>state.panes[i]),...comparisonSpecs().values(),...pineFeedSpecs().values(),...state.watch.filter(isBinance).map(coin=>({coin,period:'1m'}))],receiveCandle,tradeCoins,trade=>{const f=tradeFeeds.get(trade.coin);if(!f||f.disconnect||!binanceTradeWanted.has(trade.coin))return;const batch=normalizeTrades([trade],trade.coin).map(t=>({...t,receivedAt:Date.now()}));observePineTrades(trade.coin,batch);const capacity=Math.max(0,25000-f.pending.length);f.pending.push(...batch.slice(0,capacity));f.overflow+=Math.max(0,batch.length-capacity);if(tradeRenderTimer===null)tradeRenderTimer=setTimeout(flushTradeFeeds,250)},kind=>{const venue=kind==='USDM-RAW'?'USDM':kind,raw=kind!=='USDM';if(raw)for(const [coin,f] of tradeFeeds)if(binanceTradeWanted.has(coin)&&coin.includes(':'+venue+':')){f.disconnect=true;f.revision++;paintTradeFeed(coin)}for(const [i,m] of charts.entries())if(state.panes[i].coin.startsWith('BINANCE:'+venue+':'))for(const setting of state.panes[i].pine??[])if((kind==='SPOT'||(raw?setting.mode==='resin-tick':setting.mode==='resin-live'))&&m.pineLive?.has(setting.name)){const reason='Binance WebSocket disconnected; observed session stopped';m.pineLive.get(setting.name).stop(reason);m.pineErrors??=new Map();m.pineErrors.set(setting.name,reason);m.pineRuns?.delete(setting.name);describe(i)}},kind=>{if(kind==='USDM')return;for(const coin of tradeCoins)if(coin.includes(':'+(kind==='USDM-RAW'?'USDM':kind)+':')&&tradeFeeds.get(coin)?.disconnect)void seedTradeFeed(coin)});for(const coin of tradeCoins)if(!tradeFeeds.has(coin)||tradeFeeds.get(coin).disconnect)void seedTradeFeed(coin)}
   if (socket?.readyState !== 1) return
   const wanted = new Map(charts.map((_, i) => {
@@ -3314,6 +3370,7 @@ function subscriptions() {
   for(const [i,m] of charts.entries())if((state.panes[i].pine??[]).some(s=>s.mode==='resin-tick'&&m.pineLive?.has(s.name)&&!m.pineLive.get(s.name).stopped)){const coin=state.panes[i].coin;if(!isBinance(coin)&&!isFinancial(coin))wanted.set('trades:'+coin,{type:'trades',coin})}
   for(const [key,spec] of comparisonSpecs())if(!isBinance(spec.coin)&&!isFinancial(spec.coin))wanted.set(...candleSubscription(spec))
   for(const [key,spec] of pineFeedSpecs())if(!isBinance(spec.coin)&&!isFinancial(spec.coin))wanted.set(...candleSubscription(spec))
+  {const coin=liveBookCoin();if(coin&&!isBinance(coin)&&!isFinancial(coin)){wanted.set('book:'+coin,{type:'l2Book',coin});if(!wanted.has('trades:'+coin))wanted.set('trades:'+coin,{type:'trades',coin})}}
   for(const dex of new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].filter(c=>!isBinance(c)&&!isFinancial(c)).map(marketDex).filter(Boolean)))wanted.set('mids:'+dex,{type:'allMids',dex})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
@@ -3416,6 +3473,7 @@ function openSocket() {
       const sub=message.data?.subscription
       if(sub?.type==='candle'){subscribed.delete(seriesKey({coin:sub.coin,period:sub.interval}));charts.forEach((m,i)=>{if(state.panes[i].coin===sub.coin&&state.panes[i].period===sub.interval){m.error=String(message.data.message??'market_unavailable');describe(i)}})}
       if(sub?.type==='trades')subscribed.delete('trades:'+sub.coin)
+      if(sub?.type==='l2Book')subscribed.delete('book:'+sub.coin)
       notice(uiText('行情暂不可用')+' · '+String(message.data?.message??'market_unavailable'),true);return
     }
     if (message.channel === 'allMids') {
@@ -3435,7 +3493,8 @@ function openSocket() {
       refreshWatchQuotes()
     }
     if (message.channel === 'candle'){if(marketRecoveryPending){marketRecoveryPending=false;refresh(false,null,true)}wsLastData=Date.now();sharedReconnectAttempts=0;receiveCandle(message.data)}
-    if (message.channel === 'trades') queueTrades(message.data)
+    if (message.channel === 'trades'){queueTrades(message.data);liveBookInstance?.trades(message.data)}
+    if (message.channel === 'l2Book') liveBookInstance?.book(message.data)
   }
   stream.onclose = () => {
     if (socket !== stream || !connected) return
@@ -4082,7 +4141,7 @@ $('indicator-templates').onclick=()=>namedDialog('indicatorTemplates',uiText('�
 function openMarketSearch({watch=false,initial=''}={}){
  const pane=state.panes[active],index=active,wrap=document.createElement('div'),input=document.createElement('input'),list=document.createElement('div'),status=document.createElement('div')
  wrap.className='market-picker';input.type='search';input.setAttribute('aria-label',uiText('搜索市场'));input.placeholder=uiText('搜索代码、公司名称或中文名称');input.value=initial;input.autocomplete='off';list.className='market-results';status.className='market-search-status';status.setAttribute('aria-live','polite')
- let category='all',type='all',source='all',highlight=0,results=[],rendered=0,paintFrame=0,waiting=false,watchFeedback=''
+ let category='all',type='all',source='all',sort='relevance',highlight=0,results=[],rendered=0,paintFrame=0,waiting=false,watchFeedback=''
  const mobile=mobileWorkspace(),batch=40
  // These are setup links, not tradable search results. Keep existing keyboard
  // navigation, watchlist actions and verified market identities unchanged.
@@ -4104,6 +4163,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  function paint(keepRows=0){
   for(const a of directLinks)a.href=traditionalSetupHref(a.dataset.provider,input.value)
   results=searchMarkets(catalogEntries().filter(e=>source==='all'||(source==='financial'?isFinancial(e.coin):source==='binance'?isBinance(e.coin):!isBinance(e.coin)&&!isFinancial(e.coin))),{query:input.value,category,type,favorites:state.watch,recent:recentMarkets})
+  if(sort!=='relevance'){const key=e=>sort==='volume'?e.volume:sort==='change'?e.change24h:sort==='change-down'?-e.change24h:sort==='funding'?e.funding:null,num=e=>{const v=key(e);return Number.isFinite(v)?v:-Infinity};results=results.filter(e=>Number.isFinite(key(e))&&(sort==='volume'||Number(e.volume)>=100000)).sort((a,b)=>num(b)-num(a))}
   highlight=Math.min(highlight,Math.max(0,results.length-1));list.replaceChildren();rendered=0;waiting=false
   appendRows(mobile?Math.max(batch,highlight+1,keepRows):results.length)
   $('confirm').disabled=!watch&&!results.length;list.setAttribute('aria-busy','false')
@@ -4132,6 +4192,9 @@ function openMarketSearch({watch=false,initial=''}={}){
   paintFrame=requestAnimationFrame(()=>{if(first)paintFrame=requestAnimationFrame(run);else run()})
  }
  const filters=marketFilters(key=>{category=key;highlight=0;requestPaint()})
+ const sortSelect=document.createElement('select');sortSelect.className='market-sort';sortSelect.setAttribute('aria-label',uiText('排序'))
+ for(const [key,label] of [['relevance','相关度'],['volume','24小时成交额'],['change','涨幅榜'],['change-down','跌幅榜'],['funding','资金费率']])sortSelect.add(new Option(uiText(label),key))
+ sortSelect.onchange=()=>{sort=sortSelect.value;highlight=0;list.scrollTop=0;requestPaint()}
  const filterButtons=(label,options,onChange)=>{
   const bar=document.createElement('div');bar.className='market-filters market-choice-filters';bar.setAttribute('role','group');bar.setAttribute('aria-label',uiText(label))
   for(const [key,text] of options){const b=document.createElement('button');b.type='button';b.dataset.value=key;b.textContent=uiText(text);b.setAttribute('aria-pressed',String(key==='all'));b.onclick=()=>{for(const x of bar.children)x.setAttribute('aria-pressed',String(x===b));onChange(key)};bar.append(b)}
@@ -4143,7 +4206,7 @@ function openMarketSearch({watch=false,initial=''}={}){
  document.addEventListener('market-catalog-progress',catalogUpdate);$('dialog').addEventListener('close',()=>{document.removeEventListener('market-catalog-progress',catalogUpdate);if(paintFrame)cancelAnimationFrame(paintFrame)},{once:true})
  input.oninput=()=>{highlight=0;requestPaint()}
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('dialog').close('cancel');return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(waiting)return;highlight=Math.max(0,Math.min(results.length-1,highlight+(e.key==='ArrowDown'?1:-1)));if(highlight>=rendered)appendRows(highlight+batch);list.querySelectorAll('.market-result').forEach((r,i)=>r.classList.toggle('market-highlight',i===highlight));list.children[highlight]?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){e.preventDefault();if(!waiting&&results[highlight])choose(results[highlight].coin)}}
- const advanced=document.createElement('details'),filterTitle=document.createElement('summary');advanced.className='market-advanced-filters';filterTitle.textContent=uiText('筛选');advanced.append(filterTitle,sourceFilter,typeFilter,...(watch?[]:[directEntries]));wrap.append(input,filters,advanced,status,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,watch?null:()=>{if(!waiting&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'关闭':'打开图表')
+ const advanced=document.createElement('details'),filterTitle=document.createElement('summary');advanced.className='market-advanced-filters';filterTitle.textContent=uiText('筛选');advanced.append(filterTitle,sourceFilter,typeFilter,...(watch?[]:[directEntries]));const statusRow=document.createElement('div');statusRow.className='market-status-row';statusRow.append(status,sortSelect);wrap.append(input,filters,advanced,statusRow,list);showDialog(uiText(watch?'添加自选标的':'搜索市场'),wrap,watch?null:()=>{if(!waiting&&results[highlight]){selectPane(index);changeCoin(results[highlight].coin)}});$('confirm').textContent=uiText(watch?'关闭':'打开图表')
  input.focus();if(mobile){status.textContent=uiText('正在加载市场目录');requestPaint({first:true});if(!catalogState.loaded||Date.now()-catalogState.at>=300000||catalogRefresh.expired())void loadMarketCatalog().then(()=>{if(wrap.isConnected)requestPaint()})}else{paint();if(!catalogState.loaded||Date.now()-catalogState.at>=300000){const job=loadMarketCatalog();paint();void job.then(()=>{if(wrap.isConnected)paint()})}}
 }
 $('symbol-search').onclick=()=>openMarketSearch()
@@ -4162,7 +4225,7 @@ function setMobileSidebar(view,{focus=true}={}){
  if(open&&!wasOpen)mobileSidebarReturn=document.activeElement
  if(open)sidebar.dataset.mobileView=view
  else delete sidebar.dataset.mobileView
- sidebar.classList.toggle('mobile-open',open)
+ sidebar.classList.toggle('mobile-open',open);if(liveBookInstance&&wasOpen!==open)subscriptions()
  leaderAccountPanel?.compact.setAttribute('aria-expanded',String(open&&view==='leader'))
  $('mobile-watch').setAttribute('aria-expanded',String(open&&view==='watch'))
  $('mobile-asset-research').setAttribute('aria-expanded',String(open&&view==='research'))
@@ -5221,9 +5284,29 @@ $('file').onchange = async event => {
     watchRender()
   })
 }
+// Chart time zone (TradingView-style). Candles stay on exchange UTC boundaries; only the
+// axis, legend and clock are shown in the chosen zone.
+// Declared with var/functions: charts can be created before this point of module evaluation.
+var TIMEZONES=['UTC','local','America/New_York','America/Chicago','America/Los_Angeles','Europe/London','Europe/Berlin','Asia/Shanghai','Asia/Hong_Kong','Asia/Singapore','Asia/Tokyo','Asia/Seoul','Australia/Sydney']
+var chartZonePref
+function browserZone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch{return 'UTC'}}
+function chartTimezone(){
+ if(chartZonePref===undefined)try{const v=localStorage.getItem('charts.timezone');chartZonePref=['UTC','local','America/New_York','America/Chicago','America/Los_Angeles','Europe/London','Europe/Berlin','Asia/Shanghai','Asia/Hong_Kong','Asia/Singapore','Asia/Tokyo','Asia/Seoul','Australia/Sydney'].includes(v)?v:'UTC'}catch{chartZonePref='UTC'}
+ return chartZonePref==='local'?browserZone():chartZonePref
+}
+function zoneLabel(zone){if(zone==='UTC')return 'UTC';if(zone==='local')return uiText('本地时间')+' ('+browserZone().split('/').at(-1).replace(/_/g,' ')+')';return zone.split('/').at(-1).replace(/_/g,' ')}
+function paintClock(){
+ const zone=chartTimezone()
+ let text
+ try{text=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'short'}).format(new Date())}catch{text=utc(Date.now()).slice(11,19)+' UTC'}
+ setText($('clock'),text)
+}
+{const select=$('timezone-select');chartTimezone();for(const z of TIMEZONES)select.add(new Option(zoneLabel(z),z));select.value=chartZonePref
+ select.onchange=()=>{chartZonePref=TIMEZONES.includes(select.value)?select.value:'UTC';try{localStorage.setItem('charts.timezone',chartZonePref)}catch{};for(const m of charts)try{m.chart.setTimezone?.(chartTimezone())}catch{};paintClock()}
+ paintClock()}
 setInterval(() => {
   if(pageSleeping())return
-  $('clock').textContent = utc(Date.now()).slice(11, 19) + ' UTC'
+  paintClock()
   if(connected)void loadFinancialCatalog();
   if(connected&&catalogState.at&&(Date.now()-catalogState.at>=(catalogState.loaded?300000:30000)||mobileWorkspace()&&Date.now()-catalogState.at>=30000&&catalogRefresh.expired()))void loadMarketCatalog()
   if(connected&&Math.floor(Date.now()/1000)%30===0)void refreshBinanceStats()
@@ -5269,7 +5352,7 @@ function openPriceAlert(i=active,price=null){
 }
 // A finished or selected drawing keeps KLineChart's click state, which pins its
 // anchor labels on the time/price axes. Clear it once the user works elsewhere.
-function defaultSubplotHeight(){const h=window.innerHeight;return mobileWorkspace()?(h<500?44:60):state.layout>=3?56:h<800?72:undefined}
+function defaultSubplotHeight(){const h=window.innerHeight;return mobileWorkspace()?(h<600?44:60):state.layout>=3?56:h<800?72:undefined}
 function clearDrawingSelection(chart){
  const store=chart?.getChartStore?.()?.getOverlayStore?.(),info=store?.getClickInstanceInfo?.()
  if(!info?.instance||info.instance.isDrawing?.())return
@@ -5742,7 +5825,8 @@ charts.forEach(mountQuickTrade)
 if(!positionResearch&&!mobileWorkspace())firstVisitCard=mountFirstVisit({host:$('view-chart'),locale:siteLocale,read:readInfo,onMigrate:()=>void openTradingViewMigration(),track:name=>recordGrowth(name)})
 const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:30000,storage:localStorage,eligible:()=>relatedMarketEligible(localStorage),getCoin:()=>positionResearch?null:state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
-const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
+// Guests land on the (disabled) order ticket, as on Hyperliquid; connected users on positions.
+const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open(accountFeed.active||previewAddr?'overview':'order')}
 setActionIcon($('account-hub-open'),'trade',uiText('交易'));setActionIcon($('mobile-hub'),'trade',uiText('交易'));const hubDialog=$('account-hub');if(hubDialog)new MutationObserver(()=>{$('account-hub-open')?.setAttribute('aria-pressed',String(hubDialog.open));$('mobile-hub')?.setAttribute('aria-pressed',String(hubDialog.open))}).observe(hubDialog,{attributes:true,attributeFilter:['open']})
 $('account-hub-open')?.addEventListener('click',()=>hubEntry())
 $('wallet-watch-assets').onclick=$('wallet-watch-equity-entry').onclick=()=>accountHub.open('assets')

@@ -70,7 +70,9 @@ export function describeMarket(coin,context){
  const volume=Number(context?.dayNtlVlm)
  const number=key=>context?.[key]!=null&&Number.isFinite(Number(context[key]))?Number(context[key]):null
  const mark=number('markPx'),previous=number('prevDayPx')
- return {coin,dex,ticker,category,names:[...new Set([...(official?[official[0]]:[]),...names])],volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,
+ // Hyperliquid lists 1000x-unit perps as kPEPE, kBONK, kSHIB…; traders search the base asset name.
+ const unit=!dex&&/^k[A-Z0-9]{2,}$/.test(ticker)?[ticker.slice(1)]:[]
+ return {coin,dex,ticker,category,names:[...new Set([...(official?[official[0]]:[]),...names,...unit])],volume:context?.dayNtlVlm!=null&&Number.isFinite(volume)&&volume>=0?volume:null,
   change24h:mark!==null&&previous>0?(mark-previous)/previous*100:null,changeAmount24h:mark!==null&&previous>0?mark-previous:null,
   mark, referencePrice:number('oraclePx'), funding:number('funding'),openInterest:number('openInterest')}
 }
@@ -124,6 +126,10 @@ export function marketSearchFields(entry){
  return {id:coin,ticker:entry.ticker??base.ticker,names:[...(entry.names??base.names??[]),pair,...(binance?additionalBinanceAliases(base,category):[])],tags:[binance?'binance':'hyperliquid',binance?'币安':'Hyperliquid',binance?'幣安':'HL',dex,...(dex?['HIP-3','HIP3']:[]),...(spot?['spot','现货','現貨']:['perp','perps','perpetual','perpetuals','futures','永续','永續','合约','合約']),...(source==='binance-usdm'?['USDM','USD-M']:[]),...(categoryTerms[category]??[]),...localizedAliases(category),...localizedAliases(spot?'spot':'perp'),...currencyAliases(quote??(!spot&&!binance?'USD':''))]}
 }
 
+// A ticker hit (BONK/TRY) and an alias hit (kBONK for BONK) are the same intent:
+// rank them together, then prefer Hyperliquid perps with traded volume.
+const searchTier=rank=>rank===1||rank===2?1:rank
+const isSpotLike=coin=>isSpotMarket(coin)||marketSource(coin)==='binance-spot'
 export function searchMarkets(entries,{query='',category='all',type='all',favorites=[],recent=[],exclude=[],ranker}={}){
  const q=searchQuery(query),fav=new Set(favorites),rec=new Map(recent.map((c,i)=>[c,i])),omit=new Set(exclude)
  return entries.flatMap(e=>{
@@ -131,5 +137,5 @@ export function searchMarkets(entries,{query='',category='all',type='all',favori
   const rank=ranker?ranker(q,e):q.compact?searchRank(q,marketSearchFields(e)):0
   if(rank===99)return []
   return [{...e,rank}]
- }).sort((a,b)=>a.rank-b.rank||Number(isBinance(a.coin))-Number(isBinance(b.coin))||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
+ }).sort((a,b)=>searchTier(a.rank)-searchTier(b.rank)||Number(isBinance(a.coin))-Number(isBinance(b.coin))||Number(fav.has(b.coin))-Number(fav.has(a.coin))||(rec.get(a.coin)??9999)-(rec.get(b.coin)??9999)||Number(isSpotLike(a.coin))-Number(isSpotLike(b.coin))||Number(a.volume===0)-Number(b.volume===0)||a.rank-b.rank||(b.volume??-1)-(a.volume??-1)||a.coin.localeCompare(b.coin))
 }

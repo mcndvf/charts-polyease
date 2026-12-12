@@ -3123,3 +3123,112 @@ body.mobile-workspace .pine-code-shell{font-size:16px}
  body.mobile-workspace .paneHeader{min-height:30px;padding-block:0}
  body.mobile-workspace .paneHeader :is(.pane-share-x,.pane-more,.pane-focus,.chart-layer-header button){min-height:28px!important;height:28px!important}
 }
+/* UX audit round 2 (2026-12-12) */
+/* Live order book / trades beside the chart */
+.live-book{border-top:1px solid var(--line)}
+.live-book>summary{padding:8px 10px;font-weight:600;cursor:pointer}
+#live-book-body{padding:0 8px 8px;font-size:11px;font-variant-numeric:tabular-nums}
+.live-book-tabs{display:flex;gap:4px;margin-bottom:4px}
+.live-book-tabs button{flex:1;min-height:26px;padding:2px 6px;font-size:11px}
+.live-book-tabs button[aria-selected=true]{color:var(--ux-accent);border-color:var(--ux-accent)}
+.live-book-head,.live-book-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;align-items:center}
+.live-book-head{color:var(--muted);padding:2px 4px}
+.live-book-head span:not(:first-child),.live-book-row span:not(:first-child){text-align:right}
+.live-book-row{position:relative;padding:1px 4px;line-height:17px}
+.live-book-row::before{content:'';position:absolute;inset:0 0 0 auto;width:var(--depth,0);opacity:.14;pointer-events:none}
+.live-book-row.bid::before{background:#22ab94}.live-book-row.ask::before{background:#f23645}
+.live-book-row.bid .px{color:#22ab94}.live-book-row.ask .px{color:#f23645}
+.live-book-row.trade::before{display:none}
+.live-book-row .time{color:var(--muted)}
+.live-book-spread{text-align:center;color:var(--muted);padding:3px 0;border-block:1px solid var(--line);margin:2px 0}
+.live-book-status{color:var(--muted);margin:4px 2px;font-size:11px}
+.live-book-status:empty{display:none}
+.live-book-trades{max-height:420px;overflow:auto}
+/* Market search rows: price, 24h change and volume like an exchange market list */
+.market-volume{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:84px}
+.market-price{color:var(--text,inherit);font-size:12px;font-weight:600}
+.market-meta{font-size:11px;color:var(--muted);white-space:nowrap}
+.market-change[data-direction=up]{color:#22ab94}.market-change[data-direction=down]{color:#f23645}
+.market-status-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.market-status-row .market-search-status{flex:1;min-width:0}
+.market-sort{flex:none;max-width:46%;min-height:28px;font-size:12px}
+body.mobile-workspace .market-choose{min-height:44px;padding:4px}
+body.mobile-workspace .market-sort{min-height:36px}
+/* Compact watchlist rows (≈32px): symbol and short venue on one line, like TradingView */
+#watchlist .watch-symbol small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+@media (min-width:761px){
+ #watchlist .watch-symbol{flex-direction:row;align-items:baseline;gap:6px}
+ #watchlist .watch-symbol small{flex:1;min-width:0;font-size:10px}
+ #watchlist .watchRow{min-height:32px;padding:3px 7px}
+ #watchlist .watch-change{display:flex;gap:0;justify-content:flex-end}
+ #watchlist .watch-change small{display:none}
+}
+/* Phones (portrait): one scrollable toolbar row and the market stats line laid over the
+   top of the chart like a TradingView legend, so the candle area reaches ≥55% of the screen */
+@media (max-width:760px) and (orientation:portrait){
+ body.mobile-workspace .chart-toolbar{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;overscroll-behavior-inline:contain}
+ body.mobile-workspace .chart-toolbar::-webkit-scrollbar{display:none}
+ body.mobile-workspace .chart-toolbar>.tool-group{flex:0 0 auto!important;max-width:none!important}
+ body.mobile-workspace .chart-toolbar>.period-tools{order:1;flex:0 0 auto!important;flex-wrap:nowrap!important;overflow:visible!important}
+ body.mobile-workspace .chart-toolbar>.layout-tools{order:2}
+ body.mobile-workspace .chart-toolbar button{white-space:nowrap}
+ body.mobile-workspace .pane-market-stats{position:relative;z-index:4;height:24px;min-height:0;margin-bottom:-24px;overflow:hidden;white-space:nowrap;pointer-events:none;border:0!important;background:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 88%,transparent),transparent);padding-block:2px}
+}
+/* Phones in landscape: chart first. Hide the site header (Sign in stays in More) and let the
+   single toolbar row scroll instead of clipping "Custom interval". */
+@media (max-height:500px) and (pointer:coarse) and (orientation:landscape){
+ body.mobile-workspace .site-unified-header{display:none!important}
+ body.mobile-workspace .chart-toolbar{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+ body.mobile-workspace .chart-toolbar::-webkit-scrollbar{display:none}
+ body.mobile-workspace .chart-toolbar>.tool-group{flex:0 0 auto!important;max-width:none!important;overflow:visible!important}
+ body.mobile-workspace .chart-toolbar button{white-space:nowrap}
+}
+/* Phone Trade sheet: tabs on one swipeable row instead of wrapping to two lines */
+body.mobile-workspace #account-hub .hub-tab-list{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px}
+body.mobile-workspace #account-hub .hub-tab-list::-webkit-scrollbar{display:none}
+body.mobile-workspace #account-hub .hub-tab-list>button{flex:0 0 auto;white-space:nowrap}
+/* Footer clock doubles as the chart time-zone picker */
+.timezone-pick{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.timezone-pick #clock{pointer-events:none;text-decoration:underline dotted;text-underline-offset:3px}
+.timezone-pick select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:16px}
+/* Chart sync group: link glyph plus a group colour, like TradingView's linked-chart chips */
+.pane-group{border-left:3px solid var(--sync-color,var(--line))!important;font-variant-numeric:tabular-nums}
+.pane-group[data-sync-group=A]{--sync-color:#2962ff}.pane-group[data-sync-group=B]{--sync-color:#f7a600}
+.pane-group[data-sync-group=C]{--sync-color:#22ab94}.pane-group[data-sync-group=D]{--sync-color:#e040fb}
+.pane-group[data-sync-group=none]{--sync-color:transparent;opacity:.75}
+@media (min-width:761px) and (max-width:1700px){
+ .chart-toolbar>#status:not(.fresh){font-size:0!important;width:10px;min-width:10px;max-width:10px!important;height:10px;padding:0;border-radius:50%;background:#22ab94;flex:none;align-self:center;margin-inline:6px;overflow:hidden}
+ .chart-toolbar>#status.error:not(.fresh){background:#f23645}
+ .chart-toolbar>#status.fresh{max-width:260px!important;flex:0 1 auto}
+}
+/* Pine editor: completion list and compile-error line */
+.pine-complete{position:absolute;z-index:5;margin:0;padding:3px 0;list-style:none;min-width:180px;max-height:220px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgb(0 0 0/.35);font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.pine-complete li{padding:3px 10px;cursor:pointer;white-space:nowrap;color:var(--text)}
+.pine-complete li[aria-selected=true]{background:color-mix(in srgb,var(--blue) 25%,transparent)}
+.pine-error-line{position:absolute;left:0;right:0;height:1.55em;background:color-mix(in srgb,#f23645 16%,transparent);border-left:2px solid #f23645;pointer-events:none}
+.pine-error-jump{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+/* Touch-sized controls on iPad / touch laptops (desktop layout with a coarse pointer) */
+@media (pointer:coarse) and (min-width:761px){
+ :is(.chart-layer-title,.chart-layer-info,.chart-layer-visibility,.chart-layer-remove){min-width:36px!important;min-height:36px!important}
+ :is(#watch-search-toggle,#add,#watch-list-menu>summary){min-width:36px!important;min-height:36px!important}
+ #compare-market{min-width:40px!important}
+ .live-book-tabs button{min-height:36px}
+ .pane-group{min-height:32px}
+}
+@media (pointer:coarse) and (min-width:761px){
+ #watchlist .watchRow{min-height:40px!important}
+ #watchlist .watch-remove{min-width:32px;min-height:32px}
+ footer :is(a,summary){display:inline-flex;align-items:center;min-height:32px}
+}
+@media (pointer:coarse){.timezone-pick{min-height:36px}}
+@media (min-width:761px) and (max-width:1700px){
+ .chart-toolbar #status:not(.fresh){font-size:0!important;width:10px;min-width:10px;max-width:10px!important;height:10px;padding:0;border-radius:50%;background:#22ab94;flex:none;align-self:center;margin-inline:6px;overflow:hidden}
+ .chart-toolbar #status.error:not(.fresh){background:#f23645}
+}
+/* Keep the live order book in view below a long watchlist */
+@media (min-width:761px){#watch-sidebar:has(#live-book[open]) #watchlist{max-height:min(44vh,480px);overflow-y:auto}}
+#watchlist .watch-symbol small:empty{display:none}
+@media (min-width:761px){#watch-sidebar:has(#live-book[open]) #watchlist{max-height:min(40vh,440px)}}
+#watchlist .watch-symbol{align-self:center}
+@media (min-width:761px){#watch-sidebar:has(#live-book[open]) #watchlist{max-height:min(34vh,440px)}#watchlist .watchRow{align-items:center}#watchlist .watchRow>*{align-self:center}}
+@media (max-width:760px),(max-height:500px) and (pointer:coarse){body.mobile-workspace .chart-toolbar #custom-period{max-width:none!important;flex:0 0 auto!important;overflow:visible!important;white-space:nowrap;text-overflow:clip}}

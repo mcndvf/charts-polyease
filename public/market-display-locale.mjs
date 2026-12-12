@@ -40,5 +40,7 @@ export function financialVenue(coin,lang=currentLocale){
  return s?[s.source,marketCategoryLabel(s.category,lang),translate('历史快照',lang)].join(' · '):''
 }
 export function marketDescriptionText(entry,venue,lang=currentLocale){
- return [...new Set([marketDisplayName(entry,lang),venue,isFinancial(entry.coin)?'':marketCategoryLabel(entry.category,lang)].filter(Boolean))].join(' · ')
+ const name=marketDisplayName(entry,lang)
+ // HYPE's name is "Hyperliquid": never print "Hyperliquid · Hyperliquid · Perpetuals".
+ return [...new Set([venue?.split(' · ').includes(name)?'':name,venue,isFinancial(entry.coin)?'':marketCategoryLabel(entry.category,lang)].filter(Boolean))].join(' · ')
 }
