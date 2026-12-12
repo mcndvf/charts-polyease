@@ -7,6 +7,7 @@ import {loadProfileFillEvidence,withProfileFillEvidence,loadPositionFillEvidence
 import {createChartShareDialog} from './chart-share-dialog.mjs'
 import {spotPnlSnapshot} from './trade-pnl-share.mjs'
 import {walletRankingLabel} from './wallet-research/labels.mjs'
+import {enhancePineEditor} from './pine-code-editor.mjs'
 import {isFinancial,isScalarFinancial,financialSymbol,financialPeriod,createFinancialClient,createEconomicClient,referencePeriodStart,REFERENCE_MONTH} from './financial-symbols.mjs'
 import {mountActionIcons,setActionIcon,setShareControl} from './ui-action-icons.mjs'
 import {normalizeWatchView,watchViewRows} from './asset-watch-view.mjs'
@@ -175,10 +176,12 @@ try {
 } catch {}
 const confirmUI=(message,opts={})=>askModal(message,{title:uiText('确认'),confirm:uiText('确认'),cancel:uiText('取消'),close:uiText('关闭弹窗'),...opts})
 const followResumeKey='charts.leader.follow.resume.v1'
+var chartUrlReady=false
+const initialChartUrl=readChartUrl(location.search)
 let followResume=null
 try{
  const saved=JSON.parse(sessionStorage.getItem(followResumeKey)??'null')
- if(saved&&Date.now()-saved.at<600000&&saved.at<=Date.now()&&(readPositionResearch(saved.search)||parseWalletOpeningLink(saved.search))&&(!location.search||[...new URLSearchParams(location.search).keys()].every(k=>k==='google_login'))){
+ if(saved&&Date.now()-saved.at<600000&&saved.at<=Date.now()&&(readPositionResearch(saved.search)||parseWalletOpeningLink(saved.search))&&(!location.search||[...new URLSearchParams(location.search).keys()].every(k=>['google_login','symbol','interval'].includes(k)))){
   history.replaceState(null,'',location.pathname+saved.search);followResume=saved.draft
  }else if(saved&&saved.search===location.search&&Date.now()-saved.at<600000)followResume=saved.draft
  sessionStorage.removeItem(followResumeKey)
@@ -239,6 +242,7 @@ const saveMobileView=value=>{mobileView=mobileViews.includes(value)?value:'auto'
 let watchCollapsed=false
 try{watchCollapsed=localStorage.getItem('charts.watch.collapsed')==='1'}catch{}
 let charts = []
+let firstVisitCard=null
 const known = new Set([...seedCoins, ...state.watch, ...state.panes.map(pane => pane.coin)])
 const financialClient=createFinancialClient(),economicClient=createEconomicClient()
 let financialCatalogAt=0,financialCatalogJob=null
@@ -1092,8 +1096,27 @@ function saveExplicitWorkspace(message=uiText('工作区已保存在此浏览器
  const owner=personalConnection?.identity
  if(owner?.binding)void saveAccountWorkspace(owner)
 }
+// Keep the active market and interval in the address bar (/?symbol=HYPE&interval=4h) so a
+// chart can be bookmarked or shared like a TradingView link. Only on the plain chart
+// route: deep links, wallet tracking and other query-driven views keep their own URL.
+function chartUrlOwned(search=location.search){return location.pathname==='/'&&[...new URLSearchParams(search).keys()].every(k=>k==='symbol'||k==='interval')}
+function syncChartUrl(){
+ try{
+  // Wait until a link in the address bar has been applied, or startup saves would replace it.
+  if(!chartUrlReady)return
+  const pane=state.panes?.[active];if(!pane?.coin||!pane.period||!chartUrlOwned())return
+  const q=new URLSearchParams({symbol:pane.coin,interval:pane.period}),next='/?'+q+location.hash
+  if(location.pathname+location.search+location.hash!==next)history.replaceState(history.state,'',next)
+ }catch{}
+}
+function readChartUrl(search){
+ const q=new URLSearchParams(search);if(!q.has('symbol')||!chartUrlOwned(search))return null
+ const link=parseDeepLink('?'+new URLSearchParams({coin:q.get('symbol')??'',...(q.has('interval')?{period:q.get('interval')}:{})}))
+ return link?.coin?{...link,silent:true}:null
+}
 function persist() {
   if(positionResearch)return true
+  syncChartUrl()
   try { if(localStorage.getItem(migrationMarkerKey)!==appliedMigrationMarker){location.reload();return false}localStorage.setItem(workspaceKey, JSON.stringify(state));if(walletLayoutOwner)writeWalletLayout(localStorage,walletLayoutOwner,state);return true } catch {
     notice(uiText('无法保存到此浏览器'), true);return false
   }
@@ -1234,11 +1257,14 @@ function setDetailLines(lines){
 function refreshWatchQuotes(){
   for(const [coin,value] of watchValues){
     const quote=quotes.get(coin)
-    const text=quote?quote.value.toLocaleString(undefined,{maximumFractionDigits:12}):catalogState.loading?'…':'—'
+    // Before the first live quote, show the catalog snapshot mark so the price column
+    // never sits on "…" next to an already-known 24h change.
+    const snapshotEntry=marketEntry(coin),snapshot=Number.isFinite(snapshotEntry?.mark)?snapshotEntry.mark:Number(snapshotEntry?.midPx)
+    const text=quote?quote.value.toLocaleString(undefined,{maximumFractionDigits:12}):Number.isFinite(snapshot)&&snapshot>0?snapshot.toLocaleString(undefined,{maximumFractionDigits:12}):catalogState.loading?'…':'—'
     const direction=isBinance(coin)?(connected&&quote&&Date.now()-quote.receivedAt<15000?quote.direction:'flat'):socket?.readyState===1&&quote?.stream===socket?quote.direction:'flat'
     const changed=value.dataset.quoteText!==undefined&&value.dataset.quoteText!==text
     value.dataset.quoteText=text;setText(value,text+(direction==='up'?' ↑':direction==='down'?' ↓':''))
-    const entry=marketEntry(coin),change=value.parentElement.querySelector('.watch-change'),percent=entry.change24h,delta=entry.changeAmount24h;value.dataset.loading=String(!quote&&!!catalogState.loading)
+    const entry=marketEntry(coin),change=value.parentElement.querySelector('.watch-change'),percent=entry.change24h,delta=entry.changeAmount24h;value.dataset.loading=String(!quote&&!(snapshot>0)&&!!catalogState.loading)
     if(change){setText(change.children[0],!Number.isFinite(percent)&&catalogState.loading?'…':statPct(percent));setText(change.children[1],Number.isFinite(delta)?(delta>0?'+':'')+statNumber.format(delta):catalogState.loading?'…':'—');change.dataset.direction=percent>0?'up':percent<0?'down':'flat'}
     for(const cell of value.parentElement.querySelectorAll('.watch-optional')){const key=cell.dataset.metric,n=key==='volume'?entry.volume:key==='funding'?entry.funding:entry.openInterest;setText(cell,(key==='volume'?'VOL ':key==='funding'?'FR ':'OI ')+(Number.isFinite(n)?key==='funding'?statPct(n*100,4):statCompact.format(n):'—'))}
     if(value.dataset.direction!==direction)value.dataset.direction=direction
@@ -1797,7 +1823,7 @@ function describe(i) {
     mounted.loading ? uiText('加载历史') :
     !connected ? uiText('未连接') :
     !isFinancial(pane.coin)&&!isBinance(pane.coin)&&socket?.readyState !== 1 ? uiText('行情推送离线') :
-    feed?.liveAt ? uiText('已接收推送') : uiText('历史快照')
+    feed?.liveAt ? uiText('已接收推送') : isFinancial(pane.coin) ? uiText('历史快照') : uiText('等待实时推送…')
   const finality = last && (candleState(last, Date.now()) === 'open' ? uiText('进行中') : uiText('区间已结束'))
   const fullTitle=isFinancial(pane.coin)||isBinance(pane.coin)||marketSource(pane.coin)==='spot'?marketDisplay(pane.coin)+' · '+periodLabel(pane)+' · '+uiText(CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin):pane.coin+' / USD · '+periodLabel(pane)+' · '+uiText(candleProjection(pane.chart)?pane.chart.type+uiText('（蜡烛投影）'):CHART_TYPES[pane.chart.type])+' · '+marketVenue(pane.coin)
   setText(mounted.title,positionResearch?trackingMarketDisplay(pane.coin)+' · '+periodLabel(pane):mobileWorkspace()?marketDisplay(pane.coin)+' · '+periodLabel(pane):fullTitle)
@@ -1984,6 +2010,7 @@ function selectPane(i,{gridReady=false}={}) {
   flushMobileChart(charts[i],i)
   active = i
   charts.forEach((mounted, index) => mounted.el.classList.toggle('selected', index === i))
+  charts.forEach(mounted=>syncMobileChartLegend(mounted))
   updateToolbar()
   workspaceUX?.update()
   if(!gridReady&&layoutViewMode==='tabs'&&focusedPane===null)applyGrid()
@@ -2002,7 +2029,9 @@ function addIndicator(mounted, setting,slot) {
  const spec={name:alias,calcParams:[...params],visible:setting.visible??true}
  const base=mounted.chart.getStyles().indicator,lines=base.lines.map((_,i)=>({...base.lines[(i+slot*2)%base.lines.length],...(setting.color?{color:setting.color}:{})}))
  spec.styles={lines,...(setting.color?{circles:base.circles.map(x=>({...x,upColor:setting.color,downColor:setting.color,noChangeColor:setting.color}))}:{})}
- const height=subplotHeight(state.panes[index],subplotKey(state.panes[index],setting));
+ // Without a user-sized pane, keep sub-panes compact on short screens so candles keep
+ // the space (KLineChart's 100px default took 40% of a phone chart).
+ const height=subplotHeight(state.panes[index],subplotKey(state.panes[index],setting))??defaultSubplotHeight();
  const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true,...(height?{height}:{})});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot})
 }
 
@@ -2020,11 +2049,16 @@ const subplotLegendStyle={indicator:{tooltip:{offsetTop:36}}}
 function syncMobileChartLegend(m,force=false){
  if(m.chart.observed)return
  const mobile=document.body.classList.contains('mobile-workspace')
- if(!force&&m.mobileLegendMode===mobile)return
+ // In 3+ chart desktop layouts only the active pane keeps its always-on OHLC/indicator
+ // legend; the others show it on hover so the text no longer sits on top of the candles.
+ const compact=!mobile&&state.layout>=3&&charts.indexOf(m)!==active
+ const mode=mobile?'mobile':compact?'compact':'full'
+ if(!force&&m.mobileLegendMode===mode)return
  const styles=m.chart.getStyles()
  m.desktopLegendRules??={candle:styles.candle.tooltip.showRule,indicator:styles.indicator.tooltip.showRule}
- m.mobileLegendMode=mobile
- m.chart.setStyles({candle:{tooltip:{showRule:mobile?'none':m.desktopLegendRules.candle}},indicator:{tooltip:{showRule:mobile?'none':m.desktopLegendRules.indicator}}})
+ m.mobileLegendMode=mode
+ const rule=key=>mobile?'none':compact?'follow_cross':m.desktopLegendRules[key]
+ m.chart.setStyles({candle:{tooltip:{showRule:rule('candle')}},indicator:{tooltip:{showRule:rule('indicator')}}})
  if(!mobile)clearMobileReadout(m)
 }
 function syncLandscapeVolume(m,dual){
@@ -2041,6 +2075,17 @@ function syncLandscapeVolume(m,dual){
  if(!Number.isFinite(height)||height<=42)return
  m.landscapeVolume={id,height}
  m.chart.setPaneOptions({id,height:42})
+}
+// A manually panned price axis keeps its value range when the pane height changes (a
+// docked Trade panel, a layout switch), which can leave the latest candles off-screen.
+// Restore auto-fit only in that case; a pan that still shows the latest price is kept.
+function keepLatestInView(m){
+ const chart=m?.chart;if(!chart||chart.observed)return
+ const axis=chart.getDrawPaneById?.('candle_pane')?.getAxisComponent?.()
+ if(!axis||axis.getAutoCalcTickFlag?.())return
+ const r=axis.getRange?.(),last=chart.getDataList().at(-1)
+ if(!r||!last||![r.realFrom,r.realTo,last.high,last.low].every(Number.isFinite))return
+ if(last.low>r.realTo||last.high<r.realFrom)resetPanePrice(m)
 }
 function resetPanePrice(m){if(resetPriceAxis(m.chart)){scheduleWalletMarkers(m);scheduleComparisonRefresh(m,true)}}
 function openMobileChartData(m){
@@ -2389,6 +2434,24 @@ function scheduleComparisonRefresh(m,force=false){
  const r=m.chart.getVisibleRange(),key=r.from+':'+r.to;if(!force&&m.comparisonRangeKey===key)return;m.comparisonRangeKey=key
  m.comparisonFrame=requestAnimationFrame(()=>{m.comparisonFrame=null;const i=charts.indexOf(m);if(i>=0)refreshComparisons(m,state.panes[i])})
 }
+// Price axis that drops tick labels the last-price tag would cover (47,424.00 over
+// 47,200.00). Linear scales only; percentage and log axes keep KLineChart's ticks.
+const priceAxes=new Set()
+function priceAxisName(i){
+ const name='PE_PRICE_'+i
+ if(!priceAxes.has(name)){priceAxes.add(name);klinecharts.registerYAxis({name,createTicks:({defaultTicks})=>lastPriceTicks(charts[i],defaultTicks)})}
+ return name
+}
+function lastPriceTicks(m,ticks){
+ try{
+  const chart=m?.chart,type=chart?.getStyles?.()?.yAxis?.type??'normal',close=chart?.getDataList?.().at(-1)?.close
+  if(type!=='normal'||!Number.isFinite(close)||ticks.length<2)return ticks
+  const a=ticks[0],b=ticks.at(-1),va=Number(a.value),vb=Number(b.value)
+  if(!Number.isFinite(va)||!Number.isFinite(vb)||va===vb)return ticks
+  const y=a.coord+(close-va)*(b.coord-a.coord)/(vb-va)
+  return ticks.filter(t=>Math.abs(t.coord-y)>=18)
+ }catch{return ticks}
+}
 function reconfigureComparisons(i){
  const m=charts[i],p=state.panes[i];if(!m||!p||m.chart.observed||p.chart.type==='heikin')return
  const range=visibleTimes(m.chart,m.interval),barSpace=m.chart.getBarSpace()
@@ -2396,7 +2459,7 @@ function reconfigureComparisons(i){
  m.comparisons=[];m.comparisonBase=null;m.comparisonRangeKey=null
  if(!groupComparison(p)){
   m.chart.setStyles(rendererStyles(effectiveColors(p.chart,palette(p.chart))));m.chart.setStyles({yAxis:{size:'auto'},candle:{priceMark:{last:{text:{show:true}}}},crosshair:{horizontal:{text:{show:true}}}})
-  m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name:p.chart.scale==='indexed100'?'PE_INDEX_'+i:'default'}})
+  m.chart.setPaneOptions({id:'candle_pane',axisOptions:{name:p.chart.scale==='indexed100'?'PE_INDEX_'+i:priceAxisName(i)}})
  }
  mountComparisons(m,p,i);m.chart.setBarSpace(barSpace)
  if(range)alignTimeRange(m.chart,m.interval,range)
@@ -2820,7 +2883,7 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
 
     const observed=isObserved(pane.chart)
     const chart = observed?new ObservedView(canvas,pane.chart,paneInterval(pane),state.theme,()=>{if(charts[i]?.chart===chart)describe(i)}):klinecharts.init(canvas, { styles: state.theme, timezone: 'UTC', locale:uiChartLocale })
-    if(observed)chart.setTheme(state.theme,paneDirection(pane.chart));if(!observed){chart.setStyles(nativePaletteStyles(palette(pane.chart)));chart.setStyles(subplotLegendStyle);chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette(pane.chart))));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})};if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette(pane.chart))},true,{id:'candle_pane'})}
+    if(observed)chart.setTheme(state.theme,paneDirection(pane.chart));if(!observed){chart.setStyles(nativePaletteStyles(palette(pane.chart)));chart.setStyles(subplotLegendStyle);chart.setStyles(rendererStyles(effectiveColors(pane.chart,palette(pane.chart))));if(pane.chart.scale==='indexed100'){klinecharts.registerYAxis({name:'PE_INDEX_'+i,createTicks:({defaultTicks})=>index100Ticks(defaultTicks,pane.chart.indexBase)});chart.setPaneOptions({id:'candle_pane',axisOptions:{name:'PE_INDEX_'+i}})}else chart.setPaneOptions({id:'candle_pane',axisOptions:{name:priceAxisName(i)}});if(TIME_PRESENTATIONS.has(pane.chart.type))chart.createIndicator({name:'PE_TIME_PRESENTATION',extendData:effectiveColors(pane.chart,palette(pane.chart))},true,{id:'candle_pane'})}
     const marker = document.createElement('div')
     marker.className = 'sync-cursor'
     marker.hidden = true
@@ -2829,6 +2892,7 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
     const observer = new ResizeObserver(entries => {
       const size=entries[0]?.contentRect;if(mobileWorkspace()&&(!size?.width||!size?.height))return
       chart.resize()
+      keepLatestInView(charts[i])
       refreshCursor();scheduleWalletMarkers(charts[i])
     })
     observer.observe(canvas)
@@ -3202,6 +3266,7 @@ function prepareReferencePane(p){
  if(isObserved(p.chart)||['volumecandles','heikin'].includes(p.chart.type))p.chart={...p.chart,type:'candles'};
 }
 function changeCoin(coin) {
+  if(firstVisitCard?.isConnected){firstVisitCard.querySelector('.first-visit-close')?.click();firstVisitCard=null}
   if (!known.has(coin)) return
   recordMarket(coin)
   const targets=[]
@@ -3445,6 +3510,7 @@ function showDialog(title, body, onConfirm) {
   $('dialog').classList.toggle('market-picker-dialog',body.classList?.contains('market-picker')??false)
   $('dialog').classList.toggle('comparison-sheet',body.classList?.contains('comparison-picker')??false)
   $('dialog').classList.toggle('pine-editor-dialog',!!body.querySelector?.('.pine-source-editor'))
+  for(const editor of body.querySelectorAll?.('textarea.pine-source-editor')??[])enhancePineEditor(editor)
   $('dialog').classList.toggle('mobile-settings-sheet',body.classList?.contains('mobile-chart-settings')??false)
   $('dialog').classList.toggle('tv-migration-dialog',body.classList?.contains('tv-migration')??false)
   $('dialogTitle').textContent = title
@@ -3475,7 +3541,11 @@ $('symbol').onchange = event => changeCoin(event.target.value)
 for(const [type,label] of Object.entries(CHART_TYPES)){
  const option=new Option(label,type)
  option.setAttribute('aria-label',label)
- option.prepend(chartSample(type))
+ // The label attribute keeps native pickers (Safari, Firefox) from listing the preview
+ // SVG's glyph text ("×××OO×××Point & Figure"); previews render only where the
+ // customizable select can draw them.
+ option.label=label
+ if(CSS.supports('appearance','base-select'))option.prepend(chartSample(type))
  $('chart-type').add(option)
 }
 $('chart-type').onchange=e=>{
@@ -4128,12 +4198,28 @@ $('chart-fullscreen').onclick=async()=>{
 }
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('dialog').open&&!$('ux-picker').open&&$('chart-context').hidden){charts[active]?.cancelFreeDraw?.();charts[active]?.drawings.cancelDraft();$('workspace-hint').textContent=''}
- if(e.target.matches('input,select,textarea,button,[contenteditable]')||$('dialog').open||$('ux-picker').open||$('view-chart').hidden)return
+ if(e.target.matches('input,select,textarea,[contenteditable]')||$('dialog').open||$('ux-picker').open||$('view-chart').hidden)return
+ // Alt shortcuts follow TradingView and match e.code: on macOS Option+letter changes
+ // e.key ("ß" for Option+S), so key-based checks never fired there.
+ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&chartShortcut(e))return
+ if(e.target.matches('button'))return
  if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.isComposing&&/^[a-zA-Z0-9]$/.test(e.key)&&e.target.closest?.('.canvas')&&!charts[active]?.drawings?.draft){e.preventDefault();openMarketSearch({initial:e.key});return}
- if(e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();$('symbol-search').click()}
- if(e.altKey&&e.key.toLowerCase()==='f'){e.preventDefault();$('chart-fullscreen').click()}
- if(e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();$('jump-time').click()}
 })
+const CHART_SHORTCUTS={KeyT:'segment',KeyH:'horizontalStraightLine',KeyV:'verticalStraightLine',KeyF:'fibonacciLine'}
+// Show the shortcut in tooltips once labels are localized (static titles are translated
+// as whole strings, so the suffix is added at hover time).
+for(const [code,tool] of Object.entries(CHART_SHORTCUTS)){const b=document.querySelector('#draw [data-draw="'+tool+'"]');b?.addEventListener('pointerenter',()=>{b.title=(b.getAttribute('aria-label')??'')+' · Alt+'+code.slice(3)})}
+$('chart-fullscreen').addEventListener('pointerenter',()=>{$('chart-fullscreen').title='Alt+Shift+F'})
+function chartShortcut(e){
+ const run=fn=>{e.preventDefault();fn();return true}
+ if(e.shiftKey)return e.code==='KeyF'?run(()=>$('chart-fullscreen').click()):false
+ if(e.code==='KeyS')return run(()=>$('symbol-search').click())
+ if(e.code==='KeyG')return run(()=>$('jump-time').click())
+ if(e.code==='KeyR')return run(()=>$('resetView').click())
+ const tool=CHART_SHORTCUTS[e.code]
+ if(tool&&charts[active]?.chart?.getDataList?.().length&&!charts[active].chart.observed)return run(()=>beginDrawing(tool))
+ return false
+}
 function updateDirectionControl(spec){
  const control=$('color-palette'),p=palette(spec)
  const custom=(spec.up!==undefined&&spec.up!==p.up)||(spec.down!==undefined&&spec.down!==p.down)
@@ -5181,12 +5267,24 @@ function openPriceAlert(i=active,price=null){
  if(Number.isFinite(price)&&price>0)params.set('price',String(Number(price.toPrecision(10))))
  location.href='/v3/#'+params
 }
+// A finished or selected drawing keeps KLineChart's click state, which pins its
+// anchor labels on the time/price axes. Clear it once the user works elsewhere.
+function defaultSubplotHeight(){const h=window.innerHeight;return mobileWorkspace()?(h<500?44:60):state.layout>=3?56:h<800?72:undefined}
+function clearDrawingSelection(chart){
+ const store=chart?.getChartStore?.()?.getOverlayStore?.(),info=store?.getClickInstanceInfo?.()
+ if(!info?.instance||info.instance.isDrawing?.())return
+ store.setClickInstanceInfo({paneId:info.paneId,instance:null,figureType:0,figureKey:'',figureIndex:-1,attrsIndex:-1})
+}
+document.addEventListener('pointerdown',e=>{for(const m of charts){const dom=m?.chart?.getDom?.();if(!dom||m.chart.observed||dom.contains(e.target))continue;clearDrawingSelection(m.chart)}},true)
 function contextAlertPrice(m,point){
  if(!m||m.chart.observed||!point)return null
  const plot=m.chart.getDom('candle_pane','main'),r=plot?.getBoundingClientRect()
  if(!r||point.x<r.left||point.x>r.right||point.y<r.top||point.y>r.bottom)return null
  const result=m.chart.convertFromPixel({x:point.x-r.left,y:point.y-r.top},{paneId:'candle_pane'}),price=result?.value
- return Number.isFinite(price)&&price>0?price:null
+ if(!(Number.isFinite(price)&&price>0))return null
+ // Snap to the chart's displayed price precision (tick-sized), not raw pixel math (59.964754).
+ const places=m.chart.getPriceVolumePrecision?.()?.price
+ return Number.isInteger(places)?Number(price.toFixed(Math.max(0,Math.min(12,places)))):Number(price.toPrecision(6))
 }
 $('desktop-alerts').onclick=()=>openChartAlertHub()
 workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:ensureMarketConnection,getMarkets:catalogEntries,loadMarkets:loadMarketCatalog,openMarket:changeCoin,getActiveCoin:()=>state.panes[active]?.coin,hasData:()=>!!charts[active]?.chart.getDataList().length,isConnected:()=>connected,activatePane:selectPane,contextActions:(i,id,open,point)=>{
@@ -5195,7 +5293,7 @@ workspaceUX=initWorkspaceUX({openIndicators:openIndicatorCenter,connectMarket:en
  const control=(id,label)=>action(label??$(id).textContent,()=>$(id).click(),$(id).disabled)
  const drawing=name=>action(DRAWING_TOOLS[name],()=>beginDrawing(name),!m.chart.getDataList().length||[...$('draw-tool').options].find(o=>o.value===name)?.disabled)
  if(d)return {title:DRAWING_TOOLS[d.name],items:[action('创建 V3 提醒',()=>{const p=state.panes[i];try{drawingOperand(d,p.period);const view=freezeChartView({coin:p.coin,period:p.period,drawings:m.drawings.list()},[p.coin]);location.href='/v3/#drawing='+encodeURIComponent(JSON.stringify({coin:p.coin,period:p.period,drawing:d,view}))}catch(e){notice(e.message,true)}},!['horizontalStraightLine','straightLine','rayLine','segment','horizontalRayLine','horizontalSegment'].includes(d.name)||!!state.panes[i].customMinutes),action('编辑绘图',()=>editDrawings(d.id)),action(d.lock?'解除锁定':'锁定',()=>m.drawings.update(d.id,{lock:!d.lock})),action('隐藏绘图',()=>m.drawings.update(d.id,{visible:false})),action('绘图管理',()=>editDrawings()),{separator:true},action('删除绘图',()=>m.drawings.remove(d.id),false,true),control('undo-draw','撤销绘图')]}
- return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[...(!isBinance(state.panes[i].coin)&&!isFinancial(state.panes[i].coin)&&!state.panes[i].customMinutes?[{label:uiText('创建价格提醒')+(alertPrice===null?'':' · '+Number(alertPrice.toPrecision(8))),run:()=>openPriceAlert(i,alertPrice??getFeed(state.panes[i])?.rows.at(-1)?.close)}]:[]),control('symbol-search','选择市场'),action('周期',()=>{
+ return {title:state.panes[i].coin+' · '+periodLabel(state.panes[i]),items:[...(!isBinance(state.panes[i].coin)&&!isFinancial(state.panes[i].coin)&&!state.panes[i].customMinutes?[{label:uiText('创建价格提醒')+(alertPrice===null?'':' · '+alertPrice),run:()=>openPriceAlert(i,alertPrice??getFeed(state.panes[i])?.rows.at(-1)?.close)}]:[]),control('symbol-search','选择市场'),action('周期',()=>{
    const field=document.createElement('select')
    for(const p of panePeriods(state.panes[i]))field.add(new Option(p,p))
    if(!isFinancial(state.panes[i].coin))field.add(new Option(uiText('自定义周期'),'custom'));field.value=state.panes[i].customMinutes?'custom':state.panes[i].period
@@ -5551,17 +5649,19 @@ async function applyDeepLink(link){
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes;if(explicitChartPeriod?.customMinutes&&!isFinancial(pane.coin))pane.customMinutes=explicitChartPeriod.customMinutes}
  render()
- if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);recordGrowth('deeplink_open')
+ if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);if(!link.silent)recordGrowth('deeplink_open')
  if(openingDraft){resumeOpeningOrder();return}
  for(let n=0;n<60&&!charts[active].chart.getDataList().length;n++)await new Promise(r=>setTimeout(r,250))
  if(link.ref||link.t)await deepLinkShow(link.view==='live'?'live':'trigger')
  try{const q=new URLSearchParams(location.search),wallet=q.get('research_wallet');if(!/^0x[0-9a-f]{40}$/i.test(wallet??''))history.replaceState(null,'',location.pathname)}catch{}
+ chartUrlReady=true;syncChartUrl()
 }
 openingDraft=positionResearch?null:walletOpeningResume(location.search,sessionStorage)
 if(!openingDraft)rememberWalletOpening(sessionStorage,null)
-const pendingDeepLink=positionResearch?null:openingDraft?parseDeepLink(buildWalletOpeningLink(openingDraft).slice(1)):parseDeepLink(location.search)
+const pendingDeepLink=positionResearch?null:openingDraft?parseDeepLink(buildWalletOpeningLink(openingDraft).slice(1)):parseDeepLink(location.search)??initialChartUrl
 function deepLinkAfterMeta(){if(!pendingDeepLink||deepLinkInFlight||deepLinkState)return;deepLinkInFlight=true;void (async()=>{if(openingDraft){await personalConnection?.restore();await openingIdentityJob}await applyDeepLink(pendingDeepLink)})().catch(e=>notice(String(e.message),true))}
 if(pendingDeepLink)void ensureMarketConnection()
+if(!pendingDeepLink){chartUrlReady=true;syncChartUrl()}
 // ---- account hub: overview / my trades / journal / on-chart execution ----
 const builderMeta=(document.querySelector('meta[name="hl-builder"]')?.content??'').split(':')
 const hubBuilder=builderConfig({address:builderMeta[0],fee:Number(builderMeta[1])})
@@ -5638,7 +5738,8 @@ function mountQuickTrade(m,i){
  capacityPriority:(index,root)=>index===active||root.classList.contains('mobile-trade-open')?'capacity':false,
  capacity:(address,coin,slip,priority)=>accountHub.capacity(address,coin,slip,priority),execute:(...args)=>accountHub.prepare(...args),editLeverage:(...args)=>accountHub.editLeverage(...args),managePosition:(p,onNotice)=>accountHub.prepare('tpsl',p,{quick:true,onNotice}),activate:selectPane,notify:notice,busy:()=>accountHub.busy||pageSleeping()||restoringAccount})
 charts.forEach(mountQuickTrade)
-if(!positionResearch)mountFirstVisit({host:$('view-chart'),locale:siteLocale,read:readInfo,onMigrate:()=>void openTradingViewMigration(),track:name=>recordGrowth(name)})
+// The hint costs chart height: skip it on phones and retire it once its advice is followed.
+if(!positionResearch&&!mobileWorkspace())firstVisitCard=mountFirstVisit({host:$('view-chart'),locale:siteLocale,read:readInfo,onMigrate:()=>void openTradingViewMigration(),track:name=>recordGrowth(name)})
 const idleRelated=mountRelatedMarket({el:$('pm-related'),startDelay:30000,storage:localStorage,eligible:()=>relatedMarketEligible(localStorage),getCoin:()=>positionResearch?null:state.panes[active]?.coin,t:uiText,track:name=>recordGrowth(name)})
 document.querySelector('.charts-trade-link')?.addEventListener('click',()=>recordGrowth('pm_browse_click'))
 const hubEntry=()=>{setMobileSidebar(null,{focus:false});quickTrade?.closeMobile();accountHub.open('overview')}
@@ -5717,7 +5818,7 @@ if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
   if(followResume){leaderFollowPending=followResume;followResume=null;setTimeout(()=>{if(sessionAddress)resumeLeaderFollow();else if(leaderFollowPending){const d=leaderFollowPending;leaderFollowPending=null;openFollow(d)}},2000)}
   void loadPositionFillEvidence(addr,positionResearch.coins).then(fills=>{if(leaderChart.accounts.master!==addr)return;researchFillEvidence=fills;for(const m of charts)scheduleWalletMarkers(m)})
  }
- else if(!pendingDeepLink?.coin&&!new URLSearchParams(location.hash.slice(1)).get('v3Market'))accountHub.open('trades')
+ else if(!(pendingDeepLink?.coin&&!pendingDeepLink.silent)&&!new URLSearchParams(location.hash.slice(1)).get('v3Market'))accountHub.open('trades')
  if(historicalFill)void presentHistoricalFill(historicalFill)
  if(historicalFill||pendingDeepLink?.coin&&pendingDeepLink.t&&pendingDeepLink.ref==='trade')void loadProfileFillEvidence(addr,historicalFill?.coin??pendingDeepLink.coin,historicalFill?.time??pendingDeepLink.t).then(fills=>{
   if(previewAddr!==addr)return
@@ -5726,7 +5827,9 @@ if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
  })
 }
 else if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
-const navDestination=new URLSearchParams(location.search).get('nav');if(!navDestination&&!positionResearch&&!researchWallet&&!location.search&&!location.hash&&!saved&&mobileWorkspace()&&!sessionAddress){try{if(!localStorage.getItem('charts.mobile.first-entry.v1')){localStorage.setItem('charts.mobile.first-entry.v1','1');setMobileSidebar('watch',{focus:false})}}catch{}}if(navDestination){requestAnimationFrame(()=>{if(navDestination==='research')$('tab-research').click();else if(navDestination==='replay')$('tab-replay').click();else if(navDestination==='indicators'){$('tab-chart').click();openIndicatorCenter()}else if(navDestination==='search'){$('tab-chart').click();$('quick-search').click()}else if(navDestination==='markets'){if(mobileWorkspace())$('mobile-watch').click();else $('symbol-search').click()}else if(navDestination==='assets')accountHub.open('assets');else if(navDestination==='trade')hubEntry();else if(navDestination==='more'){if(mobileWorkspace())$('mobile-more').click();else document.querySelector('.nav-menu>summary')?.click()}else if(navDestination==='alerts')$('mobile-alerts').click();const url=new URL(location.href);url.searchParams.delete('nav');history.replaceState(history.state,'',url.pathname+url.search+url.hash)})}
+const navDestination=new URLSearchParams(location.search).get('nav');// First mobile visits land on the chart (TradingView/Hyperliquid habit); the watchlist
+// sheet opens only from Markets. Older builds opened it here automatically.
+if(navDestination){requestAnimationFrame(()=>{if(navDestination==='research')$('tab-research').click();else if(navDestination==='replay')$('tab-replay').click();else if(navDestination==='indicators'){$('tab-chart').click();openIndicatorCenter()}else if(navDestination==='search'){$('tab-chart').click();$('quick-search').click()}else if(navDestination==='markets'){if(mobileWorkspace())$('mobile-watch').click();else $('symbol-search').click()}else if(navDestination==='assets')accountHub.open('assets');else if(navDestination==='trade')hubEntry();else if(navDestination==='more'){if(mobileWorkspace())$('mobile-more').click();else document.querySelector('.nav-menu>summary')?.click()}else if(navDestination==='alerts')$('mobile-alerts').click();const url=new URL(location.href);url.searchParams.delete('nav');history.replaceState(history.state,'',url.pathname+url.search+url.hash)})}
 mountTrackingTabs();if(positionResearch)addEventListener('pagehide',saveTrackingSlot)
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 let idleScanner=null

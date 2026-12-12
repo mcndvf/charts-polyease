@@ -22,7 +22,10 @@ export function drawingHint(name){
  if(['PE_Brush','PE_Highlighter'].includes(name))return t('按住拖动，松开完成。')
  if(['PE_Path','PE_Polyline'].includes(name))return typeof document!=='undefined'&&document.body.classList.contains('mobile-workspace')?t('双击或点击完成按钮结束绘图。'):t('点击添加顶点，双击或 Enter 完成。')
  const count=Object.hasOwn(EXTRA_DRAWINGS,name)?extraSteps(name):['horizontalStraightLine','verticalStraightLine','priceLine','simpleAnnotation','simpleTag'].includes(name)?1:['parallelStraightLine','priceChannelLine'].includes(name)?3:2
- return typeof document!=='undefined'&&document.body.classList.contains('mobile-workspace')?tr`在图表上选择 ${count} 个锚点；点击取消按钮可退出。`:tr`在图表上选择 ${count} 个锚点；Esc 取消。`
+ const mobile=typeof document!=='undefined'&&document.body.classList.contains('mobile-workspace')
+ // Singular copy for one-anchor tools ("Choose 1 anchors" read as a grammar error).
+ if(count===1)return mobile?t('在图表上选择一个锚点；点击取消按钮可退出。'):t('在图表上选择一个锚点；Esc 取消。')
+ return mobile?tr`在图表上选择 ${count} 个锚点；点击取消按钮可退出。`:tr`在图表上选择 ${count} 个锚点；Esc 取消。`
 }
 function prefsRead(){try{const p=JSON.parse(localStorage.getItem('charts.ux.tools.v1')??'{}');return {favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>typeof x==='string').slice(0,128):[],recent:Array.isArray(p.recent)?p.recent.filter(x=>typeof x==='string').slice(0,8):[]}}catch{return {favorites:[],recent:[]}}}
 // A stationary single finger invokes the same context path as a desktop right-click.

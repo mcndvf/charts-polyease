@@ -410,6 +410,7 @@ export function createAccountsHandler({ origin, database, sessionTTL = defaultTT
       }
       res.writeHead(303, {'Location':destination,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end()
     }
+    if (!account && route === 'session' && req.method === 'GET' && req.headers['x-charts-session-probe'] === '1') { res.writeHead(204, {'Cache-Control':'no-store'}); return res.end() }
     if (!account) return failure(res, 401, 'sign_in_required')
     if (!apiAccountLimit(account.id, 60, now())) return failure(res, 429, 'rate_limited',{'Retry-After':apiAccountLimit.retryAfter(now())})
     const binding = bindingFor(token)

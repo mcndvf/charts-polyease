@@ -5,6 +5,7 @@ import {mountSecondaryWalletPopup} from './secondary-wallet-popup.mjs?v=wallet-g
 import {translate,locale,initLocaleUI} from './i18n/runtime.mjs'
 import {chartPalette,paletteTone} from './chart-palette.mjs'
 import {actionIcon} from './ui-action-icons.mjs'
+import {walletRankingLabel} from './wallet-research/labels.mjs'
 const research=[['智能扫描','/v3/'],['专业订单流','/pro/'],['外汇参考','/macro/'],['基本面','/fundamentals/'],['AI 研究','/ai/']]
 const strategy=[['历史研究','/?nav=research'],['回放与回测','/?nav=replay'],['组合回测','/portfolio/'],['Pine 脚本实验室','/pine/'],['TradingView 迁移助手','/migrate/']]
 const data=[['导入多市场历史行情','/markets/'],['美股、外汇与黄金','/traditional/']]
@@ -12,7 +13,8 @@ const support=[['帮助中心','help'],['数据源','/data/'],['软件许可','/
 export function mountIANavigation(){
  if(document.querySelector('.ia-site-nav')||document.getElementById('view-chart'))return
  let activeLocale=locale;const lang=()=>activeLocale
- const t=k=>translate(k,lang())
+ // Same wallet label as the chart page's top bar ("Wallet research", not "Wallets").
+ const t=k=>k==='钱包排行'?walletRankingLabel(lang()):translate(k,lang())
  const path=location.pathname, wallet=/\/wallet-research\//.test(path)
  const nav=document.createElement('nav');nav.className='ia-site-nav';nav.setAttribute('aria-label',t('更多功能'))
  const desk=document.createElement('div');desk.className='ia-site-desktop site-primary-nav'

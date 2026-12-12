@@ -17,5 +17,5 @@ export async function sharedPageAssets(root){
    if(args.path==='./catalog.mjs'&&args.importer.endsWith('/i18n/runtime.mjs'))return {path:catalog,external:true};
    if(args.path==='./vendor/ta-lib-6435b2ad.mjs'&&args.importer.endsWith('/indicator-extension.mjs'))return {path:ta,external:true};
   });
- }},preloads(result){const imports=new Set(Object.values(result.metafile.outputs).flatMap(out=>out.imports.map(i=>i.path)));return [catalog,ta].filter(url=>imports.has(url)).map(url=>`<link rel="modulepreload" href="${url}">`).join('');}};
+ }},importMap(){return '<script type="importmap">'+JSON.stringify({imports:{'/i18n/catalog.mjs':catalog}})+'</script>';},preloads(result){const imports=new Set(Object.values(result.metafile.outputs).flatMap(out=>out.imports.map(i=>i.path)));return [catalog,ta].filter(url=>imports.has(url)).map(url=>`<link rel="modulepreload" href="${url}">`).join('');}};
 }

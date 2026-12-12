@@ -9109,5 +9109,12 @@ export default {
  "先绑定 Telegram，再为此规则选择投递。":["Connect Telegram before selecting delivery for this rule.","先綁定 Telegram，再為此規則選擇投遞。"],
  "Telegram 投递暂不可用；规则仍可保存。":["Telegram delivery is unavailable; the rule can still be saved.","Telegram 投遞暫不可用；規則仍可儲存。"],
  "Telegram 已绑定。勾选上方选项授权此规则投递；保存后仍须启用后台监控。":["Telegram is connected. Select the option above to authorize delivery for this rule; enable background monitoring after saving.","Telegram 已綁定。勾選上方選項授權此規則投遞；儲存後仍須啟用背景監控。"],
- "规则已暂停保存。点击已保存规则中的“启用”开始后台监控。":["Rule saved paused. Click Enable in the saved rules list to start background monitoring.","規則已暫停儲存。點擊已儲存規則中的「啟用」以開始背景監控。"]
+ "规则已暂停保存。点击已保存规则中的“启用”开始后台监控。":["Rule saved paused. Click Enable in the saved rules list to start background monitoring.","規則已暫停儲存。點擊已儲存規則中的「啟用」以開始背景監控。"],
+ "连接或关联 Hyperliquid 钱包":["Connect or link a Hyperliquid wallet","連接或關聯 Hyperliquid 錢包"],
+ "下单前会显示完整确认。":["A full confirmation appears before the order is placed.","下單前會顯示完整確認。"],
+ "创建 RSI、成交量或资金费提醒":["Create RSI, volume or funding alert","建立 RSI、成交量或資金費提醒"],
+ "时间范围":["Time range","時間範圍"],
+ "在图表上选择一个锚点；Esc 取消。":["Choose one anchor on the chart; Esc to cancel.","在圖表上選擇一個錨點；Esc 取消。"],
+ "在图表上选择一个锚点；点击取消按钮可退出。":["Select one anchor on the chart; tap Cancel to exit.","在圖表上選擇一個錨點；點擊取消按鈕可退出。"],
+ "等待实时推送…":["Waiting for live updates…","等待即時推送…"]
 }

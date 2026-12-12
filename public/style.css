@@ -1374,6 +1374,9 @@ body.mobile-workspace .quick-amount,body.mobile-workspace .quick-position button
 @media(max-width:1149px){.desktop-compact .chart-toolbar #periods button{min-width:25px;padding-inline:3px}.desktop-compact .chart-toolbar #symbol-search{max-width:90px}.desktop-compact .chart-toolbar>.tool-group{padding-inline-end:0;border:0}.desktop-compact .chart-toolbar{gap:4px}}
 
 .desktop-compact #desktop-extra-tools #chart-visual-picker{justify-content:center}
+/* Icon-only controls moved into More get their visible name (aria-label is localized). */
+.desktop-compact #desktop-more-tools :is(#chart-visual-picker,#watch-toggle){justify-content:flex-start;gap:8px}
+.desktop-compact #desktop-more-tools :is(#chart-visual-picker,#watch-toggle)::after{content:attr(aria-label);font-size:12px;text-align:start}
 .desktop-compact #desktop-extra-tools #chart-visual-picker svg{width:25px;height:17px}
 .desktop-compact #desktop-extra-tools button{min-width:0;white-space:normal}
 .desktop-compact #desktop-more-tools>.menu-content{max-height:min(70dvh,600px)}
@@ -3065,4 +3068,58 @@ body .hub-pnl-inline .hub-pnl-share{vertical-align:middle}
  .hub-positions-table .hub-position-row{grid-template-columns:repeat(2,minmax(0,1fr))}
  .hub-positions-table .hub-position-row>.hub-overview-field{grid-column:span 1}
  .hub-positions-table .hub-position-row>.hub-position-pnl{grid-column:1/-1;grid-row:2}
+}
+
+/* UX audit 2026-12-11: give the phone chart the screen. Portrait phones lost ~60% of the
+   height to chrome (banner, two 38px tool rows, a two-line market identity, a 100px volume
+   pane); the identity text duplicates the pane title and asset details. */
+body.mobile-workspace:not(.leader-tracking-workspace) #charts .pane-market-identity{display:none}
+@media (max-width:520px) and (orientation:portrait){
+ body.mobile-workspace .workspace>.chart-toolbar{padding-block:2px;row-gap:2px}
+ body.mobile-workspace .workspace>.chart-toolbar :is(button,select):not(.menu-content *){min-height:34px!important;height:34px!important;padding-block:0}
+ body.mobile-workspace .paneHeader{min-height:38px;padding-block:1px}
+ body.mobile-workspace .paneHeader .pane-share-x{min-height:34px;height:34px}
+}
+/* One search entry in the phone watchlist sheet: the market search above already finds any
+   watchlist symbol, so the second magnifier (filter toggle) is redundant there. */
+body.mobile-workspace #watch-sidebar.mobile-open #watch-search-toggle{display:none}
+/* Tablets in landscape get the desktop layout; size its controls for fingers (≥40px). */
+@media (pointer:coarse) and (min-width:900px){
+ body:not(.mobile-workspace) .chart-toolbar :is(button,select,summary):not(.menu-content *){min-height:40px!important;height:40px!important}
+ body:not(.mobile-workspace) .chart-toolbar #periods button{min-width:40px}
+ body:not(.mobile-workspace) aside#draw button{min-width:44px;min-height:44px}
+ body:not(.mobile-workspace) .paneHeader :is(button,select){min-height:36px;min-width:36px}
+ body:not(.mobile-workspace) #watchlist .watchRow{min-height:52px}
+ body:not(.mobile-workspace) > header :is(button,a,summary){min-height:40px}
+}
+/* Guest order ticket preview in the Trade panel. */
+.hub-guest-ticket{display:grid;gap:8px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:8px;max-width:420px;opacity:.8}
+.hub-guest-ticket legend{padding:0 4px;font-weight:650;font-size:13px}
+.hub-guest-ticket label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.hub-guest-ticket :is(input,select){min-height:34px}
+.hub-guest-sides{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hub-guest-sides button{min-height:36px;font-weight:650;color:#fff;border:0}
+.hub-guest-buy{background:var(--market-up,#29a678)}.hub-guest-sell{background:var(--market-down,#df6570)}
+.hub-guest-connect{min-height:40px;min-width:min(420px,100%)}
+/* Multi-chart (3+) desktop layouts: inactive panes drop the stats bar and identity line;
+   the active pane keeps them. Short laptop screens (≤860px tall, e.g. 1280×720) drop the
+   identity line, which repeats the pane title and status. */
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(3)) article.pane:not(.selected) :is(.pane-market-stats,.pane-market-identity){display:none}
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(3)) .pane-market-identity{display:none}
+@media (max-height:860px){body:not(.mobile-workspace) #charts .pane-market-identity{display:none}}
+/* Pine code editor: line numbers + syntax colouring layered under a transparent textarea. */
+.pine-code-shell{display:grid;grid-template-columns:auto minmax(0,1fr);border:1px solid var(--line);border-radius:6px;background:var(--bg,#0f1117);font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden}
+.pine-code-gutter{margin:0;padding:8px 8px 8px 10px;min-width:2.2em;text-align:right;color:var(--muted);white-space:pre;overflow:hidden;user-select:none;border-right:1px solid var(--line);font:inherit}
+.pine-code-area{position:relative;min-width:0}
+.pine-code-highlight,.pine-code-area textarea.pine-source-editor{margin:0;padding:8px 10px;font:inherit!important;line-height:inherit;letter-spacing:0;tab-size:4;white-space:pre;overflow-wrap:normal;box-sizing:border-box;width:100%!important;border:0;border-radius:0}
+.pine-code-highlight{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--text)}
+.pine-code-area textarea.pine-source-editor{position:relative;display:block;min-height:220px;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--text);background:transparent;resize:vertical;outline:none;overflow:auto}
+.pine-code-shell:focus-within{border-color:var(--blue)}
+.pc-comment{color:#7d8590;font-style:italic}.pc-string{color:#3fb37f}.pc-number{color:#d19a66}.pc-keyword{color:#c678dd}.pc-namespace{color:#56b6c2}.pc-call{color:#61afef}
+body.light .pc-comment{color:#6a737d}body.light .pc-string{color:#22863a}body.light .pc-number{color:#b35900}body.light .pc-keyword{color:#8a3fb8}body.light .pc-namespace{color:#0b7285}body.light .pc-call{color:#1f5fbf}
+body.mobile-workspace .pine-code-shell{font-size:16px}
+/* Phone landscape: the pane header and share button were the tallest chrome left. */
+@media (max-height:500px) and (pointer:coarse){
+ body.mobile-workspace .paneHeader{min-height:30px;padding-block:0}
+ body.mobile-workspace .paneHeader :is(.pane-share-x,.pane-more,.pane-focus,.chart-layer-header button){min-height:28px!important;height:28px!important}
 }

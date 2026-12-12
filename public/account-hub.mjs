@@ -366,13 +366,27 @@ export function mountAccountHub(deps){
   update(null);return {view,update}
  }
  const orderCoin=()=>managedPosition?.coin??activeCoin()
+ // Visitors without a wallet see the order ticket they would use (disabled), with the
+ // connect action where the submit button sits, instead of an empty panel.
+ function guestOrderPreview(coin){
+  const label=coin?tradeMarketLabel(coin):'',title=t('下单')+(label?' · '+label:'')
+  const connect=()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}
+  const ticket=h('fieldset',{class:'hub-guest-ticket',disabled:true},h('legend',{},title),
+   h('div',{class:'hub-guest-sides'},h('button',{type:'button',class:'hub-guest-buy'},t('买入 / 做多')),h('button',{type:'button',class:'hub-guest-sell'},t('卖出 / 做空'))),
+   h('label',{},t('订单类型'),h('select',{},h('option',{},t('市价单')),h('option',{},t('限价')))),
+   h('label',{},t('数量'),h('input',{type:'text',inputmode:'decimal',placeholder:'0.00'})),
+   h('label',{},t('杠杆'),h('input',{type:'text',placeholder:'—'})))
+  return [h('p',{},t('登录钱包后，可在当前图表的市场直接下单。')),ticket,
+   h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary hub-guest-connect',onclick:connect},t('连接或关联 Hyperliquid 钱包'))),
+   h('p',{class:'hub-note'},t('符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠（不适用于子账户或 Vault）。'))]
+ }
  function orderTab(){
   const coin=orderCoin(),focused=mode==='position'&&!!managedPosition
   if(previewState())return [h('p',{},t('只读预览中不能下单。'))]
   if(opening&&coin!==opening.coin)return [openingSummary(opening).view,h('button',{type:'button',class:'primary',onclick:()=>deps.openingResume?.()},t('返回原订单'))]
   if(!accountFeed.active){
    if(opening){const draft=opening,google=deps.openingIdentity?.()?.authType==='google';return [openingSummary(draft).view,h('p',{},t(google?'Google 账户已登录，关联交易钱包即可继续下单。':'连接交易钱包即可继续此订单。')),h('p',{class:'hub-note'},t('连接成功后自动恢复此订单，不会自动下单。')),h('div',{class:'hub-actions hub-opening-action'},h('button',{type:'button',class:'primary',onclick:()=>{deps.openingConnect?.(draft);dialog.close();track('hub_connect_click')}},t(google?'关联钱包并继续':'连接钱包并继续')))]}
-   return [h('p',{},t('登录钱包后，可在当前图表的市场直接下单。')),h('div',{class:'hub-actions'},h('button',{type:'button',class:'primary',onclick:()=>{dialog.close();track('hub_connect_click');document.getElementById('connect')?.click()}},t('连接或关联 Hyperliquid 钱包')))]
+   return guestOrderPreview(coin)
   }
   if(!coin)return [h('p',{},t('请先在图表中选择市场'))]
   if(!isPerpTradeCoin(coin))return [h('p',{},t('该市场暂不支持在图上执行'))]

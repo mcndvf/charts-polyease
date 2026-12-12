@@ -73,6 +73,13 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   })().catch(()=>{}).finally(()=>{loadingWallets=null;if(dialog.open)paint()})
   return loadingWallets
  }
+ // Guest visits get 204 instead of a 401 that every first page load logged as a
+ // console error; the caller still sees the same sign-in-required outcome.
+ async function probeSession(){
+  const r=await fetch('/account/api/session',{cache:'no-store',headers:{'X-Charts-Session-Probe':'1'},signal:AbortSignal.timeout(15000)})
+  if(r.status===204)throw Object.assign(Error('sign_in_required'),{status:401})
+  const result=await r.json();if(!r.ok)throw Object.assign(Error(result.error??'request_failed'),{status:r.status,retryAfter:r.headers.get('Retry-After')});return result
+ }
  function restore({force=false}={}){
   if(busy||isSleeping()||now()<sessionRetryAt)return
   if(!force&&!session&&checked&&now()-lastGuestCheck<5000)return restoreJob
@@ -83,7 +90,7 @@ export function mountConnection({isConnected,connectMarket,disconnectMarket,flus
   if(busy)return
   const generation=++epoch,previous=session
   try{
-   const next=await request('session')
+   const next=await probeSession()
    if(generation!==epoch||busy)return
    checked=true;sessionRetryAt=0
    if(previous?.binding!==next.binding||previous?.address!==next.address||previous?.authType!==next.authType){
