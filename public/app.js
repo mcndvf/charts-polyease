@@ -1153,7 +1153,7 @@ function notice(message, error = false) {
   el.classList.toggle('error', error)
 }
 
-async function api(body, bypass=false,priority=false,chartHistory=false) {
+async function api(body, bypass=false,priority=false,chartHistory=false,consumerSignal=null) {
   if(pageSleeping())throw new DOMException("Workspace sleeping","AbortError")
   if(isFinancial(body?.req?.coin??body?.coin))throw Error('Read-only financial reference cannot use Hyperliquid API');
   if(isBinance(body?.req?.coin??body?.coin))throw Error('Binance is read-only and cannot use Hyperliquid API')
@@ -1162,10 +1162,11 @@ async function api(body, bypass=false,priority=false,chartHistory=false) {
   const candleRead=body.type==='candleSnapshot'&&priority!==true
   const capacityRead=body.type==='activeAssetData'&&priority!==true
   const metadataRead=body.type==='meta'&&!bypass&&priority!==true
-  const fullWindowRead=candleRead||metadataRead||capacityRead
+  const tradeSeedRead=body.type==='recentTrades'&&priority!==true
+  const fullWindowRead=candleRead||metadataRead||capacityRead||tradeSeedRead
   const response = await marketFetch(API, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal: fullWindowRead?AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS)]):AbortSignal.timeout(15_000),
+    body: JSON.stringify(body), signal: fullWindowRead?AbortSignal.any([chartHistoryController.signal,AbortSignal.timeout(CHART_HISTORY_TIMEOUT_MS),...(consumerSignal?[consumerSignal]:[])]):AbortSignal.timeout(15_000),
   },fetch,{bypass,priority:body.type==='candleSnapshot'&&!priority?'history':priority,chartHistory,waitForBudget:fullWindowRead,waitForRefund:priority!==true,module:body.type==='candleSnapshot'?'chart-history':undefined})
   if (!response.ok) {const e=new Error(`HTTP ${response.status}`);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');e.rateLimitSource=response.headers.get('X-Charts-Rate-Limit');throw e}
   let raw=await response.json()
@@ -2024,23 +2025,25 @@ async function seedTradeFeed(coin){
  const stream=isBinance(coin)?binance:socket,session=connection,existing=tradeFeeds.get(coin)
  if(existing?.stream===stream&&!existing.disconnect)return
  if(existing?.trades?.length)archiveTradeSegment(coin,existing,{disconnect:true,reason:'reconnect'})
- const f={coin,stream,segmentId:coin+':'+Date.now()+':'+crypto.randomUUID(),revision:0,trades:[],pending:[],ready:false,late:0,conflicts:0,overflow:0,disconnect:false}
+ existing?.seedController?.abort()
+ const f={coin,stream,segmentId:coin+':'+Date.now()+':'+crypto.randomUUID(),revision:0,trades:[],pending:[],ready:false,late:0,conflicts:0,overflow:0,disconnect:false,seedController:isBinance(coin)?null:new AbortController()}
  tradeFeeds.set(coin,f);paintTradeFeed(coin)
  let seed=[]
  try{
-  const raw=isBinance(coin)?await binance.recentTrades(coin):await api({type:'recentTrades',coin})
+  const raw=isBinance(coin)?await binance.recentTrades(coin):await api({type:'recentTrades',coin},false,false,false,f.seedController.signal)
   if(!Array.isArray(raw))throw Error(uiText('返回格式不支持'))
   seed=normalizeTrades(raw,coin).map(t=>({...t,receivedAt:Date.now()}))
   if(raw.length&&!seed.length)throw Error(uiText('无有效成交'))
  }catch(e){f.seedError=e.message}
- if(session!==connection||(!isBinance(coin)&&stream!==socket)||tradeFeeds.get(coin)!==f)return
+ if(f.seedController?.signal.aborted||session!==connection||(!isBinance(coin)&&stream!==socket)||tradeFeeds.get(coin)!==f)return
+ f.seedController=null
  try{f.trades=canonicalTrades([...seed,...f.pending]);if(f.trades.length>25000){f.overflow+=f.trades.length-25000;f.trades=f.trades.slice(0,25000)}}
  catch(e){f.seedError=uiText('初始成交冲突：')+e.message;f.conflicts++;f.trades=[]}
  f.pending=[];f.ready=true;f.revision++;paintTradeFeed(coin)
 }
 function stopReplay(m){if(m?.replay?.timer)clearInterval(m.replay.timer);if(m?.replay)m.replay.timer=null}
 function markTradeDisconnect(includeBinance=true){
- for(const [coin,f] of tradeFeeds){if(!includeBinance&&isBinance(coin))continue;f.disconnect=true;f.revision++;paintTradeFeed(coin)}
+ for(const [coin,f] of tradeFeeds){if(!includeBinance&&isBinance(coin))continue;f.seedController?.abort();f.disconnect=true;f.revision++;paintTradeFeed(coin)}
 }
 function selectPane(i,{gridReady=false}={}) {
   if(active!==i){clearMobileReadout(charts[active]);if(charts[active])showDrawingQuick(charts[active],null);charts[active]?.cancelFreeDraw?.();charts[active]?.drawings.cancelDraft();$('workspace-hint').textContent=''}
@@ -3388,22 +3391,28 @@ function subscriptions() {
   for(const [i,m] of charts.entries())if((state.panes[i].pine??[]).some(s=>s.mode==='resin-tick'&&m.pineLive?.has(s.name)&&!m.pineLive.get(s.name).stopped)){const coin=state.panes[i].coin;if(!isBinance(coin)&&!isFinancial(coin))wanted.set('trades:'+coin,{type:'trades',coin})}
   for(const [key,spec] of comparisonSpecs())if(!isBinance(spec.coin)&&!isFinancial(spec.coin))wanted.set(...candleSubscription(spec))
   for(const [key,spec] of pineFeedSpecs())if(!isBinance(spec.coin)&&!isFinancial(spec.coin))wanted.set(...candleSubscription(spec))
+  // Only observed charts, profiles and tick Pine need a historical trade seed.
+  // The live book consumes WebSocket trades directly, even when it is the only consumer.
+  const seededCoins=new Set([...wanted.values()].filter(x=>x.type==='trades').map(x=>x.coin))
   {const coin=liveBookCoin();if(coin&&!isBinance(coin)&&!isFinancial(coin)){wanted.set('book:'+coin,{type:'l2Book',coin});if(!wanted.has('trades:'+coin))wanted.set('trades:'+coin,{type:'trades',coin})}}
   for(const dex of new Set([...state.watch,...charts.map((_,i)=>state.panes[i].coin)].filter(c=>!isBinance(c)&&!isFinancial(c)).map(marketDex).filter(Boolean)))wanted.set('mids:'+dex,{type:'allMids',dex})
   for (const [key, subscription] of subscribed) {
     if (!wanted.has(key)) {
       socket.send(JSON.stringify({ method: 'unsubscribe', subscription }))
       subscribed.delete(key)
-      if(subscription.type==='trades'){const f=tradeFeeds.get(subscription.coin);if(f){f.disconnect=true;f.stream=null}}
+      if(subscription.type==='trades'){const f=tradeFeeds.get(subscription.coin);if(f){f.seedController?.abort();f.disconnect=true;f.stream=null}}
     }
   }
   for (const [key, subscription] of wanted) {
     if (!subscribed.has(key)) {
       socket.send(JSON.stringify({ method: 'subscribe', subscription }))
       subscribed.set(key, subscription)
-      if(subscription.type==='trades')void seedTradeFeed(subscription.coin)
     }
   }
+  // Demand can change without changing the socket subscription (e.g. book ->
+  // observed chart). Start or cancel the seed by actual consumer demand.
+  for(const [coin,f] of tradeFeeds)if(!isBinance(coin)&&!seededCoins.has(coin)&&!f.disconnect){f.seedController?.abort();f.disconnect=true;f.stream=null}
+  for(const coin of seededCoins)void seedTradeFeed(coin)
 }
 
 function receiveCandle(raw,derived=false) {

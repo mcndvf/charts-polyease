@@ -334,3 +334,11 @@ test('a recovery wait ends immediately after the probe establishes a real new up
  const r=createInfoRotator({budget,now:()=>t,fetcher:async()=>{calls++;return new Promise(resolve=>release=resolve)}})
  const first=r.request(DIRECT_INFO,opts),second=r.request(DIRECT_INFO,opts,{waitForBudget:true});while(!release)await new Promise(r=>setTimeout(r,1));release(new Response('',{status:429}));assert.equal((await first).status,429);assert.equal((await second).status,429);assert.equal(calls,1)
 })
+
+test('trade seeds and ordinary order reads recheck cross-tab refunds within their existing wait deadlines',async()=>{
+ for(const type of ['recentTrades','frontendOpenOrders']){
+  let calls=0,tries=0,refunded=false
+  const r=createInfoRotator({budget:{reserve:async()=>{tries++;return refunded?{id:'ready'}:{source:'local',until:Date.now()+60000,used:991,remaining:9}},settle:async()=>{}},fetcher:async()=>{calls++;return Response.json([])}})
+  const p=r.request(DIRECT_INFO,{...opts,body:JSON.stringify({type})},{waitForBudget:2000});await new Promise(r=>setTimeout(r,20));assert.equal(calls,0);refunded=true;assert.equal((await p).status,200);assert.equal(calls,1);assert.ok(tries>1)
+ }
+})

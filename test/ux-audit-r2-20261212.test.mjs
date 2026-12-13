@@ -63,3 +63,13 @@ test('page wiring for round-2 fixes', async()=>{
  assert.match(app,/precision:mounted\.chart\.getPriceVolumePrecision\(\)\.price/)
  assert.match(css,/margin-bottom:-24px/)
 })
+
+test('the live order book only subscribes to WebSocket trades; actual observed consumers control REST seeds independently',async()=>{
+ const source=await read('public/app.js'),section=source.slice(source.indexOf('function subscriptions()'),source.indexOf('function receiveCandle('))
+ assert.ok(section.indexOf('const seededCoins=')<section.indexOf('const coin=liveBookCoin()'))
+ assert.match(section,/for\(const coin of seededCoins\)void seedTradeFeed\(coin\)/)
+ assert.doesNotMatch(section,/if\(subscription.type==='trades'\)void seedTradeFeed/)
+ assert.match(section,/!seededCoins.has\(coin\).*seedController\?\.abort\(\)/)
+ assert.match(source,/fullWindowRead=candleRead\|\|metadataRead\|\|capacityRead\|\|tradeSeedRead/)
+ assert.match(source,/api\(\{type:'recentTrades',coin\},false,false,false,f.seedController.signal\)/)
+})

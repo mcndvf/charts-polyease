@@ -204,7 +204,7 @@ export function createInfoRotator({endpoints=INFO_ENDPOINTS,fetcher=fetch,now=Da
     // holding a dispatch slot or sending an upstream request. An in-flight
     // recovery probe is likewise a short local wait, not an actual cooldown.
     // If the probe receives 429, return the real shared cooldown immediately.
-    const refundPoll=q.type==='userFillsByTime'||q.type==='userFills'
+    const refundPoll=['userFillsByTime','userFills','recentTrades','frontendOpenOrders'].includes(q.type)
     while(!debit.id&&(debit.source==='local'||debit.recoveryPending)&&now()<end&&(debit.until<=end||refundPoll||debit.recoveryPending)){
      const ms=Math.max(1,Math.min(end-now(),debit.until-now(),debit.recoveryPending?250:refundPoll?1000:Infinity))
      let timer;try{await abortable(new Promise(resolve=>timer=setTimeout(resolve,ms)),opts.signal)}finally{clearTimeout(timer)}
