@@ -3962,6 +3962,14 @@ function sameWorkspaceSnapshot(a,b){
  const ordered=(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value
  return JSON.stringify(a,ordered)===JSON.stringify(b,ordered)
 }
+// A shared /?symbol=…&interval=… link outranks a wallet or cloud layout restored while the page
+// starts: show it in the first chart. It lapses once the user picks a market or interval.
+function applyStartupLink(panes){
+ const link=startupLinkPane,p=panes?.[0]
+ if(!link||!p||performance.now()-link.at>120000)return false
+ p.coin=link.coin;p.period=link.period;delete p.customMinutes;if(link.customMinutes)p.customMinutes=link.customMinutes
+ return true
+}
 function activateWalletLayout(owner){
  if(positionResearch)return
  const address=walletLayoutKey(owner?.address)?owner.address.toLowerCase():null
@@ -3975,9 +3983,7 @@ function activateWalletLayout(owner){
  if(!layout)return
  if(!sameWorkspaceSnapshot(walletLayoutSnapshot(state),layout)){
   applyWalletLayout(state,layout);active=0;focusedPane=null
-  // A shared /?symbol=…&interval=… link outranks the restored layout: show it in the first chart.
-  const link=startupLinkPane;startupLinkPane=null
-  if(link&&state.panes[0]){const p=state.panes[0];p.coin=link.coin;p.period=link.period;delete p.customMinutes;if(link.customMinutes)p.customMinutes=link.customMinutes}
+  applyStartupLink(state.panes)
   for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
   render(null,false,true);watchRender()
  }else persist()
@@ -4044,6 +4050,7 @@ function applyCloudWorkspace(owner,cloud){
  delete next.tradeJournal
  if(state.tradeJournal)next.tradeJournal=state.tradeJournal
  flushDrawings()
+ applyStartupLink(next.panes)
  for(const p of next.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
  for(const coin of next.watch)known.add(coin)
  if(!sameWorkspaceSnapshot(state,next)){
@@ -5848,7 +5855,7 @@ async function applyDeepLink(link){
  if(link.coin&&(marketSource(link.coin)===''?known.has(link.coin):marketCatalog.has(link.coin)))pane.coin=link.coin
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes;if(explicitChartPeriod?.customMinutes&&!isFinancial(pane.coin))pane.customMinutes=explicitChartPeriod.customMinutes}
- if(link.coin&&pane.coin===link.coin&&!positionResearch)startupLinkPane={coin:pane.coin,period:pane.period,customMinutes:pane.customMinutes}
+ if(link.coin&&pane.coin===link.coin&&!positionResearch)startupLinkPane={coin:pane.coin,period:pane.period,customMinutes:pane.customMinutes,at:performance.now()}
  render()
  if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);if(!link.silent)recordGrowth('deeplink_open')
  if(openingDraft){resumeOpeningOrder();return}

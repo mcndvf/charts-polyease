@@ -66,16 +66,24 @@ test('equivalent local and cloud wallet workspaces do not remount charts; differ
  assert.equal(renders.length,1)
 })
 
-test('a shared chart link opened before the wallet layout restore stays in the first chart, once',()=>{
+test('a shared chart link outranks wallet and cloud layout restores while the page starts',()=>{
  const a=setup({state:layout(1)}),c=a.ctx
  const renders=[]
  Object.assign(c,{structuredClone,walletLayoutSnapshot,applyWalletLayout,walletLayoutKey,workspaceJSON,active:0,focusedPane:null,chartSpec,market:coin=>({id:coin}),known:new Set(),render:(...args)=>renders.push(args),watchRender:()=>{},applyVisualTheme:()=>{},persist:()=>true,rememberCloudWorkspace:()=>{}})
  for(const p of c.state.panes)p.chart=chartSpec()
  const saved=layout(4);for(const p of saved.panes)p.chart=chartSpec()
  writeWalletLayout(c.localStorage,A,saved)
- c.startupLinkPane={coin:'ETH',period:'4h'}
+ c.performance={now:()=>1000}
+ c.startupLinkPane={coin:'ETH',period:'4h',at:0}
  c.activateWalletLayout(owner(A))
  assert.equal(c.state.layout,4)
  assert.equal(c.state.panes[0].coin,'ETH');assert.equal(c.state.panes[0].period,'4h')
- assert.equal(c.startupLinkPane,null)
+ // the cloud copy of an older layout cannot take the linked market back either
+ const cloud=layout(4);for(const p of cloud.panes)p.chart=chartSpec()
+ c.applyCloudWorkspace(owner(A),{workspace:cloud,revision:3})
+ assert.equal(c.state.panes[0].coin,'ETH')
+ // a link older than two minutes no longer overrides
+ c.performance={now:()=>200000}
+ c.applyCloudWorkspace(owner(A),{workspace:cloud,revision:4})
+ assert.equal(c.state.panes[0].coin,'BTC')
 })

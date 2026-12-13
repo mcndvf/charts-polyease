@@ -15,10 +15,11 @@ test('drawing keyboard shortcuts: undo, redo, delete selected', async()=>{
  assert.match(app,/return drawing&&!drawing\.lock\?drawing\.id:null/)
 })
 
-test('a shared chart link survives the wallet layout restore once', async()=>{
+test('a shared chart link survives wallet and cloud layout restores', async()=>{
  const app=await read('public/app.js')
  assert.match(app,/var startupLinkPane=null/)
- assert.match(app,/applyWalletLayout\(state,layout\);active=0;focusedPane=null\n[^\n]*\n  const link=startupLinkPane;startupLinkPane=null/)
+ assert.match(app,/applyWalletLayout\(state,layout\);active=0;focusedPane=null\n  applyStartupLink\(state\.panes\)/)
+ assert.match(app,/ applyStartupLink\(next\.panes\)\n for\(const p of next\.panes\)/)
  // picking a market or interval drops the pending link
  assert.equal(app.match(/dismissFirstVisit\(\);startupLinkPane=null/g).length,3)
 })
