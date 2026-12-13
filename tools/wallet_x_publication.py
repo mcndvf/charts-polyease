@@ -51,10 +51,13 @@ def transition(root,receipts,cid,op):
     a=json.loads(path.read_text())
     if (receipts/(cid+'.json')).exists():raise ValueError('ALREADY_PUBLISHED')
     if a.get('text')!=r['x_text'] or a.get('image_sha256')!=r['image']['sha256']:raise ValueError('ATTEMPT_MISMATCH')
-    previous,desired=('PREPARING','AWAITING_CONFIRMATION') if op=='ready' else ('AWAITING_CONFIRMATION','SUBMITTING')
+    previous,desired={'ready':('PREPARING','AWAITING_CONFIRMATION'),'begin-send':('AWAITING_CONFIRMATION','SUBMITTING'),'reprepare':('AWAITING_CONFIRMATION','PREPARING')}[op]
     if op=='ready' and a['status']==desired:return a
     if a['status']!=previous:raise ValueError('ATTEMPT_REQUIRES_RECONCILIATION')
     a={**a,'status':desired,'updated_at':stamp()}
+    if op=='reprepare':
+        a['reprepared_at']=a['updated_at']
+        a['reprepare_reason']='operator reviewed original account; legacy draft missing and no submission reservation'
     write(path,json.dumps(a,indent=2)+'\n')
     return a
 
@@ -108,6 +111,7 @@ def main():
     sub.add_parser('start').add_argument('content')
     sub.add_parser('ready').add_argument('content')
     sub.add_parser('begin-send').add_argument('content')
+    sub.add_parser('reprepare').add_argument('content')
     c=sub.add_parser('confirm');c.add_argument('content');c.add_argument('url')
     a=p.parse_args()
     a.receipts.mkdir(parents=True,exist_ok=True,mode=0o750)
@@ -116,7 +120,7 @@ def main():
         if a.op=='queue':result=queue(a.root,a.receipts)
         elif a.op=='list':result=listing(a.root,a.receipts,a.date)
         elif a.op=='start':result=start(a.root,a.receipts,a.content)
-        elif a.op in ('ready','begin-send'):result=transition(a.root,a.receipts,a.content,a.op)
+        elif a.op in ('ready','begin-send','reprepare'):result=transition(a.root,a.receipts,a.content,a.op)
         else:result=confirm(a.root,a.receipts,a.content,a.url)
     print(json.dumps(result,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
