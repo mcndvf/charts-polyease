@@ -34,3 +34,19 @@ test('deterministic standard compatibility failures pause only the unchanged mou
  assert.equal(pineAutomaticCapabilityFailure(setting,Object.assign(Error('HTTP 429'),{pineStage:'data'})),false)
  run();assert.deepEqual(jobs,[]);p.pine=[{...setting,source:setting.source+'\nplot(open)'}];run();assert.deepEqual(jobs,[setting.name])
 })
+
+test('restored large v6 scripts discover economic dependencies on the same normalized source sent to Resin',async()=>{
+ const {preparePineSource}=await import('../public/migrate/pine.mjs')
+ const {economicContextFields}=await import('../public/pine/contexts.mjs')
+ const {runResinHistory}=await import('../services/pine/resin-runner.bundle.mjs')
+ const raw='//@version=6\nindicator("Large")\nstring note = """Example: "request.economic(US,UR)" is text"""\n'+('// '+ 'x'.repeat(100)+'\n').repeat(175)+'plot(close)'
+ const stored={...setting,source:raw,mode:'resin-history'}
+ assert.ok(validPineSetting(stored));assert.throws(()=>economicContextFields(raw),/Invalid Pine source size/)
+ const resolved={...stored,source:preparePineSource(raw).source}
+ assert.deepEqual(economicContextFields(resolved.source),[])
+ const result=await runResinHistory({source:resolved.source,dataset:readFileSync(new URL('../public/pine/fixture.json',import.meta.url),'utf8'),mode:'resin-history'})
+ assert.equal(result.execution,'passed',result.error)
+ assert.match(source,/const resolved=resolvedPineSetting\(pane,setting\)\s+await supplyEconomicContexts\(resolved,context,historyCurrent\)\s+trace.stage='run'\s+execution=await executeWorkspacePine\(resolved,rows,context\)/)
+ assert.match(source,/const resolved=resolvedPineSetting\(pane,setting\)\s+await supplyEconomicContexts\(resolved,context,\(\)=>current\(\).*\)\s+diagnosticStage='run'\s+verifiedExecution=await executeWorkspacePine\(resolved,rows,context\)/)
+ assert.equal(stored.source,raw)
+})

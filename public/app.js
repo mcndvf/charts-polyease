@@ -4657,9 +4657,11 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
   if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run)return
   context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))
  }
- await supplyEconomicContexts(setting,context,historyCurrent)
+ // Dependency discovery and the worker must see the same normalized source.
+ const resolved=resolvedPineSetting(pane,setting)
+ await supplyEconomicContexts(resolved,context,historyCurrent)
  trace.stage='run'
- execution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
+ execution=await executeWorkspacePine(resolved,rows,context)
  }
  if(!charts.includes(m)||m.pineRuns.get(setting.name)!==run||!pane.pine?.some(p=>JSON.stringify(p)===JSON.stringify(setting)))return
  const {result}=execution
@@ -4837,9 +4839,10 @@ $('pine-workspace').onclick=()=>{
      const {rows,context}=pineInput(m,pane,setting),specs=pineSpecs(pane,setting)
      if(specs.length){if(!connected)throw Error('Connect market data before running external Pine contexts');await Promise.all(specs.map(spec=>readPineHistory({...spec,historyDepth:setting.historyDepth})));context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))}
      requirePineChartContext(current)
-     await supplyEconomicContexts(setting,context,()=>current()&&connection===historySession&&!pageSleeping())
+     const resolved=resolvedPineSetting(pane,setting)
+     await supplyEconomicContexts(resolved,context,()=>current()&&connection===historySession&&!pageSleeping())
      diagnosticStage='run'
-     verifiedExecution=await executeWorkspacePine(resolvedPineSetting(pane,setting),rows,context)
+     verifiedExecution=await executeWorkspacePine(resolved,rows,context)
      requirePineChartContext(current)
     }
     try{await execute()}catch(e){
