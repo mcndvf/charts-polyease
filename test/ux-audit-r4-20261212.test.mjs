@@ -41,4 +41,6 @@ test('page wiring for round-4 fixes', async()=>{
  assert.match(app,/tap:g=>\{const id=probe\(g\);if\(id\|\|mounted\.mobileReading\)/)
  // D7 interval changes also dismiss the first-visit hint
  assert.match(app,/function changePeriod\(period\) \{\n  dismissFirstVisit\(\)/)
+ // D7b short windows: the first-visit hint moves onto the footer line instead of taking a row
+ assert.match(css,/#view-chart>\.first-visit\{position:fixed;left:0;right:0;bottom:0;height:22px/)
 })

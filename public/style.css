@@ -3311,3 +3311,10 @@ body.mobile-workspace #account-hub .hub-tab-list>button{flex:0 0 auto;white-spac
  body.site-workflow:not(.mobile-workspace)>header.site-unified-header{height:44px;min-height:44px}
  body.site-workflow:not(.mobile-workspace)>footer{min-height:22px;height:22px;padding-block:0;font-size:11px}
 }
+/* D7b: short desktop windows — the first-visit hint rides on the footer line and the pane header/stats rows tighten, so 1280x720 keeps a ≥460px price pane */
+@media (min-width:761px) and (max-height:800px){
+ body:not(.mobile-workspace) #view-chart>.first-visit{position:fixed;left:0;right:0;bottom:0;height:22px;min-height:0;z-index:40;padding:0 2px 0 10px;border:0;border-top:1px solid var(--line);background:var(--panel);font-size:11px}
+ body:not(.mobile-workspace) #view-chart>.first-visit>.first-visit-close{height:20px;width:32px;font-size:16px}
+ body:not(.mobile-workspace) .paneHeader{min-height:30px;padding-block:1px}
+ body:not(.mobile-workspace) .pane-market-stats{min-height:24px;padding-block:1px}
+}
