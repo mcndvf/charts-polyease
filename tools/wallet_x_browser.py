@@ -1,8 +1,8 @@
-"""Mac mini manual-review publishing workflow using Chrome's native UI.
+"""Mac mini authorized daily publishing workflow using Chrome's native UI.
 
 prepare CONTENT: reserve the daily item, transfer its verified image, open a
-composer and attach it. Confirm only after reviewing the composer.
-send CONTENT: explicitly approve the prepared post, click once, verify the
+composer and attach it.
+send CONTENT: submit the verified prepared post once, verify the
 original post and attached image, then record the daily ID on the VPS.
 record CONTENT: verify an already posted item without sending again.
 """
@@ -31,38 +31,123 @@ def ax(action,text=''):
  return run(([helper] if helper else ['swift',str(ROOT/'wallet_x_browser.swift')])+[action,text])
 def apple(script):return run(['osascript','-'],script)
 def open_tab(url):
- apple('tell application "Google Chrome"\n activate\n tell front window to make new tab with properties {URL:'+json.dumps(url)+'}\nend tell')
+ out=apple('tell application "Google Chrome"\n activate\n tell front window\n set t to make new tab with properties {URL:'+json.dumps(url)+'}\n set active tab index to (count of tabs)\n return id of t\n end tell\nend tell')
+ if not out.isdecimal():raise RuntimeError('INVALID_TAB_ID')
+ return int(out)
+
+def tabs():
+ out=apple('tell application "Google Chrome"\n set r to ""\n repeat with w in windows\n repeat with t in tabs of w\n set r to r & (id of t as text) & (ASCII character 9) & (URL of t) & linefeed\n end repeat\n end repeat\n return r\nend tell')
+ return {int(i):u for line in out.splitlines() if '\t' in line for i,u in [line.split('\t',1)] if i.isdecimal()}
+
+def tab_action(tid,action,url=None):
+ if type(tid)!=int or tid<=0:raise RuntimeError('INVALID_TAB_ID')
+ if action=='activate':cmd='set active tab index of w to n\n set index of w to 1\n activate'
+ elif action=='navigate':cmd='set URL of t to '+json.dumps(url)+'\n set active tab index of w to n\n set index of w to 1\n activate'
+ elif action=='close':cmd='close t'
+ else:raise ValueError('INVALID_TAB_ACTION')
+ return apple('tell application "Google Chrome"\n repeat with w in windows\n repeat with n from 1 to count of tabs of w\n set t to tab n of w\n if (id of t as text) is '+json.dumps(str(tid))+' then\n '+cmd+'\n return "OK"\n end if\n end repeat\n end repeat\n return "MISSING"\nend tell')=='OK'
+
+def path(cid):return STATE/(cid+'.json')
+def save(a):
+ p=path(a['content']);tmp=p.with_suffix('.tmp')
+ with tmp.open('w') as f:json.dump(a,f,indent=2);f.flush();os.fsync(f.fileno())
+ os.replace(tmp,p)
+def load(cid):return json.loads(path(cid).read_text())
+def exact_intent(url,text):
+ u=urllib.parse.urlparse(url)
+ return u.scheme=='https' and u.netloc=='x.com' and u.path in ('/intent/tweet','/intent/post') and urllib.parse.parse_qs(u.query).get('text')==[text]
+def owned_url(url,a,receipt=None):
+ return exact_intent(url,a['text']) or url in ('https://x.com/home','https://x.com/polyease','https://x.com/compose/post') or bool(receipt and url==receipt)
+def owned_tab(a):
+ current=tabs()
+ tid=a.get('tab_id')
+ if tid in current and (owned_url(current[tid],a,a.get('post_url')) or a.get('submitting') and re.fullmatch(r'https://x\.com/polyease/status/\d+',current[tid])):return tid
+ # Existing drafts from the previous workflow have no stored ID. Adopt only
+ # an exact, unique intent URL matching this immutable local package.
+ matches=[i for i,u in current.items() if exact_intent(u,a['text'])]
+ if len(matches)==1:
+  a['tab_id']=matches[0];save(a);return matches[0]
+ return None
+def focus(a):
+ tid=owned_tab(a)
+ return tid is not None and tab_action(tid,'activate')
+def navigate_owned(a,url):
+ tid=owned_tab(a)
+ if tid is not None and tab_action(tid,'navigate',url):return
+ a['tab_id']=open_tab(url);save(a)
+def close_owned(a,receipt):
+ # Never close a generic X tab not recorded as belonging to this item.
+ tid=a.get('tab_id')
+ if tid is None:return
+ current=tabs()
+ if tid in current:
+  if not owned_url(current[tid],a,receipt):print('TAB_CHANGED_NOT_CLOSED',tid);return
+  if not tab_action(tid,'close'):raise RuntimeError('TAB_CLOSE_FAILED')
+ a.pop('tab_id',None);a['post_url']=receipt;save(a)
+ print('OWNED_TAB_CLOSED',a['content'],tid,flush=True)
 def wait(fn,seconds=25):
  end=time.monotonic()+seconds
  while time.monotonic()<end:
   try:return fn()
   except subprocess.CalledProcessError:time.sleep(1)
  raise RuntimeError('UI_VERIFICATION_TIMEOUT')
+def verify_local(a):
+ image=STATE/(a['content']+'.png')
+ if not image.is_file() or hashlib.sha256(image.read_bytes()).hexdigest()!=a['image_sha256']:raise RuntimeError('IMAGE_HASH_MISMATCH')
+ return image
 def prepare(cid):
  STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
- open_tab('https://x.com/home');wait(lambda:ax('account'))
  a=remote('start',cid)
+ if path(cid).exists():
+  old=load(cid)
+  if old.get('text')==a['text'] and old.get('image_sha256')==a['image_sha256'] and 'tab_id' in old:a['tab_id']=old['tab_id']
  image=STATE/(cid+'.png')
  subprocess.run(['scp','-q','-o','BatchMode=yes','-o','ConnectTimeout=8',HOST+':'+a['image'],str(image)],check=True,timeout=60)
- if hashlib.sha256(image.read_bytes()).hexdigest()!=a['image_sha256']:raise RuntimeError('IMAGE_HASH_MISMATCH')
- a['local_image']=str(image);(STATE/(cid+'.json')).write_text(json.dumps(a,indent=2))
- open_tab('https://x.com/intent/tweet?'+urllib.parse.urlencode({'text':a['text']}))
- wait(lambda:ax('upload',a['text']))
- apple('tell application "System Events" to tell process "Google Chrome"\n if not (exists sheet 1 of front window) then error "No file chooser"\n keystroke "g" using {command down,shift down}\n delay 0.5\n keystroke '+json.dumps(str(image))+'\n key code 36\n delay 0.7\n key code 36\nend tell')
- wait(lambda:ax('verify',a['text']))
+ verify_local(a)
+ a['local_image']=str(image);save(a)
+ if not (focus(a) and inspect('verify',a['text'])):
+  navigate_owned(a,'https://x.com/home');wait(lambda:ax('account'))
+  navigate_owned(a,'https://x.com/intent/tweet?'+urllib.parse.urlencode({'text':a['text']}))
+  wait(lambda:ax('upload',a['text']))
+  apple('tell application "System Events" to tell process "Google Chrome"\n if not (exists sheet 1 of front window) then error "No file chooser"\n keystroke "g" using {command down,shift down}\n delay 0.5\n keystroke '+json.dumps(str(image))+'\n key code 36\n delay 0.7\n key code 36\nend tell')
+  wait(lambda:ax('verify',a['text']))
  remote('ready',cid)
- print('READY_FOR_OPERATOR_CONFIRMATION',cid)
-def record(cid,send=False):
- a=json.loads((STATE/(cid+'.json')).read_text())
- if send:
-  ax('verify',a['text'])
-  remote('begin-send',cid)
-  ax('post',a['text'])
- # Never retry a click if the original URL is not yet verified.
- url=wait(lambda:ax('receipt',a['text']),40)
+ print('READY_FOR_OPERATOR_CONFIRMATION',cid,flush=True)
+ return a
+def finish_receipt(a,url):
  if not re.fullmatch(r'https://x\.com/polyease/status/\d+',url):raise RuntimeError('INVALID_POST_URL')
- receipt=remote('confirm',cid,url)
- print(json.dumps({'content':receipt['content'],'status':receipt['status'],'post_url':receipt['post_url']},ensure_ascii=False))
+ receipt=remote('confirm',a['content'],url)
+ a['post_url']=url;save(a)
+ print(json.dumps({'content':receipt['content'],'status':receipt['status'],'post_url':receipt['post_url']},ensure_ascii=False),flush=True)
+ close_owned(a,url)
+ return receipt
+def reconcile(a,after_send=False):
+ if focus(a):
+  if after_send:
+   try:url=wait(lambda:ax('receipt',a['text']),15)
+   except RuntimeError:url=None
+  else:url=inspect('receipt',a['text'])
+  if url:return finish_receipt(a,url)
+ # Search the account profile in this item's own tab, never in another
+ # user's tab. An uncertain submission is not clicked a second time.
+ navigate_owned(a,'https://x.com/polyease')
+ try:url=wait(lambda:ax('receipt',a['text']),20)
+ except RuntimeError:
+  print('WAITING_FOR_RECEIPT_REVIEW',a['content'],flush=True);return None
+ return finish_receipt(a,url)
+def record(cid,send=False):
+ a=load(cid)
+ verify_local(a)
+ if send:
+  if not focus(a):return reconcile(a)
+  try:wait(lambda:ax('verify',a['text']),12)
+  except RuntimeError:return reconcile(a)
+  # Reserve the send durably BEFORE one click. Subsequent runs only reconcile.
+  remote('begin-send',cid)
+  a['submitting']=True;save(a)
+  ax('post',a['text'])
+  return reconcile(a,after_send=True)
+ return reconcile(a)
 def inspect(action,text):
  try:return ax(action,text)
  except subprocess.CalledProcessError as e:
@@ -89,40 +174,37 @@ def next_action(q):
  return ('NO_ELIGIBLE_PACKAGE_ITEM',None)
 
 def daily(check_only=False):
+ # One item per invocation, with the existing daily maximum of two.
  q=remote('queue')
  action,item=next_action(q)
  cid=item['content'] if item else ''
  print(q['date'],action,cid,flush=True)
  if check_only:return
- if action in ('AWAITING_CONFIRMATION','SUBMITTING'):
-  # Only reconcile a visible, positively identified real post. The scheduled
-  # job never presses Post or tries a second click on an uncertain attempt.
-  text=item['x_text']
-  if inspect('verify',text):print('WAITING_FOR_OPERATOR',cid);return
-  url=inspect('receipt',text)
-  if not url:print('WAITING_FOR_RECEIPT_REVIEW',cid);return
-  if not re.fullmatch(r'https://x\.com/polyease/status/\d+',url):raise RuntimeError('INVALID_POST_URL')
-  remote('confirm',cid,url)
-  print('RECONCILED',cid,url)
-  return
+ # Recover a confirmed receipt whose tab cleanup was interrupted.
+ for p in STATE.glob('????????_????????????.json'):
+  a=load(p.stem)
+  if a.get('tab_id') is None:continue
+  if a.get('post_url'):
+   rows=q['items'] if p.stem.startswith(q['date'].replace('-','')) else remote('list',str(dt.datetime.strptime(p.stem[:8],'%Y%m%d').date()))
+  elif p.stem.startswith(q['date'].replace('-','')):rows=q['items']
+  else:continue
+  for r in rows:
+   if r['content']==p.stem and r['status']=='PUBLISHED' and r.get('post_url'):
+    close_owned(a,r['post_url']);break
+ if action=='SUBMITTING':
+  if path(cid).exists():
+   a=load(cid);a['submitting']=True;save(a)
+  record(cid,False);return
+ if action=='AWAITING_CONFIRMATION':
+  record(cid,True);return
  if action=='PREPARING':
-  # PREPARING cannot have been submitted by this workflow. If its image
-  # is already attached, preserve that composer; otherwise resume on demand.
-  if inspect('verify',item['x_text']):
-   local=STATE/(cid+'.json')
-   if not local.is_file():raise RuntimeError('LOCAL_PACKAGE_MISSING')
-   a=json.loads(local.read_text())
-   if a['text']!=item['x_text'] or hashlib.sha256((STATE/(cid+'.png')).read_bytes()).hexdigest()!=a['image_sha256']:raise RuntimeError('LOCAL_PACKAGE_MISMATCH')
-   remote('ready',cid);print('READY_FOR_OPERATOR_CONFIRMATION',cid);return
-  prepare(cid);return
+  prepare(cid);record(cid,True);return
  if action=='PREPARE':
-  # The generator runs at 15:30 UTC; do not publish tomorrow's early manual
-  # preview or prepare new drafts before the scheduled morning run.
   now=dt.datetime.now(dt.timezone.utc)
   if now.hour*60+now.minute<15*60+40:
    print('WAITING_FOR_DAILY_GENERATION');return
   ax('permission')
-  prepare(cid)
+  prepare(cid);record(cid,True)
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('op',choices=['prepare','send','record','daily','check']);p.add_argument('content',nargs='?');a=p.parse_args()

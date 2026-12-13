@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run on the authorized Mac mini as its logged-in GUI user. Scheduled runs
-# prepare/reconcile posts; pressing Post still requires operator confirmation.
+# prepare/submit/reconcile authorized daily posts and close their own tabs.
 set -eu
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 state="$HOME/.local/share/polyease/chats-editorial-x"

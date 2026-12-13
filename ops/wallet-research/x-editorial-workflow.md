@@ -1,14 +1,14 @@
 # CHATS daily X publication
 
-The scheduled Mac mini job prepares up to two reviewed image posts per UTC daily package and reconciles visible verified original posts. It never presses Post. A human confirms each actual publication in the authorized Chrome account. It uses no paid X API.
+The scheduled Mac mini job prepares and submits up to two verified image posts per UTC daily package in the authorized Chrome account, as explicitly requested on 2026-12-13. It verifies the actual post and records its receipt before closing only its own tab. It uses no paid X API.
 
-- `daily`: automatically checks the queue, resumes an interrupted PREPARING item, verifies a prepared composer or reconciles a visible original post; only prepares new items after 15:40 UTC.
+- `daily`: automatically checks the queue, resumes an interrupted PREPARING item, verifies and submits a prepared composer once or reconciles a visible original post; only prepares new items after 15:40 UTC.
 - `check`: read-only queue check.
 - `prepare CONTENT`: explicitly prepare a selected eligible package item.
-- `send CONTENT`: explicit operator-confirmed submission, never used by the timer.
+- `send CONTENT`: submit a verified prepared item once.
 - `record CONTENT`: reconcile an already published original post without clicking Post.
 
-A PREPARING reservation may resume before submission. AWAITING_CONFIRMATION stays pending until actual approval. SUBMITTING means the click may have occurred; never resend it automatically. Confirmed receipts are idempotent. If the original post is not visible, bring the corresponding X post or profile into the active browser tab and use the read-only reconciliation path. No new draft is opened while a delivery is unresolved.
+A PREPARING reservation may resume before submission. AWAITING_CONFIRMATION is a prepared item eligible for the authorized daily submission; the durable SUBMITTING transition precedes the single Post action. SUBMITTING means the click may have occurred; never resend it automatically. Confirmed receipts are idempotent. If the original post is not visible, reconcile in the tracked tab using the official account profile. Only close the tracked tab after a verified receipt; leave an unresolved item for review. Existing untracked generic browser tabs are not closed. No new draft is opened while a delivery is unresolved.
 
 Install the LaunchAgent via `ops/wallet-research/install-x-editorial-launchagent.sh` in the logged-in Mac mini GUI session. The timer checks every 15 minutes; SSH, Chrome login and accessibility permissions must be available. Logs are in `~/Library/Logs/chats-editorial-x{,.err}.log`.
 
