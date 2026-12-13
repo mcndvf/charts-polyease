@@ -3318,3 +3318,22 @@ body.mobile-workspace #account-hub .hub-tab-list>button{flex:0 0 auto;white-spac
  body:not(.mobile-workspace) .paneHeader{min-height:30px;padding-block:1px}
  body:not(.mobile-workspace) .pane-market-stats{min-height:24px;padding-block:1px}
 }
+/* ux-audit r5 (2026-12-13) */
+/* M1: phone watchlist — % and absolute change stack in two lines so they never run into the price */
+body.mobile-workspace #watchlist .watchRow>.watch-change{display:grid!important;justify-items:end;align-content:center;gap:0;line-height:1.15}
+body.mobile-workspace #watchlist .watchRow>.watch-change small{display:block!important;font-size:10px;font-weight:500}
+/* M2: the floating stats row stops before the price axis so its top label stays readable */
+body.mobile-workspace .pane-market-stats{margin-right:64px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 14px),transparent)}
+/* M3: the phone market search sheet spans the whole width */
+body.mobile-workspace dialog#dialog.market-picker-dialog{width:100vw!important;max-width:100vw!important;margin-inline:0!important}
+/* D3: desktop position tag is a one-line label until hovered or focused */
+body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging){display:flex;align-items:center;gap:6px;padding:1px 7px 1px 6px;border-radius:6px}
+body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) :is(.pt-value,.pt-manage){display:none}
+body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) .pt-pnl{gap:4px}
+body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) .pt-pnl b{font-size:12px}
+body:not(.mobile-workspace) #charts .position-tag:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+/* D4: in multi-chart layouts only the selected chart carries the quick-trade strip */
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pane:not(.selected) .quick-trade-host{display:none}
+/* D6: a toolbar search button too narrow for its label shows only the icon */
+#quick-search.qs-icon-only{justify-content:center}
+#quick-search.qs-icon-only>span:not([aria-hidden]),#quick-search.qs-icon-only>kbd{display:none}

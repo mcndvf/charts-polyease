@@ -179,6 +179,8 @@ try {
 const confirmUI=(message,opts={})=>askModal(message,{title:uiText('确认'),confirm:uiText('确认'),cancel:uiText('取消'),close:uiText('关闭弹窗'),...opts})
 const followResumeKey='charts.leader.follow.resume.v1'
 var chartUrlReady=false
+// The market and interval a shared link opened, kept until a wallet layout restore has re-applied it once.
+var startupLinkPane=null
 const initialChartUrl=readChartUrl(location.search)
 let followResume=null
 try{
@@ -586,7 +588,7 @@ function paintPositionBadge(m){
  const colors=palette(pane.chart),long=spot||net>0,sideColor=long?colors.up:colors.down
  let tag=m.positionBadge
  if(!tag){
-  tag=document.createElement('div');tag.className='position-tag';tag.setAttribute('role','status');tag.setAttribute('aria-live','off')
+  tag=document.createElement('div');tag.className='position-tag';tag.tabIndex=0;tag.setAttribute('role','status');tag.setAttribute('aria-live','off')
   tag.innerHTML='<div class="pt-top"><span class="pt-grip" aria-hidden="true">⠿</span><b class="pt-side"></b><span class="pt-size"></span><span class="pt-value"></span></div><div class="pt-pnl"><b></b><small></small></div>'
   const manage=document.createElement('button');manage.type='button';manage.className='pt-manage';manage.textContent=uiText('管理持仓')
   manage.addEventListener('pointerdown',e=>e.stopPropagation())
@@ -2076,6 +2078,26 @@ function addIndicator(mounted, setting,slot) {
  // the space (KLineChart's 100px default took 40% of a phone chart).
  const height=subplotHeight(state.panes[index],subplotKey(state.panes[index],setting))??defaultSubplotHeight();
  const id=mounted.chart.createIndicator(spec,main,main?{id:'candle_pane'}:{dragEnabled:true,...(height?{height}:{})});(mounted.indicatorVisuals??=[]).push({alias,id,setting,slot,main,precision:main?spec.precision:undefined})
+ if(main&&!mobileWorkspace())installLegendIcons(mounted,alias)
+}
+// TradingView habit: hovering the chart shows edit / hide / remove beside each price-pane
+// indicator legend. The icons trigger the same buttons as the layer menu.
+function legendIcon(id,icon){return {id,position:'middle',marginLeft:id==='edit'?6:2,marginTop:1,paddingLeft:3,paddingRight:3,paddingTop:1,paddingBottom:1,size:12,fontFamily:'system-ui,-apple-system,Segoe UI,sans-serif',icon,color:'#8b98a9',activeColor:'#e2e8f2',backgroundColor:'transparent',activeBackgroundColor:'rgba(54,124,233,.22)'}}
+function installLegendIcons(mounted,alias){
+ const indicator=mounted.chart.getIndicatorByPaneId('candle_pane',alias),prev=indicator?.createTooltipDataSource
+ if(!mounted.legendHoverWatch){mounted.legendHoverWatch=true;mounted.el?.addEventListener('pointerenter',()=>{mounted.pointerInside=true});mounted.el?.addEventListener('pointerleave',()=>{mounted.pointerInside=false})}
+ try{mounted.chart.overrideIndicator({name:alias,createTooltipDataSource:args=>{
+  const base=prev?.(args)??{}
+  if(!mounted.pointerInside&&args.crosshair?.paneId!=='candle_pane')return {...base,icons:[]}
+  return {...base,icons:[legendIcon('edit','⚙'),legendIcon('hide',args.indicator?.visible===false?'○':'◉'),legendIcon('remove','✕')]}
+ }},'candle_pane')}catch{}
+}
+function legendIconClick(mounted,event){
+ if(event?.paneId!=='candle_pane')return
+ const visual=mounted.indicatorVisuals?.find(v=>v.alias===event.indicatorName);if(!visual)return
+ const row=[...document.querySelectorAll('.chart-layer')].find(r=>r.layerSetting===visual.setting)
+ const button=row?.querySelector({edit:'.chart-layer-title',hide:'.chart-layer-visibility',remove:'.chart-layer-remove'}[event.iconId])
+ if(button&&!button.disabled)button.click()
 }
 
 // The native separator changes both neighbouring pane heights. Capture all
@@ -2205,7 +2227,7 @@ function updateLayerBar(m){
   if(kind==='compare'&&connected)refresh()
  }
  function chip(kind,setting,label,disabledDisplay){
-  const row=document.createElement('div');row.className='chart-layer';row.dataset.kind=kind;row.dataset.name=kind==='compare'?setting.coin:setting.name
+  const row=document.createElement('div');row.className='chart-layer';row.dataset.kind=kind;row.dataset.name=kind==='compare'?setting.coin:setting.name;row.layerSetting=setting
   const title=document.createElement(kind==='pine'?'span':'button');title.type='button';title.className='chart-layer-title';title.textContent=label
   if(kind!=='pine'){title.title=uiText('编辑')+' '+label;title.setAttribute('aria-label',title.title);title.disabled=kind==='compare'&&disabledDisplay;title.onclick=()=>{selectPane(i);if(kind==='indicator')editIndicators(setting);else editComparison(i,setting)}}
   row.append(title)
@@ -3038,6 +3060,7 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
       syncRange(i)
       refreshCursor()
     }
+    chart.subscribeAction('onTooltipIconClick',event=>legendIconClick(mounted,event))
     chart.subscribeAction('onScroll', navigation)
     chart.subscribeAction('onZoom', navigation)
     chart.subscribeAction('onVisibleRangeChange',()=>{scheduleComparisonRefresh(mounted);scheduleWalletMarkers(mounted)});chart.subscribeAction('onPaneDrag',()=>{captureSubplotHeights(mounted);scheduleWalletMarkers(mounted)})
@@ -3315,7 +3338,7 @@ function prepareReferencePane(p){
 }
 function dismissFirstVisit(){if(firstVisitCard?.isConnected){firstVisitCard.querySelector('.first-visit-close')?.click();firstVisitCard=null}}
 function changeCoin(coin) {
-  dismissFirstVisit()
+  dismissFirstVisit();startupLinkPane=null
   if (!known.has(coin)) return
   recordMarket(coin)
   const targets=[]
@@ -3328,7 +3351,7 @@ function changeCoin(coin) {
 }
 
 function changePeriod(period) {
-  dismissFirstVisit()
+  dismissFirstVisit();startupLinkPane=null
   const targets=[]
   charts.forEach((_, i) => {
     if (i === active || (syncEnabled(state,state.panes[active],'syncPeriod') && sameSyncGroup(state.panes[i],state.panes[active]))){const p=state.panes[i];if(isFinancial(p.coin)?!financialPeriod(p.coin,period):!periods.includes(period))return;if(p.period!==period||p.customMinutes)targets.push(i);p.period=period;delete p.customMinutes}
@@ -3338,7 +3361,7 @@ function changePeriod(period) {
 }
 
 function changeCustomPeriod(minutes){
-  dismissFirstVisit()
+  dismissFirstVisit();startupLinkPane=null
  if(!validCustomMinutes(minutes)){notice(uiText('周期须为2–1440分钟'),true);return}
  const targets=[]
  charts.forEach((_,i)=>{if(i===active||syncEnabled(state,state.panes[active],'syncPeriod')&&sameSyncGroup(state.panes[i],state.panes[active])){const p=state.panes[i];if(isFinancial(p.coin))return;if(p.period!=='1m'||p.customMinutes!==minutes)targets.push(i);p.period='1m';p.customMinutes=minutes}})
@@ -3952,6 +3975,9 @@ function activateWalletLayout(owner){
  if(!layout)return
  if(!sameWorkspaceSnapshot(walletLayoutSnapshot(state),layout)){
   applyWalletLayout(state,layout);active=0;focusedPane=null
+  // A shared /?symbol=…&interval=… link outranks the restored layout: show it in the first chart.
+  const link=startupLinkPane;startupLinkPane=null
+  if(link&&state.panes[0]){const p=state.panes[0];p.coin=link.coin;p.period=link.period;delete p.customMinutes;if(link.customMinutes)p.customMinutes=link.customMinutes}
   for(const p of state.panes){p.chart=chartSpec(p.chart);p.drawingsByMarket??={[market(p.coin).id]:p.drawings??[]};delete p.drawings;known.add(p.coin)}
   render(null,false,true);watchRender()
  }else persist()
@@ -4304,6 +4330,18 @@ document.addEventListener('keydown',e=>{
  // Alt shortcuts follow TradingView and match e.code: on macOS Option+letter changes
  // e.key ("ß" for Option+S), so key-based checks never fired there.
  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&chartShortcut(e))return
+ // TradingView habit: Cmd/Ctrl+Z undoes a drawing change, Cmd/Ctrl+Shift+Z or Ctrl+Y redoes,
+ // Delete/Backspace removes the selected drawing (locked drawings stay).
+ if(!e.altKey&&((e.metaKey||e.ctrlKey)&&e.code==='KeyZ'||e.ctrlKey&&!e.metaKey&&e.code==='KeyY')){
+  const m=charts[active];if(!m?.drawings||m.drawings.hasDraft())return
+  e.preventDefault();const redo=e.shiftKey||e.code==='KeyY';showDrawingQuick(m,null)
+  if(!(redo?m.drawings.redo():m.drawings.undo()))notice(uiText(redo?'没有可重做的绘图操作':'没有可撤销的绘图操作'))
+  return
+ }
+ if((e.key==='Delete'||e.key==='Backspace')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+  const m=charts[active],id=selectedDrawingId(m)
+  if(id){e.preventDefault();m.drawings.remove(id);showDrawingQuick(m,null);return}
+ }
  if(e.target.matches('button'))return
  if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.isComposing&&e.key==='/'&&e.target.closest?.('.canvas, body')){e.preventDefault();openIndicatorCenter();return}
  // TradingView habit: typing a number on the chart changes the interval (15 → 15m, 4h, 1D);
@@ -5419,6 +5457,17 @@ function openPriceAlert(i=active,price=null){
 // A finished or selected drawing keeps KLineChart's click state, which pins its
 // anchor labels on the time/price axes. Clear it once the user works elsewhere.
 function defaultSubplotHeight(){const h=window.innerHeight;return mobileWorkspace()?(h<600?44:60):state.layout>=3?56:h<800?72:undefined}
+// The drawing KLineChart currently shows as clicked/selected, if it is an unlocked user drawing.
+// The toolbar search label is clipped on both sides when the toolbar squeezes the button;
+// show only the icon then (the label stays in aria-label and the tooltip).
+function fitQuickSearch(){const q=$('quick-search');if(!q||!q.closest('.chart-toolbar'))return;q.classList.remove('qs-icon-only');if(q.scrollWidth>q.clientWidth+1)q.classList.add('qs-icon-only')}
+addEventListener('resize',fitQuickSearch);requestAnimationFrame(fitQuickSearch);setTimeout(fitQuickSearch,2500)
+function selectedDrawingId(m){
+ const info=m?.chart?.getChartStore?.()?.getOverlayStore?.()?.getClickInstanceInfo?.(),overlay=info?.instance
+ if(!overlay?.id||overlay.isDrawing?.())return null
+ const drawing=m.drawings?.list().find(d=>d.id===overlay.id)
+ return drawing&&!drawing.lock?drawing.id:null
+}
 function clearDrawingSelection(chart){
  const store=chart?.getChartStore?.()?.getOverlayStore?.(),info=store?.getClickInstanceInfo?.()
  if(!info?.instance||info.instance.isDrawing?.())return
@@ -5799,6 +5848,7 @@ async function applyDeepLink(link){
  if(link.coin&&(marketSource(link.coin)===''?known.has(link.coin):marketCatalog.has(link.coin)))pane.coin=link.coin
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes;if(explicitChartPeriod?.customMinutes&&!isFinancial(pane.coin))pane.customMinutes=explicitChartPeriod.customMinutes}
+ if(link.coin&&pane.coin===link.coin&&!positionResearch)startupLinkPane={coin:pane.coin,period:pane.period,customMinutes:pane.customMinutes}
  render()
  if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);if(!link.silent)recordGrowth('deeplink_open')
  if(openingDraft){resumeOpeningOrder();return}
