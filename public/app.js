@@ -1260,7 +1260,7 @@ function updateToolbar() {
     $(option).disabled=state.panes[active].syncGroup==='none'
   }
   $('custom-period').disabled=reference;
-  $('custom-period').textContent=state.panes[active].customMinutes?periodLabel(state.panes[active]):uiText('自定义周期')
+  $('custom-period').textContent=state.panes[active].customMinutes?periodLabel(state.panes[active]):uiText('自定义周期');$('custom-period').title=uiText('自定义周期');$('custom-period').classList.toggle('has-custom',!!state.panes[active].customMinutes)
   for (const button of $('periods').children) {
     button.hidden=button.dataset.period==='1M'&&!reference;
     button.disabled=reference?!financialPeriod(state.panes[active].coin,button.dataset.period):!periods.includes(button.dataset.period);
@@ -2998,7 +2998,7 @@ function render(historyTargets=null,reuseCount=false,walletRestore=false) {
       native:!chart.observed,
       allowed:e=>!mounted.cancelFreeDraw&&!drawings.hasDraft()&&!!chart.getDataList().length&&!$('dialog').open&&!$('ux-picker').open&&(!e||e.target instanceof HTMLCanvasElement),
       open:g=>{const id=probe(g);if(!id)return false;clearMobileReadout(mounted);showDrawingQuick(mounted,null);workspaceUX?.showContext(g.x,g.y,i,id);return true},
-      tap:g=>{const id=probe(g);clearMobileReadout(mounted);showDrawingQuick(mounted,id)},
+      tap:g=>{const id=probe(g);if(id||mounted.mobileReading){clearMobileReadout(mounted);showDrawingQuick(mounted,id);return}showDrawingQuick(mounted,null);mounted.mobileReading=true;readMobileAt(mounted,g.x,g.y)},
       inspect:g=>{showDrawingQuick(mounted,null);mounted.mobileReading=true;readMobileAt(mounted,g.x,g.y)},
       readMove:e=>readMobileAt(mounted,e.clientX,e.clientY),
       finishRead:()=>{if(chart.observed)chart.drag=null}
@@ -3313,8 +3313,9 @@ function prepareReferencePane(p){
  if(isScalarFinancial(p.coin)){p.chart={...p.chart,type:'line',scale:'normal'};return}
  if(isObserved(p.chart)||['volumecandles','heikin'].includes(p.chart.type))p.chart={...p.chart,type:'candles'};
 }
+function dismissFirstVisit(){if(firstVisitCard?.isConnected){firstVisitCard.querySelector('.first-visit-close')?.click();firstVisitCard=null}}
 function changeCoin(coin) {
-  if(firstVisitCard?.isConnected){firstVisitCard.querySelector('.first-visit-close')?.click();firstVisitCard=null}
+  dismissFirstVisit()
   if (!known.has(coin)) return
   recordMarket(coin)
   const targets=[]
@@ -3327,6 +3328,7 @@ function changeCoin(coin) {
 }
 
 function changePeriod(period) {
+  dismissFirstVisit()
   const targets=[]
   charts.forEach((_, i) => {
     if (i === active || (syncEnabled(state,state.panes[active],'syncPeriod') && sameSyncGroup(state.panes[i],state.panes[active]))){const p=state.panes[i];if(isFinancial(p.coin)?!financialPeriod(p.coin,period):!periods.includes(period))return;if(p.period!==period||p.customMinutes)targets.push(i);p.period=period;delete p.customMinutes}
@@ -3336,6 +3338,7 @@ function changePeriod(period) {
 }
 
 function changeCustomPeriod(minutes){
+  dismissFirstVisit()
  if(!validCustomMinutes(minutes)){notice(uiText('周期须为2–1440分钟'),true);return}
  const targets=[]
  charts.forEach((_,i)=>{if(i===active||syncEnabled(state,state.panes[active],'syncPeriod')&&sameSyncGroup(state.panes[i],state.panes[active])){const p=state.panes[i];if(isFinancial(p.coin))return;if(p.period!=='1m'||p.customMinutes!==minutes)targets.push(i);p.period='1m';p.customMinutes=minutes}})
@@ -3354,19 +3357,27 @@ var liveBookInstance=null
 // On phones the book lives in the Trade sheet above the order ticket (as on Hyperliquid's
 // app); on desktop it stays in the right column. Each place remembers its own open state.
 const liveBookKey=()=>$('live-book').parentElement?.id==='account-hub'?'charts.livebook.hub.open':'charts.livebook.open'
-function restoreLiveBookOpen(){const el=$('live-book'),key=liveBookKey();el.dataset.restoring='1';try{const saved=localStorage.getItem(key);el.open=saved!==null?saved==='1':key==='charts.livebook.hub.open'||!matchMedia('(max-width: 760px)').matches}catch{el.open=true}queueMicrotask(()=>delete el.dataset.restoring)}
+function restoreLiveBookOpen(){const el=$('live-book'),key=liveBookKey();el.dataset.restoring='1';try{const saved=localStorage.getItem(key);el.open=saved!==null?saved==='1':key==='charts.livebook.hub.open'?innerHeight>=740:!matchMedia('(max-width: 760px)').matches}catch{el.open=true}queueMicrotask(()=>delete el.dataset.restoring)}
 function placeLiveBook(){
  const el=$('live-book'),hub=$('account-hub');if(!el||!hub)return
  const inHub=mobileWorkspace()&&hub.open,target=inHub?hub:$('watch-sidebar')
  if(el.parentElement===target)return
- if(inHub)hub.insertBefore(el,hub.querySelector('.hub-tabs')?.nextSibling??null)
+ if(inHub)hub.append(el)
  else $('watch-sidebar').insertBefore(el,$('v3-workspace-panel'))
- restoreLiveBookOpen();subscriptions()
+ restoreLiveBookOpen();liveBookInstance?.setDepth(liveBookDepth());subscriptions()
+}
+// Rows per side: about half the sidebar height on desktop so the spread and both sides
+// stay in view at 720-900px tall windows; 5 per side inside the phone Trade sheet.
+function liveBookDepth(){
+ if(mobileWorkspace()||$('live-book').parentElement?.id==='account-hub')return 5
+ const h=$('watch-sidebar').clientHeight||innerHeight-160
+ return Math.max(3,Math.min(12,Math.floor((h*.48-112)/36)))
 }
 function liveBookView(){
  if(liveBookInstance)return liveBookInstance
- liveBookInstance=createLiveBook($('live-book-body'),{t:uiText,depth:mobileWorkspace()?5:8})
+ liveBookInstance=createLiveBook($('live-book-body'),{t:uiText,depth:liveBookDepth(),onPick:price=>{if(!accountHub)return;if(mobileWorkspace())setMobileSidebar(null,{focus:false});accountHub.fillLimitPrice(price)}})
  restoreLiveBookOpen()
+ addEventListener('resize',()=>liveBookInstance?.setDepth(liveBookDepth()),{passive:true})
  $('live-book').addEventListener('toggle',()=>{if(!$('live-book').dataset.restoring)try{localStorage.setItem(liveBookKey(),$('live-book').open?'1':'0')}catch{};subscriptions()})
  return liveBookInstance
 }

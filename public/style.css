@@ -3262,3 +3262,52 @@ body.mobile-workspace #account-hub .hub-tab-list>button{flex:0 0 auto;white-spac
  .chart-toolbar>.period-tools{flex-shrink:1!important;min-width:212px;overflow-x:auto;scrollbar-width:none}
  .chart-toolbar>.period-tools::-webkit-scrollbar{display:none}
 }
+/* ux-audit r4 (2026-12-12) */
+/* M1: phone landscape market search — results get the height, chrome collapses */
+@media (max-height:500px) and (orientation:landscape){
+ body.mobile-workspace dialog#dialog.market-picker-dialog{height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:6px max(12px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ body.mobile-workspace dialog#dialog.market-picker-dialog .modal-head{position:absolute;top:6px;right:max(12px,env(safe-area-inset-right));z-index:2;margin:0;padding:0}
+ body.mobile-workspace dialog#dialog.market-picker-dialog #dialogTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ body.mobile-workspace dialog#dialog.market-picker-dialog .modal-close{min-width:40px;min-height:40px}
+ body.mobile-workspace dialog#dialog.market-picker-dialog .dialogActions{display:none}
+ body.mobile-workspace dialog#dialog.market-picker-dialog #dialogBody{display:flex;flex-direction:column;overflow:hidden}
+ body.mobile-workspace .market-picker-dialog .market-picker{display:flex;flex-direction:column;flex:1;min-height:0;gap:4px}
+ body.mobile-workspace .market-picker-dialog .market-picker>input[type=search]{width:calc(100% - 52px)!important;min-height:38px}
+ body.mobile-workspace .market-picker-dialog .market-picker>.market-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0;flex:none}
+ body.mobile-workspace .market-picker-dialog .market-picker>.market-filters::-webkit-scrollbar{display:none}
+ body.mobile-workspace .market-picker-dialog .market-picker>.market-filters>button{flex:none;min-height:32px;padding-block:2px}
+ body.mobile-workspace .market-picker-dialog .market-advanced-filters{margin:0;flex:none}
+ body.mobile-workspace .market-picker-dialog .market-advanced-filters:not([open])>summary{min-height:30px;padding-block:2px}
+ body.mobile-workspace .market-picker-dialog .market-status-row{margin:0;flex:none}
+ body.mobile-workspace .market-picker-dialog .market-results{flex:1;min-height:120px;max-height:none}
+}
+/* D2: the invisible timezone select must not grow taller than the footer clock */
+.timezone-pick select{height:100%;min-height:0;padding:0;margin:0}
+/* D1: desktop sidebar — the watchlist takes the slack, the book keeps both sides and the spread in view */
+@media (min-width:761px){
+ body:not(.mobile-workspace) #watch-sidebar{display:flex;flex-direction:column}
+ body:not(.mobile-workspace) #watch-sidebar>*{flex:none}
+ body:not(.mobile-workspace) #watch-sidebar>#watchlist{flex:1 1 auto;min-height:112px;overflow:auto}
+}
+.live-book-row[data-price]{cursor:pointer}
+.live-book-row[data-price]:hover,.live-book-row[data-price]:focus-visible{background:var(--ux-active,#2962ff22);outline:none}
+/* M2: phone Trade sheet — order ticket first, book below it */
+#account-hub>#live-book{border-bottom:0!important;border-top:1px solid var(--line)}
+/* D3: wide desktop — the order ticket docks to the right of the chart instead of a bottom drawer */
+@media (min-width:1280px){
+ body:not(.mobile-workspace) #view-chart:has(>.account-hub[open][data-mode=dock][data-tab=order]){display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,24vw,380px);grid-template-rows:auto auto minmax(0,1fr)}
+ body:not(.mobile-workspace) #view-chart:has(>.account-hub[open][data-mode=dock][data-tab=order])>*{grid-column:1/-1}
+ body:not(.mobile-workspace) #view-chart:has(>.account-hub[open][data-mode=dock][data-tab=order])>main{grid-column:1;grid-row:3;min-height:0;min-width:0}
+ body:not(.mobile-workspace) #view-chart>.account-hub[open][data-mode=dock][data-tab=order]{grid-column:2;grid-row:3;width:auto!important;height:auto!important;max-height:none!important;min-height:0;border-width:0 0 0 1px!important}
+ body:not(.mobile-workspace) .account-hub[open][data-mode=dock][data-tab=order] :is(.hub-resize,.hub-collapse){display:none!important}
+}
+/* D5: below 1366px the custom-interval button shows "…" so no word is cut in half */
+@media (min-width:761px) and (max-width:1365px){
+ body:not(.mobile-workspace) #custom-period:not(.has-custom){font-size:0;min-width:28px;padding-inline:6px}
+ body:not(.mobile-workspace) #custom-period:not(.has-custom)::after{content:"⋯";font-size:14px}
+}
+/* D7: short desktop windows give the chart more height */
+@media (min-width:761px) and (max-height:800px){
+ body.site-workflow:not(.mobile-workspace)>header.site-unified-header{height:44px;min-height:44px}
+ body.site-workflow:not(.mobile-workspace)>footer{min-height:22px;height:22px;padding-block:0;font-size:11px}
+}

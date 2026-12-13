@@ -29,7 +29,7 @@ test('page wiring for round-3 fixes', async()=>{
  assert.match(app,/text\.append\(marketRowContent\(coin\),marketVolumeOnly\(coin\)\)/)
  assert.match(css,/\.comparison-search-list>label\{flex:none;min-height:44px\}/)
  // Phones show the live book inside the Trade sheet.
- assert.match(app,/hub\.insertBefore\(el,/)
+ assert.match(app,/if\(inHub\)hub\.append\(el\)/)
  // Oscillators use 2 decimals; alert prices snap to the market tick.
  assert.match(app,/bounded\?\{precision:2\}/)
  assert.match(app,/Math\.round\(price\/tick\)\*tick/)

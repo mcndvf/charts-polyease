@@ -13,7 +13,7 @@ export function bookLadder(levels,depth=12){
 const decimalsOf=raw=>{const i=String(raw).indexOf('.');return i<0?0:String(raw).length-i-1}
 const sizeFormat=new Intl.NumberFormat('en',{maximumFractionDigits:4})
 const compact=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2})
-export function createLiveBook(host,{t=s=>s,depth=8,maxTrades=40}={}){
+export function createLiveBook(host,{t=s=>s,depth=8,maxTrades=40,onPick=null}={}){
  const doc=host.ownerDocument
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
  const tabs=el('div','live-book-tabs'),bookTab=el('button',null,t('盘口')),tradeTab=el('button',null,t('最新成交'))
@@ -21,13 +21,18 @@ export function createLiveBook(host,{t=s=>s,depth=8,maxTrades=40}={}){
  const head=el('div','live-book-head'),ladder=el('div','live-book-ladder'),tradeList=el('div','live-book-trades'),status=el('p','live-book-status')
  head.append(el('span',null,t('价格')),el('span',null,t('数量')),el('span',null,t('累计')))
  host.replaceChildren(tabs,head,ladder,tradeList,status)
- let coin=null,view='book',latest=null,trades=[],frame=0,decimals=null
+ let lastLevels=null,coin=null,view='book',latest=null,trades=[],frame=0,decimals=null
  const select=v=>{view=v;bookTab.setAttribute('aria-selected',String(v==='book'));tradeTab.setAttribute('aria-selected',String(v==='trades'));ladder.hidden=head.hidden=v!=='book';tradeList.hidden=v!=='trades';paint()}
  bookTab.onclick=()=>select('book');tradeTab.onclick=()=>select('trades')
+ // Hyperliquid habit: clicking a price level fills it as the limit price.
+ const pick=e=>{const r=e.target.closest?.('.live-book-row[data-price]');if(!r||!onPick)return;if(e.type==='keydown'&&e.key!=='Enter'&&e.key!==' ')return;e.preventDefault();onPick(r.dataset.price,r.classList.contains('ask')?'ask':'bid')}
+ ladder.addEventListener('click',pick);ladder.addEventListener('keydown',pick)
  const fmt=px=>{const d=decimals===null?undefined:Math.min(decimals,10);return px.toLocaleString('en',d===undefined?{maximumFractionDigits:10}:{minimumFractionDigits:d,maximumFractionDigits:d})}
  function row(level,kind,maxTotal){
   const r=el('div','live-book-row '+kind);r.style.setProperty('--depth',maxTotal>0?(level.total/maxTotal*100).toFixed(1)+'%':'0%')
-  r.append(el('span','px',fmt(level.px)),el('span',null,sizeFormat.format(level.sz)),el('span',null,compact.format(level.total)));return r
+  r.append(el('span','px',fmt(level.px)),el('span',null,sizeFormat.format(level.sz)),el('span',null,compact.format(level.total)))
+  if(onPick){r.dataset.price=level.raw;r.tabIndex=0;r.setAttribute('role','button');r.title=t('点击填入限价')+' '+fmt(level.px)}
+  return r
  }
  function paint(){
   if(frame)return
@@ -49,12 +54,12 @@ export function createLiveBook(host,{t=s=>s,depth=8,maxTrades=40}={}){
  return {
   setCoin(next,supported=true){
    if(next===coin&&supported)return
-   coin=supported?next:null;latest=null;trades=[];decimals=null
+   coin=supported?next:null;latest=null;lastLevels=null;trades=[];decimals=null
    status.textContent=supported?'':t('此市场暂无实时盘口，可在标的详情查看快照。');paint()
   },
   book(data){
    if(!coin||data?.coin!==coin)return
-   latest=bookLadder(data.levels,depth)
+   lastLevels=data.levels;latest=bookLadder(data.levels,depth)
    const sample=[...latest.bids,...latest.asks].map(l=>decimalsOf(l.raw));if(sample.length)decimals=Math.max(...sample)
    if(view==='book')paint()
   },
@@ -65,6 +70,8 @@ export function createLiveBook(host,{t=s=>s,depth=8,maxTrades=40}={}){
    trades=[...next.reverse(),...trades].slice(0,maxTrades)
    if(view==='trades')paint()
   },
+  setDepth(next){next=Math.max(1,Math.round(next));if(next===depth)return;depth=next;if(lastLevels)latest=bookLadder(lastLevels,depth);paint()},
+  get depth(){return depth},
   get coin(){return coin}
  }
 }
