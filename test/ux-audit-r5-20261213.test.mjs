@@ -41,6 +41,7 @@ test('round-5 layout fixes', async()=>{
  assert.match(css,/dialog#dialog\.market-picker-dialog\{width:100vw!important;max-width:100vw!important/)
  // D3 compact position tag, focusable
  assert.match(css,/#charts \.position-tag:not\(:hover\):not\(:focus-within\):not\(\.pt-dragging\)\{display:flex/)
+ assert.match(css,/:not\(\.pt-dragging\) :is\(\.pt-grip,\.pt-size,\.pt-value,\.pt-manage\)\{display:none\}/)
  assert.match(app,/tag\.className='position-tag';tag\.tabIndex=0/)
  // D4 quick-trade only on the selected chart in multi-chart layouts
  assert.match(css,/article\.pane:not\(\.selected\) \.quick-trade-host\{display:none\}/)

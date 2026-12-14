@@ -3328,7 +3328,7 @@ body.mobile-workspace .pane-market-stats{margin-right:64px;-webkit-mask-image:li
 body.mobile-workspace dialog#dialog.market-picker-dialog{width:100vw!important;max-width:100vw!important;margin-inline:0!important}
 /* D3: desktop position tag is a one-line label until hovered or focused */
 body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging){display:flex;align-items:center;gap:6px;padding:1px 7px 1px 6px;border-radius:6px}
-body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) :is(.pt-grip,.pt-value,.pt-manage){display:none}
+body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) :is(.pt-grip,.pt-size,.pt-value,.pt-manage){display:none}
 body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) .pt-pnl{gap:4px}
 body:not(.mobile-workspace) #charts .position-tag:not(:hover):not(:focus-within):not(.pt-dragging) .pt-pnl b{font-size:12px}
 body:not(.mobile-workspace) #charts .position-tag:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
