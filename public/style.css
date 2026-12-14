@@ -3337,3 +3337,11 @@ body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pa
 /* D6: a toolbar search button too narrow for its label shows only the icon */
 #quick-search.qs-icon-only{justify-content:center}
 #quick-search.qs-icon-only>span:not([aria-hidden]),#quick-search.qs-icon-only>kbd{display:none}
+/* ux-audit r5 follow-up: multi-chart order strip folded by default, corner toggle */
+.qt-toggle{display:none}
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pane.selected .quick-trade-host{position:relative}
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pane.selected .quick-trade-host:has(>.quick-trade:not([hidden])) .qt-toggle{display:block;position:absolute;right:6px;top:0;transform:translateY(calc(-100% - 4px));z-index:6;box-shadow:-10px 0 8px var(--bg);padding:1px 7px;min-height:20px;font-size:11px;line-height:18px;border-radius:5px;border:1px solid var(--line);background:var(--panel,#131a24);color:var(--text);cursor:pointer;white-space:nowrap}
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pane.selected .qt-toggle:hover{border-color:var(--blue)}
+body:not(.mobile-workspace):not(.qt-expanded) #charts:has(>article.pane:nth-of-type(2)) .quick-trade-host>.quick-trade{display:none!important}
+.leader-manual-trade .qt-toggle{display:none!important}
+body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pane.selected:has(.quick-trade-host>.quick-trade:not([hidden])) .pane-market-stats{padding-right:70px}

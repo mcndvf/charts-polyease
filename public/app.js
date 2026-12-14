@@ -5933,9 +5933,16 @@ $('connection-dialog')?.addEventListener('close',()=>{
  // connection waits for the existing account workspace restoration.
  if(openingAwaiting&&!personalConnection?.identity?.address)resumeOpeningOrder();if(leaderFollowPending&&sessionAddress)resumeLeaderFollow();else if(leaderFollowPending&&!sessionAddress){const d=leaderFollowPending;leaderFollowPending=null;openFollow(d)}
 })
+var quickTradeExpanded=(()=>{try{return localStorage.getItem('charts.quickTrade.expanded')==='1'}catch{return false}})()
+function paintQuickTradeToggle(b){const label=uiText(quickTradeExpanded?'收起':'下单');b.textContent=label+(quickTradeExpanded?' ▾':' ▴');b.setAttribute('aria-expanded',String(quickTradeExpanded));b.title=uiText(quickTradeExpanded?'收起':'展开')+' · '+uiText('下单')}
+function setQuickTradeExpanded(open){quickTradeExpanded=open;document.body.classList.toggle('qt-expanded',open);try{localStorage.setItem('charts.quickTrade.expanded',open?'1':'0')}catch{};document.querySelectorAll('.qt-toggle').forEach(paintQuickTradeToggle);requestAnimationFrame(()=>charts.forEach(c=>c.chart?.resize?.()))}
+document.body.classList.toggle('qt-expanded',quickTradeExpanded)
+document.querySelectorAll('.qt-toggle').forEach(paintQuickTradeToggle)
 function mountQuickTrade(m,i){
  if(!quickTrade||isFinancial(state.panes[i].coin))return
  const host=document.createElement('div');host.className='quick-trade-host'
+ // Multi-chart desktop layouts keep the order strip folded by default: a corner toggle opens it.
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='qt-toggle';toggle.onclick=e=>{e.stopPropagation();setQuickTradeExpanded(!quickTradeExpanded)};host.append(toggle);paintQuickTradeToggle(toggle)
  if(positionResearch){const disclosure=document.createElement('details');disclosure.className='leader-manual-trade';const title=document.createElement('summary');title.textContent=leaderChartLabel('自主交易','Manual trade');disclosure.append(title,host);m.el.insertBefore(disclosure,m.comparisonLegend)}
  else m.el.insertBefore(host,m.comparisonLegend)
  quickTrade.mount(host,state.panes[i].coin,i,rendering)

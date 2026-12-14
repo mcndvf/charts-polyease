@@ -49,3 +49,10 @@ test('round-5 layout fixes', async()=>{
  assert.match(app,/function fitQuickSearch\(\)/)
  assert.match(css,/#quick-search\.qs-icon-only>kbd\{display:none\}/)
 })
+
+test('multi-chart order strip is folded by default behind a corner toggle', async()=>{
+ const app=await read('public/app.js'),css=await read('public/style.css')
+ assert.match(app,/localStorage\.getItem\('charts\.quickTrade\.expanded'\)==='1'/)
+ assert.match(app,/toggle\.className='qt-toggle'/)
+ assert.match(css,/body:not\(\.mobile-workspace\):not\(\.qt-expanded\) #charts:has\(>article\.pane:nth-of-type\(2\)\) \.quick-trade-host>\.quick-trade\{display:none!important\}/)
+})
