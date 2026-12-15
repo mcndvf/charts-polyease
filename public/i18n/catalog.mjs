@@ -241,7 +241,7 @@ export default {
  "确认开启一键交易？":["Enable one-click trading?", "確認開啟一鍵交易？"],
  "示例是 8 根虚构 K 线，仅用于学习，并非真实市场。":["The example consists of 8 fictional bars for learning only; it is not a real market.", "範例是 8 根虛構 K 線，僅用於學習，並非真實市場。"],
  "离场条件 JSON":["Exit conditions JSON", "離場條件 JSON"],
- "符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠（不适用于子账户或 Vault）。":["When official conditions are met, the first USD 25 million in trading volume receives a 4% discount on base trading fees (not applicable to subaccounts or Vault).", "符合官方條件時，前 2500 萬美元交易量享受基礎手續費 4% 優惠（不適用於子帳戶或 Vault）。"],
+ "符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠（不适用于子账户或 Vault）。":["When official conditions are met, the first USD 25 million in trading volume receives a 4% discount on base trading fees (not applicable to subaccounts or Vault).", "符合官方條件時，前 2500 萬美元交易量享受基礎手續費 4% 優惠（不適用於子帳戶或 金庫）。", "符合官方条件时，前 2500 万美元交易量享受基础手续费 4% 优惠（不适用于子账户或 金库）。"],
  "策略和提醒会自动下单或发 Telegram 吗？":["Will strategies and alerts place orders or send Telegram messages automatically?", "策略和提醒會自動下單或發 Telegram 嗎？"],
  "策略回测（基础）":["Strategy backtest (basic)", "策略回測（基礎）"],
  "策略回测（高级订单）":["Strategy backtest (advanced orders)", "策略回測（高級訂單）"],
@@ -1805,10 +1805,7 @@ export default {
   "Company Facts XBRL facts and units by filing period",
   "Company Facts 各申報期的 XBRL 事實和單位"
  ],
- "Cypher 形态": [
-  "Cypher pattern",
-  "Cypher 形態"
- ],
+ "Cypher 形态":["Cypher pattern", "賽弗形態", "赛弗形态"],
  "Donchian 前一通道突破": [
   "Donchian prior-channel breakout",
   "Donchian 前一通道突破"
@@ -1888,18 +1885,9 @@ export default {
   "IEX data notes",
   "IEX 資料說明"
  ],
- "Indexed100 基准价格 ": [
-  "Indexed100 base price ",
-  "Indexed100 基準價格 "
- ],
- "Indexed100 需要正数基准价格": [
-  "Indexed100 requires a positive base price",
-  "Indexed100 需要正數基準價格"
- ],
- "Indexed100（固定价格基准）": [
-  "Indexed100 (fixed price base)",
-  "Indexed100（固定價格基準）"
- ],
+ "Indexed100 基准价格 ":["Indexed to 100 base price ", "100 基準指數 基準價格 ", "100 基准指数 基准价格 "],
+ "Indexed100 需要正数基准价格":["Indexed to 100 requires a positive base price", "100 基準指數 需要正數基準價格", "100 基准指数 需要正数基准价格"],
+ "Indexed100（固定价格基准）":["Indexed to 100 (fixed price base)", "100 基準指數（固定價格基準）", "100 基准指数（固定价格基准）"],
  "Info API 市场快照与近期 K 线": [
   "Info API market snapshots and recent candles",
   "Info API 市場快照與近期 K 線"
@@ -1995,10 +1983,7 @@ export default {
   "S3 channel",
   "S3 渠道"
  ],
- "Schiff 干草叉": [
-  "Schiff pitchfork",
-  "Schiff 乾草叉"
- ],
+ "Schiff 干草叉":["Schiff pitchfork", "希夫乾草叉", "希夫干草叉"],
  "SEC EDGAR · 官方查询 / 本地导入": [
   "SEC EDGAR · Official query / local import",
   "SEC EDGAR · 官方查詢 / 本地導入"
@@ -2365,10 +2350,7 @@ export default {
   "Info line",
   "信息線"
  ],
- "修正 Schiff 干草叉": [
-  "Modified Schiff pitchfork",
-  "修正 Schiff 乾草叉"
- ],
+ "修正 Schiff 干草叉":["Modified Schiff pitchfork", "修正希夫乾草叉", "修正希夫干草叉"],
  "候选 · 手动导出": [
   "Candidate · Manual export",
   "候選 · 手動導出"

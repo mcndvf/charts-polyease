@@ -1,9 +1,10 @@
 import {setShareControl,actionIcon,actionForControl} from './ui-action-icons.mjs'
 import {installModalPolicy,dismissModal} from './modal-policy.mjs'
 import {searchMarkets,marketSearchFields} from './market-catalog.mjs'
+import {marketDisplayName} from './market-display-locale.mjs'
 import {chartSample} from './chart-style-preview.mjs'
 import {guideFor} from './indicator-guide.mjs'
-import {t,tr,translate} from './i18n/runtime.mjs'
+import {t,tr,translate,locale} from './i18n/runtime.mjs'
 import {DRAWING_TOOLS} from './workspace.mjs'
 import {CHART_TYPES} from './chart-types.mjs'
 import {drawingGroup} from './drawing-catalog.mjs'
@@ -199,7 +200,7 @@ export function initWorkspaceUX({openIndicators,connectMarket,getMarkets,loadMar
   if(include('drawing'))for(const [v,label] of Object.entries(DRAWING_TOOLS))add('drawing',v,label,(descriptions[v]?t(descriptions[v])+' ':'')+drawingHint(v),t(groupNames[drawingGroup(v)]??'绘图'),()=>select('draw-tool',v),[...$('draw-tool').options].find(o=>o.value===v)?.disabled)
   if(include('chart'))for(const [v,label] of Object.entries(CHART_TYPES))add('chart',v,label,t(descriptions[v]??''),t(['tick','renko','range','kagi','pnf','linebreak'].includes(v)?'非时间事件图':['footprint','tpo','svp'].includes(v)?'专业成交量图':'价格图表'),()=>select('chart-type',v))
   if(include('indicator'))for(const o of $('indicator').options)if(o.value){const g=guideFor(o.value);add('indicator',o.value,o.textContent,g?.detail??t(descriptions[o.value]??''),t('指标'),()=>select('indicator',o.value),$('indicator').disabled)}
-  if(include('market'))for(const e of getMarkets()){const coin=e.coin,fields=marketSearchFields(e);add('market',coin,(e.pair??coin)+' · '+(e.dex?e.dex.toUpperCase():coin.startsWith('BINANCE:')?'Binance':'Hyperliquid'),fields.names.filter(Boolean).slice(0,3).join(' · '),t('市场'),()=>openMarket(coin))}
+  if(include('market'))for(const e of getMarkets()){const coin=e.coin,fields=marketSearchFields(e);add('market',coin,(e.pair??coin)+' · '+(e.dex?e.dex.toUpperCase():coin.startsWith('BINANCE:')?'Binance':'Hyperliquid'),(marketDisplayName(e)||(locale==='zh-Hans'?fields.names.find(n=>/[\u4e00-\u9fff]/.test(n))??'':locale==='zh-Hant'?fields.names.filter(n=>/[\u4e00-\u9fff]/.test(n))[1]??'':'')),t('市场'),()=>openMarket(coin))}
   if(include('action'))for(const id of actions){const c=$(id);if(!c||(c.closest('[hidden]')&&!c.closest('#mobile-tools-sheet'))||id==='mobile-watch'&&getComputedStyle(c).display==='none')continue;const label=(c.getAttribute('aria-label')||c.title&&['undo-draw','redo-draw','resetView','clearDraw'].includes(id)&&c.title|| (c.tagName==='DETAILS'?c.querySelector('summary'):c).textContent).trim();add('action',id,label,'',t('操作'),()=>{if(c.tagName==='DETAILS'){if(c.closest('#mobile-tools-sheet')&&$('mobile-tools-sheet').hidden)$('mobile-more').click();c.open=true;c.querySelector('summary').focus()}else c.click()},c.disabled)}
   return out
  }
