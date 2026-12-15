@@ -4749,7 +4749,7 @@ $('pine-workspace').onclick=()=>{
  const m=charts[active],pane=state.panes[active];if(m.chart.observed)return
  pineUsage(null,'open')
  const wrap=document.createElement('div'),saved=document.createElement('select'),name=document.createElement('input'),source=document.createElement('textarea'),mode=document.createElement('select'),placement=document.createElement('select'),input=document.createElement('select'),tick=document.createElement('input'),action=document.createElement('select'),auto=document.createElement('input'),libraries=document.createElement('textarea')
- libraries.rows=3;libraries.maxLength=40000;libraries.placeholder='Pine library source pack JSON';libraries.setAttribute('aria-label','Pine library source pack (JSON)')
+ libraries.rows=3;libraries.maxLength=40000;libraries.placeholder=pineText('Pine 库源码包 JSON','Pine 函式庫源碼包 JSON','Pine library source pack JSON');libraries.setAttribute('aria-label',pineText('Pine 库源码包（JSON）','Pine 函式庫源碼包（JSON）','Pine library source pack (JSON)'))
  saved.add(new Option(uiText('新脚本'),''));for(const p of pane.pine??[])saved.add(new Option(p.name,p.name))
  for(const v of PINE_MODES)mode.add(new Option(pineModeLabel(v),v))
  for(const [v,t] of [['main',uiText('主图')],['separate',uiText('独立子面板')]])placement.add(new Option(t,v))
