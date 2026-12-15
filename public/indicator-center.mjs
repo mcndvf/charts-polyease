@@ -1,6 +1,7 @@
 import {guideFor,guideText as t,guideNames,guideGroups,groupLabel,guideQuestions,guideSets,searchGuide,guidePreview,currentReading} from './indicator-guide.mjs'
 import {indicatorDefinitions} from './indicators.mjs'
 import {createParameterEditor,parameterText} from './indicator-parameters.mjs'
+import {baseLocale,locale,translate} from './i18n/runtime.mjs'
 const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
 const button=(cls,text,run)=>{const b=node('button',cls,text);b.type='button';b.onclick=run;return b}
 const svgNS='http://www.w3.org/2000/svg',svg=(tag,attrs)=>{const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e}
@@ -42,7 +43,7 @@ export function makeIndicatorPreview(name,params){
 }
 function detailContent(g,values,{params=g.params,currentParams,showPreview=true,previewCache,withCurrent=true,parameterEditor,previewHost}={}){
  const box=node('div','ic-details')
- const h=node('h3','',g.label+' · '+g.code),english=node('div','ic-english',g.english)
+ const h=node('h3','',g.label+' · '+g.code),english=node('div','ic-english',g.english!==g.label&&baseLocale(locale)==='en'?g.english:'')
  box.append(h,english,node('div','ic-meta',t(g.level)+' · '+groupLabel(g.group)+' · '+t(g.main?'main':'sub')))
  if(showPreview&&previewHost)box.append(previewHost)
  if(parameterEditor)box.append(parameterEditor)
@@ -53,7 +54,7 @@ function detailContent(g,values,{params=g.params,currentParams,showPreview=true,
   else sec.append(node('p','ic-muted',t('noCurrent')))
   box.append(sec)
  }
- box.append(node('p','ic-muted ic-disclaimer',t('disclaimer')),node('p','ic-muted',t('source')+': '+g.source))
+ box.append(node('p','ic-muted ic-disclaimer',t('disclaimer')),node('p','ic-muted',t('source')+': '+translate(g.source)))
  return box
 }
 export function createIndicatorCenter({favorites=[],recent=[],present=[],focusName,coin='',period='',getCurrent=()=>null,add,saveFavorites}){
@@ -112,7 +113,7 @@ export function createIndicatorCenter({favorites=[],recent=[],present=[],focusNa
   if(!rows.some(g=>g.name===focus))focus=rows[0].name
   for(const g of rows.slice(0,limit)){
    const row=node('div','ic-row'),open=button('ic-row-open','',()=>showDetail(g.name,true));open.dataset.indicatorName=g.name;open.setAttribute('aria-current',String(focus===g.name))
-   const title=node('span','ic-row-title');title.append(node('strong','',g.label),node('span','ic-code',g.code));open.append(title,node('small','',g.english),node('span','ic-row-description',g.detail))
+   const title=node('span','ic-row-title');title.append(node('strong','',g.label),node('span','ic-code',g.code));open.append(title,...(g.english!==g.label&&baseLocale(locale)==='en'?[node('small','',g.english)]:[]),node('span','ic-row-description',g.detail))
    if(presentSet.has(g.name))open.append(node('span','ic-present',t('present')))
    const star=button('ic-star',selected.has(g.name)?'★':'☆',()=>{const chosen=!selected.has(g.name);chosen?selected.add(g.name):selected.delete(g.name);star.textContent=chosen?'★':'☆';star.setAttribute('aria-pressed',String(chosen));star.title=t(chosen?'unstar':'star')+' · '+g.label;star.setAttribute('aria-label',star.title);if(group==='favorites'&&!search.value)paintList(false)})
    star.title=t(selected.has(g.name)?'unstar':'star')+' · '+g.label;star.setAttribute('aria-label',star.title);star.setAttribute('aria-pressed',String(selected.has(g.name)));star.dataset.indicatorStar=g.name

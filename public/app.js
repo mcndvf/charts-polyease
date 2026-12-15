@@ -5405,7 +5405,9 @@ function chartTimezone(){
 }
 // "2026-12-10 16:00" in the chart's time zone (mobile data window, readouts).
 function zonedTime(ts){try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:chartTimezone(),year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ts)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute}catch{return utc(ts).slice(0,16).replace('T',' ')}}
-function zoneLabel(zone){if(zone==='UTC')return 'UTC';if(zone==='local')return uiText('本地时间')+' ('+browserZone().split('/').at(-1).replace(/_/g,' ')+')';return zone.split('/').at(-1).replace(/_/g,' ')}
+// Zone names come from the browser's own localized time-zone names (e.g. ja "日本時間"), never raw city IDs.
+function zoneName(zone){try{return new Intl.DateTimeFormat(siteLocale,{timeZone:zone,timeZoneName:'longGeneric'}).formatToParts(0).find(p=>p.type==='timeZoneName')?.value||zone.split('/').at(-1).replace(/_/g,' ')}catch{return zone.split('/').at(-1).replace(/_/g,' ')}}
+function zoneLabel(zone){if(zone==='UTC')return 'UTC';if(zone==='local')return uiText('本地时间')+' ('+zoneName(browserZone())+')';return zoneName(zone)}
 function paintClock(){
  const zone=chartTimezone()
  let text

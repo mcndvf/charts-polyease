@@ -9108,5 +9108,18 @@ export default {
  "Run supported Pine indicators and strategy research in CHATS; review version, data and library limitations.":["Run supported Pine indicators and strategy research in CHATS; review version, data and library limitations.", "在 CHATS 中執行受支援的 Pine 指標與策略研究；了解版本、資料與函式庫的限制。", "在 CHATS 中运行受支持的 Pine 指标与策略研究；了解版本、数据与库的限制。"],
  "Import supported watchlists, indicators and workspace data into CHATS; resolve ambiguous markets before applying changes.":["Import supported watchlists, indicators and workspace data into CHATS; resolve ambiguous markets before applying changes.", "將受支援的自選列表、指標與工作區資料匯入 CHATS；套用變更前先確認有歧義的市場。", "将受支持的自选列表、指标与工作区数据导入 CHATS；应用更改前先确认有歧义的市场。"],
  "View supported Hyperliquid spot, perpetual and HIP-3 markets, technical indicators and historical wallet trade markers.":["View supported Hyperliquid spot, perpetual and HIP-3 markets, technical indicators and historical wallet trade markers.", "查看受支援的 Hyperliquid 現貨、永續與 HIP-3 市場、技術指標和錢包歷史買賣標記。", "查看受支持的 Hyperliquid 现货、永续与 HIP-3 市场、技术指标和钱包历史买卖标记。"],
- "Connect an AI agent to the read-only PolyEase Charts MCP server for market routing, public ECB reference rates, and indicator calculations.":["Connect an AI agent to the read-only PolyEase Charts MCP server for market routing, public ECB reference rates, and indicator calculations.", "將 AI 代理連接到唯讀的 PolyEase Charts MCP 伺服器，用於市場路由、公開的 ECB 參考匯率和指標計算。", "将 AI 代理连接到只读的 PolyEase Charts MCP 服务器，用于市场路由、公开的 ECB 参考汇率和指标计算。"]
+ "Connect an AI agent to the read-only PolyEase Charts MCP server for market routing, public ECB reference rates, and indicator calculations.":["Connect an AI agent to the read-only PolyEase Charts MCP server for market routing, public ECB reference rates, and indicator calculations.", "將 AI 代理連接到唯讀的 PolyEase Charts MCP 伺服器，用於市場路由、公開的 ECB 參考匯率和指標計算。", "将 AI 代理连接到只读的 PolyEase Charts MCP 服务器，用于市场路由、公开的 ECB 参考汇率和指标计算。"],
+ "信号线":["Signal", "訊號線"],
+ "柱状图":["Histogram", "柱狀圖"],
+ "上轨":["Upper", "上軌"],
+ "中轨":["Middle", "中軌"],
+ "下轨":["Lower", "下軌"],
+ "转换线":["Conversion", "轉換線"],
+ "基准线":["Base", "基準線"],
+ "先行带A":["Span A", "先行帶A"],
+ "先行带B":["Span B", "先行帶B"],
+ "PolyEase shared indicator":["PolyEase shared indicator", "PolyEase 共享指標引擎", "PolyEase 共享指标引擎"],
+ "Independent OHLCV price-action conventions":["Independent OHLCV price-action conventions", "獨立的 OHLCV 價格行為約定", "独立的 OHLCV 价格行为约定"],
+ "U.S. Treasury":["U.S. Treasury", "美國財政部", "美国财政部"],
+ "ECB statistics":["ECB statistics", "歐洲央行統計數據", "欧洲央行统计数据"]
 }

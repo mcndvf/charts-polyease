@@ -412,13 +412,16 @@ export function calculateIndicator(rows, name, params, interval) {
   return result
 }
 
+// Canvas legend labels follow the interface language; abbreviations (MACD, K, D, J …) stay as is.
+const LEGEND_WORDS={signal:'信号线',histogram:'柱状图',upper:'上轨',middle:'中轨',lower:'下轨',conversion:'转换线',base:'基准线',cloudA:'先行带A',cloudB:'先行带B'}
+const legendWord=key=>uiText(LEGEND_WORDS[key]??key)
 function figures(kind, params) {
   if(kind==='smc')return []
   const extension=extensionForKind(kind)
   if(extension)return extensionFigures(extension)
   if (['avp','pvt','cr','emv'].includes(kind)) return ({avp:['avp'],pvt:['pvt'],cr:['cr','ma1','ma2','ma3','ma4'],emv:['emv','maEmv']})[kind].map(key=>({key,title:key+': ',type:'line'}))
-  if (kind === 'supertrend') return [{key:'supertrend',title:'ST: ',type:'line'},{key:'direction',title:'Direction: ',type:'none'}]
-  if (kind === 'ichimoku') return ['conversion','base','cloudA','cloudB'].map(key=>({key,title:key+': ',type:'line'}))
+  if (kind === 'supertrend') return [{key:'supertrend',title:'ST: ',type:'line'},{key:'direction',title:uiText('方向')+': ',type:'none'}]
+  if (kind === 'ichimoku') return ['conversion','base','cloudA','cloudB'].map(key=>({key,title:legendWord(key)+': ',type:'line'}))
   if (kind === 'adx') return ['pdi','mdi','adx'].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'sar') return [{key:'sar',title:'SAR: ',type:'circle'}]
   if (['brar','dmi','kdj','vr'].includes(kind)) return ({brar:['br','ar'],dmi:['pdi','mdi','adx','adxr'],kdj:['k','d','j'],vr:['vr','maVr']})[kind].map(key=>({key,title:key+': ',type:'line'}))
@@ -428,14 +431,14 @@ function figures(kind, params) {
   if (kind === 'mtm'||kind === 'psy') return [kind,kind==='mtm'?'maMtm':'maPsy'].map(key=>({key,title:key+': ',type:'line'}))
   if (kind === 'macd') return [
     { key: 'macd', title: 'MACD: ', type: 'line' },
-    { key: 'signal', title: 'Signal: ', type: 'line' },
-    { key: 'histogram', title: 'Histogram: ', type: 'bar', baseValue: 0 },
+    { key: 'signal', title: legendWord('signal')+': ', type: 'line' },
+    { key: 'histogram', title: legendWord('histogram')+': ', type: 'bar', baseValue: 0 },
   ]
-  if (kind === 'boll' || kind === 'donchian' || kind === 'keltner') return ['upper','middle','lower'].map(key=>({key,title:key+': ',type:'line'}))
+  if (kind === 'boll' || kind === 'donchian' || kind === 'keltner') return ['upper','middle','lower'].map(key=>({key,title:legendWord(key)+': ',type:'line'}))
   if (kind === 'stoch') return ['k','d'].map(key=>({key,title:key.toUpperCase()+': ',type:'line'}))
   if (kind === 'obv' || kind === 'vwap') return [{key:'p0',title:kind.toUpperCase()+': ',type:'line'}]
   const lines = params.map((period, i) => ({ key: `p${i}`, title: `${period}: `, type: 'line' }))
-  if (kind === 'volume') lines.unshift({ key: 'volume', title: 'Vol: ', type: 'bar', baseValue: 0 })
+  if (kind === 'volume') lines.unshift({ key: 'volume', title: uiText('成交量')+': ', type: 'bar', baseValue: 0 })
   return lines
 }
 
@@ -499,7 +502,7 @@ export function registerSharedInstance(k,name,alias,{interval,source='displayed'
  const config=configFor(name)
  if(!config&&name!=='KLINE_SMA')throw Error(uiText('未知指标 ')+name)
  const kind=config?.kind,params=config?.params??[12,2]
- k.registerIndicator({name:alias,shortName:(config?.title??'KLine SMA')+' · '+(source==='raw'?uiText('原始'):uiText('显示')),calcParams:[...params],
+ k.registerIndicator({name:alias,shortName:uiText(config?.title??'KLine SMA')+(source==='raw'?' · '+uiText('原始'):''),calcParams:[...params],
   precision:kind==='volume'?2:6,shouldFormatBigNumber:kind==='volume',
   figures:kind?figures(kind,params).filter(f=>f.type!=='none'):[{key:'sma',title:'SMA: ',type:'line'}],
   ...(kind==='smc'?{series:'price',draw:drawSmc}:{}),

@@ -37,7 +37,7 @@ export function marketDisplayName(entry,lang=currentLocale){
 }
 export function financialVenue(coin,lang=currentLocale){
  const s=financialSymbol(coin)
- return s?[s.source,marketCategoryLabel(s.category,lang),translate('历史快照',lang)].join(' · '):''
+ return s?[translate(s.source,lang),marketCategoryLabel(s.category,lang),translate('历史快照',lang)].join(' · '):''
 }
 export function marketDescriptionText(entry,venue,lang=currentLocale){
  const name=marketDisplayName(entry,lang)
