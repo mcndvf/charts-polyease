@@ -5,6 +5,7 @@ initLocaleUI();
 import {mountMarketPicker,typeLabel} from '../market-picker.mjs';
 import {extraConditionForm} from '../condition-form.mjs';
 import {indicatorDefinitions,indicatorFields} from "../indicators.mjs";
+import {guideFor} from "../indicator-guide.mjs";
 const $=id=>document.getElementById(id);
 const extras=extraConditionForm($("extra-conditions"),$("add-condition"),{cross:true});
 const q=new URLSearchParams(location.search);if(q.get("coin"))$("coin").value=q.get("coin");if([...$("period").options].some(o=>o.value===q.get("period")))$("period").value=q.get("period");
@@ -21,7 +22,7 @@ function refresh(){
 }
 async function readAlerts(){if(pageSleeping())return false;if(!localAlerts){$('status').textContent=uiText("公共版后台提醒未启用；需要自托管提醒服务。");$('create').disabled=true;return}try{const [s,rules,events]=await Promise.all([api("status"),api("rules"),api("events")]);$("status").textContent=uiText("自托管服务在线 · ")+(s.enabled?uiText("数据采集已启用"):uiText("数据采集未启用"))+" · "+s.delivery+(s.lastError?" · "+s.lastError:"");$("create").disabled=!s.enabled;render("rules",rules,r=>[r.config.coin+" · "+typeLabel(r.config.coin)+" "+r.config.period+" · "+r.config.indicator+" "+r.config.op+" "+r.config.threshold+(r.config.extraConditions?" · "+r.config.combine+" "+(1+r.config.extraConditions.length)+uiText(" 项"):""),uiText("规则 ID ")+r.id,stopButton(r.id)]);render("events",events,r=>[r.evidence.rule.coin+" · "+typeLabel(r.evidence.rule.coin)+" · "+r.evidence.value+" · "+new Date(r.evidence.closedAt).toISOString(),r.status+" · "+r.evidence.engineVersion+" · "+r.evidence.inputSha256+(r.evidence.late?uiText(" · 延迟补发"):""),eventLink(r.id)]);return true}catch(e){$("status").textContent=uiText("公共版后台提醒未启用；需要自托管提醒服务。");$("create").disabled=true;return false}}
 for(const [name,config] of Object.entries(indicatorDefinitions)){
- if(name!=="MA"&&indicatorFields(name,config.params).length)$("indicator").add(new Option(config.title,name))
+ if(name!=="MA"&&indicatorFields(name,config.params).length)$("indicator").add(new Option((guideFor(name)?.label??config.title)+" · "+(name==="SMA"?"SMA":name),name))
 }
 function updateFields(reset=false){
  const name=$("indicator").value,config=indicatorDefinitions[name];

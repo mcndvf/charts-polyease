@@ -233,7 +233,7 @@ export default {
  "现货":["Spot", "現貨"],
  "生成 JSON":["Generate JSON", "生成 JSON"],
  "生成草稿":["Generate draft", "生成草稿"],
- "用户在浏览器提供个人 API Token；行情只读。":["The user provides a personal API token in the browser; market data is read-only.", "使用者在瀏覽器提供個人 API Token；市場資料只讀。"],
+ "用户在浏览器提供个人 API Token；行情只读。":["The user provides a personal API token in the browser; market data is read-only.", "使用者在瀏覽器提供個人 API 權杖；市場資料只讀。", "用户在浏览器提供个人 API 令牌；行情只读。"],
  "用自然语言提出问题，先生成研究方案，再确认数据来源、市场和观察范围后执行。AI 不会自动交易，也不会预测未来价格。":["Ask a question in natural language to generate a research plan first. Then confirm the data source, market, and observation scope before running it. AI will not trade automatically or predict future prices.", "用自然語言提出問題，先生成研究方案，再確認資料來源、市場和觀察範圍後執行。AI 不會自動交易，也不會預測未來價格。"],
  "监控列表":["Monitoring lists", "監控列表"],
  "知道了，去添加":["Got it, go to Add", "知道了，去添加"],
@@ -1088,10 +1088,7 @@ export default {
   "Left shoulder|Neckline|Head|Neckline|Right shoulder",
   "左肩|頸線|頭|頸線|右肩"
  ],
- "\n已知方向累计 Delta ": [
-  "\nCumulative known-side delta ",
-  "\n已知方向累計 Delta "
- ],
+ "\n已知方向累计 Delta ":["\nCumulative known-side delta ", "\n已知方向累計主動買賣差 ", "\n已知方向累计主动买卖差 "],
  "\n订单簿接收 ": [
   "\nOrder book received ",
   "\n訂單簿接收 "
@@ -1777,10 +1774,7 @@ export default {
   "Basic pricing and quotas",
   "Basic 定價與配額"
  ],
- "Basic 每分钟 8 credits，每日 800 credits；成本按端点与标的计。WebSocket 为试用额度。": [
-  "Basic: 8 credits/minute, 800/day; cost by endpoint and symbol. WebSocket trial quota.",
-  "Basic 每分鐘 8 credits，每日 800 credits；成本按端點與標的計。WebSocket 為試用額度。"
- ],
+ "Basic 每分钟 8 credits，每日 800 credits；成本按端点与标的计。WebSocket 为试用额度。":["Basic: 8 credits/minute, 800/day; cost by endpoint and symbol. WebSocket trial quota.", "Basic 每分鐘 8 個額度，每日 800 個額度；成本按端點與標的計。WebSocket 為試用額度。", "Basic 每分钟 8 个额度，每日 800 个额度；成本按端点与标的计。WebSocket 为试用额度。"],
  "Basic 计划": [
   "Basic plan",
   "Basic 計劃"
@@ -8607,7 +8601,7 @@ export default {
  "以下是独立的本地自托管提醒管理，仅在本机服务启用时使用。":["The following legacy self-hosted alert manager is only usable when the local service is enabled.","以下是獨立的本機自架提醒管理，僅在本機服務啟用時使用。"],
  "本地自托管提醒（此站不可用）":["Legacy self-hosted alerts (unavailable on this site)","本機自架提醒（此站不可用）"],
  "行情快照与合约指标：标记价格用于合约参考，持仓量是尚未平仓的合约数量，资金费率反映多空之间的费用方向。":["Market snapshot and contract context: mark price is a contract reference; open interest is outstanding contracts; funding shows the direction of payments between longs and shorts.","行情快照與合約指標：標記價格用於合約參考，未平倉量是尚未平倉的合約數量，資金費率反映多空之間的費用方向。"],
- "Footprint 显示各价格区间主动买卖成交量；CVD 是当前观察窗口累计主动买卖量差，不代表持仓变化。":["Footprint shows aggressor buy and sell volume by price band; CVD is cumulative known-side volume delta in the observed window, not position changes.","Footprint 顯示各價格區間主動買賣成交量；CVD 是目前觀察視窗累計主動買賣量差，不代表持倉變化。"],
+ "Footprint 显示各价格区间主动买卖成交量；CVD 是当前观察窗口累计主动买卖量差，不代表持仓变化。":["Footprint shows aggressor buy and sell volume by price band; CVD is cumulative known-side volume delta in the observed window, not position changes.", "足跡圖顯示各價格區間主動買賣成交量；CVD 是目前觀察視窗累計主動買賣量差，不代表持倉變化。", "足迹图显示各价格区间主动买卖成交量；CVD 是当前观察窗口累计主动买卖量差，不代表持仓变化。"],
  "成交量分布显示哪些价位成交集中；TPO 统计每个价位区间有成交的分钟次数。":["Volume profile shows where trades are concentrated; TPO counts minutes with a trade in each price band.","成交量分布顯示哪些價位成交集中；TPO 統計每個價位區間有成交的分鐘次數。"],
  "订单簿是当前挂单的快照；价差是最优买价与卖价的差额，不保证能够按该价格成交。":["The order book is a snapshot of resting orders; spread is the difference between the best bid and ask, not a guaranteed execution price.","委託簿是目前掛單的快照；價差是最佳買價與賣價的差額，不保證能按該價格成交。"],
  "访问限制、数据使用权与来源说明":["Access limits, rights and source details","存取限制、資料使用權與來源說明"],
