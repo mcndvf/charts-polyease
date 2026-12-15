@@ -226,6 +226,10 @@ export function attachChartsTelegram(db){
     else if(r.rule_id!==null){const row=db.prepare('SELECT evidence FROM v3_events WHERE id=? AND owner=? AND rule_id=?').get(r.id,r.owner,r.rule_id);if(row)job.message=telegramRuleMessage(JSON.parse(row.evidence),language,r.id,r.coin)}
     db.prepare("UPDATE charts_tg_queue SET status='SENDING',updated=?,locale=? WHERE id=? AND status='PENDING'").run(now,language,r.id);return job})
   })},
-  ack(id,status,now=Date.now()){if(!['SENT','FAILED','UNKNOWN'].includes(status))throw Error('invalid_delivery_status');return db.prepare("UPDATE charts_tg_queue SET status=?,updated=? WHERE id=? AND status='SENDING'").run(status,now,id).changes===1}
+  ack(id,status,now=Date.now()){if(!['SENT','FAILED','UNKNOWN'].includes(status))throw Error('invalid_delivery_status')
+   // A sender acknowledgement can arrive after the 60s sweep marked the claim UNKNOWN
+   // (e.g. this service restarted mid-send). A late definite result replaces that guess
+   // for 15 minutes; nothing is ever re-sent.
+   return db.prepare("UPDATE charts_tg_queue SET status=?,updated=? WHERE id=? AND (status='SENDING' OR (status='UNKNOWN' AND ?<>'UNKNOWN' AND updated>?))").run(status,now,id,status,now-900000).changes===1}
  }
 }

@@ -677,3 +677,21 @@ test('canonical Hyperliquid spot identity never maps to a same-named perpetual',
  const r=previewWatchlist('HYPERLIQUID:SPOT:BTC:TRADE,HYPERLIQUID:SPOT:@107:TRADE,HYPERLIQUID:SPOT:PURR/USDC:TRADE',['BTC','@107','PURR/USDC']);
  assert.deepEqual(r.mapped.map(x=>x.coin),['@107','PURR/USDC']);assert.equal(r.unsupported.length,1);assert.equal(r.unsupported[0].input,'HYPERLIQUID:SPOT:BTC:TRADE');
 });
+
+test('a late Telegram acknowledgement replaces the restart-sweep UNKNOWN guess, but never after 15 minutes',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec("CREATE TABLE accounts(id INTEGER PRIMARY KEY); INSERT INTO accounts VALUES(1); CREATE TABLE wallet_identities(address TEXT PRIMARY KEY,account_id INTEGER)")
+ const tg=attachV3Alerts(db).telegram,now=Date.now()
+ tg.heartbeat('fixture_bot',now)
+ const token=new URL(tg.start(1,now).url).searchParams.get('start');tg.completeWithLocale(token,'123456789','fixture',now)
+ tg.test(1,now);const [a]=tg.claim(now)
+ tg.claim(now+61000) // sweep: claimed send without ack becomes UNKNOWN
+ assert.equal(db.prepare('SELECT status FROM charts_tg_queue WHERE id=?').get(a.id).status,'UNKNOWN')
+ assert.equal(tg.ack(a.id,'SENT',now+70000),true)
+ assert.equal(db.prepare('SELECT status FROM charts_tg_queue WHERE id=?').get(a.id).status,'SENT')
+ assert.equal(tg.ack(a.id,'FAILED',now+80000),false,'a definite result is final')
+ tg.heartbeat('fixture_bot',now+200000);tg.test(1,now+200000);const [b]=tg.claim(now+200000);tg.claim(now+261000)
+ assert.equal(tg.ack(b.id,'SENT',now+261000+900001),false,'too late')
+ assert.equal(tg.ack(b.id,'UNKNOWN',now+262000),false,'an UNKNOWN ack never rewrites')
+ db.close()
+})
