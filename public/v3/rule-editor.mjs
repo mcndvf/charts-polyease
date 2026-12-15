@@ -32,7 +32,7 @@ export function mountRuleEditor(host,initial,locale=()=> 'zh-Hans'){
     const age=input(x.maxAge??300000,'Max age (ms)','number'),f=choice(Object.keys(stabilityFields),x.field??Object.keys(stabilityFields)[0],'Stability field');
     if(x.kind==='stability')fields.append(f);fields.append(label('maxAge (ms)',age));readCurrent=()=>({kind:x.kind,maxAge:num(age),...(x.kind==='stability'?{field:f.value}:{})});return
    }
-   const p=choice(Object.keys(periods),x.period??'1h',translate('周期',locale())),m=choice(['Current market','BTC'],x.market??'Current market',translate('市场',locale())),scale=input(x.scale??1,'Scale','number');
+   const p=choice(Object.keys(periods),x.period??'1h',translate('周期',locale())),m=choice(['Current market','BTC'],x.market??'Current market',translate('市场',locale())),scale=input(x.scale??1,translate('缩放系数',locale()),'number');
    fields.append(p,m,label('×',scale));let extra=()=>({});
    if(x.kind==='indicator'){
     const name=choice(Object.keys(indicatorDefinitions),x.name??'RSI',translate('指标',locale())),params=input((x.params??indicatorDefinitions[name.value].params).join(','),translate('参数',locale())),field=choice(indicatorFields(name.value,x.params??indicatorDefinitions[name.value].params),x.field??'p0','Output');

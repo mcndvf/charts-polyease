@@ -126,7 +126,7 @@ export default {
  "保存规则":["Save rule", "儲存規則"],
  "像 App 一样打开，无需输入网址":["Open like an app without entering a URL", "像 App 一樣打開，無需輸入網址"],
  "全市场":["All markets", "全市場"],
- "公开 REST / WebSocket，无需 API key；由浏览器独立限流。":["Public REST / WebSocket; no API key required; rate-limited independently by the browser.", "公開 REST / WebSocket，無需 API key；由瀏覽器獨立限流。"],
+ "公开 REST / WebSocket，无需 API key；由浏览器独立限流。":["Public REST / WebSocket; no API key required; rate-limited independently by the browser.", "公開 REST / WebSocket，無需 API 金鑰；由瀏覽器獨立限流。", "公开 REST / WebSocket，无需 API 密钥；由浏览器独立限流。"],
  "公开官方经济时间序列":["Public official economic time series", "公開官方經濟時間序列"],
  "关闭引导":["Close guide", "關閉引導"],
  "其他最大持有期（逗号分隔）":["Other maximum holding periods (comma-separated)", "其他最大持有期（逗號分隔）"],
@@ -910,7 +910,7 @@ export default {
  "软件许可 | PolyEase Charts":["Software Licenses | PolyEase Charts", "軟體授權 | PolyEase Charts", "软件许可 | PolyEase Charts"],
  "软件许可":["Software licenses","軟體授權"],
  "公开源码下载已暂停。":["Public source downloads are suspended.","公開原始碼下載已暫停。"],
- "PolyEase Charts 软件许可证信息。":["PolyEase Charts software license information.","PolyEase Charts 軟體授權資訊。"],
+ "PolyEase Charts 软件许可证信息。":["PolyEase Charts software license information.", "PolyEase Charts 軟體授權資訊。"],
  "ECB 参考汇率冻结历史 | PolyEase Charts":["Frozen ECB Reference Rate History | PolyEase Charts", "ECB 參考匯率凍結歷史 | PolyEase Charts", "ECB 参考汇率冻结历史 | PolyEase Charts"],
  "Pine v5/v6 Local Indicator &amp; Strategy Research | PolyEase Charts":["Pine v5/v6 Local Indicator & Strategy Research | PolyEase Charts", "Pine v5/v6 本地指標與策略研究 | PolyEase Charts", "Pine v5/v6 本地指标与策略研究 | PolyEase Charts"],
  "加密货币智能扫描预览 | PolyEase Charts":["Crypto Smart Scanner Preview | PolyEase Charts", "加密貨幣智慧掃描預覽 | PolyEase Charts", "加密货币智能扫描预览 | PolyEase Charts"],
@@ -1724,10 +1724,7 @@ export default {
   "AI unavailable HTTP ",
   "AI 暫不可用 HTTP "
  ],
- "AI 查询计划 · ECB / Crypto": [
-  "AI query plan · ECB / Crypto",
-  "AI 查詢計劃 · ECB / Crypto"
- ],
+ "AI 查询计划 · ECB / Crypto":["AI query plan · ECB / Crypto", "AI 查詢計劃 · ECB / 加密貨幣", "AI 查询计划 · ECB / 加密货币"],
  "AI 研究": [
   "AI research",
   "AI 研究"
@@ -1816,14 +1813,8 @@ export default {
   "Donchian prior-channel breakout",
   "Donchian 前一通道突破"
  ],
- "ECB statistics · 捕获 ": [
-  "ECB statistics · Captured ",
-  "ECB statistics · 捕獲 "
- ],
- "ECB statistics · 每 EUR 对应 ": [
-  "ECB statistics · per EUR ",
-  "ECB statistics · 每 EUR 對應 "
- ],
+ "ECB statistics · 捕获 ":["ECB statistics · Captured ", "歐洲央行統計數據 · 擷取 ", "欧洲央行统计数据 · 捕获 "],
+ "ECB statistics · 每 EUR 对应 ":["ECB statistics · per EUR ", "歐洲央行統計數據 · 每 1 歐元對應 ", "欧洲央行统计数据 · 每 1 欧元对应 "],
  "ECB 冻结历史": [
   "Frozen ECB history",
   "ECB 凍結歷史"
@@ -1852,10 +1843,7 @@ export default {
   "EMA crossover",
   "EMA 交叉"
  ],
- "Footprint（逐笔观察）": [
-  "Footprint (observed trades)",
-  "Footprint（逐筆觀察）"
- ],
+ "Footprint（逐笔观察）":["Footprint (observed trades)", "足跡圖（逐筆觀察）", "足迹图（逐笔观察）"],
  "Heikin Ashi 合成显示 · ": [
   "Heikin Ashi synthetic display · ",
   "Heikin Ashi 合成顯示 · "
@@ -1924,10 +1912,7 @@ export default {
   "Invalid KLine SMA parameters",
   "KLine SMA 參數無效"
  ],
- "Line Break（逐笔）": [
-  "Line Break (trades)",
-  "Line Break（逐筆）"
- ],
+ "Line Break（逐笔）":["Line break (trades)", "新價線（逐筆）", "新价线（逐笔）"],
  "m · 1m 原始K线聚合 ": [
   "m · Aggregated from raw 1m candles: ",
   "m · 1m 原始K線聚合 "
@@ -1952,10 +1937,7 @@ export default {
   "Multi-asset OHLCV file",
   "OHLCV 多資產檔案"
  ],
- "P&F（逐笔固定箱）": [
-  "Point & Figure (trade-based fixed box)",
-  "P&F（逐筆固定箱）"
- ],
+ "P&F（逐笔固定箱）":["Point & Figure (trade-based fixed box)", "點數圖（逐筆固定箱）", "点数图（逐笔固定箱）"],
  "Pine v5/v6 源码": [
   "Pine v5/v6 source",
   "Pine v5/v6 源碼"
@@ -1996,10 +1978,7 @@ export default {
   "Python interface aggregates multiple upstream sources; coverage varies by dataset",
   "Python 接口聚合多個上游，覆蓋按資料集變化"
  ],
- "Range（逐笔固定范围）": [
-  "Range (trade-based fixed range)",
-  "Range（逐筆固定範圍）"
- ],
+ "Range（逐笔固定范围）":["Range bars (trade-based fixed range)", "固定範圍 K 線（逐筆）", "固定范围 K 线（逐笔）"],
  "Renko（逐笔固定箱）": [
   "Renko (trade-based fixed box)",
   "Renko（逐筆固定箱）"
@@ -2040,10 +2019,7 @@ export default {
   "SMA crossover",
   "SMA 交叉"
  ],
- "Source: ECB statistics / Hyperliquid (浏览器直连). 非投资建议；不执行交易。": [
-  "Source: ECB statistics / Hyperliquid (direct browser connection). Not investment advice; no trade execution.",
-  "Source: ECB statistics / Hyperliquid (瀏覽器直連). 非投資建議；不執行交易。"
- ],
+ "Source: ECB statistics / Hyperliquid (浏览器直连). 非投资建议；不执行交易。":["Source: ECB statistics / Hyperliquid (direct browser connection). Not investment advice; no trade execution.", "資料來源：歐洲央行統計數據 / Hyperliquid（瀏覽器直連）。非投資建議；不執行交易。", "数据来源：欧洲央行统计数据 / Hyperliquid（浏览器直连）。非投资建议；不执行交易。"],
  "Stability · 只读 · 本地文件": [
   "Stability · Read-only · Local files",
   "Stability · 只讀 · 本地檔案"
@@ -2060,10 +2036,7 @@ export default {
   "Tick trade price",
   "Tick 成交價"
  ],
- "Tick 成交笔数（观察段）": [
-  "Tick bars (observed segment)",
-  "Tick 成交筆數（觀察段）"
- ],
+ "Tick 成交笔数（观察段）":["Tick bars (observed segment)", "逐筆成交筆數圖（觀察段）", "逐笔成交笔数图（观察段）"],
  "TPO 子时段（分钟）": [
   "TPO subperiod (minutes)",
   "TPO 子時段（分鐘）"
@@ -2237,14 +2210,8 @@ export default {
   "Import only original files you have rights to use. No exchange requests or uploads. Binance USD-M accepts user-confirmed perpetual archives only; expiry contracts cannot be automatically identified.",
   "僅導入自己有權使用的原始歷史檔案；不請求交易所，不上傳。幣安 USD-M 僅接受用戶確認的永續合約檔案，不能自動辨認交割合約。"
  ],
- "仅将问题发送到本站独立 Qwen 小模型，识别查询类型；不上传账户、钱包、图表或研究文件。模型可能误解，确认操作后才由确定性引擎计算实际官方数据。参考汇率不是盘中交易报价。Crypto 数据仅在确认查询后由浏览器直连 Hyperliquid，不经过本站服务器。": [
-  "Only the question is sent to this site's separate small Qwen model to classify the query; account, wallet, chart and research files are not uploaded. The model may misunderstand. A deterministic engine computes official data only after confirmation. Reference rates are not intraday quotes. Confirmed crypto queries connect directly from the browser to Hyperliquid, not through this site's server.",
-  "僅將問題發送到本站獨立 Qwen 小模型，識別查詢類型；不上傳帳戶、錢包、圖表或研究檔案。模型可能誤解，確認操作後才由確定性引擎計算實際官方資料。參考匯率不是盤中交易報價。Crypto 資料僅在確認查詢後由瀏覽器直連 Hyperliquid，不經過本站服務器。"
- ],
- "仅支持声明 24x7 UTC 的 Crypto 逐分钟成交 K 线": [
-  "Only declared 24/7 UTC crypto minute trade candles are supported",
-  "僅支持聲明 24x7 UTC 的 Crypto 逐分鐘成交 K 線"
- ],
+ "仅将问题发送到本站独立 Qwen 小模型，识别查询类型；不上传账户、钱包、图表或研究文件。模型可能误解，确认操作后才由确定性引擎计算实际官方数据。参考汇率不是盘中交易报价。Crypto 数据仅在确认查询后由浏览器直连 Hyperliquid，不经过本站服务器。":["Only the question is sent to this site's separate small Qwen model to classify the query; account, wallet, chart and research files are not uploaded. The model may misunderstand. A deterministic engine computes official data only after confirmation. Reference rates are not intraday quotes. Confirmed crypto queries connect directly from the browser to Hyperliquid, not through this site's server.", "僅將問題發送到本站獨立 Qwen 小模型，識別查詢類型；不上傳帳戶、錢包、圖表或研究檔案。模型可能誤解，確認操作後才由確定性引擎計算實際官方資料。參考匯率不是盤中交易報價。加密貨幣 資料僅在確認查詢後由瀏覽器直連 Hyperliquid，不經過本站服務器。", "仅将问题发送到本站独立 Qwen 小模型，识别查询类型；不上传账户、钱包、图表或研究文件。模型可能误解，确认操作后才由确定性引擎计算实际官方数据。参考汇率不是盘中交易报价。加密货币 数据仅在确认查询后由浏览器直连 Hyperliquid，不经过本站服务器。"],
+ "仅支持声明 24x7 UTC 的 Crypto 逐分钟成交 K 线":["Only declared 24/7 UTC crypto minute trade candles are supported", "僅支持聲明 24x7 UTC 的 加密貨幣 逐分鐘成交 K 線", "仅支持声明 24x7 UTC 的 加密货币 逐分钟成交 K 线"],
  "仅模拟 1 单位多头。信号以收盘确认，下根开盘执行。止损止盈从入场蜡烛开始，跳越阈值时按开盘计算。每笔成交按输入收取费用并应用不利滑点。": [
   "Simulates one long unit only. Signals confirmed at close, executed at next open. Stops and targets active from entry candle; gaps through thresholds use opening price. Each fill applies the specified fee and adverse slippage.",
   "僅模擬 1 單位多頭。信號以收盤確認，下根開盤執行。止損止盈從入場蠟燭開始，跳越閾值時按開盤計算。每筆成交按輸入收取費用並應用不利滑點。"
@@ -2345,10 +2312,7 @@ export default {
   "Any condition",
   "任一滿足"
  ],
- "份，起始 ": [
-  " snapshots, starting ",
-  "份，起始 "
- ],
+ "份，起始 ":[" snapshots, starting ", "份，起始 "],
  "会话分割点（开始后本地分钟，0关闭）": [
   "Session split (local minutes after start, 0 = off)",
   "會話分割點（開始後本地分鐘，0關閉）"
@@ -3043,10 +3007,7 @@ export default {
   "Background alerts · Charts",
   "後台提醒 · Charts"
  ],
- "后台检查中，数据源 ECB statistics": [
-  "Checking in background, ECB statistics source",
-  "後台檢查中，資料源 ECB statistics"
- ],
+ "后台检查中，数据源 ECB statistics":["Checking in background, ECB statistics source", "背景檢查中，資料來源：歐洲央行統計數據", "后台检查中，数据源：欧洲央行统计数据"],
  "向上穿越": [
   "Cross above",
   "向上穿越"
@@ -4392,10 +4353,7 @@ export default {
   "Invalid Alpha observation",
   "無效 Alpha 觀察記錄"
  ],
- "无效 Crypto 查询参数": [
-  "Invalid crypto query parameters",
-  "無效 Crypto 查詢參數"
- ],
+ "无效 Crypto 查询参数":["Invalid crypto query parameters", "無效 加密貨幣 查詢參數", "无效 加密货币 查询参数"],
  "无效元数据": [
   "Invalid metadata",
   "無效元資料"
@@ -4940,10 +4898,7 @@ export default {
   "Up to eight scripts per chart",
   "每圖最多8個腳本"
  ],
- "每小时检查官方数据，保存原始 CSV 及摘要。仅使用已实际捕获的历史快照，早于首份捕获的时点不会回填。不是交易价格；数据来源：ECB statistics。": [
-  "Checks official data hourly, storing original CSV and digest. Uses only actually captured snapshots; no backfill before the first capture. Not a trade price. Source: ECB statistics.",
-  "每小時檢查官方資料，保存原始 CSV 及摘要。僅使用已實際捕獲的歷史快照，早於首份捕獲的時點不會回填。不是交易價格；資料來源：ECB statistics。"
- ],
+ "每小时检查官方数据，保存原始 CSV 及摘要。仅使用已实际捕获的历史快照，早于首份捕获的时点不会回填。不是交易价格；数据来源：ECB statistics。":["Checks official data hourly, storing original CSV and digest. Uses only actually captured snapshots; no backfill before the first capture. Not a trade price. Source: ECB statistics.", "每小時檢查官方資料，保存原始 CSV 及摘要。僅使用已實際擷取的歷史快照，早於首份擷取的時點不會回填。不是交易價格；資料來源：歐洲央行統計數據。", "每小时检查官方数据，保存原始 CSV 及摘要。仅使用已实际捕获的历史快照，早于首份捕获的时点不会回填。不是交易价格；数据来源：欧洲央行统计数据。"],
  "每日会话开始（本地时间分钟，UTC时区则UTC）": [
   "Daily session start (local minutes, UTC when zone is UTC)",
   "每日會話開始（本地時間分鐘，UTC時區則UTC）"
@@ -5348,10 +5303,7 @@ export default {
   "Crossing price",
   "穿越價格"
  ],
- "窗口以观察记录数而非自然日计。波动率按相邻观察值的对数收益样本标准差计算，不年化；趋势是按观察序号回归，不是预测。模型不决定市场或窗口；Crypto 区间最高最低仅指收盘价，不是盘中最高最低。": [
-  "Window counts observations, not calendar days. Volatility uses sample standard deviation of log returns between observations, not annualized. Trend is regression over observation index, not a prediction. The model does not choose market or window. Crypto highs/lows refer only to closes, not intraday highs/lows.",
-  "窗口以觀察記錄數而非自然日計。波動率按相鄰觀察值的對數收益樣本標準差計算，不年化；趨勢是按觀察序號回歸，不是預測。模型不決定市場或窗口；Crypto 區間最高最低僅指收盤價，不是盤中最高最低。"
- ],
+ "窗口以观察记录数而非自然日计。波动率按相邻观察值的对数收益样本标准差计算，不年化；趋势是按观察序号回归，不是预测。模型不决定市场或窗口；Crypto 区间最高最低仅指收盘价，不是盘中最高最低。":["Window counts observations, not calendar days. Volatility uses sample standard deviation of log returns between observations, not annualized. Trend is regression over observation index, not a prediction. The model does not choose market or window. Crypto highs/lows refer only to closes, not intraday highs/lows.", "窗口以觀察記錄數而非自然日計。波動率按相鄰觀察值的對數收益樣本標準差計算，不年化；趨勢是按觀察序號回歸，不是預測。模型不決定市場或窗口；加密貨幣 區間最高最低僅指收盤價，不是盤中最高最低。", "窗口以观察记录数而非自然日计。波动率按相邻观察值的对数收益样本标准差计算，不年化；趋势是按观察序号回归，不是预测。模型不决定市场或窗口；加密货币 区间最高最低仅指收盘价，不是盘中最高最低。"],
  "符合条件 ": [
   "Matches ",
   "符合條件 "
@@ -5584,10 +5536,7 @@ export default {
   "US equity fundamentals · Charts",
   "美股基本面 · Charts"
  ],
- "聚合接受声明 24x7 UTC 的 Crypto 1分钟成交K线，或带明确 UTC 交易会话清单的1分钟记录；缺失或未完成的区间不补造，周线使用 UTC 周一。Heikin Ashi 仅供显示，指标统计保留真实行情语义，不用于回测、成交或预警。": [
-  "Aggregates declared 24/7 UTC crypto trade candles or 1-minute records with explicit UTC sessions. Missing and incomplete intervals are not fabricated. Weekly bars use Monday UTC. Heikin Ashi is display-only; research preserves raw prices.",
-  "聚合接受聲明 24x7 UTC 的 Crypto 1分鐘成交K線，或帶明確 UTC 交易會話清單的1分鐘記錄；缺失或未完成的區間不補造，周線使用 UTC 週一。Heikin Ashi 僅供顯示，指標統計保留真實行情語義，不用於回測、成交或預警。"
- ],
+ "聚合接受声明 24x7 UTC 的 Crypto 1分钟成交K线，或带明确 UTC 交易会话清单的1分钟记录；缺失或未完成的区间不补造，周线使用 UTC 周一。Heikin Ashi 仅供显示，指标统计保留真实行情语义，不用于回测、成交或预警。":["Aggregates declared 24/7 UTC crypto trade candles or 1-minute records with explicit UTC sessions. Missing and incomplete intervals are not fabricated. Weekly bars use Monday UTC. Heikin Ashi is display-only; research preserves raw prices.", "聚合接受聲明 24x7 UTC 的 加密貨幣 1分鐘成交K線，或帶明確 UTC 交易會話清單的1分鐘記錄；缺失或未完成的區間不補造，周線使用 UTC 週一。Heikin Ashi 僅供顯示，指標統計保留真實行情語義，不用於回測、成交或預警。", "聚合接受声明 24x7 UTC 的 加密货币 1分钟成交K线，或带明确 UTC 交易会话清单的1分钟记录；缺失或未完成的区间不补造，周线使用 UTC 周一。Heikin Ashi 仅供显示，指标统计保留真实行情语义，不用于回测、成交或预警。"],
  "聚合结果超出数值范围": [
   "Aggregation result exceeds numeric range",
   "聚合結果超出數值範圍"
@@ -7481,11 +7430,7 @@ export default {
   "標的：⟦0⟧ · Pine 週期：⟦1⟧ · ⟦2⟧ 根",
   "标的：⟦0⟧ · Pine 周期：⟦1⟧ · ⟦2⟧ 根"
  ],
- "Synthetic fixture": [
-  "Synthetic fixture",
-  "合成樣本",
-  "合成样本"
- ],
+ "Synthetic fixture":["Synthetic fixture", "合成樣本", "合成样本"],
  "Target (% · 0 disables)": [
   "Target (% · 0 disables)",
   "止盈 %（0 關閉）",
@@ -8729,7 +8674,7 @@ export default {
  "PolyEase Charts（CHATS）是一个在浏览器里运行的多市场专业图表与交易分析工具，覆盖 Hyperliquid 永续合约与 HIP-3 市场、Binance 现货与合约，以及受支持的股票相关标的、外汇、黄金和金融指数。最多 16 张图联动，支持兼容的 Pine 指标、策略回测、复盘回放、绘图和智能提醒。":["PolyEase Charts (CHATS) is a browser-based charting and trading-analysis tool covering Hyperliquid perpetuals and HIP-3 markets, Binance spot and futures, and supported stock-linked assets, forex, gold and financial indices. Up to 16 linked charts, compatible Pine indicators, strategy backtesting, replay, drawings and smart alerts.","PolyEase Charts（CHATS）是一個在瀏覽器中運行的多市場專業圖表與交易分析工具，涵蓋 Hyperliquid 永續合約與 HIP-3 市場、Binance 現貨與合約，以及受支援的股票相關標的、外匯、黃金和金融指數。最多 16 張圖連動，支援相容的 Pine 指標、策略回測、複盤回放、繪圖和智慧提醒。"],
  "与通用图表网站不同，它直接读取 Hyperliquid 的公开钱包数据：可以在 K 线上标出任意钱包的开平仓点，在钱包排行中研究真实收益曲线和完整平仓周期，并把感兴趣的钱包加入关注，开仓和平仓时收到提醒。":["Unlike general charting sites, it directly reads public Hyperliquid wallet data: mark any wallet’s entries and exits on candles, study real PnL curves and completed position cycles in wallet rankings, and follow wallets to receive opening and closing alerts.","與通用圖表網站不同，它直接讀取 Hyperliquid 的公開錢包資料：可以在 K 線上標出任意錢包的開平倉點，在錢包排行中研究真實收益曲線和完整平倉週期，並把感興趣的錢包加入關注，開倉和平倉時收到提醒。"],
  "PolyEase Charts 免费吗？需要注册吗？":["Is PolyEase Charts free? Do I need an account?","PolyEase Charts 免費嗎？需要註冊嗎？"],
- "看图表、加指标、研究钱包都免费，不需要注册或连接钱包。只有在图表中下单时才需要用你自己的钱包签名，订单直接发往 Hyperliquid，并附带一笔小额 Builder Fee。":["Charts, indicators and wallet research are free without registration or connecting a wallet. Only placing orders on charts requires your own wallet signature; orders go directly to Hyperliquid with a small builder fee.","看圖表、加指標、研究錢包都免費，不需要註冊或連結錢包。只有在圖表中下單時才需要用自己的錢包簽名，訂單直接發送到 Hyperliquid，並附帶一筆小額 Builder Fee。"],
+ "看图表、加指标、研究钱包都免费，不需要注册或连接钱包。只有在图表中下单时才需要用你自己的钱包签名，订单直接发往 Hyperliquid，并附带一笔小额 Builder Fee。":["Charts, indicators and wallet research are free without registration or connecting a wallet. Only placing orders on charts requires your own wallet signature; orders go directly to Hyperliquid with a small builder fee.", "看圖表、加指標、研究錢包都免費，不需要註冊或連結錢包。只有在圖表中下單時才需要用自己的錢包簽名，訂單直接發送到 Hyperliquid，並附帶一筆小額構建者費用。", "看图表、加指标、研究钱包都免费，不需要注册或连接钱包。只有在图表中下单时才需要用你自己的钱包签名，订单直接发往 Hyperliquid，并附带一笔小额构建者费用。"],
  "它和 TradingView 有什么不同？":["How is it different from TradingView?","它和 TradingView 有什麼不同？"],
  "PolyEase Charts 兼容 Pine 指标，可以一键导入 TradingView 的布局和自选列表；同时直接连接 Hyperliquid 的行情、HIP-3 市场和公开钱包数据，可以在 K 线上看到任意钱包的开平仓点。":["PolyEase Charts runs compatible Pine indicators and imports TradingView layouts and watchlists; it also directly connects to Hyperliquid markets, HIP-3 markets and public wallet data to show any wallet’s entries and exits on candles.","PolyEase Charts 相容於 Pine 指標，可一鍵匯入 TradingView 的佈局和自選清單；同時直接連接 Hyperliquid 的行情、HIP-3 市場和公開錢包數據，可以在 K 線上看到任意錢包的開平倉點。"],
  "可以查看别人的 Hyperliquid 钱包吗？":["Can I view another Hyperliquid wallet?","可以查看別人的 Hyperliquid 錢包嗎？"],
@@ -8738,7 +8683,7 @@ export default {
  "行情和钱包数据由你的浏览器直接从 Hyperliquid 等交易所的公开接口读取，不经过我们的服务器转发；图表设置默认保存在本机浏览器。":["Your browser reads market and wallet data directly from public exchange APIs such as Hyperliquid, without relaying through our servers. Chart settings are saved in your local browser by default.","行情和錢包資料由你的瀏覽器直接從 Hyperliquid 等交易所的公開介面讀取，不經過我們的伺服器轉發；圖表設定預設保存在本機瀏覽器。"],
  "关于 PolyEase Charts":["About PolyEase Charts","關於 PolyEase Charts"],
  "Pine scripts":["Pine scripts","Pine 腳本","Pine 脚本"],
- "Source: ECB statistics.":["Source: ECB statistics.","資料來源：歐洲央行統計數據。","资料来源：欧洲央行统计数据。"],
+ "Source: ECB statistics.":["Source: ECB statistics.", "資料來源：歐洲央行統計數據。", "数据来源：欧洲央行统计数据。"],
  "Hyperliquid Spot / Perpetuals · Trade flow.":["Hyperliquid Spot / Perpetuals · Trade flow.","超流動性現貨/永續合約·貿易流。","超流动性现货/永续合约·贸易流。"],
  "Spot API":["Spot API","現貨API","现货API"],
  "Spot streams":["Spot streams","點流","点流"],
@@ -8806,9 +8751,9 @@ export default {
  "盈利周期":["profitable","獲利週期"],
  "30秒跟单仍盈利的周期":["Cycles still profitable at 30s","30秒跟單仍獲利的週期"],
  "30秒复现率":["30s capture","30秒複現率"],
- "按领头每个已平仓周期的首次开仓和最终平仓时间，假设跟单者延迟 30 秒或 5 分钟在下一根 K 线开盘价进出（近 3 天用 1 分钟，较早用 5/15 分钟），同方向、不加杠杆的收益率相加；已扣吃单手续费、滑点和 1bp Builder Fee，双方都不含资金费。分批加减仓按首次开仓和最终平仓近似。仅供研究，不代表未来收益。":["For each closed leader cycle, a follower enters and exits at the next bar open (1-minute for the last ~3 days, 5/15-minute before that) 30 seconds or 5 minutes after the leader’s first open and final close; unlevered returns are summed after taker fees, slippage and the 1bp builder fee, with funding excluded on both sides. Scaled entries are approximated. Research only; not a forecast.","依領頭每個已平倉週期的首次開倉與最終平倉時間，假設跟單者延遲 30 秒或 5 分鐘於下一根 K 線開盤價進出（近 3 天用 1 分鐘，較早用 5/15 分鐘），同方向、不加槓桿的報酬率相加；已扣吃單手續費、滑價與 1bp Builder Fee，雙方均不含資金費。分批加減倉以首次開倉與最終平倉近似。僅供研究，不代表未來報酬。"],
+ "按领头每个已平仓周期的首次开仓和最终平仓时间，假设跟单者延迟 30 秒或 5 分钟在下一根 K 线开盘价进出（近 3 天用 1 分钟，较早用 5/15 分钟），同方向、不加杠杆的收益率相加；已扣吃单手续费、滑点和 1bp Builder Fee，双方都不含资金费。分批加减仓按首次开仓和最终平仓近似。仅供研究，不代表未来收益。":["For each closed leader cycle, a follower enters and exits at the next bar open (1-minute for the last ~3 days, 5/15-minute before that) 30 seconds or 5 minutes after the leader’s first open and final close; unlevered returns are summed after taker fees, slippage and the 1bp builder fee, with funding excluded on both sides. Scaled entries are approximated. Research only; not a forecast.", "依領頭每個已平倉週期的首次開倉與最終平倉時間，假設跟單者延遲 30 秒或 5 分鐘於下一根 K 線開盤價進出（近 3 天用 1 分鐘，較早用 5/15 分鐘），同方向、不加槓桿的報酬率相加；已扣吃單手續費、滑價與 1bp 構建者費用，雙方均不含資金費。分批加減倉以首次開倉與最終平倉近似。僅供研究，不代表未來報酬。", "按领头每个已平仓周期的首次开仓和最终平仓时间，假设跟单者延迟 30 秒或 5 分钟在下一根 K 线开盘价进出（近 3 天用 1 分钟，较早用 5/15 分钟），同方向、不加杠杆的收益率相加；已扣吃单手续费、滑点和 1bp 构建者费用，双方都不含资金费。分批加减仓按首次开仓和最终平仓近似。仅供研究，不代表未来收益。"],
  "每日新仓模拟":["Daily new-position simulation","每天跟著新開倉（模擬）"],
- "延迟模拟是独立每日新仓实验的收益率相加，不是连续复利跟单；钱包收益包含全账户表现。钱包日收益为同期官方 PnL 差÷起点权益；官方边界采样与分钟K线相差不足1分钟；模型含1bp Builder Fee。":["Sum of independent daily new-position experiments, not continuous compounded copying. Wallet return covers the whole account. Wallet daily return is the change in official PnL divided by starting equity. Sample boundaries are rounded down by less than a minute for candles. Includes 1bp builder fee.","延遲模擬是獨立每日新倉實驗的報酬率相加，不是連續複利跟單；錢包報酬包含全帳戶表現。錢包日報酬為同期官方 PnL 差÷起點權益；官方邊界採樣與分鐘K線相差不足1分鐘；模型含1bp Builder Fee。"],
+ "延迟模拟是独立每日新仓实验的收益率相加，不是连续复利跟单；钱包收益包含全账户表现。钱包日收益为同期官方 PnL 差÷起点权益；官方边界采样与分钟K线相差不足1分钟；模型含1bp Builder Fee。":["Sum of independent daily new-position experiments, not continuous compounded copying. Wallet return covers the whole account. Wallet daily return is the change in official PnL divided by starting equity. Sample boundaries are rounded down by less than a minute for candles. Includes 1bp builder fee.", "延遲模擬是獨立每日新倉實驗的報酬率相加，不是連續複利跟單；錢包報酬包含全帳戶表現。錢包日報酬為同期官方盈虧 差÷起點權益；官方邊界採樣與分鐘K線相差不足1分鐘；模型含1bp 構建者費用。", "延迟模拟是独立每日新仓实验的收益率相加，不是连续复利跟单；钱包收益包含全账户表现。钱包日收益为同期官方盈亏 差÷起点权益；官方边界采样与分钟K线相差不足1分钟；模型含1bp 构建者费用。"],
  "完整平仓记录":["Completed position cycles","完整平倉紀錄"],
  "从零仓到平仓；净盈亏已扣成交费用，不含资金费。仅显示可还原的完整周期，最多100笔。":["Flat-to-flat cycles, after trading fees, excluding funding. Only reconstructable complete cycles, up to 100 shown.","從零倉到平倉；淨盈虧已扣成交費用，不含資金費。僅顯示可還原的完整週期，最多100筆。"],
  "Holding time":["Holding time","持倉時長","持仓时长"],
@@ -8910,8 +8855,8 @@ export default {
  "官方采样收益曲线":["Official sampled PnL curve","官方採樣收益曲線"],
  "完整数据与模拟":["Full data & simulations","完整資料與模擬"],
  "min":["min","分分鐘","分钟"],
- "多头":["Long","多"],
- "空头":["Short","空"],
+ "多头":["Long", "多"],
+ "空头":["Short", "空"],
  "方向分歧":["Mixed","多空並存"],
  "样本外验证通过 · 当前条件满足":["Out-of-sample validated · condition met","樣本外驗證透過 · 當前條件滿足"],
  "研究条件满足 · 待验证":["Research conditions met · validation pending","研究條件滿足 · 待驗證"],
@@ -9049,9 +8994,9 @@ export default {
  "成交统计截至 ":["Trades through ","成交統計截至 "],
  "前）":[" ago)"," 前）"],
  "五种交易方法的后续模拟对比（暂未排名）":["Five prospective trading simulations (not ranked yet)","五種交易方法的後續模擬比較（暫未排名）"],
- "记录/已算出结果/到期缺失 ":["Recorded/results available/due but missing ","記錄/已算出結果/到期缺失 "],
+ "记录/已算出结果/到期缺失 ":["Recorded/results available/due but missing ", "記錄/已算出結果/到期缺失 "],
  "后续独立检验次数/平均收益 ":["Later independent tests / mean return ","後續獨立檢定次數/平均收益 "],
- "匹配缺失 ":["Missed matches ","匹配缺失 "],
+ "匹配缺失 ":["Missed matches ", "匹配缺失 "],
  "固定时段前瞻采样；匹配对照采用次日同标的同方向时点。价格条件使用同一时点买一/卖一报价（有时间戳，非保证成交价），趋势使用已完成1分钟K线。未达到独立样本条件不发布质量排名。":["Fixed prospective slots; matched control uses the next-day same asset/side time. Price condition uses timestamped best bid/ask (not a guaranteed fill); trend uses completed 1m bars. Quality ranking is withheld pending independent evidence.","固定時段前瞻採樣；配對對照採用隔日同標的同方向時點。價格條件使用同一時點買一/賣一報價（有時間戳，非保證成交價），趨勢使用已完成1分鐘K線。未達獨立樣本條件不發布品質排名。"],
  "满足研究条件（待验证）":["Research conditions met (pending validation)","滿足研究條件（待驗證）"],
  "观察标的":["Observation markets","觀察標的"],
@@ -9131,5 +9076,37 @@ export default {
  "时间范围":["Time range","時間範圍"],
  "在图表上选择一个锚点；Esc 取消。":["Choose one anchor on the chart; Esc to cancel.","在圖表上選擇一個錨點；Esc 取消。"],
  "在图表上选择一个锚点；点击取消按钮可退出。":["Select one anchor on the chart; tap Cancel to exit.","在圖表上選擇一個錨點；點擊取消按鈕可退出。"],
- "等待实时推送…":["Waiting for live updates…","等待即時推送…"]
+ "等待实时推送…":["Waiting for live updates…","等待即時推送…"],
+ "同标的同方向匹配时点":["Matched asset/side/time", "同標的同方向匹配時點"],
+ "简单价格趋势":["Simple price trend", "簡單價格趨勢"],
+ "全部钱包方向共识":["All-wallet consensus", "全部錢包方向共識"],
+ "专项钱包共识":["Specialty consensus", "專項錢包共識"],
+ "专项＋行为＋价格":["Specialty + action + price", "專項＋行為＋價格"],
+ "查看⟦0⟧买卖点":["View ⟦0⟧ entries & exits", "查看⟦0⟧買賣點"],
+ "统计周期":["Statistics period", "統計週期"],
+ "当前排名前三":["Current top three", "目前排名前三"],
+ "冻结的K线图":["Frozen candle chart", "凍結的 K 線圖"],
+ "冻结的交互图表":["Frozen interactive chart", "凍結的互動圖表"],
+ "已观测盘口热力图":["Observed order book heatmap", "已觀測盤口熱力圖"],
+ "缩放系数":["Scale", "縮放係數"],
+ "运算元":["Operand", "運算元"],
+ "组合数据表，可横向滚动":["Portfolio data table, scroll horizontally", "組合資料表，可橫向捲動"],
+ "自定义指标、策略与历史提醒脚本":["Custom indicators, strategies and historical alerts", "自訂指標、策略與歷史提醒腳本"],
+ "覆盖受支持的加密货币、股票相关标的、外汇、黄金及金融指数。免费使用最多16图联动、兼容的 Pine 指标、策略回测、钱包交易分析与智能提醒。":["Covers supported crypto, stock-linked assets, forex, gold and financial indices. Free linked layouts of up to 16 charts, compatible Pine indicators, strategy backtests, wallet trade research and smart alerts.", "涵蓋受支援的加密貨幣、股票相關標的、外匯、黃金及金融指數。免費使用最多 16 圖聯動、相容的 Pine 指標、策略回測、錢包交易分析與智慧提醒。"],
+ "研究 Hyperliquid 钱包公开历史收益，学习交易表现，自行判断是否跟随。":["Study the public historical returns of Hyperliquid wallets, learn from their trading performance and decide for yourself whether to follow.", "研究 Hyperliquid 錢包公開歷史收益，學習交易表現，自行判斷是否跟隨。"],
+ "导入本地历史行情，按市场日历与周期聚合数据，使用技术指标进行离线研究。":["Import local historical market data, aggregate it by market calendar and interval, and research offline with technical indicators.", "匯入本機歷史行情，依市場日曆與週期彙總資料，使用技術指標進行離線研究。"],
+ "查询欧洲央行每日欧元参考汇率和历史数据，保留来源与观测日期。参考值不是可交易报价。":["Look up the ECB’s daily euro reference rates and history with source and observation dates kept. Reference values are not tradable quotes.", "查詢歐洲央行每日歐元參考匯率與歷史資料，保留來源與觀測日期。參考值不是可交易報價。"],
+ "查看各市场的数据来源、可用范围、访问限制与使用权，了解浏览器直连与本地研究数据的区别。":["See each market’s data source, coverage, access limits and usage rights, and how direct browser data differs from local research data.", "查看各市場的資料來源、可用範圍、存取限制與使用權，了解瀏覽器直連與本機研究資料的差異。"],
+ "分析 SEC Company Facts 财务数据，保留申报日期、单位和来源，支持本地 JSON 导入。":["Analyze SEC Company Facts financial data with filing dates, units and sources kept; local JSON import supported.", "分析 SEC Company Facts 財務資料，保留申報日期、單位與來源，支援本機 JSON 匯入。"],
+ "确认研究条件后计算已结束 K 线或 ECB 参考数据的价格变化、区间与统计量，不提供自动交易。":["After you confirm the research conditions, compute price changes, ranges and statistics from closed candles or ECB reference data. No automated trading.", "確認研究條件後計算已結束 K 線或 ECB 參考資料的價格變化、區間與統計量，不提供自動交易。"],
+ "按实际捕获时间查询已保存的 ECB 参考汇率快照，不将后续数据回填至过去。":["Query saved ECB reference-rate snapshots by their actual capture time; later data is never backfilled into the past.", "依實際擷取時間查詢已儲存的 ECB 參考匯率快照，不將後續資料回填至過去。"],
+ "设置市场和技术指标条件，使用智能扫描预览研究已结束的 Hyperliquid K 线。":["Set market and technical-indicator conditions and preview them on closed Hyperliquid candles with Smart Scan.", "設定市場與技術指標條件，使用智慧掃描預覽研究已結束的 Hyperliquid K 線。"],
+ "Research multi-asset strategies on local historical files, compare walk-forward results and track simulated fills. No live orders.":["Research multi-asset strategies on local historical files, compare walk-forward results and track simulated fills. No live orders.", "以本機歷史檔案研究多資產策略，比較滾動前進驗證結果並追蹤模擬成交。不下實盤訂單。", "基于本地历史文件研究多资产策略，比较滚动前进验证结果并追踪模拟成交。不下实盘订单。"],
+ "Explore observed Hyperliquid trades, volume, footprint and cumulative delta. Coverage depends on the locally observed data window.":["Explore observed Hyperliquid trades, volume, footprint and cumulative delta. Coverage depends on the locally observed data window.", "查看已觀測的 Hyperliquid 成交、成交量、足跡圖與累計主動買賣差。涵蓋範圍取決於本機觀測的資料窗口。", "查看已观测的 Hyperliquid 成交、成交量、足迹图与累计主动买卖差。覆盖范围取决于本地观测的数据窗口。"],
+ "Run supported PineTS indicators and bounded strategies on local OHLCV files. Not full TradingView Pine compatibility.":["Run supported PineTS indicators and bounded strategies on local OHLCV files. Not full TradingView Pine compatibility.", "在本機 OHLCV 檔案上執行受支援的 PineTS 指標與有界策略。並非完全相容 TradingView Pine。", "在本地 OHLCV 文件上运行受支持的 PineTS 指标与有界策略。并非完全兼容 TradingView Pine。"],
+ "Review the charting, analysis, workspace and wallet capabilities available in CHATS, including limitations.":["Review the charting, analysis, workspace and wallet capabilities available in CHATS, including limitations.", "了解 CHATS 提供的圖表、分析、工作區與錢包功能及其限制。", "了解 CHATS 提供的图表、分析、工作区与钱包功能及其限制。"],
+ "Run supported Pine indicators and strategy research in CHATS; review version, data and library limitations.":["Run supported Pine indicators and strategy research in CHATS; review version, data and library limitations.", "在 CHATS 中執行受支援的 Pine 指標與策略研究；了解版本、資料與函式庫的限制。", "在 CHATS 中运行受支持的 Pine 指标与策略研究；了解版本、数据与库的限制。"],
+ "Import supported watchlists, indicators and workspace data into CHATS; resolve ambiguous markets before applying changes.":["Import supported watchlists, indicators and workspace data into CHATS; resolve ambiguous markets before applying changes.", "將受支援的自選列表、指標與工作區資料匯入 CHATS；套用變更前先確認有歧義的市場。", "将受支持的自选列表、指标与工作区数据导入 CHATS；应用更改前先确认有歧义的市场。"],
+ "View supported Hyperliquid spot, perpetual and HIP-3 markets, technical indicators and historical wallet trade markers.":["View supported Hyperliquid spot, perpetual and HIP-3 markets, technical indicators and historical wallet trade markers.", "查看受支援的 Hyperliquid 現貨、永續與 HIP-3 市場、技術指標和錢包歷史買賣標記。", "查看受支持的 Hyperliquid 现货、永续与 HIP-3 市场、技术指标和钱包历史买卖标记。"],
+ "Connect an AI agent to the read-only PolyEase Charts MCP server for market routing, public ECB reference rates, and indicator calculations.":["Connect an AI agent to the read-only PolyEase Charts MCP server for market routing, public ECB reference rates, and indicator calculations.", "將 AI 代理連接到唯讀的 PolyEase Charts MCP 伺服器，用於市場路由、公開的 ECB 參考匯率和指標計算。", "将 AI 代理连接到只读的 PolyEase Charts MCP 服务器，用于市场路由、公开的 ECB 参考汇率和指标计算。"]
 }

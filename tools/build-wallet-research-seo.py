@@ -1,6 +1,7 @@
 """Static localized public research summaries linked to the existing interactive workspace."""
 import json, pathlib, html, re, urllib.parse, xml.etree.ElementTree as ET
 from public_wallet_research import spark,money,percent
+from wallet_research_l10n import L10N
 import hashlib,math,datetime
 ROOT=pathlib.Path(__file__).resolve().parents[1];P=ROOT/'public';W=P/'wallet-research';ORIGIN='https://chats.polyease.app'
 # Heading, research description, interactive action, detail heading, snapshot label.
@@ -27,7 +28,7 @@ INDEXED=json.loads((ROOT/'tools/reference/seo-index-locales.json').read_text())[
 esc=lambda s:html.escape(str(s),quote=True)
 def uri(lang,suffix=''):return f'{ORIGIN}/{lang}/wallet-research/{suffix}'
 def alternates(suffix):return ''.join(f'<link rel="alternate" hreflang="{l}" href="{uri(l,suffix)}">' for l in COPY if l in INDEXED)+f'<link rel="alternate" hreflang="x-default" href="{uri("en",suffix)}">'
-def nav(suffix):return '<nav class="wr-feature-tags">'+''.join(f'<a hreflang="{l}" lang="{l}" href="{uri(l,suffix)}">{l}</a>' for l in COPY)+'</nav>'
+def nav(suffix):return '<nav class="wr-feature-tags">'+''.join(f'<a hreflang="{l}" lang="{l}" href="{uri(l,suffix)}">{NAMES[l]}</a>' for l in COPY)+'</nav>'
 OG_LOCALES=dict(zip(COPY, ('en_US','zh_CN','zh_TW','es_ES','ko_KR','pt_BR','tr_TR','de_DE','ja_JP','fr_FR','vi_VN','id_ID','ru_RU','th_TH','hi_IN','ar_AR','uk_UA'), strict=True))
 def _utc(value):
     if isinstance(value,(int,float)):return datetime.datetime.fromtimestamp(value/1000,datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
@@ -96,10 +97,12 @@ def page(lang,suffix,title,body,desc,action,stamp,indexable=True,preview=None,pr
 
 # Server-rendered research facts for indexable detail pages; same public data the interactive page reads.
 L={
-'en':dict(periods='Leaderboard performance',period='Period',pnl='PnL',roi='ROI',day='24h',week='7d',month='30d',allTime='All time',study='Trading performance research',closed='Closed cycles',win='Sample win rate',net='Net PnL before funding',ex='PnL excluding largest win',conc='Largest win / gross wins',dd='30d sampled equity max drawdown',hold='Median holding time',window='Study window',incomplete='Incomplete sample: some fills or markets were unavailable, so the figures below are partial.',delay='Delayed copy simulation',delayNote='Exchange leaderboard returns are not follower returns. Simulations assume a fixed $1,000 start, proportional size and taker costs; for research only.',days='Window',wallet='Wallet',d30='30s delay',d5='5m delay',na='Insufficient history',scope='Main-account perpetuals. Equity drawdown includes deposits and withdrawals. Historical performance does not predict future returns and is not investment advice.',summary='Summary',h='h',dlabel='d'),
-'zh-Hans':dict(periods='排行榜表现',period='周期',pnl='盈亏',roi='收益率',day='24小时',week='7天',month='30天',allTime='全部',study='交易表现研究',closed='已平仓周期',win='样本胜率',net='资金费前净盈亏',ex='去除最大盈利周期后净盈亏',conc='最大盈利占总盈利',dd='30天采样权益最大回撤',hold='中位持仓时间',window='研究窗口',incomplete='样本不完整：部分成交或市场不可用，以下数字为部分结果。',delay='延迟跟单模拟',delayNote='收益采用交易所排行榜口径，不代表跟单收益。模拟假设固定 1,000 美元起始资金、按比例仓位与吃单成本，仅供研究。',days='窗口',wallet='钱包同期',d30='延迟30秒',d5='延迟5分钟',na='历史不足',scope='主账户永续合约；权益回撤含出入金影响。历史表现不代表未来收益，不构成投资建议。',summary='摘要',h='小时',dlabel='天'),
-'zh-Hant':dict(periods='排行榜表現',period='週期',pnl='盈虧',roi='報酬率',day='24小時',week='7天',month='30天',allTime='全部',study='交易表現研究',closed='已平倉週期',win='樣本勝率',net='資金費前淨盈虧',ex='去除最大獲利週期後淨盈虧',conc='最大獲利占總獲利',dd='30天採樣權益最大回撤',hold='中位持倉時間',window='研究窗口',incomplete='樣本不完整：部分成交或市場無法取得，以下數字為部分結果。',delay='延遲跟單模擬',delayNote='收益採用交易所排行榜口徑，不代表跟單收益。模擬假設固定 1,000 美元起始資金、按比例倉位與吃單成本，僅供研究。',days='窗口',wallet='錢包同期',d30='延遲30秒',d5='延遲5分鐘',na='歷史不足',scope='主帳戶永續合約；權益回撤含出入金影響。歷史表現不代表未來報酬，不構成投資建議。',summary='摘要',h='小時',dlabel='天'),
+'en':dict(periods='Leaderboard performance',period='Period',pnl='PnL',roi='ROI',day='24h',week='7d',month='30d',allTime='All time',study='Trading performance research',closed='Closed cycles',win='Sample win rate',net='Net PnL before funding',ex='PnL excluding largest win',conc='Largest win / gross wins',dd='30d sampled equity max drawdown',hold='Median holding time',window='Study window',incomplete='Incomplete sample: some fills or markets were unavailable, so the figures below are partial.',delay='Delayed copy simulation',delayNote='Exchange leaderboard returns are not follower returns. Simulations assume a fixed $1,000 start, proportional size and taker costs; for research only.',days='Window',wallet='Wallet',d30='30s delay',d5='5m delay',na='Insufficient history',scope='Main-account perpetuals. Equity drawdown includes deposits and withdrawals. Historical performance does not predict future returns and is not investment advice.',summary='Summary',h='h',dlabel='d',pnl30='30d PnL',roi30='30d ROI',equity='Equity',walletCol='Wallet',curve='Official sampled PnL curve'),
+'zh-Hans':dict(periods='排行榜表现',period='周期',pnl='盈亏',roi='收益率',day='24小时',week='7天',month='30天',allTime='全部',study='交易表现研究',closed='已平仓周期',win='样本胜率',net='资金费前净盈亏',ex='去除最大盈利周期后净盈亏',conc='最大盈利占总盈利',dd='30天采样权益最大回撤',hold='中位持仓时间',window='研究窗口',incomplete='样本不完整：部分成交或市场不可用，以下数字为部分结果。',delay='延迟跟单模拟',delayNote='收益采用交易所排行榜口径，不代表跟单收益。模拟假设固定 1,000 美元起始资金、按比例仓位与吃单成本，仅供研究。',days='窗口',wallet='钱包同期',d30='延迟30秒',d5='延迟5分钟',na='历史不足',scope='主账户永续合约；权益回撤含出入金影响。历史表现不代表未来收益，不构成投资建议。',summary='摘要',h='小时',dlabel='天',pnl30='30天盈亏',roi30='30天收益率',equity='权益',walletCol='钱包',curve='官方采样收益曲线'),
+'zh-Hant':dict(periods='排行榜表現',period='週期',pnl='盈虧',roi='報酬率',day='24小時',week='7天',month='30天',allTime='全部',study='交易表現研究',closed='已平倉週期',win='樣本勝率',net='資金費前淨盈虧',ex='去除最大獲利週期後淨盈虧',conc='最大獲利佔總獲利',dd='30天採樣權益最大回撤',hold='中位持倉時間',window='研究窗口',incomplete='樣本不完整：部分成交或市場無法取得，以下數字為部分結果。',delay='延遲跟單模擬',delayNote='收益採用交易所排行榜口徑，不代表跟單收益。模擬假設固定 1,000 美元起始資金、按比例倉位與吃單成本，僅供研究。',days='窗口',wallet='錢包同期',d30='延遲30秒',d5='延遲5分鐘',na='歷史不足',scope='主帳戶永續合約；權益回撤含出入金影響。歷史表現不代表未來報酬，不構成投資建議。',summary='摘要',h='小時',dlabel='天',pnl30='30天盈虧',roi30='30天報酬率',equity='權益',walletCol='錢包',curve='官方採樣收益曲線'),
 }
+L.update(L10N)
+NAMES={'en':'English','zh-Hans':'简体中文','zh-Hant':'繁體中文','es':'Español','ko':'한국어','pt-BR':'Português (Brasil)','tr':'Türkçe','de':'Deutsch','ja':'日本語','fr':'Français','vi':'Tiếng Việt','id':'Bahasa Indonesia','ru':'Русский','th':'ไทย','hi':'हिन्दी','ar':'العربية','uk':'Українська'}
 def _num(v):return isinstance(v,(int,float)) and v==v
 def _dur(ms,c):
     if not _num(ms):return '—'
@@ -119,7 +122,9 @@ def narrative(l,a,w,s,c):
         trad=l=='zh-Hant'
         parts=[f'钱包 {a[:10]}…{a[-6:]} 权益约 {money(w.get("equity"))}，Hyperliquid 30 天排行榜盈亏 {money(mo.get("pnl"))}（{percent(mo.get("roi"))}）。']
         if m.get('closed'):parts.append(f'研究窗口内共平仓 {m["closed"]} 个周期，样本胜率 {_rate(m.get("win_rate"))}，资金费前净盈亏 {money(m.get("net_before_funding"))}；去除最大一笔盈利后为 {money(m.get("ex_largest_win"))}，中位持仓 {_dur(m.get("median_hold_ms"),c)}。')
-        if trad:parts=[x.replace('钱包','錢包').replace('权益','權益').replace('约','約').replace('盈亏','盈虧').replace('研究窗口内','研究窗口內').replace('个周期','個週期').replace('样本胜率','樣本勝率').replace('资金费前净','資金費前淨').replace('去除最大一笔盈利后为','去除最大一筆獲利後為').replace('中位持仓','中位持倉').replace('排行榜','排行榜') for x in parts]
+        if trad:
+            parts=[f'錢包 {a[:10]}…{a[-6:]} 權益約 {money(w.get("equity"))}，Hyperliquid 30 天排行榜盈虧 {money(mo.get("pnl"))}（{percent(mo.get("roi"))}）。']
+            if m.get('closed'):parts.append(f'研究窗口內共平倉 {m["closed"]} 個週期，樣本勝率 {_rate(m.get("win_rate"))}，資金費前淨盈虧 {money(m.get("net_before_funding"))}；去除最大一筆獲利後為 {money(m.get("ex_largest_win"))}，中位持倉 {_dur(m.get("median_hold_ms"),c)}。')
     return ' '.join(parts)
 def research_html(l,a,w,study,windows):
     c=L.get(l,L['en']);s=(study.get('wallets') or {}).get(a);dw=(windows.get('wallets') or {}).get(a) or {}
@@ -158,6 +163,7 @@ def main():
     suffixes=['']+[w['address']+'/' for w in wallets if eligible_detail(w,study)]
     previews={w['address']:wallet_preview(w['address'],w,profiles.get(w['address'],{}),stamp,W/'previews') for w in wallets}
     for l,(title,desc,action,detail,source) in COPY.items():
+        c=L.get(l,L['en'])
         dest=P/l/'wallet-research';dest.mkdir(parents=True,exist_ok=True)
         hub=P/l/'index.html'
         if hub.exists():
@@ -167,11 +173,11 @@ def main():
         rows=[]
         for i,w in enumerate(wallets,1):
             a=w['address'];m=w['periods'].get('month',{});series=profiles.get(a,{}).get('portfolio',{}).get('data',{}).get('month',{}).get('pnl',[])
-            rows.append(f'<tr><td>{i}</td><td><a href="/{l}/wallet-research/{a}/">{a[:10]}…{a[-6:]}</a></td><td>{money(m.get("pnl"))}</td><td>{percent(m.get("roi"))}</td><td>{spark(series,112,32)}</td><td>{money(w.get("equity"))}</td></tr>')
-            body=f'<section class="wr-panel wr-study"><p class="address">{a}</p><div class="wr-metrics"><div class="wr-metric"><small>30d PnL</small><strong>{money(m.get("pnl"))}</strong></div><div class="wr-metric"><small>30d ROI</small><strong>{percent(m.get("roi"))}</strong></div><div class="wr-metric"><small>Equity</small><strong>{money(w.get("equity"))}</strong></div></div>{spark(series,760,270)}</section>'+research_html(l,a,w,study,windows)+dataset_ld(l,a,w,stamp)+f'<p><a href="/{l}/wallet-research/">{esc(title)}</a></p>'
-            sub=dest/a;sub.mkdir(exist_ok=True);wdesc=narrative(l,a,w,(study.get('wallets') or {}).get(a),L.get(l,L['en'])) if l in L else desc
-            (sub/'index.html').write_text(page(l,a+'/',detail+' · '+a[:10]+'…'+a[-4:],body,wdesc,action,source+' '+stamp,indexable=a+'/' in suffixes,preview=previews[a],preview_desc=(lambda x:f'{source} {x["captured"]} · 30d PnL {x["pnl"]} · 30d ROI {x["roi"]}. {desc}' if x else None)(preview_summary(w,stamp))))
-        body='<section class="wr-panel"><div class="scroll"><table><thead><tr><th>#</th><th>Wallet</th><th>30d PnL</th><th>30d ROI</th><th>PnL</th><th>Equity</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div></section>'
+            rows.append(f'<tr><td>{i}</td><td><a href="/{l}/wallet-research/{a}/">{a[:10]}…{a[-6:]}</a></td><td>{money(m.get("pnl"))}</td><td>{percent(m.get("roi"))}</td><td>{spark(series,112,32,c["curve"])}</td><td>{money(w.get("equity"))}</td></tr>')
+            body=f'<section class="wr-panel wr-study"><p class="address">{a}</p><div class="wr-metrics"><div class="wr-metric"><small>{esc(c["pnl30"])}</small><strong>{money(m.get("pnl"))}</strong></div><div class="wr-metric"><small>{esc(c["roi30"])}</small><strong>{percent(m.get("roi"))}</strong></div><div class="wr-metric"><small>{esc(c["equity"])}</small><strong>{money(w.get("equity"))}</strong></div></div>{spark(series,760,270,c["curve"])}</section>'+research_html(l,a,w,study,windows)+dataset_ld(l,a,w,stamp)+f'<p><a href="/{l}/wallet-research/">{esc(title)}</a></p>'
+            sub=dest/a;sub.mkdir(exist_ok=True);wdesc=narrative(l,a,w,(study.get('wallets') or {}).get(a),c) if l in ('en','zh-Hans','zh-Hant') else desc
+            (sub/'index.html').write_text(page(l,a+'/',detail+' · '+a[:10]+'…'+a[-4:],body,wdesc,action,source+' '+stamp,indexable=a+'/' in suffixes,preview=previews[a],preview_desc=(lambda x:f'{source} {x["captured"]} · {c["pnl30"]} {x["pnl"]} · {c["roi30"]} {x["roi"]}. {desc}' if x else None)(preview_summary(w,stamp))))
+        body='<section class="wr-panel"><div class="scroll"><table><thead><tr><th>#</th><th>'+esc(c['walletCol'])+'</th><th>'+esc(c['pnl30'])+'</th><th>'+esc(c['roi30'])+'</th><th>'+esc(c['pnl'])+'</th><th>'+esc(c['equity'])+'</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div></section>'
         (dest/'index.html').write_text(page(l,'',title,body,desc,action,source+' '+stamp))
     ns='http://www.sitemaps.org/schemas/sitemap/0.9';x='http://www.w3.org/1999/xhtml';ET.register_namespace('',ns);ET.register_namespace('xhtml',x)
     path=P/'sitemap.xml';tree=ET.parse(path,parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)));root=tree.getroot()

@@ -57,6 +57,10 @@ theme()
 $('wr-theme').onclick=()=>{try{const state=JSON.parse(localStorage.getItem('charts-v1')??'null')??{};state.theme=theme()==='light'?'dark':'light';localStorage.setItem('charts-v1',JSON.stringify(state));theme()}catch{}}
 document.documentElement.lang=locale;document.documentElement.dir=locale==='ar'?'rtl':'ltr'
 document.querySelectorAll('[data-wr-text]').forEach(el=>el.textContent=t(el.dataset.wrText))
+// Server-rendered accessibility labels are authored in Simplified Chinese; localize them with the page.
+const ariaEnglish={'统计周期':'Statistics period','当前排名前三':'Current top three','工作区':'Workspace','官方采样收益曲线':'Official sampled PnL curve'}
+document.querySelectorAll('[aria-label]').forEach(el=>{const v=el.getAttribute('aria-label');if(Object.hasOwn(ariaEnglish,v))el.setAttribute('aria-label',pick(v,ariaEnglish[v]))})
+for(const m of document.querySelectorAll('meta[name="description"],meta[property="og:description"]'))if(m.content==='研究 Hyperliquid 钱包公开历史收益，学习交易表现，自行判断是否跟随。')m.content=pick(m.content,'Study the public historical returns of Hyperliquid wallets, learn from their trading performance and decide for yourself whether to follow.')
 setShareControl($('share-image'),translate('分享',locale))
 const search=$('wr-search')
 if(search){search.placeholder=t('search');search.setAttribute('aria-label',t('search'))}

@@ -36,7 +36,12 @@ test('SEO sitemap is unique and every URL has canonical metadata and social card
    const board=JSON.parse(read('wallet-research/snapshot.json')),month=board.wallets.find(w=>w.address===preview).periods.month
    const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
    const description=/<meta property="og:description" content="([^"]+)"/.exec(html)[1]
-   assert.ok(description.includes(new Date(board.captured_at).toISOString().slice(0,16).replace('T',' ')+' UTC · 30d PnL '+money(month.pnl)+' · 30d ROI '+(month.roi>=0?'+':'')+(month.roi*100).toFixed(2)+'%'),u)
+   // Labels follow the page language (e.g. "30d PnL", "30天盈亏"); the figures and capture time stay identical.
+   const stamp=new Date(board.captured_at).toISOString().slice(0,16).replace('T',' ')+' UTC · '
+   assert.ok(description.includes(stamp),u)
+   assert.ok(description.includes(' '+money(month.pnl)+' · '),u)
+   assert.ok(description.includes(' '+(month.roi>=0?'+':'')+(month.roi*100).toFixed(2)+'%'),u)
+   if(u.includes('/en/'))assert.ok(description.includes(stamp+'30d PnL '+money(month.pnl)+' · 30d ROI '),u)
   }else assert.match(html,/<meta property="og:image" content="https:\/\/chats.polyease.app\/seo\/social.png(?:\?v=multi-market-20261202)?"/)
   for(const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs))JSON.parse(m[1])
  }

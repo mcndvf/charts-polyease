@@ -24,8 +24,8 @@
 <meta name="twitter:image" content="https://chats.polyease.app/seo/social.png">
 <meta name="twitter:image:alt" content="PolyEase Charts"><link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="./style.css?v=70c12646c31d165ce825">
-  <script type="module" src="/portfolio/app.bundle.js?v=52dcac7e8f381c43553b"></script>
-<link rel="stylesheet" href="/research/page-ui.css?v=814542a8fa72b00fd760"><script type="module" src="/research/page-ui.bundle.js?v=ffbd9dc1c0bf3380aa53"></script><link rel="stylesheet" href="/modal-ui.css?v=f49d9b22d71e66910591"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=c07b4cd3d345892da27c"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"></head>
+  <script type="module" src="/portfolio/app.bundle.js?v=8a9926b7312e867fb955"></script>
+<link rel="stylesheet" href="/research/page-ui.css?v=814542a8fa72b00fd760"><script type="module" src="/research/page-ui.bundle.js?v=36c921cfd5ee876ee5d3"></script><link rel="stylesheet" href="/modal-ui.css?v=f49d9b22d71e66910591"><link rel="modulepreload" href="/i18n/catalog.bundle.js?v=4c8badf62e8047cdea73"><link rel="modulepreload" href="/vendor/ta-lib-6435b2ad.bundle.js?v=716cafb3673f09950e62"></head>
 <body data-research="portfolio">
   <header class="masthead"><a class="research-brand" href="/"><img src="/icon.svg" alt="" width="27" height="27">PolyEase Charts</a><a class="research-back" href="/" data-research-text="back">Back to charts</a>
     <div class="shell">
@@ -73,13 +73,13 @@
         <p id="result-context" class="muted"></p>
         <div id="metrics" class="metrics"></div>
         <p class="muted">Mean returns weight each independent test fold equally. Drawdown uses close marks and includes starting capital.</p>
-        <div class="table-scroll" role="region" aria-label="Portfolio data table, scroll horizontally" tabindex="0"><table>
+        <div class="table-scroll" role="region" aria-label="组合数据表，可横向滚动" tabindex="0"><table>
           <caption>Test folds</caption>
           <thead><tr><th>Fold</th><th>Test window (UTC)</th><th>Strategy</th><th>Buy-and-hold</th><th>Strategy drawdown</th><th>Benchmark drawdown</th><th>Closed trades</th><th>Ambiguous bars</th></tr></thead>
           <tbody id="test-results"></tbody>
         </table></div>
         <details><summary>Test results by asset</summary>
-          <div class="table-scroll" role="region" aria-label="Portfolio data table, scroll horizontally" tabindex="0"><table>
+          <div class="table-scroll" role="region" aria-label="组合数据表，可横向滚动" tabindex="0"><table>
             <caption>OOS asset results</caption>
             <thead><tr><th>Fold</th><th>Asset</th><th>Strategy equity</th><th>Benchmark equity</th><th>Cash</th><th>Open units</th><th>Unfilled signal</th></tr></thead>
             <tbody id="asset-results"></tbody>
@@ -87,7 +87,7 @@
         </details>
         <section id="continuous-result" hidden><h3>Continuous OOS portfolio</h3><p class="muted">Initial allocation once; cash, holdings, accrued funding and next-open signals carry across test windows. Training selection still uses only preceding data. No forced rebalancing.</p><div id="continuous-metrics" class="metrics"></div><button id="export-report" type="button">Export complete research result</button></section><h3>Training parameter selection</h3>
         <p class="muted">Highest train return wins. Ties go to the first candidate in table order.</p>
-        <div class="table-scroll" role="region" aria-label="Portfolio data table, scroll horizontally" tabindex="0"><table>
+        <div class="table-scroll" role="region" aria-label="组合数据表，可横向滚动" tabindex="0"><table>
           <caption>Training folds and candidate returns</caption>
           <thead><tr id="train-head"></tr></thead>
           <tbody id="train-results"></tbody>
@@ -111,12 +111,12 @@
         <p id="paper-status" role="status"></p>
       </form>
       <h3>Holdings</h3>
-      <div class="table-scroll" role="region" aria-label="Portfolio data table, scroll horizontally" tabindex="0"><table>
+      <div class="table-scroll" role="region" aria-label="组合数据表，可横向滚动" tabindex="0"><table>
         <thead><tr><th>Asset</th><th>Quantity</th><th>Cost basis</th><th>Average unit cost</th></tr></thead>
         <tbody id="holdings"></tbody>
       </table></div>
       <h3>Fill history</h3>
-      <div class="table-scroll" role="region" aria-label="Portfolio data table, scroll horizontally" tabindex="0"><table>
+      <div class="table-scroll" role="region" aria-label="组合数据表，可横向滚动" tabindex="0"><table>
         <thead><tr><th>Recorded (UTC)</th><th>Asset</th><th>Side</th><th>Quantity</th><th>Price</th><th>Cost</th><th>Cash after fill</th><th>Realized P/L</th></tr></thead>
         <tbody id="fills"></tbody>
       </table></div>

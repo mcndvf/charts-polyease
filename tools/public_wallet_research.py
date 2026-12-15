@@ -83,7 +83,7 @@ def delay_td(result,key):
     v=number(result.get(key,{}).get('return_pct')) if result.get('status')=='available' else None
     value=f"{v:+.4f}%" if v is not None else "—"
     return f'<td class="wr-advanced" data-wr-delay="{key}" data-direction="{direction(v)}">{value}</td>'
-def spark(series,width=300,height=86):
+def spark(series,width=300,height=86,label="官方采样收益曲线"):
     if not isinstance(series,list) or len(series)<2:return '<span class="muted">—</span>'
     lo=min(v for _,v in series);hi=max(v for _,v in series);start=series[0][0];end=series[-1][0]
     if end<=start:return '<span class="muted">—</span>'
@@ -92,7 +92,7 @@ def spark(series,width=300,height=86):
     pts=' '.join(f'{x:.2f},{y:.2f}' for x,y in xy)
     fill=f'{xy[0][0]:.2f},{height-3} {pts} {xy[-1][0]:.2f},{height-3}'
     d=direction(series[-1][1]-series[0][1])
-    return f'<svg class="wr-spark" viewBox="0 0 {width} {height}" data-direction="{d}" role="img" aria-label="官方采样收益曲线"><polygon points="{fill}" fill="currentColor" fill-opacity=".10"/><polyline points="{pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
+    return f'<svg class="wr-spark" viewBox="0 0 {width} {height}" data-direction="{d}" role="img" aria-label="{label}"><polygon points="{fill}" fill="currentColor" fill-opacity=".10"/><polyline points="{pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
 def sort_header(metric,key,name,attrs=""):
     active=metric=="pnl"
     return f'<th {attrs} aria-sort="{"descending" if active else "none"}"><button type="button" class="wr-sort-header" data-wr-sort="{metric}"><span class="wr-sort-text">{label(key,name)}</span><span class="wr-sort-arrow" aria-hidden="true">{"↓" if active else "↕"}</span></button></th>'
