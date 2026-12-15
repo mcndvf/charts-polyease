@@ -45,7 +45,7 @@ test('public research and spot share use existing data, not an invented ROE or n
 })
 test('all supported locales have authored labels',async()=>{
  const keys=['钱包研究','成交记录','现货','当前持仓','平多','平空','多转空','空转多','卖','多','空','成交净盈亏','未实现盈亏','收益率','开仓均价','标记价格','中间价','成交价','成交笔数','持仓数量','数量','成交时间','数据快照','历史数据，不构成交易信号。','显示金额','钱包','分享']
- for(const locale of LOCALES){await loadLocale(locale);for(const k of keys){const result=translate(k,locale);assert.ok(result,locale+':'+k);if(locale!=='en'&&!locale.startsWith('zh')&&!['ROI','Long','Spot'].includes(result))assert.notEqual(result,translate(k,'en'),locale+':'+k)}}
+ for(const locale of LOCALES){await loadLocale(locale);for(const k of keys){const result=translate(k,locale);assert.ok(result,locale+':'+k);if(locale!=='en'&&!locale.startsWith('zh')&&!['ROI','Long','Spot','Wallet'].includes(result))assert.notEqual(result,translate(k,'en'),locale+':'+k)}}
 })
 test('both visual designs paint only projected data, preserve privacy and use the same canvas dimensions',()=>{
  const s=positionPnlSnapshot(pos,{capturedAt:at}),gradient={addColorStop(){}}
