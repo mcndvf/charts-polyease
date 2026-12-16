@@ -46,7 +46,14 @@ test('restored large v6 scripts discover economic dependencies on the same norma
  assert.deepEqual(economicContextFields(resolved.source),[])
  const result=await runResinHistory({source:resolved.source,dataset:readFileSync(new URL('../public/pine/fixture.json',import.meta.url),'utf8'),mode:'resin-history'})
  assert.equal(result.execution,'passed',result.error)
- assert.match(source,/const resolved=resolvedPineSetting\(pane,setting\)\s+await supplyEconomicContexts\(resolved,context,historyCurrent\)\s+trace.stage='run'\s+execution=await executeWorkspacePine\(resolved,rows,context\)/)
+ assert.match(source,/let resolved=resolvedPineSetting\(pane,setting\)[\s\S]*?await supplyEconomicContexts\(resolved,context,historyCurrent\)\s+trace.stage='run'\s+execution=await executeWorkspacePine\(resolved,rows,context\)/)
  assert.match(source,/const resolved=resolvedPineSetting\(pane,setting\)\s+await supplyEconomicContexts\(resolved,context,\(\)=>current\(\).*\)\s+diagnosticStage='run'\s+verifiedExecution=await executeWorkspacePine\(resolved,rows,context\)/)
  assert.equal(stored.source,raw)
 })
+
+ test('automatic Resin restore waits for verified tick metadata without guessing',async()=>{
+ const block=source.slice(source.indexOf(' let resolved=resolvedPineSetting(pane,setting)'),source.indexOf(' await supplyEconomicContexts(resolved,context,historyCurrent)'))
+ assert.ok(block.length>0)
+ const run=async(initial,loaded,current=true)=>{let calls=0,size=initial;const ctx={pane:{},setting:{},resolvedPineSetting:()=>({mode:'resin-history',source:'plot(syminfo.mintick)',tickSize:size}),loadMarketCatalog:async()=>{calls++;size=loaded},historyCurrent:()=>current};const result=await vm.runInNewContext('(async()=>{'+block+';return resolved.tickSize})()',ctx);return [calls,result]}
+ assert.deepEqual(await run(undefined,.01),[1,.01]);assert.deepEqual(await run(.1,.01),[0,.1]);assert.deepEqual(await run(undefined,undefined),[1,undefined]);assert.deepEqual(await run(undefined,.01,false),[1,undefined])
+ })

@@ -4726,7 +4726,12 @@ async function runPanePineSteps(m,pane,setting,manual,verifiedExecution,trace){
   context.contexts=specs.map(spec=>({...spec,tickSize:marketCatalog.get(spec.coin)?.tickSize,rows:getFeed(spec)?.rows??[]}))
  }
  // Dependency discovery and the worker must see the same normalized source.
- const resolved=resolvedPineSetting(pane,setting)
+ let resolved=resolvedPineSetting(pane,setting)
+ if(resolved.mode==='resin-history'&&resolved.tickSize===undefined&&/\bsyminfo\s*\.\s*(?:mintick|minmove|pricescale)\b/.test(resolved.source)){
+  await loadMarketCatalog()
+  if(!historyCurrent())return
+  resolved=resolvedPineSetting(pane,setting)
+ }
  await supplyEconomicContexts(resolved,context,historyCurrent)
  trace.stage='run'
  execution=await executeWorkspacePine(resolved,rows,context)
