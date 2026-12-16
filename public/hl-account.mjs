@@ -198,7 +198,14 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   if(t<cooldownUntil)throw Object.assign(Error('budget_wait'),{retryMs:cooldownUntil-t})
   // Funding history must leave room for a fresh account discovery, cash,
   // mode and per-venue positions. Never reset or enlarge the rolling quota.
-  const auxiliary=historical||['frontendOpenOrders','portfolio'].includes(body.type)
+  // The first portfolio snapshot of an account on the visible assets tab is
+  // the foreground read there: its equity cannot be shown without it. Let it
+  // compete with core reads instead of yielding to every pending one; the
+  // switch reserve, total limit and cooldown still apply.
+  const activeLedgerAccounts=portfolioOwner===undefined||portfolioOwner===master?accounts:previewPortfolio?.accounts
+  const portfolioMember=body.type==='portfolio'?activeLedgerAccounts?.get(body.user):null
+  const firstVisiblePortfolio=!!portfolioMember&&!portfolioMember.provisional&&!portfolioMember.portfolioHistory&&enablePortfolioLedger()
+  const auxiliary=historical||body.type==='frontendOpenOrders'||body.type==='portfolio'&&!firstVisiblePortfolio
   const coreRemaining=[...accounts.values()].filter(a=>!a.provisional).reduce((n,a)=>n+(!a.positionAt||a.positionError?2*(1+dexes.length):0)+(!a.spotAt||a.spotError?2:0)+(!a.modeAt?20:0),0)+(!catalogAt?20:0)
   const coreReserve=!leaderReadOnly&&auxiliary?Math.min(Math.floor(weightLimit/2),historical?Math.max(coreRemaining,20+Math.max(1,accounts.size)*(24+2*(1+dexes.length))):coreRemaining):0
   // After the first rolling window, all routine reads must preserve a
@@ -214,11 +221,10 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   // poll can otherwise take every newly released slot before the detached
   // ledger retry runs. Reserve only one ledger page, never the switch/trade
   // reserve, and never prevent initial or explicitly forced core reads.
-  const activeLedgerAccounts=portfolioOwner===undefined||portfolioOwner===master?accounts:previewPortfolio?.accounts
   const ledgerWaiting=enablePortfolioLedger()&&[...(activeLedgerAccounts?.values()??[])].some(a=>!a.provisional&&!a.portfolioCertified&&a.portfolioHistory)
   const target=accounts.get(body.user)
   const urgentCore=['subAccounts','perpDexs','userAbstraction'].includes(body.type)||body.type==='clearinghouseState'&&(!target?.positionAt||target.force)||body.type==='spotClearinghouseState'&&(!target?.spotAt||target.force)
-  const ledgerReserve=ledgerWaiting&&body.type!=='userNonFundingLedgerUpdates'&&!urgentCore?Math.min(estimatedInfoWeight({type:'userNonFundingLedgerUpdates'}),Math.max(0,weightLimit-reserve-2)):0
+  const ledgerReserve=ledgerWaiting&&body.type!=='userNonFundingLedgerUpdates'&&!urgentCore&&!firstVisiblePortfolio?Math.min(estimatedInfoWeight({type:'userNonFundingLedgerUpdates'}),Math.max(0,weightLimit-reserve-2)):0
   const limit=weightLimit-reserve-ledgerReserve
   if(!priority&&spent.reduce((n,x)=>n+x.weight,0)+reserved>limit){
    let total=spent.reduce((n,x)=>n+x.weight,0),until=t+60000
@@ -593,7 +599,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      publish()
     }catch(e){
      if(!current())return
-     a.portfolioError=true;a.portfolioQuotaWait=['budget_wait','rate_limited'].includes(e.message);a.portfolioRetryAt=now()+Math.max(15000,e.retryMs??30000);publish()
+     a.portfolioError=true;a.portfolioQuotaWait=['budget_wait','rate_limited'].includes(e.message);a.portfolioRetryAt=now()+(e.message==='budget_wait'&&Number.isFinite(e.retryMs)?Math.max(50,e.retryMs):Math.max(15000,e.retryMs??30000));publish()
     }finally{a.portfolioPending=false}
     if(enablePortfolioLedger()&&!firstHistoryDue())await coverLedgers()
    }

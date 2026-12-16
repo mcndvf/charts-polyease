@@ -804,3 +804,25 @@ test('rich stream protects order state from an older in-flight REST result and d
   await until(()=>feed.accounts()[0].ordersAt);assert.equal(feed.orders().length,0)
  }finally{release?.();feed.close()}
 })
+
+test('visible assets load every account portfolio without waiting for a quota window',async()=>{
+ const master='0x'+'a'.repeat(40),subs=['0x'+'1'.repeat(40),'0x'+'2'.repeat(40)]
+ const st={marginSummary:{accountValue:'100',totalNtlPos:'0',totalMarginUsed:'0'},withdrawable:'100',assetPositions:[]}
+ const feed=createAccountFeed({eventFactory:null,enableEquity:()=>true,enablePortfolioLedger:()=>true,fetcher:async(_,o)=>{
+  const q=JSON.parse(o.body),n=Date.now()
+  if(q.type==='subAccounts')return Response.json(subs.map((s,i)=>({subAccountUser:s,master,name:'s'+i})))
+  if(q.type==='perpDexs')return Response.json([null,...Array.from({length:8},(_,i)=>({name:'d'+i}))])
+  if(q.type==='clearinghouseState')return Response.json(st)
+  if(q.type==='spotClearinghouseState')return Response.json({balances:[]})
+  if(q.type==='userAbstraction')return Response.json('disabled')
+  if(q.type==='frontendOpenOrders'||q.type==='userNonFundingLedgerUpdates')return Response.json([])
+  if(q.type==='portfolio')return Response.json(['day','week','month','allTime'].map(p=>[p,{accountValueHistory:[[n-86400000,'90'],[n-60000,'100']],pnlHistory:[[n-86400000,'0'],[n-60000,'10']],vlm:'0'}]))
+  return Response.json(null)
+ }})
+ try{
+  feed.setWallet(master)
+  const started=Date.now()
+  await until(()=>{const s=feed.portfolioSource(master);return s?.accounts.length===3&&s.accounts.every(a=>a.portfolioHistory)})
+  assert.ok(Date.now()-started<10000)
+ }finally{feed.close()}
+})
