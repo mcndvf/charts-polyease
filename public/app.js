@@ -181,6 +181,7 @@ const followResumeKey='charts.leader.follow.resume.v1'
 var chartUrlReady=false
 // The market and interval a shared link opened, kept until a wallet layout restore has re-applied it once.
 var startupLinkPane=null
+var startupLinkWallet=null
 const initialChartUrl=readChartUrl(location.search)
 let followResume=null
 try{
@@ -3973,6 +3974,8 @@ function applyStartupLink(panes){
 function activateWalletLayout(owner){
  if(positionResearch)return
  const address=walletLayoutKey(owner?.address)?owner.address.toLowerCase():null
+ if(address&&startupLinkWallet&&address!==startupLinkWallet)startupLinkPane=null
+ if(address)startupLinkWallet=address
  if(address===walletLayoutOwner)return
  if(!address){walletLayoutOwner=null;return}
  // Flush the old mounted panes before changing the owner. Never store them
@@ -5852,8 +5855,10 @@ function mountDeepLinkBar(link){
 }
 async function applyDeepLink(link){
  if(!link)return
+ const linkWallet=startupLinkWallet
  const pane=state.panes[active]
  if(link.coin&&marketSource(link.coin)!==''&&!marketCatalog.has(link.coin)){try{await (isFinancial(link.coin)?loadFinancialCatalog():loadMarketCatalog())}catch{}}
+ if(linkWallet&&startupLinkWallet!==linkWallet)return
  if(link.coin&&(marketSource(link.coin)===''?known.has(link.coin):marketCatalog.has(link.coin)))pane.coin=link.coin
  else if(link.coin){notice(uiText('链接中的市场不可用：')+link.coin,true)}
  if(link.period){pane.period=link.period;delete pane.customMinutes;if(explicitChartPeriod?.customMinutes&&!isFinancial(pane.coin))pane.customMinutes=explicitChartPeriod.customMinutes}

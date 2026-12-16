@@ -11,7 +11,7 @@ const layout=n=>({layout:n,layoutGeometry:defaultGeometry(n),watch:['BTC'],panes
 const owner=address=>({address,binding:address+'-session'})
 function setup({state,prior=null,saved=false,positionResearch=null,cloud=layout(1),migration={id:'old',revision:1},revision=1}){
  const storage=new Map([[workspaceKey,JSON.stringify(state)]]);if(prior)storage.set(markerKey,JSON.stringify(prior));if(saved)storage.set(key,'1')
- const ctx={positionResearch,walletLayoutOwner:null,startupLinkPane:null,readWalletLayout,writeWalletLayout,state:structuredClone(state),appliedMigrationMarker:storage.get(markerKey)??null,migrationApplying:false,migrationRestoreJob:null,explicitWorkspaceKey:key,migrationMarkerKey:markerKey,workspaceKey,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},personalConnection:{identity:null},migrationIdentity:o=>o.address??o.username,migrationAPI:async()=>({migration,workspace:cloud,revision}),applyMigrationWorkspace:(o,result)=>{ctx.state=structuredClone(result.workspace);ctx.appliedMigrationMarker=JSON.stringify({owner:o.address,id:result.id,revision:result.revision});storage.set(markerKey,ctx.appliedMigrationMarker);storage.set(workspaceKey,JSON.stringify(ctx.state))},$:()=>({open:false}),ensureMarketConnection:()=>{},migrationUsage:()=>{},notice:()=>{},uiText:s=>s,location:{reload:()=>assert.fail('unexpected reload')},flushDrawings:()=>{}}
+ const ctx={positionResearch,walletLayoutOwner:null,startupLinkPane:null,startupLinkWallet:null,readWalletLayout,writeWalletLayout,state:structuredClone(state),appliedMigrationMarker:storage.get(markerKey)??null,migrationApplying:false,migrationRestoreJob:null,explicitWorkspaceKey:key,migrationMarkerKey:markerKey,workspaceKey,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},personalConnection:{identity:null},migrationIdentity:o=>o.address??o.username,migrationAPI:async()=>({migration,workspace:cloud,revision}),applyMigrationWorkspace:(o,result)=>{ctx.state=structuredClone(result.workspace);ctx.appliedMigrationMarker=JSON.stringify({owner:o.address,id:result.id,revision:result.revision});storage.set(markerKey,ctx.appliedMigrationMarker);storage.set(workspaceKey,JSON.stringify(ctx.state))},$:()=>({open:false}),ensureMarketConnection:()=>{},migrationUsage:()=>{},notice:()=>{},uiText:s=>s,location:{reload:()=>assert.fail('unexpected reload')},flushDrawings:()=>{}}
  const saveButton={};ctx.$=id=>id==='save'?saveButton:{open:false};vm.createContext(ctx)
  vm.runInContext(source.slice(source.indexOf('function markExplicitWorkspace()'),source.indexOf('function notice('))+'\n'+source.slice(source.indexOf("$('save').onclick ="),source.indexOf('function namedDialog('))+'\n'+source.slice(source.indexOf('function migrationMarker('),source.indexOf('function applyMigrationWorkspace('))+'\n'+source.slice(source.indexOf('async function restoreMigratedWorkspace('),source.indexOf('async function migrationIdentityChanged(')),ctx)
  return {ctx,storage,save:()=>saveButton.onclick(),restore:async address=>{ctx.personalConnection.identity=owner(address);await ctx.restoreMigratedWorkspace(ctx.personalConnection.identity)}}
@@ -87,3 +87,14 @@ test('a shared chart link outranks wallet and cloud layout restores while the pa
  c.applyCloudWorkspace(owner(A),{workspace:cloud,revision:4})
  assert.equal(c.state.panes[0].coin,'BTC')
 })
+
+ test('switching verified wallets clears startup link before local and cloud restore',()=>{
+ const {ctx:c}=setup({state:layout(1)})
+ Object.assign(c,{structuredClone,walletLayoutSnapshot,applyWalletLayout,walletLayoutKey,workspaceJSON,active:0,focusedPane:null,chartSpec,market:coin=>({id:coin}),known:new Set(),render:()=>{},watchRender:()=>{},applyVisualTheme:()=>{},persist:()=>true,rememberCloudWorkspace:()=>{},performance:{now:()=>1000}})
+ const a=layout(4),b=layout(4);a.panes[0].coin='ETH';b.panes[0].coin='SOL';for(const p of [...a.panes,...b.panes])p.chart=chartSpec()
+ writeWalletLayout(c.localStorage,A,a);writeWalletLayout(c.localStorage,B,b)
+ c.startupLinkPane={coin:'ETH',period:'4h',at:0};c.activateWalletLayout(owner(A));c.activateWalletLayout(null);c.activateWalletLayout(owner(B))
+ assert.equal(c.startupLinkPane,null);assert.equal(c.state.panes[0].coin,'SOL');assert.equal(c.state.panes[0].period,'1h')
+ c.applyCloudWorkspace(owner(B),{workspace:b,revision:3});assert.equal(c.state.panes[0].coin,'SOL')
+ c.activateWalletLayout(null);c.activateWalletLayout(owner(A));assert.equal(c.state.panes[0].coin,'ETH')
+ })
