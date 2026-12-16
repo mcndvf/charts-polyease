@@ -87,10 +87,13 @@ def close_owned(a,receipt):
  print('OWNED_TAB_CLOSED',a['content'],tid,flush=True)
 def wait(fn,seconds=25):
  end=time.monotonic()+seconds
+ last_reason="UNKNOWN"
  while time.monotonic()<end:
   try:return fn()
-  except subprocess.CalledProcessError:time.sleep(1)
- raise RuntimeError('UI_VERIFICATION_TIMEOUT')
+  except subprocess.CalledProcessError as e:
+   last_reason=(e.stderr or "").strip() or str(e.returncode)
+   time.sleep(1)
+ raise RuntimeError('UI_VERIFICATION_TIMEOUT: '+last_reason[:120])
 def verify_local(a):
  image=STATE/(a['content']+'.png')
  if not image.is_file() or hashlib.sha256(image.read_bytes()).hexdigest()!=a['image_sha256']:raise RuntimeError('IMAGE_HASH_MISMATCH')

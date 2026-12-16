@@ -42,18 +42,18 @@ let expected=CommandLine.arguments.count>2 ? CommandLine.arguments[2]:""
 func named(_ e:AXUIElement,_ n:String)->Bool{str(e,kAXTitleAttribute)==n || str(e,kAXDescriptionAttribute)==n}
 func press(_ e:AXUIElement){guard (attr(e,kAXEnabledAttribute) as? Bool) != false,AXUIElementPerformAction(e,kAXPressAction as CFString) == .success else{fail("ACTION_FAILED")}}
 func composer()->AXUIElement{
- guard let e=nodes.first(where:{str($0,kAXRoleAttribute)=="AXTextArea" && named($0,"Post text")}),str(e,kAXValueAttribute).trimmingCharacters(in:.whitespacesAndNewlines)==expected.trimmingCharacters(in:.whitespacesAndNewlines) else{fail("COMPOSER_TEXT_MISMATCH")}
- guard nodes.contains(where:{str($0,kAXRoleAttribute)=="AXImage" && named($0,"PolyEase | Polymarket & CHATS")}) else{fail("COMPOSER_ACCOUNT_MISMATCH")}
+ guard let e=nodes.first(where:{str($0,kAXRoleAttribute)=="AXTextArea" && (named($0,"Post text") || named($0,"What's happening?"))}),str(e,kAXValueAttribute).trimmingCharacters(in:.whitespacesAndNewlines)==expected.trimmingCharacters(in:.whitespacesAndNewlines) else{fail("COMPOSER_TEXT_MISMATCH")}
+ guard nodes.contains(where:{str($0,kAXRoleAttribute)=="AXImage" && (named($0,"PolyEase | Polymarket & CHATS") || named($0,"@polyease"))}) else{fail("COMPOSER_ACCOUNT_MISMATCH")}
  return e
 }
 switch command{
 case "account":
  guard nodes.contains(where:{str($0,kAXRoleAttribute)=="AXLink" && url($0)=="https://x.com/polyease" && named($0,"Profile")}),
- nodes.contains(where:{str($0,kAXValueAttribute)=="@polyease"}) else{fail("ACCOUNT_MISMATCH")}
+ nodes.contains(where:{str($0,kAXRoleAttribute)=="AXImage" && named($0,"@polyease")}) else{fail("ACCOUNT_MISMATCH")}
  print("ACCOUNT_OK")
 case "upload":
  _=composer()
- guard !nodes.contains(where:{named($0,"Remove media")}),let e=nodes.first(where:{str($0,kAXRoleAttribute)=="AXButton" && named($0,"Add photos or video")}) else{fail("MEDIA_NOT_EMPTY_OR_CONTROL_MISSING")}
+ guard !nodes.contains(where:{named($0,"Remove media")}),let e=nodes.first(where:{str($0,kAXRoleAttribute)=="AXButton" && (named($0,"Add photos or video") || named($0,"Add media"))}) else{fail("MEDIA_NOT_EMPTY_OR_CONTROL_MISSING")}
  press(e);print("CHOOSER_OPEN")
 case "verify","post":
  _=composer()
