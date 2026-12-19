@@ -79,7 +79,9 @@ Context.prototype.peHistoricalAlert=function(kind,line,column,value,second,third
 
  if(this.peReplay&&(!this.peUpdate||kind==='alertcondition'&&!this.peUpdate.confirmed||kind==='alert'&&second==='freq_once_per_bar_close'&&!this.peUpdate.confirmed))return
  if(kind==='alertcondition'){if(value!==true&&!(typeof value==='number'&&Number.isFinite(value)&&value!==0))return; if(typeof second!=='string'||typeof third!=='string')stop('Invalid alertcondition text')}
- else {if(typeof value!=='string'||!['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(second))stop('Invalid alert message or frequency');if(second==='freq_once_per_bar'){if(onceBar===this.idx)return;onceBar=this.idx}}
+ else {if(value===null||value===undefined||typeof value==='number'&&Number.isNaN(value))value='' // Pine renders an na string as empty text.
+  if(second===null||second===undefined||typeof second==='number'&&Number.isNaN(second))second='freq_once_per_bar'
+  if(typeof value!=='string'||!['freq_all','freq_once_per_bar','freq_once_per_bar_close'].includes(second))stop('Invalid alert message or frequency');if(second==='freq_once_per_bar'){if(onceBar===this.idx)return;onceBar=this.idx}}
  if(events.length>=4096)stop('Historical alert event limit')
  const message=kind==='alert'?value:third,title=kind==='alertcondition'?second:null
  if(message.length>4096||title!==null&&title.length>120)stop('Historical alert text limit')
