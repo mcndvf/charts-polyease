@@ -19,7 +19,8 @@ import time
 import urllib.parse
 
 ROOT=pathlib.Path(__file__).resolve().parent
-HOST='root@VPS_HOST'
+# SSH target of the VPS: $CHATS_VPS_SSH or ~/.config/polyease/chats-vps-ssh (kept out of the repository).
+HOST=os.environ.get('CHATS_VPS_SSH') or (pathlib.Path.home()/'.config/polyease/chats-vps-ssh').read_text().strip()
 REMOTE='/srv/charts-polyease/tools/wallet_x_publication.py'
 STATE=pathlib.Path.home()/'.local/share/polyease/chats-editorial-x'
 ID=re.compile(r'^\d{8}_[a-f0-9]{12}$')
