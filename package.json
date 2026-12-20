@@ -13,7 +13,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "AGPL-3.0-only",
+  "license": "SEE LICENSE IN LICENSING.md",
   "type": "commonjs",
   "dependencies": {
     "@ixjb94/indicators": "1.2.6",

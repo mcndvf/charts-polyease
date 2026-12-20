@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Combined with PineTS (AGPL-3.0-only) in the local Pine runner; excluded from MITNC-1.0. See LICENSING.md.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'

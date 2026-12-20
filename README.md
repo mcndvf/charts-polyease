@@ -63,7 +63,7 @@ Sessions expire after 12 hours.
 ## Still not complete against frozen V1.1
 Broader PineTS compatibility, full indicator and strategy catalog, full historical data coverage, historical wallet positions and Alpha research, public AI and data permissions, live multi-market feeds, scale testing for the public account service and broader gateway integration remain incomplete. Portfolio research supports long-only equal-starting allocations and independent OOS folds, not a continuous live portfolio. Derivatives funding, partial execution and liquidity models remain unsupported. Browser-only features do not establish public redistribution authorization. Performance targets require formal tests.
 
-KLineChart is distributed under its included upstream Apache-2.0 license. Application source is released under AGPL-3.0-only; see LICENSE and upstream dependency notices. Market data and third-party marks are not included in that grant.
+KLineChart is distributed under its included upstream Apache-2.0 license. Application source is released under MITNC-1.0 (MIT + NO CLAUDE, `LicenseRef-MITNC-1.0`), except the local Pine runner files that are combined with AGPL-3.0-only PineTS; see LICENSE, LICENSING.md and upstream dependency notices. Market data and third-party marks are not included in that grant.
 
 ## Additional V1.1 implementation
 - /wallets/: local frozen candidate-pool snapshots, actual capture-time membership only. Source can be revised; prior knowledge cannot be reconstructed retrospectively.

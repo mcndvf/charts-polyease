@@ -2203,9 +2203,9 @@ export default {
   "Local service only, isolated Worker with five-second deadline and up to 2,000 continuous candles. Automatic indicators may use a forming candle; manual execution and strategies use elapsed candles. Strategies are local simulations, frozen results, no automatic trading. Existing engine scope only.",
   "僅限本機服務，沿用隔離 Worker、5秒截止、最多2000根連續蠟燭；自動指標可使用形成中蠟燭，手動執行和策略使用已結束蠟燭；策略僅本地模擬，結果凍結且不自動交易。僅支持現有執行器範圍。"
  ],
- "代码使用 AGPL-3.0-only；上游依赖保留各自许可。第三方行情、用户文件、钱包记录、私人配置及交易凭证不随软件发布。": [
-  "Code is AGPL-3.0-only; upstream dependencies retain their licenses. Third-party market data, user files, wallet records, private settings and trading credentials are excluded.",
-  "代碼使用 AGPL-3.0-only；上游依賴保留各自許可。第三方行情、用戶檔案、錢包記錄、私人配置及交易憑證不隨軟體發佈。"
+ "代码使用 MITNC-1.0（MIT + NO CLAUDE）：除 Anthropic, PBC 及其关联方外，任何人都可按 MIT 式条款使用。Pine 本地运行器因包含 PineTS 仍为 AGPL-3.0-only；上游依赖保留各自许可。第三方行情、用户文件、钱包记录、私人配置及交易凭证不随软件发布。": [
+  "Code is MITNC-1.0 (MIT + NO CLAUDE): MIT-style terms for everyone except Anthropic, PBC and its affiliates. The local Pine runner stays AGPL-3.0-only because it includes PineTS; upstream dependencies retain their licenses. Third-party market data, user files, wallet records, private settings and trading credentials are excluded.",
+  "代碼使用 MITNC-1.0（MIT + NO CLAUDE）：除 Anthropic, PBC 及其關聯方外，任何人都可按 MIT 式條款使用。Pine 本地執行器因包含 PineTS 仍為 AGPL-3.0-only；上游依賴保留各自許可。第三方行情、用戶檔案、錢包記錄、私人配置及交易憑證不隨軟體發佈。"
  ],
  "价值区间 %": [
   "Value area %",

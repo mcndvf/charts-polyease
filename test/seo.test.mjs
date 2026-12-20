@@ -102,7 +102,7 @@ test('public branding is neutral and license access remains available',()=>{
  for(const locale of LOCALES)for(const suffix of ['','learn/multi-chart-layout/','learn/technical-analysis/','learn/wallet-trade-markers/','help/']){
   const html=read(locale+'/'+suffix+'index.html');assert.doesNotMatch(html,/open.source|开源|開源/i);assert.match(html,/href="\/source\/"/);
  }
- const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/AGPL-3.0-only/);assert.match(source,/公开源码下载已暂停/);assert.doesNotMatch(source,/release-download|\/downloads\//);assert.doesNotMatch(read('source/app.mjs'),/\/downloads\//);
+ const source=read('source/index.html');assert.doesNotMatch(source,/自托管|本地启动|npm ci|node services\//);assert.match(source,/MITNC-1.0/);assert.match(source,/AGPL-3.0-only/);assert.match(source,/公开源码下载已暂停/);assert.doesNotMatch(source,/release-download|\/downloads\//);assert.doesNotMatch(read('source/app.mjs'),/\/downloads\//);
 })
 
 test('homepage directly links all core public discovery pages',()=>{

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Combined with PineTS (AGPL-3.0-only) in the local Pine runner; excluded from MITNC-1.0. See LICENSING.md.
 export const LIMITS = Object.freeze({ fileBytes: 512 * 1024, sourceLength: 16_384, rows: 2_000, plots: 12 })
 const minutes = { '1': 1, '5': 5, '15': 15, '30': 30, '60': 60, '240': 240, '1D': 1_440 }
 
