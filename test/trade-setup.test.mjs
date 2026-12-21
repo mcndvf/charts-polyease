@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {verifiedAgentExpiry,readTradeFeeState,applyFeeSetup} from '../public/trade-setup.mjs'
+import {verifiedAgentExpiry,tradeAgentVerifier,readTradeFeeState,applyFeeSetup} from '../public/trade-setup.mjs'
 const master='0x'+'a'.repeat(40),agent='0x'+'b'.repeat(40),builder={b:'0x'+'c'.repeat(40),f:10}
 const now=1760000000000,expiresAt=now+86400000
 test('official agent expiration must match the address, name and requested bound',()=>{
@@ -40,4 +40,17 @@ test('referral opt-in does not require fee approval',async()=>{
  const f=fixture()
  assert.deepEqual(await applyFeeSetup({...f,approveFee:false,claimReferral:true}),{fee:'skipped',referral:'bound'})
  assert.deepEqual(f.calls,['referral'])
+})
+
+test('exchange agent verification checks fresh matching expiry and the connected wallet before and after reading',async()=>{
+ const expiresAt=Date.now()+8*3600000,expected={agent,expiresAt,name:'charts.polyease'}
+ let current=master,active=true,calls=0
+ const signer={address:master,provider:{request:async()=>[current]}}
+ const api=async (body,bypass,priority)=>{calls++;assert.deepEqual(body,{type:'extraAgents',user:master});assert.equal(bypass,true);assert.equal(priority,true);return [{name:expected.name,address:agent,validUntil:expiresAt}]}
+ assert.equal(await tradeAgentVerifier({api,signer,active:()=>active})(expected),true)
+ assert.equal(calls,1)
+ await assert.rejects(()=>tradeAgentVerifier({api:async()=>{current=agent;return [{name:expected.name,address:agent,validUntil:expiresAt}]},signer,active:()=>active})(expected),/wallet_account_changed/)
+ current=master;active=false
+ await assert.rejects(()=>tradeAgentVerifier({api,signer,active:()=>active})(expected),/wallet_account_changed/)
+ assert.equal(calls,1)
 })

@@ -37,7 +37,7 @@ export default {
  "停止本页交易授权？交易所端授权仍需在 Hyperliquid 撤销。":["Stop trading permission in this tab? Exchange authorization must still be revoked on Hyperliquid.", "停止本頁交易授權？交易所端授權仍需在 Hyperliquid 撤銷。"],
  "本页交易授权已停止。":["Trading permission in this tab stopped.", "本頁交易授權已停止。"],
  "邀请码":["Referral code", "邀請碼"],
- "默认 8 小时，可选 24 小时；密钥仅保存在本标签页。关闭页面后需重新授权。":["Default 8 hours, optional 24 hours. The key stays in this tab only; reauthorize after closing the tab.", "預設 8 小時，可選 24 小時；金鑰僅保存在本分頁。關閉分頁後需重新授權。"],
+ "默认 8 小时，可选 24 小时；密钥仅保存在页面内存中。刷新或关闭页面后需重新授权。":["Default 8 hours, optional 24 hours. The key is held only in page memory; reauthorize after refreshing or closing the page.", "預設 8 小時，可選 24 小時；金鑰僅保存在頁面記憶體中。重新整理或關閉頁面後需重新授權。"],
  "构建者费用上限":["Maximum builder fee", "建構者費用上限"],
  "费用授权与推荐关系独立选择，需分别签名；此页授权可跳过，下单仍走现有确认流程。":["Fee approval and referral are separate choices and require separate signatures. You may skip this setup; orders still follow the existing confirmation flow.", "費用授權與推薦關係獨立選擇，需分別簽名；此頁授權可略過，下單仍走現有確認流程。"],
  "持仓预警":["Position alert", "持倉預警"],

@@ -26,3 +26,16 @@ test('phone wallet links preserve only the explicit public order continuation',(
  assert.equal(new URL(mobileWalletLinks(origin,order+'&token=secret')[1].url).searchParams.get('cb_url'),origin+'/')
  assert.equal(new URL(mobileWalletLinks(origin,order.replace(origin,'https://example.org'))[1].url).searchParams.get('cb_url'),origin+'/')
 })
+
+test('patched WalletConnect bundle and Reown Zod schemas remain compatible',async()=>{
+ const {EthereumProvider,toDataURL}=await import('../public/walletconnect.bundle.mjs')
+ const {W3mFrameSchema,W3mFrameConstants}=await import('@reown/appkit-wallet')
+ const {CdpClient}=await import('@coinbase/cdp-sdk')
+ assert.equal(typeof EthereumProvider.init,'function')
+ assert.equal(typeof toDataURL,'function')
+ assert.equal(typeof CdpClient,'function')
+ const event={type:W3mFrameConstants.APP_SWITCH_NETWORK,payload:{chainId:137}}
+ assert.equal(W3mFrameSchema.appEvent.safeParse(event).success,true)
+ assert.equal(W3mFrameSchema.appEvent.safeParse({...event,payload:{chainId:[]}}).success,false)
+ assert.equal(W3mFrameSchema.frameEvent.safeParse(null).success,false)
+})

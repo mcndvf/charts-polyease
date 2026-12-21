@@ -8,6 +8,19 @@ const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.
 export function verifiedAgentExpiry(rows,{agent,expiresAt,name=CHATS_AGENT_NAME},now=Date.now()){
  return Array.isArray(rows)&&rows.some(r=>r?.name===name&&same(r.address,agent)&&Number.isSafeInteger(r.validUntil)&&r.validUntil>now&&r.validUntil<=expiresAt&&r.validUntil>=expiresAt-1000)
 }
+export function tradeAgentVerifier({api,signer,active}){
+ const check=async()=>{if(!active()||!same((await signer.provider.request({method:'eth_accounts'}))?.[0],signer.address)||!active())throw Error('wallet_account_changed')}
+ return async expected=>{
+  for(let i=0;i<3;i++){
+   await check()
+   const rows=await api({type:'extraAgents',user:signer.address},true,true)
+   await check()
+   if(verifiedAgentExpiry(rows,expected))return true
+   if(i<2)await new Promise(r=>setTimeout(r,650))
+  }
+  return false
+ }
+}
 export async function readTradeFeeState({api,address,builder,readReferral=referralState}){
  const referral=Promise.resolve().then(()=>readReferral(address)).catch(()=> 'unknown')
  let fee='disabled'
@@ -81,14 +94,7 @@ export async function openTradeSetup({t,signer,session,builder,maxFeeRate,api,ac
  agent.onclick=()=>void run(async()=>{
   await check();const ttlMs=Number(duration.value)
   status.textContent=t('请在钱包中确认交易授权。')
-  const verify=ttlMs===EXTENDED_AGENT_TTL?async expected=>{
-   for(let i=0;i<3;i++){
-    await check()
-    if(verifiedAgentExpiry(await api({type:'extraAgents',user:signer.address},true,true),expected))return true
-    if(i<2)await new Promise(r=>setTimeout(r,650))
-   }
-   return false
-  }:async()=>{await check();return true}
+  const verify=tradeAgentVerifier({api,signer,active})
   await session.approveAgent({ttlMs,verify});await check();status.textContent=t('已确认')
  })
  forget.onclick=()=>void run(async()=>{
@@ -100,7 +106,7 @@ export async function openTradeSetup({t,signer,session,builder,maxFeeRate,api,ac
  })}
  refresh.onclick=()=>void run(read)
  dialog.append(h('div',{class:'modal-head'},h('h3',{},t('交易授权')),close),h('p',{class:'hub-note trade-setup-address'},signer.address),
-  h('section',{},h('h4',{},t('代理密钥授权')),agentStatus,h('label',{},t('授权有效期'),duration),h('p',{class:'hub-note'},t('默认 8 小时，可选 24 小时；密钥仅保存在本标签页。关闭页面后需重新授权。')),h('div',{class:'hub-actions'},agent,forget),manage),
+  h('section',{},h('h4',{},t('代理密钥授权')),agentStatus,h('label',{},t('授权有效期'),duration),h('p',{class:'hub-note'},t('默认 8 小时，可选 24 小时；密钥仅保存在页面内存中。刷新或关闭页面后需重新授权。')),h('div',{class:'hub-actions'},agent,forget),manage),
   h('section',{},h('h4',{},t('构建者费用授权')),h('label',{},fee,t('构建者费用上限')+' '+(maxFeeRate??'—')),feeStatus,builder?h('p',{class:'hub-note trade-setup-address'},builder.b):null,
    h('label',{},ref,t('邀请码')+' CHATS'),refStatus,h('p',{class:'hub-note'},t('邀请码 CHATS：确认后将 Chats 设为您的 Hyperliquid 推荐人，Chats 可获得官方推荐奖励。推荐关系不可随意更改；无需付款或交易授权。')),h('a',{href:REFERRAL_URL,target:'_blank',rel:'noopener noreferrer'},t('前往 Hyperliquid 官方邀请页')),h('p',{class:'hub-note'},t('费用授权与推荐关系独立选择，需分别签名；此页授权可跳过，下单仍走现有确认流程。')),h('div',{class:'hub-actions'},apply,refresh)),status)
  installModalPolicy(dialog,{canCancel:()=>!busy});dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();render();await run(read)

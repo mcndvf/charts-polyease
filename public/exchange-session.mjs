@@ -1,7 +1,10 @@
 // Agent-wallet session for on-chart execution. The master wallet never signs orders: it signs one
 // approveAgent (and optionally approveBuilderFee) message; orders are signed by a throwaway agent key
-// kept only in this tab's sessionStorage, bound to the master address, and removable at any time.
-const KEY='charts.exchange.agent.v1'
+// held only in this page's memory, with exchange-verified expiration.
+const LEGACY_KEY='charts.exchange.agent.v1'
+// Clear pre-upgrade credentials immediately, including tabs that never trade again.
+function clearLegacy(storage){try{(storage??globalThis.sessionStorage)?.removeItem(LEGACY_KEY)}catch{}}
+clearLegacy()
 export const DEFAULT_AGENT_TTL=8*3600000
 export const EXTENDED_AGENT_TTL=24*3600000
 export const CHATS_AGENT_NAME='charts.polyease'
@@ -17,12 +20,12 @@ export function providerWallet(provider,address){
   async getChainId(){return Number.parseInt(await provider.request({method:'eth_chainId'}),16)}
  }
 }
-const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase()
-export function createExchangeSession({provider,address,loadSdk=()=>import('./exchange.bundle.mjs'),storage=globalThis.sessionStorage,now=Date.now}={}){
- let sdk=null,cached=null
+export function createExchangeSession({provider,address,loadSdk=()=>import('./exchange.bundle.mjs'),storage,now=Date.now,verifyExpiry}={}){
+ clearLegacy(storage)
+ let sdk=null,approved=null,cached=null,generation=0,approving=false
  const sdkReady=async()=>sdk??=await loadSdk()
- const own=()=>{try{const v=JSON.parse(storage.getItem(KEY)??'null');return v&&same(v.master,address)?v:null}catch{return null}}
- const read=()=>{try{const v=own();return v&&/^0x[0-9a-f]{64}$/i.test(v.key)&&Number.isFinite(v.expiresAt)&&v.expiresAt>now()?v:null}catch{return null}}
+ const clear=()=>{approved=null;cached=null;generation++}
+ const read=()=>{if(approved&&approved.expiresAt<=now())clear();return approved}
  const masterClient=async()=>{
   if(!provider||!address)throw Error('wallet_unavailable')
   const s=await sdkReady()
@@ -31,23 +34,27 @@ export function createExchangeSession({provider,address,loadSdk=()=>import('./ex
  return {
   get ready(){return read()!==null},
   get expiresAt(){return read()?.expiresAt??null},
-  get agentAddress(){return own()?.agent??null},
-  // Requires the person's wallet signature; stores the agent key only after Hyperliquid accepts it.
-  async approveAgent({ttlMs=DEFAULT_AGENT_TTL,name=CHATS_AGENT_NAME,verify=null}={}){
+  get agentAddress(){return read()?.agent??null},
+  // Require the signed exchange-side bound and confirm it before keeping the signer.
+  async approveAgent({ttlMs=DEFAULT_AGENT_TTL,name=CHATS_AGENT_NAME,verify=verifyExpiry}={}){
    if(!Number.isSafeInteger(ttlMs)||ttlMs<=0||ttlMs>EXTENDED_AGENT_TTL||name!==CHATS_AGENT_NAME)throw Error('invalid_agent_duration')
-   if(ttlMs>DEFAULT_AGENT_TTL&&typeof verify!=='function')throw Error('agent_expiry_unverified')
-   const s=await sdkReady(),key=s.generatePrivateKey(),agent=s.privateKeyToAccount(key),expiresAt=now()+ttlMs
-   // The documented valid_until suffix sets the exchange-side expiration.
-   // Keep the original default approval path; extended approval is explicit.
-   const res=await(await masterClient()).approveAgent({agentAddress:agent.address,agentName:ttlMs>DEFAULT_AGENT_TTL?name+' valid_until '+expiresAt:name})
-   if(res?.status!=='ok')throw Error('agent_rejected')
-   // A named replacement invalidates the previous key; do not leave it usable locally.
-   if(own())storage.removeItem(KEY)
-   cached=null
-   if(verify&&!await verify({agent:agent.address,expiresAt,name}))throw Error('agent_expiry_unverified')
-   if(expiresAt<=now())throw Error('agent_expiry_unverified')
-   storage.setItem(KEY,JSON.stringify({master:address,key,agent:agent.address,expiresAt}));
-   return {agent:agent.address,expiresAt}
+   if(typeof verify!=='function')throw Error('agent_expiry_unverified')
+   if(approving)throw Error('agent_approval_pending')
+   approving=true
+   const attempt=generation
+   try{
+    const s=await sdkReady(),agent=s.privateKeyToAccount(s.generatePrivateKey()),expiresAt=now()+ttlMs
+    if(attempt!==generation)throw Error('agent_not_approved')
+    const res=await(await masterClient()).approveAgent({agentAddress:agent.address,agentName:name+' valid_until '+expiresAt})
+    if(res?.status!=='ok')throw Error('agent_rejected')
+    // The exchange replaced the named agent. Invalidate all old local clients.
+    if(attempt!==generation)throw Error('agent_not_approved')
+    clear()
+    const id=generation
+    if(await verify({agent:agent.address,expiresAt,name})!==true||expiresAt<=now()||id!==generation)throw Error('agent_expiry_unverified')
+    approved={account:agent,agent:agent.address,expiresAt,id}
+    return {agent:agent.address,expiresAt}
+   }finally{approving=false}
   },
   async approveBuilder({builder,maxFeeRate}){
    if(!builder||!/^0x[0-9a-fA-F]{40}$/.test(builder.b)||!/^\d+(\.\d+)?%$/.test(maxFeeRate))throw Error('invalid_builder')
@@ -56,8 +63,19 @@ export function createExchangeSession({provider,address,loadSdk=()=>import('./ex
   async client(){
    const stored=read();if(!stored)throw Error('agent_not_approved')
    const s=await sdkReady()
-   return cached&&cached.key===stored.key?cached.client:(cached={key:stored.key,client:new s.ExchangeClient({transport:new s.HttpTransport(),wallet:s.privateKeyToAccount(stored.key)})}).client
+   if(read()!==stored)throw Error('agent_not_approved')
+   if(!cached){
+    const id=stored.id
+    // Even callers holding an older client cannot sign after expiry/forget/replacement.
+    const wallet={address:stored.agent,async signTypedData(params){
+     const current=read()
+     if(!current||current.id!==id)throw Error('agent_not_approved')
+     return current.account.signTypedData(params)
+    }}
+    cached=new s.ExchangeClient({transport:new s.HttpTransport(),wallet})
+   }
+   return cached
   },
-  forget(){try{if(own())storage.removeItem(KEY)}catch{};cached=null}
+  forget(){clear()}
  }
 }

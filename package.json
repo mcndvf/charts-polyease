@@ -24,9 +24,9 @@
     "klinecharts": "9.8.12",
     "pinets": "0.13.1",
     "qrcode": "1.5.3",
-    "viem": "2.57.13",
+    "viem": "2.58.14",
     "web-push": "3.6.7",
-    "ws": "8.21.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
@@ -35,5 +35,13 @@
     "esbuild": "0.28.2",
     "moment-timezone": "0.6.6",
     "quickjs-emscripten-core": "0.32.0"
+  },
+  "overrides": {
+    "@reown/appkit": {
+      "semver": "7.8.6"
+    },
+    "@reown/appkit-wallet": {
+      "zod": "4.6.7"
+    }
   }
 }
