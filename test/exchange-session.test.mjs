@@ -98,3 +98,19 @@ test('memory-only signer remains compatible with the real exchange SDK',async()=
  s.forget();await assert.rejects(()=>client.cancel({cancels:[{a:0,o:1}]}),e=>e.cause?.message==='agent_not_approved')
  assert.equal(sent.length,2)
 })
+test('re-authorization succeeds when the previous agent expires while the wallet prompt is open',async()=>{
+ const log=[];let t=1000,release
+ const base=sdk(log)
+ const s=createExchangeSession({provider:{},address:master,loadSdk:async()=>base,storage:store(),now:()=>t,verifyExpiry:confirmed})
+ await s.approveAgent({ttlMs:5000});const old=await s.client()
+ base.ExchangeClient=class{constructor(c){this.c=c}approveAgent(a){log.push(['approve',a]);return new Promise(r=>{release=()=>r({status:'ok'})})}}
+ const pending=s.approveAgent({ttlMs:20000})
+ while(!release)await new Promise(r=>setTimeout(r,1))
+ t=7000;assert.equal(s.ready,false)
+ await assert.rejects(()=>old.c.wallet.signTypedData({}),/agent_not_approved/)
+ release();await pending
+ assert.equal(s.ready,true)
+ await assert.rejects(()=>old.c.wallet.signTypedData({}),/agent_not_approved/)
+ assert.equal(await (await s.client()).c.wallet.signTypedData({}),'signed')
+ s.forget();await assert.rejects(()=>old.c.wallet.signTypedData({}),/agent_not_approved/)
+})

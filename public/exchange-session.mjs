@@ -25,7 +25,8 @@ export function createExchangeSession({provider,address,loadSdk=()=>import('./ex
  let sdk=null,approved=null,cached=null,generation=0,approving=false
  const sdkReady=async()=>sdk??=await loadSdk()
  const clear=()=>{approved=null;cached=null;generation++}
- const read=()=>{if(approved&&approved.expiresAt<=now())clear();return approved}
+ // Expiry drops the signer without invalidating an approval already in progress (forget/replacement still do).
+ const read=()=>{if(approved&&approved.expiresAt<=now()){approved=null;cached=null}return approved}
  const masterClient=async()=>{
   if(!provider||!address)throw Error('wallet_unavailable')
   const s=await sdkReady()
