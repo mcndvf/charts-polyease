@@ -95,7 +95,7 @@
 git clone https://github.com/mcndvf/charts-polyease.git
 cd charts-polyease
 npm ci
-node services/accounts/server.mjs
+npx http-server public -a 127.0.0.1 -p 8789
 ```
 
 然后打开 <http://127.0.0.1:8789/>。运行 `npm test` 执行测试。服务、配置、部署和已知缺口见[实现说明](../implementation-notes.md)（英文）。

@@ -94,7 +94,7 @@ Requiere Node.js 24 o posterior.
 git clone https://github.com/mcndvf/charts-polyease.git
 cd charts-polyease
 npm ci
-node services/accounts/server.mjs
+npx http-server public -a 127.0.0.1 -p 8789
 ```
 
 Después abre <http://127.0.0.1:8789/>. Ejecuta las pruebas con `npm test`. Las [notas de implementación](../implementation-notes.md) (en inglés) explican los servicios, la configuración, el despliegue y las limitaciones conocidas.
