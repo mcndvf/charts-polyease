@@ -43,6 +43,7 @@
     "@reown/appkit-wallet": {
       "zod": "4.6.7"
     },
-    "es-toolkit": "1.54.0"
+    "es-toolkit": "1.54.0",
+    "axios": "1.22.0"
   }
 }
