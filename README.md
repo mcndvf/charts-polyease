@@ -1,3 +1,16 @@
+<p align="center">
+<b>English</b> ·
+<a href="docs/readme/README.zh-CN.md">简体中文</a> ·
+<a href="docs/readme/README.zh-TW.md">繁體中文</a> ·
+<a href="docs/readme/README.ja.md">日本語</a> ·
+<a href="docs/readme/README.ko.md">한국어</a> ·
+<a href="docs/readme/README.es.md">Español</a> ·
+<a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> ·
+<a href="docs/readme/README.ru.md">Русский</a> ·
+<a href="docs/readme/README.tr.md">Türkçe</a> ·
+<a href="docs/readme/README.vi.md">Tiếng Việt</a>
+</p>
+
 <div align="center">
 
 <img src="public/icon.svg" width="72" height="72" alt="PolyEase Charts logo">
@@ -14,8 +27,7 @@ Pine-compatible scripts, and the real trades of top Hyperliquid wallets drawn on
 [Multi-chart workspace](https://chats.polyease.app/?preset=16-charts) ·
 [Wallet research](https://chats.polyease.app/wallet-research/) ·
 [Compare with TradingView](https://chats.polyease.app/compare/tradingview/) ·
-[Help](https://chats.polyease.app/en/help/) ·
-[简体中文](README.zh-CN.md)
+[Help](https://chats.polyease.app/en/help/)
 
 </div>
 
@@ -53,7 +65,7 @@ Chart NVDA next to BTC and gold, with live funding, open interest and order book
 | **Alerts** | Price and indicator conditions sent to Telegram (sign-in required) |
 | **Trading** | Hyperliquid orders, take-profit and stop-loss from the chart, confirmed in your wallet |
 | **Migration** | [Import supported TradingView watchlists, indicators and workspace data](https://chats.polyease.app/tradingview-migration/) |
-| **Languages** | 17, including English, 中文, Español, 日本語, 한국어 and العربية |
+| **Languages** | 17 interface languages: the ten above, plus [Français](https://chats.polyease.app/fr/) · [Deutsch](https://chats.polyease.app/de/) · [Bahasa Indonesia](https://chats.polyease.app/id/) · [العربية](https://chats.polyease.app/ar/) · [हिन्दी](https://chats.polyease.app/hi/) · [ไทย](https://chats.polyease.app/th/) · [Українська](https://chats.polyease.app/uk/) |
 | **Mobile** | Works in the browser and installs to your home screen |
 
 Charts are free. If you trade, exchange fees apply, and eligible orders may include a 0.01% builder fee. See [features, access and limits](https://chats.polyease.app/features/).
