@@ -3345,3 +3345,7 @@ body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pa
 body:not(.mobile-workspace):not(.qt-expanded) #charts:has(>article.pane:nth-of-type(2)) .quick-trade-host>.quick-trade{display:none!important}
 .leader-manual-trade .qt-toggle{display:none!important}
 body:not(.mobile-workspace) #charts:has(>article.pane:nth-of-type(2)) article.pane.selected:has(.quick-trade-host>.quick-trade:not([hidden])) .pane-market-stats{padding-right:70px}
+
+/* Desktop chart shell follows the layout viewport. 100dvh can stay at an old, smaller window size after a resize and leave the lower half empty. */
+html:has(>body:not(.mobile-workspace)>#view-chart){height:100%}
+body:not(.mobile-workspace):has(>#view-chart){height:100%}
