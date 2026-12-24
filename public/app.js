@@ -82,7 +82,7 @@ import {resinChartResult} from './pine/resin-visuals.mjs'
 import {pineContextSpecs,economicContextFields} from './pine/contexts.mjs'
 import {captureChart,snapshotShareOverlays,fillShareDetail} from './chart-share.mjs'
 import {chartPalette,interfacePalette,contrast,effectiveColors,nativePaletteStyles,DIRECTION_PALETTES,paletteTone,setPaletteTone} from './chart-palette.mjs'
-import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting} from './multilayout.mjs'
+import {LAYOUT_COUNTS,LAYOUT_SHAPES,allowedShape,defaultGeometry,validGeometry,resizeTracks,panePlacement,syncEnabled,changeGroupSetting,gridMeasurable,autoGridView,scrollPaneWidth} from './multilayout.mjs'
 import {mobileViews,mobileLayout,deferMobileRecovery,deferMobileInitialHistory,displayedWorkspacePanes} from './mobile-multilayout.mjs'
 import {mountMobilePreviewChart,mobilePreviewEntries,mobilePreviewCountdown} from './mobile-preview-chart.mjs'
 import {drawingOperand} from './v3/rules.mjs'
@@ -2693,6 +2693,7 @@ $('mobile-multi-next').onclick=()=>mobileStep(1)
 $('mobile-multi-tools').onclick=()=>($('mobile-chart-more')??$('mobile-more')).click()
 $('mobile-multi-back').onclick=()=>{if(focusedPane!==null)toggleFocus(focusedPane)}
 // Geometry and temporary focus do not recreate charts, feeds, overlays or replay state.
+let gridUnmeasured=false
 function applyGrid(){
  const root=$('charts'),count=state.layout,geometry=state.layoutGeometry??defaultGeometry(count)
  root.querySelectorAll('.grid-splitter').forEach(el=>el.remove())
@@ -2701,8 +2702,8 @@ function applyGrid(){
  const overview=mobile&&!focused&&phone.overview,dual=mobile&&!focused&&phone.dual
  document.body.classList.toggle('mobile-landscape',mobileLandscape());if(!mobileLandscape())landscapeExpanded=false;document.body.classList.toggle('mobile-landscape-expanded',mobileLandscape()&&landscapeExpanded);$('mobile-landscape-expand').setAttribute('aria-pressed',String(landscapeExpanded));root.classList.toggle('mobile-landscape-dual',dual)
  document.body.classList.toggle('mobile-multi-focus',mobile&&focused);root.classList.toggle('mobile-overview',overview);root.classList.toggle('mobile-overview-scroll',overview&&phone.scroll);root.classList.toggle('mobile-overview-main',overview&&phone.main)
- const crowded=root.clientWidth/geometry.columns.length<275||root.clientHeight/geometry.rows.length<235
- layoutViewMode=mobile?(phone.view==='custom'?'fit':phone.view):count===1?'fit':view==='auto'?(small?'tabs':crowded?'scroll':'fit'):view
+ gridUnmeasured=!gridMeasurable(root.clientWidth,root.clientHeight)
+ layoutViewMode=mobile?(phone.view==='custom'?'fit':phone.view):count===1?'fit':view==='auto'?autoGridView({width:root.clientWidth,height:root.clientHeight,columns:geometry.columns.length,rows:geometry.rows.length,small,previous:layoutViewMode}):view
  const tabs=!focused&&layoutViewMode==='tabs',scroll=!focused&&layoutViewMode==='scroll'
  root.classList.toggle('focused-grid',focused||tabs);root.classList.toggle('scroll-grid',scroll);root.classList.toggle('fit-grid',!focused&&!tabs&&!scroll)
  root.dataset.count=count;root.dataset.shape=geometry.shape;root.dataset.view=layoutViewMode
@@ -2736,9 +2737,9 @@ function applyGrid(){
  }
  const place=()=>{root.style.gridTemplateColumns=(overview||dual?Array(phone.columns).fill(1):focused||tabs?[1]:geometry.columns).map(v=>'minmax(0,'+v+'fr)').join(' ');root.style.gridTemplateRows=dual?'minmax(0,1fr)':overview?(phone.main?'minmax(160px,1.5fr) minmax(140px,1fr)':'repeat('+phone.rows+',minmax('+(count===2?160:140)+'px,1fr))'):(focused||tabs?[1]:geometry.rows).map(v=>'minmax(0,'+v+'fr)').join(' ')
   root.style.setProperty('--touch-grid-columns',root.style.gridTemplateColumns);root.style.setProperty('--touch-grid-rows',root.style.gridTemplateRows)
-  if(scroll){const c=small?1:Math.max(1,Math.min(geometry.columns.length,Math.floor(root.clientWidth/360))),available=Math.max(1,root.clientWidth-14)
+  if(scroll){
    root.style.gridTemplateColumns='';root.style.gridTemplateRows='';root.style.gridAutoRows=''
-   for(const [i,m] of charts.entries()){const size=geometry.sizes?.[i];m.el.style.width=Math.min(available,size?.width??(small?available:Math.floor((available-(c-1)*4)/c)))+'px';m.el.style.height=(size?.height??Math.max(380,Math.round(innerHeight*.52)))+'px';m.el.style.gridColumn='auto';m.el.style.gridRow='auto'}
+   for(const [i,m] of charts.entries()){const size=geometry.sizes?.[i];const width=scrollPaneWidth({width:root.clientWidth,columns:geometry.columns.length,small,saved:size?.width});m.el.style.width=width===null?'':width+'px';m.el.style.height=(size?.height??Math.max(380,Math.round(innerHeight*.52)))+'px';m.el.style.gridColumn='auto';m.el.style.gridRow='auto'}
   }
   else root.style.gridAutoRows=''
   for(const el of root.querySelectorAll('.grid-splitter')){const axis=el.dataset.axis,weights=geometry[axis],i=Number(el.dataset.index),ratio=weights.slice(0,i+1).reduce((a,b)=>a+b,0)
@@ -2788,6 +2789,8 @@ document.body.classList.toggle('watch-collapsed',watchCollapsed);updateWatchTogg
 }
 let layoutResizeFrame=0
 addEventListener('resize',()=>{cancelAnimationFrame(layoutResizeFrame);layoutResizeFrame=requestAnimationFrame(()=>{if(charts.length)applyGrid()})})
+// Closing a full-screen account panel shows the chart area again without a window resize.
+new ResizeObserver(()=>{const root=$('charts');if(!gridUnmeasured||!charts.length||!gridMeasurable(root.clientWidth,root.clientHeight))return;cancelAnimationFrame(layoutResizeFrame);layoutResizeFrame=requestAnimationFrame(()=>{if(charts.length)applyGrid()})}).observe($('charts'))
 function movePane(i,target){
  if(state.layout<2||i===target||focusedPane!==null)return
  const g=state.layoutGeometry??defaultGeometry(state.layout),order=g.order??Array.from({length:state.layout},(_,i)=>i),from=order.indexOf(i),to=order.indexOf(target)

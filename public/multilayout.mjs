@@ -48,3 +48,15 @@ export function changeGroupSetting(state,pane,key,value){
  state.syncGroups[group][key]=!!value
  return true
 }
+// A hidden chart area measures 0x0. Those numbers must never pick a view or size a pane.
+export const gridMeasurable=(width,height)=>width>0&&height>0
+export function autoGridView({width,height,columns,rows,small,previous}){
+ if(small)return 'tabs'
+ if(!gridMeasurable(width,height))return previous==='scroll'?'scroll':'fit'
+ return width/columns<275||height/rows<235?'scroll':'fit'
+}
+export function scrollPaneWidth({width,columns,small,saved}){
+ if(!(width>0))return null
+ const c=small?1:Math.max(1,Math.min(columns,Math.floor(width/360))),available=Math.max(1,width-14)
+ return Math.min(available,saved??(small?available:Math.floor((available-(c-1)*4)/c)))
+}
