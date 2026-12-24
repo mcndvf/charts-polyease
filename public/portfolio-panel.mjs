@@ -286,6 +286,10 @@ export function createPortfolioPanel({t, onShare, onShareUpdate, locale = worksp
     if(funds.firstElementChild!==next.funds){funds.replaceChildren(...(next.funds?[next.funds]:[]))}
     funds.hidden=!next.funds
     update(reset)
+    // Live updates only touch the headline; update() skips unchanged history.
+    values[0].textContent = money(next.equity?.value ?? model?.equity)
+    if (next.equity) values[0].title = new Date(next.equity.at).toLocaleString()
+    else values[0].removeAttribute('title')
     return root
   }
   return {render, setPeriod}

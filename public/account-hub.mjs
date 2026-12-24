@@ -5,7 +5,7 @@ import {walletFundsButtons,openWalletFunds} from './wallet-funds-entry.mjs'
 import {displayFills,fillNet,fillMarket,fillDirection,fillsCsv} from './fill-display.mjs'
 import {buildTrades,summarizeTrades,reviewPeriod,tradeNotes,isSpotCoin} from './trade-ledger.mjs'
 import {makeEntry,upsertEntry,removeEntry,entryFor,allTags,tagReview,exportJournal,importJournal,JOURNAL_LIMITS} from './trade-journal.mjs'
-import {isAddress,normalizeAddress,accountBalance,accountDisplaySnapshot,accountDisplayMoney,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus,positionOverviewMetrics,summarizePositionMetrics,positionDisplayPrice,positionDisplaySize,positionDisplayPercent,sortPositionsByValue,protectionCoverageText} from './hl-account.mjs'
+import {isAddress,normalizeAddress,accountBalance,aggregatePortfolioEquity,accountDisplaySnapshot,accountDisplayMoney,sharedCollateral,separateCollateral,positionProtection,normalizeOrders,positionWatchStatus,positionOverviewMetrics,summarizePositionMetrics,positionDisplayPrice,positionDisplaySize,positionDisplayPercent,sortPositionsByValue,protectionCoverageText} from './hl-account.mjs'
 import {planClose,planTpsl,planProtectionChanges,executeProtectionReplacement,estimatePositionPnl,planCancel,planModify,amendableLimitOrder,verifiedLimitOrder,snapChartLimitPrice,planOpen,assetsFromMeta,describeIntent,executeIntent,builderUsable,MIN_NOTIONAL,tradeCapacity,checkOpenCapacity,minimumOpenNotional,exactLimitPrice,formatPrice,limitOpenMax,defaultOpenNotional,planLeverage,executeLeverage,estimatedMargin,perpDexOf,perpDexIndex,isPerpTradeCoin} from './hl-exchange.mjs'
 
 import {followStopPercent,followStopPrice} from './leader-chart.mjs'
@@ -217,7 +217,10 @@ export function mountAccountHub(deps){
   if(portfolioPeriod){portfolioPanel.setPeriod(portfolioPeriod);portfolioPeriod=null}
   if(!previewState()&&owner===accountFeed.master&&binding)assetsFunds??=ownFunds()
   else assetsFunds=null
-  const panel=portfolioPanel.render({owner,...source,scope:assetsScope,funds:assetsFunds,onScope:value=>{assetsScope=value;render()}})
+  // The headline follows live balances; history and returns keep their sampled interval.
+  const equityRows=assetsScope?source.accounts.filter(a=>a.address===assetsScope):source.accounts
+  const equityReady=assetsScope?equityRows.length===1:!source.status.accountDiscoveryPending&&!source.status.accountCatalogError&&source.accounts.length===source.status.accounts
+  const panel=portfolioPanel.render({owner,...source,equity:aggregatePortfolioEquity(equityRows,equityReady),scope:assetsScope,funds:assetsFunds,onScope:value=>{assetsScope=value;render()}})
   const details=(!previewState()&&owner===accountFeed.master)?overview(true):[]
   return [panel,...details]
  }

@@ -156,9 +156,36 @@ export function portfolioEquity(raw,now=Date.now()){
  for(const row of rows){if(!Array.isArray(row)||row.length!==2)continue;const at=num(row[0]),value=num(row[1]);if(Number.isSafeInteger(at)&&at>0&&at<=now+60000&&Number.isFinite(value)&&(!result||at>result.at))result={at,value}}
  return result
 }
+// The part of the exchange's combined equity that moves with the live feed.
+// Shared collateral reports unrealized PnL inside the USDC total; separate
+// accounts report it inside each venue's account value. An unconfirmed mode
+// has no verified formula, so it keeps showing the exchange snapshot.
+export function equityBasis(a){
+ if(!a.spotAt||a.spotError||!Number.isFinite(a.usdc?.total))return null
+ // Token quantities (not prices) identify trades and transfers that a USDC
+ // delta alone would misread as profit or loss.
+ const tokens=(a.spot??[]).filter(b=>b.coin!=='USDC'&&b.total).map(b=>b.coin+':'+b.total.toPrecision(4)).sort().join()
+ if(sharedCollateral(a))return {value:a.usdc.total,at:a.spotAt,key:'shared|'+tokens,tokens:!!tokens}
+ if(!separateCollateral(a)||!a.positionAt||a.positionError)return null
+ const venues=Object.entries(a.venueSummaries??{})
+ if(!venues.length||venues.some(([,v])=>!v.at||!Number.isFinite(v.accountValue)))return null
+ return {value:venues.reduce((n,[,v])=>n+v.accountValue,a.usdc.total),at:Math.min(a.spotAt,a.positionAt),key:'separate|'+venues.map(([dex])=>dex).sort().join()+'|'+tokens,tokens:!!tokens}
+}
+// Last exchange snapshot plus the live change since that snapshot. Anything
+// that cannot be reconciled falls back to the snapshot and its own timestamp.
+export function liveEquity(a){
+ const base=a.portfolioBasis,live=base?equityBasis(a):null
+ if(!live||live.key!==base.key||live.at<a.portfolio.at)return a.portfolio
+ // The two reads are moments apart. Without other tokens a tiny residual is
+ // price movement between them, not an asset missing from the live feed.
+ const residual=a.portfolio.value-base.value
+ const noise=!base.tokens&&Math.abs(residual)<=Math.abs(a.portfolio.value)*0.001
+ return {value:live.value+(noise?0:residual),at:live.at}
+}
 export function aggregatePortfolioEquity(list,complete,now=Date.now()){
  if(!complete||!list.length||list.some(a=>!Number.isFinite(a.portfolio?.value)||!Number.isSafeInteger(a.portfolio?.at)||a.portfolio.at>now+60000))return null
- return {value:list.reduce((v,a)=>v+a.portfolio.value,0),at:Math.min(...list.map(a=>a.portfolio.at))}
+ const rows=list.map(liveEquity)
+ return {value:rows.reduce((v,r)=>v+r.value,0),at:Math.min(...rows.map(r=>r.at))}
 }
 // Shared display snapshot; use the same exchange-reported USDC balances in both views.
 export function accountDisplaySnapshot(list,status){
@@ -182,13 +209,27 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
  let portfolioOwner,previewPortfolio=null,portfolioRevision=0
  const venueVersions=new Map(),positionJobs=new Map(),budgetRetry=new Map()
  const leaderReadOnly=telemetryModule==='leader-account'
+ const equityPairMs=15000
  const streamReconcileMs=leaderReadOnly?300000:60000
  const venueTimes=new Map(),orderSignatures=new Map(),restProgress=new WeakMap()
  const events=eventFactory?.({channels:['allDexsClearinghouseState','spotState','openOrders'],onEvent:observeWallet,onDisconnect:()=>{for(const a of accounts.values())if(orderSignatures.get(a.address)?.rich){a.ordersAt=0;a.ordersVersion++}orderSignatures.clear();publish();requestRefresh()}})
  const venueKey=(account,dex)=>JSON.stringify([account,dex])
  const venueVersion=key=>venueVersions.get(key)??0
  const bump=key=>venueVersions.set(key,venueVersion(key)+1)
- const publish=()=>{version++;onChange()}
+ const publish=()=>{if(!leaderReadOnly)for(const a of accounts.values())anchorEquity(a);version++;onChange()}
+ // Pair each exchange equity snapshot with the live balances of the same
+ // moment. If they cannot be paired, or tokens were traded or moved, ask for a
+ // new snapshot early, through the same quota and at most once per interval.
+ function anchorEquity(a){
+  if(a.provisional||!a.portfolio||a.portfolioError)return
+  const fetchedAt=a.portfolioHistory?.fetchedAt,basis=equityBasis(a)
+  if(!basis||!fetchedAt||fetchedAt-a.portfolio.at>equityPairMs)return
+  if(!a.portfolioBasis){
+   if(Math.abs(basis.at-a.portfolio.at)<=equityPairMs){a.portfolioBasis=basis;return}
+   if(basis.at<a.portfolio.at)return
+  }else if(a.portfolioBasis.key===basis.key)return
+  a.portfolioRetryAt=Math.min(a.portfolioRetryAt,Math.max(now(),fetchedAt+equityPairMs))
+ }
  const schedule=ms=>{clearTimeout(timer);if(master&&!paused)timer=setTimeout(()=>void run(),Math.max(0,ms,runRetryAt-now()))}
  const requestRefresh=()=>{if(running)refreshPending=true;else schedule(0)}
  async function query(body,weight,signal,priority=false){
@@ -275,7 +316,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
   }
   return a
  }
- const fresh=a=>({...a,summary:null,portfolio:null,portfolioRetryAt:0,portfolioPending:false,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
+ const fresh=a=>({...a,summary:null,portfolio:null,portfolioBasis:null,portfolioRetryAt:0,portfolioPending:false,venueSummaries:{},positions:[],spot:[],usdc:null,mode:null,modeAt:0,modeRetryAt:0,orders:[],at:0,positionAt:0,positionError:false,spotAt:0,spotError:false,lastRest:0,spotRestAt:0,streamPerpAt:0,streamDexes:[],streamSpotAt:0,spotVersion:0,spotRefreshVersion:0,force:0,ordersAt:0,ordersRetryAt:0,ordersVersion:0,ordersError:false,ordersIncomplete:[],retry:0,error:false})
  const saveVenueSummary=(a,dex,state)=>{
   const {accountValue,notional,marginUsed,withdrawable}=state
   const summary={accountValue,notional,marginUsed,withdrawable}
@@ -512,7 +553,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    }
    // A new history is useful after first coverage, not while that same
    // account's first ledger is still waiting for admission.
-   if(!history||a.portfolioCertified)deadlines.push(a.portfolioRetryAt??t)
+   if(!history||a.portfolioCertified||a.ledgerUnverifiable)deadlines.push(a.portfolioRetryAt??t)
   }
   if(deadlines.length)equityTimer=setTimeout(()=>{equityTimer=null;kickEquity(gen,signal)},Math.max(50,Math.min(...deadlines)-t,cooldownUntil-t))
  }
@@ -567,6 +608,8 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
       // immediately require a new interval, even if the previous read succeeded.
       a.ledgerQuotaWait=false
       a.ledgerRetryAt=a.portfolioLedger?0:now()+120000
+      // A truncated ledger can never be certified; it must not freeze equity.
+      a.ledgerUnverifiable=!a.portfolioLedger
       if(a.portfolioLedger)a.portfolioCertified={history,ledger:a.portfolioLedger}
       if(owner===master)rememberMetadata(a)
       publish()
@@ -584,7 +627,7 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
    const firstHistoryDue=()=>[...members().values()].find(a=>!a.provisional&&!a.portfolioPending&&!a.portfolioHistory&&now()>=(a.portfolioRetryAt??0))
    if(enablePortfolioLedger()&&!firstHistoryDue())await coverLedgers()
    while(current()&&enableEquity()){
-    const a=firstHistoryDue()??[...members().values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0)&&(!enablePortfolioLedger()||!x.portfolioHistory||x.portfolioCertified))
+    const a=firstHistoryDue()??[...members().values()].find(x=>!x.provisional&&!x.portfolioPending&&now()>=(x.portfolioRetryAt??0)&&(!enablePortfolioLedger()||!x.portfolioHistory||x.portfolioCertified||x.ledgerUnverifiable))
     if(!a)break
     a.portfolioPending=true;a.portfolioRetryAt=now()+120000
     try{
@@ -594,7 +637,9 @@ export function createAccountFeed({fetcher=fetch,now=Date.now,onChange=()=>{},po
      const at=now(),history=normalizePortfolioHistory(raw,at)
      if(!history)throw Error('invalid_portfolio')
      a.portfolioHistory=history;a.portfolioError=false;a.portfolioQuotaWait=false
-     a.portfolio=portfolioEquity(raw,at);a.portfolioRetryAt=at+120000
+     a.portfolio=portfolioEquity(raw,at);a.portfolioBasis=null
+     // Token prices are not in the account stream; re-read those sooner.
+     a.portfolioRetryAt=at+(equityBasis(a)?.tokens?60000:120000)
      if(owner===master)rememberMetadata(a)
      publish()
     }catch(e){
