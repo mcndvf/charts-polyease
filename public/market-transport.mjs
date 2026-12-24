@@ -43,6 +43,10 @@ export function estimatedInfoWeight(q){
 export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroundLimit=900,tradeLimit=1100}={}){
  const key='charts.hl.info.budget.v1';let state={spent:[],until:0},serial=Promise.resolve(),seq=0
  const owner=Math.random().toString(36).slice(2)
+ // Background candle reads get half of the background quota: a cold 16-chart
+ // workspace needs 15 reads of weight 29 (435) beside its active chart. At 40%
+ // the last three panes waited a full rolling minute.
+ const historyLimit=Math.floor(backgroundLimit*0.5)
  function access(fn,write=true){
   const run=()=>{
    if(storage&&locks)try{
@@ -80,10 +84,10 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    for(const x of s.spent)account(x,1)
    const ceiling=()=>priority===true?tradeLimit:nonTrade-(priority==='chart'?0:Math.max(0,chartReserve-chart))-(priority==='position'?0:Math.max(0,positionReserve-position))-(priority==='capacity'?0:Math.max(0,capacityReserve-capacity))
    const fits=()=>{
-    return total+weight<=ceiling()&&((!!priority&&priority!=='history')||background+weight<=backgroundLimit)&&(priority!=='history'||history+weight<=Math.max(weight,Math.floor(backgroundLimit*0.4)))
+    return total+weight<=ceiling()&&((!!priority&&priority!=='history')||background+weight<=backgroundLimit)&&(priority!=='history'||history+weight<=Math.max(weight,historyLimit))
    }
    if(!fits()){
-    const used=total,remaining=Math.max(0,Math.min(ceiling()-total,(!priority||priority==='history')?backgroundLimit-background:Infinity,priority==='history'?Math.max(weight,Math.floor(backgroundLimit*0.4))-history:Infinity))
+    const used=total,remaining=Math.max(0,Math.min(ceiling()-total,(!priority||priority==='history')?backgroundLimit-background:Infinity,priority==='history'?Math.max(weight,historyLimit)-history:Infinity))
     // Expiring the oldest debit may release no usable capacity for this
     // lane. Predict the first sufficient expiry under the SAME limits,
     // accounting for protected headroom returning as its debits expire.
@@ -100,7 +104,7 @@ export function createInfoBudget({now=Date.now,storage=null,locks=null,backgroun
    const id=owner+':'+(++seq),entry={id,at:t,weight,priority};s.spent.push(entry);account(entry,1)
    // Capture anonymous admission-time diagnostics without another lock or
    // storing request data. These are browser-local, never the upstream IP total.
-   const admission={id,used:total,remaining:Math.max(0,Math.min(ceiling()-total,(!priority||priority==='history')?backgroundLimit-background:Infinity,priority==='history'?Math.max(weight,Math.floor(backgroundLimit*0.4))-history:Infinity))}
+   const admission={id,used:total,remaining:Math.max(0,Math.min(ceiling()-total,(!priority||priority==='history')?backgroundLimit-background:Infinity,priority==='history'?Math.max(weight,historyLimit)-history:Infinity))}
    // Both endpoint names share the same recovery fence across tabs. Only
    // one read may test an expired cooldown before normal admission resumes.
    if(s.until>0){s.recovery={id,until:t+15000};return {...admission,recovery:true}}
