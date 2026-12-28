@@ -257,3 +257,10 @@ body.site-workflow.ia-secondary-page .account-card{border-radius:8px}
  body.site-workflow.site-shell-document .help-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
  body.site-workflow.site-shell-document .help-answers>.help-entry{margin:0}
 }
+/* Narrow desktops and long translations: let primary items wrap to two lines instead of
+   running under the account controls. */
+@media(min-width:761px) and (max-width:1140px){
+ body.site-workflow>header.site-unified-header>:is(.brand,.site-shell-brand){flex:0 0 28px;width:28px;overflow:hidden}
+ body.site-workflow>header .site-primary-nav{min-width:0;flex:0 1 auto;gap:0}
+ body.site-workflow>header .site-primary-nav>:is(button,a),body.site-workflow>header .site-primary-nav>details>summary{white-space:normal!important;overflow-wrap:normal;max-width:108px;font-size:12px;line-height:1.12;padding:3px 5px}
+}

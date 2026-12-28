@@ -108,7 +108,7 @@ import {loadArchive} from './archive/engine.mjs'
 import {CHART_TYPES,chartSpec,rendererStyles,displayRows,validChartSpec,index100Ticks,heikinRow,rollingHeikinRows,index100} from './chart-types.mjs'
 import {
   candleState, importCandidates, intervals, market, mergeHistory, repairObservedHistory, shouldRepairGap, sameCandle, normalizeCandle,
-  normalizeHistory, seedCoins, seriesKey, summarizeBars, prependObservedHistory, containingIndex,
+  normalizeHistory, seedCoins, seedWatchlist, seriesKey, summarizeBars, prependObservedHistory, containingIndex,
   hyperliquidCandleRequest, hyperliquidWeeksFromDays, mondayWeekStart,
 } from './market.mjs'
 import { alignTimeRange, cursorPosition, mountDrawings, visibleTimes } from './chart-behavior.mjs'
@@ -183,6 +183,9 @@ var chartUrlReady=false
 var startupLinkPane=null
 var startupLinkWallet=null
 const initialChartUrl=readChartUrl(location.search)
+// A market link that also asks for trading opens the panel only after its market is active,
+// so the order form can never show the previous market.
+let linkedTrade=!!initialChartUrl&&new URLSearchParams(location.search).get('nav')==='trade'
 let followResume=null
 try{
  const saved=JSON.parse(sessionStorage.getItem(followResumeKey)??'null')
@@ -291,12 +294,15 @@ async function loadFinancialCatalog(){
 // A first visit starts with BTC/ETH/SOL/HYPE. Once the main perp catalog arrives,
 // extend an untouched default list to Hyperliquid's 15 most traded perps (once).
 const WATCH_SEEDED_KEY='charts.watch.seeded.v2'
+// New visitors start with crypto and the most followed stock, index and commodity
+// markets. Existing lists are never changed. Wait for a verified native catalogue;
+// skip any other market the exchange does not currently list.
 function seedWatchFromCatalog(entries){
+ if(!catalogState.verified.has(''))return
  try{if(localStorage.getItem(WATCH_SEEDED_KEY))return;localStorage.setItem(WATCH_SEEDED_KEY,'1')}catch{return}
  if(walletLayoutOwner||state.watch.length!==seedCoins.length||state.watch.some((c,i)=>c!==seedCoins[i]))return
- const top=entries.filter(e=>!e.dex&&Number(e.volume)>0).sort((a,b)=>b.volume-a.volume).map(e=>e.coin)
- const next=[...new Set([...seedCoins,...top])].slice(0,15)
- if(next.length>state.watch.length){state.watch=next;persist();watchRender()}
+ const next=seedWatchlist(entries)
+ if(next.length>state.watch.length){state.watch=next;persist();watchRender();if(connected)subscriptions()}
 }
 async function loadMarketCatalog({retry=false}={}){
  void loadFinancialCatalog();
@@ -326,7 +332,7 @@ async function loadMarketCatalog({retry=false}={}){
    }
    for(const [coin,entry] of marketCatalog)if(marketSource(coin)===dex)marketCatalog.delete(coin)
    for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,{...entry,statsAt:Date.now()})}
-   catalogRefresh.success(dex,observedAt);catalogState.verified.add(dex);if(dex==='')seedWatchFromCatalog(data);refreshWatchQuotes();notifyMarketCatalog()
+   catalogRefresh.success(dex,observedAt);catalogState.verified.add(dex);refreshWatchQuotes();notifyMarketCatalog()
   }
   const binanceKinds=['SPOT','USDM'].filter(kind=>catalogRefresh.due(kind==='SPOT'?'binance-spot':'binance-usdm',refreshOptions))
   const binanceResults=Promise.allSettled(binanceKinds.map(async kind=>{const source=kind==='SPOT'?'binance-spot':'binance-usdm',data=await binance.catalog(kind);for(const [coin] of marketCatalog)if(marketSource(coin)===source)marketCatalog.delete(coin);for(const entry of data){known.add(entry.coin);marketCatalog.set(entry.coin,entry)}catalogRefresh.success(source);catalogState.verified.add(source);notifyMarketCatalog()}))
@@ -346,6 +352,7 @@ async function loadMarketCatalog({retry=false}={}){
    }catch(e){if(e.status===429)batchLimit=e}
   }
   const hlResults=await settleCatalogSources(sources,dex=>{if(discoveryLimit||batchLimit&&dex!=='spot'&&!combined.has(dex))throw batchLimit;return fetchVenue(dex,combined.get(dex))},spotJob)
+  seedWatchFromCatalog([...marketCatalog.values()])
   const results=[...hlResults,...await binanceResults],attempted=[...sources,...binanceKinds.map(kind=>kind==='SPOT'?'binance-spot':'binance-usdm')]
   const sourceLabel=source=>source==='binance-spot'?'Binance Spot':source==='binance-usdm'?'Binance USD-M':source?source.toUpperCase():'Hyperliquid'
   const knownLabels=new Set([...allSources,'binance-spot','binance-usdm'].map(sourceLabel))
@@ -1134,7 +1141,7 @@ function syncChartUrl(){
  }catch{}
 }
 function readChartUrl(search){
- const q=new URLSearchParams(search);if(!q.has('symbol')||!chartUrlOwned(search))return null
+ const q=new URLSearchParams(search);if(q.get('nav')==='trade')q.delete('nav');if(!q.has('symbol')||!chartUrlOwned('?'+q))return null
  const link=parseDeepLink('?'+new URLSearchParams({coin:q.get('symbol')??'',...(q.has('interval')?{period:q.get('interval')}:{})}))
  return link?.coin?{...link,silent:true}:null
 }
@@ -4327,7 +4334,7 @@ function localizeMobileSidebar(){
  $('mobile-asset-research').title=label
  $('mobile-asset-research').setAttribute('aria-label',label)
  $('mobile-sidebar-research').textContent=label
- $('mobile-sidebar-watch').textContent=uiText('自选');const all=$('ia-all-markets'),search=$('ia-market-search');if(all)all.textContent=uiText('全部市场');if(search)search.textContent='⌕ '+uiText('搜索')
+ $('mobile-sidebar-watch').textContent=uiText('自选');const all=$('ia-all-markets'),search=$('ia-market-search');if(all)all.textContent=uiText('全部市场');if($('ia-market-map'))$('ia-market-map').textContent=uiText('地图');if(search)search.textContent='⌕ '+uiText('搜索')
  $('mobile-sidebar-close').setAttribute('aria-label',st('Close panel'))
  $('mobile-sidebar-close').title=st('Close panel')
 }
@@ -5566,7 +5573,7 @@ function initMobileWorkspace(){
  $('mobile-draw').onclick=()=>workspaceUX.open('drawing')
  $('mobile-indicators').onclick=()=>openIndicatorCenter();$('mobile-indicators').title=uiText('添加指标')
  setActionIcon($('mobile-alerts'),'alert');$('mobile-alerts').setAttribute('aria-label',uiText('提醒'));$('mobile-alerts').title=uiText('提醒')
- const allMarkets=document.createElement('button');allMarkets.id='ia-all-markets';allMarkets.type='button';allMarkets.textContent=uiText('全部市场');allMarkets.onclick=()=>{setMobileSidebar(null,{focus:false});$('symbol-search').click()};$('mobile-sidebar-watch').before(allMarkets);const marketSearch=document.createElement('button');marketSearch.id='ia-market-search';marketSearch.type='button';marketSearch.textContent='⌕ '+uiText('搜索');marketSearch.setAttribute('aria-label',uiText('搜索'));marketSearch.onclick=allMarkets.onclick;$('mobile-sidebar-head').after(marketSearch)
+ const allMarkets=document.createElement('button');allMarkets.id='ia-all-markets';allMarkets.type='button';allMarkets.textContent=uiText('全部市场');allMarkets.onclick=()=>{setMobileSidebar(null,{focus:false});$('symbol-search').click()};$('mobile-sidebar-watch').before(allMarkets);const marketSearch=document.createElement('button');marketSearch.id='ia-market-search';marketSearch.type='button';marketSearch.textContent='⌕ '+uiText('搜索');marketSearch.setAttribute('aria-label',uiText('搜索'));marketSearch.onclick=allMarkets.onclick;$('mobile-sidebar-head').after(marketSearch);const mapEntry=document.createElement('button');mapEntry.id='ia-market-map';mapEntry.type='button';mapEntry.textContent=uiText('地图');mapEntry.setAttribute('aria-label',uiText('市场地图'));mapEntry.onclick=()=>location.assign('/market-map/');$('mobile-sidebar-watch').after(mapEntry)
  $('mobile-indicator-picker').onclick=()=>{close();openIndicatorCenter()}
  const chartAlert=document.createElement('button');chartAlert.type='button';chartAlert.id='mobile-chart-alert';chartAlert.textContent=uiText('提醒');chartAlert.onclick=()=>{close();openChartAlertHub()};$('mobile-chart-picker').after(chartAlert)
  body.addEventListener('click',e=>{const destination=e.target.closest('[data-mobile-destination]')?.dataset.mobileDestination;if(destination){close();if(destination==='pine')$('pine-workspace').click();if(destination==='replay')$('tab-replay').click();if(destination==='settings')$('chart-settings').click();return}if(e.target.closest('button,a')&&!e.target.closest('.mobile-chart-actions'))close()})
@@ -5873,6 +5880,7 @@ async function applyDeepLink(link){
  if(link.period){pane.period=link.period;delete pane.customMinutes;if(explicitChartPeriod?.customMinutes&&!isFinancial(pane.coin))pane.customMinutes=explicitChartPeriod.customMinutes}
  if(link.coin&&pane.coin===link.coin&&!positionResearch)startupLinkPane={coin:pane.coin,period:pane.period,customMinutes:pane.customMinutes,at:performance.now()}
  render()
+ if(linkedTrade){linkedTrade=false;if(pane.coin===link.coin)hubEntry()}
  if(link.ref||link.t||/^0x[0-9a-f]{40}$/i.test(new URLSearchParams(location.search).get('research_wallet')??''))mountDeepLinkBar(link);if(!link.silent)recordGrowth('deeplink_open')
  if(openingDraft){resumeOpeningOrder();return}
  for(let n=0;n<60&&!charts[active].chart.getDataList().length;n++)await new Promise(r=>setTimeout(r,250))
@@ -6068,7 +6076,7 @@ if(/^0x[0-9a-f]{40}$/i.test(researchWallet??'')){
 else if(location.hash==='#wallet-analysis')accountHub.open('trades',{focusPreview:true})
 const navDestination=new URLSearchParams(location.search).get('nav');// First mobile visits land on the chart (TradingView/Hyperliquid habit); the watchlist
 // sheet opens only from Markets. Older builds opened it here automatically.
-if(navDestination){requestAnimationFrame(()=>{if(navDestination==='research')$('tab-research').click();else if(navDestination==='replay')$('tab-replay').click();else if(navDestination==='indicators'){$('tab-chart').click();openIndicatorCenter()}else if(navDestination==='search'){$('tab-chart').click();$('quick-search').click()}else if(navDestination==='markets'){if(mobileWorkspace())$('mobile-watch').click();else $('symbol-search').click()}else if(navDestination==='assets')accountHub.open('assets');else if(navDestination==='trade')hubEntry();else if(navDestination==='more'){if(mobileWorkspace())$('mobile-more').click();else document.querySelector('.nav-menu>summary')?.click()}else if(navDestination==='alerts')$('mobile-alerts').click();const url=new URL(location.href);url.searchParams.delete('nav');history.replaceState(history.state,'',url.pathname+url.search+url.hash)})}
+if(navDestination){requestAnimationFrame(()=>{if(navDestination==='research')$('tab-research').click();else if(navDestination==='replay')$('tab-replay').click();else if(navDestination==='indicators'){$('tab-chart').click();openIndicatorCenter()}else if(navDestination==='search'){$('tab-chart').click();$('quick-search').click()}else if(navDestination==='markets'){if(mobileWorkspace())$('mobile-watch').click();else $('symbol-search').click()}else if(navDestination==='assets')accountHub.open('assets');else if(navDestination==='trade'){if(!linkedTrade)hubEntry()}else if(navDestination==='more'){if(mobileWorkspace())$('mobile-more').click();else document.querySelector('.nav-menu>summary')?.click()}else if(navDestination==='alerts')$('mobile-alerts').click();const url=new URL(location.href);url.searchParams.delete('nav');history.replaceState(history.state,'',url.pathname+url.search+url.hash)})}
 mountTrackingTabs();if(positionResearch)addEventListener('pagehide',saveTrackingSlot)
 if(location.hash==='#strategy-backtest'){$('tab-research').click();requestAnimationFrame(()=>$('backtest-form')?.scrollIntoView({block:'nearest'}))}
 let idleScanner=null

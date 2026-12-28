@@ -5,6 +5,13 @@ export const intervals = Object.freeze({
 })
 
 export const seedCoins = Object.freeze(['BTC', 'ETH', 'SOL', 'HYPE'])
+export const seedMarkets = Object.freeze(['xyz:XYZ100', 'xyz:SP500', 'xyz:NVDA', 'xyz:GOLD', 'xyz:CL'])
+// First-visit watchlist: ten native crypto markets by volume plus the listed seed markets.
+export function seedWatchlist(entries){
+ const rows=entries.filter(e=>e&&e.source!=='spot'&&Number(e.volume)>0),listed=new Set(rows.map(e=>e.coin))
+ const native=rows.filter(e=>!e.dex&&!binanceMarket(e.coin)&&!financialSymbol(e.coin)).sort((a,b)=>b.volume-a.volume).map(e=>e.coin)
+ return [...new Set([...seedCoins,...native])].slice(0,10).concat(seedMarkets.filter(c=>listed.has(c)))
+}
 
 export const isSpotMarket=coin=>typeof coin==='string'&&(/^@\d{1,12}$/.test(coin)||coin==='PURR/USDC')
 export const binanceMarket=coin=>typeof coin==='string'&&/^BINANCE:(SPOT|USDM):[\p{L}\p{N}]{2,30}$/u.test(coin)

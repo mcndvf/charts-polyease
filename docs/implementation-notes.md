@@ -4,6 +4,7 @@ Independent analysis terminal. No order execution and no existing PolyEase servi
 
 ## Available modules
 - Main chart: KLineChart 9.8.12, direct opt-in Hyperliquid data, market identity, saved drawings/workspaces, optional local account sync, shared deterministic SMA/EMA/RSI/MACD/ATR/volume plus WMA/BOLL/DONCHIAN/CCI/ROC/OBV/STOCH/UTC-day VWAP, snapshot screener, replay and SMA crossover backtest.
+- /market-map/: treemap and list of Hyperliquid perpetuals with at least $1M in 24h volume. Prices go browser-direct over one `allDexsAssetCtxs` subscription that exists only while the page is visible; tile area is the square root of volume or open interest. Only 24h change is shown because that is what the feed carries: other windows would need per-market candle reads that exceed the per-IP budget. Wallet counts come from the `wallet-markets` slice published by tools/wallet_research_slices.py and are hidden after two hours. Not related to v3/heatmap.mjs, which draws order-book snapshots.
 - /pro/: browser-direct observed trades, order book, volume profile, TPO, funding, open interest and data-coverage display.
 - /macro/: official ECB daily reference FX, attributed and unmodified observation values. Not executable market quotes.
 - /research/: local frozen Stability snapshot import, SHA-256 validation and deterministic research. Local export/query-plan CLI in tools/stability_snapshot.py. Model version and historical availability not verified.

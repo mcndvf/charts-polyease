@@ -1,6 +1,6 @@
 import {installPullRefresh} from '../pull-refresh.mjs'
 import {entryExplanation,snapshotAge,unknown} from './plain-language.mjs?v=1'
-import {createOpportunityView} from './opportunity-view.mjs?v=3'
+import {createOpportunityView} from './opportunity-view.mjs?v=market-link-20261228'
 import {readPageSession} from '../page-session.mjs'
 import {loadWalletData as load} from './data-reader.mjs?v=3'
 import {mountIANavigation} from '../ia-navigation.mjs?v=site-i18n-20261207'
@@ -90,6 +90,8 @@ if(['pnl','roi','equity','volume','drawdown','delay30','delay5','rep30','rep5'].
 if(['asc','desc'].includes(remembered.direction))selectedDirection=remembered.direction
 for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===selectedPeriod))
 let discoveryMode=['current','history','following','opportunities'].includes(remembered.discoveryMode)?remembered.discoveryMode:'opportunities',currentCriteria={active:'',advantage:'',leverage:'',ratio:'',stop:'',side:'',...remembered.currentCriteria}
+const linkedMarket=/^[A-Za-z0-9_.:-]{1,40}$/.exec(new URLSearchParams(location.search).get('market')??'')?.[0]??null
+if(linkedMarket)discoveryMode='opportunities'
 let opportunityPanel=null,opportunityView=null;let currentObservation={};let currentLimit=12;let currentPanel=null,historyBar=null,historyTable=null,modeButtons=[],currentSearch=null
 let criteria={roi:'',dd:'',hold:'',copy:'',quality:'',...remembered.criteria}
 let selectedCopyModel=isCopyMetric(selectedMetric)?copyModel(selectedMetric):remembered.copyModel==='window'?'window':'replication'
@@ -165,7 +167,7 @@ if(rows){
  }
  top?.before(modes,modeDescription,bar)
  opportunityPanel=node('section',undefined,'wr-op-panel');opportunityPanel.hidden=true;top?.before(opportunityPanel)
- opportunityView=createOpportunityView(opportunityPanel,{watch:renderWatchButton,following:a=>!!followState?.wallets?.some(w=>w.address===a),followInfo:()=>({loading:followLoading,logged:!!followSession?.binding,error:followError,wallets:followState?.wallets??[],alerts:followAlerts}),detailURL:a=>walletDetailURL(a,addressSet),discover:()=>{discoveryMode='history';persistRanking();renderDiscovery()},login:()=>{location.href=signInURL(location.pathname+location.search+location.hash)}})
+ opportunityView=createOpportunityView(opportunityPanel,{market:linkedMarket,watch:renderWatchButton,following:a=>!!followState?.wallets?.some(w=>w.address===a),followInfo:()=>({loading:followLoading,logged:!!followSession?.binding,error:followError,wallets:followState?.wallets??[],alerts:followAlerts}),detailURL:a=>walletDetailURL(a,addressSet),discover:()=>{discoveryMode='history';persistRanking();renderDiscovery()},login:()=>{location.href=signInURL(location.pathname+location.search+location.hash)}})
  currentPanel=node('section',undefined,'wr-current-panel')
  const intro=node('div',undefined,'wr-panel wr-quality-filters')
  intro.append(node('strong',say('按当前持仓查找','Browse current positions')),node('small',say('列表为带时间戳的仓位快照，按已知场所数据筛选；进入图表实时核对仓位、价格和挂单。价格优势不代表盈利概率。缺少历史收益不会限制查看或跟单。','Timestamped position snapshots cover known venues. Open charts to verify live positions, prices and orders. Better entry price does not imply profit. Missing historical returns never restrict access.'),'muted'))

@@ -46,7 +46,7 @@ const categoryByTicker=new Map(Object.entries(groups).flatMap(([group,list])=>li
 // same-ticker products on unverified venues. Unknown assets remain Other.
 const venueGroups={
  para:{crypto:'TOTAL2 OTHERS BTCD',stock:'AVGO COHR GLW CRDO LRCX NET STX IREN VST TER AAOI CIEN RDDT UNITREE CRWD MELI SMCI SOFI TTWO CIFR',etf:'IGV DRV GDX SMH'},
- io:{stock:'SNDK IONQ NBIS GPRO TCNT XIAOMI NVDA SKHX AAPL CRCL GOOGL MU META INTC',etf:'EWY'}
+ io:{stock:'SNDK IONQ NBIS GPRO TCNT XIAOMI NVDA SKHX AAPL CRCL GOOGL MU META INTC OAI ANTH ANDURIL',etf:'EWY DRAM SOXL'}
 }
 const venueCategory=(dex,ticker)=>dex==='xyz'?categoryByTicker.get(ticker):Object.entries(Object.hasOwn(venueGroups,dex)?venueGroups[dex]:{}).find(([,list])=>list.split(' ').includes(ticker))?.[0]
 const extraKnown={para:new Set(['10Y','2Y','30Y','ANTH']),mkts:new Set(['BVIV']),io:new Set(['OAI','ANTH'])}

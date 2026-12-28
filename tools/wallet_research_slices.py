@@ -38,6 +38,14 @@ def split(name,doc,address):
         return {**{k:v for k,v in doc.items() if k!='comparison'},'wallets':[r for r in doc['wallets'] if r['address']==address]}
     key='results' if name=='delay' else 'wallets'
     return {**doc,key:{address:doc[key][address]} if address in doc[key] else {},**({'pending':[a for a in doc['pending'] if a==address]} if 'pending' in doc else {})}
+def market_positions(doc):
+    """Long/short wallet counts and notionals per market for the market map (about 1% of the full file)."""
+    rows={}
+    for m in doc['markets']:
+        c=m.get('counts') or {};v=m.get('notionals') or {}
+        row=[c.get('long',0),c.get('short',0),round(v.get('long',0) or 0),round(v.get('short',0) or 0)]
+        if row[0]+row[1]:rows[m['coin']]=row
+    return {'schema':'charts.wallet-markets.v1','generated_ms':doc['generated_ms'],'position_median_ms':doc.get('position_median_ms'),'universe':doc['universe'],'markets':rows}
 def publish(live,static,out):
     out.mkdir(parents=True,exist_ok=True)
     documents={}
@@ -83,6 +91,7 @@ def publish(live,static,out):
         finally:
             if db is not None:db.close()
     manifest['summary']['opportunities']=blob(market_doc)
+    manifest['summary']['wallet-markets']=blob(market_positions(market_doc))
     for a in addresses:
         manifest['wallets'][a]={n:blob(split(n,doc,a)) for n,doc in documents.items()}
     # Readers get a complete generation; blobs are immutable and shared

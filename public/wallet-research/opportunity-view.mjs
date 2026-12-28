@@ -64,12 +64,12 @@ function evidenceBlock(m,compact=false){
  return box
 }
 const stages=[['open','新开仓','Opened'],['add','加仓','Added'],['reduce','减仓','Reduced'],['close','平仓','Closed']]
-export function createOpportunityView(root,{watch,following,followInfo=()=>({loading:true}),detailURL=a=>'/wallet-research/'+a+'/',discover=()=>{},login=()=>{}}){
+export function createOpportunityView(root,{watch,following,followInfo=()=>({loading:true}),detailURL=a=>'/wallet-research/'+a+'/',discover=()=>{},login=()=>{},market=null}){
  const opened=new Set();let showAllWallets=false;let lastDetail=null
  const fold=(key,title,...children)=>{const d=el('details',undefined,'wr-plain-fold');d.open=opened.has(key);d.append(el('summary',title),...children);d.ontoggle=()=>{if(!d.isConnected)return;if(d.open)opened.add(key);else opened.delete(key)};return d}
- let data=null,selected=null,query='',mode='opportunities',limit=matchMedia('(max-width:760px)').matches?5:20,windowIndex=2,failed=false
+ let data=null,selected=market,query=market?.toUpperCase()??'',mode='opportunities',limit=matchMedia('(max-width:760px)').matches?5:20,windowIndex=2,failed=false
  const controls=el('div',undefined,'wr-op-controls'),search=el('input'),more=el('button'),info=el('p',undefined,'muted wr-op-info'),layout=el('div',undefined,'wr-op-layout'),list=el('div',undefined,'wr-op-list'),detail=el('div',undefined,'wr-panel wr-op-detail')
- search.type='search';search.placeholder=t('搜索标的（BTC、ETH…）','Search market (BTC, ETH…)');search.setAttribute('aria-label',search.placeholder)
+ search.type='search';search.placeholder=t('搜索标的（BTC、ETH…）','Search market (BTC, ETH…)');search.setAttribute('aria-label',search.placeholder);if(market)search.value=market
  search.oninput=()=>{query=search.value.trim().toUpperCase();limit=matchMedia('(max-width:760px)').matches?5:20;render()}
  more.type='button';more.onclick=()=>{limit+=20;render()}
  controls.append(search);const left=el('div',undefined,'wr-op-left');left.append(list,more);layout.append(left,detail)

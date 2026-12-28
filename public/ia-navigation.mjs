@@ -21,8 +21,8 @@ export function mountIANavigation(){
  const phone=document.createElement('div');phone.className='ia-site-phone'
  const link=(label,url,icon=null,alternate=null)=>{const a=document.createElement('a');a.href=url==='help'?'/'+lang()+'/help/':url==='guide'?'/'+lang()+'/':url;a.dataset.iaLabel=alternate||label;if(url.startsWith('https://')||url==='/account/api/trade-handoff'){a.target='_blank';a.rel='noopener noreferrer'};if(url==='help')a.dataset.iaHelp='true';if(url==='guide')a.dataset.iaGuide='true';if(icon)a.append(actionIcon(icon));const span=document.createElement('span');span.textContent=t(alternate||label);a.append(span);if((wallet&&url==='/wallet-research/')||(!url.includes('?')&&url!=='/'&&path===url))a.setAttribute('aria-current','page');return a}
  const group=(heading,rows,extra=[])=>{const d=document.createElement('details'),s=document.createElement('summary'),box=document.createElement('div');s.dataset.iaLabel=heading;s.textContent=t(heading)+' ⌄';box.className='ia-site-menu';for(const [title,items] of [[heading,rows],...extra]){const section=document.createElement('div');section.className='ia-menu-group';const h=document.createElement('strong');h.textContent=t(title);h.dataset.iaGroupLabel=title;section.append(h);for(const [k,u,alt] of items)section.append(link(k,u,null,alt));box.append(section)}d.append(s,box);if(box.querySelector('[aria-current=page]'))s.setAttribute('aria-current','page');return d}
- desk.append(link('图表','/'),link('钱包排行','/wallet-research/'),link('交易','/?nav=trade','trade'),group('市场研究',research,[['数据与连接',data]]),group('策略工具',strategy),group('帮助与支持',support))
- for(const [label,url,icon] of [['行情','/?nav=markets','watch'],['图表','/','chart'],['钱包排行','/wallet-research/','wallet'],['交易','/?nav=trade','trade'],['更多','/?nav=more','more']])phone.append(link(label,url,icon))
+ desk.append(link('图表','/'),link('市场地图','/market-map/'),link('钱包排行','/wallet-research/'),link('交易','/?nav=trade','trade'),group('市场研究',research,[['数据与连接',data]]),group('策略工具',strategy),group('帮助与支持',support))
+ for(const [label,url,icon] of [['行情','/?nav=markets','watch'],['图表','/','chart'],['钱包排行','/wallet-research/','wallet'],['交易','/?nav=trade','trade'],['更多','/?nav=more','more']]){const a=link(label,url,icon);if(path==='/market-map/'&&label==='行情')a.setAttribute('aria-current','page');phone.append(a)}
  nav.append(phone)
  const more=phone.querySelector('a[href="/?nav=more"]')
  if(more){more.href='#site-more';more.setAttribute('aria-haspopup','dialog');more.onclick=e=>{e.preventDefault();openSiteMore({language:lang()})}}
@@ -37,7 +37,7 @@ export function mountIANavigation(){
   header.prepend(brand);brand.after(desk);header.after(nav);header.classList.add('site-shell-header','site-unified-header')
  }else {nav.prepend(desk);document.body.prepend(nav)}
  {let modalStyle=document.querySelector('link[href*="/modal-ui.css"]');if(!modalStyle){modalStyle=document.createElement('link');modalStyle.rel='stylesheet';document.head.append(modalStyle)}modalStyle.href='/modal-ui.css?v=wallet-guest-popup-20261207'}
- const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=site-width-20261205';document.head.append(shellStyle)
+ const shellStyle=document.createElement('link');shellStyle.rel='stylesheet';shellStyle.href='/site-shell.css?v=market-map-20261228';document.head.append(shellStyle)
  if(document.querySelector('link[href*="/seo/guide.css"]'))document.body.classList.add('site-shell-document')
  if(location.pathname==='/traditional/')document.body.classList.add('site-shell-traditional')
  const applyPalette=()=>{const light=document.body.classList.contains('light'),p=chartPalette(light?'light':'dark',localStorage.getItem('charts.direction.v1')||'standard',paletteTone());document.documentElement.classList.toggle('site-shell-light',light);document.documentElement.style.backgroundColor=p.bg;for(const [k,v] of Object.entries({bg:p.bg,panel:p.panel,line:p.border,text:p.text,muted:p.muted,blue:p.accent,accent:p.accent,'ux-accent':p.accent,'market-up':p.up,'market-down':p.down,risk:p.risk,reward:p.reward}))document.body.style.setProperty('--'+k,v)}
@@ -90,7 +90,7 @@ export function openSiteMore({navigate,language=locale}={}){
  const d=document.createElement('dialog');d.id='site-more-dialog';d.className='site-more-dialog';d.setAttribute('aria-label',translate('更多功能',language))
  const t=k=>translate(k,language),head=document.createElement('div'),title=document.createElement('h2'),close=document.createElement('button')
  title.textContent=t('更多功能');close.type='button';close.textContent='×';close.setAttribute('aria-label',t('关闭弹窗'));close.className='modal-close';close.onclick=()=>dismissModal(d);head.className='site-more-head modal-head';head.append(title,close);d.append(head)
- for(const [name,items] of [['市场研究',research],['策略工具',strategy],['数据与连接',data],['帮助与支持',support]]){
+ for(const [name,items] of [['市场研究',[['市场地图','/market-map/'],...research]],['策略工具',strategy],['数据与连接',data],['帮助与支持',support]]){
   const section=document.createElement('section'),h=document.createElement('h3');h.textContent=t(name);section.append(h)
   const list=document.createElement('div');list.className='site-more-list'
   for(const [label,url] of items){const a=document.createElement('a');a.textContent=t(label);a.href=url==='help'?'/'+language+'/help/':url==='guide'?'/'+language+'/':url;if(url.startsWith('https://')||url==='/account/api/trade-handoff'){a.target='_blank';a.rel='noopener noreferrer'}a.onclick=e=>{if(navigate?.(url)){e.preventDefault();d.close()}};list.append(a)}
